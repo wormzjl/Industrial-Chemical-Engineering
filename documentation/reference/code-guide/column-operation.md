@@ -168,8 +168,9 @@ cycle; `START` is the first solve.
 - Fans (`SplitTable.fans(airSurface, feed)`): the least fan speed whose surface per feed (`airArea`, linear between the
   steps) the built banks reach, 0 where natural draught holds; their power `HeatSides.fanPower`, by the cube of the
   speed; `airFeed(airSurface)`, the surface over the full-speed area, is the most feed full fans hold.
-- Port arithmetic (`PortAccounts`): `CYCLE_TICKS` online ticks a cycle, `FENCE_TICKS` the fence both units read; an
-  outlet's debit takes its energy by share and reports an overdraw.
+- Port arithmetic (`PortAccounts`): `CYCLE_TICKS` online ticks a cycle, `FENCE_TICKS` the batch still's fence (the
+  running column reads at a fence of 0, `ColumnOperation.fence()`, [column-run.md](column-run.md)); an outlet's debit
+  takes its energy by share and reports an overdraw.
 
 ## Formats
 
@@ -202,4 +203,4 @@ Numbers: [FORMATS.md](../FORMATS.md).
 - The sheet's feed water still goes its own way: an aqueous liquid in the feed is refused there, and its water joins V3
   as steam at the feed tray with no superheat test, where this solve lets water V3 does not admit follow the distillate.
 
-**Snapshot:** `ed057125b`, 2026-11-22.
+**Snapshot:** `67fe3eeaf`, 2026-11-24.

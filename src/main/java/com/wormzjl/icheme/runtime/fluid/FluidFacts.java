@@ -797,7 +797,10 @@ final class FluidFacts {
             if(v.volume!=i.volume()||v.levelHeight!=i.levelHeight()||v.open!=i.open()||v.rigid!=i.rigid()||!same(v.moles,i.moles())||v.energy!=i.internalEnergy())return "vessel "+n.id()+" inventory";
             if(!same(v.solids,i.solids()))return "vessel "+n.id()+" solids";
             var split=FluidThermodynamics.legacySplit(t);
-            if(v.temperature!=t.temperature()||v.pressure!=t.pressure()||!same(v.liquid,split.liquid())||!same(v.vapor,split.vapor())||v.waterLiquid!=split.waterLiquid()||v.waterVapor!=split.waterVapor()||v.hydrocarbonPressure!=split.hydrocarbonPressure())
+            // An empty vessel's state is the engine's to compute again: one restated at its surface's pressure (C1 B, T1)
+            // answers to no row of before.
+            boolean restated=n.empty()&&t.pressure()==i.ambient()&&v.pressure!=t.pressure();
+            if(!restated&&(v.temperature!=t.temperature()||v.pressure!=t.pressure()||!same(v.liquid,split.liquid())||!same(v.vapor,split.vapor())||v.waterLiquid!=split.waterLiquid()||v.waterVapor!=split.waterVapor()||v.hydrocarbonPressure!=split.hydrocarbonPressure()))
                 return "vessel "+n.id()+" state";
             if(v.oil!=null&&(!same(v.oil,t.liquidAmountsView())||!same(v.aqueous,t.aqueousAmountsView())))return "vessel "+n.id()+" liquid slots";
             if(!drifted&&!sameTags(v.tags,i.tags()==null?null:byId(i.tags(),tagIds)))return "vessel "+n.id()+" tags";
@@ -938,6 +941,10 @@ final class FluidFacts {
                     // A breached vessel's row is open (schema 26): it carries no gas blanket while it is.
                     var kept=new PassiveNetwork.Reservoir(v.id,y,state,PassiveNetwork.NodeKind.RESERVOIR,new PassiveNetwork.Inventory(v.volume,v.moles,v.energy,solids,v.levelHeight,v.open,r.spec().geometry(),null,r.spec().tower(),v.rigid&&!v.open).withBlanket(v.open?0:r.spec().blanket())
                             .withTags(ownAxis.tags(v.tags,held.tagModel(),removed)));
+                    // An empty vessel's state is only the pressure outside its wall: a row saved before an empty open vessel
+                    // showed its surface's (C1 B) is restated, as every state the engine can compute again.
+                    if(kept.empty()&&state.pressure()!=kept.inventory().ambient())
+                        kept=new PassiveNetwork.Reservoir(v.id,y,NetworkReduction.ambient(held,kept.inventory().ambient()),kept.kind(),kept.inventory());
                     origins.put(v.id,new IslandSets.Origin(kept,held));node=IslandSets.node(kept,held,model);
                 } else {
                     var moles=from.map(v.moles,removed);restated++;

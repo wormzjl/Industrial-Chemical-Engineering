@@ -11,7 +11,12 @@ import org.jetbrains.annotations.Nullable;
  * to match target T as well as furnace"): 0 with the louvers shut (no air, no heat), {@link Air#natural} with the louvers
  * open and the fans still, 1 at full fans. Without a controller, or in manual, the player sets the fans and the louvers
  * stand open ({@link Air#draught}); a controller plans the effort for each step ({@link #planned}), as a fired coil's firing
- * is. Its heat is one exact march against the flat air temperature: no unknown, zero at no flow.
+ * is. Its heat is one exact march against the flat air temperature: no unknown, zero at no flow. A controller on an outlet
+ * temperature (batch 2026-11-23-drum-island-hold, HEAT_CONTROL_PLAN.md section 9) holds it in the step instead, on the form of
+ * the fired coil's P2: the cooling the target wants at the step's own flow, inlet and outlet pressure, between the louvers
+ * shut and the most air ({@link #heat(HeatCurve,double,double,double,double,double,double,double,double,SetPointRamp)}), the
+ * air share read back from the booked heat after the step ({@link #readBack}), within its deadband of the standing one
+ * ({@link #readsAs}); the plan forecasts it ({@link #planned}) only for the first step under a new control.
  *
  * @param limit why the planned effort stands where it does ({@link HeatControl.Limit#NONE} unplanned)
  * @param fanLimit the most of full speed the fans may turn at this slice (batch 2026-11-03-rotating-machinery W5: 0 when
@@ -80,6 +85,64 @@ public record AirCooled(double area,Air air,double draught,@Nullable HeatControl
         double mass=Math.abs(massFlow);
         if(mass==0||airShare()==0)return 0;
         return mass*(curve.march(inlet,mass,area,air.temperature())-inlet);
+    }
+    /** A controller on an outlet temperature holds its set point in the step (HEAT_CONTROL_PLAN.md section 9). */
+    @Override public boolean setPoint(){return control!=null&&control.target()==HeatControl.Target.OUTLET_TEMPERATURE;}
+    @Override public double setPointTemperature(){return setPoint()?control.value():Double.NaN;}
+    @Override public boolean cools(){return true;}
+    /** The most air the bank may take, a share of full air: fans at {@link #fanLimit} with the louvers open. */
+    private double most(){return air.draught(fanLimit);}
+    /** The cooling (W, positive) of a stream at {@code mass} kg/s from {@code inlet} on {@code curve} with {@code share} of full air: one march on the curve re-filmed without a flash. */
+    private double cooling(HeatCurve curve,double inlet,double mass,double share) {
+        return share==0?0:mass*(inlet-curve.withFilms(air.films(share)).march(inlet,mass,area,air.temperature()));
+    }
+    /**
+     * The heat in the step's own state for a controller on an outlet temperature (HEAT_CONTROL_PLAN.md section 9; the form of
+     * the fired coil's P2): the cooling the controller wants, {@code |q| (h_in − h_set(P))} plus, into a sized fitting, its share
+     * of the heat that puts the fitting on the set point, {@code holdRate (held − h_set(P))}, bounded as P2's by the stream's
+     * own change either way, then by the low limit read in the same evaluation, then between nothing (the louvers shut) and the
+     * law's cooling at the most air the bank may take, at the evaluation's flow and inlet. h_set(P) is the ramp's where
+     * {@code ramp} is not null ({@link SetPointRamp}), else {@link HeatCurve#lowestEnthalpyAt} on P2's parabola. The air share
+     * that made the booked heat is read back after the step ({@link #readBack}). Every other control reads the planned air.
+     */
+    @Override public double heat(HeatCurve curve,double inlet,double massFlow,double slope,double curvature,double pressureMove,double holdRate,double held,double headroom,SetPointRamp ramp) {
+        if(!setPoint())return heat(curve,inlet,massFlow);
+        double mass=Math.abs(massFlow);
+        if(mass==0)return 0;
+        double set=ramp!=null?ramp.enthalpy(control.value(),pressureMove):curve.lowestEnthalpyAt(control.value())+slope*pressureMove+curvature*pressureMove*pressureMove;
+        double own=mass*(inlet-set),wanted=own;
+        if(holdRate!=0){double bound=Math.max(0,own);wanted=own+Math.clamp(holdRate*(held-set),-bound,bound);}
+        if(control.lowLimit()>0)wanted=Math.min(wanted,Math.max(0,mass*(inlet-curve.lowestEnthalpyAt(control.lowLimit()))));
+        if(!(wanted>0))return 0;
+        return -Math.min(wanted,cooling(curve,inlet,mass,most()));
+    }
+    /**
+     * This side with the air share that made {@code booked} W of heat (negative: cooled) on a stream at {@code massFlow} kg/s
+     * from {@code inlet} on {@code curve} (section 9): the controller's own root search on the re-filmed curve
+     * ({@link HeatControl#reach}, as {@link #planned}), once, outside the Newton, with its limit: {@code HIGHEST} where the
+     * cooling stood at the most air, {@code LOWEST} at none, {@code LOW_LIMIT} where the low limit bounded it. Itself without a
+     * set point or without flow.
+     */
+    public AirCooled readBack(HeatCurve curve,double inlet,double massFlow,double booked) {
+        double mass=Math.abs(massFlow);
+        if(!setPoint()||mass==0)return this;
+        double most=most(),wanted=-booked,full=cooling(curve,inlet,mass,most);
+        if(!(wanted>0))return withDraught(0,HeatControl.Limit.LOWEST);
+        if(wanted>=full)return withDraught(most,HeatControl.Limit.HIGHEST);
+        var setting=HeatControl.reach(u->{double a=Math.min(u,most);return -cooling(curve,inlet,mass,a);},-1,wanted,-full);
+        var why=HeatControl.Limit.NONE;
+        if(control.lowLimit()>0){double allowed=mass*(inlet-curve.lowestEnthalpyAt(control.lowLimit()));if(Math.abs(wanted-allowed)<=1e-9*Math.max(1,allowed))why=HeatControl.Limit.LOW_LIMIT;}
+        return withDraught(Math.min(setting.effort(),most),why);
+    }
+    /**
+     * Whether this side, read back, reads as {@code standing}: the same but for an air share within
+     * {@link PassiveStepSolver#VALVE_DEADBAND} of it, at the same limit: the share is a planned actuator, as a valve's target is
+     * (it seeds the step's start), and a settled interval's steps move it by up to 4.5e-4 of itself (rig A of batch
+     * 2026-11-23-drum-island-hold: the 1 s step against the 2 s ones).
+     */
+    public boolean readsAs(AirCooled standing) {
+        return equals(standing)||withDraught(standing.draught,limit).equals(standing)
+                &&Math.abs(draught-standing.draught)<=PassiveStepSolver.VALVE_DEADBAND*Math.max(draught,standing.draught);
     }
     /** The fans' share of full speed: still until the louvers stand open. */
     public double fans(){return Math.max(0,(airShare()-air.natural())/(1-air.natural()));}

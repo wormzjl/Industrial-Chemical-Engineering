@@ -283,6 +283,30 @@ public final class HeatCurve {
     }
 
     /**
+     * The curve's plateau (HEAT_CONTROL_PLAN.md section 9 of batch 2026-11-23-drum-island-hold), or null for none: the last
+     * all-liquid knot (vapour fraction 0) and the first all-vapour knot (fraction 1) after it, all knots between them two-phase,
+     * less than {@code 2 band} K apart. A pure stream's plateau is sampled to {@link #BOUNDARY_KELVIN} ({@link #sample}); a
+     * narrow-boiling mixture's two-phase span under the bound counts as one. {temperature (their mean), liquid temperature,
+     * liquid enthalpy, the liquid's slope dh/dT below it, vapour temperature, vapour enthalpy, the vapour's slope above it};
+     * null where either end has no single-phase segment beside it, or the curve has no vapour fractions ({@link #of}).
+     */
+    public double @org.jetbrains.annotations.Nullable [] plateau(double band) {
+        if(vapour==null)return null;
+        for(int i=0;i<h.length;i++) {
+            if(!liquidKnot(i))continue;
+            int j=i+1;while(j<h.length&&!liquidKnot(j)&&!vapourKnot(j))j++;
+            if(j==h.length||!vapourKnot(j))continue;
+            if(!(t[j]-t[i]<2*band)||i==0||j==h.length-1)continue;
+            double below=t[i]-t[i-1],above=t[j+1]-t[j];
+            if(!(below>0)||!(above>0)||!liquidKnot(i-1)||!vapourKnot(j+1))continue;
+            return new double[]{(t[i]+t[j])/2,t[i],h[i],(h[i]-h[i-1])/below,t[j],h[j],(h[j+1]-h[j])/above};
+        }
+        return null;
+    }
+    /** A knot all liquid or all vapour, to round-off ({@link #plateau}). */
+    private boolean liquidKnot(int k){return vapour[k]<=1e-9;}
+    private boolean vapourKnot(int k){return vapour[k]>=1-1e-9;}
+    /**
      * The outlet enthalpy after {@code area} m2 of wall at {@code wall} K: dh/dA = -film(h) (T(h) - wall) / |massFlow|,
      * exact on each segment (both factors are linear in h there, a partial-fraction integral). The stream approaches the
      * wall's temperature and never crosses it. Zero flow or zero area returns the inlet.

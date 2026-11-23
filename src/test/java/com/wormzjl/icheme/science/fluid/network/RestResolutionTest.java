@@ -83,6 +83,58 @@ class RestResolutionTest {
         assertFalse(NetworkReduction.pathDriven(chain,drives(.05,-.05,.05,-.05)),"no drive between the ends");
     }
 
+    /** A 1 atm water generator, a junction and a 1 atm nitrogen void: connection 0 from the generator into the junction,
+     * connection 1 from the junction into the void, and {@code parallel} more connections from the generator into the
+     * junction. */
+    private PassiveNetwork leg(int parallel) {
+        var nodes=List.of(new PassiveNetwork.Reservoir(1,0,water(101325),PassiveNetwork.NodeKind.GENERATOR),
+                new PassiveNetwork.Reservoir(2,0,water(101325),PassiveNetwork.NodeKind.JUNCTION),
+                new PassiveNetwork.Reservoir(3,0,model.initialNitrogenCharge(1,298.15,101325,()->{}),PassiveNetwork.NodeKind.VOID));
+        var pipes=new ArrayList<PassiveNetwork.Pipe>(List.of(new PassiveNetwork.Pipe(10,0,1,run),new PassiveNetwork.Pipe(11,1,2,run)));
+        for(int i=0;i<parallel;i++)pipes.add(new PassiveNetwork.Pipe(12+i,0,1,run));
+        return new PassiveNetwork(nodes,pipes);
+    }
+
+    /** Batch 2026-11-23-drum-island-hold (E1): the drum's drain leg read +99.71 Pa leaving the drum in its own column and 0
+     * back in the junction's, and the walk that left and returned by that one connection kept an idle island solved every
+     * slice; a connection carries one flow, so its two columns are no drive. */
+    @Test void aPathDoesNotReturnByTheConnectionItLeftBy() {
+        double[][] drain={{99.71,0},{-813.5,Double.NEGATIVE_INFINITY}};
+        assertFalse(NetworkReduction.pathDriven(leg(0),drain),"99.71 - 813.5 Pa towards the void; the return by connection 0 is no path");
+        double[][] parallel={{99.71,0},{-813.5,Double.NEGATIVE_INFINITY},{0,0}};
+        assertTrue(NetworkReduction.pathDriven(leg(1),parallel),"out by connection 0 and back by another connection: 99.71 Pa round the junction");
+    }
+
+    /** Batch 2026-11-23-drum-island-hold (E1): the dead leg behind the column port (three junctions, columns of -9.35, 3.84
+     * and 3.37 Pa one way and 0 the other) read a drive by adding each vertical connection's two columns between two
+     * junctions every round; the one path, from its far end to the port, sums 0. */
+    @Test void aPathCrossesEachConnectionOnceInTheDirectionTravelled() {
+        var dead=chain();
+        double[][] leg={{Double.NEGATIVE_INFINITY,0},{-9.35,0},{3.84,0},{3.37,0}};
+        assertFalse(NetworkReduction.pathDriven(dead,leg),"from the far end to the port: 0 Pa; nothing leaves the port");
+        double[][] bistable={{Double.NEGATIVE_INFINITY,0},{-9.35,0},{3.84,0},{3.37,.2}};
+        assertTrue(NetworkReduction.pathDriven(dead,bistable),"0.2 Pa from the far end to the port is a drive");
+    }
+
+    /** Four nitrogen junctions in a ring (0-1-2-3-0) and a water generator (node 4) joined to junction 0 by connection 4 and,
+     * when {@code both}, to junction 2 by connection 5. */
+    private PassiveNetwork ringWithStock(boolean both) {
+        var nodes=new ArrayList<PassiveNetwork.Reservoir>();var gas=model.initialNitrogenCharge(1,298.15,101325,()->{});
+        for(int i=0;i<4;i++)nodes.add(new PassiveNetwork.Reservoir(i+1,0,gas,PassiveNetwork.NodeKind.JUNCTION));
+        nodes.add(new PassiveNetwork.Reservoir(5,0,water(101325),PassiveNetwork.NodeKind.GENERATOR));
+        var pipes=new ArrayList<PassiveNetwork.Pipe>();for(int i=0;i<4;i++)pipes.add(new PassiveNetwork.Pipe(10+i,i,(i+1)%4,run));
+        pipes.add(new PassiveNetwork.Pipe(14,4,0,run));if(both)pipes.add(new PassiveNetwork.Pipe(15,4,2,run));
+        return new PassiveNetwork(nodes,pipes);
+    }
+
+    /** Batch 2026-11-23-drum-island-hold (E1): a walk round a ring of junctions adds the ring's net drive every lap; a path
+     * visits each junction once, so the stock node's paths, not the laps, decide. */
+    @Test void aPathVisitsEachJunctionOnce() {
+        assertFalse(NetworkReduction.pathDriven(ringWithStock(false),drives(.04,.04,.04,.04,0)),"one connection to the ring: no path, whatever the laps add");
+        assertFalse(NetworkReduction.pathDriven(ringWithStock(true),drives(.04,.04,.04,.04,0,0)),"0.08 Pa on the best path; the laps would read 0.16 Pa and more");
+        assertTrue(NetworkReduction.pathDriven(ringWithStock(true),drives(.06,.06,.06,.06,0,0)),"0.12 Pa from the generator through two junctions and back");
+    }
+
     @Test void aLoopIsDrivenByItsNetDriveNotByEachConnection() {
         var ring=ring(-1);
         assertTrue(NetworkReduction.loopDriven(ring,drives(.05,.05,.05,.05)),"0.05 Pa on each of four connections: 0.2 Pa net around the loop circulates");

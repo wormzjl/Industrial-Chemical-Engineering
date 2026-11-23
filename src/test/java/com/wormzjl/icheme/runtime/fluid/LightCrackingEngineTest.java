@@ -297,6 +297,28 @@ class LightCrackingEngineTest {
         }
     }
 
+    /**
+     * The gas steps keep the cuts' floor (owner, 2026-11-23): an exchanger side of ethane whose stream is roundoff, a
+     * residence time of 1.6e22 s, has no gas share at 458.5 K and stays warm; the same side at 620 K, inside the cracking
+     * record's window, turns hot.
+     */
+    @Test void aSideBelowTheCutsFloorHasNoGasShareAtAnyResidenceTime() {
+        var data = data(CATALOG, GAS);
+        long side = PhysicalFluidTopology.sideIdentity(SIDE);
+        for (double t : new double[]{458.5, 620}) {
+            var graph = new PassiveNetwork(List.of(node(data, SUPPLY, ethane(data, t, 2e5, 1), NodeKind.GENERATOR), node(data, VESSEL, ethane(data, t, 2e5, 1), NodeKind.RESERVOIR)),
+                    List.of(new PassiveNetwork.Pipe(side, 0, 1, HeatSides.tubePassage(1, 6))));
+            double volume = graph.pipes().getFirst().volume() / 1.6e22 * 5;
+            var rows = new double[3][data.mw().length]; var volumes = new double[3];
+            rows[2][data.index("Ethane")] = 2e5 * volume / (8.314462618 * t); volumes[2] = volume;
+            var moved = new PipeTransfer(side, new PipeTransfer.Stream(rows[2][data.index("Ethane")] * data.mw()[data.index("Ethane")], rows, volumes),
+                    new PipeTransfer.Stream(0, new double[3][data.mw().length], new double[3]));
+            var plan = new Rig(data, graph).book(new PassiveIntervalSolver.Result(graph, 5, new double[1], 1, 0, 0, List.of(), Map.of(), List.of(FlowControl.Mode.PASSIVE), new double[1], new double[1], List.of(moved)));
+            System.out.printf(Locale.ROOT, "T4_FLOOR %.1f K, 1.6e22 s in the passage: hot %s%n", t, plan.hotIds().contains(side));
+            assertEquals(t >= 613, plan.hotIds().contains(side), "the cracking record's floor decides at " + t + " K: " + plan);
+        }
+    }
+
     /** A save written before the accounts (the data without them) loads: the facts keep the tags by id, on the wider axis. */
     @Test void aSaveWrittenBeforeTheAccountsLoads() {
         var olderModel = FluidThermodynamics.forNetwork(WITHOUT, FluidMaterialCatalog.networkPackage(WITHOUT));

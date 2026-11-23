@@ -159,7 +159,8 @@ stream and a column's products read the same numbers.
 - **Accounts.** An `account` record (`Reaction.Account`, `{"type":"account","compound":"<id>"}`: one used tag, no made tag;
   `MaterialCatalog.checkAccount`: a known compound, one account per compound) makes its tag the account of a compound that
   does not ionise, kg at the compound's molar mass. A vessel settles it at the interval's start (`SoluteExchange.account`):
-  the account joins its compound; `IslandSets.accounts` grows the compound for a stock holding one. A compound the island
+  the account joins its compound (one below the compound's roundoff, whose sum is the compound's amount, stays an account:
+  `SoluteExchange.settles`); `IslandSets.accounts` grows the compound for a stock holding one. A compound the island
   does not list keeps its account.
 - **Solids from tags.** A tag's `solid` block (material, size in µm, `flag_mass_fraction`) and the heat of the record that
   makes it (`enthalpy`: `"none"` or `{"joule_per_kg_made": q}`, `Reaction.enthalpyJoulePerKg`) form `SolidPlan`, read by
@@ -193,19 +194,29 @@ stream and a column's products read the same numbers.
     `hydrogen_given` (dissolved, `stay`). `asphaltene_reaction` makes 0.825 cores and 0.175 `cracked`, `resin_reaction` 0.55
     and 0.45.
   - `CrackingPlan` maps the table on the island's list: a cut is `ready` where every product (and hydrogen sulfide, where
-    the axis has sulfur) is listed; `apply` converts `cracked` into products, shared by the exchange and the pass.
+    the axis has sulfur) is listed; `apply` converts `cracked` into products, shared by the exchange and the pass. A
+    vessel's exchange is due above `FLAG` (1e-3) of its liquid's mass, of its whole fluid's where it holds no liquid
+    (`SoluteExchange.crackingDue`); below it the progress stays on its cut.
   - A vessel: `Reactions` plans a `TagPlan.Crack` per ready cut. A heat side: `X_c = 1 − exp(−k_c τ)`, `k_c` the 3-point
     Simpson mean of `rate` over the passage, `τ` the passage's volume over the whole stream's volume flow
     (`Reactions.passage`, `volumeFlow`). A column's sump: `SiteReaction.crack` from `BottomSite`.
   - The hot coil: a side turns hot where its largest share reaches `Reactions.HOT` (1 %) and warm again below `WARM` (0.5 %).
     In the job `CrackingCoil.apply` runs `CrackingPlug` on the committed interval: `dX_c/dt = k_c(T)(1 − X_c)`,
-    `dT/dt = (wall − Σ w_c heat_c k_c (1 − X_c)) / cp`, marched by `StiffMarch` on `(X_c, T / T_in)`. A fired coil's wall
+    `dT/dt = (wall − Σ w_c heat_c k_c (1 − X_c)) / cp`, marched by `StiffMarch` on `(X_c, T / T_in)`. The plug's field is a
+    `StiffMarch.Sloped` (`CrackingPlug.field`): its Newton takes closed-form slopes by the shares and the gas extents
+    (`CrackingPlug.Rates.slopes`, from `Mechanism.slopes` plus the volume's `r_j / N` in `LightCrackingPlan`), a forward
+    difference by `T / T_in` alone, since a difference step far above a trace gas amount gives a wrong slope; a field
+    without slopes (combustion's `Plug`) marches on forward differences. `SolverDiagnostics.crackingPlugEvaluations` counts
+    the plug fields' calls beside `crackingPlugs` and `crackingPlugSteps`. A fired coil's wall
     heat is held at its set point by a secant on `Q = D − q(Q)` (`CrackingPlug.hold`). A complete pass sets the pipe's
     reaction heat, the coil's `FiredCoil.reaction` and the plan's paid cracking (`TagPlan.withPaid`); an incomplete one leaves
-    the slice warm. Counters `crackingPlugs`, `crackingPlugSteps`.
+    the slice warm. A pipe still over the committed interval gets no pass and stays warm: the rest rule of the solids
+    (`SolidEventIntegrator.still`, a mean flow within `NEWTON_TOLERANCE` of the island's largest, at least 1 kg/s).
+    Counters `crackingPlugs`, `crackingPlugSteps`.
   - The light compounds: nine `kinetic` records of the set `cracking` (the primary steps of ethane, propane, n-butane and
     isobutane after Sundaram and Froment, first order, the dehydrogenations reversible on `Mechanism.lnK`), their species'
-    accounts, `LightCrackingPlan` on `CrackingPlan.light`. The plug marches them in the same state (`CrackingPlug.Gas`);
+    accounts, `LightCrackingPlan` on `CrackingPlan.light`. A side's gas share (`Reactions.gasPassage`) is 0 where its hotter
+    end is below the cracking record's `minimum_kelvin` (613 K), as the cuts' is. The plug marches them in the same state (`CrackingPlug.Gas`);
     `CrackingCoil.accounts` books `Σ_j ν_ij ξ_j` as the accounts' kg per kg (`TagPlan.Burn`), settled at the receiver at 0 J.
 - **The salt leaves the oil as it enters a vessel** (`Desalting.removal(v_s, A, Q, W)`): `N = v_s A / Q`,
   `E = 1 − exp(−W / WASH_SCALE)` (0.0125), `X_salt = E N / (1 + N)`, `X_hyd = E n / (1 + n)` with `n = HYDROLYSABLE × N`
@@ -252,4 +263,4 @@ Numbers and their notes: [FORMATS.md](../FORMATS.md).
 - A record whose law uses or makes no tag (`Ionisation`, `Equilibrium`, `Cracking`) is skipped by the tag pass's record
   loop and by `Reactions`' first-order sites; its own path applies it.
 
-**Snapshot:** `21fad9a23`, 2026-11-23.
+**Snapshot:** `67fe3eeaf`, 2026-11-24.

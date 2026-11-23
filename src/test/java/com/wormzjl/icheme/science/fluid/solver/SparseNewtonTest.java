@@ -48,6 +48,30 @@ class SparseNewtonTest {
         };
         assertThrows(SparseNewton.Nonconvergence.class,()->SparseNewton.solve(equations,new double[]{1},SparseNewton.Settings.defaults(),()->{}));
     }
+    /** Batch 2026-11-23-drum-island-hold (D1): at a column port's restart a trace phase underflowed to 1e-308 mol and the
+     * block Jacobian took infinite entries; the solve must fail that iterate as a singular one fails, with its point, so the
+     * step solver's recovery can fold the phase. */
+    @Test void aNonFiniteJacobianFailsTheIterateWithItsPoint() {
+        var poisoned=new SparseNewton.Equations(){
+            public int size(){return 1;}
+            public int[][] columnRows(){return new int[][]{{0}};}
+            public double[] residual(double[] x){return new double[]{2*x[0]-4};}
+            @Override public int differentiateEntries(double[] variables,double[] residual,double differenceStep,int[] entryOffsets,int[] entryRows,double[] entries,Runnable checkpoint) {
+                entries[0]=Double.POSITIVE_INFINITY;return 0;
+            }
+        };
+        var workspace=new SparseNewton.Workspace();double[] start={.5};
+        var failure=assertThrows(SparseNewton.Nonconvergence.class,()->SparseNewton.solve(poisoned,start,SparseNewton.Settings.defaults(),()->{},workspace));
+        assertEquals("Non-finite Newton Jacobian",failure.getMessage());
+        assertArrayEquals(start,failure.lastVariables(),0.0,"the failed iterate's point");
+        assertNull(failure.phaseHold(),"a numerical failure, no phase hold");
+        var healthy=new SparseNewton.Equations(){
+            public int size(){return 1;}
+            public int[][] columnRows(){return new int[][]{{0}};}
+            public double[] residual(double[] x){return new double[]{2*x[0]-4};}
+        };
+        assertEquals(2,SparseNewton.solve(healthy,start,SparseNewton.Settings.defaults(),()->{},workspace).variables()[0],1e-8,"the invalidated workspace solves again");
+    }
 
     // ---------------- from StructuralReuseTest ----------------
     @Test void forkReusesStructureButMustBuildFreshNumericFactorsForChangedCoefficients() {

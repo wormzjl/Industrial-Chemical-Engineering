@@ -156,8 +156,9 @@ public final class SolverDiagnostics {
     public static final LongAdder crackingExchanges=new LongAdder(),crackingGrowths=new LongAdder();
     /** T3: the passage cracking terms a tag pass applied, one per pipe and carrier. */
     public static final LongAdder crackingPassageTerms=new LongAdder();
-    /** T3 stage 2: hot coils' plug passes in a job (each secant round one), and the steps their marches tried. */
-    public static final LongAdder crackingPlugs=new LongAdder(),crackingPlugSteps=new LongAdder();
+    /** T3 stage 2: hot coils' plug passes in a job (each secant round one), the steps their marches tried, and their field
+     * evaluations (each call of a plug's field, its slopes' temperature difference one more). */
+    public static final LongAdder crackingPlugs=new LongAdder(),crackingPlugSteps=new LongAdder(),crackingPlugEvaluations=new LongAdder();
     /** WP6 P3b: the links into a vessel on which the salt law at entry moved a tag from the oil to the water, per tag. */
     public static final LongAdder saltEntryTerms=new LongAdder();
     /** WP7g: the flashes of a column's taken feed for its wall's feed spot, one per cycle that took feed; and those that failed. */
@@ -255,6 +256,11 @@ public final class SolverDiagnostics {
         synchronized(ATTEMPTS){if(ATTEMPTS.size()<MAXIMUM_ATTEMPTS)ATTEMPTS.add(new Attempt(index,step,accepted,dominant,error));}
     }
     public static List<Attempt> attempts(){synchronized(ATTEMPTS){return List.copyOf(ATTEMPTS);}}
+    /** Per accepted step, its flow valves' modes by connection id (the mode's name): a test reads the stops inside a slice. */
+    private static final List<Map<Long,String>> STEP_MODES=new ArrayList<>();
+    public static void stepModes(Map<Long,String> modes){if(!ENABLED)return;synchronized(STEP_MODES){if(STEP_MODES.size()<MAXIMUM_ATTEMPTS)STEP_MODES.add(Map.copyOf(modes));}}
+    /** The steps' valve modes recorded since the last call, which clears them. */
+    public static List<Map<Long,String>> takeStepModes(){synchronized(STEP_MODES){var all=List.copyOf(STEP_MODES);STEP_MODES.clear();return all;}}
 
     private static final Map<String,LongAdder> COUNTERS=counters();
     private static Map<String,LongAdder> counters() {
@@ -304,7 +310,7 @@ public final class SolverDiagnostics {
         map.put("stepAttempts",stepAttempts);map.put("stepAttemptsAccepted",stepAttemptsAccepted);
         map.put("tagPasses",tagPasses);map.put("tagFactorizations",tagFactorizations);map.put("tagSolves",tagSolves);
         map.put("reactionEvaluations",reactionEvaluations);map.put("reactionRates",reactionRates);map.put("reactionPlans",reactionPlans);map.put("saltPostings",saltPostings);map.put("saltWashes",saltWashes);map.put("decokeBurns",decokeBurns);map.put("decokeScreens",decokeScreens);map.put("decokeEvaluations",decokeEvaluations);map.put("particleFactors",particleFactors);
-        map.put("speciations",speciations);map.put("speciationExchanges",speciationExchanges);map.put("solidExchanges",solidExchanges);map.put("saltExchanges",saltExchanges);map.put("accountExchanges",accountExchanges);map.put("crackingExchanges",crackingExchanges);map.put("crackingGrowths",crackingGrowths);map.put("crackingPassageTerms",crackingPassageTerms);map.put("crackingPlugs",crackingPlugs);map.put("crackingPlugSteps",crackingPlugSteps);map.put("saltEntryTerms",saltEntryTerms);map.put("columnFeedFlashes",columnFeedFlashes);map.put("columnFeedFlashFailures",columnFeedFlashFailures);map.put("saltPendingPhases",saltPendingPhases);
+        map.put("speciations",speciations);map.put("speciationExchanges",speciationExchanges);map.put("solidExchanges",solidExchanges);map.put("saltExchanges",saltExchanges);map.put("accountExchanges",accountExchanges);map.put("crackingExchanges",crackingExchanges);map.put("crackingGrowths",crackingGrowths);map.put("crackingPassageTerms",crackingPassageTerms);map.put("crackingPlugs",crackingPlugs);map.put("crackingPlugSteps",crackingPlugSteps);map.put("crackingPlugEvaluations",crackingPlugEvaluations);map.put("saltEntryTerms",saltEntryTerms);map.put("columnFeedFlashes",columnFeedFlashes);map.put("columnFeedFlashFailures",columnFeedFlashFailures);map.put("saltPendingPhases",saltPendingPhases);
         return Collections.unmodifiableMap(map);
     }
 
@@ -336,6 +342,7 @@ public final class SolverDiagnostics {
     public static void reset() {
         COUNTERS.values().forEach(LongAdder::reset);
         synchronized(ATTEMPTS){ATTEMPTS.clear();}
+        synchronized(STEP_MODES){STEP_MODES.clear();}
         var markers=MARKERS.get();markers.jacobian=false;markers.reconstruct=false;
     }
 }

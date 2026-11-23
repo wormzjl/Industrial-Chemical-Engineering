@@ -60,7 +60,7 @@ final class OneWayClosures {
         }
     }
     /**
-     * The passive connections a converged step holds closed ({@code boundaryClosed}) whose run (the chain of closed passive
+     * The passive connections and bare valves a converged step holds closed ({@code boundaryClosed}) whose run (the chain of closed passive
      * connections through degree-two junctions no actuator touches, as {@link #closeDeadHeads} decides it) is driven by the
      * step's own end states in a direction every link allows, by more than {@link PassiveStepSolver#reopenBand}; a forward run stands in
      * the first end's fluid, a reverse run in the second's, and a junction end counts only while one of its connections
@@ -75,7 +75,7 @@ final class OneWayClosures {
         boolean[] closed=new boolean[edges];boolean[] open=new boolean[nodes];boolean any=false;
         for(int e=0;e<edges;e++) {
             var pipe=graph.pipes().get(e);
-            closed[e]=pipe.control() instanceof FlowControl.Passive&&pipe.effectiveBlockedDirections()!=3&&modes.get(e)==FlowControl.Mode.CLOSED;any|=closed[e];
+            closed[e]=(pipe.control() instanceof FlowControl.Passive||bareValve(pipe))&&pipe.effectiveBlockedDirections()!=3&&modes.get(e)==FlowControl.Mode.CLOSED;any|=closed[e];
             if(modes.get(e)!=FlowControl.Mode.CLOSED&&modes.get(e)!=FlowControl.Mode.INLET_WRONG_PHASE){open[pipe.first()]=true;open[pipe.second()]=true;}
         }
         if(!any)return Set.of();
@@ -127,6 +127,12 @@ final class OneWayClosures {
         double[] start=new double[graph.pipes().size()];Arrays.fill(start,Double.NaN);start[edge]=flow;
         return start;
     }
+    /** A bare valve: one that regulates nothing (a valve lacking its components, a flare's open tip) and so decides no
+     * mode of its own. Its line is a plain line with the valve's resistance. */
+    static boolean bareValve(PassiveNetwork.Pipe pipe){return pipe.control() instanceof FlowControl.Valve valve&&valve.bare();}
+    /** Whether a connection is a plain line for {@link #closeIllegalStarts}: a passive connection, or a bare valve standing
+     * open (batch 2026-11-23-drum-island-hold, H2). */
+    static boolean plain(PassiveNetwork.Pipe pipe,FlowControl.Mode mode){return pipe.control() instanceof FlowControl.Passive||bareValve(pipe)&&mode==FlowControl.Mode.VALVE_OPEN;}
     static void closeBoundary(PassiveNetwork graph,int edge,boolean[] boundaryClosed,List<FlowControl.Mode> modes) {
         boundaryClosed[edge]=true;
         if(!(graph.pipes().get(edge).control() instanceof FlowControl.Passive))modes.set(edge,FlowControl.Mode.CLOSED);
@@ -188,7 +194,9 @@ final class OneWayClosures {
      * direction is the one {@link StartSeeds#startPoint} gives it; where that gives none ({@code |q| <= 1e-10}, every connection the
      * previous point had closed), the direction of {@link PassiveStepSolver#initialMassFlow} on the current states. Derived afresh from
      * this solve's start point, so a connection whose pressures turn legal opens again at the next solve. Passive
-     * connections only (devices are decided first, see the pass loop). Why: an island coming to rest next to a void or a
+     * connections and bare valves standing open ({@link #plain}); a device that decides a mode is decided first, see the
+     * pass loop. A bare valve has none to decide: a flare's open tip and a hand valve into an empty tank, both about
+     * 1 kPa above the drum they stood on, were closed one a pass after a converged Newton in every step, two solves of five. Why: an island coming to rest next to a void or a
      * generator leaves the one-way connections with flows that point the forbidden way at the next solve's start, and the
      * pass loop would close them only after a converged pass, which at rest is a zero-flow stall. Only once this solver
      * has accepted a solve on the same structure (a first solve's junction pressures are the compiler's guess, not a
@@ -201,10 +209,10 @@ final class OneWayClosures {
         // send (the column of a dry end is the other end's), so the drive is no guess. Closed for this solve, on every solve.
         for(int i=0;i<graph.pipes().size();i++) {
             var pipe=graph.pipes().get(i);var a=graph.reservoirs().get(pipe.first());var b=graph.reservoirs().get(pipe.second());
-            if(boundaryClosed[i]||!(pipe.control() instanceof FlowControl.Passive)||keep!=null&&keep[i])continue;
+            if(boundaryClosed[i]||!plain(pipe,modes.get(i))||keep!=null&&keep[i])continue;
             boolean dryA=dryEnd(a,pipe.firstPort()),dryB=dryEnd(b,pipe.secondPort());if(!dryA&&!dryB)continue;
             double drive=solver.staticDrive(graph,pipe,PortStreams.endPressure(model,graph,pipe,pipe.first())-PortStreams.endPressure(model,graph,pipe,pipe.second()));
-            if(dryA&&drive>0||dryB&&drive<0||dryA&&dryB)boundaryClosed[i]=true;
+            if(dryA&&drive>0||dryB&&drive<0||dryA&&dryB)closeBoundary(graph,i,boundaryClosed,modes);
         }
         if(!(sameLines(solver.acceptedPipes,solver.identitiesOf(graph))&&Arrays.equals(solver.acceptedNodeIds,nodeIds(graph))))return;
         int edges=graph.pipes().size();
@@ -212,7 +220,7 @@ final class OneWayClosures {
         solver.seeding.startPoint(graph,modes,boundaryClosed,solver.identitiesOf(graph),null,start,new double[edges],new boolean[edges],PassStart.NONE);
         for(int i=0;i<edges;i++) {
             var pipe=graph.pipes().get(i);
-            if(boundaryClosed[i]||!(pipe.control() instanceof FlowControl.Passive))continue;
+            if(boundaryClosed[i]||!plain(pipe,modes.get(i)))continue;
             if(keep!=null&&keep[i])continue;
             double q=start[i];
             if(Math.abs(q)<=1e-10) {
@@ -225,7 +233,7 @@ final class OneWayClosures {
                 q=solver.initialMassFlow(graph,pipe);
             }
             if(Math.abs(q)>1e-10&&!boundaryAllowed(graph,pipe,q)) {
-                if(illegalWithEitherDensity(graph,pipe,q))boundaryClosed[i]=true;
+                if(illegalWithEitherDensity(graph,pipe,q))closeBoundary(graph,i,boundaryClosed,modes);
             }
         }
     }

@@ -241,12 +241,9 @@ final class ControlLaw {
                 target = Math.max(1, local.pressure() + s.target() - reading.value());
             }
             case LEVEL -> {
-                var view = world.view(sensor.key().host());
-                var state = view.state();
-                var tank = view.tank();
+                var level = world.levelRead(sensor.key().host());
                 var output = world.instrumentPipeReading(s.output());
-                if (state == null
-                        || tank == null
+                if (level == null
                         || output == null
                         || output.volumeFlow() == null
                         || sensor.key().mount().equals("level_boot"))
@@ -258,8 +255,8 @@ final class ControlLaw {
                 if (height > reading.span()) return Decision.noSetpoint("TARGET OUT OF RANGE");
                 // The level's volume (P2 of batch 2026-11-16-supercritical-followups): one dense fluid counts by its
                 // liquid-like weight, so its loop holds a density; any other contents read as before.
-                double volume = DenseReadings.levelVolume(state, world.denseWeight(sensor.key().host()));
-                double desired = tank.geometry().volumeAt(height),
+                double volume = DenseReadings.levelVolume(level.state(), world.denseWeight(sensor.key().host()));
+                double desired = level.geometry().volumeAt(height),
                         flow = Math.max(0, output.volumeFlow());
                 // The inventory error recovered over the horizon, on the balance between two samples, rather than a tuned
                 // integral loop (InventoryControl; the hold on a reading that has not advanced, level(...)).
@@ -307,20 +304,18 @@ final class ControlLaw {
             return Decision.columnFeed(unit, flowFeed(mass, molarMass));
         }
         if (s.action() != ControlSettings.Action.OUTLET) return Decision.noSetpoint("LEVEL: OUTLET ACTION");
-        var view = world.view(sensor.key().host());
-        var state = view.state();
-        var tank = view.tank();
+        var level = world.levelRead(sensor.key().host());
         var valve = world.instrumentPipeReading(world.columnFeedValve(unit));
-        if (state == null || tank == null || valve == null || valve.volumeFlow() == null || sensor.key().mount().equals("level_boot"))
+        if (level == null || valve == null || valve.volumeFlow() == null || sensor.key().mount().equals("level_boot"))
             return Decision.noSetpoint("NO LEVEL BALANCE");
         double height = s.unit() == Sensor.Unit.HEIGHT_PERCENT ? s.target() * reading.span() / 100 : s.target();
         if (height > reading.span()) return Decision.noSetpoint("TARGET OUT OF RANGE");
-        double volume = DenseReadings.levelVolume(state, world.denseWeight(sensor.key().host()));
+        double volume = DenseReadings.levelVolume(level.state(), world.denseWeight(sensor.key().host()));
         double flow = Math.abs(valve.volumeFlow()), density = feedDensity(valve.massFlow(), valve.volumeFlow());
         // The feed's density from its valve's pipe; with nothing flowing, none to turn a volume into mass.
         if (!(flow > 1e-12) || !(density > 0)) return Decision.noSetpoint("NO LEVEL BALANCE");
         // The valve's loop's law (level(...)): the balance over the booked volume through the feed valve between two samples.
-        double requested = level(panel, sensor, reading, world.columnFeedValve(unit), volume, tank.geometry().volumeAt(height), flow, true);
+        double requested = level(panel, sensor, reading, world.columnFeedValve(unit), volume, level.geometry().volumeAt(height), flow, true);
         return Decision.columnFeed(unit, levelFeed(requested, density, molarMass));
     }
 

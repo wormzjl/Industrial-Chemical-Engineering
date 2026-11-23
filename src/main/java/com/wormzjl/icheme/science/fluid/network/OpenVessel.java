@@ -92,10 +92,12 @@ public final class OpenVessel {
         return node.inventory().open()&&FluidThermodynamics.holdsLiquid(node.state())&&condensedVolume(node.state())>node.inventory().volume();
     }
     /** Whether an open vessel has anything to give the atmosphere: gas, or liquid above its fill height. Such a vessel is
-     * never at rest ({@link NetworkReduction#atRest}). */
+     * never at rest ({@link NetworkReduction#atRest}). One that holds no fluid at the bag's resolution
+     * ({@link PassiveStepSolver#holdsNoFluid}) gives nothing, as {@link #releases} gives nothing for it: a residue no step
+     * vents does not keep its island awake. */
     static boolean releasing(PassiveNetwork.Reservoir node) {
         if(GasBlanket.venting(node))return true;
-        if(node.kind()!=PassiveNetwork.NodeKind.RESERVOIR||!node.inventory().open()||node.empty())return false;
+        if(node.kind()!=PassiveNetwork.NodeKind.RESERVOIR||!node.inventory().open()||node.empty()||PassiveStepSolver.holdsNoFluid(node))return false;
         return FluidThermodynamics.holdsPhase(node.state(),GAS)||overflows(node);
     }
 

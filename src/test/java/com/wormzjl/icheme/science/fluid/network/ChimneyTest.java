@@ -27,6 +27,22 @@ class ChimneyTest {
         assertNotEquals(open.inventory(), moved.inventory());
     }
 
+    /**
+     * Batch 2026-11-23-drum-island-hold (A1 a): an empty open vessel shows its surface's pressure, the one it stands at
+     * with its first gram. The owner's tank (y -60, fill height 12) read 101,325 Pa empty and 102,614.9 Pa holding 7 g,
+     * and a drain line into it reversed at every step.
+     */
+    @Test void anEmptyOpenVesselShowsItsSurfacePressure() {
+        var model = com.wormzjl.icheme.fluid.support.FluidTestSupport.networkModel();
+        var tank = PassiveNetwork.emptyVessel(1, -60, 50, 12, true, model);
+        assertTrue(tank.empty());
+        assertEquals(102614.9, tank.state().pressure(), .05);
+        assertEquals(tank.inventory().ambient(), tank.state().pressure(), 0);
+        var drum = PassiveNetwork.emptyVessel(2, -58, 50, 4, false, model);
+        assertEquals(PhaseLayout.AMBIENT_PRESSURE, drum.state().pressure(), 0, "a closed bag keeps 101,325 Pa");
+        assertEquals(NetworkReduction.ambient(model).internalEnergy(), drum.state().internalEnergy(), 0, "and the state it showed before");
+    }
+
     /** Owner C2 A: H + 1.5 L with L = H, never below 10 m. */
     @Test void goodEngineeringPracticeHeight() {
         assertEquals(38, Chimney.gepHeight(15));

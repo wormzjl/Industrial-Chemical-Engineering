@@ -9,6 +9,7 @@ import net.neoforged.neoforge.client.model.data.ModelProperty;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /** World-anchored steel tone. The sprite supplies fine grain, while shared surface points sample the same broad tone. */
@@ -27,21 +28,39 @@ public final class PipeMillFinish {
         ArrayList<BakedQuad> shaded = null;
         for (int i = 0; i < quads.size(); i++) {
             var quad = quads.get(i);
-            var sprite = quad.getSprite();
-            if (sprite == null || (sprite != barePipe && sprite != paintedPipe)) continue;
+            var toned = toned(quad, origin, barePipe, paintedPipe);
+            if (toned == quad) continue;
             if (shaded == null) shaded = new ArrayList<>(quads);
-            int[] vertices = quad.getVertices().clone();
-            for (int v = 0; v < vertices.length; v += IQuadTransformer.STRIDE) {
-                int p = v + IQuadTransformer.POSITION;
-                double x = Float.intBitsToFloat(vertices[p]);
-                double y = Float.intBitsToFloat(vertices[p + 1]);
-                double z = Float.intBitsToFloat(vertices[p + 2]);
-                int c = v + IQuadTransformer.COLOR;
-                vertices[c] = colour(vertices[c], origin.getX() + x, origin.getY() + y, origin.getZ() + z, sprite == paintedPipe);
-            }
-            shaded.set(i, new BakedQuad(vertices, quad.getTintIndex(), quad.getDirection(), sprite, quad.isShade(), quad.hasAmbientOcclusion()));
+            shaded.set(i, toned);
         }
-        return shaded == null ? quads : List.copyOf(shaded);
+        return shaded == null ? quads : Collections.unmodifiableList(shaded);
+    }
+
+    /** Appends each quad of {@code quads} to {@code out} in order, shaded as {@link #shade} shades it or as it is. */
+    public static void shadeInto(List<BakedQuad> quads, @Nullable BlockPos origin,
+            @Nullable TextureAtlasSprite barePipe, @Nullable TextureAtlasSprite paintedPipe, List<BakedQuad> out) {
+        if (origin == null || (barePipe == null && paintedPipe == null)) {
+            out.addAll(quads);
+            return;
+        }
+        for (int i = 0; i < quads.size(); i++) out.add(toned(quads.get(i), origin, barePipe, paintedPipe));
+    }
+
+    /** The quad with its vertex colours toned by world position if its sprite is one of the pipe sprites, else the quad itself. */
+    private static BakedQuad toned(BakedQuad quad, BlockPos origin,
+            @Nullable TextureAtlasSprite barePipe, @Nullable TextureAtlasSprite paintedPipe) {
+        var sprite = quad.getSprite();
+        if (sprite == null || (sprite != barePipe && sprite != paintedPipe)) return quad;
+        int[] vertices = quad.getVertices().clone();
+        for (int v = 0; v < vertices.length; v += IQuadTransformer.STRIDE) {
+            int p = v + IQuadTransformer.POSITION;
+            double x = Float.intBitsToFloat(vertices[p]);
+            double y = Float.intBitsToFloat(vertices[p + 1]);
+            double z = Float.intBitsToFloat(vertices[p + 2]);
+            int c = v + IQuadTransformer.COLOR;
+            vertices[c] = colour(vertices[c], origin.getX() + x, origin.getY() + y, origin.getZ() + z, sprite == paintedPipe);
+        }
+        return new BakedQuad(vertices, quad.getTintIndex(), quad.getDirection(), sprite, quad.isShade(), quad.hasAmbientOcclusion());
     }
 
     /** Scale packed RGB equally; vertex alpha and the separate block tint are preserved. */

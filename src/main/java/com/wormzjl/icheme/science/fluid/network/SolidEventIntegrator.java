@@ -63,9 +63,10 @@ final class SolidEventIntegrator {
      * 1 kg/s. It is decided once, where the
      * closures are decided, and such a pipe keeps its state for the interval: no threshold on a real flow fires inside a
      * step (D42's resolution flow, read as still before, is about 1 kg/s in 1 m of 100 mm LNG line, and cold fuzz seed
-     * 829's draining tank, 0.38 m/s, met it inside its step).
+     * 829's draining tank, 0.38 m/s, met it inside its step). The hot coil's pass reads the same rule on a committed
+     * interval's mean flows ({@link CrackingCoil#apply}): a still pipe reacts nothing.
      */
-    private static boolean[] still(double[] flows) {
+    static boolean[] still(double[] flows) {
         double largest=1;for(double q:flows)largest=Math.max(largest,Math.abs(q));
         boolean[] still=new boolean[flows.length];
         for(int i=0;i<flows.length;i++)still[i]=Math.abs(flows[i])<=PassiveStepSolver.NEWTON_TOLERANCE*largest;

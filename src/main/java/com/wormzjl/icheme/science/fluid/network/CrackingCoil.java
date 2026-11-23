@@ -6,8 +6,10 @@ import com.wormzjl.icheme.science.reaction.CrackingPlug;
 import com.wormzjl.icheme.science.reaction.TagPlan;
 import com.wormzjl.icheme.science.thermo.NumericalBox;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -16,7 +18,8 @@ import java.util.TreeMap;
  * interval. On a complete pass the pipe takes the reaction heat {@code q} (J/kg, at or below 0) on the snapshot, a fired coil
  * the same {@code q} in its demand ({@link FiredCoil#reaction}), and the plan the paid cracking ({@link TagPlan#withPaid}: per
  * carrier {@code w_c X_c} kg per kg of the stream, posted as {@code cracked_paid} in place of the passage's warm terms). A
- * pass that does not complete leaves the passage warm for the slice. Every other fired coil's reaction heat is 0, so a stale
+ * pass that does not complete leaves the passage warm for the slice, and so does a pipe still over the committed interval
+ * (the engine's rest rule, {@code SolidEventIntegrator.still}): it gets no pass. Every other fired coil's reaction heat is 0, so a stale
  * one never stays. As {@code Decoke.apply}: the heat and the paid mass of a slice come from one pass.
  *
  * <p>The passage, read on the committed interval as {@code Decoke.passage} reads it: the donor is the end the larger mass
@@ -69,7 +72,9 @@ public final class CrackingCoil {
         var paid = new TreeMap<Long, List<TagPlan.Crack>>();
         var burns = new TreeMap<Long, TagPlan.Burn>();
         if (cracking != null && committed != null && !plan.hotIds().isEmpty()) {
+            var still = still(committed);
             for (long id : plan.hotIds()) {
+                if (still.contains(id)) continue;
                 var warm = plan.passages(id);
                 if (warm.isEmpty() && cracking.light() == null) continue;
                 var law = lawOf(snapshot, id);
@@ -114,6 +119,23 @@ public final class CrackingCoil {
             out.put(e.getKey(), new TagPlan.Burn(sum.keySet().stream().mapToInt(Integer::intValue).toArray(), sum.values().stream().mapToDouble(Double::doubleValue).toArray()));
         }
         return out;
+    }
+
+    /**
+     * The pipes still over the committed interval, by id: the engine's rest rule ({@link SolidEventIntegrator#still}) on each
+     * transfer's mean mass flow, both directions. A roundoff flow is no stream: it has no residence time (the passage's volume
+     * over a vanishing volume flow, 1.6e22 s at 1.9e-19 kg/s) and reacts nothing, so its passage stays warm for the slice.
+     */
+    private static Set<Long> still(PassiveIntervalSolver.Result committed) {
+        var transfers = committed.pipeTransfers();
+        double seconds = committed.advancedSeconds();
+        if (!(seconds > 0)) return Set.of();
+        var flows = new double[transfers.size()];
+        for (int i = 0; i < flows.length; i++) flows[i] = (transfers.get(i).forward().massKg() + transfers.get(i).reverse().massKg()) / seconds;
+        var rest = SolidEventIntegrator.still(flows);
+        var ids = new HashSet<Long>();
+        for (int i = 0; i < flows.length; i++) if (rest[i]) ids.add(transfers.get(i).pipeId());
+        return ids;
     }
 
     private static HeatLaw lawOf(PassiveNetwork graph, long id) {
@@ -185,13 +207,13 @@ public final class CrackingCoil {
         if (!(high > low)) return null;
         var curve = HeatCurve.sample(model, amounts, state.pressure(), low, high, law.films(), NetworkReduction.particles(model, donor), checkpoint);
         double massFlow = stream.massKg() / seconds;
-        CrackingPlug.Result r; double wall; int passes, steps;
+        CrackingPlug.Result r; double wall; int passes, steps; long evaluations;
         if (law instanceof FiredCoil coil) {
             double demand = curve.enthalpyAt(coil.setTemperature()) - hIn, rise = coil.setTemperature() - tIn;
             double cp = rise > 0 && demand > 0 ? demand / rise : capacity(curve, tIn);
             double cap = coil.available() > 0 ? coil.available() / massFlow : 0;
             var held2 = CrackingPlug.hold(feed, tIn, cp, tau, demand, cap);
-            r = held2.pass(); wall = held2.wall(); passes = held2.rounds(); steps = held2.steps();
+            r = held2.pass(); wall = held2.wall(); passes = held2.rounds(); steps = held2.steps(); evaluations = held2.evaluations();
         } else {
             var segments = new ArrayList<CrackingPlug.Segment>();
             wall = 0;
@@ -209,10 +231,11 @@ public final class CrackingCoil {
             double tOut = curve.temperatureAt(hIn + wall), rise = tOut - tIn;
             double cp = Math.abs(rise) > 1e-6 ? wall / rise : capacity(curve, tIn);
             if (!(cp > 0)) cp = capacity(curve, tIn);
-            r = CrackingPlug.run(feed, tIn, cp, segments); passes = 1; steps = r.steps();
+            r = CrackingPlug.run(feed, tIn, cp, segments); passes = 1; steps = r.steps(); evaluations = r.evaluations();
         }
         SolverDiagnostics.count(SolverDiagnostics.crackingPlugs, passes);
         SolverDiagnostics.count(SolverDiagnostics.crackingPlugSteps, steps);
+        SolverDiagnostics.count(SolverDiagnostics.crackingPlugEvaluations, evaluations);
         if (!r.complete()) return null;
         var kg = new double[mw.length];
         for (int i = 0; i < at.size(); i++) kg[at.get(i)] = feed.w()[i] * r.x()[i];
@@ -252,7 +275,7 @@ public final class CrackingCoil {
             }
         }
         if (!any) return null;
-        return new CrackingPlug.Gas(light::rates, light.nu(), light.heats(), amounts, inert, pascal, made, light.reversible(), light.atoms());
+        return new CrackingPlug.Gas(light, light.nu(), light.heats(), amounts, inert, pascal, made, light.reversible(), light.atoms());
     }
 
     /** The accounts the extents {@code xi} book (T4): per species {@code sum_j nu_ij xi_j} moles as kg of its account per kg; null for none. */

@@ -2466,6 +2466,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** The status clause of a held registration beside a device's network: its position, as {@link #heldClause} writes it. */
     public static final String HELD_DEVICE="HELD DEVICE: ";
     public FluidView view(long id){owned();return views.view(id,new HashMap<>());}
+    /** Vessel {@code id}'s state and geometry as {@link #view} shows them, or null where it shows none, without building the view. */
+    public @org.jetbrains.annotations.Nullable LevelRead levelRead(long id){owned();return views.levelRead(id);}
     /**
      * The liquid-like weight of what device {@code id} shows, on the server's own state ({@link DenseReadings}, P2 of batch
      * 2026-11-16-supercritical-followups): NaN unless it is one dense fluid. Read with {@link #view} by a level's readers

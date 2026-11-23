@@ -71,7 +71,7 @@ final class DeviceModes {
     static boolean regulating(PassiveNetwork graph,int e,FlowControl.Mode mode) {
         return graph.pipes().get(e).control() instanceof FlowControl.Valve?mode==FlowControl.Mode.VALVE_REGULATING:mode==FlowControl.Mode.CLOSED||mode==FlowControl.Mode.INLET_WRONG_PHASE;
     }
-    FlowControl.Mode nextMode(StepEquations equations,int i,FlowControl.Mode mode,double flow,double head,List<FluidThermodynamics.State> states,
+    FlowControl.Mode nextMode(StepEquations equations,double[] x,int i,FlowControl.Mode mode,double flow,double head,List<FluidThermodynamics.State> states,
                                       FluidThermodynamics.State up,StepEquations.Transport suction,double tolerance) {
         var graph=equations.graph;var pipe=graph.pipes().get(i);double rho=suction.density();var next=mode;
         // Owner decision of 2026-11-10 (option A, batch 2026-11-10-custom-shader-system): a closed device never reopens toward
@@ -104,15 +104,28 @@ final class DeviceModes {
             if(!Double.isNaN(equations.fixedOpenings[i]))return equations.fixedOpenings[i]==0?FlowControl.Mode.CLOSED:FlowControl.Mode.VALVE_CONFLICT;
             if(valve.bare())return FlowControl.Mode.VALVE_OPEN;
             if(!valve.pressureControl()) {
-                double target=valve.targetMassFlow(rho),band=Math.max(1e-10,1e-8*target);boolean stands=solver.constants.standing.get(i);
-                if(target==0&&!stands)return FlowControl.Mode.CLOSED;
+                double planned=valve.targetMassFlow(rho);boolean stands=solver.constants.standing.get(i);
+                if(planned==0&&!stands)return FlowControl.Mode.CLOSED;
+                // HEAT_CONTROL_PLAN.md section 10, stage 2: a fitted bypass's regulating valve is tested on the flow its row asks of its
+                // leg at this point (StepEquations#mixTarget): open where that is more than the open valve passes, shut where it is
+                // less than nothing.
+                double mixed=equations.mixTarget(i,x);boolean row=!Double.isNaN(mixed);
+                double target=row?mixed:planned,band=Math.max(1e-10,1e-8*Math.abs(target));
                 if(mode==FlowControl.Mode.VALVE_REGULATING) {
                     if(flow<-band)return FlowControl.Mode.CLOSED;
                     if(head<-.01||target>equations.capLimit(i,0,equations.cachedTransport[pipe.first()])*(1+1e-8))return FlowControl.Mode.VALVE_OPEN;
                 } else if(mode==FlowControl.Mode.VALVE_OPEN) {
                     if(flow<-band)return FlowControl.Mode.CLOSED;
                     if(!stands&&flow>target+band)return FlowControl.Mode.VALVE_REGULATING;
-                } else if(mode==FlowControl.Mode.CLOSED&&head>.01)return FlowControl.Mode.VALVE_OPEN;
+                } else if(mode==FlowControl.Mode.CLOSED&&head>.01) {
+                    // Batch 2026-11-23-drum-island-hold (K1): a closed valve with a target reopens regulating where its line, open
+                    // on this closed point's pressures, would pass more than the target, and open where it would pass less. Open
+                    // first, a column outlet starting again from 2.5 bar into a header at rest was solved at the 147 kg/s its
+                    // open line passes before it might regulate its 5.46 kg/s, and that pass failed at every step size.
+                    if(row&&!(target>band))return FlowControl.Mode.CLOSED;
+                    double open=solver.lawFlow(graph,pipe,states.get(pipe.first()).pressure(),states.get(pipe.second()).pressure());
+                    return !stands&&open>target+band?FlowControl.Mode.VALVE_REGULATING:FlowControl.Mode.VALVE_OPEN;
+                }
                 return next;
             }
             if(mode==FlowControl.Mode.VALVE_REGULATING&&flow<-1e-10)next=FlowControl.Mode.CLOSED;

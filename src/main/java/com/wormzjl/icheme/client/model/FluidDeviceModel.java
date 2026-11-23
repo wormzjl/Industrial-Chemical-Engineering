@@ -163,9 +163,12 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
         var cached = quads.get(key);
         if(cached==null){if(quads.size()>=CACHE)quads.clear();cached=quads.computeIfAbsent(key,this::bake);}
         if (renderType != null && renderType == RenderType.translucent()) return cached.glass;
-        var solid = PipeMillFinish.shade(cached.solid, position, millSprites.bare(), millSprites.painted());
-        if (renderType != null) return solid;
-        return java.util.stream.Stream.concat(solid.stream(), cached.glass.stream()).toList();
+        if (renderType != null) return PipeMillFinish.shade(cached.solid, position, millSprites.bare(), millSprites.painted());
+        // Without a render type: one list of the toned solid quads, then the glass.
+        var all = new ArrayList<BakedQuad>(cached.solid.size() + cached.glass.size());
+        PipeMillFinish.shadeInto(cached.solid, position, millSprites.bare(), millSprites.painted(), all);
+        all.addAll(cached.glass);
+        return java.util.Collections.unmodifiableList(all);
     }
 
     /** Chunk config changes and recovery from a reflection pass failure must also refresh inline fitting quads. */

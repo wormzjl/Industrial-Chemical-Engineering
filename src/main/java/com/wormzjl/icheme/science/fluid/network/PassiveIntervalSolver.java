@@ -220,6 +220,39 @@ public final class PassiveIntervalSolver {
      * step, so this is a bound on how far below the controller's own estimate the search may go
      * before the event is simply declared where the integration currently stands. */
     private static final int MAXIMUM_TRANSITION_REJECTIONS=40;
+    /**
+     * The step sizes a failed solve refused within one interval (batch 2026-11-23-drum-island-hold, H1). The controller
+     * doubles after an accepted step whose state change is small, whatever was refused before. A size refused once may
+     * have met a passing event, and is tried again at once, as before. A size refused again after steps were accepted
+     * below it is the island's own limit there: the step is then held at half that size or below for {@link #FIRST}
+     * accepted steps before the limit is tried again, and for twice as many after each further refusal, up to
+     * {@link #MAXIMUM}. A smaller size refused once meanwhile leaves the limit standing. A steady
+     * vent whose 4 s step failed and whose 2 s step converged was refused at 4 s after every accepted step, 10 times in
+     * a 20 s interval, with two thirds of its Newton iterations in those attempts. The hold only delays growth, so no
+     * interval is kept at a small step for good, and it reads the interval's own attempts alone, so a replay repeats it.
+     * A step refused for its state change is the controller's own estimate and is not counted here.
+     */
+    static final class GrowthHold {
+        static final int FIRST=4,MAXIMUM=64;
+        /** The smallest size refused once, and the limit: a size refused again after steps were accepted below it. */
+        private double refused=Double.POSITIVE_INFINITY,limit=Double.POSITIVE_INFINITY;
+        private int holdFor,held;private boolean acceptedBelow;
+        /** A failed solve refused a step of {@code step} seconds. */
+        void refused(double step) {
+            if(step>=limit){holdFor=Math.min(2*holdFor,MAXIMUM);held=holdFor;return;}
+            if(step>=refused&&acceptedBelow){limit=step;holdFor=FIRST;held=FIRST;refused=Double.POSITIVE_INFINITY;acceptedBelow=false;return;}
+            refused=Math.min(refused,step);acceptedBelow=false;
+        }
+        /** A step of {@code step} seconds was accepted: the largest step the next attempt may take, half the limit while
+         * it is held and no bound otherwise. A step at a recorded size or above shows the size passes now and clears
+         * that record. */
+        double cap(double step) {
+            if(step>=limit){limit=Double.POSITIVE_INFINITY;holdFor=0;held=0;}
+            if(step>=refused)refused=Double.POSITIVE_INFINITY;else if(refused<Double.POSITIVE_INFINITY)acceptedBelow=true;
+            if(held>0){held--;return .5*limit;}
+            return Double.POSITIVE_INFINITY;
+        }
+    }
     private static final String TRANSITION_REJECTION="Solid transport transition inside the step";
     private static final String REOPEN_REJECTION="Backward-Euler boundary reopened";
 
@@ -290,6 +323,8 @@ public final class PassiveIntervalSolver {
         com.wormzjl.icheme.science.fluid.thermo.ThermoHold lastHold=null;int holdRejections=0;boolean lastWasHold=false;
         // The t0 flows of one rate solve, for a segment that starts with none known and plans heat actuators (below).
         double[] rateFlows=null;
+        // The sizes the Newton refused in this interval, and how long the step is held below them ({@link GrowthHold}).
+        var growth=new GrowthHold();
         for(int attempt=0;attempt<settings.maximumAttempts&&elapsed<duration&&declared==null;attempt++) {
             checkpoint.run();double step=Math.min(h,duration-elapsed);
             try {
@@ -347,7 +382,12 @@ public final class PassiveIntervalSolver {
                 boolean ok=step<=transitionFloor||change<=STATE_CAP||jump;
                 SolverDiagnostics.attempt(attempt,step,ok,ok&&jump&&step>transitionFloor?"be-jump":ok&&step<=transitionFloor&&change>STATE_CAP?"be-floor":"be-state",change);
                 if(!ok){previousStateChange=change;previousStateStep=step;throw new StateChangeRejection("Backward-Euler state change "+change);}
-                accepted=replace(accepted,result);last=result;lastStep=step;elapsed+=step;acceptedCount++;consecutiveRejects=0;previousStateChange=0;
+                // HEAT_CONTROL_PLAN.md section 9: an air cooler holding an outlet temperature carries the air share that made its booked
+                // heat; section 10: a fitted bypass's regulating valve the flow it booked.
+                if(SolverDiagnostics.ENABLED){var valves=new HashMap<Long,String>();
+                    for(int e=0;e<accepted.pipes().size()&&e<result.modes().size();e++)if(accepted.pipes().get(e).control() instanceof FlowControl.ControlValve)valves.put(accepted.pipes().get(e).id(),result.modes().get(e).name());
+                    SolverDiagnostics.stepModes(valves);}
+                accepted=implicit.readBack(replace(accepted,result),result);last=result;lastStep=step;elapsed+=step;acceptedCount++;consecutiveRejects=0;previousStateChange=0;
                 var flush=flushTraces(accepted,checkpoint);if(flush!=null)accepted=flush.graph();
                 declared=settled;
                 implicit.markBackwardEulerAccepted(accepted,result);
@@ -360,7 +400,7 @@ public final class PassiveIntervalSolver {
                 if(flush!=null)boundaries.addAll(flush.boundaries());
                 var flows=result.massFlows();for(int i=0;i<transferred.length;i++)transferred[i]+=step*flows[i];
                 double factor=change>0?Math.clamp(.9*Math.sqrt(STATE_CAP/change),.5,2):2;
-                h=Math.min(settings.maximumStep,Math.max(h,step)*factor);
+                h=Math.min(Math.min(settings.maximumStep,Math.max(h,step)*factor),growth.cap(step));
                 // Owner decision D42: an island the gauge reads at rest at this accepted step (NetworkReduction step 6 on its
                 // end state and its flows) is no longer stepped. The rest of the interval is the identity: nothing moves, so
                 // the step's transfers stand as booked and the interval's averages are what the steps moved.
@@ -383,7 +423,7 @@ public final class PassiveIntervalSolver {
                 h=step*.5;
             }catch(SparseNewton.Nonconvergence|IllegalArgumentException|StateChangeRejection rejected) {
                 lastRejection=String.valueOf(rejected.getMessage());
-                if(!(rejected instanceof StateChangeRejection))SolverDiagnostics.attempt(attempt,step,false,diagnosticReason(rejected),Double.NaN);
+                if(!(rejected instanceof StateChangeRejection)){SolverDiagnostics.attempt(attempt,step,false,diagnosticReason(rejected),Double.NaN);growth.refused(step);}
                 // A trial a phase hold refused - directly, or a Newton pass whose failing line search it stopped - is
                 // counted under its own key (one per phase set; never folded into "Other"), so a checkpoint, a view and the
                 // certificate's transition check all see it.

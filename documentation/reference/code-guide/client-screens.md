@@ -63,7 +63,7 @@ Open, update, Apply and close of a fluid device screen:
 1. Server: the `FluidDeviceMenu` constructor subscribes the menu to its device's presentation bucket; the block entity calls `replayOnOpen`, which replays the cached snapshot. No solver runs.
 2. Client: the menu starts from `FluidNetwork.lastDelivered(identity)` (the view this session last received, LRU of 32); with none and no snapshot yet, the screen says it waits for the next simulation update.
 3. `acceptStatic` stores the per-revision part (kind, component axis, presets, names, weights); `acceptLive` joins the per-bucket part (view, controls, reply) into a `MenuData` and validates it (`requireCrystalAxis`). A live payload before any static one is ignored.
-4. Each frame `refresh` reads the menu's data; drafts reload from the controls only when `view.inputRevision()` changes; a new reply is detected by its message revision. The door is placed again each frame from the view, so meters follow the plant while widgets keep their slots.
+4. Each frame `refresh` reads the menu's data; drafts reload from the controls only when `view.inputRevision()` changes; a new reply is detected by its message revision. The door's rows are built and placed again when a new delivery, another selected sample, the instruments' sensors or the block state arrives (`shownDeviceRows`), so meters follow the plant while widgets keep their slots; every draft or display change rebuilds the screen. Every page's frame, widgets too, draws in one batch (`frame`); a game widget (`vanilla`), the table's scroll bar and the accessory notes draw past the canvas, after `GuiCanvas.drawOut` sends out what the batch holds.
 5. Apply builds `FluidNetwork.Controls` with the revision and sends it (`sendEdit`); a heat side's Apply carries `heatControl` and shows on Overview for air coolers and on Control for exchanger and kettle sides. Furnace Overview Apply sends the shared burner intent and radiant outlet setpoint; Recover solids sends a recover payload, Check lines a lines payload, the side selector a partner payload (the server opens the other side's menu). The message display shows waiting until the engine's reply ("Queued…", "Applied", "Not applied: …") arrives with a later bucket.
 6. Closing calls `removed`, which unsubscribes. Logging out clears the delivered-view cache.
 
@@ -127,6 +127,6 @@ The status words, the overview table, the Solids rows and the Control tab's stat
 - A tank's Accessory tab must not size its scroll bar from pipe information: a tank's view carries none.
 - The GUI says "Organic phase" and "Aqueous phase"; code identifiers and stream ids still say free water.
 - `MachineScreen` keeps its own name entry (no follow, no Enter), unlike the screens on `NameEntry`.
-- `EquipmentConstructorScreen` and `PipelineToolScreen` do not draw their frame in one batch: their `PaintSwatch` widgets fill straight on `GuiGraphics`. `GaugeScreen`, `MachineScreen`, `ControlPanelScreen` (and the assembly and datasheet screens) do.
+- `EquipmentConstructorScreen` and `PipelineToolScreen` do not draw their frame in one batch: their `PaintSwatch` widgets fill straight on `GuiGraphics`. `GaugeScreen`, `MachineScreen`, `ControlPanelScreen`, `FluidDeviceScreen` (and the assembly and datasheet screens) do.
 
-**Snapshot:** `ed057125b`, 2026-11-22.
+**Snapshot:** `67fe3eeaf`, 2026-11-24.

@@ -14,6 +14,10 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-11-23-column-fence-lag/](2026-11-23-column-fence-lag/README.md) | A shorter lag between a running column and its port islands: no fence (L = 0) | Built 2026-11-23 (W0 to W4); merged in 0.37.1, 2026-11-24; D3 open |
+| [2026-11-23-cracking-still-pipe/](2026-11-23-cracking-still-pipe/README.md) | No cracking pass on a still pipe (a round-deadline hold at the test world's start) | Built 2026-11-23; merged in 0.37.1, 2026-11-24 |
+| [2026-11-23-drum-island-hold/](2026-11-23-drum-island-hold/README.md) | Holds of an air cooler and drum island on the test plant's gas outlet: trace cracking progress and accounts, an empty tank's pressure, the rest test; the furnace's outlet temperature (fuel, the coil's local solve); a set point held in the step by an air cooler and by an exchanger's fitted bypass; a capped line's start | Built 2026-11-23 to 24; merged in 0.37.1, 2026-11-24; open items in its README |
+| [2026-11-23-overview-gui-performance/](2026-11-23-overview-gui-performance/README.md) | Device screen draw calls, per-frame row building, level loops, slice-plan heat curves, mill finish copies | Fixes 1 to 8 built 2026-11-23; merged in 0.37.1, 2026-11-24 |
 | [2026-11-22-release-0360/](2026-11-22-release-0360/README.md) | Equipment, operations GUI, Field Guide and release gate fixes | Implemented 2026-11-22 (0.36.0) |
 | [2026-11-21-gas-turbine-model/](2026-11-21-gas-turbine-model/README.md) | Turbine geometry, shared stacks and matched exhaust cladding | Implemented 2026-11-22 (0.36.0) |
 | [2026-11-21-combustion-engine-model/](2026-11-21-combustion-engine-model/README.md) | V-bank engine skids, jacketed exhaust and textured radiators with animated fans | Implemented 2026-11-22 (0.36.0) |

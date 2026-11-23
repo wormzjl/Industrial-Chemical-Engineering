@@ -58,7 +58,7 @@ public final class Burners {
     public static final double PRESSURE=201325;
     /** The share of the fuel asked for below which the fuel counts short (LOW FUEL). */
     public static final double SHORT=.98;
-    /** Fuel asked for over the demand: the cap stands just above it, so the coil reaches its set point. */
+    /** The fuel receiver's and its outlet's sizing margin over the rated firing ({@link #fuelBufferVolume}, {@link #fuelBufferOutlet}). */
     public static final double MARGIN=1.01;
     /** One minute of rated firing on methane from a 4 bar absolute receiver at 25 °C. */
     public static final double RESERVE_SECONDS = 60, RESERVE_FILL_PRESSURE = 400_000, RESERVE_FILL_TEMPERATURE = 298.15;
@@ -85,7 +85,7 @@ public final class Burners {
     public static double fired(double radiant){return Math.max(0,radiant)*FIRED_PER_RADIANT;}
     /** The radiant coil's most heat, W, from {@code fired} W of fuel. */
     public static double radiant(double fired){return Math.max(0,fired)/FIRED_PER_RADIANT;}
-    /** The coil's limit ({@link FiredCoil#limit}) for {@code fired} W of fuel delivered to a coil of {@code duty} W. */
+    /** The coil's limit ({@link FiredCoil#limit}) for {@code fired} W of fuel delivered to a coil of {@code duty} W: the cap of burners that do not deliver what they ask for. */
     public static double limit(double fired,double duty){return duty>0?Math.min(1,radiant(fired)/duty):0;}
     /** The fans' shaft power, W, at {@code fired} W of fuel. */
     public static double fanPower(double fired){return FAN_SHAFT_PER_FIRED*Math.max(0,fired);}

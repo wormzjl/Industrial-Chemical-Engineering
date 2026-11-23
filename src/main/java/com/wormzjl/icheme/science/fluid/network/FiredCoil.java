@@ -12,8 +12,9 @@ package com.wormzjl.icheme.science.fluid.network;
  * this coil's heat.
  *
  * <p>The heat comes from the burners' fuel (batch 2026-11-09-furnace-fuel-power, {@link Burners}): {@code limit}, a slice
- * input from 0 to 1, is the share of the design duty that the fuel delivered and the combustion-air fans allow: 0 with the
- * fans unpowered or no fuel, {@link Burners#radiant} of the fired heat over the duty when the fuel is short, 1 otherwise.
+ * input from 0 to 1, is the share of the design duty that the fuel and the combustion-air fans allow: 0 with the fans
+ * unpowered or no fuel, 1 while the burners deliver the fuel asked for (the receiver covers a slice's rise), and
+ * {@link Burners#limit} of the fired heat over the duty when the fuel is short or has not arrived yet.
  * The fuel's heat is booked by the burners, the coil's own as its {@code HEAT} boundary.</p>
  *
  * <p>{@code reaction} (batch 2026-11-16-solute-reaction-system, T3 stage 2, the owner's S2), a slice input: the reaction heat
@@ -21,6 +22,19 @@ package com.wormzjl.icheme.science.fluid.network;
  * ({@link PassiveNetwork.Pipe#reactionHeat}). The demand counts it: the heat is β · |ṁ| · (h_set − h_in − q), so with β at 1 the
  * outlet holds its set point while the stream cracks, and the duty caps the sum. 0 for a coil that cracks nothing (or
  * cracks in its warm form, whose heat its receiving vessel takes).</p>
+ *
+ * <p>The local solve (batch 2026-11-23-drum-island-hold, P2): in a step, h_set is read at the pressure the coil's outlet has
+ * in that step, an unknown of the step, on a parabola in that pressure sampled with the curve
+ * ({@code PassiveStepSolver.setParabola}; a flashing stream at a fixed enthalpy moves 0.025 to 0.035 K per kPa), and where
+ * the coil delivers into a junction it also takes the heat that puts that fitting's contents on the set point within the
+ * step ({@link #heat(HeatCurve,double,double,double,double,double,double,double)}): the outlet's reading is on the set point
+ * whatever its pressure does and whatever its buffer holds, while the bound and the duty allow it.</p>
+ *
+ * <p>A set point on a plateau (HEAT_CONTROL_PLAN.md section 9): where the stream's curves hold a plateau whose saturation
+ * temperature over the pressures sampled brackets the set point, h_set is a {@link SetPointRamp}'s: a coil set exactly on a pure
+ * stream's saturation temperature boils half of it, one set {@link SetPointRamp#BAND} above boils all of it, and its own
+ * boiling settles its outlet's pressure where saturation meets the set point. Elsewhere, and on every stream without a plateau
+ * (a crude), the parabola.</p>
  *
  * @param partner the convection coil's connection id, 0 for none: the coil whose flue gas this one's heat sets
  */
@@ -44,6 +58,45 @@ public record FiredCoil(double setTemperature,double duty,double firing,long par
         if(mass==0||firing==0)return 0;
         return firing*mass*(curve.enthalpyAt(setTemperature)-inlet-reaction);
     }
+    /**
+     * The heat in the step's own state (batch 2026-11-23-drum-island-hold, P2): the set enthalpy read at the outlet's
+     * pressure, {@code h_set(P) = h_set(P0) + slope (P − P0) + curvature (P − P0)²} ({@code pressureMove} = P − P0), and,
+     * where the coil delivers into a fitting ({@code holdRate} > 0: m_J/dt times the coil's share of what the fitting
+     * receives), the heat that puts the fitting's contents on the set point within the step, {@code fit = holdRate (h_set(P) −
+     * held)}, at most the stream's own rise either way and at most {@code headroom} (W) of heat: β · max(0, |ṁ| rise +
+     * clamp(fit, −|ṁ| rise, min(|ṁ| rise, headroom))), rise = h_set(P) − h_in − q. {@code headroom} is what the duty left
+     * over the stream's own demand as the step was planned ({@link #headroom}), so the heat stays within the duty but for
+     * the stream's own change inside the step. Without a fitting the heat is {@link #heat(HeatCurve,double,double)}'s on h_set(P).
+     */
+    @Override public double heat(HeatCurve curve,double inlet,double massFlow,double slope,double curvature,double pressureMove,double holdRate,double held,double headroom) {
+        return heat(curve,inlet,massFlow,slope,curvature,pressureMove,holdRate,held,headroom,null);
+    }
+    /** That heat with the set point on a plateau's ramp where {@code ramp} is not null (section 9; {@link #setEnthalpy(HeatCurve,double,double,double,SetPointRamp)}). */
+    @Override public double heat(HeatCurve curve,double inlet,double massFlow,double slope,double curvature,double pressureMove,double holdRate,double held,double headroom,SetPointRamp ramp) {
+        double mass=Math.abs(massFlow);
+        if(mass==0||firing==0)return 0;
+        double set=setEnthalpy(curve,slope,curvature,pressureMove,ramp),rise=set-inlet-reaction;
+        if(holdRate==0)return firing*mass*rise;
+        double bound=Math.max(0,mass*rise);
+        return firing*Math.max(0,mass*rise+Math.clamp(holdRate*(set-held),-bound,Math.min(bound,Math.max(0,headroom))));
+    }
+    /** The set enthalpy, J/kg, {@code pressureMove} Pa off the curve's pressure on the parabola {@code slope}, {@code curvature}. */
+    double setEnthalpy(HeatCurve curve,double slope,double curvature,double pressureMove) {
+        return setEnthalpy(curve,slope,curvature,pressureMove,null);
+    }
+    /**
+     * The set enthalpy on a plateau's ramp where {@code ramp} is not null (HEAT_CONTROL_PLAN.md section 9): a stream boiling at
+     * the set temperature is boiled in part, half of it where its saturation temperature at the outlet's pressure equals the
+     * set point and all of it {@link SetPointRamp#BAND} below, so the coil's own boiling settles its pressure where saturation
+     * meets the set point; elsewhere P2's parabola.
+     */
+    double setEnthalpy(HeatCurve curve,double slope,double curvature,double pressureMove,@org.jetbrains.annotations.Nullable SetPointRamp ramp) {
+        if(ramp!=null)return ramp.enthalpy(setTemperature,pressureMove);
+        double set=curve.enthalpyAt(setTemperature);
+        return slope==0&&curvature==0?set:set+slope*pressureMove+curvature*pressureMove*pressureMove;
+    }
+    @Override public boolean setPoint(){return true;}
+    @Override public double setPointTemperature(){return setTemperature;}
     public FiredCoil withFiring(double value){return new FiredCoil(setTemperature,duty,value,partner,limit,reaction);}
     public FiredCoil withLimit(double value){return new FiredCoil(setTemperature,duty,firing,partner,value,reaction);}
     /** This coil with the reaction heat {@code value} J/kg (T3 stage 2), at or below 0. */
@@ -56,5 +109,14 @@ public record FiredCoil(double setTemperature,double duty,double firing,long par
         if(!(rise>0)||cap==0)return withFiring(0);
         double demand=Math.abs(massFlow)*rise;
         return withFiring(demand<=cap?1:cap/demand);
+    }
+    /**
+     * What the duty leaves over the stream's own demand for a step that starts drawing {@code massFlow} at {@code inlet} on
+     * {@code curve}, W (P2): {@code max(0, available − |ṁ0| rise0)}, at the step's start flow and pressure; 0 for a coil the
+     * duty limits, whose fitting's heat can then only take heat away. The bound of the fitting's heat in
+     * {@link #heat(HeatCurve,double,double,double,double,double,double,double,double)}.
+     */
+    public double headroom(HeatCurve curve,double inlet,double massFlow) {
+        return Math.max(0,available()-Math.abs(massFlow)*(curve.enthalpyAt(setTemperature)-inlet-reaction));
     }
 }

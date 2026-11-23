@@ -6,7 +6,6 @@ import com.wormzjl.icheme.science.display.DisplayUnit;
 import com.wormzjl.icheme.science.material.MaterialName;
 import net.minecraft.network.chat.Component;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
@@ -77,11 +76,12 @@ public final class ProcessUi {
         // Escape closes the screen, and Tab retains ordinary focus traversal.
         return key!=GLFW.GLFW_KEY_ESCAPE&&key!=GLFW.GLFW_KEY_TAB;
     }
-    public static void tableRow(GuiGraphics g,Font font,String[] cells,int x,int y,int width,boolean header){
-        g.fill(x,y-2,x+width,y+12,header?LINE:PANEL);int at=x,first=width/2;
+    /** A table row on the canvas: its band, then each cell's text cut to the cell, the first cell half the width. */
+    public static void tableRow(com.wormzjl.icheme.client.gui.common.kit.Canvas canvas,String[] cells,int x,int y,int width,boolean header){
+        canvas.fill(x,y-2,x+width,y+12,header?LINE:PANEL);int at=x,first=width/2;var measure=canvas.measure();
         for(int i=0;i<cells.length;i++){
             int cellWidth=i==0?first:(width-first)/Math.max(1,cells.length-1);
-            g.drawString(font,font.plainSubstrByWidth(cells[i],Math.max(0,cellWidth-6)),at+3,y,header?TEXT:MUTED,false);at+=cellWidth;
+            canvas.text(measure.cut(cells[i],Math.max(0,cellWidth-6)),at+3,y,header?TEXT:MUTED);at+=cellWidth;
         }
     }
 

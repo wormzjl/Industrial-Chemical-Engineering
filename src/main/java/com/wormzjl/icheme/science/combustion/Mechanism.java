@@ -191,11 +191,62 @@ public final class Mechanism {
         }
     }
 
+    /**
+     * The gas steps' rates into {@code rates}, as {@link #rates} gives them, and their slopes by the amounts
+     * {@code slopes[j][i] = d r_j / d n_i} (1/s, the first entries of each row, one per species) at the fixed {@code volume}:
+     * {@code r_j = k_j (F_j - B_j) V}, {@code F_j} the orders' product and {@code B_j} the products' over {@code K_c} (0 for an
+     * irreversible step). A concentration {@code c_s = max(0, n_s) P / (R T N)} moves with its own amount and with the total
+     * {@code N}: {@code d c_s / d n_i = P / (R T N) (delta_si - max(0, n_s) / N)}. The slope of {@code max(0, n)} is taken as 1
+     * at and below 0 (the right-hand slope: a trial state rounds an amount to just below 0, and no solution holds one below
+     * 0). A surface step is refused: the cracking plug, the one caller, has none.
+     */
+    public void slopes(double[] amounts, double inertMoles, double kelvin, double pascal, double volume, double[] rates, double[][] slopes) {
+        for (var step : steps) if (step.surface()) throw new IllegalStateException("no slopes of the surface step " + step.id());
+        rates(amounts, inertMoles, kelvin, pascal, volume, 0, rates, new Tally());
+        int n = species.size();
+        double total = inertMoles;
+        for (int i = 0; i < n; i++) total += amounts[i];
+        double perMole = pascal / (IdealGasThermo.R * kelvin) / total;
+        // Per species, d (F_j - B_j) / d c_s.
+        double[] own = new double[n];
+        for (int j = 0; j < steps.size(); j++) {
+            var law = steps.get(j).law();
+            double k = law.constant() * power(kelvin, law.temperatureExponent()) * DeterministicMath.exp(-law.activationKelvin() / kelvin);
+            java.util.Arrays.fill(own, 0);
+            int orders = orderIndex[j].length;
+            for (int o = 0; o < orders; o++) {
+                double d = orderSlope(Math.max(0, amounts[orderIndex[j][o]]) * perMole, orderValue[j][o], orderFloor[j][o]);
+                for (int q = 0; q < orders; q++) if (q != o) d *= order(Math.max(0, amounts[orderIndex[j][q]]) * perMole, orderValue[j][q], orderFloor[j][q]);
+                own[orderIndex[j][o]] += d;
+            }
+            if (law.reversible()) {
+                double change = 0;
+                for (double v : nu[j]) change += v;
+                double kc = DeterministicMath.exp(lnK(j, kelvin)) * power(STANDARD_PASCAL / (IdealGasThermo.R * kelvin), change);
+                int products = productIndex[j].length;
+                for (int p = 0; p < products; p++) {
+                    double a = productCoefficient[j][p], d = a * power(Math.max(0, amounts[productIndex[j][p]]) * perMole, a - 1);
+                    for (int q = 0; q < products; q++) if (q != p) d *= power(Math.max(0, amounts[productIndex[j][q]]) * perMole, productCoefficient[j][q]);
+                    own[productIndex[j][p]] -= d / kc;
+                }
+            }
+            // d (F - B) / d n_i = P / (R T N) (own_i - sum_s own_s max(0, n_s) / N): every species moves N.
+            double shared = 0;
+            for (int s = 0; s < n; s++) shared += own[s] * Math.max(0, amounts[s]);
+            for (int i = 0; i < n; i++) slopes[j][i] = k * volume * perMole * (own[i] - shared / total);
+        }
+    }
+
     /** {@code c^a}, linear below {@link #ORDER_FLOOR} ({@code floor} = {@code ORDER_FLOOR^(a - 1)}); 0 at and below 0. */
     private static double order(double c, double a, double floor) {
         if (c <= 0) return 0;
         if (c < ORDER_FLOOR) return c * floor;
         return a == 1 ? c : DeterministicMath.pow(c, a);
+    }
+    /** {@link #order}'s slope by {@code c}: {@code floor} below {@link #ORDER_FLOOR} (at 0 the right-hand slope), else {@code a c^(a - 1)}. */
+    private static double orderSlope(double c, double a, double floor) {
+        if (c < ORDER_FLOOR) return floor;
+        return a == 1 ? 1 : a * power(c, a - 1);
     }
     /** {@code x^a}: by products for a whole {@code a}, else {@link DeterministicMath#pow}. */
     static double power(double x, double a) {

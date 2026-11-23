@@ -3,6 +3,7 @@ package com.wormzjl.icheme.science.solute;
 import com.wormzjl.icheme.science.combustion.Mechanism;
 import com.wormzjl.icheme.science.material.IdealGasThermo;
 import com.wormzjl.icheme.science.math.DeterministicMath;
+import com.wormzjl.icheme.science.reaction.CrackingPlug;
 import com.wormzjl.icheme.science.reaction.Reaction;
 import java.util.List;
 
@@ -17,7 +18,7 @@ import java.util.List;
  * start, at 0 J, so the coil takes the standard heat {@code sum nu_i Hf_i} (Hess on the records' formation enthalpies, the
  * decoking burn's datum) per mole of each step.</p>
  */
-public final class LightCrackingPlan {
+public final class LightCrackingPlan implements CrackingPlug.Rates {
     private final Mechanism mechanism;
     private final int[] component, account, reactant;
     private final double[] accountMolarMass, heat;
@@ -114,5 +115,24 @@ public final class LightCrackingPlan {
         if (!(total > 0)) { java.util.Arrays.fill(out, 0); return; }
         double volume = total * IdealGasThermo.R * kelvin / pascal;
         mechanism.rates(held, inert, kelvin, pascal, volume, 0, out, new Mechanism.Tally());
+    }
+
+    /** The plug's rates: {@link #rates}. */
+    @Override public void apply(double[] amounts, double inert, double kelvin, double pascal, double[] out) { rates(amounts, inert, kelvin, pascal, out); }
+
+    /**
+     * The step rates into {@code rates}, as {@link #rates} gives them, and their slopes by the amounts
+     * {@code slopes[j][i] = d r_j / d n_i} (1/s; {@link Mechanism#slopes}). The volume follows the amounts,
+     * {@code V = N R T / P} with {@code N} the inert and the amounts held: a rate is proportional to {@code V} and
+     * {@code d V / d n_i = V / N}, so each slope gains {@code r_j / N}.
+     */
+    @Override public void slopes(double[] amounts, double inert, double kelvin, double pascal, double[] rates, double[][] slopes) {
+        double total = inert;
+        var held = new double[component.length];
+        for (int i = 0; i < component.length; i++) { held[i] = Math.max(0, amounts[i]); total += held[i]; }
+        if (!(total > 0)) { java.util.Arrays.fill(rates, 0); for (var row : slopes) java.util.Arrays.fill(row, 0); return; }
+        double volume = total * IdealGasThermo.R * kelvin / pascal;
+        mechanism.slopes(held, inert, kelvin, pascal, volume, rates, slopes);
+        for (int j = 0; j < nu.length; j++) for (int i = 0; i < component.length; i++) slopes[j][i] += rates[j] / total;
     }
 }

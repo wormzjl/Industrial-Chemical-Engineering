@@ -52,8 +52,10 @@ class ColumnRunTest {
             var read=inner.heatRead(side,partner,start,seconds,transit);
             return before&&read!=null&&read.ceiling()>0?com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read.column(read.transitDue(),read.partnerSeconds(),read.ceiling()):read;
         }
+        /** Each side's heat as it stood after each commit, by the commit's end tick (batch 2026-11-23-column-fence-lag). */
+        final Map<Long,TreeMap<Long,Double>> heatAt=new HashMap<>();
         public void booked(long island,PassiveNetwork graph,long start,long end,PassiveIntervalSolver.Result result) {
-            for(var b:result.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.HEAT)heat.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);
+            for(var b:result.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.HEAT){heat.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);heatAt.computeIfAbsent(b.nodeId(),k->new TreeMap<>()).put(end,heat.get(b.nodeId()));}
             for(var b:result.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE){var sum=moles.computeIfAbsent(b.nodeId(),id->new double[world.componentCount()]);var n=IslandSets.amounts(b.moles(),islands.model(island),world);for(int i=0;i<n.length;i++)sum[i]+=n[i];solids.merge(b.nodeId(),b.solids().massKg(),Double::sum);energy.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);}
             inner.booked(island,graph,start,end,result);
         }
@@ -89,9 +91,18 @@ class ColumnRunTest {
         var n2=EventPathWorld.nitrogen().composition();
         var water=new double[m];water[m-1]=1;
         boolean liquid=pumped||feedSolids!=SlurryFeed.NONE;
-        long generator=liquid?world.place(0,64,0,Kind.GENERATOR,Direction.EAST,new FlowControl.Passive(),new FluidDeviceSpec(1,300,300000,water,feedSolids),.05):world.place(0,64,0,Kind.GENERATOR,Direction.EAST,new FluidDeviceSpec(1,feedTemperature,300000,n2),.05);
-        if(pumped)world.place(1,64,0,Kind.PUMP,Direction.EAST,new FlowControl.Pump(.01,500000),null,.05);else world.place(1,64,0,Kind.PIPE,Direction.EAST,lineBore);
-        long feedValve=world.place(2,64,0,Kind.VALVE,Direction.EAST,FluidDeviceSpec.nitrogen(world.catalog),lineBore);
+        long generator,feedValve;
+        if(preheat){
+            // The feed line through the pumparound cooler's tubes on row 20 (W0 of batch 2026-11-23-column-fence-lag): its valve
+            // at x = 6 and the feed port at x = 7 behind the exchanger.
+            generator=world.place(0,64,20,Kind.GENERATOR,Direction.EAST,new FluidDeviceSpec(1,feedTemperature,300000,n2),.05);
+            world.place(1,64,20,Kind.PIPE,Direction.EAST,lineBore);world.place(5,64,20,Kind.PIPE,Direction.EAST,lineBore);
+            feedValve=world.place(6,64,20,Kind.VALVE,Direction.EAST,FluidDeviceSpec.nitrogen(world.catalog),lineBore);
+        } else {
+            generator=liquid?world.place(0,64,0,Kind.GENERATOR,Direction.EAST,new FlowControl.Passive(),new FluidDeviceSpec(1,300,300000,water,feedSolids),.05):world.place(0,64,0,Kind.GENERATOR,Direction.EAST,new FluidDeviceSpec(1,feedTemperature,300000,n2),.05);
+            if(pumped)world.place(1,64,0,Kind.PUMP,Direction.EAST,new FlowControl.Pump(.01,500000),null,.05);else world.place(1,64,0,Kind.PIPE,Direction.EAST,lineBore);
+            feedValve=world.place(2,64,0,Kind.VALVE,Direction.EAST,FluidDeviceSpec.nitrogen(world.catalog),lineBore);
+        }
         long productValve=world.place(11,64,0,Kind.VALVE,Direction.EAST,FluidDeviceSpec.nitrogen(world.catalog),lineBore),tank=0,steamSource=0,steamValve=0;
         if(!blocked){
             world.place(12,64,0,Kind.PIPE,Direction.EAST,productBore);
@@ -107,8 +118,8 @@ class ColumnRunTest {
             if(k==0&&!Double.isNaN(waterValveBore)){waterValve=world.place(6,64,4,Kind.VALVE,Direction.EAST,new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,.05,new UUID(5,5),1),null,waterValveBore);world.place(7,64,4,Kind.PIPE,Direction.EAST,.05);end=8;}
             world.place(end,64,4+8*k,Kind.VOID,Direction.EAST,new FluidDeviceSpec(1,300,200000,water),.05);}
         // A reboiler's heating or a pumparound cooler's water (W4): one line on row 20 through an exchanger's tubes, its shell held by the column.
-        long utilitySource=0,utilityValve=0;
-        if(utility!=null){utilitySource=world.place(0,64,20,Kind.GENERATOR,Direction.EAST,new FluidDeviceSpec(1,utilityTemperature,utilityPressure,water),.05);
+        long utilitySource=preheat?generator:0,utilityValve=0;
+        if(utility!=null&&!preheat){utilitySource=world.place(0,64,20,Kind.GENERATOR,Direction.EAST,new FluidDeviceSpec(1,utilityTemperature,utilityPressure,water),.05);
             world.place(1,64,20,Kind.PIPE,Direction.EAST,utilityBore);world.place(5,64,20,Kind.PIPE,Direction.EAST,utilityBore);int end=6;
             // With a bore for its valve, a flow station on the return the column sets (W4: a reboiler's tubes in the COLUMN mode).
             if(!Double.isNaN(utilityValveBore)){utilityValve=world.place(6,64,20,Kind.VALVE,Direction.EAST,new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,.05,new UUID(6,6),1),null,utilityValveBore);world.place(7,64,20,Kind.PIPE,Direction.EAST,.05);end=8;}
@@ -128,7 +139,7 @@ class ColumnRunTest {
         if(steam)stations.add(new ColumnUnit.Station(Port.STEAM,0,steamPort,steamValve,Account.empty(m)));
         // The utility sides as a Start after W4 finds them; none where the unit was saved before them.
         var utilities=utility==null||!utilitySaved?ColumnUnit.Utilities.NONE:pumparound?new ColumnUnit.Utilities(List.of(),List.of(List.of(utilityTube))):new ColumnUnit.Utilities(List.of(utilityTube),List.of());
-        var edits=new ArrayList<>(List.of(new WorldTopologyLedger.Edit(feed,new WorldTopologyLedger.Registration(port(feed,3,Kind.VOID,Direction.WEST,g),new FluidDeviceSpec(1,330,150000,n2),0)),
+        var edits=new ArrayList<>(List.of(new WorldTopologyLedger.Edit(feed,new WorldTopologyLedger.Registration(preheat?port(feed,7,20,Kind.VOID,Direction.WEST,g):port(feed,3,Kind.VOID,Direction.WEST,g),new FluidDeviceSpec(1,330,150000,n2),0)),
                 new WorldTopologyLedger.Edit(product,new WorldTopologyLedger.Registration(port(product,10,Kind.GENERATOR,Direction.EAST,g),new FluidDeviceSpec(1,330,250000,n2),0))));
         if(steam)edits.add(new WorldTopologyLedger.Edit(steamPort,new WorldTopologyLedger.Registration(port(steamPort,3,2,Kind.VOID,Direction.WEST,g),new FluidDeviceSpec(1,420,150000,n2),0)));
         long last=steamPort;
@@ -140,7 +151,8 @@ class ColumnRunTest {
         }
         if(utility!=null) {
             var passage=com.wormzjl.icheme.science.equipment.HeatSides.tubePassage(.5,3);double area=utilityArea*com.wormzjl.icheme.science.equipment.design.UnitRatings.tubeSurface(.5,3);
-            edits.add(new WorldTopologyLedger.Edit(utilityTube,new WorldTopologyLedger.Registration(heatSide(utilityTube,20,passage,new HeatUnit(com.wormzjl.icheme.science.equipment.HeatSides.Unit.EXCHANGER,com.wormzjl.icheme.science.equipment.HeatSides.Side.TUBE,area,utilityShell)),new FluidDeviceSpec(1,utilityTemperature,utilityPressure,water),0)));
+            edits.add(new WorldTopologyLedger.Edit(utilityTube,new WorldTopologyLedger.Registration(heatSide(utilityTube,20,passage,new HeatUnit(com.wormzjl.icheme.science.equipment.HeatSides.Unit.EXCHANGER,com.wormzjl.icheme.science.equipment.HeatSides.Side.TUBE,area,utilityShell)),
+                    preheat?new FluidDeviceSpec(1,feedTemperature,300000,n2):new FluidDeviceSpec(1,utilityTemperature,utilityPressure,water),0)));
             edits.add(new WorldTopologyLedger.Edit(utilityShell,new WorldTopologyLedger.Registration(heatSide(utilityShell,24,passage,new HeatUnit(com.wormzjl.icheme.science.equipment.HeatSides.Unit.EXCHANGER,com.wormzjl.icheme.science.equipment.HeatSides.Side.SHELL,area,utilityTube)).withSuspendedBy(unit),FluidDeviceSpec.nitrogen(world.catalog),0)));
             last=utilityShell;
         }
@@ -176,8 +188,12 @@ class ColumnRunTest {
         ops.refresh();world.columns=ops;
         if(solves==null){var s=liquid?waterTable(model,setpoints,productPort):table(model,setpoints,setpoints.steamPerFeed(),productPort);var t=s.table();
             // The reboiler's heat or the pumparound's removal in the table, the solved condenser closing the balance with it (W4).
-            if(utility!=null){double q=setpoints.reboilerPerFeed(),pa=pumparound?-pumparoundPerFeed:0;
+            // A pumparound that preheats the feed gives its heat back with the feed: the products are priced from the feed at its
+            // source and the condenser closes on the whole 1 kJ/mol.
+            if(utility!=null){double q=setpoints.reboilerPerFeed(),pa=pumparound&&!preheat?-pumparoundPerFeed:0;
                 t=new SplitTable(t.axis(),t.products(),q,setpoints.pumparoundsPerFeed(),t.condenserPerFeed()-q-pa,t.reference(),t.held());}
+            if(preheat){double h=model.flashTP(feedTemperature,300000,n2.clone(),()->{}).enthalpy()/sum(n2);var rows=s.enthalpy();
+                for(int i=0;i<m-1;i++)rows[0][i]=h-1000;s=new ColumnSolve.Solved(t,rows,null,s.solvedCondenser(),"test","");}
             if(waterShare!=1||!Double.isNaN(waterBelow)||productTemperature!=330||airArea.length>0) {
                 var p=t.products().getFirst();var products=List.of(new SplitTable.Product(p.port(),p.index(),p.recovery(),productTemperature,p.pressure()));
                 t=Double.isNaN(waterBelow)&&airArea.length==0?new SplitTable(t.axis(),products,t.reboilerPerFeed(),t.pumparoundPerFeed(),t.condenserPerFeed(),t.reference(),t.held(),waterShare*t.condenserPerFeed())
@@ -195,6 +211,8 @@ class ColumnRunTest {
     private double reboilerPerFeed=400,pumparoundPerFeed=400;
     /** A liquid water feed on the rig's line through a pump, ahead of its boundary valve. */
     private boolean pumped;
+    /** The rig's nitrogen feed line runs through the pumparound cooler's tubes, which then preheat the feed (W0 of batch 2026-11-23-column-fence-lag). */
+    private boolean preheat;
     /** The rig's condenser shells in parallel, each with its own cooling-water line, and its feed rate, mol/s (S3b). */
     private int shells=1;private double feedRate=.5;
     /** The share of the condenser duty the rig's table gives its cooling water: 1 water-cooled, less an air-then-water condenser's trim. */
@@ -233,7 +251,7 @@ class ColumnRunTest {
         world.runTo(3000);
         var u=world.ledger.column(unit);var totals=u.totals();
         var arrived=counting.moles.getOrDefault(feed,new double[m]);var given=counting.moles.getOrDefault(product,new double[m]);
-        assertTrue(totals.taken().total()>40,"the column took its feed at its set rate, 0.5 mol/s from the first cycle's demand a fence later, 121 s: "+totals.taken().total()+" mol, status "+ops.status(unit));
+        assertTrue(totals.taken().total()>40,"the column took its feed at its set rate, 0.5 mol/s from the first cycle's demand on, 150 s: "+totals.taken().total()+" mol, status "+ops.status(unit));
         for(int i=0;i<m;i++) {
             double in=-arrived[i],inlet=u.station(Port.FEED,0).account().moles()[i],taken=totals.taken().moles()[i];
             assertEquals(in,inlet+taken,1e-9*Math.max(1,in),"component "+i+": what arrived is in the feed account or taken");
@@ -272,12 +290,12 @@ class ColumnRunTest {
         assertTrue(wake>0,"the water island certified with a horizon, one tick ahead");
         // Online time passes the horizon and the cycles after it with no pass over due deadlines; one pass then pops the
         // horizon ahead of the cycles.
-        while(world.ledger.onlineTick()<wake+ColumnOperation.FENCE_TICKS+ColumnOperation.CYCLE_TICKS+1)world.ledger.tick();
+        while(world.ledger.onlineTick()<wake+r.ops().fence()+ColumnOperation.CYCLE_TICKS+1)world.ledger.tick();
         assertDoesNotThrow(world::tick,"the horizon's materialisation with a cycle due behind it");
         var after=world.coordinator.presentation(water);
         assertTrue(after.clock().committedTick()>=wake,"the water island reached its horizon: "+after.status());
         world.runTo(world.ledger.onlineTick()+1000);
-        assertTrue(world.coordinator.presentation(water).clock().committedTick()>wake+ColumnOperation.FENCE_TICKS,"it solves on past the cycle that waited on it");
+        assertTrue(world.coordinator.presentation(water).clock().committedTick()>wake+r.ops().fence(),"it solves on past the cycle that waited on it");
     }
     /** What the ports carried after Stop was pressed and before their event committed is booked (merge review, finding 4). */
     @Test void aStopBooksWhatItsPortsCarryUntilTheyLeave() {
@@ -317,6 +335,51 @@ class ColumnRunTest {
         assertArrayEquals(com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(node.state()),residue.moles(),"the generator keeps its own state");
         var gram=planned.apply(.001/.028);
         assertTrue(gram.massTarget()>0,"a gram plans a flow: "+gram.massTarget());
+    }
+    /**
+     * Batch 2026-11-23-drum-island-hold (D2 (b)): an outlet whose account holds less than a thousandth of one cycle's
+     * design production gives nothing, as one holding round-off does. That is what the take margin leaves of a slice that took
+     * the account (a millionth of the take): planned as a stream of its own, 0.0046 mol at the account's whole energy
+     * residue sent a generator to 728 K behind a valve regulating 1.26e-5 kg/s, and its island accepted no step.
+     */
+    @Test void anOutletHoldingTheTakeMarginsRemainderGivesNothing() {
+        var r=rig(0);var world=r.world();var ops=r.ops();long unit=r.unit();
+        world.runTo(3000);
+        var island=world.coordinator.snapshots().stream().filter(s->s.graph().reservoirs().stream().anyMatch(n->n.id()==r.product())).findFirst().orElseThrow();
+        var node=island.graph().reservoirs().stream().filter(n->n.id()==r.product()).findFirst().orElseThrow();
+        var slice=new IslandClock.Slice(100000,100005,1);
+        java.util.function.DoubleFunction<PortPlan> planned=moles->{
+            var u=world.ledger.column(unit);var n=EventPathWorld.nitrogen().composition();double t=0;for(double x:n)t+=x;for(int i=0;i<n.length;i++)n[i]*=moles/t;
+            world.ledger.column(u.withStations(true,u.stations().stream().map(s->s.device()==r.product()?s.withAccount(new Account(n,0)):s).toList()));
+            return ops.plans(island.id(),island.graph(),slice).get(r.product());
+        };
+        // One cycle's design production of this outlet, mol: the design feed of a cycle times the product's share of the feed.
+        var u0=world.ledger.column(unit);var station=u0.stations().stream().filter(s->s.device()==r.product()).findFirst().orElseThrow();var table=u0.state().table();
+        double cycle=u0.setpoints().designFeedRate()*ops.bufferSeconds()/ColumnOperation.BUFFER_CYCLES*table.perFeed(table.product(station.port(),station.index())),least=ColumnOperation.LEAST_CYCLES*cycle;
+        assertTrue(cycle>0,"the outlet has a design production: "+cycle+" mol a cycle");
+        var remainder=planned.apply(.5*least);
+        assertEquals(0,remainder.massTarget(),"half a thousandth of a cycle's design production ("+.5*least+" mol) gives nothing");
+        assertArrayEquals(com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(node.state()),remainder.moles(),"the generator keeps its own state");
+        var more=planned.apply(2*least);
+        assertTrue(more.massTarget()>0,"two thousandths plan a flow: "+more.massTarget());
+        // The remainder of a take of the whole account is far below the floor wherever the account holds under a thousand cycles.
+        assertTrue((1-ColumnOperation.TAKE_MARGIN)*ColumnOperation.BUFFER_CYCLES*2<ColumnOperation.LEAST_CYCLES,"a full buffer's remainder is under the floor");
+    }
+    /**
+     * An inlet's target under a thousandth of the design feed is no stream (W4 of batch 2026-11-23-column-fence-lag): the
+     * rig's nitrogen feed demanded at its design 0.5 mol/s, aiming at 30 s of it (15 mol). Its gain 2 − held/aim falls below a
+     * thousandth past 29.985 mol: at 29.99 mol the plan is exactly 0, at 29.9 mol it is the rate times the gain times the
+     * molar mass, as before the floor.
+     */
+    @Test void anInletAccountStandingFullPlansNothing() {
+        double design=.5,aimSeconds=ColumnOperation.INLET_AIM_CYCLES*CYCLE_SECONDS,molar=.0280134,aim=design*aimSeconds;
+        double floor=ColumnOperation.LEAST_CYCLES*design*molar;
+        double full=ColumnOperation.inletTarget(new ColumnOperation.Level(0,29.99,design,molar),aimSeconds,design);
+        double near=ColumnOperation.inletTarget(new ColumnOperation.Level(0,29.9,design,molar),aimSeconds,design);
+        System.out.printf(Locale.ROOT,"W4_INLET_FLOOR floor=%.6e kg/s (%.6e mol/s) at 29.99 mol: %.6e kg/s, at 29.9 mol: %.6e kg/s%n",floor,ColumnOperation.LEAST_CYCLES*design,full,near);
+        assertEquals(0,full,0,"an account standing full plans nothing");
+        assertEquals(design*(2-29.9/aim)*molar,near,1e-15,"a little further from full: its target as before");
+        assertTrue(near>floor,"and that is above the floor");
     }
     /** Dismantling a running column: a save before its release commits finds every held device's unit, and the unit goes with its ports (merge review, finding 3). */
     @Test void aDismantledColumnLeavesWithItsPorts() {
@@ -423,10 +486,14 @@ class ColumnRunTest {
     }
     /** A player's flow valve above the plan on a product line stands open: the plan's target holds and every component stays exact (owner 2026-11-02, "Lower target wins"; merge review, finding 1). */
     @Test void aSecondFlowValveAboveThePlanStandsOpen() {
-        secondValve=1;var r=rig(0);var world=r.world();world.runTo(5000);int m=world.model.componentCount();
+        // Read while the line flows: the rig's closed tank fills to the port's pressure and stops the line near 4750 ticks since
+        // the fence of 0 (batch 2026-11-23-column-fence-lag: the product leaves sooner, so the tank fills sooner; at 440 ticks
+        // the line still flowed at 5000).
+        secondValve=1;var r=rig(0);var world=r.world();world.runTo(4000);int m=world.model.componentCount();
         assertTrue(world.held.isEmpty(),"no island held: "+world.held);
         closes(r.counting(),world.ledger.column(r.unit()),r.feed(),r.product(),m);
         var line=valves(world,r.product());
+        System.out.println("FENCE_W2_SECOND fence="+r.ops().fence()+" "+line);
         assertTrue(line.get(0).startsWith("VALVE_REGULATING")&&line.get(1).startsWith("VALVE_OPEN"),line.toString());
         assertTrue(sum(r.counting().moles.get(r.product()))>15,"the outlet gave");
     }
@@ -608,6 +675,36 @@ class ColumnRunTest {
         assertArrayEquals(a.counting().moles.get(a.product()),b.counting().moles.get(b.product()),"the product given downstream");
     }
     /**
+     * The water side's determinism gate (batch 2026-11-23-column-fence-lag, W2): a water-cooled column run twice, the second
+     * time with every job of its product's island 15 ticks late. The product island's bookings, and the booking differences
+     * they owe the condenser's water, then land later against the water's own slices. At every commit end both water islands
+     * reached, the heat the water took is the same bit for bit, and so are the feed taken and the products after the same
+     * cycle (the condenser's total also holds the booking differences that have landed, so it is not compared).
+     */
+    @Test void aCondensersWaterDoesNotDependOnWhenTheProductsJobsComplete() {
+        var a=rig(0,null,true,false,true);var b=rig(0,null,true,false,true);
+        // With steam and a feed step the product's energy per mole moves from cycle to cycle, so its island books a
+        // difference from the account's share (its flash's tolerance), which the water is owed.
+        double[] plan={.25};a.ops().feedPlans(u->plan[0]);b.ops().feedPlans(u->plan[0]);
+        b.world().runTo(100);a.world().runTo(100);b.world().lags.put(b.world().registry.owner(b.product()),15);
+        double da=-cycles(a,2000),db=-cycles(b,2000);plan[0]=Double.NaN;da-=cycles(a,4000);db-=cycles(b,4000);
+        da=-a.world().ledger.column(a.unit()).totals().condenser()-da;db=-b.world().ledger.column(b.unit()).totals().condenser()-db;
+        System.out.printf(Locale.ROOT,"FENCE_W2_BOOKED fence=%d booking differences a=%.6e J b=%.6e J%n",a.ops().fence(),da,db);
+        long cycle=a.ops().run(a.unit()).nextCycle;while(b.ops().run(b.unit()).nextCycle<cycle)b.world().tick();
+        while(a.ops().run(a.unit()).nextCycle<b.ops().run(b.unit()).nextCycle)a.world().tick();
+        long side=PhysicalFluidTopology.sideIdentity(a.tube());
+        var ha=a.counting().heatAt.get(side);var hb=b.counting().heatAt.get(side);
+        int shared=0,differ=0;long first=-1;
+        for(var e:ha.entrySet()){var other=hb.get(e.getKey());if(other==null)continue;shared++;if(!other.equals(e.getValue())){differ++;if(first<0)first=e.getKey();}}
+        System.out.printf(Locale.ROOT,"FENCE_W2_WATER fence=%d shared commits=%d differing=%d first at %d; condenser a=%.6f b=%.6f J%n",a.ops().fence(),shared,differ,first,
+                a.world().ledger.column(a.unit()).totals().condenser(),b.world().ledger.column(b.unit()).totals().condenser());
+        assertTrue(shared>20,"the two water islands share commit ends: "+shared);
+        assertEquals(0,differ,"the water's heat at every shared commit end, first differing at "+first);
+        var ta=a.world().ledger.column(a.unit()).totals();var tb=b.world().ledger.column(b.unit()).totals();
+        assertArrayEquals(ta.taken().moles(),tb.taken().moles(),"the feed taken");
+        assertArrayEquals(ta.produced().moles(),tb.produced().moles(),"the products");
+    }
+    /**
      * The certified port's determinism gate (codebase review R-ST4, item 1), with the coordinator's certificates on (the rig's
      * defaults): the condenser rig with an air-cooled condenser, run twice. Its water island carries steady water and takes
      * no heat, so it certifies and nothing wakes it, and every cycle waits for it through the cycle's tick less the fence,
@@ -710,8 +807,12 @@ class ColumnRunTest {
     static ColumnSolve.Solved table(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model,Setpoints setpoints,double[] steam){return table(model,setpoints,steam,Port.DISTILLATE);}
     /** The table at the steam ratios {@code steam}: the water leaves at the steam's own enthalpy, so the closure holds at any ratio. */
     static ColumnSolve.Solved table(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model,Setpoints setpoints,double[] steam,Port port) {
+        var n2=EventPathWorld.nitrogen().composition();
+        return table(model,setpoints,steam,port,model.flashTP(340,300000,n2.clone(),()->{}).enthalpy()/sum(n2));
+    }
+    /** The table with the feed at {@code h} J/mol: the products priced 1 kJ/mol below it. */
+    static ColumnSolve.Solved table(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model,Setpoints setpoints,double[] steam,Port port,double h) {
         int m=model.componentCount();var n2=EventPathWorld.nitrogen().composition();
-        double h=model.flashTP(340,300000,n2.clone(),()->{}).enthalpy()/sum(n2);
         var water=new double[m];water[m-1]=1;double hs=model.flashTP(450,300000,water,()->{}).enthalpy();
         var rows=new double[1][m];Arrays.fill(rows[0],h-1000);rows[0][m-1]=hs;
         var z=new double[m];for(int i=0;i<m;i++)z[i]=n2[i]/sum(n2);
@@ -740,6 +841,8 @@ class ColumnRunTest {
         long refuseFrom=Long.MAX_VALUE,refuseUntil=Long.MIN_VALUE;int refused;
         /** The port the fake's tables send the product to. */
         Port port=Port.DISTILLATE;
+        /** Whether the fake's tables are solved at the feed each job was given, as V3 solves it, rather than at 340 K. */
+        boolean atTheFeed;
         Fake(long delay){this.delay=delay;}
         public com.wormzjl.icheme.science.column.v3.V3ColumnInput design(ColumnUnit unit){return DESIGN;}
         public boolean submit(long unit,ColumnSolve.Job job,java.util.function.Consumer<ColumnSolve.Outcome> done) {
@@ -747,7 +850,9 @@ class ColumnRunTest {
             if(now>=refuseFrom&&now<refuseUntil){refused++;return false;}
             jobs.add(job);asked.add(now);
             var taken=job.taken();var ratios=new double[taken.steam().size()];for(int j=0;j<ratios.length;j++)ratios[j]=taken.feedRate()>0?taken.steam().get(j).rate()/taken.feedRate():job.setpoints().steamPerFeed()[j];
-            ColumnSolve.Outcome o=frozen.test(job)?new ColumnSolve.Frozen("distillate",new ColumnSolve.Solid("Water","icheme:crystal_ice_ih"),270):fail.test(job)?new ColumnSolve.Failed("test refusal"):unfinished.test(job)?new ColumnSolve.Failed("DEADLINE",true):table(model,job.setpoints(),job.trigger()==DriftBands.Trigger.START?job.setpoints().steamPerFeed():ratios,port);
+            ColumnSolve.Outcome o=frozen.test(job)?new ColumnSolve.Frozen("distillate",new ColumnSolve.Solid("Water","icheme:crystal_ice_ih"),270):fail.test(job)?new ColumnSolve.Failed("test refusal"):unfinished.test(job)?new ColumnSolve.Failed("DEADLINE",true)
+                    :atTheFeed&&Double.isFinite(taken.feedEnthalpy())?table(model,job.setpoints(),job.trigger()==DriftBands.Trigger.START?job.setpoints().steamPerFeed():ratios,port,taken.feedEnthalpy())
+                    :table(model,job.setpoints(),job.trigger()==DriftBands.Trigger.START?job.setpoints().steamPerFeed():ratios,port);
             if(o instanceof ColumnSolve.Solved s&&flood.apply(job).known())o=new ColumnSolve.Solved(s.table().withFlood(flood.apply(job)),s.enthalpy(),null,s.solvedCondenser(),"test","");
             if(o instanceof ColumnSolve.Solved s&&duties!=null)o=new ColumnSolve.Solved(duties.apply(s.table()),s.enthalpy(),null,s.solvedCondenser(),"test","");
             if(o instanceof ColumnSolve.Solved s&&atDuties!=null)o=new ColumnSolve.Solved(atDuties.apply(job,s.table()),s.enthalpy(),null,s.solvedCondenser(),"test","");
@@ -975,9 +1080,16 @@ class ColumnRunTest {
         // The feed turns hot: the column runs on its table.
         var source=world.registry.registrations().get(r.source());
         world.registry.submit(List.of(new WorldTopologyLedger.Edit(r.source(),new WorldTopologyLedger.Registration(source.device(),new FluidDeviceSpec(1,340,300000,EventPathWorld.nitrogen().composition()),source.revision()+1))),world.ledger.nextIdentity(),null);
-        f.fail=j->false;
+        // From here the fake solves the state it is given, as V3 does (batch 2026-11-23-column-fence-lag, W2): the hot feed's
+        // first cycles trip on the cold table's closure, the trip closes the inlets at once, and only a solve of the state
+        // taken lets the column run again. With a fence of 440 ticks the old plans kept the hot feed coming for 4.4 cycles
+        // after the trip, which warmed the account past the trip on the cold table alone.
+        f.fail=j->false;f.atTheFeed=true;
         double before=world.ledger.column(unit).totals().condenser();
         f.runTo(9000);
+        var feedAccount=world.ledger.column(unit).station(Port.FEED,0).account();
+        System.out.printf(Locale.ROOT,"FENCE_W2_COLD fence=%d feed %.4f mol at %.2f J/mol, taken %.4f mol, the table at %.2f J/mol | %s%n",ops.fence(),feedAccount.total(),feedAccount.energy()/feedAccount.total(),
+                world.ledger.column(unit).totals().taken().total(),ops.run(unit).table.reference().feedEnthalpy(),ops.status(unit));
         assertFalse(ops.last(unit).passing(),ops.status(unit));
         assertTrue(ops.status(unit).startsWith("RUNNING")||ops.status(unit).startsWith("LIMITED"),ops.status(unit));
         assertTrue(world.ledger.column(unit).totals().condenser()<before-1000,"the condenser removes heat again: "+world.ledger.column(unit).totals().condenser()+" J");
@@ -1264,7 +1376,19 @@ class ColumnRunTest {
         assertEquals(buffer,held,1e-6*buffer,"the outlet holds its full buffer");
         assertEquals(held,u.totals().taken().total(),1e-9,"the column took what its outlet holds, no more");
         double later=-sum(r.counting().moles.getOrDefault(r.feed(),new double[1]));
-        assertTrue(later-arrived<.01,"the feed valve closed: "+(later-arrived)+" mol in the last 50 s");
+        // The inlet's gain falls to 0 as its account reaches twice its aim: the valve closes on the full account. With a fence
+        // of 0 it reads the account's level of the last cycle and approaches the full account by its time constant (the aim,
+        // 30 s), never past it; with 440 ticks it read a level 4.4 cycles old, overshot into the closed clamp and stood shut.
+        double full=2*.5*r.ops().inletAimSeconds(),feedHeld=u.station(Port.FEED,0).account().total();
+        System.out.printf(Locale.ROOT,"FENCE_W2_BLOCKED fence=%d arrived to 5000 %.6f mol, in the last 50 s %.6f mol; feed account %.6f mol of a full %.6f%n",r.ops().fence(),arrived,later-arrived,feedHeld,full);
+        assertEquals(full,feedHeld,1e-3*full,"the feed account stands full");
+        assertTrue(feedHeld<=full*(1+1e-9),"never past it");
+        assertTrue(later-arrived<.01*.5*50,"the feed valve closes: "+(later-arrived)+" mol in the last 50 s, against 25 mol open");
+        // Past 29.985 mol the gain is under a thousandth and the inlet plans no stream (W4): the valve stands shut.
+        world.runTo(6100);double shut=-sum(r.counting().moles.getOrDefault(r.feed(),new double[1]));
+        world.runTo(7100);double after=-sum(r.counting().moles.getOrDefault(r.feed(),new double[1]));
+        System.out.printf(Locale.ROOT,"W4_BLOCKED arrived from 6100 to 7100 %.6e mol; feed account %.6f mol%n",after-shut,world.ledger.column(r.unit()).station(Port.FEED,0).account().total());
+        assertEquals(0,after-shut,1e-9,"past the floor nothing arrives");
     }
     /**
      * Rule B with A where a solve fails (owner Q1, C1): the steam supply lost, the column first takes its feed as it comes
@@ -1792,6 +1916,86 @@ class ColumnRunTest {
             closesWithDuties(r);
         }
         assertTrue(taken[1]>taken[0],"the short surface takes less: "+Arrays.toString(taken));
+    }
+    /**
+     * W0 of batch 2026-11-23-column-fence-lag: a feed step from 0.25 to 0.5 mol/s (a feed loop's plan lifted) on a running
+     * column with a condenser's cooling water and a pumparound cooler (400 J/mol), and how late its products and utilities
+     * follow. Printed: the ticks after the step at which the distillate island's flow, the condenser water's and the
+     * pumparound side's heat rate (each over the last cycle, sampled every 20 ticks) pass 63 % of their change, and how often
+     * the column's waits answered false. Three cases: every job at once; every job 15 ticks late; and the pumparound cooler's
+     * cold side on the feed line, preheating the feed from 300 K, with the feed's temperature (its arrivals' enthalpy over each
+     * cycle, at 1.5 bar) at every cycle for 120 cycles after the step and its largest departure from where it settles. Asserted
+     * only what the physics fixes: the steady flows and duties at each feed, the preheat's 400 J/mol, conservation.
+     */
+    @Test void aFeedStepReachesTheProductsAndTheUtilities() {
+        respond("open",0,false);
+        respond("open",15,false);
+        respond("preheat",0,true);
+    }
+    private void respond(String label,int lag,boolean closed) {
+        utility=Utility.PUMPAROUND;utilityTemperature=300;openOutlet=true;preheat=closed;feedTemperature=closed?300:340;
+        var r=rig(lag,null,false,false,true);var world=r.world();var ops=r.ops();var model=world.model;
+        double[] plan={.25};ops.feedPlans(u->plan[0]);
+        long step=8000,end=step+120*ColumnOperation.CYCLE_TICKS,every=20,window=ColumnOperation.CYCLE_TICKS;int lagSamples=(int)(window/every);
+        long condenserSide=PhysicalFluidTopology.sideIdentity(r.tube()),paSide=PhysicalFluidTopology.sideIdentity(r.utilityTube());
+        var ticks=new ArrayList<Long>();var product=new ArrayList<Double>();var water=new ArrayList<Double>();var pa=new ArrayList<Double>();var feedMoles=new ArrayList<Double>();var feedEnergy=new ArrayList<Double>();
+        long readyAtStep=0,throughAtStep=0;
+        for(long t=0;t<=end;t+=every) {
+            world.runTo(t);
+            if(t==step){plan[0]=Double.NaN;readyAtStep=ops.readyWaits;throughAtStep=ops.throughWaits;}
+            ticks.add(t);product.add(sum(r.counting().moles.getOrDefault(r.product(),new double[model.componentCount()])));
+            water.add(r.counting().heat.getOrDefault(condenserSide,0.));pa.add(r.counting().heat.getOrDefault(paSide,0.));
+            feedMoles.add(-sum(r.counting().moles.getOrDefault(r.feed(),new double[model.componentCount()])));feedEnergy.add(-r.counting().energy.getOrDefault(r.feed(),0.));
+        }
+        double seconds=world.coordinator.time().seconds(window);
+        var series=new LinkedHashMap<String,double[]>();
+        for(var e:Map.of("distillate",product,"condenser",water,"pumparound",pa).entrySet()){var c=e.getValue();var rate=new double[c.size()];
+            for(int k=lagSamples;k<c.size();k++)rate[k]=(c.get(k)-c.get(k-lagSamples))/seconds;series.put(e.getKey(),rate);}
+        var line=new StringBuilder(String.format(Locale.ROOT,"FENCE_W0 case=%s lag=%d fence=%d",label,lag,r.ops().fence()));
+        var finals=new HashMap<String,double[]>();
+        for(String name:List.of("distillate","condenser","pumparound")) {
+            double[] rate=series.get(name);double before=0,after=0;int nb=0,na=0;long t63=-1;
+            for(int k=0;k<rate.length;k++){long t=ticks.get(k);if(t>step-2000&&t<=step){before+=rate[k];nb++;}if(t>end-2000){after+=rate[k];na++;}}
+            before/=nb;after/=na;finals.put(name,new double[]{before,after});
+            for(int k=0;k<rate.length;k++)if(ticks.get(k)>step&&(rate[k]-before)/(after-before)>=.63){t63=ticks.get(k)-step;break;}
+            line.append(String.format(Locale.ROOT," | %s %.4f->%.4f t63=%d",name,before,after,t63));
+        }
+        line.append(String.format(Locale.ROOT," | readyWaits=%d (after the step %d) throughWaits=%d (after the step %d)",ops.readyWaits,ops.readyWaits-readyAtStep,ops.throughWaits,ops.throughWaits-throughAtStep));
+        System.out.println(line);
+        var n2=EventPathWorld.nitrogen().composition();
+        double source=model.flashTP(feedTemperature,300000,n2.clone(),()->{}).enthalpy()/sum(n2);
+        if(closed) {
+            // The feed's temperature at every cycle: its arrivals' enthalpy per mole over the cycle that ended there.
+            var temperature=new ArrayList<Double>();var rise=new ArrayList<Double>();var at=new ArrayList<Long>();
+            for(int k=lagSamples;k<ticks.size();k+=lagSamples){long t=ticks.get(k);if(t<step-20*window)continue;
+                double dn=feedMoles.get(k)-feedMoles.get(k-lagSamples),de=feedEnergy.get(k)-feedEnergy.get(k-lagSamples);
+                if(!(dn>0))continue;double h=de/dn;at.add(t);rise.add(h-source);temperature.add(feedTemperatureOf(model,n2,h,150000));}
+            double settled=0,start=0;int ns=0,n0=0;for(int k=0;k<at.size();k++){if(at.get(k)>end-20*window){settled+=temperature.get(k);ns++;}if(at.get(k)<=step){start+=temperature.get(k);n0++;}}
+            settled/=ns;start/=n0;double worst=0;long worstAt=-1;
+            for(int k=0;k<at.size();k++){if(at.get(k)<=step)continue;System.out.printf(Locale.ROOT,"FENCE_W0_FEED fence=%d cycle=%d tick=%d T=%.4f K rise=%.2f J/mol%n",r.ops().fence(),(at.get(k)-step)/window,at.get(k),temperature.get(k),rise.get(k));
+                double d=temperature.get(k)-settled;if(Math.abs(d)>Math.abs(worst)){worst=d;worstAt=at.get(k)-step;}}
+            double overshoot=0;for(int k=0;k<at.size();k++)if(at.get(k)>step&&Math.signum(settled-start)!=0)overshoot=Math.max(overshoot,Math.signum(settled-start)*(temperature.get(k)-settled));
+            System.out.printf(Locale.ROOT,"FENCE_W0_LOOP fence=%d before=%.4f K settled=%.4f K largest departure=%+.4f K at %d ticks after the step, overshoot past the settled value=%.4f K%n",r.ops().fence(),start,settled,worst,worstAt,overshoot);
+            double steadyRise=0;int nr=0;for(int k=0;k<at.size();k++)if(at.get(k)>end-20*window){steadyRise+=rise.get(k);nr++;}steadyRise/=nr;
+            assertEquals(pumparoundPerFeed,steadyRise,.02*pumparoundPerFeed,"the cooler's whole duty heats the feed: "+steadyRise+" J/mol");
+        }
+        // The steady flows and duties at each feed: the distillate the feed, the pumparound its 400 J/mol, the water the condenser's.
+        double condenserPerFeed=closed?1000:600;
+        for(int k=0;k<2;k++) {
+            double feed=k==0?.25:.5;
+            assertEquals(feed,finals.get("distillate")[k],.02*feed,label+": the distillate at "+feed+" mol/s");
+            assertEquals(pumparoundPerFeed*feed,finals.get("pumparound")[k],.02*pumparoundPerFeed*feed,label+": the pumparound's duty at "+feed+" mol/s");
+            assertEquals(condenserPerFeed*feed,finals.get("condenser")[k],.02*condenserPerFeed*feed,label+": the condenser's water at "+feed+" mol/s");
+        }
+        closesWithDuties(r);
+        assertTrue(world.held.isEmpty(),label+": no island held: "+world.held);
+    }
+    /** The temperature, K, at which {@code z} has enthalpy {@code h} J/mol at {@code p} Pa on {@code model}: Newton on the flash. */
+    private static double feedTemperatureOf(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model,double[] z,double h,double p) {
+        double t=300,n=sum(z);
+        for(int k=0;k<40;k++){double f=model.flashTP(t,p,z.clone(),()->{}).enthalpy()/n-h;if(Math.abs(f)<1e-6)break;
+            double cp=model.flashTP(t+.5,p,z.clone(),()->{}).enthalpy()/n-model.flashTP(t-.5,p,z.clone(),()->{}).enthalpy()/n;t-=f/cp;}
+        return t;
     }
     /**
      * W4: a unit saved before its utility sides (none named) keeps its reboiler's duty free until its next Start, as before

@@ -25,8 +25,9 @@ boundary valve's column side becomes a **port**: a VOID at each inlet and a GENE
 Each port has an **account** of moles and energy. Inlets book what arrives; every cycle (`CYCLE_TICKS` online ticks)
 `ColumnOperation` takes the feed the accounts hold, lets `ColumnCycle.step` split it by the table, and credits the
 product accounts. The fluid network never sees the column: it sees a mass target on each boundary valve, planned from
-the accounts. Each side reads the other through a **fence** (`FENCE_TICKS`), so a column's products do not depend on when
-an island's job completes. A solve's table applies at a fixed tick after it was asked, however long the worker took. The
+the accounts. Each side reads the other through a **fence** (`ColumnOperation.fence()`, 0 ticks: a read is dated at its
+own slice start or cycle tick, and the reader waits until the writer is through it), so a column's products do not
+depend on when an island's job completes. A solve's table applies at a fixed tick after it was asked, however long the worker took. The
 condenser's cooling water, the reboiler's heating and each pumparound cooler's cooling take their duties through the
 exchanger's heat in transit; the column sets a water valve's flow where the water side's flow station is complete; an
 air condenser's fans run at the least speed that holds the duty; the members' fans and pumps draw power.
@@ -39,7 +40,7 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 
 | Class | Role | Lines |
 |---|---|---|
-| [`runtime/fluid/ColumnOperation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnOperation.java) | The runs, on the server thread, without Minecraft (`implements IslandCoordinator.Ports`): cycles, solves, plans, booking; one `Debt` per `Utility` (`CONDENSER`, `REBOILER`, `PUMPAROUND` j); `view`, `status`, `conditions`, `drop`, `feedRate`, `instrument`; the interfaces `Solves`, `Power`, `FeedPlans`; `compounds(device)`, `grow(submit)`; the trays' and wall's wear (`wear(settings, standards)`, `queueRepair`, `queueClean`, `apply`, `hasEvents`: [integrity.md](integrity.md)); the constants `CYCLE_TICKS`, `FENCE_TICKS`, `INLET_AIM_CYCLES`, `BUFFER_CYCLES`, `CONDENSER_HOLD_CYCLES`, `SOLVE_SPACING`, `TRANSIENT_WAIT`, `APPLY_TICKS`, `KEEP_TICKS`, `APPROACH_KELVIN`, `TAKE_MARGIN`, `TRACE_KG`, `DIFFERENTIAL` | 1960 |
+| [`runtime/fluid/ColumnOperation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnOperation.java) | The runs, on the server thread, without Minecraft (`implements IslandCoordinator.Ports`): cycles, solves, plans, booking; one `Debt` per `Utility` (`CONDENSER`, `REBOILER`, `PUMPAROUND` j); `view`, `status`, `conditions`, `drop`, `feedRate`, `instrument`; the interfaces `Solves`, `Power`, `FeedPlans`; `compounds(device)`, `grow(submit)`; the trays' and wall's wear (`wear(settings, standards)`, `queueRepair`, `queueClean`, `apply`, `hasEvents`: [integrity.md](integrity.md)); the fence `fence()` (0) and the counts of its waits `readyWaits`, `throughWaits` (test-visible, not saved); the constants `CYCLE_TICKS`, `INLET_AIM_CYCLES`, `BUFFER_CYCLES`, `CONDENSER_HOLD_CYCLES`, `SOLVE_SPACING`, `TRANSIENT_WAIT`, `APPLY_TICKS`, `KEEP_TICKS`, `APPROACH_KELVIN`, `TAKE_MARGIN`, `TRACE_KG`, `DIFFERENTIAL` | 1960 |
 | [`runtime/fluid/ColumnUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnUnit.java) | The facts of one column in the topology ledger: `Station`, `Totals`, `condensers`, `airSurface`, `Utilities`, `Members` (`NONE`, `CONDENSER`, `REFLUX_PUMP`, `pumparoundPump(j)`), `Probes`, `State`; the wear facts `trayFouling`, `wallLoss`, `material`; `MAXIMUM_STATIONS`, `MAXIMUM_CONDENSERS`, `lost` | 224 |
 | [`runtime/fluid/ColumnFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnFacts.java) | The running columns' facts section (a `FactsSection`): the column units by identity, each unit's wear and each station's tags (`AccountTags`) | 91 |
 | [`runtime/fluid/ColumnPower`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnPower.java) | `ColumnOperation.Power` over `ElectricStores` and `ShaftTrains`: fan sides on their store (`ElectricStores.member`), a casing's rated shaft power on its train (`ShaftTrains.held`), an in-line pump on its own store; `undriven` | 68 |
@@ -107,10 +108,15 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
   before it is removed; `WorldTopologyLedger.removeColumn` refuses a null station that holds moles and books the
   stations' tags by id as destroyed. `accountTags` is the live total, the defaults of null stations included.
 
-**The fence.** A column and its islands advance on the online clock but not together:
+**The fence.** A column and its islands advance on the online clock but not together. The fence L is `fence()`, 0 ticks
+(owner decision D1 of batch `2026-11-23-column-fence-lag`, form A): every read below is dated at the reader's own slice
+start or cycle tick, and the waits keep the writer ahead of it. No circular wait: an island at slice start s needs the
+next cycle after s, the cycle at t needs its islands through t, and one of the two is always free. A feed change reaches
+a product or a utility side after one cycle plus how late its island is. The batch still keeps 440 ticks
+(`Stills.FENCE_TICKS`).
 
 - A cycle at tick t waits until each inlet's island is through t, and each outlet's and the water side's through
-  t − fence (`portsThrough`; `IslandCoordinator.through` is true for a committed, held, parked or suspended island, and
+  t − fence, that is t (`portsThrough`; `IslandCoordinator.through` is true for a committed, held, parked or suspended island, and
   with no island; a certified island is materialised to the tick asked, not to the moment the cycle looks, so its replay
   is dated by the cycle's tick however late the other ports' jobs complete). It sees an arrival only up to t: `available` is the account less later arrivals, and a
   span across t is shared by time.
@@ -121,10 +127,12 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
   `IslandScheduler.Kind.COLUMN_CYCLE`. `booked` only records that a port's island booked while a cycle was due; a cycle
   never runs inside an island's materialisation.
 - A cycle or an owe that moves a port's or a utility side's plan wakes its island at the tick the new plan starts (the
-  cycle's or the owe's tick plus the fence; `wakes`, keyed by tick). `due` acts on the wakes first, and so does every
-  `decide`: each through `IslandCoordinator.movedAt`, which materialises a certified island to the wake's tick and ends
-  its certificate there; a wake for an awake island behind its tick is kept until the island gets there.
-  `schedule` takes the next wake after now (`higherKey`).
+  cycle's or the owe's tick plus the fence, its own tick; `wakes`, keyed by tick). `due` acts on the wakes first and
+  again after each cycle, before the next cycle's wait can materialise a certified island past them; so does every
+  `decide`; `wake` repeats while a pass acts, since a materialisation's bookings add wakes at or before now. Each wake
+  goes through `IslandCoordinator.movedAt`, which materialises a certified island to the wake's tick and ends its
+  certificate there; a wake for an awake island behind its tick is kept until the island gets there. `schedule` takes
+  the next wake after now (`higherKey`).
 - A solve the service refuses (its queue full) is held (`Run.heldJob`, the unit in `refusedSolves`) and asked again at
   every decision point (`resend`) until it is taken; the cycle at its apply tick waits in `applied`, as it waits for a
   slow solve.
@@ -132,7 +140,8 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 **A cycle** (`cycle`): the set points in force are the accepted ones (`running`: the table's reference set points at the
 unit's feed rate, or a control loop's plan below it, `feedRate`; the requested ones before any table). Room in each
 product is the design feed rate × `bufferSeconds()` × its share per feed, less its account and what the outlet gave
-after the fence (`Gift`, `givenSince`). Each utility's room, the air's most feed and the members' power (`powered`) go
+after the fence (`Gift`, `givenSince`): the account as of the cycle's tick, since an outlet slice that crossed the tick
+has booked past it. Each utility's room, the air's most feed and the members' power (`powered`) go
 into `ColumnCycle.Rooms`. After the step: accounts move, every inert solid that arrived by the tick moves to the
 bottoms, a `Credit` is logged, totals grow, each utility is owed its duty (`owed`), new levels are logged, `publish` sets
 conditions, status and phase, and `save` writes the state. A trip asks a solve on the attempted take: STEAM_RATIO where
@@ -147,10 +156,13 @@ finds no crystal; a set-point solve that finds one is refused as `SETPOINT_REFUS
 **Plans** (`plans`, at an island's dispatch):
 
 - Inlet (`inletPlan`): rate from the level as of the fence, aiming to keep `inletAimSeconds()` of the set rate:
-  gain = clamp(1 + (aim − held)/aim, 0, 2), target = rate × gain × molar mass. An empty account meters at the design
-  feed's molar mass (water for steam); with none the rate is 0 and the status says so.
+  gain = clamp(1 + (aim − held)/aim, 0, 2), target = rate × gain × molar mass (`inletTarget`); a target under
+  `LEAST_CYCLES` (a thousandth) of the design feed at that molar mass is no stream and plans 0, so a full account's valve
+  closes instead of regulating a vanishing target (at a fence of 0 the gain only approaches 0). An empty account meters at
+  the design feed's molar mass (water for steam); with none the rate is 0 and the status says so.
 - Outlet (`outletPlan`): `available` less credits after the fence; rate = produced × clamp(mass/aim, 0, 2), capped by
-  mass/seconds × `TAKE_MARGIN`. An account holding `TRACE_KG` or less plans 0. Composition is the account's, and so is
+  mass/seconds × `TAKE_MARGIN`. An account holding `TRACE_KG` or less plans 0, and so does one under
+  `LEAST_CYCLES` (a thousandth) of one cycle's design production, which is what the margin leaves of a take. Composition is the account's, and so is
   the enthalpy per mole: its energy less the credits after the fence (`PortPlan.enthalpy`), the table's temperature a
   fallback, so a product leaves at its account's energy and the condenser's totals carry no difference.
 - `PortPlan(node, valve, massTarget, temperature, moles, solids, enthalpy)` (enthalpy J/mol, NaN: by temperature).
@@ -165,7 +177,10 @@ finds no crystal; a set-point solve that finds one is refused as `SETPOINT_REFUS
 melts there (`melted`) with its stored energy made true by its offset; an inert solid goes to the station's `solids`.
 An outlet's account is debited exactly what the step gave (`PortAccounts.debit`); the difference between given and
 debited energy goes to the condenser's total, owed to the cooling water if the port offered its product below the
-table's `waterBelow` as of the fence, else to the air, in the totals alone. An overdraw logs `column status=OVERDRAWN`.
+table's `waterBelow` as of the fence, else to the air, in the totals alone. The water's share is in its transit at once,
+dated (with its wake) at the first cycle not yet run at or after the slice's end (`owe`, booked): that cycle waits for
+every outlet through its tick and a water slice at or after it waits for the cycle, so no read of it follows when the
+outlet's job completed. An overdraw logs `column status=OVERDRAWN`.
 Tags book with the moles: an inlet's account takes the tag pass's bookings at its port node, an outlet's is debited
 what its plan carried (`PortPlan.tags`, the account's tags per mole). An island whose pass did not run (no node held
 tags) books its moles' default tags. The cycle splits the feed's tags with `TagSplit`: a bound or acid-gas tag and
@@ -242,7 +257,7 @@ sour water's): the largest spot's rate is `Run.wallRate`, lost on `wallLoss`; th
   `startColumn` keeps each side outside the column whose partner is held inside, at most `MAXIMUM_CONDENSERS` (else
   Start is refused).
 - The debt: each cycle the water's share of the duty is owed (`owe`) in equal shares to each water side with a partner:
-  `coordinator.owe(side, partner, share)` adds to that pair's heat in transit and wakes the side a fence later.
+  `coordinator.owe(side, partner, share)` adds to that pair's heat in transit and wakes the side at the owe's tick.
 - The read (`heatRead`, at dispatch): `Read.column(due, seconds, ceiling, heatRate)`, `due` the transit less what was
   owed after start − fence, `ceiling` the accepted condenser temperature less `APPROACH_KELVIN` (at least 1 K),
   `heatRate` the shell's share of the last cycle's water duty at or before start − fence (`waterRate`) plus
@@ -315,8 +330,8 @@ view after the event commits. [Wired control and FE power](wired-control-power.m
 
 - Water valve: T_out = min(T_in + 10 K, ceiling); flow = heatRate/(h(T_out) − h(T_in)).
 - Inlet gain clamp(1 + (aim − held)/aim, 0, 2); outlet rate produced × clamp(mass/aim, 0, 2).
-- The constants are `ColumnOperation`'s (class map); `CYCLE_TICKS` and `FENCE_TICKS` are `PortAccounts`', shared with
-  the stills.
+- The constants are `ColumnOperation`'s (class map); `CYCLE_TICKS` is `PortAccounts`', shared with the stills. The
+  column's fence is `fence()`, 0; `PortAccounts.FENCE_TICKS` (440) is the still's alone.
 
 ## Formats
 
@@ -374,6 +389,11 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
 - A column's cycle never runs on a packet or a menu: `ColumnOperation` is driven by the scheduler's due deadline and by
   island commits; `due` guards re-entry with `cycling`.
 - The first cycle after a load can wait: a cycle needs its inlets through its tick.
+- A save written while the fence was 440 ticks loads unchanged (its logs reach further back than the reads now need):
+  its first slices read the cycles the old fence still hid, so each outlet's plan and each utility's read jumps once, by
+  at most 4.4 cycles of production or duty; an outlet never offers more than its account holds.
+- At a fence of 0 a slow port island sets the column's pace: each cycle waits for it, and the other ports wait for the
+  cycle (`readyWaits`, `throughWaits` count it).
 - Never set a port's target from anything but `plans`: the fence is the only thing that keeps a run independent of job
   timing.
 - A boundary valve's target changes each slice: identity comparisons that decide "same line" ignore a flow valve's
@@ -390,4 +410,4 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   matching; the running column's solve and duty contract do not depend on them, and a layout or type mismatch is an
   assembly issue.
 
-**Snapshot:** `ed057125b`, 2026-11-22.
+**Snapshot:** `67fe3eeaf`, 2026-11-24.

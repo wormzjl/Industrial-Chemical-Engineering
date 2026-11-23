@@ -68,10 +68,17 @@ class LightCrackingTest {
         var nu = new double[steps.size()][]; var heat = new double[steps.size()];
         for (int s = 0; s < steps.size(); s++) { nu[s] = LIGHT.nu(steps.get(s)); heat[s] = LIGHT.heat(steps.get(s)); }
         int all = LIGHT.steps();
-        CrackingPlug.Rates rates = (n, inert, t, p, out) -> {
-            var full = new double[all];
-            LIGHT.rates(n, inert, t, p, full);
-            for (int s = 0; s < steps.size(); s++) out[s] = full[steps.get(s)];
+        CrackingPlug.Rates rates = new CrackingPlug.Rates() {
+            @Override public void apply(double[] n, double inert, double t, double p, double[] out) {
+                var full = new double[all];
+                LIGHT.rates(n, inert, t, p, full);
+                for (int s = 0; s < steps.size(); s++) out[s] = full[steps.get(s)];
+            }
+            @Override public void slopes(double[] n, double inert, double t, double p, double[] out, double[][] slopes) {
+                var full = new double[all]; var rows = new double[all][m];
+                LIGHT.slopes(n, inert, t, p, full, rows);
+                for (int s = 0; s < steps.size(); s++) { out[s] = full[steps.get(s)]; System.arraycopy(rows[steps.get(s)], 0, slopes[s], 0, m); }
+            }
         };
         return new CrackingPlug.Gas(rates, nu, heat, amounts, STEAM / stream / WATER_MOLAR_MASS, ATM2, new double[0][], reversible(steps), LIGHT.atoms());
     }
@@ -246,7 +253,7 @@ class LightCrackingTest {
         }
         int all = LIGHT.steps();
         var nu = LIGHT.nu(); var heat = LIGHT.heats();
-        var gas = new CrackingPlug.Gas(LIGHT::rates, nu, heat, new double[m], 0, 10 * 101325, made, LIGHT.reversible(), LIGHT.atoms());
+        var gas = new CrackingPlug.Gas(LIGHT, nu, heat, new double[m], 0, 10 * 101325, made, LIGHT.reversible(), LIGHT.atoms());
         var withGas = new CrackingPlug.Feed(t, reactants, w, gas);
         var without = new CrackingPlug.Feed(t, reactants, w);
         double cp = 2900;
