@@ -4,7 +4,7 @@ Purpose: an island of an air cooler, a drum, a flare and a tank on the test plan
 
 Lane: solver (`science/fluid/network/PassiveNetwork`, `science/solute/CrackingPlan`, `science/fluid/network/SoluteExchange`, `runtime/fluid/Reactions`; read: `PassiveStepSolver`). Class: defect fix.
 
-Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf`. Eight fixes built: the four of the trace holds, A1 (a) (an empty open vessel shows its surface pressure), E1 (the rest gauge reads a path), D1 (a non-finite Jacobian fails the iterate), F1 (a residue no step vents is not released). On them the replay of the owner's save fills with 3 deadline holds and then rests. Open: the column port's restart (D2, not exercised by the replay), the fill's 3 holds. Not merged; no final lane; not seen in a client.
+Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf`. Nine fixes built: the four of the trace holds, A1 (a) (an empty open vessel shows its surface pressure), E1 (the rest gauge reads a path), D1 (a non-finite Jacobian fails the iterate), F1 (a residue no step vents is not released), G1 (a failed regulated pass is not a repeat). On them the replay of the owner's save fills, rests, and solves the column port's restart; no hold stays. Open: the cost of a slice while the port flows (most 100-tick slices miss the 2 s budget and pass shorter; A2). Not merged; no final lane; not seen in a client.
 
 ## Documents
 
@@ -13,12 +13,13 @@ Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf
 ## Code areas
 
 - `science/solute/CrackingPlan.java`: `apply` (the two progress tags' parts; a bound tag's remainder).
+- `science/fluid/network/PassiveStepSolver.java` (the pass loop's failed-regulator recovery): G1.
 - `science/fluid/network/OpenVessel.java` (`releasing`): F1.
 - `science/fluid/network/NetworkReduction.java` (`pathDriven`): E1. `science/fluid/solver/SparseNewton.java` (`factor`): D1.
 - `science/fluid/network/PassiveNetwork.java` (`emptyVessel`, `wallAmbient`), `NetworkReduction.ambient`, `PassiveStepSolver` (the dry end state), `runtime/fluid/FluidFacts.java` (an empty row restated at load): A1 (a).
 - `science/fluid/network/SoluteExchange.java`: `crackingDue` (the flag where a vessel holds no liquid), `settles` (an account below its compound's roundoff).
 - `runtime/fluid/Reactions.java`: `gasPassage` (the cracking record's floor).
-- Tests: `CrackingExchangeTest` (2 new), `LightCrackingEngineTest` (1 new), `AccountExchangeTest` (1 new), `ChimneyTest` (1 new), `RestResolutionTest` (3 new), `SparseNewtonTest` (1 new), `OpenTankTest` (1 new).
+- Tests: `CrackingExchangeTest` (2 new), `LightCrackingEngineTest` (1 new), `AccountExchangeTest` (1 new), `ChimneyTest` (1 new), `RestResolutionTest` (3 new), `SparseNewtonTest` (1 new), `OpenTankTest` (1 new), `PortRestartTest` (new class, 1).
 - `documentation/reference/code-guide/solutes-reactions.md`: the accounts', the cracking plan's and the light compounds' paragraphs.
 - Read, not changed: `NetworkReduction.atRest`, `pathDriven` and `drives`, `OneWayClosures.closeIllegalStarts`, `SparseNewton.solve`, `ColumnOperation.outletPlan`, `PortStreams.columnDensity`, `PassiveNetwork.Reservoir` and `emptyVessel`, `PhaseLayout.atmosphere` and `wallRow`, `PassiveStepSolver.sideCurve`, `HeatCurve.sample`, `IslandCoordinator.hold`, `TagTransport.Pass.account`.
 
@@ -34,11 +35,12 @@ Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf
 - 2026-11-23: E1 and D1 built by an Opus high sub-thread on the main thread's brief (owner: "Start it"; the first start failed on a stale sign-in, the retry ran). 15 test classes pass, 4 tests new; the main thread reviewed the diff. Replayed three times (runs 19 to 21): the outcome did not change. Two more conditions keep the idle island awake: the tank's 8.34 g gas residue (F1) and an account that settles in the drum every slice (F2).
 - 2026-11-23: F1 built in the main thread (owner: "Yes, both"), one line with its test; 10 test classes pass. F2 diagnosed with one probe run: ten trace accounts settle once, nothing to build. Replay (run 22): 3 deadline holds in the fill, then the island rests in under 1 ms a slice and is `STEADY` from tick 13 881, no hold after.
 - 2026-11-23: the restart case (owner: "Restart case first"): a four-node solver case, 4 s, kept in `tmp/drum-hold/PortRestartTest.java.txt`. On one solver the crumb slice and the restart slice fail (the old plan's carried point, an active-set cycle); with a new solver at the two jumps both solve. G1 proposed. No code changed.
+- 2026-11-23: G1 built in the main thread (owner: "Build G1"), smaller than proposed: the regulated pass that failed and whose valve was opened is not counted as seen by the cycle key. `PortRestartTest` is its test; 21 test classes pass. Replay (run 23): the island rests, wakes at tick 18 689 when the column gives again, and solves the restart; 9 of 12 slices of 100 ticks miss the budget and pass shorter.
 
 ## Open items
 
-- G1 (a carried point belongs to its plan): proposed, not built; its test is the restart case. D2 (the account's crumb): proposed; the restart case solves the 25 Pa closure on a new solver, so D2 is no longer known to hold an island.
-- The island's own restart on today's builds: not checked (the replay no longer reaches it).
+- The cost of a slice while the port flows (A, A2): 0.4 to 1.8 s for 50 ticks, most 100-tick slices over the 2 s budget. To diagnose and decide (A2's form is the owner's choice).
+- D2 (the account's crumb at 624 K): proposed, not built; no longer known to hold an island.
 - The fill's 3 deadline holds (the first slice from the load, the slice where the port's supply ends); A2 belongs here.
 - A1 (b) and a plain sink's pressure by height: the owner's physics choices, not built.
 - A2: decided after A1, on the new counts.

@@ -575,7 +575,8 @@ public final class PassiveStepSolver {
             // columns belong to it for the same reason the modes do: they decide which equations this pass states (see
             // {@link PassKey}).
             var structure=new WorkspaceKey(0,nodeIds,kinds,pipeIdentities,pipesHash,phases,componentMask,supportCodes(supports),modeCodes,boundaryClosed.clone(),equations.junctionDonorFirst);
-            if(!seen.add(new PassKey(structure,equations.segmentCodes(),equations.columnCodes(),foldedPhases.clone(),proposal==null?-1:proposal.node(),proposal==null?0:proposal.phases(),restarts)))throw new SparseNewton.Nonconvergence("Phase/device active-set cycle");
+            var passKey=new PassKey(structure,equations.segmentCodes(),equations.columnCodes(),foldedPhases.clone(),proposal==null?-1:proposal.node(),proposal==null?0:proposal.phases(),restarts);
+            if(!seen.add(passKey))throw new SparseNewton.Nonconvergence("Phase/device active-set cycle");
             var key=new WorkspaceKey(Double.doubleToLongBits(dt),nodeIds,kinds,pipeIdentities,pipesHash,phases,componentMask,structure.supports,modeCodes,structure.boundaryClosed,structure.junctionDonors);
             var workspace=workspaces.get(key);
             SolverDiagnostics.count(workspace==null?SolverDiagnostics.workspaceBuilds:SolverDiagnostics.workspaceReuses);
@@ -630,7 +631,11 @@ public final class PassiveStepSolver {
                 if(changedSeeds==null)changedSeeds=equations.drainedSeeds(checkpoint);
                 // Option B of VALVE_HOLD_TRACE.md (batch 2026-11-16-review-plant-sizing): where nothing else changed, a flow valve
                 // regulating in this pass is solved open, once per solve; asked for more than its line passes it has no root.
-                if(changedSeeds==null&&DeviceModes.openFailedRegulators(original,modes,openedOnFailure))continue;
+                // The regulated pass that failed has not been decided: its Newton did not reach a point, from the start it was
+                // given (a column outlet's valve planned from 2 kg/s down to 0.148 kg/s started from the old plan's flows and
+                // stalled with its void line reversed). Its key is forgiven, so the open pass may hand it back to regulation
+                // from its own point or the balance's; once per valve per solve, as the opening is, so the sequence stays finite.
+                if(changedSeeds==null&&DeviceModes.openFailedRegulators(original,modes,openedOnFailure)){seen.remove(passKey);continue;}
                 if(changedSeeds==null)throw new SparseNewton.Nonconvergence(failure.getMessage()+"; active-set pass="+pass,failure.lastVariables(),failure.phaseHold());
                 seeds=changedSeeds;continue;
             }

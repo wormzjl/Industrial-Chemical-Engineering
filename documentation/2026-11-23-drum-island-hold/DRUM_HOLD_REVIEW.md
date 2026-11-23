@@ -335,3 +335,23 @@ A port whose plan drops to a crumb, or comes back from nothing, is solved in a f
 ### Proposal (not built)
 
 - **G1: a carried point belongs to its plan.** Where a planned valve's target moved beyond the plan's own deadband (`PassiveStepSolver.VALVE_DEADBAND`, the band inside which the graph and the carry stand), the solve starts from the balance on the new target, as a solve on other states does, not from the old plan's point. A player's set point change is the same case; whether it takes the same rule is the owner's choice. Effect here: both failing slices solve on the first attempt; in the game, one hold less at each jump of a port's plan. Test: the case above with its assertions.
+
+## G1 built 2026-11-23 (owner: "Build G1")
+
+Built smaller than proposed, in the stage the reading found. **Read:** the pass loop already hands a flow valve that leaves its open pass back to regulation from the balance's law flows, or from the open pass's own flows where the balance does not converge (`PassiveStepSolver`, the comment at `balance.balanceStart` in the pass loop). The cycle key (`PassKey`) then refused that pass as a repeat of the regulated pass that had failed from the carried point.
+
+| Where | What |
+|---|---|
+| `PassiveStepSolver`, the failed pass's last recovery (`DeviceModes.openFailedRegulators`) | The regulated pass that failed, and whose valve is now solved open, is taken out of the keys seen: its Newton reached no point from the start it was given, so it has not been decided. Once per valve per solve, as the opening is. |
+
+Not built: dropping the carried point when a plan's target moves. A column plans a target every slice; the carry stays.
+
+A first form (a flag in the key for a pass started from the balance) solved the restart slice and not the crumb slice, where the balance does not converge and the pass starts from the open pass's flows; it was replaced before any commit.
+
+Test new: `PortRestartTest.anOutletsPlanThatJumpsIsSolvedOnTheCarriedSolver` (the restart case with its assertions: every slice solved whole, the valve passing its plan, the port at 624 K after the crumb, the junction under the port's hot column). Run, all pass: it and `ActuatedValveTest` (4), `BlanketDrainWorldTest` (1), `ColumnRunTest` (62), `DropLegColdStartTest` (1), `DrumFillColdStartTest` (1), `FlowControlTest` (14), `FlowValveCapacityTest` (15), `InlineFilterLineHoldTest` (4), `LevelLoopBlanketStartTest` (1), `LiquidFullBubblePointTest` (3), `LoadHoldTest` (1), `NetworkRegimeTest` (9), `PressureValveContinuationTest` (3), `PumpAheadOfFlowValveTest` (5), `PumpRateWarmStartTest` (2), `RegulatingValveHoldTest` (7), `ReliefValveWorldTest` (11), `StartHoldTest` (4), `StarvedRegulatingValveTest` (1), `ValveCavitationTest` (2).
+
+### The replay on all five (run 23, measured)
+
+- The fill: 4 `round deadline` holds (the first slice from the load; three where the port's supply ends), then at rest from tick 13 690 (under 1 ms a slice), `STEADY` from 13 986.
+- **The restart is reached and solved.** In this run the column gives again and the island wakes at tick 18 689 (run 22's column did not, in the time the run had). No `Matrix values` hold, no active-set cycle: the island advances from 18 689 to 19 239.
+- **What it costs while the port flows:** of 12 slices of 100 ticks tried, 9 miss the 2 s budget and pass at 50 or 25 ticks in 0.4 to 1.8 s; 3 pass whole in 1.5 to 1.8 s. That is proposal A, the slice that costs more than its budget (the cooler's curve at every substep, A2, and the step attempts), not a hold that stays. Not diagnosed further here.
