@@ -32,7 +32,7 @@ import java.util.List;
  * ({@code s} the reacting gas per kg the pass can hold; {@code room_j}, for a reversible step, the most of its products the
  * atoms the pass holds can make, the cuts' at full conversion: a bound on its reverse extent, so every entry stays at or
  * above 0; 0 for an irreversible step): backward Euler with step doubling and Richardson, a
- * numerical guard a rejected step. A march that
+ * numerical guard a rejected step, each implicit step's Newton on the field's own slopes ({@link #field}). A march that
  * does not complete returns no result ({@link Result#complete} false): the caller keeps its warm form for the slice.</p>
  */
 public final class CrackingPlug {
@@ -58,6 +58,11 @@ public final class CrackingPlug {
     /** The gas steps' rates, mol/s per kg of stream, at the species' gas amounts (mol/kg) beside {@code inert} mol/kg of other gas (T4). */
     public interface Rates {
         void apply(double[] amounts, double inert, double kelvin, double pascal, double[] out);
+        /**
+         * The rates into {@code rates}, as {@link #apply} gives them, and their slopes by the amounts
+         * {@code slopes[j][i] = d r_j / d n_i} (1/s), the right-hand slope where an amount is at or below 0.
+         */
+        void slopes(double[] amounts, double inert, double kelvin, double pascal, double[] rates, double[][] slopes);
     }
 
     /**
@@ -141,10 +146,12 @@ public final class CrackingPlug {
     /**
      * A pass: the shares cracked {@code x} (by the feed's terms), the reaction heat {@code heat} (J per kg of stream, at or
      * below 0: the cuts' and the gas steps'), the outlet temperature {@code outlet} (K), the march's steps tried, whether it
-     * completed, and the gas steps' extents {@code extents} (mol per kg of stream, T4; empty without gas steps).
+     * completed, the gas steps' extents {@code extents} (mol per kg of stream, T4; empty without gas steps) and the march's
+     * field evaluations {@code evaluations} (each call of the field, its slopes' temperature difference one more).
      */
-    public record Result(double[] x, double heat, double outlet, int steps, boolean complete, double[] extents) {
-        public Result(double[] x, double heat, double outlet, int steps, boolean complete) { this(x, heat, outlet, steps, complete, new double[0]); }
+    public record Result(double[] x, double heat, double outlet, int steps, boolean complete, double[] extents, long evaluations) {
+        public Result(double[] x, double heat, double outlet, int steps, boolean complete) { this(x, heat, outlet, steps, complete, new double[0], 0); }
+        public Result(double[] x, double heat, double outlet, int steps, boolean complete, double[] extents) { this(x, heat, outlet, steps, complete, extents, 0); }
         public Result { x = x.clone(); extents = extents.clone(); }
         @Override public double[] x() { return x.clone(); }
         @Override public double[] extents() { return extents.clone(); }
@@ -156,50 +163,21 @@ public final class CrackingPlug {
     public static Result run(Feed feed, double inlet, double cp, List<Segment> segments) {
         if (!(inlet > 0) || !Double.isFinite(inlet) || !(cp > 0) || !Double.isFinite(cp)) throw new IllegalArgumentException("Invalid plug inlet");
         int n = feed.size(), g = feed.gasSteps(), m = n + g + 1, last = m - 1;
-        var table = feed.table();
-        double[] heat = new double[n];
-        for (int i = 0; i < n; i++) heat[i] = table.heatPerKg(feed.reactants()[i]);
-        var gas = feed.gas();
         double[] most = g > 0 ? feed.held() : new double[0];
         double sum = 0;
         for (double v : most) sum += v;
         final double scale = g > 0 ? sum : 1;
         double[] room = new double[g];
-        int species = most.length;
-        double[] a0 = g > 0 ? gas.amounts() : new double[0], h = g > 0 ? gas.heat() : new double[0];
-        double[][] nu = g > 0 ? gas.nu() : new double[0][], made = g > 0 ? gas.made() : new double[0][];
+        double[] h = g > 0 ? feed.gas().heat() : new double[0];
         double[] y = new double[m]; y[last] = 1;
         for (int j = 0; j < g; j++) { room[j] = feed.room(j, most); y[n + j] = room[j] / scale; }
-        double[] amounts = new double[species], rates = new double[g];
         int steps = 0;
+        long[] evaluations = new long[1];
         for (var s : segments) {
             if (s.seconds() == 0) continue;
-            double tau = s.seconds();
-            // The march's variable is the segment's share of its time, 0 to 1: the field is the time derivative times tau.
-            StiffMarch.Field field = (z, out) -> {
-                double t = z[last] * inlet;
-                if (!(t > 0) || !Double.isFinite(t)) { java.util.Arrays.fill(out, Double.NaN); return; }
-                double taken = 0;
-                for (int i = 0; i < n; i++) {
-                    double r = feed.w()[i] > 0 ? table.rate(feed.reactants()[i], t) * (1 - z[i]) : 0;
-                    out[i] = tau * r;
-                    taken += feed.w()[i] * heat[i] * r;
-                }
-                if (g > 0) {
-                    System.arraycopy(a0, 0, amounts, 0, species);
-                    for (int i = 0; i < n; i++) { double x = feed.w()[i] * Math.min(1, z[i]); if (x > 0) for (int k = 0; k < species; k++) amounts[k] += x * made[i][k]; }
-                    for (int j = 0; j < g; j++) {
-                        double xi = z[n + j] * scale - room[j];
-                        for (int k = 0; k < species; k++) amounts[k] += nu[j][k] * xi;
-                    }
-                    gas.rates().apply(amounts, gas.inert(), t, gas.pascal(), rates);
-                    for (int j = 0; j < g; j++) { out[n + j] = tau * rates[j] / scale; taken += rates[j] * h[j]; }
-                }
-                out[last] = tau * (s.power() - taken) / (cp * inlet);
-            };
-            var outcome = StiffMarch.march(field, y, 1, TOLERANCE, 1, null);
+            var outcome = StiffMarch.march(field(feed, inlet, cp, s, scale, room, evaluations), y, 1, TOLERANCE, 1, null);
             steps += outcome.steps();
-            if (!outcome.complete()) return new Result(java.util.Arrays.copyOf(y, n), 0, inlet, steps, false);
+            if (!outcome.complete()) return new Result(java.util.Arrays.copyOf(y, n), 0, inlet, steps, false, new double[0], evaluations[0]);
             y = outcome.y();
         }
         double[] x = new double[n];
@@ -208,7 +186,100 @@ public final class CrackingPlug {
         for (int j = 0; j < g; j++) xi[j] = y[n + j] * scale - room[j];
         double gasHeat = 0;
         for (int j = 0; j < g; j++) gasHeat += xi[j] * h[j];
-        return new Result(x, -feed.taken(x) - gasHeat, y[last] * inlet, steps, true, xi);
+        return new Result(x, -feed.taken(x) - gasHeat, y[last] * inlet, steps, true, xi, evaluations[0]);
+    }
+
+    /**
+     * Segment {@code s}'s field on the state {@code (X_c..., (xi_j + room_j) / scale..., T / T_in)}, with its slopes
+     * ({@code room.length} the gas steps that march; {@code evaluations[0]} counts each call of the field). The march's
+     * variable is the segment's share of its time, 0 to 1: the field is the time derivative times {@code tau}.
+     *
+     * <p>Its slopes are exact by the shares and the extents ({@code d a_k / d X_c = w_c Y_ck} below full conversion, 0 at and
+     * above it; {@code d a_k / d G_j = nu_jk scale}; the rates' own slopes, {@link Rates#slopes}): a forward difference there
+     * steps far past a trace amount (hydrogen at 1e-11 of the gas against a step of 1e-6) and gives a wrong slope, so the
+     * Newton misses its tolerance (batch 2026-11-23-cracking-still-pipe). By the temperature the column is one forward
+     * difference of the whole field, the march's own step: it carries the Arrhenius terms, {@code K_c(T)} and the gas volume,
+     * and no trace amount stands in it.</p>
+     */
+    static StiffMarch.Sloped field(Feed feed, double inlet, double cp, Segment s, double scale, double[] room, long[] evaluations) {
+        int n = feed.size(), g = room.length, m = n + g + 1, last = m - 1;
+        var table = feed.table();
+        double[] w = feed.w();
+        int[] reactants = feed.reactants();
+        double[] heat = new double[n];
+        for (int i = 0; i < n; i++) heat[i] = table.heatPerKg(reactants[i]);
+        var gas = feed.gas();
+        double[] a0 = g > 0 ? gas.amounts() : new double[0], h = g > 0 ? gas.heat() : new double[0];
+        double[][] nu = g > 0 ? gas.nu() : new double[0][], made = g > 0 ? gas.made() : new double[0][];
+        int species = a0.length;
+        double tau = s.seconds(), power = s.power();
+        // The field's scratch, and the slopes' own (the temperature difference overwrites the field's).
+        double[] amounts = new double[species], rates = new double[g];
+        double[] at = new double[species], change = new double[species], atRates = new double[g], shifted = new double[m], moved = new double[m];
+        double[][] rateSlopes = new double[g][species];
+        return new StiffMarch.Sloped() {
+            @Override public void apply(double[] z, double[] out) {
+                evaluations[0]++;
+                double t = z[last] * inlet;
+                if (!(t > 0) || !Double.isFinite(t)) { java.util.Arrays.fill(out, Double.NaN); return; }
+                double taken = 0;
+                for (int i = 0; i < n; i++) {
+                    double r = w[i] > 0 ? table.rate(reactants[i], t) * (1 - z[i]) : 0;
+                    out[i] = tau * r;
+                    taken += w[i] * heat[i] * r;
+                }
+                if (g > 0) {
+                    System.arraycopy(a0, 0, amounts, 0, species);
+                    for (int i = 0; i < n; i++) { double x = w[i] * Math.min(1, z[i]); if (x > 0) for (int k = 0; k < species; k++) amounts[k] += x * made[i][k]; }
+                    for (int j = 0; j < g; j++) {
+                        double xi = z[n + j] * scale - room[j];
+                        for (int k = 0; k < species; k++) amounts[k] += nu[j][k] * xi;
+                    }
+                    gas.rates().apply(amounts, gas.inert(), t, gas.pascal(), rates);
+                    for (int j = 0; j < g; j++) { out[n + j] = tau * rates[j] / scale; taken += rates[j] * h[j]; }
+                }
+                out[last] = tau * (power - taken) / (cp * inlet);
+            }
+
+            @Override public void slopes(double[] z, double[] f, double[] jacobian) {
+                java.util.Arrays.fill(jacobian, 0);
+                double t = z[last] * inlet;
+                if (!(t > 0) || !Double.isFinite(t)) { java.util.Arrays.fill(jacobian, Double.NaN); return; }
+                double c = tau / (cp * inlet);
+                for (int i = 0; i < n; i++) {
+                    double k = w[i] > 0 ? table.rate(reactants[i], t) : 0;
+                    jacobian[i * m + i] = -tau * k;
+                    jacobian[last * m + i] += c * w[i] * heat[i] * k;
+                }
+                if (g > 0) {
+                    System.arraycopy(a0, 0, at, 0, species);
+                    for (int i = 0; i < n; i++) { double x = w[i] * Math.min(1, z[i]); if (x > 0) for (int k = 0; k < species; k++) at[k] += x * made[i][k]; }
+                    for (int j = 0; j < g; j++) {
+                        double xi = z[n + j] * scale - room[j];
+                        for (int k = 0; k < species; k++) at[k] += nu[j][k] * xi;
+                    }
+                    gas.rates().slopes(at, gas.inert(), t, gas.pascal(), atRates, rateSlopes);
+                    for (int col = 0; col < n + g; col++) {
+                        // d a_k / d z_col: a share's yield below full conversion (the right-hand slope at 0), a step's change.
+                        if (col < n) {
+                            if (!(w[col] > 0) || !(z[col] < 1)) continue;
+                            for (int k = 0; k < species; k++) change[k] = w[col] * made[col][k];
+                        } else for (int k = 0; k < species; k++) change[k] = nu[col - n][k] * scale;
+                        for (int j = 0; j < g; j++) {
+                            double slope = 0;
+                            for (int k = 0; k < species; k++) slope += rateSlopes[j][k] * change[k];
+                            jacobian[(n + j) * m + col] += tau * slope / scale;
+                            jacobian[last * m + col] -= c * h[j] * slope;
+                        }
+                    }
+                }
+                // The temperature column: one forward difference of the whole field, the march's own step at scale 1.
+                double e = Math.max(1e-11, Math.abs(z[last]) * 1e-6);
+                System.arraycopy(z, 0, shifted, 0, m); shifted[last] += e;
+                apply(shifted, moved);
+                for (int i = 0; i < m; i++) jacobian[i * m + last] = (moved[i] - f[i]) / e;
+            }
+        };
     }
 
     /** A fired coil's pass at the wall heat {@code wall} J/kg, even over {@code seconds} (S1). */
@@ -218,9 +289,10 @@ public final class CrackingPlug {
 
     /**
      * A fired coil held at its set point: its wall heat {@code wall} (J per kg of stream), the pass at it, whether the duty
-     * caps it, the secant's rounds (each a pass) and the steps every round's march tried.
+     * caps it, the secant's rounds (each a pass), the steps every round's march tried and the field evaluations of every
+     * round's march.
      */
-    public record Held(double wall, Result pass, boolean capped, int rounds, int steps) {}
+    public record Held(double wall, Result pass, boolean capped, int rounds, int steps, long evaluations) {}
 
     /**
      * The wall heat that holds a fired coil's set point, and the pass at it: {@code Q = D - q(Q)} (the coil's demand, S2),
@@ -229,23 +301,24 @@ public final class CrackingPlug {
      * with no result. {@code D} at or below 0 fires nothing: the pass at no wall heat.
      */
     public static Held hold(Feed feed, double inlet, double cp, double seconds, double demand, double cap) {
-        if (!(demand > 0) || !(cap > 0)) { var none = fired(feed, inlet, cp, seconds, 0); return new Held(0, none, false, 1, none.steps()); }
+        if (!(demand > 0) || !(cap > 0)) { var none = fired(feed, inlet, cp, seconds, 0); return new Held(0, none, false, 1, none.steps(), none.evaluations()); }
         double scale = Math.max(demand, cp), q0 = Math.min(demand, cap);
         var r0 = fired(feed, inlet, cp, seconds, q0);
         int steps = r0.steps();
-        if (!r0.complete()) return new Held(q0, r0, false, 1, steps);
+        long evaluations = r0.evaluations();
+        if (!r0.complete()) return new Held(q0, r0, false, 1, steps, evaluations);
         double g0 = q0 - demand + r0.heat();
-        if (q0 == cap && g0 <= 0) return new Held(q0, r0, true, 1, steps);
-        if (Math.abs(g0) <= HOLD_TOLERANCE * scale) return new Held(q0, r0, false, 1, steps);
+        if (q0 == cap && g0 <= 0) return new Held(q0, r0, true, 1, steps, evaluations);
+        if (Math.abs(g0) <= HOLD_TOLERANCE * scale) return new Held(q0, r0, false, 1, steps, evaluations);
         double q1 = Math.min(cap, demand - r0.heat());
         int rounds = 1;
         while (true) {
             var r1 = fired(feed, inlet, cp, seconds, q1);
-            rounds++; steps += r1.steps();
-            if (!r1.complete()) return new Held(q1, r1, false, rounds, steps);
+            rounds++; steps += r1.steps(); evaluations += r1.evaluations();
+            if (!r1.complete()) return new Held(q1, r1, false, rounds, steps, evaluations);
             double g1 = q1 - demand + r1.heat();
-            if (q1 == cap && g1 <= 0) return new Held(q1, r1, true, rounds, steps);
-            if (Math.abs(g1) <= HOLD_TOLERANCE * scale || rounds >= ROUNDS || g1 == g0) return new Held(q1, r1, false, rounds, steps);
+            if (q1 == cap && g1 <= 0) return new Held(q1, r1, true, rounds, steps, evaluations);
+            if (Math.abs(g1) <= HOLD_TOLERANCE * scale || rounds >= ROUNDS || g1 == g0) return new Held(q1, r1, false, rounds, steps, evaluations);
             double next = Math.min(cap, Math.max(0, q1 - g1 * (q1 - q0) / (g1 - g0)));
             q0 = q1; g0 = g1; q1 = next;
         }

@@ -207,13 +207,13 @@ public final class CrackingCoil {
         if (!(high > low)) return null;
         var curve = HeatCurve.sample(model, amounts, state.pressure(), low, high, law.films(), NetworkReduction.particles(model, donor), checkpoint);
         double massFlow = stream.massKg() / seconds;
-        CrackingPlug.Result r; double wall; int passes, steps;
+        CrackingPlug.Result r; double wall; int passes, steps; long evaluations;
         if (law instanceof FiredCoil coil) {
             double demand = curve.enthalpyAt(coil.setTemperature()) - hIn, rise = coil.setTemperature() - tIn;
             double cp = rise > 0 && demand > 0 ? demand / rise : capacity(curve, tIn);
             double cap = coil.available() > 0 ? coil.available() / massFlow : 0;
             var held2 = CrackingPlug.hold(feed, tIn, cp, tau, demand, cap);
-            r = held2.pass(); wall = held2.wall(); passes = held2.rounds(); steps = held2.steps();
+            r = held2.pass(); wall = held2.wall(); passes = held2.rounds(); steps = held2.steps(); evaluations = held2.evaluations();
         } else {
             var segments = new ArrayList<CrackingPlug.Segment>();
             wall = 0;
@@ -231,10 +231,11 @@ public final class CrackingCoil {
             double tOut = curve.temperatureAt(hIn + wall), rise = tOut - tIn;
             double cp = Math.abs(rise) > 1e-6 ? wall / rise : capacity(curve, tIn);
             if (!(cp > 0)) cp = capacity(curve, tIn);
-            r = CrackingPlug.run(feed, tIn, cp, segments); passes = 1; steps = r.steps();
+            r = CrackingPlug.run(feed, tIn, cp, segments); passes = 1; steps = r.steps(); evaluations = r.evaluations();
         }
         SolverDiagnostics.count(SolverDiagnostics.crackingPlugs, passes);
         SolverDiagnostics.count(SolverDiagnostics.crackingPlugSteps, steps);
+        SolverDiagnostics.count(SolverDiagnostics.crackingPlugEvaluations, evaluations);
         if (!r.complete()) return null;
         var kg = new double[mw.length];
         for (int i = 0; i < at.size(); i++) kg[at.get(i)] = feed.w()[i] * r.x()[i];
@@ -274,7 +275,7 @@ public final class CrackingCoil {
             }
         }
         if (!any) return null;
-        return new CrackingPlug.Gas(light::rates, light.nu(), light.heats(), amounts, inert, pascal, made, light.reversible(), light.atoms());
+        return new CrackingPlug.Gas(light, light.nu(), light.heats(), amounts, inert, pascal, made, light.reversible(), light.atoms());
     }
 
     /** The accounts the extents {@code xi} book (T4): per species {@code sum_j nu_ij xi_j} moles as kg of its account per kg; null for none. */

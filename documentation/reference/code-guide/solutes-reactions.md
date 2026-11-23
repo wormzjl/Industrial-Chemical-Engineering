@@ -199,7 +199,12 @@ stream and a column's products read the same numbers.
     (`Reactions.passage`, `volumeFlow`). A column's sump: `SiteReaction.crack` from `BottomSite`.
   - The hot coil: a side turns hot where its largest share reaches `Reactions.HOT` (1 %) and warm again below `WARM` (0.5 %).
     In the job `CrackingCoil.apply` runs `CrackingPlug` on the committed interval: `dX_c/dt = k_c(T)(1 − X_c)`,
-    `dT/dt = (wall − Σ w_c heat_c k_c (1 − X_c)) / cp`, marched by `StiffMarch` on `(X_c, T / T_in)`. A fired coil's wall
+    `dT/dt = (wall − Σ w_c heat_c k_c (1 − X_c)) / cp`, marched by `StiffMarch` on `(X_c, T / T_in)`. The plug's field is a
+    `StiffMarch.Sloped` (`CrackingPlug.field`): its Newton takes closed-form slopes by the shares and the gas extents
+    (`CrackingPlug.Rates.slopes`, from `Mechanism.slopes` plus the volume's `r_j / N` in `LightCrackingPlan`), a forward
+    difference by `T / T_in` alone, since a difference step far above a trace gas amount gives a wrong slope; a field
+    without slopes (combustion's `Plug`) marches on forward differences. `SolverDiagnostics.crackingPlugEvaluations` counts
+    the plug fields' calls beside `crackingPlugs` and `crackingPlugSteps`. A fired coil's wall
     heat is held at its set point by a secant on `Q = D − q(Q)` (`CrackingPlug.hold`). A complete pass sets the pipe's
     reaction heat, the coil's `FiredCoil.reaction` and the plan's paid cracking (`TagPlan.withPaid`); an incomplete one leaves
     the slice warm. A pipe still over the committed interval gets no pass and stays warm: the rest rule of the solids
