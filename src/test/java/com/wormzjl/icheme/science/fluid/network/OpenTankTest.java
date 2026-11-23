@@ -113,6 +113,22 @@ class OpenTankTest extends PortFixture {
      * Owner rule of 2026-10-21 (seed 895): an open tank holding only gas keeps what arrives and vents what it started the
      * step with. With nothing arriving its nitrogen vents over the first step and it ends that step empty, at the ambient.
      */
+    /**
+     * Batch 2026-11-23-drum-island-hold (F1): the owner's 4 561.6 m3 tank held 8.34 g of gas in 3.7 L, below the bag's
+     * resolution (a millionth of the capacity, 4.56 L). No step lays such a residue out or vents it, so it is nothing to
+     * release, and the tank alone is at rest; the same gas above the resolution is released.
+     */
+    @Test void aGasResidueBelowTheBagsResolutionIsNotReleased() {
+        double capacity=4561.6,surface=PhaseLayout.atmosphere(12);
+        var residue=openTank(1,0,model.initialNitrogenCharge(3.7e-3,310,surface,NOOP),capacity,12);
+        assertTrue(PassiveStepSolver.holdsNoFluid(residue),"3.7 L in 4 561.6 m3 holds no fluid");
+        assertFalse(OpenVessel.releasing(residue),"a residue no step vents is not released");
+        assertNull(OpenVessel.releases(model,residue,1,0),"and the step gives nothing for it");
+        assertTrue(NetworkReduction.atRest(new PassiveNetwork(List.of(residue),List.of()),model),"so the tank is at rest");
+        var pocket=openTank(1,0,model.initialNitrogenCharge(10e-3,310,surface,NOOP),capacity,12);
+        assertTrue(OpenVessel.releasing(pocket),"10 L is above the resolution: gas to release");
+    }
+
     @Test void aGasOnlyOpenTankVentsItsGasAndEndsEmpty() {
         var start=nitrogenAt(P0);double held=TestPhases.vapor(start)[nitrogen];
         var run=drive("gas only",new PassiveNetwork(List.of(openTank(1,0,start,1,1)),List.of()),5,3);

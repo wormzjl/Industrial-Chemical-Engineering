@@ -273,3 +273,25 @@ Proposals (none built):
 - **F1:** `releasing` asks what the step asks: a vessel that holds no fluid has nothing to give. One line, in the rule's own stage.
 - **F2:** diagnose with one probe run (the account's compound and amount, and where it comes from).
 - The restart can only be judged once the idle island rests: one replay after F1 and F2.
+
+## F1 built and F2 diagnosed 2026-11-23 (owner: "Yes, both")
+
+**F1, built in the main thread (one line).** `OpenVessel.releasing` answers no for a vessel that holds no fluid (`PassiveStepSolver.holdsNoFluid`), as `OpenVessel.releases` already gives nothing for it. Test new: `OpenTankTest.aGasResidueBelowTheBagsResolutionIsNotReleased` (the tank's numbers: 3.7 L in 4 561.6 m³ is not released and the tank alone is at rest; 10 L is released). Run, all pass: `OpenTankTest` (9), `OpenTankRuntimeTest` (5), `GasBlanketTest` (6), `RestResolutionTest` (7), `RestIslandTest` (4), `RestResolutionWorldTest` (3), `CoolingTowerTest` (25), `CoolingTowerRuntimeTest` (6), `StillRuntimeTest` (23), `VesselBreachTest` (3).
+
+**F2, diagnosed (run 22, one probe): not a defect of its own.** Ten accounts of the drum settle in one slice, each 5e-15 to 2e-12 kg on its compound (for example 1.9e-12 kg on 775 mol). After that slice the drum holds no account and no exchange converts. In run 21 the same settlement came back every slice only because the island was still being stepped. Nothing to build.
+
+### The replay on A1 (a), E1, D1 and F1 (run 22, measured)
+
+| | Before any of them (run 8) | With all four |
+|---|---|---|
+| Holds in the fill | 6 `round deadline`, 1 active-set cycle | 3 `round deadline`: 1 at the first slice from the load, 2 at tick 13 606 (the port's supply ends) |
+| Idle slices | 0.07 to 0.45 s, at rest from tick 14 042 | one slice of settlement, then at rest: under 1 ms from tick 13 781, `STEADY: no flow` from 13 881 |
+| After | no hold | no hold; the certificate is replayed to tick 82 597 |
+
+The island now rests because it is still, with the tank empty under its roof's pressure and no flip.
+
+### What the replay does not show
+
+- **The restart.** The rested island is replayed across tick 14 386, where the earlier runs met the port's restart; no solve is made there. **Read:** a column wakes its outlet's island by a dated wake (`ColumnOperation.wake`, `IslandCoordinator.movedAt`), and dated wakes are memory only; this island was 3 500 ticks behind its column at the save. **Candidate, not checked:** the wake for that credit was lost with the save, so a loaded island that is behind its column rests on its idle plan until the column's next credit. The restart's start closure (the generator's line closed on 25 Pa after the 624 K crumb, proposal D2) is therefore not exercised by this replay and still stands.
+- The 3 deadline holds of the fill: the first slice from the load (the cold start and the cooler's curve, A2) and the slice in which the port's supply ends.
+- Nothing of this has been seen in the owner's client.
