@@ -14,7 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
-| [2026-11-23-column-fence-lag/](2026-11-23-column-fence-lag/README.md) | A shorter lag between a running column and its port islands | Planned 2026-11-23 |
+| [2026-11-23-column-fence-lag/](2026-11-23-column-fence-lag/README.md) | A shorter lag between a running column and its port islands: no fence (L = 0) | Built 2026-11-23, W0 to W4 on its branch, not merged |
 | [2026-11-23-cracking-still-pipe/](2026-11-23-cracking-still-pipe/README.md) | No cracking pass on a still pipe (a round-deadline hold at the test world's start) | In progress since 2026-11-23 |
 | [2026-11-23-drum-island-hold/](2026-11-23-drum-island-hold/README.md) | Holds of an air cooler and drum island on the test plant's gas outlet: trace cracking progress and accounts, an empty tank's pressure, the rest test; the furnace's outlet temperature (fuel, the coil's local solve) | In progress since 2026-11-23 |
 | [2026-11-23-overview-gui-performance/](2026-11-23-overview-gui-performance/README.md) | Device screen draw calls, per-frame row building, level loops, slice-plan heat curves, mill finish copies | In progress since 2026-11-23 |

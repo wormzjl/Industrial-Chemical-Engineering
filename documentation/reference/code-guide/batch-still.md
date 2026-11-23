@@ -187,6 +187,8 @@ All under `test`: `--tests 'com.wormzjl.icheme.science.fluid.network.BatchStillT
   the pot still distils.
 - **The column is quasi-steady**: its holdup is taken as small next to the pot's, so its trays hold no stock.
 - **A still woken by a dated change** shows the coupling's status text ("an exchanger's other side changed").
-- `Stills` and `ColumnOperation` share the fence and the cycle (`PortAccounts.FENCE_TICKS`, `CYCLE_TICKS`): a change there changes both.
+- `Stills` and `ColumnOperation` share the cycle (`PortAccounts.CYCLE_TICKS`): a change there changes both. The fence is
+  the still's alone: `Stills.FENCE_TICKS` (`PortAccounts.FENCE_TICKS`, 440 ticks, from which `RESPONSE_TICKS` follows);
+  the running column's is `ColumnOperation.fence()`, 0.
 
 **Snapshot:** `7a623345f`, 2026-11-22.
