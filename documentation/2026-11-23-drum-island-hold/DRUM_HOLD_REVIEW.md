@@ -1026,3 +1026,28 @@ Found by the build of `HEAT_CONTROL_PLAN.md` section 9 on its rig A (steam throu
 **Fix of 1 (the main thread's decision, in build).** The transported flow is a one-to-one function of the law flow, `q = L (1 + (L/c)^8)^(-1/8)`, so the start takes the law flow that transports the committed flow: `L = q max(1 - (|q|/c)^8, 1e-6)^(-1/8)`. The floor keeps the inverse from losing its digits where the line is deep in the cap: the law flow then starts at 5.62 times the cap, where what the line carries is within 1.3e-7 of the cap and almost flat in the unknown. No saved format changes; the start remains a function of the committed interval alone.
 
 **Defect 2: read, not changed in this batch.** Measured by the build thread on the replayed 0.5 s step (`SECTION9_FIRST_STEP_LAYOUT.md` beside the trace): pass 1 (gas and aqueous) fails; `foldedIterate` (`PassiveStepSolver` line 641) folds the fitting to gas only from the failed iterate, which was all vapour; pass 2 converges at 374.32 K; the phase check's flash at that state says liquid and adds the aqueous phase back; pass 3 fails from the same start and the refutation rule of decision D39 B (line 639) records the aqueous phase as refuted; pass 4 (gas only) converges, the record masks the check, and the step is accepted. So a refutation record can outrank the phase check's verdict at acceptance. The same rig on manual fans at the same air share starts cleanly from both a fresh and a replayed solver, so this needs a start far from the solution on a steep row. After the fix of 1 the build counts whether rig A still reaches such a step (expected none). A change of the rule (a converged pass that leaves an omitted phase unstable is a rejected trial step) touches every island's acceptance and needs its own campaign; it is left as an open item.
+
+## A set point on a plateau solved in the step: built (2026-11-24; the build thread's branch, not merged yet)
+
+`HEAT_CONTROL_PLAN.md` section 9, built by the build thread on `refs/heads/claude/heat-control-step0-7331a9` (`0e8683651` the start fix above, `ff720a9ce` section 9, `c15db5b40` the read-back); the main thread read the three diffs. The numbers are the thread's runs of `SetPointPlateauTest`.
+
+**Expected.** A condenser or a boiling coil held at an outlet temperature under a pressure that follows its own heat settles where the saturation temperature meets the target, with a part of the stream condensed or boiled; a single-phase stream is held at its target through a change of flow or inlet within the step.
+
+**What the code does now.** An air cooler on an outlet temperature takes, in every evaluation of the step, the cooling its target wants at the step's own flow, inlet and outlet pressure, between the louvers shut and the most air its fans give (`AirCooled.heat`), the form of the fired coil's P2. On a plateau the target's enthalpy is a ramp over 0.25 K of saturation temperature either side (`SetPointRamp`, decision E4), for the air cooler and the fired coil alike. The plateau is fitted where it is nearly straight (the owner: "it's not linear"): `1/T_sat` against `ln P` and the two end enthalpies against `ln P`, through samples at half, one and two times the start pressure. After each accepted step the air share that made the booked heat is read back (`AirCooled.readBack`) for the page, the fans' power and the next step's start; a read-back within the valves' deadband of the standing share stands, so a plant that stands still keeps its graph.
+
+**Measured.**
+
+| Case | Before (step 0) | Now |
+|---|---|---|
+| Rig A: condensing steam, the pressure following the condensing, from 101 kPa and from 195 kPa | a cycle for good, the outlet 13 K under the target at every interval's end | saturation 0.227 K from the target, 4.7 % condensed, 186.08 kPa, the same every interval; the ramp engaged in the first step |
+| Rig B: condensing steam, the pressure held | -0.30 K at the end of the interval of a change | 0.0000 K |
+| Water, flow +20 % | +0.09 K | 0.00000 K |
+| Water, inlet +10 K | +1.01 K | 0.00049 K |
+| Boiling coil (water at 3 bar through a restriction) | not measured | 0.247 K from the set point, 0.6 % boiled, the heat repeating to 0.05 % |
+| Full fans | the actuator's limit | the booked heat is the law's at the most air, to every digit; the limit reads HIGHEST |
+
+The plateau's fit over the octave, water at 122, 190 and 300 kPa, nine points: saturation temperature within 0.0011 K (the stop line was 0.05 K), the end enthalpies within 0.053 K (liquid) and 0.036 K (vapour). `FiredCoilOutletTest`'s 77 printed lines are those of P2's run; no reference moved in the selected classes (`test` 471 classes and 3,034 tests, `holdGates` 96 tests, `equipmentGates` 347 tests).
+
+**Done differently from the plan.** The side samples for the plateau are drawn in Clausius-Clapeyron windows of 10 K either side of the estimated saturation temperature, falling back to P2's parabola where a window leaves the numerical box or holds no plateau. The air share is not only a reading: it seeds the step's start, so the plan keeps a share that was read back under the same control and forecasts it only for the first step under a new one. The deadband is the valves' (1e-3): a settled interval's steps move the share by up to 4.5e-4 of itself.
+
+**Left.** In the interval of a set point change rig A still rejects steps (4 from the low start, 1 from the high): the change itself, not asserted. The island certificate compares no heat law and no existing test certifies an island with an air cooler; graph identity is asserted instead. A fired coil's firing is still planned at every step start (not measured). The refutation record that can outrank the phase check (above) is open.
