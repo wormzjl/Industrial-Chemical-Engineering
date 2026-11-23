@@ -4,7 +4,7 @@ Purpose: an island of an air cooler, a drum, a flare and a tank on the test plan
 
 Lane: solver (`science/fluid/network/PassiveNetwork`, `science/solute/CrackingPlan`, `science/fluid/network/SoluteExchange`, `runtime/fluid/Reactions`; read: `PassiveStepSolver`). Class: defect fix.
 
-Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf`. Ten fixes built: the four of the trace holds, A1 (a) (an empty open vessel shows its surface pressure), E1 (the rest gauge reads a path), D1 (a non-finite Jacobian fails the iterate), F1 (a residue no step vents is not released), G1 (a failed regulated pass is not a repeat), H1 (the step controller holds growth below a size refused twice). On them the replay of the owner's save fills, rests, and solves the column port's restart; no hold stays. Open: the cost of a slice while the port flows (after H1 a 20 s slice still takes 61 to 94 % of the 2 s budget; H2), and the restart slice's 5 to 6 deadline holds (D2). Not merged; no final lane; not seen in a client.
+Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf`. Eleven fixes built: the four of the trace holds, A1 (a) (an empty open vessel shows its surface pressure), E1 (the rest gauge reads a path), D1 (a non-finite Jacobian fails the iterate), F1 (a residue no step vents is not released), G1 (a failed regulated pass is not a repeat), H1 (the step controller holds growth below a size refused twice), H2 (an open bare valve is a plain line for the start closure). On them the replay of the owner's save fills, rests, and solves the column port's restart; no hold stays. A flowing 20 s slice now takes 3 % of the 2 s budget (76 to 98 % before) and the restart slice passes whole (one run). Open: one hold in the fill where the port's supply ends, not diagnosed. Not merged; no final lane; not seen in a client.
 
 ## Documents
 
@@ -13,6 +13,7 @@ Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf
 ## Code areas
 
 - `science/solute/CrackingPlan.java`: `apply` (the two progress tags' parts; a bound tag's remainder).
+- `science/fluid/network/OneWayClosures.java` (`closeIllegalStarts`, `reopenable`, `plain`, `bareValve`): H2.
 - `science/fluid/network/PassiveIntervalSolver.java` (`GrowthHold`, read in `run`): H1.
 - `science/fluid/network/PassiveStepSolver.java` (the pass loop's failed-regulator recovery): G1.
 - `science/fluid/network/OpenVessel.java` (`releasing`): F1.
@@ -20,7 +21,7 @@ Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf
 - `science/fluid/network/PassiveNetwork.java` (`emptyVessel`, `wallAmbient`), `NetworkReduction.ambient`, `PassiveStepSolver` (the dry end state), `runtime/fluid/FluidFacts.java` (an empty row restated at load): A1 (a).
 - `science/fluid/network/SoluteExchange.java`: `crackingDue` (the flag where a vessel holds no liquid), `settles` (an account below its compound's roundoff).
 - `runtime/fluid/Reactions.java`: `gasPassage` (the cracking record's floor).
-- Tests: `CrackingExchangeTest` (2 new), `LightCrackingEngineTest` (1 new), `AccountExchangeTest` (1 new), `ChimneyTest` (1 new), `RestResolutionTest` (3 new), `SparseNewtonTest` (1 new), `OpenTankTest` (1 new), `PortRestartTest` (new class, 1), `StepGrowthHoldTest` (new class, 5).
+- Tests: `CrackingExchangeTest` (2 new), `LightCrackingEngineTest` (1 new), `AccountExchangeTest` (1 new), `ChimneyTest` (1 new), `RestResolutionTest` (3 new), `SparseNewtonTest` (1 new), `OpenTankTest` (1 new), `PortRestartTest` (new class, 1), `StepGrowthHoldTest` (new class, 5), `BareValveStartClosureTest` (new class, 2).
 - `documentation/reference/code-guide/solutes-reactions.md`: the accounts', the cracking plan's and the light compounds' paragraphs.
 - Read, not changed: `NetworkReduction.atRest`, `pathDriven` and `drives`, `OneWayClosures.closeIllegalStarts`, `SparseNewton.solve`, `ColumnOperation.outletPlan`, `PortStreams.columnDensity`, `PassiveNetwork.Reservoir` and `emptyVessel`, `PhaseLayout.atmosphere` and `wallRow`, `PassiveStepSolver.sideCurve`, `HeatCurve.sample`, `IslandCoordinator.hold`, `TagTransport.Pass.account`.
 
@@ -39,15 +40,17 @@ Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf
 - 2026-11-23: G1 built in the main thread (owner: "Build G1"), smaller than proposed: the regulated pass that failed and whose valve was opened is not counted as seen by the cycle key. `PortRestartTest` is its test; 21 test classes pass. Replay (run 23): the island rests, wakes at tick 18 689 when the column gives again, and solves the restart; 8 of 9 slices of 100 ticks miss the budget and pass shorter.
 - 2026-11-23: the cost while the port flows diagnosed (owner: "Diagnose the cost") with three probed replays (runs 24 to 26; `tmp/drum-hold/probes-cost.diff`). Newton solves are about 80 % of a slice and the cooler curves about 10 %. Rejected step doublings hold 66 % of the iterations; an accepted step solves five times, closing the flare tip's and the tank's lines again in every step. H1 and H2 proposed. No code changed.
 - 2026-11-23: H1 built in the main thread (owner: "Build H1") as a hold that always tries again: `PassiveIntervalSolver.GrowthHold`. 43 test classes and one hold gate class pass, 5 tests new. Replayed five times (runs 27 to 31): the first form cut a flowing 20 s slice's rejections from 9 to 10 down to 3 to 6 and its iterations by 25 %, less than computed; the form in the tree is not measured on those slices, because three of its replays did not reach them. The fill has 2 deadline holds (4 before). Seen: an idle outlet island replayed ahead of its column.
+- 2026-11-23: H2 built in the main thread (owner: "Build H2"): the start closure and the reopening read an open bare valve as a passive connection. 61 test classes and two hold gate classes pass, 2 tests new. Replay (run 32, idle solves delayed in the probe to reach the restart): a flowing 20 s slice is 3 steps of one pass, 8 to 18 Newton iterations (21 attempts, 115 passes, 1 659 before); all 239 flowing slices solved whole; the restart slice passed whole. One new hold in the fill at tick 13 556, not diagnosed.
 
 ## Open items
 
-- The cost of a slice while the port flows: H1 built; the form in the tree is not measured on the flowing slices. H2 (an open bare valve is a plain line for the start closure) proposed, not built.
+- The cost of a slice while the port flows: H1 and H2 built; 3 % of the budget in run 32. H1's own share is not measured apart (with H2 the failed doublings do not occur).
+- A hold in the fill at tick 13 556 in run 32 (`Substep refinement exhausted`, 20 rejections, passed on the retry): not diagnosed; candidate, the slice where the port's supply ends.
 - An idle outlet island replayed ahead of its column (runs 22, 27, 29, 30): the port never restarts in the run. Not diagnosed; may be the review server's tick rate. Not diagnosed: why 4 s fails where 2 s converges; the first Newton step from a near start; the header junction's liquid proposed and dropped each step.
 - D2 (the account's crumb at 624 K): proposed, not built; no longer known to hold an island. It costs the restart slice 11 rejected attempts, repeated by each retry: 5 to 6 deadline holds in a row in runs 28 and 31.
 - The fill's 3 deadline holds (the first slice from the load, the slice where the port's supply ends); A2 belongs here.
 - A1 (b) and a plain sink's pressure by height: the owner's physics choices, not built.
-- A2: about a tenth of a flowing slice's time; decide after H1 and H2.
+- A2: half of a flowing slice's cost, which is now 3 % of the budget.
 - The island vents 1.8 to 10.6 kg/s for about 300 ticks in the replay: the flare is the candidate; why the island then rests is not checked.
 - The client's changing island ids at the first four holds.
 - Whether the earlier rig's `tag amounts … -2.58e-26` hold is B.

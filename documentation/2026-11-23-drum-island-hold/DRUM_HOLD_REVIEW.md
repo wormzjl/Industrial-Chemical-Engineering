@@ -449,3 +449,44 @@ The build had two forms. Run 28 measured the first (one record: a smaller size's
 ### What is left of the cost
 
 After H1 the accepted steps hold most of the work: 5 passes a step (H2), 7 to 21 iterations a solve. The restart slice's chain (D2) is now the longest hold in the replay: 5 to 6 deadline holds in a row.
+
+## H2 built 2026-11-23 (owner: "Build H2")
+
+| Where | What |
+|---|---|
+| `OneWayClosures.closeIllegalStarts` (both parts), `plain`, `bareValve` | A bare valve standing open (a valve lacking its components, a flare's open tip) is read as a passive connection is: closed before the first pass where its drive points out of a dry end, or where its start flow runs the way its boundary forbids with either end's density. The closure sets the valve's mode closed, as the pass loop's does. |
+| `OneWayClosures.reopenable` | A bare valve a converged step holds closed is reopened as a closed passive connection is, where the step's own end states drive it the allowed way: the step is solved again with the line open. |
+
+Not changed: `closeDeadHeads` (it reads no modes), and a valve that regulates (it decides its own mode in the pass loop).
+
+Tests new: `BareValveStartClosureTest` (2: a header venting to a sink at 101 325 Pa, with an open flare tip at 102 742.7 Pa and an empty open tank at 102 614.9 Pa behind bare valves, takes one pass a step on the carried solver and passes nothing by either line; with the feed raised to 110 kPa the same lines open within the step and both carry flow). Run, all pass: it and the 59 other `test` classes that name a bare valve, a flare, a closure or substep counts, with `PortRestartTest` (61 classes, 506 tests), and `ExtremeTopologyIslandTest` and `HoldClassWorldsTest` in `holdGates`. No printed reference moved in them. The rest is the final lane's.
+
+### The replay on H1 and H2 (run 32, measured)
+
+The scratch probe delayed the island's first four idle solves by 2.5 s each, so that the column's island caught up and the restart was reached (see "An idle outlet island is replayed ahead of its column" above); the run was lengthened to 200 s.
+
+| A 20 s slice while the port flows | Before (run 26) | H1 and H2 (run 32, 11 slices) |
+|---|---|---|
+| Step attempts, accepted | 21, 11 | 3, 3 (4 s, 8 s, 8 s) |
+| Active-set passes | 115 | 3 |
+| Newton iterations | 1 659 | 8 to 18 |
+| Residual evaluations | about 227 000 | 430 to 850 |
+| Cooler curves | 22 | 3 to 4 |
+| Share of the 2 s budget | 76 to 98 % | 3 % |
+
+- **A step is one pass:** both lines are closed before pass 0, the Newton converges in 3 to 5 iterations on one Jacobian, and the header junction's liquid is no longer proposed. The 4 s and 8 s steps converge, so the failed doublings H1 holds do not occur here.
+- **All 239 slices the port flowed in were solved whole**, none over the budget. The island advanced from tick 18 989 to 31 839 in the run (run 26: 18 689 to 19 214), while the port's flow fell from 3.28 to 0.001 kg/s.
+- **The restart slice passed whole** on the first try: 5 rejected attempts (4 s down to 0.25 s), 8 accepted, 452 iterations, 44 % of the budget. One run; runs 28 and 31 held 5 and 6 times there before H2.
+- **The curves are now half the cost of a flowing slice** (30 of 60 ms), of a cost that is 3 % of the budget.
+
+### The fill in run 32
+
+- The first slice from the load passed without a hold (a deadline hold in every run before).
+- **One new hold, not diagnosed:** at tick 13 556, `Substep refinement exhausted: Newton line search stalled`, 20 rejections in a row (12 stalls, 8 singular Jacobians); the retry at 50 ticks passed. **Candidate:** the slice in which the port's supply ends, which held as `round deadline` before (3 times before H1, once after), now refused inside the budget. Without the first hold the slices fall on other ticks (13 556 where they fell on 13 606), so the runs are not the same slices.
+- The 4 `round deadline` holds at tick 13 706 are the probe's delays.
+
+### What is left
+
+- The hold where the port's supply ends (above): one hold in the fill. D2 and the plan's jump are the candidates.
+- A2 (the curve): half of a cost that is now small.
+- An idle outlet island replayed ahead of its column: not diagnosed.
