@@ -63,6 +63,31 @@ class FluidCheckpointCodecTest {
         assertEquals(4,inventory.levelHeight());assertEquals(full.graph().reservoirs().getFirst().inventory(),inventory);
         assertSameImage(image,FluidCheckpointCodec.encode(loaded,key->key.on(model)),"a reloaded checkpoint re-encodes to the same bytes");
     }
+    /**
+     * Batch 2026-11-23-drum-island-hold (T1): an empty vessel's state is only the pressure outside its wall, state the engine
+     * computes again. A checkpoint written before an empty open vessel showed its surface's pressure (C1 B) holds 101 325 Pa
+     * for it; it comes back at its surface's pressure, as the facts route restates it. The owner's tank (y -60, fill height
+     * 12) came back at 101 325 Pa under a surface at 102 614.9 Pa, and its first fill failed at eleven step sizes. A closed
+     * empty vessel keeps 101 325 Pa, and a vessel that holds something comes back as saved.
+     */
+    @Test void anEmptyOpenVesselComesBackAtItsSurfacePressure() {
+        var placed=PassiveNetwork.emptyVessel(1,-60,50,12,true,model);var closed=PassiveNetwork.emptyVessel(2,-58,50,4,false,model);
+        var charged=new PassiveNetwork.Reservoir(3,0,model.initialNitrogenCharge(2,298.15,101325,()->{}));
+        var before0=com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model);
+        assertEquals(101325,before0.pressure(),0);assertEquals(102614.9,placed.state().pressure(),.05);
+        // The tank as a checkpoint of before held it: empty, its state the placeholder at 101 325 Pa.
+        var old=new PassiveNetwork.Reservoir(1,-60,before0,placed.kind(),placed.inventory());
+        var snapshot=new IslandCoordinator.Snapshot(1,0,new PassiveNetwork(List.of(old,closed,charged),List.of()),new IslandClock.Snapshot(0,0,0,100),Optional.empty(),"READY");
+        var image=FluidCheckpointCodec.encode(new FluidCheckpointCodec.Checkpoint(List.of(new FluidCheckpointCodec.IslandEntry("minecraft:overworld",PACKAGE,snapshot))),key->model);
+        var nodes=FluidCheckpointCodec.decode(image,key->model).islands().getFirst().snapshot().graph().reservoirs();
+        var tank=nodes.get(0);
+        assertTrue(tank.empty());assertEquals(placed.inventory(),tank.inventory(),"its facts are as saved");
+        assertEquals(tank.inventory().ambient(),tank.state().pressure(),0,"the empty tank shows its surface's pressure");
+        assertEquals(placed.state().pressure(),tank.state().pressure(),0);assertEquals(placed.state().temperature(),tank.state().temperature(),0);
+        assertEquals(101325,nodes.get(1).state().pressure(),0,"a closed empty vessel keeps 101 325 Pa");
+        assertEquals(charged.state().pressure(),nodes.get(2).state().pressure(),0,"a vessel that holds something is as saved");
+        assertEquals(charged.inventory(),nodes.get(2).inventory());
+    }
     /** Format 24: a connection's heat side (batch 2026-10-27-heat-exchanger-design, W5) comes back with its facts and its
      * slice inputs, so a restored island moves the heat its graph did; a plain connection comes back without one. Format 27
      * (W4): with its controller and planned limit, and an air cooler's side with its air, fans and controller. Format 28

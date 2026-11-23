@@ -828,7 +828,14 @@ public final class FluidCheckpointCodec {
             var tags=r.bool()?tags(r,model,moles.length):null;
             var inventory=new PassiveNetwork.Inventory(t.volumes[n],moles,energy,solids,t.heights[n],t.opens[n],t.geometries[n],t.pools[n],t.towers[n],rigid).withBlanket(t.blankets[n]).withTags(tags);
             var state=Arrays.stream(moles).sum()==0&&!solids.empty()?model.solidState(temperature,pressure,solids):model.state(temperature,pressure,vapor,liquid,aqueous).withSolids(solids);
-            nodes.add(new PassiveNetwork.Reservoir(t.ids[n],t.elevations[n],state,t.kinds[n],inventory));
+            var node=new PassiveNetwork.Reservoir(t.ids[n],t.elevations[n],state,t.kinds[n],inventory);
+            // An empty vessel's state is only the pressure outside its wall, which the engine computes again: a row saved
+            // before an empty open vessel showed its surface's (C1 B) is restated here as the facts route restates it
+            // ({@code FluidFacts}). Left at 101 325 Pa, a tank whose surface stands at 102 614.9 Pa was read as 102 Pa
+            // below its drain line, reopened, and failed its first fill at eleven step sizes (batch 2026-11-23-drum-island-hold, T1).
+            if(node.empty()&&state.pressure()!=node.inventory().ambient())
+                node=new PassiveNetwork.Reservoir(node.id(),node.elevation(),com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model,node.inventory().ambient()),node.kind(),node.inventory());
+            nodes.add(node);
         }
         var pipes=new ArrayList<PassiveNetwork.Pipe>(t.pipeIds.length);
         for(int p=0;p<t.pipeIds.length;p++) {
