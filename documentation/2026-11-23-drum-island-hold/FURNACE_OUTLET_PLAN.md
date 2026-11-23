@@ -9,7 +9,7 @@
 - Owner's rule: the furnace is an absolute temperature guardian while it has the design duty.
 - After P1 (run 51, measured): the coil fires its full share in every slice. The outlet still moves from 637.0 to 640.0 K around its 638.15 K set point: a spike of 1.1 to 2.9 K in the slice after each feed step, when the outlet pressure stands 30 to 83 kPa above the step's start.
 - Two causes remain. The coil aims at its outlet's pressure of the step's start (cause 2). The outlet junction's buffer holds 4 890 kg, a 58 s lag (cause 3).
-- P3 makes a junction's buffer follow its density: the difference from what its fixed volume holds passes through its own flows, a bounded share of its inflow per step. P2 aims the coil so that its outlet junction ends each step at the set point, at the step's own pressure and flow. P2 needs P3: with a 4 890 kg buffer no firing between 0 and the duty can move the outlet inside one step.
+- P3 makes a junction's buffer follow its density: the difference from what its fixed volume holds passes through its own flows, a bounded share of its inflow per step, a quarter of its gap at most. P2 is the heater's local solve (owner, 2026-11-23): the coil's target enthalpy is read at the pressure its outlet has in the step, by a line sampled with its curve. P2 shows on the outlet's reading as far as the buffer is small: 14 % of a pressure move's effect is left for one step with P3's buffer, 91 % with the buffer the save holds.
 - Order: P3, replay, then P2, replay. Both are solver changes and move references.
 
 ## 2. The physics
@@ -62,41 +62,51 @@
 
 **Done.** The rule, its tests and the words are in the tree, uncommitted; the selected classes pass, or each failure is reported as a moved transient with old and new value; no steady value moved; no hold gate newly holds.
 
-## 4. P2: the coil aims at its outlet junction's end state
+## 4. P2: the heater's local solve, cached along pressure (owner, 2026-11-23: "yes")
 
-**Today (read).** `FiredCoil.heat` is `firing * |q| * (curve.enthalpyAt(setTemperature) - inlet - reaction)`. The curve is sampled at the outlet's pressure as the step starts (`PassiveStepSolver.curvePressure`), and the firing share is planned on the flow as the step starts (`FiredCoil.planned`, `PassiveStepSolver.plan`). Both stay fixed inside the step's Newton. So a step whose pressure or flow moves delivers the wrong enthalpy, and the P1 thread measured a step that took 3 673 kW from a 3 500 kW coil.
+Replaces the aim-and-solve-again form this section held before (two or three solves of the whole island per moved step, an aim carried between passes). The owner's picture: the inlet state, the outlet pressure, the set temperature and a duty cap settle the coil; nothing else is needed in between.
 
-**The rule.** After a step is solved, each firing coil whose outlet junction's end temperature misses the set point by more than a band is aimed again on that solution and the step is solved once more, as a reopened line is (`be-reopen`). The aim is the delivered enthalpy that puts the junction's end state at the set point, at the solved pressure, flow and composition. The duty and the fuel still cap it, and it never goes below no heat.
+**Today (read).** `StepEquations.sideHeat` gives a coil's heat as `pipe.heat().heat(curve, h_in, flow)`, and `FiredCoil.heat` is `firing * |q| * (curve.enthalpyAt(setTemperature) - h_in - reaction)`. The curve is the donor stream's, sampled before the Newton at the pressure the outlet junction has as the step starts (`PassiveStepSolver.sideCurve`, `curvePressure`). So the stream is delivered at `h_set(P_start)` whatever pressure the step ends at. The residual, the block Jacobian and the booking all read `sideHeat`.
+
+**The physics.** The coil's target is the enthalpy at which the stream stands at the set temperature at the pressure it leaves at. That pressure is an unknown of the step. On flashing crude the outlet temperature moves 0.025 to 0.035 K per kPa at a fixed enthalpy (measured, run 50), and a feed step moves the outlet pressure 30 to 83 kPa within the step: 1.1 to 2.9 K (measured, run 51).
+
+**The rule (P2a).** The coil's target enthalpy is a straight line in the outlet pressure, sampled once with the curve: `h_set(P) = h_set(P0) + s (P - P0)`, `P0` the curve's pressure and `s = (dh/dP)` at the set temperature and the stream's composition. The row reads it at the receiving node's pressure in the iterate, so the delivered enthalpy is right at the step's end pressure. One solve, no aim, no extra pass.
 
 **Steps.**
-1. `FiredCoil`: a seventh component `aim` (J/kg, `NaN` for none) with `withAim`. `heat` and `planned` read `aim` in place of `curve.enthalpyAt(setTemperature)` where it is finite. The six-argument constructor passes `NaN`, so `FluidCheckpointCodec` is unchanged: an aim is a pass value and is never saved.
-2. `PassiveStepSolver`: `coilAims(planned, result, dt)` returns, by connection id, the new aim of each `FiredCoil` whose miss is outside `AIM_BAND` (0.05 K):
-   - `j` = the receiving end by the solved flow's sign; skip a flow below 1e-6 kg/s and a receiving node that is not a junction.
-   - `miss = T_j,end - setTemperature`. Skip where the coil cannot help: too cold with the firing share below 1, or too hot with no heat taken.
-   - `h_target` = the specific enthalpy of the junction's end composition at (set temperature, solved pressure): one TP flash.
-   - The junction row is linear in the delivered enthalpy with gain `g = dt * q_coil / (m_J + dt * sum of inflows)`. New aim = the enthalpy delivered in this solve (`inlet + heat / |q|`) plus `(h_target - h_j,end) / g`.
-3. `PassiveStepSolver.plan`: an overload that takes the aims. A coil with an aim is planned by `planned` on the solved flow with `withAim`; a coil without one is planned as today, with `aim` cleared. The convection coil's flue follows the planned radiant heat, as today.
-4. `PassiveIntervalSolver.run`, after the reopen check and before the filter guard: where `coilAims` is not empty and fewer than `MAX_AIM_PASSES` (3) were made on this step, keep the aims and the solved flows for the next plan, count the attempt as `be-aim` with its own rejection reason, and `continue`. Clear the aims and the count where a step is accepted and where the step size or the elapsed time changes, as `reopened` is cleared. A step's first plan always starts with no aim, so a result never depends on a save or on the step before.
-5. After acceptance the accepted graph carries no aim (`withAim(NaN)`), so graphs, certificates and saved images compare as before.
-6. Words: `FiredCoil`'s class comment, `PassiveStepSolver.plan`, `code-guide/fluid-step.md` and `fluid-laws.md`.
+1. `PassiveStepSolver.SideCurve`: a field `setSlope` (J/kg per Pa, 0 for every law but a `FiredCoil`). Where `sideCurve` samples a fired coil's curve it takes the set enthalpy again at `P0 (1 + SLOPE_STEP)` by the cheapest call `HeatCurve` offers for one temperature on the same amounts, films and particles (a second `HeatCurve.sample` over `setTemperature ± 1 K` if nothing cheaper exists), and `setSlope = (h_set(P0 (1 + SLOPE_STEP)) - h_set(P0)) / (P0 SLOPE_STEP)`, `SLOPE_STEP` = 0.05. A kept curve keeps its slope (`keeps` is unchanged).
+2. `HeatLaw`: a default method `heat(curve, inlet, massFlow, slope, pressureMove)` that returns `heat(curve, inlet, massFlow)`. `FiredCoil` overrides it: `firing * |q| * (curve.enthalpyAt(setTemperature) + slope * pressureMove - inlet - reaction)`, never below 0. The three-argument `heat` and `planned` stay as they are: the plan's firing share is still set on the start pressure.
+3. `StepEquations.sideHeat(edge, specificEnthalpy, flow)`: for a `FiredCoil` pass `passSlopes[edge][end]` and `P_receiver - P0`, the receiver's pressure read from the iterate the residual is evaluating (the same value `edgeRows` reads for that node). `passSlopes` and `passPressures` are filled where `passCurves` is (`sample`). `bookedHeat` goes through the same function with the solved pressure, so the booking equals the row.
+4. The outlet's own reading (`PassiveStepSolver` lines 1420 to 1422, `out = h_in + heat / |flow|`, `curve.temperatureAt(out)`): give it the same slope and pressure, so a page that reads the coil's outlet does not show the start pressure's temperature.
+5. Words: `FiredCoil`'s class comment (h_set is read at the outlet's pressure in the step), `curvePressure`'s comment, `code-guide/fluid-step.md`, `fluid-laws.md`, `heat-units.md`.
 
-**Not chosen.** Form (a), the coil's heat as an unknown of the Newton with the row "outlet at the set point" and bounds as an active set: the same end state, with a new unknown, a replaced junction row and two saturation modes in the step equations. Form (b) as first proposed, the pressure alone: it leaves the buffer's own flash, up to 1 K for one slice at low flow.
+**Read before building (stop and report if one does not hold).**
+1. Straightness, on the owner's crude: the main thread prints `h_set` at `P0`, `P0 ± 50 kPa` and `P0 ± 100 kPa` for both radiant passes in the P3 replay (run 52). The line must hold the outlet within 0.05 K over ± 100 kPa; where it does not, the rule takes three points and a parabola instead, nothing else changes.
+2. The block Jacobian differentiates the receiver's energy row by the receiver's own pressure already (the junction's state depends on it), so the new term needs no new sparsity entry. If `buildSparsity` has no such entry for a heat side's receiver, add it there and say so.
+3. `sideHeat` is called with the iterate in reach: if the residual passes only flows and enthalpies to it, thread the node pressures through `nodeAccumulate`, where `sideHeat` is called for the receiver (line 1331).
+4. A rate solve (`rateOnly`) reads the same function; its pressures are the iterate's too.
 
-**Expected numbers.** With P3 in place, the outlet junction ends every accepted step within 0.05 K of the set point while 0 <= heat <= the available duty. One or two extra solves in the slices where the pressure or the flow moved; none at a steady state, where the first plan already meets the band.
+**Expected numbers.**
+- The delivered enthalpy is right at the end pressure to the line's error (check 1).
+- The outlet junction's reading: its buffer still holds enthalpy fired for the old pressure, so a pressure move of `dP` leaves `m_J / (m_J + dt In)` of `dP * 0.03 K/kPa` for one step. With P3's buffer at its target (about 84 kg against 500 kg passing in 5 s): 14 %, 0.35 K after an 83 kPa move, gone the step after. With the buffer the save holds now (4 890 kg): 91 %, so P2a shows only as P3 releases the buffer.
+- A steady state: the pressure does not move, the term is 0, results are bit for bit as before.
+
+**P2b, not planned: the fitting's term (an option after P2a and P3 are measured).** The coil also takes the heat that puts its outlet fitting's contents on the set point: `+ (m_J / dt) (h_set(P) - h_J,start)`, capped by the duty, never below no heat, nothing at a still coil. The outlet junction then ends on the set point within the step whatever its buffer holds. It costs a heat that is no longer zero-flow-linear and a reading of the junction's buffer inside the coil's row. Offer it only if the replay shows the 0.35 K step matters.
+
+**Not in P2.** The duty cap inside a step: the firing share is planned on the start flow, so a flow that grows inside the step takes more than the duty for that step (the P1 thread measured 3 673 kW from a 3 500 kW coil). With enough design duty the cap does not bind; it stays as it is.
 
 **Pitfalls.**
-- Without P3 the gain is 0.01 and the aim saturates at once: build P3 first.
-- An island with no fired coil must do no extra work: test for a `FiredCoil` once per interval.
-- A coil whose two ends are junctions and whose flow reverses: the receiving end is taken from the solved flow, and a reverse stream that arrives at the set point gets no heat.
-- `be-aim` attempts count as rejected substeps, as `be-reopen` does. Tests that pin a rejection count on a fired island move; state them.
-- The fuel coupling reads `coil.firing()` and the booked heat (`FiredHeaters.booked`); neither changes meaning.
-- Do not assert a count you have not seen. Never run with the rule off.
+- `P0` is the pressure the curve was sampled at, kept in `SideCurve.pressure`, not the receiver's start pressure of a later pass.
+- A coil whose flow reverses: the receiver is the end the flow enters, as `curvePressure` takes it; `passSlopes` is per end.
+- The convection coil reads the radiant coil's planned heat; it does not change.
+- `FiredHeaters.booked` reads the booked heat for the fuel debt (P1): it now reads the corrected heat, which is what the coil took.
+- Do not assert a value you have not seen. Never run with the rule off.
 
 **Tests.**
-- New in `science/fluid/network`: a wide-boiling mixture through a fired coil into a junction and a valve to a void. (1) The void's pressure is raised 30 % between two intervals: the outlet junction ends the next interval within 0.05 K of the set point, where its temperature before the aim is printed for the record. (2) The flow doubles inside one interval with the duty just above the new demand: the heat taken is at or below the duty. (3) A steady case: no `be-aim` attempt, and the result equals the one-pass result bit for bit.
-- Runs: as P3.
+- New in `science/fluid/network`, beside the fired coil's tests: a wide-boiling mixture through a fired coil into a junction and a valve to a void, the buffer at its target. (1) The void's pressure is raised 30 % between two intervals: the stream is delivered within 0.05 K of the set point at the end pressure (print the temperature the three-argument law would have given, for the record), and the junction's reading is inside the buffer's share stated above. (2) A steady case: bit for bit the result before the rule. (3) The booked heat equals the row's heat to rounding, and the island's energy closes.
+- Existing: `FiredHeaterFuelTest`, `FiredHeaterTest` and the heat-side tests pass unchanged; any that moves is reported with old and new value.
+- Runs: the new class; then `node tools/merge-lane/affected.mjs select --since HEAD`, each class once, as P3.
 
-**Done.** As P3, plus: `FiredHeaterFuelTest` passes unchanged.
+**Done.** The rule, its tests and the words in the tree, uncommitted; the selected classes pass or each failure is reported as a moved transient with its numbers. The main thread replays the owner's save and commits.
 
 ## 5. What stays after P1, P3 and P2
 
@@ -112,6 +122,8 @@
 - D4: the share of its inflow a junction may release or keep per step (`BUFFER_SHARE`). Proposed 0.1; the physics does not force it. Taken 2026-11-23: 0.1, with the build ("Start it").
 - D5: a fitting minted on gas fills when liquid reaches it, so the pipes before it run up to 1/(1 - share) of a regulating valve's target until it is full (`RegulatingValveHoldTest`: 0.25 to 0.2778 kg/s, about 350 s). Taken 2026-11-23 ("Keep the rule (A)"): the rule stays; the test asserts the valve's own flow at its target and the other pipes inside the share bound.
 - D6: a slow line needs hours to reach its target at 10 % of its inflow (measured on `ColumnTagsTest`'s rig: 7.9 kg at 1.5e-4 kg/s, 51 000 s), and the first build refused its island a certificate for all of it. Taken 2026-11-23 ("Add the horizon"): while every off-target junction stands at its limit the island is certified, its horizon cut where a buffer would reach its band or leave its limit. A displacement law (volume in equals volume out, minutes instead of hours, outflows of tens of times the inflow) was offered and not taken.
+- D7: a boiling junction's buffer never settled (`SteamHeaterCoilTest`, one probed run: its target moves about 30 % with its own vapour fraction, the share changed sign in each of the last 50 steps, the coil's flow between 0.90 and 1.10 of its inflow). Taken 2026-11-23 ("Damp it"): a buffer closes a quarter of its gap per step (`BUFFER_APPROACH`); the release cut at half the buffer falls away. Alternatives offered: the trial first; the rule off in two-phase junctions.
+- D8: P2's form, again. Taken 2026-11-23 ("yes"): the heater's local solve, cached along pressure (section 4), in place of the aim of D1. The other heat controls (an exchanger's bypass, the air cooler, the steam heater) are planned from the step's start too and are later candidates for the same form; none is planned here.
 - D3: the still-tube rule (owner, 2026-11-17) burns the design duty's fuel while nothing flows. P1 made it unnecessary for the set point. Keep or remove.
 
 ## 7. Delegation
