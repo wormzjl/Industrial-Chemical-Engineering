@@ -2,6 +2,23 @@
 
 Batch 2026-11-23-drum-island-hold. Owner, 2026-11-23: "generalize if revised P2 works"; "It works, go on". Written by the main thread from a reading of `HeatControl`, `AirCooled`, `HeatSide` and `PassiveStepSolver.plan` and `couple`. Nothing here is built or measured; section 4 is the measurement that comes first.
 
+**Step 0 measured, 2026-11-23 (the sub-thread's scratch class; report kept in `tmp/drum-hold/heat-control-step0/REPORT.md`, git-ignored). Two premises of this plan failed; read this before the sections below, which stand as first written.**
+
+- **No exchanger side has its own bypass controller (read, `HeatUnit` lines 47 to 49, 129 and 136; confirmed by the main thread).** `physicalBypassOnly()` is true for every exchanger, so `controller()` is null and its side runs at bypass 0. An exchanger's temperature or duty is held only by the fitted bypass with its two valves, which section 3 leaves out. Measured on the water pair: a cold side set to 313.15 K ran at bypass 0 with its outlet at 343.78 K through 600 s. So H2 has no subject, except a kettle's tubes, which were not measured. The main thread wrote section 2 from `HeatControl`, `HeatSide` and the code guide's table and did not read `HeatUnit`.
+- **An air cooler takes no duty target (read, `HeatUnit` lines 104 and 105).** Only OUTLET_TEMPERATURE. The code guide's control table (`heat-units.md`) lists DUTY for it and is wrong there.
+- **The air cooler's lag is one plan step (measured, water, 61 m², 5 s intervals of three steps).**
+
+| Case | Target | Worst, after the first step | End of the interval of the change | End of the next interval |
+|---|---|---|---|---|
+| Flow +20 % | 338.15 K | +1.78 K | +0.09 K | +0.002 K |
+| Inlet +10 K (off the bound) | 345.15 K | +2.69 K | +1.01 K | +0.056 K |
+| Condensing steam, the flow falling 11 % | 392.86 K | -45.9 K for one 1 s step | -0.30 K | +0.0005 K |
+
+  With the inlet +10 K at the first target the fans stand at full speed and the outlet stays 1.31 K high: the actuator's limit, not the lag.
+- **A condensing air cooler whose pressure follows its own condensing cycles for good (measured, rig A: a 5 cm inlet stub).** The plan flips every interval between louvers almost shut (two steps) and condensing (one step); the outlet ends every interval at 373 to 378 K against 391.32 K, before and after any change. Candidate: a fixed temperature on a pure fluid's plateau names the liquid end at one pressure and superheated vapour at another, so the target itself jumps by the latent heat; this is the target's definition, not the actuator's lag, and the parabola of section 3 cannot represent it.
+
+What this leaves of the plan: H1 (the air cooler) would remove a miss that lasts one interval; H2 has no subject; the cycle of rig A is a defect of its own, not planned here.
+
 ## 1. Summary
 
 - P2 made a fired coil read its set point in the step's own state. On the owner's save the outlet went from off its set point in 57 of 59 flowing slices to 3 of 64 (`DRUM_HOLD_REVIEW.md`, "P2 built and replayed").
