@@ -143,6 +143,15 @@ public final class PassiveStepSolver {
     private long heatCurveSamples,heatCurvesInResidual;boolean inResidual;
     long heatCurveSamples(){return heatCurveSamples;}
     long heatCurvesInResidual(){return heatCurvesInResidual;}
+    /**
+     * The heat curves this solver's slice plans ({@link #couple}: each coupled side's own and other stream, a paired trim's
+     * feed, other and mixer curves, a kettle's tube stream) have asked for where the stream draws something, and of them those
+     * sampled; the rest each took the curve an earlier request of the same {@link #couple} call got for the same inputs
+     * ({@link #coupledCurve}). A test's counters.
+     */
+    private long coupledCurveCalls,coupledCurveSamples;
+    public long coupledCurveCalls(){return coupledCurveCalls;}
+    public long coupledCurveSamples(){return coupledCurveSamples;}
     private final Map<WorkspaceKey,SparseNewton.Workspace> workspaces=new LinkedHashMap<>();
     private final Map<WorkspaceKey,SparseNewton.Workspace> structures=new LinkedHashMap<>();
     /**
@@ -1512,7 +1521,9 @@ public final class PassiveStepSolver {
      * plant keeps its graph.
      */
     public PassiveNetwork couple(PassiveNetwork graph,Map<Long,ExchangerRelay.Read> reads,double[] flows,double seconds,Runnable checkpoint) {
-        graph=pools(graph,reads,seconds,checkpoint);
+        // The curves this call has sampled, by their inputs: a request with the same inputs takes the same curve.
+        var curves=new HashMap<CurveRequest,HeatCurve>();
+        graph=pools(graph,reads,seconds,curves,checkpoint);
         graph=flueGas(graph,reads);
         List<PassiveNetwork.Pipe> pipes=null;
         boolean known=flows!=null&&flows.length==graph.pipes().size();
@@ -1558,8 +1569,8 @@ public final class PassiveStepSolver {
                 // A column's heating side (W4) gives its heat down to its floor, through its condensation: the curve spans it.
                 if(read.gives())low=Math.min(low,read.ceiling());
                 low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,low-10);high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,high+10);
-                var curve=PortStreams.spanned(model,start,port,pipe.volume(),low,high,side.films(),particles(donor),checkpoint);
-                var other=!drawn||pool?null:PortStreams.spanned(partnerModel(partner),partner.donor(),partner.port(),partner.volume(),low,high,partner.law().films(),partner.particlesOn(partnerModel(partner)),checkpoint);
+                var curve=spannedCurve(curves,model,start,port,pipe.volume(),low,high,side.films(),particles(donor),checkpoint);
+                var other=!drawn||pool?null:spannedCurve(curves,partnerModel(partner),partner.donor(),partner.port(),partner.volume(),low,high,partner.law().films(),partner.particlesOn(partnerModel(partner)),checkpoint);
                 var stream=curve==null?null:new ExchangerRelay.Stream(curve,own,flow,side,true);
                 var remote=other==null?null:new ExchangerRelay.Stream(other,PortStreams.endSpecificEnthalpy(partnerModel(partner),partner.donor(),partner.port(),partner.volume()),partner.massFlow(),partner.law(),false);
                 if(stream!=null&&pool)planned=ExchangerRelay.plan(side,stream,partner.bath(),read);
@@ -1592,7 +1603,7 @@ public final class PassiveStepSolver {
             else if(valve>=0&&operation.feed()&&partner!=null)target=operation.ratio()*Math.abs(partner.feedMassFlow());
             pipes=withValveTarget(graph,pipes,valve,target,false);
             if(trimValid&&paired) {
-                double passageShare=pairedPassageShare(graph,physical,side,read,feed,flows[exchangerValve],checkpoint);
+                double passageShare=pairedPassageShare(graph,physical,side,read,feed,flows[exchangerValve],curves,checkpoint);
                 // The upstream station can request more than the observed flow. Let it increase feed through the pair.
                 double total=valve>=0&&operation.feed()&&Double.isFinite(target)?Math.max(feed,target):feed;
                 double passage=passageShare*total;
@@ -1608,7 +1619,7 @@ public final class PassiveStepSolver {
         return pipes==null?graph:new PassiveNetwork(graph.reservoirs(),pipes,graph.scheduledTransfers());
     }
     private double pairedPassageShare(PassiveNetwork graph,ExchangerRelay.PhysicalBypass physical,HeatSide side,
-                                      ExchangerRelay.Read read,double feed,double passage,Runnable checkpoint) {
+                                      ExchangerRelay.Read read,double feed,double passage,Map<CurveRequest,HeatCurve> curves,Runnable checkpoint) {
         var control=physical.controller();
         if(control.target()==HeatControl.Target.MANUAL&&control.lowLimit()==0)return control.manual();
         double previous=Math.clamp(passage/feed,0,1);
@@ -1625,17 +1636,61 @@ public final class PassiveStepSolver {
         var port=feedPipe.portAt(split);
         double low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,Math.min(start.temperature(),partner.donor().temperature())-10);
         double high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,Math.max(start.temperature(),partner.donor().temperature())+10);
-        var curve=PortStreams.spanned(model,start,port,feedPipe.volume(),low,high,side.films(),particles(split),checkpoint);
+        var curve=spannedCurve(curves,model,start,port,feedPipe.volume(),low,high,side.films(),particles(split),checkpoint);
         var otherModel=partnerModel(partner);
-        var otherCurve=PortStreams.spanned(otherModel,partner.donor(),partner.port(),partner.volume(),low,high,partner.law().films(),partner.particlesOn(otherModel),checkpoint);
+        var otherCurve=spannedCurve(curves,otherModel,partner.donor(),partner.port(),partner.volume(),low,high,partner.law().films(),partner.particlesOn(otherModel),checkpoint);
         if(curve==null||otherCurve==null)return previous;
         double own=PortStreams.endSpecificEnthalpy(model,start,port,feedPipe.volume());
         double theirs=PortStreams.endSpecificEnthalpy(otherModel,partner.donor(),partner.port(),partner.volume());
         var other=new ExchangerRelay.Stream(otherCurve,theirs,partner.massFlow(),partner.law(),false);
         // The same feed composition recombines downstream. Convert the temperature target at the mixer's pressure.
         var productCurve=control.target()==HeatControl.Target.DUTY&&control.lowLimit()==0||product.pressure()==start.pressure()?curve:
-                HeatCurve.sample(model,PortStreams.endMoles(model,start,port,feedPipe.volume()),product.pressure(),low,high,side.films(),particles(split),checkpoint);
+                coupledCurve(curves,false,model,start,port,feedPipe.volume(),product.pressure(),low,high,side.films(),particles(split),checkpoint);
         return ExchangerRelay.passageShare(control,side,curve,productCurve,own,feed,previous,other);
+    }
+    /**
+     * The inputs of one heat curve a {@link #couple} call asks for ({@link #coupledCurve}): whether it is a drawn stream's
+     * ({@link PortStreams#spanned}, null where the end draws nothing) or a sample at a given pressure, the model and the donor
+     * state by identity, the port and the connection volume (these three give {@link PortStreams#endMoles}), the pressure,
+     * the span, the films and the particle vector. Doubles compare by their bits.
+     */
+    private record CurveRequest(boolean drawn,FluidThermodynamics on,FluidThermodynamics.State state,PassiveNetwork.PhasePort port,double volume,
+                                double pressure,double low,double high,HeatCurve.Films films,double[] particles) {
+        @Override public boolean equals(Object other) {
+            return other instanceof CurveRequest r&&drawn==r.drawn&&on==r.on&&state==r.state&&port==r.port&&Double.compare(volume,r.volume)==0
+                    &&Double.compare(pressure,r.pressure)==0&&Double.compare(low,r.low)==0&&Double.compare(high,r.high)==0
+                    &&java.util.Objects.equals(films,r.films)&&Arrays.equals(particles,r.particles);
+        }
+        @Override public int hashCode() {
+            int h=Boolean.hashCode(drawn);h=31*h+System.identityHashCode(on);h=31*h+System.identityHashCode(state);h=31*h+java.util.Objects.hashCode(port);
+            h=31*h+Double.hashCode(volume);h=31*h+Double.hashCode(pressure);h=31*h+Double.hashCode(low);h=31*h+Double.hashCode(high);
+            return 31*(31*h+java.util.Objects.hashCode(films))+Arrays.hashCode(particles);
+        }
+    }
+    /** {@link PortStreams#spanned} of the stream drawn through {@code port} from {@code state} on {@code on}, through
+     * {@link #coupledCurve}: at the state's own pressure, null where the end draws nothing. */
+    private HeatCurve spannedCurve(Map<CurveRequest,HeatCurve> curves,FluidThermodynamics on,FluidThermodynamics.State state,PassiveNetwork.PhasePort port,
+                                   double volume,double low,double high,HeatCurve.Films films,double[] particles,Runnable checkpoint) {
+        return coupledCurve(curves,true,on,state,port,volume,state.pressure(),low,high,films,particles,checkpoint);
+    }
+    /**
+     * A heat curve for one {@link #couple} call: with {@code drawn} {@link PortStreams#spanned}'s (null where the end draws
+     * nothing), else {@link HeatCurve#sample} of the stream's {@link PortStreams#endMoles} at {@code pressure}. A request
+     * whose inputs ({@link CurveRequest}) are those of an earlier one in {@code curves} takes that one's curve, the same
+     * object: a flash's result is a function of its inputs alone and a curve is never changed after it is built. A null
+     * curve is not kept: {@link PortStreams#spanned} answers it without a flash.
+     */
+    private HeatCurve coupledCurve(Map<CurveRequest,HeatCurve> curves,boolean drawn,FluidThermodynamics on,FluidThermodynamics.State state,PassiveNetwork.PhasePort port,
+                                   double volume,double pressure,double low,double high,HeatCurve.Films films,double[] particles,Runnable checkpoint) {
+        var request=new CurveRequest(drawn,on,state,port,volume,pressure,low,high,films,particles);
+        var kept=curves.get(request);
+        if(kept!=null){coupledCurveCalls++;return kept;}
+        var curve=drawn?PortStreams.spanned(on,state,port,volume,low,high,films,particles,checkpoint)
+                :HeatCurve.sample(on,PortStreams.endMoles(on,state,port,volume),pressure,low,high,films,particles,checkpoint);
+        if(curve==null)return null;
+        coupledCurveCalls++;coupledCurveSamples++;
+        curves.put(request,curve);
+        return curve;
     }
     private static @Nullable List<PassiveNetwork.Pipe> withValveTarget(PassiveNetwork graph,
             @Nullable List<PassiveNetwork.Pipe> pipes,int valve,double target,boolean exactShutoff) {
@@ -1761,7 +1816,7 @@ public final class PassiveStepSolver {
      * makes against the pool as it stands, the give-back and the sit-out. A pool that holds no fluid, or whose tubes draw
      * nothing, moves no heat. {@code graph} itself where it has no pool.
      */
-    private PassiveNetwork pools(PassiveNetwork graph,Map<Long,ExchangerRelay.Read> reads,double seconds,Runnable checkpoint) {
+    private PassiveNetwork pools(PassiveNetwork graph,Map<Long,ExchangerRelay.Read> reads,double seconds,Map<CurveRequest,HeatCurve> curves,Runnable checkpoint) {
         List<PassiveNetwork.Reservoir> nodes=null;
         for(int i=0;i<graph.reservoirs().size();i++) {
             // A still's fired pot (batch 2026-11-09-batch-distiller, W3) has no tubes: the still plans its firing and head at dispatch.
@@ -1776,7 +1831,7 @@ public final class PassiveStepSolver {
                 if(tube!=null&&!tube.pool()&&PortStreams.endMass(partnerModel(tube),tube.donor(),tube.port(),tube.volume())>0) {
                     double low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,Math.min(contents.temperature(),tube.donor().temperature())-10);
                     double high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,Math.max(contents.temperature(),tube.donor().temperature())+10);
-                    var curve=PortStreams.spanned(partnerModel(tube),tube.donor(),tube.port(),tube.volume(),low,high,tube.law().films(),tube.particlesOn(partnerModel(tube)),checkpoint);
+                    var curve=spannedCurve(curves,partnerModel(tube),tube.donor(),tube.port(),tube.volume(),low,high,tube.law().films(),tube.particlesOn(partnerModel(tube)),checkpoint);
                     if(curve!=null)stream=new ExchangerRelay.Stream(curve,PortStreams.endSpecificEnthalpy(partnerModel(tube),tube.donor(),tube.port(),tube.volume()),tube.massFlow(),tube.law(),true);
                 }
                 planned=ExchangerRelay.planPool(pool,bath,stream,read,seconds);

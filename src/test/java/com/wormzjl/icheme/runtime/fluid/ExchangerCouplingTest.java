@@ -662,6 +662,76 @@ class ExchangerCouplingTest {
         assertEquals(0,((FlowControl.ControlValve)closed.pipes().get(valves[1]).control()).massTarget());
     }
 
+    /**
+     * The heat curves one slice plan asks for and samples ({@link PassiveStepSolver#coupledCurveCalls},
+     * {@link PassiveStepSolver#coupledCurveSamples}), printed one line per case: on the paired rig's cold side reading the
+     * hot side's stream as the engine reads it ({@link ExchangerCoupling#stream}), a plain coupled side, a paired trim to an
+     * outlet temperature and one to a duty; and both sides of the feed-effluent loop in one graph, each reading the other.
+     * A second fresh solver plans the same graph from the same inputs.
+     */
+    @Test void aSlicePlanCountsTheHeatCurvesItAsksForAndSamples() {
+        var rig=lined(true,HeatUnit.Control.OFF,ExchangerBypass.SHELL_PAIRED);
+        rig.run(10);
+        var hot=rig.island(rig.hotIsland);
+        var partner=ExchangerCoupling.stream(hot.graph(),hot.lastResult().orElseThrow().endpointFlows(),PhysicalFluidTopology.sideIdentity(HOT),model);
+        assertNotNull(partner,"the hot side's stream as read");
+        assertTrue(partner.massFlow()>0,"the hot side flows forward");
+        var graph=rig.island(rig.coldIsland).graph();
+        long side=PhysicalFluidTopology.sideIdentity(COLD);
+        var live=new ExchangerRelay.Read(partner,false,0,5,0);
+        var outlet=pairedTrim(graph,new HeatControl(HeatControl.Target.OUTLET_TEMPERATURE,310,0,.75));
+        var duty=pairedTrim(graph,new HeatControl(HeatControl.Target.DUTY,2e5,0,.75));
+        // Forward flows on the feed, the product, the passage and both valves, so the paired trim is planned.
+        double[] flows=new double[graph.pipes().size()];
+        for(int i=0;i<graph.pipes().size();i++) {
+            var pipe=graph.pipes().get(i);
+            long node=graph.reservoirs().get(pipe.first()).id();
+            if(node==EXCHANGER_VALVE&&pipe.control() instanceof FlowControl.ControlValve)flows[i]=2;
+            if(node==BYPASS_VALVE&&pipe.control() instanceof FlowControl.ControlValve)flows[i]=1;
+            if(pipe.id()==outlet.physicalBypass().feed().pipe())flows[i]=outlet.physicalBypass().feed().forward()?3:-3;
+            if(pipe.id()==outlet.physicalBypass().product().pipe())flows[i]=outlet.physicalBypass().product().forward()?3:-3;
+        }
+        flows[graph.pipes().indexOf(pipe(graph,COLD))]=2;
+        curves("plain",graph,Map.of(side,live),flows,2,2);
+        curves("outlet",graph,Map.of(side,live.withOperation(outlet)),flows,5,5);
+        curves("duty",graph,Map.of(side,live.withOperation(duty)),flows,4,4);
+
+        // Both sides of one exchanger in one island, each reading the other's stream from the same graph.
+        var devices=new ArrayList<PhysicalFluidTopology.Device>(List.of(plain(1,0,0,0,Kind.GENERATOR),plain(110,1,0,0,Kind.PIPE),
+                side(COLD,at(2,0,0),at(4,0,0),HeatSides.tubePassage(SHELL,TUBES),new HeatUnit(HeatSides.Unit.EXCHANGER,HeatSides.Side.TUBE,AREA,HOT)),plain(210,5,0,0,Kind.PIPE),
+                side(12,at(6,0,0),at(8,0,0),HeatSides.heaterPassage(10,1),new HeatUnit(HeatSides.Unit.FIRED_HEATER,HeatSides.Side.RADIANT,200,0).withControl(new HeatUnit.Control(HeatUnit.Mode.FIRING,363.15,0,1))),
+                plain(212,9,0,0,Kind.PIPE),side(HOT,at(10,0,0),at(12,0,0),HeatSides.shellPassage(SHELL,TUBES),new HeatUnit(HeatSides.Unit.EXCHANGER,HeatSides.Side.SHELL,AREA,COLD)),
+                plain(211,13,0,0,Kind.PIPE),plain(2,14,0,0,Kind.VOID)));
+        var compiled=PhysicalFluidTopology.compile(devices,Map.of(1L,source(1,water(293.15,300_000)),2L,sink(2,101_325)));
+        assertEquals(1,compiled.islands().size(),"the loop is one island");
+        var loop=new Rig(CertificatePolicy.disabled());loop.hotIsland=1;loop.coldIsland=1;loop.register(1,compiled.islands().getFirst().graph(),100);
+        loop.run(10);
+        var island=loop.island(1);var loopGraph=island.graph();var loopFlows=island.lastResult().orElseThrow().endpointFlows();
+        long hotSide=PhysicalFluidTopology.sideIdentity(HOT),coldSide=PhysicalFluidTopology.sideIdentity(COLD);
+        var hotStream=ExchangerCoupling.stream(loopGraph,loopFlows,hotSide,model);var coldStream=ExchangerCoupling.stream(loopGraph,loopFlows,coldSide,model);
+        assertNotNull(hotStream,"the loop's hot side as read");assertNotNull(coldStream,"the loop's cold side as read");
+        curves("loop",loopGraph,Map.of(coldSide,new ExchangerRelay.Read(hotStream,false,0,5,0),hotSide,new ExchangerRelay.Read(coldStream,false,0,5,0)),loopFlows,4,2);
+    }
+    /** Plans {@code graph} once on a fresh solver, prints its curve counters as {@code CURVES <label> calls=<n> samples=<n>},
+     * checks them (a paired trim's curves each have their own stream, span or pressure, so none is taken again; the loop's two
+     * sides ask for the same two curves), and checks that a second fresh solver plans every connection's control and heat law the same. */
+    private void curves(String label,PassiveNetwork graph,Map<Long,ExchangerRelay.Read> reads,double[] flows,long expectedCalls,long expectedSamples) {
+        var solver=new PassiveStepSolver(model);
+        var planned=solver.couple(graph,reads,flows,5,()->{});
+        long calls=solver.coupledCurveCalls(),samples=solver.coupledCurveSamples();
+        System.out.println("CURVES "+label+" calls="+calls+" samples="+samples);
+        assertEquals(expectedCalls,calls,label+": the curves the plan asks for");
+        assertEquals(expectedSamples,samples,label+": the curves it samples");
+        var again=new PassiveStepSolver(model).couple(graph,reads,flows,5,()->{});
+        assertEquals(planned.pipes().size(),again.pipes().size(),label);
+        for(int e=0;e<planned.pipes().size();e++) {
+            var a=planned.pipes().get(e);var b=again.pipes().get(e);
+            assertEquals(a.control(),b.control(),label+": connection "+e+"'s control");
+            assertEquals(a.heat(),b.heat(),label+": connection "+e+"'s heat law");
+            if(a.heat() instanceof HeatSide x&&b.heat() instanceof HeatSide y)assertEquals(x.conductance(),y.conductance(),label+": connection "+e+"'s conductance");
+        }
+    }
+
     private static HeatControl manual(double share) {
         return new HeatControl(HeatControl.Target.MANUAL,0,0,share);
     }
