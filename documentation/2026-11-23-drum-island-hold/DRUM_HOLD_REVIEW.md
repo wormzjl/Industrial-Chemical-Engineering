@@ -913,3 +913,28 @@ The owner asked how a plant performs with a real vessel in place of every juncti
 **Against the main thread's prediction.** Right: the staged fill, the lag, the two-phase cost. Wrong: no hold and no stall appeared, and a full rigid tank was no stiffer to solve than a junction on this rig. The rig is small (three tanks, one line); the furnace island and the hold classes were not run in this form.
 
 **A side finding (read; the amounts are the sub-thread's candidates, not probed).** Both forms miss their mass closure by grams to kilograms, and both hold junctions at the valves. `TopologyChange` (line 113) carries an island's junctions across an edit with `PassiveNetwork.withJunctionStates`, which sizes each buffer again on its present state and books nothing (owner decision D46). A liquid buffer of 9.8 kg that holds vapour at the next valve edit is sized down without a booking: the flashing case's 9.1 kg. This is the committed behaviour, not the measurement's. It also means the furnace outlets' 4 890 kg buffers of the owner's save would be sized again at the next edit of that island; the replay makes no edit, so it never shows this.
+
+## The junction buffer sized again at an edit, diagnosed (no change proposed)
+
+The owner asked for a diagnosis of the side finding above ("Diagnose it"). Reading and the tee rig's stored output; no run.
+
+**Expected.** What a fitting holds does not change because a set point is edited.
+
+**What the code does (read).** Every edit that replaces an island goes through `TopologyChange`. A vessel's contents must come through unchanged, or the event is refused ("Topology event changed stock"). A junction's buffer is not stock (owner decision D46):
+- the replacement has the same lines as one original (a valve's set point, a filter on a dead leg): each junction keeps its state, and its buffer is sized again on that state by the mint's rule (`PassiveNetwork.withJunctionStates`, line 113 of `TopologyChange`). The reason is recorded there: a buffer sized on a nitrogen placeholder, 0.011 kg, was carried while 21.5 kg/s of water passed, and the island held (fuzz seed 145);
+- the lines changed (a pipe added or removed): the junctions are minted anew from the island's balance.
+Nothing is booked in either case.
+
+**What that does.**
+1. Mass between vessels is exact whatever a buffer holds: a junction passes on exactly what it receives in every step (the mass pin, `ConservativeTransport.pinnedFlows`). Read, not measured apart.
+2. A buffer's contents are material in transit. Sized down, part of it is gone; sized up, more of the stream's present mixture stands in the fitting. In a steady stream no vessel ever sees a difference. During a change of composition or temperature the part of it standing in the fitting is cut or stretched by the size ratio.
+3. Measured on the tee rig: the nitrogen tee's buffer goes 0.0264 to 0.0330 kg at the target edits; the hot-water tee's 9.05877 to 9.05964 to 9.05932 kg. The flashing tank world's closure, which counts buffers as stock, misses by 9.05 kg, the mass of one liquid-sized buffer (9.06 kg): a candidate for a valve junction minted on liquid and sized again on a flashing state; the junction's own masses were not printed.
+4. A fitting's lag depends on the island's edit history. The owner's furnace outlets hold 4 890 kg because they were sized on cold liquid and the island has not been edited since: a 58 s lag. After any same-lines edit while hot they would hold about 84 kg: about 1 s. The replay makes no edit, so it shows only the first.
+5. Tags are rescaled with the buffer, so its contents per kilogram stay.
+
+**Options (none recommended for building).**
+- Leave it. D46 works as decided, the vessels' books are exact, and P2's second part makes the furnace's reading independent of the buffer. One sentence in the code guide's "Junction buffers are not inventory" pitfall would say that a fitting's lag follows the last edit.
+- Size the buffers at every slice as well: the lag would be the same whenever the player edited, but transit material would be cut continuously. This is P3's first form, which failed ten tests on exactly that.
+- Never size again at an edit: the buffer keeps its mint's size for good, and the hold of fuzz seed 145 returns.
+
+**Proposal.** Leave it, and add one valve edit to P2's review replay, so the furnace buffers' size before and after is measured on the owner's save.
