@@ -176,16 +176,22 @@ public final class PassiveStepSolver {
      * loses to the demand, is a property of the island's state, not of one step, so the next solve opens there; valid only
      * while {@code pipes} and {@code nodeIds} still describe this graph. The arrays and lists are held as the pass handed
      * them: {@code flows}, {@code heads} and {@code modes} are the pass's copies, the others its own references.
+     * {@code standIn}: {@code lawFlows} are the job start's stand-in ({@link #replayStart}: the committed transported flows), which
+     * the step's start takes through the cap's inverse ({@link #unsaturated}, {@code StepEquations.buildInitial}) on
+     * {@code inputStates}, the job's start graph's states; false for the law flows of a pass's own point.
      */
     record CarriedPoint(List<PassiveNetwork.Pipe.Identity> pipes,long[] nodeIds,List<FluidThermodynamics.State> inputStates,
                                 List<FluidThermodynamics.State> outputStates,boolean rateOnly,double[] flows,double[] lawFlows,double[] heads,
-                                List<FlowControl.Mode> modes) {
+                                List<FlowControl.Mode> modes,boolean standIn) {
+        /** A pass's own point: its law flows are its edge unknowns. */
+        CarriedPoint(List<PassiveNetwork.Pipe.Identity> pipes,long[] nodeIds,List<FluidThermodynamics.State> inputStates,List<FluidThermodynamics.State> outputStates,
+                     boolean rateOnly,double[] flows,double[] lawFlows,double[] heads,List<FlowControl.Mode> modes){this(pipes,nodeIds,inputStates,outputStates,rateOnly,flows,lawFlows,heads,modes,false);}
         /** No carried point: a fresh solver's, and a job start's without a committed interval. */
         static CarriedPoint none(){return new CarriedPoint(List.of(),new long[0],List.of(),List.of(),false,new double[0],new double[0],new double[0],List.of());}
         /** This point without its structure, flows and heads (a solve that starts from the balance); its states, rate flag and modes kept. */
         CarriedPoint withoutFlows(){return new CarriedPoint(List.of(),new long[0],inputStates,outputStates,rateOnly,new double[0],new double[0],new double[0],modes);}
         /** This point with the device active set {@code next}. */
-        CarriedPoint withModes(List<FlowControl.Mode> next){return new CarriedPoint(pipes,nodeIds,inputStates,outputStates,rateOnly,flows,lawFlows,heads,next);}
+        CarriedPoint withModes(List<FlowControl.Mode> next){return new CarriedPoint(pipes,nodeIds,inputStates,outputStates,rateOnly,flows,lawFlows,heads,next,standIn);}
     }
     CarriedPoint carry=CarriedPoint.none();
     /**
@@ -324,9 +330,12 @@ public final class PassiveStepSolver {
         if(committed!=null) {
             var ids=identitiesOf(graph);long[] nodes=nodeIds(graph);
             beAcceptedPipes=ids;beAcceptedNodeIds=nodes;acceptedPipes=ids;acceptedNodeIds=nodes;
-            // The committed endpoint's flows twice (each read a copy), as the law flows' stand-in; no output states, not a rate solve.
-            carry=new CarriedPoint(ids,nodes,committed.graph().reservoirs().stream().map(PassiveNetwork.Reservoir::state).toList(),List.of(),false,
-                    committed.endpointFlows(),committed.endpointFlows(),committed.endpointHeads(),committed.endpointModes());
+            // The committed endpoint's flows twice (each read a copy), as the law flows' stand-in, marked so the step's start takes
+            // a saturating connection's law flow through the cap's inverse (unsaturated); no output states, not a rate solve. The
+            // states are the start graph's: the committed ones in this solver's basis (IslandSets.graph re-bases them where the
+            // island's compound list and the solver's differ; committed.graph() keeps the island's).
+            carry=new CarriedPoint(ids,nodes,graph.reservoirs().stream().map(PassiveNetwork.Reservoir::state).toList(),List.of(),false,
+                    committed.endpointFlows(),committed.endpointFlows(),committed.endpointHeads(),committed.endpointModes(),true);
             rememberOpenings(graph,carry.flows(),carry.heads(),committed.endpointModes());
         } else {beAcceptedPipes=List.of();beAcceptedNodeIds=new long[0];acceptedPipes=List.of();acceptedNodeIds=new long[0];}
     }
@@ -1315,6 +1324,24 @@ public final class PassiveStepSolver {
         if(!(qCap>0)||!(qCap<Double.POSITIVE_INFINITY))return qLaw;
         double r=Math.abs(qLaw)/qCap,r2=r*r,r4=r2*r2,r8=r4*r4;
         return qLaw*DeterministicMath.pow(1+r8,-1/CAP_EXPONENT);
+    }
+    /**
+     * The floor of {@code 1 - (|q|/q_cap)^8} in {@link #unsaturated}: a law flow at most {@code 1e-6^(-1/8)} = 5.62 times the
+     * cap. Near the cap the difference loses its digits (the cap itself is recomputed from the states), and there
+     * {@link #saturated} of 5.62 caps is within 1.3e-7 of the cap with a slope dq/dq_law of about 2e-7: the node balances
+     * start right and only the plain hydraulic row keeps a gap, along the flat direction.
+     */
+    static final double SATURATION_FLOOR=1e-6;
+    /**
+     * The law flow that {@link #saturated} carries as {@code q} under the cap {@code qCap}: its inverse,
+     * {@code q_law = q (1 - (|q|/q_cap)^8)^(-1/8)}, the difference floored at {@link #SATURATION_FLOOR}; {@code q} itself without a
+     * cap, and bit for bit where {@code (|q|/q_cap)^8} rounds away against 1 (a hundredth of the cap). A job start's stand-in
+     * law flows are the committed transported ones ({@link #replayStart}); the step's start takes them through this.
+     */
+    static double unsaturated(double q,double qCap) {
+        if(!(qCap>0)||!(qCap<Double.POSITIVE_INFINITY))return q;
+        double r=Math.abs(q)/qCap,r2=r*r,r4=r2*r2,r8=r4*r4;
+        return q*DeterministicMath.pow(Math.max(1-r8,SATURATION_FLOOR),-1/CAP_EXPONENT);
     }
     /** {@code dq / dq_law} of {@link #saturated} at {@code qLaw}: {@code (1 + (q_law/q_cap)^8)^(-9/8)}, 1 without a cap. */
     static double saturationSlope(double qLaw,double qCap) {

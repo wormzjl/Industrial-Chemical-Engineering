@@ -1043,6 +1043,23 @@ final class StepEquations implements SparseNewton.Equations {
         double[] q=new double[edges],head=new double[edges];boolean[] headSet=new boolean[edges];
         solver.seeding.startPoint(graph,modes,boundaryClosed,pipeIdentities,seeds,q,head,headSet,passStart);double[] allowedRestart=passStart.allowedRestart();
         if(allowedRestart!=null&&allowedRestart.length==edges)for(int i=0;i<edges;i++)if(!Double.isNaN(allowedRestart[i]))q[i]=allowedRestart[i];
+        // A job start's carried law flows are the committed transported ones (PassiveStepSolver#replayStart); a saturating
+        // connection starts at the law flow that carries them, under the bulk cap of the end the committed flow leaves on the
+        // committed states (the carried point's input states: the job's start graph, the committed states in this solver's
+        // basis): the committed flow and the cap it was saturated with are both facts of the committed endpoint, so this is the
+        // last converged unknown. A line whose last step drew a phase segment
+        // with another cap than the bulk's starts off by that difference, bounded by SATURATION_FLOOR; it is a start value only.
+        // At a regime change the seeds differ from the committed states and the equations use the seeds' cap: that gap is
+        // the change itself, which the Newton solves. Before, the stand-in started a choked line on the knee of its saturation,
+        // 8 % under what it carried (rig A of batch 2026-11-23-drum-island-hold: a 5 cm steam stub at its cap carried 0.217 kg/s
+        // on a law flow of 1.116; the first Newton step drove it to 0.554 kg/s).
+        var committed=solver.carry.inputStates();
+        if(!passStart.lawFlowsFromBalance()&&solver.carry.standIn()&&solver.carriedPoint(graph,pipeIdentities)&&committed.size()==graph.reservoirs().size())
+            for(int i=0;i<edges;i++) {
+                if(q[i]==0||!saturates(i)||allowedRestart!=null&&allowedRestart.length==edges&&!Double.isNaN(allowedRestart[i]))continue;
+                var pipe=graph.pipes().get(i);int end=q[i]>=0?0:1;int node=end==0?pipe.first():pipe.second();
+                q[i]=PassiveStepSolver.unsaturated(q[i],cap(null,i,end,transportAt(node,committed.get(node)),q[i]));
+            }
         for(int i=0;i<edges;i++) {
             x[edgeOffset+i]=q[i];
             if(headSet[i]&&controlOffsets[i]>=0)x[controlOffsets[i]]=head[i];
