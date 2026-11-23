@@ -117,7 +117,9 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
   bypass through Thermal trim."), and an air cooler refuses DUTY. An air cooler on OUTLET_TEMPERATURE holds its set point
   inside the step: its heat is the cooling the target wants at the step's flow, inlet and outlet pressure, between the
   louvers shut and the most air, and its air share is read back from the booked heat after each step (`AirCooled.readBack`,
-  `PassiveStepSolver.readBack`). On a pure stream's plateau the target is a part condensed (`SetPointRamp`, band 0.25 K;
+  `PassiveStepSolver.readBack`). A share within `VALVE_DEADBAND` of the standing one stands (`AirCooled.readsAs`), and the
+  plan leaves a share read back under the same control standing (it seeds the step's start), so a steady cooler keeps
+  its graph; it forecasts the share only for the first step under a new control. On a pure stream's plateau the target is a part condensed (`SetPointRamp`, band 0.25 K;
   a fired coil boiling a pure stream takes the same ramp): see [fluid-step.md](fluid-step.md), sides' booked heat.
   Defaults: a new side is OFF; an air cooler's fans run (`share` 1); a fired heater fires to `HeatUnit.FIRING`'s set
   point with its burners lit. A set point must lie inside the package's temperature envelope

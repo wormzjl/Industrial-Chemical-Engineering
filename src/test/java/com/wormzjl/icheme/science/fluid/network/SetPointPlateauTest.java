@@ -187,6 +187,33 @@ class SetPointPlateauTest {
         assertTrue(own.difference()<1e-6,"the island's own committed result starts on the converged law flows: "+own.difference());
         assertTrue(narrowed.difference()<1e-6,"a committed result on another list starts on them too: "+narrowed.difference());
     }
+    /**
+     * A settled controlled air cooler keeps its graph from step to step: the plan leaves a set point's air share
+     * read back under the same control standing, and a share read back within {@link PassiveStepSolver#VALVE_DEADBAND} of it stands, so the accepted
+     * graph's cooler is the same object. A water bay (liquid in, the target 345 K in the liquid) and rig A (steam condensing on the
+     * ramp, low start), each settled, then stepped by hand from its committed interval as the interval solver steps (1, 2, 2 s) for three intervals.
+     */
+    @Test void aSettledControlledCoolerKeepsItsGraphFromStepToStep() {
+        var failures=new ArrayList<String>();
+        var liquid=new Island(bay(outlet(345),water(350,200_000),101_325)).settle(16);
+        var steam=new Island(bay(outlet(330),water(400,200_000),101_325)).settle(12);steam.graph=withTarget(steam.graph,391.3172);steam.settle(16);
+        for(var entry:List.of(Map.entry("water bay",liquid),Map.entry("rig A",steam))) {
+            var island=entry.getValue();String label=entry.getKey();
+            var solver=new PassiveStepSolver(model);var graph=PassiveNetwork.sizeJunctionHoldups(island.graph,model);solver.replayStart(graph,island.last);double[] flows=island.last.endpointFlows();int e=index(graph,BAY_PIPE);
+            for(int k=1;k<=3;k++)for(double dt:new double[]{1,2,2}) {
+                var law=(AirCooled)graph.pipes().get(e).heat();
+                var planned=solver.plan(graph,flows,NOOP);var s=solver.solve(planned,dt,NOOP);
+                var next=solver.readBack(PassiveIntervalSolver.replace(planned,s));var after=(AirCooled)next.pipes().get(e).heat();
+                boolean plannedSame=planned.pipes().get(e).heat()==law,readSame=after==law;
+                System.out.printf(Locale.ROOT,"SP keeps %s interval %d step %.0f s: share %.12f %s -> %.12f %s (moved %.3g); plan keeps the law %s, read-back keeps it %s; heat %.1f W%n",
+                        label,k,dt,law.draught(),law.limit(),after.draught(),after.limit(),after.draught()-law.draught(),plannedSame,readSame,booked(s.boundaries(),BAY_PIPE)/dt);
+                if(!plannedSame)failures.add(label+" interval "+k+" step "+dt+" s: the plan replaced the cooler");
+                if(!readSame)failures.add(label+" interval "+k+" step "+dt+" s: the read-back replaced the cooler, share "+law.draught()+" to "+after.draught());
+                graph=next;flows=s.massFlows();
+            }
+        }
+        assertEquals(List.of(),failures);
+    }
     /** An interval's first step as {@link #firstStart} measured it. */
     private record Start(double difference,boolean subcooledVapour,String line) {}
     /**

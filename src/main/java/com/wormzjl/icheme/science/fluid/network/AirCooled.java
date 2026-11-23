@@ -15,7 +15,8 @@ import org.jetbrains.annotations.Nullable;
  * temperature (batch 2026-11-23-drum-island-hold, HEAT_CONTROL_PLAN.md section 9) holds it in the step instead, on the form of
  * the fired coil's P2: the cooling the target wants at the step's own flow, inlet and outlet pressure, between the louvers
  * shut and the most air ({@link #heat(HeatCurve,double,double,double,double,double,double,double,double,SetPointRamp)}), the
- * air share read back from the booked heat after the step ({@link #readBack}); {@link #planned} sets its first step.
+ * air share read back from the booked heat after the step ({@link #readBack}), within its deadband of the standing one
+ * ({@link #readsAs}); the plan forecasts it ({@link #planned}) only for the first step under a new control.
  *
  * @param limit why the planned effort stands where it does ({@link HeatControl.Limit#NONE} unplanned)
  * @param fanLimit the most of full speed the fans may turn at this slice (batch 2026-11-03-rotating-machinery W5: 0 when
@@ -132,6 +133,16 @@ public record AirCooled(double area,Air air,double draught,@Nullable HeatControl
         var why=HeatControl.Limit.NONE;
         if(control.lowLimit()>0){double allowed=mass*(inlet-curve.lowestEnthalpyAt(control.lowLimit()));if(Math.abs(wanted-allowed)<=1e-9*Math.max(1,allowed))why=HeatControl.Limit.LOW_LIMIT;}
         return withDraught(Math.min(setting.effort(),most),why);
+    }
+    /**
+     * Whether this side, read back, reads as {@code standing}: the same but for an air share within
+     * {@link PassiveStepSolver#VALVE_DEADBAND} of it, at the same limit: the share is a planned actuator, as a valve's target is
+     * (it seeds the step's start), and a settled interval's steps move it by up to 4.5e-4 of itself (rig A of batch
+     * 2026-11-23-drum-island-hold: the 1 s step against the 2 s ones).
+     */
+    public boolean readsAs(AirCooled standing) {
+        return equals(standing)||withDraught(standing.draught,limit).equals(standing)
+                &&Math.abs(draught-standing.draught)<=PassiveStepSolver.VALVE_DEADBAND*Math.max(draught,standing.draught);
     }
     /** The fans' share of full speed: still until the louvers stand open. */
     public double fans(){return Math.max(0,(airShare()-air.natural())/(1-air.natural()));}

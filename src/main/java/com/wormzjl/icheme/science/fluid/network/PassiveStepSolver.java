@@ -331,7 +331,9 @@ public final class PassiveStepSolver {
         workspaces.clear();
         for(var entry:structures.entrySet())entry.setValue(entry.getValue().forkStructure());
         carry=CarriedPoint.none();constants=constants.withInputStates(List.of());
-        keepOpen=Set.of();lastSolve=null;acceptedOpenings.clear();
+        keepOpen=Set.of();lastSolve=null;acceptedOpenings.clear();readBackControls.clear();
+        // The committed interval's graph holds each set point cooler's share as its last step read it back.
+        if(committed!=null)for(var pipe:committed.graph().pipes())if(pipe.heat() instanceof AirCooled cooled&&cooled.setPoint())readBackControls.put(pipe.id(),cooled.control());
         if(committed!=null) {
             var ids=identitiesOf(graph);long[] nodes=nodeIds(graph);
             beAcceptedPipes=ids;beAcceptedNodeIds=nodes;acceptedPipes=ids;acceptedNodeIds=nodes;
@@ -1556,6 +1558,12 @@ public final class PassiveStepSolver {
      * (W, {@link FiredCoil#headroom}): the bound of its fitting's heat in that step (P2). State of the step, refilled by
      * every plan. */
     private final Map<Long,Double> headrooms=new HashMap<>();
+    /**
+     * The control each air cooler on an outlet temperature last had its share read back under, by connection id
+     * ({@link #readBack}; a job start takes them from the committed interval's graph, {@link #replayStart}): {@link #plan}
+     * leaves such a share standing and forecasts the share of a cooler not read back under its control yet.
+     */
+    private final Map<Long,HeatControl> readBackControls=new HashMap<>();
     /** {@code pipe}'s planned headroom ({@link #headrooms}); unbounded for a step no plan set it for. */
     double headroom(long pipe){return headrooms.getOrDefault(pipe,Double.POSITIVE_INFINITY);}
     /**
@@ -1605,7 +1613,8 @@ public final class PassiveStepSolver {
      * {@code graph} with each local heat actuator planned for a step that starts with {@code flows} (kg/s per connection, in
      * {@code graph}'s order; null where none is known) on its donor's curve (batch 2026-10-27-heat-exchanger-design): a fired
      * coil's firing share ({@link FiredCoil#planned}, W6; it fires fully where its end draws nothing), a controlled air
-     * cooler's louvers and fans ({@link AirCooled#planned}, W4), and the flue gas of a convection coil whose radiant coil is
+     * cooler's louvers and fans ({@link AirCooled#planned}, W4; one on an outlet temperature keeps the share {@link #readBack}
+     * left under the same control, {@link #readBackControls}), and the flue gas of a convection coil whose radiant coil is
      * in this island: the radiant coil's planned heat at the step's start ({@link ConvectionCoil#flueOf}). Each stays fixed
      * inside the step's Newton; the next step plans it again from where this one ended. An exchanger side's bypass needs its
      * partner and is planned per slice ({@link #couple}), as is a convection coil's flue gas from another island's radiant
@@ -1647,7 +1656,11 @@ public final class PassiveStepSolver {
                     headrooms.put(pipe.id(),curve==null?coil.available():coil.headroom(curve,inlet,flow));
                     yield curve==null?coil.withFiring(1):coil.planned(curve,inlet,flow);
                 }
-                case AirCooled cooled->curve==null?cooled.withConductance(null):cooled.planned(curve,inlet,flow).withConductance(null);
+                // A set point (section 9) solves its heat in the step and reads its share back after it: a share read back under
+                // the same control stands (it seeds the step's start, delivered without the receiver's pressure), so a steady
+                // plant keeps its graph; one not read back yet (a fresh solver, a new target) is forecast for the first step.
+                case AirCooled cooled->curve==null?cooled.withConductance(null)
+                        :(cooled.setPoint()&&java.util.Objects.equals(readBackControls.get(pipe.id()),cooled.control())?cooled:cooled.planned(curve,inlet,flow)).withConductance(null);
                 default->pipe.heat();
             };
             if(planned instanceof AirCooled cooled&&curve!=null) {
@@ -2366,7 +2379,8 @@ public final class PassiveStepSolver {
     /**
      * {@code graph}, the accepted step's, with each air cooler that holds an outlet temperature in the step at the air share
      * that made the heat the last solve booked (HEAT_CONTROL_PLAN.md section 9, {@link AirCooled#readBack}): once, outside the
-     * Newton, so the page, the fans' power and the next plan read it. {@code graph} itself where none moved or nothing was solved.
+     * Newton, so the page and the fans' power read it; a share within {@link AirCooled#readsAs its deadband} of the standing one
+     * stands. {@code graph} itself where none moved or nothing was solved.
      */
     PassiveNetwork readBack(PassiveNetwork graph) {
         var equations=acceptedEquations();
@@ -2377,7 +2391,9 @@ public final class PassiveStepSolver {
             if(!(pipe.heat() instanceof AirCooled cooled)||!cooled.setPoint()||equations.graph.pipes().get(e).id()!=pipe.id())continue;
             var booking=equations.booking(e);if(booking==null)continue;
             var read=cooled.readBack((HeatCurve)booking[0],(double)booking[1],(double)booking[2],(double)booking[3]);
-            if(read.equals(cooled))continue;
+            readBackControls.put(pipe.id(),cooled.control());
+            // A reading within its deadband of the standing one stands, so a steady plant keeps its graph.
+            if(read.readsAs(cooled))continue;
             if(pipes==null)pipes=new ArrayList<>(graph.pipes());
             pipes.set(e,pipe.withHeat(read));
         }

@@ -16,7 +16,8 @@ import java.util.function.DoubleUnaryOperator;
  * set point inside the step's Newton instead: its heat is the cooling the target wants at the step's own flow, inlet and
  * outlet pressure, between the louvers shut and the most air ({@link AirCooled#heat(HeatCurve,double,double,double,double,double,double,double,double,SetPointRamp)}),
  * and the air share is read back from the booked heat after the step by {@link #reach} ({@link AirCooled#readBack}). The plan
- * at the step's start still sets the share for its first step.</p>
+ * leaves a share read back under the same control standing (it seeds the step's start) and forecasts it for the first
+ * step under a new one.</p>
  *
  * @param target   what it holds: nothing ({@link Target#MANUAL}: the manual effort holds), the outlet's temperature or the duty
  * @param value    the held value: K for an outlet temperature, W for a duty (the heat moved, whichever way); 0 in manual
