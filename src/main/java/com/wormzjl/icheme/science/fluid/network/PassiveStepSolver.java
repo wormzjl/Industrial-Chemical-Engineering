@@ -134,8 +134,13 @@ public final class PassiveStepSolver {
      * step read one curve, and a slice input (a fired coil's firing share, a wall side's bypass) does not resample it
      * (batch 2026-10-27-heat-exchanger-design). A fired coil's also keeps its set enthalpy's parabola in the outlet's
      * pressure about {@code pressure}, {@code setSlope} (J/kg per Pa) and {@code setCurvature} (J/kg per Pa²); 0 and 0 for
-     * every other law ({@link #setLine}, batch 2026-11-23-drum-island-hold, P2). */
-    private record SideCurve(double coldest,double hottest,HeatCurve.Films films,PassiveNetwork.PhasePort port,double volume,FluidThermodynamics.State start,double pressure,HeatCurve curve,double[] particles,double setSlope,double setCurvature) {}
+     * every other law ({@link #setLine}, batch 2026-11-23-drum-island-hold, P2). A law with a set point ({@link HeatLaw#setPoint})
+     * keeps it for its {@code target} (K, NaN for none), and where the stream's curves hold a plateau about it its {@code ramp}
+     * instead ({@link #setRamp}, HEAT_CONTROL_PLAN.md section 9), null elsewhere. */
+    private record SideCurve(double coldest,double hottest,HeatCurve.Films films,PassiveNetwork.PhasePort port,double volume,FluidThermodynamics.State start,double pressure,HeatCurve curve,double[] particles,double setSlope,double setCurvature,
+                             double target,@Nullable SetPointRamp ramp) {}
+    /** A set point's line along the outlet's pressure ({@link #setParabola}): P2's parabola, or the plateau's ramp. */
+    private record SetLine(double slope,double curvature,@Nullable SetPointRamp ramp) {static final SetLine NONE=new SetLine(0,0,null);}
     /**
      * The relative span of a fired coil's set-enthalpy parabola about the pressure its curve is sampled at (P2): the set
      * enthalpy is sampled again at {@code P0 (1 ± CURVE_SPAN)}. On the review plant's crude at 262 kPa the parabola through
@@ -176,16 +181,22 @@ public final class PassiveStepSolver {
      * loses to the demand, is a property of the island's state, not of one step, so the next solve opens there; valid only
      * while {@code pipes} and {@code nodeIds} still describe this graph. The arrays and lists are held as the pass handed
      * them: {@code flows}, {@code heads} and {@code modes} are the pass's copies, the others its own references.
+     * {@code standIn}: {@code lawFlows} are the job start's stand-in ({@link #replayStart}: the committed transported flows), which
+     * the step's start takes through the cap's inverse ({@link #unsaturated}, {@code StepEquations.buildInitial}) on
+     * {@code inputStates}, the job's start graph's states; false for the law flows of a pass's own point.
      */
     record CarriedPoint(List<PassiveNetwork.Pipe.Identity> pipes,long[] nodeIds,List<FluidThermodynamics.State> inputStates,
                                 List<FluidThermodynamics.State> outputStates,boolean rateOnly,double[] flows,double[] lawFlows,double[] heads,
-                                List<FlowControl.Mode> modes) {
+                                List<FlowControl.Mode> modes,boolean standIn) {
+        /** A pass's own point: its law flows are its edge unknowns. */
+        CarriedPoint(List<PassiveNetwork.Pipe.Identity> pipes,long[] nodeIds,List<FluidThermodynamics.State> inputStates,List<FluidThermodynamics.State> outputStates,
+                     boolean rateOnly,double[] flows,double[] lawFlows,double[] heads,List<FlowControl.Mode> modes){this(pipes,nodeIds,inputStates,outputStates,rateOnly,flows,lawFlows,heads,modes,false);}
         /** No carried point: a fresh solver's, and a job start's without a committed interval. */
         static CarriedPoint none(){return new CarriedPoint(List.of(),new long[0],List.of(),List.of(),false,new double[0],new double[0],new double[0],List.of());}
         /** This point without its structure, flows and heads (a solve that starts from the balance); its states, rate flag and modes kept. */
         CarriedPoint withoutFlows(){return new CarriedPoint(List.of(),new long[0],inputStates,outputStates,rateOnly,new double[0],new double[0],new double[0],modes);}
         /** This point with the device active set {@code next}. */
-        CarriedPoint withModes(List<FlowControl.Mode> next){return new CarriedPoint(pipes,nodeIds,inputStates,outputStates,rateOnly,flows,lawFlows,heads,next);}
+        CarriedPoint withModes(List<FlowControl.Mode> next){return new CarriedPoint(pipes,nodeIds,inputStates,outputStates,rateOnly,flows,lawFlows,heads,next,standIn);}
     }
     CarriedPoint carry=CarriedPoint.none();
     /**
@@ -320,13 +331,18 @@ public final class PassiveStepSolver {
         workspaces.clear();
         for(var entry:structures.entrySet())entry.setValue(entry.getValue().forkStructure());
         carry=CarriedPoint.none();constants=constants.withInputStates(List.of());
-        keepOpen=Set.of();lastSolve=null;acceptedOpenings.clear();
+        keepOpen=Set.of();lastSolve=null;acceptedOpenings.clear();readBackControls.clear();
+        // The committed interval's graph holds each set point cooler's share as its last step read it back.
+        if(committed!=null)for(var pipe:committed.graph().pipes())if(pipe.heat() instanceof AirCooled cooled&&cooled.setPoint())readBackControls.put(pipe.id(),cooled.control());
         if(committed!=null) {
             var ids=identitiesOf(graph);long[] nodes=nodeIds(graph);
             beAcceptedPipes=ids;beAcceptedNodeIds=nodes;acceptedPipes=ids;acceptedNodeIds=nodes;
-            // The committed endpoint's flows twice (each read a copy), as the law flows' stand-in; no output states, not a rate solve.
-            carry=new CarriedPoint(ids,nodes,committed.graph().reservoirs().stream().map(PassiveNetwork.Reservoir::state).toList(),List.of(),false,
-                    committed.endpointFlows(),committed.endpointFlows(),committed.endpointHeads(),committed.endpointModes());
+            // The committed endpoint's flows twice (each read a copy), as the law flows' stand-in, marked so the step's start takes
+            // a saturating connection's law flow through the cap's inverse (unsaturated); no output states, not a rate solve. The
+            // states are the start graph's: the committed ones in this solver's basis (IslandSets.graph re-bases them where the
+            // island's compound list and the solver's differ; committed.graph() keeps the island's).
+            carry=new CarriedPoint(ids,nodes,graph.reservoirs().stream().map(PassiveNetwork.Reservoir::state).toList(),List.of(),false,
+                    committed.endpointFlows(),committed.endpointFlows(),committed.endpointHeads(),committed.endpointModes(),true);
             rememberOpenings(graph,carry.flows(),carry.heads(),committed.endpointModes());
         } else {beAcceptedPipes=List.of();beAcceptedNodeIds=new long[0];acceptedPipes=List.of();acceptedNodeIds=new long[0];}
     }
@@ -673,7 +689,7 @@ public final class PassiveStepSolver {
                 var mode=modes.get(i);var next=mode;
                 if(!boundaryAllowed(graph,pipe,flows[i])&&Math.abs(flows[i])>1e-10){if(illegalDirection<0)illegalDirection=i;continue;}
                 if(boundaryClosed[i])continue;
-                next=devices.nextMode(equations,i,mode,flows[i],heads[i],states,up,suction,tolerance);
+                next=devices.nextMode(equations,x,i,mode,flows[i],heads[i],states,up,suction,tolerance);
                 // Owner decision of 2026-11-02 ("Lower target wins") in a series of a pressure valve and a flow regulator (batch
                 // 2026-11-11-valve-followups, item 3): a flow regulator that would regulate goes before the pressure valve of its
                 // series, and one that would regulate while the other regulates opens the other in its place, the change of this
@@ -885,7 +901,7 @@ public final class PassiveStepSolver {
             if(!boundaryAllowed(graph,pipe,flows[edge])&&Math.abs(flows[edge])>1e-10)return Polished.closing(edge);
             if(boundaryClosed[edge])continue;
             var suction=equations.drawn(edge,0,equations.cachedTransport[pipe.first()],flows[edge]);
-            if(devices.nextMode(equations,edge,modes.get(edge),flows[edge],heads[edge],states,states.get(pipe.first()),suction,tolerance)!=modes.get(edge))return null;
+            if(devices.nextMode(equations,variables,edge,modes.get(edge),flows[edge],heads[edge],states,states.get(pipe.first()),suction,tolerance)!=modes.get(edge))return null;
         }
         if(equations.segmentsMoved(flows))return null;
         var draws=equations.draws(flows,states);
@@ -1316,6 +1332,24 @@ public final class PassiveStepSolver {
         double r=Math.abs(qLaw)/qCap,r2=r*r,r4=r2*r2,r8=r4*r4;
         return qLaw*DeterministicMath.pow(1+r8,-1/CAP_EXPONENT);
     }
+    /**
+     * The floor of {@code 1 - (|q|/q_cap)^8} in {@link #unsaturated}: a law flow at most {@code 1e-6^(-1/8)} = 5.62 times the
+     * cap. Near the cap the difference loses its digits (the cap itself is recomputed from the states), and there
+     * {@link #saturated} of 5.62 caps is within 1.3e-7 of the cap with a slope dq/dq_law of about 2e-7: the node balances
+     * start right and only the plain hydraulic row keeps a gap, along the flat direction.
+     */
+    static final double SATURATION_FLOOR=1e-6;
+    /**
+     * The law flow that {@link #saturated} carries as {@code q} under the cap {@code qCap}: its inverse,
+     * {@code q_law = q (1 - (|q|/q_cap)^8)^(-1/8)}, the difference floored at {@link #SATURATION_FLOOR}; {@code q} itself without a
+     * cap, and bit for bit where {@code (|q|/q_cap)^8} rounds away against 1 (a hundredth of the cap). A job start's stand-in
+     * law flows are the committed transported ones ({@link #replayStart}); the step's start takes them through this.
+     */
+    static double unsaturated(double q,double qCap) {
+        if(!(qCap>0)||!(qCap<Double.POSITIVE_INFINITY))return q;
+        double r=Math.abs(q)/qCap,r2=r*r,r4=r2*r2,r8=r4*r4;
+        return q*DeterministicMath.pow(Math.max(1-r8,SATURATION_FLOOR),-1/CAP_EXPONENT);
+    }
     /** {@code dq / dq_law} of {@link #saturated} at {@code qLaw}: {@code (1 + (q_law/q_cap)^8)^(-9/8)}, 1 without a cap. */
     static double saturationSlope(double qLaw,double qCap) {
         if(!(qCap>0)||!(qCap<Double.POSITIVE_INFINITY))return 1;
@@ -1375,10 +1409,18 @@ public final class PassiveStepSolver {
         int donor=flow>0?pipe.first():pipe.second();
         var curve=pipe.heat()==null||flow==0?null:sideCurve(graph,pipe,donor,checkpoint);
         if(curve==null)return new double[]{specificEnthalpy,temperature};
-        var line=pipe.heat() instanceof FiredCoil&&Double.isFinite(receiverPressure)?setLine(pipe,donor):null;
+        var line=pipe.heat().setPoint()&&Double.isFinite(receiverPressure)?setLine(pipe,donor):null;
         if(line==null) {
             double out=specificEnthalpy+pipe.heat().heat(curve,specificEnthalpy,flow)/Math.abs(flow);
             return new double[]{out,curve.temperatureAt(out)};
+        }
+        // Section 9: a set point on a plateau's ramp delivers a part condensed or boiled at the saturation temperature there.
+        var ramp=setRamp(pipe,donor);
+        if(ramp!=null||!(pipe.heat() instanceof FiredCoil)) {
+            var law=pipe.heat();double move=receiverPressure-line[0];
+            double out=specificEnthalpy+law.heat(curve,specificEnthalpy,flow,line[1],line[2],move,0,0,0,ramp)/Math.abs(flow);
+            if(ramp!=null)return new double[]{out,ramp.temperatureAt(out,move)};
+            return new double[]{out,curve.temperatureAt(out-(line[1]*move+line[2]*move*move))};
         }
         var coil=(FiredCoil)pipe.heat();double move=receiverPressure-line[0];
         double out=specificEnthalpy+coil.heat(curve,specificEnthalpy,flow,line[1],line[2],move,0,0,0)/Math.abs(flow);
@@ -1398,47 +1440,113 @@ public final class PassiveStepSolver {
         var kept=sideCurves.computeIfAbsent(pipe.id(),id->new SideCurve[2]);var old=kept[end];var law=pipe.heat();double pressure=curvePressure(graph,pipe,node);var particles=particles(node);
         if(keeps(old,start,pressure,port,volume,law)&&Arrays.equals(old.particles(),particles)) {
             if(old.films().equals(law.films())||old.curve()==null)return old.curve();
-            var curve=old.curve().withFilms(law.films());kept[end]=new SideCurve(old.coldest(),old.hottest(),law.films(),port,volume,start,pressure,curve,particles,old.setSlope(),old.setCurvature());return curve;
+            var curve=old.curve().withFilms(law.films());kept[end]=new SideCurve(old.coldest(),old.hottest(),law.films(),port,volume,start,pressure,curve,particles,old.setSlope(),old.setCurvature(),old.target(),old.ramp());return curve;
         }
         double[] amounts=PortStreams.endMoles(model,start,port,volume);double total=0;for(double n:amounts)total+=n;
-        HeatCurve curve=null;double slope=0,curvature=0;
+        HeatCurve curve=null;var line=SetLine.NONE;
         if(total>0&&PortStreams.endMass(model,start,port,volume)>0) {
             double low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,Math.min(start.temperature(),law.coldest())-10);
             double high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,Math.max(start.temperature(),law.hottest())+10);
             heatCurveSamples++;if(inResidual)heatCurvesInResidual++;
             curve=HeatCurve.sample(model,amounts,pressure,low,high,law.films(),particles,checkpoint);
-            if(law instanceof FiredCoil coil){var line=setParabola(coil,curve,amounts,pressure,particles,checkpoint);slope=line[0];curvature=line[1];}
+            if(law.setPoint())line=setParabola(law,curve,amounts,pressure,particles,checkpoint);
         }
-        kept[end]=new SideCurve(law.coldest(),law.hottest(),law.films(),port,volume,start,pressure,curve,particles,slope,curvature);
+        kept[end]=new SideCurve(law.coldest(),law.hottest(),law.films(),port,volume,start,pressure,curve,particles,line.slope(),line.curvature(),law.setPointTemperature(),line.ramp());
         return curve;
     }
     /**
-     * A fired coil's set enthalpy along its outlet's pressure (P2): {@code {b, c}} of {@code h_set(P) = h0 + b (P − P0) +
-     * c (P − P0)²} through {@code P0} ({@code curve}'s pressure) and {@code P0 (1 ± CURVE_SPAN)}, each the enthalpy at the set
-     * temperature of a curve sampled over the set temperature ± 2 K on the same amounts, films and particles. {0, 0}, the set
-     * enthalpy at P0 alone, where a sample fails or a pressure leaves the numerical box.
+     * A set point's enthalpy along its outlet's pressure (P2 for a fired coil; HEAT_CONTROL_PLAN.md section 9 for an air cooler
+     * on an outlet temperature): {@code {b, c}} of {@code h_set(P) = h0 + b (P − P0) + c (P − P0)²} through {@code P0}
+     * ({@code curve}'s pressure) and {@code P0 (1 ± CURVE_SPAN)}, each the enthalpy at the set temperature (the plateau's
+     * liquid end for a cooled side, {@link HeatCurve#lowestEnthalpyAt}; its vapour end for a heated one) of a curve sampled
+     * over the set temperature ± 2 K on the same amounts, films and particles. {0, 0}, the set enthalpy at P0 alone, where a
+     * sample fails or a pressure leaves the numerical box.
+     *
+     * <p>Section 9: where {@code curve} holds a plateau ({@link HeatCurve#plateau}), the plateau is sampled again a factor
+     * {@link SetPointRamp#PLATEAU_SPAN} off P0 each way ({@link #plateauRamp}). Where both hold one and the set temperature
+     * lies within {@link SetPointRamp#BAND} of the saturation temperatures they span, the line is the plateau's ramp
+     * ({@link SetPointRamp}, quadratics in ln P through the three plateaus). Elsewhere the parabola above.</p>
      */
-    private double[] setParabola(FiredCoil coil,HeatCurve curve,double[] amounts,double pressure,double[] particles,Runnable checkpoint) {
-        double t=coil.setTemperature(),d=CURVE_SPAN*pressure,below=pressure-d,above=pressure+d;
-        if(!(d>0)||!NumericalBox.contains(t-2,below)||!NumericalBox.contains(t+2,above))return new double[2];
+    private SetLine setParabola(HeatLaw law,HeatCurve curve,double[] amounts,double pressure,double[] particles,Runnable checkpoint) {
+        return setParabola(law.setPointTemperature(),law.cools(),law.films(),curve,amounts,pressure,particles,checkpoint);
+    }
+    /** {@link #setParabola(HeatLaw,HeatCurve,double[],double,double[],Runnable)} for the set temperature {@code t}, K, on a cooled
+     * side where {@code cools} (the plateau's liquid end), with {@code films}: a fitted bypass's target too ({@link #bypassRow}). */
+    private SetLine setParabola(double t,boolean cools,HeatCurve.Films films,HeatCurve curve,double[] amounts,double pressure,double[] particles,Runnable checkpoint) {
+        double d=CURVE_SPAN*pressure,below=pressure-d,above=pressure+d;
+        if(!(d>0))return SetLine.NONE;
         RuntimeException[] cancelled={null};
         Runnable guarded=()->{try{checkpoint.run();}catch(RuntimeException cancel){cancelled[0]=cancel;throw cancel;}};
-        double low,high;
+        var ramp=plateauRamp(curve,amounts,pressure,films,particles,guarded,cancelled);
+        if(ramp!=null) {
+            double under=ramp.saturationAt(ramp.below()-pressure),over=ramp.saturationAt(ramp.above()-pressure);
+            if(t>=Math.min(under,over)-SetPointRamp.BAND&&t<=Math.max(under,over)+SetPointRamp.BAND)return new SetLine(0,0,ramp);
+        }
+        if(!NumericalBox.contains(t-2,below)||!NumericalBox.contains(t+2,above))return SetLine.NONE;
+        double lo,hi;
         try {
-            low=HeatCurve.sample(model,amounts,below,t-2,t+2,coil.films(),particles,guarded).enthalpyAt(t);
-            high=HeatCurve.sample(model,amounts,above,t-2,t+2,coil.films(),particles,guarded).enthalpyAt(t);
+            var a=HeatCurve.sample(model,amounts,below,t-2,t+2,films,particles,guarded);
+            var b=HeatCurve.sample(model,amounts,above,t-2,t+2,films,particles,guarded);
+            lo=cools?a.lowestEnthalpyAt(t):a.enthalpyAt(t);hi=cools?b.lowestEnthalpyAt(t):b.enthalpyAt(t);
         } catch(RuntimeException refusal) {
             if(refusal==cancelled[0])throw refusal;
-            return new double[2];
+            return SetLine.NONE;
         }
-        double mid=curve.enthalpyAt(t),b=(high-low)/(2*d),c=(high-2*mid+low)/(2*d*d);
-        return Double.isFinite(b)&&Double.isFinite(c)?new double[]{b,c}:new double[2];
+        double mid=cools?curve.lowestEnthalpyAt(t):curve.enthalpyAt(t),b=(hi-lo)/(2*d),c=(hi-2*mid+lo)/(2*d*d);
+        return Double.isFinite(b)&&Double.isFinite(c)?new SetLine(b,c,null):SetLine.NONE;
+    }
+    /**
+     * The plateau ramp of the stream {@code amounts} whose curve at {@code pressure} Pa is {@code curve} (section 9 with the
+     * owner's amendment of 2026-11-23), or null where {@code curve} holds no plateau, a sample fails or holds none, or the
+     * fit is invalid. The plateau is sampled again at {@code P0 / PLATEAU_SPAN} and {@code P0 PLATEAU_SPAN}, each clamped into
+     * the numerical box, each over 10 K about the saturation temperature Clausius-Clapeyron puts it at from P0's plateau,
+     * {@code 1/T = 1/T0 − R ln(P/P0) / (M L)}, M the stream's molar mass and L its latent heat (J/kg) at P0: the plateau of
+     * steam at 190 kPa moves 23 K to 2 P0, beyond {@code curve}'s own span. A refusal the checkpoint threw is rethrown.
+     */
+    @Nullable SetPointRamp plateauRamp(HeatCurve curve,double[] amounts,double pressure,HeatCurve.Films films,double[] particles,Runnable checkpoint) {
+        RuntimeException[] cancelled={null};
+        Runnable guarded=()->{try{checkpoint.run();}catch(RuntimeException cancel){cancelled[0]=cancel;throw cancel;}};
+        return plateauRamp(curve,amounts,pressure,films,particles,guarded,cancelled);
+    }
+    private @Nullable SetPointRamp plateauRamp(HeatCurve curve,double[] amounts,double pressure,HeatCurve.Films films,double[] particles,Runnable guarded,RuntimeException[] cancelled) {
+        var centre=curve.plateau(SetPointRamp.BAND);
+        if(centre==null)return null;
+        double moles=0,mass=0;
+        for(int c=0;c<amounts.length;c++){moles+=amounts[c];mass+=amounts[c]*model.molecularWeight(c);}
+        double latent=SetPointRamp.saturatedVapour(centre)-SetPointRamp.saturatedLiquid(centre),molar=mass/moles;
+        double below=Math.max(pressure/SetPointRamp.PLATEAU_SPAN,NumericalBox.MINIMUM_PRESSURE),above=Math.min(pressure*SetPointRamp.PLATEAU_SPAN,NumericalBox.MAXIMUM_PRESSURE);
+        if(!(latent>0)||!(molar>0)||!(below<pressure)||!(above>pressure))return null;
+        double[] low,high;
+        try {
+            low=plateauAt(amounts,pressure,below,centre[0],molar*latent,films,particles,guarded);
+            high=plateauAt(amounts,pressure,above,centre[0],molar*latent,films,particles,guarded);
+        } catch(RuntimeException refusal) {
+            if(refusal==cancelled[0])throw refusal;
+            return null;
+        }
+        if(low==null||high==null)return null;
+        try{return SetPointRamp.fit(pressure,centre,below,low,above,high);}
+        catch(IllegalArgumentException invalid){return null;}
+    }
+    /** The plateau of {@code amounts} at {@code at} Pa, sampled over 10 K about Clausius-Clapeyron's saturation temperature
+     * from {@code saturation} K at {@code pressure} Pa and the molar latent heat {@code latent} J/mol ({@link #plateauRamp}). */
+    private double @Nullable [] plateauAt(double[] amounts,double pressure,double at,double saturation,double latent,HeatCurve.Films films,double[] particles,Runnable guarded) {
+        double inverse=1/saturation-com.wormzjl.icheme.science.thermo.PengRobinsonKernel.GAS_CONSTANT*DeterministicMath.log(at/pressure)/latent;
+        if(!(inverse>0))return null;
+        double estimate=1/inverse,low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,estimate-10),high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,estimate+10);
+        if(!(low<high)||!NumericalBox.contains(low,at)||!NumericalBox.contains(high,at))return null;
+        return HeatCurve.sample(model,amounts,at,low,high,films,particles,guarded).plateau(SetPointRamp.BAND);
     }
     /** The pressure (Pa) {@code node}'s end of {@code pipe}'s kept curve was sampled at and its set-enthalpy parabola
      * ({@link SideCurve#setSlope}, {@link SideCurve#setCurvature}), {@code {P0, b, c}}; null where none is kept (P2). */
     double @Nullable [] setLine(PassiveNetwork.Pipe pipe,int node) {
         var kept=sideCurves.get(pipe.id());var old=kept==null?null:kept[node==pipe.first()?0:1];
         return old==null||old.curve()==null?null:new double[]{old.pressure(),old.setSlope(),old.setCurvature()};
+    }
+    /** {@code node}'s end of {@code pipe}'s set point ramp (section 9), null where its curves hold no plateau about the set point. */
+    @Nullable SetPointRamp setRamp(PassiveNetwork.Pipe pipe,int node) {
+        var kept=sideCurves.get(pipe.id());var old=kept==null?null:kept[node==pipe.first()?0:1];
+        return old==null||old.curve()==null?null:old.ramp();
     }
     /**
      * What a fired coil delivering into {@code receiver} puts on its set point over a step of {@code dt} s (P2): the
@@ -1455,6 +1563,12 @@ public final class PassiveStepSolver {
      * (W, {@link FiredCoil#headroom}): the bound of its fitting's heat in that step (P2). State of the step, refilled by
      * every plan. */
     private final Map<Long,Double> headrooms=new HashMap<>();
+    /**
+     * The control each air cooler on an outlet temperature last had its share read back under, by connection id
+     * ({@link #readBack}; a job start takes them from the committed interval's graph, {@link #replayStart}): {@link #plan}
+     * leaves such a share standing and forecasts the share of a cooler not read back under its control yet.
+     */
+    private final Map<Long,HeatControl> readBackControls=new HashMap<>();
     /** {@code pipe}'s planned headroom ({@link #headrooms}); unbounded for a step no plan set it for. */
     double headroom(long pipe){return headrooms.getOrDefault(pipe,Double.POSITIVE_INFINITY);}
     /**
@@ -1473,7 +1587,8 @@ public final class PassiveStepSolver {
         return outlet>0&&Double.isFinite(outlet)?outlet:inlet;
     }
     private static boolean keeps(SideCurve old,FluidThermodynamics.State start,double pressure,PassiveNetwork.PhasePort port,double volume,HeatLaw law) {
-        return old!=null&&old.start()==start&&old.pressure()==pressure&&old.port()==port&&old.volume()==volume&&old.coldest()==law.coldest()&&old.hottest()==law.hottest();
+        return old!=null&&old.start()==start&&old.pressure()==pressure&&old.port()==port&&old.volume()==volume&&old.coldest()==law.coldest()&&old.hottest()==law.hottest()
+                &&Double.compare(old.target(),law.setPointTemperature())==0;
     }
     /** Whether {@link #sideCurve} gives {@code node}'s end of {@code pipe} without a flash march: a curve kept for its
      * stream and span (new films are applied without one), or an end that draws nothing. */
@@ -1503,7 +1618,8 @@ public final class PassiveStepSolver {
      * {@code graph} with each local heat actuator planned for a step that starts with {@code flows} (kg/s per connection, in
      * {@code graph}'s order; null where none is known) on its donor's curve (batch 2026-10-27-heat-exchanger-design): a fired
      * coil's firing share ({@link FiredCoil#planned}, W6; it fires fully where its end draws nothing), a controlled air
-     * cooler's louvers and fans ({@link AirCooled#planned}, W4), and the flue gas of a convection coil whose radiant coil is
+     * cooler's louvers and fans ({@link AirCooled#planned}, W4; one on an outlet temperature keeps the share {@link #readBack}
+     * left under the same control, {@link #readBackControls}), and the flue gas of a convection coil whose radiant coil is
      * in this island: the radiant coil's planned heat at the step's start ({@link ConvectionCoil#flueOf}). Each stays fixed
      * inside the step's Newton; the next step plans it again from where this one ended. An exchanger side's bypass needs its
      * partner and is planned per slice ({@link #couple}), as is a convection coil's flue gas from another island's radiant
@@ -1545,7 +1661,11 @@ public final class PassiveStepSolver {
                     headrooms.put(pipe.id(),curve==null?coil.available():coil.headroom(curve,inlet,flow));
                     yield curve==null?coil.withFiring(1):coil.planned(curve,inlet,flow);
                 }
-                case AirCooled cooled->curve==null?cooled.withConductance(null):cooled.planned(curve,inlet,flow).withConductance(null);
+                // A set point (section 9) solves its heat in the step and reads its share back after it: a share read back under
+                // the same control stands (it seeds the step's start, delivered without the receiver's pressure), so a steady
+                // plant keeps its graph; one not read back yet (a fresh solver, a new target) is forecast for the first step.
+                case AirCooled cooled->curve==null?cooled.withConductance(null)
+                        :(cooled.setPoint()&&java.util.Objects.equals(readBackControls.get(pipe.id()),cooled.control())?cooled:cooled.planned(curve,inlet,flow)).withConductance(null);
                 default->pipe.heat();
             };
             if(planned instanceof AirCooled cooled&&curve!=null) {
@@ -1604,6 +1724,7 @@ public final class PassiveStepSolver {
     public PassiveNetwork couple(PassiveNetwork graph,Map<Long,ExchangerRelay.Read> reads,double[] flows,double seconds,Runnable checkpoint) {
         // The curves this call has sampled, by their inputs: a request with the same inputs takes the same curve.
         var curves=new HashMap<CurveRequest,HeatCurve>();
+        bypassRows.clear();
         graph=pools(graph,reads,seconds,curves,checkpoint);
         graph=flueGas(graph,reads);
         List<PassiveNetwork.Pipe> pipes=null;
@@ -1639,8 +1760,6 @@ public final class PassiveStepSolver {
             double[] flat=new double[side.cells()];Arrays.fill(flat,start.temperature());
             var planned=side.withInputs(flat,side.bypass(),0,1).withConductance(null);
             double regulated=Double.NaN;
-            if(trimValid&&!paired&&trim.target()==HeatControl.Target.MANUAL&&trim.lowLimit()==0)
-                trimTarget=(1-trim.manual())*feed;
             if(PortStreams.endMass(model,start,port,pipe.volume())>0) {
                 double own=PortStreams.endSpecificEnthalpy(model,start,port,pipe.volume()),low=start.temperature(),high=low;
                 // A kettle's tube side reads its pool (W7): the vessel's contents, isothermal, no stream.
@@ -1656,12 +1775,6 @@ public final class PassiveStepSolver {
                 var remote=other==null?null:new ExchangerRelay.Stream(other,PortStreams.endSpecificEnthalpy(partnerModel(partner),partner.donor(),partner.port(),partner.volume()),partner.massFlow(),partner.law(),false);
                 if(stream!=null&&pool)planned=ExchangerRelay.plan(side,stream,partner.bath(),read);
                 else if(stream!=null)planned=ExchangerRelay.plan(side,stream,remote,read,seconds);
-                // Fit the trim target on the combined feed. Only the accepted passage flow sets the physical wall and duty.
-                if(trimValid&&!paired&&Double.isNaN(trimTarget)&&stream!=null) {
-                    var virtual=side.withInputs(side.wall(),Math.clamp(around/feed,0,1),0,1).withControl(trim);
-                    var demand=ExchangerRelay.plan(virtual,new ExchangerRelay.Stream(curve,own,feed,virtual,true),remote,read,seconds);
-                    trimTarget=demand.bypass()*feed;
-                }
                 // A column's water side (U2): the flow that carries the heat the column asks for, the water rising its range but
                 // staying under the ceiling; water at or over the ceiling can take nothing, and its valve holds. A column's heating
                 // side (W4, a reboiler's tubes) gives its heat down to the floor: the flow is the heat rate over h(inlet) − h(floor);
@@ -1683,15 +1796,18 @@ public final class PassiveStepSolver {
             } else if(valve>=0&&operation.column())target=regulated;
             else if(valve>=0&&operation.feed()&&partner!=null)target=operation.ratio()*Math.abs(partner.feedMassFlow());
             pipes=withValveTarget(graph,pipes,valve,target,false);
-            if(trimValid&&paired) {
-                double passageShare=pairedPassageShare(graph,physical,side,read,feed,flows[exchangerValve],curves,checkpoint);
-                // The upstream station can request more than the observed flow. Let it increase feed through the pair.
-                double total=valve>=0&&operation.feed()&&Double.isFinite(target)?Math.max(feed,target):feed;
-                double passage=passageShare*total;
-                pipes=withValveTarget(graph,pipes,exchangerValve,passage,true);
-                trimTarget=total-passage;
-            }
+            // A fitted bypass (HEAT_CONTROL_PLAN.md section 10): the share of the feed through the exchanger is mixing arithmetic on
+            // the legs' own outflows as the slice starts (ExchangerRelay.mixing). One valve: its bypass part. A pair: one leg
+            // regulates to its part of the feed, the other stands open, so the feed follows the line (paired).
+            var legs=trimValid?mixing(graph,pipe,flow,physical,trimValve,feed,flows,side,curves,checkpoint):null;var mixing=legs==null?null:legs.mixing();
+            if(mixing!=null&&paired)trimTarget=paired(graph,pipes,exchangerValve,trimValve,mixing.share(),feed,flows);
+            else if(mixing!=null)trimTarget=(1-mixing.share())*feed;
+            if(mixing!=null&&paired)pipes=withValveTarget(graph,pipes,exchangerValve,pairedPassage,true);
             pipes=withValveTarget(graph,pipes,trimValve,trimTarget,paired);
+            // Stage 2: the regulating leg holds the target by the legs' energy balance in the step (bypassRow).
+            if(legs!=null)bypassRow(graph,pipe,flow,physical,paired&&pairedRegulates?exchangerValve:trimValve,trimValve,flows,legs,side,checkpoint);
+            // The side's limit: a share at its end short of the target, or held back by the low limit, shows on its status.
+            if(mixing!=null)planned=planned.withInputs(planned.wall(),planned.bypass(),planned.giveBack(),planned.active(),mixing.limit());
             // The unit's UA (D16) is a reading: one within its deadband of the last stands, so a steady plant keeps its graph.
             if(planned.equals(law)&&ExchangerRelay.Conductance.same(planned.conductance(),law.conductance()))continue;
             if(pipes==null)pipes=new ArrayList<>(graph.pipes());
@@ -1699,35 +1815,160 @@ public final class PassiveStepSolver {
         }
         return pipes==null?graph:new PassiveNetwork(graph.reservoirs(),pipes,graph.scheduledTransfers());
     }
-    private double pairedPassageShare(PassiveNetwork graph,ExchangerRelay.PhysicalBypass physical,HeatSide side,
-                                      ExchangerRelay.Read read,double feed,double passage,Map<CurveRequest,HeatCurve> curves,Runnable checkpoint) {
+    /** The exchanger valve's target {@link #paired} set last: the passage leg's part, or its open target; and whether that leg
+     * regulates. */
+    private double pairedPassage;private boolean pairedRegulates;
+    /**
+     * A fitted pair's valve targets for {@code share} of {@code feed} (kg/s, as the slice starts) through the exchanger: one leg
+     * regulates to its part of the feed and the other stands open ({@link #openTarget}), so the line's hydraulics set the feed.
+     * The bypass leg regulates first; a regulating leg that ended the last slice under its target with a forward flow (it stood
+     * open, short of it: it cannot pass more) hands the regulation to the other, and one shut at its lower stop keeps it; a part of zero shuts its leg exactly. The bypass valve's target is returned, the exchanger
+     * valve's left in {@link #pairedPassage}.
+     */
+    private double paired(PassiveNetwork graph,@Nullable List<PassiveNetwork.Pipe> pipes,int exchangerValve,int bypassValve,double share,double feed,double[] flows) {
+        var lines=pipes==null?graph.pipes():pipes;
+        var passageLaw=(FlowControl.ControlValve)lines.get(exchangerValve).control();var bypassLaw=(FlowControl.ControlValve)lines.get(bypassValve).control();
+        double passage=share*feed,around=feed-passage;
+        // The leg standing open carries a target above the whole feed; with none, the bypass regulates.
+        boolean passageRegulates=bypassLaw.massTarget()>feed&&passageLaw.massTarget()<=feed;
+        double last=passageRegulates?passageLaw.massTarget():bypassLaw.massTarget(),carried=passageRegulates?flows[exchangerValve]:flows[bypassValve];
+        if(last>0&&carried>0&&carried<last*(1-VALVE_DEADBAND)-1e-6)passageRegulates=!passageRegulates;
+        if(passage==0)passageRegulates=true;else if(around==0)passageRegulates=false;
+        pairedPassage=passageRegulates?passage:openTarget(graph,exchangerValve);pairedRegulates=passageRegulates;
+        return passageRegulates?openTarget(graph,bypassValve):around;
+    }
+    /**
+     * A flow valve's target that stands it open by its own law (a flow valve asked for more than its line passes stands open,
+     * {@code DeviceModes}): the velocity cap's mass flow through its connection on the donor's state as the slice starts,
+     * {@code rho A_min v_cap}, which its saturated flow never reaches.
+     */
+    private double openTarget(PassiveNetwork graph,int valve) {
+        var pipe=graph.pipes().get(valve);double most=0;
+        for(int node:new int[]{pipe.first(),pipe.second()}){var s=graph.reservoirs().get(node).state();if(s.volume()>0)most=Math.max(most,s.mass()/s.volume()*pipe.minimumArea()*model.velocityLimit(s));}
+        return most;
+    }
+    /**
+     * A fitted bypass's share for the slice ({@link ExchangerRelay#mixing}): the stream leaving the exchanger's body (the side's
+     * receiving end, at {@code sideFlow}) and the bypass valve's outflow (its donor's end), both as the slice starts, against the
+     * target on the feed's curve at the mixer's pressure (the split's stream; the side's donor and receiving end without the
+     * taps). The region between the valves and the product tap holds no heat, so their mix is the product's at steady state for
+     * any layout of the legs.
+     */
+    private @Nullable Legs mixing(PassiveNetwork graph,PassiveNetwork.Pipe pipe,double sideFlow,ExchangerRelay.PhysicalBypass physical,int bypassValve,
+                                                   double feed,double[] flows,HeatSide side,Map<CurveRequest,HeatCurve> curves,Runnable checkpoint) {
         var control=physical.controller();
-        if(control.target()==HeatControl.Target.MANUAL&&control.lowLimit()==0)return control.manual();
-        double previous=Math.clamp(passage/feed,0,1);
-        var partner=read.partner();
-        if(read.stopped()||partner==null||partner.pool()||partner.massFlow()==0)
-            return control.target()==HeatControl.Target.MANUAL?control.manual():previous;
-
-        var feedPipe=graph.pipes().get(physical.feed().index(graph));
-        var productPipe=graph.pipes().get(physical.product().index(graph));
-        int split=physical.feed().forward()?feedPipe.second():feedPipe.first();
-        int mixer=physical.product().forward()?productPipe.first():productPipe.second();
-        var start=graph.reservoirs().get(split).state();
-        var product=graph.reservoirs().get(mixer).state();
-        var port=feedPipe.portAt(split);
-        double low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,Math.min(start.temperature(),partner.donor().temperature())-10);
-        double high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,Math.max(start.temperature(),partner.donor().temperature())+10);
-        var curve=spannedCurve(curves,model,start,port,feedPipe.volume(),low,high,side.films(),particles(split),checkpoint);
-        var otherModel=partnerModel(partner);
-        var otherCurve=spannedCurve(curves,otherModel,partner.donor(),partner.port(),partner.volume(),low,high,partner.law().films(),partner.particlesOn(otherModel),checkpoint);
-        if(curve==null||otherCurve==null)return previous;
-        double own=PortStreams.endSpecificEnthalpy(model,start,port,feedPipe.volume());
-        double theirs=PortStreams.endSpecificEnthalpy(otherModel,partner.donor(),partner.port(),partner.volume());
-        var other=new ExchangerRelay.Stream(otherCurve,theirs,partner.massFlow(),partner.law(),false);
-        // The same feed composition recombines downstream. Convert the temperature target at the mixer's pressure.
-        var productCurve=control.target()==HeatControl.Target.DUTY&&control.lowLimit()==0||product.pressure()==start.pressure()?curve:
-                coupledCurve(curves,false,model,start,port,feedPipe.volume(),product.pressure(),low,high,side.films(),particles(split),checkpoint);
-        return ExchangerRelay.passageShare(control,side,curve,productCurve,own,feed,previous,other);
+        int donor=sideFlow>=0?pipe.first():pipe.second(),out=sideFlow>=0?pipe.second():pipe.first();
+        var bypass=graph.pipes().get(bypassValve);int from=flows[bypassValve]>=0?bypass.first():bypass.second();
+        var leaving=graph.reservoirs().get(out).state();var around=graph.reservoirs().get(from).state();
+        if(PortStreams.endMass(model,leaving,pipe.portAt(out),pipe.volume())<=0||PortStreams.endMass(model,around,bypass.portAt(from),bypass.volume())<=0)return null;
+        double passage=PortStreams.endSpecificEnthalpy(model,leaving,pipe.portAt(out),pipe.volume());
+        double bypassed=PortStreams.endSpecificEnthalpy(model,around,bypass.portAt(from),bypass.volume());
+        HeatCurve product=null;
+        int split=donor,mixer=out;var feedPipe=pipe;
+        if(physical.feed()!=null&&physical.feed().index(graph)>=0){feedPipe=graph.pipes().get(physical.feed().index(graph));split=physical.feed().forward()?feedPipe.second():feedPipe.first();}
+        if(physical.product()!=null&&physical.product().index(graph)>=0){var productPipe=graph.pipes().get(physical.product().index(graph));mixer=physical.product().forward()?productPipe.first():productPipe.second();}
+        var start=graph.reservoirs().get(split).state();double pressure=graph.reservoirs().get(mixer).state().pressure();
+        if(control.target()==HeatControl.Target.OUTLET_TEMPERATURE||control.lowLimit()>0) {
+            double low=Math.min(Math.min(start.temperature(),leaving.temperature()),around.temperature()),high=Math.max(Math.max(start.temperature(),leaving.temperature()),around.temperature());
+            if(control.target()==HeatControl.Target.OUTLET_TEMPERATURE){low=Math.min(low,control.value());high=Math.max(high,control.value());}
+            if(control.lowLimit()>0){low=Math.min(low,control.lowLimit());high=Math.max(high,control.lowLimit());}
+            low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,low-10);high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,high+10);
+            // The same feed recombines downstream: the target and the low limit on its curve at the mixer's pressure.
+            product=coupledCurve(curves,false,model,start,feedPipe.portAt(split),feedPipe.volume(),pressure,low,high,side.films(),particles(split),checkpoint);
+            if(product==null)return null;
+        }
+        return new Legs(ExchangerRelay.mixing(control,passage,bypassed,feed,product,Math.clamp(sideFlow/feed,0,1)),passage,bypassed,mixer,product,
+                PortStreams.endMoles(model,start,feedPipe.portAt(split),feedPipe.volume()),pressure,particles(split));
+    }
+    /** A fitted bypass's legs as the slice starts ({@link #mixing}): its share, the body's and the bypass valve's outflows (J/kg),
+     * the mixer's node, and the feed's curve at the mixer's pressure (Pa) with the amounts and particles it was sampled on
+     * (null where no target needs it). */
+    private record Legs(ExchangerRelay.Mixing mixing,double passage,double bypassed,int mixer,@Nullable HeatCurve product,double[] amounts,double pressure,double[] particles) {}
+    /**
+     * The smallest spread of the enthalpies (J/kg) a fitted bypass's row in the step is formed on ({@link #bypassRow}): of the
+     * streams arriving at the mixer for an outlet temperature, of the legs' outflows for a duty. A numerical guard on the row's
+     * conditioning, not physics: the row's slope in an inflow is that stream's distance from the target, at most this spread;
+     * under it the slice keeps its mass target.
+     */
+    static final double MIX_AUTHORITY=1000;
+    /**
+     * A fitted bypass's row in the step (HEAT_CONTROL_PLAN.md section 10, stage 2): on the regulating valve, in place of its
+     * mass target, what the target means at the step's point. An outlet temperature: the streams arriving at the mixer mix to
+     * it, {@code sum q_i (h_i − h_T) = 0} over the connections that flowed into the mixer as the slice started ({@code inflows}),
+     * {@code q_i} its flow into the mixer and {@code h_i} its donor's specific enthalpy, {@code h_T} the target's enthalpy at the
+     * mixer's pressure ({@link BypassRow#target}). The fittings between the legs and the mixer, which hold the old fluid as the
+     * flows change, are inside what the row sees, and a mixer whose inflow stays on the target stays on it. Over the arriving
+     * streams' enthalpy spread as the slice starts, so it reads in kg/s. A duty: {@code (Q_s − Q) / |h_p0 − h_b0|}, the side's
+     * heat on the slice's planned wall.
+     *
+     * @param side        the exchanger side's connection id
+     * @param bypass      the bypass valve's connection id
+     * @param mixer       the mixer's node id
+     * @param inflows     the connections (ids) of the mixer whose flow into it was zero or more as the slice started: an outlet
+     *                    temperature's sum
+     * @param limit       the side's limit as the slice planned it ({@link ExchangerRelay#mixing}): the status while the valve regulates
+     * @param passage     whether the row stands on the exchanger valve (a pair's passage leg regulating), else on the bypass valve
+     * @param duty        a duty's row, else an outlet temperature's
+     * @param heat        the duty, W, signed as the side books its heat
+     * @param enthalpy    h_T at {@code pressure}, J/kg (the plateau's liquid end on a cooled side, its vapour end on a heated one)
+     * @param pressure    the pressure the feed's curve was sampled at, Pa: the mixer's as the slice starts
+     * @param slope       h_T's slope in the mixer's pressure, J/kg per Pa ({@link #setParabola})
+     * @param curvature   its curvature, J/kg per Pa²
+     * @param ramp        the plateau's ramp where the feed's curve holds one about the target (section 9), else null
+     * @param temperature the target, K
+     * @param scale       the arriving streams' enthalpy spread (an outlet temperature) or {@code |h_p0 − h_b0|} (a duty), J/kg
+     */
+    record BypassRow(long side,long bypass,long mixer,long[] inflows,HeatControl.Limit limit,boolean passage,boolean duty,double heat,double enthalpy,double pressure,double slope,double curvature,
+                     @Nullable SetPointRamp ramp,double temperature,double scale) {
+        /** h_T at the mixer's pressure {@code mixerPressure} Pa, J/kg: section 9's parabola, or its ramp on a plateau. */
+        double target(double mixerPressure) {
+            double move=mixerPressure-pressure;
+            return ramp!=null?ramp.enthalpy(temperature,move):enthalpy+move*(slope+move*curvature);
+        }
+    }
+    /** Per regulating valve of a fitted bypass on a target, by its connection id, its row in the step ({@link BypassRow}). State
+     * of the slice, refilled by every {@link #couple}, as {@link #headrooms} by {@link #plan}. */
+    private final Map<Long,BypassRow> bypassRows=new HashMap<>();
+    /** The row valve connection {@code valve} holds in the step, null for none ({@link #bypassRows}). */
+    @Nullable BypassRow bypassRow(long valve){return bypassRows.get(valve);}
+    /** Whether any valve holds a {@link BypassRow} this slice. */
+    boolean bypassRows(){return !bypassRows.isEmpty();}
+    /**
+     * Forms {@code regulating}'s {@link BypassRow} for the slice where the target names one: an outlet temperature, a duty, or
+     * a low limit holding the mix (its temperature's row). Only where the slice's share lies strictly inside 0 to 1 and the
+     * enthalpies the row weighs spread {@link #MIX_AUTHORITY} or more: for an outlet temperature the streams of the mixer's
+     * connections that flow into it or not at all as the slice starts (a leg shut at its stop is a stop of its valve, not a
+     * degenerate row); for a duty its legs' outflows, both legs carrying a forward flow. Elsewhere, and in manual, the mass
+     * target stands.
+     */
+    private void bypassRow(PassiveNetwork graph,PassiveNetwork.Pipe pipe,double sideFlow,ExchangerRelay.PhysicalBypass physical,int regulating,int bypassValve,
+                           double[] flows,Legs legs,HeatSide side,Runnable checkpoint) {
+        var control=physical.controller();var mixing=legs.mixing();double span=legs.passage()-legs.bypassed();
+        if(!(mixing.share()>0&&mixing.share()<1))return;
+        boolean low=mixing.limit()==HeatControl.Limit.LOW_LIMIT;
+        if(control.target()==HeatControl.Target.MANUAL&&!low)return;
+        long valve=graph.pipes().get(regulating).id(),around=graph.pipes().get(bypassValve).id(),mixer=graph.reservoirs().get(legs.mixer()).id();
+        if(control.target()==HeatControl.Target.DUTY&&!low) {
+            if(!(Math.abs(span)>=MIX_AUTHORITY)||!(sideFlow>0)||!(flows[bypassValve]>0))return;
+            bypassRows.put(valve,new BypassRow(pipe.id(),around,mixer,new long[0],mixing.limit(),regulating!=bypassValve,true,Math.signum(span)*control.value(),Double.NaN,legs.pressure(),0,0,null,Double.NaN,Math.abs(span)));
+            return;
+        }
+        var product=legs.product();if(product==null)return;
+        // The streams arriving at the mixer as the slice starts, and their spread.
+        var inflows=new ArrayList<Long>();double lowest=Double.POSITIVE_INFINITY,highest=Double.NEGATIVE_INFINITY;
+        for(int e=0;e<graph.pipes().size();e++) {
+            var p=graph.pipes().get(e);int m=legs.mixer();
+            if(p.first()!=m&&p.second()!=m||(p.second()==m?flows[e]:-flows[e])<0)continue;
+            int from=p.second()==m?p.first():p.second();var donor=graph.reservoirs().get(from).state();
+            if(PortStreams.endMass(model,donor,p.portAt(from),p.volume())<=0)continue;
+            double h=PortStreams.endSpecificEnthalpy(model,donor,p.portAt(from),p.volume());
+            inflows.add(p.id());lowest=Math.min(lowest,h);highest=Math.max(highest,h);
+        }
+        if(!(highest-lowest>=MIX_AUTHORITY))return;
+        double t=low?control.lowLimit():control.value();boolean cools=span<0;
+        var line=setParabola(t,cools,side.films(),product,legs.amounts(),legs.pressure(),legs.particles(),checkpoint);
+        bypassRows.put(valve,new BypassRow(pipe.id(),around,mixer,inflows.stream().mapToLong(Long::longValue).toArray(),mixing.limit(),regulating!=bypassValve,false,0,
+                cools?product.lowestEnthalpyAt(t):product.enthalpyAt(t),legs.pressure(),line.slope(),line.curvature(),line.ramp(),t,highest-lowest));
     }
     /**
      * The inputs of one heat curve a {@link #couple} call asks for ({@link #coupledCurve}): whether it is a drawn stream's
@@ -2261,6 +2502,60 @@ public final class PassiveStepSolver {
      * {@code null} until a solve has been accepted. Nothing in production reads it. */
     /** Drops the retained last solve; the interval solver does after every accepted step. */
     void releaseLastSolve(){lastSolve=null;}
+    /**
+     * {@code graph}, the accepted step's, with each air cooler that holds an outlet temperature in the step at the air share
+     * that made the heat the last solve booked (HEAT_CONTROL_PLAN.md section 9, {@link AirCooled#readBack}): once, outside the
+     * Newton, so the page and the fans' power read it; a share within {@link AirCooled#readsAs its deadband} of the standing one
+     * stands. {@code graph} itself where none moved or nothing was solved.
+     */
+    PassiveNetwork readBack(PassiveNetwork graph){return readBack(graph,null);}
+    /**
+     * {@link #readBack(PassiveNetwork)}, and each valve that regulated on a fitted bypass's row in {@code result}
+     * ({@link #bypassRow}, HEAT_CONTROL_PLAN.md section 10, stage 2) at the mass target of the flow it booked: the next step's
+     * Newton starts from it, and a target within {@link #VALVE_DEADBAND} of the standing one stands, so a steady plant keeps its
+     * graph. A valve open or shut on its row keeps its target, and its side's limit reads the stop
+     * ({@link #stopLimit}); one that regulates puts back the limit the slice planned.
+     */
+    PassiveNetwork readBack(PassiveNetwork graph,@Nullable Result result) {
+        var equations=acceptedEquations();
+        if(equations==null||equations.graph.pipes().size()!=graph.pipes().size())return graph;
+        List<PassiveNetwork.Pipe> pipes=null;
+        for(int e=0;e<graph.pipes().size();e++) {
+            var pipe=graph.pipes().get(e);
+            var row=result==null||bypassRows.isEmpty()||equations.graph.pipes().get(e).id()!=pipe.id()?null:bypassRows.get(pipe.id());
+            if(row!=null){
+                var mode=result.modes().get(e);
+                if(mode==FlowControl.Mode.VALVE_REGULATING&&result.massFlows()[e]>0)pipes=withValveTarget(graph,pipes,e,result.massFlows()[e],false);
+                pipes=withSideLimit(graph,pipes,row.side(),mode==FlowControl.Mode.VALVE_REGULATING?row.limit():stopLimit(row,mode));
+                continue;
+            }
+            if(!(pipe.heat() instanceof AirCooled cooled)||!cooled.setPoint()||equations.graph.pipes().get(e).id()!=pipe.id())continue;
+            var booking=equations.booking(e);if(booking==null)continue;
+            var read=cooled.readBack((HeatCurve)booking[0],(double)booking[1],(double)booking[2],(double)booking[3]);
+            readBackControls.put(pipe.id(),cooled.control());
+            // A reading within its deadband of the standing one stands, so a steady plant keeps its graph.
+            if(read.readsAs(cooled))continue;
+            if(pipes==null)pipes=new ArrayList<>(graph.pipes());
+            pipes.set(e,pipes.get(e).withHeat(read));
+        }
+        return pipes==null?graph:new PassiveNetwork(graph.reservoirs(),pipes,graph.scheduledTransfers());
+    }
+    /** A fitted bypass's limit for its regulating valve standing at a stop in {@code mode}: the exchanger's leg shut or the bypass
+     * open passes the least heat ({@code LOWEST}), the bypass shut or the exchanger's leg open the most ({@code HIGHEST}). */
+    static HeatControl.Limit stopLimit(BypassRow row,FlowControl.Mode mode) {
+        boolean shut=mode==FlowControl.Mode.CLOSED;
+        return row.passage()==shut?HeatControl.Limit.LOWEST:HeatControl.Limit.HIGHEST;
+    }
+    /** {@code pipes} with the heat side of connection id {@code side} at {@code limit} (a status: no heat reads it); as it was where
+     * it reads so already or is no {@link HeatSide}. */
+    private static @Nullable List<PassiveNetwork.Pipe> withSideLimit(PassiveNetwork graph,@Nullable List<PassiveNetwork.Pipe> pipes,long side,HeatControl.Limit limit) {
+        var lines=pipes==null?graph.pipes():pipes;
+        for(int e=0;e<lines.size();e++){var p=lines.get(e);if(p.id()!=side)continue;
+            if(!(p.heat() instanceof HeatSide law)||law.limit()==limit)return pipes;
+            if(pipes==null)pipes=new ArrayList<>(graph.pipes());
+            pipes.set(e,p.withHeat(law.withInputs(law.wall(),law.bypass(),law.giveBack(),law.active(),limit)));return pipes;}
+        return pipes;
+    }
     StepEquations acceptedEquations(){return lastSolve==null?null:lastSolve.equations();}
     /** The point {@link #acceptedEquations} converged to. */
     double[] acceptedPoint(){return lastSolve==null?null:lastSolve.variables().clone();}

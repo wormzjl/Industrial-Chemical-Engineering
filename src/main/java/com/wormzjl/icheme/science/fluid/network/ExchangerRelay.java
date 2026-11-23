@@ -127,28 +127,39 @@ public final class ExchangerRelay {
         boolean paired(){return exchangerValve>0;}
     }
 
-    /** Forecasts the heat in the mixed product from the mass sent through the actual exchanger passage. */
-    static double passageShare(HeatControl control,HeatSide law,HeatCurve inletCurve,HeatCurve productCurve,
-                               double inlet,double feed,double previous,@Nullable Stream other) {
-        double effort=control.target()==HeatControl.Target.MANUAL?control.manual():previous;
-        if(other==null||!(other.through()>0))return effort;
-        double[] profile=law.wall();
-        for(int round=0;round<MAXIMUM_ROUNDS;round++) {
-            if(effort==0) {
-                profile=new double[law.cells()];
-                Arrays.fill(profile,other.temperature());
-            } else {
-                var trial=new Stream(inletCurve,inlet,feed*effort,law,true);
-                profile=wall(trial,other,profile).temperatures();
-            }
-            var passage=law.withInputs(profile,0,0,1);
-            var setting=control.setting(u->passage.heat(inletCurve,inlet,feed*u),productCurve,inlet,feed,effort);
-            if(Math.abs(setting.effort()-effort)<BYPASS_TOLERANCE)return setting.effort();
-            effort=setting.effort();
+    /** A fitted bypass's share of the feed through the exchanger and why it stands there ({@link #mixing}). */
+    record Mixing(double share,HeatControl.Limit limit) {}
+    /** The smallest difference of the legs' outflows (J/kg) a fitted bypass splits on: under it the share stands. */
+    static final double MIXING_FLOOR=1;
+    /**
+     * A fitted bypass's share of the feed through the exchanger for the slice (HEAT_CONTROL_PLAN.md section 10, batch
+     * 2026-11-23-drum-island-hold): mixing arithmetic on the legs' own outflows as the slice starts, the exchanger's body's
+     * {@code passage} and the bypass valve's {@code bypass} (J/kg). The region between the valves and the product tap adds no
+     * heat, so {@code F h_mix = q_p h_p + q_b h_b} and the share that puts the mix on the target is
+     * {@code s = (h_target - h_b) / (h_p - h_b)}, clamped to [0, 1]: {@code HIGHEST} where the target lies past what the passage
+     * delivers, {@code LOWEST} where it lies past the bypass. The target: an outlet temperature's enthalpy on the feed's
+     * {@code product} curve at the mixer's pressure (the plateau's liquid end on a cooled side, its vapour end on a heated one,
+     * as {@link HeatControl#setting}); a duty's {@code h_b + Q / feed} in the passage's direction; the manual share in manual.
+     * On a cooled side the low limit then holds the mix at its enthalpy at most ({@code LOW_LIMIT}), in every mode. The legs
+     * within {@link #MIXING_FLOOR} of each other (no heat, no flow, a stopped partner): the share stands, {@code previous}
+     * (the manual one in manual).
+     */
+    static Mixing mixing(HeatControl control,double passage,double bypass,double feed,@Nullable HeatCurve product,double previous) {
+        double span=passage-bypass;
+        if(!(Math.abs(span)>=MIXING_FLOOR))return new Mixing(control.target()==HeatControl.Target.MANUAL?control.manual():previous,HeatControl.Limit.NONE);
+        double share=control.manual();var limit=HeatControl.Limit.NONE;
+        if(control.target()!=HeatControl.Target.MANUAL) {
+            double target=control.target()==HeatControl.Target.DUTY?bypass+Math.signum(span)*control.value()/feed
+                    :span<0?product.lowestEnthalpyAt(control.value()):product.enthalpyAt(control.value());
+            double raw=(target-bypass)/span;
+            share=Math.clamp(raw,0,1);limit=raw>1?HeatControl.Limit.HIGHEST:raw<0?HeatControl.Limit.LOWEST:HeatControl.Limit.NONE;
         }
-        return effort;
+        if(span<0&&control.lowLimit()>0&&product!=null) {
+            double most=(product.lowestEnthalpyAt(control.lowLimit())-bypass)/span;
+            if(share>most){share=Math.clamp(most,0,1);limit=HeatControl.Limit.LOW_LIMIT;}
+        }
+        return new Mixing(share,limit);
     }
-
     /**
      * One coupled side's slice inputs, read on the server at its dispatch: the other side as read ({@code partner}, null
      * where none is known), whether it counts as {@code stopped} (no island, held, phase-parked: it then moves no heat and

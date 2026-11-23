@@ -30,6 +30,12 @@ package com.wormzjl.icheme.science.fluid.network;
  * step ({@link #heat(HeatCurve,double,double,double,double,double,double,double)}): the outlet's reading is on the set point
  * whatever its pressure does and whatever its buffer holds, while the bound and the duty allow it.</p>
  *
+ * <p>A set point on a plateau (HEAT_CONTROL_PLAN.md section 9): where the stream's curves hold a plateau whose saturation
+ * temperature over the pressures sampled brackets the set point, h_set is a {@link SetPointRamp}'s: a coil set exactly on a pure
+ * stream's saturation temperature boils half of it, one set {@link SetPointRamp#BAND} above boils all of it, and its own
+ * boiling settles its outlet's pressure where saturation meets the set point. Elsewhere, and on every stream without a plateau
+ * (a crude), the parabola.</p>
+ *
  * @param partner the convection coil's connection id, 0 for none: the coil whose flue gas this one's heat sets
  */
 public record FiredCoil(double setTemperature,double duty,double firing,long partner,double limit,double reaction) implements HeatLaw {
@@ -63,18 +69,34 @@ public record FiredCoil(double setTemperature,double duty,double firing,long par
      * the stream's own change inside the step. Without a fitting the heat is {@link #heat(HeatCurve,double,double)}'s on h_set(P).
      */
     @Override public double heat(HeatCurve curve,double inlet,double massFlow,double slope,double curvature,double pressureMove,double holdRate,double held,double headroom) {
+        return heat(curve,inlet,massFlow,slope,curvature,pressureMove,holdRate,held,headroom,null);
+    }
+    /** That heat with the set point on a plateau's ramp where {@code ramp} is not null (section 9; {@link #setEnthalpy(HeatCurve,double,double,double,SetPointRamp)}). */
+    @Override public double heat(HeatCurve curve,double inlet,double massFlow,double slope,double curvature,double pressureMove,double holdRate,double held,double headroom,SetPointRamp ramp) {
         double mass=Math.abs(massFlow);
         if(mass==0||firing==0)return 0;
-        double set=setEnthalpy(curve,slope,curvature,pressureMove),rise=set-inlet-reaction;
+        double set=setEnthalpy(curve,slope,curvature,pressureMove,ramp),rise=set-inlet-reaction;
         if(holdRate==0)return firing*mass*rise;
         double bound=Math.max(0,mass*rise);
         return firing*Math.max(0,mass*rise+Math.clamp(holdRate*(set-held),-bound,Math.min(bound,Math.max(0,headroom))));
     }
     /** The set enthalpy, J/kg, {@code pressureMove} Pa off the curve's pressure on the parabola {@code slope}, {@code curvature}. */
     double setEnthalpy(HeatCurve curve,double slope,double curvature,double pressureMove) {
+        return setEnthalpy(curve,slope,curvature,pressureMove,null);
+    }
+    /**
+     * The set enthalpy on a plateau's ramp where {@code ramp} is not null (HEAT_CONTROL_PLAN.md section 9): a stream boiling at
+     * the set temperature is boiled in part, half of it where its saturation temperature at the outlet's pressure equals the
+     * set point and all of it {@link SetPointRamp#BAND} below, so the coil's own boiling settles its pressure where saturation
+     * meets the set point; elsewhere P2's parabola.
+     */
+    double setEnthalpy(HeatCurve curve,double slope,double curvature,double pressureMove,@org.jetbrains.annotations.Nullable SetPointRamp ramp) {
+        if(ramp!=null)return ramp.enthalpy(setTemperature,pressureMove);
         double set=curve.enthalpyAt(setTemperature);
         return slope==0&&curvature==0?set:set+slope*pressureMove+curvature*pressureMove*pressureMove;
     }
+    @Override public boolean setPoint(){return true;}
+    @Override public double setPointTemperature(){return setTemperature;}
     public FiredCoil withFiring(double value){return new FiredCoil(setTemperature,duty,value,partner,limit,reaction);}
     public FiredCoil withLimit(double value){return new FiredCoil(setTemperature,duty,firing,partner,value,reaction);}
     /** This coil with the reaction heat {@code value} J/kg (T3 stage 2), at or below 0. */

@@ -382,7 +382,12 @@ public final class PassiveIntervalSolver {
                 boolean ok=step<=transitionFloor||change<=STATE_CAP||jump;
                 SolverDiagnostics.attempt(attempt,step,ok,ok&&jump&&step>transitionFloor?"be-jump":ok&&step<=transitionFloor&&change>STATE_CAP?"be-floor":"be-state",change);
                 if(!ok){previousStateChange=change;previousStateStep=step;throw new StateChangeRejection("Backward-Euler state change "+change);}
-                accepted=replace(accepted,result);last=result;lastStep=step;elapsed+=step;acceptedCount++;consecutiveRejects=0;previousStateChange=0;
+                // HEAT_CONTROL_PLAN.md section 9: an air cooler holding an outlet temperature carries the air share that made its booked
+                // heat; section 10: a fitted bypass's regulating valve the flow it booked.
+                if(SolverDiagnostics.ENABLED){var valves=new HashMap<Long,String>();
+                    for(int e=0;e<accepted.pipes().size()&&e<result.modes().size();e++)if(accepted.pipes().get(e).control() instanceof FlowControl.ControlValve)valves.put(accepted.pipes().get(e).id(),result.modes().get(e).name());
+                    SolverDiagnostics.stepModes(valves);}
+                accepted=implicit.readBack(replace(accepted,result),result);last=result;lastStep=step;elapsed+=step;acceptedCount++;consecutiveRejects=0;previousStateChange=0;
                 var flush=flushTraces(accepted,checkpoint);if(flush!=null)accepted=flush.graph();
                 declared=settled;
                 implicit.markBackwardEulerAccepted(accepted,result);

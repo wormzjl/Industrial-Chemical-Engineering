@@ -260,7 +260,8 @@ final class StepEquations implements SparseNewton.Equations {
         this.boundaryClosed=boundaryClosed.clone();
         this.graph=graph;this.dt=dt;solidSupport=hasSolids(graph);int count=graph.reservoirs().size();layout=new PhaseLayout[count];offsets=new int[count];oldAmounts=new double[count][];
         this.checkpoint=checkpoint;passCurves=new HeatCurve[graph.pipes().size()][];passKnown=new boolean[graph.pipes().size()][];
-        passLines=new double[graph.pipes().size()][][];passFits=new double[graph.pipes().size()][][];fitReceivers=new boolean[count];heldCurves();
+        passLines=new double[graph.pipes().size()][][];passRamps=new SetPointRamp[graph.pipes().size()][];passFits=new double[graph.pipes().size()][][];fitReceivers=new boolean[count];
+        booked=new double[graph.pipes().size()][];heldCurves();
         cachedVariables=new double[count][];cachedStates=new FluidThermodynamics.State[count];cachedTransport=new Transport[count];
         cachedPrepared=new FluidThermodynamics.Prepared[count];probePrepared=new FluidThermodynamics.Prepared[count];
         adoptPrepared();
@@ -337,6 +338,7 @@ final class StepEquations implements SparseNewton.Equations {
         energy=new double[count];incomingMass=new double[count];incomingEnergy=new double[count];netMass=new double[count];
         for(int node=0;node<count;node++)if(layout[node]!=null)cachedVariables[node]=new double[layout[node].size()];
         nodeEdges=incidence(graph);
+        mixRows=mixRows(graph);mixNodeReaders=mixRows==null?null:mixReaders(count,true);mixEdgeReaders=mixRows==null?null:mixReaders(graph.pipes().size(),false);
         pressureScales=new double[graph.pipes().size()];
         for(int edge=0;edge<pressureScales.length;edge++) {
             var pipe=graph.pipes().get(edge);
@@ -927,6 +929,12 @@ final class StepEquations implements SparseNewton.Equations {
                 }
             }
         }
+        // A fitted bypass's row (section 10, stage 2) reads the flows and both ends of the connections it sums, and the mixer.
+        if(mixRows!=null)for(int edge=0;edge<mixRows.length;edge++)if(mixRows[edge]!=null) {
+            int row=controlOffsets[edge];var mix=mixRows[edge];
+            for(int node:mix.nodes(graph))for(int c=offsets[node];c<offsets[node]+nodeSize(node);c++)columns[c].set(row);
+            for(int read:mix.edges())columns[edgeOffset+read].set(row);
+        }
         for(int edge=0;edge<weirOffsets.length;edge++)for(int end=0;end<2;end++){
             int row=weirOffsets[edge][end];if(row<0)continue;var pipe=graph.pipes().get(edge);
             columns[row].set(row);columns[row].set(edgeOffset+edge);columns[edgeOffset+edge].set(row);
@@ -1043,6 +1051,23 @@ final class StepEquations implements SparseNewton.Equations {
         double[] q=new double[edges],head=new double[edges];boolean[] headSet=new boolean[edges];
         solver.seeding.startPoint(graph,modes,boundaryClosed,pipeIdentities,seeds,q,head,headSet,passStart);double[] allowedRestart=passStart.allowedRestart();
         if(allowedRestart!=null&&allowedRestart.length==edges)for(int i=0;i<edges;i++)if(!Double.isNaN(allowedRestart[i]))q[i]=allowedRestart[i];
+        // A job start's carried law flows are the committed transported ones (PassiveStepSolver#replayStart); a saturating
+        // connection starts at the law flow that carries them, under the bulk cap of the end the committed flow leaves on the
+        // committed states (the carried point's input states: the job's start graph, the committed states in this solver's
+        // basis): the committed flow and the cap it was saturated with are both facts of the committed endpoint, so this is the
+        // last converged unknown. A line whose last step drew a phase segment
+        // with another cap than the bulk's starts off by that difference, bounded by SATURATION_FLOOR; it is a start value only.
+        // At a regime change the seeds differ from the committed states and the equations use the seeds' cap: that gap is
+        // the change itself, which the Newton solves. Before, the stand-in started a choked line on the knee of its saturation,
+        // 8 % under what it carried (rig A of batch 2026-11-23-drum-island-hold: a 5 cm steam stub at its cap carried 0.217 kg/s
+        // on a law flow of 1.116; the first Newton step drove it to 0.554 kg/s).
+        var committed=solver.carry.inputStates();
+        if(!passStart.lawFlowsFromBalance()&&solver.carry.standIn()&&solver.carriedPoint(graph,pipeIdentities)&&committed.size()==graph.reservoirs().size())
+            for(int i=0;i<edges;i++) {
+                if(q[i]==0||!saturates(i)||allowedRestart!=null&&allowedRestart.length==edges&&!Double.isNaN(allowedRestart[i]))continue;
+                var pipe=graph.pipes().get(i);int end=q[i]>=0?0:1;int node=end==0?pipe.first():pipe.second();
+                q[i]=PassiveStepSolver.unsaturated(q[i],cap(null,i,end,transportAt(node,committed.get(node)),q[i]));
+            }
         for(int i=0;i<edges;i++) {
             x[edgeOffset+i]=q[i];
             if(headSet[i]&&controlOffsets[i]>=0)x[controlOffsets[i]]=head[i];
@@ -1367,6 +1392,9 @@ final class StepEquations implements SparseNewton.Equations {
      * row mixes), and at most the headroom its duty left as the step was planned ({@link PassiveStepSolver#headroom}). The
      * receiver's energy row already reads that node's pressure column and every connection it receives from, so neither
      * needs a sparsity entry ({@link #buildSparsity}).</p>
+     *
+     * <p>Every law with a set point ({@link HeatLaw#setPoint}: a fired coil, an air cooler on an outlet temperature) reads
+     * it so (HEAT_CONTROL_PLAN.md section 9), with its plateau's ramp where its curves hold one ({@link #passRamps}).</p>
      */
     double sideHeat(int edge,double specificEnthalpy,double flow,double receiverPressure,double receiverIncoming) {
         var pipe=graph.pipes().get(edge);
@@ -1380,14 +1408,27 @@ final class StepEquations implements SparseNewton.Equations {
         if(line==null)return pipe.heat().heat(curve,specificEnthalpy,flow);
         var fit=passFits[edge][end];int receiver=end==0?pipe.second():pipe.first();
         boolean fits=fit!=null&&receiverIncoming>0&&(solver.emptyings==null||solver.emptyings[receiver]==null);
-        return pipe.heat().heat(curve,specificEnthalpy,flow,line[1],line[2],receiverPressure-line[0],fits?fit[0]*Math.abs(flow)/receiverIncoming:0,fits?fit[1]:0,solver.headroom(pipe.id()));
+        return pipe.heat().heat(curve,specificEnthalpy,flow,line[1],line[2],receiverPressure-line[0],fits?fit[0]*Math.abs(flow)/receiverIncoming:0,fits?fit[1]:0,solver.headroom(pipe.id()),passRamps[edge][end]);
     }
     /** {@link #sideHeat} for the reconstruction, outside every evaluation, at the solved {@code receiverPressure} and the
-     * receiver's incoming mass flow as booked: an end not held yet is sampled first. */
+     * receiver's incoming mass flow as booked: an end not held yet is sampled first. An air cooler's set point keeps what it
+     * booked for its read-back ({@link #booking}). */
     double bookedHeat(int edge,double specificEnthalpy,double flow,double receiverPressure,double receiverIncoming) {
         var pipe=graph.pipes().get(edge);
         if(pipe.heat()!=null&&flow!=0&&!passKnown[edge][flow>0?0:1])sample(edge,flow>0?0:1);
-        return sideHeat(edge,specificEnthalpy,flow,receiverPressure,receiverIncoming);
+        double heat=sideHeat(edge,specificEnthalpy,flow,receiverPressure,receiverIncoming);
+        if(pipe.heat() instanceof AirCooled cooled&&cooled.setPoint())booked[edge]=new double[]{specificEnthalpy,flow,heat};
+        return heat;
+    }
+    /**
+     * What a set-point air cooler {@code edge} booked in the last reconstruction (HEAT_CONTROL_PLAN.md section 9): the donor's
+     * specific enthalpy (J/kg), the flow (kg/s) and the heat (W) the row gave, and the curve it read them on; null where none was
+     * booked. The air share that made the heat is read back from it ({@link PassiveStepSolver#readBack}).
+     */
+    @org.jetbrains.annotations.Nullable Object[] booking(int edge) {
+        var b=booked[edge];if(b==null)return null;
+        var curve=passCurves[edge]==null?null:passCurves[edge][b[1]>0?0:1];
+        return curve==null?null:new Object[]{curve,b[0],b[1],b[2]};
     }
     /** What node {@code node} receives over its connections in this evaluation, kg/s: the sum {@link #nodeAccumulate} mixes
      * into a junction's rows ({@code incomingMass}), in the same order. */
@@ -1413,12 +1454,16 @@ final class StepEquations implements SparseNewton.Equations {
      */
     private final HeatCurve[][] passCurves;private final boolean[][] passKnown;private RuntimeException[][] passRefusals;
     /**
-     * P2 (batch 2026-11-23-drum-island-hold): per fired coil, each end's curve's pressure and set-enthalpy parabola,
+     * P2 (batch 2026-11-23-drum-island-hold): per law with a set point, each end's curve's pressure and set-enthalpy parabola,
      * {@code {P0, b, c}} ({@link PassiveStepSolver#setLine}), filled where {@link #passCurves} is; null for every other law.
      */
     private final double[][][] passLines;
+    /** Section 9: per law with a set point, each end's plateau ramp ({@link PassiveStepSolver#setRamp}), null where its curves hold none. */
+    private final SetPointRamp[][] passRamps;
+    /** Per set-point air cooler, what the last reconstruction booked ({@link #booking}). */
+    private final double[][] booked;
     /**
-     * P2's second part: per fired coil, for the flow leaving each end, the receiving fitting's {@code {m_J/dt, h_J}} at the
+     * P2's second part: per law with a set point, for the flow leaving each end, the receiving fitting's {@code {m_J/dt, h_J}} at the
      * step's start ({@link PassiveStepSolver#fitting}); null for a receiver that is not a sized junction, for every other
      * law and in a rate solve.
      */
@@ -1426,6 +1471,114 @@ final class StepEquations implements SparseNewton.Equations {
     /** The nodes some fired coil's {@link #passFits} names as its receiving fitting: their incoming mass is summed before
      * their connections are ({@link #arriving}). */
     private final boolean[] fitReceivers;
+    /**
+     * HEAT_CONTROL_PLAN.md section 10, stage 2: per connection, the fitted bypass's row its regulating valve holds in place of its
+     * mass target ({@link PassiveStepSolver#bypassRow}), with the side's and the bypass valve's connections and the mixer's node
+     * in this graph; null for every other connection, and the whole array where no valve holds one.
+     */
+    private final MixRow[] mixRows;
+    /** Per node and per connection, the valves whose {@link #mixRows} row reads that node's state or that connection's flow: the
+     * block sweep evaluates their rows again for each such column, and the sparsity declares them ({@link #buildSparsity}), as
+     * a fired coil's fitting reads its receiver's ({@link #fitReceivers}). Null where no row is held. */
+    private final int[][] mixNodeReaders,mixEdgeReaders;
+    /** A {@link PassiveStepSolver.BypassRow} with its side, bypass valve, mixer and the mixer's inflows resolved in this graph. */
+    record MixRow(PassiveStepSolver.BypassRow row,int side,int bypass,int mixer,int[] inflows) {
+        /** The nodes the row reads: an outlet temperature's both ends of each inflow (its donor) and the mixer (its pressure); a
+         * duty's both ends of the side (its donor, and the receiver its heat may read). */
+        int[] nodes(PassiveNetwork graph) {
+            var nodes=java.util.stream.IntStream.builder();
+            for(int edge:edges()){var p=graph.pipes().get(edge);nodes.add(p.first());nodes.add(p.second());}
+            if(!row.duty())nodes.add(mixer);
+            return nodes.build().distinct().toArray();
+        }
+        /** The connections whose flow the row reads: the mixer's inflows, or a duty's side. */
+        int[] edges(){return row.duty()?new int[]{side}:inflows;}
+    }
+    private MixRow @org.jetbrains.annotations.Nullable [] mixRows(PassiveNetwork graph) {
+        if(!solver.bypassRows())return null;
+        var pipeAt=new java.util.HashMap<Long,Integer>();for(int e=0;e<graph.pipes().size();e++)pipeAt.put(graph.pipes().get(e).id(),e);
+        var nodeAt=new java.util.HashMap<Long,Integer>();for(int n=0;n<graph.reservoirs().size();n++)nodeAt.put(graph.reservoirs().get(n).id(),n);
+        MixRow[] rows=null;
+        for(int edge=0;edge<graph.pipes().size();edge++) {
+            var pipe=graph.pipes().get(edge);
+            if(!(pipe.control() instanceof FlowControl.Valve valve)||!valve.massControl()||valve.bare()||controlOffsets[edge]<0)continue;
+            var row=solver.bypassRow(pipe.id());if(row==null)continue;
+            Integer side=pipeAt.get(row.side()),bypass=pipeAt.get(row.bypass()),mixer=nodeAt.get(row.mixer());
+            if(side==null||bypass==null||mixer==null)continue;
+            int[] inflows=new int[row.inflows().length];boolean resolved=true;
+            for(int i=0;i<inflows.length;i++){Integer at=pipeAt.get(row.inflows()[i]);if(at==null){resolved=false;break;}inflows[i]=at;
+                var p=graph.pipes().get(at);if(p.first()!=mixer&&p.second()!=mixer){resolved=false;break;}}
+            if(!resolved)continue;
+            if(rows==null)rows=new MixRow[graph.pipes().size()];
+            rows[edge]=new MixRow(row,side,bypass,mixer,inflows);
+        }
+        return rows;
+    }
+    private int[][] mixReaders(int size,boolean nodes) {
+        var lists=new java.util.ArrayList<java.util.List<Integer>>();for(int i=0;i<size;i++)lists.add(new java.util.ArrayList<>());
+        for(int edge=0;edge<mixRows.length;edge++)if(mixRows[edge]!=null)
+            for(int read:nodes?mixRows[edge].nodes(graph):mixRows[edge].edges())if(!lists.get(read).contains(edge))lists.get(read).add(edge);
+        int[][] readers=new int[size][];for(int i=0;i<size;i++)readers[i]=lists.get(i).stream().mapToInt(Integer::intValue).toArray();
+        return readers;
+    }
+    /**
+     * A fitted bypass's row at this point ({@link PassiveStepSolver.BypassRow}), kg/s: an outlet temperature's
+     * {@code sum q_i (h_i − h_T) / spread} over the mixer's inflows, a duty's {@code (Q_s − Q) / |h_p0 − h_b0|}, the side's heat its
+     * row's ({@link #sideHeat}) on the slice's planned wall.
+     */
+    private double mixResidual(MixRow mix,double[] x,FluidThermodynamics.State[] st,Transport[] tr) {
+        var row=mix.row();
+        if(row.duty()) {
+            var sidePipe=graph.pipes().get(mix.side());double side=flowAt(mix.side(),x,tr);
+            double own=donorAt(mix.side(),tr,side).specificEnthalpy;
+            return (sideHeat(mix.side(),own,side,st[side>=0?sidePipe.second():sidePipe.first()].pressure(),0)-row.heat())/row.scale();
+        }
+        return arrivingImbalance(mix,x,tr,row.target(st[mix.mixer()].pressure()))/row.scale();
+    }
+    /**
+     * {@code sum q_i (h_i − h_T)} over the mixer's inflows, W: each with its flow into the mixer, signed, and its donor's
+     * specific enthalpy as this point draws it. An inflow that reverses in an iterate stays in the sum with its signed flow and
+     * its donor as drawn, the mixer's own fluid leaving: the row is continuous through no flow, its slope changing from the
+     * arriving stream's distance from the target to the mixer's. A connection that did not flow in as the slice started is
+     * not in it; the next slice's plan reads the flows again.
+     */
+    private double arrivingImbalance(MixRow mix,double[] x,Transport[] tr,double target) {
+        double sum=0;
+        for(int edge:mix.inflows()) {
+            double flow=flowAt(edge,x,tr),inward=graph.pipes().get(edge).second()==mix.mixer()?flow:-flow;
+            sum+=inward*(donorAt(edge,tr,flow).specificEnthalpy-target);
+        }
+        return sum;
+    }
+    /**
+     * The flow (kg/s) the fitted bypass's row of valve {@code edge} asks of its regulating leg at the point {@code x} (decoded last
+     * by {@link #states}), the other terms as they stand: the mode tests' target in place of the valve's mass target
+     * ({@link DeviceModes}), so where the row asks more than the open valve passes the valve is open, and where it asks less than
+     * nothing it is shut. An outlet temperature: the regulating valve's flow less the arriving imbalance over the leg's own stream's
+     * distance from the target, {@code q_v − sum q_i (h_i − h_T) / (h_leg − h_T)}, the leg's stream the bypass valve's donor's or the
+     * side's outflow {@code h_s + Q_s / q_s}: the leg's flow that would cancel the imbalance arriving at its own enthalpy, the
+     * other inflows standing (the valve's flow need not be an inflow of the mixer itself, as across a cross pipe). A duty: the
+     * side's flow that carries the duty at its standing heat per kilogram, {@code q_s Q / Q_s}, on the passage leg, and the feed
+     * standing on the bypass leg, {@code q_b + q_s − q_s Q / Q_s}. The leg's own flow where the row has no slope in it (a leg on
+     * the target). NaN where the valve holds no row.
+     */
+    double mixTarget(int edge,double[] x) {
+        if(mixRows==null||mixRows[edge]==null)return Double.NaN;
+        var mix=mixRows[edge];var row=mix.row();var sidePipe=graph.pipes().get(mix.side());var bypassPipe=graph.pipes().get(mix.bypass());
+        var tr=cachedTransport;var st=cachedStates;
+        double side=flow(mix.side(),x[edgeOffset+mix.side()],tr),bypass=flow(mix.bypass(),x[edgeOffset+mix.bypass()],tr);
+        if(side!=0&&!passKnown[mix.side()][side>0?0:1])sample(mix.side(),side>0?0:1);
+        double own=drawn(mix.side(),side>=0?0:1,tr[side>=0?sidePipe.first():sidePipe.second()],side).specificEnthalpy;
+        double heat=sideHeat(mix.side(),own,side,st[side>=0?sidePipe.second():sidePipe.first()].pressure(),0);
+        double around=drawn(mix.bypass(),bypass>=0?0:1,tr[bypass>=0?bypassPipe.first():bypassPipe.second()],bypass).specificEnthalpy;
+        if(row.duty()) {
+            double needed=heat==0?Double.POSITIVE_INFINITY:side*row.heat()/heat;
+            return row.passage()?needed:bypass+side-needed;
+        }
+        double target=row.target(st[mix.mixer()].pressure()),valve=flow(edge,x[edgeOffset+edge],tr);
+        double stream=(row.passage()?(side>0?own+heat/side:own):around)-target;
+        return Math.abs(stream)<ExchangerRelay.MIXING_FLOOR?valve:valve-arrivingImbalance(mix,x,tr,target)/stream;
+    }
     /** The first end an evaluation found without its curve, -1 for none. */
     private int missingEdge=-1,missingEnd;
     /** The solver's checkpoint for this pass: a deferred sample runs under it. */
@@ -1435,8 +1588,8 @@ final class StepEquations implements SparseNewton.Equations {
             var pipe=graph.pipes().get(edge);
             if(pipe.heat()==null)continue;
             passCurves[edge]=new HeatCurve[2];passKnown[edge]=new boolean[2];
-            if(pipe.heat() instanceof FiredCoil) {
-                passLines[edge]=new double[2][];passFits[edge]=new double[2][];
+            if(pipe.heat().setPoint()) {
+                passLines[edge]=new double[2][];passRamps[edge]=new SetPointRamp[2];passFits[edge]=new double[2][];
                 if(!solver.rateOnly)for(int end=0;end<2;end++){int receiver=end==0?pipe.second():pipe.first();
                     passFits[edge][end]=solver.fitting(graph,graph.reservoirs().get(receiver),dt);if(passFits[edge][end]!=null)fitReceivers[receiver]=true;}
             }
@@ -1446,11 +1599,12 @@ final class StepEquations implements SparseNewton.Equations {
             }
         }
     }
-    /** The set-enthalpy parabola of end {@code end} of fired coil {@code edge}, with its curve (P2). */
+    /** The set-enthalpy parabola of end {@code end} of set-point law {@code edge} (P2), and its plateau's ramp (section 9), with its curve. */
     private void held(int edge,int end) {
         if(passLines[edge]==null)return;
-        var pipe=graph.pipes().get(edge);
-        passLines[edge][end]=passCurves[edge][end]==null?null:solver.setLine(pipe,end==0?pipe.first():pipe.second());
+        var pipe=graph.pipes().get(edge);int node=end==0?pipe.first():pipe.second();
+        passLines[edge][end]=passCurves[edge][end]==null?null:solver.setLine(pipe,node);
+        passRamps[edge][end]=passCurves[edge][end]==null?null:solver.setRamp(pipe,node);
     }
     /** Samples end {@code end} of heat side {@code edge} outside every evaluation, keeping a refusal as the end's. */
     private void sample(int edge,int end) {
@@ -1554,7 +1708,9 @@ final class StepEquations implements SparseNewton.Equations {
             // was flat above it, and its double root at no flow stalled a 150 kPa crude line's Newton). At a tie the pressure branch.
             // The head is free, and the hydraulic row with the suction line's sets the flow.
             case PUMP_SUCTION_LIMIT->{double pressure=(PortStreams.endPressure(model,graph.reservoirs().get(a),pipe.firstPort(),st[a])-solver.suctions.suctionLimit(this,edge,flow/suction.density))/pressureScale;yield -flow>pressure?-flow:pressure;}
-            case VALVE_REGULATING->{var valve=(FlowControl.Valve)pipe.control();yield valve.pressureControl()?(st[a].pressure()-valve.targetPressure())/pressureScale:(flow-valve.targetMassFlow(suction.density))/Math.max(.001,valve.targetMassFlow(suction.density));}
+            // A fitted bypass's regulating valve holds the target's energy balance in place of its mass target (section 10, stage 2).
+            case VALVE_REGULATING->{var valve=(FlowControl.Valve)pipe.control();yield valve.pressureControl()?(st[a].pressure()-valve.targetPressure())/pressureScale
+                    :mixRows!=null&&mixRows[edge]!=null?mixResidual(mixRows[edge],x,st,tr):(flow-valve.targetMassFlow(suction.density))/Math.max(.001,valve.targetMassFlow(suction.density));}
             case VALVE_OPEN->head/pressureScale;
             case VALVE_CONFLICT->{double u=fixedOpenings[edge];yield u==0?flow:(head-.5*flow*flow/(suction.density*boreArea(pipe)*boreArea(pipe))*(1/(u*u)-1))/pressureScale;}
             // A mover refused for the slice (decision D6) is closed: its flow is exactly zero.
@@ -1649,6 +1805,8 @@ final class StepEquations implements SparseNewton.Equations {
                             nodeAccumulate(other,trial,st,tr);nodeTargetRows(other,trial,st,perturbed);
                         }
                     }
+                    // A fitted bypass's row reading this node (section 10, stage 2).
+                    if(mixNodeReaders!=null)for(int valve:mixNodeReaders[node])edgeRows(valve,trial,st,tr,perturbed);
                     write(entryOffsets,entryRows,entries,column,perturbed,f,step);
                     st[node]=baseStates[node];tr[node]=baseTransport[node];pr[node]=basePrepared[node];
                     trial[column]=x[column];
@@ -1668,6 +1826,7 @@ final class StepEquations implements SparseNewton.Equations {
                     double step=differenceStep*differenceScale(column,x[column]);
                     trial[column]+=step;
                     edgeRows(edge,trial,st,tr,perturbed);
+                    if(which==0&&mixEdgeReaders!=null)for(int valve:mixEdgeReaders[edge])edgeRows(valve,trial,st,tr,perturbed);
                     // No node is decoded again, so only the two endpoints' inflow rows move.
                     if(which<2)for(int node:new int[]{pipe.first(),pipe.second()})if(layout[node]!=null) {
                         seed(node,perturbed,f);nodeAccumulate(node,trial,st,tr);nodeTargetRows(node,trial,st,perturbed);

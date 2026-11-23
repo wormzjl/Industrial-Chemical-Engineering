@@ -4,6 +4,7 @@ import com.wormzjl.icheme.fluid.support.FluidTestSupport;
 import com.wormzjl.icheme.runtime.ProcessSolveJobs;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass;
 import com.wormzjl.icheme.science.equipment.HeatSides;
+import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.solver.PhaseLayout;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
@@ -693,8 +694,8 @@ class ExchangerCouplingTest {
         }
         flows[graph.pipes().indexOf(pipe(graph,COLD))]=2;
         curves("plain",graph,Map.of(side,live),flows,2,2);
-        curves("outlet",graph,Map.of(side,live.withOperation(outlet)),flows,5,5);
-        curves("duty",graph,Map.of(side,live.withOperation(duty)),flows,4,4);
+        curves("outlet",graph,Map.of(side,live.withOperation(outlet)),flows,3,3);
+        curves("duty",graph,Map.of(side,live.withOperation(duty)),flows,2,2);
 
         // Both sides of one exchanger in one island, each reading the other's stream from the same graph.
         var devices=new ArrayList<PhysicalFluidTopology.Device>(List.of(plain(1,0,0,0,Kind.GENERATOR),plain(110,1,0,0,Kind.PIPE),
@@ -732,6 +733,202 @@ class ExchangerCouplingTest {
         }
     }
 
+    // ---- HEAT_CONTROL_PLAN.md section 10 (batch 2026-11-23-drum-island-hold): the pair holds its target by its legs' energy balance ----
+    /**
+     * One slice's end on the paired station: the mixer, the legs' mix ({@code (q_p h_p + q_b h_b) / F}, the body's outlet and the
+     * bypass valve's outflow, as a temperature on water's line at the mixer's pressure), the mixer's arriving mix (its inflows'
+     * {@code sum q_i h_i / sum q_i}, the row's own sum, as a temperature the same way) with its balance, the feed, the passage share, both
+     * valves' targets, whether the passage leg regulates (the bypass standing open on a target above the feed), whether the
+     * regulating valve ended the slice regulating (at no stop), the side's limit and its heat (W), the slice's rejected substeps,
+     * the regulating valve's law as the island stands and its connection's id, and whether it regulated at the slice's start and
+     * at every step of the slice ({@link #fittedCase}).
+     */
+    private record Slice(double mixer,double legs,double arriving,String balance,double feed,double share,double passageTarget,double bypassTarget,boolean passageRegulates,boolean regulating,
+                         HeatControl.Limit limit,double heat,int rejected,FlowControl regulator,long regulatorId,boolean held) {
+        Slice withHeld(boolean value){return new Slice(mixer,legs,arriving,balance,feed,share,passageTarget,bypassTarget,passageRegulates,regulating,limit,heat,rejected,regulator,regulatorId,value);}
+    }
+    private static int valveEdge(PassiveNetwork graph,long node) {
+        for(int e=0;e<graph.pipes().size();e++){var p=graph.pipes().get(e);if(p.control() instanceof FlowControl.ControlValve&&graph.reservoirs().get(p.first()).id()==node)return e;}
+        throw new AssertionError("no valve "+node);
+    }
+    private static double sideRate(IslandCoordinator.Snapshot island,long side) {
+        var r=island.lastResult().orElseThrow();double sum=0;
+        for(var b:r.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.HEAT&&b.nodeId()==PhysicalFluidTopology.sideIdentity(side))sum+=b.totalEnergyJoule();
+        return sum/r.advancedSeconds();
+    }
+    private Slice fittedSlice(Rig rig,double target) {
+        var island=rig.island(rig.coldIsland);var g=island.graph();var result=island.lastResult().orElseThrow();double[] f=result.endpointFlows();
+        double feed=tap(g,3,INLET_TEE).flow(g,f);int pe=valveEdge(g,EXCHANGER_VALVE),be=valveEdge(g,BYPASS_VALVE);
+        var pv=(FlowControl.ControlValve)g.pipes().get(pe).control();var bv=(FlowControl.ControlValve)g.pipes().get(be).control();
+        var side=pipe(g,COLD);int out=f[g.pipes().indexOf(side)]>=0?side.second():side.first();var bp=g.pipes().get(be);int from=f[be]>=0?bp.first():bp.second();
+        var leaving=g.reservoirs().get(out).state();var around=g.reservoirs().get(from).state();
+        double qp=f[pe],qb=f[be],mix=(qp*leaving.enthalpy()/leaving.mass()+qb*around.enthalpy()/around.mass())/(qp+qb);
+        double pressure=g.reservoirs().stream().filter(n->n.id()==OUTLET_TEE).findFirst().orElseThrow().state().pressure();
+        var at=water(target,pressure);var up=water(target+.5,pressure);var down=water(target-.5,pressure);
+        double cp=up.enthalpy()/up.mass()-down.enthalpy()/down.mass();
+        boolean passageRegulates=bv.massTarget()>feed;int regulating=passageRegulates?pe:be;
+        // What arrives at the mixer: each connection's flow into it with its donor's enthalpy; and the mixer's holdup and enthalpy.
+        int m=-1;for(int n=0;n<g.reservoirs().size();n++)if(g.reservoirs().get(n).id()==OUTLET_TEE)m=n;
+        double arriving=0,inflow=0;var balance=new StringBuilder();
+        for(int e=0;e<g.pipes().size();e++){var p=g.pipes().get(e);double in=p.second()==m?f[e]:p.first()==m?-f[e]:0;if(!(in>0))continue;
+            var donor=g.reservoirs().get(p.second()==m?p.first():p.second()).state();double h=donor.enthalpy()/donor.mass();arriving+=in*h;inflow+=in;
+            balance.append(String.format(Locale.ROOT,"in %.5f kg/s at %.2f J/kg; ",in,h));}
+        var mixerNode=g.reservoirs().get(m);double held=0;double[] n=mixerNode.inventory().moles();for(int c=0;c<n.length;c++)held+=n[c]*model.molecularWeight(c);
+        balance.append(String.format(Locale.ROOT,"holdup %.3f kg, end %.2f J/kg",held,mixerNode.state().enthalpy()/mixerNode.state().mass()));
+        return new Slice(temperatureAt(island,OUTLET_TEE),target+(mix-at.enthalpy()/at.mass())/cp,target+(arriving/inflow-at.enthalpy()/at.mass())/cp,balance.toString(),feed,qp/feed,pv.massTarget(),bv.massTarget(),passageRegulates,
+                result.endpointModes().get(regulating)==FlowControl.Mode.VALVE_REGULATING,((HeatSide)side.heat()).limit(),sideRate(island,COLD),result.rejectedSubsteps(),
+                g.pipes().get(regulating).control(),g.pipes().get(regulating).id(),false);
+    }
+    /** From {@code rig} under {@code control}: slice 0, then {@code change}, then {@code slices} slices of 5 s, each printed. */
+    private List<Slice> fittedCase(String label,Rig rig,HeatControl control,java.util.function.Consumer<Rig> change,double target,int slices) {
+        var graph=rig.island(rig.coldIsland).graph();
+        rig.coordinator.operations(Map.of(PhysicalFluidTopology.sideIdentity(COLD),pairedTrim(graph,control)));
+        var list=new ArrayList<Slice>();
+        for(int k=0;k<=slices;k++) {
+            if(k==1)change.accept(rig);
+            // Each step's valve modes (SolverDiagnostics, opt-in): the slice held its row where the regulating valve regulated at the
+            // slice's start and at every step.
+            boolean enabled=SolverDiagnostics.ENABLED;SolverDiagnostics.ENABLED=true;SolverDiagnostics.takeStepModes();
+            List<Map<Long,String>> steps;
+            try{if(k>0)rig.run(5);steps=SolverDiagnostics.takeStepModes();}finally{SolverDiagnostics.ENABLED=enabled;}
+            var s=fittedSlice(rig,target);
+            if(k>0){long id=s.regulatorId();var own=steps.stream().filter(step->step.containsKey(id)).toList();
+                boolean held=list.getLast().regulating()&&list.getLast().regulatorId()==id&&!own.isEmpty();
+                for(var step:own)held&=FlowControl.Mode.VALVE_REGULATING.name().equals(step.get(id));
+                s=s.withHeld(held);}
+            list.add(s);
+            System.out.printf(Locale.ROOT,"FB %s slice %d: mixer %.4f K (%+.4f), arriving %+.4f, legs' mix %.4f K (%+.4f); feed %.5f kg/s, passage share %.5f; targets passage %.5f, bypass %.5f kg/s, %s %s%s; limit %s; heat %.1f W; rejected %d%n",
+                    label,k,s.mixer(),s.mixer()-target,s.arriving()-target,s.legs(),s.legs()-target,s.feed(),s.share(),s.passageTarget(),s.bypassTarget(),s.passageRegulates()?"the passage":"the bypass",
+                    s.regulating()?"regulates":"stands at a stop",s.held()?" (held at every step)":"",s.limit(),s.heat(),s.rejected());
+        }
+        return list;
+    }
+    /** {@link #fittedCase} with no change, and the solver's counters over its slices printed. */
+    private List<Slice> counted(String label,Rig rig,HeatControl control,double target,int slices) {
+        boolean enabled=SolverDiagnostics.ENABLED;SolverDiagnostics.reset();SolverDiagnostics.ENABLED=true;
+        try {
+            var list=fittedCase(label,rig,control,r->{},target,slices);var sample=SolverDiagnostics.sample();
+            System.out.printf(Locale.ROOT,"FB %s counters over %d slices: Newton solves %d, iterations %d; step attempts %d, accepted %d%n",label,slices,
+                    sample.value("newtonSolves"),sample.value("newtonIterations"),sample.value("stepAttempts"),sample.value("stepAttemptsAccepted"));
+            return list;
+        } finally {SolverDiagnostics.ENABLED=enabled;SolverDiagnostics.reset();}
+    }
+    /** The worst of {@code value} over slices {@code from} on. */
+    private static double worst(List<Slice> slices,int from,java.util.function.ToDoubleFunction<Slice> value) {
+        double most=0;for(int k=from;k<slices.size();k++)most=Math.max(most,Math.abs(value.applyAsDouble(slices.get(k))));return most;
+    }
+    /** {@code rig}'s paired station settled on manual 0.75 for 160 s; returns the mixer's temperature then, K. */
+    private double settled(Rig rig) {
+        var graph=rig.island(rig.coldIsland).graph();
+        rig.coordinator.operations(Map.of(PhysicalFluidTopology.sideIdentity(COLD),pairedTrim(graph,manual(.75))));rig.run(160);
+        return temperatureAt(rig.island(rig.coldIsland),OUTLET_TEE);
+    }
+    /** The changes of a fitted pair's cases: the feed's source, its inlet, the other side's inlet and flow. */
+    private record Change(String label,java.util.function.Consumer<Rig> change){}
+    private final List<Change> fittedChanges=List.of(new Change("2 feed source +20%",r->r.step(r.coldIsland,3,water(293.15,1.2*150_000))),
+            new Change("2 feed source -20%",r->r.step(r.coldIsland,3,water(293.15,.8*150_000))),
+            new Change("3 own inlet +10 K",r->r.step(r.coldIsland,3,water(303.15,150_000))),
+            new Change("4 other inlet +10 K",r->r.step(r.hotIsland,1,water(373.15,200_000))),
+            new Change("4 other flow -20%",r->r.step(r.hotIsland,1,water(363.15,101_325+.64*(200_000-101_325)))));
+    /**
+     * The fitted pair holds its target by its legs' energy balance in the step (HEAT_CONTROL_PLAN.md section 10, form A of
+     * 2026-11-24, stage 2): the slice plans the share of the feed through the exchanger from the legs' outflows as it starts and
+     * which leg regulates, the other standing open so the feed follows the line; in the step the regulating valve holds the
+     * streams arriving at the mixer on the target, {@code sum q_i (h_i − h_T) = 0} (a duty: {@code Q_s = Q}), in place of its mass
+     * target, and its target is read back from the flow it booked. On step 0's station (water both sides, the mixer 2 K under its
+     * manual 0.75 value; its junctions sized as in game): steady within 0.01 K over 24 slices with no cycle, no step rejected and
+     * the regulating valve's law the same object from slice to slice once settled; after the feed's, its inlet's and the other
+     * side's changes, at every slice's end where the regulating valve stands at no stop and no hand-over came in the slice, the
+     * mixer's arriving mix within 0.01 K, and where it held its row at every step the mixer within 0.05 K; a feed source 20 % higher
+     * raises the feed 15 % in its slice and settles it to 3 % by slice 6, the bypass shut at HIGHEST in slices 1 and 2; a duty holds its heat to 0.01 % on the same condition; a target out of reach stands at
+     * the stop, reported as the side's limit, with no cycle; at most one hand-over per case; the ledger closes. Printed, not
+     * asserted: the set point's change at the start (the mixer follows its own residence time), and the solver's counters at
+     * steady against the same plant on manual at the settled share (the mass target).
+     */
+    @Test void aFittedPairHoldsItsTargetByItsLegsEnergyBalanceInTheStep() {
+        var station=lined(true,HeatUnit.Control.OFF,ExchangerBypass.TUBE_PAIRED);var graph=station.island(station.coldIsland).graph();
+        long side=PhysicalFluidTopology.sideIdentity(COLD);
+        double desired=settled(station)-2;
+        var outlet=new HeatControl(HeatControl.Target.OUTLET_TEMPERATURE,desired,0,.75);
+        fittedCase("0 set point 2 K under manual 0.75",station,outlet,r->{},desired,50);
+        var failures=new ArrayList<String>();
+        var steady=counted("1 steady",station.reloaded(),outlet,desired,24);
+        if(worst(steady,0,s->s.mixer()-desired)>.01)failures.add("steady: the mixer "+worst(steady,0,s->s.mixer()-desired)+" K off");
+        if(worst(steady,0,s->s.legs()-desired)>.01)failures.add("steady: the legs' mix "+worst(steady,0,s->s.legs()-desired)+" K off");
+        if(worst(steady,0,s->s.arriving()-desired)>.01)failures.add("steady: the mixer's arriving mix "+worst(steady,0,s->s.arriving()-desired)+" K off");
+        double lowest=steady.stream().mapToDouble(Slice::share).min().orElseThrow(),highest=steady.stream().mapToDouble(Slice::share).max().orElseThrow();
+        if(highest-lowest>1e-4)failures.add("steady: the share cycles between "+lowest+" and "+highest);
+        for(int k=1;k<steady.size();k++) {
+            if(steady.get(k).rejected()>0)failures.add("steady slice "+k+": "+steady.get(k).rejected()+" steps rejected");
+            if(k>=2&&steady.get(k).regulator()!=steady.get(k-1).regulator())failures.add("steady slice "+k+": the regulating valve's law changed, "+steady.get(k-1).regulator()+" to "+steady.get(k).regulator());
+        }
+        counted("1 steady on manual at the settled share (the mass target)",station.reloaded(),manual(steady.getLast().share()),desired,24);
+        for(var change:fittedChanges) {
+            var rig=station.reloaded();var slices=fittedCase(change.label(),rig,outlet,change.change(),desired,24);
+            check(change.label(),slices,desired,failures);
+            assertLedger(rig,0,change.label());
+            if(change.label().startsWith("2 feed source +20%")) {
+                // The station does not pin the feed: at least 15 % up in the slice of a 20 % higher source. Its settling over the
+                // slices after is the exchanger pair's own (the other side read a slice late), not the station's: 3 % at slice 6 is a
+                // no-worse-than bound from the run of 2026-11-24, not a requirement of the form.
+                double before=slices.getFirst().feed(),settled=slices.getLast().feed();
+                for(int k=1;k<=12;k++)System.out.printf(Locale.ROOT,"FB %s feed slice %d: %.5f kg/s (settled %.5f), mixer %+.4f K%n",change.label(),k,slices.get(k).feed(),settled,slices.get(k).mixer()-desired);
+                if(!(slices.get(1).feed()>=1.15*before))failures.add(change.label()+": the feed rose to "+slices.get(1).feed()+" in slice 1 from "+before);
+                if(Math.abs(slices.get(6).feed()-settled)>.03*settled)failures.add(change.label()+": the feed at slice 6 "+slices.get(6).feed()+" against "+settled);
+                // While the fittings' old fluid arrives under the target the bypass stands shut, and the status says so.
+                for(int k=1;k<=2;k++){var s=slices.get(k);
+                    if(s.share()<1-1e-9||s.limit()!=HeatControl.Limit.HIGHEST)failures.add(change.label()+" slice "+k+": share "+s.share()+", limit "+s.limit()+" (the bypass shut at HIGHEST expected)");}
+            }
+        }
+        // 5: a duty at the settled duty, then the feed's source +20 %: the heat holds to 0.01 % where the valve regulates.
+        var dutyRig=station.reloaded();double settledDuty=sideRate(dutyRig.island(dutyRig.coldIsland),COLD);
+        var duty=new HeatControl(HeatControl.Target.DUTY,settledDuty,0,.75);
+        fittedCase("5 duty settling",dutyRig,duty,r->{},desired,20);
+        var dutySlices=fittedCase("5 duty, feed source +20%",dutyRig,duty,r->r.step(r.coldIsland,3,water(293.15,1.2*150_000)),desired,24);
+        for(int k=1;k<dutySlices.size();k++){var s=dutySlices.get(k);
+            if(s.regulating()&&s.passageRegulates()==dutySlices.get(k-1).passageRegulates()&&Math.abs(s.heat()-settledDuty)>1e-4*settledDuty)
+                failures.add("duty slice "+k+": the heat "+(s.heat()-settledDuty)/settledDuty+" off");}
+        System.out.printf(Locale.ROOT,"FB 5 duty summary: heat at slice 1 %+.5f %%, slice 2 %+.5f %%, worst %.5f %%%n",100*(dutySlices.get(1).heat()-settledDuty)/settledDuty,
+                100*(dutySlices.get(2).heat()-settledDuty)/settledDuty,100*worst(dutySlices,1,s->(s.heat()-settledDuty)/settledDuty));
+        if(!(dutySlices.getLast().feed()>1.05*dutySlices.getFirst().feed()))failures.add("duty: the feed did not rise");
+        assertLedger(dutyRig,0,"duty");
+        // 6: a target 10 K past what the whole feed through the exchanger gives.
+        var far=station.reloaded();far.coordinator.operations(Map.of(side,pairedTrim(graph,manual(1))));far.run(100);
+        double full=temperatureAt(far.island(far.coldIsland),OUTLET_TEE);
+        var unreachable=fittedCase("6 unreachable",far,new HeatControl(HeatControl.Target.OUTLET_TEMPERATURE,full+10,0,.75),r->{},full+10,24);
+        for(int k=1;k<unreachable.size();k++) {
+            var s=unreachable.get(k);
+            if(s.limit()!=HeatControl.Limit.HIGHEST||s.share()<1-1e-9||s.bypassTarget()!=0)failures.add("unreachable slice "+k+": share "+s.share()+", bypass target "+s.bypassTarget()+", limit "+s.limit());
+        }
+        assertLedger(far,0,"unreachable");
+        assertEquals(List.of(),failures);
+    }
+    /** A change's asserts: at every slice's end where the regulating valve stands at no stop and no hand-over came in the slice,
+     * the mixer's arriving mix within 0.01 K; where it regulated at the slice's start and at every step and no hand-over came, the
+     * mixer itself within 0.05 K (its balance printed where it misses with its arriving mix on the target), so after a stop the
+     * first slice that holds the row all through ends with the mixer on the target, and one such slice follows every stop; at
+     * most one hand-over; and the numbers printed. */
+    private static void check(String label,List<Slice> slices,double target,List<String> failures) {
+        int handOvers=0,over=0;boolean pending=false;
+        for(int k=1;k<slices.size();k++) {
+            var s=slices.get(k);var before=slices.get(k-1);boolean handOver=s.passageRegulates()!=before.passageRegulates();
+            if(handOver)handOvers++;
+            if(Math.abs(s.mixer()-target)>.05)over++;
+            if(!s.held()||handOver)pending=true;else pending=false;
+            if(!s.regulating()||handOver)continue;
+            boolean arrives=Math.abs(s.arriving()-target)<=.01;
+            if(!arrives)failures.add(label+" slice "+k+": the mixer's arriving mix "+(s.arriving()-target)+" K off");
+            if(s.held()&&Math.abs(s.mixer()-target)>.05) {
+                failures.add(label+" slice "+k+": the mixer "+(s.mixer()-target)+" K off");
+                if(arrives)System.out.printf(Locale.ROOT,"FB %s slice %d: the mixer's balance: start %s; end %s%n",label,k,before.balance(),s.balance());
+            }
+        }
+        if(pending)failures.add(label+": no slice held the row all through after its last stop");
+        if(handOvers>1)failures.add(label+": "+handOvers+" hand-overs");
+        System.out.printf(Locale.ROOT,"FB %s summary: mixer at slice 1 %+.4f K, slice 2 %+.4f K, worst %.4f K, slices over 0.05 K %d; arriving worst %.4f K; legs' mix at slice 1 %+.4f K, slice 2 %+.4f K, worst %.4f K; hand-overs %d%n",
+                label,slices.get(1).mixer()-target,slices.get(2).mixer()-target,worst(slices,1,x->x.mixer()-target),over,worst(slices,1,x->x.arriving()-target),
+                slices.get(1).legs()-target,slices.get(2).legs()-target,worst(slices,1,x->x.legs()-target),handOvers);
+    }
     private static HeatControl manual(double share) {
         return new HeatControl(HeatControl.Target.MANUAL,0,0,share);
     }
