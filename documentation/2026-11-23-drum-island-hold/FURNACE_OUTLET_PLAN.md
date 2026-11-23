@@ -109,7 +109,7 @@
 
 - D1: the form of P2. Recommended: the aim at the outlet junction's end state (section 4). Alternative: form (a). Taken 2026-11-23: the aim at the outlet ("Aim at the outlet").
 - D2: P3 is a general rule and moves references in every island whose junctions changed phase. Recommended: build it as a general rule. Alternative: none that keeps the rule general. Taken 2026-11-23: the build of P3 ("reuse that thread"); after the first form failed, the form of section 3 ("Follow the density").
-- D4: the share of its inflow a junction may release or keep per step (`BUFFER_SHARE`). Proposed 0.1; the physics does not force it.
+- D4: the share of its inflow a junction may release or keep per step (`BUFFER_SHARE`). Proposed 0.1; the physics does not force it. Taken 2026-11-23: 0.1, with the build ("Start it").
 - D3: the still-tube rule (owner, 2026-11-17) burns the design duty's fuel while nothing flows. P1 made it unnecessary for the set point. Keep or remove.
 
 ## 7. Delegation
