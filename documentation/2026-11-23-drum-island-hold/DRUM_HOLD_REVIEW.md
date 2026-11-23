@@ -490,3 +490,48 @@ The scratch probe delayed the island's first four idle solves by 2.5 s each, so 
 - The hold where the port's supply ends (above): one hold in the fill. D2 and the plan's jump are the candidates.
 - A2 (the curve): half of a cost that is now small.
 - An idle outlet island replayed ahead of its column: not diagnosed.
+
+## The hold in the fill diagnosed 2026-11-23 (owner: "Diagnose it")
+
+Method: run 33 of the replay on H1 and H2 with every slice of the fill traced (the port's plan, the graph, each attempt, pass and failed Newton with its largest row); a four-node copy of the case (`PortRestartTest` with the island's crumb enthalpies, exploratory, removed); two scratch experiments on the island, runs 34 and 35. Probes and experiments are out of the tree (`tmp/drum-hold/probes-crumb-experiments.diff`).
+
+**It is not a new hold.** It is the slice whose plan is the account's last crumb, proposal D2: the same slice held as `round deadline` at tick 13 606 in every earlier run. With H2 the first slice from the load no longer holds, so the slices fall on other ticks (13 556), and in run 32 the 20 rejections fit inside the budget and gave the other message.
+
+### The plans (measured, run 33)
+
+| Slice from tick | The port's plan | Outcome |
+|---|---|---|
+| 13 156 | 61.0 kg/s offered, 22 342 mol, 2 699.74 J/mol | whole: 43 attempts, 18 accepted |
+| 13 256, 13 356, 13 456 | 44.9, 28.7, 12.55 kg/s; 16 426, 10 510, 4 594 mol | whole: 3 to 4 attempts each |
+| 13 556 | **1.26e-5 kg/s: 0.0046 mol at 56 983 J/mol** | 19 attempts, none accepted, down to 7.6 µs |
+| 13 556, 10 s | 5.46 kg/s, 999.65 mol (booked meanwhile), 2 699.83 J/mol | whole |
+| 13 606 | 2.7e-6 kg/s: 0.0010 mol at 1 885 849 J/mol | whole: 3 attempts |
+
+### Expected
+
+When the account runs dry the outlet stops: the valve shuts and the header falls from 109.7 kPa to the sink's pressure. The 0.0046 mol the take margin left (one millionth of the last take, 0.25 g) is nothing to give.
+
+### What the code did (measured unless marked)
+
+1. **Read:** an outlet takes at most `TAKE_MARGIN` (1 − 1e-6) of its account a slice and plans whatever is above `TRACE_KG` (1e-9 kg) (`ColumnOperation.outletPlan`). The remainder is planned as a stream of its own, at the account's energy over its moles: 249 J too much on 0.0046 mol is 56 983 J/mol, and the generator goes to 727.6 K (the four-node case's number).
+2. At every step size the regulated pass stalls from the carried point in the junction behind the port, at a residual that does not shrink with the step (7.117 from 0.5 s down to 15 µs). The valve is then solved open, which converges below 1 s, and handed back to regulation, which fails on the valve's row (36 000 to 75 000) or a singular Jacobian. No step is accepted.
+3. **The four-node case passes** with the same crumbs (7e-6 and 1.26e-5 kg/s at 39 998, 56 983 and 1 885 849 J/mol): the crumb alone is not enough; it needs the island behind it, whose header must blow down in the same slice. At 1 885 849 J/mol the generator stays at 332.15 K, which is why the second crumb slice passes.
+
+### The two forms of D2, tried on the island (scratch experiments, removed)
+
+| | The crumb slice | The run |
+|---|---|---|
+| As built (run 33) | 19 attempts, 0 accepted | 1 hold |
+| (a) the crumb at the stream's own enthalpy (run 34) | steps of 0.125 to 0.5 s are accepted, 6 in the budget; steps of 1 s and more fail in the tank's and the junctions' rows | 1 hold: the 20 s slice is still over the budget |
+| (b) the idle plan in place of the crumb (run 35) | whole: 13 attempts, 9 accepted in steps of 0.5 to 4 s, 412 Newton iterations, 56 % of the budget | **no hold of the island, fill and restart** |
+
+Run 35's experiment did not debit the account, so its later slices are not the game's; the slice itself and the absence of a hot generator are what it shows.
+
+### Proposal (not built)
+
+- **D2 (b), recommended: the margin's remainder is not planned.** An account that holds less than a thousandth of one cycle's production is idle and keeps what it holds until the next production carries it, as an account below `TRACE_KG` does today. A fixed floor would not do: the remainder is a millionth of the take, 0.25 g here and 7 g on an account of 7 t. Effect in numbers: at most 0.1 % of one cycle's product leaves one cycle later; nothing is discarded, so mass and energy stay exact. It removes the crumb slice, the generator at 624 to 728 K, and the start closure of 25 Pa at the restart.
+- **D2 (a)** (an outlet takes the account's energy in the ratio of its moles) keeps the crumb slice and its valve regulating 1e-5 kg/s; measured above, it leaves the hold. Not needed with (b): the 249 J stay in the account and join the next booking, 0.25 J/mol on 1 000 mol.
+
+### Seen, not diagnosed
+
+- **The restart slice in run 35**, from rest and with no hot generator: 9 rejected attempts from 4 s down to 15.6 ms, then 12 accepted from 7.8 ms up; whole, at 99.9 % of the budget with the trace's prints in it. In run 32 it took 44 %. Starting an island from rest costs a chain of its own.
