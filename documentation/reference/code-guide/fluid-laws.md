@@ -163,4 +163,4 @@ The devices' controls, valve sources and heat laws are written by the runtime's 
 - **`ScheduledTransfer`'s one runtime producer is a desalter's field**; see [fluid-interval.md](fluid-interval.md).
 - **`InlineMovers`' fixed duty** (liquid at 2 m/s and 25 m, gas at 10 m/s and ratio 1.5 at 300 K, in `InlineMachines`) is a game design value, not a universal rating.
 
-**Snapshot:** `ed057125b`, 2026-11-22.
+**Snapshot:** `67fe3eeaf`, 2026-11-24.

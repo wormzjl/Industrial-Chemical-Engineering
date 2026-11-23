@@ -8,6 +8,7 @@ Keep the paths below stable: `build.gradle` applies `tools/development.gradle` w
 
 | Folder | Purpose | Batch | Status |
 |---|---|---|---|
+| [drum-hold-replay/](drum-hold-replay/README.md) | Headless replay of a saved world with solver probes, its log readers, the heat control scratch rigs, two shelved forms | `2026-11-23-drum-island-hold` | Archived 2026-11-24 |
 | [cracking-law/](cracking-law/README.md) | The thermal cracking law run on the bundled medium crude's residue; writes `CrackingTest`'s fixture (`--json`) and `CrackingEngineTest`'s reference (the engine's form, T2) | `2026-11-16-solute-reaction-system` | In use since 2026-11-18 |
 | [junction-cost/](junction-cost/README.md) | Saved-plant resource samples, circuit checkpoints and fixed-input column costs | `2026-11-18-junction-lag` | Archived 2026-11-19 |
 | [column-soak/](column-soak/README.md) | Column drift and burner measurements, cold-start save review, remote controls, water intake and blast fixtures | `2026-11-17-column-cold-feed`, `2026-11-18-unloaded-chunks` | In use since 2026-11-18 |

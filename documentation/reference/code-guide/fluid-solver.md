@@ -112,4 +112,4 @@ EJML is a test dependency of the parity gate only; the jar keeps EJML's Apache-2
 - **`SolverDiagnostics` is measurement, never state.** Its counters are off by default and process-wide.
 - **The block sweep is not exact.** A perturbed node's phases are first order in volume, enthalpy, heat capacity and ln phi (exact in T, P, amounts and water's share); a column whose composition shift passes `FluidThermodynamics.TANGENT_COMPOSITION_STEP` takes the exact phase. The Newton reaches the same root. The same holds for the vessel closure's Jacobian: a closure that iterates ends within its tolerance at the same root, in other last digits than differences gave.
 
-**Snapshot:** `f14372e0d`, 2026-11-18.
+**Snapshot:** `67fe3eeaf`, 2026-11-24.

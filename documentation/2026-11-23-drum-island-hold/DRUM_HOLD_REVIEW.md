@@ -1051,3 +1051,34 @@ The plateau's fit over the octave, water at 122, 190 and 300 kPa, nine points: s
 **Done differently from the plan.** The side samples for the plateau are drawn in Clausius-Clapeyron windows of 10 K either side of the estimated saturation temperature, falling back to P2's parabola where a window leaves the numerical box or holds no plateau. The air share is not only a reading: it seeds the step's start, so the plan keeps a share that was read back under the same control and forecasts it only for the first step under a new one. The deadband is the valves' (1e-3): a settled interval's steps move the share by up to 4.5e-4 of itself.
 
 **Left.** In the interval of a set point change rig A still rejects steps (4 from the low start, 1 from the high): the change itself, not asserted. The island certificate compares no heat law and no existing test certifies an island with an air cooler; graph identity is asserted instead. A fired coil's firing is still planned at every step start (not measured). The refutation record that can outrank the phase check (above) is open.
+
+## The exchanger's fitted bypass on its mixer's arriving streams: built (2026-11-24)
+
+`HEAT_CONTROL_PLAN.md` section 10 (the owner: "you still have heat exchanger bypass to deal with"), built by the build thread (`67fe3eeaf`), merged into the batch branch (`0a9d47ec4`). The main thread read the diff; the numbers are the thread's runs on the paired station of `ExchangerCouplingTest` (water both sides, 5 s slices; `tmp/exchanger-bypass-verify/` in its worktree, git-ignored).
+
+**Expected.** A bypass station holds the temperature of the mixed stream at its mixer while the exchanger has the duty and neither valve is at its stop, through a change of the feed's flow or temperature or of the other side. It sets the split, not the flow through it.
+
+**What the code did.** Once per slice it forecast the share of the feed that must cross the exchanger and gave the two valves fixed mass flow targets summing to the feed of the slice's start. Measured: a source 20 % higher raised the feed by nothing (13.66977 kg/s to the last digit); after a change the valves stood to five digits while the mixer was 1.2 to 2.7 K off for 8 to 18 slices, because the forecast took the legs as instant and the fittings between the split, the body and the mixer hold fluid (9.5 to 88 kg each on the rig); at a stop the side's limit read NONE.
+
+**What it does now.**
+- In the step, the regulating valve's row is the energy balance of what arrives at the mixer: the sum over the connections flowing into the mixer of `q_i (h_i - h_T)` is zero, `h_T` the target's enthalpy at the mixer's pressure (section 9's parabola, or its ramp on a plateau). The mixed inflow is on the target in every evaluation, whatever lags upstream; no heat law is in the row. For a duty the row is the side's heat itself.
+- One leg regulates, the other stands open, so the feed follows the line. The plan chooses the regulating leg (the bypass first; a leg that stood open short of its target hands over), gives the Newton its start from the legs' own outflows, and stands in as a mass target where the row cannot be formed (the arriving streams within 1 kJ/kg of each other, `MIX_AUTHORITY`).
+- The forecast (`pairedPassageShare`, `ExchangerRelay.passageShare`) and the exception that let an upstream station raise the pinned feed are gone. The valve's mass target is read back from the booked flow after the step, standing within the valves' deadband, and the side's limit follows the valve's stop.
+
+**Measured: the mixer's miss, slice 1 / slice 2 / worst, K.**
+
+| Case | Before | Now |
+|---|---|---|
+| Feed source pressure +20 % | none: the feed did not rise | -0.73 / -1.34 / 1.34 with the bypass shut and the limit HIGHEST; -0.002 in the first slice the row holds throughout (slice 4) |
+| Feed source pressure -20 % | +0.42 / +1.07 / 1.32 | +0.0003 / +0.0003 / 0.0005 |
+| Own inlet +10 K | -0.52 / -0.83 / 1.20 | 0.0004 |
+| Other side's inlet +10 K | +0.01 / +1.36 / 2.66 | 0.0004 / 0.0004 / 0.0005 |
+| Other side's flow -20 % | +0.01 / -0.20 / 0.47 | 0.0004 |
+
+Steady: within 0.0005 K, no cycle, no step rejected, the same valve object from slice to slice. A duty target: held to 0.00000 %. The feed after a source 20 % higher: +15.5 % in the first slice, 2.3 % over its settled value at slice 6, within 0.6 % from slice 7. Cost over 24 steady slices: 144 step attempts either way, 93 Newton iterations against 180 on a mass target (why fewer is not known). The row's Jacobian agrees with a difference of the residual to 6 digits on every kind of column. Selected classes: 606 in `test` (3,720 tests), `holdGates` 96, `equipmentGates` 25, all pass; one named pin moved (`aSlicePlanCountsTheHeatCurvesItAsksForAndSamples`: outlet 5 to 3, duty 4 to 2 curve calls and samples).
+
+**The feed +20 % case.** With a quarter more feed the fittings between the body and the mixer still deliver the old, colder mix for two slices (the 88 kg fitting where the rig's legs meet starts at 322.9 K), so the row asks the bypass for less than nothing and the valve stands shut: the limit of the actuator, shown as such. The body's own outlet is above the target in those slices (the thread's correction of the main thread's reading).
+
+**The way there (three forms measured).** Stage 1, the share planned per slice from the legs' outflows: the feed free, but the mixer 0.8 to 4.3 K off in the slice after a change. Stage 2 on the legs' own streams: the row exact, the mixer still 0.3 to 2.0 K off, because the fittings behind the body hold old fluid when the flows change. Stage 2 on the mixer's arriving streams: as above. Two defects the last form exposed were fixed with it: the hand-over fired on a leg that was shut, and the row was dropped in the slice after a stop.
+
+**Left.** The unpaired fitted bypass (one valve) names no product tap, so no row forms and it stays on the per-slice mass target (read, not measured). On the rig the legs meet before the mixer through a cross connection that a built station does not have; no built station was measured. Nothing of this was seen in a client.

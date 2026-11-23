@@ -191,4 +191,4 @@ All under `test`: `--tests 'com.wormzjl.icheme.science.fluid.network.BatchStillT
   the still's alone: `Stills.FENCE_TICKS` (`PortAccounts.FENCE_TICKS`, 440 ticks, from which `RESPONSE_TICKS` follows);
   the running column's is `ColumnOperation.fence()`, 0.
 
-**Snapshot:** `7a623345f`, 2026-11-22.
+**Snapshot:** `67fe3eeaf`, 2026-11-24.

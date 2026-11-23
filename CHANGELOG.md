@@ -15,6 +15,21 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Changed
+
+- A fired heater's fuel follows its firing, and its coil holds its outlet temperature inside the solver's step, so the outlet stays on its set point through changes of flow and pressure (`a543aa8ee`, `e2b7e84b1`, `2026-11-23-drum-island-hold`).
+- An air cooler on an outlet temperature holds it inside the step. A set point on a pure stream's condensing or boiling range settles with a part condensed or boiled where it cycled before; the range is fitted in the logarithm of the pressure (`ff720a9ce`, `c15db5b40`, `2026-11-23-drum-island-hold`).
+- An exchanger's fitted bypass holds the mixed outlet on the streams arriving at its mixer, inside the step, with one valve regulating and the other open. The station no longer sets the flow through it, and its status shows a valve at its stop (`67fe3eeaf`, `2026-11-23-drum-island-hold`).
+- A running column and the islands at its ports and utility sides exchange without the fence's lag; a blocked column's inlet closes at a floor (`6b2debe47`, `596e03b68`, `f44b7b963`, `3cd2a07fa`, `2026-11-23-column-fence-lag`).
+- The equipment Overview and the device screen draw each page's frame in one batch and build their rows on change; a slice plan samples a heat curve once; level loops read the vessel without a device view; the mill finish makes one quad list a request (`57ad166ea`, `762ba6246`, `400d97363`, `8ee9432af`, `f8cb5264f`, `f9f36a985`, `2026-11-23-overview-gui-performance`).
+- Tooling cleanup: the drum hold batch's replay recipe, probes, log readers, scratch rigs and shelved forms are kept in `tools/drum-hold-replay/`; none was ever in a source path (`2026-11-23-drum-island-hold`).
+
+### Fixed
+
+- A hot coil runs no cracking pass on a still pipe, and the cracking plug's slopes are exact (`decdf530f`, `ae7f0aa58`, `2026-11-23-cracking-still-pipe`).
+- An island of an air cooler, a drum, a flare and a tank on a gas outlet no longer holds on a round deadline: cold streams get no cracking pass; an empty open vessel shows its surface pressure; the rest gauge reads a path; a non-finite Jacobian fails its iterate; an idle open vessel is not releasing; a failed regulated pass is not a repeat; the step controller holds growth below a size refused twice; an open bare valve is a plain line at the start; an idle outlet account stays idle; a closed flow valve with a target reopens regulating; a checkpoint restates an empty vessel at its surface's pressure (`c761d4bc4`, `77a287e51`, `2fca732de`, `629409628`, `462742e0e`, `b02b2e66f`, `0ff2ebfbb`, `6963d2c25`, `020f4423e`, `6c8b3dff0`, `2026-11-23-drum-island-hold`).
+- The first step of an interval starts a line at its velocity limit on the flow it last solved, where it started five times under it (`0e8683651`, `2026-11-23-drum-island-hold`).
+
 ## [0.37.0] - 2026-11-23
 
 ### Added
