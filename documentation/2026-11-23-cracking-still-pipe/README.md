@@ -1,0 +1,30 @@
+# Cracking pass on a still pipe
+
+Purpose: the column test world held on `round deadline` at its start (0.37.0). Find the cause and fix it.
+
+Lane: solver (`science/fluid/network/CrackingCoil`). Class: defect fix.
+
+Status: In progress since 2026-11-23. Fix A is built on `claude/codex-merge-optimization-d7ebaf` (the branch of the Overview GUI performance batch, the owner's dev client's worktree). Not merged; no final lane; not seen in a world.
+
+## Documents
+
+- [CRACKING_STALL_REVIEW.md](CRACKING_STALL_REVIEW.md): the expected behaviour, the counts of the stalled pass, fix A and what is left.
+
+## Code areas
+
+- `science/fluid/network/CrackingCoil.java`: `apply` skips a still pipe; `still(committed)`.
+- `science/fluid/network/SolidEventIntegrator.java`: `still(flows)` is visible to its package (no change to what it computes).
+- Test: `HotCoilTest.aStillCoilGetsNoPass`.
+- `documentation/reference/code-guide/solutes-reactions.md`: the hot coil's paragraph.
+
+## History
+
+- 2026-11-23: the owner's dev client held island 1397 on `round deadline` at one committed tick; its worker was in `CrackingCoil.pass`. A sub-thread (Opus high) instrumented a headless 0.37.0 run on `claude/offgas-cooler-hold-9aea4e` (scratch commit `71914f16c`) and counted the pass: a flow of 1.9e-19 kg/s, a residence time of 1.6e22 s, 20 000 steps in 8 to 9 s, five identical repeats. The owner chose fix A. Built in the main thread: no pass on a pipe still by the engine's rest rule. `testClasses` passes; `HotCoilTest` (3, one new), `LightCrackingEngineTest` (6) and `DeterministicMathSourceTest` (2) pass; their printed reference lines equal the last lane's. `affected.mjs select` names 337 `test` classes, 5 hold gates and the regression (the solver's classes share JVMs with these two files): the batch's final lane, not run.
+
+## Open items
+
+- B: the march's cost on the gas steps at a long residence time (a real slow stream can still use the whole step budget).
+- C: the march takes no checkpoint and a retry repeats it.
+- The fired coil's branch in the owner's world was not captured; the fix is not seen in a world.
+- Why a 458 K exchanger side was switched hot (candidate: the warm form reads the same residence time).
+- The final lane for this change.

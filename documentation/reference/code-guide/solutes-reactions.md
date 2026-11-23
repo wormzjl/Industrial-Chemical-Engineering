@@ -202,7 +202,9 @@ stream and a column's products read the same numbers.
     `dT/dt = (wall − Σ w_c heat_c k_c (1 − X_c)) / cp`, marched by `StiffMarch` on `(X_c, T / T_in)`. A fired coil's wall
     heat is held at its set point by a secant on `Q = D − q(Q)` (`CrackingPlug.hold`). A complete pass sets the pipe's
     reaction heat, the coil's `FiredCoil.reaction` and the plan's paid cracking (`TagPlan.withPaid`); an incomplete one leaves
-    the slice warm. Counters `crackingPlugs`, `crackingPlugSteps`.
+    the slice warm. A pipe still over the committed interval gets no pass and stays warm: the rest rule of the solids
+    (`SolidEventIntegrator.still`, a mean flow within `NEWTON_TOLERANCE` of the island's largest, at least 1 kg/s).
+    Counters `crackingPlugs`, `crackingPlugSteps`.
   - The light compounds: nine `kinetic` records of the set `cracking` (the primary steps of ethane, propane, n-butane and
     isobutane after Sundaram and Froment, first order, the dehydrogenations reversible on `Mechanism.lnK`), their species'
     accounts, `LightCrackingPlan` on `CrackingPlan.light`. The plug marches them in the same state (`CrackingPlug.Gas`);

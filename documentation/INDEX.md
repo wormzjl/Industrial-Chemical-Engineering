@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-11-23-cracking-still-pipe/](2026-11-23-cracking-still-pipe/README.md) | No cracking pass on a still pipe (a round-deadline hold at the test world's start) | In progress since 2026-11-23 |
 | [2026-11-23-overview-gui-performance/](2026-11-23-overview-gui-performance/README.md) | Device screen draw calls, per-frame row building, level loops, slice-plan heat curves, mill finish copies | In progress since 2026-11-23 |
 | [2026-11-22-release-0360/](2026-11-22-release-0360/README.md) | Equipment, operations GUI, Field Guide and release gate fixes | Implemented 2026-11-22 (0.36.0) |
 | [2026-11-21-gas-turbine-model/](2026-11-21-gas-turbine-model/README.md) | Turbine geometry, shared stacks and matched exhaust cladding | Implemented 2026-11-22 (0.36.0) |

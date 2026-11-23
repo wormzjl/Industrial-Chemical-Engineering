@@ -134,6 +134,39 @@ class HotCoilTest {
     }
 
     /**
+     * A pipe still over the committed interval gets no pass (batch 2026-11-23-cracking-still-pipe: a remnant of 1.9e-19 kg/s
+     * through a hot side gave a residence time of 1.6e22 s and a march of 20 000 steps a slice). The coil's own interval
+     * with its transfer at 1e-19 of what it moved is within the Newton's tolerance of 1 kg/s: no plug runs, the passage
+     * keeps its warm terms and the coil's reaction heat is 0. The interval as solved still takes its pass.
+     */
+    @Test void aStillCoilGetsNoPass() {
+        var vessel0 = node(VESSEL, residue(SET, 15e5, .002, 50), NodeKind.RESERVOIR);
+        var moving = solve(graph(sized(vessel0, new FiredCoil(SET, 1e7, 1, 0)), vessel0), TagPlan.EMPTY);
+        var t = transfer(moving);
+        var remnant = new PipeTransfer(COIL, scaled(t.forward(), 1e-19), scaled(t.reverse(), 1e-19));
+        var still = new PassiveIntervalSolver.Result(moving.graph(), moving.advancedSeconds(), moving.averageMassFlows(), moving.acceptedSubsteps(), moving.rejectedSubsteps(),
+                moving.pumpWorkJoule(), moving.boundaries(), moving.rejectionReasons(), moving.endpointModes(), moving.endpointHeads(), moving.endpointFlows(), List.of(remnant),
+                moving.observations(), moving.towers(), moving.tagBoundaries());
+        double flow = (remnant.forward().massKg() + remnant.reverse().massKg()) / still.advancedSeconds();
+        assertTrue(flow > 0 && flow <= PassiveStepSolver.NEWTON_TOLERANCE, "the remnant moves, within the rest rule: " + flow + " kg/s");
+        SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true;
+        var applied = CrackingCoil.apply(MODEL, still, ShaftPlan.apply(still.graph(), Map.of()), hot(), NOOP);
+        assertTrue(applied.terms().isEmpty(), "a still coil has no term");
+        assertEquals(0, SolverDiagnostics.crackingPlugs.sum(), "no plug runs on a still coil");
+        assertEquals(hot().passages(COIL), applied.plan().passages(COIL), "the passage stays warm");
+        assertEquals(0, ((FiredCoil) applied.snapshot().pipes().getFirst().heat()).reaction(), 0, "the coil's demand holds no reaction heat");
+        var passed = CrackingCoil.apply(MODEL, moving, ShaftPlan.apply(moving.graph(), Map.of()), hot(), NOOP);
+        assertNotNull(passed.terms().get(COIL), "the interval as solved takes its pass");
+        assertTrue(SolverDiagnostics.crackingPlugs.sum() > 0, "its plug ran");
+    }
+    private static PipeTransfer.Stream scaled(PipeTransfer.Stream s, double factor) {
+        var moles = s.phaseMoles(); var volumes = s.phaseVolumes();
+        for (var row : moles) for (int c = 0; c < row.length; c++) row[c] *= factor;
+        for (int p = 0; p < volumes.length; p++) volumes[p] *= factor;
+        return new PipeTransfer.Stream(s.massKg() * factor, moles, volumes, s.solids().scale(factor));
+    }
+
+    /**
      * T3 stage 2 engine test: the coil holds its outlet at 733.15 K and fires the wall heat that holds it with the reaction
      * heat counted, its pipe takes the reaction heat once (REACTION, q times the mass moved), the vessel receives
      * {@code cracked_paid} (the plug's {@code w_c X_c} per kg of the stream) and turns it into the yield rows' products at the
