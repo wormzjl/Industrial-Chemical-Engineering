@@ -626,3 +626,54 @@ The same numbers as the experiment of run 40. The fill is unchanged: the first s
 - The open tank's rows: a sharp drop of the port's flow is solved in steps of 0.5 s (run 37), and the first slice from the load accepts its first step at 3.9 ms and takes 77 to 98 % of the budget. Not diagnosed.
 - An idle outlet island replayed ahead of its column: not diagnosed.
 - A2 (the cooler's curve): half of a flowing slice's cost, which is 3 % of the budget.
+
+## The open tank diagnosed 2026-11-23 (owner: "Diagnose the tank")
+
+Method: runs 42 to 44 of the replay with the drum's and the tank's states and the drain line's flow printed at the end of every Newton, and one scratch experiment, run 45. Probes and experiment are out of the tree (`tmp/drum-hold/probes-tank-experiment.diff`). The two items have different causes.
+
+### 1. The first slice from the load: the empty tank's stored pressure
+
+**Expected.** The tank is empty and its surface stands at 102 614.9 Pa. The drum is filling as a slack bag at 101 325 Pa. Nothing can reach the tank until the drum is full and passes the tank's pressure, so its line stays shut.
+
+**What the code did (measured).**
+
+1. The world loads by the checkpoint (`fluid_world status=LOADED format=54 route=EXACT`). The tank's row: empty, inventory ambient 102 614.9 Pa, **state 101 325.0 Pa** (run 43).
+2. The tank's line is closed at the start, as a dry end's is. The closed step converges with the drain junction at 101 427 Pa. The reopen test compares that with the tank's state, 101 325 Pa, reads 102 Pa forward and has the step solved again with the line open (run 42).
+3. With the line open the tank is laid out from what arrives, at its real 102 614.9 Pa. Nothing can enter; the Newton's iterates put 1e-5 kg in it at 442 to 6 000 K and fail in its rows. The same at 11 step sizes, 8 s down to 3.9 ms.
+4. After the first step in which the tank ran dry it is restated at 102 614.9 Pa, the reopen test reads no drive and the steps grow.
+
+**Read:** A1 (a) restates an empty vessel's state where the facts are read (`FluidFacts`), where a vessel is placed (`PassiveNetwork.emptyVessel`) and where a step leaves a vessel dry (`PassiveStepSolver`). A checkpoint builds the state from its saved temperature, pressure and amounts (`FluidCheckpointCodec.state`) and has no such line. The owner's world was saved before A1 (a), so its empty open tank carries 101 325 Pa through the load.
+
+**The experiment (run 45, scratch, removed):** the checkpoint restates an empty vessel whose state is not at its wall's pressure.
+
+| The first slice from the load | As built | Experiment |
+|---|---|---|
+| Attempts, accepted, rejected | 43, 18, 25 | 3, 3, 0 |
+| Newton iterations | 942 | 73 |
+| Share of the budget | 77 to 98 % | 15 % |
+
+One vessel was restated (the tank, 101 325.0 to 102 614.9 Pa); the saved certificate was restored as before. This is a cost of worlds saved before A1 (a): once per empty open vessel, at its first slice.
+
+### 2. A tank that holds gas and gives it back: steps under 1 s (measured, run 44)
+
+The slice after the last take, the port idle. The tank holds 31.6 kg of gas (12.9 m3) at 102 614.9 Pa; the drum falls from 102 878 Pa, and the drain line reverses: the tank's gas flows back to the drum at 0.2 to 2.7 kg/s while the tank vents the rest.
+
+| Step | Outcome | The tank after it |
+|---|---|---|
+| 4 s, 2 s, 1 s | rejected: the tank's rows, 0.27 to 1.0 kg at 15 to 368 K in the iterates | |
+| 0.5 s | accepted | 16.8 kg |
+| 1 s | rejected | |
+| 0.5 s, four times | accepted | 8.4, 3.4, 0.66 kg, then dry |
+| 0.5, 1, 2, 4 s | accepted, the line closed | dry |
+
+13 attempts, 4 rejected, 56 to 71 % of the budget.
+
+**Read:** an open vessel vents the gas a step starts with at the share `dt / RELEASE_TIME`, and `RELEASE_TIME` is 1 s (`OpenVessel.ventShare`). In a step of 1 s or more the vent takes all of it, the port's gas capacity is nothing (`StepEquations.released`), and the port draws the tank's 0.27 kg of water: everything the tank holds leaves within the step. The failed pass is seeded again without the gas (`drainedSeeds`), and that pass is singular. No recovery lays the tank out as running dry (decision D54's emptying layout is taken off an iterate that shows the vessel drained, and none does). Below 1 s the vent takes only its share, so each 0.5 s step halves the gas and it takes five of them.
+
+This is behind the drop of run 37 as well: there the port's valve regulates in the same steps, and the 20 s slice does not fit the budget.
+
+### Proposals (none built)
+
+- **T1, recommended: the checkpoint restates an empty vessel's state**, as the facts route does: one rule, where `FluidCheckpointCodec.state` builds the node. No format changes; a state is the engine's to compute again. Measured above.
+- **T2, the tank that runs dry within a step. Not recommended now.** A vessel whose vent and whose ports' capped draws together take all it holds would be laid out as emptying from the start of the pass, not off an iterate. It touches the phase-draw stage and the D54 layout, and needs its own design. The cost it removes is bounded: 4 rejected attempts and five steps of 0.5 s, once each time a tank that holds gas loses its feed.
+- **The owner's world:** gas reaches the tank only because the drum's liquid drain has no level control: with 0.2 kg of liquid in the drum its drain passes 4.85 kg/s of gas into the tank. A level valve on that line would keep the gas out of the tank.
