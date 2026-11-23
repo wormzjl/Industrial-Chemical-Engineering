@@ -9,8 +9,8 @@
 - Owner's rule: the furnace is an absolute temperature guardian while it has the design duty.
 - After P1 (run 51, measured): the coil fires its full share in every slice. The outlet still moves from 637.0 to 640.0 K around its 638.15 K set point: a spike of 1.1 to 2.9 K in the slice after each feed step, when the outlet pressure stands 30 to 83 kPa above the step's start.
 - Two causes remain. The coil aims at its outlet's pressure of the step's start (cause 2). The outlet junction's buffer holds 4 890 kg, a 58 s lag (cause 3).
-- P3 makes a junction's buffer follow its density: the difference from what its fixed volume holds passes through its own flows, a bounded share of its inflow per step, a quarter of its gap at most. P2 is the heater's local solve (owner, 2026-11-23): the coil's target enthalpy is read at the pressure its outlet has in the step, by a line sampled with its curve. P2 shows on the outlet's reading as far as the buffer is small: 14 % of a pressure move's effect is left for one step with P3's buffer, 91 % with the buffer the save holds.
-- Order: P3, replay, then P2, replay. Both are solver changes and move references.
+- P3 (a junction's buffer follows its density) is shelved (owner, 2026-11-23, D10): built, measured and not committed. P2 is the heater's local solve (D8): the coil's target enthalpy is read at the pressure its outlet has in the step, and the coil also takes the heat that puts its outlet fitting's contents on the set point, so the outlet's reading is on the set point within the step whatever its buffer holds.
+- Order: P2 alone, then the replay. P2 changes the fired coil's law only; buffers keep their fixed mass.
 
 ## 2. The physics
 
@@ -19,6 +19,8 @@
 - A furnace cannot cool. Contents hotter than the set point (a pressure rise on a boxed-in heater, an inlet above the set point) stay hotter until they are displaced.
 
 ## 3. P3: a junction's buffer follows its density (owner, 2026-11-23: "Follow the density")
+
+**Shelved, 2026-11-23 (owner: "Shelve P3", D10).** The rule was built and measured by the sub-thread and is kept, with its tests and its final run, in `tmp/drum-hold/p3-shelved/` (git-ignored). What the builds showed, each a correction to this section: a fitting minted on gas fills for minutes and moves a regulated line's other pipes by 11 % (D5); a slow line needs hours at 10 % of its inflow and its island is solved live meanwhile (D6; the horizon failed on the certificate's budget of 1e-6); a boiling fitting's target moves with its own state and a gain of 1 cycles (D7); a gap closed by a share per step makes the plant depend on the step size, and the hold gate's cadence oracle fails by 2.03 % against 2 % (`ExtremeTopologyIslandTest`). A time-based approach was the next form; its time constant must exceed the fitting's residence time times the elasticity of its density to its flow, which has no bound where boiling begins. The text below is the plan as it stood.
 
 **Today (read).** `PassiveNetwork.sizeJunctionHoldups` sizes a junction once: `m_J = holdupTau * max over its plain connections of rho * minimumArea * velocityLimit`, on the state it has at its mint. That is a fitting of fixed volume `V = holdupTau * minimumArea * velocityLimit` filled at the mint's density. `ConservativeTransport.pinnedFlows` then holds that mass for good. A junction minted on liquid and now holding a mixture of 14.9 kg/m3 keeps the liquid's mass: 328 m3 of what it holds.
 
@@ -87,10 +89,20 @@ Replaces the aim-and-solve-again form this section held before (two or three sol
 
 **Expected numbers.**
 - The delivered enthalpy is right at the end pressure to the line's error (check 1).
-- The outlet junction's reading: its buffer still holds enthalpy fired for the old pressure, so a pressure move of `dP` leaves `m_J / (m_J + dt In)` of `dP * 0.03 K/kPa` for one step. With P3's buffer at its target (about 84 kg against 500 kg passing in 5 s): 14 %, 0.35 K after an 83 kPa move, gone the step after. With the buffer the save holds now (4 890 kg): 91 %, so P2a shows only as P3 releases the buffer.
-- A steady state: the pressure does not move, the term is 0, results are bit for bit as before.
+- The outlet junction ends each step on the set point to the line's error while the bound and the duty allow it. After an 83 kPa move on the 4 890 kg buffer the save holds, the fitting needs about 2.5 K of its contents in one 5 s step, about 7 MW for that step (computed, not measured; compare with the coil's heat in run 52).
+- A steady state: `h_J,start` equals `h_set(P)` to rounding, so the term is of rounding size and results are as before to rounding, not bit for bit. A test that pins a fired island to the last digit moves in that digit; state it.
 
-**P2b, not planned: the fitting's term (an option after P2a and P3 are measured).** The coil also takes the heat that puts its outlet fitting's contents on the set point: `+ (m_J / dt) (h_set(P) - h_J,start)`, capped by the duty, never below no heat, nothing at a still coil. The outlet junction then ends on the set point within the step whatever its buffer holds. It costs a heat that is no longer zero-flow-linear and a reading of the junction's buffer inside the coil's row. Offer it only if the replay shows the 0.35 K step matters.
+**The rule, second part (P2b; owner, 2026-11-23, with "Shelve P3").** The coil also takes the heat that puts its outlet fitting's contents on the set point: `fit = (m_J / dt) (h_set(P) - h_J,start)`, `m_J` and `h_J,start` the receiving junction's buffer mass and specific enthalpy as the step starts. The junction's row is `(m_J/dt + q) h_end = (m_J/dt) h_J,start + q h_delivered`, so with `q h_delivered = q h_set(P) + fit` it ends at `h_set(P)` exactly: one step, no gain to tune, and the row is in the same Newton as the pressure. The heat is `firing * max(0, |q| rise(P) + clamp(fit, -|q| rise(P), |q| rise(P)))`, `rise(P) = h_set(P) - h_in - reaction`.
+
+- The bound `|fit| <= |q| rise` is an assumption the physics does not force (owner to veto): a stream is given at most twice its own rise, and never less than none. Without it a trickle through a cold fitting would be delivered at an enthalpy far beyond any tube. At the measured operating point the need is about a quarter of the bound (see the numbers).
+- Nothing at a still coil, in a rate solve, at a receiver that is not a junction, and at an unsized junction: `fit` is 0 there.
+- `FiredCoil.planned` plans the firing share on the same sum at the start values, so the duty caps the stream's heat and the fitting's together.
+- The junction's contents and the stream can differ in composition (a crude switch): `h_set` is the stream's, so the junction then ends near the set point, not on it, for as long as its buffer washes out.
+
+**Steps for the second part.**
+6. `PassiveNetwork.bufferMass(node, molecularWeights)`: a junction buffer's mass, kg (its moles' and its solids'). `StepEquations.sample` keeps, per heat end whose law is a `FiredCoil` and whose receiver is a sized junction, `m_J / dt` and `h_J,start = inventory.internalEnergy() / m_J` (a junction's energy field is in enthalpy form, `PassiveNetwork.mintedJunction`); 0 and 0 otherwise and in a rate solve.
+7. `HeatLaw.heat` (the five-argument default of step 2) takes them as two more arguments; `FiredCoil` states the sum and the clamp above.
+8. `FiredCoil.planned` gets an overload with `fit` at the start pressure; `PassiveStepSolver.plan` passes it for a coil whose receiver by the start flow is a sized junction.
 
 **Not in P2.** The duty cap inside a step: the firing share is planned on the start flow, so a flow that grows inside the step takes more than the duty for that step (the P1 thread measured 3 673 kW from a 3 500 kW coil). With enough design duty the cap does not bind; it stays as it is.
 
@@ -103,13 +115,15 @@ Replaces the aim-and-solve-again form this section held before (two or three sol
 
 **Tests.**
 - New in `science/fluid/network`, beside the fired coil's tests: a wide-boiling mixture through a fired coil into a junction and a valve to a void, the buffer at its target. (1) The void's pressure is raised 30 % between two intervals: the stream is delivered within 0.05 K of the set point at the end pressure (print the temperature the three-argument law would have given, for the record), and the junction's reading is inside the buffer's share stated above. (2) A steady case: bit for bit the result before the rule. (3) The booked heat equals the row's heat to rounding, and the island's energy closes.
+- The second part: (4) the junction holds ten times what passes in a step and the void's pressure is raised 30 %: the junction ends the same interval within 0.05 K of the set point. (5) A trickle through a fitting 100 K below the set point: the stream is delivered at no more than twice its rise, and the junction approaches the set point one way over the following intervals. (6) The duty just above the stream's demand: the heat is at or below the duty.
 - Existing: `FiredHeaterFuelTest`, `FiredHeaterTest` and the heat-side tests pass unchanged; any that moves is reported with old and new value.
 - Runs: the new class; then `node tools/merge-lane/affected.mjs select --since HEAD`, each class once, as P3.
 
 **Done.** The rule, its tests and the words in the tree, uncommitted; the selected classes pass or each failure is reported as a moved transient with its numbers. The main thread replays the owner's save and commits.
 
-## 5. What stays after P1, P3 and P2
+## 5. What stays after P1 and P2
 
+- A junction's buffer keeps the mass of its mint (P3 shelved): the furnace outlet's composition lags by 58 s on the save's buffer, and every fitting minted on another phase keeps that lag.
 - The outlet leaves the set point when the duty or the fuel is short, and when its contents are hotter than the set point.
 - A pump that runs against a closed feed valve boxes the heater in at about 700 kPa (649 K in run 51). That is the plant's: a minimum-flow line, or stopping the pump with the valve.
 - After a world load the heater relights over its first slice (run 51: one slice with no firing).
@@ -125,6 +139,7 @@ Replaces the aim-and-solve-again form this section held before (two or three sol
 - D7: a boiling junction's buffer never settled (`SteamHeaterCoilTest`, one probed run: its target moves about 30 % with its own vapour fraction, the share changed sign in each of the last 50 steps, the coil's flow between 0.90 and 1.10 of its inflow). Taken 2026-11-23 ("Damp it"): a buffer closes a quarter of its gap per step (`BUFFER_APPROACH`); the release cut at half the buffer falls away. Alternatives offered: the trial first; the rule off in two-phase junctions.
 - D8: P2's form, again. Taken 2026-11-23 ("yes"): the heater's local solve, cached along pressure (section 4), in place of the aim of D1. The other heat controls (an exchanger's bypass, the air cooler, the steam heater) are planned from the step's start too and are later candidates for the same form; none is planned here.
 - D9: the other heat controls. Taken 2026-11-23 ("generalize if revised P2 works"): once P2 is built and the replay shows the outlet on its set point inside the stated bound, the same form (the set point read at the step's own end state, sampled with the curve) is planned for an exchanger's bypass control, the air cooler and the steam heater. Not planned yet: each one's control is read first (`HeatControl`, `ExchangerRelay`, `AirCooled`), and what "works" means is the replay's number, stated in the P2 review.
+- D10: P3. Taken 2026-11-23 ("Shelve P3"): not committed, kept in `tmp/drum-hold/p3-shelved/`; the furnace's set point is reached by P2 with its second part. Alternative offered: a time-based approach, with the open risk at boiling onset.
 - D3: the still-tube rule (owner, 2026-11-17) burns the design duty's fuel while nothing flows. P1 made it unnecessary for the set point. Keep or remove.
 
 ## 7. Delegation
