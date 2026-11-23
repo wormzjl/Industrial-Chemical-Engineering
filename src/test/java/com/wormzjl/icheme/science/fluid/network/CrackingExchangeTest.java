@@ -156,6 +156,56 @@ class CrackingExchangeTest {
         assertTrue(SoluteExchange.pending(waiting, lacking).none(), "and nothing is pending for it");
     }
 
+    /** 1 m3 of nitrogen at {@code t} and {@code p} with {@code share} kg of the heavy cut per kg: a gas space. */
+    private FluidThermodynamics.State gasSpace(double t, double p, double share) {
+        var n = new double[mw.length];
+        n[nitrogen] = p / (FluidThermodynamics.R * t);
+        n[pc12] = share / (1 - share) * n[nitrogen] * mw[nitrogen] / mw[pc12];
+        var state = MODEL.flashTP(t, p, n, NOOP);
+        assertFalse(FluidThermodynamics.holdsPhase(state, FluidThermodynamics.OIL), "a gas space holds no liquid");
+        return state;
+    }
+
+    /**
+     * A vessel with no liquid (the drum island's hold of 2026-11-23): its flag is on its whole fluid's mass, so a trace of
+     * cracked carried in with the gas is not due, costs no flash and stays on its cut; above the flag the part is due.
+     */
+    @Test void aTraceOfCrackedInAGasSpaceIsNotDue() {
+        var state = gasSpace(900, 1e5, .01);
+        double fluid = mass(state.totals());
+        var trace = graph(withCracked(MODEL, state, 2.042095429913155e-24, 1));
+        SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true;
+        assertSame(trace, SoluteExchange.exchange(trace, MODEL, NOOP).graph(), "the trace stays a tag");
+        assertEquals(0, SolverDiagnostics.flashCalls.sum(), "no flash for it");
+        assertTrue(SoluteExchange.pending(trace, MODEL).none(), "nothing pending for a trace");
+        assertTrue(SoluteExchange.pending(graph(withCracked(MODEL, state, .5e-3 * fluid, 1)), MODEL).none(), "nor below the flag of the fluid's mass");
+        assertEquals(List.of(1L), SoluteExchange.pending(graph(withCracked(MODEL, state, 2e-3 * fluid, 1)), MODEL).cracking(), "above it the cracking part is due");
+    }
+
+    /**
+     * A carrier whose cracked and cracked_paid crack whole, at the amounts of the drum island's vessel (2026-11-23): both
+     * tags end at exactly 0, where the paid part taken as a difference of their sum left -4.3e-41 kg and the tag set refused it.
+     */
+    @Test void aCarrierThatCracksWholeLeavesBothProgressTagsAtZero() {
+        var axis = MODEL.tagModel(); int paid = tag("cracked_paid");
+        var moles = new PassiveNetwork.Reservoir(1, 0, gasSpace(900, 1e5, .01)).inventory().moles();
+        var kg = new double[axis.tagCount()][MODEL.componentCount()];
+        kg[cracked][pc12] = 2.042095429913155e-24; kg[paid][pc12] = 1.4788430953693964e-27;
+        var applied = plan.apply(moles, kg, axis.molarMass(), axis);
+        assertEquals(0.0, applied.kg()[cracked][pc12], "cracked is spent");
+        assertEquals(0.0, applied.kg()[paid][pc12], "cracked_paid is spent, exactly");
+        assertEquals(2.042095429913155e-24 + 1.4788430953693964e-27, applied.crackedKg(), "the mass that cracks is their sum");
+        assertEquals(2.042095429913155e-24 * plan.heatPerKg(pc12), applied.heat(), "heat for the unpaid part alone");
+        axis.set(applied.kg());
+        // The carrier's mass limits the exchange: cracked first, then the rest from cracked_paid.
+        double m = moles[pc12] * mw[pc12];
+        kg[cracked][pc12] = .75 * m; kg[paid][pc12] = .5 * m;
+        var limited = plan.apply(moles, kg, axis.molarMass(), axis);
+        assertEquals(0.0, limited.kg()[cracked][pc12], "cracked first");
+        assertEquals(.5 * m - (m - .75 * m), limited.kg()[paid][pc12], "the rest of the carrier from cracked_paid");
+        assertEquals(m, limited.crackedKg(), "the carrier's mass");
+    }
+
     @Test void theTagPassBooksTheExchangesTagsAndClosesEachTag() {
         double t = 753.15, p = 20e5;
         var state = vessel(MODEL, t, p, .6);

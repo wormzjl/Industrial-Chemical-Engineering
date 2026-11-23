@@ -888,7 +888,9 @@ public final class Reactions {
      * T4: a heat side's largest share of the light compounds' gas steps ({@code CrackingPlan.light}), 0 for none: per reactant
      * the passage's gas row moved, {@code X = 1 - exp(-tau sum_j k_j)} over its steps, {@code k_j} Simpson's mean of the forward
      * constant at the two ends' temperatures and their middle, {@code tau} as {@link #passage}'s; kept only at or above
-     * {@link #CRACK_SCREEN}. Three {@code reactionRates} counts per step evaluated.
+     * {@link #CRACK_SCREEN}, and 0 where the hotter end is below the cracking record's {@code minimum_kelvin} (owner,
+     * 2026-11-23: the cuts' floor; a still side's residence time made a 458 K side hot). Three {@code reactionRates} counts
+     * per step evaluated.
      */
     private double gasPassage(PassiveNetwork g, PassiveNetwork.Pipe pipe, View view) {
         var cracking = view.model.tagModel().cracking();
@@ -896,6 +898,10 @@ public final class Reactions {
         if (light == null) return 0;
         var a = g.reservoirs().get(pipe.first()); var b = g.reservoirs().get(pipe.second());
         if (a.empty() && b.empty()) return 0;
+        // The cuts' floor is the gas steps' too: below the cracking record's window on the hotter end, no share at any
+        // residence time.
+        var hot = a.empty() ? b : b.empty() ? a : b.state().temperature() > a.state().temperature() ? b : a;
+        if (crackingIndex >= 0 && hot.state().temperature() < records.get(crackingIndex).window().minimumKelvin()) return 0;
         var transfer = view.transfer(pipe.id());
         if (transfer == null) return 0;
         double flow = volumeFlow(view, pipe, a, b, true), volume = pipe.volume();

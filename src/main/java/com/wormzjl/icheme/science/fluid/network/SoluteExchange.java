@@ -161,7 +161,8 @@ public final class SoluteExchange {
     /**
      * Whether vessel {@code node}'s cracking part is due (T2, owner's X3): its cracked mass on its ready carriers
      * ({@link com.wormzjl.icheme.science.solute.CrackingPlan#due}) is above {@link com.wormzjl.icheme.science.solute.CrackingPlan#FLAG}
-     * of its liquid's mass, or above 0 with no liquid. No flash.
+     * of its liquid's mass, or of its whole fluid's where it holds no liquid (owner, 2026-11-23: a trace carried into a gas
+     * space stays on its cut and moves on with it). No flash.
      */
     static boolean crackingDue(PassiveNetwork.Reservoir node, FluidThermodynamics model, TagModel tags, com.wormzjl.icheme.science.solute.CrackingPlan plan) {
         var held = node.inventory().tags();
@@ -169,7 +170,15 @@ public final class SoluteExchange {
         double due = plan.due(node.inventory().moles(), tags.molarMass(), held);
         if (!(due > 0)) return false;
         double liquid = liquidMass(model, node.state());
-        return !(liquid > 0) || due > com.wormzjl.icheme.science.solute.CrackingPlan.FLAG * liquid;
+        return due > com.wormzjl.icheme.science.solute.CrackingPlan.FLAG * (liquid > 0 ? liquid : fluidMass(model, node.state()));
+    }
+
+    /** The mass of {@code state}'s fluid, kg: the base of the cracking flag in a vessel with no liquid. */
+    private static double fluidMass(FluidThermodynamics model, FluidThermodynamics.State state) {
+        double mass = 0;
+        var n = state.totals();
+        for (int c = 0; c < n.length; c++) mass += n[c] * model.molecularWeight(c);
+        return mass;
     }
 
     /**
@@ -385,6 +394,9 @@ public final class SoluteExchange {
         if (sum == 0) return null;
         double total = n + sum / entry.molarMass();
         if (total < 0 && !(n > 0)) return null;
+        // An account below the compound's roundoff changes no amount: it stays an account until it does. Its transfer would
+        // move nothing, and the tag pass reads a settlement by the compound it moved.
+        if (total == n) return null;
         var out = new double[carriers + 1];
         if (total >= 0) { out[0] = total; return out; }
         double scale = total * entry.molarMass() / sum;

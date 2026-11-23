@@ -62,3 +62,26 @@ Proposals (none built):
 - **Floor for the gas steps.** The light gas steps take the cuts' floor, 613 K, on the hotter end (their records' `minimum_kelvin`, tested where the cuts' is). Effect: at 613 K ethane's constant is 2.7e-10 per second, a conversion of 1.6e-8 in a minute; everything dropped is below that.
 - **The exchange's flag.** A vessel's cracking part is due above `CrackingPlan.FLAG` (1e-3) of the vessel's whole mass, not above 0 where it has no liquid. Progress below the flag stays on its cut and moves on with it; nothing is lost. Effect: this vessel (1.0e-4 kg) would convert from 1e-7 kg of progress, not from 2e-24 kg. A temperature floor does not fit the exchange: progress made hot must still become products where it collects cold (a tank).
 - **B stays needed**: the same line runs in a hot vessel.
+
+## Built 2026-11-23 (owner: "Build all three")
+
+| Fix | Where | What |
+|---|---|---|
+| B | `CrackingPlan.apply` | The cracked mass's two parts are never a difference of their sum: where all of `cracked + cracked_paid` cracks, both tags end at exactly 0; where the carrier's mass limits it, `cracked` first and `min(paid, x − x_u)` of the rest. A bound tag's parts that exceed the carrier's amount by roundoff are taken back from the last product that carries it. |
+| The exchange's flag | `SoluteExchange.crackingDue` | Due above `FLAG` (1e-3) of the liquid's mass as before, and of the vessel's whole fluid's where it holds no liquid (in place of "above 0"). |
+| The gas steps' floor | `Reactions.gasPassage` | 0 where the hotter end is below the cracking record's `minimum_kelvin` (613 K), the test `side` makes for the cuts. No record changes: the floor is the cracking record's one number. |
+| C, found by the replay of the three | `SoluteExchange.settles` | An account below its compound's roundoff (`n + a == n`) settles nothing and stays an account. |
+
+**C, measured.** With the first three built, the replay passed the slice at 13 181 and then held for good on `Tag transport: a SOLUTE boundary at 1463 on a model without a speciation plan`. In vessel 1463 four accounts (ethane, propane, n-butane, isobutane; 1e-22 to 1e-20 mol) stand on 1.5e-4 to 3.7e-4 mol of their compounds: the settlement's sum is the compound's amount, so the exchange's transfer moved no compound. **Read:** the tag pass reads a settlement by the compound the transfer moved (`TagTransport.Pass.account`, `moles[k] == 0`), found none, and took the transfer for a speciation exchange. Before the fix the exchange also set such an account to 0 while its compound did not change. The three readers of `settles` (the exchange, its pending test, the tag pass) agree by the one expression.
+
+The floor was written in the proposal as the gas steps' records' own `minimum_kelvin`; it is built on the cracking record's, so no reaction record and no revision changes.
+
+Tests (all pass; `testClasses` compiles):
+
+- New: `CrackingExchangeTest.aTraceOfCrackedInAGasSpaceIsNotDue`, `.aCarrierThatCracksWholeLeavesBothProgressTagsAtZero` (the vessel's amounts), `LightCrackingEngineTest.aSideBelowTheCutsFloorHasNoGasShareAtAnyResidenceTime` (458.5 K: warm; 620 K: hot; both at 1.6e22 s), `AccountExchangeTest.anAccountBelowItsCompoundsRoundoffStaysAnAccount` (the vessel's amounts).
+- Run: `CrackingExchangeTest` (6), `LightCrackingEngineTest` (7), `PassageCrackingSitesTest` (4), `PassageCrackingTest` (2), `CrackingEngineTest` (4), `TagTransportTest` (42), `HotCoilTest` (3), `ReactionsTest` (16), `CertifiedReactionsTest` (18), `DecokeEngineTest` (5), `HeatSideCokingTest` (8), `BottomSiteTest` (7), `LightCrackingTest` (8), `AccountExchangeTest` (9), `StagnantJunctionTest` (2).
+- References: in the classes the last lane printed, no line moved but the exact slopes' (the cracking batch's table). `BottomSiteTest` and `LightCrackingTest` have no line of that lane to compare. `affected.mjs select` names 599 of 651 classes for the branch: the final lane, not run.
+
+The replay on the four fixes (run 8, 45 s, the same copy of the save), **measured**: island 1496 commits from tick 13 156 to rest (`STEADY: no flow`) and on to tick 310 597, with no hold that repeats. On the way: 6 `round deadline` holds and 1 `Phase/device active-set cycle` (slices of 100, 50, 25 and 12 ticks between ticks 13 156 and 13 568), each passed by a shorter slice. That is A1 and A2, not built.
+
+Not explained: the island vents 1.8 to 10.6 kg/s between ticks 13 231 and 13 562 before it comes to rest.

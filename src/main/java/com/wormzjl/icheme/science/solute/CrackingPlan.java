@@ -203,8 +203,9 @@ public final class CrackingPlan {
                 double held = kg[t][c];
                 if (held == 0) continue;
                 double moved = held * share, landed = 0, uncarried = 0;
+                int last = -1;
                 for (int k = 0; k < p.length; k++) {
-                    if (axis.carriesAt(t, p[k])) { double part = moved * y[k]; tags[t][p[k]] += part; landed += part; }
+                    if (axis.carriesAt(t, p[k])) { double part = moved * y[k]; tags[t][p[k]] += part; landed += part; last = p[k]; }
                     else uncarried += y[k];
                 }
                 double removed = landed;
@@ -213,13 +214,19 @@ public final class CrackingPlan {
                     after[hydrogenSulfide] += n; h2s += n; removed += s;
                     for (int k = 0; k < p.length; k++) if (!axis.carriesAt(t, p[k])) gained[k] -= h * (y[k] / uncarried);
                 }
-                tags[t][c] = held - removed;
+                // The parts sum to the whole only to roundoff: where a carrier cracks whole, what they exceed it by is taken
+                // back from the last product that carries the tag, and the carrier keeps exactly 0.
+                double left = held - removed;
+                if (left < 0) { if (last >= 0) tags[t][last] += left; left = 0; }
+                tags[t][c] = left;
             }
             after[c] = x == m ? 0 : moles[c] - x / molarMass[c];
             for (int k = 0; k < p.length; k++) after[p[k]] += gained[k] / molarMass[p[k]];
+            // The two parts of x, never by a difference of the sum: where all of cracked and cracked_paid cracks (x is
+            // their sum) each tag ends at exactly 0; where the carrier's mass limits x, cracked first and the rest of paid.
             double xu = Math.min(unpaid, x);
             tags[cracked][c] = unpaid - xu;
-            if (paid >= 0) tags[paid][c] = kg[paid][c] - (x - xu);
+            if (paid >= 0) tags[paid][c] = x == on ? 0 : kg[paid][c] - Math.min(kg[paid][c], x - xu);
             if (given >= 0) tags[given][c] += x * hydrogen[c];
             heat += xu * this.heat[c]; mass += x;
         }

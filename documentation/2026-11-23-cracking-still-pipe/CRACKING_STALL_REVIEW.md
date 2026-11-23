@@ -113,5 +113,5 @@ The plan expected none at the printed digits; that was wrong. Bound: the march's
 
 - B is fixed by the exact slopes. C is 12 times cheaper a step and otherwise as it was: the hold still runs a march a secant round, the march takes no checkpoint, and a retry repeats it unchanged.
 - **The owner's client** (island 1397, committed tick 4800): its worker was in the fired coil's branch (`CrackingPlug.hold`). No call of that branch was captured. The same residence-time line feeds it: candidate.
-- **Why a 458 K side was hot.** A side turns hot where its warm form's largest share reaches 1 % (`Reactions.HOT`). Candidate: the warm form (`Reactions.passage`, `volumeFlow`) reads the same residence time from the remnant flow. Not read.
+- **Why a 458 K side was hot.** A side turns hot where its warm form's largest share reaches 1 % (`Reactions.HOT`). Candidate: the warm form (`Reactions.passage`, `volumeFlow`) reads the same residence time from the remnant flow. Not read. Read on 2026-11-23: it was the light gas steps' share (`Reactions.gasPassage`), which had no floor; built in `../2026-11-23-drum-island-hold/`.
 - The fix ran headless (README, history): no `round deadline` hold through online tick 6928. Not seen in a client; the owner's stalled save was not replayed.

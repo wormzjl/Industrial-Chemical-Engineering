@@ -162,6 +162,28 @@ class AccountExchangeTest {
         assertTrue(SoluteExchange.pending(settled, MODEL).none());
     }
 
+    // An account below its compound's roundoff (the drum island's vessel of 2026-11-23: 1e-22 mol of an account on 1.8e-4 mol
+    // of its compound) settles nothing: no transfer, which would move no compound, and the account kept. On a vessel
+    // without the compound the same account settles.
+    @Test void anAccountBelowItsCompoundsRoundoffStaysAnAccount() {
+        double held = 1.7521433885571563e-4, account = 3.1837402013731427e-24;
+        assertEquals(held, held + account / molar("methane_account"), 0, "the case: the sum is the compound's amount");
+        var n = new double[mw.length]; n[ch4] = held;
+        var kg = none(MODEL); kg[tag("methane_account")][water] = account;
+        var graph = graph(rigid(steam(n), kg));
+        assertTrue(SoluteExchange.pending(graph, MODEL).none(), "nothing pending");
+        countFromHere();
+        var r = SoluteExchange.exchange(graph, MODEL, NOOP);
+        assertSame(graph, r.graph(), "no exchange");
+        assertTrue(r.boundaries().isEmpty(), "no transfer that moves nothing");
+        assertEquals(0, SolverDiagnostics.accountExchanges.sum());
+        assertEquals(account, r.graph().reservoirs().getFirst().inventory().tags().total(tag("methane_account")), 0, "the account stays");
+        SolverDiagnostics.ENABLED = false;
+        var settled = SoluteExchange.exchange(graph(rigid(steam(new double[mw.length]), kg)), MODEL, NOOP);
+        assertEquals(account / molar("methane_account"), solute(settled).moles()[ch4], 0, "without the compound it becomes it");
+        assertEquals(0, settled.graph().reservoirs().getFirst().inventory().tags().total(tag("methane_account")), 0);
+    }
+
     // 4. All six accounts at once: each compound exact, and carbon, hydrogen and oxygen exact over compounds and accounts.
     @Test void allSixAccountsSettleAtOnceAndTheElementsClose() {
         var n = new double[mw.length]; n[o2] = 4; n[co] = 2; n[co2] = 1; n[h2] = 3; n[ch4] = 2;
