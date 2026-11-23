@@ -41,6 +41,9 @@ All in `runtime/fluid/ColumnOperation.java`.
 - No circular wait at L = 0. An outlet island at committed tick s needs `nextCycle > s`. The cycle at T = `nextCycle` needs that island through T. If s < T the island may go; if s >= T the cycle may go. One of the two is always free. The same holds for a utility side.
 - A held, parked or suspended island counts as through (`IslandCoordinator.through`), so a held port island does not stop the column.
 - Wall time still decides nothing: the waits read committed ticks.
+- Corrected in W2 (two writers the waits above do not cover at L = 0):
+  - An outlet island's booking difference (`credit` → `owe(…, booked)`) enters the water side's transit when the outlet's job completes, dated at its slice's end. No wait orders the water's slices after the outlet's, so at L = 0 a water slice could read it or not by job timing (at 440 the margin covered it). Taken (main thread, option A): a booked owe and its wake are dated at the first cycle not yet run at or after the slice's end, which the existing waits fence.
+  - At L = 0 a cycle's wakes are dated at its own tick, at or before now; a catch-up cycle's `portsThrough` could materialise a certified port island past them on its old plan. The cycle loop now acts on the wakes after each cycle, and `wake` repeats while a pass acts.
 
 Not to be built: reading whatever is committed at dispatch (form B of the 2026-10-28 plan). It has no wait and the shortest lag, but its results depend on job timing; the exchanger study measured a 1.0 K spread.
 
@@ -94,6 +97,7 @@ Not to be built: reading whatever is committed at dispatch (form B of the 2026-1
 - Under load a product island at a 400-tick cadence holds back each cycle until it commits, so cycles run in bursts of four. The feed islands then wait up to 20 s for their plans. This is the trade the 440 avoided. W0 and W2 count it.
 - The 440 look-back also smooths: a plan reads an account that later cycles have not touched. At L = 0 each cycle's step in duty reaches the utility side at once. The outlet account (120 s of design production) still smooths the mass, not the heat rate.
 - `givenSince(tick - L)` and `room(tick - L)` at L = 0 read the outlets' bookings through the cycle's own tick: the cycle then waits for those islands, and the "gifts through the fence only" comment in the cycle no longer needs its allowance for late bookings. Remove what L = 0 makes unnecessary.
+  - Corrected in W2: the allowance is not dead at L = 0. An outlet slice that started before the cycle's tick may end after it and has booked past it when the cycle runs, so `givenSince` and room's subtraction of booked owes still give the account and the transit as of the tick. Kept; only the comment was rewritten.
 - The time factor (`fluid.timeScale`): L is in play ticks, the accounts in cycles. Nothing here changes that.
 
 ## 8. Tests and lanes

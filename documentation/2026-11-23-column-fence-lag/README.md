@@ -98,6 +98,13 @@ Checks of plan sections 6 and 10:
 - 2026-11-23, W1: the fence is one quantity, `ColumnOperation.fence()` (19 reads; the constant private, `ColumnRunTest`'s two uses read the method), still 440; `Stills` and `PortAccounts.FENCE_TICKS` unchanged. A code move: `affected.mjs select --since fd415d213` (the branch's base) named 143 `test` classes and 1 `equipmentGates` class, all passed (1074 and 26 tests); W0's printed lines identical.
 - 2026-11-23, W2: form A, `fence()` returns 0; the cycle loop acts on its wakes after each cycle and `wake` repeats while a pass acts; a booked owe and its wake dated at the first cycle not yet run at or after the slice's end (option A, the main thread's decision on the premise this package found unmet); the late-booking allowance kept. New gate `aCondensersWaterDoesNotDependOnWhenTheProductsJobsComplete`; four references moved (section above). The same selection (143 `test`, 1 `equipmentGates`) passed: 1075 and 26 tests.
 
+- 2026-11-23, W3: the code guide (`column-run.md`: the fence at 0, the wakes after each cycle, the booked owe's date, a save from 440, the slow island's pace; `column-operation.md`, `runtime-engine.md`, `batch-still.md`: the still keeps 440), the plan's sections 4 and 7 corrected with what W2 found, this README and the index row. No test run (documents).
+
 ## Open items
 
-- D2 (the batch still), D3 (the reactor).
+- D3 (the reactor takes the same fence quantity from its first build). D2 taken as recommended for this batch; the owner may still ask for the still.
+- The owner may overrule the main thread's option A for the booked owe.
+- No gate proves the booked-owe rule: the new water-side gate passes with and without it (its booking differences, 1.8e-7 J, are too small to move a bit of the water's heat in that rig).
+- Not measured in this rig: a port island at a 400-tick cadence (the plan's bursts of four cycles); the rig's islands keep a 20-tick cadence, so `ready` never answered false.
+- The final lane (with the fluid GameTests of the column) has not run; it is the merge's.
+- Not checked: `Stills` in detail (out of scope, D2); whether any built plant oscillates (the rig's preheat loop rang at 440 and does not at 0).
