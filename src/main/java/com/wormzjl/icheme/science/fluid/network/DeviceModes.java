@@ -112,7 +112,14 @@ final class DeviceModes {
                 } else if(mode==FlowControl.Mode.VALVE_OPEN) {
                     if(flow<-band)return FlowControl.Mode.CLOSED;
                     if(!stands&&flow>target+band)return FlowControl.Mode.VALVE_REGULATING;
-                } else if(mode==FlowControl.Mode.CLOSED&&head>.01)return FlowControl.Mode.VALVE_OPEN;
+                } else if(mode==FlowControl.Mode.CLOSED&&head>.01) {
+                    // Batch 2026-11-23-drum-island-hold (K1): a closed valve with a target reopens regulating where its line, open
+                    // on this closed point's pressures, would pass more than the target, and open where it would pass less. Open
+                    // first, a column outlet starting again from 2.5 bar into a header at rest was solved at the 147 kg/s its
+                    // open line passes before it might regulate its 5.46 kg/s, and that pass failed at every step size.
+                    double open=solver.lawFlow(graph,pipe,states.get(pipe.first()).pressure(),states.get(pipe.second()).pressure());
+                    return !stands&&open>target+band?FlowControl.Mode.VALVE_REGULATING:FlowControl.Mode.VALVE_OPEN;
+                }
                 return next;
             }
             if(mode==FlowControl.Mode.VALVE_REGULATING&&flow<-1e-10)next=FlowControl.Mode.CLOSED;
