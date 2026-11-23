@@ -708,3 +708,36 @@ This is behind the drop of run 37 as well: there the port's valve regulates in t
 - T2, not recommended now.
 - Island 1387's two deadline holds.
 - A2, A1 (b), E2 and the items of the README's list.
+
+## Island 1387's holds diagnosed 2026-11-23 (owner: "Diagnose 1387")
+
+Method: the stored logs of runs 12 to 46, and three probed replays, runs 47 to 49: the island's slices counted and timed (lines kept in a buffer and printed only for a slice that was not cheap), the mod's save timed, and the server thread's stack sampled in every tick longer than 200 ms. Probes are out of the tree (`tmp/drum-hold/probes-1387.diff`, `probe-1387.js`, `probe-stall.js`).
+
+**The island (measured, run 49).** The plant's feed train: a feed source at 150 kPa and 298 K, a centrifugal pump, four exchanger sides, the fired heater's two passes (a convection coil and a fired coil each), and a control valve into the column's feed port (id 1381, 250 kPa). 22 nodes, 22 connections, slices of 4 s. The port's take climbs from 24.6 to 218 kg/s over twelve column cycles, stands at 0 for 30 slices and climbs again.
+
+**Expected.** A feed train with a steady source solves each 4 s slice in a few Newton iterations. A slice that is solved inside its budget is applied.
+
+**What the code did.** Two different holds carry the island's number.
+
+### 1. `round deadline` (runs 46 and 47): a result that came back in time and was dropped
+
+1. **Measured.** The island's own solve is cheap: 531 slices in runs 47 to 49, the dearest 338 ms, one rejected step in all. 530 were solved; the last of run 49 was cut off as the run ended.
+2. **Measured (run 47).** The two held jobs finished in 90 and 189 ms. Their results were published 2.4 and 2.7 s after dispatch. In that time the server ran 210 and 538 ticks; it runs about 12 000 a second on this server. The server thread stood still.
+3. **Measured.** All six publications of run 47 that took over 0.4 s end at an online tick of 4 597 modulo 6 000, which is the server's autosave tick. Six of the eight of run 46 span one. Island 1401 (3 nodes) held in the same stall as 1387.
+4. **Read.** `IslandCoordinator.completed` drops a result that reaches the server thread 2 s or more after its admission (`lateResult`), and the island is held on `round deadline`. The 2 s are counted on the server thread's clock. The job has its own 2 s budget on the worker (`ProcessSolveJobs`, `FluidWallDeadline`), and both jobs were far inside it.
+5. **Measured (run 48).** The stall is not the mod's save: its part on the server thread is 3 to 55 ms a save.
+6. **Not located.** Runs 48 and 49 have no stall of 2 s and no hold. In run 49 the sampler saw no server tick over 300 ms, so the stall of runs 46 and 47 was not caught. **Candidates:** the autosave's chunk writes while the machine was busy (run 46 started as the test runs ended, run 47 as a compile ended), or a pause of the whole process.
+
+The review server reaches an autosave every 0.5 s of real time, the game every 5 minutes. In the game this hold needs a stall of 2 s on the server thread while a job is out; the island then solves the slice again, 20 ticks later.
+
+### 2. `Newton line search stalled` at tick 18 697 (runs 12 to 39): not seen since
+
+In seven earlier replays (runs 12, 14, 20, 22, 26, 34 and 39) the island failed one slice at tick 18 697 (18 897 in run 26) on `Substep refinement exhausted: Newton line search stalled at residual 2.26`, twenty rejections in a row. In runs 20 and 26 it held for good (18 and 21 retries). In runs 46 to 49 it did not occur. The last run that shows it is run 39, before K1 and T1. **Candidate, not measured:** the slice where the port's take ends; in run 47 that slice took 3 attempts, one rejected, and 17 % of the budget. Which fix removed it is not measured, and no run was made with a fix off to find out.
+
+**Correction.** The T1 section above says the island "did the same in 11 earlier replays". Of those eleven, six show `round deadline` (runs 27 to 39) and seven show the failure of item 2.
+
+### Proposals (none built)
+
+- **R1: a result its worker produced inside the job's budget is applied, however late the server thread takes it.** The late test would read the worker's own time, which the result carries, in place of the server thread's clock. A round still closes on the server's clock for a job that has not answered. It removes item 1 and its retried slice. It changes when a result may be applied, so it is the owner's choice (engine schedule). Not urgent: in the game it needs a 2 s stall.
+- **R0: leave it.** The hold costs one slice solved twice, and it shows `HELD: round deadline` for 20 ticks.
+- Item 2 needs nothing unless it comes back.
