@@ -535,3 +535,35 @@ Run 35's experiment did not debit the account, so its later slices are not the g
 ### Seen, not diagnosed
 
 - **The restart slice in run 35**, from rest and with no hot generator: 9 rejected attempts from 4 s down to 15.6 ms, then 12 accepted from 7.8 ms up; whole, at 99.9 % of the budget with the trace's prints in it. In run 32 it took 44 %. Starting an island from rest costs a chain of its own.
+
+## D2 (b) built 2026-11-23 (owner: "Build D2 (b)")
+
+| Where | What |
+|---|---|
+| `ColumnOperation.outletPlan`, `LEAST_CYCLES` (1e-3) | An outlet whose account holds less than a thousandth of one cycle's design production (the design feed of a cycle times the product's share of the feed) is idle, as one holding `TRACE_KG` or less is. The account keeps what it holds until the next production carries it. |
+
+**Changed from the proposal: the design production, not the last credit's.** A first form compared the account with the last credit at the slice's fence. Run 36 showed it did nothing on the owner's save: the island is 3 500 ticks behind its column, the credits log holds no credit at its fence, and the crumb was planned as before. The design production is declared by the unit and its split table, so every plan reads the same number whatever the column has booked since.
+
+Effect in numbers: at most 0.1 % of one cycle's design production stays in an account until the next production; nothing is discarded. The remainder of a take is a millionth of the account, and an account holds 24 cycles of design production, so the remainder is under a twentieth of the floor.
+
+Tests: `ColumnRunTest.anOutletHoldingTheTakeMarginsRemainderGivesNothing` is new (half the floor plans nothing and leaves the generator at its own state; twice the floor plans a flow). Run, all pass: `ColumnRunTest` (63) and the 16 other `test` classes that reach the outlet plan or run a column, with `PortRestartTest` (122 tests). `anOutletHoldingOnlyRoundOffGivesNothing` passes unchanged. `EquipmentShapeCompatTest` (`equipmentGates`) is selected by the lane's tool and was not run: it reads no plan. The rest is the final lane's.
+
+### The replays (runs 37 and 38, measured)
+
+Run 37 started while the test run was finishing: its first slice ran at less than half speed, missed the budget, and every later slice fell on other ticks. Run 38 is the same replay on an idle machine.
+
+| Slice from tick (run 38) | The port's plan | Outcome |
+|---|---|---|
+| 13 156 to 13 456 | 61.0, 44.9, 28.7, 12.55 kg/s offered, at 2 699.74 to 2 699.78 J/mol | whole, as before |
+| 13 556, 13 656, 13 756 | **idle** | whole; no hold |
+| 13 856 | idle | held by the probe's delay (2.5 s) |
+| 13 856, 10 s | 5.46 kg/s, 999.65 mol booked meanwhile | 8 attempts, 1 accepted: over the budget |
+| 13 856, 5 s | 10.9 kg/s | whole: 17 attempts, 8 accepted, 85 % of the budget |
+
+- **The crumb slice is gone.** After the last take the plan is idle; no plan carries another enthalpy than the stream's; the fill has no hold up to the probe's delay (1 to 2 before).
+- In run 37 the same holds on other slices: the last take is 1 157 mol offered at 3.16 kg/s after 16 kg/s, held at 20 s and 10 s, whole at 5 s; then idle with no crumb.
+
+### What is left (not diagnosed)
+
+- **A port that starts or drops sharply.** The restart in run 38 (from idle to 5.46 kg/s, on a new solver after the probe's hold) and the drop in run 37 (16 to 3.16 kg/s) each missed the budget once or twice and passed at 5 s. Run 32's restart took 44 % of the budget and run 35's 99.9 %.
+- An idle outlet island replayed ahead of its column (runs 36 to 38 ended that way too).
