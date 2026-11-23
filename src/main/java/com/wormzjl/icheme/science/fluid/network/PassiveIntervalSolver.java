@@ -382,7 +382,8 @@ public final class PassiveIntervalSolver {
                 boolean ok=step<=transitionFloor||change<=STATE_CAP||jump;
                 SolverDiagnostics.attempt(attempt,step,ok,ok&&jump&&step>transitionFloor?"be-jump":ok&&step<=transitionFloor&&change>STATE_CAP?"be-floor":"be-state",change);
                 if(!ok){previousStateChange=change;previousStateStep=step;throw new StateChangeRejection("Backward-Euler state change "+change);}
-                accepted=replace(accepted,result);last=result;lastStep=step;elapsed+=step;acceptedCount++;consecutiveRejects=0;previousStateChange=0;
+                // HEAT_CONTROL_PLAN.md section 9: an air cooler holding an outlet temperature carries the air share that made its booked heat.
+                accepted=implicit.readBack(replace(accepted,result));last=result;lastStep=step;elapsed+=step;acceptedCount++;consecutiveRejects=0;previousStateChange=0;
                 var flush=flushTraces(accepted,checkpoint);if(flush!=null)accepted=flush.graph();
                 declared=settled;
                 implicit.markBackwardEulerAccepted(accepted,result);

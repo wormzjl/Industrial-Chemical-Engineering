@@ -106,13 +106,19 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
   | Mode | Sides | Controller | Actuator (effort 0 → 1) |
   |---|---|---|---|
   | OFF | controllable sides | none (MANUAL with a low limit) | the manual `share` holds |
-  | OUTLET_TEMPERATURE, DUTY | exchanger sides, kettle tubes, air cooler | at `target` K or W | exchanger: bypass fully open → shut; air cooler: louvers shut → full fans |
+  | OUTLET_TEMPERATURE, DUTY | kettle tubes (both), air cooler (OUTLET_TEMPERATURE only); an exchanger side's through its fitted bypass (Thermal trim) | at `target` K or W | kettle tubes: bypass fully open → shut; air cooler: louvers shut → full fans, the set point solved in the step |
   | FIRING | fired heater coils only (required there) | none: the coil's own law | burners (`share`), set point `target` |
   | RATIO | exchanger sides only | none: the feed valve holds `target` × the other side's flow | the feed valve; holds nothing until the lines are complete |
   | COLUMN | exchanger sides and a kettle's tubes | none: a running column sets the feed valve's flow | the feed valve; until the lines are complete the water flows as its line lets it |
 
   RATIO and COLUMN keep the side's bypass at its manual share. `HeatUnit` refuses a fired heater coil without a FIRING
   set point, FIRING outside a fired heater, and RATIO or COLUMN outside an exchanger (or a kettle's tubes for COLUMN).
+  An exchanger side refuses OUTLET_TEMPERATURE and DUTY on its own (`HeatUnit.physicalBypassOnly`: "Operate the installed
+  bypass through Thermal trim."), and an air cooler refuses DUTY. An air cooler on OUTLET_TEMPERATURE holds its set point
+  inside the step: its heat is the cooling the target wants at the step's flow, inlet and outlet pressure, between the
+  louvers shut and the most air, and its air share is read back from the booked heat after each step (`AirCooled.readBack`,
+  `PassiveStepSolver.readBack`). On a pure stream's plateau the target is a part condensed (`SetPointRamp`, band 0.25 K;
+  a fired coil boiling a pure stream takes the same ramp): see [fluid-step.md](fluid-step.md), sides' booked heat.
   Defaults: a new side is OFF; an air cooler's fans run (`share` 1); a fired heater fires to `HeatUnit.FIRING`'s set
   point with its burners lit. A set point must lie inside the package's temperature envelope
   (`FluidDomain.requireInputTemperature`).

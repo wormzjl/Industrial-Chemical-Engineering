@@ -5,12 +5,18 @@ import java.util.function.DoubleUnaryOperator;
 
 /**
  * A heat side's built-in controller (batch 2026-10-27-heat-exchanger-design, plan section 6, owner Q6). It sets the side's
- * actuator between slices or steps, never inside a Newton, dead-beat on the side's own heat law: the actuator's effort
+ * actuator between slices or steps, never inside a Newton (but for an air cooler's outlet temperature, below), dead-beat on the side's own heat law: the actuator's effort
  * whose heat meets the target at the planned profile, fixed until the next plan. The actuator is the unit's: an exchanger
  * side's bypass ({@link HeatSide}), an air cooler's louvers and fans ({@link AirCooled}). Its effort runs from 0 (the bypass
  * fully open, the louvers shut) to 1 (no bypass, the fans at full speed), and the size of the side's heat rises with it. The controller
  * does not count the give-back of the heat in transit: that closes a loop through the transit and settles four to five
  * times slower (plan section 6).
+ *
+ * <p>An air cooler on an outlet temperature (batch 2026-11-23-drum-island-hold, HEAT_CONTROL_PLAN.md section 9) holds its
+ * set point inside the step's Newton instead: its heat is the cooling the target wants at the step's own flow, inlet and
+ * outlet pressure, between the louvers shut and the most air ({@link AirCooled#heat(HeatCurve,double,double,double,double,double,double,double,double,SetPointRamp)}),
+ * and the air share is read back from the booked heat after the step by {@link #reach} ({@link AirCooled#readBack}). The plan
+ * at the step's start still sets the share for its first step.</p>
  *
  * @param target   what it holds: nothing ({@link Target#MANUAL}: the manual effort holds), the outlet's temperature or the duty
  * @param value    the held value: K for an outlet temperature, W for a duty (the heat moved, whichever way); 0 in manual
@@ -58,7 +64,7 @@ public record HeatControl(Target target,double value,double lowLimit,double manu
         return setting;
     }
     /** The effort whose heat in the stream's direction ({@code sign}) is {@code wanted} W: an Illinois root, the heat rising with the effort. */
-    private static Setting reach(DoubleUnaryOperator heat,double sign,double wanted,double full) {
+    static Setting reach(DoubleUnaryOperator heat,double sign,double wanted,double full) {
         double least=sign*heat.applyAsDouble(0),most=sign*full;
         if(wanted<=least)return new Setting(0,wanted<least?Limit.LOWEST:Limit.NONE);
         if(wanted>=most)return new Setting(1,wanted>most?Limit.HIGHEST:Limit.NONE);

@@ -134,8 +134,13 @@ public final class PassiveStepSolver {
      * step read one curve, and a slice input (a fired coil's firing share, a wall side's bypass) does not resample it
      * (batch 2026-10-27-heat-exchanger-design). A fired coil's also keeps its set enthalpy's parabola in the outlet's
      * pressure about {@code pressure}, {@code setSlope} (J/kg per Pa) and {@code setCurvature} (J/kg per Pa²); 0 and 0 for
-     * every other law ({@link #setLine}, batch 2026-11-23-drum-island-hold, P2). */
-    private record SideCurve(double coldest,double hottest,HeatCurve.Films films,PassiveNetwork.PhasePort port,double volume,FluidThermodynamics.State start,double pressure,HeatCurve curve,double[] particles,double setSlope,double setCurvature) {}
+     * every other law ({@link #setLine}, batch 2026-11-23-drum-island-hold, P2). A law with a set point ({@link HeatLaw#setPoint})
+     * keeps it for its {@code target} (K, NaN for none), and where the stream's curves hold a plateau about it its {@code ramp}
+     * instead ({@link #setRamp}, HEAT_CONTROL_PLAN.md section 9), null elsewhere. */
+    private record SideCurve(double coldest,double hottest,HeatCurve.Films films,PassiveNetwork.PhasePort port,double volume,FluidThermodynamics.State start,double pressure,HeatCurve curve,double[] particles,double setSlope,double setCurvature,
+                             double target,@Nullable SetPointRamp ramp) {}
+    /** A set point's line along the outlet's pressure ({@link #setParabola}): P2's parabola, or the plateau's ramp. */
+    private record SetLine(double slope,double curvature,@Nullable SetPointRamp ramp) {static final SetLine NONE=new SetLine(0,0,null);}
     /**
      * The relative span of a fired coil's set-enthalpy parabola about the pressure its curve is sampled at (P2): the set
      * enthalpy is sampled again at {@code P0 (1 ± CURVE_SPAN)}. On the review plant's crude at 262 kPa the parabola through
@@ -1402,10 +1407,18 @@ public final class PassiveStepSolver {
         int donor=flow>0?pipe.first():pipe.second();
         var curve=pipe.heat()==null||flow==0?null:sideCurve(graph,pipe,donor,checkpoint);
         if(curve==null)return new double[]{specificEnthalpy,temperature};
-        var line=pipe.heat() instanceof FiredCoil&&Double.isFinite(receiverPressure)?setLine(pipe,donor):null;
+        var line=pipe.heat().setPoint()&&Double.isFinite(receiverPressure)?setLine(pipe,donor):null;
         if(line==null) {
             double out=specificEnthalpy+pipe.heat().heat(curve,specificEnthalpy,flow)/Math.abs(flow);
             return new double[]{out,curve.temperatureAt(out)};
+        }
+        // Section 9: a set point on a plateau's ramp delivers a part condensed or boiled at the saturation temperature there.
+        var ramp=setRamp(pipe,donor);
+        if(ramp!=null||!(pipe.heat() instanceof FiredCoil)) {
+            var law=pipe.heat();double move=receiverPressure-line[0];
+            double out=specificEnthalpy+law.heat(curve,specificEnthalpy,flow,line[1],line[2],move,0,0,0,ramp)/Math.abs(flow);
+            if(ramp!=null)return new double[]{out,ramp.temperatureAt(out,move)};
+            return new double[]{out,curve.temperatureAt(out-(line[1]*move+line[2]*move*move))};
         }
         var coil=(FiredCoil)pipe.heat();double move=receiverPressure-line[0];
         double out=specificEnthalpy+coil.heat(curve,specificEnthalpy,flow,line[1],line[2],move,0,0,0)/Math.abs(flow);
@@ -1425,47 +1438,108 @@ public final class PassiveStepSolver {
         var kept=sideCurves.computeIfAbsent(pipe.id(),id->new SideCurve[2]);var old=kept[end];var law=pipe.heat();double pressure=curvePressure(graph,pipe,node);var particles=particles(node);
         if(keeps(old,start,pressure,port,volume,law)&&Arrays.equals(old.particles(),particles)) {
             if(old.films().equals(law.films())||old.curve()==null)return old.curve();
-            var curve=old.curve().withFilms(law.films());kept[end]=new SideCurve(old.coldest(),old.hottest(),law.films(),port,volume,start,pressure,curve,particles,old.setSlope(),old.setCurvature());return curve;
+            var curve=old.curve().withFilms(law.films());kept[end]=new SideCurve(old.coldest(),old.hottest(),law.films(),port,volume,start,pressure,curve,particles,old.setSlope(),old.setCurvature(),old.target(),old.ramp());return curve;
         }
         double[] amounts=PortStreams.endMoles(model,start,port,volume);double total=0;for(double n:amounts)total+=n;
-        HeatCurve curve=null;double slope=0,curvature=0;
+        HeatCurve curve=null;var line=SetLine.NONE;
         if(total>0&&PortStreams.endMass(model,start,port,volume)>0) {
             double low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,Math.min(start.temperature(),law.coldest())-10);
             double high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,Math.max(start.temperature(),law.hottest())+10);
             heatCurveSamples++;if(inResidual)heatCurvesInResidual++;
             curve=HeatCurve.sample(model,amounts,pressure,low,high,law.films(),particles,checkpoint);
-            if(law instanceof FiredCoil coil){var line=setParabola(coil,curve,amounts,pressure,particles,checkpoint);slope=line[0];curvature=line[1];}
+            if(law.setPoint())line=setParabola(law,curve,amounts,pressure,particles,checkpoint);
         }
-        kept[end]=new SideCurve(law.coldest(),law.hottest(),law.films(),port,volume,start,pressure,curve,particles,slope,curvature);
+        kept[end]=new SideCurve(law.coldest(),law.hottest(),law.films(),port,volume,start,pressure,curve,particles,line.slope(),line.curvature(),law.setPointTemperature(),line.ramp());
         return curve;
     }
     /**
-     * A fired coil's set enthalpy along its outlet's pressure (P2): {@code {b, c}} of {@code h_set(P) = h0 + b (P − P0) +
-     * c (P − P0)²} through {@code P0} ({@code curve}'s pressure) and {@code P0 (1 ± CURVE_SPAN)}, each the enthalpy at the set
-     * temperature of a curve sampled over the set temperature ± 2 K on the same amounts, films and particles. {0, 0}, the set
-     * enthalpy at P0 alone, where a sample fails or a pressure leaves the numerical box.
+     * A set point's enthalpy along its outlet's pressure (P2 for a fired coil; HEAT_CONTROL_PLAN.md section 9 for an air cooler
+     * on an outlet temperature): {@code {b, c}} of {@code h_set(P) = h0 + b (P − P0) + c (P − P0)²} through {@code P0}
+     * ({@code curve}'s pressure) and {@code P0 (1 ± CURVE_SPAN)}, each the enthalpy at the set temperature (the plateau's
+     * liquid end for a cooled side, {@link HeatCurve#lowestEnthalpyAt}; its vapour end for a heated one) of a curve sampled
+     * over the set temperature ± 2 K on the same amounts, films and particles. {0, 0}, the set enthalpy at P0 alone, where a
+     * sample fails or a pressure leaves the numerical box.
+     *
+     * <p>Section 9: where {@code curve} holds a plateau ({@link HeatCurve#plateau}), the plateau is sampled again a factor
+     * {@link SetPointRamp#PLATEAU_SPAN} off P0 each way ({@link #plateauRamp}). Where both hold one and the set temperature
+     * lies within {@link SetPointRamp#BAND} of the saturation temperatures they span, the line is the plateau's ramp
+     * ({@link SetPointRamp}, quadratics in ln P through the three plateaus). Elsewhere the parabola above.</p>
      */
-    private double[] setParabola(FiredCoil coil,HeatCurve curve,double[] amounts,double pressure,double[] particles,Runnable checkpoint) {
-        double t=coil.setTemperature(),d=CURVE_SPAN*pressure,below=pressure-d,above=pressure+d;
-        if(!(d>0)||!NumericalBox.contains(t-2,below)||!NumericalBox.contains(t+2,above))return new double[2];
+    private SetLine setParabola(HeatLaw law,HeatCurve curve,double[] amounts,double pressure,double[] particles,Runnable checkpoint) {
+        double t=law.setPointTemperature(),d=CURVE_SPAN*pressure,below=pressure-d,above=pressure+d;
+        if(!(d>0))return SetLine.NONE;
         RuntimeException[] cancelled={null};
         Runnable guarded=()->{try{checkpoint.run();}catch(RuntimeException cancel){cancelled[0]=cancel;throw cancel;}};
-        double low,high;
+        var ramp=plateauRamp(curve,amounts,pressure,law.films(),particles,guarded,cancelled);
+        if(ramp!=null) {
+            double under=ramp.saturationAt(ramp.below()-pressure),over=ramp.saturationAt(ramp.above()-pressure);
+            if(t>=Math.min(under,over)-SetPointRamp.BAND&&t<=Math.max(under,over)+SetPointRamp.BAND)return new SetLine(0,0,ramp);
+        }
+        if(!NumericalBox.contains(t-2,below)||!NumericalBox.contains(t+2,above))return SetLine.NONE;
+        double lo,hi;
         try {
-            low=HeatCurve.sample(model,amounts,below,t-2,t+2,coil.films(),particles,guarded).enthalpyAt(t);
-            high=HeatCurve.sample(model,amounts,above,t-2,t+2,coil.films(),particles,guarded).enthalpyAt(t);
+            var a=HeatCurve.sample(model,amounts,below,t-2,t+2,law.films(),particles,guarded);
+            var b=HeatCurve.sample(model,amounts,above,t-2,t+2,law.films(),particles,guarded);
+            lo=law.cools()?a.lowestEnthalpyAt(t):a.enthalpyAt(t);hi=law.cools()?b.lowestEnthalpyAt(t):b.enthalpyAt(t);
         } catch(RuntimeException refusal) {
             if(refusal==cancelled[0])throw refusal;
-            return new double[2];
+            return SetLine.NONE;
         }
-        double mid=curve.enthalpyAt(t),b=(high-low)/(2*d),c=(high-2*mid+low)/(2*d*d);
-        return Double.isFinite(b)&&Double.isFinite(c)?new double[]{b,c}:new double[2];
+        double mid=law.cools()?curve.lowestEnthalpyAt(t):curve.enthalpyAt(t),b=(hi-lo)/(2*d),c=(hi-2*mid+lo)/(2*d*d);
+        return Double.isFinite(b)&&Double.isFinite(c)?new SetLine(b,c,null):SetLine.NONE;
+    }
+    /**
+     * The plateau ramp of the stream {@code amounts} whose curve at {@code pressure} Pa is {@code curve} (section 9 with the
+     * owner's amendment of 2026-11-23), or null where {@code curve} holds no plateau, a sample fails or holds none, or the
+     * fit is invalid. The plateau is sampled again at {@code P0 / PLATEAU_SPAN} and {@code P0 PLATEAU_SPAN}, each clamped into
+     * the numerical box, each over 10 K about the saturation temperature Clausius-Clapeyron puts it at from P0's plateau,
+     * {@code 1/T = 1/T0 − R ln(P/P0) / (M L)}, M the stream's molar mass and L its latent heat (J/kg) at P0: the plateau of
+     * steam at 190 kPa moves 23 K to 2 P0, beyond {@code curve}'s own span. A refusal the checkpoint threw is rethrown.
+     */
+    @Nullable SetPointRamp plateauRamp(HeatCurve curve,double[] amounts,double pressure,HeatCurve.Films films,double[] particles,Runnable checkpoint) {
+        RuntimeException[] cancelled={null};
+        Runnable guarded=()->{try{checkpoint.run();}catch(RuntimeException cancel){cancelled[0]=cancel;throw cancel;}};
+        return plateauRamp(curve,amounts,pressure,films,particles,guarded,cancelled);
+    }
+    private @Nullable SetPointRamp plateauRamp(HeatCurve curve,double[] amounts,double pressure,HeatCurve.Films films,double[] particles,Runnable guarded,RuntimeException[] cancelled) {
+        var centre=curve.plateau(SetPointRamp.BAND);
+        if(centre==null)return null;
+        double moles=0,mass=0;
+        for(int c=0;c<amounts.length;c++){moles+=amounts[c];mass+=amounts[c]*model.molecularWeight(c);}
+        double latent=SetPointRamp.saturatedVapour(centre)-SetPointRamp.saturatedLiquid(centre),molar=mass/moles;
+        double below=Math.max(pressure/SetPointRamp.PLATEAU_SPAN,NumericalBox.MINIMUM_PRESSURE),above=Math.min(pressure*SetPointRamp.PLATEAU_SPAN,NumericalBox.MAXIMUM_PRESSURE);
+        if(!(latent>0)||!(molar>0)||!(below<pressure)||!(above>pressure))return null;
+        double[] low,high;
+        try {
+            low=plateauAt(amounts,pressure,below,centre[0],molar*latent,films,particles,guarded);
+            high=plateauAt(amounts,pressure,above,centre[0],molar*latent,films,particles,guarded);
+        } catch(RuntimeException refusal) {
+            if(refusal==cancelled[0])throw refusal;
+            return null;
+        }
+        if(low==null||high==null)return null;
+        try{return SetPointRamp.fit(pressure,centre,below,low,above,high);}
+        catch(IllegalArgumentException invalid){return null;}
+    }
+    /** The plateau of {@code amounts} at {@code at} Pa, sampled over 10 K about Clausius-Clapeyron's saturation temperature
+     * from {@code saturation} K at {@code pressure} Pa and the molar latent heat {@code latent} J/mol ({@link #plateauRamp}). */
+    private double @Nullable [] plateauAt(double[] amounts,double pressure,double at,double saturation,double latent,HeatCurve.Films films,double[] particles,Runnable guarded) {
+        double inverse=1/saturation-com.wormzjl.icheme.science.thermo.PengRobinsonKernel.GAS_CONSTANT*DeterministicMath.log(at/pressure)/latent;
+        if(!(inverse>0))return null;
+        double estimate=1/inverse,low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,estimate-10),high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,estimate+10);
+        if(!(low<high)||!NumericalBox.contains(low,at)||!NumericalBox.contains(high,at))return null;
+        return HeatCurve.sample(model,amounts,at,low,high,films,particles,guarded).plateau(SetPointRamp.BAND);
     }
     /** The pressure (Pa) {@code node}'s end of {@code pipe}'s kept curve was sampled at and its set-enthalpy parabola
      * ({@link SideCurve#setSlope}, {@link SideCurve#setCurvature}), {@code {P0, b, c}}; null where none is kept (P2). */
     double @Nullable [] setLine(PassiveNetwork.Pipe pipe,int node) {
         var kept=sideCurves.get(pipe.id());var old=kept==null?null:kept[node==pipe.first()?0:1];
         return old==null||old.curve()==null?null:new double[]{old.pressure(),old.setSlope(),old.setCurvature()};
+    }
+    /** {@code node}'s end of {@code pipe}'s set point ramp (section 9), null where its curves hold no plateau about the set point. */
+    @Nullable SetPointRamp setRamp(PassiveNetwork.Pipe pipe,int node) {
+        var kept=sideCurves.get(pipe.id());var old=kept==null?null:kept[node==pipe.first()?0:1];
+        return old==null||old.curve()==null?null:old.ramp();
     }
     /**
      * What a fired coil delivering into {@code receiver} puts on its set point over a step of {@code dt} s (P2): the
@@ -1500,7 +1574,8 @@ public final class PassiveStepSolver {
         return outlet>0&&Double.isFinite(outlet)?outlet:inlet;
     }
     private static boolean keeps(SideCurve old,FluidThermodynamics.State start,double pressure,PassiveNetwork.PhasePort port,double volume,HeatLaw law) {
-        return old!=null&&old.start()==start&&old.pressure()==pressure&&old.port()==port&&old.volume()==volume&&old.coldest()==law.coldest()&&old.hottest()==law.hottest();
+        return old!=null&&old.start()==start&&old.pressure()==pressure&&old.port()==port&&old.volume()==volume&&old.coldest()==law.coldest()&&old.hottest()==law.hottest()
+                &&Double.compare(old.target(),law.setPointTemperature())==0;
     }
     /** Whether {@link #sideCurve} gives {@code node}'s end of {@code pipe} without a flash march: a curve kept for its
      * stream and span (new films are applied without one), or an end that draws nothing. */
@@ -2288,6 +2363,26 @@ public final class PassiveStepSolver {
      * {@code null} until a solve has been accepted. Nothing in production reads it. */
     /** Drops the retained last solve; the interval solver does after every accepted step. */
     void releaseLastSolve(){lastSolve=null;}
+    /**
+     * {@code graph}, the accepted step's, with each air cooler that holds an outlet temperature in the step at the air share
+     * that made the heat the last solve booked (HEAT_CONTROL_PLAN.md section 9, {@link AirCooled#readBack}): once, outside the
+     * Newton, so the page, the fans' power and the next plan read it. {@code graph} itself where none moved or nothing was solved.
+     */
+    PassiveNetwork readBack(PassiveNetwork graph) {
+        var equations=acceptedEquations();
+        if(equations==null||equations.graph.pipes().size()!=graph.pipes().size())return graph;
+        List<PassiveNetwork.Pipe> pipes=null;
+        for(int e=0;e<graph.pipes().size();e++) {
+            var pipe=graph.pipes().get(e);
+            if(!(pipe.heat() instanceof AirCooled cooled)||!cooled.setPoint()||equations.graph.pipes().get(e).id()!=pipe.id())continue;
+            var booking=equations.booking(e);if(booking==null)continue;
+            var read=cooled.readBack((HeatCurve)booking[0],(double)booking[1],(double)booking[2],(double)booking[3]);
+            if(read.equals(cooled))continue;
+            if(pipes==null)pipes=new ArrayList<>(graph.pipes());
+            pipes.set(e,pipe.withHeat(read));
+        }
+        return pipes==null?graph:new PassiveNetwork(graph.reservoirs(),pipes,graph.scheduledTransfers());
+    }
     StepEquations acceptedEquations(){return lastSolve==null?null:lastSolve.equations();}
     /** The point {@link #acceptedEquations} converged to. */
     double[] acceptedPoint(){return lastSolve==null?null:lastSolve.variables().clone();}

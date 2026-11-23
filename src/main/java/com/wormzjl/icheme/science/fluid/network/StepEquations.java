@@ -260,7 +260,8 @@ final class StepEquations implements SparseNewton.Equations {
         this.boundaryClosed=boundaryClosed.clone();
         this.graph=graph;this.dt=dt;solidSupport=hasSolids(graph);int count=graph.reservoirs().size();layout=new PhaseLayout[count];offsets=new int[count];oldAmounts=new double[count][];
         this.checkpoint=checkpoint;passCurves=new HeatCurve[graph.pipes().size()][];passKnown=new boolean[graph.pipes().size()][];
-        passLines=new double[graph.pipes().size()][][];passFits=new double[graph.pipes().size()][][];fitReceivers=new boolean[count];heldCurves();
+        passLines=new double[graph.pipes().size()][][];passRamps=new SetPointRamp[graph.pipes().size()][];passFits=new double[graph.pipes().size()][][];fitReceivers=new boolean[count];
+        booked=new double[graph.pipes().size()][];heldCurves();
         cachedVariables=new double[count][];cachedStates=new FluidThermodynamics.State[count];cachedTransport=new Transport[count];
         cachedPrepared=new FluidThermodynamics.Prepared[count];probePrepared=new FluidThermodynamics.Prepared[count];
         adoptPrepared();
@@ -1384,6 +1385,9 @@ final class StepEquations implements SparseNewton.Equations {
      * row mixes), and at most the headroom its duty left as the step was planned ({@link PassiveStepSolver#headroom}). The
      * receiver's energy row already reads that node's pressure column and every connection it receives from, so neither
      * needs a sparsity entry ({@link #buildSparsity}).</p>
+     *
+     * <p>Every law with a set point ({@link HeatLaw#setPoint}: a fired coil, an air cooler on an outlet temperature) reads
+     * it so (HEAT_CONTROL_PLAN.md section 9), with its plateau's ramp where its curves hold one ({@link #passRamps}).</p>
      */
     double sideHeat(int edge,double specificEnthalpy,double flow,double receiverPressure,double receiverIncoming) {
         var pipe=graph.pipes().get(edge);
@@ -1397,14 +1401,27 @@ final class StepEquations implements SparseNewton.Equations {
         if(line==null)return pipe.heat().heat(curve,specificEnthalpy,flow);
         var fit=passFits[edge][end];int receiver=end==0?pipe.second():pipe.first();
         boolean fits=fit!=null&&receiverIncoming>0&&(solver.emptyings==null||solver.emptyings[receiver]==null);
-        return pipe.heat().heat(curve,specificEnthalpy,flow,line[1],line[2],receiverPressure-line[0],fits?fit[0]*Math.abs(flow)/receiverIncoming:0,fits?fit[1]:0,solver.headroom(pipe.id()));
+        return pipe.heat().heat(curve,specificEnthalpy,flow,line[1],line[2],receiverPressure-line[0],fits?fit[0]*Math.abs(flow)/receiverIncoming:0,fits?fit[1]:0,solver.headroom(pipe.id()),passRamps[edge][end]);
     }
     /** {@link #sideHeat} for the reconstruction, outside every evaluation, at the solved {@code receiverPressure} and the
-     * receiver's incoming mass flow as booked: an end not held yet is sampled first. */
+     * receiver's incoming mass flow as booked: an end not held yet is sampled first. An air cooler's set point keeps what it
+     * booked for its read-back ({@link #booking}). */
     double bookedHeat(int edge,double specificEnthalpy,double flow,double receiverPressure,double receiverIncoming) {
         var pipe=graph.pipes().get(edge);
         if(pipe.heat()!=null&&flow!=0&&!passKnown[edge][flow>0?0:1])sample(edge,flow>0?0:1);
-        return sideHeat(edge,specificEnthalpy,flow,receiverPressure,receiverIncoming);
+        double heat=sideHeat(edge,specificEnthalpy,flow,receiverPressure,receiverIncoming);
+        if(pipe.heat() instanceof AirCooled cooled&&cooled.setPoint())booked[edge]=new double[]{specificEnthalpy,flow,heat};
+        return heat;
+    }
+    /**
+     * What a set-point air cooler {@code edge} booked in the last reconstruction (HEAT_CONTROL_PLAN.md section 9): the donor's
+     * specific enthalpy (J/kg), the flow (kg/s) and the heat (W) the row gave, and the curve it read them on; null where none was
+     * booked. The air share that made the heat is read back from it ({@link PassiveStepSolver#readBack}).
+     */
+    @org.jetbrains.annotations.Nullable Object[] booking(int edge) {
+        var b=booked[edge];if(b==null)return null;
+        var curve=passCurves[edge]==null?null:passCurves[edge][b[1]>0?0:1];
+        return curve==null?null:new Object[]{curve,b[0],b[1],b[2]};
     }
     /** What node {@code node} receives over its connections in this evaluation, kg/s: the sum {@link #nodeAccumulate} mixes
      * into a junction's rows ({@code incomingMass}), in the same order. */
@@ -1430,12 +1447,16 @@ final class StepEquations implements SparseNewton.Equations {
      */
     private final HeatCurve[][] passCurves;private final boolean[][] passKnown;private RuntimeException[][] passRefusals;
     /**
-     * P2 (batch 2026-11-23-drum-island-hold): per fired coil, each end's curve's pressure and set-enthalpy parabola,
+     * P2 (batch 2026-11-23-drum-island-hold): per law with a set point, each end's curve's pressure and set-enthalpy parabola,
      * {@code {P0, b, c}} ({@link PassiveStepSolver#setLine}), filled where {@link #passCurves} is; null for every other law.
      */
     private final double[][][] passLines;
+    /** Section 9: per law with a set point, each end's plateau ramp ({@link PassiveStepSolver#setRamp}), null where its curves hold none. */
+    private final SetPointRamp[][] passRamps;
+    /** Per set-point air cooler, what the last reconstruction booked ({@link #booking}). */
+    private final double[][] booked;
     /**
-     * P2's second part: per fired coil, for the flow leaving each end, the receiving fitting's {@code {m_J/dt, h_J}} at the
+     * P2's second part: per law with a set point, for the flow leaving each end, the receiving fitting's {@code {m_J/dt, h_J}} at the
      * step's start ({@link PassiveStepSolver#fitting}); null for a receiver that is not a sized junction, for every other
      * law and in a rate solve.
      */
@@ -1452,8 +1473,8 @@ final class StepEquations implements SparseNewton.Equations {
             var pipe=graph.pipes().get(edge);
             if(pipe.heat()==null)continue;
             passCurves[edge]=new HeatCurve[2];passKnown[edge]=new boolean[2];
-            if(pipe.heat() instanceof FiredCoil) {
-                passLines[edge]=new double[2][];passFits[edge]=new double[2][];
+            if(pipe.heat().setPoint()) {
+                passLines[edge]=new double[2][];passRamps[edge]=new SetPointRamp[2];passFits[edge]=new double[2][];
                 if(!solver.rateOnly)for(int end=0;end<2;end++){int receiver=end==0?pipe.second():pipe.first();
                     passFits[edge][end]=solver.fitting(graph,graph.reservoirs().get(receiver),dt);if(passFits[edge][end]!=null)fitReceivers[receiver]=true;}
             }
@@ -1463,11 +1484,12 @@ final class StepEquations implements SparseNewton.Equations {
             }
         }
     }
-    /** The set-enthalpy parabola of end {@code end} of fired coil {@code edge}, with its curve (P2). */
+    /** The set-enthalpy parabola of end {@code end} of set-point law {@code edge} (P2), and its plateau's ramp (section 9), with its curve. */
     private void held(int edge,int end) {
         if(passLines[edge]==null)return;
-        var pipe=graph.pipes().get(edge);
-        passLines[edge][end]=passCurves[edge][end]==null?null:solver.setLine(pipe,end==0?pipe.first():pipe.second());
+        var pipe=graph.pipes().get(edge);int node=end==0?pipe.first():pipe.second();
+        passLines[edge][end]=passCurves[edge][end]==null?null:solver.setLine(pipe,node);
+        passRamps[edge][end]=passCurves[edge][end]==null?null:solver.setRamp(pipe,node);
     }
     /** Samples end {@code end} of heat side {@code edge} outside every evaluation, keeping a refusal as the end's. */
     private void sample(int edge,int end) {
