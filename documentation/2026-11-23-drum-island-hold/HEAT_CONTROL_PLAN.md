@@ -162,3 +162,24 @@ Not verified by the main thread: the fit's error over the octave for steam and f
 **Not in this build.** The fitted exchanger bypass (two real valves). A kettle's tubes on their own bypass (not measured). The three `equipmentGates` failures of the branch.
 
 **Owner decision E4.** The band of the ramp, 0.25 K: the physics does not force it. Smaller is closer to the target on a plateau and steeper for the solver; at 0.05 K the ramp is five times steeper. Recommended: 0.25 K, and the build reports what rig A does at it.
+
+## 10. The exchanger's fitted bypass (owner, 2026-11-24: "you still have heat exchanger bypass to deal with")
+
+Section 9 leaves the fitted bypass out. The owner's instruction of 2026-11-24 ("finish the job and get this worktree merged without my intervention") puts it in the batch; decisions here are the main thread's.
+
+**What is there (read, `PassiveStepSolver.couple` lines 1604 to 1731, `ExchangerRelay.passageShare`, `ExchangerTrim`, `heat-units.md`).** A fitted station has two metered control valves, one on the leg through the exchanger (`exchangerValve`) and one on the bypass leg (`valve`), with the feed and product taps outside the split and the mixer. Once per slice, before the solve, `couple` forecasts the share of the feed that must cross the exchanger (`pairedPassageShare`: a fixed point between the wall profile and the controller's root, on the feed at the split as the slice starts, the partner as read, the target converted at the mixer's pressure) and writes two mass flow targets: `passage = share * total` on the exchanger's valve and `total - passage` on the bypass valve, `total` the feed flow as the slice starts. A target within `VALVE_DEADBAND` (0.1 %) of the valve's stands. The side's own wall and heat are planned on the passage flow of the slice's start. The existing test (`ExchangerCouplingTest.pairedValvesSplitRealFlowAndHoldTheMixedOutletOnBothCircuits`) holds the mixer within 0.35 K after 250 ticks.
+
+**Expected.** The mixed product stands at its target while the exchanger has the duty and neither valve is at its stop, through a change of the feed's flow or temperature or of the other side; the station does not set the flow through it.
+
+**Candidates for a miss (read, none measured).**
+1. Two absolute flow targets that sum to the feed of the slice's start make the station a flow controller for the slice: a feed that should rise meets two valves regulating to the old total. Whether the feed can rise at all after a trim basis exists is not known.
+2. The valves move to the forecast share, but the slice's wall is planned on the old passage flow, so the forecast and the step disagree in the slice of a change.
+3. One slice of lag on the side's own inlet, and the other side read as of its last commit.
+
+**Step 0: measure (a scratch class, nothing committed).** On the paired rig of `ExchangerCouplingTest` (`lined(true, OFF, TUBE_PAIRED)`, `pairedTrim`), water on both sides, OUTLET_TEMPERATURE at the mixer 2 K under its manual 0.75 value, settled:
+- steady, 24 slices: the mixer's miss, the share, both valves' targets and flows, the limit; is there a cycle;
+- the feed's source pressure +20 % and -20 %: does the feed flow follow, in how many slices; the miss per slice;
+- the side's own inlet +10 K; the other side's inlet +10 K; the other side's flow -20 %;
+- the same first change on a DUTY target;
+- a target the exchanger cannot reach: the limit, and whether the valves stand at the stop without a cycle.
+Per case: the miss at the end of each slice until it is under 0.05 K, the worst step inside the slice of the change, how long it lasts, whether a valve is at a stop. The form of section 9 (the split solved in the step, the valves holding a share of whatever the feed is) is planned only after these numbers.
