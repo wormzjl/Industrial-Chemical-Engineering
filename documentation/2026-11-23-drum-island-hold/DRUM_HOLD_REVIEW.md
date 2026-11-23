@@ -1082,3 +1082,59 @@ Steady: within 0.0005 K, no cycle, no step rejected, the same valve object from 
 **The way there (three forms measured).** Stage 1, the share planned per slice from the legs' outflows: the feed free, but the mixer 0.8 to 4.3 K off in the slice after a change. Stage 2 on the legs' own streams: the row exact, the mixer still 0.3 to 2.0 K off, because the fittings behind the body hold old fluid when the flows change. Stage 2 on the mixer's arriving streams: as above. Two defects the last form exposed were fixed with it: the hand-over fired on a leg that was shut, and the row was dropped in the slice after a stop.
 
 **Left.** The unpaired fitted bypass (one valve) names no product tap, so no row forms and it stays on the per-slice mass target (read, not measured). On the rig the legs meet before the mixer through a cross connection that a built station does not have; no built station was measured. Nothing of this was seen in a client.
+
+## The final lane (2026-11-24, on `86ce28b2d`)
+
+Run once by the build thread: `bash tools/merge-lane/lane.sh head`, exit 0. Its output is in the build thread's worktree, `tmp/final-lane/head` (git-ignored; the campaign stamp in `tools/merge-lane/logs/steps.json` names the folder). The baseline is the lane on `f9f36a985` (2026-11-23), which held none of the drum hold, cracking, fence or heat control code. All numbers below are measured, from the two lanes' reports and `tools/merge-lane/compare.mjs`.
+
+| Step | Result |
+|---|---|
+| Tests | 4,365 run, 0 failed: `test` 644 classes, `holdGates` 9, `equipmentGates` 36; `columnGates` none selected; the three equipment methods of `main` on the left-out list not run |
+| Regression chain-100 | exact: deviation 0 in moles, temperature, phase fraction and flow |
+| GameTests | 142 pass |
+| `MIXED_GAS_COST` | newtonSolves 313 → 310 |
+| Junction lines | 33 in both lanes; the integer counters identical on 29 (three 5 s mixed gas cases one solve fewer) |
+| Campaign | refused 0; two new holds counted, two class moves (below) |
+
+A printed line that moved: the liquid junction's end mismatch at 0.1 s intervals, −2.2e-15 → −5.5e-9 kg/s on 54 kg/s and −6.7e-15 → 5.5e-10 kg/s on 4.8 kg/s. The 5 s lines stood at 1.4e-9 and 9.2e-9 kg/s on the baseline already; the junction share stays under 5e-15 in both lanes; the test passes. Not diagnosed.
+
+| Campaign (watch seeds) | Clean, baseline → head | New holds in the lane | After the one replay alone | Newton solves | Newton iterations |
+|---|---|---|---|---|---|
+| cold random (14) | 9 → 8 | 431 F | 431 clean: not counted | 37,618 → 44,402 | 298,156 → 354,398 |
+| bundled random (13) | 6 → 4 | 12 F, 707 F | 12 clean: not counted; 707 held again: counted | 8,494 → 7,996 | 58,514 → 45,218 |
+| coking random (2) | 1 → 0 | 15 E2 | not a budget class: no replay; counted | | |
+
+No seed that held on the baseline is clean now. A held seed stops at its first hold, so part of the bundled counters' fall is seeds 12 and 707 stopping early. The cold counters rose 18 % (solves) and 19 % (iterations) with the same five E5 holds; a report totals its seeds, so no seed is named. Not diagnosed.
+
+### Bundled 707: an island at rest passes the wall deadline (new, counted)
+
+- Expected: island 33 is three tanks at 393 to 402 kPa joined through one tee. Its four generator lines stand closed: the generators are at 340 to 395 kPa, under the tanks. The tee's three lines carry 4e-10 to 8e-9 kg/s between tanks of 47 to 67 kg. Nothing drives the island; it rests.
+- Baseline: the seed ran to its end (tick 13,068), the island FULL, no hold.
+- Head: the interval from tick 12,395 passes the wall deadline, at the same tick in the lane and in the replay alone. An island that is at rest by its physics costs a round's budget.
+- Cause: not found. The lane's trace gives the end state and no attempts.
+- Read and ruled out: the rest gauge's path search (`2fca732de`) reads rest more often than before, never less.
+- Candidates, not checked: the step controller's growth hold (`b02b2e66f`) keeping the step under a size refused early in the interval; a moved trajectory (every fix of this batch that a plain tank and pipe world reaches changes the steps before tick 12,395).
+
+### Coking 15: a singular Jacobian at every step size (new, counted)
+
+- Expected: island 26 carries crude at 753 K from a generator through a filter and two tees, 0.60 kg/s in, 0.58 kg/s to a void and 0.03 kg/s into a tank. Two tanks stand at 662 and 667 K with 2.8 and 2.2 kg of coke; the line from the 662 K tank to the feed tee is closed (`blocked=3` in the trace). A steady hot flow with slow coking.
+- Baseline: the seed ran its 240 slices (tick 25,410), the island FULL.
+- Head: from tick 16,237 every step size ends in "Singular Newton Jacobian: Sparse LU rejected a singular matrix" at active-set pass 0, 20 times; the refinement is exhausted.
+- Cause: not found.
+- Candidates, not checked: the cracking changes of this branch, whose batch ran no campaign (the plug's exact slopes `ae7f0aa58`, no cracking pass on a still pipe `decdf530f`, cold streams `c761d4bc4`); the island holds a hot, still, closed pipe, the case `decdf530f` changed. Coking 77 holds in this class on the baseline and here.
+
+### Class moves (both seeds held on the baseline, at the same tick and island)
+
+- Bundled 145, tick 2,567: wall deadline → "Substep refinement exhausted: Invalid inventory volume/energy/level height" (27 of its rejections; 13 state change, 7 line search stalls, 2 iteration limits).
+- Bundled 941, tick 1,858: wall deadline → "Interval substep limit": 7.49 of 12.8 s advanced, 972 steps accepted, 52 rejected, the last a phase/device active-set cycle.
+- Reading (not measured): the interval now reaches the refinement's own end before the deadline. Not replayed: a seed that is worse is not replayed alone.
+
+### The replay's other lines
+
+`LANE_SEEDS=12,431,707 bash tools/merge-lane/lane.sh head campaign` runs the three seeds on every harness. Bundled 431 held on a Newton iteration limit (F on the baseline; on its line). Coking 431, never run before, held on "Newton iteration limit at residual 9.996e-4": it joins `coking-random` in `tools/merge-lane/campaign-seeds.txt` (upkeep: a seed that holds in any run joins its line).
+
+### Judgement (the main thread's; the owner: "finish the job and get this worktree merged without my intervention")
+
+- The tests, the chain and the GameTests pass. The branch merges.
+- Bundled 707 and coking 15 are defects, not capability limits, and they are new with this branch. They merge as open items: the lane rules allow one replay of a held seed and no trace, bisect or second lane, and reading the trace and the code did not find either cause. Their next measurement is the next final lane's.
+- No cause above is stated beyond its label: measured where a number stands, candidate where named so.
