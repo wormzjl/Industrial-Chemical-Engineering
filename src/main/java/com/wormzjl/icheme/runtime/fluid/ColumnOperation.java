@@ -50,8 +50,6 @@ import org.jetbrains.annotations.Nullable;
 public final class ColumnOperation implements IslandCoordinator.Ports {
     /** A cycle each 5 s of online time (plan section 5; {@link PortAccounts#CYCLE_TICKS}). */
     public static final int CYCLE_TICKS=PortAccounts.CYCLE_TICKS;
-    /** The outlet fence L (owner Q4): a slice plans from the credits booked through its start less this ({@link PortAccounts#FENCE_TICKS}). */
-    private static final long FENCE_TICKS=PortAccounts.FENCE_TICKS;
     /**
      * An inlet's account aims at this many cycles of its set rate; an outlet holds this many cycles of design production (plan
      * 4.2): 30 s and 120 s at factor 1. Counts of cycles (batch 2026-11-11-minecraft-time-delta, W3, owner T6), so the
@@ -320,11 +318,14 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     /** The process seconds one column cycle advances. */
     private double cycleSeconds(){return time().seconds(CYCLE_TICKS);}
     /**
-     * The fence L, online ticks (batch 2026-11-23-column-fence-lag, W1): a port's or a utility side's slice reads the column as
-     * of its start less this, a cycle reads its outlets' and sides' bookings as of its tick less this, and a cycle's new plans
-     * wake their islands this far after it. The one quantity every read and wait of the run takes.
+     * The fence L, online ticks (batch 2026-11-23-column-fence-lag; owner D1, form A: none): a port's or a utility side's slice
+     * reads the column as of its start less this, a cycle reads its outlets' and sides' bookings as of its tick less this, and
+     * a cycle's new plans wake their islands this far after it. The one quantity every read and wait of the run takes. At 0 a
+     * slice reads the column as of its own start and waits ({@link #ready}) until the run has cycled past it, and a cycle waits
+     * ({@link #portsThrough}) until every port's and side's island is through its tick: the lag of a read is one cycle plus
+     * how late its island is, and every read stays dated by ticks. The batch still keeps its own ({@code Stills.FENCE_TICKS}).
      */
-    long fence(){return FENCE_TICKS;}
+    long fence(){return 0;}
     /** {@link #INLET_AIM_CYCLES}, {@link #BUFFER_CYCLES} and {@link #CONDENSER_HOLD_CYCLES} in process seconds (30, 120 and 60 s at factor 1). */
     double inletAimSeconds(){return INLET_AIM_CYCLES*cycleSeconds();}
     double bufferSeconds(){return BUFFER_CYCLES*cycleSeconds();}
@@ -1073,26 +1074,32 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             long now=coordinator.now();
             // The wakes first: an island acts on its new plan as of the wake's tick before a cycle's wait can materialise it past it.
             wake(now);
-            for(var r:List.copyOf(runs.values()))while(r.nextCycle<=now&&portsThrough(r,r.nextCycle)&&applied(r,r.nextCycle)){cycle(r,r.nextCycle);r.nextCycle+=CYCLE_TICKS;save(r);}
+            // After each cycle its wakes, dated at its own tick, act before the next cycle's wait (portsThrough, this unit's or
+            // another's) can materialise a certified port island past that tick on its old plan.
+            for(var r:List.copyOf(runs.values()))while(r.nextCycle<=now&&portsThrough(r,r.nextCycle)&&applied(r,r.nextCycle)){cycle(r,r.nextCycle);r.nextCycle+=CYCLE_TICKS;save(r);wake(now);}
         } finally{cycling=false;}
         schedule();
     }
     private boolean cycling;
     /**
      * The port and utility islands whose plans a cycle or an owe moved, each at the tick its new plan starts (the cycle's or
-     * the owe's tick plus the fence): a certified island rests on its old plan, so it is woken there. Each acts as of that tick
+     * the owe's own tick): a certified island rests on its old plan, so it is woken there. Each acts as of that tick
      * ({@link IslandCoordinator#movedAt}, codebase review R-ST4): a certified island is materialised to it and solves from it
      * however late this runs; an awake island behind it keeps the wake until it gets there (it may certify on the way).
      * Before R-ST4 a wake ended the certificate of an island certified at that moment and was dropped for one awake then, so
      * whether an island that certified a few ticks later rested on the old plan followed when its job completed.
      */
     private void wake(long now) {
-        if(wakes.isEmpty()||wakes.firstKey()>now)return;
-        // By the keys: a materialisation books spans, whose owes add wakes (each a fence past now) to the map.
-        for(long tick:List.copyOf(wakes.headMap(now,true).keySet())) {
-            var devices=wakes.get(tick);if(devices==null)continue;
-            devices.removeIf(device->{Long owner=registry.owner(device);return owner==null||coordinator.movedAt(owner,tick);});
-            if(devices.isEmpty())wakes.remove(tick);
+        // By the keys, again while a pass acts: a materialisation books spans, whose owes add wakes at their own ticks, at or
+        // before now, to the map.
+        for(boolean acted=true;acted;) {
+            acted=false;
+            if(wakes.isEmpty()||wakes.firstKey()>now)return;
+            for(long tick:List.copyOf(wakes.headMap(now,true).keySet())) {
+                var devices=wakes.get(tick);if(devices==null)continue;
+                acted|=devices.removeIf(device->{Long owner=registry.owner(device);return owner==null||coordinator.movedAt(owner,tick);});
+                if(devices.isEmpty())wakes.remove(tick);
+            }
         }
     }
 
@@ -1355,7 +1362,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double design=u.setpoints().designFeedRate()*bufferSeconds();
         for(int k=0;k<room.length;k++) {
             var p=t.products().get(k);var s=station(stations,p.port(),p.index());
-            // Gifts through the fence only: a slow island's booking lands after the cycle or before it, the room is the same.
+            // The account as of the fence: what the outlet gave after it is given back, a slice across it by time. Every slice
+            // that started before it has booked (the cycle waited, portsThrough), so the room does not follow when jobs complete.
             room[k]=Math.max(0,design*t.perFeed(k)-s.account().total()-givenSince(r,s.device(),tick-fence()));
         }
         var energy=r.enthalpy;
@@ -1902,6 +1910,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private void owe(Run r,ColumnUnit u,long tick,Utility utility,double joule,boolean booked) {
         var sides=sides(u,utility);
         if(joule==0||sides.isEmpty())return;
+        // An outlet's booking difference lands when its island's job completes, and no wait orders a side's slice after it.
+        // So it is dated, and wakes its sides, at the first cycle not yet run at or after the slice's end (batch
+        // 2026-11-23-column-fence-lag, W2, option A): that cycle waits for every outlet through its tick, and a side's slice
+        // at or after it waits for the cycle (ready), so every read of it is fenced by those waits at a fence of 0.
+        if(booked&&tick>r.nextCycle)tick=r.nextCycle+Math.ceilDiv(tick-r.nextCycle,CYCLE_TICKS)*(long)CYCLE_TICKS;
+        else if(booked)tick=r.nextCycle;
         double share=joule/sides.size();
         for(long side:sides) {
             coordinator.owe(PhysicalFluidTopology.sideIdentity(side),PhysicalFluidTopology.sideIdentity(partnerOf(side)),share);

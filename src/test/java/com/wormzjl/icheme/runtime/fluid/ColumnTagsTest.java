@@ -511,9 +511,11 @@ class ColumnTagsTest {
     /**
      * T3 stage 3's moved pins: the heat the sump's cracking took over ticks 3000 to 9000 in the 620 K and 700 K rigs, J. The
      * 700 K rig's summed heat (1.033347164e6 J on fit-r1, 1.024019329e6 on form-r2) summed an unsettled draw, so since the tag
-     * spread's follow-up 4 it is pinned per kg the ledger booked as destroyed, J/kg.
+     * spread's follow-up 4 it is pinned per kg the ledger booked as destroyed, J/kg. The column's fence of 0 (batch
+     * 2026-11-23-column-fence-lag, W2) moved the 700 K pin from 6.374877047e5 (+0.20 %): a transient, the window sums
+     * the unsettled draw, which reaches the sump at other ticks now.
      */
-    private static final double T3_HEAT620=1.030121493e4,T3_HEAT700_PER_KG=6.374877047e5;
+    private static final double T3_HEAT620=1.030121493e4,T3_HEAT700_PER_KG=6.387680300e5;
 
     /**
      * T3 stage 3: a column whose table has no off-gas (the light ends leave with the distillate) keeps the cracking's gas in
