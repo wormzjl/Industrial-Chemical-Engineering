@@ -601,3 +601,28 @@ The island took 16.16 kg/s with the valve open (the offer was above what the lin
 
 - **K1, recommended: a closed flow valve with a target reopens regulating** where its line, open on the closed pass's pressures, would pass more than its target; where it would pass less, it reopens open, as now. One rule in the stage that decides device modes; the pass that enters regulation already starts from the balance. The converged point is the same regulated point; only the way to it changes, so a printed reference can move inside the solver's tolerance. Measured above by the experiment.
 - **The tank (items 2 and 3):** both fail in the open tank's rows, at its first gram and when its line reverses. One diagnosis for both, next if wanted.
+
+## K1 built 2026-11-23 (owner: "Build K1")
+
+| Where | What |
+|---|---|
+| `DeviceModes.nextMode`, the flow valve's closed case | A closed flow valve that sees a pressure difference and has a target reopens regulating where its line, open on the closed point's pressures (`lawFlow`), would pass more than the target; where it would pass less it reopens open, as before. A valve that stands open behind a lower target still reopens open. |
+
+Tests new, in `PortRestartTest` (2): on a rig whose drum is still blowing down when the port goes idle, so that the idle slice is solved with the valve closed, the restart takes two passes in its first step (closed, regulating) and one a step after, and the valve passes its target; with a target of 40 kg/s, above what the line passes, the valve reopens open and passes what the line does. A first rig came to rest before any idle step was solved, so its valve was never closed and the rule was not reached; the drum was added for that. Run, all pass: `PortRestartTest` (3) with the 79 other `test` classes that name a valve or read substep counts (80 classes, 655 tests), and `ExtremeTopologyIslandTest` in `holdGates`. No printed reference moved in them. The rest is the final lane's.
+
+### The replay (run 41, measured)
+
+| | Before K1 | K1 (run 41) |
+|---|---|---|
+| Restart from idle to 5.46 kg/s, 10 s | 8 attempts, 1 accepted, 546 iterations, over the budget (run 38) | 2 attempts, both accepted, 38 iterations, 13 % of the budget |
+| Restart from idle to 3.28 kg/s, 20 s | 13 to 21 attempts, 452 to 802 iterations, 44 to 99.9 % (runs 32 and 35) | 3 attempts, all accepted, 31 iterations, 11 % |
+| Slices the port gives in | | 79, all whole |
+| Holds of the island | | the probe's 4 delays only |
+
+The same numbers as the experiment of run 40. The fill is unchanged: the first slice from the load takes 43 attempts and 83 % of the budget.
+
+### What is left
+
+- The open tank's rows: a sharp drop of the port's flow is solved in steps of 0.5 s (run 37), and the first slice from the load accepts its first step at 3.9 ms and takes 77 to 98 % of the budget. Not diagnosed.
+- An idle outlet island replayed ahead of its column: not diagnosed.
+- A2 (the cooler's curve): half of a flowing slice's cost, which is 3 % of the budget.
