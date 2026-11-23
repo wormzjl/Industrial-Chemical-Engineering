@@ -126,8 +126,8 @@ public final class NetworkReduction {
      * {@code refused}) is a closed connection; any other runs on its law, and the island is solved.</li>
      * <li>Otherwise it is at rest when the gauge reads no drive and no flow (owner decisions D42, D43, D58). A gauge stands
      * where stock is; a junction holds no stock and no gauge. So: no connection between two stock nodes has a static drive
-     * ({@link #drives}) above {@link #REST_RESOLUTION} in an allowed direction, no path of junctions between two such
-     * nodes drives above it ({@link #pathDriven}), no loop of connections has a net drive above it ({@link #loopDriven}),
+     * ({@link #drives}) above {@link #REST_RESOLUTION} in an allowed direction, no path through junctions between two
+     * such nodes, each connection on it crossed once, drives above it ({@link #pathDriven}), no loop of connections has a net drive above it ({@link #loopDriven}),
      * and, when the state is a step's end, no connection carries more than the flow the resolution drives through it
      * ({@link #resolutionFlow}). The state itself is never rounded; it is only no longer stepped.</li>
      * </ul>
@@ -289,10 +289,17 @@ public final class NetworkReduction {
      * the one between two nodes that do, summed along a path of junctions between them (the junctions' pressures cancel,
      * so a path's drive is its end pressures less its columns: a chain of five tees each 0.09 Pa apart is 0.45 Pa between
      * its tank and its generator, and the tank still fills). Whether some path between two such nodes drives above
-     * {@link #REST_RESOLUTION}: the largest path drive arriving at each junction from a stock node, relaxed through the
-     * junctions (at most one round per junction), then closed at a stock node. A loop of junctions with a net drive below
-     * the resolution can only raise a path by that much per round: the test may read a drive that is not there, never
-     * miss one.
+     * {@link #REST_RESOLUTION}. A path leaves a node that is not a junction by a connection into a junction, passes through
+     * junctions each at most once, and closes at a node that is not a junction by another connection (the node it left by a
+     * different one counts); its drive is the sum of each connection's drive in the direction travelled ({@link #drives}),
+     * and a direction whose drive is negative infinity is not passable. A connection carries one flow, so leaving by it
+     * and returning by it reads its two end columns (D34), not a drive.
+     *
+     * <p>First a bound: the largest walk drive arriving at each junction from a stock node, relaxed through the junctions
+     * (at most one round per junction), then closed at a stock node. Its walks include every path, so where it reads
+     * nothing above the resolution no path does. Where it reads a drive, the paths themselves are searched, depth first,
+     * for at most {@link #PATH_EXPANSIONS} junction visits per junction; past that the drive is read as there: the test may
+     * read a drive that is not there, never miss one.</p>
      */
     static boolean pathDriven(PassiveNetwork graph,double[][] drives) {
         int nodes=graph.reservoirs().size(),junctions=0;double[] best=new double[nodes];Arrays.fill(best,Double.NEGATIVE_INFINITY);
@@ -312,13 +319,47 @@ public final class NetworkReduction {
             }
             if(!changed)break;
         }
-        for(int e=0;e<drives.length;e++) {
+        boolean bound=false;
+        for(int e=0;e<drives.length&&!bound;e++) {
             var pipe=graph.pipes().get(e);boolean a=graph.reservoirs().get(pipe.first()).junction(),b=graph.reservoirs().get(pipe.second()).junction();
-            if(a&&!b&&best[pipe.first()]+drives[e][0]>REST_RESOLUTION)return true;
-            if(!a&&b&&best[pipe.second()]+drives[e][1]>REST_RESOLUTION)return true;
+            bound=a&&!b&&best[pipe.first()]+drives[e][0]>REST_RESOLUTION||!a&&b&&best[pipe.second()]+drives[e][1]>REST_RESOLUTION;
+        }
+        if(!bound)return false;
+        // The paths themselves: depth first from each connection out of a stock node into a junction, each junction at most
+        // once on a path, closed at a stock node by a connection other than the one it started by.
+        var at=new ArrayList<List<Integer>>(nodes);for(int i=0;i<nodes;i++)at.add(new ArrayList<>());
+        for(int e=0;e<drives.length;e++){var pipe=graph.pipes().get(e);if(pipe.first()==pipe.second())continue;at.get(pipe.first()).add(e);at.get(pipe.second()).add(e);}
+        long budget=(long)PATH_EXPANSIONS*Math.max(1,junctions);
+        boolean[] visited=new boolean[nodes];int[] path=new int[junctions+1],next=new int[junctions+1];double[] sum=new double[junctions+1];
+        for(int e0=0;e0<drives.length;e0++) {
+            var pipe=graph.pipes().get(e0);if(pipe.first()==pipe.second())continue;
+            boolean a=graph.reservoirs().get(pipe.first()).junction(),b=graph.reservoirs().get(pipe.second()).junction();
+            if(a==b)continue;
+            int s=a?pipe.second():pipe.first(),j0=a?pipe.first():pipe.second();double start=along(graph,drives,e0,s);
+            if(!passable(start))continue;
+            if(--budget<0)return true;
+            int depth=0;path[0]=j0;next[0]=0;sum[0]=start;visited[j0]=true;
+            while(depth>=0) {
+                int u=path[depth];var incident=at.get(u);
+                if(next[depth]==incident.size()){visited[u]=false;depth--;continue;}
+                int e=incident.get(next[depth]++);var p=graph.pipes().get(e);int v=p.first()==u?p.second():p.first();
+                double drive=along(graph,drives,e,u);
+                if(!passable(drive))continue;
+                if(!graph.reservoirs().get(v).junction()) {
+                    if(e!=e0&&sum[depth]+drive>REST_RESOLUTION)return true;
+                    continue;
+                }
+                if(visited[v])continue;
+                if(--budget<0)return true;
+                depth++;path[depth]=v;next[depth]=0;sum[depth]=sum[depth-1]+drive;visited[v]=true;
+            }
         }
         return false;
     }
+    /** The junction visits {@link #pathDriven}'s path search may make per junction before it reads the drive as there. */
+    static final int PATH_EXPANSIONS=4096;
+    /** Whether a connection's drive in a direction allows that direction: negative infinity (a forbidden direction) and NaN do not. */
+    private static boolean passable(double drive){return drive>Double.NEGATIVE_INFINITY;}
     /** The static drive of connection {@code e} leaving node {@code from}. */
     private static double along(PassiveNetwork graph,double[][] drives,int e,int from){return graph.pipes().get(e).first()==from?drives[e][0]:drives[e][1];}
     /**

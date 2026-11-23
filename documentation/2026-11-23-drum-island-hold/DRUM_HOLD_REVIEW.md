@@ -249,3 +249,27 @@ With the port idle and its valve shut nothing flows. The drum holds 1.67 kg of w
 - **E1, recommended: the gauge reads a path, not a connection's two columns.** A path between two gauges uses each connection once and one way; a path that returns by the connection it left by is not a drive. The drain leg then reads 99.7 − 813.5 Pa towards the tank, and the leg above reads 0 towards the sink: at rest from the tick the port goes idle. Loops of different connections stay `loopDriven`'s. No state and no flow law changes; an island the gauge wrongly kept awake rests. **Candidate until replayed:** that this island then rests, and what the restart does from rest.
 - **E2, the owner's physics choice, not needed for E1:** a junction's buffer gives a stagnant connection its gas's column, not its mist's. It would shrink the differences here from 3.4 to 3.8 Pa down to 0.2 to 0.5 Pa (the temperature layering alone), still above the gauge, so it does not replace E1.
 - D1 and D2 as proposed above. The order that tests one thing at a time: E1 and D1, replay, then D2.
+
+## E1 and D1 built 2026-11-23 (owner: "Start it"; an Opus high sub-thread on the main thread's brief)
+
+| Fix | Where | What |
+|---|---|---|
+| E1 | `NetworkReduction.pathDriven` | The old relaxation stays as a bound (its walks include every path: where it reads nothing, no path drives). Where it reads a drive, the paths are searched depth first: out of a node that is not a junction, through junctions each at most once, closed at a node that is not a junction by another connection. Past `PATH_EXPANSIONS` (4096) junction visits a junction the drive is read as there. |
+| D1 | `SparseNewton.factor` | A Jacobian with a non-finite entry invalidates the workspace and fails the iterate as `Nonconvergence("Non-finite Newton Jacobian", x)`, as a singular one does. |
+
+Tests new: `RestResolutionTest.aPathDoesNotReturnByTheConnectionItLeftBy`, `.aPathCrossesEachConnectionOnceInTheDirectionTravelled`, `.aPathVisitsEachJunctionOnce` (the measured drives), `SparseNewtonTest.aNonFiniteJacobianFailsTheIterateWithItsPoint`. Run by the sub-thread, all pass (`tmp/e1-d1/`): those two classes and `RestIslandTest` (4), `RestResolutionWorldTest` (3), `FlowControlTest` (14), `ActuatedValveTest` (4), `CoolingTowerRuntimeTest` (6), `PrecipitatedSolidsTest` (17), `NetworkRegimeTest` (9), `TraceStepFloorTest` (2), `ScheduledTransferTest` (6), `ConservativeTransportTest` (4), `PhaseLayoutTest` (3), `TraceTruncationLayoutTest` (9), `NitrogenInitializationTest` (4). No reference moved. The main thread read the diff against the brief. The rest is the final lane's.
+
+### The replay on them (runs 19 to 21, measured): nothing changed in the outcome
+
+The idle slices still cost 0.8 to 1.5 s, and the restart at tick 14 386 still misses the deadline at every slice length. The candidate "the island then rests" is refuted: two more conditions answer "not at rest" before the path rule is asked.
+
+- **F1, the tank's residue.** The tank (open, 4 561.6 m³) holds 8.34 g of gas, 0.151 mol in 3.7 L at 310 K, the same to the last digit in every idle slice. **Read:** 3.7 L is below the bag's resolution (`PassiveStepSolver.HOLDS_NOTHING`, 1e-6 of the capacity: 4.56 L), so the vessel holds no fluid, is laid out dry and nothing vents it (decision D59 (2)); `OpenVessel.releasing` still says an open vessel holding gas has something to give, and `atRest` answers no. Two rules disagree on whether the residue is there.
+- **F2, the drum's account.** At the start of every 20 s idle slice `SoluteExchange.exchange` settles an account in the drum (the account part alone; no salt, speciation, solid or cracking part), on a drum whose state is the same each time. An exchange that converted keeps the interval off the rest path. **Not diagnosed:** which account, and what gives it back every slice.
+
+Before these builds the tank was empty in the probed idle slices and the path rule was the first to answer; D1 changes the solve at tick 13 606, and the tank now keeps a residue. **Candidate, not checked.**
+
+Proposals (none built):
+
+- **F1:** `releasing` asks what the step asks: a vessel that holds no fluid has nothing to give. One line, in the rule's own stage.
+- **F2:** diagnose with one probe run (the account's compound and amount, and where it comes from).
+- The restart can only be judged once the idle island rests: one replay after F1 and F2.

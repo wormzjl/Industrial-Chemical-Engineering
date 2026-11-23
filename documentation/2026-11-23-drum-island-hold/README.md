@@ -13,10 +13,11 @@ Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf
 ## Code areas
 
 - `science/solute/CrackingPlan.java`: `apply` (the two progress tags' parts; a bound tag's remainder).
+- `science/fluid/network/NetworkReduction.java` (`pathDriven`): E1. `science/fluid/solver/SparseNewton.java` (`factor`): D1.
 - `science/fluid/network/PassiveNetwork.java` (`emptyVessel`, `wallAmbient`), `NetworkReduction.ambient`, `PassiveStepSolver` (the dry end state), `runtime/fluid/FluidFacts.java` (an empty row restated at load): A1 (a).
 - `science/fluid/network/SoluteExchange.java`: `crackingDue` (the flag where a vessel holds no liquid), `settles` (an account below its compound's roundoff).
 - `runtime/fluid/Reactions.java`: `gasPassage` (the cracking record's floor).
-- Tests: `CrackingExchangeTest` (2 new), `LightCrackingEngineTest` (1 new), `AccountExchangeTest` (1 new), `ChimneyTest` (1 new).
+- Tests: `CrackingExchangeTest` (2 new), `LightCrackingEngineTest` (1 new), `AccountExchangeTest` (1 new), `ChimneyTest` (1 new), `RestResolutionTest` (3 new), `SparseNewtonTest` (1 new).
 - `documentation/reference/code-guide/solutes-reactions.md`: the accounts', the cracking plan's and the light compounds' paragraphs.
 - Read, not changed: `NetworkReduction.atRest`, `pathDriven` and `drives`, `OneWayClosures.closeIllegalStarts`, `SparseNewton.solve`, `ColumnOperation.outletPlan`, `PortStreams.columnDensity`, `PassiveNetwork.Reservoir` and `emptyVessel`, `PhaseLayout.atmosphere` and `wallRow`, `PassiveStepSolver.sideCurve`, `HeatCurve.sample`, `IslandCoordinator.hold`, `TagTransport.Pass.account`.
 
@@ -29,10 +30,11 @@ Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf
 - 2026-11-23: A1 (a) built in the main thread (owner: "Build A1 (a)"): three places, about ten lines. 10 test classes pass (1 test new). Replayed three times (runs 12 to 14): the flip is gone, 4 deadline holds are left in the fill, slices after the fill cost 1 s, and the island holds for good at tick 14 386 on `Matrix values must be finite`. One probe run located it in the column port's junction.
 - 2026-11-23: the hold at tick 14 386 diagnosed (owner: "Diagnose it") with two probed replays (runs 15 and 16; `tmp/drum-hold/probes-restart.diff`). The chain: the account's last crumb at 39 991 J/mol, a generator left at 624 K, a start closure of 25 Pa at the restart, a blow-down, a refused matrix. A scratch experiment (the refused matrix as a failed iterate) reopened the line and then missed the deadline in the dead leg. No code changed.
 - 2026-11-23: D3 diagnosed (owner: "Diagnose D3") with two probed replays (runs 17 and 18; `tmp/drum-hold/probes-rest.diff`). The idle island does not move, and `NetworkReduction.pathDriven` keeps it awake: three connections read 3.4 to 99.7 Pa in their upper end's column and 0 in the lower's. 33 passes and 1 s a slice. E1 proposed. No code changed.
+- 2026-11-23: E1 and D1 built by an Opus high sub-thread on the main thread's brief (owner: "Start it"; the first start failed on a stale sign-in, the retry ran). 15 test classes pass, 4 tests new; the main thread reviewed the diff. Replayed three times (runs 19 to 21): the outcome did not change. Two more conditions keep the idle island awake: the tank's 8.34 g gas residue (F1) and an account that settles in the drum every slice (F2).
 
 ## Open items
 
-- E1 (the rest gauge reads a path, each connection once): proposed, not built. Then one replay: does the island rest, and what does the restart do from rest.
+- F1 (an open vessel that holds no fluid is not releasing): proposed, not built. F2 (the drum's account every slice): to diagnose. Then one replay: does the island rest, and what does the restart do from rest.
 - D1 (a non-finite Jacobian as a failed iterate) and D2 (the account's crumb, form a or b): proposed, not built.
 - A1 (b) and a plain sink's pressure by height: the owner's physics choices, not built.
 - A2: decided after A1, on the new counts.

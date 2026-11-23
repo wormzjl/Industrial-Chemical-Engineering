@@ -362,9 +362,13 @@ public final class SparseNewton {
         }
         return factor(x,derivatives,workspace,pattern,calls);
     }
-    /** The ordering, numeric matrix and factorization are the same whichever sweep filled the entries. */
+    /** The ordering, numeric matrix and factorization are the same whichever sweep filled the entries. A Jacobian with a
+     * non-finite entry fails the iterate as a singular one does: a {@link Nonconvergence} at {@code x}. */
     private static int factor(double[] x,double[] derivatives,Workspace workspace,Pattern pattern,int calls) {
-        var numeric=pattern.numericMatrix(derivatives);
+        SparseMatrix numeric;
+        // The pattern is fixed and valid, so the values are all the matrix can refuse.
+        try{numeric=pattern.numericMatrix(derivatives);}
+        catch(IllegalArgumentException nonFinite){workspace.invalidate();throw new Nonconvergence("Non-finite Newton Jacobian",x);}
         try{if(workspace.ordering==null)workspace.ordering=SparseLuSolver.prepareOrdering(pattern.symbolicMatrix());workspace.factorization=workspace.shared.factors(pattern).factor(numeric,workspace.ordering);workspace.matrix=numeric;workspace.jacobianPoint=x.clone();}
         catch(SparseLuSolver.SolveFailure failure){workspace.invalidate();throw new Nonconvergence("Singular Newton Jacobian: "+failure.getMessage(),x);}
         return calls;
