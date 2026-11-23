@@ -4,7 +4,7 @@ Purpose: an island of an air cooler, a drum, a flare and a tank on the test plan
 
 Lane: solver (`science/solute/CrackingPlan`, `science/fluid/network/SoluteExchange`, `runtime/fluid/Reactions`; read: `PassiveStepSolver`). Class: defect fix.
 
-Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf`. Four fixes built (the holds that never cleared, and the cracking that cold streams were given); the island's cost (the air cooler's heat curve sampled again every substep, the Newton stalls) is diagnosed in part and not built. Not merged; no final lane; not seen in a client.
+Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf`. Four fixes built (the holds that never cleared, and the cracking that cold streams were given); the island's remaining deadline holds are diagnosed (an empty floating-roof tank reads 101 325 Pa, one holding a gram reads its roof's 102 615 Pa at y -48) and not built. Not merged; no final lane; not seen in a client.
 
 ## Documents
 
@@ -17,19 +17,20 @@ Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf
 - `runtime/fluid/Reactions.java`: `gasPassage` (the cracking record's floor).
 - Tests: `CrackingExchangeTest` (2 new), `LightCrackingEngineTest` (1 new), `AccountExchangeTest` (1 new).
 - `documentation/reference/code-guide/solutes-reactions.md`: the accounts', the cracking plan's and the light compounds' paragraphs.
-- Read, not changed: `PassiveStepSolver.sideCurve`, `HeatCurve.sample`, `IslandCoordinator.hold`, `TagTransport.Pass.account`.
+- Read, not changed: `PortStreams.columnDensity`, `PassiveNetwork.Reservoir` and `emptyVessel`, `PhaseLayout.atmosphere` and `wallRow`, `PassiveStepSolver.sideCurve`, `HeatCurve.sample`, `IslandCoordinator.hold`, `TagTransport.Pass.account`.
 
 ## History
 
 - 2026-11-23: the owner's client held island 1496 (thread dumps: workers in `HeatCurve.sample`). The owner saved and closed the client; the main thread replayed a copy of the save on the review server five times with a scratch GameTest and scratch worker counters (`tmp/drum-hold/`: the test, the probes' diff, the logs; nothing of them in the tree). Two causes measured, no code changed.
 - 2026-11-23: the owner: at this temperature cracking should not be considered. Read: the cuts' law has its 613 K floor; the vessel's exchange and the light gas steps had none. Three fixes proposed.
 - 2026-11-23: built in the main thread (owner: "Build all three"): B, the exchange's flag, the gas steps' floor. The replay on them found a fourth cause at the same vessel (an account below its compound's roundoff), measured with one probe run and fixed. `testClasses` passes; 15 test classes pass (4 tests new); no printed reference of the last lane moved beyond the exact slopes'. The replay on the four fixes brings the island to rest with no hold that repeats.
+- 2026-11-23: A1 and A2 diagnosed (owner: "Diagnose them") with three probed replays (runs 9 to 11; probes out of the tree, `tmp/drum-hold/probes-a1.diff`). The island is a first fill, not a line near rest. The stalls are a 1290 Pa jump at the tank's first gram. Two forms proposed for A1; A2 waits for A1. No code changed.
 
 ## Open items
 
-- A2: the form of the curve's keep rule (by a tolerance, or once a slice), after its effect in numbers. The owner's choice.
-- A1: why the island rejects about half of its step attempts near rest. With the fixes the replay still takes 6 `round deadline` holds and 1 active-set hold before it rests.
-- The island vents 1.8 to 10.6 kg/s for about 300 ticks in the replay: not explained.
+- A1: form (a) (an empty open vessel states its surface pressure) or (b) (a closed slack bag at the atmosphere of its height). The owner's choice; then one replay.
+- A2: decided after A1, on the new counts.
+- The island vents 1.8 to 10.6 kg/s for about 300 ticks in the replay: the flare is the candidate; why the island then rests is not checked.
 - The client's changing island ids at the first four holds.
 - Whether the earlier rig's `tag amounts … -2.58e-26` hold is B.
 - The final lane (599 of 651 `test` classes selected for the branch); a check in the owner's client.

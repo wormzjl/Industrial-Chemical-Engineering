@@ -8,7 +8,7 @@ Method: the review server (`runReviewWorldServer`, wall budget 2 s; the client's
 
 ## Expected
 
-- The line is a gas stream at 329.68 K and 1.122 bar into an air cooler (ambient 298.15 K), a drum, a vent. It is near rest: between substeps the cooler's inlet moves by 1e-7 K and 0.02 to 0.06 Pa. A 20 s slice of such a line is a few steps.
+- The line is a gas stream at 329.68 K and 1.122 bar into an air cooler (ambient 298.15 K), a drum, a vent. It is a first fill, not a line near rest as this review first said (corrected 2026-11-23, section "A1 and A2 diagnosed"): 8.08 kg/s enter an empty drum. The streams themselves move slowly (the cooler's inlet by 1e-7 K and 0.06 Pa in 4 ms), so a 20 s slice of such a line is a few steps.
 - A vessel that holds 0.1 g of gas with 2.0e-24 kg of a cut marked cracked turns that into products; both progress tags (`cracked`, `cracked_paid`) end at exactly 0.
 
 ## What the code did
@@ -28,7 +28,7 @@ The counts are run 5's. Where the budget cuts an attempt they differ a little fr
 
 1. **Measured.** The only heat curve sampled is the air cooler's inlet end (`AirCooled`, 288.15 K to 339.68 K): 37 flashes a curve, one curve per accepted substep and more at the start seeds. 64 % of the worker's flashes in attempt 3.
 2. **Read.** `PassiveStepSolver.sideCurve` keeps a curve only while the node's state is the same object (`keeps`: `old.start()==start`). Every accepted substep makes a new state, so a stream that moved in its seventh digit is sampled again. A retry starts on a fresh `RetainedSolver` and samples all of it again.
-3. **Measured.** The 5 s slice took 19 accepted substeps (0.26 s each) and 17 rejected: 12 `Newton line search stalled`, 3 `Newton iteration limit`, 1 `Matrix values must be finite`, 1 `Singular Newton Jacobian`; 182 Newton solves, 1672 iterations. The island's first hold in the client was the same family (`Phase/device active-set cycle`). **Not diagnosed**: which equation stalls.
+3. **Measured.** The 5 s slice took 19 accepted substeps (0.26 s each) and 17 rejected: 12 `Newton line search stalled`, 3 `Newton iteration limit`, 1 `Matrix values must be finite`, 1 `Singular Newton Jacobian`; 182 Newton solves, 1672 iterations. The island's first hold in the client was the same family (`Phase/device active-set cycle`). Diagnosed in the section "A1 and A2 diagnosed".
 
 ### B. A hold that never clears
 
@@ -42,7 +42,7 @@ The counts are run 5's. Where the budget cuts an attempt they differ a little fr
 
 - **B, a fix in its stage.** `apply` splits the cracked mass into its two parts without the difference: where all of `cracked + paid` cracks, both tags end at exactly 0; where the carrier's mass limits it, the paid part is `min(paid, x − xu)`. The mass that cracks and the products are unchanged. **Read, same pattern, not hit:** line 216, `held − removed`, where the yields sum to 1 only to roundoff; the last product takes the remainder. Test: the vessel's numbers above, inline.
 - **A2, the curve (owner's choice; the effect in numbers is not computed yet).** (a) keep an end's curve across substeps while its stream is the same within a tolerance on pressure and composition; (b) sample once a slice, at the slice's first state, as a coupled exchanger side reads its partner. Either removes about two thirds of this island's flashes.
-- **A1, the stalls.** Needs its own diagnosis on this island (the scratch replay reproduces it): 17 of 36 attempts rejected on a line near rest.
+- **A1, the stalls.** Needs its own diagnosis on this island (the scratch replay reproduces it): 17 of 36 attempts rejected. Done: section "A1 and A2 diagnosed".
 
 ## Not explained
 
@@ -84,4 +84,53 @@ Tests (all pass; `testClasses` compiles):
 
 The replay on the four fixes (run 8, 45 s, the same copy of the save), **measured**: island 1496 commits from tick 13 156 to rest (`STEADY: no flow`) and on to tick 310 597, with no hold that repeats. On the way: 6 `round deadline` holds and 1 `Phase/device active-set cycle` (slices of 100, 50, 25 and 12 ticks between ticks 13 156 and 13 568), each passed by a shorter slice. That is A1 and A2, not built.
 
-Not explained: the island vents 1.8 to 10.6 kg/s between ticks 13 231 and 13 562 before it comes to rest.
+The island vents 1.8 to 10.6 kg/s between ticks 13 231 and 13 562 before it comes to rest. **Candidate:** the flare, which must pass the 8.08 kg/s that enter the drum once the drum stands at its 2 bar set point; why the island then rests is not checked.
+
+## A1 and A2 diagnosed 2026-11-23 (owner: "Diagnose them")
+
+Method: runs 9 to 11 of the replay with scratch prints in the worker (the island's graph, every step attempt with its flows and the states of five nodes, the largest residual rows of a failed Newton, the column choice of the drain line). The probes are out of the tree (`tmp/drum-hold/probes-a1.diff`).
+
+### The island (measured, the graph at tick 13 156)
+
+```
+column port 1378 (2.5 bar, 332 K, 16.16 kg/s)
+  -> valve -> junction 62 -+-> old sink 63 (8.08 kg/s)
+                           +-> air cooler 1408 -> drum 1435 (closed, empty, y -58)
+                                   drum VAPOR  -> flare 1437 (valve, 2 bar, closed)
+                                   drum LIQUID -> 2 m down, 247 L line -> valve -> tank 1463 LIQUID (floating roof, empty, y -60)
+```
+
+8.08 kg/s reach the drum at 309.6 K with 0.57 % of condensate (0.046 kg/s).
+
+### Expected
+
+A closed drum that takes 8 kg/s of gas rises to the flare's 2 bar in seconds, and its condensate runs down the 2 m leg into the tank at 0.046 kg/s. The tank's roof stands at the atmosphere, so nothing comes back.
+
+### What the code did
+
+1. **Measured.** The first substep, 4 s, is accepted: the drum holds 32.3 kg at 101 325 Pa in a bag of 14.4 m³ (the first fill of a closed vessel, decision D54), with 0.18 kg of liquid.
+2. **Measured.** From t = 4 s every attempt from 8 s down to 8 ms is rejected (line search stalled, singular Jacobian, non-finite matrix, iteration limit; the largest residual rows are the tank's and the drain line's junction's). Steps of 2 to 4 ms are accepted, and in them the drain line's flow alternates: +1.80, −3.60, +1.79, −2.69 kg/s. That is 7.0 g into the tank in one step and all of it back in the next. The tank is empty after every second step.
+3. **Measured.** The pressure difference across the tank's valve at a pass's start is +93 Pa while the tank is empty and −1196 Pa once it holds the 7 g: the tank's end reads 101 325 Pa empty and 102 614.9 Pa holding anything.
+4. **Read.** An open vessel's surface stands at the atmosphere of its fill height (`PassiveNetwork.Reservoir`, chimney decision C1 B; `PhaseLayout.atmosphere`: 101 325 − 11.62 Pa a block above y 63). The tank's fill height is y −48: 102 614.9 Pa, to the digit. An empty vessel has no such state: it shows `NetworkReduction.ambient`, 101 325 Pa at any height (`PassiveNetwork.emptyVessel`, decision D54). A closed vessel's slack bag stands at 101 325 Pa at any height (`PhaseLayout.wallRow`).
+5. **The mechanism (measured and read).** In a world at y −60 the tank's roof stands 1290 Pa above the filling drum. Into the empty tank the line is driven forward by 94 Pa; the first gram in the tank states the roof's pressure, and the same line is driven back by 1196 Pa until the tank is empty again. Neither layout is consistent over a step longer than a few ms, so the pass alternates (`Phase/device active-set cycle`) or the Newton stalls on the jump, and the slice misses its deadline.
+6. **Measured.** Each round trip turns 6.8 g of the drum's liquid into vapour in the line's junction (a 1 kg buffer that starts at the port's 332 K; it cools 3.4 K a round trip).
+7. **Read.** The drain leg's column is not a liquid leg: by decision D34 (`PortStreams.columnDensity`) 0.18 kg of liquid in a 247 L line is 2.9 kg/m³, a head of 57 Pa. A head of 1290 Pa needs about 16 kg of condensate, six minutes of it.
+8. **Not read.** Which rule closes the tank's line once the tank holds 1.0e-4 kg of gas; after it the steps grow to 0.45 s. All 7 holds of run 8 lie between ticks 13 156 and 13 568.
+
+At sea level the jump is 0 at a fill height of y 63 and has the other sign above it, so worlds near y 63 do not show the hold; the test world's floor is y −60.
+
+### A2 in numbers (measured, run 5)
+
+| Slice | Flashes | The cooler's curves | Flashes with one curve a slice |
+|---|---|---|---|
+| 20 s | 586 | 10 (370) | 253 (−57 %) |
+| 10 s | 1041 | 18 (666) | 412 (−60 %) |
+| 5 s | 1332 | 23 (851) | 518 (−61 %) |
+
+The curve count follows the accepted substeps, and A1 makes most of them. Over 4 s of the fill the cooler's inlet moves 343 Pa (0.3 %) and 0.004 K: a curve kept for a slice is off by that much. **Estimate, not computed in the model:** below 0.5 % of the cooler's duty (about 340 kW).
+
+### Proposals (none built)
+
+- **A1 (a), recommended: an empty open vessel states its own surface pressure.** The empty tank's end reads the atmosphere at its fill height, as it does with a gram in it. The jump goes; C1 B already says what the surface is. Effect: an empty open vessel's end moves by 11.62 Pa for each block its fill height stands from y 63 (here +1290 Pa); a vessel that holds anything does not move. Here the drum then does not drain until it is full and its pressure passes the tank's less the leg's head. **Candidate until replayed:** that this removes every hold of the fill.
+- **A1 (b), the owner's physics choice: a closed vessel's slack bag stands at the atmosphere of its own height.** The drum at y −58 would fill at 102 731 Pa, above the tank's roof, and drain from the first second. It changes C1 B's second half (a closed wall at 101 325 Pa): every closed vessel's first fill moves by 11.62 Pa a block from y 63, and the references of tests placed at other heights move.
+- **A2: decide after A1.** With the fill taking a few substeps a slice, one curve a substep is tens of flashes, not hundreds. If still wanted: (a) keep a curve while its stream is the same within a tolerance, error bounded by the tolerance; (b) one curve a slice, error as above. Before either is built: read that the heat row gives the kept curve's duty to the stream as it is, so energy stays exact.
