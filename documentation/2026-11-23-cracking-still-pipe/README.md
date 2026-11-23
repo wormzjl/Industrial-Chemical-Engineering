@@ -23,10 +23,12 @@ Status: In progress since 2026-11-23. Fix A is built on `claude/codex-merge-opti
 
 - 2026-11-23: headless server runs of the column test world on the fix (`runReviewWorldServer -PreviewBatch=review-column-test-world`, owner's request). As committed (1600 ticks past the start, to online tick 2528): all 7 review tests pass, no `round deadline` line. Once more with the wait at 6000 ticks (to online tick 6928; a scratch edit, restored): the same, the 6000 ticks in 2 s of wall time, so no pass of seconds ran. The unfixed run of the same plant (the sub-thread's instrumented rig) logged 24 `round deadline` lines, at committed ticks 2009 and 4154, with passes of 8 to 9 s. Both fixed runs keep the start's hold on island 1376 at committed tick 401 (a line search stalled at residual 0.0741, three lines), which clears; it is on 0.36.0 and 0.37.0 alike. The two rigs differ after the start (the sub-thread's adds its stages), and the fixed runs carry no pass counter: that the same pipe was skipped is inferred from the missing holds and the wall time.
 
+- 2026-11-23: B diagnosed in the main thread (owner's request), no code change. A scratch copy of the march (`tmp/cracking-still/CrackingMarchTraceTest.java`) reproduces the stalled pass bit for bit: 8357 of 8370 rejections are the Newton not converging on the propane dehydrogenation's entry, because the Jacobian's difference step (4.9e-7) is 10 000 times the hydrogen there. A step of 1e-11 completes the pass in 4255 steps. Real slow streams (500 to 700 K, 1e3 to 1e9 s) complete as the code is, in 548 to 1940 steps. The fired coil's hold costs 2454 steps at its normal flow and 8479 to 18 049 at a hundredth to a thousandth of it (review, sections B and C).
+
 ## Open items
 
-- B: the march's cost on the gas steps at a long residence time (a real slow stream can still use the whole step budget).
-- C: the march takes no checkpoint and a retry repeats it.
+- B (the difference step against trace amounts): diagnosed, not fixed; it needs a residence time fix A no longer passes. Options in the review.
+- C: the fired coil's hold costs up to 18 000 march steps a slice at a low flow; the march takes no checkpoint and a retry repeats it. Options in the review; the owner's choice.
 - The fired coil's branch in the owner's world was not captured; the fix is not seen in a client.
 - Why a 458 K exchanger side was switched hot (candidate: the warm form reads the same residence time).
 - The final lane for this change.
