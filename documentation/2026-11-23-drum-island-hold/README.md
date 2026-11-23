@@ -4,7 +4,7 @@ Purpose: an island of an air cooler, a drum, a flare and a tank on the test plan
 
 Lane: solver (`science/fluid/network/PassiveNetwork`, `science/solute/CrackingPlan`, `science/fluid/network/SoluteExchange`, `runtime/fluid/Reactions`; read: `PassiveStepSolver`). Class: defect fix.
 
-Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf`. Four fixes built (the holds that never cleared, and the cracking that cold streams were given); A1 (a) built: an empty open vessel shows its surface pressure, and the drain line's flip is gone. The replay on it ends in another hold that never clears, diagnosed: the column port restarts after an idle period, the generator's line is closed at the start, and the dead leg behind it does not converge. Not merged; no final lane; not seen in a client.
+Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf`. Four fixes built (the holds that never cleared, and the cracking that cold streams were given); A1 (a) built: an empty open vessel shows its surface pressure, and the drain line's flip is gone. The replay on it ends in another hold that never clears, diagnosed: the column port restarts after an idle period and the generator's line is closed at the start. The idle island itself is motionless but never taken as at rest (the rest gauge reads a connection's two columns as a drive), diagnosed, not built. Not merged; no final lane; not seen in a client.
 
 ## Documents
 
@@ -18,7 +18,7 @@ Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf
 - `runtime/fluid/Reactions.java`: `gasPassage` (the cracking record's floor).
 - Tests: `CrackingExchangeTest` (2 new), `LightCrackingEngineTest` (1 new), `AccountExchangeTest` (1 new), `ChimneyTest` (1 new).
 - `documentation/reference/code-guide/solutes-reactions.md`: the accounts', the cracking plan's and the light compounds' paragraphs.
-- Read, not changed: `PortStreams.columnDensity`, `PassiveNetwork.Reservoir` and `emptyVessel`, `PhaseLayout.atmosphere` and `wallRow`, `PassiveStepSolver.sideCurve`, `HeatCurve.sample`, `IslandCoordinator.hold`, `TagTransport.Pass.account`.
+- Read, not changed: `NetworkReduction.atRest`, `pathDriven` and `drives`, `OneWayClosures.closeIllegalStarts`, `SparseNewton.solve`, `ColumnOperation.outletPlan`, `PortStreams.columnDensity`, `PassiveNetwork.Reservoir` and `emptyVessel`, `PhaseLayout.atmosphere` and `wallRow`, `PassiveStepSolver.sideCurve`, `HeatCurve.sample`, `IslandCoordinator.hold`, `TagTransport.Pass.account`.
 
 ## History
 
@@ -28,10 +28,11 @@ Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf
 - 2026-11-23: A1 and A2 diagnosed (owner: "Diagnose them") with three probed replays (runs 9 to 11; probes out of the tree, `tmp/drum-hold/probes-a1.diff`). The island is a first fill, not a line near rest. The stalls are a 1290 Pa jump at the tank's first gram. Two forms proposed for A1; A2 waits for A1. No code changed.
 - 2026-11-23: A1 (a) built in the main thread (owner: "Build A1 (a)"): three places, about ten lines. 10 test classes pass (1 test new). Replayed three times (runs 12 to 14): the flip is gone, 4 deadline holds are left in the fill, slices after the fill cost 1 s, and the island holds for good at tick 14 386 on `Matrix values must be finite`. One probe run located it in the column port's junction.
 - 2026-11-23: the hold at tick 14 386 diagnosed (owner: "Diagnose it") with two probed replays (runs 15 and 16; `tmp/drum-hold/probes-restart.diff`). The chain: the account's last crumb at 39 991 J/mol, a generator left at 624 K, a start closure of 25 Pa at the restart, a blow-down, a refused matrix. A scratch experiment (the refused matrix as a failed iterate) reopened the line and then missed the deadline in the dead leg. No code changed.
+- 2026-11-23: D3 diagnosed (owner: "Diagnose D3") with two probed replays (runs 17 and 18; `tmp/drum-hold/probes-rest.diff`). The idle island does not move, and `NetworkReduction.pathDriven` keeps it awake: three connections read 3.4 to 99.7 Pa in their upper end's column and 0 in the lower's. 33 passes and 1 s a slice. E1 proposed. No code changed.
 
 ## Open items
 
-- D3, the dead leg: stagnant junctions holding condensate cost 1 s a slice and stall the restart. To diagnose next.
+- E1 (the rest gauge reads a path, each connection once): proposed, not built. Then one replay: does the island rest, and what does the restart do from rest.
 - D1 (a non-finite Jacobian as a failed iterate) and D2 (the account's crumb, form a or b): proposed, not built.
 - A1 (b) and a plain sink's pressure by height: the owner's physics choices, not built.
 - A2: decided after A1, on the new counts.

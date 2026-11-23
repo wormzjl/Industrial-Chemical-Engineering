@@ -213,3 +213,39 @@ So that change alone turns the hold into deadline holds; it does not clear it.
 - **D1, the Newton's guard.** A non-finite Jacobian is a failed iterate with its point (`Nonconvergence`), so the pass loop's recoveries read it. Needed for "a numerical guard is a rejected trial step"; measured not to be enough here.
 - **D2, the crumb (the column's lane; the owner's choice of form).** (a) an outlet takes the account's energy in the ratio of the moles it takes, so what is left keeps the account's molar enthalpy; (b) an account below the take margin's remainder is idle. Either keeps the generator at 332 K over an idle period, and the restart's static drive at 0. Effect in numbers: 98 J and 1.4e-4 kg in this case.
 - **D3, the dead leg.** Diagnose next: which rows stall with the valve shut, and whether a junction may hold a leg's condensate. It is behind the 1 s slices and behind the restart that does not converge.
+
+## D3, the dead leg, diagnosed 2026-11-23 (owner: "Diagnose D3")
+
+Method: runs 17 and 18 of the replay on A1 (a), with scratch prints on two idle 20 s slices (the graph at the slice's start and end, every step attempt, every pass, and the rest test's drives and verdict; `tmp/drum-hold/probes-rest.diff`, nothing of it in the tree). The candidate above (condensate waiting in a junction's buffer) is wrong: **read**, a junction's buffer is a nominal mass for mixing (`PassiveStepSolver.HOLDUP_TAU`, decision D46) and never accumulates.
+
+### Expected
+
+With the port idle and its valve shut nothing flows. The drum holds 1.67 kg of water, less than the 10 kg a 2 m leg needs to lift the tank's roof (813.5 Pa short at the tank's inlet). The island is at rest and costs nothing until the port gives again.
+
+### What the code did (measured)
+
+1. **Nothing moves.** Over a 20 s slice every flow is below 1e-14 kg/s and every node's temperature, pressure and amounts are the same to 12 digits.
+2. **The slice is solved anyway.** `NetworkReduction.atRest` answers no, by `pathDriven`; no exchange and no conversion ran. The static drives it reads, Pa, each connection one way in its first end's column and the other way in its second's:
+
+   | Connection | Down, in the upper end's column | Up, in the lower end's column |
+   |---|---|---|
+   | cooler inlet junction to cooler outlet junction (2 m) | +3.84 | 0 |
+   | cooler outlet junction to drum (3 m) | +3.37 | 0 |
+   | drum's liquid port to the drain junction (2 m) | +99.71 | 0 |
+
+   The solved point stands in the lower ends' columns, where every drive is 0.
+3. **What the solve costs.** Each 4 s step is accepted with no flow after 4 passes. After each, the controller doubles to 8 s, and the 8 s step fails in 3 to 6 passes (line search stalled, singular Jacobian, iteration limit, the junctions' phases changing from pass to pass). A slice is 5 accepted steps, 3 rejected, 33 passes, about 1 s. The same every slice, for as long as the port is idle.
+
+### Why (read)
+
+- **The two columns.** By decision D34 a connection has a column for each end: what that end's port would stand in it (`PortStreams.columnDensity`). The junctions' buffers kept the mixture they last mixed, with its condensate: 4.9 % liquid by mass at the cooler's outlet, 11.7 % at its inlet, 43 % in the drain junction. As BULK ends their columns are their bulk densities, liquid included (2.37, 2.56 and 3.89 kg/m³; the gas alone is 2.24 to 2.26). The drum's liquid port stands 1.67 L of water in the 247 L leg: 8.97 kg/m³. Wherever the upper end's column is the heavier, the connection is static in one column and driven in the other (the bistability `StepEquations.columnEnds` names).
+- **The gauge's path.** `pathDriven` carries the largest drive from a stock node through the junctions and closes at a stock node. Nothing keeps it from leaving the drum by a connection in one column and closing at the drum by the same connection in the other: the drain leg alone reads 99.71 + 0 Pa, above the gauge's 0.1 Pa. Between two junctions the relaxation adds a connection's two columns again each round. The rule's own comment allows that it "may read a drive that is not there"; here it does, for good.
+- A circulation inside one connection (down in the heavy column, up in the light) is not something the network can carry: a connection has one flow. So no step ever removes the drive the gauge reads.
+
+**Not checked:** that the restart's stalls (above) are these same connections; why a doubled step fails where the 4 s step converges (candidate: the doubled step starts from the start estimate, which takes the driven column, and the 4 s step from the carried point).
+
+### Proposals (none built)
+
+- **E1, recommended: the gauge reads a path, not a connection's two columns.** A path between two gauges uses each connection once and one way; a path that returns by the connection it left by is not a drive. The drain leg then reads 99.7 − 813.5 Pa towards the tank, and the leg above reads 0 towards the sink: at rest from the tick the port goes idle. Loops of different connections stay `loopDriven`'s. No state and no flow law changes; an island the gauge wrongly kept awake rests. **Candidate until replayed:** that this island then rests, and what the restart does from rest.
+- **E2, the owner's physics choice, not needed for E1:** a junction's buffer gives a stagnant connection its gas's column, not its mist's. It would shrink the differences here from 3.4 to 3.8 Pa down to 0.2 to 0.5 Pa (the temperature layering alone), still above the gauge, so it does not replace E1.
+- D1 and D2 as proposed above. The order that tests one thing at a time: E1 and D1, replay, then D2.
