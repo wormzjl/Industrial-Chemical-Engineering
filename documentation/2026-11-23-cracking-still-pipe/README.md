@@ -8,6 +8,7 @@ Status: In progress since 2026-11-23. Fix A is built on `claude/codex-merge-opti
 
 ## Documents
 
+- [EXACT_SLOPES_PLAN.md](EXACT_SLOPES_PLAN.md): the plan for the plug's exact slopes (owner's choice 2026-11-23), with the counts verified in the scratch harness. Not built.
 - [CRACKING_STALL_REVIEW.md](CRACKING_STALL_REVIEW.md): the expected behaviour, the counts of the stalled pass, fix A and what is left.
 
 ## Code areas
