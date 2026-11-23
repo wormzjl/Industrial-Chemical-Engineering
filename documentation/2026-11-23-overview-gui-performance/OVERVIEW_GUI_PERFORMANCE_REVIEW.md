@@ -9,7 +9,7 @@
 - Second cost: the door column's rows were built every frame (`renderDevice` called `deviceRows()`), then compared deeply in `KitDoor.placeAll`. The published data changes about every 5 s. The column screen's Operation page did the same.
 - Fixes 1 to 5, 7 and 8 are built. An Overview sheet now makes 14 to 35 draw calls and a plain device sheet 18, in the render tool; every rendered sheet is identical before and after.
 - Finding 6 is counted and fixed where it is exact: an exchanger with both sides in one island samples 2 heat curves a slice plan in place of 4. A paired trim still samples 5 (outlet temperature) or 4 (duty) against a plain side's 2; reusing those needs one span for the pair, which moves references: the owner's choice, not built.
-- Frame time in a client is not measured, and nothing is seen in a client. The tests that ran are the new and edited ones; the wide run is the batch's final lane, not started.
+- Frame time in a client is not measured, and nothing is seen in a client. The final lane passed at `f9f36a985` (below).
 
 ## Findings
 
@@ -76,7 +76,9 @@ One `couple` call on a fresh solver; requests, and of them the curves sampled. B
 
 - `./gradlew testClasses compileFluidGameTestJava`: passes.
 - Tests run, all passing: `ExchangerCouplingTest.aSlicePlanCountsTheHeatCurvesItAsksForAndSamples` (new), `PipeMillFinishTest` (3, one new), `PipeMillChunkModelTest` (6), `DrumSurfaceLightTest` (2).
-- `node tools/merge-lane/affected.mjs select --since HEAD` for the third pass: `test` 452 of 650, `holdGates` 5, `equipmentGates` 1, the solver regression, the fluid GameTests and the campaign due. That is the final lane's run; it has not run. The first two passes selected no test.
+- The final lane, `bash tools/merge-lane/lane.sh head` at `f9f36a985`, once: `test` 513 of 650 classes, `holdGates` 9 of 10, `equipmentGates` 1, 3300 tests, 0 failures; chain-100 exact, deviation 0; 142 fluid GameTests pass (`LevelLoopGameTests` with the level-read check).
+- References against the last lane on this line of commits (`29fbb8d77`, 8 commits before `main`; `compare.mjs`): the 33 junction lines and their counters identical; `MIXED_GAS_COST` newtonSolves 313 and 313. Printed lines that differ and are not log noise: `ExchangerCouplingTest`'s four new `CURVES` lines; `CrudeUnitSampleTest` `SAMPLE_BODY packed` 23254 to 23256 and `MaterialSoluteTest`'s `WP3B_ASSAY` lines in another order, both in classes selected for files `main` changed after that lane (`WorldTopologyLedger`, `Separation`), not for this batch's; `PassiveStepSolverTest` `S1 counters` bytes a step 149361 to 147457 (two tanks) and 143752 to 144744 (heat side), not attributed (an allocation count; the test holds no bound on it).
+- Campaign on the watch seeds, refused 0. Cold 9 of 14 clean (8 before): E5 on 65, 101, 629, 752, 803 as before; seed 6's wall-deadline hold did not recur. Bundled 6 of 13 (7 before): wall deadline on 59, 145, 241, 431, 579, 941 as before and new on 47. Coking 1 of 2: 77, E2, as before. Seed 47 replayed once alone (`LANE_SEEDS=47`): clean in all four runs, so the hold is not counted.
 - Images: 102 Overview sheets and 15 plain device sheets rendered before and after, byte for byte the same. The sheets check the tool's batch, which draws through `HeldDraws` as the game does; they do not run the screen's own page code.
 - Not done: a client run. The no-view-build test for fix 4 was not written: the GameTest rig builds views for its open panels on the same ticks.
 - Finding 5: no test class loads `AssemblyScreen`. Its rows read the view (a new object per delivery), the units, whether a command waits, and the two maps `drafts` and `entryUnits`, whose every change adds one to `settingsRevision`.
