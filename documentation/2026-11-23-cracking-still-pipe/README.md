@@ -4,11 +4,11 @@ Purpose: the column test world held on `round deadline` at its start (0.37.0). F
 
 Lane: solver (`science/fluid/network/CrackingCoil`). Class: defect fix.
 
-Status: In progress since 2026-11-23. Fix A is built on `claude/codex-merge-optimization-d7ebaf` (the branch of the Overview GUI performance batch, the owner's dev client's worktree). Not merged; no final lane; run headless (below), not seen in a client.
+Status: In progress since 2026-11-23. Fix A (no pass on a still pipe) and the plug's exact slopes are built on `claude/codex-merge-optimization-d7ebaf` (the branch of the Overview GUI performance batch, the owner's dev client's worktree). Not merged; no final lane; fix A run headless (below); neither seen in a client.
 
 ## Documents
 
-- [EXACT_SLOPES_PLAN.md](EXACT_SLOPES_PLAN.md): the plan for the plug's exact slopes (owner's choice 2026-11-23), with the counts verified in the scratch harness. Not built.
+- [EXACT_SLOPES_PLAN.md](EXACT_SLOPES_PLAN.md): the plan for the plug's exact slopes (owner's choice 2026-11-23), with the counts verified in the scratch harness. Built.
 - [CRACKING_STALL_REVIEW.md](CRACKING_STALL_REVIEW.md): the expected behaviour, the counts of the stalled pass, fix A and what is left.
 
 ## Code areas
@@ -16,6 +16,7 @@ Status: In progress since 2026-11-23. Fix A is built on `claude/codex-merge-opti
 - `science/fluid/network/CrackingCoil.java`: `apply` skips a still pipe; `still(committed)`.
 - `science/fluid/network/SolidEventIntegrator.java`: `still(flows)` is visible to its package (no change to what it computes).
 - Test: `HotCoilTest.aStillCoilGetsNoPass`.
+- Exact slopes: `science/math/StiffMarch.java` (`Sloped`, the Newton's two Jacobians), `science/combustion/Mechanism.java` (`slopes`), `science/solute/LightCrackingPlan.java` (the plug's `Rates`), `science/reaction/CrackingPlug.java` (`field`, `Rates.slopes`, `evaluations`), `SolverDiagnostics.crackingPlugEvaluations`. Tests: `CrackingPlugSlopesTest` (5).
 - `documentation/reference/code-guide/solutes-reactions.md`: the hot coil's paragraph.
 
 ## History
@@ -26,10 +27,12 @@ Status: In progress since 2026-11-23. Fix A is built on `claude/codex-merge-opti
 
 - 2026-11-23: B diagnosed in the main thread (owner's request), no code change. A scratch copy of the march (`tmp/cracking-still/CrackingMarchTraceTest.java`) reproduces the stalled pass bit for bit: 8357 of 8370 rejections are the Newton not converging on the propane dehydrogenation's entry, because the Jacobian's difference step (4.9e-7) is 10 000 times the hydrogen there. A step of 1e-11 completes the pass in 4255 steps. Real slow streams (500 to 700 K, 1e3 to 1e9 s) complete as the code is, in 548 to 1940 steps. The fired coil's hold costs 2454 steps at its normal flow and 8479 to 18 049 at a hundredth to a thousandth of it (review, sections B and C).
 
+- 2026-11-23: the exact slopes built (owner: "Build exact slopes", "Start it"). Plan and harness check in the main thread; code and tests by an Opus high subagent from the plan (no Gradle); reviewed, compiled and run in the main thread. `testClasses` passes. `CrackingPlugSlopesTest` (5, new), `LightCrackingTest` (8), `CrackingPlugTest` (6), `HotCoilTest` (3), `LightCrackingEngineTest` (6), `StiffMarchTest` (4) and `DeterministicMathSourceTest` (2) pass. The captured pass: 4255 steps and 77 340 field evaluations, complete; the gas alone: 1807 steps (pinned after the first run; the harness gave 1811); a held coil over 1e4 s: 152 664 evaluations in place of about 1.78 M. Nine printed cracking lines moved in their last digits, within the march's 1e-6 (review, the table).
+
 ## Open items
 
-- B (the difference step against trace amounts): diagnosed, not fixed; it needs a residence time fix A no longer passes. Options in the review.
-- C: the fired coil's hold costs up to 18 000 march steps a slice at a low flow; the march takes no checkpoint and a retry repeats it. Options in the review; the owner's choice.
+- The exact slopes are not seen in a world: no headless run and no client since they were built.
+- C: the fired coil's hold still runs a full march a secant round (8479 steps over 1e4 s), now at 18 field evaluations a step in place of 210; the march takes no checkpoint and a retry repeats it. A warm start of the secant, or a step budget for the hold, is the owner's choice.
 - The fired coil's branch in the owner's world was not captured; the fix is not seen in a client.
 - Why a 458 K exchanger side was switched hot (candidate: the warm form reads the same residence time).
-- The final lane for this change.
+- The final lane: `affected.mjs select` names 599 of 651 `test` classes, 9 hold gates, 1 equipment gate and the regression (`SolverDiagnostics` changed). It records the moved cracking lines (review).

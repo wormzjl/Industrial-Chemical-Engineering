@@ -71,9 +71,47 @@ Options, none built:
 - A difference of 1e-11 alone for the plug: cures the captured pass, not the gas alone. Moves the cracking references within the march's tolerance.
 - The hold's cost: fewer secant rounds (a start from the last slice's wall heat), or a budget in steps for the whole hold that leaves the slice warm.
 
+## Exact slopes (built 2026-11-23, owner's choice)
+
+Plan: [EXACT_SLOPES_PLAN.md](EXACT_SLOPES_PLAN.md). Written by an Opus subagent from the plan, reviewed and run in the main thread.
+
+- `StiffMarch.Sloped`: a field that gives its slopes; its implicit steps take `I − h J_f` in place of forward differences. A field without slopes (combustion's `Plug`) runs the same difference loop as before (`StiffMarchTest` passes unchanged).
+- `Mechanism.slopes`: the gas steps' rates' slopes by the amounts at a fixed volume, closed form; `rates` is untouched. `LightCrackingPlan` is the plug's `Rates` and adds the volume's `r_j / N`.
+- `CrackingPlug.field`: the segment's field with its slopes, exact by the shares and the extents, one forward difference by `T / T_in`.
+- Counter `SolverDiagnostics.crackingPlugEvaluations`; `CrackingPlug.Result` and `Held` carry `evaluations` (one per call of the field).
+
+Measured (`CrackingPlugSlopesTest`, the captured call's numbers inline):
+
+| Case | Before | After |
+|---|---|---|
+| The captured pass (1.6e22 s) | 20 000 steps, 8370 rejected, 10 612 315 evaluations, no result | 4255 steps, 77 340 evaluations, complete, `T_out / T_in` 0.659569 |
+| The captured gas alone | no result at any difference step | 1807 steps, 33 374 evaluations, complete, `T_out / T_in` 0.948271 |
+| `hold` 673.15 K to 733.15 K over 1e4 s | 6 rounds, 8479 steps, about 1.78 M evaluations (8479 steps at 210) | 6 rounds, 8479 steps, 152 664 evaluations |
+
+The plan's harness gave 116 010 evaluations and 1811 steps for the first two: it counted a slopes call as two evaluations, and it took its slopes with `Math.pow` where the code uses `DeterministicMath`.
+
+### References that moved
+
+The plan expected none at the printed digits; that was wrong. Bound: the march's tolerance, 1e-6 of each entry a step (`CrackingPlug.TOLERANCE`); every assertion of the tests holds. Candidate reason, not checked: where the old Newton missed its tolerance the step was rejected, and the march took another sequence of steps.
+
+| Line | Before | After |
+|---|---|---|
+| `HotCoilTest` `T3_COIL` interval 1, firing | 231.6486 kJ/kg | 231.6487 kJ/kg |
+| `T3_COIL` interval 1, largest X | 43.2993 % | 43.2994 % |
+| `T3_COIL` interval 2, reaction | -43.3878 kJ/kg | -43.3879 kJ/kg |
+| `T3_COIL` interval 2, the plug's wall | 231.7180 kJ/kg | 231.7181 kJ/kg |
+| `T3_COIL` interval 4, firing; reaction; largest X | 232.0081; -43.7165; 43.6055 % | 232.0082; -43.7166; 43.6056 % |
+| `T3_COIL` products | 0.969052 kg | 0.969053 kg |
+| `T4_COIL` the light steps of the last interval | 5.535929e-01 J/kg of 43.716540 kJ/kg | 5.535939e-01 J/kg of 43.716580 kJ/kg |
+| `LightCrackingEngineTest` `T4_COIL` interval 1, ethane's extent | 13.106220093853832 mol/kg | 13.106220093853668 mol/kg |
+| `T4_COIL` interval 2, ethane's extent | 13.107436538182988 mol/kg | 13.107436536957863 mol/kg |
+| `T4_COIL` interval 4, ethane's extent | 13.111233309600781 mol/kg | 13.111233316438266 mol/kg |
+
+`T3_COIL` interval 3, both `T3_SIDE` lines and the `T4_COIL` vessel line are unchanged. The final lane records the new lines.
+
 ## Not fixed, not checked
 
-- B and C are diagnosed above; neither is fixed. The march still takes no checkpoint, and a retry repeats it unchanged.
+- B is fixed by the exact slopes. C is 12 times cheaper a step and otherwise as it was: the hold still runs a march a secant round, the march takes no checkpoint, and a retry repeats it unchanged.
 - **The owner's client** (island 1397, committed tick 4800): its worker was in the fired coil's branch (`CrackingPlug.hold`). No call of that branch was captured. The same residence-time line feeds it: candidate.
 - **Why a 458 K side was hot.** A side turns hot where its warm form's largest share reaches 1 % (`Reactions.HOT`). Candidate: the warm form (`Reactions.passage`, `volumeFlow`) reads the same residence time from the remnant flow. Not read.
 - The fix ran headless (README, history): no `round deadline` hold through online tick 6928. Not seen in a client; the owner's stalled save was not replayed.
