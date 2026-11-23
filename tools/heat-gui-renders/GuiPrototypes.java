@@ -93,12 +93,12 @@ public final class GuiPrototypes {
         // A focused render can skip the unrelated equipment fixtures.
         List<Prototype> all;
         if (only.startsWith("pollution-map")) all = pollutionMap();
-        else if (only.startsWith("boundary-overview-built")) all = BoundaryOverviewRender.sheets();
-        else if (only.startsWith("process-equipment-overview-")) all = ProcessEquipmentOverviewRender.sheets();
-        else if (only.startsWith("cooling-overview-built")) all = CoolingOverviewRender.sheets();
-        else if (only.startsWith("furnace-overview-built")) all = FurnaceOverviewRender.sheets();
+        else if (only.startsWith("boundary-overview-built")) all = framed(BoundaryOverviewRender.sheets());
+        else if (only.startsWith("process-equipment-overview-")) all = framed(ProcessEquipmentOverviewRender.sheets());
+        else if (only.startsWith("cooling-overview-built")) all = framed(CoolingOverviewRender.sheets());
+        else if (only.startsWith("furnace-overview-built")) all = framed(FurnaceOverviewRender.sheets());
         else if (only.startsWith("equipment-constructor-heater-")) all = heaterConstructors();
-        else if (only.startsWith("exchanger-overview")) all = ExchangerOverviewPrototypes.sheets();
+        else if (only.startsWith("exchanger-overview")) all = exchangerOverviews();
         else all = prototypes();
         for (var p : all) {
             if (!p.file().startsWith(only)) continue;
@@ -123,12 +123,12 @@ public final class GuiPrototypes {
         out.addAll(OperationPrototypes.operation());
         out.addAll(EquipmentOverviewPrototypes.sheets());
         out.addAll(StorageOverviewPrototypes.sheets());
-        out.addAll(VesselOverviewRender.sheets());
-        out.addAll(BoundaryOverviewRender.sheets());
-        out.addAll(ProcessEquipmentOverviewRender.sheets());
-        out.addAll(CoolingOverviewRender.sheets());
-        out.addAll(FurnaceOverviewRender.sheets());
-        out.addAll(ExchangerOverviewPrototypes.sheets());
+        out.addAll(framed(VesselOverviewRender.sheets()));
+        out.addAll(framed(BoundaryOverviewRender.sheets()));
+        out.addAll(framed(ProcessEquipmentOverviewRender.sheets()));
+        out.addAll(framed(CoolingOverviewRender.sheets()));
+        out.addAll(framed(FurnaceOverviewRender.sheets()));
+        out.addAll(exchangerOverviews());
         out.addAll(OperationPrototypes.wall());
         out.add(titleStrip());
         out.addAll(machines());
@@ -152,6 +152,21 @@ public final class GuiPrototypes {
         out.addAll(OperationPrototypes.reactions());
         out.addAll(pollutionMap());
         return out;
+    }
+
+    /** Built equipment Overview sheets, each drawn in one batch, as FluidDeviceScreen draws its Overview frame. */
+    static List<Prototype> framed(List<Prototype> sheets) {
+        return sheets.stream().map(p -> framed(p)).toList();
+    }
+
+    private static Prototype framed(Prototype p) {
+        return new Prototype(p.file(), p.width(), p.height(), (d, s) -> d.c.batch(() -> p.body().accept(d, s)), p.scrolls());
+    }
+
+    /** The exchanger's Overview sheets: the built ones in one batch, the construction design sheets as they were. */
+    private static List<Prototype> exchangerOverviews() {
+        return ExchangerOverviewPrototypes.sheets().stream()
+                .map(p -> p.file().startsWith("exchanger-overview-built-") ? framed(p) : p).toList();
     }
 
     /**

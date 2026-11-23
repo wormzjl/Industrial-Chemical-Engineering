@@ -349,6 +349,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private com.wormzjl.icheme.science.fluid.network.FlowControl.ValveSource valveSource=com.wormzjl.icheme.science.fluid.network.FlowControl.ValveSource.NONE;
     /** A control valve's selected sensor, a draft until Apply (ValveSignal; null for none); and the published choices and selection the widgets were placed for. */
     private UUID valveSensor;private String sensorsShown="";
+    /** The published data the sensors' line was last read from: it is read again only when new data arrives. */
+    private FluidNetwork.MenuData sensorsData;
     /** The choice row under the pointer this frame and its hover (KitDoor.choice): a choice's hover stands beside the door column, level with its row. */
     private Rect hoverChoice;private String hoverChoiceText;
     private boolean canEdit(){return !menu.debug()&&menu.clientData()!=null;}
@@ -585,8 +587,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         stillDrafts.refresh(data.view().still(),fields,follow,()->rebuildNext=true);
         converterDrafts.refresh(data.view().converter(),fields,flowRateUnit,converterDraft.follows(pending),()->rebuildNext=true);
         // A control valve's Sensor group lists the sensors linked to it: a sensor fitted, removed or wired moves the rows under it.
-        String sensors=data.valve()==null||data.valve().sensors()==null?"":data.valve().sensors().stream().map(v->v.id()+" "+v.label()).toList()+" "+data.controls().sensor();
-        if(!sensors.equals(sensorsShown)){sensorsShown=sensors;rebuildNext=true;}
+        if(data!=sensorsData){
+            String sensors=data.valve()==null||data.valve().sensors()==null?"":data.valve().sensors().stream().map(v->v.id()+" "+v.label()).toList()+" "+data.controls().sensor();
+            if(!sensors.equals(sensorsShown)){sensorsShown=sensors;rebuildNext=true;}
+            sensorsData=data;
+        }
         revision=data.view().inputRevision();
         if(!follow||revision==loadedRevision)return;
         loadedRevision=revision;var c=data.controls();
@@ -720,6 +725,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         furnaceFigureLayout = null;
         exchangerFigureLayout = null;
         processFigureLayout = null;
+        shownRows = null;
+        placedRows = null;
         door.view().shown(true);
         clearWidgets();editors.clear();nameEntry.forget();labels.clear();componentDropdown=null;
         var data=menu.clientData();
@@ -1039,8 +1046,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         // The door column's widgets follow its scroll before they draw.
         door.place(leftPos,topPos);
         // An open tour takes the pointer: the page under it shows no hover.
-        if(tour.isOpen()){super.render(g,-1,-1,partialTick);tour.render(g,font,width,height,mouseX,mouseY);return;}
-        super.render(g,mouseX,mouseY,partialTick);
+        if(tour.isOpen()){frame(g,-1,-1,partialTick);tour.render(g,font,width,height,mouseX,mouseY);return;}
+        frame(g,mouseX,mouseY,partialTick);
         if(hovered!=null&&(componentDropdown==null||!componentDropdown.popupContains(mouseX,mouseY))){
             var lines=new ArrayList<net.minecraft.util.FormattedCharSequence>();
             for(var line:hovered.split("\\n"))lines.addAll(font.split(Component.literal(line),Math.max(160,width/2)));
@@ -1049,6 +1056,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             else g.renderTooltip(font,lines,mouseX,mouseY);
         }
         if(componentDropdown!=null)componentDropdown.renderSuggestions(g,mouseX,mouseY);
+    }
+    /** The Overview is all kit: its frame, widgets too, goes out in one batch (finding C4), as the kit screens draw theirs. */
+    private void frame(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        if (equipmentOverviewPage()) GuiCanvas.of(g, font).batch(() -> super.render(g, mouseX, mouseY, partialTick));
+        else super.render(g, mouseX, mouseY, partialTick);
     }
     /** The drawing's box inside the Control tab's HMI screen, as {@link #renderBg} drew it this frame. */
     private Rect drawingBox;
@@ -1916,6 +1928,20 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
      * bar, the kept widgets.
      */
     private final KitDoor door=new KitDoor();
+    /**
+     * A device's page's door rows as last built ({@link #shownDeviceRows}) and the four outside inputs they were built
+     * from: the published data, the selected sample, the instruments' sensors and ids and the block state. A draft or
+     * display change rebuilds the screen, which drops them. The instruments' record is found again with each delivery.
+     */
+    private List<Column.Row> shownRows;
+    private FluidNetwork.MenuData shownData;
+    private String shownSample;
+    private Instrument.Metadata shownInstruments;
+    private Map<UUID,String> shownSensorIds;
+    private List<com.wormzjl.icheme.runtime.instrument.Sensor.Installed> shownSensors;
+    private net.minecraft.world.level.block.state.BlockState shownState;
+    /** The rows last handed to the door: unchanged rows are not placed again. */
+    private List<Column.Row> placedRows;
     private HeatFlowsheet flowsheet;private String flowsheetKey="";
     private int controlTop(){return FluidGuiLayout.DOOR_TOP;}
     private int controlBottom(){return imageHeight-FluidGuiLayout.DOOR_FOOT;}
@@ -1951,20 +1977,37 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     }
     /**
      * A device's page's door column (DeviceColumn, GUI_REVIEW.md order 1) in place of the old rail: from x 10 to
-     * {@link #side}, its bar right of it. Placed at each rebuild for its widgets and again each frame for its texts
-     * ({@link #renderDevice}).
+     * {@link #side}, its bar right of it. Placed at each rebuild for its widgets, and again for its texts when the
+     * published data, the selected sample, the instruments or the block state change ({@link #renderDevice}).
      */
     private void buildDevice(){
         if (equipmentOverviewPage()) {
-            door.layout(overviewLayout().readings(), deviceRows(), GuiCanvas.measure(font));
+            door.layout(overviewLayout().readings(), shownDeviceRows(), GuiCanvas.measure(font));
+            placedRows = shownRows;
             door.view().shown(overviewReadingsShown());
             if (overviewReadingsShown()) {
                 keepWidgets(exchanger() ? this::trimAction : airCooler() || furnace() ? this::controlAction : this::deviceAction);
             }
             return;
         }
-        door.layout(List.of(new Rect(10,controlTop(),side()-10,controlBottom()-controlTop())),side()+3,List.of(deviceRows()),GuiCanvas.measure(font));
+        door.layout(List.of(new Rect(10,controlTop(),side()-10,controlBottom()-controlTop())),side()+3,List.of(shownDeviceRows()),GuiCanvas.measure(font));
+        placedRows=shownRows;
         keepWidgets(this::deviceAction);
+    }
+    /**
+     * The device's page's rows, built again only when one of their outside inputs changes: a new delivery of the
+     * published data, the selected sample, the instruments fitted or the block state. Every draft or display change
+     * rebuilds the screen, which drops the rows.
+     */
+    private List<Column.Row> shownDeviceRows(){
+        var data=menu.clientData();var level=minecraft.level;
+        var state=level==null?null:level.getBlockState(menu.position());
+        if(shownRows==null||data!=shownData)shownInstruments=com.wormzjl.icheme.client.InstrumentRenderer.metadata(level,menu.position());
+        var ids=shownInstruments==null?null:shownInstruments.sensorIds();var sensors=shownInstruments==null?null:shownInstruments.sensors();
+        if(shownRows==null||data!=shownData||!selectedSample.equals(shownSample)||ids!=shownSensorIds||sensors!=shownSensors||state!=shownState){
+            shownRows=deviceRows();shownData=data;shownSample=selectedSample;shownSensorIds=ids;shownSensors=sensors;shownState=state;
+        }
+        return shownRows;
     }
     /** The device's page's column's rows, placed from x 10 to {@code FluidGuiLayout.side}. */
     private List<Column.Row> deviceRows(){
@@ -2125,9 +2168,13 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             rebuild();
         }
     }
-    /** A device's page's door column, placed again from this frame's view: its texts follow the plant with no rebuild. */
+    /**
+     * A device's page's door column, placed again when its rows are built again (the published data, the selected
+     * sample, the instruments or the block state changed): its texts follow the plant with no rebuild.
+     */
     private void renderDevice(GuiCanvas canvas,Skin skin){
-        door.place(deviceRows(),GuiCanvas.measure(font));
+        var rows=shownDeviceRows();
+        if(rows!=placedRows){door.place(rows,GuiCanvas.measure(font));placedRows=rows;}
         drawDoor(canvas,skin);
     }
     /** The door columns as placed: drawn clipped to their view, the view's bar, a row's hint read on hover. */
