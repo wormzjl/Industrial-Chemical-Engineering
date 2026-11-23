@@ -964,3 +964,22 @@ The three slices left: 36 and 41, where the outlet's pressure stands 70 to 80 kP
 **Not measured.** The buffers' size across an edit of the furnace island: the scratch edit matched none of the island's valves (pipe ids are not device ids), so no edit was made.
 
 **Open, one remark from reading the diff.** Where a fired coil delivers into something other than a fitting, its heat can be slightly negative if the outlet's pressure rises past the point where the stream already meets the set point; the committed three-argument law has the same property for an inlet that changes within a step.
+
+## The one-slice spikes left after P2, diagnosed (no change made)
+
+The owner asked for this beside the plan for the other heat controls. From runs 54 and 55 and a reading of `ShaftTrains`; no new run.
+
+**Expected.** When the column opens its feed valve, the feed pump speeds up to what the valve's flow needs, and the pressure behind the valve stays about where it was.
+
+**What the code does.**
+- Measured (run 55, the furnace probe's own line): the pump is a centrifugal pump on flow control with a set flow of 0.194 m³/s, more than the column asks for. Its speed share is 0.100 while the valve is shut, 0.402 in the first slice after the valve gets its first target (24.6 kg/s), then 0.340; at the next target (51.1 kg/s) 0.430 for one slice, then 0.384.
+- Measured: in each of those first slices the pressure behind the valve, which is the whole furnace island's, stands 70 to 80 kPa higher (251 to 334 kPa, 251 to 322 kPa), and the coils' outlet fittings flash to 639.91 and 639.14 K with the coils at no heat.
+- Read (`ShaftTrains`, lines 183 to 211 and 1143 to 1145): at each island dispatch the motor asks for the speed that delivers the pump's own set flow at the head booked in the last slice (`Duty.flowSpeed`), unless a flow valve in the pump's series regulated in that slice: then the speed is trimmed to leave a margin on the valve and never rises (`Duty.trimSpeed`, owner decision D4 of the pump and valve work, "Drive trims the valve"); a shut valve asks for the lowest speed.
+- Candidate (the two rules fit the speeds; which rule decided each slice was not printed): in the slice where a target appears or rises the valve opens wide and does not regulate, so the next speed comes from the set-flow rule and overshoots what the valve needs; one slice later the valve regulates on the excess head and the trim pulls the speed back. The pressure bump is that one slice of excess head.
+
+**Why P2 cannot remove it.** The fitting's contents are hotter than the set point at the higher pressure and the coil's only move is no heat. `FURNACE_OUTLET_PLAN.md` section 5 names this limit.
+
+**Options (the owner's; none built).**
+- A. The speed asked in a slice whose series valve has a mass target is the one that gives the valve's target flow with the trim's margin, not the pump's set flow. It needs the line's resistance at the new flow, which one booked slice gives only on an assumption (loss with the square of the flow above the static rise). Removes the bump; a change to the pump and valve rule D4.
+- B. Limit how far the speed may rise in one slice. A smaller bump over more slices; one more constant that the physics does not force.
+- C. Leave it: one slice of 1.0 to 1.8 K at each feed step, at the furnace outlet, on this plant.
