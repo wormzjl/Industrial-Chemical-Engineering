@@ -116,6 +116,20 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     private String refusal = "";
     private int sequence;
     private boolean followingEntries;
+    /**
+     * The Operation page's settings rows as last built ({@link #operationRows}) and what they were built from: the view
+     * delivered, the units, whether a command waits, and the revision of the drafts and of the entries' units (every change
+     * of either map adds one). The rows last handed to the settings door: unchanged rows are not placed again.
+     */
+    private @Nullable List<Column.Row> settingsRows, placedSettings;
+    private @Nullable OperationView settingsView;
+    private OperationColumn.@Nullable Units settingsUnits;
+    private boolean settingsQueued;
+    private int settingsRevision, settingsBuilt;
+    /** The Operation page's status as last read, for the view delivered and the information detail. */
+    private AssemblyColumn.@Nullable Status operationStatus;
+    private @Nullable OperationView statusView;
+    private @Nullable InformationDetail statusDetail;
 
     public AssemblyScreen(AssemblyMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -341,6 +355,8 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         }
         entries.clear();
         entryUnits.clear();
+        settingsRevision++;
+        placedSettings = null;
         clean = null;
         reading = null;
         if (operating != null) {
@@ -364,6 +380,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
             if (showSettings()) {
                 var rows = operationRows(operating);
                 door.layout(layout.settings(), rows, GuiCanvas.measure(font));
+                placedSettings = rows;
                 door.keep(this::entry, (spec, slot) -> addRenderableWidget(SkinButton.of(spec, slot, this::act, AssemblyScreen::skin)));
                 door.place(leftPos, topPos);
             }
@@ -397,8 +414,30 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         addRenderableWidget(key);
     }
 
+    /** The settings rows, built again on a new delivery, other units, a command queued or answered, or a changed draft or entry unit. */
     private List<Column.Row> operationRows(OperationView view) {
-        return OperationColumn.rows(operationInput(view), AssemblyScreen::lang, drafts, entryUnits);
+        var units = ClientConfig.operationUnits();
+        boolean queued = !pending.isEmpty();
+        if (settingsRows == null || view != settingsView || !units.equals(settingsUnits) || queued != settingsQueued
+                || settingsRevision != settingsBuilt) {
+            settingsRows = OperationColumn.rows(new OperationColumn.Input(view, queued, units), AssemblyScreen::lang, drafts, entryUnits);
+            settingsView = view;
+            settingsUnits = units;
+            settingsQueued = queued;
+            settingsBuilt = settingsRevision;
+        }
+        return settingsRows;
+    }
+
+    /** The Operation page's status words, read again on a new delivery or another information detail. */
+    private AssemblyColumn.Status operationStatus(OperationView view) {
+        var detail = ClientConfig.informationDetail();
+        if (operationStatus == null || view != statusView || detail != statusDetail) {
+            operationStatus = OperationColumn.status(view, AssemblyScreen::lang, detail);
+            statusView = view;
+            statusDetail = detail;
+        }
+        return operationStatus;
     }
 
     /** A set point's LCD entry: what the player typed, else the set point in force; a typed text is kept until Apply. */
@@ -412,6 +451,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         var draft = drafts.get(f.key());
         var editUnits = draft == null ? units : draft.displayUnits(units);
         entryUnits.put(f.key(), editUnits);
+        settingsRevision++;
         String shown = view == null ? "" : OperationColumn.values(view.setpoints(), units).getOrDefault(f.key(), "");
         box.setValue(draft == null ? shown : draft.show(f.key(), units));
         box.setResponder(text -> {
@@ -420,6 +460,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
             boolean applyQueued = pending.values().stream().anyMatch(command -> command.action() == AssemblyNetwork.Action.APPLY);
             if (!applyQueued && now != null && text.equals(OperationColumn.values(now.setpoints(), editUnits).get(f.key()))) drafts.remove(f.key());
             else drafts.put(f.key(), OperationColumn.Draft.edit(f.key(), text, editUnits));
+            settingsRevision++;
         });
         entries.put(f.key(), box);
         return addRenderableWidget(box);
@@ -549,7 +590,10 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
                     copyFeedbackTicks = 0;
                 } else if (command.action() == AssemblyNetwork.Action.APPLY) {
                     command.drafts().forEach((key, draft) -> {
-                        if (drafts.get(key) == draft) drafts.remove(key);
+                        if (drafts.get(key) == draft) {
+                            drafts.remove(key);
+                            settingsRevision++;
+                        }
                     });
                 }
             }
@@ -703,7 +747,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         if (nameHover != null) hovered = nameHover;
         // The status once, on the message display; its detail (where the structure changed) on hover.
         var operating = operationView();
-        var status = operating != null ? OperationColumn.status(operating, AssemblyScreen::lang, ClientConfig.informationDetail())
+        var status = operating != null ? operationStatus(operating)
                 : AssemblyColumn.status(view(), AssemblyScreen::position, AssemblyScreen::lang);
         if (operating != null && !settingsOnly() && readout == OperationReadouts.Page.COMPOSITIONS && copyFeedbackTicks > 0)
             status = new AssemblyColumn.Status(copyFeedback, Palette.ACCENT, copyFeedback);
@@ -731,7 +775,11 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
                 if (hovered == null && y < scroll.viewport().y() + 15) hovered = reading.hint();
             }
             if (showSettings()) {
-                door.place(operationRows(operating), GuiCanvas.measure(font));
+                var settings = operationRows(operating);
+                if (settings != placedSettings) {
+                    door.place(settings, GuiCanvas.measure(font));
+                    placedSettings = settings;
+                }
                 var hint = door.draw(canvas, skin, x, y);
                 if (hint != null) hovered = hint;
             }
