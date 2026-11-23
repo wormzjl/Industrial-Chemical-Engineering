@@ -183,3 +183,43 @@ Section 9 leaves the fitted bypass out. The owner's instruction of 2026-11-24 ("
 - the same first change on a DUTY target;
 - a target the exchanger cannot reach: the limit, and whether the valves stand at the stop without a cycle.
 Per case: the miss at the end of each slice until it is under 0.05 K, the worst step inside the slice of the change, how long it lasts, whether a valve is at a stop. The form of section 9 (the split solved in the step, the valves holding a share of whatever the feed is) is planned only after these numbers.
+
+**Step 0 measured (2026-11-24, the build thread's scratch class `ScratchBypassStep0Test` on the paired rig, water both sides, 5 s slices; raw output in its worktree's `tmp/exchanger-bypass-step0/`, read by the main thread).**
+
+| Case | Miss at the mixer, worst | Slices over 0.05 K | Feed, before to after | What the valves did |
+|---|---|---|---|---|
+| Steady, 24 slices | +0.006 K | 0 | 13.670 | no cycle |
+| Feed source pressure +20 % | +0.006 K | 0 | 13.670 to 13.670 | nothing: the feed did not rise |
+| Feed source pressure -20 % | +1.32 K | 13 | 13.670 to 9.429 | the exchanger's valve fully open, the share fixed from slice 1 |
+| Own inlet +10 K | -1.20 K | 18 | 13.670 | the share moved for 3 slices, then stood while the miss decayed |
+| Other side's inlet +10 K | +2.66 K | 12 | 13.670 | one move at slice 2, then stood |
+| Other side's flow -20 % | -0.47 K | 8 | 13.670 | one move at slice 2, then stood |
+| DUTY, feed source +20 % | 0.004 % | 0 | 13.670 to 13.670 | nothing: the feed did not rise |
+| Target 10 K out of reach | -9.99 K | all | 13.670 | bypass shut, no cycle; the side's limit reads NONE |
+
+What the numbers say:
+1. **The station pins the feed (measured).** With the source 20 % higher the feed stays at 13.66977 kg/s to the last digit: two valves regulating to flows that sum to the old feed leave no path for more. Candidate 1 holds. A real bypass station sets the split, not the flow.
+2. **The forecast and the step disagree for 8 to 18 slices (measured), and the valves do not move in that time.** The share stands to five digits while the miss decays from 1 to 2.7 K. So the forecast believes the target is met. In the own-inlet case the exchanger's heat at a fixed passage flow and a fixed outlet falls from 2.40 to 2.02 MW over 18 slices, which is the passage's inlet rising from about 293 to 303 K over that time (the main thread's arithmetic from the printed heat, flow and outlet; candidate: the mixing buffers of the fittings between the split and the body, sized for the velocity limit, not for the flow). The forecast reads the split tee's state and takes the legs as instant.
+3. **At a stop the status says nothing (measured):** the limit reads NONE with the bypass shut and the target 10 K away.
+
+**The form (the main thread's decision, 2026-11-24).** The target is a property of the mixed stream at the mixer, and mixing is exact arithmetic on what arrives there. So the split is taken from the two streams as they arrive at the mixer, not from a forecast of the exchanger:
+
+`s = clamp((h_wanted - h_b) / (h_p - h_b), 0, 1)`, the share of the mixer's inflow that comes through the exchanger,
+- `h_p`, `h_b`: the specific enthalpies arriving at the mixer from the passage leg and from the bypass leg (the donor end of each leg's last connection);
+- `h_wanted = h_target + (m_J / (F dt)) (h_target - h_J)`, bounded between `h_b` and `h_p`: the mixed inflow that brings the mixer's own buffer (`m_J`, at `h_J`) to the target by the end of the slice, P2's second part; `F` the mixer's inflow, `dt` the slice;
+- `h_target`: for OUTLET_TEMPERATURE the target's enthalpy on the feed's curve at the mixer's pressure, as `pairedPassageShare` converts it today (section 9's ramp where the curve holds a plateau); for DUTY `h_b + Q / F`;
+- `h_p` within 1 J/kg of `h_b` (no heat, no flow, a stopped partner): the share stands.
+
+The valves: one leg regulates to its part of the feed as the slice starts (`s F` or `(1 - s) F`), the other stands fully open, so the feed follows the line's hydraulics. The bypass leg regulates first; a regulating leg that ended a slice saturated (open, under its target) hands the regulation to the other leg. A target of zero shuts its valve exactly, as today.
+
+What this removes: the forecast (`pairedPassageShare`, `ExchangerRelay.passageShare`, their curves and the wall fixed point) and the upstream-station exception (`total = max(feed, target)`, line 1689), which only existed because the pair pinned the feed. The side's limit is set at a stop, so the status line shows it.
+
+Expected after the build (stage 1, planned per slice): the feed follows its source within the slice; the miss at the end of a slice is what the arriving streams moved inside that slice, at most about 0.25 K for the +10 K inlet case (10 K over about 15 slices, weighted by the bypass share 0.37) and falling; no slice with the valves standing still on a miss. Stage 2 (the same expression evaluated inside the step, as section 9 does for the air cooler) is decided from stage 1's numbers: it is built if any case stays over 0.05 K at the end of the slice after the change.
+
+**Verify before building (print first, on the step 0 rig, no production change).** For the own-inlet case and the other side's inlet case, per slice: the temperatures at the split, at the body's inlet, at the body's outlet, of each leg where it meets the mixer, and at the mixer; the buffer mass of every fitting on both legs; and the share the formula above gives on those arriving values, beside the share the valves had. The formula's share, used in place of the planned one, must put the mixed inflow on the wanted enthalpy to rounding (it is arithmetic), and the legs' lag must be where the buffers are. If the arriving streams do not explain the miss, stop and report.
+
+**Steps (stage 1).**
+1. `PassiveStepSolver.couple`: for a physical bypass with both taps, the share from the mixer's arriving streams (a small static function beside `ExchangerRelay.plan`, unit-tested on numbers); the regulating leg's target and the open leg; the hand-over rule; the limit. The unpaired fitted bypass (one valve) takes the same share on its one valve. The assembly's older bypass operation (`bypassed`, no physical record) is not touched.
+2. Remove the forecast and the upstream exception with their tests' pins; `aSlicePlanCountsTheHeatCurvesItAsksForAndSamples` moves (fewer curves): old and new counts in the report.
+3. Tests, beside `ExchangerCouplingTest`: the eight cases above as asserts on the new numbers (the feed follows a +20 % source within 2 slices; no slice over 0.3 K at its end after the first; steady within 0.01 K; the stop reported as a limit; manual shares 1, 0 and 0.75 still hold to 0.01; the ledger closes); the existing paired tests pass or each moved pin is listed.
+4. Words: `heat-units.md` ("Exchanger Thermal trim", "Operation"), `heat-exchangers.md`, `fluid-laws.md`.
