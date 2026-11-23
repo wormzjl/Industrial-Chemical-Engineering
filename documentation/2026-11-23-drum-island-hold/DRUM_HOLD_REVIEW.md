@@ -295,3 +295,43 @@ The island now rests because it is still, with the tank empty under its roof's p
 - **The restart.** The rested island is replayed across tick 14 386, where the earlier runs met the port's restart; no solve is made there. **Read:** a column wakes its outlet's island by a dated wake (`ColumnOperation.wake`, `IslandCoordinator.movedAt`), and dated wakes are memory only; this island was 3 500 ticks behind its column at the save. **Candidate, not checked:** the wake for that credit was lost with the save, so a loaded island that is behind its column rests on its idle plan until the column's next credit. The restart's start closure (the generator's line closed on 25 Pa after the 624 K crumb, proposal D2) is therefore not exercised by this replay and still stands.
 - The 3 deadline holds of the fill: the first slice from the load (the cold start and the cooler's curve, A2) and the slice in which the port's supply ends.
 - Nothing of this has been seen in the owner's client.
+
+## The restart case 2026-11-23 (owner: "Restart case first")
+
+A solver-level case, four nodes, no world: `tmp/drum-hold/PortRestartTest.java.txt` (exploratory, printed; not in the tree: two of its slices fail today, and a failing test cannot be committed). It runs in 4 s.
+
+```
+port generator (2.5 bar, 332.15 K, the island's stream: 5.184 kg/m3, 2 700.3 J/mol)
+  -- 1 m up --> junction -- the column's flow valve --> junction -- 1 m --> void at 1 atm
+```
+
+Eight 20 s slices on one `PassiveIntervalSolver`, the port planned as the island's was: 2 kg/s twice; the crumb (7e-6 kg/s at the enthalpy of 624 K, 39 998 J/mol); idle three times; 0.148 kg/s at 332.15 K twice. Run twice: with the one solver throughout ("carried"), and with a new solver at the two slices where the plan jumps ("fresh").
+
+| Slice | Carried | Fresh at the jumps |
+|---|---|---|
+| 2 kg/s | 5 steps, 2.000 kg/s | the same |
+| crumb | **fails**: `line search stalled`, `Phase/device active-set cycle` | 6 steps; the generator stands at 624.0 K, the junction at 249 974.03 Pa (the island's number) |
+| idle | at rest | at rest |
+| 0.148 kg/s | **fails**: `Phase/device active-set cycle` at every step size | 5 steps, 0.148 kg/s |
+
+### Expected
+
+A port whose plan drops to a crumb, or comes back from nothing, is solved in a few steps at the new flow.
+
+### What the code did (measured in the carried run, the restart slice)
+
+1. Pass 0 has the valve regulating 0.148 kg/s and starts from the flows of the slice before the plan changed: 2.0 kg/s through the generator's line and the valve, 6.7 kg/s on the void's line.
+2. The Newton stalls at residual 1.75 with the valve at 0.148 kg/s and the void's line at −12.6 kg/s: out of the void, a direction with no root.
+3. The recovery solves the valve open: it converges at 3.6 kg/s, more than the target, so the valve regulates again. That is pass 0 once more: `Phase/device active-set cycle`. The same at every step size down to 4 ms.
+
+**Read:** `PassiveStepSolver.carriedPoint` asks for the same lines "whatever a flow valve's set point" (`sameLines`; a column plans one each slice), so the point of the old plan starts the solve of the new one, however far the target moved.
+
+**In the game (read, `IslandCoordinator`):** a failed slice gives the island a new solver, so the retry runs as the fresh column does. Each jump of a port's plan costs one hold and then passes. The first hold the owner saw, `Substep refinement exhausted: Phase/device active-set cycle`, is this message.
+
+### What the case does not show
+
+- The start closure of proposal D2. In the fresh run the restart has the same −25 Pa on the generator's line (the junction at 249 974 Pa under a generator back at 5.18 kg/m³) and is solved in 5 steps. In the island the same restart failed on a new solver too; there the dead leg behind it was not at rest (before E1 and F1). **Not checked:** the island's restart on the builds of today.
+
+### Proposal (not built)
+
+- **G1: a carried point belongs to its plan.** Where a planned valve's target moved beyond the plan's own deadband (`PassiveStepSolver.VALVE_DEADBAND`, the band inside which the graph and the carry stand), the solve starts from the balance on the new target, as a solve on other states does, not from the old plan's point. A player's set point change is the same case; whether it takes the same rule is the owner's choice. Effect here: both failing slices solve on the first attempt; in the game, one hold less at each jump of a port's plan. Test: the case above with its assertions.

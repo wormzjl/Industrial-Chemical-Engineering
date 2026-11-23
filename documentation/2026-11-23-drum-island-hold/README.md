@@ -33,10 +33,12 @@ Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf
 - 2026-11-23: D3 diagnosed (owner: "Diagnose D3") with two probed replays (runs 17 and 18; `tmp/drum-hold/probes-rest.diff`). The idle island does not move, and `NetworkReduction.pathDriven` keeps it awake: three connections read 3.4 to 99.7 Pa in their upper end's column and 0 in the lower's. 33 passes and 1 s a slice. E1 proposed. No code changed.
 - 2026-11-23: E1 and D1 built by an Opus high sub-thread on the main thread's brief (owner: "Start it"; the first start failed on a stale sign-in, the retry ran). 15 test classes pass, 4 tests new; the main thread reviewed the diff. Replayed three times (runs 19 to 21): the outcome did not change. Two more conditions keep the idle island awake: the tank's 8.34 g gas residue (F1) and an account that settles in the drum every slice (F2).
 - 2026-11-23: F1 built in the main thread (owner: "Yes, both"), one line with its test; 10 test classes pass. F2 diagnosed with one probe run: ten trace accounts settle once, nothing to build. Replay (run 22): 3 deadline holds in the fill, then the island rests in under 1 ms a slice and is `STEADY` from tick 13 881, no hold after.
+- 2026-11-23: the restart case (owner: "Restart case first"): a four-node solver case, 4 s, kept in `tmp/drum-hold/PortRestartTest.java.txt`. On one solver the crumb slice and the restart slice fail (the old plan's carried point, an active-set cycle); with a new solver at the two jumps both solve. G1 proposed. No code changed.
 
 ## Open items
 
-- The column port's restart: D2 (the account's crumb, form a or b) is proposed, and the replay no longer reaches it (the rested island is replayed across it; a lost dated wake after a load is the candidate). Needs a case that restarts a port on an awake island.
+- G1 (a carried point belongs to its plan): proposed, not built; its test is the restart case. D2 (the account's crumb): proposed; the restart case solves the 25 Pa closure on a new solver, so D2 is no longer known to hold an island.
+- The island's own restart on today's builds: not checked (the replay no longer reaches it).
 - The fill's 3 deadline holds (the first slice from the load, the slice where the port's supply ends); A2 belongs here.
 - A1 (b) and a plain sink's pressure by height: the owner's physics choices, not built.
 - A2: decided after A1, on the new counts.
