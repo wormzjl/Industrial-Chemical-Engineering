@@ -659,7 +659,14 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         fields.put("solidFraction",new NumericDraft(solids.volumeFraction()*100));
     }
     private Button button(String text,int x,int y,int w,Runnable action){
-        return addRenderableWidget(ProcessUi.button(text,leftPos+x,topPos+y,w,action));
+        return vanilla(ProcessUi.button(text,leftPos+x,topPos+y,w,action));
+    }
+    /**
+     * A game widget, which draws on GuiGraphics past the canvas (its background goes out at once): what the frame's batch
+     * holds goes out first, so the widget lies over everything drawn before it. It takes input and draws in the order it was added.
+     */
+    private <T extends AbstractWidget> T vanilla(T widget){
+        addWidget(widget);Renderable drawn=(g,mx,my,pt)->{GuiCanvas.drawOut(g);widget.render(g,mx,my,pt);};addRenderableOnly(drawn);return widget;
     }
     private Button action(String key,int x,int y,int w,Runnable run){
         var b=button(tr(key),x,y,w,run);b.setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid."+key+".hint")));return b;
@@ -682,7 +689,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         labels.add(new Label(label,x,y,width));
         var box=new EditBox(font,leftPos+x,topPos+y+12,width,18,Component.literal(label));
         box.setMaxLength(48);box.setValue(fields.get(key).text());box.setResponder(v->{fields.get(key).text(v);generalDraft.change();});
-        box.setTooltip(Tooltip.create(Component.literal(label)));box.setEditable(canEdit());editors.put(key,addRenderableWidget(box));
+        box.setTooltip(Tooltip.create(Component.literal(label)));box.setEditable(canEdit());editors.put(key,vanilla(box));
         return box;
     }
     private void changePage(Page target){if(heat()!=null&&!airCooler()&&!furnace()&&(target==Page.OVERVIEW||target==Page.CONTROL))preferredHeatPage=target;page=target;templates=false;scroll.reset();door.reset();rebuild();}
@@ -895,14 +902,14 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             options.add(new ComponentSearch.Option(i,material(i),data.components().get(i)));
         componentDropdown=new ComponentDropdown(font,leftPos+x,topPos+112,Math.min(360,w-4),imageHeight-178,options,search,
             value->search=value,id->{composition.add(id);generalDraft.change();search="";rebuild();});
-        editors.put("search",addRenderableWidget(componentDropdown));
+        editors.put("search",vanilla(componentDropdown));
         var ids=composition.rows();configureScroll(ids.size());
         int amount=x+w/2,norm=amount+76;
         for(int i=scroll.value();i<Math.min(ids.size(),scroll.value()+visibleRows());i++){
             int id=ids.get(i),y=tableTop()+(i-scroll.value())*25;
             var box=new EditBox(font,leftPos+amount,topPos+y,64,18,Component.translatable("gui.icheme.fluid.relative"));
             box.setValue(composition.get(id));box.setMaxLength(32);box.setResponder(v->{composition.set(id,v);generalDraft.change();});
-            box.setTooltip(Tooltip.create(Component.translatable("gui.icheme.column.relative_amount.hint")));editors.put("comp"+id,addRenderableWidget(box));
+            box.setTooltip(Tooltip.create(Component.translatable("gui.icheme.column.relative_amount.hint")));editors.put("comp"+id,vanilla(box));
             button("×",x+w-26,y,22,()->{composition.remove(id);generalDraft.change();rebuild();}).setTooltip(Tooltip.create(Component.translatable("gui.icheme.column.remove_component.hint")));
         }
     }
@@ -914,7 +921,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             int width=c==0?w/2-6:w/4-6;
             var box=new EditBox(font,leftPos+x,topPos+142+(i-scroll.value())*25,width,18,Component.literal(tr("solid_col."+c)));
             box.setMaxLength(c==0?128:64);box.setValue(particles[i][c]==null?"":particles[i][c]);
-            box.setResponder(v->{particles[index][col]=v;generalDraft.change();});editors.put("solid"+i+"_"+c,addRenderableWidget(box));
+            box.setResponder(v->{particles[index][col]=v;generalDraft.change();});editors.put("solid"+i+"_"+c,vanilla(box));
         }
     }
     private SlurryFeed solids(){
@@ -1036,8 +1043,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var data=menu.clientData();String name=data.components().get(id);
         return materialName(data.materialNames().getOrDefault(name,MaterialName.chemical(name)));
     }
-    private void text(GuiGraphics g,String value,int x,int y,int color,int width){
-        String shown=font.plainSubstrByWidth(value,Math.max(0,width));g.drawString(font,shown,x,y,color,false);
+    private void text(GuiCanvas canvas,String value,int x,int y,int color,int width){
+        String shown=font.plainSubstrByWidth(value,Math.max(0,width));canvas.text(shown,x,y,color);
         // A line cut to its column reads in full on hover, so a narrow screen drops nothing silently.
         if(shown.length()<value.length()&&hoverX>=x&&hoverX<x+width&&hoverY>=y&&hoverY<y+9)hovered=value;
     }
@@ -1057,10 +1064,13 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }
         if(componentDropdown!=null)componentDropdown.renderSuggestions(g,mouseX,mouseY);
     }
-    /** The Overview is all kit: its frame, widgets too, goes out in one batch (finding C4), as the kit screens draw theirs. */
+    /**
+     * The whole frame, widgets too, goes out in one batch on every page, as the kit screens draw theirs. A draw that
+     * bypasses the canvas (a game widget, the table's scroll bar, the accessory notes' wrapped lines) sends out what the
+     * batch holds first, so it lies over everything drawn before it.
+     */
     private void frame(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        if (equipmentOverviewPage()) GuiCanvas.of(g, font).batch(() -> super.render(g, mouseX, mouseY, partialTick));
-        else super.render(g, mouseX, mouseY, partialTick);
+        GuiCanvas.of(g, font).batch(() -> super.render(g, mouseX, mouseY, partialTick));
     }
     /** The drawing's box inside the Control tab's HMI screen, as {@link #renderBg} drew it this frame. */
     private Rect drawingBox;
@@ -1106,7 +1116,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             doorStatus(canvas,skin,tr("waiting"),MUTED);
             if(!fullDatasheet()&&(!equipmentOverviewPage()||overviewReadingsShown()))renderDevice(canvas,skin);
             if (equipmentOverviewPage()) renderEquipmentOverview(canvas, skin);
-            else if(page==Page.DATASHEET){renderDatasheet(g,hoverX,hoverY);drawTableScroll(g);}
+            else if(page==Page.DATASHEET){renderDatasheet(canvas,hoverX,hoverY);drawTableScroll(g);}
             return;
         }
         // A refused mover's reason ("ERROR: pump inlet dry ...") and a hold read in the warning colour.
@@ -1124,7 +1134,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             // The status in words, in the player's unit; the engine's own line on hover.
             doorStatus(canvas,skin,controlStatus(status),warning(status)?WARN:ACCENT);
             if(hoverX>=10&&hoverX<imageWidth-10&&hoverY>=55&&hoverY<69)hovered=status;
-            renderControl(g);
+            renderControl(canvas);
             return;
         }
         // The status in words, once, on the message display (a pipe's reversed interval first); the engine's own line on hover.
@@ -1155,19 +1165,19 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }
         if (!fullGlass()) {
             skin.vDivider(canvas,side()+13,controlTop(),controlBottom());
-            for(var label:labels)text(g,label.text(),label.x(),label.y(),MUTED,label.width());
+            for(var label:labels)text(canvas,label.text(),label.x(),label.y(),MUTED,label.width());
             renderDevice(canvas,skin);
         }
         if(page==Page.PERFORMANCE&&curve()){var box=pageBox!=null?pageBox:skin.well(canvas,pageWell());canvas.clip(box);PumpCurve.draw(canvas,box,curveInput(),FluidDeviceScreen::tr);canvas.unclip();}
-        else if(page==Page.OVERVIEW)renderContents(g,mouseX-leftPos,mouseY-topPos);
-        else if(page==Page.COMPOSITION)renderComposition(g,mouseX-leftPos,mouseY-topPos);
-        else if(page==Page.CONNECTIONS)renderConnections(g,mouseX-leftPos,mouseY-topPos);
-        else if(page==Page.OUTLETS)renderOutlets(g,mouseX-leftPos,mouseY-topPos);
-        else if(page==Page.DATASHEET)renderDatasheet(g,mouseX-leftPos,mouseY-topPos);
-        else if(page==Page.ACCESSORY)renderAccessory(g,mouseX-leftPos,mouseY-topPos);
+        else if(page==Page.OVERVIEW)renderContents(canvas,mouseX-leftPos,mouseY-topPos);
+        else if(page==Page.COMPOSITION)renderComposition(canvas,mouseX-leftPos,mouseY-topPos);
+        else if(page==Page.CONNECTIONS)renderConnections(canvas,mouseX-leftPos,mouseY-topPos);
+        else if(page==Page.OUTLETS)renderOutlets(canvas,mouseX-leftPos,mouseY-topPos);
+        else if(page==Page.DATASHEET)renderDatasheet(canvas,mouseX-leftPos,mouseY-topPos);
+        else if(page==Page.ACCESSORY)renderAccessory(g,canvas,mouseX-leftPos,mouseY-topPos);
         else {
-            int w=tableWidth();text(g,tr("solid_col.0"),tableX(),128,TEXT,w/2);
-            text(g,tr("solid_col.1"),tableX()+w/2,128,TEXT,w/4);text(g,tr("solid_col.2"),tableX()+3*w/4,128,TEXT,w/4);
+            int w=tableWidth();text(canvas,tr("solid_col.0"),tableX(),128,TEXT,w/2);
+            text(canvas,tr("solid_col.1"),tableX()+w/2,128,TEXT,w/4);text(canvas,tr("solid_col.2"),tableX()+3*w/4,128,TEXT,w/4);
         }
         drawTableScroll(g);
     }
@@ -1599,9 +1609,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     }
 
 
-    /** Scrollbars store screen coordinates because all mouse events arrive there. */
+    /** Scrollbars store screen coordinates because all mouse events arrive there. The bar fills on GuiGraphics past the canvas: what the batch holds goes out first. */
     private void drawTableScroll(GuiGraphics g){
-        g.pose().pushPose();g.pose().translate(-leftPos,-topPos,0);scroll.draw(g);g.pose().popPose();
+        GuiCanvas.drawOut(g);g.pose().pushPose();g.pose().translate(-leftPos,-topPos,0);scroll.draw(g);g.pose().popPose();
     }
     private String displayPressure(Double value){return value==null?"—":pressureUnit.format(value);}
     private String quantity(double value,String unit){return DeviceMeters.quantity(value,unit);}
@@ -1696,24 +1706,25 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
      * The accessory page's glass: the gas blanketing valve, the pressures at which it pads and vents, and what it needs;
      * the pressure safety valve, the pressure it opens at and where it relieves to.
      */
-    private void renderAccessory(GuiGraphics g,int mx,int my){
+    private void renderAccessory(GuiGraphics g,GuiCanvas canvas,int mx,int my){
         int x=tableX(),w=tableWidth(),y=82;String unit=pressureUnit.symbol();
         if(blanket()){
             double set=menu.clientData().controls().blanket();
-            text(g,tr("accessory.blanket"),x,y,ACCENT,w);if(mx>=x&&mx<x+w&&my>=y-2&&my<y+10)hovered=tr("accessory.blanket.hint");
-            text(g,tr("accessory.blanket.pad",pressureValue(set),unit),x,y+18,TEXT,w-4);g.hLine(x,x+w,y+30,LINE);
-            text(g,tr("accessory.blanket.vent",pressureValue(com.wormzjl.icheme.science.fluid.network.GasBlanket.ventPressure(set)),unit),x,y+36,TEXT,w-4);g.hLine(x,x+w,y+48,LINE);
-            y+=54;for(var line:font.split(Component.literal(tr("accessory.blanket.supply")),w-4)){g.drawString(font,line,x,y,MUTED,false);y+=10;}
+            text(canvas,tr("accessory.blanket"),x,y,ACCENT,w);if(mx>=x&&mx<x+w&&my>=y-2&&my<y+10)hovered=tr("accessory.blanket.hint");
+            text(canvas,tr("accessory.blanket.pad",pressureValue(set),unit),x,y+18,TEXT,w-4);canvas.hLine(x,x+w,y+30,LINE);
+            text(canvas,tr("accessory.blanket.vent",pressureValue(com.wormzjl.icheme.science.fluid.network.GasBlanket.ventPressure(set)),unit),x,y+36,TEXT,w-4);canvas.hLine(x,x+w,y+48,LINE);
+            // The note's wrapped lines draw on GuiGraphics past the canvas: what the batch holds goes out first.
+            y+=54;GuiCanvas.drawOut(g);for(var line:font.split(Component.literal(tr("accessory.blanket.supply")),w-4)){g.drawString(font,line,x,y,MUTED,false);y+=10;}
             // Two valves, two sections: an accent rule between them.
-            if(relief()){g.hLine(x,x+w,y+5,ACCENT);g.hLine(x,x+w,y+6,ACCENT);}
+            if(relief()){canvas.hLine(x,x+w,y+5,ACCENT);canvas.hLine(x,x+w,y+6,ACCENT);}
             y+=14;
         }
         if(relief()){
             var reading=menu.clientData().view().relief();
-            text(g,tr("accessory.relief"),x,y,ACCENT,w);if(mx>=x&&mx<x+w&&my>=y-2&&my<y+10)hovered=tr("accessory.relief.hint");
-            text(g,tr("accessory.relief.opens",pressureValue(menu.clientData().controls().relief()),unit),x,y+18,TEXT,w-4);g.hLine(x,x+w,y+30,LINE);
-            text(g,tr(reading==null||reading.open()?"accessory.relief.open":"accessory.relief.piped"),x,y+36,TEXT,w-4);g.hLine(x,x+w,y+48,LINE);
-            y+=54;for(var line:font.split(Component.literal(tr("accessory.relief.note")),w-4)){g.drawString(font,line,x,y,MUTED,false);y+=10;}
+            text(canvas,tr("accessory.relief"),x,y,ACCENT,w);if(mx>=x&&mx<x+w&&my>=y-2&&my<y+10)hovered=tr("accessory.relief.hint");
+            text(canvas,tr("accessory.relief.opens",pressureValue(menu.clientData().controls().relief()),unit),x,y+18,TEXT,w-4);canvas.hLine(x,x+w,y+30,LINE);
+            text(canvas,tr(reading==null||reading.open()?"accessory.relief.open":"accessory.relief.piped"),x,y+36,TEXT,w-4);canvas.hLine(x,x+w,y+48,LINE);
+            y+=54;GuiCanvas.drawOut(g);for(var line:font.split(Component.literal(tr("accessory.relief.note")),w-4)){g.drawString(font,line,x,y,MUTED,false);y+=10;}
         }
     }
     /** The accessory page's column: a group per fitted valve. */
@@ -1736,28 +1747,28 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         rows.addAll(DeviceColumn.accessories(blanket,relief));
         return rows;
     }
-    private void renderOutlets(GuiGraphics g,int mx,int my){
+    private void renderOutlets(GuiCanvas canvas,int mx,int my){
         var outlets=menu.clientData().view().outlets();int x=tableX(),w=tableWidth();
-        text(g,tr("outlets"),x,82,ACCENT,w);if(mx>=x&&mx<x+w&&my>=80&&my<92)hovered=tr("outlets.hint");
+        text(canvas,tr("outlets"),x,82,ACCENT,w);if(mx>=x&&mx<x+w&&my>=80&&my<92)hovered=tr("outlets.hint");
         configureScroll(outlets.size());
         for(int i=scroll.value();i<Math.min(outlets.size(),scroll.value()+visibleRows());i++){
             var outlet=outlets.get(i);int y=tableTop()+(i-scroll.value())*rowHeight();
             // No row tooltip: a screen opens with the cursor at the window centre, inside these rows at GUI scale 2 and
             // above, and a tooltip there would cover them. The hint is on the page title and on the tab button.
-            text(g,outletName(outlet),x,y,MUTED,w-4);text(g,outletState(outlet),x,y+11,TEXT,w-4);g.hLine(x,x+w,y+21,LINE);
+            text(canvas,outletName(outlet),x,y,MUTED,w-4);text(canvas,outletState(outlet),x,y+11,TEXT,w-4);canvas.hLine(x,x+w,y+21,LINE);
         }
-        if(outlets.isEmpty())text(g,tr("outlets.none"),x,tableTop()+8,MUTED,w);
+        if(outlets.isEmpty())text(canvas,tr("outlets.none"),x,tableTop()+8,MUTED,w);
     }
     /** A drum's datasheet's lines on page 5's glass: its sizes, its notes wrapped and its nozzles' table (VesselScreen's glass with the sizes). */
     private com.wormzjl.icheme.client.gui.common.DialogColumns.Glass datasheetGlass(){
         return com.wormzjl.icheme.client.gui.common.DialogColumns.glass(datasheet,true,tableWidth()-1,GuiCanvas.measure(font),(k,a)->Component.translatable("gui.icheme."+k,a).getString());
     }
     /** A drum's datasheet, page 5: its geometry and nozzles from the client's cells, scrolled a line at a time; no line is cut. */
-    private void renderDatasheet(GuiGraphics g,int mx,int my){
+    private void renderDatasheet(GuiCanvas canvas,int mx,int my){
         int x=tableX(),w=tableWidth();
-        text(g,tr("datasheet"),x,82,ACCENT,w);if(mx>=x&&mx<x+w&&my>=80&&my<92)hovered=tr("datasheet.hint");
+        text(canvas,tr("datasheet"),x,82,ACCENT,w);if(mx>=x&&mx<x+w&&my>=80&&my<92)hovered=tr("datasheet.hint");
         var glass=datasheetGlass();configureScroll(glass.lines().size());
-        var canvas=new GuiCanvas(g,font,leftPos,topPos);var box=new Rect(x-3,tableTop()-2,w-1,visibleRows()*rowHeight()+2);
+        var box=new Rect(x-3,tableTop()-2,w-1,visibleRows()*rowHeight()+2);
         canvas.clip(box);com.wormzjl.icheme.client.gui.common.DialogColumns.draw(canvas,glass,box,scroll.value()*rowHeight());canvas.unclip();
     }
     private String outletName(com.wormzjl.icheme.runtime.fluid.FluidView.Outlet outlet){
@@ -1839,16 +1850,16 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(base.equals("FULL"))return tr("status_base.full");
         return "";
     }
-    private void renderConnections(GuiGraphics g,int mx,int my){
+    private void renderConnections(GuiCanvas canvas,int mx,int my){
         var view=menu.clientData().view();var metrics=view.pipeInfo().connections();int x=tableX(),w=tableWidth();
-        text(g,tr("connections.hint"),x,82,MUTED,w);
-        ProcessUi.tableRow(g,font,new String[]{tr("connection"),flowUnit(),tr("speed"),pressureUnit.symbol()+"/m"},x,tableTop()-16,w,true);
+        text(canvas,tr("connections.hint"),x,82,MUTED,w);
+        ProcessUi.tableRow(canvas,new String[]{tr("connection"),flowUnit(),tr("speed"),pressureUnit.symbol()+"/m"},x,tableTop()-16,w,true);
         configureScroll(metrics.size());
         for(int i=scroll.value();i<Math.min(metrics.size(),scroll.value()+visibleRows());i++){
             var metric=metrics.get(i);String name=tr("connection");
             for(var route:view.pipeRoutes())if(route.pipeId()==metric.pipeId())name=(metric.reverse()?route.second():route.first())+" → "+(metric.reverse()?route.first():route.second());
             int y=tableTop()+(i-scroll.value())*18;
-            ProcessUi.tableRow(g,font,new String[]{name,number(connectionFlow(view,metric)),number(metric.velocityMetresPerSecond()),pressureUnit.number(metric.pressureDropPascalPerMetre())},x,y,w,false);
+            ProcessUi.tableRow(canvas,new String[]{name,number(connectionFlow(view,metric)),number(metric.velocityMetresPerSecond()),pressureUnit.number(metric.pressureDropPascalPerMetre())},x,y,w,false);
             if(mx>=x&&mx<x+w&&my>=y-2&&my<y+16)hovered=name;
         }
     }
@@ -1860,44 +1871,44 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             return flowRateUnit.display((Arrays.stream(transfer.forward().componentMoles()).sum()+Arrays.stream(transfer.reverse().componentMoles()).sum())/1000/view.intervalSeconds());
         return 0;
     }
-    private void renderContents(GuiGraphics g,int mx,int my){
+    private void renderContents(GuiCanvas canvas,int mx,int my){
         int x=tableX(),w=tableWidth();
         // The selected stream's line under the switch: temperature, pressure and flow.
         if(!streams().isEmpty()){
             var port=selectedPort();var state=menu.clientData().view().state();String line;
             if(port==null)line=tr("stream.contents")+": "+(state==null?"—":quantity(temperatureUnit.display(state.temperature()),temperatureUnit.symbol())+" · "+pressureUnit.format(state.pressure()));
             else line=portName(port.role())+": "+(port.temperature()==null?tr("stream.empty"):quantity(temperatureUnit.display(port.temperature()),temperatureUnit.symbol())+" · "+displayPressure(port.pressure())+" · "+quantity(flowRateUnit.display(Math.abs(port.massFlow())),flowRateUnit.unit("kg")));
-            text(g,line,x,105,TEXT,w);
+            text(canvas,line,x,105,TEXT,w);
             if(mx>=x&&mx<x+w&&my>=103&&my<114)hovered=tr("stream.hint");
         }
         if(phase==3){
             boolean rates=transport()&&menu.clientData().view().filter()==null;
             double perInterval=transportMultiplier(rates);
-            ProcessUi.tableRow(g,font,new String[]{tr("solid"),tr("mean_size"),rates?flowRateUnit.unit("kg"):tr("mass_kg")},x,tableTop()-16,w,true);
+            ProcessUi.tableRow(canvas,new String[]{tr("solid"),tr("mean_size"),rates?flowRateUnit.unit("kg"):tr("mass_kg")},x,tableTop()-16,w,true);
             var populations=shownSolids();configureScroll(populations.size());
             for(int i=scroll.value();i<Math.min(populations.size(),scroll.value()+visibleRows());i++){
                 var p=populations.get(i);int y=tableTop()+(i-scroll.value())*18;
                 double kg=p.massKg()*perInterval;
-                ProcessUi.tableRow(g,font,new String[]{solidName(p.material()),number(p.size().diameterMetres()*1e6),Double.isFinite(kg)?number(kg):"—"},x,y,w,false);
+                ProcessUi.tableRow(canvas,new String[]{solidName(p.material()),number(p.size().diameterMetres()*1e6),Double.isFinite(kg)?number(kg):"—"},x,y,w,false);
                 if(mx>=x&&mx<x+w/2&&my>=y-2&&my<y+16)hovered=p.material().crystal()==null?p.material().id():solidName(p.material())+"\n"+p.material().id()+"\n"+tr("crystal.hint");
             }
-            if(populations.isEmpty())text(g,tr("absent"),x,tableTop()+8,MUTED,w);return;
+            if(populations.isEmpty())text(canvas,tr("absent"),x,tableTop()+8,MUTED,w);return;
         }
         var data=menu.clientData();boolean rates=transport()||selectedPort()!=null;double[] values=amounts()[phase];
         double[] weights=data.molecularWeights().stream().mapToDouble(Double::doubleValue).toArray();
         double total=0;for(int i=0;i<values.length;i++)total+=values[i]*(mass?weights[i]:1);
         // The percentage follows the basis toggle; the amount (or rate) shows on both bases, kmol and kg, side by side.
-        ProcessUi.tableRow(g,font,new String[]{tr("component"),tr(mass?"mass_percent":"mole_percent"),rates?flowRateUnit.unit("kmol"):tr("kmol"),rates?flowRateUnit.unit("kg"):tr("kg")},x,tableTop()-16,w,true);
+        ProcessUi.tableRow(canvas,new String[]{tr("component"),tr(mass?"mass_percent":"mole_percent"),rates?flowRateUnit.unit("kmol"):tr("kmol"),rates?flowRateUnit.unit("kg"):tr("kg")},x,tableTop()-16,w,true);
         var ids=present();configureScroll(ids.size());
         double perInterval=transportMultiplier(rates);
         for(int i=scroll.value();i<Math.min(ids.size(),scroll.value()+visibleRows());i++){
             int id=ids.get(i),y=tableTop()+(i-scroll.value())*18;double amount=values[id]*(mass?weights[id]:1);
             // values are mol and the molecular weights kg/mol (FluidThermodynamics), so mol x weight is already kg.
             double kmol=values[id]/1000*perInterval,kg=values[id]*weights[id]*perInterval;
-            ProcessUi.tableRow(g,font,new String[]{material(id),number(100*amount/total),Double.isFinite(kmol)?number(kmol):"—",Double.isFinite(kg)?number(kg):"—"},x,y,w,false);
+            ProcessUi.tableRow(canvas,new String[]{material(id),number(100*amount/total),Double.isFinite(kmol)?number(kmol):"—",Double.isFinite(kg)?number(kg):"—"},x,y,w,false);
             if(mx>=x&&mx<x+w/2&&my>=y-2&&my<y+16)hovered=material(id)+"\n"+data.components().get(id);
         }
-        if(ids.isEmpty())text(g,tr("absent"),x,tableTop()+8,MUTED,w);
+        if(ids.isEmpty())text(canvas,tr("absent"),x,tableTop()+8,MUTED,w);
     }
     private double transportMultiplier(boolean rates){
         // A port's amounts are already per second.
@@ -1905,20 +1916,20 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         double seconds=menu.clientData().view().intervalSeconds();
         return !rates?1:seconds>0?flowRateUnit.display(1/seconds):Double.NaN;
     }
-    private void renderComposition(GuiGraphics g,int mx,int my){
+    private void renderComposition(GuiCanvas canvas,int mx,int my){
         int x=tableX(),w=tableWidth();
-        if(templates){text(g,tr("mixture_library"),x,116,ACCENT,w);return;}
-        text(g,tr("component"),x,150,TEXT,w/2-6);text(g,tr("relative"),x+w/2,150,TEXT,70);
-        text(g,tr(mass?"mass_percent":"mole_percent"),x+w/2+76,150,TEXT,w/2-108);
+        if(templates){text(canvas,tr("mixture_library"),x,116,ACCENT,w);return;}
+        text(canvas,tr("component"),x,150,TEXT,w/2-6);text(canvas,tr("relative"),x+w/2,150,TEXT,70);
+        text(canvas,tr(mass?"mass_percent":"mole_percent"),x+w/2+76,150,TEXT,w/2-108);
         double[] fractions=null;try{fractions=composition.displayFractions();}catch(IllegalArgumentException ignored){}
         var ids=composition.rows();
         for(int i=scroll.value();i<Math.min(ids.size(),scroll.value()+visibleRows());i++){
             int id=ids.get(i),y=tableTop()+(i-scroll.value())*25;
-            text(g,material(id),x+3,y+5,MUTED,w/2-8);text(g,fractions==null?"—":number(fractions[id]*100),x+w/2+76,y+5,TEXT,w/2-108);
-            g.hLine(x,x+w,y+22,LINE);
+            text(canvas,material(id),x+3,y+5,MUTED,w/2-8);text(canvas,fractions==null?"—":number(fractions[id]*100),x+w/2+76,y+5,TEXT,w/2-108);
+            canvas.hLine(x,x+w,y+22,LINE);
             if(mx>=x&&mx<x+w/2&&my>=y&&my<y+23)hovered=material(id)+"\n"+menu.clientData().components().get(id);
         }
-        if(ids.isEmpty())text(g,tr("empty_mixture"),x,tableTop()+8,MUTED,w);
+        if(ids.isEmpty())text(canvas,tr("empty_mixture"),x,tableTop()+8,MUTED,w);
     }
     // ---- The Control tab (HEAT_GUI_PLAN.md section 2): the unit's flowsheet on the left, its control column on the right ----
 
@@ -2319,8 +2330,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         int bottom=legend?legendY()-6:controlBottom();
         return new Rect(5,controlTop()-3,drawingRight()-3,bottom-controlTop()+3);
     }
-    private void renderControl(GuiGraphics g){
-        var skin=skin();var canvas=new GuiCanvas(g,font,leftPos,topPos);
+    private void renderControl(GuiCanvas canvas){
+        var skin=skin();
         var sheet=flowsheet();boolean legend=sheet.diagram.parts().stream().anyMatch(HeatDiagram.Part::line);
         // The drawing on the HMI screen renderBg drew this frame.
         var box=drawingBox!=null?drawingBox:skin.well(canvas,controlWell());
@@ -2337,7 +2348,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             int[][] marks={{Palette.TEAL_FILL,Palette.TEAL},{Palette.YELLOW_FILL,Palette.YELLOW},{Palette.RED_FILL,Palette.RED}};String[] words={"legend.in_place","legend.misplaced","legend.missing"};
             for(int i=0;i<3;i++){
                 String word=tr(words[i]);if(lx+11+font.width(word)>drawingRight())break;
-                g.fill(lx,ly,lx+8,ly+8,marks[i][1]);g.fill(lx+1,ly+1,lx+7,ly+7,marks[i][0]);skin.text(canvas,word,lx+11,ly,MUTED);lx+=19+font.width(word);
+                canvas.fill(lx,ly,lx+8,ly+8,marks[i][1]);canvas.fill(lx+1,ly+1,lx+7,ly+7,marks[i][0]);skin.text(canvas,word,lx+11,ly,MUTED);lx+=19+font.width(word);
             }
         }
         var slots=controlSlots();

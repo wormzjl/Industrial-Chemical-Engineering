@@ -113,8 +113,9 @@ public final class GuiPrototypes {
     }
 
     static List<Prototype> prototypes() {
-        var out = new ArrayList<>(List.of(pump(), compressor(), generator(), tank(), pipe()));
-        out.addAll(valve());
+        // The plain device pages draw in one batch, as FluidDeviceScreen draws every page's frame.
+        var out = new ArrayList<>(framed(List.of(pump(), compressor(), generator(), tank(), pipe())));
+        out.addAll(framed(valve()));
         out.addAll(calculator());
         out.addAll(assembly());
         out.addAll(constructor());
@@ -145,8 +146,8 @@ public final class GuiPrototypes {
         out.addAll(heaterConstructors());
         out.addAll(batchStill());
         out.addAll(fluidConverter());
-        out.addAll(blanketValve());
-        out.addAll(reliefValve());
+        out.addAll(framed(blanketValve()));
+        out.addAll(framed(reliefValve()));
         out.addAll(integrity());
         out.addAll(DesalterPrototypes.all());
         out.addAll(OperationPrototypes.reactions());
@@ -154,7 +155,7 @@ public final class GuiPrototypes {
         return out;
     }
 
-    /** Built equipment Overview sheets, each drawn in one batch, as FluidDeviceScreen draws its Overview frame. */
+    /** Sheets each drawn in one batch, as FluidDeviceScreen draws its frame on every page. */
     static List<Prototype> framed(List<Prototype> sheets) {
         return sheets.stream().map(p -> framed(p)).toList();
     }
