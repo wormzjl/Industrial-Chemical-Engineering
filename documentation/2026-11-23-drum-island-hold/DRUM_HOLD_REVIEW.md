@@ -983,3 +983,30 @@ The owner asked for this beside the plan for the other heat controls. From runs 
 - A. The speed asked in a slice whose series valve has a mass target is the one that gives the valve's target flow with the trim's margin, not the pump's set flow. It needs the line's resistance at the new flow, which one booked slice gives only on an assumption (loss with the square of the flow above the static rise). Removes the bump; a change to the pump and valve rule D4.
 - B. Limit how far the speed may rise in one slice. A smaller bump over more slices; one more constant that the physics does not force.
 - C. Leave it: one slice of 1.0 to 1.8 K at each feed step, at the furnace outlet, on this plant.
+
+## A condensing air cooler's cycle on a temperature target, diagnosed (no change made)
+
+Found by step 0 of `HEAT_CONTROL_PLAN.md` (its rig A); the owner asked for the diagnosis ("Diagnose the cycle"). From the step 0 output (`tmp/drum-hold/heat-control-step0/`, git-ignored) and a reading of `HeatControl.setting` and `HeatCurve.lowestEnthalpyAt`; no new run.
+
+**The rig.** Steam at 0.217 kg/s through a 5 cm inlet stub into an air cooler, on to a fitting and a sink. The cooler's pressure is not held by anything: it follows how much the cooler condenses. The target is 391.3172 K, half a kelvin under the saturation temperature at 190.5 kPa.
+
+**Expected.** A condenser held at an outlet temperature under a floating pressure settles where the saturation temperature equals the target: it condenses a part of the steam, and that part sets the pressure. On a plateau the temperature fixes the pressure, not the heat.
+
+**What the code does (measured: three steps of every interval, the same before and after any change).**
+
+| Step | Outlet's pressure | Saturation there | Target against it | Planned effort | Heat | Outlet |
+|---|---|---|---|---|---|---|
+| 1 (1 s) | 187.1 kPa | 391.26 K | 0.06 K above: vapour | 0.0006, louvers shut | -2.0 kW | 391.26 K, 96 % vapour |
+| 2 (2 s) | 193.7 kPa | 392.35 K | 1.03 K below: liquid | 0.0012, louvers shut | -3.7 kW | 392.35 K, 99.8 % vapour |
+| 3 (2 s) | 121.9 kPa | 378.37 K | 12.9 K above: vapour | 0.1618 | -479 kW | 378.37 K, 5.8 % vapour |
+
+The interval ends on step 3, so the page shows 378.37 K against 391.32 K, 12.9 K under, in every interval.
+
+**Why (read, and the numbers above fit it).** The controller turns the target temperature into an enthalpy on the stream's curve at the pressure the step starts at, and for a cooled side a plateau's temperature names its liquid end (`HeatCurve.lowestEnthalpyAt`: "a stream cooled to its saturation temperature is all condensed there"). So where the target is at or below saturation it asks for the whole latent heat, and where it is above it asks for a few kilowatts of sensible heat. The cooler's own heat moves its pressure by 70 kPa, and the saturation temperature with it by 14 K, across the target. Each plan reads the state the last one made and lands on the other side. The wanted heat is a jump of the latent heat (about 2.2 MJ/kg, 479 kW here) at the pressure where saturation equals the target; a controller that plans before the step cannot stand on a jump.
+
+**Where it applies.** A pure or narrow-boiling stream, a target inside the range its saturation temperature sweeps, and a pressure that follows the condensing. Rig B of step 0 has the pressure held by a restriction and settles within one interval. A mixture's curve has no flat plateau, so its target names one enthalpy and there is no jump (read, not measured here).
+
+**Options (the owner's; none built).**
+- A. Solve it in the step. The form of `HEAT_CONTROL_PLAN.md` section 3 reads the wanted heat at the outlet's pressure in the step; across saturation it must be a steep ramp instead of a jump (a band of saturation temperature, an assumption the physics does not force), so that the step settles inside it: a part condensed, the pressure where saturation meets the target. This is H1 of that plan plus the ramp.
+- B. Leave the controller and say it on the page: a target inside the stream's condensing range under a floating pressure cannot be held; hold the pressure (a restriction or a back-pressure valve behind the cooler) or set the target under the lowest saturation temperature the side can reach. A status word and a hint, no solver change.
+- C. Leave it as it is.
