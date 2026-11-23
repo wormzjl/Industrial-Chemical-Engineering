@@ -2,6 +2,8 @@
 
 2026-11-23. Subject: the two remaining causes of the fired heater's outlet temperature leaving its set point (`DRUM_HOLD_REVIEW.md`, "The furnace's outlet temperature on startup diagnosed"). P1 is built (`a543aa8ee`). Nothing of P2 or P3 is built. Statements are measured in runs 50 and 51 of the owner's save or read in the code, as marked.
 
+**Correction, 2026-11-23.** Section 3's premise is wrong as written. It says a re-size books nothing and harms nothing (D46). The first build showed that the buffers hold material the project's closures count: `ColumnTagsTest` closes each compound's moles over the world, buffers included, to 1e-12, and a re-size changed a rig's methane from 0.7508 to 0.3845 mol. P3 is on hold; section 3 will be rewritten on the form the owner chooses. Section 4 (P2) still needs a light buffer first.
+
 ## 1. Summary
 
 - Owner's rule: the furnace is an absolute temperature guardian while it has the design duty.
