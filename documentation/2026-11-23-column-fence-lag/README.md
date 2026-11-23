@@ -4,7 +4,7 @@ Purpose: shorten the 22 s lag between a running column and the islands at its po
 
 Lane: engine (`runtime/fluid/ColumnOperation`, `science/plant/port/PortAccounts`). Class: physics timing (dates of reads move; amounts stay exact).
 
-Status: Built, 2026-11-23 (W0 to W3 on branch `claude/column-fence-lag-b10985`, not merged). Form A, L = 0 (owner D1, 2026-11-23); the booked owe dated at a cycle (main thread, option A, 2026-11-23; the owner may overrule); D2 taken as the plan recommends (the still keeps 440); D3 open.
+Status: Built, 2026-11-23 (W0 to W4 on branch `claude/column-fence-lag-b10985`, not merged). Form A, L = 0 (owner D1, 2026-11-23); the booked owe dated at a cycle (main thread, option A, 2026-11-23; the owner may overrule); D2 taken as the plan recommends (the still keeps 440); D3 open.
 
 ## Documents
 
@@ -12,7 +12,7 @@ Status: Built, 2026-11-23 (W0 to W3 on branch `claude/column-fence-lag-b10985`, 
 
 ## Code areas
 
-- `runtime/fluid/ColumnOperation.java`: `fence()` (0), `readyWaits`, `throughWaits`, `ready`, `portsThrough`, `due` and `wake` (the wakes after each cycle), `owe` (a booked owe dated at a cycle), `inletPlan`, `outletPlan`, `heatRead`, `room`.
+- `runtime/fluid/ColumnOperation.java`: `fence()` (0), `readyWaits`, `throughWaits`, `ready`, `portsThrough`, `due` and `wake` (the wakes after each cycle), `owe` (a booked owe dated at a cycle), `inletPlan` and `inletTarget` (the inlet floor), `outletPlan`, `heatRead`, `room`.
 - `science/plant/port/PortAccounts.java`: `FENCE_TICKS` (the still's alone now), `CYCLE_TICKS`; unchanged.
 - `runtime/fluid/Stills.java`: keeps 440, unchanged (D2).
 
@@ -62,7 +62,7 @@ moved, each a transient or a time the test reads at:
 
 | Test | Old (L = 440) | New (L = 0) | Why, and the bound |
 |---|---|---|---|
-| `ColumnRunTest.aBlockedProductCutsTheFeed` | under 0.01 mol arrived in the last 50 s (passed) | 0.094094 mol; the feed account 29.985734 of a full 30 mol | The inlet's gain reaches 0 only at the full account (twice its aim). At 440 it read a level 4.4 cycles old and (inferred from the code) overshot into the closed clamp; at 0 it approaches the full account by its time constant (the aim, 30 s), never past it. Now asserted: the account full within 0.1 %, never past it, the arrivals under 1 % of an open valve's 25 mol. |
+| `ColumnRunTest.aBlockedProductCutsTheFeed` | under 0.01 mol arrived in the last 50 s (passed) | 0.094094 mol; the feed account 29.985734 of a full 30 mol | The inlet's gain reaches 0 only at the full account (twice its aim). At 440 it read a level 4.4 cycles old and (inferred from the code) overshot into the closed clamp; at 0 it approaches the full account by its time constant (the aim, 30 s), never past it. Asserted: the account full within 0.1 %, never past it, the arrivals under 1 % of an open valve's 25 mol. W4's inlet floor leaves the window unchanged (0.094094 mol: the account reaches the floor's level only at its end), so the bound stays; from 6100 to 7100 ticks 0 mol arrive (asserted, within 1e-9), the account standing at 29.988352 mol. |
 | `ColumnRunTest.aSecondFlowValveAboveThePlanStandsOpen` | read at 5000 ticks, the line flowing | read at 4000 | The rig's closed tank fills to the port's pressure and stops the line near 4750 ticks at L = 0 (measured: 81.55 mol in the tank from 4750); at 440 it still flowed at 5000. Same assertions. |
 | `ColumnRunTest.aColdFeedPassesToTheBottomsAtItsTemperatureAndAHotOneRuns` | ran again on the 340 K table after the feed turned hot | the fake's fixed table latched the column (UPSET, departs 78 %, the feed account frozen at 427.59 J/mol) | A departure trip closes the inlets at once at L = 0; at 440 the old plans kept the hot feed coming for 4.4 cycles, which (inferred) warmed the account past the trip. V3 solves the state it is given, so the fake now does too after the switch (`Fake.atTheFeed`): the column ends LIMITED (outlet, its tank full) on a table at 1193.45 J/mol, the assertions unchanged. |
 | `ColumnTagsTest.aHotLongSumpCokesAndItsDepositFoulsTheTrays` | 6.374877047e5 J/kg | 6.387680300e5 J/kg (+0.20 %) | A transient: the pin sums an unsettled draw over ticks 3000 to 9000 (the test's own note). Unchanged by the booked-owe rule. |
@@ -99,12 +99,12 @@ Checks of plan sections 6 and 10:
 - 2026-11-23, W2: form A, `fence()` returns 0; the cycle loop acts on its wakes after each cycle and `wake` repeats while a pass acts; a booked owe and its wake dated at the first cycle not yet run at or after the slice's end (option A, the main thread's decision on the premise this package found unmet); the late-booking allowance kept. New gate `aCondensersWaterDoesNotDependOnWhenTheProductsJobsComplete`; four references moved (section above). The same selection (143 `test`, 1 `equipmentGates`) passed: 1075 and 26 tests.
 
 - 2026-11-23, W3: the code guide (`column-run.md`: the fence at 0, the wakes after each cycle, the booked owe's date, a save from 440, the slow island's pace; `column-operation.md`, `runtime-engine.md`, `batch-still.md`: the still keeps 440), the plan's sections 4 and 7 corrected with what W2 found, this README and the index row. No test run (documents).
+- 2026-11-23, W4 (owner: "Add the floor"): an inlet floor. At L = 0 a blocked column's inlet gain, 2 − held/aim, only approached 0 (1e-3 at 6000 ticks in `aBlockedProductCutsTheFeed`), so its feed valve regulated a vanishing target instead of closing: the tiny-flow pattern behind the drum-island hold. `ColumnOperation.inletTarget` now plans 0 for a target under `LEAST_CYCLES` (1e-3) of the design feed at the account's molar mass: 5e-4 mol/s, 1.400670e-5 kg/s of the rig's nitrogen. No latch: the valve reopens when the account draws down. Measured: 0.094094 mol arrive from 5000 to 6000 ticks, as before (the account reaches the floor's level at the window's end); 0 mol from 6100 to 7100, the account at 29.988352 mol. New test `anInletAccountStandingFullPlansNothing`; the blocked test asserts the closed valve. A steam inlet's floor is the same fraction of the design feed, so a steam ratio under 1e-3 mol/mol plans none.
 
 ## Open items
 
 - D3 (the reactor takes the same fence quantity from its first build). D2 taken as recommended for this batch; the owner may still ask for the still.
 - The owner may overrule the main thread's option A for the booked owe.
-- Read in code, not measured: at L = 0 a blocked column's inlet gain, 2 − held/aim, only approaches 0 (1e-3 at 6000 ticks in `aBlockedProductCutsTheFeed`), so its feed valve regulates a target that shrinks toward nothing instead of closing (at 440 the overshoot hit the 0 clamp, and a target of 0 always applies). That is the tiny-flow pattern behind the drum-island hold; `LEAST_CYCLES` covers outlets only. Owner option: an inlet floor of the same kind, or leave it. No long blocked run asserts no hold.
 - No gate proves the booked-owe rule: the new water-side gate passes with and without it (its booking differences, 1.8e-7 J, are too small to move a bit of the water's heat in that rig).
 - Not measured in this rig: a port island at a 400-tick cadence (the plan's bursts of four cycles); the rig's islands keep a 20-tick cadence, so `ready` never answered false.
 - The final lane (with the fluid GameTests of the column) has not run; it is the merge's.

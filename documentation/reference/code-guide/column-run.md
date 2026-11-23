@@ -156,8 +156,10 @@ finds no crystal; a set-point solve that finds one is refused as `SETPOINT_REFUS
 **Plans** (`plans`, at an island's dispatch):
 
 - Inlet (`inletPlan`): rate from the level as of the fence, aiming to keep `inletAimSeconds()` of the set rate:
-  gain = clamp(1 + (aim − held)/aim, 0, 2), target = rate × gain × molar mass. An empty account meters at the design
-  feed's molar mass (water for steam); with none the rate is 0 and the status says so.
+  gain = clamp(1 + (aim − held)/aim, 0, 2), target = rate × gain × molar mass (`inletTarget`); a target under
+  `LEAST_CYCLES` (a thousandth) of the design feed at that molar mass is no stream and plans 0, so a full account's valve
+  closes instead of regulating a vanishing target (at a fence of 0 the gain only approaches 0). An empty account meters at
+  the design feed's molar mass (water for steam); with none the rate is 0 and the status says so.
 - Outlet (`outletPlan`): `available` less credits after the fence; rate = produced × clamp(mass/aim, 0, 2), capped by
   mass/seconds × `TAKE_MARGIN`. An account holding `TRACE_KG` or less plans 0, and so does one under
   `LEAST_CYCLES` (a thousandth) of one cycle's design production, which is what the margin leaves of a take. Composition is the account's, and so is

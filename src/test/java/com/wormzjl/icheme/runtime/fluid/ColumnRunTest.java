@@ -365,6 +365,22 @@ class ColumnRunTest {
         // The remainder of a take of the whole account is far below the floor wherever the account holds under a thousand cycles.
         assertTrue((1-ColumnOperation.TAKE_MARGIN)*ColumnOperation.BUFFER_CYCLES*2<ColumnOperation.LEAST_CYCLES,"a full buffer's remainder is under the floor");
     }
+    /**
+     * An inlet's target under a thousandth of the design feed is no stream (W4 of batch 2026-11-23-column-fence-lag): the
+     * rig's nitrogen feed demanded at its design 0.5 mol/s, aiming at 30 s of it (15 mol). Its gain 2 − held/aim falls below a
+     * thousandth past 29.985 mol: at 29.99 mol the plan is exactly 0, at 29.9 mol it is the rate times the gain times the
+     * molar mass, as before the floor.
+     */
+    @Test void anInletAccountStandingFullPlansNothing() {
+        double design=.5,aimSeconds=ColumnOperation.INLET_AIM_CYCLES*CYCLE_SECONDS,molar=.0280134,aim=design*aimSeconds;
+        double floor=ColumnOperation.LEAST_CYCLES*design*molar;
+        double full=ColumnOperation.inletTarget(new ColumnOperation.Level(0,29.99,design,molar),aimSeconds,design);
+        double near=ColumnOperation.inletTarget(new ColumnOperation.Level(0,29.9,design,molar),aimSeconds,design);
+        System.out.printf(Locale.ROOT,"W4_INLET_FLOOR floor=%.6e kg/s (%.6e mol/s) at 29.99 mol: %.6e kg/s, at 29.9 mol: %.6e kg/s%n",floor,ColumnOperation.LEAST_CYCLES*design,full,near);
+        assertEquals(0,full,0,"an account standing full plans nothing");
+        assertEquals(design*(2-29.9/aim)*molar,near,1e-15,"a little further from full: its target as before");
+        assertTrue(near>floor,"and that is above the floor");
+    }
     /** Dismantling a running column: a save before its release commits finds every held device's unit, and the unit goes with its ports (merge review, finding 3). */
     @Test void aDismantledColumnLeavesWithItsPorts() {
         var r=rig(0);var world=r.world();var ops=r.ops();long unit=r.unit();
@@ -1368,6 +1384,11 @@ class ColumnRunTest {
         assertEquals(full,feedHeld,1e-3*full,"the feed account stands full");
         assertTrue(feedHeld<=full*(1+1e-9),"never past it");
         assertTrue(later-arrived<.01*.5*50,"the feed valve closes: "+(later-arrived)+" mol in the last 50 s, against 25 mol open");
+        // Past 29.985 mol the gain is under a thousandth and the inlet plans no stream (W4): the valve stands shut.
+        world.runTo(6100);double shut=-sum(r.counting().moles.getOrDefault(r.feed(),new double[1]));
+        world.runTo(7100);double after=-sum(r.counting().moles.getOrDefault(r.feed(),new double[1]));
+        System.out.printf(Locale.ROOT,"W4_BLOCKED arrived from 6100 to 7100 %.6e mol; feed account %.6f mol%n",after-shut,world.ledger.column(r.unit()).station(Port.FEED,0).account().total());
+        assertEquals(0,after-shut,1e-9,"past the floor nothing arrives");
     }
     /**
      * Rule B with A where a solve fails (owner Q1, C1): the steam supply lost, the column first takes its feed as it comes

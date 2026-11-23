@@ -72,6 +72,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * 728 K, its valve regulated a flow its open line passes a million times over, and its island accepted no step at any
      * size. A fixed mass would not do: the remainder is 0.25 g there and 7 g on an account of 7 t. The design production
      * and not the last credit's: an island behind its column plans with no credit at its fence, as that one did.
+     * <p>The same thousandth bounds an inlet (batch 2026-11-23-column-fence-lag, W4): a target under a thousandth of the
+     * design feed is no stream and the inlet plans 0. At a fence of 0 a full inlet account's gain, 2 − held/aim, only
+     * approaches 0, so a blocked column's feed valve would regulate a vanishing target, the pattern above.</p>
      */
     static final double LEAST_CYCLES=1e-3;
 
@@ -1617,23 +1620,31 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             for(var st:u.stations())if(st.device()==node.id())s=st;
             if(s==null)continue;
             if(plans==null)plans=new HashMap<>();
-            plans.put(node.id(),s.port().inlet()?inletPlan(r,s,node,slice):outletPlan(island,u,r,s,node,slice));
+            plans.put(node.id(),s.port().inlet()?inletPlan(u,r,s,node,slice):outletPlan(island,u,r,s,node,slice));
         }
         return plans==null?Map.of():plans;
     }
     /**
      * An inlet's valve (plan 4.3, FC): the rate the column demanded at its last cycle through the slice start less the fence,
      * corrected by the account's level after that cycle against {@link #INLET_AIM_CYCLES} of that rate. Read as of the
-     * fence, so the plan does not depend on when the island's job is dispatched (plan section 9).
+     * fence, so the plan does not depend on when the island's job is dispatched (plan section 9). A target under
+     * {@link #LEAST_CYCLES} of the design feed is no stream: the valve closes on an account that stands full.
      */
-    private PortPlan inletPlan(Run r,ColumnUnit.Station s,PassiveNetwork.Reservoir node,IslandClock.Slice slice) {
-        double target=0;
+    private PortPlan inletPlan(ColumnUnit u,Run r,ColumnUnit.Station s,PassiveNetwork.Reservoir node,IslandClock.Slice slice) {
         var level=r==null?null:asOf(r.levels.get(s.device()),Level::tick,slice.startTick()-fence());
-        if(level!=null&&level.rate()>0&&level.molarMass()>0) {
-            double aim=level.rate()*inletAimSeconds(),gain=Math.max(0,Math.min(2,1+(aim-level.held())/aim));
-            target=level.rate()*gain*level.molarMass();
-        }
-        return new PortPlan(node.id(),s.valve(),target,0,null);
+        return new PortPlan(node.id(),s.valve(),inletTarget(level,inletAimSeconds(),u.setpoints().designFeedRate()),0,null);
+    }
+    /**
+     * An inlet's mass target, kg/s, from its {@code level} (null: none): the demanded rate, mol/s, times the gain
+     * clamp(1 + (aim − held)/aim, 0, 2) on an aim of {@code aimSeconds} of that rate, times the molar mass; 0 under
+     * {@link #LEAST_CYCLES} of the design feed {@code designFeedRate}, mol/s, at that molar mass (W4 of batch
+     * 2026-11-23-column-fence-lag).
+     */
+    static double inletTarget(Level level,double aimSeconds,double designFeedRate) {
+        if(level==null||!(level.rate()>0)||!(level.molarMass()>0))return 0;
+        double aim=level.rate()*aimSeconds,gain=Math.max(0,Math.min(2,1+(aim-level.held())/aim));
+        double target=level.rate()*gain*level.molarMass();
+        return target<LEAST_CYCLES*designFeedRate*level.molarMass()?0:target;
     }
     /**
      * An outlet's generator and valve (plan 4.3, LC): the account's moles booked through the slice start less the fence, at
