@@ -12,8 +12,9 @@ package com.wormzjl.icheme.science.fluid.network;
  * this coil's heat.
  *
  * <p>The heat comes from the burners' fuel (batch 2026-11-09-furnace-fuel-power, {@link Burners}): {@code limit}, a slice
- * input from 0 to 1, is the share of the design duty that the fuel delivered and the combustion-air fans allow: 0 with the
- * fans unpowered or no fuel, {@link Burners#radiant} of the fired heat over the duty when the fuel is short, 1 otherwise.
+ * input from 0 to 1, is the share of the design duty that the fuel and the combustion-air fans allow: 0 with the fans
+ * unpowered or no fuel, 1 while the burners deliver the fuel asked for (the receiver covers a slice's rise), and
+ * {@link Burners#limit} of the fired heat over the duty when the fuel is short or has not arrived yet.
  * The fuel's heat is booked by the burners, the coil's own as its {@code HEAT} boundary.</p>
  *
  * <p>{@code reaction} (batch 2026-11-16-solute-reaction-system, T3 stage 2, the owner's S2), a slice input: the reaction heat

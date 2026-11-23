@@ -162,11 +162,18 @@ class FiredHeaterFuelTest {
             assertTrue(stores.powered(BURNERS), "a filled store restarts the burners");
         }
 
-        private PassiveIntervalSolver.Result slice(PassiveIntervalSolver solver, PassiveNetwork graph, long island, long start) {
+        /** Both islands dispatched from the same state, as the engine dispatches them: both slices planned and solved before either books. */
+        boolean together;
+
+        private PassiveIntervalSolver.Result solve(PassiveIntervalSolver solver, PassiveNetwork graph) {
             var plans = new HashMap<Long, ShaftPlan>();
             heaters.plans(graph, plans);
-            var result = (fresh ? new PassiveIntervalSolver(model) : solver).solve(ShaftPlan.apply(graph, plans), 20, PassiveIntervalSolver.Settings.defaults(), () -> {
+            return (fresh ? new PassiveIntervalSolver(model) : solver).solve(ShaftPlan.apply(graph, plans), 20, PassiveIntervalSolver.Settings.defaults(), () -> {
             });
+        }
+
+        private PassiveIntervalSolver.Result slice(PassiveIntervalSolver solver, PassiveNetwork graph, long island, long start) {
+            var result = solve(solver, graph);
             heaters.booked(island, start, start + 400, result);
             return result;
         }
@@ -175,11 +182,20 @@ class FiredHeaterFuelTest {
         void run(int rounds, boolean withFuel) {
             for (int i = 0; i < rounds; i++) {
                 long start = epoch[0];
-                radiantResult = slice(radiantSolver, radiant, 1, start);
-                radiant = radiantResult.graph();
-                if (withFuel) {
-                    fuelResult = slice(fuelSolver, fuel, 2, start);
+                if (together && withFuel) {
+                    radiantResult = solve(radiantSolver, radiant);
+                    fuelResult = solve(fuelSolver, fuel);
+                    heaters.booked(1, start, start + 400, radiantResult);
+                    heaters.booked(2, start, start + 400, fuelResult);
+                    radiant = radiantResult.graph();
                     fuel = fuelResult.graph();
+                } else {
+                    radiantResult = slice(radiantSolver, radiant, 1, start);
+                    radiant = radiantResult.graph();
+                    if (withFuel) {
+                        fuelResult = slice(fuelSolver, fuel, 2, start);
+                        fuel = fuelResult.graph();
+                    }
                 }
                 epoch[0] += 400;
             }
@@ -192,6 +208,73 @@ class FiredHeaterFuelTest {
                 if (b.kind() == ConservativeTransport.BoundaryTransfer.Kind.HEAT && b.nodeId() == PhysicalFluidTopology.sideIdentity(RADIANT)) joule += b.totalEnergyJoule();
             return joule / radiantResult.advancedSeconds();
         }
+    }
+
+    /** The radiant coil as its last slice solved it. */
+    private static FiredCoil solvedCoil(Rig rig) {
+        for (var pipe : rig.radiantResult.graph().pipes()) if (pipe.heat() instanceof FiredCoil coil) return coil;
+        throw new AssertionError("the radiant coil");
+    }
+
+    /** The radiant coil's mass flow over the last slice, kg/s. */
+    private static double coilFlow(Rig rig) {
+        var pipes = rig.radiantResult.graph().pipes();
+        for (int e = 0; e < pipes.size(); e++) if (pipes.get(e).heat() instanceof FiredCoil) return Math.abs(rig.radiantResult.averageMassFlows()[e]);
+        throw new AssertionError("the radiant coil");
+    }
+
+    /**
+     * The fuel follows the firing (batch 2026-11-23-drum-island-hold, P1; owner: the furnace holds its set point whenever it
+     * has the design duty). Burners that delivered their last fuel fire the coil's whole duty, so a stream that rises takes
+     * its full heat in the first slice after the rise, not one slice later. The receiver lends that slice's fuel; the debt
+     * (the fuel of the heat the coil took less what burnt) is paid back over the receiver's minute, so over the slices
+     * after the step the fuel burnt equals the fuel of the heat taken.
+     */
+    @Test
+    void aRisingStreamIsFiredAtOnceAndItsFuelFollows() {
+        var rig = new Rig(compile(pure("Methane", 300, 500_000), 323.15, 999_000));
+        rig.together = true;
+        rig.power();
+        var alarms = new ArrayList<List<EquipmentAlarm>>();
+        for (int i = 0; i < 12; i++) {
+            rig.run(1, true);
+            alarms.add(rig.heaters.alarms(BURNERS));
+        }
+        double small = rig.heat(), smallFlow = coilFlow(rig), duty = solvedCoil(rig).duty();
+        // The drain falls from 999 to 995 kPa: the water's flow about doubles, inside the coil's duty.
+        var reservoirs = new ArrayList<>(rig.radiant.reservoirs());
+        int drain = -1;
+        for (int n = 0; n < reservoirs.size(); n++) if (reservoirs.get(n).id() == 2) drain = n;
+        assertTrue(drain >= 0, "the drain void");
+        reservoirs.set(drain, reservoir(2, pure("Water", 300, 995_000), PassiveNetwork.NodeKind.VOID));
+        rig.radiant = new PassiveNetwork(reservoirs, rig.radiant.pipes(), rig.radiant.scheduledTransfers());
+        double[] heat = new double[13], fired = new double[13], firing = new double[13], limit = new double[13], flow = new double[13];
+        for (int i = 0; i < 13; i++) {
+            rig.run(1, true);
+            alarms.add(rig.heaters.alarms(BURNERS));
+            var coil = solvedCoil(rig);
+            heat[i] = rig.heat();
+            fired[i] = rig.heaters.view(BURNERS).fired();
+            firing[i] = coil.firing();
+            limit[i] = coil.limit();
+            flow[i] = coilFlow(rig);
+            System.out.printf(Locale.ROOT, "rising stream %2d: flow %.4f kg/s, coil %.1f kW, firing %.4f, limit %.4f, fired %.1f kW, fuel of the heat %.1f kW%n",
+                    i, flow[i], heat[i] / 1e3, firing[i], limit[i], fired[i] / 1e3, Burners.fired(heat[i]) / 1e3);
+        }
+        double steady = heat[12], burnt = 0, needed = 0;
+        for (int i = 0; i < 13; i++) {
+            burnt += fired[i] * 20;
+            needed += Burners.fired(heat[i]) * 20;
+        }
+        System.out.printf(Locale.ROOT, "rising stream: duty %.0f kW, before %.1f kW at %.4f kg/s, after %.1f kW; fuel burnt %.3f MJ, needed %.3f MJ, one slice %.3f MJ%n",
+                duty / 1e3, small / 1e3, smallFlow, steady / 1e3, burnt / 1e6, needed / 1e6, Burners.fired(steady) * 20 / 1e6);
+        assertTrue(steady > 1.5 * small && steady < duty, "the stream rises within the duty: " + small + " to " + steady + " of " + duty);
+        assertEquals(1, firing[0], 0, "the first slice after the rise fires its whole need");
+        assertEquals(1, limit[0], 0, "burners that deliver give the coil its duty");
+        assertEquals(steady, heat[0], .02 * steady, "the first slice takes the heat of the new flow");
+        assertTrue(fired[0] < .5 * Burners.fired(heat[0]), "that slice burnt the fuel asked before the rise: the receiver lent the rest: " + fired[0]);
+        for (var a : alarms) assertFalse(a.contains(EquipmentAlarm.LOW_FUEL), "a stiff supply is never short: " + alarms);
+        assertEquals(needed, burnt, .02 * Burners.fired(steady) * 20, "the fuel follows the firing: the debt is paid back");
     }
 
     @Test
@@ -216,7 +299,7 @@ class FiredHeaterFuelTest {
         assertEquals(List.of(), view.alarms(), "no alarm");
         assertEquals(5.0e7, view.heatingValue(), 2e5, "methane's lower heating value, from its material record");
         assertTrue(view.demand() > 0, "the cold water asks for heat");
-        assertEquals(view.asked() * Burners.MARGIN, view.fired(), .02 * view.asked(), "the valve delivers what was asked, with the margin");
+        assertEquals(view.asked(), view.fired(), .02 * view.asked(), "the valve delivers what was asked");
         assertEquals(view.demand(), rig.heat(), .02 * view.demand() + 1e3, "the coil fires its demand");
         assertEquals(ElectricStores.burnerDraw(rig.ledger.active().get(BURNERS), view.fired()), view.fanDraw(), 1e-9);
         assertTrue(view.fanDraw() > 5e-4 * view.fired() && view.fanDraw() < 1.5e-3 * view.fired(), "about 1 kW electric per MW fired: " + view.fanDraw());
@@ -301,7 +384,7 @@ class FiredHeaterFuelTest {
         var view = cold.heaters.view(BURNERS);
         System.out.printf(Locale.ROOT, "still tubes: demand %.0f kW, fired %.0f kW, coil %.0f kW%n", view.demand() / 1e3, view.fired() / 1e3, cold.heat() / 1e3);
         assertTrue(view.demand() > 0, "still cold water asks for the coil's duty");
-        assertEquals(view.asked() * Burners.MARGIN, view.fired(), .02 * view.asked(), "the burners fire what the duty asks");
+        assertEquals(view.asked(), view.fired(), .02 * view.asked(), "the burners fire what the duty asks");
         assertEquals(List.of(), view.alarms(), "no alarm");
         assertEquals(0, cold.heat(), 1, "nothing flows: the coil takes no heat");
         var hot = new Rig(compile(pure("Methane", 300, 500_000), 450, 1_000_000));

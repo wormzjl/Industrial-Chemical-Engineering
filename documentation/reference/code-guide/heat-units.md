@@ -29,7 +29,7 @@ pair. `ExchangerCoupling` holds the fence, the reads, the booking, the wakes and
 lines are complete works a real control valve; a running column's water side in the COLUMN mode lets the column set its
 feed valve's flow.
 
-The radiant coil targets its outlet temperature at the receiving pressure. A restarted heater can relight when fuel, process flow and air supply permit it. The furnace display reads each coil’s booked heat over its own committed interval.
+The radiant coil targets its outlet temperature at the receiving pressure. While its burners deliver the fuel they ask for, its limit is its whole duty and the fuel follows the heat it took ([runtime-units.md](runtime-units.md)). A restarted heater can relight when fuel, process flow and air supply permit it. The furnace display reads each coil’s booked heat over its own committed interval.
 
 ## Class map
 

@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.fluid.network.FiredCoil;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.network.PassiveStepSolver;
 import com.wormzjl.icheme.science.fluid.network.PipeTransfer;
 import com.wormzjl.icheme.science.fluid.network.ShaftPlan;
 import com.wormzjl.icheme.science.plant.port.PortAccounts;
@@ -21,17 +22,25 @@ import java.util.*;
  * design duty, W, read from the slice it solved (its heat where it reached the set point, its available heat over its
  * firing share where it fell short, its design duty where it had no fuel or air to try, and its design duty for still tubes
  * whose contents stand below the set point, so the next stream finds the burners lit; 0 for an inlet or still contents at the
- * set point). It never reads the capped heat as the demand, so a short slice cannot ratchet the fuel down;</li>
+ * set point). It never reads the capped heat as the demand, so a short slice cannot ratchet the fuel down. Beside it, the
+ * coil's heat in the span (0 for still tubes);</li>
  * <li>at each commit or replay of the fuel's island, the heat the burners fired, W: the lower heating value of the
  * components delivered to the firebox over the span (the material records' {@code combustion} sub-records), and the
- * combustion-air fans' draw at that firing, booked on the burners' electric store;</li>
- * <li>at each dispatch, the slice inputs: the fuel valve's mass target, the demand's fuel over its heating value with
- * {@link Burners#MARGIN}, 0 with the burners out or unpowered ({@link ShaftPlan.Kind#FUEL}); the radiant coil's limit, the
- * share of its duty the fired heat allows ({@link Burners#limit}), 0 unpowered ({@link ShaftPlan.Kind#BURNERS});</li>
- * <li>a heater whose demand or fired heat moved wakes the other island ({@link IslandCoordinator#shaftsMoved});</li>
+ * combustion-air fans' draw at that firing, booked on the burners' electric store. A slice whose valve asked for fuel sets
+ * whether the burners deliver: the valve passed at least {@link Burners#SHORT} of its target in mass and it burns
+ * ({@code delivering}), or it passed less ({@code fuelShort}). The debt, J, grows by the fuel of the coil's last heat over the
+ * span and falls by what burnt, never below 0: fuel burnt with no heat taken is lost up the stack, not credited;</li>
+ * <li>at each dispatch, the slice inputs: the fuel valve's mass target, the demand's fuel plus the debt over
+ * {@link Burners#RESERVE_SECONDS}, over the fuel's heating value, 0 with the burners out or unpowered
+ * ({@link ShaftPlan.Kind#FUEL}); the radiant coil's limit ({@link ShaftPlan.Kind#BURNERS}), 0 unpowered, 1 while the burners
+ * deliver (the receiver lends the slice's fuel and the debt repays it, so the coil fires to its set point at once), else the
+ * share of its duty the fired heat allows ({@link Burners#limit});</li>
+ * <li>a heater whose demand, fired heat or delivery moved wakes the other island, and a fuel island whose next target leaves
+ * its valve's deadband wakes itself ({@link IslandCoordinator#shaftsMoved});</li>
  * <li>its alarms ({@link #alarms}): {@code NO POWER}, {@code NO FUEL}, {@code LOW FUEL}, {@code FUEL NOT COMBUSTIBLE}.</li>
  * </ul>
- * All of it is state: a load starts every heater at no demand and no fuel, and the first slices light it again.
+ * All of it is state: a load starts every heater at no demand, no fuel, no debt and not delivering, and the first slices
+ * light it again.
  */
 public final class FiredHeaters {
     /** A moved demand or fired heat wakes the other island past this share (plus 1 W). */
@@ -54,10 +63,15 @@ public final class FiredHeaters {
     private static final class Heater {
         final long burners;
         long radiant;
-        double demand,fired,flow,perKilogram;
+        /** The radiant coil's demand and its heat in its last booked span (0 for still tubes), the fuel fired (W), the fuel's mass flow (kg/s), heat (J/kg). */
+        double demand,heat,fired,flow,perKilogram;
+        /** Fuel heat the coil's firing needed and the burners have not fired, J, never below 0. */
+        double owed;
         double water=Burners.METHANE_WATER;
         Burners.Fuel fuel=Burners.Fuel.GAS;
         boolean demandSeen;
+        /** The last fuel slice whose valve had a positive target: it delivered it ({@code delivering}), or less than {@link Burners#SHORT} of it in mass ({@code fuelShort}). */
+        boolean delivering,fuelShort;
         Long radiantIsland;
         Heater(long burners){this.burners=burners;}
     }
@@ -117,12 +131,17 @@ public final class FiredHeaters {
         return coil!=null&&coil.device().heat()!=null&&coil.device().heat().control().share()>0;
     }
 
-    /** The fuel the heater asks for, kg/s: its demand's fuel over the fuel's heat, 0 with its burners out or unpowered. */
+    /**
+     * The fuel the heater asks for, kg/s: its demand's fuel and its debt paid over {@link Burners#RESERVE_SECONDS}, over the
+     * fuel's heat; 0 with its burners out or unpowered, or with neither a demand nor a debt.
+     */
     private double target(Heater h) {
-        if(!lit(h)||!electric.powered(h.burners)||!(h.demand>0))return 0;
+        if(!lit(h)||!electric.powered(h.burners))return 0;
+        double fired=Burners.fired(h.demand)+h.owed/Burners.RESERVE_SECONDS;
+        if(!(fired>0))return 0;
         // Until fuel has arrived, its heat is unknown: the valve asks for the demand's fuel on methane's heat (50 MJ/kg).
         double perKilogram=h.perKilogram>0?h.perKilogram:5e7;
-        return Burners.fired(h.demand)*Burners.MARGIN/perKilogram;
+        return fired/perKilogram;
     }
 
     /** Each heater's slice inputs at dispatch (reads only): its fuel valve's target, its radiant coil's limit. */
@@ -133,7 +152,8 @@ public final class FiredHeaters {
                 if(h!=null)out.put(h.burners,new ShaftPlan(ShaftPlan.Kind.FUEL,target(h)));
             } else if(pipe.heat() instanceof FiredCoil coil) {
                 long id=graph.reservoirs().get(pipe.first()).id();var h=ofRadiant(id);
-                if(h!=null)out.put(id,new ShaftPlan(ShaftPlan.Kind.BURNERS,electric.powered(h.burners)?Burners.limit(h.fired,coil.duty()):0));
+                // Burners that delivered their last fuel fire the coil's whole duty: the receiver lends the slice's fuel, the debt repays it.
+                if(h!=null)out.put(id,new ShaftPlan(ShaftPlan.Kind.BURNERS,!electric.powered(h.burners)?0:h.delivering?1:Burners.limit(h.fired,coil.duty())));
             }
         }
     }
@@ -166,6 +186,7 @@ public final class FiredHeaters {
         Map<Long,Double> heat=null;
         Map<Long,FuelTransfer> fuel=null;
         var wake=new TreeSet<Long>();
+        boolean self=false;
         for(int e=0;e<solved.pipes().size();e++) {
             var pipe=solved.pipes().get(e);
             if(pipe.control() instanceof FlowControl.ControlValve valve&&valve.source()==FlowControl.ValveSource.BURNER) {
@@ -184,14 +205,22 @@ public final class FiredHeaters {
                                 .findFirst().map(PipeTransfer::forward).map(FiredHeaters::phase).orElse(h.fuel);
                     }
                 }
-                double fired=joules/seconds,before=h.fired;
+                double fired=joules/seconds,before=h.fired,asked=valve.massTarget();
                 h.flow=mass/seconds;h.fired=fired;
+                // A shut valve is no evidence of the supply: only a slice that asked for fuel sets whether it delivered.
+                boolean wasDelivering=h.delivering;
+                if(asked>0){h.fuelShort=joules>0&&h.flow<Burners.SHORT*asked;h.delivering=joules>0&&!h.fuelShort;}
+                // The coil's firing over this island's own span at its last heat rate, less what burnt: no credit for fuel burnt with no heat taken.
+                h.owed=Math.max(0,h.owed+Burners.fired(h.heat)*seconds-joules);
                 electric.bookedBurners(h.burners,ElectricStores.burnerDraw(topology.active().get(h.burners),fired),start,end);
-                if(moved(before,fired)&&h.radiantIsland!=null)wake.add(h.radiantIsland);
+                if((moved(before,fired)||wasDelivering!=h.delivering)&&h.radiantIsland!=null)wake.add(h.radiantIsland);
+                // A target outside the solved valve's deadband ends this island's rest, so a debt is not replayed for a whole certificate.
+                if(!keeps(target(h),asked))self=true;
             } else if(pipe.heat() instanceof FiredCoil coil) {
                 long id=solved.reservoirs().get(pipe.first()).id();var h=ofRadiant(id);if(h==null)continue;
                 if(heat==null){heat=new HashMap<>();for(var b:result.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.HEAT)heat.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);}
                 double rate=heat.getOrDefault(pipe.id(),0.)/seconds,flow=Math.abs(average[e]);
+                h.heat=flow<STILL?0:Math.max(0,rate);
                 var inlet=solved.reservoirs().get(average[e]>=0?pipe.first():pipe.second()).state();
                 double demand;
                 // Still tubes (owner, 2026-11-17: "if it is set to a temperature it should output at given temperature unless
@@ -208,7 +237,13 @@ public final class FiredHeaters {
             }
         }
         wake.remove(island);
+        if(self)wake.add(island);
         if(!wake.isEmpty())coordinator.shaftsMoved(wake);
+    }
+
+    /** Whether a fuel valve at {@code asked} kg/s keeps it for a plan of {@code target}: {@link ShaftPlan#apply}'s deadband. */
+    private static boolean keeps(double target,double asked) {
+        return Math.abs(target-asked)<=PassiveStepSolver.VALVE_DEADBAND*Math.max(target,asked)+1e-9&&(target>0)==(asked>0);
     }
 
     /** Resolve the receiver's current island after its supply line splits or rejoins. */
@@ -239,7 +274,7 @@ public final class FiredHeaters {
         if(!(asked>0)||!h.demandSeen)return out;
         if(h.flow>0&&h.perKilogram==0)out.add(EquipmentAlarm.NOT_COMBUSTIBLE);
         else if(!(h.fired>0))out.add(EquipmentAlarm.NO_FUEL);
-        else if(h.fired<Burners.SHORT*asked)out.add(EquipmentAlarm.LOW_FUEL);
+        else if(h.fuelShort)out.add(EquipmentAlarm.LOW_FUEL);
         return out;
     }
 
