@@ -886,3 +886,30 @@ Island 1496 never commits past tick 13 159 (19 931 in run 52). The column's port
 - A real change would need, beyond the swap: a start and a rate solve that find vessel pressures, the ledgers on the vessel's energy form, line contents as saved inventory, and every stored reference moved.
 
 **Conclusion.** Junctions stay as they are. The owner's question is answered for this form: the code for the swap is small, the consequences are not, and the special cases did not get easier.
+
+## A measurement: a line's tees as junctions and as placed one-block tanks
+
+The owner asked how a plant performs with a real vessel in place of every junction, with no phase-aware outlets ("Measure it"). Unlike the trial above this is native: the tanks are placed blocks and real stock, nothing is converted. The sub-thread built one rig twice in a scratch test class (kept in `tmp/drum-hold/vessel-tees/`, git-ignored); no production code changed.
+
+**The rig (read from the built graphs).** A supply, runs of ten 1 m pipes of 0.05 m bore, three tees, a dead leg with a shut valve on tee 2, a regulating flow valve and a sink at the ambient. Form J: the tees are pipe joints; tees 1 and 3 are straight joints and merge into their runs, so only tee 2 is a junction (two more junctions stand at the valves in both forms). Form V: three closed one-block tanks of 1 m³, placed empty, every pipe on a side face (a tank's side faces draw the whole mixture, `PhysicalFluidTopology`). Scenario: start as placed, double the valve's target, shut it for 60 s, reopen.
+
+**Measured (the sub-thread's run; six worlds, no hold in any).**
+
+| World | Start: slices; substeps accepted / rejected; Newton iterations; time to 1 % of the target | Later target changes | Closure, mass |
+|---|---|---|---|
+| water 300 K, J | 1; 1 / 0; 1; first slice | first slice, 4 to 7 iterations | 4.4 g of 0.25 kg passed |
+| water 300 K, V | 35; 242 / 64; 2 303; 151 s | first slice, 4 to 5 iterations | 3.8 g of 2 992 kg |
+| nitrogen, J | 1; 1 / 0; 1; first slice | first slice, 4 to 8 iterations | 23.7 g of 0.0125 kg |
+| nitrogen, V | 7; 66 / 17; 768; 11 s | first slice, 3 to 13 iterations | 35 g of 8.39 kg |
+| water 420 K (flashing), J | 1; 1 / 0; 2; first slice | first slice, 4 to 7 iterations | 3 g of 0.25 kg |
+| water 420 K (flashing), V | 15; 100 / 32; 1 306; 51 s | 13 to 15 slices, 213 to 327 iterations, 36 to 46 s each | 9.1 kg of 2 016 kg |
+
+**What the tanks do (measured).**
+- They fill one after another and each becomes rigid when full: ticks 727, 1 827 and 3 027 for cold water. Until a tank is full nothing is pushed on past it.
+- Full of liquid and rigid, a tank costs what a junction costs at a flow change: one slice, 4 to 5 Newton iterations.
+- Holding two phases (the flashing case) every target change is a transient of its own, 36 to 51 s, because the tanks' vapour and liquid stocks move.
+- Nitrogen heats on refilling a rigid tank (437 K at tee 3 during the shut): adiabatic compression, real, and not shown by a junction.
+
+**Against the main thread's prediction.** Right: the staged fill, the lag, the two-phase cost. Wrong: no hold and no stall appeared, and a full rigid tank was no stiffer to solve than a junction on this rig. The rig is small (three tanks, one line); the furnace island and the hold classes were not run in this form.
+
+**A side finding (read; the amounts are the sub-thread's candidates, not probed).** Both forms miss their mass closure by grams to kilograms, and both hold junctions at the valves. `TopologyChange` (line 113) carries an island's junctions across an edit with `PassiveNetwork.withJunctionStates`, which sizes each buffer again on its present state and books nothing (owner decision D46). A liquid buffer of 9.8 kg that holds vapour at the next valve edit is sized down without a booking: the flashing case's 9.1 kg. This is the committed behaviour, not the measurement's. It also means the furnace outlets' 4 890 kg buffers of the owner's save would be sized again at the next edit of that island; the replay makes no edit, so it never shows this.
