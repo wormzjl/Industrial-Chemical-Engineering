@@ -567,3 +567,37 @@ Run 37 started while the test run was finishing: its first slice ran at less tha
 
 - **A port that starts or drops sharply.** The restart in run 38 (from idle to 5.46 kg/s, on a new solver after the probe's hold) and the drop in run 37 (16 to 3.16 kg/s) each missed the budget once or twice and passed at 5 s. Run 32's restart took 44 % of the budget and run 35's 99.9 %.
 - An idle outlet island replayed ahead of its column (runs 36 to 38 ended that way too).
+
+## A port's sharp start and drop diagnosed 2026-11-23 (owner: "Diagnose it")
+
+Method: the traces of runs 33, 37 and 38 (every pass with its valve modes and each failed Newton's largest row), and one scratch experiment on the island, run 40 (run 39 lost its timing to the trace's prints). Probes and experiment are out of the tree (`tmp/drum-hold/probes-valve-experiment.diff`). They are three different things.
+
+### 1. The restart from idle: the valve is solved wide open first
+
+**Expected.** A port that gives again regulates its flow: 5.46 kg/s through its valve, from 2.5 bar into a header at rest.
+
+**What the code did (measured, run 38, the 10 s slice at tick 13 856).** Pass 0 holds the valve closed, as the idle slices left it, and converges. The valve then goes to open, and the open pass fails at every step size from 4 s to 62.5 ms: 8 attempts, 1 accepted, 38 passes, 546 Newton iterations, over the budget. The 5 s retry passes at 85 % after 7 more rejections.
+
+**Read:** a closed flow valve that sees a pressure difference reopens open, and regulates only once a converged open pass shows more than its target (`DeviceModes.nextMode`). **Computed by the probe:** open, this line would pass 146.9 kg/s (148.5 kPa across it); its target is 5.46. So the solve is asked for the island at 27 times its flow before it may regulate, and that point is not reached.
+
+**The experiment (run 40, scratch, removed):** a closed flow valve reopens regulating where its line, open on the closed pass's pressures, would pass more than its target.
+
+| Restart slice | As built | Experiment |
+|---|---|---|
+| idle to 5.46 kg/s, 10 s | 8 attempts, 1 accepted, 546 iterations, over the budget (run 38) | 2 attempts, both accepted, 38 iterations, 13 % of the budget |
+| idle to 3.28 kg/s, 20 s | 13 to 21 attempts, 452 to 802 iterations, 44 to 99.9 % (runs 32 and 35) | 3 attempts, all accepted, 30 iterations, 12 % |
+
+No hold of the island in run 40 but the probe's own delays.
+
+### 2. The drop: steps of 0.5 s (measured, run 37)
+
+The island took 16.16 kg/s with the valve open (the offer was above what the line passes). The next plan offers 3.16 kg/s. Pass 0 (open) converges, the valve regulates, and the regulated pass converges at 0.5 s and fails at 1 s and above, its largest rows the tank's. The 20 s slice accepts 4 steps of 0.5 s in the budget and is held; the 10 s retry accepts none; the 5 s one (12.6 kg/s, near the old flow) passes. **Candidate, not diagnosed:** the open tank holds 40.8 kg of gas at its roof's pressure, its line reverses as the header falls from 126 kPa, and its phases change from pass to pass.
+
+### 3. The first slice from the load: the tank's first gram (measured, run 33)
+
+43 attempts, 25 rejected, 77 to 98 % of the budget; the trace's prints or a busy machine push it over (runs 37 and 39). At each of 11 step sizes from 8 s down to 3.9 ms the tank's line, closed at the start because the tank is dry, is reopened by the step's own end states, and the solve with it open fails in the tank's rows; the first step is accepted at 3.9 ms. **Not diagnosed.**
+
+### Proposals (none built)
+
+- **K1, recommended: a closed flow valve with a target reopens regulating** where its line, open on the closed pass's pressures, would pass more than its target; where it would pass less, it reopens open, as now. One rule in the stage that decides device modes; the pass that enters regulation already starts from the balance. The converged point is the same regulated point; only the way to it changes, so a printed reference can move inside the solver's tolerance. Measured above by the experiment.
+- **The tank (items 2 and 3):** both fail in the open tank's rows, at its first gram and when its line reverses. One diagnosis for both, next if wanted.
