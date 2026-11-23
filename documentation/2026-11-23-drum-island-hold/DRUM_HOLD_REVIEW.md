@@ -938,3 +938,29 @@ Nothing is booked in either case.
 - Never size again at an edit: the buffer keeps its mint's size for good, and the hold of fuzz seed 145 returns.
 
 **Proposal.** Leave it, and add one valve edit to P2's review replay, so the furnace buffers' size before and after is measured on the owner's save.
+
+## P2 built and replayed: the fired coil's local solve
+
+Built by the P2 sub-thread on section 4 of `FURNACE_OUTLET_PLAN.md`, committed on its own branch (`e2b7e84b1`) and merged here (`47720d100`, owner: "Merge it"). The main thread read the diff and replayed the owner's save.
+
+**The rule as built.** A fired coil reads its set enthalpy at the pressure its outlet has in the step, on a parabola through three pressures sampled with its curve (`PassiveStepSolver.setParabola`, `CURVE_SPAN` 0.2). Where it delivers into a sized junction it also takes the heat that puts that fitting on the set point within the step: its share of the fitting's inflow times `(m_J/dt)(h_set(P) - h_J)`, clamped to the stream's own rise either way and to the duty's headroom planned at the start. The row, the block Jacobian and the booking read one function (`StepEquations.sideHeat`).
+
+**Changed against the first plan, each found before or during the build.** The straight line became a parabola (check 1, run 52: the line misses by 0.15 K at 50 kPa). The fit is a coil's share of its fitting's inflow (the P2 thread, from the junction's row: two coils into one fitting would have alternated). The fit is bounded by the planned headroom (the P2 thread's rig: with the cap planned on the sum a moved step took 1.008 to 1.013 of the duty).
+
+**The sub-thread's rig (`FiredCoilOutletTest`, 11 tests).** After a 56 kPa rise within one step the fitting ends at 519.9999 K against 520 K; the committed law gave 521.92 K. Two coils into one fitting: within 0.0002 K, no alternation. A coil at 95 % of its duty: the heat passes the duty only by the stream's own change in the step (0.13 % and 1.06 %). Its selection: 516 `test` classes and 13 hold-gate classes pass; no existing test moved.
+
+**The owner's save, 100 s (runs 54 and 55 on the merged code against run 52; main thread, measured).**
+
+| | Run 52, before P2 | Runs 54 and 55, P2 |
+|---|---|---|
+| First coil's outlet with the feed above 100 kg/s | 637.29 to 639.97 K | 638.15 to 638.16 K |
+| Flowing slices more than 0.05 K off the 638.15 K set point | 57 of 59 | 3 of 64 |
+| Idle before the feed | 637.2 K | 638.15 K |
+
+The three slices left: 36 and 41, where the outlet's pressure stands 70 to 80 kPa higher for one slice as the feed starts and steps (the pump's speed jumps from 0.10 to 0.40 and settles at 0.34). The fitting's contents flash hotter at that pressure (639.91 and 639.14 K) and the coil takes no heat in those slices (0.00 MW): it cannot cool. And slice 37, 0.06 K under. After the feed stops the heater is boxed in at 700 kPa and 648 K, above its set point, with no heat taken, as before P2.
+
+**Cost.** Run 55: 165 slices, 166 attempts, 1 282 Newton iterations, no hold (run 52: 173 attempts, 1 411 iterations). The extra curve samples: 37 pairs in the run, 2 to 3 ms each. Run 54 had three `round deadline` holds on the furnace island (slices 107, 108 and 122, each 2.0 s with about 30 ms in the Newton); run 55, the same solver code with a timing probe, has none and no slow slice. Not reproduced; the cause is not located (the same kind as the late results diagnosed for island 1387 earlier in this review).
+
+**Not measured.** The buffers' size across an edit of the furnace island: the scratch edit matched none of the island's valves (pipe ids are not device ids), so no edit was made.
+
+**Open, one remark from reading the diff.** Where a fired coil delivers into something other than a fitting, its heat can be slightly negative if the outlet's pressure rises past the point where the stream already meets the set point; the committed three-argument law has the same property for an inlet that changes within a step.
