@@ -743,3 +743,47 @@ In seven earlier replays (runs 12, 14, 20, 22, 26, 34 and 39) the island failed 
 - Item 2 needs nothing unless it comes back.
 
 **Decision (owner, 2026-11-23): "Leave it".** R1 is not built; the late-result rule stays.
+
+## The furnace's outlet temperature on startup diagnosed 2026-11-23
+
+Owner: "I still see the furnace temperature oscillating on startup. The furnace should serve as an absolute temperature guardian and prevent any potential oscillations as long as it has enough design duty, investigate about how to fix this once and for all."
+
+Method: the stored lines of run 49 and one probed replay, run 50 (100 s, 165 slices of 4 s of island 1387, the feed train): each radiant coil's firing share, fuel limit, heat, inlet and outlet state printed at the end of every slice. Probes are out of the tree (`tmp/drum-hold/probes-furnace.diff`, `probe-furnace.js`, `furnace-table.js`). No code changed.
+
+**The heater (measured).** Two passes, each a convection coil and a radiant coil. Set point 638.15 K, design duty 67.6 MW a pass. The furnace page shows the temperature of each radiant coil's outlet junction (`ViewBuilder`, read). The column's feed take rises by 26.6 kg/s every 20 s (five slices), from 0 to 169 kg/s, and later stops.
+
+### Expected
+
+A fired heater on outlet temperature control with spare duty: what leaves the coil is at the set point, at the pressure it leaves at. A change of flow, of inlet temperature or of pressure moves the firing, not the outlet temperature. Two things are outside its reach. Fluid that is already past the coil changes temperature when its pressure changes (two-phase crude here: 0.025 to 0.035 K per kPa, measured). A furnace cannot cool.
+
+### What the code did (run 50, pass 1's outlet, set point 638.15 K)
+
+| Stage | Outlet temperature | Outlet pressure |
+|---|---|---|
+| At rest before the start | 637.2 K | 262 kPa |
+| The ramp, slices 35 to 64 | 634.8 to 639.8 K, a spike in one slice of each 20 s cycle | 251 to 334 kPa |
+| Steady feed, slices 65 to 94 | 635.4 rising to 637.5 K | 264 kPa |
+| The feed stops, slice 95 on | 648.4 K | 694 to 706 kPa |
+
+Four causes, each measured:
+
+1. **The fuel arrives one slice late.** The burners ask for the fuel of the last slice's heat times 1.01 (`FiredHeaters.target`, `Burners.MARGIN`), and the coil's cap for a slice is the fuel fired in the slice before (`Burners.limit`). The cap stood at 0.8 to 40 % of the design duty through the whole ramp: the fuel was the limit, never the duty. After each step of the feed the firing share fell to 0.56 to 0.98 for two to four slices. In 36 of the 60 slices from 35 to 94 at least one pass fired below its need. The outlet fell 0.5 to 1.1 K in such a slice and 3.3 K below the set point by slice 58. In 18 of those slices the coil also took more heat than its cap, because the share is planned on the flow at the step's start (`FiredCoil.planned`) and the flow rose inside the step: 3.54 MW against a cap of 0.51 MW in slice 36.
+2. **The outlet pressure moves, and the coil aims at the pressure of the step's start.** The coil delivers the enthalpy of the set point at its outlet's pressure as the step starts (`PassiveStepSolver.curvePressure`). In the first full slice after each feed step the outlet stood 30 to 83 kPa higher than at the step's start (the pump's speed is a slice plan and moves one slice behind the feed valve: 0.34, 0.43, 0.38), and one slice later it was back. Slice 36: 251 to 334 kPa, 636.8 to 639.8 K. This is the spike the page shows once a cycle.
+3. **The outlet junction is a mixing buffer of 4 890 kg.** A junction's buffer is sized once, at its mint, as 0.2 s of the velocity cap's flow on the density it had then (`PassiveNetwork.sizeJunctionHoldups`; liquid crude in a 0.6 m bore gives this mass). Its mass is pinned. It now holds a mixture of 14.9 kg/m3: 328 m3. At 85 kg/s a pass its lag is 58 s, where the rule's intent is 1 % of a slice. So a coil that delivers the set point exactly moves its outlet 0.05 to 0.15 K a slice (slices 65 to 91), and a pressure change moves the temperature of all 4 890 kg at once, which the coil cannot correct.
+4. **The feed stops with the pump running.** The feed valve closes, the pump stands at speed 0.61 against it, and the heater is boxed in at 694 to 706 kPa. At that pressure the same contents stand at 648.4 K, 10 K over the set point. A flow of 17.6 falling to 4.9 kg/s then circulates between the two passes, and the forward pass's coil keeps firing on it: 5.05 falling to 0.37 MW over 70 slices. When the valve opens again the pressure falls and the contents return to 636.7 K (run 49).
+
+### Proposals (none built)
+
+Each goes in the stage it belongs to. Together they make the outlet hold the set point whenever the duty and the fuel suffice and the contents are not already hotter than the set point.
+
+- **P1, the fuel follows the firing (recommended first).** A lit coil's cap is its design duty while the burners have fuel. The fuel valve's target for the next slice is the fuel of the heat the coil took, plus what it still owes. The limit falls below 1 only when the fuel side did not deliver what was asked (the receiver short: LOW FUEL, NO FUEL). The receiver's 60 s reserve covers the slice of lag; that is what it is sized for. Removes cause 1 and the heat taken above the cap. `runtime/fluid/FiredHeaters` only; no solver change.
+- **P2, the coil aims at its outlet's pressure of the same step.** Two forms:
+  - (a) the coil's heat becomes an unknown of the step with the row "the outlet junction is at the set point", bounded by 0 and the available duty, as a control valve's regulation is bounded;
+  - (b) after a step is solved, a coil whose outlet pressure moved more than a band from the pressure it aimed at is planned again at the solved pressure and the step is solved once more. Smaller; one more pass in the slices where the pressure moves.
+  Removes cause 2. Recommended: (b).
+- **P3, a junction's buffer follows what it holds.** The buffer is 0.2 s of the cap flow on the junction's present density, re-sized when the density leaves a band, nothing booked, as at a mint (owner decision D46 stands: the buffer is not inventory). The outlet's 4 890 kg become about 84 kg and its lag 1 s. Removes cause 3. It is a general rule, so it reaches every island whose junctions changed phase since their mint: stored references move, to be stated at the build.
+- **Cause 4 is the plant's, not the furnace's.** A pump that runs against a closed feed valve boxes the heater in at its shut-off pressure. With P2 the coil stops firing once its outlet stands above the set point. What keeps the pressure down is a minimum-flow line or stopping the pump with the valve; nothing is proposed in the code.
+
+**What stays after P1, P2 and P3 (physics, not a defect):** the outlet leaves the set point when the duty or the fuel is short, and when its contents are hotter than the set point (a pressure rise on a boxed-in heater, an inlet above the set point).
+
+**Order:** P1, then P3, then P2, each replayed on the owner's save before the next. P2 and P3 are solver changes and move references.
