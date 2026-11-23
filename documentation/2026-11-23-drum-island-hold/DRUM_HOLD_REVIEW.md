@@ -1010,3 +1010,19 @@ The interval ends on step 3, so the page shows 378.37 K against 391.32 K, 12.9 K
 - A. Solve it in the step. The form of `HEAT_CONTROL_PLAN.md` section 3 reads the wanted heat at the outlet's pressure in the step; across saturation it must be a steep ramp instead of a jump (a band of saturation temperature, an assumption the physics does not force), so that the step settles inside it: a part condensed, the pressure where saturation meets the target. This is H1 of that plan plus the ramp.
 - B. Leave the controller and say it on the page: a target inside the stream's condensing range under a floating pressure cannot be held; hold the pressure (a restriction or a back-pressure valve behind the cooler) or set the target under the lowest saturation temperature the side can reach. A status word and a hint, no solver change.
 - C. Leave it as it is.
+
+## The first step of an interval on a velocity-capped line (diagnosed 2026-11-24; the fix in build)
+
+Found by the build of `HEAT_CONTROL_PLAN.md` section 9 on its rig A (steam through a 5 cm stub into a condensing air cooler). The build thread traced it (`tmp/set-point-plateau/SECTION9_FIRST_STEP_TRACE.md` in its worktree, git-ignored); the main thread read the trace and `PassiveStepSolver.replayStart`.
+
+**Expected.** An island that stands still starts each interval from the state it ended the last one in, so the first step converges as every later step does.
+
+**What the code did (measured by the trace).** The stub is at the 100 m/s cap: its law flow is 1.116 kg/s and it carries 0.217 kg/s (`saturated`). The unknown of a line in the step is the law flow. At the start of an island job `replayStart` puts the committed transported flow, 0.217 kg/s, in as the law flow (lines 328 to 329, "the law flows' stand-in"), which is on the knee of the cap and 5.1 times too small. Every other unknown starts within 4e-16 of the last converged solve. The first Newton step then moves the stub's flow from 0.217 to 0.554 kg/s and the cooler's outlet from 186.08 to 173.6 kPa, past the ramp's end; the outlet fitting goes all vapour, the active set drops its liquid, and the attempt stalls. Smaller steps (0.5 or 0.125 s) converge on a fitting laid out as vapour only at 374.3 K, 16.7 K under its saturation temperature, and are accepted, booking 6 to 10 kW against 26.5 kW. Ruled out by the same trace: the ramp's refit at the interval start (0.00025 K) and the differenced pressure column (0.19 Pa, inside the ramp).
+
+**Two defects, both older than section 9.**
+1. The stand-in for a capped line's law flow at a job start. Any line near or at the cap starts each interval off its solution; a line under 1 % of its cap is unaffected to the bit.
+2. A step can be accepted with a node laid out without a phase it needs: here vapour 16.7 K under its dew point, after the passes added and dropped the liquid in turn.
+
+**Fix of 1 (the main thread's decision, in build).** The transported flow is a one-to-one function of the law flow, `q = L (1 + (L/c)^8)^(-1/8)`, so the start takes the law flow that transports the committed flow: `L = q max(1 - (|q|/c)^8, 1e-6)^(-1/8)`. The floor keeps the inverse from losing its digits where the line is deep in the cap: the law flow then starts at 5.62 times the cap, where what the line carries is within 1.3e-7 of the cap and almost flat in the unknown. No saved format changes; the start remains a function of the committed interval alone.
+
+**Defect 2: not changed yet.** After the fix of 1 the build counts whether rig A still reaches such a step, and reads which rule drops the liquid again and which accepts the step. Proposed form, to be checked against the code: a converged pass that leaves an omitted phase unstable is a rejected trial step.
