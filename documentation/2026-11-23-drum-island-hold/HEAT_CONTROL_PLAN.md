@@ -100,11 +100,13 @@ For both:
 
 Step 0 and, after the owner's scope, the build: one Opus high sub-thread in its own worktree, cut from this branch, on this plan. The main thread reviews its branch and replays where a replay can show it (the owner's save has two fired heaters; whether it has a controlled air cooler or exchanger is not checked).
 
-## 9. The build: the air cooler's set point solved in the step, with the plateau (owner, 2026-11-23: "A: solve in the step")
+## 9. The build: a set point on a plateau solved in the step, for the air cooler and the fired coil (owner, 2026-11-23: "A: solve in the step"; "furnace has evaporation problem this is basically the same")
 
 This section replaces H1 and H2 of section 5 (H2 has no subject, see the top). It is the form of section 3 for an air cooler on OUTLET_TEMPERATURE, plus what a condensing plateau needs. Decision E4 at the end is the owner's.
 
 **The physics.** On a flat plateau a temperature does not name an enthalpy: any condensed part has that temperature, and the temperature follows the pressure. So a temperature target on a plateau is met by the pressure, and the condensed part is whatever balances it. The code turns the target into the plateau's liquid end at the step's start pressure (`HeatCurve.lowestEnthalpyAt`), a jump of the latent heat where saturation meets the target, and the cooler's own condensing moves its pressure across that point (measured: 479 kW, 70 kPa, section "A condensing air cooler's cycle" of `DRUM_HOLD_REVIEW.md`).
+
+**The fired coil has the same jump (owner).** A heated side's target on a plateau names its vapour end (`HeatCurve.enthalpyAt`: "a fired coil set to a pure stream's saturation temperature boils it"). So a coil boiling a pure or narrow-boiling stream asks for the whole latent heat where saturation is at or under its set point and for sensible heat alone where it is above, and its own boiling moves its pressure. P2's parabola of the set enthalpy through three pressures cannot hold a jump either. The enthalpy of a stream at a temperature and a pressure is one function whichever way the heat goes: liquid below saturation, vapour above, and the plateau between. So the target below is the same for both laws; only what the code did at the plateau itself differed (the liquid end for a cooled side, the vapour end for a heated one).
 
 **The rule.** In every evaluation of the step, for an `AirCooled` whose control is on OUTLET_TEMPERATURE:
 
@@ -123,6 +125,7 @@ After the step the air share is read back from the booked heat by the controller
 1. `HeatLaw`: a method `setPoint()` (false by default; true for `FiredCoil` and for an `AirCooled` with a controller on OUTLET_TEMPERATURE). `StepEquations.held` / `sample` / `sideHeat` test it where they test `FiredCoil` today, so the receiver's pressure, the fitting and the inflow reach the law.
 2. `PassiveStepSolver.setParabola`: generalise from `FiredCoil` to a law with a set point: the temperature is the law's target; for a cooled side the enthalpy is `lowestEnthalpyAt`. Where a sample holds a flat plateau inside the band, keep instead the plateau's temperature at the three pressures and its two end enthalpies at `P0` (`SideCurve` gets them as one small record, null for none).
 3. `AirCooled`: override the nine-argument `heat` with the rule above. `planned` stays for MANUAL and for the first plan; for OUTLET_TEMPERATURE it is what the read-back calls.
+3b. `FiredCoil.setEnthalpy`: where the curve keeps a plateau record, the ramp's `h_target(P)` in place of the parabola; elsewhere P2's parabola, unchanged. A coil set exactly on a pure stream's saturation temperature then boils half of it, and one set `BAND` above boils all of it: say so in `FiredCoil`'s comment and in the heater's hint if it names the saturation temperature.
 4. `PassiveIntervalSolver`, where a step is accepted: for each `AirCooled` with a set point, the read-back; the accepted graph carries the air share that made the booked heat. Check what reads the fans' power (the unit's electric draw) and that it reads the accepted graph.
 5. Words: `HeatControl`'s class comment ("never inside a Newton" no longer holds for an air cooler's temperature), `AirCooled`, `code-guide/heat-units.md` (the control table: an air cooler takes no DUTY; the set point is solved in the step), `fluid-step.md`.
 
@@ -136,6 +139,7 @@ After the step the air share is read back from the booked heat by the controller
 - Rig A (the 5 cm stub, steam, the pressure following the condensing): the outlet's saturation temperature ends each interval within `BAND` of the target, a part condensed, no flip between intervals (the air share and the heat repeat to 1 %), before and after the sink's change.
 - Rig B (the pressure held): as today within one interval, and no worse than step 0's numbers at the end of the interval of the change.
 - Water, flow +20 % and inlet +10 K off the bound: within 0.05 K at the end of the interval of the change (step 0: 0.09 K and 1.01 K).
+- A fired coil boiling water whose pressure follows its boiling (the stream on through a restriction, so more vapour raises the pressure): the outlet's saturation temperature ends each interval within `BAND` of the set point, a part boiled, no flip between intervals. Print first what the committed law does on the same rig. `SteamHeaterCoilTest` and `FiredCoilOutletTest` pass unchanged or their moves are reported.
 - At full fans: the cooling equals the law's at `most`, the read-back share is `most` with `HIGHEST`.
 - The booked heat is the row's; the island's energy closes.
 - Existing air cooler tests pass unchanged; any that moves is reported with old and new value.
