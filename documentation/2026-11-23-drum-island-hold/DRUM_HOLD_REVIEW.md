@@ -677,3 +677,34 @@ This is behind the drop of run 37 as well: there the port's valve regulates in t
 - **T1, recommended: the checkpoint restates an empty vessel's state**, as the facts route does: one rule, where `FluidCheckpointCodec.state` builds the node. No format changes; a state is the engine's to compute again. Measured above.
 - **T2, the tank that runs dry within a step. Not recommended now.** A vessel whose vent and whose ports' capped draws together take all it holds would be laid out as emptying from the start of the pass, not off an iterate. It touches the phase-draw stage and the D54 layout, and needs its own design. The cost it removes is bounded: 4 rejected attempts and five steps of 0.5 s, once each time a tank that holds gas loses its feed.
 - **The owner's world:** gas reaches the tank only because the drum's liquid drain has no level control: with 0.2 kg of liquid in the drum its drain passes 4.85 kg/s of gas into the tank. A level valve on that line would keep the gas out of the tank.
+
+## T1 built 2026-11-23 (owner: "Build T1")
+
+**The rule.** An empty vessel's state is only the pressure outside its wall, which the engine computes again. `FluidCheckpointCodec.state` now restates an empty vessel whose state is not at that pressure, with the same line the facts route has (`FluidFacts`, A1 (a)). No saved format changes.
+
+**One more place than proposed.** The EXACT route compares each island's facts with its state (`FluidFacts.disagreement`), and the facts hold the vessel's saved pressure. The scratch experiment of run 45 logged `FACTS_DISAGREE island=1496 detail=vessel 1463 state`; this was not read at the time. A run with `icheme.fluid.scheduler.verify` fails on it, and the new test did. `disagreement` now accepts an empty vessel restated at its surface's pressure against a row saved at another pressure. Its inventory, solids, liquid slots and tags are compared as before. The next save writes the restated pressure into the facts.
+
+**Test.** `FluidCheckpointCodecTest.anEmptyOpenVesselComesBackAtItsSurfacePressure`: an empty open tank at y -60 with a fill height of 12, saved at 101 325 Pa, comes back at 102 614.9 Pa with its facts as saved; a closed empty vessel keeps 101 325 Pa; a vessel that holds nitrogen comes back as saved.
+
+**Runs.** The 152 `test` classes the selection names for the three changed files pass (1 162 tests, 1 new), and the one `equipmentGates` class.
+
+### The replay (run 46, measured)
+
+| The first slice from the load | Before (run 42) | T1 (run 46) |
+|---|---|---|
+| Attempts, accepted, rejected | 43, 18, 25 | 3, 3, 0 |
+| Newton iterations | 942 | 73 |
+| Share of the budget | 77 to 98 % | 17 % |
+
+- The counts and the flows are those of the experiment of run 45. The world loads `route=EXACT` with its certificate restored, and no `FACTS_DISAGREE` line.
+- The four slices of the fill pass whole (3, 4, 3 and 3 attempts; one rejected step in the second).
+- The slice after the last take is unchanged: 13 attempts, 4 rejected, 64 % of the budget. That is item 2 of the tank's diagnosis (T2).
+- Island 1496 has no hold in the run.
+
+**Seen, not diagnosed.** Island 1387 (22 nodes, 22 pipes, another island of the plant) held twice on `round deadline`, at ticks 18 617 and 18 847, and passed whole after each. It did the same in 11 earlier replays (runs 12 to 39), before T1. It is not this batch's island and nothing was measured on it.
+
+### What is left
+
+- T2, not recommended now.
+- Island 1387's two deadline holds.
+- A2, A1 (b), E2 and the items of the README's list.
