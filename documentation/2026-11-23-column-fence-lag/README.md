@@ -104,6 +104,7 @@ Checks of plan sections 6 and 10:
 
 - D3 (the reactor takes the same fence quantity from its first build). D2 taken as recommended for this batch; the owner may still ask for the still.
 - The owner may overrule the main thread's option A for the booked owe.
+- Read in code, not measured: at L = 0 a blocked column's inlet gain, 2 − held/aim, only approaches 0 (1e-3 at 6000 ticks in `aBlockedProductCutsTheFeed`), so its feed valve regulates a target that shrinks toward nothing instead of closing (at 440 the overshoot hit the 0 clamp, and a target of 0 always applies). That is the tiny-flow pattern behind the drum-island hold; `LEAST_CYCLES` covers outlets only. Owner option: an inlet floor of the same kind, or leave it. No long blocked run asserts no hold.
 - No gate proves the booked-owe rule: the new water-side gate passes with and without it (its booking differences, 1.8e-7 J, are too small to move a bit of the water's heat in that rig).
 - Not measured in this rig: a port island at a 400-tick cadence (the plan's bursts of four cycles); the rig's islands keep a 20-tick cadence, so `ready` never answered false.
 - The final lane (with the fluid GameTests of the column) has not run; it is the merge's.
