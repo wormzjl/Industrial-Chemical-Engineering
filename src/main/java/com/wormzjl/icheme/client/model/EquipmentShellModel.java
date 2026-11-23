@@ -36,6 +36,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -170,10 +171,16 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
         if (renderType != null && renderType == RenderType.translucent()) return layers.glass();
         var base = renderType == null ? layers.all() : layers.solid();
         var lit = data.get(DRUM_LIGHT);
-        base = marked(base, lit != null && lit.variant() == variant ? lit.quads() : layers.skin());
+        var skin = lit != null && lit.variant() == variant ? lit.quads() : layers.skin();
         var millSprite = mill.of(variant);
-        if (layers.mill().isEmpty() || millSprite == null) return base;
-        return marked(base, PipeMillFinish.shade(layers.mill(), data.get(PipeMillFinish.POSITION), millSprite, null));
+        boolean milled = !layers.mill().isEmpty() && millSprite != null;
+        if (skin.isEmpty() && !milled) return base;
+        // One list per request: the cell's quads, then its drum skin, then its mill pipework toned by world position.
+        var out = new ArrayList<BakedQuad>(base.size() + skin.size() + (milled ? layers.mill().size() : 0));
+        out.addAll(base);
+        out.addAll(skin);
+        if (milled) PipeMillFinish.shadeInto(layers.mill(), data.get(PipeMillFinish.POSITION), millSprite, null, out);
+        return Collections.unmodifiableList(out);
     }
 
     private record LitDrumSkin(ShellVariant variant, List<BakedQuad> quads) {}
