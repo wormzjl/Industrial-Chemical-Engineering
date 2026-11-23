@@ -4,7 +4,7 @@ Purpose: the column test world held on `round deadline` at its start (0.37.0). F
 
 Lane: solver (`science/fluid/network/CrackingCoil`). Class: defect fix.
 
-Status: In progress since 2026-11-23. Fix A (no pass on a still pipe) and the plug's exact slopes are built on `claude/codex-merge-optimization-d7ebaf` (the branch of the Overview GUI performance batch, the owner's dev client's worktree). Not merged; no final lane; fix A run headless (below); neither seen in a client.
+Status: Merged into `main` as 0.37.1, 2026-11-24 (final lane on `86ce28b2d`). Fix A (no pass on a still pipe) and the plug's exact slopes are built on `claude/codex-merge-optimization-d7ebaf` (the branch of the Overview GUI performance batch, the owner's dev client's worktree). Fix A run headless (below); neither seen in a client.
 
 ## Documents
 

@@ -4,7 +4,7 @@ Purpose: review the 0.36.0 merge (`d1ac0da6c`) for what can be optimized, the ne
 
 Lane: client (`FluidDeviceScreen`, `AssemblyScreen`, the equipment and pipe models), the control law's level read, the solver's slice plan; documents and the render tool. Class: performance (no change to what a page shows or what the engine computes).
 
-Status: In progress since 2026-11-23. Fixes 1 to 8 are built on the task branch `claude/codex-merge-optimization-d7ebaf`, based on `main` at `d9962368e` (0.37.0); finding 6's paired trim is an open option. The final lane passed on 2026-11-23 at `f9f36a985`. Not merged into main; no merge preparation done.
+Status: Merged into `main` as 0.37.1, 2026-11-24 (final lane on `86ce28b2d`). Fixes 1 to 8 are built on the task branch `claude/codex-merge-optimization-d7ebaf`, based on `main` at `d9962368e` (0.37.0); finding 6's paired trim is an open option. The final lane passed on 2026-11-23 at `f9f36a985`.
 
 ## Documents
 

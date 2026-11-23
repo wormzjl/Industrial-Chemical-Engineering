@@ -4,7 +4,7 @@ Purpose: shorten the 22 s lag between a running column and the islands at its po
 
 Lane: engine (`runtime/fluid/ColumnOperation`, `science/plant/port/PortAccounts`). Class: physics timing (dates of reads move; amounts stay exact).
 
-Status: Built, 2026-11-23 (W0 to W4 on branch `claude/column-fence-lag-b10985`, not merged). Form A, L = 0 (owner D1, 2026-11-23); the booked owe dated at a cycle (main thread, option A, 2026-11-23; the owner may overrule); D2 taken as the plan recommends (the still keeps 440); D3 open.
+Status: Merged into `main` as 0.37.1, 2026-11-24 (final lane on `86ce28b2d`). Built, 2026-11-23 (W0 to W4 on branch `claude/column-fence-lag-b10985`). Form A, L = 0 (owner D1, 2026-11-23); the booked owe dated at a cycle (main thread, option A, 2026-11-23; the owner may overrule); D2 taken as the plan recommends (the still keeps 440); D3 open.
 
 ## Documents
 

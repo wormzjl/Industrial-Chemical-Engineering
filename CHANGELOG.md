@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.37.1] - 2026-11-24
+
 ### Changed
 
 - A fired heater's fuel follows its firing, and its coil holds its outlet temperature inside the solver's step, so the outlet stays on its set point through changes of flow and pressure (`a543aa8ee`, `e2b7e84b1`, `2026-11-23-drum-island-hold`).
