@@ -99,3 +99,51 @@ For both:
 ## 8. Delegation
 
 Step 0 and, after the owner's scope, the build: one Opus high sub-thread in its own worktree, cut from this branch, on this plan. The main thread reviews its branch and replays where a replay can show it (the owner's save has two fired heaters; whether it has a controlled air cooler or exchanger is not checked).
+
+## 9. The build: the air cooler's set point solved in the step, with the plateau (owner, 2026-11-23: "A: solve in the step")
+
+This section replaces H1 and H2 of section 5 (H2 has no subject, see the top). It is the form of section 3 for an air cooler on OUTLET_TEMPERATURE, plus what a condensing plateau needs. Decision E4 at the end is the owner's.
+
+**The physics.** On a flat plateau a temperature does not name an enthalpy: any condensed part has that temperature, and the temperature follows the pressure. So a temperature target on a plateau is met by the pressure, and the condensed part is whatever balances it. The code turns the target into the plateau's liquid end at the step's start pressure (`HeatCurve.lowestEnthalpyAt`), a jump of the latent heat where saturation meets the target, and the cooler's own condensing moves its pressure across that point (measured: 479 kW, 70 kPa, section "A condensing air cooler's cycle" of `DRUM_HOLD_REVIEW.md`).
+
+**The rule.** In every evaluation of the step, for an `AirCooled` whose control is on OUTLET_TEMPERATURE:
+
+`cooling = clamp(wanted, 0, most)`, `heat = -cooling`,
+- `most` = the law's cooling at the highest air share it may take (`air.draught(fanLimit)`) at the evaluation's flow and inlet: one march on the re-filmed curve, in place of the march at the planned share. With the louvers shut the cooling is 0, so the lower bound costs nothing.
+- `wanted` = `|q| (h_in - h_target(P))` plus, into a sized junction, the side's share of the fitting's heat, bounded as P2's.
+- `h_target(P)`, P the receiving end's pressure in the evaluation:
+  - a curve without a flat plateau in `[T_target - BAND, T_target + BAND]` at any of the three sampled pressures: `curve.lowestEnthalpyAt(T_target)` on P2's parabola in the pressure (`setParabola`'s three samples, with `lowestEnthalpyAt`);
+  - a curve with a flat plateau (two knots of one temperature): `s = T_target - T_sat(P)`, `T_sat(P)` a parabola through the plateau's temperature at `P0` and `P0 (1 ± CURVE_SPAN)`; `h_target = h_liquid + (h_vapour - h_liquid) * ramp(s)` with `ramp(s) = clamp((s + BAND) / (2 BAND), 0, 1)`, the two ends at the plateau's knots on the curve at `P0`, less the liquid's sensible heat below `T_sat - BAND` and plus the vapour's above `T_sat + BAND` (the curve's own slopes there).
+- `BAND` = 0.25 K (decision E4): inside it the target is a condensed part, not an enthalpy. A side that settles on a plateau ends with its saturation temperature within `BAND` of the target.
+- The low limit of `HeatControl` bounds `wanted` as today, read in the same evaluation.
+
+After the step the air share is read back from the booked heat by the controller's own root search on the re-filmed curve at the booked flow and inlet (`HeatControl.reach` through `AirCooled.planned`'s lambda), once, outside the Newton, and written to the accepted graph (`withDraught`) with its `Limit` (`HIGHEST` where the cooling stood at `most`, `LOWEST` at 0). The page, the fans' power and the next plan read that.
+
+**Steps.**
+1. `HeatLaw`: a method `setPoint()` (false by default; true for `FiredCoil` and for an `AirCooled` with a controller on OUTLET_TEMPERATURE). `StepEquations.held` / `sample` / `sideHeat` test it where they test `FiredCoil` today, so the receiver's pressure, the fitting and the inflow reach the law.
+2. `PassiveStepSolver.setParabola`: generalise from `FiredCoil` to a law with a set point: the temperature is the law's target; for a cooled side the enthalpy is `lowestEnthalpyAt`. Where a sample holds a flat plateau inside the band, keep instead the plateau's temperature at the three pressures and its two end enthalpies at `P0` (`SideCurve` gets them as one small record, null for none).
+3. `AirCooled`: override the nine-argument `heat` with the rule above. `planned` stays for MANUAL and for the first plan; for OUTLET_TEMPERATURE it is what the read-back calls.
+4. `PassiveIntervalSolver`, where a step is accepted: for each `AirCooled` with a set point, the read-back; the accepted graph carries the air share that made the booked heat. Check what reads the fans' power (the unit's electric draw) and that it reads the accepted graph.
+5. Words: `HeatControl`'s class comment ("never inside a Newton" no longer holds for an air cooler's temperature), `AirCooled`, `code-guide/heat-units.md` (the control table: an air cooler takes no DUTY; the set point is solved in the step), `fluid-step.md`.
+
+**Read before building (stop and report if one does not hold).**
+1. How `HeatCurve` stores a plateau (two knots of one temperature?) and what `lowestEnthalpyAt` and `enthalpyAt` return on it; whether a narrow-boiling mixture gives a near-plateau that needs the same care (if its two-phase span is under `2 BAND`, treat it as a plateau).
+2. The clamp's two kinks (`0` and `most`) and the ramp's two: how the solver treats a piecewise row (`PhaseLayout.Wall`, decision A423). A side that stands on one branch through a step is smooth; say what you do at a branch change.
+3. The ramp is steep: about `h_fg / (2 BAND) * dT_sat/dP`, some 900 J/kg per Pa for steam near 190 kPa. Check the row's scaling before the first run.
+4. Certificates: a steady controlled cooler keeps its certificate; the read-back air share must repeat to the bit or inside the deadband the plan uses.
+
+**Tests (print first).** In the scratch class's rigs, now as a test class beside the air cooler's tests:
+- Rig A (the 5 cm stub, steam, the pressure following the condensing): the outlet's saturation temperature ends each interval within `BAND` of the target, a part condensed, no flip between intervals (the air share and the heat repeat to 1 %), before and after the sink's change.
+- Rig B (the pressure held): as today within one interval, and no worse than step 0's numbers at the end of the interval of the change.
+- Water, flow +20 % and inlet +10 K off the bound: within 0.05 K at the end of the interval of the change (step 0: 0.09 K and 1.01 K).
+- At full fans: the cooling equals the law's at `most`, the read-back share is `most` with `HIGHEST`.
+- The booked heat is the row's; the island's energy closes.
+- Existing air cooler tests pass unchanged; any that moves is reported with old and new value.
+
+**Runs.** The new class and the air cooler's existing classes first. Then `node tools/merge-lane/affected.mjs select --since HEAD`, every class once per task, `test` in batches of at most 75; `--max-workers=4`; `--tests` literal and directly after the task name.
+
+**Done.** One commit on the thread's own branch with the code, the tests and the code guide; the selected classes pass or each failure is reported as a moved transient, a moved steady value (old and new) or a defect of the rule. The main thread reviews the branch and asks the owner before merging it.
+
+**Not in this build.** The fitted exchanger bypass (two real valves). A kettle's tubes on their own bypass (not measured). The three `equipmentGates` failures of the branch.
+
+**Owner decision E4.** The band of the ramp, 0.25 K: the physics does not force it. Smaller is closer to the target on a plateau and steeper for the solver; at 0.05 K the ramp is five times steeper. Recommended: 0.25 K, and the build reports what rig A does at it.
