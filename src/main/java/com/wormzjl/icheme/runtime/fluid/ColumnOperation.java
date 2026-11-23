@@ -41,7 +41,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>Conservation (plan 4.4). An inlet's void books what arrives; the account takes exactly that, as spans of online time,
  * and a cycle takes the spans' shares up to its tick. A cycle takes at most what an account holds and puts the same moles,
  * split, into the outlets' accounts; the energy closes on the condenser. An outlet's generator gives what its plan allows,
- * planned from the account's moles booked through the slice start less {@link #FENCE_TICKS}; the account is debited by
+ * planned from the account's moles booked through the slice start less {@link #fence}; the account is debited by
  * exactly what the island booked, component by component, and its energy by the same share; the difference between the
  * energy the island booked and that share is the condenser's (the column brings the product to the port's state).
  * Solids go round the split (plan 5.2 and 11): a crystal melts as it arrives, booked as its component with its true energy;
@@ -51,7 +51,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     /** A cycle each 5 s of online time (plan section 5; {@link PortAccounts#CYCLE_TICKS}). */
     public static final int CYCLE_TICKS=PortAccounts.CYCLE_TICKS;
     /** The outlet fence L (owner Q4): a slice plans from the credits booked through its start less this ({@link PortAccounts#FENCE_TICKS}). */
-    public static final long FENCE_TICKS=PortAccounts.FENCE_TICKS;
+    private static final long FENCE_TICKS=PortAccounts.FENCE_TICKS;
     /**
      * An inlet's account aims at this many cycles of its set rate; an outlet holds this many cycles of design production (plan
      * 4.2): 30 s and 120 s at factor 1. Counts of cycles (batch 2026-11-11-minecraft-time-delta, W3, owner T6), so the
@@ -319,6 +319,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private SimulationTime time(){return coordinator.time();}
     /** The process seconds one column cycle advances. */
     private double cycleSeconds(){return time().seconds(CYCLE_TICKS);}
+    /**
+     * The fence L, online ticks (batch 2026-11-23-column-fence-lag, W1): a port's or a utility side's slice reads the column as
+     * of its start less this, a cycle reads its outlets' and sides' bookings as of its tick less this, and a cycle's new plans
+     * wake their islands this far after it. The one quantity every read and wait of the run takes.
+     */
+    long fence(){return FENCE_TICKS;}
     /** {@link #INLET_AIM_CYCLES}, {@link #BUFFER_CYCLES} and {@link #CONDENSER_HOLD_CYCLES} in process seconds (30, 120 and 60 s at factor 1). */
     double inletAimSeconds(){return INLET_AIM_CYCLES*cycleSeconds();}
     double bufferSeconds(){return BUFFER_CYCLES*cycleSeconds();}
@@ -449,7 +455,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private void save(Run r) {
         var u=topology.column(r.unit);if(u==null||!u.running())return;
         if(r.table==null){if(u.state()!=null)topology.column(u.withState(null));return;}
-        long through=r.nextCycle-FENCE_TICKS-KEEP_TICKS;
+        long through=r.nextCycle-fence()-KEEP_TICKS;
         var levels=new ArrayList<ColumnUnit.State.Level>();
         for(var e:new TreeMap<>(r.levels).entrySet()){asOf(e.getValue(),Level::tick,through);for(var l:e.getValue())levels.add(new ColumnUnit.State.Level(e.getKey(),l.tick(),l.held(),l.rate(),l.molarMass()));}
         var credits=new ArrayList<ColumnUnit.State.Credit>();
@@ -1269,10 +1275,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for(var s:u.stations()) {
             if(s.device()==0)continue;
             Long owner=registry.owner(s.device());
-            if(owner!=null&&!coordinator.through(owner,s.port().inlet()?tick:tick-FENCE_TICKS)){throughWaits++;return false;}
+            if(owner!=null&&!coordinator.through(owner,s.port().inlet()?tick:tick-fence())){throughWaits++;return false;}
         }
         // The utility sides (the condenser's water, W4: the reboiler's and the pumparound coolers'), through the fence the cycle reads their transit at.
-        for(var utility:utilities(u))for(long side:sideList(u,utility)){Long owner=registry.owner(side);if(owner!=null&&!coordinator.through(owner,tick-FENCE_TICKS)){throughWaits++;return false;}}
+        for(var utility:utilities(u))for(long side:sideList(u,utility)){Long owner=registry.owner(side);if(owner!=null&&!coordinator.through(owner,tick-fence())){throughWaits++;return false;}}
         return true;
     }
 
@@ -1350,7 +1356,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for(int k=0;k<room.length;k++) {
             var p=t.products().get(k);var s=station(stations,p.port(),p.index());
             // Gifts through the fence only: a slow island's booking lands after the cycle or before it, the room is the same.
-            room[k]=Math.max(0,design*t.perFeed(k)-s.account().total()-givenSince(r,s.device(),tick-FENCE_TICKS));
+            room[k]=Math.max(0,design*t.perFeed(k)-s.account().total()-givenSince(r,s.device(),tick-fence()));
         }
         var energy=r.enthalpy;
         // The cycle runs on the accepted set points with the unit's feed rate (W2): a requested one waits for its solve.
@@ -1555,7 +1561,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         Condition.Active unmetered=null;
         for(var s:u.stations()) {
             if(s.device()==0)continue;
-            wakes.computeIfAbsent(tick+FENCE_TICKS,t->new TreeSet<>()).add(s.device());
+            wakes.computeIfAbsent(tick+fence(),t->new TreeSet<>()).add(s.device());
             if(!s.port().inlet())continue;
             double rate=!demanding?0:s.port()==Port.FEED?set.feedRate():set.feedRate()*set.steamPerFeed()[s.index()];
             // An empty account has no composition yet: its valve meters the design's feed, or water for the steam (not the
@@ -1589,9 +1595,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(portUnits.isEmpty()&&utilitySides.isEmpty())return true;
         for(var node:graph.reservoirs()) {
             Long unit=portUnits.get(node.id());if(unit==null)continue;
-            var r=runs.get(unit);if(r!=null&&r.nextCycle<=start-FENCE_TICKS){readyWaits++;return false;}
+            var r=runs.get(unit);if(r!=null&&r.nextCycle<=start-fence()){readyWaits++;return false;}
         }
-        for(var p:graph.pipes()){var served=utilitySides.get(p.id());var r=served==null?null:runs.get(served.unit());if(r!=null&&r.nextCycle<=start-FENCE_TICKS){readyWaits++;return false;}}
+        for(var p:graph.pipes()){var served=utilitySides.get(p.id());var r=served==null?null:runs.get(served.unit());if(r!=null&&r.nextCycle<=start-fence()){readyWaits++;return false;}}
         return true;
     }
     @Override public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
@@ -1614,7 +1620,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      */
     private PortPlan inletPlan(Run r,ColumnUnit.Station s,PassiveNetwork.Reservoir node,IslandClock.Slice slice) {
         double target=0;
-        var level=r==null?null:asOf(r.levels.get(s.device()),Level::tick,slice.startTick()-FENCE_TICKS);
+        var level=r==null?null:asOf(r.levels.get(s.device()),Level::tick,slice.startTick()-fence());
         if(level!=null&&level.rate()>0&&level.molarMass()>0) {
             double aim=level.rate()*inletAimSeconds(),gain=Math.max(0,Math.min(2,1+(aim-level.held())/aim));
             target=level.rate()*gain*level.molarMass();
@@ -1630,7 +1636,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * and an inlet's crystals were melted into the feed's fluid before the cycle split it ({@link #melted}).
      */
     private PortPlan outletPlan(long island,ColumnUnit u,Run r,ColumnUnit.Station s,PassiveNetwork.Reservoir node,IslandClock.Slice slice) {
-        long fence=slice.startTick()-FENCE_TICKS;
+        long fence=slice.startTick()-fence();
         var available=s.account().moles();var solids=s.solids();var log=r==null?null:r.credits.get(s.device());
         double energy=s.account().energy();
         var made=r==null?null:asOf(log,Credit::tick,fence);
@@ -1785,8 +1791,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * the port offered its product, at the temperature its plan gave (the table's as of the fence), below the table's
      * {@link SplitTable#waterBelow}; the air (the totals alone) otherwise. Before any table, the water.
      */
-    private static boolean water(Run r,ColumnUnit.Station s,long start) {
-        var table=r.tableAt(start-FENCE_TICKS);if(table==null)return true;
+    private boolean water(Run r,ColumnUnit.Station s,long start) {
+        var table=r.tableAt(start-fence());if(table==null)return true;
         int k=table.product(s.port(),s.index());
         return table.waterTakes(k<0?Double.NaN:table.products().get(k).temperature());
     }
@@ -1870,8 +1876,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(sides.isEmpty())return Double.POSITIVE_INFINITY;
         var debt=r.debts.get(utility);double owed=0;
         for(long side:sides) {
-            double held=coordinator.transitAsOf(PhysicalFluidTopology.sideIdentity(side),PhysicalFluidTopology.sideIdentity(partnerOf(side)),tick-FENCE_TICKS);
-            if(debt!=null)for(var o:debt.owed)if(o.booked()&&o.tick()>tick-FENCE_TICKS)held-=o.joule();
+            double held=coordinator.transitAsOf(PhysicalFluidTopology.sideIdentity(side),PhysicalFluidTopology.sideIdentity(partnerOf(side)),tick-fence());
+            if(debt!=null)for(var o:debt.owed)if(o.booked()&&o.tick()>tick-fence())held-=o.joule();
             owed=Math.max(owed,utility.sign()*held);
         }
         // The water's hold is of its own share: an air-then-water condenser's trim takes part of the duty (COOLER_MODEL_PLAN.md section 6).
@@ -1886,7 +1892,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var sides=sides(u,utility);if(sides.isEmpty())return;
         var rates=r.debt(utility).rates;
         rates.addLast(new Duty(tick,Math.max(0,utility.sign()*joule)/cycleSeconds()/sides.size()));
-        PortAccounts.keep(rates,Duty::tick,tick-FENCE_TICKS-KEEP_TICKS);
+        PortAccounts.keep(rates,Duty::tick,tick-fence()-KEEP_TICKS);
     }
     /**
      * Books {@code joule} (J) into the transit of {@code utility}'s sides at {@code tick}, an equal share into each (S3b:
@@ -1899,11 +1905,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double share=joule/sides.size();
         for(long side:sides) {
             coordinator.owe(PhysicalFluidTopology.sideIdentity(side),PhysicalFluidTopology.sideIdentity(partnerOf(side)),share);
-            wakes.computeIfAbsent(tick+FENCE_TICKS,k->new TreeSet<>()).add(side);
+            wakes.computeIfAbsent(tick+fence(),k->new TreeSet<>()).add(side);
         }
         var owed=r.debt(utility).owed;
         owed.addLast(new Owed(tick,share,booked));
-        PortAccounts.keep(owed,Owed::tick,tick-FENCE_TICKS-KEEP_TICKS);
+        PortAccounts.keep(owed,Owed::tick,tick-fence()-KEEP_TICKS);
     }
     /**
      * A coupled side whose partner a running column holds (C6b, W4): a utility side reads the heat the column owes it as of
@@ -1914,17 +1920,17 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      */
     @Override public com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read heatRead(long side,long partner,long start,double seconds,double transit) {
         var served=utilitySides.get(side);var r=served==null?null:runs.get(served.unit());
-        var table=r==null?null:r.tableAt(start-FENCE_TICKS);
+        var table=r==null?null:r.tableAt(start-fence());
         if(r!=null&&(table!=null||served.utility().kind()==Utility.Kind.CONDENSER)) {
             var utility=served.utility();var debt=r.debts.get(utility);
-            double due=transit;if(debt!=null)for(var o:debt.owed)if(o.tick()>start-FENCE_TICKS)due-=o.joule();
+            double due=transit;if(debt!=null)for(var o:debt.owed)if(o.tick()>start-fence())due-=o.joule();
             var u=topology.column(served.unit());
             // The heat a valve the column sets carries (U2): the side's share of the last cycle's duty through the fence, and a
             // backlog beyond a cycle's lump and the slice over the hold.
-            double rate=rate(r,u,utility,start-FENCE_TICKS),excess=Math.max(0,utility.sign()*due-rate*(seconds+cycleSeconds()));
+            double rate=rate(r,u,utility,start-fence()),excess=Math.max(0,utility.sign()*due-rate*(seconds+cycleSeconds()));
             double bound=utility.kind()==Utility.Kind.CONDENSER?Math.max(1,condenserTemperature(u)-APPROACH_KELVIN):bound(u,table,utility);
             return utility.gives()?com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read.heating(due,seconds,bound,rate+excess/condenserHoldSeconds())
-                    :com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read.column(due,seconds,bound,rate+excess/condenserHoldSeconds(),drawStream(r,u,table,utility,start-FENCE_TICKS));
+                    :com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read.column(due,seconds,bound,rate+excess/condenserHoldSeconds(),drawStream(r,u,table,utility,start-fence()));
         }
         var held=registry.registrations().get(partner-PhysicalFluidTopology.sideIdentity(0));
         return held!=null&&held.device().suspended()?com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read.NONE:null;

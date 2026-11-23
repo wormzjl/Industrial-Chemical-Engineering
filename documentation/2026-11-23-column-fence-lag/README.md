@@ -43,6 +43,7 @@ with the preheat, the preheat's 400 J/mol) are asserted.
 
 - 2026-11-23: plan written from a reading of the code at `d9962368e` (0.37.0), after the owner asked for a lag that follows the solver's response. No code, no test run.
 - 2026-11-23, W0: the baseline at L = 440 (`ColumnOperation.readyWaits`, `throughWaits`, test-visible, not saved; the rig's `preheat` line), the table above. Run: that one test method, passed.
+- 2026-11-23, W1: the fence is one quantity, `ColumnOperation.fence()` (19 reads; the constant private, `ColumnRunTest`'s two uses read the method), still 440; `Stills` and `PortAccounts.FENCE_TICKS` unchanged. A code move: `affected.mjs select --since fd415d213` (the branch's base) named 143 `test` classes and 1 `equipmentGates` class, all passed (1074 and 26 tests); W0's printed lines identical.
 
 ## Open items
 

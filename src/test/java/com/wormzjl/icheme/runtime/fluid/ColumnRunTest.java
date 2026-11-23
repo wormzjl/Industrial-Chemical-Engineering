@@ -288,12 +288,12 @@ class ColumnRunTest {
         assertTrue(wake>0,"the water island certified with a horizon, one tick ahead");
         // Online time passes the horizon and the cycles after it with no pass over due deadlines; one pass then pops the
         // horizon ahead of the cycles.
-        while(world.ledger.onlineTick()<wake+ColumnOperation.FENCE_TICKS+ColumnOperation.CYCLE_TICKS+1)world.ledger.tick();
+        while(world.ledger.onlineTick()<wake+r.ops().fence()+ColumnOperation.CYCLE_TICKS+1)world.ledger.tick();
         assertDoesNotThrow(world::tick,"the horizon's materialisation with a cycle due behind it");
         var after=world.coordinator.presentation(water);
         assertTrue(after.clock().committedTick()>=wake,"the water island reached its horizon: "+after.status());
         world.runTo(world.ledger.onlineTick()+1000);
-        assertTrue(world.coordinator.presentation(water).clock().committedTick()>wake+ColumnOperation.FENCE_TICKS,"it solves on past the cycle that waited on it");
+        assertTrue(world.coordinator.presentation(water).clock().committedTick()>wake+r.ops().fence(),"it solves on past the cycle that waited on it");
     }
     /** What the ports carried after Stop was pressed and before their event committed is booked (merge review, finding 4). */
     @Test void aStopBooksWhatItsPortsCarryUntilTheyLeave() {
@@ -1872,7 +1872,7 @@ class ColumnRunTest {
         var series=new LinkedHashMap<String,double[]>();
         for(var e:Map.of("distillate",product,"condenser",water,"pumparound",pa).entrySet()){var c=e.getValue();var rate=new double[c.size()];
             for(int k=lagSamples;k<c.size();k++)rate[k]=(c.get(k)-c.get(k-lagSamples))/seconds;series.put(e.getKey(),rate);}
-        var line=new StringBuilder(String.format(Locale.ROOT,"FENCE_W0 case=%s lag=%d fence=%d",label,lag,ColumnOperation.FENCE_TICKS));
+        var line=new StringBuilder(String.format(Locale.ROOT,"FENCE_W0 case=%s lag=%d fence=%d",label,lag,r.ops().fence()));
         var finals=new HashMap<String,double[]>();
         for(String name:List.of("distillate","condenser","pumparound")) {
             double[] rate=series.get(name);double before=0,after=0;int nb=0,na=0;long t63=-1;
@@ -1893,10 +1893,10 @@ class ColumnRunTest {
                 if(!(dn>0))continue;double h=de/dn;at.add(t);rise.add(h-source);temperature.add(feedTemperatureOf(model,n2,h,150000));}
             double settled=0,start=0;int ns=0,n0=0;for(int k=0;k<at.size();k++){if(at.get(k)>end-20*window){settled+=temperature.get(k);ns++;}if(at.get(k)<=step){start+=temperature.get(k);n0++;}}
             settled/=ns;start/=n0;double worst=0;long worstAt=-1;
-            for(int k=0;k<at.size();k++){if(at.get(k)<=step)continue;System.out.printf(Locale.ROOT,"FENCE_W0_FEED fence=%d cycle=%d tick=%d T=%.4f K rise=%.2f J/mol%n",ColumnOperation.FENCE_TICKS,(at.get(k)-step)/window,at.get(k),temperature.get(k),rise.get(k));
+            for(int k=0;k<at.size();k++){if(at.get(k)<=step)continue;System.out.printf(Locale.ROOT,"FENCE_W0_FEED fence=%d cycle=%d tick=%d T=%.4f K rise=%.2f J/mol%n",r.ops().fence(),(at.get(k)-step)/window,at.get(k),temperature.get(k),rise.get(k));
                 double d=temperature.get(k)-settled;if(Math.abs(d)>Math.abs(worst)){worst=d;worstAt=at.get(k)-step;}}
             double overshoot=0;for(int k=0;k<at.size();k++)if(at.get(k)>step&&Math.signum(settled-start)!=0)overshoot=Math.max(overshoot,Math.signum(settled-start)*(temperature.get(k)-settled));
-            System.out.printf(Locale.ROOT,"FENCE_W0_LOOP fence=%d before=%.4f K settled=%.4f K largest departure=%+.4f K at %d ticks after the step, overshoot past the settled value=%.4f K%n",ColumnOperation.FENCE_TICKS,start,settled,worst,worstAt,overshoot);
+            System.out.printf(Locale.ROOT,"FENCE_W0_LOOP fence=%d before=%.4f K settled=%.4f K largest departure=%+.4f K at %d ticks after the step, overshoot past the settled value=%.4f K%n",r.ops().fence(),start,settled,worst,worstAt,overshoot);
             double steadyRise=0;int nr=0;for(int k=0;k<at.size();k++)if(at.get(k)>end-20*window){steadyRise+=rise.get(k);nr++;}steadyRise/=nr;
             assertEquals(pumparoundPerFeed,steadyRise,.02*pumparoundPerFeed,"the cooler's whole duty heats the feed: "+steadyRise+" J/mol");
         }
