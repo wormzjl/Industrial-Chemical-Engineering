@@ -741,3 +741,5 @@ In seven earlier replays (runs 12, 14, 20, 22, 26, 34 and 39) the island failed 
 - **R1: a result its worker produced inside the job's budget is applied, however late the server thread takes it.** The late test would read the worker's own time, which the result carries, in place of the server thread's clock. A round still closes on the server's clock for a job that has not answered. It removes item 1 and its retried slice. It changes when a result may be applied, so it is the owner's choice (engine schedule). Not urgent: in the game it needs a 2 s stall.
 - **R0: leave it.** The hold costs one slice solved twice, and it shows `HELD: round deadline` for 20 ticks.
 - Item 2 needs nothing unless it comes back.
+
+**Decision (owner, 2026-11-23): "Leave it".** R1 is not built; the late-result rule stays.

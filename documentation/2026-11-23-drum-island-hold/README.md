@@ -56,7 +56,7 @@ Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf
 ## Open items
 
 - The cost of a slice while the port flows: H1 and H2 built; 3 % of the budget in run 32. H1's own share is not measured apart (with H2 the failed doublings do not occur).
-- R1 (a result its worker produced inside the job's budget is applied, however late the server thread takes it): proposed, the owner's choice. Island 1387's `round deadline` holds are such results, dropped across a server-thread stall of over 2 s at the autosave tick (runs 46 and 47; none in runs 48 and 49). The stall itself is not located.
+- R1 (a result its worker produced inside the job's budget is applied, however late the server thread takes it): not built (owner, 2026-11-23: "Leave it"). Island 1387's `round deadline` holds are such results, dropped across a server-thread stall of over 2 s at the autosave tick (runs 46 and 47; none in runs 48 and 49). The stall itself is not located.
 - Island 1387's older failure at tick 18 697 (`Newton line search stalled`, runs 12 to 39, twice for good): not seen in runs 46 to 49; which fix removed it is not measured.
 - T2 (a vessel whose vent and ports take all it holds within a step is laid out as emptying): not recommended now; 4 rejected attempts and five steps of 0.5 s each time a tank that holds gas loses its feed.
 - An idle outlet island replayed ahead of its column (runs 22, 27, 29, 30): the port never restarts in the run. Not diagnosed; may be the review server's tick rate. Not diagnosed: why 4 s fails where 2 s converges; the first Newton step from a near start; the header junction's liquid proposed and dropped each step.
