@@ -34,5 +34,5 @@ Status: In progress since 2026-11-23. Fix A (no pass on a still pipe) and the pl
 - The exact slopes ran headless once (`runReviewWorldServer -PreviewBatch=review-column-test-world`, to online tick 2528: all 7 review tests pass, no `round deadline` line, the start's hold on island 1376 at tick 401 as before). Not seen in a client.
 - C: the fired coil's hold still runs a full march a secant round (8479 steps over 1e4 s), now at 18 field evaluations a step in place of 210; the march takes no checkpoint and a retry repeats it. A warm start of the secant, or a step budget for the hold, is the owner's choice.
 - The fired coil's branch in the owner's world was not captured; the fix is not seen in a client.
-- Why a 458 K exchanger side was switched hot (candidate: the warm form reads the same residence time).
+- Why a 458 K exchanger side was switched hot: read on 2026-11-23, the light gas steps have no temperature floor (`Reactions.gasPassage`; `../2026-11-23-drum-island-hold/DRUM_HOLD_REVIEW.md`, "Cracking at 325 K"). A floor is proposed there, not built.
 - The final lane: `affected.mjs select` names 599 of 651 `test` classes, 9 hold gates, 1 equipment gate and the regression (`SolverDiagnostics` changed). It records the moved cracking lines (review).

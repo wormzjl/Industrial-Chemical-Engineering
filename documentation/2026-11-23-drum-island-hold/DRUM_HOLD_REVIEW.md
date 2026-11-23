@@ -48,3 +48,17 @@ The counts are run 5's. Where the budget cuts an attempt they differ a little fr
 
 - In the client the island's id changed at each of the first four holds, 3.1 s apart, with the committed tick 8 further each time. Not reproduced: the save holds only island 1496.
 - In the client five attempts on 1496 missed the 3 s budget; headless the 25-tick slice passes in under 2 s.
+
+## Cracking at 325 K (owner, 2026-11-23: "at this temperature cracking shouldn't be even considered")
+
+Expected: none. By the records' own constants the cuts crack at about 9e-22 per second at 325.5 K (1.6e-16 of the rate at 613 K) and ethane dehydrogenates at about 8e-31 per second.
+
+- **Read.** The cuts' law is not considered there: `thermal_cracking.json` has `minimum_kelvin` 613, and `Reactions.cracking` (vessels) and `Reactions.side` (heat sides, the hotter end) test it (`inside`).
+- **Read.** What ran in the vessel is not the law but the exchange that turns progress already made (`cracked`, `cracked_paid`, carried on the cut) into products. `SoluteExchange.crackingDue` has no temperature test, and with no liquid any amount above 0 is due: here 2.0e-24 kg, 9e-14 of the 2.2e-11 kg of cut 9 in the gas (**measured**). **Candidate:** the progress was made in the hot section and came over with the gas; not traced.
+- **Read.** The light compounds' gas steps have no floor: their records' window is `{}`, and `Reactions.gasPassage` runs on every heat side with no temperature test. A side turns hot on a conversion `1 − exp(−k τ)` of 1 %, so a residence time of 1.6e22 s turned a 458 K side hot. This is the cause left open in `2026-11-23-cracking-still-pipe` (the 458 K side).
+
+Proposals (none built):
+
+- **Floor for the gas steps.** The light gas steps take the cuts' floor, 613 K, on the hotter end (their records' `minimum_kelvin`, tested where the cuts' is). Effect: at 613 K ethane's constant is 2.7e-10 per second, a conversion of 1.6e-8 in a minute; everything dropped is below that.
+- **The exchange's flag.** A vessel's cracking part is due above `CrackingPlan.FLAG` (1e-3) of the vessel's whole mass, not above 0 where it has no liquid. Progress below the flag stays on its cut and moves on with it; nothing is lost. Effect: this vessel (1.0e-4 kg) would convert from 1e-7 kg of progress, not from 2e-24 kg. A temperature floor does not fit the exchange: progress made hot must still become products where it collects cold (a tank).
+- **B stays needed**: the same line runs in a hot vessel.

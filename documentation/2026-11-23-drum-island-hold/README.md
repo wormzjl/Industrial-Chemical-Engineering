@@ -23,7 +23,7 @@ Status: Diagnosed in part on 2026-11-23, on `claude/codex-merge-optimization-d7e
 
 ## Open items
 
-- The owner's choices: fix B (`CrackingPlan.apply`); the form of A2 (keep the curve by a tolerance, or sample once a slice), after its effect in numbers.
+- The owner's choices: fix B (`CrackingPlan.apply`); a 613 K floor for the light gas steps; the exchange's flag on the vessel's whole mass; the form of A2 (keep the curve by a tolerance, or sample once a slice), after its effect in numbers.
 - A1: why the island rejects 17 of 36 step attempts near rest.
 - The client's changing island ids at the first four holds.
 - Whether the earlier rig's `tag amounts … -2.58e-26` hold is B.
