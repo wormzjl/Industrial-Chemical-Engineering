@@ -110,6 +110,8 @@
 - D1: the form of P2. Recommended: the aim at the outlet junction's end state (section 4). Alternative: form (a). Taken 2026-11-23: the aim at the outlet ("Aim at the outlet").
 - D2: P3 is a general rule and moves references in every island whose junctions changed phase. Recommended: build it as a general rule. Alternative: none that keeps the rule general. Taken 2026-11-23: the build of P3 ("reuse that thread"); after the first form failed, the form of section 3 ("Follow the density").
 - D4: the share of its inflow a junction may release or keep per step (`BUFFER_SHARE`). Proposed 0.1; the physics does not force it. Taken 2026-11-23: 0.1, with the build ("Start it").
+- D5: a fitting minted on gas fills when liquid reaches it, so the pipes before it run up to 1/(1 - share) of a regulating valve's target until it is full (`RegulatingValveHoldTest`: 0.25 to 0.2778 kg/s, about 350 s). Taken 2026-11-23 ("Keep the rule (A)"): the rule stays; the test asserts the valve's own flow at its target and the other pipes inside the share bound.
+- D6: a slow line needs hours to reach its target at 10 % of its inflow (measured on `ColumnTagsTest`'s rig: 7.9 kg at 1.5e-4 kg/s, 51 000 s), and the first build refused its island a certificate for all of it. Taken 2026-11-23 ("Add the horizon"): while every off-target junction stands at its limit the island is certified, its horizon cut where a buffer would reach its band or leave its limit. A displacement law (volume in equals volume out, minutes instead of hours, outflows of tens of times the inflow) was offered and not taken.
 - D3: the still-tube rule (owner, 2026-11-17) burns the design duty's fuel while nothing flows. P1 made it unnecessary for the set point. Keep or remove.
 
 ## 7. Delegation
