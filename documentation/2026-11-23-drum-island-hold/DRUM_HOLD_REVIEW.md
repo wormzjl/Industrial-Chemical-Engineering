@@ -172,3 +172,44 @@ Proposals (none built):
 
 - Diagnose 1 next: where a vanishing phase's rows should leave the layout before its amounts underflow (the stage the phase active set already owns), and whether the pre-fix path passed the same event.
 - The owner's world: a sink block set to 101 325 Pa at y -46 is 1.3 kPa below the local atmosphere of a flare or an open tank at y -59. Whether a plain sink should follow the height too is the owner's choice (C1 B gave it only to boundaries open to the air).
+
+## The hold at tick 14 386 diagnosed 2026-11-23 (owner: "Diagnose it")
+
+Method: runs 15 and 16 of the replay on A1 (a), with scratch prints of the column port's plan at every slice, of every pass and of the Newton's refresh points at the restart (`tmp/drum-hold/probes-restart.diff`; nothing of it in the tree). This replaces candidate 1 above: the port's supply does not fall at 14 386, it comes back.
+
+### Expected
+
+A column outlet whose account runs dry stops, and starts again when the column books product. Between the two the line stands still. At the restart the port gives 0.148 kg/s at 332 K through its valve.
+
+### What the code did (measured unless marked)
+
+| Island tick | The port's plan | What follows |
+|---|---|---|
+| 13 156 to 13 506 | 61 to 7.2 kg/s offered, 16.16 kg/s taken; the account falls from 22 342 to 2 636 mol | the fill |
+| 13 606 | 7.2e-6 kg/s: 0.0026 mol left, at **39 991 J/mol** (the stream's is 2 700) | 3 `round deadline` holds; the generator now stands at 623.95 K, gas only |
+| 13 618 to 14 386 | idle: target 0 | the junction behind the port (node 0) rests at 249 974 Pa, the generator's 250 000 Pa less 1 m of its 624 K gas (2.65 kg/m³, 26 Pa); every slice costs 0.9 to 1.5 s |
+| 14 386 | 0.148 kg/s at 332.15 K, 2 700 J/mol: 650 mol booked | the hold |
+
+1. **The crumb.** **Read:** an outlet takes at most `TAKE_MARGIN` (1 − 1e-6) of its account a slice (`ColumnOperation.outletPlan`), and its generator stands while its enthalpy is within a deadband of the plan's (`PassiveStepSolver.atEnthalpy`). The account's energy is debited by what the island took, so the mismatch stays in the account. **Computed:** 0.0026 mol holding 98 J too much is 39 991 J/mol; 98 J on the last slice's 2 636 mol is 0.037 J/mol, the size of the plan's own drift (2 699.734 to 2 699.767). The crumb is 1.4e-4 kg, above `TRACE_KG` (1e-9), so it is planned, and by its enthalpy the generator goes to 624 K.
+2. **The start closure.** At the restart the generator holds the 332 K stream again (5.18 kg/m³): the same 1 m is 51 Pa, the static drive on the generator's line is 26 − 51 = −25 Pa, into the generator. **Read:** `OneWayClosures.closeIllegalStarts` closes a line whose start drive points the way its boundary forbids with either end's density; closed for the solve (`closed=[true, …]` in every pass).
+3. **The blow-down.** The port's valve, regulating 0.148 kg/s with nothing arriving, is laid out open in pass 1. The junction's 1 kg at 2.5 bar empties into the header at 1 atm. Its trace of oil underflows; the matrix is refused (above).
+4. **No way back. Read:** a start closure is reopened only by a converged step's end states (`PassiveIntervalSolver`, `reopenable`); no step converges, so the line stays closed at every step size.
+
+### The experiment (run 16, scratch, removed)
+
+The non-finite Jacobian reported as a `Nonconvergence` with its point, as a singular one is:
+
+- The pass loop then drops the junction's oil (pass 4, gas only), the step converges, and the interval solver reopens the generator's line and solves again (`closed=[false, …]`). That part works as read.
+- The solve with the line open does not converge either: `line search stalled` at residuals 1.6 to 228 and `iteration limit`, the header junctions changing phases from pass to pass (nodes 1, 4 and 9 between three phases, two and one). The step halves, the sequence repeats, and the slice misses the 2 s budget at every length down to one tick: 12 `round deadline` holds in place of the matrix holds.
+
+So that change alone turns the hold into deadline holds; it does not clear it.
+
+### What is left: the dead leg
+
+**Measured:** from the tick the port goes idle, every slice of this island costs about 1 s although nothing flows, and pass 0 of a step with the valve shut already stalls (residual 1.65) until a junction's phases are changed. At tick 14 386 the branch holds condensate in its junctions: the drain line's junction (node 8) holds 2.75 kg in a buffer sized 0.49 m³ at 0.74 m³, with liquid water; the header junctions hold gas, oil and water at 300 to 305 K. **Candidate, not diagnosed:** stagnant junction buffers that sit on their phase boundaries, each step finding their phases again; with A1 (a) the condensate waits in the drain leg for the head the tank's roof asks (1290 Pa, physically right), and it waits in a junction's buffer. The pre-fix replay did not show it (0.07 to 0.45 s a slice, at rest from 14 042): there the flip had boiled the drum's liquid away.
+
+### Proposals (none built)
+
+- **D1, the Newton's guard.** A non-finite Jacobian is a failed iterate with its point (`Nonconvergence`), so the pass loop's recoveries read it. Needed for "a numerical guard is a rejected trial step"; measured not to be enough here.
+- **D2, the crumb (the column's lane; the owner's choice of form).** (a) an outlet takes the account's energy in the ratio of the moles it takes, so what is left keeps the account's molar enthalpy; (b) an account below the take margin's remainder is idle. Either keeps the generator at 332 K over an idle period, and the restart's static drive at 0. Effect in numbers: 98 J and 1.4e-4 kg in this case.
+- **D3, the dead leg.** Diagnose next: which rows stall with the valve shut, and whether a junction may hold a leg's condensate. It is behind the 1 s slices and behind the restart that does not converge.

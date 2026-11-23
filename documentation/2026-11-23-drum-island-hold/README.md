@@ -4,7 +4,7 @@ Purpose: an island of an air cooler, a drum, a flare and a tank on the test plan
 
 Lane: solver (`science/fluid/network/PassiveNetwork`, `science/solute/CrackingPlan`, `science/fluid/network/SoluteExchange`, `runtime/fluid/Reactions`; read: `PassiveStepSolver`). Class: defect fix.
 
-Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf`. Four fixes built (the holds that never cleared, and the cracking that cold streams were given); A1 (a) built: an empty open vessel shows its surface pressure, and the drain line's flip is gone. The replay on it ends in another hold that never clears (a vanishing oil phase in the column port's junction), not diagnosed to its cause. Not merged; no final lane; not seen in a client.
+Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf`. Four fixes built (the holds that never cleared, and the cracking that cold streams were given); A1 (a) built: an empty open vessel shows its surface pressure, and the drain line's flip is gone. The replay on it ends in another hold that never clears, diagnosed: the column port restarts after an idle period, the generator's line is closed at the start, and the dead leg behind it does not converge. Not merged; no final lane; not seen in a client.
 
 ## Documents
 
@@ -27,11 +27,12 @@ Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf
 - 2026-11-23: built in the main thread (owner: "Build all three"): B, the exchange's flag, the gas steps' floor. The replay on them found a fourth cause at the same vessel (an account below its compound's roundoff), measured with one probe run and fixed. `testClasses` passes; 15 test classes pass (4 tests new); no printed reference of the last lane moved beyond the exact slopes'. The replay on the four fixes brings the island to rest with no hold that repeats.
 - 2026-11-23: A1 and A2 diagnosed (owner: "Diagnose them") with three probed replays (runs 9 to 11; probes out of the tree, `tmp/drum-hold/probes-a1.diff`). The island is a first fill, not a line near rest. The stalls are a 1290 Pa jump at the tank's first gram. Two forms proposed for A1; A2 waits for A1. No code changed.
 - 2026-11-23: A1 (a) built in the main thread (owner: "Build A1 (a)"): three places, about ten lines. 10 test classes pass (1 test new). Replayed three times (runs 12 to 14): the flip is gone, 4 deadline holds are left in the fill, slices after the fill cost 1 s, and the island holds for good at tick 14 386 on `Matrix values must be finite`. One probe run located it in the column port's junction.
+- 2026-11-23: the hold at tick 14 386 diagnosed (owner: "Diagnose it") with two probed replays (runs 15 and 16; `tmp/drum-hold/probes-restart.diff`). The chain: the account's last crumb at 39 991 J/mol, a generator left at 624 K, a start closure of 25 Pa at the restart, a blow-down, a refused matrix. A scratch experiment (the refused matrix as a failed iterate) reopened the line and then missed the deadline in the dead leg. No code changed.
 
 ## Open items
 
-- The hold at tick 14 386: a phase that vanishes within a step underflows its amounts and the matrix refuses; the pass never drops the phase. To diagnose.
-- Why the slices after the fill cost 1 s and the island does not rest (a dead leg below its outlets' pressure).
+- D3, the dead leg: stagnant junctions holding condensate cost 1 s a slice and stall the restart. To diagnose next.
+- D1 (a non-finite Jacobian as a failed iterate) and D2 (the account's crumb, form a or b): proposed, not built.
 - A1 (b) and a plain sink's pressure by height: the owner's physics choices, not built.
 - A2: decided after A1, on the new counts.
 - The island vents 1.8 to 10.6 kg/s for about 300 ticks in the replay: the flare is the candidate; why the island then rests is not checked.
