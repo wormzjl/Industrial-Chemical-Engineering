@@ -355,3 +355,63 @@ Test new: `PortRestartTest.anOutletsPlanThatJumpsIsSolvedOnTheCarriedSolver` (th
 - The fill: 4 `round deadline` holds (the first slice from the load; three where the port's supply ends), then at rest from tick 13 690 (under 1 ms a slice), `STEADY` from 13 986.
 - **The restart is reached and solved.** In this run the column gives again and the island wakes at tick 18 689 (run 22's column did not, in the time the run had). No `Matrix values` hold, no active-set cycle: the island advances from 18 689 to 19 239.
 - **What it costs while the port flows:** of 9 slices of 100 ticks tried, 8 miss the 2 s budget and 1 passes whole in 1.6 s; the 50 and 25 tick slices that follow pass in 0.4 to 1.8 s (2 of the 50 tick ones miss too). That is proposal A, the slice that costs more than its budget (the cooler's curve at every substep, A2, and the step attempts), not a hold that stays. Not diagnosed further here.
+
+## The cost while the port flows, diagnosed 2026-11-23 (owner: "Diagnose the cost")
+
+Method: runs 24 to 26 of the replay on all nine fixes, with scratch counters on every slice the port flows in after the wake, and a trace of one 20 s slice (every attempt, pass, Newton solve and iteration). The probes are out of the tree (`tmp/drum-hold/probes-cost.diff`). Time is given as shares only; the probes' prints are in it.
+
+### The island in these slices (measured, run 26)
+
+- The port gives 3.29 kg/s, falling by about 1 % a slice to 2.43. All of it leaves by the old sink. The branch to the drum carries −0.0005 to +0.03 kg/s.
+- Header junction 101 438 Pa and 329.5 K. Drum 101 699 Pa, 207.8 kg. Flare tip 102 742.7 Pa. Tank empty, 102 614.9 Pa.
+- **Correction to the sketch above** ("flare 1437 (valve, 2 bar, closed)"). **Read:** the flare's valve is its tip (`ValveSource.FLARE`), a plain open line while the tip is open; the tank's valve is a hand valve, open. Neither regulates.
+
+### Expected
+
+A steady vent. Over a slice nothing changes but the port's flow, by 1 %. The drum's branch is a dead leg; the flare tip and the tank stand 1.0 and 0.9 kPa above the drum, so neither takes anything. A 20 s slice is a few steps, each one Newton solve of a few iterations from the point the last step left.
+
+### What the code did (measured; the traced slice, 20 s at 3.08 kg/s)
+
+| | Count |
+|---|---|
+| Step attempts | 21: 11 accepted, 10 rejected |
+| Active-set passes | 115 |
+| Newton solves of the island | 115: 49 converged, 66 failed |
+| Newton iterations | 1 659 |
+| Jacobians built | 1 215, each about 205 to 220 residual evaluations |
+| Cooler curves | 22, with 748 of the slice's 929 flashes |
+| Share of the slice's time | Newton solves about 80 %, curves about 10 % |
+
+So the curve (A2) is a tenth of the cost, not the main part: this review's "two thirds" was of the flashes, and the time is in the Jacobians.
+
+1. **The step doubles into a size that fails, after every accepted step.** The slice went 4 s fail, 2 s pass, 4 s fail, 2 s pass, and so on: 8 of 8 attempts at 4 s failed, 8 of 9 at 2 s passed. A failed attempt tries 6 layouts on average (60 passes in the 10), each a Newton that stalls or runs to its 30 iterations. The 10 rejected attempts hold 1 090 of the 1 659 iterations (66 %) and 954 of the 1 215 Jacobians (79 %). **Read:** after an accepted step the controller doubles (`PassiveIntervalSolver.run`, `h=max(h,step)*factor`), with no memory of the size that just failed; every slice starts at 4 s by the replay rule (a start that is a function of the slice alone).
+2. **An accepted step solves five times.** Its last layout is its first with two lines closed:
+
+   | Pass | Layout | Newton |
+   |---|---|---|
+   | 0 | as carried | 14 iterations, 6 Jacobians |
+   | 1 | liquid proposed in the header junction | 15 iterations, 7 Jacobians |
+   | 2 | the flare tip's line closed (flow out of a void) | 10 iterations, 3 Jacobians |
+   | 3 | the tank's line closed (flow out of a dry vessel) | singular |
+   | 4 | the header's liquid dropped again | 7 iterations, 3 Jacobians |
+
+   The same five in every accepted step. **Read:** closures last one solve and are found one a pass after a converged Newton; the start closure that would take them before pass 0 reads passive connections only (`OneWayClosures.closeIllegalStarts`), and both lines carry a valve, though a bare one.
+3. **Each solve is slow from a near start.** Pass 0 starts within 0.01 to 0.04 of converged (the valve's row: the target moved). The first Newton step, cut to 0.14 of its length, takes the residual to 9 in the header junction's rows; the solve then needs 7 to 21 iterations, the last ones on the drain junction's rows (stagnant, 2.66 kg of gas and water). **Not diagnosed.**
+4. **The curves.** Two a step that follows an accepted step, 34 flashes each: 80 % of the flashes, about 10 % of the time.
+5. **The restart slice (runs 24 and 25).** 11 rejected attempts from 4 s down to 62.5 ms: at each size the generator's line is start-closed (the −25 Pa of the 624 K crumb, D2), the step converges, is rejected to reopen the line (`be-reopen`), and the solve with the line open fails; at 62.5 ms it passes. About 850 of that slice's 1 300 iterations. The slice misses the budget, and its retries at 10 s and 5 s repeat the same 11 rejections: the same work three times.
+6. **Read:** a slice that misses its budget commits nothing; the retry at half the length starts over.
+
+### Not diagnosed
+
+- Why 4 s fails where 2 s converges from the same point (pass 0 stalls at a residual of 9 from a start of 0.04).
+- Item 3: why the first Newton step leaves a start that is almost converged.
+- The header junction's liquid, proposed and dropped in every step. **Candidate:** a column's overhead gas is on its dew line.
+
+### Proposals (none built)
+
+- **H1, recommended: the controller keeps a failed size for the slice.** After a Newton failure at a step size, the step does not grow back to that size in the same slice. A function of the slice alone, so a replay stays bitwise. **Computed from the trace:** rejected attempts 10 to 1; iterations 1 659 to about 680; Jacobians 1 215 to about 360. A slice whose failed size was a passing event keeps the smaller step to its end: more accepted steps, each cheap. Step sequences change, so printed references can move inside the solver's tolerance; each is stated at the build.
+- **H2: an open bare valve is a plain line for the start closure.** The flare tip's and the tank's lines are then closed before pass 0, as a passive connection is. Passes 2 and 3 of each step go. **Candidate until replayed:** that the header's proposal, which the forbidden direction triggers, goes with them (five solves to one or two).
+- **D2 (proposed above), now with its cost:** the crumb's start closure is the restart slice's 11 rejections, done three times here.
+- **A2:** a tenth of the time. Decide after H1 and H2, when its share is known again.
+- **The sink (the owner's physics choice, open above):** the lines want to flow back because the plain sink at y −46 holds the header 1.3 kPa below the flare tip and the tank. H2 is needed either way: any open line into a higher boundary meets it.
+- Order that tests one thing at a time: H1, replay; H2, replay.

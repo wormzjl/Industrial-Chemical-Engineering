@@ -36,14 +36,15 @@ Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf
 - 2026-11-23: F1 built in the main thread (owner: "Yes, both"), one line with its test; 10 test classes pass. F2 diagnosed with one probe run: ten trace accounts settle once, nothing to build. Replay (run 22): 3 deadline holds in the fill, then the island rests in under 1 ms a slice and is `STEADY` from tick 13 881, no hold after.
 - 2026-11-23: the restart case (owner: "Restart case first"): a four-node solver case, 4 s, kept in `tmp/drum-hold/PortRestartTest.java.txt`. On one solver the crumb slice and the restart slice fail (the old plan's carried point, an active-set cycle); with a new solver at the two jumps both solve. G1 proposed. No code changed.
 - 2026-11-23: G1 built in the main thread (owner: "Build G1"), smaller than proposed: the regulated pass that failed and whose valve was opened is not counted as seen by the cycle key. `PortRestartTest` is its test; 21 test classes pass. Replay (run 23): the island rests, wakes at tick 18 689 when the column gives again, and solves the restart; 8 of 9 slices of 100 ticks miss the budget and pass shorter.
+- 2026-11-23: the cost while the port flows diagnosed (owner: "Diagnose the cost") with three probed replays (runs 24 to 26; `tmp/drum-hold/probes-cost.diff`). Newton solves are about 80 % of a slice and the cooler curves about 10 %. Rejected step doublings hold 66 % of the iterations; an accepted step solves five times, closing the flare tip's and the tank's lines again in every step. H1 and H2 proposed. No code changed.
 
 ## Open items
 
-- The cost of a slice while the port flows (A, A2): 0.4 to 1.8 s for 50 ticks, most 100-tick slices over the 2 s budget. To diagnose and decide (A2's form is the owner's choice).
-- D2 (the account's crumb at 624 K): proposed, not built; no longer known to hold an island.
+- The cost of a slice while the port flows: diagnosed. H1 (the controller keeps a failed step size for the slice) and H2 (an open bare valve is a plain line for the start closure) proposed, not built. Not diagnosed: why 4 s fails where 2 s converges; the first Newton step from a near start; the header junction's liquid proposed and dropped each step.
+- D2 (the account's crumb at 624 K): proposed, not built; no longer known to hold an island. It costs the restart slice 11 rejected attempts, repeated by each retry.
 - The fill's 3 deadline holds (the first slice from the load, the slice where the port's supply ends); A2 belongs here.
 - A1 (b) and a plain sink's pressure by height: the owner's physics choices, not built.
-- A2: decided after A1, on the new counts.
+- A2: about a tenth of a flowing slice's time; decide after H1 and H2.
 - The island vents 1.8 to 10.6 kg/s for about 300 ticks in the replay: the flare is the candidate; why the island then rests is not checked.
 - The client's changing island ids at the first four holds.
 - Whether the earlier rig's `tag amounts … -2.58e-26` hold is B.
