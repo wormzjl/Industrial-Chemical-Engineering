@@ -60,7 +60,7 @@ Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf
 
 ## Open items
 
-- The furnace's outlet temperature: P1 built. P3 and P2 planned in `FURNACE_OUTLET_PLAN.md`, not built; its decisions D1 (the form of P2), D2 (P3 as a general rule) and D3 (the still-tube rule) are the owner's. A pump running against a closed feed valve is the plant's.
+- The furnace's outlet temperature: P1 built. P3 and P2 planned in `FURNACE_OUTLET_PLAN.md`, not built. Owner, 2026-11-23: P3 is built as a general rule, by the P1 sub-thread ("reuse that thread"), in progress; P2 takes the aim at the outlet (D1, "Aim at the outlet"), after P3. D3 (the still-tube rule) is open. A pump running against a closed feed valve is the plant's.
 - The cost of a slice while the port flows: H1 and H2 built; 3 % of the budget in run 32. H1's own share is not measured apart (with H2 the failed doublings do not occur).
 - R1 (a result its worker produced inside the job's budget is applied, however late the server thread takes it): not built (owner, 2026-11-23: "Leave it"). Island 1387's `round deadline` holds are such results, dropped across a server-thread stall of over 2 s at the autosave tick (runs 46 and 47; none in runs 48 and 49). The stall itself is not located.
 - Island 1387's older failure at tick 18 697 (`Newton line search stalled`, runs 12 to 39, twice for good): not seen in runs 46 to 49; which fix removed it is not measured.
