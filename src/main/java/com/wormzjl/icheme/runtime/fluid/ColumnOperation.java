@@ -256,6 +256,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     int overdrawnTags;
     /** The largest relative change of a product's moles by the acid and base gases' split (WP7c), over every cycle: a figure the tests read. */
     double largestMove;
+    /**
+     * The fence's waits (batch 2026-11-23-column-fence-lag, W0): how often {@link #ready} kept an island from its slice and how
+     * often {@link #portsThrough} kept a due cycle from running. Counts the tests read; never saved.
+     */
+    long readyWaits,throughWaits;
     /** Unit {@code unit}'s sour water pH at its last cycle (WP7c), NaN where none was solved or the unit has not run. */
     double sourPh(long unit){var r=runs.get(unit);return r==null?Double.NaN:r.sourPh;}
     /** Unit {@code unit}'s last cycle as {@code ColumnCycle.step} gave it (before the gases' split), or null. */
@@ -1264,10 +1269,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for(var s:u.stations()) {
             if(s.device()==0)continue;
             Long owner=registry.owner(s.device());
-            if(owner!=null&&!coordinator.through(owner,s.port().inlet()?tick:tick-FENCE_TICKS))return false;
+            if(owner!=null&&!coordinator.through(owner,s.port().inlet()?tick:tick-FENCE_TICKS)){throughWaits++;return false;}
         }
         // The utility sides (the condenser's water, W4: the reboiler's and the pumparound coolers'), through the fence the cycle reads their transit at.
-        for(var utility:utilities(u))for(long side:sideList(u,utility)){Long owner=registry.owner(side);if(owner!=null&&!coordinator.through(owner,tick-FENCE_TICKS))return false;}
+        for(var utility:utilities(u))for(long side:sideList(u,utility)){Long owner=registry.owner(side);if(owner!=null&&!coordinator.through(owner,tick-FENCE_TICKS)){throughWaits++;return false;}}
         return true;
     }
 
@@ -1584,9 +1589,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(portUnits.isEmpty()&&utilitySides.isEmpty())return true;
         for(var node:graph.reservoirs()) {
             Long unit=portUnits.get(node.id());if(unit==null)continue;
-            var r=runs.get(unit);if(r!=null&&r.nextCycle<=start-FENCE_TICKS)return false;
+            var r=runs.get(unit);if(r!=null&&r.nextCycle<=start-FENCE_TICKS){readyWaits++;return false;}
         }
-        for(var p:graph.pipes()){var served=utilitySides.get(p.id());var r=served==null?null:runs.get(served.unit());if(r!=null&&r.nextCycle<=start-FENCE_TICKS)return false;}
+        for(var p:graph.pipes()){var served=utilitySides.get(p.id());var r=served==null?null:runs.get(served.unit());if(r!=null&&r.nextCycle<=start-FENCE_TICKS){readyWaits++;return false;}}
         return true;
     }
     @Override public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
