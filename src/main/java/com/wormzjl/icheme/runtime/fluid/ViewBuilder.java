@@ -194,6 +194,20 @@ final class ViewBuilder {
             break;}
         return DenseReadings.moved(sums);
     }
+    /**
+     * Vessel {@code id}'s contents and geometry for a level loop: the state and the tank's geometry that {@link #view} gives
+     * on a fresh island cache, read from the same presented snapshot, the same node (the last of the id's, as the index keeps)
+     * and the same rules (no state for an empty node or a filter, no tank but on a vessel's node). Null where that view has
+     * no state or no tank. No index, no status, no outlets, and no view counted.
+     */
+    @org.jetbrains.annotations.Nullable LevelRead levelRead(long id) {
+        var registration=authority.registrations().get(id);if(registration==null||registration.device().kind()!=TopologyCompiler.Kind.RESERVOIR||registration.device().filter())return null;
+        Long owner=authority.registry.owner(id);if(owner==null)return null;
+        var reservoirs=authority.presentation(owner).graph().reservoirs();
+        int at=-1;for(int i=reservoirs.size()-1;i>=0;i--)if(reservoirs.get(i).id()==id){at=i;break;}
+        if(at<0)return null;var node=reservoirs.get(at);if(node.empty())return null;
+        return new LevelRead(FluidView.State.from(node.state(),node.kind()==PassiveNetwork.NodeKind.RESERVOIR?node.inventory().volume():node.state().volume()),node.inventory().geometry());
+    }
     /** Heat readings reuse the same bucket indexes for both coil entry points and the fuel receiver. */
     private FluidView heatReadings(FluidView view, long id, HeatUnit heat, HeatLaw law,
                                    Map<Long,IslandCoordinator.Snapshot> islands) {

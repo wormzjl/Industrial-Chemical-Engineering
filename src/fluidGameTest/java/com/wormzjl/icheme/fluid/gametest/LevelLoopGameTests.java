@@ -350,6 +350,10 @@ public final class LevelLoopGameTests {
                     state.high = Math.max(state.high, l);
                     var gasState = world.view(state.drum).state();
                     if (gasState != null) {state.lowPressure = Math.min(state.lowPressure, gasState.pressure());state.highPressure = Math.max(state.highPressure, gasState.pressure());}
+                    // The level loop's narrow read equals the drum's view, and is null for the level valve, which is no vessel.
+                    var differs = levelReadDiffers(world, state.drum);
+                    if (differs == null) differs = levelReadDiffers(world, levelValveId);
+                    if (differs != null) {state.failure = "the level read differs from the view: " + differs;return false;}
                     state.decided(world.controls().levelDecision(state.licBox.identity()));
                     if (cycles > state.logged) {
                         state.logged = cycles;
@@ -390,6 +394,27 @@ public final class LevelLoopGameTests {
                     helper.assertTrue(Math.abs(state.energyResidual) <= 1e-6 * state.energyThrough, "The energy does not close: " + state.energyResidual + " J of " + state.energyThrough);
                 })
                 .thenSucceed();
+    }
+
+    /**
+     * What differs between device {@code id}'s level read and its view, read on the same tick: whether each shows a vessel's
+     * contents, the state's values bit for bit, and the tank's geometry by identity. Null where they agree.
+     */
+    static String levelReadDiffers(FluidWorldAuthority world, long id) {
+        var view = world.view(id);
+        var read = world.levelRead(id);
+        boolean shown = view.state() != null && view.tank() != null;
+        if (shown != (read != null)) return id + ": read " + (read != null) + ", view " + shown;
+        if (read == null) return null;
+        var a = view.state();
+        var b = read.state();
+        if (Double.compare(a.pressure(), b.pressure()) != 0 || Double.compare(a.temperature(), b.temperature()) != 0
+                || Double.compare(a.volume(), b.volume()) != 0 || Double.compare(a.mass(), b.mass()) != 0
+                || Double.compare(a.capacity(), b.capacity()) != 0 || !Arrays.equals(a.phaseVolumes(), b.phaseVolumes())
+                || !Arrays.deepEquals(a.phaseMoles(), b.phaseMoles()) || Double.compare(a.solids().volume(), b.solids().volume()) != 0)
+            return id + ": state";
+        if (view.tank().geometry() != read.geometry()) return id + ": geometry";
+        return null;
     }
 
     /** The drum's committed tick: the process time its island has reached. */
