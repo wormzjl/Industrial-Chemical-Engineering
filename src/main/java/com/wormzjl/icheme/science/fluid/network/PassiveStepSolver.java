@@ -132,8 +132,16 @@ public final class PassiveStepSolver {
     /** Each heat-exchanging connection's curve per end ({@link #sideCurve}), kept while its law's span and films, the end's
      * port and the donor's state are the ones it was built for: the start balance, the seeds and every pass and retry of a
      * step read one curve, and a slice input (a fired coil's firing share, a wall side's bypass) does not resample it
-     * (batch 2026-10-27-heat-exchanger-design). */
-    private record SideCurve(double coldest,double hottest,HeatCurve.Films films,PassiveNetwork.PhasePort port,double volume,FluidThermodynamics.State start,double pressure,HeatCurve curve,double[] particles) {}
+     * (batch 2026-10-27-heat-exchanger-design). A fired coil's also keeps its set enthalpy's parabola in the outlet's
+     * pressure about {@code pressure}, {@code setSlope} (J/kg per Pa) and {@code setCurvature} (J/kg per Pa²); 0 and 0 for
+     * every other law ({@link #setLine}, batch 2026-11-23-drum-island-hold, P2). */
+    private record SideCurve(double coldest,double hottest,HeatCurve.Films films,PassiveNetwork.PhasePort port,double volume,FluidThermodynamics.State start,double pressure,HeatCurve curve,double[] particles,double setSlope,double setCurvature) {}
+    /**
+     * The relative span of a fired coil's set-enthalpy parabola about the pressure its curve is sampled at (P2): the set
+     * enthalpy is sampled again at {@code P0 (1 ± CURVE_SPAN)}. On the review plant's crude at 262 kPa the parabola through
+     * P0 and P0 ± 50 kPa misses the set temperature by at most 0.05 K over ± 100 kPa (run 52 of batch 2026-11-23-drum-island-hold).
+     */
+    static final double CURVE_SPAN=.2;
     private final Map<Long,SideCurve[]> sideCurves=new HashMap<>();
     /**
      * The heat curves this solver has sampled ({@link #sideCurve}), and of them those sampled while a pass's residual or
@@ -1357,10 +1365,25 @@ public final class PassiveStepSolver {
      * {@code flow}: its specific enthalpy and temperature after the side ({@link StepEquations#sideHeat}, the temperature off the same
      * curve); unchanged through a plain connection. A seed's reading: a junction a heater boils is seeded with its vapour. */
     double[] delivered(PassiveNetwork graph,PassiveNetwork.Pipe pipe,double specificEnthalpy,double temperature,double flow,Runnable checkpoint) {
-        var curve=pipe.heat()==null||flow==0?null:sideCurve(graph,pipe,flow>0?pipe.first():pipe.second(),checkpoint);
+        return delivered(graph,pipe,specificEnthalpy,temperature,flow,Double.NaN,checkpoint);
+    }
+    /** The same, with the receiving end at {@code receiverPressure} (Pa; NaN for the pressure the curve was sampled at): a
+     * fired coil's stream is delivered on its set enthalpy at that pressure (P2), without its fitting's heat, and its
+     * temperature is read on the curve shifted by the set enthalpy's move, so the set enthalpy at that pressure reads the
+     * set temperature. */
+    double[] delivered(PassiveNetwork graph,PassiveNetwork.Pipe pipe,double specificEnthalpy,double temperature,double flow,double receiverPressure,Runnable checkpoint) {
+        int donor=flow>0?pipe.first():pipe.second();
+        var curve=pipe.heat()==null||flow==0?null:sideCurve(graph,pipe,donor,checkpoint);
         if(curve==null)return new double[]{specificEnthalpy,temperature};
-        double out=specificEnthalpy+pipe.heat().heat(curve,specificEnthalpy,flow)/Math.abs(flow);
-        return new double[]{out,curve.temperatureAt(out)};
+        var line=pipe.heat() instanceof FiredCoil&&Double.isFinite(receiverPressure)?setLine(pipe,donor):null;
+        if(line==null) {
+            double out=specificEnthalpy+pipe.heat().heat(curve,specificEnthalpy,flow)/Math.abs(flow);
+            return new double[]{out,curve.temperatureAt(out)};
+        }
+        var coil=(FiredCoil)pipe.heat();double move=receiverPressure-line[0];
+        double out=specificEnthalpy+coil.heat(curve,specificEnthalpy,flow,line[1],line[2],move,0,0,0)/Math.abs(flow);
+        double shift=coil.setEnthalpy(curve,line[1],line[2],move)-curve.enthalpyAt(coil.setTemperature());
+        return new double[]{out,curve.temperatureAt(out-shift)};
     }
     /**
      * The heat curve (plan section 5.1) of the stream {@code pipe} draws from {@code node} in {@code graph}: the amounts its
@@ -1375,25 +1398,73 @@ public final class PassiveStepSolver {
         var kept=sideCurves.computeIfAbsent(pipe.id(),id->new SideCurve[2]);var old=kept[end];var law=pipe.heat();double pressure=curvePressure(graph,pipe,node);var particles=particles(node);
         if(keeps(old,start,pressure,port,volume,law)&&Arrays.equals(old.particles(),particles)) {
             if(old.films().equals(law.films())||old.curve()==null)return old.curve();
-            var curve=old.curve().withFilms(law.films());kept[end]=new SideCurve(old.coldest(),old.hottest(),law.films(),port,volume,start,pressure,curve,particles);return curve;
+            var curve=old.curve().withFilms(law.films());kept[end]=new SideCurve(old.coldest(),old.hottest(),law.films(),port,volume,start,pressure,curve,particles,old.setSlope(),old.setCurvature());return curve;
         }
         double[] amounts=PortStreams.endMoles(model,start,port,volume);double total=0;for(double n:amounts)total+=n;
-        HeatCurve curve=null;
+        HeatCurve curve=null;double slope=0,curvature=0;
         if(total>0&&PortStreams.endMass(model,start,port,volume)>0) {
             double low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,Math.min(start.temperature(),law.coldest())-10);
             double high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,Math.max(start.temperature(),law.hottest())+10);
             heatCurveSamples++;if(inResidual)heatCurvesInResidual++;
             curve=HeatCurve.sample(model,amounts,pressure,low,high,law.films(),particles,checkpoint);
+            if(law instanceof FiredCoil coil){var line=setParabola(coil,curve,amounts,pressure,particles,checkpoint);slope=line[0];curvature=line[1];}
         }
-        kept[end]=new SideCurve(law.coldest(),law.hottest(),law.films(),port,volume,start,pressure,curve,particles);
+        kept[end]=new SideCurve(law.coldest(),law.hottest(),law.films(),port,volume,start,pressure,curve,particles,slope,curvature);
         return curve;
     }
+    /**
+     * A fired coil's set enthalpy along its outlet's pressure (P2): {@code {b, c}} of {@code h_set(P) = h0 + b (P − P0) +
+     * c (P − P0)²} through {@code P0} ({@code curve}'s pressure) and {@code P0 (1 ± CURVE_SPAN)}, each the enthalpy at the set
+     * temperature of a curve sampled over the set temperature ± 2 K on the same amounts, films and particles. {0, 0}, the set
+     * enthalpy at P0 alone, where a sample fails or a pressure leaves the numerical box.
+     */
+    private double[] setParabola(FiredCoil coil,HeatCurve curve,double[] amounts,double pressure,double[] particles,Runnable checkpoint) {
+        double t=coil.setTemperature(),d=CURVE_SPAN*pressure,below=pressure-d,above=pressure+d;
+        if(!(d>0)||!NumericalBox.contains(t-2,below)||!NumericalBox.contains(t+2,above))return new double[2];
+        RuntimeException[] cancelled={null};
+        Runnable guarded=()->{try{checkpoint.run();}catch(RuntimeException cancel){cancelled[0]=cancel;throw cancel;}};
+        double low,high;
+        try {
+            low=HeatCurve.sample(model,amounts,below,t-2,t+2,coil.films(),particles,guarded).enthalpyAt(t);
+            high=HeatCurve.sample(model,amounts,above,t-2,t+2,coil.films(),particles,guarded).enthalpyAt(t);
+        } catch(RuntimeException refusal) {
+            if(refusal==cancelled[0])throw refusal;
+            return new double[2];
+        }
+        double mid=curve.enthalpyAt(t),b=(high-low)/(2*d),c=(high-2*mid+low)/(2*d*d);
+        return Double.isFinite(b)&&Double.isFinite(c)?new double[]{b,c}:new double[2];
+    }
+    /** The pressure (Pa) {@code node}'s end of {@code pipe}'s kept curve was sampled at and its set-enthalpy parabola
+     * ({@link SideCurve#setSlope}, {@link SideCurve#setCurvature}), {@code {P0, b, c}}; null where none is kept (P2). */
+    double @Nullable [] setLine(PassiveNetwork.Pipe pipe,int node) {
+        var kept=sideCurves.get(pipe.id());var old=kept==null?null:kept[node==pipe.first()?0:1];
+        return old==null||old.curve()==null?null:new double[]{old.pressure(),old.setSlope(),old.setCurvature()};
+    }
+    /**
+     * What a fired coil delivering into {@code receiver} puts on its set point over a step of {@code dt} s (P2): the
+     * receiving fitting's buffer over the step, m_J/dt (kg/s, {@link PassiveNetwork#bufferMass}, the mass its junction row
+     * mixes), and its specific enthalpy as the step starts, E/m_J (J/kg; a junction's energy field is in enthalpy form,
+     * {@link PassiveNetwork#mintedJunction}). Null for a receiver that is not a sized junction, or {@code dt} 0.
+     */
+    double @Nullable [] fitting(PassiveNetwork graph,PassiveNetwork.Reservoir receiver,double dt) {
+        if(!(dt>0)||!receiver.junction()||PassiveNetwork.unsized(receiver))return null;
+        double mass=PassiveNetwork.bufferMass(receiver,model);
+        return mass>0?new double[]{mass/dt,receiver.inventory().internalEnergy()/mass}:null;
+    }
+    /** Per fired coil, by connection id, what its duty left over its stream's own demand as {@link #plan} planned the step
+     * (W, {@link FiredCoil#headroom}): the bound of its fitting's heat in that step (P2). State of the step, refilled by
+     * every plan. */
+    private final Map<Long,Double> headrooms=new HashMap<>();
+    /** {@code pipe}'s planned headroom ({@link #headrooms}); unbounded for a step no plan set it for. */
+    double headroom(long pipe){return headrooms.getOrDefault(pipe,Double.POSITIVE_INFINITY);}
     /**
      * The pressure {@code pipe}'s curve from {@code node} is sampled at: the node's, except a fired coil's, whose set point is
      * its outlet's temperature (owner, 2026-11-18: the controller reads the coil outlet). There the stream leaves at the
      * pressure of the end it delivers to, below its inlet's by the coil's drop, and the same enthalpy at that lower pressure
      * flashes colder: on the inlet's curve the review plant's coil read 620 K at full firing against its 638 K set point,
-     * 300 kPa in and 262 kPa out. An outlet with no pressure yet takes the inlet's.
+     * 300 kPa in and 262 kPa out. An outlet with no pressure yet takes the inlet's. That is the outlet's pressure as the step
+     * starts; the step reads the set enthalpy at the outlet's pressure in its own iterate, on the parabola sampled about this
+     * one ({@link #setParabola}, P2 of batch 2026-11-23-drum-island-hold).
      */
     static double curvePressure(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node) {
         double inlet=graph.reservoirs().get(node).state().pressure();
@@ -1451,6 +1522,7 @@ public final class PassiveStepSolver {
     public PassiveNetwork plan(PassiveNetwork graph,double[] flows,Runnable checkpoint) {
         List<PassiveNetwork.Pipe> pipes=null;
         Map<Long,Double> radiant=null;
+        headrooms.clear();
         for(int e=0;e<graph.pipes().size();e++) {
             var pipe=graph.pipes().get(e);
             if(!(pipe.heat() instanceof FiredCoil)&&!(pipe.heat() instanceof AirCooled))continue;
@@ -1468,7 +1540,11 @@ public final class PassiveStepSolver {
             int donor=flow>=0?pipe.first():pipe.second();var curve=sideCurve(graph,pipe,donor,checkpoint);
             double inlet=curve==null?0:PortStreams.endSpecificEnthalpy(model,graph.reservoirs().get(donor).state(),pipe.portAt(donor),pipe.volume());
             HeatLaw planned=switch(pipe.heat()) {
-                case FiredCoil coil->curve==null?coil.withFiring(1):coil.planned(curve,inlet,flow);
+                case FiredCoil coil->{
+                    // P2: what the duty leaves over the stream's own demand bounds the heat its fitting may take in the step.
+                    headrooms.put(pipe.id(),curve==null?coil.available():coil.headroom(curve,inlet,flow));
+                    yield curve==null?coil.withFiring(1):coil.planned(curve,inlet,flow);
+                }
                 case AirCooled cooled->curve==null?cooled.withConductance(null):cooled.planned(curve,inlet,flow).withConductance(null);
                 default->pipe.heat();
             };

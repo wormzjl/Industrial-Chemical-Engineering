@@ -75,6 +75,13 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
         for(int c=0;c<moles.length;c++)moles[c]*=scale;
         return new Inventory(state.volume(),moles,holdup*state.enthalpy()/state.mass(),state.solids().empty()?SolidInventory.EMPTY:state.solids().scale(scale));
     }
+    /** A junction buffer's mass, kg: its moles' and its solids', summed as the junction rows sum them
+     * ({@code StepEquations.junctionInflow}; batch 2026-11-23-drum-island-hold, P2). */
+    static double bufferMass(Reservoir node,FluidThermodynamics model) {
+        double mass=0;var moles=node.inventory().moles();
+        for(int c=0;c<moles.length;c++)mass+=moles[c]*model.molecularWeight(c);
+        return mass+node.inventory().solids().massKg();
+    }
     /**
      * Sizes every junction that is not sized yet ({@link #unsized}), once, from its seed state and its connections:
      * {@code m_J = PassiveStepSolver.holdupTau(time) * max over its connections of rho_seed * minimumArea * velocityLimit(seed)},

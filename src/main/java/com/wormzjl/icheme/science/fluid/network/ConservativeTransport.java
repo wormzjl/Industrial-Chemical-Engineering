@@ -123,8 +123,10 @@ public final class ConservativeTransport {
     public record Emptying(double drain,double work) {}
     /** The heat (W, into the stream) heat-exchanging connection {@code edge} takes up at the donor specific enthalpy it
      * books and its flow: the Newton's own function ({@code PassiveStepSolver.Equations}), so the booking and the equation
-     * gate read one number, as a mover's work does. */
-    @FunctionalInterface public interface EdgeHeat {double heat(int edge,double specificEnthalpy,double massFlow);}
+     * gate read one number, as a mover's work does. {@code receiverPressure}: the solved pressure (Pa) of the end the flow
+     * enters, where a fired coil reads its set point, and {@code receiverIncoming}, the mass flow (kg/s) that end receives
+     * as booked, by which a fired coil shares its fitting's heat (batch 2026-11-23-drum-island-hold, P2). */
+    @FunctionalInterface public interface EdgeHeat {double heat(int edge,double specificEnthalpy,double massFlow,double receiverPressure,double receiverIncoming);}
     /** The power (W) mover connection {@code edge} gives what it moves at {@code massFlow} (kg/s) across {@code head} (Pa) on
      * its suction's density and pressure: the Newton's own function ({@code PassiveStepSolver.moverPower}), which reads what
      * the solve read of the suction (a centrifugal compressor's wet efficiency, request 11), so the booking and the energy
@@ -548,6 +550,14 @@ public final class ConservativeTransport {
         // below, solids included.
         double[][] accMoles=frozen?new double[nodes][components]:null;SignedSolids[] accSolids=frozen?new SignedSolids[nodes]:null;
         if(frozen)for(int node=0;node<nodes;node++)accSolids[node]=new SignedSolids();
+        // What each node receives as booked (P2): a fired coil shares its fitting's heat by it, as the junction row does
+        // (StepEquations.arriving), a filter's capture off its donor's solids share.
+        double[] arriving=new double[heat==null?0:nodes];
+        if(heat!=null)for(int edge=0;edge<flows.length;edge++) {
+            var pipe=graph.pipes().get(edge);var donorState=states.get(flows[edge]>=0?pipe.first():pipe.second());
+            double capture=pipe.filter()==null||!(donorState.mass()>0)?0:donorState.solidMoments().mass()/donorState.mass();
+            arriving[flows[edge]>=0?pipe.second():pipe.first()]+=Math.abs(flows[edge])*(1-capture);
+        }
         for(int edge=0;edge<flows.length;edge++) {
             checkpoint.run();var pipe=graph.pipes().get(edge);int donor=flows[edge]>=0?pipe.first():pipe.second(),receiver=flows[edge]>=0?pipe.second():pipe.first();
             var upstream=states.get(donor);double moved=dt*Math.abs(flows[edge]);
@@ -616,7 +626,7 @@ public final class ConservativeTransport {
             // the receiver, and out of the island at the connection (batch 2026-10-27-heat-exchanger-design).
             double heated=0;
             if(heat!=null&&pipe.heat()!=null&&flows[edge]!=0) {
-                heated=dt*heat.heat(edge,specificEnthalpy,flows[edge]);
+                heated=dt*heat.heat(edge,specificEnthalpy,flows[edge],candidate.get(receiver).pressure(),arriving[receiver]);
                 energy[receiver]+=heated;externalEnergy+=heated;
                 boundaries.add(new BoundaryTransfer(pipe.id(),new double[components],heated,SolidInventory.EMPTY,0,BoundaryTransfer.Kind.HEAT));
             }
