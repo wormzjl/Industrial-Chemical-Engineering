@@ -259,7 +259,8 @@ final class StepEquations implements SparseNewton.Equations {
         this.seeds=List.copyOf(seeds);this.supports=supports;
         this.boundaryClosed=boundaryClosed.clone();
         this.graph=graph;this.dt=dt;solidSupport=hasSolids(graph);int count=graph.reservoirs().size();layout=new PhaseLayout[count];offsets=new int[count];oldAmounts=new double[count][];
-        this.checkpoint=checkpoint;passCurves=new HeatCurve[graph.pipes().size()][];passKnown=new boolean[graph.pipes().size()][];heldCurves();
+        this.checkpoint=checkpoint;passCurves=new HeatCurve[graph.pipes().size()][];passKnown=new boolean[graph.pipes().size()][];
+        passLines=new double[graph.pipes().size()][][];passFits=new double[graph.pipes().size()][][];fitReceivers=new boolean[count];heldCurves();
         cachedVariables=new double[count][];cachedStates=new FluidThermodynamics.State[count];cachedTransport=new Transport[count];
         cachedPrepared=new FluidThermodynamics.Prepared[count];probePrepared=new FluidThermodynamics.Prepared[count];
         adoptPrepared();
@@ -1240,6 +1241,8 @@ final class StepEquations implements SparseNewton.Equations {
         System.arraycopy(startMoments(node),0,solidTargets[node],0,3);Arrays.fill(solidIncoming[node],0);
         System.arraycopy(oldAmounts[node],0,target,0,target.length);Arrays.fill(in,0);
         double stored=graph.reservoirs().get(node).inventory().internalEnergy(),mass=0,heat=0,net=0;
+        // P2: a fitting a fired coil puts on its set point shares that heat by what each stream brings it.
+        double fitted=fitReceivers[node]?arriving(node,x,tr):0;
         for(int t:transfersAt[node]) {
             var transfer=graph.scheduledTransfers().get(t);var state=st[node];
             if(transfer instanceof ScheduledTransfer.Withdrawal withdrawal) {
@@ -1328,7 +1331,7 @@ final class StepEquations implements SparseNewton.Equations {
             }
             // A heat-exchanging side delivers its donor's stream with the heat it took up crossing the wall, booked like
             // a mover's work into the receiver's energy and its inflow (batch 2026-10-27-heat-exchanger-design).
-            if(receiver&&pipe.heat()!=null){double taken=sideHeat(edge,transport.specificEnthalpy,flow);stored+=dt*taken;heat+=taken;}
+            if(receiver&&pipe.heat()!=null){double taken=sideHeat(edge,transport.specificEnthalpy,flow,st[node].pressure(),fitted);stored+=dt*taken;heat+=taken;}
             // A connection's reaction heat (WPK-3): q |flow| into the receiver, beside the side's own heat law, read from the
             // one product the transport books as its REACTION boundary (PassiveNetwork.Pipe#reactionPower).
             if(receiver){double reacted=pipe.reactionPower(flow);if(reacted!=0){stored+=dt*reacted;heat+=reacted;}}
@@ -1356,21 +1359,47 @@ final class StepEquations implements SparseNewton.Equations {
      * block Jacobian and, through {@link #bookedHeat}, the reconstruction ({@link ConservativeTransport.EdgeHeat}) all
      * read this one function (batch 2026-10-27-heat-exchanger-design). It never samples: an end whose curve the pass does
      * not hold yet is noted and reads zero, and its evaluation is discarded ({@link #evaluated}).
+     *
+     * <p>A fired coil (batch 2026-11-23-drum-island-hold, P2) reads its set enthalpy at {@code receiverPressure}, the
+     * receiving end's pressure in the point being evaluated (on its curve's parabola, {@link #passLines}), and takes the
+     * heat that puts its receiving fitting on the set point within the step ({@link #passFits}), at its share of what the
+     * fitting receives, {@code |flow| / receiverIncoming} (the receiver's incoming mass flow, kg/s, the sum its junction
+     * row mixes), and at most the headroom its duty left as the step was planned ({@link PassiveStepSolver#headroom}). The
+     * receiver's energy row already reads that node's pressure column and every connection it receives from, so neither
+     * needs a sparsity entry ({@link #buildSparsity}).</p>
      */
-    double sideHeat(int edge,double specificEnthalpy,double flow) {
+    double sideHeat(int edge,double specificEnthalpy,double flow,double receiverPressure,double receiverIncoming) {
         var pipe=graph.pipes().get(edge);
         if(pipe.heat()==null||flow==0)return 0;
         int end=flow>0?0:1;
         if(passRefusals!=null&&passRefusals[edge]!=null&&passRefusals[edge][end]!=null)throw passRefusals[edge][end];
         if(!passKnown[edge][end]){if(missingEdge<0){missingEdge=edge;missingEnd=end;}return 0;}
         var curve=passCurves[edge][end];
-        return curve==null?0:pipe.heat().heat(curve,specificEnthalpy,flow);
+        if(curve==null)return 0;
+        var line=passLines[edge]==null?null:passLines[edge][end];
+        if(line==null)return pipe.heat().heat(curve,specificEnthalpy,flow);
+        var fit=passFits[edge][end];int receiver=end==0?pipe.second():pipe.first();
+        boolean fits=fit!=null&&receiverIncoming>0&&(solver.emptyings==null||solver.emptyings[receiver]==null);
+        return pipe.heat().heat(curve,specificEnthalpy,flow,line[1],line[2],receiverPressure-line[0],fits?fit[0]*Math.abs(flow)/receiverIncoming:0,fits?fit[1]:0,solver.headroom(pipe.id()));
     }
-    /** {@link #sideHeat} for the reconstruction, outside every evaluation: an end not held yet is sampled first. */
-    double bookedHeat(int edge,double specificEnthalpy,double flow) {
+    /** {@link #sideHeat} for the reconstruction, outside every evaluation, at the solved {@code receiverPressure} and the
+     * receiver's incoming mass flow as booked: an end not held yet is sampled first. */
+    double bookedHeat(int edge,double specificEnthalpy,double flow,double receiverPressure,double receiverIncoming) {
         var pipe=graph.pipes().get(edge);
         if(pipe.heat()!=null&&flow!=0&&!passKnown[edge][flow>0?0:1])sample(edge,flow>0?0:1);
-        return sideHeat(edge,specificEnthalpy,flow);
+        return sideHeat(edge,specificEnthalpy,flow,receiverPressure,receiverIncoming);
+    }
+    /** What node {@code node} receives over its connections in this evaluation, kg/s: the sum {@link #nodeAccumulate} mixes
+     * into a junction's rows ({@code incomingMass}), in the same order. */
+    private double arriving(int node,double[] x,Transport[] tr) {
+        double mass=0;
+        for(int edge:nodeEdges[node]) {
+            var pipe=graph.pipes().get(edge);double flow=flowAt(edge,x,tr);
+            if(node!=(flow>=0?pipe.second():pipe.first()))continue;
+            var carried=donorAt(edge,tr,flow);double sourceCapture=pipe.filter()==null?0:carried.solids.mass()/carried.mass;
+            mass+=Math.abs(flow)*(1-sourceCapture);
+        }
+        return mass;
     }
     /**
      * Finding D-02 (batch 2026-11-13-codebase-review): per heat-exchanging connection, the curve of each of its ends
@@ -1383,6 +1412,20 @@ final class StepEquations implements SparseNewton.Equations {
      * sample threw before; the checkpoint's own cancellation ends the pass.
      */
     private final HeatCurve[][] passCurves;private final boolean[][] passKnown;private RuntimeException[][] passRefusals;
+    /**
+     * P2 (batch 2026-11-23-drum-island-hold): per fired coil, each end's curve's pressure and set-enthalpy parabola,
+     * {@code {P0, b, c}} ({@link PassiveStepSolver#setLine}), filled where {@link #passCurves} is; null for every other law.
+     */
+    private final double[][][] passLines;
+    /**
+     * P2's second part: per fired coil, for the flow leaving each end, the receiving fitting's {@code {m_J/dt, h_J}} at the
+     * step's start ({@link PassiveStepSolver#fitting}); null for a receiver that is not a sized junction, for every other
+     * law and in a rate solve.
+     */
+    private final double[][][] passFits;
+    /** The nodes some fired coil's {@link #passFits} names as its receiving fitting: their incoming mass is summed before
+     * their connections are ({@link #arriving}). */
+    private final boolean[] fitReceivers;
     /** The first end an evaluation found without its curve, -1 for none. */
     private int missingEdge=-1,missingEnd;
     /** The solver's checkpoint for this pass: a deferred sample runs under it. */
@@ -1392,18 +1435,29 @@ final class StepEquations implements SparseNewton.Equations {
             var pipe=graph.pipes().get(edge);
             if(pipe.heat()==null)continue;
             passCurves[edge]=new HeatCurve[2];passKnown[edge]=new boolean[2];
+            if(pipe.heat() instanceof FiredCoil) {
+                passLines[edge]=new double[2][];passFits[edge]=new double[2][];
+                if(!solver.rateOnly)for(int end=0;end<2;end++){int receiver=end==0?pipe.second():pipe.first();
+                    passFits[edge][end]=solver.fitting(graph,graph.reservoirs().get(receiver),dt);if(passFits[edge][end]!=null)fitReceivers[receiver]=true;}
+            }
             for(int end=0;end<2;end++) {
                 int node=end==0?pipe.first():pipe.second();
-                if(solver.curveKept(graph,pipe,node)){passCurves[edge][end]=solver.sideCurve(graph,pipe,node,checkpoint);passKnown[edge][end]=true;}
+                if(solver.curveKept(graph,pipe,node)){passCurves[edge][end]=solver.sideCurve(graph,pipe,node,checkpoint);passKnown[edge][end]=true;held(edge,end);}
             }
         }
+    }
+    /** The set-enthalpy parabola of end {@code end} of fired coil {@code edge}, with its curve (P2). */
+    private void held(int edge,int end) {
+        if(passLines[edge]==null)return;
+        var pipe=graph.pipes().get(edge);
+        passLines[edge][end]=passCurves[edge][end]==null?null:solver.setLine(pipe,end==0?pipe.first():pipe.second());
     }
     /** Samples end {@code end} of heat side {@code edge} outside every evaluation, keeping a refusal as the end's. */
     private void sample(int edge,int end) {
         var pipe=graph.pipes().get(edge);
         RuntimeException[] cancelled={null};
         Runnable guarded=()->{try{checkpoint.run();}catch(RuntimeException cancel){cancelled[0]=cancel;throw cancel;}};
-        try{passCurves[edge][end]=solver.sideCurve(graph,pipe,end==0?pipe.first():pipe.second(),guarded);}
+        try{passCurves[edge][end]=solver.sideCurve(graph,pipe,end==0?pipe.first():pipe.second(),guarded);held(edge,end);}
         catch(RuntimeException refusal) {
             if(refusal==cancelled[0])throw refusal;
             if(passRefusals==null)passRefusals=new RuntimeException[passCurves.length][];

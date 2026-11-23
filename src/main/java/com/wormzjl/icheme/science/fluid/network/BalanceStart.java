@@ -638,7 +638,7 @@ final class BalanceStart {
                         double rate=Math.abs(flow),streamMass=PortStreams.endMass(model,stream,port,pipe.volume());double[] moles=PortStreams.endMoles(model,stream,port,pipe.volume());
                         if(!(streamMass>0))continue;
                         for(int c=0;c<count;c++)amounts[c]+=rate*moles[c]/streamMass;
-                        var through=solver.delivered(graph,pipe,PortStreams.endSpecificEnthalpy(model,stream,port,pipe.volume()),stream.temperature(),flow,checkpoint);
+                        var through=solver.delivered(graph,pipe,PortStreams.endSpecificEnthalpy(model,stream,port,pipe.volume()),stream.temperature(),flow,pressure,checkpoint);
                         mass+=rate;heat+=rate*through[0];weighted+=rate*through[1];
                         tLow=Math.min(tLow,through[1]);tHigh=Math.max(tHigh,through[1]);
                     }
