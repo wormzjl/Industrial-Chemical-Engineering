@@ -938,6 +938,10 @@ final class FluidFacts {
                     // A breached vessel's row is open (schema 26): it carries no gas blanket while it is.
                     var kept=new PassiveNetwork.Reservoir(v.id,y,state,PassiveNetwork.NodeKind.RESERVOIR,new PassiveNetwork.Inventory(v.volume,v.moles,v.energy,solids,v.levelHeight,v.open,r.spec().geometry(),null,r.spec().tower(),v.rigid&&!v.open).withBlanket(v.open?0:r.spec().blanket())
                             .withTags(ownAxis.tags(v.tags,held.tagModel(),removed)));
+                    // An empty vessel's state is only the pressure outside its wall: a row saved before an empty open vessel
+                    // showed its surface's (C1 B) is restated, as every state the engine can compute again.
+                    if(kept.empty()&&state.pressure()!=kept.inventory().ambient())
+                        kept=new PassiveNetwork.Reservoir(v.id,y,NetworkReduction.ambient(held,kept.inventory().ambient()),kept.kind(),kept.inventory());
                     origins.put(v.id,new IslandSets.Origin(kept,held));node=IslandSets.node(kept,held,model);
                 } else {
                     var moles=from.map(v.moles,removed);restated++;

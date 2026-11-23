@@ -2,9 +2,9 @@
 
 Purpose: an island of an air cooler, a drum, a flare and a tank on the test plant's gas outlet held on `round deadline` in the owner's world (0.37.0 with the cracking fixes). Find the causes and fix them.
 
-Lane: solver (`science/solute/CrackingPlan`, `science/fluid/network/SoluteExchange`, `runtime/fluid/Reactions`; read: `PassiveStepSolver`). Class: defect fix.
+Lane: solver (`science/fluid/network/PassiveNetwork`, `science/solute/CrackingPlan`, `science/fluid/network/SoluteExchange`, `runtime/fluid/Reactions`; read: `PassiveStepSolver`). Class: defect fix.
 
-Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf`. Four fixes built (the holds that never cleared, and the cracking that cold streams were given); the island's remaining deadline holds are diagnosed (an empty floating-roof tank reads 101 325 Pa, one holding a gram reads its roof's 102 615 Pa at y -48) and not built. Not merged; no final lane; not seen in a client.
+Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf`. Four fixes built (the holds that never cleared, and the cracking that cold streams were given); A1 (a) built: an empty open vessel shows its surface pressure, and the drain line's flip is gone. The replay on it ends in another hold that never clears (a vanishing oil phase in the column port's junction), not diagnosed to its cause. Not merged; no final lane; not seen in a client.
 
 ## Documents
 
@@ -13,9 +13,10 @@ Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf
 ## Code areas
 
 - `science/solute/CrackingPlan.java`: `apply` (the two progress tags' parts; a bound tag's remainder).
+- `science/fluid/network/PassiveNetwork.java` (`emptyVessel`, `wallAmbient`), `NetworkReduction.ambient`, `PassiveStepSolver` (the dry end state), `runtime/fluid/FluidFacts.java` (an empty row restated at load): A1 (a).
 - `science/fluid/network/SoluteExchange.java`: `crackingDue` (the flag where a vessel holds no liquid), `settles` (an account below its compound's roundoff).
 - `runtime/fluid/Reactions.java`: `gasPassage` (the cracking record's floor).
-- Tests: `CrackingExchangeTest` (2 new), `LightCrackingEngineTest` (1 new), `AccountExchangeTest` (1 new).
+- Tests: `CrackingExchangeTest` (2 new), `LightCrackingEngineTest` (1 new), `AccountExchangeTest` (1 new), `ChimneyTest` (1 new).
 - `documentation/reference/code-guide/solutes-reactions.md`: the accounts', the cracking plan's and the light compounds' paragraphs.
 - Read, not changed: `PortStreams.columnDensity`, `PassiveNetwork.Reservoir` and `emptyVessel`, `PhaseLayout.atmosphere` and `wallRow`, `PassiveStepSolver.sideCurve`, `HeatCurve.sample`, `IslandCoordinator.hold`, `TagTransport.Pass.account`.
 
@@ -25,10 +26,13 @@ Status: In progress since 2026-11-23, on `claude/codex-merge-optimization-d7ebaf
 - 2026-11-23: the owner: at this temperature cracking should not be considered. Read: the cuts' law has its 613 K floor; the vessel's exchange and the light gas steps had none. Three fixes proposed.
 - 2026-11-23: built in the main thread (owner: "Build all three"): B, the exchange's flag, the gas steps' floor. The replay on them found a fourth cause at the same vessel (an account below its compound's roundoff), measured with one probe run and fixed. `testClasses` passes; 15 test classes pass (4 tests new); no printed reference of the last lane moved beyond the exact slopes'. The replay on the four fixes brings the island to rest with no hold that repeats.
 - 2026-11-23: A1 and A2 diagnosed (owner: "Diagnose them") with three probed replays (runs 9 to 11; probes out of the tree, `tmp/drum-hold/probes-a1.diff`). The island is a first fill, not a line near rest. The stalls are a 1290 Pa jump at the tank's first gram. Two forms proposed for A1; A2 waits for A1. No code changed.
+- 2026-11-23: A1 (a) built in the main thread (owner: "Build A1 (a)"): three places, about ten lines. 10 test classes pass (1 test new). Replayed three times (runs 12 to 14): the flip is gone, 4 deadline holds are left in the fill, slices after the fill cost 1 s, and the island holds for good at tick 14 386 on `Matrix values must be finite`. One probe run located it in the column port's junction.
 
 ## Open items
 
-- A1: form (a) (an empty open vessel states its surface pressure) or (b) (a closed slack bag at the atmosphere of its height). The owner's choice; then one replay.
+- The hold at tick 14 386: a phase that vanishes within a step underflows its amounts and the matrix refuses; the pass never drops the phase. To diagnose.
+- Why the slices after the fill cost 1 s and the island does not rest (a dead leg below its outlets' pressure).
+- A1 (b) and a plain sink's pressure by height: the owner's physics choices, not built.
 - A2: decided after A1, on the new counts.
 - The island vents 1.8 to 10.6 kg/s for about 300 ticks in the replay: the flare is the candidate; why the island then rests is not checked.
 - The client's changing island ids at the first four holds.

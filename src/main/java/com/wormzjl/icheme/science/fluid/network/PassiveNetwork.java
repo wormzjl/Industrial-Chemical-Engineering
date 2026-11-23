@@ -156,7 +156,8 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
     /**
      * A vessel of {@code capacity} cubic metres that holds nothing (owner decision D54: every vessel is a bag with a stiff
      * wall, placed empty): no amounts, no energy, no solids, and the ambient as its state, which is its pressure and
-     * nothing it holds ({@link Reservoir#empty}).
+     * nothing it holds ({@link Reservoir#empty}). That pressure is the one outside its own wall ({@link #wallAmbient}),
+     * so an open vessel reads the same surface pressure empty and holding its first gram.
      */
     public static Reservoir emptyVessel(long id,double elevation,double capacity,FluidThermodynamics model) {
         return emptyVessel(id,elevation,capacity,PassiveStepSolver.LEVEL_HEAD_HEIGHT,model);
@@ -167,8 +168,17 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
     }
     /** {@link #emptyVessel} open to the atmosphere when {@code open} ({@link Inventory#open}). */
     public static Reservoir emptyVessel(long id,double elevation,double capacity,double levelHeight,boolean open,FluidThermodynamics model) {
-        var ambient=NetworkReduction.ambient(model);
+        var ambient=NetworkReduction.ambient(model,wallAmbient(elevation,levelHeight,open));
         return new Reservoir(id,elevation,ambient,NodeKind.RESERVOIR,new Inventory(capacity,new double[ambient.componentCount()],0,SolidInventory.EMPTY,levelHeight,open));
+    }
+    /**
+     * The pressure outside a vessel's wall, Pa (batch 2026-11-10-chimney, owner decision C1 B): an open vessel's surface
+     * stands at the atmosphere at its fill height, {@link com.wormzjl.icheme.science.fluid.solver.PhaseLayout#atmosphere}
+     * of {@code elevation + levelHeight}; a closed vessel's wall at
+     * {@link com.wormzjl.icheme.science.fluid.solver.PhaseLayout#AMBIENT_PRESSURE}.
+     */
+    static double wallAmbient(double elevation,double levelHeight,boolean open) {
+        return open?com.wormzjl.icheme.science.fluid.solver.PhaseLayout.atmosphere(elevation+levelHeight):com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE;
     }
     /** A vessel stores its inventory; a junction carries a small buffer, its relaxation row's state (see
      * {@link #sizeJunctionHoldups}; owner decision D46); a generator, a void and a port hold a prescribed state. */
@@ -176,13 +186,11 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
         public Reservoir(long id,double elevation,FluidThermodynamics.State state){this(id,elevation,state,NodeKind.RESERVOIR);}
         public Reservoir(long id,double elevation,FluidThermodynamics.State state,NodeKind kind){this(id,elevation,state,kind,kind==NodeKind.JUNCTION?unsizedJunction(state):new Inventory(state.volume(),com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(state),state.internalEnergy(),state.solids()));}
         /**
-         * Batch 2026-11-10-chimney (owner decision C1 B): an open vessel's surface stands at the atmosphere at its fill height,
-         * {@link com.wormzjl.icheme.science.fluid.solver.PhaseLayout#atmosphere} of {@code elevation + levelHeight}; a closed
-         * vessel's wall at {@link com.wormzjl.icheme.science.fluid.solver.PhaseLayout#AMBIENT_PRESSURE}. The node restates its
-         * inventory's ambient from its own height, so every path that builds a node agrees.
+         * The node restates its inventory's ambient from its own height ({@link PassiveNetwork#wallAmbient}), so every path
+         * that builds a node agrees.
          */
         public Reservoir {Objects.requireNonNull(state);Objects.requireNonNull(kind);Objects.requireNonNull(inventory);if(!Double.isFinite(elevation)||inventory.moles.length!=state.componentCount())throw new IllegalArgumentException("Invalid reservoir snapshot");
-            double ambient=inventory.open?com.wormzjl.icheme.science.fluid.solver.PhaseLayout.atmosphere(elevation+inventory.levelHeight):com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE;
+            double ambient=wallAmbient(elevation,inventory.levelHeight,inventory.open);
             if(Double.doubleToLongBits(ambient)!=Double.doubleToLongBits(inventory.ambient))inventory=inventory.withAmbient(ambient);}
         public boolean junction(){return kind==NodeKind.JUNCTION;}
         public boolean fixed(){return kind==NodeKind.GENERATOR||kind==NodeKind.VOID||kind==NodeKind.PORT;}

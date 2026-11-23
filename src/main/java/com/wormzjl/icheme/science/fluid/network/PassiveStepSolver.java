@@ -804,7 +804,7 @@ public final class PassiveStepSolver {
                     equations.negativeSolidUnknowns(x)+equations.negativeSolidUnknowns(reconstructed));
             lastSolve=new LastSolve(equations,x);
             // A vessel that ran dry within the step, or an open one that vented all it held (owner rule of 2026-10-21), holds
-            // nothing at its end and shows the ambient (decision D54).
+            // nothing at its end and shows the ambient outside its own wall (decision D54; an open vessel's surface, C1 B).
             var endStates=projection.states();List<FluidThermodynamics.State> shown=null;
             for(int i=0;i<endStates.size();i++) {
                 var node=original.reservoirs().get(i);var end=projection.inventories().get(i);
@@ -812,7 +812,7 @@ public final class PassiveStepSolver {
                         &&new PassiveNetwork.Reservoir(node.id(),node.elevation(),endStates.get(i),node.kind(),end).empty();
                 if(!dry)continue;
                 if(shown==null)shown=new ArrayList<>(endStates);
-                shown.set(i,ambient());
+                shown.set(i,end.ambient()==PhaseLayout.AMBIENT_PRESSURE?ambient():NetworkReduction.ambient(model,end.ambient()));
             }
             if(shown!=null)endStates=shown;
             var accepted=new Result(endStates,flows,dt,numerical,acceptedModes,heads,projection.pumpWork(),projection.externalMoles(),projection.externalEnergy(),projection.inventories(),projection.boundaries(),PipeTransfer.sample(model,graph,projection.states(),flows,dt,draws),projection.filters(),observations.observe(equations,states,flows,lawFlows,heads,acceptedModes,checkpoint),TowerExchange.readings(original,states,flows,draws,model));

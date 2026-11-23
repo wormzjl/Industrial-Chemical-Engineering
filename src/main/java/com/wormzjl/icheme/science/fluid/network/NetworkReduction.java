@@ -344,7 +344,10 @@ public final class NetworkReduction {
     static PassiveIntervalSolver.Result observedRestInterval(PassiveNetwork graph,double duration,boolean[] refused,FluidThermodynamics model){var r=restInterval(graph,duration,refused);return new PassiveIntervalSolver.Result(r.graph(),r.advancedSeconds(),r.averageMassFlows(),r.acceptedSubsteps(),r.rejectedSubsteps(),r.pumpWorkJoule(),r.boundaries(),r.rejectionReasons(),r.endpointModes(),r.endpointHeads(),r.endpointFlows(),r.pipeTransfers(),PassiveStepSolver.PipeObservation.atRest(graph,model),TowerExchange.atRest(graph,model));}
     /** The game's ambient: air (the network's nitrogen) at 298.15 K and {@link PhaseLayout#AMBIENT_PRESSURE} (A280). The
      * state an empty vessel shows (decision D54: its pressure, nothing it holds) and the ports of a disconnected filter. */
-    public static FluidThermodynamics.State ambient(FluidThermodynamics model){return model.initialNitrogenCharge(1,298.15,PhaseLayout.AMBIENT_PRESSURE,()->{});}
+    public static FluidThermodynamics.State ambient(FluidThermodynamics model){return ambient(model,PhaseLayout.AMBIENT_PRESSURE);}
+    /** {@link #ambient} at {@code pressure} (Pa): what an empty vessel shows under its own wall's ambient
+     * ({@code PassiveNetwork.wallAmbient}; an open vessel's surface, chimney decision C1 B). */
+    public static FluidThermodynamics.State ambient(FluidThermodynamics model,double pressure){return model.initialNitrogenCharge(1,298.15,pressure,()->{});}
     /** A stream's viscosity: its phases' own, volume-weighted (the solver's bulk average, without solids). A state holding
      * no fluid has no stream (its ends are dry); its end reads an empty vessel's, the ambient's ({@code PassiveStepSolver}'s
      * bulk viscosity). */

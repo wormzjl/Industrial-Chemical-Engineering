@@ -134,3 +134,41 @@ The curve count follows the accepted substeps, and A1 makes most of them. Over 4
 - **A1 (a), recommended: an empty open vessel states its own surface pressure.** The empty tank's end reads the atmosphere at its fill height, as it does with a gram in it. The jump goes; C1 B already says what the surface is. Effect: an empty open vessel's end moves by 11.62 Pa for each block its fill height stands from y 63 (here +1290 Pa); a vessel that holds anything does not move. Here the drum then does not drain until it is full and its pressure passes the tank's less the leg's head. **Candidate until replayed:** that this removes every hold of the fill.
 - **A1 (b), the owner's physics choice: a closed vessel's slack bag stands at the atmosphere of its own height.** The drum at y −58 would fill at 102 731 Pa, above the tank's roof, and drain from the first second. It changes C1 B's second half (a closed wall at 101 325 Pa): every closed vessel's first fill moves by 11.62 Pa a block from y 63, and the references of tests placed at other heights move.
 - **A2: decide after A1.** With the fill taking a few substeps a slice, one curve a substep is tens of flashes, not hundreds. If still wanted: (a) keep a curve while its stream is the same within a tolerance, error bounded by the tolerance; (b) one curve a slice, error as above. Before either is built: read that the heat row gives the kept curve's duty to the stream as it is, so energy stays exact.
+
+## A1 (a) built 2026-11-23 (owner: "Build A1 (a)")
+
+| Where | What |
+|---|---|
+| `PassiveNetwork.emptyVessel`, `wallAmbient` | An empty vessel's state is the ambient at the pressure outside its own wall: an open vessel's surface (C1 B), 101 325 Pa for a closed one (the state it had). The node's own restatement of its inventory's ambient reads the same function. |
+| `PassiveStepSolver` (the accepted step) | A vessel that ran dry within the step shows the same state. |
+| `FluidFacts` (load) | A saved row of an empty vessel whose pressure is not its wall's is restated. No format changes. |
+| `NetworkReduction.ambient(model, pressure)` | The one factory of that state. |
+
+Tests: `ChimneyTest.anEmptyOpenVesselShowsItsSurfacePressure` (new; the owner's tank, 102 614.9 Pa). Run, all pass: `ChimneyTest` (8), `OpenTankTest` (8), `OpenTankRuntimeTest` (5), `VesselBreachTest` (3), `StillRuntimeTest` (23), `CoolingTowerTest` (25), `CoolingTowerRuntimeTest` (6), `GasBlanketTest` (6), `ConservativeTransportTest` (4), `TankOutletsTest` (6). The rest is the final lane's.
+
+### The replay on it (runs 12 to 14, the same in all three, **measured**)
+
+| | Before (run 8) | With A1 (a) |
+|---|---|---|
+| Holds of the fill | 6 `round deadline`, 1 active-set cycle, ticks 13 156 to 13 568 | 4 `round deadline`: 1 at the first slice from the load, 3 at tick 13 606 |
+| The drain line's flip | every step from t = 4 s | gone: the tank stays empty at 102 614.9 Pa |
+| A 100-tick slice after the fill | 0.07 to 0.45 s of worker time | 0.9 to 1.5 s (budget 2 s) |
+| End | at rest from tick 14 042 | **held for good at tick 14 386**: `Matrix values must be finite`, 20 of 20 attempts at every slice length |
+
+So the flip is fixed and the replay as a whole is not better. Two things are open.
+
+**1. The hold at 14 386 (measured with one probe run; probes out of the tree, `tmp/drum-hold/all-a1a.diff`).**
+
+- The non-finite entries are in the junction at the column port (node 0, behind the 2.5 bar valve), in its 11 equilibrium rows, in the column of one log phase ratio.
+- At that Newton iterate the junction stands at 101 391 Pa (249 974 Pa at the slice's start) and 329.5 K. Its oil phase holds 1e-308 mol a component (subnormal doubles); the log ratio is 709.8.
+- The difference step, 0.71, makes that amount exactly 0, and the equilibrium rows of a phase with a zero amount are infinite.
+- **Read.** `SparseMatrix` refuses the matrix with an `IllegalArgumentException`. That is a rejected step, but not a `Nonconvergence` with its last point, so the pass never proposes to drop the phase and every step size fails the same way.
+- Expected: a junction that loses its feed and falls to the sink's pressure holds gas only; its trace of oil (7e-8 mol at the slice's start) leaves the layout.
+- **Candidate, not checked:** the column port's supply falls in the replay (the drop from the port to the junction is 26 Pa at this slice, 1933 Pa at tick 13 156), and the pre-fix replay was at rest before it did. The defect is in the junction's own rows, which read only its own state; the tank does not enter them.
+
+**2. Why the slices after the fill cost 1 s and the island does not rest. Not diagnosed.** At tick 14 386 the branch to the drum is a dead leg: header 101 348 Pa, drum 101 612 Pa (full, rigid, 207.7 kg), flare 102 742.7 Pa, tank 102 614.9 Pa. The old sink (void 63, y -46) stands at 101 325 Pa, its spec, while the flare and the tank stand at the atmosphere of their heights. With the port's flow down, the header is below both outlets, so everything leaves by the sink and the air cooler keeps condensing in the leg.
+
+Proposals (none built):
+
+- Diagnose 1 next: where a vanishing phase's rows should leave the layout before its amounts underflow (the stage the phase active set already owns), and whether the pre-fix path passed the same event.
+- The owner's world: a sink block set to 101 325 Pa at y -46 is 1.3 kPa below the local atmosphere of a flare or an open tank at y -59. Whether a plain sink should follow the height too is the owner's choice (C1 B gave it only to boundaries open to the air).
