@@ -415,3 +415,37 @@ So the curve (A2) is a tenth of the cost, not the main part: this review's "two 
 - **A2:** a tenth of the time. Decide after H1 and H2, when its share is known again.
 - **The sink (the owner's physics choice, open above):** the lines want to flow back because the plain sink at y −46 holds the header 1.3 kPa below the flare tip and the tank. H2 is needed either way: any open line into a higher boundary meets it.
 - Order that tests one thing at a time: H1, replay; H2, replay.
+
+## H1 built 2026-11-23 (owner: "Build H1")
+
+Built as a hold that always tries again, not as "never in the same slice". **Read before the build:** the restart slice fails at every size from 4 s down to 0.125 s at its start and then grows back through the same sizes; a size barred for the slice would have kept that slice at 62.5 ms steps, 320 of them, past what its budget allows.
+
+| Where | What |
+|---|---|
+| `PassiveIntervalSolver.GrowthHold` (new, 20 lines), read in `run` | A size a failed solve refused once is tried again at once, as before. A size refused again after steps were accepted below it is the limit: the step stays at half of it or below for 4 accepted steps before the limit is tried again, then 8, 16, up to 64. A smaller size refused once meanwhile leaves the limit standing. A step accepted at a recorded size clears that record. State-change rejections, reopen rejections and transitions are not counted. The record lives for one interval and reads its own attempts only, so a replay repeats it. |
+
+Tests new: `StepGrowthHoldTest` (5: the controller's arithmetic on the island's sequences: the steady vent takes 3 refusals in a 20 s interval where it took 10; the hold doubles to 64 and always tries again; the restart's chain holds nothing; a smaller size refused once leaves the limit; a size that passes clears its record). Run, all pass: it, `PortRestartTest` and the 41 `test` classes that read substep counts or rejection reasons (248 tests), and `ExtremeTopologyIslandTest` in `holdGates`. No printed reference moved in them. The rest is the final lane's.
+
+### The replays (runs 27 to 31, measured)
+
+The build had two forms. Run 28 measured the first (one record: a smaller size's refusal took the limit's hold and its pass cleared the limit). Runs 29 to 31 ran the form in the tree.
+
+| | Before (run 26) | H1, first form (run 28) |
+|---|---|---|
+| A 20 s slice while the port flows: attempts, accepted, rejected | 19 to 23, 10 to 11, 9 to 10 | 13 to 20, 10 to 14, 3 to 6 |
+| Newton iterations a 20 s slice | 1 335 to 1 907, mean 1 690 | 917 to 1 570, mean 1 260 (−25 %) |
+| 20 s slices over the 2 s budget | 1 of 6 | 2 of 7 |
+| A 20 s slice that passed, share of the budget | 76 to 98 % | 61 to 94 % |
+
+- **Less than computed** (10 rejections to 1, iterations to 680). The slices took 13 to 14 accepted steps for 20 s, so steps below 2 s were taken. **Read from the first form's rule, not seen in a trace:** a first refusal at 2 s inherited the hold and, once 2 s passed again, cleared the 4 s limit. The form in the tree keeps the limit.
+- **The form in the tree is not measured on the flowing slices.** Runs 29 and 30 never reached the restart (below). Run 31 reached it with the island's first six solves delayed in the scratch probe, and ended inside the restart's holds.
+- **The fill (runs 27 to 30, both forms):** 2 `round deadline` holds, the first slice from the load and one at tick 13 606; 4 before.
+- **The restart slice is not H1's:** no step is accepted before its chain ends, so the hold never acts. It missed the budget 5 times in run 28 (20 s down to 1.2 s, passed at 0.6 s) and 6 times in run 31 (passed at 0.2 s); 2 to 3 times in runs 24 to 26. That is D2's start closure.
+
+### Seen in these runs, not diagnosed
+
+- **An idle outlet island is replayed ahead of its column.** In runs 27, 29 and 30 (and run 22) the resting island was committed to tick 64 597 to 70 597 while the column's island stood near tick 18 700; the column's next credit then finds the island in its future (`WAITING: an exchanger's other side changed`) and the port never restarts in the run. In runs 23 to 26 and 28 the column gave first and the island woke at tick 18 189 to 18 689. With H1 the fill has fewer holds, the island rests earlier, and the race is lost more often. **Candidate:** the review server runs about 6 000 ticks a second, so every solving island lags the online tick and a resting one does not; whether a client at 20 ticks a second can show it is not checked.
+
+### What is left of the cost
+
+After H1 the accepted steps hold most of the work: 5 passes a step (H2), 7 to 21 iterations a solve. The restart slice's chain (D2) is now the longest hold in the replay: 5 to 6 deadline holds in a row.
