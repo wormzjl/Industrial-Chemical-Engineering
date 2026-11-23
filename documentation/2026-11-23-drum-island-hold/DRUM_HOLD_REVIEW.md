@@ -787,3 +787,32 @@ Each goes in the stage it belongs to. Together they make the outlet hold the set
 **What stays after P1, P2 and P3 (physics, not a defect):** the outlet leaves the set point when the duty or the fuel is short, and when its contents are hotter than the set point (a pressure rise on a boxed-in heater, an inlet above the set point).
 
 **Order:** P1, then P3, then P2, each replayed on the owner's save before the next. P2 and P3 are solver changes and move references.
+
+## P1 built 2026-11-23 (owner: "Build P1 first", "delegate the implementations", "Start it")
+
+Built by an Opus high sub-thread on the main thread's brief (`tmp/drum-hold/P1_BRIEF.md`); the main thread reviewed the diff, replayed the save and committed (`a543aa8ee`).
+
+**The rule (`runtime/fluid/FiredHeaters`).**
+- A lit, powered radiant coil's limit is 1 while its burners deliver: the last fuel slice whose valve had a positive target passed at least 98 % of it in mass, and it burnt. Short fuel caps the coil at the fired heat's share, as before. Unpowered, or before any fuel has arrived, the limit is as before.
+- The fuel valve asks for the demand's fuel plus a debt paid over the receiver's 60 s. The debt grows by the fuel of the coil's last heat rate over the fuel island's own span and falls by what burnt, never below 0: fuel burnt with no heat taken is lost, not credited. The 1 % margin leaves the target and stays as the receiver's sizing margin.
+- `LOW FUEL` reads the valve's own shortfall, so a rising demand no longer raises it.
+- A change of delivery wakes the coil's island; a target that left the solved valve's deadband wakes the fuel island itself, so a debt is not replayed for a whole certificate.
+
+**Test (the sub-thread's report, read).** `FiredHeaterFuelTest.aRisingStreamIsFiredAtOnceAndItsFuelFollows`: the water flow steps from 2.011 to 4.653 kg/s; in the step's slice the firing share and the limit are 1 and the coil takes 2 369.0 kW at once; the burners fired 1 817.9 kW against 4 205.0 kW needed, a debt of 47.7 MJ; after 13 rounds the fuel burnt is 1 092.941 MJ against 1 093.309 MJ needed. The rig gained `together`, which plans and solves both islands before either books, as the engine does: in the old order the fuel already followed and no debt formed. 200 `test` classes and 5 `equipmentGates` classes pass. Moved: the stiff-supply case fires 6 216 kW against 6 213 kW asked (about 6 275 kW with the margin).
+
+### The replay (run 51, measured; run 50 is the same replay before P1)
+
+| Slices 35 to 94 (the ramp and the steady feed) | Run 50 | Run 51 |
+|---|---|---|
+| Slices where a pass fired below its need | 36 of 60 | 0 of 60 |
+| Slices where the coil's limit stood below 1 | 60 of 60 | 0 of 60 |
+| Pass 1's outlet, lowest and highest | 634.8 and 639.8 K | 637.0 and 640.0 K |
+| The outlet at the end of the steady feed | 637.5 K | 638.10 K |
+
+- The sink of 3.3 K under the set point is gone. The outlet now settles at 638.10 K against 638.15 K.
+- What is left is the spike of 1.1 to 2.9 K in the slice after each feed step (causes 2 and 3) and the boxed-in heater at about 700 kPa and 649 K when the feed stops (cause 4).
+- After the load one slice passes with no firing (two before).
+
+**Seen by the sub-thread, for P2.** A step whose flow rises inside it can take more than the duty: 3 673 kW from a 3 500 kW coil, because the firing share is planned on the flow at the step's start. A fuel island that books nothing (a hold) leaves the coil at its last delivery state; before P1 it left it at its last fuel figure.
+
+**The plan for the rest.** [FURNACE_OUTLET_PLAN.md](FURNACE_OUTLET_PLAN.md): P3 (a junction's buffer follows what it holds), then P2 (the coil aims at its outlet junction's end state).
