@@ -4,7 +4,7 @@ Purpose: the column test world held on `round deadline` at its start (0.37.0). F
 
 Lane: solver (`science/fluid/network/CrackingCoil`). Class: defect fix.
 
-Status: In progress since 2026-11-23. Fix A is built on `claude/codex-merge-optimization-d7ebaf` (the branch of the Overview GUI performance batch, the owner's dev client's worktree). Not merged; no final lane; not seen in a world.
+Status: In progress since 2026-11-23. Fix A is built on `claude/codex-merge-optimization-d7ebaf` (the branch of the Overview GUI performance batch, the owner's dev client's worktree). Not merged; no final lane; run headless (below), not seen in a client.
 
 ## Documents
 
@@ -21,10 +21,12 @@ Status: In progress since 2026-11-23. Fix A is built on `claude/codex-merge-opti
 
 - 2026-11-23: the owner's dev client held island 1397 on `round deadline` at one committed tick; its worker was in `CrackingCoil.pass`. A sub-thread (Opus high) instrumented a headless 0.37.0 run on `claude/offgas-cooler-hold-9aea4e` (scratch commit `71914f16c`) and counted the pass: a flow of 1.9e-19 kg/s, a residence time of 1.6e22 s, 20 000 steps in 8 to 9 s, five identical repeats. The owner chose fix A. Built in the main thread: no pass on a pipe still by the engine's rest rule. `testClasses` passes; `HotCoilTest` (3, one new), `LightCrackingEngineTest` (6) and `DeterministicMathSourceTest` (2) pass; their printed reference lines equal the last lane's. `affected.mjs select` names 337 `test` classes, 5 hold gates and the regression (the solver's classes share JVMs with these two files): the batch's final lane, not run.
 
+- 2026-11-23: headless server runs of the column test world on the fix (`runReviewWorldServer -PreviewBatch=review-column-test-world`, owner's request). As committed (1600 ticks past the start, to online tick 2528): all 7 review tests pass, no `round deadline` line. Once more with the wait at 6000 ticks (to online tick 6928; a scratch edit, restored): the same, the 6000 ticks in 2 s of wall time, so no pass of seconds ran. The unfixed run of the same plant (the sub-thread's instrumented rig) logged 24 `round deadline` lines, at committed ticks 2009 and 4154, with passes of 8 to 9 s. Both fixed runs keep the start's hold on island 1376 at committed tick 401 (a line search stalled at residual 0.0741, three lines), which clears; it is on 0.36.0 and 0.37.0 alike. The two rigs differ after the start (the sub-thread's adds its stages), and the fixed runs carry no pass counter: that the same pipe was skipped is inferred from the missing holds and the wall time.
+
 ## Open items
 
 - B: the march's cost on the gas steps at a long residence time (a real slow stream can still use the whole step budget).
 - C: the march takes no checkpoint and a retry repeats it.
-- The fired coil's branch in the owner's world was not captured; the fix is not seen in a world.
+- The fired coil's branch in the owner's world was not captured; the fix is not seen in a client.
 - Why a 458 K exchanger side was switched hot (candidate: the warm form reads the same residence time).
 - The final lane for this change.

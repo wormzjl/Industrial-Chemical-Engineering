@@ -43,4 +43,4 @@ The cost is in the reversible gas steps at a very long residence time.
 - **C, the march cannot be stopped.** It takes no checkpoint and its budget is 20 000 steps; a retry repeats it unchanged.
 - **The owner's client** (island 1397, committed tick 4800): its worker was in the fired coil's branch (`CrackingPlug.hold`). No call of that branch was captured. The same residence-time line feeds it: candidate.
 - **Why a 458 K side was hot.** A side turns hot where its warm form's largest share reaches 1 % (`Reactions.HOT`). Candidate: the warm form (`Reactions.passage`, `volumeFlow`) reads the same residence time from the remnant flow. Not read.
-- The fix was not run in a world: no client check, no headless replay of the stalled state.
+- The fix ran headless (README, history): no `round deadline` hold through online tick 6928. Not seen in a client; the owner's stalled save was not replayed.
