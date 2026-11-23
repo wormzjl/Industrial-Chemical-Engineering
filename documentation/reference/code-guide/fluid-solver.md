@@ -27,7 +27,7 @@ Under `src/main/java/com/wormzjl/icheme/science/fluid/`. Lines at `d6f721b94`.
 | [`linalg/SparseLuSolver`](../../../src/main/java/com/wormzjl/icheme/science/fluid/linalg/SparseLuSolver.java) | Sparse LU on `UpLookingLu`: `Ordering` (RCM), equilibration, backward-error check, `Storage` (one worker's LU and buffers, refilled in place), `Factorization`, `SolveFailure` | 310 |
 | [`linalg/UpLookingLu`](../../../src/main/java/com/wormzjl/icheme/science/fluid/linalg/UpLookingLu.java) | The mod's own column-by-column (Gilbert-Peierls) LU with row pivoting, bit for bit EJML 0.44's `LuUpLooking_DSCC` without a fill-reducing permutation; keeps each column's reach while the pattern and the earlier pivots repeat; `searches()` | 278 |
 | [`linalg/SparseMatrix`](../../../src/main/java/com/wormzjl/icheme/science/fluid/linalg/SparseMatrix.java) | Immutable CSC matrix | 66 |
-| [`diagnostics/SolverDiagnostics`](../../../src/main/java/com/wormzjl/icheme/science/fluid/diagnostics/SolverDiagnostics.java) | Opt-in process-wide counters and timers, off by default (`phaseSeeds`, `phaseRefusals`, `luColumnsFactored`, `luReachSearches`, `jacobianTangentsBuilt`, `jacobianExactColumns` among them) | 341 |
+| [`diagnostics/SolverDiagnostics`](../../../src/main/java/com/wormzjl/icheme/science/fluid/diagnostics/SolverDiagnostics.java) | Opt-in process-wide counters and timers, off by default (`phaseSeeds`, `phaseRefusals`, `luColumnsFactored`, `luReachSearches`, `jacobianTangentsBuilt`, `jacobianExactColumns` among them) | 348 |
 | [`SolverOwnership`](../../../src/main/java/com/wormzjl/icheme/science/fluid/SolverOwnership.java) | Exclusive-use latch of a workspace that outlives a job: `confinedToCurrentThread`, `released`, `acquire`, `release`, `check` | 43 |
 
 ## Main flow

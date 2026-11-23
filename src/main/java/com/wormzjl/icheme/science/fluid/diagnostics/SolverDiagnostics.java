@@ -256,6 +256,11 @@ public final class SolverDiagnostics {
         synchronized(ATTEMPTS){if(ATTEMPTS.size()<MAXIMUM_ATTEMPTS)ATTEMPTS.add(new Attempt(index,step,accepted,dominant,error));}
     }
     public static List<Attempt> attempts(){synchronized(ATTEMPTS){return List.copyOf(ATTEMPTS);}}
+    /** Per accepted step, its flow valves' modes by connection id (the mode's name): a test reads the stops inside a slice. */
+    private static final List<Map<Long,String>> STEP_MODES=new ArrayList<>();
+    public static void stepModes(Map<Long,String> modes){if(!ENABLED)return;synchronized(STEP_MODES){if(STEP_MODES.size()<MAXIMUM_ATTEMPTS)STEP_MODES.add(Map.copyOf(modes));}}
+    /** The steps' valve modes recorded since the last call, which clears them. */
+    public static List<Map<Long,String>> takeStepModes(){synchronized(STEP_MODES){var all=List.copyOf(STEP_MODES);STEP_MODES.clear();return all;}}
 
     private static final Map<String,LongAdder> COUNTERS=counters();
     private static Map<String,LongAdder> counters() {
@@ -337,6 +342,7 @@ public final class SolverDiagnostics {
     public static void reset() {
         COUNTERS.values().forEach(LongAdder::reset);
         synchronized(ATTEMPTS){ATTEMPTS.clear();}
+        synchronized(STEP_MODES){STEP_MODES.clear();}
         var markers=MARKERS.get();markers.jacobian=false;markers.reconstruct=false;
     }
 }
