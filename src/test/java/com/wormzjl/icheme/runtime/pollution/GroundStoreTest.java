@@ -54,16 +54,21 @@ class GroundStoreTest {
         assertEquals(tag, PollutionStore.write(loaded.dimensions()), "written again, the same tag");
     }
 
-    @Test void aDimensionWithoutGroundWritesNoGroundKeysAndASchemaOneStoreReadsWithAnEmptyGround() {
+    @Test void aDimensionWithoutGroundWritesNoGroundKeysAndReadsWithAnEmptyGroundAndASchemaOneStoreIsSetAside() {
         var tag = PollutionStore.write(PollutionStoreTest.sample());
         var overworld = tag.getCompound("dimensions").getCompound(OVERWORLD);
         assertFalse(overworld.contains("ground_columns"), "no ground, no ground keys");
-        tag.putInt("schema", 1);
         var loaded = PollutionStore.read(tag);
         assertFalse(loaded.setAside());
         assertEquals(List.of(), loaded.notes());
         assertEquals(0, loaded.dimensions().get(OVERWORLD).ground().size());
         assertEquals(GroundLedger.EMPTY, loaded.dimensions().get(OVERWORLD).groundLedger());
+        // A store below the baseline schema 2 is set aside whole, as a newer one is.
+        tag.putInt("schema", 1);
+        var below = PollutionStore.read(tag);
+        assertTrue(below.setAside());
+        assertTrue(below.notes().getFirst().contains("below it is set aside"), below.notes().toString());
+        assertTrue(below.dimensions().isEmpty());
     }
 
     @Test void damagedGroundArraysDropThatDimensionsGroundAlone() {
