@@ -15,6 +15,17 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Changed
+
+- Before the first public release each saved format has one baseline, its current number: fluid facts 37, control store 6, accessory store 7, pollution store 2, shape fields 18. A world saved by an older development build is refused whole with its files kept (an older pollution store is set aside and started empty); a shell or build record whose shape lacks a field of the baseline is removed whole, and such a draft proposes the default design. The readers, defaults, aliases and corpus images of earlier versions are gone; the framework for later versions stays (`673ead927`, `79b8f16e1`, `4e494b7c9`, `66fa1ae9a`, `f9b1ded50`, `093d4ff96`, `2026-11-24-obsolete-compat-review`).
+- Removed what nothing reached: the one-valve exchanger bypass in the solver and on the Overview, the `column_calculator_v3` registry aliases, the casing control of pumps saved before machine ratings, short constructors only tests used, nine textures and 41 English lines (`c74064529`, `da959b83c`, `896288fd2`, `c833c4dd4`, `c143d960b`, `87b008fcf`, `2026-11-24-junction-trace-slope`, `2026-11-24-obsolete-compat-review`).
+- A Newton step of the fluid network takes at most 99 % of an amount a vessel holds, through its phase split as through its total, so one step no longer empties a tank's gas cushion into its liquid. A junction is not bounded (`8ba641c2c`, `979e92dea`, `2026-11-24-junction-trace-slope`).
+
+### Fixed
+
+- A tee carrying a trace component no longer makes the step's matrix singular: a junction's mixing rows have exact slopes in its own amounts (`7f91ed8f8`, `2026-11-24-junction-trace-slope`).
+- Six causes of held islands: an exchange in a rigid vessel is solved at the vessel's volume; of two fluid phases the denser by mass is the liquid; a dead-end junction passes its one line's flow; a pump released from its suction limit is solved again from its new start; a port keeps its stream while the flow is inside the velocity cap's gap of its capacity; a vessel closure holds its equilibrium rows at the step's tolerance (`7edf25cab`, `87669b815`, `34787127b`, `025a970d0`, `268cfe45b`, `d9eb5e4f0`, `2026-11-24-junction-trace-slope`). On the 62 watch seeds of the campaign 13 hold where 42 held; bundled 678 holds where it ran clean, on a pass-through tank's film.
+
 ## [0.37.1] - 2026-11-24
 
 ### Changed
