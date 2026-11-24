@@ -2,7 +2,7 @@
 
 Purpose: find the code, tests, assets and translation keys that `main` still carries for obsolete features, obsolete equipment and old worlds, after the one-valve exchanger bypass (removed on `claude/hold-trace-c236d8`) showed the pattern.
 
-Status: 2026-11-24: A1 to A4, C1, C2 removed on `claude/obsolete-compat-review-bbc62d` (compiled; lane test step run, one expected failure before the translation commit); class B built on the branch (A6, A7, P1 to P3; A5 and B5 kept whole as live, main thread's option (a)); lane test step run, one expected failure before the translation commit. Not merged.
+Status: built 2026-11-24, not merged. On `claude/obsolete-compat-review-bbc62d`: part 1 (A1 to A4, C1, C2) and class B (A6, A7, P1 to P3; A5 and B5 kept whole as live); the lane's test step run for each, one expected failure before the translation commit.
 
 Scope (owner, 2026-11-24): the mod is not released, so worlds of older versions need not load. The general, future-proof compatibility system stays; compatibility tied to one past update is removable.
 
@@ -19,10 +19,10 @@ Scope (owner, 2026-11-24): the mod is not released, so worlds of older versions 
 
 ## Open items
 
-- Main thread or owner: plan decisions D1 (shells and drafts with no saved number), D2 (B5 in P2), D3 (`powerReady`), D4 (a deferred `pressure_valve` at schema 37 is refused).
-- Left from part 1: `equipment_cladding_flat` (+ `_n`, `_s`) kept for `ReflectionClassTest`; A6 (`CalculatorColumn.saveForm`) and A7 (6-field `Snapshot`) found.
-- C2 needs the translation commit at merge preparation (39 keys gone from en_us only).
-- B1 to B9: build per the plan, packages P1 to P3.
+- A5 (the VOID-kind burner) and B5 (the `pressure_valve` conversion) kept live: their fixture and corpus moves are packages of their own (plan section 8).
+- `equipment_cladding_flat` (+ `_n`, `_s`) kept for `ReflectionClassTest`.
+- The DCS single-block case (`DcsConsoleGameTests.oldSingleBlockCorpusDefaultsToTheLowerHalfAndRetainsFacts`) not checked.
+- At merge preparation, on the owner's word: the translation commit (41 keys gone from en_us: C2 39, A1 2), the code guide pages (plan section 5), and the final lane's regression, GameTest and campaign steps.
 
 ## History
 
