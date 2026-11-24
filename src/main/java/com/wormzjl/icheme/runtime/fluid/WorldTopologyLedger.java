@@ -248,9 +248,6 @@ public final class WorldTopologyLedger {
                            Map<Long,ColumnUnit> columns,Map<Long,ShaftUnit> shafts,Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores,Map<Long,Double> health,Builds builds,Map<Long,StillUnit> stills,Map<Long,ConverterUnit> converters,
                            Map<Long,IntegrityFacts> integrity) {
         public Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis){this(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,Map.of(),Restated.NONE,Map.of(),Map.of(),Map.of(),Map.of(),Builds.NONE,Map.of(),Map.of(),Map.of());}
-        public Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,MaterialTotal constructed,MaterialTotal destroyed) {
-            this(onlineTick,nextIdentity,active,events,constructed,destroyed,FluidBasis.capture(com.wormzjl.icheme.science.material.MaterialRuntime.current()));
-        }
         /** Each exchanger's heat in transit as its sides' facts carry it (plan section 5.2), J, by pair key: the connection id of
          * its side with the lower identity ({@link PhysicalFluidTopology#sideIdentity}). The two sides' values sum. */
         public Map<Long,Double> heatTransits() {
