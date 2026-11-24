@@ -46,32 +46,6 @@ public final class ShapeRepair {
         public Saved {
             turns = List.copyOf(turns);
         }
-
-        /** A shape saved before shape fields 8: a machine without its design point. */
-        public Saved(String kind, String front, @Nullable String orientation, double diameter, double length, int support, int @Nullable [] trays,
-                     int @Nullable [] connections, boolean boot, int outlet, int @Nullable [] bank, @Nullable SavedComponents components,
-                     List<SavedTurn> turns, @Nullable SavedOperating operating) {
-            this(kind, front, orientation, diameter, length, support, trays, connections, boot, outlet, bank, components, turns, operating, null);
-        }
-
-        /** A shape saved before its column could carry an operating point. */
-        public Saved(String kind, String front, @Nullable String orientation, double diameter, double length, int support, int @Nullable [] trays,
-                     int @Nullable [] connections, boolean boot, int outlet, int @Nullable [] bank, @Nullable SavedComponents components,
-                     List<SavedTurn> turns) {
-            this(kind, front, orientation, diameter, length, support, trays, connections, boot, outlet, bank, components, turns, null);
-        }
-
-        /** A shape saved before its column could carry a component design. */
-        public Saved(String kind, String front, @Nullable String orientation, double diameter, double length, int support, int @Nullable [] trays,
-                     int @Nullable [] connections, boolean boot, int outlet, int @Nullable [] bank) {
-            this(kind, front, orientation, diameter, length, support, trays, connections, boot, outlet, bank, null, List.of(), null);
-        }
-
-        /** A shape saved before its column could carry turned nozzles. */
-        public Saved(String kind, String front, @Nullable String orientation, double diameter, double length, int support, int @Nullable [] trays,
-                     int @Nullable [] connections, boolean boot, int outlet, int @Nullable [] bank, @Nullable SavedComponents components) {
-            this(kind, front, orientation, diameter, length, support, trays, connections, boot, outlet, bank, components, List.of(), null);
-        }
     }
 
     /**

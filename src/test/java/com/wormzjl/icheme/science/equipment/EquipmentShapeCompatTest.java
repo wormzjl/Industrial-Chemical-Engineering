@@ -438,7 +438,8 @@ class EquipmentShapeCompatTest {
             int[] garbage = random.ints(random.nextInt(8), -3, 40).toArray();
             var saved = new ShapeRepair.Saved(kinds.get(random.nextInt(kinds.size())), headings.get(random.nextInt(headings.size())), random.nextBoolean() ? "horizontal" : "sideways",
                     diameter, length, random.nextInt(45) - 5, random.nextBoolean() ? ColumnTrays.simple(5 + random.nextInt(40), 2).encode() : garbage,
-                    random.nextBoolean() ? null : garbage, random.nextBoolean(), random.nextInt(8) - 2, random.nextBoolean() ? null : garbage);
+                    random.nextBoolean() ? null : garbage, random.nextBoolean(), random.nextInt(8) - 2, random.nextBoolean() ? null : garbage,
+                    null, List.of(), null, null);
             var read = assertDoesNotThrow(() -> ShapeRepair.read(saved), saved.toString());
             if (read.retired() != null) {
                 retired++;assertEquals("retired_unit", read.retired());continue;
