@@ -2,7 +2,7 @@
 
 Plan for the build thread, from the review [OBSOLETE_COMPAT_REVIEW.md](OBSOLETE_COMPAT_REVIEW.md), 2026-11-24. Line numbers are at `main` `bf71e5866` unless marked; on this branch `WorldTopologyLedger.java` lines after 249 are 16 lower (A3). Labels: **read** (checked in the code), **candidate** (the build thread checks it first).
 
-Status (build, owner approval 2026-11-24): A6 and A7 done; P1 built (B1, B2, B9 pollution); A5 held, three test classes still compile the VOID-kind burner (decision asked); P2 and P3 to build.
+Status (build, owner approval 2026-11-24): A6 and A7 done; P1 built (B1, B2, B9 pollution); P2 built (B3, B4); A5 held, three test classes still compile the VOID-kind burner (decision asked); B5 held, the baseline fluid image `compat/fluid/schema-37/pack-1.bin` holds a saved `pressure_valve` control and about 20 test worlds register `PressureValve` valves (decision asked); P3 to build.
 
 ## 1. The rule and the baseline
 
