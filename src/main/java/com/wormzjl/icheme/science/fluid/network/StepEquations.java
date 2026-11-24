@@ -430,16 +430,18 @@ final class StepEquations implements SparseNewton.Equations {
      * the law's flows, and which phases a port draws at its capacity is a question of the transported ones
      * ({@link #flow}), which depend on the segments through a priority mixture's cap ({@link #capLimit}). Decided under
      * the bulk caps first, then under their own decision until it stands (at most three rounds); the pass loop decides
-     * again from the converged flows (decision D11).
+     * again from the converged flows (decision D11). A later round decides within each connection's band
+     * ({@link #segmentBand}) about the round before it.
      */
     private PhaseDraw.Segment[][] startSegments() {
-        int edges=graph.pipes().size();double[] q=new double[edges];PhaseDraw.Segment[][] decided=null;
+        int edges=graph.pipes().size();double[] q=new double[edges],bands=new double[edges];PhaseDraw.Segment[][] decided=null;
         for(int round=0;round<3;round++) {
             for(int edge=0;edge<edges;edge++) {
                 double y=initialPoint[edgeOffset+edge];int end=y>=0?0:1;var pipe=graph.pipes().get(edge);int node=end==0?pipe.first():pipe.second();
-                q[edge]=saturates(edge)?saturated(y,cap(decided==null?null:decided[edge][end],edge,end,transportAt(node,seeds.get(node)),y)):y;
+                double cap=saturates(edge)?cap(decided==null?null:decided[edge][end],edge,end,transportAt(node,seeds.get(node)),y):Double.POSITIVE_INFINITY;
+                q[edge]=saturates(edge)?saturated(y,cap):y;bands[edge]=segmentBand(y,cap);
             }
-            var next=decideSegments(q);
+            var next=decideSegments(q,bands,decided);
             if(decided!=null&&samePhases(decided,next))break;
             decided=next;
         }
@@ -452,6 +454,16 @@ final class StepEquations implements SparseNewton.Equations {
     }
     /** Whether connection {@code edge}'s law is saturated at its velocity cap in this pass ({@link PassiveStepSolver#saturates}): a
      * throttling mode and not closed. */
+    /**
+     * The band within which a phase-port end of a connection keeps its standing segment (hold fix 5, 2026-11-24,
+     * {@link PhaseDraw.Segment#beyond}): the share of the law's flow {@code y} the cap {@code cap} takes
+     * ({@link PassiveStepSolver#saturationGap}), at the flow and cap the transported flow is computed from. A segment is
+     * decided on the transported flow, and that flow depends on the segment through the cap: the two segments' flows at a
+     * capacity differ by the cap's gap (bundled seed 941: pinned 0.72442 kg/s, marginal 0.72809, capacity 0.72727), so a
+     * decision inside the gap has no consistent answer and the standing one is kept. An uncapped line has no band (0, bit
+     * for bit, where {@code (y/cap)^8} rounds away against 1), and its decisions are the plain comparison.
+     */
+    static double segmentBand(double y,double cap){return PassiveStepSolver.saturationGap(y,cap);}
     boolean saturates(int edge){return PassiveStepSolver.saturates(modes.get(edge))&&!boundaryClosed[edge];}
     /** What node {@code i} holds past its releases: a gas its vent takes whole is, like one it never held, no trace for its rows to resolve. */
     private double[] kept(int i) {
@@ -530,8 +542,11 @@ final class StepEquations implements SparseNewton.Equations {
     }
     /** The segment of every open phase-port end at the connection flows {@code flows} and this pass's seeds; each end's
      * priority order is read off the node's state on the accepted state the step starts from, like its capacities. */
-    private PhaseDraw.Segment[][] decideSegments(double[] flows) {
-        var first=decideSegments(flows,null);
+    private PhaseDraw.Segment[][] decideSegments(double[] flows){return decideSegments(flows,null,null);}
+    /** {@link #decideSegments(double[])} within each connection's band {@code bands} (null: none) about the standing segments
+     * {@code standing} (null: none; {@link PhaseDraw.Segment#beyond}). */
+    private PhaseDraw.Segment[][] decideSegments(double[] flows,double[] bands,PhaseDraw.Segment[][] standing) {
+        var first=decideSegments(flows,null,bands,standing);
         // W3b stage A group 5 (W3B_NETWORK_PLAN.md section 23): a gas the seed holds is pinned at a port only where the
         // liquid its node gains within the step, at these flows and through every other end, fills its vapour space.
         boolean any=false;for(var ends:first)for(var segment:ends)any|=segment!=null&&segment.pinsGas();
@@ -551,7 +566,7 @@ final class StepEquations implements SparseNewton.Equations {
             double vapour=graph.reservoirs().get(node).state().vaporVolume();
             displaced[edge][end]=(gained[node]+leaving[edge][end])*dt>=vapour;
         }
-        return decideSegments(flows,displaced);
+        return decideSegments(flows,displaced,bands,standing);
     }
     /** Per node, the flows (mol/s) its scheduled injections deliver, flashed at the step's start temperature and pressure;
      * null where none (for {@link #decideSegments}). */
@@ -587,8 +602,8 @@ final class StepEquations implements SparseNewton.Equations {
         }
         return volume;
     }
-    /** {@link #decideSegments(double[])} with {@code displaced} (null: every gas end as displaced, the outflow test). */
-    private PhaseDraw.Segment[][] decideSegments(double[] flows,boolean[][] displaced) {
+    /** {@link #decideSegments(double[],double[],PhaseDraw.Segment[][])} with {@code displaced} (null: every gas end as displaced, the outflow test). */
+    private PhaseDraw.Segment[][] decideSegments(double[] flows,boolean[][] displaced,double[] bands,PhaseDraw.Segment[][] standing) {
         var result=new PhaseDraw.Segment[graph.pipes().size()][2];
         for(int edge=0;edge<result.length;edge++)for(int end=0;end<2;end++) {
             var pipe=graph.pipes().get(edge);var port=end==0?pipe.firstPort():pipe.secondPort();int node=end==0?pipe.first():pipe.second();
@@ -610,9 +625,10 @@ final class StepEquations implements SparseNewton.Equations {
                 if(available==0)order=new int[]{FluidThermodynamics.OIL,FluidThermodynamics.GAS};
             }
             boolean gasDisplaced=displaced==null||displaced[edge][end];
+            var kept=standing==null?null:standing[edge][end];double band=kept==null||bands==null?0:bands[edge];
             result[edge][end]=port==PassiveNetwork.PhasePort.LIQUID?
-                    PhaseDraw.Segment.mixed(capacity,seedHeld[node],PhaseDraw.held(start),outflow,FluidThermodynamics.holdsPhase(seeds.get(node),FluidThermodynamics.OIL)?PortStreams.phaseDensity(model,seeds.get(node),FluidThermodynamics.OIL):0,FluidThermodynamics.holdsPhase(seeds.get(node),FluidThermodynamics.AQUEOUS)?PortStreams.phaseDensity(model,seeds.get(node),FluidThermodynamics.AQUEOUS):0,gasDisplaced):
-                    PhaseDraw.Segment.decide(order,capacity,seedHeld[node],PhaseDraw.held(start),outflow,gasDisplaced);
+                    PhaseDraw.Segment.mixed(capacity,seedHeld[node],PhaseDraw.held(start),outflow,FluidThermodynamics.holdsPhase(seeds.get(node),FluidThermodynamics.OIL)?PortStreams.phaseDensity(model,seeds.get(node),FluidThermodynamics.OIL):0,FluidThermodynamics.holdsPhase(seeds.get(node),FluidThermodynamics.AQUEOUS)?PortStreams.phaseDensity(model,seeds.get(node),FluidThermodynamics.AQUEOUS):0,gasDisplaced,band,kept):
+                    PhaseDraw.Segment.decide(order,capacity,seedHeld[node],PhaseDraw.held(start),outflow,gasDisplaced,band,kept);
         }
         return result;
     }
@@ -693,11 +709,14 @@ final class StepEquations implements SparseNewton.Equations {
         return codes;
     }
     /** Whether the converged connection flows {@code flows} land an open phase-port end in another segment than the one
-     * this pass froze (the pass loop then solves the pass again with the segments re-decided from them). */
-    boolean segmentsMoved(double[] flows) {
+     * this pass froze (the pass loop then solves the pass again with the segments re-decided from them), decided within each
+     * connection's band ({@link #segmentBand}) at its law flow {@code lawFlows} about the frozen segment. */
+    boolean segmentsMoved(double[] flows,double[] lawFlows) {
         boolean any=false;for(boolean draws:drawsPhase)any|=draws;
         if(!any)return false;
-        var decided=decideSegments(flows);
+        double[] bands=new double[flows.length];
+        for(int edge=0;edge<bands.length;edge++)bands[edge]=segmentBand(lawFlows[edge],cap(edge,lawFlows[edge],cachedTransport));
+        var decided=decideSegments(flows,bands,segments);
         for(int edge=0;edge<segments.length;edge++)for(int end=0;end<2;end++)
             if(segments[edge][end]!=null&&!segments[edge][end].samePhases(decided[edge][end]))return true;
         return false;

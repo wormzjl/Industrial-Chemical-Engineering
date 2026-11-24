@@ -770,7 +770,7 @@ public final class PassiveStepSolver {
             // (which phases a port draws at its capacity and which one carries the rest); otherwise the pass is solved
             // again, starting from these flows, under the segments they decide (see PhaseDraw). Like an active-set change,
             // and the cycle key carries the segments, so the sequence stays finite. An island without a phase port has none.
-            if(equations.segmentsMoved(flows)){seeds=states;carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes));continue;}
+            if(equations.segmentsMoved(flows,lawFlows)){seeds=states;carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes));continue;}
             // What each phase-port outflow drew, phase by phase, at these flows on this candidate: the reconstruction books it
             // and the transfer samples it (decision D11).
             var draws=equations.draws(flows,states);
@@ -903,7 +903,7 @@ public final class PassiveStepSolver {
             var suction=equations.drawn(edge,0,equations.cachedTransport[pipe.first()],flows[edge]);
             if(devices.nextMode(equations,variables,edge,modes.get(edge),flows[edge],heads[edge],states,states.get(pipe.first()),suction,tolerance)!=modes.get(edge))return null;
         }
-        if(equations.segmentsMoved(flows))return null;
+        if(equations.segmentsMoved(flows,Arrays.copyOfRange(variables,equations.edgeOffset,equations.edgeOffset+flows.length)))return null;
         var draws=equations.draws(flows,states);
         var projection=ConservativeTransport.reconstruct(graph,states,flows,heads,dt,model,checkpoint,transport,rateOnly,draws,equations.supports,emptyings,equations.releases,equations::bookedHeat,equations::moverPower);
         if(PhaseActiveSet.phaseAppeared(graph,states,projection.states())||PhaseActiveSet.phaseFolded(graph,states,projection.states(),equations.dry)
@@ -1332,6 +1332,9 @@ public final class PassiveStepSolver {
         double r=Math.abs(qLaw)/qCap,r2=r*r,r4=r2*r2,r8=r4*r4;
         return qLaw*DeterministicMath.pow(1+r8,-1/CAP_EXPONENT);
     }
+    /** The share of the law's flow {@code qLaw} the cap {@code qCap} takes, {@code 1 - q/q_law} ({@link #saturated}): 0 without a
+     * cap, and bit for bit where {@code (|q_law|/q_cap)^8} rounds away against 1. */
+    static double saturationGap(double qLaw,double qCap){return qLaw==0?0:1-saturated(qLaw,qCap)/qLaw;}
     /**
      * The floor of {@code 1 - (|q|/q_cap)^8} in {@link #unsaturated}: a law flow at most {@code 1e-6^(-1/8)} = 5.62 times the
      * cap. Near the cap the difference loses its digits (the cap itself is recomputed from the states), and there
