@@ -1160,3 +1160,30 @@ The owner: "Yes, diagnose", and "old testing world may become obsolete after rec
 - **Coking 15.** The baseline and the head print the same tank lines at slice 20 and differ slightly at slice 80 (tank 2's oil 14.45 against 14.58 kg): the trajectory moved between them, and the hold is at slice 149. Read and ruled out: the capped line's start (the void line carries 0.58 kg/s of liquid against a limit near 7 kg/s). Whether the baseline's code is singular on the same state is not known.
 - **Bundled 707.** The baseline solved the island every slice (FULL is a solved interval, not rest); the head's interval from tick 12,395 passes 2 s. The trace holds no attempts.
 - Neither cause is found by reading. The next step is the lane rules' own: minimize and trace the two new holds (`tools/floating-roof-tanks/campaign/trace`), 707 first at the game's budget.
+
+## The two holds traced (2026-11-24; thread `hold-trace`, branch `claude/hold-trace-c236d8`, not merged)
+
+Five runs, each seed alone on one thread: bundled 707 three times, coking 15 twice. No fix built. The thread's report and logs are in its worktree, `.claude/worktrees/solute-t2-ab78eb/tmp/hold-trace/` (git-ignored); its commits are `dc93bd973` (both fuzz harnesses hold at the game's default budget, 3 s and 2.25 s) and `995ac582e` (the probes as `tools/drum-hold-replay/trace/hold-trace-probe.diff`). The main thread checked the harness diff, the two report lines and the dump lines quoted below.
+
+### Bundled 707: not a hold at the game's budget (measured)
+
+- At 3 s the seed runs to tick 13,068 with island 33 FULL, as on the baseline. The 2 s budget of the old harness was what held it.
+- The interval from tick 12,395 is still the seed's costliest: 45 attempts (14 refused), 247 Newton solves, 29,880 residual evaluations, 64 % of the seed's; a quiet slice costs 3 attempts and under 120 evaluations.
+- Expected: the tee between the three tanks holds 0.116 kg of liquid and a gas bubble of 0.018 mol. Once the bubble is gone the tee is liquid, 0.4 kPa above the tanks' gas, and the island costs about 3 attempts a slice.
+- What the code did (measured): the first accepted 4 s step removes the bubble. After it, the first pass of every step lays the tee out with a vapour slot its start state does not hold; that pass fails (line search stall, iteration limit, twice a singular Jacobian whose null vector is the tee's vapour amount), the active set drops the vapour, proposes it again, the proposal is refuted (D39 B), and the step converges without it: 4 passes a step, steps of 0.25 to 0.5 s, 1 s refused. At tick 12,495 the tee holds gas again and the cost falls back.
+- Read, candidate: the slot comes from the start seeds (`StartSeeds.initialPhaseSeeds`: a vessel's layout with what is about to arrive); the refutation holds for one solve. Both date from October; nothing of this branch touches them.
+- Ruled out (measured): the growth hold (`b02b2e66f`) works as written and saves refusals here; the rest gauge was not involved.
+- Options, none built: A, a junction seeded on its own start phases; B, a refutation kept for the interval; C, no change, the interval stays a cost case. The main thread's choice: C now. It joins the open item on the refutation record.
+
+### Coking 15: four empty Jacobian columns at a tee (measured)
+
+- Expected: crude at 753 K passes tee node 3 to the void at 0.58 kg/s; the tee holds 0.0028 kg, so it turns over in 5 ms. When the line from tank 2 reverses, the tank's cracked gases (1e-4 to 1e-3 by mass in the arriving stream) enter the tee and leave to the void. Nothing here is a limit of the model.
+- What the code did: the tee holds components 20 to 23 at 1.7e-22, 1.0e-21, 6.2e-22 and 3.1e-24 (scaled amounts). Their mixing rows stand at -1.8e-4, -8.3e-4, -7.7e-4 and -1.9e-6, the arriving shares. The Jacobian differences an amount column by 1e-6 of the amount, about 2e-28: no row moves, not at 1e6 times that step. The four columns have no entry, the rank is 210 of 214, the LU rejects the matrix, and every step size from 4 s to 7.6e-6 s starts from the same point and fails the same way: 20 refusals, the hold.
+- Mechanism (read): the mixing row is `weight (n_i M_i / m - x_in,i)` (`PhaseLayout.junctionRows`). With `n_i M_i / m` near 1e-22 and `x_in,i` near 1e-4, the difference of two evaluations cancels below the row's rounding (2.7e-20). The step is `StepEquations.differenceScale` with `PhaseLayout.traceDifferenceScale`, from 0.7.0; no commit of this branch changed it. A moved trajectory met an old defect; which commit moved it is not measured.
+- Options: A, difference an empty amount column again with larger steps; B, write the exact slope of a junction's mixing and normalization rows in its amount columns (`M_i / m (delta_ij - n_i M_j / m)`, and `1 / amountScale`), where the block sweep now differences them; C, seed a junction at the arriving share.
+- The main thread's proposal: B. The rows are linear and rational in the amounts, so their slope is known exactly; the defect is in the Jacobian and B is in the Jacobian; it gives every amount column of every junction its diagonal whatever the trace; the residuals do not change, so conservation is untouched and results move only where a difference was inexact. A stays a difference across twenty decades; C moves every junction's start and leaves the column empty for an iterate that reaches a trace.
+
+### Seen beside the two holds (the thread's; not followed)
+
+- Measured: the equation gate's polish (tolerance 1e-11) stalls at 1.2e-11 to 1.3e-11 on the tee's enthalpy row, its rounding floor, and refuses steps that converged at 1e-9 (707, 4 refusals in two slices).
+- Candidate: a junction's volume moved from 2.4e-4 to 2.0e-3 m3 between ticks 12,395 and 12,595 (0.018 to 0.218 mol of vapour).
