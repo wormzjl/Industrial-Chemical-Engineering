@@ -33,8 +33,8 @@ import java.util.function.Function;
  * their sizes; the topology unit's reference; and {@code Islands}, the island index in columns: identity, revision and
  * unit generation, the clock ({@code Online}, {@code Committed}, {@code Retry}, {@code Cadence}), the certificate summary
  * ({@code Base} or {@link #AWAKE}, {@code Since}, {@code Start}, {@code Horizon}) and where the island's unit lies with
- * its SHA-256. {@code SHA256} covers every field. A core record of state format 19 or older has no envelope: its world
- * is reset ({@link FluidSavedData#open}, owner decision D4 of batch 2026-10-26-backward-compat).</p>
+ * its SHA-256. {@code SHA256} covers every field. A core record of state format 19 or older has no envelope: it is
+ * below the baseline and its world is refused whole ({@link FluidSavedData#open}).</p>
  *
  * <p>Unit: magic, {@link #UNIT_ENVELOPE}, kind, identity, revision and generation (all four must match the index), then
  * the facts section (its schema and length) and the state section (its format and length). The topology unit's facts are
@@ -468,26 +468,21 @@ public final class FluidCheckpointCodec {
         if(dropped[0]!=null)return null;
         try{return com.wormzjl.icheme.science.reaction.TagPlan.of(records,nodes,pipes,atOnce,salts,Map.of(),Map.of(),cracks,passages,Set.of(),Map.of(),entries);}catch(IllegalArgumentException invalid){throw r.invalid(invalid.getMessage());}
     }
-    /** The length of a certificate's replay field, the 32 bytes an older save filled with its graph digest. */
+    /** The length of a certificate's replay field (32 bytes). */
     static final int REPLAY_FIELD=32;
     /**
      * A certificate's replay revision ({@link IslandCertificate#REPLAY_REVISION}) as its field holds it: the token's
-     * characters, zero-padded. A 64-digit hexadecimal revision (an older save's graph digest, read back) is its 32 bytes
-     * again. Refuses a revision the field cannot hold or would read back as another one.
+     * characters, zero-padded. Refuses a revision the field cannot hold or would read back as another one.
      */
     static byte[] replayField(String replay) {
-        byte[] field;
-        if(replay.matches("[0-9a-f]{64}"))field=HexFormat.of().parseHex(replay);
-        else {
-            var bytes=replay.getBytes(StandardCharsets.US_ASCII);
-            if(bytes.length>REPLAY_FIELD)throw new IllegalArgumentException("Certificate replay revision "+replay+" is longer than its "+REPLAY_FIELD+"-byte field");
-            field=Arrays.copyOf(bytes,REPLAY_FIELD);
-        }
+        var bytes=replay.getBytes(StandardCharsets.US_ASCII);
+        if(bytes.length>REPLAY_FIELD)throw new IllegalArgumentException("Certificate replay revision "+replay+" is longer than its "+REPLAY_FIELD+"-byte field");
+        var field=Arrays.copyOf(bytes,REPLAY_FIELD);
         if(!replayRevision(field).equals(replay))throw new IllegalArgumentException("Certificate replay revision "+replay+" does not read back from its field");
         return field;
     }
-    /** The replay revision a field holds: its token when it is one, zero-padded; otherwise (an older save's graph digest)
-     * its bytes in hexadecimal, a token that is never a declared revision, so the certificate is discarded on load. */
+    /** The replay revision a field holds: its token when it is one, zero-padded; otherwise its bytes in hexadecimal, a
+     * token that is never a declared revision, so the certificate is discarded on load (state). */
     static String replayRevision(byte[] field) {
         int length=0;while(length<field.length&&replayCharacter(field[length]))length++;
         boolean padded=length>0;for(int i=length;i<field.length;i++)if(field[i]!=0)padded=false;
@@ -958,15 +953,16 @@ public final class FluidCheckpointCodec {
     /**
      * Reads and validates a core record: the envelope, every field present and typed, the envelope digest, the string
      * and package tables, the pack list, and every index row's unit reference lying inside a listed pack. The units
-     * themselves are read by {@link #island} and {@link #topology}. A core record of state format 19 or older (no
-     * envelope) is a {@link FormatMismatchException}; a later envelope or facts schema, which a newer build wrote, is
-     * {@link Unreadable}. Any state format reads: the store rebuilds what another format holds from the facts.
+     * themselves are read by {@link #island} and {@link #topology}. A core record without an envelope (state format 19 or
+     * older), or with facts below the baseline schema, is {@link Unreadable}: refused whole; so is a later envelope or
+     * facts schema, which a newer build wrote. Any state format reads: the store rebuilds what another format holds from
+     * the facts.
      */
     static CoreRecord readCore(CompoundTag tag) {
         Objects.requireNonNull(tag);
         if(!tag.contains("Envelope",Tag.TAG_INT)) {
-            if(tag.contains("FluidFormat",Tag.TAG_INT))throw new FormatMismatchException("Fluid checkpoint format "+tag.getInt("FluidFormat")+" has no envelope: this build keeps the facts of"
-                    +" checkpoints written from state format "+VERSION+" on (batch 2026-10-26-backward-compat), and the world's fluid network was saved before them.");
+            if(tag.contains("FluidFormat",Tag.TAG_INT))throw new Unreadable("Fluid checkpoint format "+tag.getInt("FluidFormat")+" has no envelope: it was saved below the baseline,"
+                    +" facts schema "+FluidFacts.SCHEMA+", and is refused whole (start a new world)");
             throw new IllegalArgumentException("Not a fluid checkpoint: no Envelope");
         }
         int envelope=tag.getInt("Envelope");
@@ -1101,11 +1097,6 @@ public final class FluidCheckpointCodec {
         if(!(tag.get(key) instanceof IntArrayTag values))throw new IllegalArgumentException("Missing or mistyped fluid "+where+" field "+key);return values.getAsIntArray();
     }
 
-    /** A checkpoint saved before the envelope (state format 19 or older): its world is reset once (owner decision D4). Malformed data is a separate failure and must not trigger a reset. */
-    static final class FormatMismatchException extends IllegalArgumentException {
-        private static final long serialVersionUID=1L;
-        FormatMismatchException(String message){super(message);}
-    }
     /** A checkpoint whose envelope or facts this build cannot read: the world is refused and its files stay as they are. */
     static final class Unreadable extends IllegalArgumentException {
         private static final long serialVersionUID=1L;
