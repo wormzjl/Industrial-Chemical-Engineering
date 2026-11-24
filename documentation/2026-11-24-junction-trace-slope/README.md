@@ -10,6 +10,7 @@ Status: In progress since 2026-11-24. The fix is built on `claude/hold-trace-c23
 
 - [JUNCTION_TRACE_SLOPE_REVIEW.md](JUNCTION_TRACE_SLOPE_REVIEW.md): the expected behaviour, what the code did, the mechanism, the fix, its tests, the results that moved and what is left.
 - [HOLD_CLASSES_REVIEW.md](HOLD_CLASSES_REVIEW.md): the ten seeds traced after the full lane, one per hold class: mechanisms, the fix forms chosen and why, what is not built.
+- [SEGMENT_ARRIVALS_PLAN.md](SEGMENT_ARRIVALS_PLAN.md): fix 5b, a liquid's arrivals within the step in a port's segment decision: the law, its check on seed 941's numbers, the build. Not built.
 - The trace of the hold: `documentation/2026-11-23-drum-island-hold/DRUM_HOLD_REVIEW.md`, "The two holds traced".
 
 ## Code areas
@@ -34,7 +35,7 @@ Status: In progress since 2026-11-24. The fix is built on `claude/hold-trace-c23
 - `BlanketDrainWorldTest`'s printed course moves by order 1 from tick 760 under a change at round-off (candidate: the blanket valve's cycling). Its assertions pass.
 - The enthalpy entry of a trace column stays differenced.
 - The six fixes of `HOLD_CLASSES_REVIEW.md` are built on `claude/hold-trace-c236d8`; none is verified on its seed, and the chain-100 regression, the GameTests and the campaign have not run on them (the next final lane). The full lane on `a8d8691b7` no longer stands as the batch's lane.
-- Bundled 941 is expected to hold on after fix 5: a liquid's capacity at a port counts no liquid arriving within the step (`HOLD_CLASSES_REVIEW.md`, "What the fixes do not close"). Counting the arrivals changes the segment model; not designed, not built.
+- Bundled 941 is expected to hold on after fix 5: a liquid's capacity at a port counts no liquid arriving within the step (`HOLD_CLASSES_REVIEW.md`, "What the fixes do not close"). The owner, 2026-11-24: "Design 5b first". Designed in `SEGMENT_ARRIVALS_PLAN.md` (the decision compares the flow with the holdup plus the arrivals; a pinned draw stays the holdup); not built.
 - `BlanketDrainWorldTest`'s printed course moved again from tick 400 (not split by commit); fix 6 is not shown on a crystal tank; fix 1's energy booking against the reaction heat is read, not checked.
 - Not built: cold 65 and 919, bundled 431 (the phase active set's rules); cold 101 and 803 (the step's own stall at 1.5e-9); coking 441; bundled 579, coking 678 and 698 (wall deadline, not traced).
 - The one-valve (unpaired) exchanger bypass leaves the solver (the owner, 2026-11-24; it replaces the open item of `2026-11-23-drum-island-hold` on its per-slice target). Built as `c74064529` on `claude/hold-trace-c236d8` (`HOLD_CLASSES_REVIEW.md`, "The one-valve exchanger bypass"). Left: the client's `paired` flags and the code guide's sentence.
