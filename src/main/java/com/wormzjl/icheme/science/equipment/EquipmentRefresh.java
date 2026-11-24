@@ -14,7 +14,7 @@ import java.util.Map;
  * updated models are replaced by new ones", an exception to the no-compatibility rule recorded in AGENTS.md). A cell
  * draws from the code at every load, so only the set of cells can be stale: the cells a new layout adds are missing,
  * those it drops still stand, and the box may have grown or shrunk. The world notices a stale vessel by its cells'
- * layout revision ({@link #placedRevision}, {@link #legacyRevision}). A refit stays joined and on its foundation: the
+ * layout revision ({@link #placedRevision}). A refit stays joined and on its foundation: the
  * new layout stands where it keeps the most of its nozzles on their pipes, then where it covers the most of
  * what the vessel already holds, so its body stays and only the parts the layout redrew change, whichever side of the
  * box they grew or shrank on. The plan then clears the vessel's cells the layout no longer has, places the cells it
@@ -44,15 +44,6 @@ public final class EquipmentRefresh {
         return !repaired && saved == current ? current : STALE;
     }
 
-    /**
-     * The layout revision a shell cell saved before layout revisions holds once read: only {@code stamp}, its
-     * {@link ShapeRasterizer#legacyStamp} (0 for a cell saved before stamps). It is current, revision 1, while its design's
-     * revision is still 1 and the stamp equals the legacy stamp of the shape as read, as the stamp's own comparison was;
-     * else {@link #STALE}. After a design's first bump no old cell of it is current.
-     */
-    public static int legacyRevision(EquipmentShape shape, long stamp) {
-        return ShapeRasterizer.layoutRevision(shape) == 1 && stamp == ShapeRasterizer.legacyStamp(shape) ? 1 : STALE;
-    }
 
     /** What stands in a cell of the region the vessel spans: one of its shell or interior cells, a pipe (a fluid device block,
      * which a nozzle meets: {@link #anchor}), or another block. Free cells are absent. */

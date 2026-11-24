@@ -77,22 +77,6 @@ class EquipmentRefreshTest {
         }
     }
 
-    @Test
-    void anOldSavesStampIsCurrentWhileItsDesignIsAtRevisionOne() {
-        // A cell saved before layout revisions holds only its stamp: current, revision 1, while its design's revision is 1
-        // and the stamp is its shape's; so no placed structure refreshes at the switch, and one an older layout placed does.
-        var shapes = List.of(drum(3, 6, Orientation.VERTICAL, Heading.NORTH, 4), drum(3, 7, Orientation.VERTICAL, Heading.NORTH, 4),
-                EquipmentShape.unit(Kind.CYCLONE, 2.0, 1, Heading.NORTH, 8), EquipmentShape.storage(Kind.TANK, 12, 8, Heading.NORTH, 0),
-                EquipmentShape.column(1.5, ColumnTrays.simple(20, 10), Heading.NORTH, EquipmentShape.minimumSkirt(1.5)));
-        for (int k = 0; k < shapes.size(); k++) {
-            var shape = shapes.get(k);var other = shapes.get((k + 1) % shapes.size());
-            int current = ShapeRasterizer.layoutRevision(shape) == 1 ? 1 : EquipmentRefresh.STALE;
-            assertEquals(current, EquipmentRefresh.legacyRevision(shape, ShapeRasterizer.legacyStamp(shape)), shape.toString());
-            assertEquals(EquipmentRefresh.STALE, EquipmentRefresh.legacyRevision(shape, ShapeRasterizer.legacyStamp(other)), shape + " placed as " + other);
-            // A cell saved before stamps: no stamp.
-            assertEquals(EquipmentRefresh.STALE, EquipmentRefresh.legacyRevision(shape, 0), shape.toString());
-        }
-    }
 
     @Test
     void aCurrentVesselIsLeftAsItIs() {

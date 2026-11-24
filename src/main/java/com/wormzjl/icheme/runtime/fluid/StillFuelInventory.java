@@ -20,13 +20,12 @@ import java.util.Map;
 /** The single item slot belonging to each solid-fired pot, in the same checkpoint as its burning energy. */
 final class StillFuelInventory {
     private final FluidWorldAuthority world;
-    private final Map<Long, PhysicalFluidTopology.Position> missingLegacySlots = new HashMap<>();
 
     StillFuelInventory(FluidWorldAuthority world) {
         this.world = world;
     }
 
-    /** Validate saved stacks with the live registry and adopt pre-schema-32 slots before the first process slice. */
+    /** Validate saved stacks with the live registry before the first process slice. */
     void restore() {
         for (var saved : world.topology.stills().values()) {
             if (saved.heater() == BatchStill.Heater.SOLID) contents(unit(saved.id()));
@@ -37,44 +36,14 @@ final class StillFuelInventory {
         return unit(pot) == null ? null : new Port(pot);
     }
 
-    void chunkLoaded(String dimension, long chunk) {
-        missingLegacySlots.values().removeIf(p -> p.dimension().equals(dimension)
-                && net.minecraft.world.level.ChunkPos.asLong(p.x() >> 4,p.z() >> 4) == chunk);
-    }
 
-    void removed(long pot) {
-        missingLegacySlots.remove(pot);
-    }
 
     private @Nullable StillUnit unit(long pot) {
         var u = world.topology.still(pot);
         if (u == null || u.heater() != BatchStill.Heater.SOLID) return null;
         if (u.fuelStack() != null) return u;
-        var record = world.registrations().get(pot);
-        if (record == null) return null;
-        var p = record.device().position();
-        var level = world.serverLevel(p.dimension());
-        if (level == null) return null;
-        var at = new BlockPos(p.x(), p.y(), p.z());
-        if (!level.hasChunkAt(at) && p.equals(missingLegacySlots.get(pot))) return null;
-        var tag = world.savedBlockEntity(p.dimension(), at);
-        if (tag == null || !"icheme:equipment_shell".equals(tag.getString("id")) || tag.getLong("FluidIdentity") != pot) {
-            if (!level.hasChunkAt(at)) missingLegacySlots.put(pot, p);
-            return null;
-        }
-        missingLegacySlots.remove(pot);
-        var stack = ItemStack.EMPTY;
-        if (tag.contains("StillFuel")) {
-            if (!tag.contains("StillFuel", Tag.TAG_COMPOUND)) throw new IllegalStateException("Invalid still fuel inventory at " + p);
-            var legacy = tag.getCompound("StillFuel");
-            if (!legacy.contains("Size", Tag.TAG_INT) || legacy.getInt("Size") != 1 || !(legacy.get("Items") instanceof ListTag items))
-                throw new IllegalStateException("Invalid still fuel slot at " + p);
-            if (items.size() > 1 || (!items.isEmpty() && (items.getElementType() != Tag.TAG_COMPOUND
-                    || !items.getCompound(0).contains("Slot", Tag.TAG_INT) || items.getCompound(0).getInt("Slot") != 0)))
-                throw new IllegalStateException("Invalid still fuel items at " + p);
-            if (!items.isEmpty()) stack = decode(items.getCompound(0));
-        }
-        u = u.withFuelStack(encode(stack));
+        // A solid-fired pot without a stack (one rebuilt from another heater keeps the none it had) starts empty.
+        u = u.withFuelStack("");
         world.topology.still(u);
         return u;
     }

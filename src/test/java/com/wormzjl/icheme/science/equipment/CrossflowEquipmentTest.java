@@ -207,12 +207,14 @@ class CrossflowEquipmentTest {
                         .readDesign(tag, fresh, repair -> fail(repair));
         assertEquals(design, read);
         assertEquals(ExchangerType.CROSSFLOW, read.withName("E-1").exchangerType());
+        // A draft without its exchanger type is below shape fields 18: the default design.
         tag.remove("ExchangerType");
+        var reset = new java.util.ArrayList<String>();
         assertEquals(
-                ExchangerType.STANDARD,
+                fresh,
                 com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity
-                        .readDesign(tag, fresh, repair -> fail(repair))
-                        .exchangerType());
+                        .readDesign(tag, fresh, reset::add));
+        assertEquals(java.util.List.of("draft saved below shape fields 18 (no ExchangerType) -> the default design"), reset);
     }
 
     @Test
@@ -238,7 +240,6 @@ class CrossflowEquipmentTest {
                 var tag = new CompoundTag();
                 com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity
                         .writeDesign(tag, design);
-                if (design == fresh) tag.remove("ExchangerType");
                 var image = new CompoundTag();
                 image.put("Saved", tag);
                 image.putString("Expected", design.toString());
@@ -278,25 +279,7 @@ class CrossflowEquipmentTest {
                 var read =
                         com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity
                                 .readDesign(image.getCompound("Saved"), fresh, repair -> fail(repair));
-                // The snapshot string predates the appended base-speed fact; its absent value is zero.
-                var expected =
-                        image.getString("Expected")
-                                .replaceAll("(exhaust=[0-9.Ee+-]+)\\]", "$1, baseSpeed=0.0]");
-                // An image before W6 reads the default still options, which its text does not show.
-                if (!expected.contains("still="))
-                    expected =
-                            expected.replaceAll(
-                                    "(exchangerType=[A-Z_]+)\\]$",
-                                    "$1, "
-                                            + java.util.regex.Matcher.quoteReplacement(
-                                                    "still=" + BatchStillOptions.DEFAULT)
-                                            + "]");
-                // An image before shape fields 13 reads carbon steel, which its text does not show.
-                if (!expected.contains("material=")) expected = expected.substring(0, expected.length() - 1) + ", material=CARBON_STEEL]";
-                // An image before shape fields 14 reads no demister.
-                if (!expected.contains("demister=")) expected = expected.substring(0, expected.length() - 1) + ", demister=false]";
-                if (!expected.contains("exchangerBypass=")) expected = expected.substring(0, expected.length() - 1) + ", exchangerBypass=NONE]";
-                assertEquals(expected, read.toString(), file.toString());
+                assertEquals(image.getString("Expected"), read.toString(), file.toString());
             }
     }
 }
