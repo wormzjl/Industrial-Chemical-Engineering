@@ -59,6 +59,33 @@ Selected classes (`affected.mjs select`): `test` 427 classes, 2,759 tests, 0 fai
 
 `BlanketDrainWorldTest`: the two runs differ by 4e-16 at tick 340, 2.6e-10 at tick 400, 1.1e-5 at tick 560 and by order 1 from tick 760. Candidate, not checked: the blanket valve's on and off cycling makes the world's later course depend on the last digit of a step. Its assertions pass.
 
+## The full lane (2026-11-24, on `a8d8691b7`; the owner: "do a full lane first")
+
+`LANE_FULL=owner LANE_OUT=tmp/full-lane bash tools/merge-lane/lane.sh head --all`, once, by thread `hold-trace`; every step ran. Output: the thread's worktree, `.claude/worktrees/solute-t2-ab78eb/tmp/full-lane/` (git-ignored). `a8d8691b7` is the fix with a comment-only commit on the basis swap. The main thread checked the summary lines, the class lists and seeds 15, 77 and 707 in the lane's own files. All measured.
+
+| Step | Result |
+|---|---|
+| Tests | 5,286 run, 3 failed: the three equipment methods that fail on `main` (`constructorCorpusKeepsBuiltAndDormantConfigurations`, `everyNozzleLeavesAFreeBlockForItsPipe`, `everyUnitsDecksAreWalkedAndLaddersClimbed`). `test` 4,208, `holdGates` 139, `columnGates` 557, `equipmentGates` 382 |
+| Regression chain-100 | exact: deviation 0 in moles, temperature, phase fraction and flow |
+| GameTests | 142 of 142 |
+| Junction lines, `MIXED_GAS_COST` | every counter identical to the 0.37.1 lane; newtonSolves 310; ledgers move at 1e-16 |
+
+Campaign, 1000 seeds a line, at the game's budget (3 s, 2.25 s), refused 0. The baseline is the full lane of 2026-11-18 on `93a5c848d`, which ran at 2 s and has no coking line, so class F and the Newton counters do not compare.
+
+| Line | Clean, baseline | Clean now | Holds now, by class |
+|---|---|---|---|
+| cold random | 981 | 995 | E5: 65, 101, 629, 803, 919 |
+| bundled random | 969 | 995 | E6: 431; E7: 116; E8: 941; F: 47, 579 |
+| bundled defaults | 997 | 1000 | none |
+| coking random | no baseline | 968 | E1: 22 seeds; E5: 118, 621, 824; E7: 116; E9: 274, 441, 908; F: 505, 678, 698 |
+
+- The fix's cases: coking 15 and coking 77 run clean to their ends (E2 in the 0.37.1 lane). No seed of any line holds in class E2.
+- The budget's cases: bundled 707, 12, 59, 241 and cold 431 are clean at 3 s; bundled 47 and 579 still pass the deadline; bundled 431 now ends on a Newton iteration limit (E6).
+- Against the 0.37.1 lane's watch seeds: bundled 145 and cold 752 are clean now; cold 919 holds (E5) where it was clean, new against both lanes.
+- Coking E1, the largest class: 22 seeds hold on "Newton iteration limit" at residuals of 1e-5 to 8e-3 in the interval-start rate pass, 20 of them one to three ticks after a slice boundary. Not traced.
+- Coking E9: "Liquid root absent: a liquid of a node with a vapour has only a vapour-like root" at 727 K and 11.6 MPa, 350 K and 3.5 MPa, 731 K. Not traced; it may be a limit of the equation of state.
+- Seed 116 holds on the same tick and island in the bundled and the coking line (an active-set cycle).
+
 ## Left open
 
 - The enthalpy entry of a trace column stays differenced and can be 0. The step of the third test converged with it. Its exact slope needs partial molar enthalpies and is a separate decision.
