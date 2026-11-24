@@ -100,10 +100,10 @@ index a68505108..36d55a2a3 100644
          boolean same(PassOrigin other){return carry==other.carry&&seeds==other.seeds&&balance==other.balance&&start==other.start;}
      }
 diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java b/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java
-index daf77d085..9b0277767 100644
+index daf77d085..0d002ebd1 100644
 --- a/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java
 +++ b/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java
-@@ -423,7 +423,9 @@ final class StepEquations implements SparseNewton.Equations {
+@@ -423,7 +423,10 @@ final class StepEquations implements SparseNewton.Equations {
              // choice multiplies nothing. The rule is {@link PassiveStepSolver#columnFromFirst}, which the start estimate states too.
              columnEnds[edge]=only>=0?only:columnFromFirst(first,second,difference,dz,initialPoint[edgeOffset+edge]>=0)?0:1;
          }
@@ -111,15 +111,35 @@ index daf77d085..9b0277767 100644
 +        // SEALED TRACE PROBE (2026-11-24, temporary): a test may replace this pass's segments.
 +        var probeForce=PROBE_SEGMENTS;var probeStart=startSegments();
 +        segments=probeForce==null?probeStart:java.util.Objects.requireNonNullElse(probeForce.apply(this,probeStart),probeStart);
++        probePinnedStart();
      }
      /**
       * The segments of this pass, decided from the flows its start point carries: the start point's edge unknowns are
-@@ -433,6 +435,47 @@ final class StepEquations implements SparseNewton.Equations {
+@@ -433,6 +436,66 @@ final class StepEquations implements SparseNewton.Equations {
       * again from the converged flows (decision D11). A later round decides within each connection's band
       * ({@link #segmentBand}) about the round before it.
       */
 +    // SEALED TRACE PROBE (2026-11-24, temporary): the segment override, and readers for a test's iteration hook.
 +    static volatile java.util.function.BiFunction<StepEquations,PhaseDraw.Segment[][],PhaseDraw.Segment[][]> PROBE_SEGMENTS;
++    // SPLIT RUN PROBE (2026-11-24, temporary): a pinned edge's start law flow at its own row's root at the start states, once.
++    static volatile int PROBE_PINNED_START_EDGE=-1;
++    static volatile String PROBE_PINNED_START_REPORT;
++    private void probePinnedStart() {
++        int edge=PROBE_PINNED_START_EDGE;if(edge<0)return;
++        double y0=initialPoint[edgeOffset+edge];int end=y0>=0?0:1;var segment=segments[edge][end];
++        if(segment==null||segment.pinned().length==0)return;
++        PROBE_PINNED_START_EDGE=-1;
++        double[] x=initialPoint.clone(),f=new double[size];
++        decode(x);var st=cachedStates;var tr=cachedTransport;
++        java.util.function.DoubleUnaryOperator row=y->{x[edgeOffset+edge]=y;java.util.Arrays.fill(f,0);edgeRows(edge,x,st,tr,f);return f[edgeOffset+edge];};
++        double lo=0,hi=y0,flo=row.applyAsDouble(lo==0?Math.copySign(1e-300,y0):lo),fhi=row.applyAsDouble(hi);
++        if(!(flo*fhi<0)){PROBE_PINNED_START_REPORT=String.format(java.util.Locale.ROOT,"no sign change on [0, %.6f]: row %.6e .. %.6e",y0,flo,fhi);return;}
++        for(int k=0;k<200;k++){double mid=.5*(lo+hi),fm=row.applyAsDouble(mid);if(fm*flo>0){lo=mid;flo=fm;}else{hi=mid;fhi=fm;}}
++        double root=Math.abs(flo)<Math.abs(fhi)?lo:hi;
++        initialPoint[edgeOffset+edge]=root;
++        PROBE_PINNED_START_REPORT=String.format(java.util.Locale.ROOT,"edge %d start law flow %.6f -> %.9f (row %.3e at the root, %.6e at the old start); at the root: %s",
++                edge,y0,root,row.applyAsDouble(root),row.applyAsDouble(y0),probeEdge(initialPoint,edge));
++    }
 +    String probeRow(int row) {
 +        for(int node=0;node<layout.length;node++)if(layout[node]!=null&&row>=offsets[node]&&row<offsets[node]+layout[node].size())return "node"+node+":"+layout[node].probeRow(row-offsets[node],graph.reservoirs().get(node).junction());
 +        for(int edge=0;edge<graph.pipes().size();edge++){if(row==edgeOffset+edge)return "edge"+edge+":hydraulic";if(row==controlOffsets[edge])return "edge"+edge+":control";if(row==filterOffsets[edge])return "edge"+edge+":filter";if(weirOffsets[edge][0]==row||weirOffsets[edge][1]==row)return "edge"+edge+":weir";}
@@ -512,5 +532,55 @@ index 000000000..618c01bcd
 +            for (int k = 0; k < 256; k++) graph = PassThroughTankRig.advance(graph, new PassiveStepSolver(model).solve(graph, .00390625, PassThroughTankRig.NOOP));
 +            for (double dt : new double[]{.1, .095}) cell("S200-" + dt, graph, dt, true);
 +        } finally { StepEquations.PROBE_SEGMENTS = null; SparseNewton.ITERATION_PROBE = null; SparseNewton.PROBE_ITERATIONS = 0; }
++    }
++}
+diff --git a/src/test/java/com/wormzjl/icheme/science/fluid/network/ScratchSplitRunTest.java b/src/test/java/com/wormzjl/icheme/science/fluid/network/ScratchSplitRunTest.java
+new file mode 100644
+index 000000000..4048dc684
+--- /dev/null
++++ b/src/test/java/com/wormzjl/icheme/science/fluid/network/ScratchSplitRunTest.java
+@@ -0,0 +1,44 @@
++package com.wormzjl.icheme.science.fluid.network;
++
++import com.wormzjl.icheme.fluid.support.FluidTestSupport;
++import com.wormzjl.icheme.science.fluid.solver.SparseNewton;
++import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
++import java.util.Arrays;
++import java.util.Locale;
++import org.junit.jupiter.api.Test;
++
++/** Scratch (split run, 2026-11-24): cell F on the unchanged code, pass 0's pinned port edge started at its own row's root. Not committed. */
++class ScratchSplitRunTest {
++    private final FluidThermodynamics model = FluidTestSupport.networkModel();
++    private final PassThroughTankRig rig = new PassThroughTankRig(model);
++    private static void log(String format, Object... args) { System.err.println(String.format(Locale.ROOT, format, args)); }
++    private StepEquations current;
++
++    @Test void split() {
++        PassiveStepSolver.PROBE_PASS = line -> System.err.println(line);
++        StepEquations.PROBE_SEGMENTS = (equations, segments) -> { current = equations; return null; };
++        SparseNewton.ITERATION_PROBE = new SparseNewton.IterationProbe() {
++            @Override public void iteration(SparseNewton.Equations equations, int iteration, double[] x, double[] f, double norm, double[] d, double alphaMax, double alphaAccepted, int backtracks, boolean fresh, String notes) {
++                if (equations != current) return;
++                var eq = current; int bound = eq.probeBound(x, d); int worst = 0; for (int i = 1; i < f.length; i++) if (Math.abs(f[i]) > Math.abs(f[worst])) worst = i;
++                log("IT %d norm %.4e worst %s %.3e | tank %s | port %s | alphaMax %.4g bound %s accepted %.4g backtracks %d %s %s", iteration, norm, eq.probeRow(worst), f[worst], eq.probeNode(x, 1), eq.probeEdge(x, 1), alphaMax,
++                        bound < 0 ? "none" : eq.probeColumn(bound), alphaAccepted, backtracks, fresh ? "fresh" : "chord", notes);
++            }
++            @Override public void end(SparseNewton.Equations equations, double[] x, double[] f, double norm, String reason) {
++                if (equations != current) return;
++                log("END %s norm %.4e | tank %s | port %s", reason, norm, current.probeNode(x, 1), current.probeEdge(x, 1));
++            }
++        };
++        StepEquations.PROBE_PINNED_START_EDGE = 1;
++        try {
++            var graph = rig.rig(1.7917e6, .00284);
++            log("CELL F dt 0.05 film %.6e kg, tank %.3f Pa", rig.tankOil(graph), graph.reservoirs().get(1).state().pressure());
++            try {
++                var r = new PassiveStepSolver(model).solve(graph, .05, PassThroughTankRig.NOOP);
++                var next = PassThroughTankRig.advance(graph, r);
++                log("CELL-END F ok flows %s tank oil %.6e kg, P %.3f Pa, state %s", Arrays.toString(r.massFlows()), rig.tankOil(next), next.reservoirs().get(1).state().pressure(), next.reservoirs().get(1).state());
++            } catch (SparseNewton.Nonconvergence e) { log("CELL-END F failed %s", e.getMessage()); }
++            log("SPLIT %s", StepEquations.PROBE_PINNED_START_REPORT);
++        } finally { PassiveStepSolver.PROBE_PASS = null; StepEquations.PROBE_SEGMENTS = null; SparseNewton.ITERATION_PROBE = null; StepEquations.PROBE_PINNED_START_EDGE = -1; }
 +    }
 +}
