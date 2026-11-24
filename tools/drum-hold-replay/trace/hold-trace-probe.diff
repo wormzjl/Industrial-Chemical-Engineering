@@ -34,7 +34,7 @@ index 16b99be43..92463c1af 100644
          stepAttempts.increment();if(accepted)stepAttemptsAccepted.increment();
          synchronized(ATTEMPTS){if(ATTEMPTS.size()<MAXIMUM_ATTEMPTS)ATTEMPTS.add(new Attempt(index,step,accepted,dominant,error));}
 diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/network/InventoryEquilibrium.java b/src/main/java/com/wormzjl/icheme/science/fluid/network/InventoryEquilibrium.java
-index 223685e5e..b09983d38 100644
+index 223685e5e..fffd464e2 100644
 --- a/src/main/java/com/wormzjl/icheme/science/fluid/network/InventoryEquilibrium.java
 +++ b/src/main/java/com/wormzjl/icheme/science/fluid/network/InventoryEquilibrium.java
 @@ -128,6 +128,7 @@ public final class InventoryEquilibrium {
@@ -60,7 +60,7 @@ index 223685e5e..b09983d38 100644
 +    /** TRACE PROBE (hold classes 2026-11-24, temporary): a failed closure's start, inventory and last iterate. */
 +    public static volatile java.util.function.Consumer<String> CLOSE_HOOK;
 +    private static double sum(double[] v){double t=0;for(double d:v)t+=d;return t;}
-+    private static String state(FluidThermodynamics.State s){if(s==null)return "none";double nl=sum(s.liquidAmounts()),nv=sum(s.vaporAmounts());double gap=0;if(nl>0&&nv>0)for(int c=0;c<s.liquidAmounts().length;c++)gap=Math.max(gap,Math.abs(s.liquidAmounts()[c]/nl-s.vaporAmounts()[c]/nv));
++    static String state(FluidThermodynamics.State s){if(s==null)return "none";double nl=sum(s.liquidAmounts()),nv=sum(s.vaporAmounts());double gap=0;if(nl>0&&nv>0)for(int c=0;c<s.liquidAmounts().length;c++)gap=Math.max(gap,Math.abs(s.liquidAmounts()[c]/nl-s.vaporAmounts()[c]/nv));
 +        return String.format(java.util.Locale.ROOT,"T=%.6f P=%.6e V=%.9e Vl=%.9e Va=%.3e Vv=%.6e U=%.9e m=%.9f solidsV=%.6e nL=%.6e nV=%.6e rhoL=%.4e rhoV=%.4e mol/m3 maxCompositionGap=%.3e",s.temperature(),s.pressure(),s.volume(),s.liquidSlotVolume(),s.aqueousSlotVolume(),s.vaporVolume(),s.internalEnergy(),s.mass(),s.solids().volume(),nl,nv,s.liquidSlotVolume()>0?nl/s.liquidSlotVolume():0,s.vaporVolume()>0?nv/s.vaporVolume():0,gap);}
 +    /** TRACE PROBE: one line at a vessel's refresh and per closure pass. */
 +    static void note(String s){var h=CLOSE_HOOK;if(h!=null)h.accept(s);}
@@ -106,6 +106,35 @@ index c1995b035..f2954e2b1 100644
      private record PassKey(WorkspaceKey structure,byte[] segments,byte[] columns,int[] folded,int proposalNode,int proposalPhases,int restarts) {
          @Override public boolean equals(Object other){return other instanceof PassKey key&&structure.equals(key.structure)&&Arrays.equals(segments,key.segments)&&Arrays.equals(columns,key.columns)&&Arrays.equals(folded,key.folded)&&proposalNode==key.proposalNode&&proposalPhases==key.proposalPhases&&restarts==key.restarts;}
          @Override public int hashCode(){return 31*(31*(31*(31*(31*(31*structure.hashCode()+Arrays.hashCode(segments))+Arrays.hashCode(columns))+Arrays.hashCode(folded))+proposalNode)+proposalPhases)+restarts;}
+diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/network/SoluteExchange.java b/src/main/java/com/wormzjl/icheme/science/fluid/network/SoluteExchange.java
+index 83cf6aca5..b36b1f925 100644
+--- a/src/main/java/com/wormzjl/icheme/science/fluid/network/SoluteExchange.java
++++ b/src/main/java/com/wormzjl/icheme/science/fluid/network/SoluteExchange.java
+@@ -221,6 +221,7 @@ public final class SoluteExchange {
+         var before = model.flashTP(t, p, moles, checkpoint).withSolids(inventory.solids());
+         var after = model.flashTP(t, p, applied.moles(), checkpoint).withSolids(inventory.solids());
+         double energy = after.enthalpy() - before.enthalpy() - applied.heat();
++        { var h = RESTATE_HOOK; if (h != null) h.accept(new Object[]{"crack", model, inventory, state, applied.moles(), moles, inventory.internalEnergy() + energy, applied.heat(), energy, after, plan, applied.crackedKg(), tags.molarMass()}); }
+         var change = new double[moles.length];
+         for (int c = 0; c < moles.length; c++) change[c] = applied.moles()[c] - moles[c];
+         var vessel = new PassiveNetwork.Reservoir(node.id(), node.elevation(), after, node.kind(),
+@@ -255,7 +256,7 @@ public final class SoluteExchange {
+     static Exchanged vessel(PassiveNetwork.Reservoir node, FluidThermodynamics model, TagModel tags, SpeciationPlan plan, Runnable checkpoint) {
+         var inventory = node.inventory(); var moles = inventory.moles();
+         var state = node.state();
+-        var speciated = speciate(model, tags, plan, moles, inventory.tags(), state, amounts -> restate(model, state, amounts, checkpoint));
++        var speciated = speciate(model, tags, plan, moles, inventory.tags(), state, amounts -> { var h = RESTATE_HOOK; if (h != null) h.accept(new Object[]{"speciate", model, inventory, state, amounts, moles, inventory.internalEnergy()}); return restate(model, state, amounts, checkpoint); });
+         if (speciated == null) return null;
+         var amounts = speciated.amounts(); var restated = speciated.restated();
+         // Step 8: the change of the fluid and of its internal energy at the vessel's temperature and pressure.
+@@ -639,6 +640,7 @@ public final class SoluteExchange {
+         return out;
+     }
+ 
++    public static volatile java.util.function.Consumer<Object[]> RESTATE_HOOK;
+     /** {@code amounts} at {@code state}'s temperature and pressure with its solids. */
+     private static FluidThermodynamics.State restate(FluidThermodynamics model, FluidThermodynamics.State state, double[] amounts, Runnable checkpoint) {
+         var flashed = model.flashTP(state.temperature(), state.pressure(), amounts, checkpoint);
 diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java b/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java
 index b736026a1..959b8d1f9 100644
 --- a/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java
@@ -225,6 +254,24 @@ index b6dc18f0f..856d84a75 100644
          return calls;
      }
      private static double[] evaluate(Equations equations,double[] variables,int size) {
+diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/thermo/FluidThermodynamics.java b/src/main/java/com/wormzjl/icheme/science/fluid/thermo/FluidThermodynamics.java
+index 5004b7013..5f166edaa 100644
+--- a/src/main/java/com/wormzjl/icheme/science/fluid/thermo/FluidThermodynamics.java
++++ b/src/main/java/com/wormzjl/icheme/science/fluid/thermo/FluidThermodynamics.java
+@@ -1077,6 +1077,13 @@ public final class FluidThermodynamics {
+         try{return adopt(result.phases().getFirst().temperature(),p,overall,result,null);}
+         catch(IllegalArgumentException refused){return null;}
+     }
++    public String probeUV(double t,double p,double u,double v,double[] overall){
++        var result=phaseEngine().crystalUv(engineEnergy(u,overall),v,overall,stepCompetition(t,overall),t,p);
++        var sb=new StringBuilder("status="+result.status()+" reason="+result.reason()+" failure="+result.failureKind()+" criticalBand="+result.failedInCriticalBand()+" evaluations="+result.diagnostics().kernelEvaluations()+" phases="+result.phases().size()+" detail="+result.detail());
++        for(var ph:result.phases()){String s=String.valueOf(ph);sb.append(" | ").append(s.length()>700?s.substring(0,700):s);}
++        if(result.converged()&&!result.phases().isEmpty())try{adopt(result.phases().getFirst().temperature(),result.phases().getFirst().pressure(),overall,result,null);sb.append(" adopt=ok");}catch(IllegalArgumentException e){sb.append(" adopt refused: ").append(e.getMessage());}
++        return sb.toString();
++    }
+     /** {@link #equilibriumUV}, for a rigid vessel that flashes (batch 2026-11-10-rigid-reservoir, {@code PassiveStepSolver.flashes}). */
+     public State equilibriumAtVolume(double t,double p,double u,double v,double[] overall,Runnable checkpoint){return equilibriumUV(t,p,u,v,overall,checkpoint);}
+     /** A taut vessel's own state at a crossing ({@code StepPhaseRules.crossing}, owner decision D40 A), the UV twin of {@link #equilibriumPH}. */
 diff --git a/tools/unified-thermo-port-forms/hold-fuzz-bundled/hold-fuzz.init.gradle b/tools/unified-thermo-port-forms/hold-fuzz-bundled/hold-fuzz.init.gradle
 index 5fe3663ce..c7446d090 100644
 --- a/tools/unified-thermo-port-forms/hold-fuzz-bundled/hold-fuzz.init.gradle
@@ -253,10 +300,10 @@ index 1987e0cad..05254cd0b 100644
              }
 diff --git a/tools/unified-thermo-port-forms/hold-fuzz-bundled/src/NetworkTraceHook.java b/tools/unified-thermo-port-forms/hold-fuzz-bundled/src/NetworkTraceHook.java
 new file mode 100644
-index 000000000..09fbddb3b
+index 000000000..ae76bf58b
 --- /dev/null
 +++ b/tools/unified-thermo-port-forms/hold-fuzz-bundled/src/NetworkTraceHook.java
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,202 @@
 +package com.wormzjl.icheme.science.fluid.network;
 +
 +import com.wormzjl.icheme.science.fluid.linalg.SparseMatrix;
@@ -392,6 +439,33 @@ index 000000000..09fbddb3b
 +        if(DUMP.isEmpty()?dumps++<dumpLimit:DUMP.contains(failures))dump(eq,x,f);
 +        out.println("    STACK "+stack(new Throwable()));out.flush();
 +    }
++    public static void restate(Object[] a){
++        if(!ARMED)return;
++        String kind=(String)a[0];var model=(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics)a[1];var inv=(PassiveNetwork.Inventory)a[2];
++        var st=(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State)a[3];double[] n=(double[])a[4],old=(double[])a[5];double u=(Double)a[6];
++        double t=st.temperature(),p=st.pressure();var m=inv.solids().moments();double us=m.internalEnergy(t),vs=m.volume();
++        double wall=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.capacityVolume(inv.wallCapacity());
++        double consumed=0,made=0,nOld=0,nNew=0;var sb=new StringBuilder();
++        for(int c=0;c<n.length;c++){double d=n[c]-old[c],w=model.molecularWeight(c);if(d<0)consumed+=-d*w;else made+=d*w;nOld+=old[c];nNew+=n[c];if(d!=0)sb.append(' ').append(c).append(':').append(String.format(Locale.ROOT,"%.6e->%.6e",old[c],n[c]));}
++        out.println("  RESTATE_IN "+kind+" T="+t+" P="+p+" wall="+wall+" rigid="+inv.rigid()+" open="+inv.open()+" invVolume="+inv.volume()+" invU="+inv.internalEnergy()+" targetU="+u+" solidsU="+us+" solidsV="+vs
++            +" consumedKg="+consumed+" madeKg="+made+" molesOld="+nOld+" molesNew="+nNew+(a.length>7?" heat="+a[7]+" energy="+a[8]+" after="+InventoryEquilibrium.state((com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State)a[9]):"")+" | state "+InventoryEquilibrium.state(st));
++        if(a.length>10){var plan=(com.wormzjl.icheme.science.solute.CrackingPlan)a[10];double[] mm=(double[])a[12];double rate=0;for(int c=0;c<plan.carriers()&&c<old.length;c++)rate+=plan.rate(c,t)*old[c]*mm[c];
++            out.println("    CRACK crackedKg="+a[11]+" rateKgPerS="+rate+" secondsOfCracking="+((Double)a[11]/rate)+" flagKg="+(com.wormzjl.icheme.science.solute.CrackingPlan.FLAG*inv.volume()));}
++        out.println("    MOLES_CHANGED"+sb);
++        out.println("    MOLES_NEW "+Arrays.toString(n));
++        out.println("    MOLES_OLD "+Arrays.toString(old));
++        tryUV(model,"UV(new)",t,p,u-us,wall-vs,n,us);
++        if(kind.equals("speciate"))tryUV(model,"UV(old)",t,p,inv.internalEnergy()-us,wall-vs,old,us);
++        try{var f=model.flashTP(t,p,old,()->{});out.println("    TP(old) "+InventoryEquilibrium.state(f));}catch(RuntimeException e){out.println("    TP(old) failed "+e);}
++    }
++    static void tryUV(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model,String label,double t,double p,double u,double v,double[] n,double us){
++        int[] count={0};
++        try{var r=model.equilibriumAtVolume(t,p,u,v,n,()->count[0]++);
++            if(r==null){out.println("    "+label+" null (not converged or refused) evaluations="+count[0]);try{out.println("      ENGINE "+model.probeUV(t,p,u,v,n));}catch(RuntimeException e){out.println("      ENGINE threw "+e);}return;}
++            double[] got=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(r);double dn=0;for(int c=0;c<n.length;c++)dn=Math.max(dn,Math.abs(got[c]-n[c])/Math.max(1e-30,Math.abs(n[c])));
++            out.println("    "+label+" evaluations="+count[0]+" bits="+com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.phaseBits(r)+" dU/U="+((r.internalEnergy()-u)/u)+" maxRel(dn)="+dn+" dV="+(r.volume()-v)+" | "+InventoryEquilibrium.state(r));
++        }catch(RuntimeException e){out.println("    "+label+" threw "+e+" evaluations="+count[0]);}
++    }
 +    public static String stack(Throwable t) {
 +        var b=new StringBuilder();int k=0;
 +        for(var e:t.getStackTrace()){String c=e.getClassName();if(!c.startsWith("com.wormzjl")||c.endsWith("NetworkTraceHook")||c.endsWith("TraceProbe"))continue;if(c.endsWith("HoldFuzzTest"))break;b.append(c.substring(c.lastIndexOf('.')+1)).append('.').append(e.getMethodName()).append(':').append(e.getLineNumber()).append(" < ");if(++k>=16)break;}
@@ -399,7 +473,7 @@ index 000000000..09fbddb3b
 +    }
 +    /** One line per active-set pass of a step solve while armed. */
 +    public static void pass(String line,StepEquations e){if(ARMED&&passes++<passLimit){out.println("  ASPASS "+line);if(BRIEF){var sb=new StringBuilder("    SEGMENTS");for(int p=0;p<e.segments.length;p++)for(int k=0;k<2;k++)if(e.segments[p][k]!=null)sb.append(" pipe").append(p).append('/').append(k).append('=').append(StepEquations.describe(e.segments[p][k]));out.println(sb);}if(BRIEF)try{out.println("    START "+brief(e,e.initial()));}catch(RuntimeException ex){out.println("    START failed "+ex);}}}
-+    public static void install(){PassiveStepSolver.PASS_HOOK=NetworkTraceHook::pass;StepEquations.SEGMENT_HOOK=s->{if(ARMED&&segmentLines++<passLimit)out.println("  "+s);};}
++    public static void install(){SoluteExchange.RESTATE_HOOK=NetworkTraceHook::restate;PassiveStepSolver.PASS_HOOK=NetworkTraceHook::pass;StepEquations.SEGMENT_HOOK=s->{if(ARMED&&segmentLines++<passLimit)out.println("  "+s);};}
 +    static int segmentLines;
 +    static final boolean BRIEF=Boolean.getBoolean("holdFuzz.traceBrief");
 +    static String brief(StepEquations e,double[] x) {
