@@ -2,6 +2,8 @@
 
 Batch `2026-11-24-junction-trace-slope`. The owner, 2026-11-24: "Design the package first". It follows the refuted fix 5b (`SEGMENT_ARRIVALS_PLAN.md`, "Refuted"). Written by the main thread from the code at `c74064529` (`PhaseDraw`, `StepEquations.decideSegments`, `drawn`, `capLimit`, `buildSparsity`) and the thread's measurements on fix 5's rig. Nothing is built. Labels: measured (the thread's runs), read, derived (not run).
 
+**Status: form H refuted on its build, 2026-11-24, by the measurements this plan required. Nothing of it is in the code. See "Refuted" at the end; the sections between are the plan as written.**
+
 ## Expected behaviour
 
 A vessel's bottom port, over one step, is in one of two states:
@@ -57,3 +59,19 @@ If a cell has no consistent segment, H is refuted as 5b was: the build is droppe
 ## Not in this package
 
 The exact stream X; the gas's own rule (`displaced`); OVERFLOW ends; a vessel's design pressure.
+
+## Refuted (2026-11-24, measured by thread `hold-trace`; its report `.claude/worktrees/solute-t2-ab78eb/tmp/hold-fixes-h/REPORT.md`)
+
+H was built as written (the arrivals, the two thresholds, the retry after `drainedSeeds`; step 4 not built) and measured before any commit. The build is kept as `tools/drum-hold-replay/trace/port-runout-h-refuted.diff` with its finding (`46f128362`, tools only); the code stands at `c74064529`.
+
+- M1, the grid: 35 of 36 cells converge. The cell that does not (feed 1.3325 MPa, film 2.84 g, 0.1 s: c 0.023, a 0.640): the sealed pass at 0.378 kg/s fails, its failure changes the seeds, the next pass decides sealed from a flow under c, so the retry is never reached, and it fails again.
+- M2: `SegmentBandTest`'s settle, which passes at `c74064529`, holds at step 84 of 256 (steps 0 to 83 run sealed with no failed pass). There c 0.720, a 1.447 and the decision flow is 1.442, just under a. The sealed pass ends on the iteration limit (residual 0.166); the pinned retry, decided at 0.948, stalls in the line search (0.051).
+- M3 and M5 were not reached. M4: the ledger exact to 1e-15 relative in every converged cell.
+
+What the grid shows beyond the two refuting points (measured; read by the main thread from the table):
+
+- The sealed pass fails in 20 of the 36 cells, and in every one of them the flow over the step exceeds the film (film 2.84 g and 10 g at 0.05 and 0.1 s, 72.7 g at 0.1 s) although the arrivals cover it by far (0.62 to 0.88 kg/s arriving against a flow of 0.38 to 1.45). The sealed pass converges wherever the film alone covers the step's flow. So the derived claim "sealed is consistent exactly where q_m <= a" does not describe what the Newton finds: a liquid drawn at the end state from a film much smaller than the step's throughput does not converge here. Why is not known; it was not traced.
+- In those cells the pinned pass converges, as it does today, with a small mixed flow (0.07 to 0.19 kg/s, mostly gas) while 0.6 to 0.9 kg/s arrives: gas blown through a port whose vessel is filling. That is the present code's answer too.
+- The derived claim "a pinned root above c wherever the sealed pass has none" failed once, at step 84, where the sealed answer sits on its edge (q near a).
+
+Decision of the main thread: no third form from the desk. Two forms were derived and both failed on runs. The next step for this defect is a trace, not a law: why the sealed pass does not converge when the film is smaller than the step's flow (one cell of the grid, the Newton's iterates and the rows that stall). Its own package, after this batch.
