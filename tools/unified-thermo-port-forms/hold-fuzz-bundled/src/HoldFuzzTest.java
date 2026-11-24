@@ -280,7 +280,7 @@ class HoldFuzzTest {
                     break;
                 }
             },
-                    ()->0L,new IslandCoordinator.Settings(Long.getLong("holdFuzz.wallNanos",2_000_000_000L),Long.getLong("holdFuzz.softNanos",1_500_000_000L),64,false,100,CertificatePolicy.defaults()).withTime(TIME),ledger::onlineTick);
+                    ()->0L,new IslandCoordinator.Settings(Long.getLong("holdFuzz.wallNanos",IslandCoordinator.Settings.DEFAULT_HARD_BUDGET_NANOS),Long.getLong("holdFuzz.softNanos",IslandCoordinator.Settings.DEFAULT_SOFT_BUDGET_NANOS),64,false,100,CertificatePolicy.defaults()).withTime(TIME),ledger::onlineTick);
             registry=new PhysicalRegistry(ledger,model,InlineFilter.empty(),new PhysicalRegistry.Host() {
                 public IslandCoordinator coordinator(){return coordinator;}
                 public void topology(String dimension,Set<UUID> events,Set<Long> affected,List<IslandCoordinator.Replacement> replacements,long committed,long online,
