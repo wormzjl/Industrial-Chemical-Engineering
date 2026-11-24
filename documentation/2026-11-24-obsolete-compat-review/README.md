@@ -2,7 +2,7 @@
 
 Purpose: find the code, tests, assets and translation keys that `main` still carries for obsolete features, obsolete equipment and old worlds, after the one-valve exchanger bypass (removed on `claude/hold-trace-c236d8`) showed the pattern.
 
-Status: 2026-11-24: A1 to A4, C1, C2 removed on `claude/obsolete-compat-review-bbc62d` (compiled; test run pending the main thread); class B planned, not built. Not merged.
+Status: 2026-11-24: A1 to A4, C1, C2 removed on `claude/obsolete-compat-review-bbc62d` (compiled; lane test step run, one expected failure before the translation commit); class B planned, not built. Not merged.
 
 Scope (owner, 2026-11-24): the mod is not released, so worlds of older versions need not load. The general, future-proof compatibility system stays; compatibility tied to one past update is removable.
 
@@ -20,7 +20,6 @@ Scope (owner, 2026-11-24): the mod is not released, so worlds of older versions 
 ## Open items
 
 - Main thread or owner: plan decisions D1 (shells and drafts with no saved number), D2 (B5 in P2), D3 (`powerReady`), D4 (a deferred `pressure_valve` at schema 37 is refused).
-- Main thread: the part-1 test run (affected selection of 868 classes; the lane-file form is blocked by agent-guard).
 - Left from part 1: `equipment_cladding_flat` (+ `_n`, `_s`) kept for `ReflectionClassTest`; A6 (`CalculatorColumn.saveForm`) and A7 (6-field `Snapshot`) found.
 - C2 needs the translation commit at merge preparation (39 keys gone from en_us only).
 - B1 to B9: build per the plan, packages P1 to P3.
@@ -29,3 +28,4 @@ Scope (owner, 2026-11-24): the mod is not released, so worlds of older versions 
 
 - 2026-11-24: review of `main` at `bf71e5866`, sub-thread of the main thread; scope widened twice by the owner (tests and translation keys; old-world compatibility tied to one update is removable). No Gradle run. Scratch in `tmp/obsolete-compat-review/`.
 - 2026-11-24: part 1 on `claude/obsolete-compat-review-bbc62d`: A1 `da959b83c`, A2 `0b660a1a2`, A4 `ffe76d275`, A3 `4ac9281bb` (new test helper `SnapshotBuilder`), C1 `c143d960b` (9 textures), C2 `87b008fcf` (39 en_us keys). `compileJava compileTestJava` and `testClasses compileFluidGameTestJava` pass at `--max-workers 4`. Part 2: the class B plan, the baseline rule line in `AGENTS.md` and `rules/saves.md`, the review's B0, B1, A5, B5, B7, C1 rows corrected (baseline = current number, no renumbering), rows A6 and A7 added.
+- 2026-11-24: part-1 test run, the lane's own test step once (`LANE_OUT=tmp/obsolete-part1/lane LANE_WORKERS=4 LANE_FORKS=4 bash tools/merge-lane/lane.sh head test` at `6261ad015`): test 477 classes, 2890 tests, 1 failure; holdGates 12 classes, 89 tests; columnGates 70, 374; equipmentGates 12, 149 (UnitTextTest passed); 3502 tests in all. The one failure is `LanguageFilesTest.everyTranslationHasTheEnglishKeysAndArguments`: es_es, fr_fr, ja_jp and zh_cn each hold the 41 keys removed from en_us (C2 39, A1 2), and nothing else; the translation commit clears it. No other failure, no pinned reference moved. The GameTest and campaign steps are due (WorldTopologyLedger changed) and are left to the batch's final lane.
