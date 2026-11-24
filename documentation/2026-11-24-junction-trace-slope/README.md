@@ -4,7 +4,7 @@ Purpose: coking-random seed 15 held in the final lane of 0.37.1 on "Singular New
 
 Lane: solver (`science/fluid/network/StepEquations`, `science/fluid/solver/PhaseLayout`, `SparseNewton`). Class: defect fix.
 
-Status: merge prepared 2026-11-24, not merged. Built on `claude/hold-trace-c236d8` (code head `979e92dea`), with the obsolete-compat batch merged in (`a804fa000`); the final lane ran once on `a804fa000` / `92009e62c`, its wall-deadline replay too (13 of the 62 watch seeds hold, 42 before). Merge preparation on the same branch: the documents branch merged, `CHANGELOG.md`, the code guide, the translation commit; tutorial: no change.
+Status: Merged into `main` as 0.37.2, 2026-11-24 (final lane on `a804fa000`). Built on `claude/hold-trace-c236d8` (code head `979e92dea`), with the obsolete-compat batch merged in (`a804fa000`); the final lane ran once on `a804fa000` / `92009e62c`, its wall-deadline replay too (13 of the 62 watch seeds hold, 42 before). Merge preparation on the same branch: the documents branch merged, `CHANGELOG.md`, the code guide, the translation commit; tutorial: no change.
 
 ## Documents
 
@@ -42,6 +42,7 @@ Status: merge prepared 2026-11-24, not merged. Built on `claude/hold-trace-c236d
 - 2026-11-24: the 11 wall-deadline seeds replayed alone, once (the lane's own campaign command per class with those seeds only, nothing else running): cold 431, bundled 59 and 707, coking 118 and 157 clean; bundled 431 and 678, coking 246, 431 and 908 held again on the wall deadline; coking 279 held, now on a line-search stall (residual 114.01). Counted result: 13 holds against 42 on the same 62 seeds at `a8d8691b7`. Bundled 678 is the one seed that was clean there and holds now; it stops at the same tick in both runs (1968, last committed 1876), as do bundled 431 (1377) and coking 908 (3379): candidate, a stuck solve and not load.
 - 2026-11-24: the owner: "Trace 678 first". Traced by the thread (three runs of the seed alone): the code without the step bound runs it clean, the bound without the merge holds it the same way. With the bound a pass-through bag tank reaches its film (0.11 kg) and the step locks between 1/64 and 1/16 s; without it the tank's pinned passes never converge and it stays at kilograms. `SLOT_RATIO_STEP_PLAN.md`, "Bundled 678".
 - 2026-11-24: merge preparation (the owner: "Keep, start merge prep"), by the thread on `claude/hold-trace-c236d8`: the documents branch merged; `CHANGELOG.md` checked against the commits and its tooling line added; tutorial: no change; the code guide chapters of both batches; the translation commit (the 41 keys gone from the four languages); `LanguageFilesTest` 2 and `UnitTextTest` 1 pass. `JUNCTION_TRACE_SLOPE_REVIEW.md`, "Merge preparation".
+- 2026-11-24: released in 0.37.2 with the obsolete-compat batch (the owner: "Merge as 0.37.2"). The final lane ran once on `a804fa000` (watch list `92009e62c`): 4,377 tests (the one failure, `LanguageFilesTest`, cleared by the translation commit), chain-100 exact, 141 GameTests; with its wall-deadline replay 13 of the 62 watch seeds held against 42 at `a8d8691b7`, bundled 678 new.
 
 ## Open items
 
@@ -52,5 +53,4 @@ Status: merge prepared 2026-11-24, not merged. Built on `claude/hold-trace-c236d
 - Not built, held in the final lane and its replay: cold 65, 101, 803; coking 6, 441, 621, 824, 279, 246, 431, 908; bundled 431.
 - `TraceStepFloorTest`'s residual moved under the step bound (4.94e-12 to 1.42e-10, the tank line -0.033585 to -0.032795 kg/s); not explained; its assertions pass.
 - On the code without the step bound (`c74064529`) bundled 678's tank returns to its placement air (G--, 1.145 kg in 1 m3) at ticks 1876, 1974 and 1998; what sends it back is not checked in code.
-- Merge to `main`: the owner's word, with the `mod_version` the owner chooses (0.37.2 or 0.38.0) and the version heading in `CHANGELOG.md`. This batch merges with the obsolete-compat batch (`2026-11-24-obsolete-compat-review`), whose branch the work branch holds.
 - A sealed vessel has no design pressure or temperature: coking 274's tank reaches 11.6 MPa committed and nothing relieves or ruptures. The owner, 2026-11-24: "design P T will be another work package". Not part of this batch.

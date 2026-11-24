@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.37.2] - 2026-11-24
+
 ### Changed
 
 - Before the first public release each saved format has one baseline, its current number: fluid facts 37, control store 6, accessory store 7, pollution store 2, shape fields 18. A world saved by an older development build is refused whole with its files kept (an older pollution store is set aside and started empty); a shell or build record whose shape lacks a field of the baseline is removed whole, and such a draft proposes the default design. The readers, defaults, aliases and corpus images of earlier versions are gone; the framework for later versions stays (`673ead927`, `79b8f16e1`, `4e494b7c9`, `66fa1ae9a`, `f9b1ded50`, `093d4ff96`, `2026-11-24-obsolete-compat-review`).
