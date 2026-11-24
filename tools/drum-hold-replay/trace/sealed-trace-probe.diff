@@ -100,7 +100,7 @@ index a68505108..36d55a2a3 100644
          boolean same(PassOrigin other){return carry==other.carry&&seeds==other.seeds&&balance==other.balance&&start==other.start;}
      }
 diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java b/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java
-index daf77d085..0d002ebd1 100644
+index daf77d085..4d5035d19 100644
 --- a/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java
 +++ b/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java
 @@ -423,7 +423,10 @@ final class StepEquations implements SparseNewton.Equations {
@@ -115,7 +115,7 @@ index daf77d085..0d002ebd1 100644
      }
      /**
       * The segments of this pass, decided from the flows its start point carries: the start point's edge unknowns are
-@@ -433,6 +436,66 @@ final class StepEquations implements SparseNewton.Equations {
+@@ -433,6 +436,73 @@ final class StepEquations implements SparseNewton.Equations {
       * again from the converged flows (decision D11). A later round decides within each connection's band
       * ({@link #segmentBand}) about the round before it.
       */
@@ -139,6 +139,13 @@ index daf77d085..0d002ebd1 100644
 +        initialPoint[edgeOffset+edge]=root;
 +        PROBE_PINNED_START_REPORT=String.format(java.util.Locale.ROOT,"edge %d start law flow %.6f -> %.9f (row %.3e at the root, %.6e at the old start); at the root: %s",
 +                edge,y0,root,row.applyAsDouble(root),row.applyAsDouble(y0),probeEdge(initialPoint,edge));
++    }
++    /** Whether column {@code c} is an amount the .99 rule reads, and the density the port's leaving end draws at {@code x} (run C of form A). */
++    boolean probeAmount(int c){return c<edgeOffset&&amountVariables[c];}
++    double probeRho(double[] x,int edge) {
++        decode(x);var tr=cachedTransport;var pipe=graph.pipes().get(edge);
++        double y=x[edgeOffset+edge],q=flow(edge,y,tr);int end=q>=0?0:1;
++        return drawn(segments[edge][end],edge,end,tr[end==0?pipe.first():pipe.second()],q).density;
 +    }
 +    String probeRow(int row) {
 +        for(int node=0;node<layout.length;node++)if(layout[node]!=null&&row>=offsets[node]&&row<offsets[node]+layout[node].size())return "node"+node+":"+layout[node].probeRow(row-offsets[node],graph.reservoirs().get(node).junction());
@@ -207,7 +214,7 @@ index 9bcc97ce1..47192d922 100644
      public int amountVariable(int component){return amountIndex[component];}
      /**
 diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/solver/SparseNewton.java b/src/main/java/com/wormzjl/icheme/science/fluid/solver/SparseNewton.java
-index b6dc18f0f..297733e37 100644
+index b6dc18f0f..96938666f 100644
 --- a/src/main/java/com/wormzjl/icheme/science/fluid/solver/SparseNewton.java
 +++ b/src/main/java/com/wormzjl/icheme/science/fluid/solver/SparseNewton.java
 @@ -85,6 +85,8 @@ public final class SparseNewton {
@@ -246,24 +253,32 @@ index b6dc18f0f..297733e37 100644
              if(!Double.isFinite(alpha)||alpha<=0)throw new Nonconvergence("No feasible Newton direction",x);
              for(int backtrack=0;backtrack<settings.backtracks();backtrack++,alpha*=.5) {
                  checkpoint.run();if(backtrack>0)SolverDiagnostics.count(SolverDiagnostics.newtonBacktracks);
-@@ -307,13 +313,15 @@ public final class SparseNewton {
+@@ -288,6 +294,7 @@ public final class SparseNewton {
+                 try {
+                     calls++;SolverDiagnostics.count(fresh?SolverDiagnostics.newtonStepEvaluationsFresh:SolverDiagnostics.newtonStepEvaluationsStale);
+                     double[] next=evaluate(equations,candidate,n);double nextNorm=equations.residualNorm(next);
++                    if(probeNotes.length()<4000)probeNotes.append(String.format(java.util.Locale.ROOT,"[trial %.4g norm %.4e]",alpha,nextNorm));
+                     // Natural (affine-invariant) merit prevents a nearly exact hydraulic row from
+                     // forcing tiny steps while stiff liquid-volume/material rows still need correction.
+                     // Acceptance is measured in the same linearized state coordinates as the Newton step.
+@@ -307,13 +314,15 @@ public final class SparseNewton {
                          // stalled searches still force a fresh Jacobian immediately.
                          refresh=reduction>.8||++iterationsSinceRefresh>=8;
                          if(refresh)SolverDiagnostics.count(reduction>.8?SolverDiagnostics.newtonRefreshesStalled:SolverDiagnostics.newtonRefreshesAged);
 -                        x=candidate;f=next;norm=nextNorm;accepted=true;break;
-+                        probeAccepted=alpha;probeBacktracks=backtrack;x=candidate;f=next;norm=nextNorm;accepted=true;break;
++                        probeAccepted=alpha;probeBacktracks=backtrack;probeNotes.append(nextNorm<norm*(1-1e-4*alpha)||nextNorm<=settings.tolerance()?"[accepted by norm descent]":String.format(java.util.Locale.ROOT,"[accepted by the natural merit %.4e < %.4e]",reduction*norm(direction),norm(direction)));x=candidate;f=next;norm=nextNorm;accepted=true;break;
                      }
                  }catch(IllegalArgumentException outsideDomain){
                      // A smaller Newton step may stay in the valid domain.
                      if(outsideDomain instanceof ThermoHold met)hold=met;
-+                    if(probeNotes.length()<400)probeNotes.append("[domain@").append(String.format(java.util.Locale.ROOT,"%.3g",alpha)).append(": ").append(String.valueOf(outsideDomain.getMessage()),0,Math.min(120,String.valueOf(outsideDomain.getMessage()).length())).append("]");
++                    if(probeNotes.length()<4000)probeNotes.append("[domain@").append(String.format(java.util.Locale.ROOT,"%.3g",alpha)).append(": ").append(String.valueOf(outsideDomain.getMessage()),0,Math.min(120,String.valueOf(outsideDomain.getMessage()).length())).append("]");
                  }
              }
 +            {var probe=ITERATION_PROBE;if(probe!=null)probe.iteration(equations,iteration,probeX,probeF,probeNorm,direction,probeAlpha,probeAccepted,accepted?probeBacktracks:settings.backtracks(),fresh,probeNotes.toString());}
              if(!accepted) {
                  // A direction that never contracts is the one case where the skipped backward-error
                  // check matters: pay it here, so a genuinely bad factorization still refreshes.
-@@ -323,10 +331,11 @@ public final class SparseNewton {
+@@ -323,10 +332,11 @@ public final class SparseNewton {
                      workspace.invalidate();throw new Nonconvergence("Singular Newton Jacobian: "+failure.getMessage(),x);
                  }
                  if(!fresh){SolverDiagnostics.count(SolverDiagnostics.newtonRefreshesFailed);refresh=true;continue;}
