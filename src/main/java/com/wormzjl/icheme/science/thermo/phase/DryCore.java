@@ -190,20 +190,21 @@ final class DryCore {
     }
 
     /**
-     * A dry split. The denser phase is the liquid and the lighter the vapour, unless both are liquid-like
+     * A dry split. The denser phase by mass is the liquid and the lighter the vapour ({@link CubicPhaseEvaluator#liquidOfTwo}), unless both are liquid-like
      * ({@code PIP > max(1, Z)} on each product's own root) and denser than the cubic's critical volume
      * ({@link PhaseIdentification#denseLiquidLike}: a dense gas beside a liquid at 8 to 10 MPa has a parameter just above
      * one while less dense than {@code 3.9514 b}) and the split lies outside the declared critical band: then it is
-     * {@link Classification#LIQUID_LIQUID} with both phases {@link PhaseKind#LIQUID}, the lighter first. Inside the band
+     * {@link Classification#LIQUID_LIQUID} with both phases {@link PhaseKind#LIQUID}, the lighter (by molar volume) first. Inside the band
      * the parameter is no label to trust (next to a critical point it runs to plus or minus infinity), so a split there
      * stays vapour-liquid.
      */
     private EquilibriumResult twoPhaseResult(double t, double p, PhaseCompetition competition, Feed material, Workspace w) {
         PhaseState liquid = w.liquidState;
         PhaseState vapour = w.vaporState;
-        boolean swapped = vapour.molarVolume() < liquid.molarVolume();
         boolean band = criticalBand.inBand(t, p, material) || w.tieLine < BAND_TIE_LINE;
         boolean liquidLiquid = !band && w.liquidProductDenseLiquidLike && w.vapourProductDenseLiquidLike;
+        // Two liquids name no vapour: they are listed lighter first by molar volume, as Classification.LIQUID_LIQUID states.
+        boolean swapped = liquidLiquid ? vapour.molarVolume() < liquid.molarVolume() : !evaluator.liquidOfTwo(liquid, vapour);
         PhaseState lighterState = swapped ? liquid : vapour;
         PhaseState denserState = swapped ? vapour : liquid;
         PhaseAmounts lighter = new PhaseAmounts(liquidLiquid ? PhaseKind.LIQUID : PhaseKind.VAPOR, null, t, p,

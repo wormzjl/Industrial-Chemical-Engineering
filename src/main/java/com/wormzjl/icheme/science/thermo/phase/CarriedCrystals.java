@@ -124,12 +124,12 @@ final class CarriedCrystals {
      * crystal-rich product is the answer. Both products dense outside the critical band (the test of {@link DryCore#twoPhaseResult})
      * are two liquids, the crystal-rich one the crystal's stand-in in a liquid slot of its own (W3b, option A: the network
      * carries two liquids; the feed as one liquid was the one-liquid-slot workaround, a merged liquid at a composition the
-     * fluid equilibrium splits). Otherwise a crystal-rich denser product is the stand-in beside a vapour: it keeps its
+     * fluid equilibrium splits). Otherwise a crystal-rich denser product (by mass, {@link CubicPhaseEvaluator#liquidOfTwo}) is the stand-in beside a vapour: it keeps its
      * crystal species and the lighter product takes every other species, the shape a crystal is carried in. In the vapour the crystal's mass would take a gas's volume and
      * energy (a CO2 let-down below the triple point, stated all vapour, ran to CO2's 90 K floor).
      */
     int carriedSplit(double t, Feed material, Workspace w) {
-        boolean swapped = w.vaporState.molarVolume() < w.liquidState.molarVolume();
+        boolean swapped = !evaluator.liquidOfTwo(w.liquidState, w.vaporState);
         double[] denser = swapped ? w.vaporAmounts : w.liquidAmounts;
         double[] lighter = swapped ? w.liquidAmounts : w.vaporAmounts;
         boolean denserRich = crystalRich(denser, swapped ? w.vaporState : w.liquidState, t, w);
