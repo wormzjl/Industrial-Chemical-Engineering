@@ -2,7 +2,7 @@
 
 Batch `2026-11-24-junction-trace-slope`. The owner, 2026-11-24: "Design the step bound". Written by the main thread from the code at `c74064529` (`StepEquations.maximumStep` and `project`, `PhaseLayout.decode`, `SparseNewton.solve`, `PassiveStepSolver`'s constants) and the traced step of thread `hold-trace` (`PORT_LIQUID_RUNOUT_PLAN.md`, "Form A measured").
 
-**Status: planned, not built.**
+**Status: approved by the owner and measured on the rig, 2026-11-24; kept by the plan's rule; the commit and the selection run are in progress on `claude/hold-trace-c236d8`. See "Measured" at the end.**
 
 ## Expected behaviour
 
@@ -69,3 +69,18 @@ Kept only if N1, N3, N4 and N5 hold. Otherwise nothing goes into `src`; the buil
 If kept: one commit with `SlotRatioStepTest` (the bound on a constructed direction: a held slot amount with `d = -32` gives `ln 100 / 32`; a trace slot amount gives 1; `d > 0` with the reference slot held gives the same bound; and the 0.1 s cell: the step accepted, the cushion's end mass within 5 % of its start, the ledger exact). Then one selection run (`testClasses`, `node tools/merge-lane/affected.mjs select`, the picks with `--tests` after each task), every moved printed line listed. No seed replay, no campaign; the final lane judges the seeds.
 
 Done: the commit, the test class, N1 to N5 with their numbers, the counts, the moved results, and what was not met.
+
+## Measured (2026-11-24, thread `hold-trace`, working tree on `c74064529`, form A not applied)
+
+| | Result |
+|---|---|
+| Hand check | the traced cell's first step is bounded at 0.135768 by `ratio[c12, s0]`, not 0.1436 by c10: every held ratio bounds (c7 to c12 ask for -30.3 to -33.9, nitrogen for -27.95), and the plan had taken c10 alone at form A's start. After the step the largest ratio move is 4.605, the temperature 10.7 K lower, oil 2.30 to 11.8 g, gas 24.31 to 22.61 g |
+| N1, the three 2.84 g, 0.1 s cells | accepted on the first, pinned pass in 12, 12 and 13 iterations; no fold; end gas 21.47, 21.12 and 21.74 g, end oil 70.4, 85.5 and 59.6 g |
+| N2, cell F from its unchanged start | converges on the first pass in 12 iterations at form A's answer (q 0.072764, oil 34.83 g, gas 24.51 g): form A is not needed |
+| N3, 941's state | the 0.1 s step completes at the answer of `c74064529` (72.69 g of oil, 100,918.3 Pa) on its third pass; the 20 s interval: 10 accepted and 5 rejected as before, now with no failed pass and no fold |
+| N4, the grid | 35 of 36 accepted; the hold is the active-set cycle cell. 364 Newton iterations, 14 bounded by a ratio (c12 twelve times, nitrogen twice), none on the iteration limit |
+| N5 | `SegmentBandTest` 3 of 3; every ledger within 5e-15 |
+
+Corrections to the plan: the expected "gas near 24.3 g" was wrong. A pinned port draws gas for the rest (about 5.2 g in the step against 2.4 g evaporated), so the cushion ends near 88 % of its start; the test asserts 80 % and the gas ledger.
+
+Not covered (measured, one run of 941's state alone): on that taut rigid tank the first pass of the 0.1 s step ends on the iteration limit near the answer (residual 0.0228). The fresh Jacobians of iterations 1 and 2 repeat the collapse and three bounded steps take the gas from 29.0 to 22.5, 14.7 and 0.7 g; the natural merit accepts them with the norm rising (5.60, 5.63, 6.89). The direction then turns and the pass creeps back. The bound limits one step's loss, not a pass's. The outcome is not worse than before (there: singular after 3 iterations, the cushion folded, a sealed stall, the flash recovery). The exact form of the bound would allow longer steps and is not built. Open.
