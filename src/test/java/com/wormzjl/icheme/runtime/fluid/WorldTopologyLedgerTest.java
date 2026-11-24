@@ -117,8 +117,9 @@ class WorldTopologyLedgerTest {
         var exact=FluidCheckpointCodec.decodeTopology(FluidCheckpointCodec.encodeTopology(applied),applied.onlineTick(),NO_RECOVERIES);
         assertEquals(applied.active(),exact.active(),"an applied hold survives an exact load");
         var unheld=new HashMap<>(applied.active());unheld.put(1L,new WorldTopologyLedger.Registration(at(1,0).device(),at(1,0).spec(),1));
-        var released=new WorldTopologyLedger.Snapshot(applied.onlineTick(),applied.nextIdentity(),unheld,List.of(),applied.constructed(),applied.destroyed(),applied.basis(),
-                applied.recoveries(),applied.restated(),applied.columns(),applied.shafts(),applied.stores(),applied.health(),applied.builds());
+        var released=SnapshotBuilder.of(applied.onlineTick(),applied.nextIdentity(),unheld,List.of(),applied.constructed(),applied.destroyed(),applied.basis())
+                .recoveries(applied.recoveries()).restated(applied.restated()).columns(applied.columns()).shafts(applied.shafts()).stores(applied.stores())
+                .health(applied.health()).builds(applied.builds()).build();
         assertArrayEquals(FluidFacts.world(released),FluidFacts.world(applied),"a registration's facts never carry its hold");
     }
     /**
@@ -161,8 +162,9 @@ class WorldTopologyLedgerTest {
         assertTrue(exact.shafts().get(held).held(),"a held part survives an exact load");
         assertFalse(exact.shafts().get(free).held(),"a free part stays free");
         var shafts=new HashMap<>(saved.shafts());shafts.put(held,shafts.get(held).withHeld(false));
-        var released=new WorldTopologyLedger.Snapshot(saved.onlineTick(),saved.nextIdentity(),saved.active(),List.of(),saved.constructed(),saved.destroyed(),saved.basis(),
-                saved.recoveries(),saved.restated(),saved.columns(),Map.copyOf(shafts),saved.stores(),saved.health(),saved.builds());
+        var released=SnapshotBuilder.of(saved.onlineTick(),saved.nextIdentity(),saved.active(),List.of(),saved.constructed(),saved.destroyed(),saved.basis())
+                .recoveries(saved.recoveries()).restated(saved.restated()).columns(saved.columns()).shafts(Map.copyOf(shafts)).stores(saved.stores())
+                .health(saved.health()).builds(saved.builds()).build();
         assertArrayEquals(FluidFacts.world(released),FluidFacts.world(saved),"a part's facts never carry its hold");
     }
     /**
@@ -246,9 +248,9 @@ class WorldTopologyLedgerTest {
     @Test void aNewNameForTheBasisKeepsEveryFact() {
         var empty=WorldTopologyLedger.Snapshot.empty(MaterialCatalog.bundled());
         var shaft=ShaftUnit.shaft(1,new PhysicalFluidTopology.Position("minecraft:overworld",0,64,0),0);
-        var saved=new WorldTopologyLedger.Snapshot(empty.onlineTick(),10,empty.active(),empty.events(),empty.constructed(),empty.destroyed(),empty.basis(),empty.recoveries(),
-                empty.restated(),empty.columns(),Map.of(1L,shaft),Map.of(1L,new com.wormzjl.icheme.science.machine.ElectricStore.Facts(5,true)),Map.of(2L,.5),
-                new WorldTopologyLedger.Builds(Map.of(3L,new WorldTopologyLedger.LinePaint(0x2271B3,0xA72920)),Map.of(),Map.of()));
+        var saved=SnapshotBuilder.of(empty.onlineTick(),10,empty.active(),empty.events(),empty.constructed(),empty.destroyed(),empty.basis()).recoveries(empty.recoveries())
+                .restated(empty.restated()).columns(empty.columns()).shafts(Map.of(1L,shaft)).stores(Map.of(1L,new com.wormzjl.icheme.science.machine.ElectricStore.Facts(5,true))).health(Map.of(2L,.5))
+                .builds(new WorldTopologyLedger.Builds(Map.of(3L,new WorldTopologyLedger.LinePaint(0x2271B3,0xA72920)),Map.of(),Map.of())).build();
         var renamed=saved.withBasis(WorldTopologyLedger.FluidBasis.capture(FluidFactsCompatTest.renamed()));
         assertNotEquals(saved.basis(),renamed.basis());
         assertEquals(saved.shafts(),renamed.shafts(),"shaft units");assertEquals(saved.stores(),renamed.stores(),"electric stores");
