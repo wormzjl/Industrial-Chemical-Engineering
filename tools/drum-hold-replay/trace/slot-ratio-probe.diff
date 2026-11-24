@@ -100,10 +100,10 @@ index 703221176..c5a8ad738 100644
          boolean same(PassOrigin other){return carry==other.carry&&seeds==other.seeds&&balance==other.balance&&start==other.start;}
      }
 diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java b/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java
-index 116301f81..18634c799 100644
+index 6f342d4bb..6fc6bcc64 100644
 --- a/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java
 +++ b/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java
-@@ -434,7 +434,10 @@ final class StepEquations implements SparseNewton.Equations {
+@@ -438,7 +438,10 @@ final class StepEquations implements SparseNewton.Equations {
              // choice multiplies nothing. The rule is {@link PassiveStepSolver#columnFromFirst}, which the start estimate states too.
              columnEnds[edge]=only>=0?only:columnFromFirst(first,second,difference,dz,initialPoint[edgeOffset+edge]>=0)?0:1;
          }
@@ -115,7 +115,7 @@ index 116301f81..18634c799 100644
      }
      /**
       * The segments of this pass, decided from the flows its start point carries: the start point's edge unknowns are
-@@ -444,6 +447,88 @@ final class StepEquations implements SparseNewton.Equations {
+@@ -448,6 +451,88 @@ final class StepEquations implements SparseNewton.Equations {
       * again from the converged flows (decision D11). A later round decides within each connection's band
       * ({@link #segmentBand}) about the round before it.
       */
@@ -306,6 +306,41 @@ index b6dc18f0f..96938666f 100644
          throw new Nonconvergence("Newton iteration limit at residual "+norm,x,hold);
      }
      private static int differentiate(Equations equations,double[] x,double[] f,double differenceStep,Runnable checkpoint,Workspace workspace) {
+diff --git a/src/test/java/com/wormzjl/icheme/runtime/fluid/ScratchCo2SliceTest.java b/src/test/java/com/wormzjl/icheme/runtime/fluid/ScratchCo2SliceTest.java
+new file mode 100644
+index 000000000..ceaa0217d
+--- /dev/null
++++ b/src/test/java/com/wormzjl/icheme/runtime/fluid/ScratchCo2SliceTest.java
+@@ -0,0 +1,29 @@
++package com.wormzjl.icheme.runtime.fluid;
++
++import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
++import com.wormzjl.icheme.science.fluid.network.*;
++import com.wormzjl.icheme.science.fluid.thermo.TestPhases;
++import java.util.Locale;
++import org.junit.jupiter.api.Test;
++
++/** Scratch (the slot ratio bound, 2026-11-24): LiquidCo2LetDownTest's 5 cm run, slice 5 per substep. Not committed. */
++class ScratchCo2SliceTest {
++    private static void log(String format,Object... args){System.err.println(String.format(Locale.ROOT,format,args));}
++    @Test void slice5() {
++        var t=new LiquidCo2LetDownTest();var pilot=t.pilot;
++        var graph=t.island(.05);var retained=new RetainedSolver();PassiveIntervalSolver.Result last=null;
++        double[] seconds={.05,5,5,5,5};
++        for(int slice=1;slice<=seconds.length;slice++) {
++            retained.committed(last);
++            if(slice==5){ScratchProbeBridge.install(LiquidCo2LetDownTest.TANK);SolverDiagnostics.ENABLED=true;SolverDiagnostics.reset();}
++            try{last=retained.solve(pilot,graph,seconds[slice-1],PassiveIntervalSolver.Settings.defaults(),()->{});}
++            finally{if(slice==5){ScratchProbeBridge.uninstall();SolverDiagnostics.ENABLED=false;}}
++            graph=last.graph();var tank=graph.reservoirs().get(LiquidCo2LetDownTest.node(graph,LiquidCo2LetDownTest.TANK));var s=tank.state();
++            log("CO2 slice %d: tank %.3f K %.1f Pa liquid %.4e m3 vapour %.4e m3 fluid %.4f kg; substeps %d/%d; reasons %s",slice,s.temperature(),s.pressure(),TestPhases.liquidVolume(s),s.vaporVolume(),
++                    tank.empty()?0:s.mass()-s.solidMoments().mass(),last.acceptedSubsteps(),last.rejectedSubsteps(),last.rejectionReasons());
++        }
++        var b=new StringBuilder();for(var a:SolverDiagnostics.attempts())b.append(String.format(Locale.ROOT,"%n  attempt %.6f %s (%s %.4g)",a.step(),a.accepted()?"accepted":"rejected",a.dominant(),a.error()));
++        log("CO2 slice 5 attempts:%s",b);
++        log("CO2 slice 5 solves:");for(var l:ScratchProbeBridge.lines)log("%s",l);
++    }
++}
 diff --git a/src/test/java/com/wormzjl/icheme/science/fluid/network/PassThroughTankRig.java b/src/test/java/com/wormzjl/icheme/science/fluid/network/PassThroughTankRig.java
 new file mode 100644
 index 000000000..9a8989e7d
@@ -406,6 +441,131 @@ index 000000000..9a8989e7d
 +        return (a + b) / 2;
 +    }
 +}
+diff --git a/src/test/java/com/wormzjl/icheme/science/fluid/network/ScratchAHighTraceTest.java b/src/test/java/com/wormzjl/icheme/science/fluid/network/ScratchAHighTraceTest.java
+new file mode 100644
+index 000000000..8c9e3590e
+--- /dev/null
++++ b/src/test/java/com/wormzjl/icheme/science/fluid/network/ScratchAHighTraceTest.java
+@@ -0,0 +1,119 @@
++package com.wormzjl.icheme.science.fluid.network;
++
++import static com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction.*;
++
++import com.wormzjl.icheme.fluid.support.FluidTestSupport;
++import com.wormzjl.icheme.runtime.fluid.HeatUnit;
++import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
++import com.wormzjl.icheme.science.equipment.HeatSides;
++import com.wormzjl.icheme.science.fluid.solver.SparseNewton;
++import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
++import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
++import java.util.*;
++import java.util.regex.Pattern;
++import org.junit.jupiter.api.Test;
++
++/**
++ * Scratch (the slot ratio bound, 2026-11-24, option 1 of the main thread): SetPointPlateauTest's A-high first traced 1 s step,
++ * per Newton iteration, with what sets alphaMax. The rig and the start are copied from SetPointPlateauTest. Not committed.
++ */
++class ScratchAHighTraceTest {
++    private static final Runnable NOOP=()->{};
++    private final FluidThermodynamics model=FluidTestSupport.networkModel();
++    private static final PipeResistance.Geometry STUB=new PipeResistance.Geometry(1,.05,.000045,0);
++    private static final long BAY=10,BAY_PIPE=PhysicalFluidTopology.sideIdentity(BAY);
++    private static final Pattern ACCEPT=Pattern.compile("\\[accepted by [^\\]]*\\]");
++    private static final String[] SLOT={"vapour","liquid","aqueous"};
++    private static void log(String format,Object... args){System.err.println(String.format(Locale.ROOT,format,args));}
++
++    private static PhysicalFluidTopology.Position at(int x,int y,int z){return new PhysicalFluidTopology.Position("minecraft:overworld",x,y,z);}
++    private static PhysicalFluidTopology.Device run(long id,int x,int y,int z,Kind kind,PipeResistance.Geometry geometry){return PhysicalFluidTopology.Device.builder(id,at(x,y,z),kind,EAST,geometry,new FlowControl.Passive()).build();}
++    private static PhysicalFluidTopology.Port port(PhysicalFluidTopology.Position cell,PhysicalFluidTopology.Direction face,PhysicalFluidTopology.ConnectionRole role){return new PhysicalFluidTopology.Port(cell,face,PassiveNetwork.PhasePort.BULK,role);}
++    private FluidThermodynamics.State water(double temperature,double pressure) {
++        double[] n=new double[model.componentCount()];n[n.length-1]=1;
++        n[n.length-1]/=model.flashTP(temperature,pressure,n,NOOP).volume();
++        return model.flashTP(temperature,pressure,n,NOOP);
++    }
++    private static int index(PassiveNetwork graph,long pipe){for(int e=0;e<graph.pipes().size();e++)if(graph.pipes().get(e).id()==pipe)return e;throw new AssertionError("no pipe "+pipe);}
++    private PassiveNetwork bay(HeatUnit.Control control,FluidThermodynamics.State feed,double sink) {
++        var shape=com.wormzjl.icheme.science.equipment.EquipmentShape.unit(com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.AIR_COOLER,3,6,
++                com.wormzjl.icheme.science.equipment.EquipmentShape.Heading.SOUTH,4);
++        var definition=HeatSides.of(shape).getFirst();
++        var unit=new HeatUnit(HeatSides.Unit.AIR_COOLER,HeatSides.Side.PROCESS,definition.area(),0).withControl(control);
++        var ports=List.of(port(at(10,0,10),WEST,PhysicalFluidTopology.ConnectionRole.INLET),port(at(0,0,0),EAST,PhysicalFluidTopology.ConnectionRole.OUTLET));
++        var side=PhysicalFluidTopology.Device.builder(BAY,ports.getFirst().cell(),Kind.HEAT_SIDE,NORTH,definition.passage(),new FlowControl.Passive()).ports(ports).heat(unit).build();
++        var devices=List.of(run(1,8,0,10,Kind.GENERATOR,STUB),run(20,9,0,10,Kind.PIPE,STUB),side,run(30,1,0,0,Kind.PIPE,STUB),run(2,2,0,0,Kind.VOID,STUB));
++        return PhysicalFluidTopology.compile(devices,Map.of(1L,new PassiveNetwork.Reservoir(1,0,feed,PassiveNetwork.NodeKind.GENERATOR),
++                2L,new PassiveNetwork.Reservoir(2,0,water(300,sink),PassiveNetwork.NodeKind.VOID))).islands().getFirst().graph();
++    }
++    private static HeatUnit.Control outlet(double target){return new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE,target,0,1);}
++    private static PassiveNetwork withTarget(PassiveNetwork graph,double value) {
++        var pipes=new ArrayList<>(graph.pipes());int e=index(graph,BAY_PIPE);var law=(AirCooled)pipes.get(e).heat();
++        pipes.set(e,pipes.get(e).withHeat(new AirCooled(law.area(),law.air(),law.draught(),new HeatControl(HeatControl.Target.OUTLET_TEMPERATURE,value,0,1),law.limit(),law.fanLimit(),law.conductance())));
++        return new PassiveNetwork(graph.reservoirs(),pipes,graph.scheduledTransfers());
++    }
++
++    private int pass=-1;
++    private final Map<String,Integer> ratioCounts=new TreeMap<>();
++    private final Map<String,StringBuilder> ratioSigns=new TreeMap<>();
++    private final Map<String,Integer> amountCounts=new TreeMap<>();
++    private int iterations,ratioBound;
++
++    private static int nodeOf(StepEquations eq,int column){for(int node=0;node<eq.layout.length;node++)if(eq.layout[node]!=null&&column>=eq.offsets[node]&&column<eq.offsets[node]+eq.layout[node].size())return node;return -1;}
++    private String nodes(StepEquations eq,double[] x) {
++        var b=new StringBuilder();
++        for(int node=0;node<eq.layout.length;node++)if(eq.layout[node]!=null)b.append(String.format(Locale.ROOT,"%n      node %d (id %d, %s): %s; slots %s",node,eq.graph.reservoirs().get(node).id(),eq.probeNodeKind(eq.offsets[node]),eq.probeNode(x,node),eq.probeSlots(node)));
++        return b.toString();
++    }
++    private String slot(StepEquations eq,double[] x,int node,int component,int slot) {
++        var layout=eq.layout[node];int total=eq.offsets[node]+layout.amountVariable(component);
++        double share=layout.slotShare(x,eq.offsets[node],component,slot),amount=x[total]*share,floor=eq.clampFloors[total];
++        return String.format(Locale.ROOT,"%s share %.6e amount %.6e floor %.3e (%.2f decades above)",SLOT[slot],share,amount,floor,Math.log10(amount/floor));
++    }
++    private String setter(StepEquations eq,double[] x,double[] d,int c) {
++        if(c<0)return "none";
++        int node=nodeOf(eq,c);var layout=eq.layout[node];int local=c-eq.offsets[node];
++        if(!eq.probeIsRatio(c))return String.format(Locale.ROOT,"%s (amount, .99 rule) x %.6e d %.6e floor %.3e (%.2f decades above)",eq.probeColumn(c),x[c],d[c],eq.clampFloors[c],Math.log10(x[c]/eq.clampFloors[c]));
++        int component=layout.ratioComponent(local),own=layout.ratioSlot(local);
++        var b=new StringBuilder(String.format(Locale.ROOT,"%s node %d id %d %s, %s slot %s, x %.6f d %.6f; losing:",eq.probeColumn(c),node,eq.graph.reservoirs().get(node).id(),eq.probeNodeKind(c),model.components().get(component),SLOT[own],x[c],d[c]));
++        if(d[c]<0)b.append(' ').append(slot(eq,x,node,component,own));
++        else for(int s=0;s<3;s++)if(s!=own&&layout.hasSlot(component,s))b.append(' ').append(slot(eq,x,node,component,s)).append(';');
++        return b.toString();
++    }
++    private String worst(StepEquations eq,double[] f) {
++        int at=0;for(int r=1;r<f.length;r++)if(eq.probeWeight(r)*Math.abs(f[r])>eq.probeWeight(at)*Math.abs(f[at]))at=r;
++        return String.format(Locale.ROOT,"%s %.3e (raw %.3e)",eq.probeRow(at),eq.probeWeight(at)*Math.abs(f[at]),f[at]);
++    }
++
++    @Test void trace() {
++        double target=391.3172;
++        var solver=new PassiveIntervalSolver(model);PassiveIntervalSolver.Result last=null;var graph=bay(outlet(399),water(400,200_000),101_325);
++        for(int i=0;i<12;i++){var settings=PassiveIntervalSolver.Settings.defaults();solver.replayStart(graph,last);last=solver.solve(graph,5,settings,NOOP,Math.min(settings.initialStep(),5),Map.of(),Map.of());graph=last.graph();}
++        int e=index(graph,BAY_PIPE);var prepared=graph.reservoirs().get(graph.pipes().get(e).second()).state();
++        log("AH prepared: bay outlet %.4f K %.3f kPa, flow %.5f kg/s (c74064529: 399.0310 K at 195.014 kPa, 0.21233 kg/s)",prepared.temperature(),prepared.pressure()/1000,last.endpointFlows()[e]);
++        graph=PassiveNetwork.sizeJunctionHoldups(withTarget(graph,target),model);
++        var step=new PassiveStepSolver(model);var planned=step.plan(graph,last.endpointFlows(),NOOP);
++        for(int n=0;n<planned.reservoirs().size();n++){var r=planned.reservoirs().get(n);log("AH node %d id %d kind %s junction %s fixed %s: %s",n,r.id(),r.kind(),r.junction(),r.fixed(),step.probeState(r.state()));}
++        PassiveStepSolver.PROBE_PASS=line->{if(line.startsWith("PASS "))pass++;log("%s",line.length()>500?line.substring(0,500)+"...":line);};
++        SparseNewton.ITERATION_PROBE=new SparseNewton.IterationProbe() {
++            @Override public void iteration(SparseNewton.Equations equations,int iteration,double[] x,double[] f,double norm,double[] d,double alphaMax,double alphaAccepted,int backtracks,boolean fresh,String notes) {
++                if(!(equations instanceof StepEquations eq))return;
++                if(iteration==0)log("SEED pass %d:%s",pass,nodes(eq,x));
++                int c=eq.probeBound(x,d);iterations++;
++                if(eq.probeIsRatio(c)){ratioBound++;int node=nodeOf(eq,c);String key=String.format(Locale.ROOT,"node %d id %d %s %s",node,eq.graph.reservoirs().get(node).id(),eq.probeNodeKind(c),eq.probeColumn(c));ratioCounts.merge(key,1,Integer::sum);ratioSigns.computeIfAbsent(key,k->new StringBuilder()).append(d[c]<0?'-':'+');}
++                else if(c>=0)amountCounts.merge(eq.probeColumn(c),1,Integer::sum);
++                var m=ACCEPT.matcher(notes);
++                log("IT pass %d it %d norm %.4e row %s | alphaMax %.6g set by %s | accepted %.6g backtracks %d %s %s",pass,iteration,norm,worst(eq,f),alphaMax,setter(eq,x,d,c),alphaAccepted,backtracks,fresh?"fresh":"chord",m.find()?m.group():"[not accepted]");
++            }
++            @Override public void end(SparseNewton.Equations equations,double[] x,double[] f,double norm,String reason) {
++                if(equations instanceof StepEquations eq)log("END pass %d %s norm %.4e row %s; last iterate:%s",pass,reason,norm,worst(eq,f),nodes(eq,x));
++            }
++        };
++        try {
++            try{var s=step.solve(planned,1,NOOP);var out=s.states().get(planned.pipes().get(e).second());log("AH step OK: outlet %.4f K %.3f kPa, iterations %d",out.temperature(),out.pressure()/1000,s.numerical().iterations());}
++            catch(SparseNewton.Nonconvergence x){log("AH step FAILED: %s",x.getMessage());}
++        } finally {PassiveStepSolver.PROBE_PASS=null;SparseNewton.ITERATION_PROBE=null;}
++        log("AH COUNTS iterations %d, bounded by a ratio %d, by an amount %s",iterations,ratioBound,amountCounts);
++        for(var k:ratioCounts.keySet())log("AH RATIO %s: %d iterations, d signs %s",k,ratioCounts.get(k),ratioSigns.get(k));
++    }
++}
 diff --git a/src/test/java/com/wormzjl/icheme/science/fluid/network/ScratchGaslessSeedTest.java b/src/test/java/com/wormzjl/icheme/science/fluid/network/ScratchGaslessSeedTest.java
 new file mode 100644
 index 000000000..6470516e5
@@ -471,6 +631,49 @@ index 000000000..6470516e5
 +            log("INTERVAL-END advanced %.6f accepted %d rejected %d reasons %s", iv.advancedSeconds(), iv.acceptedSubsteps(), iv.rejectedSubsteps(), iv.rejectionReasons());
 +        } finally { PassiveStepSolver.PROBE_PASS = null; StepEquations.PROBE_SEGMENTS = null; SparseNewton.ITERATION_PROBE = null; }
 +    }
++}
+diff --git a/src/test/java/com/wormzjl/icheme/science/fluid/network/ScratchProbeBridge.java b/src/test/java/com/wormzjl/icheme/science/fluid/network/ScratchProbeBridge.java
+new file mode 100644
+index 000000000..d8cdc7dbf
+--- /dev/null
++++ b/src/test/java/com/wormzjl/icheme/science/fluid/network/ScratchProbeBridge.java
+@@ -0,0 +1,37 @@
++package com.wormzjl.icheme.science.fluid.network;
++
++import com.wormzjl.icheme.science.fluid.solver.SparseNewton;
++import java.util.*;
++
++/** Scratch (the slot ratio bound, 2026-11-24): the network package's probes for a test in another package. Works on the head's and on c74064529's probes. Not committed. */
++public final class ScratchProbeBridge {
++    public static final List<String> lines=new ArrayList<>();
++    private static int solve,its,ratioIts;private static long tankId;
++    private static final Map<String,Integer> ratioKeys=new TreeMap<>();
++    private static boolean isRatio(StepEquations e,int c) {
++        try{var m=StepEquations.class.getDeclaredMethod("probeIsRatio",int.class);m.setAccessible(true);return (boolean)m.invoke(e,c);}
++        catch(NoSuchMethodException none){return false;}catch(ReflectiveOperationException x){throw new AssertionError(x);}
++    }
++    private static int nodeOf(StepEquations e,int c){for(int n=0;n<e.layout.length;n++)if(e.layout[n]!=null&&c>=e.offsets[n]&&c<e.offsets[n]+e.layout[n].size())return n;return -1;}
++    private static int tank(StepEquations e){for(int n=0;n<e.graph.reservoirs().size();n++)if(e.graph.reservoirs().get(n).id()==tankId)return n;return -1;}
++    private static void flush(){if(solve>0)lines.add(String.format(Locale.ROOT,"  solve %d: %d iterations, %d bounded by a ratio %s",solve,its,ratioIts,ratioKeys));its=0;ratioIts=0;ratioKeys.clear();}
++    public static void install(long tank) {
++        tankId=tank;solve=0;lines.clear();its=0;ratioIts=0;ratioKeys.clear();
++        PassiveStepSolver.PROBE_PASS=l->{
++            if(l.startsWith("PASS 0 ")){flush();solve++;}
++            if(l.startsWith("PASS ")||l.startsWith("FAIL")||l.startsWith("RECOVERY")||l.startsWith("CONVERGED")||l.startsWith("AFTER"))lines.add("  solve "+solve+" "+(l.length()>200?l.substring(0,200)+"...":l));
++        };
++        SparseNewton.ITERATION_PROBE=new SparseNewton.IterationProbe() {
++            @Override public void iteration(SparseNewton.Equations equations,int iteration,double[] x,double[] f,double norm,double[] d,double alphaMax,double alphaAccepted,int backtracks,boolean fresh,String notes) {
++                if(!(equations instanceof StepEquations e))return;
++                its++;int c=e.probeBound(x,d);
++                if(isRatio(e,c)){ratioIts++;int n=nodeOf(e,c);var r=e.graph.reservoirs().get(n);ratioKeys.merge("node "+n+" id "+r.id()+" "+r.kind()+" "+e.probeColumn(c),1,Integer::sum);}
++            }
++            @Override public void end(SparseNewton.Equations equations,double[] x,double[] f,double norm,String reason) {
++                if(!(equations instanceof StepEquations e))return;int t=tank(e);
++                lines.add(String.format(Locale.ROOT,"  solve %d END %s norm %.4e | tank %s",solve,reason,norm,t<0?"none":e.probeNode(x,t)));
++            }
++        };
++    }
++    public static void uninstall(){flush();PassiveStepSolver.PROBE_PASS=null;SparseNewton.ITERATION_PROBE=null;}
 +}
 diff --git a/src/test/java/com/wormzjl/icheme/science/fluid/network/ScratchRatioBoundTest.java b/src/test/java/com/wormzjl/icheme/science/fluid/network/ScratchRatioBoundTest.java
 new file mode 100644
