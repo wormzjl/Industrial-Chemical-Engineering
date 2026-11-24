@@ -2,7 +2,7 @@
 
 Plan for the build thread, from the review [OBSOLETE_COMPAT_REVIEW.md](OBSOLETE_COMPAT_REVIEW.md), 2026-11-24. Line numbers are at `main` `bf71e5866` unless marked; on this branch `WorldTopologyLedger.java` lines after 249 are 16 lower (A3). Labels: **read** (checked in the code), **candidate** (the build thread checks it first).
 
-Status (build, owner approval 2026-11-24): A6 and A7 done; P1 built (B1, B2, B9 pollution); P2 built (B3, B4); P3 built (B8, B7's casing arm, B6 with K1, the rack images kept as current encodings); A5 held, three test classes still compile the VOID-kind burner (decision asked); B5 held, the baseline fluid image `compat/fluid/schema-37/pack-1.bin` holds a saved `pressure_valve` control and about 20 test worlds register `PressureValve` valves (decision asked). Kept after reading: `RegistryRealignment`'s derived frames (also lanes registered from a rack's copy), `ShapeRasterizer.legacyStamp` (the layouts' digest of the golden and four test classes), `SteamTurbineDesign`'s size design point (the repair of a refused one). The lane's test step is next.
+Status (build, owner approval 2026-11-24): A6 and A7 done; P1 built (B1, B2, B9 pollution); P2 built (B3, B4); P3 built (B8, B7's casing arm, B6 with K1, the rack images kept as current encodings); A5 and B5 kept whole, live (main thread, 2026-11-24: option (a) for both; section 8). Kept after reading: `RegistryRealignment`'s derived frames (also lanes registered from a rack's copy), `ShapeRasterizer.legacyStamp` (the layouts' digest of the golden and four test classes), `SteamTurbineDesign`'s size design point (the repair of a refused one). Lane test step run (README history).
 
 ## 1. The rule and the baseline
 
@@ -112,4 +112,14 @@ Old world after the change: a world with fluid facts below 37 or no envelope is 
 
 - The 6-field `WorldTopologyLedger.Snapshot` form (current material basis) is test-only too (tests and `FluidServerBenchmark`); it was outside A3.
 - `equipment_cladding_flat` (+ `_n`, `_s`): no model loads it; `ReflectionClassTest.claddingMapsPreservePaintAluminiumAndStraps` asserts its straps. Remove the three files and that test's bare-cladding half, or keep them for a future bare-cladding finish.
+- (A6 and A7 above were built in the class B build.)
 - `CalculatorColumn.saveForm` and `SaveForm` (`client/gui/common/CalculatorColumn.java:1181-1189`): no production caller (read); `CalculatorColumnTest.theSaveFormStandsInsideTheGlass` alone reaches them. A new class A item.
+
+## 8. Left from the class B build
+
+- **A5** (the VOID-kind burner): kept whole and untouched, test-live. `PhysicalFluidTopology`'s VOID arm of `burner`, `valvedSink`'s VOID-burner case and `ShaftPlan.sinkActuator`'s fallback are reached by `FiredHeaterFuelTest`, `ReleasesTest` and `SteamHeaterCoilTest`, which assert physics numbers. `FluidFacts` still refuses a saved burner without a receiver. Moving the fixtures to the receiver form moves references: a package of its own.
+- **B5** (the `pressure_valve` conversion): kept whole and untouched, live. The baseline fluid image `compat/fluid/schema-37/pack-1.bin` holds a saved `pressure_valve` control, and about 20 test worlds register `FlowControl.PressureValve` valves (`HoldClassWorldsTest`, `JunctionSeedingGateTest`, `VoidColumnTest`, `LiquidCo2LetDownTest`, `BlockLineHarness`, `McpGameplayRegressionTest`, `EventPathWorld`); `SensorStoreTest` tests `convertLegacyValve`. The baseline image is not rebuilt and no test world moves in this batch.
+- Kept after reading: `RegistryRealignment`'s derived frames and `PipeRackBlockEntity.frames` (they also serve lanes registered from a rack's copy); `ShapeRasterizer.legacyStamp` (no save reads it; the layouts' digest of `EquipmentLayoutGoldenTest` and four test classes); `SteamTurbineDesign`'s size design point (the repair of a refused one); `EquipmentInfo`'s alias comment (general).
+- Defaults kept because the writer leaves the field out: a position's rack lane and a still's fuel stack (`optional`); an accessory fitting's `ratio`; a shape's `Material`, `Demister`, `Components`, `Turns`, `Operating`, a component design's `Vacuum`, a design point's `Steam`; a draft's `Still`, `Column`, `Turns`, name, `Duty` on a form without one, `Material`, `Demister`; a pipe's and a lane's `Joints`, `Paint`, `Secondary`.
+- Not checked here: `DcsConsoleGameTests.oldSingleBlockCorpusDefaultsToTheLowerHalfAndRetainsFacts` (a DCS block state without `half` reads the lower half, Minecraft's own property default; `compat/control-blocks/dcs-single-block.snbt`).
+- At merge preparation: the code guide pages section 5 lists, and `instrument-accessories.md` still names `reconcileLegacyValves` (kept).
