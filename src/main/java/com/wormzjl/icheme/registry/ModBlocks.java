@@ -188,8 +188,6 @@ public final class ModBlocks {
     }
 
     public static void register(IEventBus modEventBus) {
-        // The column calculator's old id: a placed one becomes a simulator (plan section 3.6).
-        BLOCKS.addAlias(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "column_calculator_v3"), PROCESS_SIMULATOR.getId());
         BLOCKS.register(modEventBus);
         SOUNDS.register(modEventBus);
     }
