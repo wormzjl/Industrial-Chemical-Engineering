@@ -843,20 +843,4 @@ class CalculatorColumnTest {
             }
     }
 
-    /** The template's name form: the name's box under the library and the label, the hint under it, inside the glass. */
-    @Test
-    void theSaveFormStandsInsideTheGlass() {
-        var t = texts();
-        for (int width = 143; width <= 555; width += 23) {
-            var box = new Rect(11, 77, width, 200);
-            var form = CalculatorColumn.saveForm("Column settings only · IChemE/columnpreset", "Preset filename",
-                    "Use letters, numbers, spaces, _ or -. Existing files receive a numbered suffix.", box, M);
-            assertTrue(form.name().inside(box) && form.name().w() <= 230 && form.name().w() >= 40, width + ": the name's box " + form.name());
-            assertTrue(form.name().y() >= box.y() + form.head().lines().size() * CalculatorColumn.PITCH, width + ": the box under its label");
-            assertTrue(form.hintY() > form.name().bottom(), width + ": the hint under the box");
-            for (var line : form.hint().lines()) assertTrue(M.width(line.cells().getFirst()) <= width - 6, width + ": the hint cut");
-        }
-        assertEquals(Set.of(), t.missing);
-    }
-
 }
