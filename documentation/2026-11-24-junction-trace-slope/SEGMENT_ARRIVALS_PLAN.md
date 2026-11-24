@@ -1,6 +1,8 @@
 # A liquid's arrivals in a port's segment decision: plan (fix 5b)
 
-Batch `2026-11-24-junction-trace-slope`. The owner, 2026-11-24: "Design 5b first". Written by the main thread from the code at `c74064529` (`PhaseDraw`, `StepEquations.decideSegments`) and the numbers thread `hold-trace` measured on fix 5's rig. Not built.
+Batch `2026-11-24-junction-trace-slope`. The owner, 2026-11-24: "Design 5b first". Written by the main thread from the code at `c74064529` (`PhaseDraw`, `StepEquations.decideSegments`) and the numbers thread `hold-trace` measured on fix 5's rig.
+
+**Status: refuted, 2026-11-24. The law below was built by the thread and does not hold; it is not committed to the code. See "Refuted" at the end. The sections between are the plan as written.**
 
 ## Expected behaviour
 
@@ -71,3 +73,20 @@ Tests, `SegmentArrivalsTest`:
 One selection run at the end (`node tools/merge-lane/affected.mjs select` after `testClasses`); no seed replay; a pinned reference that fails stops the build and comes back with its numbers.
 
 Done: one commit, the test class, the moved results listed with old and new values, and what was not met.
+
+## Refuted (2026-11-24, measured by thread `hold-trace` on the build of this plan)
+
+The plan changed the threshold and left the pinned draw at `c`. Its hand check covered the decision only, not the flow the pinned segment itself gives. The pinned segment draws `c` of oil and gas for the rest; a gas is light, so the line's mass flow falls to little more than `c`. Where the line asks for more than `a` with the oil marginal, the pinned segment then answers with less than `a`, and neither segment is consistent.
+
+| Case | c | m_in | a | Oil marginal | Oil pinned | Result |
+|---|---|---|---|---|---|---|
+| Fix 5's rig, 3.9 ms, step 12 | 0.303 | 0.727 | 1.030 | q = 1.600, over a | q = 0.519, 0.315, 0.215, under a | cycles to a line-search stall; the settle that passed at `c74064529` holds |
+| Feed at 2.555 MPa, film 0.0727 kg, 0.1 s | 0.697 | 0.882 | 1.579 | start 1.448, the line asks 1.9 | not reached | no root, Newton iteration limit; no recovery, since `drainedSeeds` acts on pinned phases only |
+
+- Physically, in the first case the film and the arrivals (5.7 g) are less than the line asks over the step (6.25 g): the oil runs out late in the step and gas follows.
+- The plan's pitfall said fix 5's band and fix 4's rule bound the jump at `q = a`. Wrong: the band is 0.5 %, the jump 1.6 against 0.3 kg/s.
+- The old rule (threshold `c`, draw `c`) is consistent in that case (pinned q of 0.3 to 0.5 over `c`), and inconsistent in 941's.
+
+What follows (derived, not built): the two answers are one complementarity. Either the vessel ends the step holding the liquid and the port draws no gas, or it ends without it and the port draws all of it, the holdup and the arrivals, with gas for the rest. A pinned draw of `a = c + m_in / N`, its arriving part read from the pass's own inflows, is continuous with the marginal draw at `q = a`, so one of the two segments always has a root. The option rejected under "Why this form" is the law. It needs the arriving streams as a third kind of draw and new entries in the step's sparsity (a port's stream then depends on the vessel's other connections): a package of its own, to be designed. Not taken: the arriving part frozen at the decision's estimate (no root where the converged inflow is lower), and a band between `c` and `a` with a recovery rule (the film follows the step again).
+
+Decision of the main thread: fix 5b leaves this batch. Fix 5 stands; bundled 941 stays held. The threshold-only build is kept as a diff in `tools/drum-hold-replay/trace/` on `claude/hold-trace-c236d8`.
