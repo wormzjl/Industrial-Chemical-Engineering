@@ -2,7 +2,7 @@
 
 Batch `2026-11-24-junction-trace-slope`. The owner, 2026-11-24: "Design the step bound". Written by the main thread from the code at `c74064529` (`StepEquations.maximumStep` and `project`, `PhaseLayout.decode`, `SparseNewton.solve`, `PassiveStepSolver`'s constants) and the traced step of thread `hold-trace` (`PORT_LIQUID_RUNOUT_PLAN.md`, "Form A measured").
 
-**Status: approved by the owner and measured on the rig, 2026-11-24; kept by the plan's rule; the commit and the selection run are in progress on `claude/hold-trace-c236d8`. See "Measured" at the end.**
+**Status: built on `claude/hold-trace-c236d8` as `8ba641c2c` and `979e92dea` (2026-11-24); its selection run passes; no lane has run on it. See "Built" at the end.**
 
 ## Expected behaviour
 
@@ -95,3 +95,23 @@ Built as `8ba641c2c` on `claude/hold-trace-c236d8`. Its selection run: 2,657 tes
 - Decision of the main thread: the ratio bound applies to a node that holds an inventory; a junction's ratio bounds nothing. One more commit and the selection run again.
 
 Printed results that moved beyond round-off in that run (assertions pass; their kind is not yet known, and the second run shows which remain): `LiquidCo2LetDownTest` slice 5 (fluid 1051.96 to 1016.50 kg, vapour 0.0257 to 0.0595 m3, substeps 10 accepted and 3 rejected to 9 and 2); `BlanketDrainWorldTest` from the interval ending at tick 400 (the known sensitive course); `PhasePortPriorityTest` slices 26 to 28 (the breakthrough and dry slices unchanged); `RigidVesselTest`'s bag level (8.4e-8 to 2.3e-7); `TraceStepFloorTest` (residual 4.9e-12 to 1.4e-10). Counters: `LevelHeadTest` Newton iterations 380 to 374, `CrystalFlushBudgetTest` row E checkpoints -8.4 %. If the let-down's slice 5 still ends elsewhere, its steps are traced on both codes.
+
+## Built (2026-11-24, `979e92dea`; the production diff read by the main thread)
+
+- `StepEquations.maximumStep`: the ratio loop after the amount loop, `LOG_RETENTION / |d|` where `losesHeld`; a junction's ratio columns are not marked and bound nothing. `PhaseLayout`: `ratioComponent`, `ratioSlot`, `slotShare`, `hasSlot`, `amountVariable`. `SlotRatioStepTest`, 4 tests.
+- The selection run on `979e92dea`: 2,427 tests, 0 failures (`test` 368 classes, `holdGates` 4). `SetPointPlateauTest`'s printed lines equal `c74064529`'s.
+
+Printed results that moved against `c74064529` (no pinned reference fails):
+
+| Test | Old | New | Kind |
+|---|---|---|---|
+| `LiquidCo2LetDownTest` slice 5 | fluid 1051.96 kg, vapour 0.02568 m3, 10 steps accepted and 3 rejected | 1016.50 kg, 0.05953 m3, 9 and 2 | traced on both codes: attempts 1 to 3 equal to every digit; attempt 4 (0.500066 s) was rejected before (pass 0 "Singular Newton Jacobian", the tank's gas folded away, liquid-only at 0.60 MPa against 1.37 MPa, refused by the step control) and now converges in 20 iterations, 8 bounded by the tank's CO2 ratio, with the gas kept (1036.5 kg and 1.44 kg at 1371.3 kPa). The step sizes differ from there, and the slice ends at another point of a fill-and-vent swing of about 40 kg that both codes show |
+| `PhasePortPriorityTest` slices 26 to 28 | slice 26: 4 accepted, 1 rejected ("Phase/device active-set cycle") | 3 accepted, 0 rejected | a step that was rejected and now passes; the breakthrough and dry slices are the same; water at breakthrough 0.48526 to 0.48523 kg |
+| `BlanketDrainWorldTest` from tick 400 | share 0.00633 at 103.91 kPa; final 0.00257, reservoir 29.63 kg | 0.02654 at 96.67 kPa; 0.00281, 33.99 kg | the known sensitive course (not traced); ticks 120 to 380 equal to 1e-15; held=clean in both |
+| `RigidVesselTest` bag level | 8.43e-8 | 2.29e-7 | at round-off size |
+| `TraceStepFloorTest` | residual 4.94e-12, tank line -0.033585 kg/s | 1.42e-10, -0.032795 kg/s | not explained; the assertions pass |
+| Counters | `LevelHeadTest` Newton iterations 380, Jacobian builds 70; `CrystalFlushBudgetTest` row E checkpoints 63,628 | 374, 62; 58,302 | fewer |
+
+The let-down is the first case outside the rig of the defect the bound was designed on: a cushion collapsed by one Newton step, then folded away.
+
+Left open: the taut rigid tank whose fresh Jacobians repeat the collapse over several bounded steps (941's state, first pass); the active-set cycle between a pinned and a sealed pass (one grid cell); `TraceStepFloorTest`'s moved residual; `PhaseLayout`'s own two step bounds. Form A stays parked: the failing cell converges without it.
