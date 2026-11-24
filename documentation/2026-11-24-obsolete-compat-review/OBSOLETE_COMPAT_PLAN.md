@@ -2,6 +2,8 @@
 
 Plan for the build thread, from the review [OBSOLETE_COMPAT_REVIEW.md](OBSOLETE_COMPAT_REVIEW.md), 2026-11-24. Line numbers are at `main` `bf71e5866` unless marked; on this branch `WorldTopologyLedger.java` lines after 249 are 16 lower (A3). Labels: **read** (checked in the code), **candidate** (the build thread checks it first).
 
+Status (build, owner approval 2026-11-24): A6 and A7 done; P1 built (B1, B2, B9 pollution); A5 held, three test classes still compile the VOID-kind burner (decision asked); P2 and P3 to build.
+
 ## 1. The rule and the baseline
 
 Owner, 2026-11-24: "old world is not an issue right now but it will be an issue in the future after release. I want the framework to stay but old version specific stuff to be cleaned up." Rule line (in `AGENTS.md` and `rules/saves.md` since this commit): "Before the first public release each saved format has one baseline, its current number. A save below the baseline is refused whole; no reader, default, alias, repair or corpus image serves a version below it. The baseline moves only on the owner's word, and not after the release."
