@@ -25,9 +25,10 @@ import java.util.List;
  * {@code F = P / sum_p (n_p / phi_p)} over the slots that hold fluid ({@code HydrocarbonModel.Phase.logFugacityView} holds
  * {@code ln phi}; a slot whose support does not carry the compound is evaluated again on the whole list, at infinite
  * dilution where the vessel holds none). The compound is set to {@code N - ions}, the ions to the water carrier (with no
- * free water to none), and the vessel restated at its temperature and pressure (one TP flash, as
+ * free water to none), and the amounts restated at the vessel's temperature and pressure (one TP flash, as
  * {@code PassiveIntervalSolver.flushTraces} restates a node); a molecular share that moved by more than 1 % of its
- * {@code N} is solved once more on the restated state. The interval start's refresh ({@link InventoryEquilibrium#completed})
+ * {@code N} is solved once more on the restated state. The vessel's state after the exchange is {@link #stated}: a rigid
+ * vessel at its wall, its energy and its amounts, a bag or an open vessel at its pressure. The interval start's refresh ({@link InventoryEquilibrium#completed})
  * then closes every vessel to its inventory and its wall, a rigid vessel included.</p>
  *
  * <p>Booking: one {@link ConservativeTransport.BoundaryTransfer.Kind#SOLUTE} transfer at the vessel, the fluid's change
@@ -223,8 +224,8 @@ public final class SoluteExchange {
         double energy = after.enthalpy() - before.enthalpy() - applied.heat();
         var change = new double[moles.length];
         for (int c = 0; c < moles.length; c++) change[c] = applied.moles()[c] - moles[c];
-        var vessel = new PassiveNetwork.Reservoir(node.id(), node.elevation(), after, node.kind(),
-                inventory.with(applied.moles(), inventory.internalEnergy() + energy, inventory.solids()).withTags(tags.set(applied.kg())));
+        var held = inventory.with(applied.moles(), inventory.internalEnergy() + energy, inventory.solids()).withTags(tags.set(applied.kg()));
+        var vessel = new PassiveNetwork.Reservoir(node.id(), node.elevation(), stated(model, state, held, after, checkpoint), node.kind(), held);
         return new Exchanged(vessel, new ConservativeTransport.BoundaryTransfer(node.id(), change, energy, com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, 0,
                 ConservativeTransport.BoundaryTransfer.Kind.SOLUTE), null);
     }
@@ -263,8 +264,8 @@ public final class SoluteExchange {
         double energy = restated.internalEnergy() - before.internalEnergy();
         var change = new double[moles.length];
         for (int c = 0; c < moles.length; c++) change[c] = amounts[c] - moles[c];
-        var vessel = new PassiveNetwork.Reservoir(node.id(), node.elevation(), restated, node.kind(),
-                inventory.with(amounts, inventory.internalEnergy() + energy, inventory.solids()).withTags(tags.set(speciated.kg())));
+        var held = inventory.with(amounts, inventory.internalEnergy() + energy, inventory.solids()).withTags(tags.set(speciated.kg()));
+        var vessel = new PassiveNetwork.Reservoir(node.id(), node.elevation(), stated(model, state, held, restated, checkpoint), node.kind(), held);
         return new Exchanged(vessel, new ConservativeTransport.BoundaryTransfer(node.id(), change, energy,
                 com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, 0, ConservativeTransport.BoundaryTransfer.Kind.SOLUTE), speciated.solved());
     }
@@ -464,8 +465,8 @@ public final class SoluteExchange {
         double energy = after.internalEnergy() - before.internalEnergy() - heat;
         var change = new double[moles.length];
         for (int c = 0; c < moles.length; c++) change[c] = amounts[c] - moles[c];
-        var vessel = new PassiveNetwork.Reservoir(node.id(), node.elevation(), after, node.kind(),
-                inventory.with(amounts, inventory.internalEnergy() + energy, solids).withTags(tags.set(kg)));
+        var kept = inventory.with(amounts, inventory.internalEnergy() + energy, solids).withTags(tags.set(kg));
+        var vessel = new PassiveNetwork.Reservoir(node.id(), node.elevation(), stated(model, state, kept, after, checkpoint), node.kind(), kept);
         return new Exchanged(vessel, new ConservativeTransport.BoundaryTransfer(node.id(), change, energy, gained, 1, ConservativeTransport.BoundaryTransfer.Kind.SOLUTE), null);
     }
 
@@ -521,8 +522,8 @@ public final class SoluteExchange {
         double energy = after.internalEnergy() - before.internalEnergy();
         var change = new double[moles.length];
         for (int c = 0; c < moles.length; c++) change[c] = amounts[c] - moles[c];
-        var vessel = new PassiveNetwork.Reservoir(node.id(), node.elevation(), after, node.kind(),
-                inventory.with(amounts, inventory.internalEnergy() + energy, solids));
+        var held = inventory.with(amounts, inventory.internalEnergy() + energy, solids);
+        var vessel = new PassiveNetwork.Reservoir(node.id(), node.elevation(), stated(model, state, held, after, checkpoint), node.kind(), held);
         boolean gain = !gained.empty();
         return new Exchanged(vessel, new ConservativeTransport.BoundaryTransfer(node.id(), change, energy, gain ? gained : lost, gain ? 1 : -1,
                 ConservativeTransport.BoundaryTransfer.Kind.SOLUTE), null);
@@ -637,6 +638,28 @@ public final class SoluteExchange {
             out[entry.compound()] = Math.max(0, total[e] - ions[e]);
         }
         return out;
+    }
+
+    /**
+     * A vessel's state after its exchange, the one rule of every part that changes what it holds (hold fix 1, 2026-11-24). A
+     * rigid vessel's state is fixed by its amounts, its internal energy and its wall: {@code held}'s energy-volume equilibrium
+     * ({@link FluidThermodynamics#equilibriumAtVolume}) on its amounts, its internal energy less its solids' at {@code state}'s
+     * temperature, its wall less the solids' volume, warm-started at {@code state}'s temperature and pressure, with
+     * {@code held}'s solids (as {@code InventoryEquilibrium.gasSpace} states a rigid vessel). The interval start's refresh then
+     * closes it to the inventory, its solids included. A bag or an open vessel stands at its pressure: {@code atPressure}, the
+     * part's own TP flash at {@code state}'s temperature and pressure. A cracked liquid-full tank of coking seed 4 was stated
+     * by that flash at 19.2 m3 inside its 1 m3 wall, and the refresh's closure from it walked to 39 MPa where its two phases
+     * merged; at its wall the same tank is one dense liquid at 739.1 K and 39.9 MPa. A rigid vessel whose equilibrium does not
+     * converge fails its exchange ({@link SparseNewton.Nonconvergence}, held at the node by {@link #exchange}).
+     */
+    static FluidThermodynamics.State stated(FluidThermodynamics model, FluidThermodynamics.State state, PassiveNetwork.Inventory held,
+                                            FluidThermodynamics.State atPressure, Runnable checkpoint) {
+        if (!held.rigid()) return atPressure;
+        var solids = held.solids(); var moments = solids.moments(); double t = state.temperature();
+        double wall = com.wormzjl.icheme.science.fluid.solver.PhaseLayout.capacityVolume(held.wallCapacity());
+        var answer = model.equilibriumAtVolume(t, state.pressure(), held.internalEnergy() - moments.internalEnergy(t), wall - moments.volume(), held.moles(), checkpoint);
+        if (answer == null) throw new SparseNewton.Nonconvergence("Exchange: the vessel's energy-volume equilibrium at its wall does not converge");
+        return solids.empty() ? answer : answer.withSolids(solids);
     }
 
     /** {@code amounts} at {@code state}'s temperature and pressure with its solids. */
