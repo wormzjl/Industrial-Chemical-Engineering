@@ -75,3 +75,17 @@ What the grid shows beyond the two refuting points (measured; read by the main t
 - The derived claim "a pinned root above c wherever the sealed pass has none" failed once, at step 84, where the sealed answer sits on its edge (q near a).
 
 Decision of the main thread: no third form from the desk. Two forms were derived and both failed on runs. The next step for this defect is a trace, not a law: why the sealed pass does not converge when the film is smaller than the step's flow (one cell of the grid, the Newton's iterates and the rows that stall). Its own package, after this batch.
+## The sealed pass traced (2026-11-24, measured by thread `hold-trace`; the owner: "Trace the sealed pass first")
+
+Four runs with a probe that forces the tank port's first pass to "oil marginal, nothing pinned" and traces each Newton iteration. The probes are `tools/drum-hold-replay/trace/sealed-trace-probe.diff` (`e992c6a46`); the report is `.claude/worktrees/solute-t2-ab78eb/tmp/sealed-trace/REPORT.md`. The code stands at `c74064529`.
+
+What it corrects in this plan:
+
+- "Bundled 941's tank is sealed" is wrong. On the rig the line is driven by about 100 Pa (a cushion term of -104 to +98 Pa, a head of 21 to 121 Pa, a loss of 22 to 125 Pa), and one step's arrivals move the cushion by as much. At a vanishing film the line asks for the whole availability: 0.7555 kg/s against 0.7558 in 941's own state at 0.1 s. The state sits on the edge between sealed and run out.
+- The balance `film + (m_in - q) dt` misses a term: the cushion takes light oil within the step. In the failing cell (film 2.30 g, 0.05 s) the gas gains 2.1 g of the film and the tank cools from 335.7 K to between 328 and 332 K. With it the line's flow at a vanishing film, 0.745 kg/s, is over the 0.731 that leaves any oil: the sealed segment has no root there. The converging cell (film 69.7 g) ends at 20.83 g, 0.58 g under the balance, the gas's gain.
+
+What the sealed pass does (measured): where the film stays well inside, 8 full Newton steps. In the failing cells the iterates walk to the oil's vanishing point (a film of 1e-5 down to 1e-307 kg, the port still drawing oil), every trial across it is refused ("A phase vanished inside a fixed-regime Newton trial", up to 22 backtracks), and the pass ends in a stall with its residual in the tank's equilibrium and energy rows. The step bound on a nonnegative amount shortens the steps on the way and is not what ends the pass. The port's stream does not flip to gas; the tank's layout carries its oil slot.
+
+So these cells are run-out cells and the pinned segment is the right one for them. Both forms of this plan rested on the opposite.
+
+Found on the way, not yet traced (the follow-up run of the same diagnosis): on the unchanged code the failing cell holds although its pinned passes converge when they are reached. Its first pass, pinned, ends after one iteration by an exit the probes did not cover; the next pass starts from a tank seed without gas (60.6 g of liquid at 268.5 K and 80.6 kPa, the nitrogen cushion among it), decides sealed and runs out of iterations. With the first pass forced sealed, the later pinned passes converge: the port passes the whole film (2.302 g) and 1.337 g of gas, and the tank's oil goes from 2.30 to 34.8 g.
