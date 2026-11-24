@@ -143,3 +143,28 @@ Not proposed:
 
 - A change of the line search's natural merit. It is a general rule of every solve; the regime jump it accepted came from the start.
 - A check in the fold (volume against the vessel, or no fold of content the vessel held at the input). After form A the measured cell does not reach the fold. If a cell of the build's measurements still does, it comes back with its numbers.
+
+## Form A measured: parked (2026-11-24, thread `hold-trace`, working tree only)
+
+The owner approved the build. Measured before any commit, one run of the scratch class and one traced run:
+
+| Measurement | Result |
+|---|---|
+| M1, the failing cell (2.30 g, 0.05 s) | as predicted: start 0.377502 to 0.050742 kg/s, first pass converges in 15 iterations, q 0.072764, oil 34.826 g, gas 24.514 g, no recovery |
+| M2, 941's state (0.1 s, then 20 s) | the first pass, from a restated 0.0546, ends on the iteration limit; the fold removes the 2.84 g film, not the cushion; a later pinned pass converges at q 0.03095 (the answer of `c74064529`); the interval completes, 10 accepted and 5 rejected, as before |
+| M3, the 36-cell grid | 32 accepted, 4 hold |
+| M4, `SegmentBandTest` | 3 of 3 |
+| M5, the ledger | within 5e-15 relative in every converged cell |
+
+No pass used a second round, no exclusion was met, no decision cycled.
+
+The 4 cells that hold:
+
+- Films of 2.84 g at 0.1 s, all three feeds. The pinned first pass starts at the restated 0.03096 kg/s (above c = 0.023). Traced on the 1.7917 MPa cell: iteration 0's full step is accepted by plain norm descent (7.20 to 6.37) and takes the cushion from 24.31 g to 1.1e-9 kg of gas, with 100.3 g in the liquid slot at 266.1 K and the port reversed. The next trials are refused ("A phase vanished inside a fixed-regime Newton trial"), the line search stalls, the fold removes the cushion and the sealed pass ends on its iteration limit. At 0.05 s the same full step meets "Liquid root absent" and is halved, which keeps the Newton on the gas side.
+- 1.3325 MPa, 72.7 g, 0.05 s: "Phase/device active-set cycle": a pinned pass and a sealed pass both converge and decide each other.
+
+Not measured: these 4 cells on `c74064529`. The plan named form H's table as the stored baseline; it had been measured with H built (the main thread's error).
+
+Decision of the main thread: form A is not committed. It removes one of two causes (a liquid's flow started on a gas stream) on one synthetic cell; the other (a first Newton step that empties a cushion when a step's arrivals are many times the film) is untouched by it, and no campaign seed is tied to either. The build is kept as `tools/drum-hold-replay/trace/pass-start-stream.diff` with its finding on `claude/hold-trace-c236d8`, to be taken up if a held seed traces to that start. The code stays at `c74064529`.
+
+What the rig has shown in all: bundled 941's hold is not reproduced at `c74064529`; three forms designed on the rig's cells (5b, H, A) were refuted or parked; the cells that still hold are synthetic. The next evidence is the final lane's list of seeds that still hold.
