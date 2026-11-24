@@ -2,6 +2,8 @@
 
 **Status:** works on cell F; does not cover the 0.1 s cells; not committed; to be taken up if a held seed traces to a liquid's flow started on a gas stream.
 
+**Why parked although M1 to M5 hold (the main thread, 2026-11-24):** run C shows the cushion leaves through the vapour slot's ratio variables, and the .99 step rule does not bound them. A bound there may cover cell F too. Form A is judged again once that is settled.
+
 The form is the one in `PORT_LIQUID_RUNOUT_PLAN.md` (batch `2026-11-24-junction-trace-slope`), section "The form proposed", with owner approval of 2026-11-24. It was built on `e39526d25` (src equal to `c74064529`) and kept as `pass-start-stream.diff`.
 
 - `pass-start-stream-probes.diff` (applied on top of it) holds the measurement probes and the scratch classes `ScratchFormATest`, `ScratchFormATraceTest` and `PassThroughTankRig`.
@@ -35,22 +37,43 @@ The form is the one in `PORT_LIQUID_RUNOUT_PLAN.md` (batch `2026-11-24-junction-
 - **M4:** SegmentBandTest passes 3 of 3.
 - **M5:** the ledger is within 5e-15 relative in every converged cell.
 - **No pass used a second or a third round**, and no exclusion was met.
-- **M3:** 32 of the 36 cells (3 feeds × 4 films × 3 steps) are accepted. The 4 held cells:
+- **M3: no regression on the grid.** 32 of the 36 cells (3 feeds × 4 films × 3 steps) are accepted, and c74064529 holds the same 4 cells by the same failure kinds (below). The 4 held cells:
   - **2.84 g at 0.1 s, all three feeds:**
     - the first pass is pinned, from a restated 0.03096 kg/s, and the line search stalls at 6.4 to 7.2;
     - the iterate has moved the cushion into the liquid slot (gas 2e-12 to 3e-298 kg, 89 to 116 g of liquid at 254 to 275 K);
     - `foldedIterate` removes the cushion, and the sealed second pass hits its iteration limit (0.35 to 0.48).
   - **1.3325 MPa, 72.7 g at 0.05 s:** "Phase/device active-set cycle". The passes go pinned (converged), sealed (converged), then pinned again.
 - **Run C** (1.7917 MPa, 2.84 g, 0.1 s on form A, iteration 0):
-  - The start norm's row is the tank's energy row, 7.20. The mass row is 0.159, and the hydraulic rows are at round-off.
+  - The start rows by kind (largest weighted residual):
+
+    | kind | residual | row |
+    |---|---|---|
+    | tank energy | 7.20 | node1:energy, the start norm's row |
+    | tank mass | 0.159 | balance[c11] |
+    | tank volume (wall) | 0 | - |
+    | tank equilibrium | 9.3e-14 | equilibrium#6 |
+    | hydraulic | 7.0e-20 (port), 9.1e-16 (feed) | edge1, edge0 |
+
+  - The largest relative moves of the direction:
+    - the vapour-slot ratio variables of c10 and c9, from −0.78 and 1.09 to about −32.9 and −30.3;
+    - the liquid-slot amounts n[c7..c12, s1], each about 25 times its value.
   - The full step (alpha 1) is accepted by **norm descent**, 7.20 to 6.37. alphaMax is 1 and nothing sets it: no amount falls, and the gas leaves through the vapour-slot ratio variables.
   - At the trial at alpha 1, nothing is refused. The step takes the tank's gas from 24.31 g to 1.1e-9 kg (oil 100.3 g, 266.1 K, 100772 Pa) and reverses the port onto the void's air (q +0.0310 to −0.0095 kg/s).
   - Iterations 1 to 3 are refused trials: "A phase vanished inside a fixed-regime Newton trial", 18 to 24 backtracks each. Then the line search stalls.
   - `foldedIterate` removes the cushion, and the sealed pass fails.
-- **The 4 held cells on c74064529:** the main thread cancelled this run after it had already been made, in one invocation.
+- **The 4 held cells on c74064529** (one invocation; the main thread's cancellation reached the thread after the run was made, and the result stands):
   - c74064529 holds all four in the same way.
   - In the 0.1 s cells, the pinned first pass from 0.3775 stalls with the cushion in the liquid slot. The fold removes the cushion, and the sealed pass stalls.
   - The 72.7 g cell cycles through the same three passes.
+
+## Read: why cell F ends at 0.022434 m3 and exactly 101325 Pa
+
+The rig's tank is a closed bag, not a rigid vessel:
+- `Reservoir(id, z, state)` gives `Inventory(state.volume(), …)` with `rigid` false, and a closed vessel's ambient is `AMBIENT_PRESSURE`.
+- A bag becomes rigid only once its wall has carried its contents (`ConservativeTransport.java:710`: `withRigid(true)` when `PhaseLayout.taut`).
+- On the slack branch, `PhaseLayout.taut` is false: (V − cap)/cap ≥ 2(P_amb − P)/P_amb fails at V < cap and P = P_amb. The wall row then holds P at the ambient, and the bag takes its contents' own volume.
+- In F the gas cooled from 335.7 to 330.9 K and 1.34 g of it left through the port, so the bag shrank by 4.5 %.
+- Bundled seed 941's settled state went taut at 101424 Pa and became rigid, which is why `flashes` (rigid vessels only) fires in S and not in F.
 
 ## Reading
 
