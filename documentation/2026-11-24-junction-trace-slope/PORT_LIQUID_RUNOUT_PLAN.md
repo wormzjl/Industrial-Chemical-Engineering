@@ -89,3 +89,19 @@ What the sealed pass does (measured): where the film stays well inside, 8 full N
 So these cells are run-out cells and the pinned segment is the right one for them. Both forms of this plan rested on the opposite.
 
 Found on the way, not yet traced (the follow-up run of the same diagnosis): on the unchanged code the failing cell holds although its pinned passes converge when they are reached. Its first pass, pinned, ends after one iteration by an exit the probes did not cover; the next pass starts from a tank seed without gas (60.6 g of liquid at 268.5 K and 80.6 kPa, the nitrogen cushion among it), decides sealed and runs out of iterations. With the first pass forced sealed, the later pinned passes converge: the port passes the whole film (2.302 g) and 1.337 g of gas, and the tank's oil goes from 2.30 to 34.8 g.
+
+## The pinned pass's exit and the gasless seed (2026-11-24, measured by the thread, one run; probes `fb01b2ef8`)
+
+On the unchanged code (`c74064529`), the failing cell (film 2.30 g, 0.05 s):
+
+1. The first pass is pinned (oil at its holdup, gas for the rest). It starts from the law flow the liquid line carried, 0.3775 kg/s, on a stream that is now gas (1.27 kg/m3, cap 0.249 kg/s): the line's row reads a loss of 11,604 Pa against 33 Pa of driving pressure. The start norm is 3.64.
+2. The first Newton step is taken whole and accepted although the norm rises to 8.35. It moves the cushion into the tank's liquid slot: gas 24.31 g to 1.15 g, oil 52.3 g, 286.4 K, 68.3 kPa, the port reversed at -0.225 kg/s. Two refused iterations later the pass ends on "Singular Newton Jacobian", at oil 60.61 g, gas 1.9e-309 kg, 268.52 K and 80.59 kPa.
+3. No recovery gives anything, and `PhaseActiveSet.foldedIterate` folds that iterate: a rigid vessel's gas is judged by volume, 1.9e-309 kg is under the vanishing share, the gas goes. The seed is liquid only, 60.61 g at 268.52 K and 80.6 kPa: 1.38e-4 m3 in a 0.0235 m3 tank, the cushion's nitrogen in the liquid, its mass off the ledger. Nothing checks that the iterate is a state the tank can hold.
+4. The second pass is sealed by construction (a seed without gas has no phase to take the rest) and ends on the iteration limit. The step holds.
+
+941's own state at 0.1 s takes the same exit and the same gasless seed (90.4 g, 319 K, 61 kPa); its second pass stalls; then the rigid-vessel flash recovery restores the tank and a third, pinned pass converges (q 0.031 kg/s, oil 2.84 to 72.7 g, 101,424 to 100,918 Pa). Its 20 s interval completes on `c74064529`: 10 steps accepted, 5 rejected.
+
+What that changes:
+
+- Bundled 941's hold is not reproduced on the rig at `c74064529`. The "4.62 s of 20 s" of fix 5's report was measured at `268cfe45b`, before fix 4. Candidate, not run: fix 4's rule lets the third, pinned pass be solved from a new start where its key had been a cycle. Whether seed 941 is clean is the final lane's to show.
+- The defect left is the one of the failing cell: a pass whose stream changed kind starts from the old stream's law flow, its first step empties a rigid tank's cushion, and the fold of that failed iterate makes a seed the tank cannot hold. Open: whether the start alone sends the pass away (the split run), which rule accepted the step, and why the flash recovery does not fire there.
