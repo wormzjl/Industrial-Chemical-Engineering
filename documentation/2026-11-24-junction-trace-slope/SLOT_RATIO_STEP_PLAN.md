@@ -1,0 +1,71 @@
+# The step bound on a slot ratio: plan
+
+Batch `2026-11-24-junction-trace-slope`. The owner, 2026-11-24: "Design the step bound". Written by the main thread from the code at `c74064529` (`StepEquations.maximumStep` and `project`, `PhaseLayout.decode`, `SparseNewton.solve`, `PassiveStepSolver`'s constants) and the traced step of thread `hold-trace` (`PORT_LIQUID_RUNOUT_PLAN.md`, "Form A measured").
+
+**Status: planned, not built.**
+
+## Expected behaviour
+
+A closed tank holds 2.30 g of oil under 24.31 g of gas at 335.7 K. In 0.1 s it receives 72.7 g of crude. The liquid grows about 25 times; the gas stays (the arriving liquid is about 0.1 L against 23.5 L). A component that sat 3 to 1 in the vapour (v/l = 3) ends near v/l = 0.12: its vapour amount is about the same and its liquid amount is 25 times larger. In the solver's variable that is a change of the slot ratio of ln(1/25) = -3.2.
+
+## What the code does (measured, one traced run; read)
+
+- A node's unknowns are, per component, its total amount `X = n / amountScale` and, for each further slot, the log ratio `r` of that slot's amount to the reference slot's (`PhaseLayout.decode`: with two slots `v / l = e^r`).
+- `StepEquations.maximumStep` bounds a Newton step so that no amount unknown above its floor loses more than 99 % of itself (`.99 * x / -d`). A slot ratio is not bounded.
+- The first Newton step of the traced pass asks the liquid totals to grow 25 times, which the amount rows state linearly and exactly, and the ratios of two components to move from -0.78 and 1.09 by -32.07 and -31.40. The equilibrium rows hold logarithms of the amounts; linearized at the seed, a 25-fold growth reads as 24 where ln 25 = 3.2 is true. The step is ten times too long in the ratios.
+- Nothing bounds it (`alphaMax 1, set by none`). The full step leaves 1.1e-9 kg of gas, 100.3 g in the liquid slot at 266.1 K and the port reversed, and is accepted because the norm falls from 7.20 to 6.37. From there every trial is refused ("A phase vanished inside a fixed-regime Newton trial"), the pass stalls, the fold removes the cushion and the next pass fails.
+- The same step at 0.05 s happens to meet "Liquid root absent" and is halved; that pass converges. So whether the cushion survives depends on a refusal met by chance.
+
+## The law
+
+One rule for the two forms an amount takes in the unknowns: **no held amount loses more than 99 % of itself in one Newton step.**
+
+- Through its total: `alpha <= .99 X / -d`, as today.
+- Through its split: for a slot ratio `r` with direction `d`, `alpha <= ln(1 / TRACE_RETENTION) / |d|` = `ln 100 / |d|` = 4.605 / |d|, where the amount the move takes from is held. With the ratio bounded by a factor of 100, a component's amount in the losing slot keeps at least 1 % of its share: `1 / (1 + 100 e^-r) >= (1/100) / (1 + e^-r)`.
+- "Held", by the amount rule's own floor: the component's amount in the losing slot, `X` times its share (`PhaseLayout.decode`'s split), is above `clampFloors` of the component's total column. The losing slot is the ratio's own slot for `d < 0`; for `d > 0` it is every other slot of the component (the reference slot, and the third where there is one), held if any is. A trace does not bound the step, as a trace total does not.
+- No new constant: `TRACE_RETENTION` (.01) is already "the share the .99 rule would have left".
+
+Checked on the traced step (by hand): the ratio of c10 has `d = -32.072` and its vapour amount is 31 % of a total of 1.89e-3 (held); `alpha = 4.605 / 32.072 = 0.1436`. The step then takes the ratios by -4.6 at most, the liquid totals to 4.4 times their value (true end: 25 times, so the next step asks for 5.7 times and a ratio move near -5, bounded at about 0.9), and the temperature by about -10 K of the -70 K. Every held ratio moves by 4.6 at most, so no component's vapour share falls by more than a factor of 100 in the step and the cushion stays in the vapour. Not read from the trace: the air components' own directions (the trace lists the largest relative moves only); the build's first run prints them.
+
+## Why this form
+
+- It is the existing rule stated for the amount, not for one kind of unknown. A step bound does not change a root; it is a shortened trial step (rules/physics.md: a numerical guard is a rejected trial step, never a hold).
+- Not taken: a bound on the growth of an amount. It would attack the same linearization error from the other side, with a factor the code does not have.
+- Not taken: the exact form `a(x + alpha d) >= .01 a(x)` solved for alpha per slot amount. It allows a slightly longer step where the total grows, at the cost of a decode per bound; the linear form is sufficient and cheap.
+- Not taken: a change of the line search's acceptance, of the fold or of the flash recovery. With the step bounded, the traced pass does not reach them.
+
+## Pitfalls and failure modes
+
+- **A phase that truly vanishes.** Today the Newton reaches a trace in one step, a trial is refused, the pass fails and the fold removes the phase. Bounded, the phase loses at most 99 % per step: about five steps to a share of 1e-9, after which it is a trace and bounds nothing. Expect more iterations on such passes, not another answer. If a pass now stalls with the phase between 1e-3 and 1e-9 of its input share, the fold's rules (`vanishing` 1e-6, `collapsing` 1e-3) may not fire and the pass has no recovery: report each such pass with its numbers. Do not change the fold.
+- **Iteration limits.** A solve whose ratios legitimately move by more than 4.6 (a large temperature or pressure change) takes steps under 1 until they do not. Count the iterations where a ratio set the bound, and any pass that newly ends on the iteration limit.
+- **Junctions.** The rule applies to every node with a layout, as the amount rule does. A junction where a vapour first appears moves its ratios fast; watch those passes (cold seed 509's class) in the selection run.
+- **Results that move.** Roots stay within the tolerance; iteration and pass counts move wherever a ratio step exceeded 4.6 on a held amount. A pinned reference that fails stops the build and comes back with old and new values.
+- **The layout's own solves** (`PhaseLayout`'s two `maximumStep` of its closed-vessel equilibria) have the same shape and are not changed here: no measured case. Listed as a candidate.
+
+## The build (code level)
+
+1. `PhaseLayout`: accessors for a local column: whether it is a slot ratio, its component and slot (`slotIndex`), the component's total column (`amountIndex`), and `slotShare(variables, offset, component, slot)`, the share `decode` gives that slot (`1 / sum_j exp(r_j - r_k)`, the reference's ratio 0), in `decode`'s own arithmetic.
+2. `StepEquations` constructor, beside `amountVariables`: per column, the ratio's component, slot and total column (-1 for another column).
+3. `StepEquations.maximumStep`: after the amount loop, for each ratio column with `d != 0`: the losing slots as above; `held` where `variables[total] * share > clampFloors[total]`; then `alpha = min(alpha, LOG_RETENTION / |d|)` with `LOG_RETENTION = -ln(TRACE_RETENTION)` through `DeterministicMath`. The twin of this loop that names the bounding variable (line 483 at `c74064529`) follows it.
+4. `maximumStep`'s comment states the one rule; `PassiveStepSolver.TRACE_RETENTION`'s comment names its second use.
+5. `project` is not changed: a ratio has no floor to be held at.
+
+## Measurements first (a scratch class; nothing committed before them)
+
+On `c74064529` plus the bound, form A not applied:
+
+| | Cell | Expected |
+|---|---|---|
+| N1 | the three 2.84 g, 0.1 s cells | iteration 0 bounded at 0.1436 by `ratio[c10, s0]` (1.7917 MPa cell); the pinned first pass converges with the cushion kept (gas near 24.3 g, oil near 72 g); no fold |
+| N2 | cell F (2.30 g, 0.05 s) from its unchanged start, 0.3775 kg/s | reported, not required: if the first pass converges, form A is not needed |
+| N3 | 941's state: the 0.1 s step and the 20 s interval | completes; accepted and rejected steps beside 10 and 5; whether the first 1 s substep still folds the cushion |
+| N4 | the 36-cell grid | no cell holds but the active-set cycle cell (1.3325 MPa, 72.7 g, 0.05 s), which this does not touch; any other hold is reported with its failure |
+| N5 | `SegmentBandTest`; the ledger | 3 of 3; 1e-12 relative in every converged cell |
+
+Counted over the grid: Newton iterations in all, and those where a ratio set the bound, by node kind.
+
+Kept only if N1, N3, N4 and N5 hold. Otherwise nothing goes into `src`; the build is kept as a diff with its finding in `tools/drum-hold-replay/trace/`.
+
+If kept: one commit with `SlotRatioStepTest` (the bound on a constructed direction: a held slot amount with `d = -32` gives `ln 100 / 32`; a trace slot amount gives 1; `d > 0` with the reference slot held gives the same bound; and the 0.1 s cell: the step accepted, the cushion's end mass within 5 % of its start, the ledger exact). Then one selection run (`testClasses`, `node tools/merge-lane/affected.mjs select`, the picks with `--tests` after each task), every moved printed line listed. No seed replay, no campaign; the final lane judges the seeds.
+
+Done: the commit, the test class, N1 to N5 with their numbers, the counts, the moved results, and what was not met.
