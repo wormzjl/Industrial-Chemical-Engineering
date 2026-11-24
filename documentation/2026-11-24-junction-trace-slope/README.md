@@ -32,3 +32,4 @@ Status: In progress since 2026-11-24. The fix is built on `claude/hold-trace-c23
 - The enthalpy entry of a trace column stays differenced.
 - The comment on the basis swap in `PhaseLayout`'s constructor names the difference step as its reason; the residual's rounding is the reason that stays.
 - The holds that remain after the full lane, none traced: cold E5 (65, 101, 629, 803, 919); bundled 431, 116, 941, 47, 579; coking E1 (22 seeds, the interval-start rate pass), E5 (118, 621, 824), E9 (274, 441, 908, "Liquid root absent"), F (505, 678, 698). The owner approved tracing one seed per class.
+- A sealed vessel has no design pressure or temperature: coking 274's tank reaches 11.6 MPa committed and nothing relieves or ruptures. The owner, 2026-11-24: "design P T will be another work package". Not part of this batch; the fixes here only keep the solver from holding on such a state.
