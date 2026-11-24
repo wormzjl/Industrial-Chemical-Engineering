@@ -14,7 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
-| [2026-11-24-obsolete-compat-review/](2026-11-24-obsolete-compat-review/README.md) | Obsolete compatibility, dead feature branches, orphan assets and translation keys, the tests that keep them | Open 2026-11-24 (A1-A4, C1, C2 removed on branch; class B planned, not built) |
+| [2026-11-24-obsolete-compat-review/](2026-11-24-obsolete-compat-review/README.md) | Obsolete compatibility, dead feature branches, orphan assets and translation keys, the tests that keep them | Open 2026-11-24 (A1-A4, C1, C2 and class B built on the branch; A5 and B5 held; not merged) |
 | [2026-11-23-column-fence-lag/](2026-11-23-column-fence-lag/README.md) | A shorter lag between a running column and its port islands: no fence (L = 0) | Built 2026-11-23 (W0 to W4); merged in 0.37.1, 2026-11-24; D3 open |
 | [2026-11-23-cracking-still-pipe/](2026-11-23-cracking-still-pipe/README.md) | No cracking pass on a still pipe (a round-deadline hold at the test world's start) | Built 2026-11-23; merged in 0.37.1, 2026-11-24 |
 | [2026-11-23-drum-island-hold/](2026-11-23-drum-island-hold/README.md) | Holds of an air cooler and drum island on the test plant's gas outlet: trace cracking progress and accounts, an empty tank's pressure, the rest test; the furnace's outlet temperature (fuel, the coil's local solve); a set point held in the step by an air cooler and by an exchanger's fitted bypass; a capped line's start | Built 2026-11-23 to 24; merged in 0.37.1, 2026-11-24; open items in its README |

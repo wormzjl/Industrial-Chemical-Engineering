@@ -2,7 +2,7 @@
 
 Plan for the build thread, from the review [OBSOLETE_COMPAT_REVIEW.md](OBSOLETE_COMPAT_REVIEW.md), 2026-11-24. Line numbers are at `main` `bf71e5866` unless marked; on this branch `WorldTopologyLedger.java` lines after 249 are 16 lower (A3). Labels: **read** (checked in the code), **candidate** (the build thread checks it first).
 
-Status (build, owner approval 2026-11-24): A6 and A7 done; P1 built (B1, B2, B9 pollution); P2 built (B3, B4); A5 held, three test classes still compile the VOID-kind burner (decision asked); B5 held, the baseline fluid image `compat/fluid/schema-37/pack-1.bin` holds a saved `pressure_valve` control and about 20 test worlds register `PressureValve` valves (decision asked); P3 to build.
+Status (build, owner approval 2026-11-24): A6 and A7 done; P1 built (B1, B2, B9 pollution); P2 built (B3, B4); P3 built (B8, B7's casing arm, B6 with K1, the rack images kept as current encodings); A5 held, three test classes still compile the VOID-kind burner (decision asked); B5 held, the baseline fluid image `compat/fluid/schema-37/pack-1.bin` holds a saved `pressure_valve` control and about 20 test worlds register `PressureValve` valves (decision asked). Kept after reading: `RegistryRealignment`'s derived frames (also lanes registered from a rack's copy), `ShapeRasterizer.legacyStamp` (the layouts' digest of the golden and four test classes), `SteamTurbineDesign`'s size design point (the repair of a refused one). The lane's test step is next.
 
 ## 1. The rule and the baseline
 
