@@ -26,8 +26,8 @@ import com.wormzjl.icheme.science.fluid.thermo.TestPhases;
  * Backward compatibility of the fluid checkpoint (AGENTS.md, "Saves and data formats"; batch 2026-10-26-backward-compat):
  * a world whose state this build cannot use is rebuilt from its facts with every vessel's contents, every filter's cake,
  * the registry and the ledger exactly as saved; a changed property basis restates the contents and books the energy; a
- * facts section this build cannot read refuses the world; and every corpus image under {@code compat/fluid/} still
- * rebuilds to the totals it was written with.
+ * facts section this build cannot read, or a save below the baseline schema, refuses the world; and every corpus image
+ * under {@code compat/fluid/} still rebuilds to the totals it was written with.
  */
 class FluidFactsCompatTest {
     private static final MaterialCatalog CATALOG=EventPathWorld.CATALOG;
@@ -187,7 +187,7 @@ class FluidFactsCompatTest {
         }
         var registration=world.ledger.active().values().stream().filter(r->r.spec().geometry().demister()).findFirst().orElseThrow();
         var section=FluidFacts.section(f->FluidFacts.registration(f,registration));
-        var read=FluidFacts.read(section,0,section.length,"a drum with a demister",r->FluidFacts.registration(r,null));
+        var read=FluidFacts.read(section,0,section.length,"a drum with a demister",r->FluidFacts.registration(r));
         assertEquals(registration.spec(),read.spec());assertTrue(read.spec().geometry().demister());
     }
     /**
@@ -254,14 +254,14 @@ class FluidFactsCompatTest {
         var position = new PhysicalFluidTopology.Position(EventPathWorld.DIM, 0, 64, -40);
         var intake = Placement.intake(8, position, Direction.EAST, .05, model);
         var gasBytes = FluidFacts.section(f -> FluidFacts.registration(f, intake));
-        var gas = FluidFacts.read(gasBytes, 0, gasBytes.length, "gas intake", r -> FluidFacts.registration(r, null));
+        var gas = FluidFacts.read(gasBytes, 0, gasBytes.length, "gas intake", r -> FluidFacts.registration(r));
         assertTrue(FluidWorldAuthority.gasIntake(gas));
         assertFalse(FluidWorldAuthority.waterIntake(gas));
         assertArrayEquals(gasBytes, FluidFacts.section(f -> FluidFacts.registration(f, gas)));
 
         var water = Placement.waterIntake(9, position, Direction.EAST, .05, CATALOG, false);
         var waterBytes = FluidFacts.section(f -> FluidFacts.registration(f, water));
-        var back = FluidFacts.read(waterBytes, 0, waterBytes.length, "water intake", r -> FluidFacts.registration(r, null));
+        var back = FluidFacts.read(waterBytes, 0, waterBytes.length, "water intake", r -> FluidFacts.registration(r));
         assertEquals(water.spec(), back.spec());
         assertEquals(water.device(), back.device());
         assertTrue(FluidWorldAuthority.waterIntake(back));
@@ -315,18 +315,15 @@ class FluidFactsCompatTest {
      * with grids round-trips the facts record and differs from one without; the schema-36 image (main's last before the field; the earlier images hold
      * an exchanger without a saved bypass, which schema 36 refuses) reads every spec without grids.
      */
-    @Test void aDesaltersGridAreaRoundTripsAndAnEarlierImageReadsNone() throws IOException {
+    @Test void aDesaltersGridAreaRoundTrips() throws IOException {
         var world=corpusWorld();
         var vessel=world.ledger.active().values().stream().filter(r->r.device().kind()==Kind.RESERVOIR).findFirst().orElseThrow();
         var desalter=new WorldTopologyLedger.Registration(vessel.device(),vessel.spec().withGridArea(56),vessel.revision());
         var section=FluidFacts.section(f->FluidFacts.registration(f,desalter));
-        var read=FluidFacts.read(section,0,section.length,"a desalter's registration",r->FluidFacts.registration(r,null));
+        var read=FluidFacts.read(section,0,section.length,"a desalter's registration",r->FluidFacts.registration(r));
         assertEquals(desalter.spec(),read.spec());assertEquals(56,read.spec().gridArea());
         assertNotEquals(vessel.spec(),desalter.spec(),"the grids are part of the spec's identity");
         assertThrows(IllegalArgumentException.class,()->vessel.spec().withGridArea(-1));
-        var earlier=load(read(CORPUS.resolve("schema-36")),key->key.on(model),CATALOG).world().orElseThrow();
-        assertFalse(earlier.active().isEmpty());
-        assertTrue(earlier.active().values().stream().allMatch(r->r.spec().gridArea()==0),"a spec written before the field has no grids");
     }
     @Test void wallFactsAndMaterialsSurviveBothLoads() throws IOException {
         var world=corpusWorld();var saved=image(world);var expected=walls(world.ledger.snapshot());
@@ -335,7 +332,7 @@ class FluidFactsCompatTest {
             assertEquals(expected,walls(restored.world().orElseThrow()),"the walls are facts: "+restored.route());
         var registration=world.ledger.active().values().stream().filter(r->r.spec().metallurgy()==Metallurgy.STAINLESS_STEEL).findFirst().orElseThrow();
         var section=FluidFacts.section(f->FluidFacts.registration(f,registration));
-        var read=FluidFacts.read(section,0,section.length,"a stainless registration",r->FluidFacts.registration(r,null));
+        var read=FluidFacts.read(section,0,section.length,"a stainless registration",r->FluidFacts.registration(r));
         assertEquals(registration.spec(),read.spec());assertEquals(Metallurgy.STAINLESS_STEEL,read.spec().metallurgy());
         assertNotEquals(registration.spec(),registration.spec().withMetallurgy(Metallurgy.CARBON_STEEL),"the material is part of the spec's identity");
         // The section alone: a valid entry reads; a damaged one refuses as its neighbours do.
@@ -397,7 +394,7 @@ class FluidFactsCompatTest {
             assertTrue(node.inventory().open()&&!node.inventory().rigid()&&node.inventory().blanket()==0,"the breached vessel stands open: "+restored.route());
         }
         var section=FluidFacts.section(f->FluidFacts.registration(f,registration));
-        var read=FluidFacts.read(section,0,section.length,"a breached registration",r->FluidFacts.registration(r,null));
+        var read=FluidFacts.read(section,0,section.length,"a breached registration",r->FluidFacts.registration(r));
         assertEquals(registration.spec(),read.spec());assertTrue(read.spec().breached());
         assertNotEquals(registration.spec(),registration.spec().withBreached(false),"the breach is part of the spec's identity");
     }
@@ -489,36 +486,33 @@ class FluidFactsCompatTest {
             for(var v:facts.vessels())assertTrue(v.oil()!=null&&v.aqueous()!=null&&v.oil().length==v.moles().length,"vessel "+v.id()+" carries its two liquid slots");
         }
     }
-    /** One vessel row of an island section, {@code slots} fields after its {@code rigid}: none as a build before schema 25 wrote it. */
+    /** An island section of one vessel row, {@code slots} fields after its {@code rigid} and nothing more (a row without its tag field), then no filter and no drift. */
     private byte[] vesselRow(double[] moles,double[] liquid,double[] vapor,double waterLiquid,double waterVapor,double[]... slots) {
         return FluidFacts.section(f->f.text("minecraft:overworld").text(CORPUS_PACKAGE).list(model.components(),(c,id)->c.text(id.toString())).list(List.of(1L),(q,id)->{
             q.i64(id).f64(1).f64(1).bool(false).doubles(moles).f64(-5e4).list(List.of(),(s,none)->{});
             q.f64(300).f64(101325).doubles(liquid).doubles(vapor).f64(waterLiquid).f64(waterVapor).f64(90000).bool(false);
-            for(var slot:slots)q.doubles(slot);}));
+            for(var slot:slots)q.doubles(slot);}).list(List.of(),(q,none)->{}).list(List.of(),(q,none)->{}));
     }
     /**
-     * A row an older build wrote ends at its {@code rigid}: it reads with no slot fields and states its liquids as before
-     * schema 25, the compounds as the oil and the water as the aqueous liquid. A row with the fields states them as
-     * written, whatever the summed fields say. A row with one slot of two, a slot off the axis or a negative amount is damaged.
+     * A row that ends at its {@code rigid}, without its slot fields, was written below the baseline and is refused. A row
+     * with the fields states them as written, whatever the summed fields say. A row with one slot of two, a slot off the axis
+     * or a negative amount is damaged.
      */
-    @Test void aRowWithoutTheSlotFieldsReadsItsLiquidsAsBeforeSchema25() {
+    @Test void aRowWithoutTheSlotFieldsIsRefusedAndOneWithThemReadsAsWritten() {
         int w=model.componentCount()-1;
         var wet=FluidTestSupport.oneCubicMetreState(model,FluidTestSupport.Mixture.WET_CRUDE,300,101325);var split=FluidThermodynamics.legacySplit(wet);
         double[] moles=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(wet),liquid=split.liquid(),vapor=split.vapor(),oil=wet.liquidAmountsView().clone(),aqueous=wet.aqueousAmountsView().clone();
         double waterLiquid=split.waterLiquid(),waterVapor=split.waterVapor();
         assertTrue(Arrays.stream(oil).sum()>0&&aqueous[w]>0&&waterVapor>0,"an oil, an aqueous liquid and a wet gas: "+wet);
         var older=vesselRow(moles,liquid,vapor,waterLiquid,waterVapor);
-        var old=FluidFacts.island(older,0,older.length,"an older row").vessels().getFirst();
-        assertNull(old.oil());assertNull(old.aqueous());
-        var before=model.fromLegacySplit(300,101325,liquid,vapor,waterLiquid,waterVapor);var read=old.state(model);
-        assertArrayEquals(before.vaporAmountsView(),read.vaporAmountsView());assertArrayEquals(before.liquidAmountsView(),read.liquidAmountsView());assertArrayEquals(before.aqueousAmountsView(),read.aqueousAmountsView());
-        assertEquals(waterLiquid,read.aqueousAmountsView()[w],"the pre-W3b reading: the water is the second liquid");assertEquals(0,read.liquidAmountsView()[w]);
-        var current=vesselRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,aqueous);
+        var refusal=assertThrows(IllegalArgumentException.class,()->FluidFacts.island(older,0,older.length,"an older row")).getMessage();
+        assertTrue(refusal.contains("below the baseline"),refusal);
+        var current=taggedRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,aqueous,Map.of());
         var now=FluidFacts.island(current,0,current.length,"a current row").vessels().getFirst().state(model);
         assertArrayEquals(oil,now.liquidAmountsView());assertArrayEquals(aqueous,now.aqueousAmountsView());
         assertArrayEquals(wet.vaporAmountsView(),now.vaporAmountsView());
         var negative=aqueous.clone();negative[w]=-1e-9;
-        for(var damaged:List.of(vesselRow(moles,liquid,vapor,waterLiquid,waterVapor,oil),vesselRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,new double[w]),vesselRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,negative)))
+        for(var damaged:List.of(vesselRow(moles,liquid,vapor,waterLiquid,waterVapor,oil),taggedRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,new double[w],Map.of()),taggedRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,negative,Map.of())))
             assertThrows(IllegalArgumentException.class,()->FluidFacts.island(damaged,0,damaged.length,"a damaged row"));
     }
     /**
@@ -957,7 +951,7 @@ class FluidFactsCompatTest {
             var components=new ArrayList<>(facts.components());components.add("Retired");
             var widened=facts.vessels().stream().map(v->{var moles=Arrays.copyOf(v.moles(),v.moles().length+1);moles[moles.length-1]=2.5;kept.put(v.id(),onWorld(v.moles(),facts.components()));
                 return new FluidFacts.Vessel(v.id(),v.volume(),v.levelHeight(),v.open(),moles,v.energy(),v.solids(),v.temperature(),v.pressure(),v.liquid(),v.vapor(),v.waterLiquid(),v.waterVapor(),v.hydrocarbonPressure(),v.rigid(),
-                        v.oil()==null?null:Arrays.copyOf(v.oil(),moles.length),v.aqueous()==null?null:Arrays.copyOf(v.aqueous(),moles.length));}).toList();
+                        Arrays.copyOf(v.oil(),moles.length),Arrays.copyOf(v.aqueous(),moles.length),null);}).toList();
             vessels+=widened.size();
             placed.add(new FluidFacts.Placed(new FluidFacts.Island(facts.dimension(),facts.packageId(),components,widened,facts.filters(),null),row.committed()));
         }
@@ -992,7 +986,7 @@ class FluidFactsCompatTest {
                             new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(widen.apply(u.totals().produced().moles(),0.),u.totals().produced().energy()),u.totals().reboiler(),u.totals().condenser(),u.totals().pumparounds()),u.condensers()));
         }
         var wide=FluidFacts.World.builder().nextIdentity(world.nextIdentity()).basis(new WorldTopologyLedger.FluidBasis(world.basis().packageId(),ids,world.basis().revision())).registrations(registrations).constructed(total.apply(world.constructed())).destroyed(total.apply(world.destroyed()))
-                .recoveries(world.recoveries()).restated(world.restated()).removedMovers(world.removedMovers()).columns(columns).shafts(world.shafts()).stores(world.stores()).health(world.health()).builds(world.builds()).build();
+                .recoveries(world.recoveries()).restated(world.restated()).columns(columns).shafts(world.shafts()).stores(world.stores()).health(world.health()).builds(world.builds()).build();
         return FluidFacts.rebuild(wide,placed,core.epoch(),key->key.on(model),CATALOG,true,"test");
         };
         var rebuilt=restated.apply(1.5);
@@ -1107,21 +1101,15 @@ class FluidFactsCompatTest {
     }
 
     /**
-     * The world basis is checked by compound ids and fluid identity, never by package id (corpus image
-     * {@code compat/fluid/compound-basis/}: a vessel of nitrogen, methane and propane written at state format 30 on
-     * {@code icheme:tjl20_methane_nitrogen}). Under a catalog whose network package has another id, its compounds and
+     * The world basis is checked by compound ids and fluid identity, never by package id (a vessel of nitrogen, methane and
+     * propane saved by this build). Under a catalog whose network package has another id, its compounds and
      * records unchanged, the image loads as it loads under the bundled one, by the same route to the same contents, and
      * names the current package; a save of this build's data keeps its state there. Under a catalog whose package lacks
      * propane, the world restates: the propane leaves, booked by id and named on the island's status line, and every
-     * other amount is kept. When the image is missing the test writes it under {@code build/compat/fluid/}.
+     * other amount is kept.
      */
     @Test void theWorldBasisIsCheckedByCompoundIdsNotByPackageId() throws IOException {
-        var folder=CORPUS.resolve("compound-basis");
-        if(!Files.isDirectory(folder)) {
-            var written=Path.of("build/compat/fluid/compound-basis");write(image(propaneWorld()),written);
-            fail("No compound-basis corpus image: copy "+written.toAbsolutePath()+" to "+folder);
-        }
-        var image=read(folder);var renamedCatalog=renamed();var renamedModel=networkModel(renamedCatalog);
+        var image=image(propaneWorld());var renamedCatalog=renamed();var renamedModel=networkModel(renamedCatalog);
         var bundled=load(image,key->key.on(model),CATALOG);var renamed=load(image,key->key.on(renamedModel),renamedCatalog);
         assertEquals(bundled.route(),renamed.route(),renamed.reason());
         assertEquals(contents(bundled.checkpoint()),contents(renamed.checkpoint()),"every vessel, bit for bit");
@@ -1197,26 +1185,38 @@ class FluidFactsCompatTest {
         double before=world.ledger.snapshot().destroyed().totalEnergy();world.ledger.removedHeat(-42.25);
         assertEquals(before-42.25,world.ledger.snapshot().destroyed().totalEnergy(),1e-9,"a removed unit books it as destroyed energy");
     }
-    @Test void aFactsSectionThisBuildCannotReadRefusesTheWorld() {
+    @Test void aFactsSectionThisBuildCannotReadOrASaveBelowTheBaselineRefusesTheWorld() {
         var world=world();var image=image(world);long island=world.coordinator.snapshots().getFirst().id();
         var unit=CheckpointImages.unitBytes(image,island);
         // The facts schema follows the 30-byte header: a later schema was written by a newer build.
         var later=unit.clone();later[FluidCheckpointCodec.UNIT_HEADER]=(byte)(FluidFacts.SCHEMA+1);
         var refusal=assertThrows(FluidCheckpointCodec.Unreadable.class,()->load(CheckpointImages.withUnit(image,island,later),key->key.on(model),CATALOG)).getMessage();
         assertTrue(refusal.contains("facts schema "+(FluidFacts.SCHEMA+1))&&refusal.contains("newer build"),refusal);
+        // A lower schema was written below the baseline: refused whole, the files kept, never read with defaults.
+        var lower=unit.clone();lower[FluidCheckpointCodec.UNIT_HEADER]=(byte)(FluidFacts.SCHEMA-1);
+        refusal=assertThrows(FluidCheckpointCodec.Unreadable.class,()->load(CheckpointImages.withUnit(image,island,lower),key->key.on(model),CATALOG)).getMessage();
+        assertTrue(refusal.contains("facts schema "+(FluidFacts.SCHEMA-1))&&refusal.contains("refused whole"),refusal);
+        var core=image.core().copy();core.putInt("FactsSchema",FluidFacts.SCHEMA-1);CheckpointImages.reseal(core);
+        var below=new FluidCheckpointCodec.Image(core,image.packs());
+        refusal=assertThrows(FluidCheckpointCodec.Unreadable.class,()->load(below,key->key.on(model),CATALOG)).getMessage();
+        assertTrue(refusal.contains("refused whole"),refusal);
         // A device kind this build does not know (a renamed constant without its alias) refuses the world too.
         var topology=image.core().getCompound("Topology");var pack=image.packs().get(topology.getLong("Pack"));int offset=(int)topology.getLong("Offset");
         var bytes=CheckpointImages.renamed(Arrays.copyOfRange(pack,offset,offset+topology.getInt("Length")),"RESERVOIR","RESERVOIX");
         var packs=new HashMap<>(image.packs());var copy=pack.clone();System.arraycopy(bytes,0,copy,offset,bytes.length);packs.put(topology.getLong("Pack"),copy);
-        var core=image.core().copy();core.getCompound("Topology").putByteArray("SHA256",FluidCheckpointCodec.sha256(bytes));CheckpointImages.reseal(core);
-        refusal=assertThrows(FluidCheckpointCodec.Unreadable.class,()->load(new FluidCheckpointCodec.Image(core,packs),key->key.on(model),CATALOG)).getMessage();
+        var renamedCore=image.core().copy();renamedCore.getCompound("Topology").putByteArray("SHA256",FluidCheckpointCodec.sha256(bytes));CheckpointImages.reseal(renamedCore);
+        refusal=assertThrows(FluidCheckpointCodec.Unreadable.class,()->load(new FluidCheckpointCodec.Image(renamedCore,packs),key->key.on(model),CATALOG)).getMessage();
         assertTrue(refusal.contains("unknown Kind RESERVOIX"),refusal);
     }
-    /** Fields are append-only: a record that ends before a field reads that field's default (the behaviour before the
-     * field existed), and a record with a field this build does not read was written by a newer build. */
-    @Test void aMissingFieldReadsItsDefaultAndAnExtraFieldRefuses() {
-        var older=FluidFacts.section(f->f.f64(1).name(Kind.PIPE));
-        assertEquals(List.of(1.0,Kind.PIPE,7.0),FluidFacts.read(older,0,older.length,"an older record",r->List.of(r.f64(0),r.name(Kind.class,null),r.f64(7))));
+    /** Fields are append-only and a record holds every field of the baseline: one that ends before a field was written below
+     * the baseline and refuses, but past its {@link FluidFacts.Record#optional} mark a missing field reads its default (a
+     * field written only when it holds something, or appended after the baseline); a record with a field this build does not
+     * read was written by a newer build. */
+    @Test void aMissingFieldRefusesUnlessMarkedOptionalAndAnExtraFieldRefuses() {
+        var shorter=FluidFacts.section(f->f.f64(1).name(Kind.PIPE));
+        var refusal=assertThrows(IllegalArgumentException.class,()->FluidFacts.read(shorter,0,shorter.length,"a short record",r->List.of(r.f64(0),r.name(Kind.class,null),r.f64(7)))).getMessage();
+        assertTrue(refusal.contains("below the baseline facts schema "+FluidFacts.SCHEMA),refusal);
+        assertEquals(List.of(1.0,Kind.PIPE,7.0),FluidFacts.read(shorter,0,shorter.length,"an optional field",r->List.of(r.f64(0),r.name(Kind.class,null),r.optional().f64(7))));
         var newer=FluidFacts.section(f->f.f64(1).name(Kind.PIPE).text("appended"));
         assertTrue(assertThrows(IllegalArgumentException.class,()->FluidFacts.read(newer,0,newer.length,"a newer record",r->List.of(r.f64(0),r.name(Kind.class,null)))).getMessage().contains("newer build"));
     }
@@ -1233,21 +1233,8 @@ class FluidFactsCompatTest {
     }
 
     private static final Path CORPUS=Path.of("src/test/resources/compat/fluid");
-    /** The package the corpus images were written on: the network package before W6 (batch 2026-11-04-refinery-compounds). A load names the saved package in its reason. */
+    /** A package label for hand-written facts rows. */
     private static final String CORPUS_PACKAGE="icheme:tjl20_methane_nitrogen";
-    /**
-     * The energy a corpus image's load books for the data change since it was written: O2 of batch
-     * 2026-11-04-open-thermo-data re-derived the ideal-gas Cp of nitrogen, methane and water vapour from open sources, so a
-     * vessel restated at its saved temperature holds {@code sum n_i (h_i,new(T) - h_i,old(T))} more energy. Computed apart
-     * from the engine by {@code tools/open-thermo-data/compat-energy.mjs} from the vessels' saved states and the records
-     * at the batch's parent (03e7b6138); the loads book these to 1e-8 J. Before O2 each was 0 (the same data). O7 refitted
-     * the methane Cp to the reference spine (decision E16): island-sets 616.608360671 to 615.412696198 J.
-     *
-     * <p>Since W3b of batch 2026-11-11-aqueous-solvents the island-sets and steam-v2 images carry no pinned number: the gas
-     * pairs are derived and steam is the cubic's water, so their tests state the restate on the model itself, each vessel's
-     * energy on this build's data less its saved energy, which the ledger books.
-     */
-    private static final double SCHEMA_ONE_DATA_CHANGE=-10.2747985856;
     /** A batch still's facts (schema 16) survive an exact load and a facts-only rebuild, every field as saved. */
     @Test void aBatchStillsFactsSurviveBothExactAndFactsOnlyLoads(){
         var world=corpusWorld();var saved=image(world);var expected=stills(world.ledger.snapshot());
@@ -1264,25 +1251,17 @@ class FluidFactsCompatTest {
     }
 
     /**
-     * {@code compat/fluid/island-sets/} (batch 2026-11-04-refinery-compounds, V3): two islands on different compound lists,
-     * nitrogen with methane and nitrogen with ethane, written at state format 31, whose package table names each island's
-     * list. It loads, by whatever route the data's identity gives (FACTS since owner decision D7 named the method by its
-     * physics fields: the image names {@code icheme:crude_pr78@crude-pr78-r1}), each island on its own list with every vessel's
-     * amounts as saved, bit for bit, and its energy the same (but for the data change of O2, batch 2026-11-04-open-thermo-data); its facts rebuild the same two lists to the same contents. A
-     * fresh save of this build's two-list world loads exactly. When the image is missing the test writes it under
-     * {@code build/compat/fluid/}.
+     * Two islands on different compound lists (batch 2026-11-04-refinery-compounds, V3), nitrogen with methane and nitrogen
+     * with ethane, whose package table names each island's list. A save loads exactly, each island on its own list with
+     * every vessel's amounts as saved, bit for bit; its facts rebuild the same two lists to the same contents.
      */
     @Test void twoIslandsOnDifferentListsLoadEachOnItsOwnList() throws IOException {
-        var folder=CORPUS.resolve("island-sets");
-        if(!Files.isDirectory(folder)) {
-            var written=Path.of("build/compat/fluid/island-sets");write(image(setsWorld()),written);
-            fail("No island-sets corpus image: copy "+written.toAbsolutePath()+" to "+folder);
-        }
-        var image=read(folder);var core=FluidCheckpointCodec.readCore(image.core());assertEquals(31,core.stateFormat(),"the image is of state format 31");
+        var image=image(setsWorld());var core=FluidCheckpointCodec.readCore(image.core());
         var saved=new TreeMap<Long,FluidFacts.Vessel>();var axes=new HashMap<Long,List<String>>();
         for(var row:core.islands()){var pack=image.packs().get(row.unit().pack());var facts=FluidCheckpointCodec.islandFacts(pack,FluidCheckpointCodec.islandSections(pack,row),row.id());
             for(var v:facts.vessels()){saved.put(v.id(),v);axes.put(v.id(),facts.components());}}
         var stored=load(image,key->key.on(model),CATALOG);
+        assertEquals(FluidCheckpointStore.Route.EXACT,stored.route(),stored.reason());
         var lists=stored.checkpoint().islands().stream().map(e->Set.copyOf(e.compounds())).collect(java.util.stream.Collectors.toSet());
         assertEquals(Set.of(Set.of("Nitrogen","Methane"),Set.of("Nitrogen","Ethane")),lists,"each island on its own list");
         int vessels=0;double energy=0,booked=0;var world=model.components();
@@ -1292,18 +1271,13 @@ class FluidFactsCompatTest {
             for(int c=0;c<axis.size();c++)assertEquals(v.moles()[c],held[world.indexOf(axis.get(c))],"vessel "+n.id()+": "+axis.get(c)+", bit for bit");
         }
         assertEquals(saved.size(),vessels,"every vessel loads");
-        printRestated("island-sets",image,stored);
         var restated=stored.world().orElseThrow().restated();
         assertTrue(restated.removedMoles().isEmpty()&&restated.removedSolids().isEmpty(),"nothing removed");
-        assertEquals(booked,restated.energy(),Math.max(1e-3,1e-9*energy),"the ledger books each vessel's energy on this build's data less its saved energy");
+        assertEquals(0,booked,"every vessel's energy as saved");
         var rebuilt=load(edited(image,c->c.putInt("StateFormat",Integer.MAX_VALUE)),key->key.on(model),CATALOG);
         assertEquals(FluidCheckpointStore.Route.FACTS,rebuilt.route());
         assertEquals(lists,rebuilt.checkpoint().islands().stream().map(e->Set.copyOf(e.compounds())).collect(java.util.stream.Collectors.toSet()),"the facts rebuild each island on the same list");
         assertEquals(contents(stored.checkpoint()),contents(rebuilt.checkpoint()),"every vessel, bit for bit");
-        // This build's own save of the two-list world loads exactly.
-        var fresh=image(setsWorld());var exact=load(fresh,key->key.on(model),CATALOG);
-        assertEquals(FluidCheckpointStore.Route.EXACT,exact.route(),exact.reason());
-        assertEquals(lists,exact.checkpoint().islands().stream().map(e->Set.copyOf(e.compounds())).collect(java.util.stream.Collectors.toSet()),"a fresh save keeps each island's list");
     }
     /** Two lines, each a pair of 1 m3 vessels charged from a generator of nitrogen with methane, or with ethane, at 300 K and 3 bar, the generators then removed. */
     private EventPathWorld setsWorld() {
@@ -1386,7 +1360,7 @@ class FluidFactsCompatTest {
         var registration = new WorldTopologyLedger.Registration(burner, FluidDeviceSpec.nitrogen(CATALOG), 0);
         var section = FluidFacts.section(f -> FluidFacts.registration(f, registration));
         var error = assertThrows(IllegalArgumentException.class,
-                () -> FluidFacts.read(section, 0, section.length, "old firebox", r -> FluidFacts.registration(r, null)));
+                () -> FluidFacts.read(section, 0, section.length, "old firebox", r -> FluidFacts.registration(r)));
         assertTrue(error.getMessage().contains("furnace burner without a fuel receiver"), error.getMessage());
     }
 
@@ -1470,15 +1444,7 @@ class FluidFactsCompatTest {
     }
 
     @Test void pairedExchangerPoliciesKeepBothRegisteredValvesAndIndependentTrimThroughBothLoads() throws IOException {
-        String folder="schema-35-paired-exchanger";
-        var fixture=CORPUS.resolve(folder);
-        if(!Files.isDirectory(fixture)) {
-            var output=Path.of("build/compat/fluid",folder);
-            var paired=List.of(EquipmentShape.ExchangerBypass.TUBE_PAIRED,EquipmentShape.ExchangerBypass.SHELL_PAIRED);
-            write(image(exchangerBypassWorld(paired)),output);
-            fail("No paired exchanger corpus image: copy "+output.toAbsolutePath()+" to "+fixture);
-        }
-        var installed=read(fixture);
+        var installed=image(exchangerBypassWorld(List.of(EquipmentShape.ExchangerBypass.TUBE_PAIRED,EquipmentShape.ExchangerBypass.SHELL_PAIRED)));
         for(var data:List.of(installed,edited(installed,core->core.putInt("StateFormat",Integer.MAX_VALUE)))) {
             var saved=load(data,key->key.on(model),CATALOG).world().orElseThrow();
             var units=saved.active().values().stream().map(r->r.device().heat()).filter(Objects::nonNull).toList();
@@ -1507,9 +1473,10 @@ class FluidFactsCompatTest {
     }
 
     /**
-     * Every corpus image rebuilds from its facts to the registry, vessel count and stock it was written with. The image
-     * of this build's schema must exist (AGENTS.md: a facts-schema change adds one); when it is missing the test writes
-     * it under {@code build/compat/fluid/} to be copied into the corpus.
+     * Every corpus image rebuilds from its facts to the registry, vessel count and stock it was written with. The corpus
+     * holds one image per facts schema from the baseline on; the image of this build's schema must exist (AGENTS.md: a
+     * facts-schema change adds one); when it is missing the test writes it under {@code build/compat/fluid/} to be copied
+     * into the corpus.
      */
     @Test void everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals() throws IOException {
         var current=CORPUS.resolve("schema-"+FluidFacts.SCHEMA);
@@ -1524,73 +1491,37 @@ class FluidFactsCompatTest {
             for(var folder:images.sorted().toList()) {
                 var image=read(folder);var expected=new Properties();try(var in=Files.newBufferedReader(folder.resolve("expected.properties"))){expected.load(in);}
                 var factsOnly=edited(image,core->core.putInt("StateFormat",Integer.MAX_VALUE));
-                if (folder.getFileName().toString().equals("schema-35")) {
-                    var refusal=assertThrows(FluidCheckpointCodec.Unreadable.class,()->load(factsOnly,key->key.on(model),CATALOG));
-                    assertTrue(refusal.getMessage().contains("unknown ExchangerBypass"),refusal.getMessage());
-                    continue;
-                }
-                String heat=expected.getProperty("heatSides","");
-                if (heat.contains(":EXCHANGER:") && !heat.contains(":bypass=")) {
-                    var refusal=assertThrows(FluidCheckpointCodec.Unreadable.class,()->load(factsOnly,key->key.on(model),CATALOG));
-                    assertTrue(refusal.getMessage().contains("exchanger without a saved bypass layout"),refusal.getMessage());
-                    continue;
-                }
                 var rebuilt=load(factsOnly,key->key.on(model),CATALOG);
                 assertEquals(FluidCheckpointStore.Route.FACTS,rebuilt.route(),folder.toString());
                 var ledger=rebuilt.world().orElseThrow();
                 printRestated(folder.getFileName().toString(),image,rebuilt);
                 assertEquals(Integer.parseInt(expected.getProperty("registrations")),ledger.active().size(),folder+": registrations");
-                // Schema 2 wrote joints; an image of schema 1 reads every registration with all six faces, as pipes were then.
                 assertEquals(Long.parseLong(expected.getProperty("laid","0")),ledger.active().values().stream().filter(r->r.device().joints()!=PhysicalFluidTopology.ALL_FACES).count(),folder+": laid pipes");
                 assertEquals(Long.parseLong(expected.getProperty("lanes","0")),ledger.active().values().stream().filter(r->r.device().position().lane()!=0&&r.device().position().lane()<=PhysicalFluidTopology.RACK_PLACES).count(),folder+": rack lanes");
-                // Schema 3 wrote a spec's vessel geometry and the control valve; an older image reads prisms and no control valve.
                 assertEquals(Long.parseLong(expected.getProperty("shaped","0")),shaped(ledger),folder+": shaped vessels");
                 assertEquals(Long.parseLong(expected.getProperty("controlValves","0")),controlValves(ledger),folder+": control valves");
-                // Schema 5 wrote heat sides and channel counts; an older image reads none and one channel everywhere.
                 assertEquals(expected.getProperty("heatSides",""),heatSides(ledger),folder+": heat sides");
-                // Schema 6 wrote the column units and the devices they hold; an older image reads none.
                 assertEquals(Long.parseLong(expected.getProperty("suspended","0")),suspended(ledger),folder+": suspended devices");
                 assertEquals(expected.getProperty("columns",""),columns(ledger),folder+": column units");
-                // Schema 10 wrote the machines on their curves, turbines, governor valves and shaft units; an older image reads none.
                 assertEquals(expected.getProperty("shafts",""),shafts(ledger),folder+": shaft units");
-                // Schema 11 wrote the electric stores; an older image reads an unmetered, empty store for each powered unit.
-                if(expected.getProperty("stores")!=null)assertEquals(expected.getProperty("stores"),stores(ledger),folder+": electric stores");
-                if(expected.getProperty("stores")==null)for(var e:ledger.stores().entrySet())assertEquals(com.wormzjl.icheme.science.machine.ElectricStore.Facts.UNMETERED,e.getValue(),folder+": store "+e.getKey());
-                if(expected.getProperty("stores")==null)assertEquals(ledger.active().values().stream().filter(ElectricStores::powered).count()+ledger.shafts().values().stream().filter(ElectricStores::powered).count(),ledger.stores().size(),folder+": a store for each powered unit");
-                // Schema 12 wrote the pumps' health; an older image reads every pump new (health 1, no entry).
+                assertEquals(expected.getProperty("stores",""),stores(ledger),folder+": electric stores");
                 assertEquals(expected.getProperty("health",""),health(ledger),folder+": pump health");
-                // Schema 15 wrote the build facts; an older image reads none.
                 assertEquals(expected.getProperty("builds",""),builds(ledger),folder+": build facts");
-                // Schema 16 wrote the batch stills; an older image reads none.
                 // W6 of batch 2026-11-11-aqueous-solvents: the accounts on the image's own saved axis, by component id, as recorded.
                 assertEquals(expected.getProperty("stills",""),stills(ledger,savedBasis(image)),folder+": batch stills");
-                // Schema 17 wrote the steam ejectors; an older image reads none.
                 assertEquals(expected.getProperty("ejectors",""),ejectors(ledger),folder+": steam ejectors");
-                // Schema 22 wrote the gas blanketing valves; an older image has none.
                 assertEquals(expected.getProperty("blanketed",""),blanketed(ledger),folder+": gas blanketing valves");
-                // Schema 23 wrote the pressure safety valves; an older image has none.
                 assertEquals(expected.getProperty("relieved",""),relieved(ledger),folder+": pressure safety valves");
-                // Schema 24 wrote the fluid converters; an older image has none.
                 assertEquals(expected.getProperty("converters",""),converted(ledger),folder+": fluid converters");
-                // Schema 27 wrote the source ON_OFF; an older image has no automated shutoff valve, and its minor losses are its own.
                 if(expected.getProperty("fittings")!=null)assertEquals(expected.getProperty("fittings"),fittings(ledger),folder+": pipe fittings");
-                // Schema 26 wrote the breached vessels; an older image has none.
                 assertEquals(expected.getProperty("breached",""),breached(ledger),folder+": breached vessels");
-                // Schema 29 wrote the walls' facts and the specs' materials; an older image has new, clean carbon steel walls.
                 assertEquals(expected.getProperty("walls",""),walls(ledger),folder+": walls");
-                // Schema 30 wrote a vessel geometry's demister; an older image has none.
                 assertEquals(Long.parseLong(expected.getProperty("demisters","0")),demisters(ledger),folder+": demisters");
                 long vessels=rebuilt.checkpoint().islands().stream().flatMap(e->e.snapshot().graph().reservoirs().stream()).filter(n->n.kind()==PassiveNetwork.NodeKind.RESERVOIR).count();
-                // Schema 18 wrote whether a vessel's wall is rigid; an older image reads every vessel a bag.
                 assertEquals(Long.parseLong(expected.getProperty("rigid","0")),rigid(rebuilt.checkpoint()),folder+": rigid vessels");
-                // Schema 19 wrote the vacuum pump casings; an older image reads none.
                 assertEquals(expected.getProperty("vacuumPumps",""),vacuumPumps(ledger),folder+": vacuum pumps");
-                // Schema 20 wrote the prime movers' fuel voids, steam coils and units; an older image reads none.
                 assertEquals(expected.getProperty("primeMovers",""),primeMovers(ledger),folder+": prime movers");
-                // Schema 28 wrote the plunger pump casings; an older image reads none.
                 assertEquals(expected.getProperty("plungerPumps",""),plungerPumps(ledger),folder+": plunger pumps");
-                // Schema 30 wrote a vessel's tags, the totals' tag masses and a spec's stated contents; an older image has none:
-                // every node at its default contents.
                 assertEquals(expected.getProperty("tags",NO_TAGS),tags(ledger,rebuilt.checkpoint()),folder+": tags");
                 if(expected.getProperty("tags")==null)for(var e:rebuilt.checkpoint().islands())for(var n:e.snapshot().graph().reservoirs())assertNull(n.inventory().tags(),folder+": node "+n.id()+" holds no tags");
                 assertEquals(Long.parseLong(expected.getProperty("vessels")),vessels,folder+": vessels");
@@ -1598,117 +1529,6 @@ class FluidFactsCompatTest {
                 assertEquals(Double.parseDouble(expected.getProperty("moles")),total,1e-12*total,folder+": stock");
             }
         }
-    }
-    /**
-     * A world written before 2026-10-26 identifies its property basis by a hash of the package data (facts schema 1):
-     * loaded as it is, it restates once onto the declared revisions, every amount kept, the same data giving the same
-     * energy (since O2 of batch 2026-11-04-open-thermo-data, plus that data change), and saves as an exact checkpoint again.
-     */
-    @Test void aSchemaOneWorldRestatesOnceOntoTheDeclaredRevisions() throws IOException {
-        var folder=CORPUS.resolve("schema-1");var image=read(folder);
-        var expected=new Properties();try(var in=Files.newBufferedReader(folder.resolve("expected.properties"))){expected.load(in);}
-        var restated=load(image,key->key.on(model),CATALOG);
-        assertEquals(FluidCheckpointStore.Route.FACTS,restated.route());
-        assertTrue(restated.reason().contains("property data of package "+CORPUS_PACKAGE+" changed"),restated.reason());
-        var ledger=restated.world().orElseThrow();
-        printRestated("schema-1",image,restated);
-        assertEquals(WorldTopologyLedger.FluidBasis.capture(CATALOG),ledger.basis());
-        double total=Arrays.stream(moles(restated.checkpoint(),model.componentCount())).sum();
-        assertEquals(Double.parseDouble(expected.getProperty("moles")),total,1e-12*total,"every amount kept");
-        assertTrue(ledger.restated().removedMoles().isEmpty()&&ledger.restated().removedSolids().isEmpty());
-        double energy=0;for(var e:restated.checkpoint().islands())for(var n:e.snapshot().graph().reservoirs())
-            if(n.kind()==PassiveNetwork.NodeKind.RESERVOIR)energy+=Math.abs(n.inventory().internalEnergy());
-        assertEquals(SCHEMA_ONE_DATA_CHANGE,ledger.restated().energy(),Math.max(1e-3,1e-9*energy),"the same data gives the same energy, plus the data change of O2");
-        var reloaded=new EventPathWorld(1,ledger,restated.checkpoint().islands());
-        assertEquals(FluidCheckpointStore.Route.EXACT,load(image(reloaded),key->key.on(model),CATALOG).route(),"restated once");
-    }
-    /**
-     * A vessel of superheated steam and nitrogen, charged from a generator of 80 % steam at 520 K and 10 bar, written under
-     * the ideal steam of {@code separate-free-water-v2} (corpus image {@code steam-v2}, 2026-10-28). The second-virial
-     * steam of v3 changes the thermodynamic revision, so the world restates on load by a TP flash at each vessel's saved
-     * temperature and pressure: its moles, wall volume, temperature and pressure kept, its contents' volume and energy the
-     * model's own (since W3b the steam is water in the equation of state), and the ledger books the energy difference.
-     * When the image is missing the test writes it under
-     * {@code build/compat/fluid/}.
-     */
-    @Test void aWorldSavedUnderTheIdealSteamRestatesOntoTheVirialSteam() throws IOException {
-        var folder=CORPUS.resolve("steam-v2");
-        if(!Files.isDirectory(folder)) {
-            var written=Path.of("build/compat/fluid/steam-v2");write(image(steamWorld()),written);
-            fail("No steam corpus image: copy "+written.toAbsolutePath()+" to "+folder);
-        }
-        var image=read(folder);var core=FluidCheckpointCodec.readCore(image.core());var saved=new TreeMap<Long,FluidFacts.Vessel>();List<String> axis=null;
-        for(var row:core.islands()){var pack=image.packs().get(row.unit().pack());var facts=FluidCheckpointCodec.islandFacts(pack,FluidCheckpointCodec.islandSections(pack,row),row.id());
-            axis=facts.components();for(var v:facts.vessels())saved.put(v.id(),v);}
-        var restated=load(image,key->key.on(model),CATALOG);
-        assertEquals(FluidCheckpointStore.Route.FACTS,restated.route());
-        assertTrue(restated.reason().contains("property data of package "+CORPUS_PACKAGE+" changed"),restated.reason());
-        var ledger=restated.world().orElseThrow();
-        assertTrue(ledger.restated().removedMoles().isEmpty()&&ledger.restated().removedSolids().isEmpty());
-        double energy=0;int vessels=0;
-        for(var e:restated.checkpoint().islands())for(var n:e.snapshot().graph().reservoirs()) {
-            if(n.kind()!=PassiveNetwork.NodeKind.RESERVOIR)continue;
-            var v=saved.get(n.id());var s=n.state();vessels++;
-            // By compound id: the image's axis is the network package it was written on, the world list is this build's.
-            assertArrayEquals(onWorld(v.moles(),axis),IslandSets.amounts(n.inventory().moles(),e.key().on(model),model),"vessel "+n.id()+": its moles are kept exactly");
-            assertEquals(v.volume(),n.inventory().volume());
-            assertEquals(v.temperature(),s.temperature(),1e-9*v.temperature(),"vessel "+n.id()+": its temperature is kept");
-            assertTrue(TestPhases.waterVapor(s)>0&&TestPhases.waterLiquid(s)==0&&TestPhases.waterVapor(s)==v.waterVapor(),"all of the water is steam, as saved");
-            // The restatement is a TP flash at the saved temperature and pressure (FluidFacts.rebuild): the denser virial
-            // steam fills less than the wall until the island's first solve brings the contents back to it.
-            assertEquals(v.pressure(),s.pressure(),"vessel "+n.id()+": restated at its saved pressure");
-            assertTrue(s.volume()<v.volume(),"vessel "+n.id()+": the model's steam is denser than the ideal steam it was saved as");
-            double t=s.temperature(),gas=0;for(double held:s.vaporAmountsView())gas+=held;
-            assertTrue(s.pressure()*s.vaporVolume()<gas*FluidThermodynamics.R*t,"the model's own steam (water in the equation of state): its compressibility is under one");
-            assertEquals(s.internalEnergy(),n.inventory().internalEnergy(),1e-9*Math.abs(s.internalEnergy()),"the vessel's energy is the model's own of its contents at the saved temperature and pressure");
-            energy+=n.inventory().internalEnergy()-v.energy();
-            System.out.println("steam-v2 vessel "+n.id()+": T "+t+" K, steam "+TestPhases.waterVapor(s)+" mol at "+TestPhases.waterPartialPressure(s)+" Pa of "+s.pressure()
-                    +" Pa, volume "+v.volume()+" -> "+s.volume()+" m3, U "+v.energy()+" -> "+n.inventory().internalEnergy()+" J");
-        }
-        assertEquals(1,vessels);
-        // The steam's attraction lowers its energy under the ideal gas it was saved as (about -25 kJ for the image's 145.5 mol
-        // at 661 K and 8 bar under the second virial coefficient this test read before W3b); the data change of O2 is +127 J.
-        assertTrue(energy<0,"the steam's own energy falls: "+energy+" J");
-        assertEquals(energy,ledger.restated().energy(),1e-9*Math.abs(energy),"the ledger books the energy difference");
-        var reloaded=new EventPathWorld(1,ledger,restated.checkpoint().islands());
-        assertEquals(FluidCheckpointStore.Route.EXACT,load(image(reloaded),key->key.on(model),CATALOG).route(),"restated once");
-    }
-    /** A 1 m3 vessel charged from a generator of 80 % steam and 20 % nitrogen at 520 K and 10 bar (the steam's dew point 444 K), the generator then removed. */
-    private EventPathWorld steamWorld() {
-        var world=new EventPathWorld();
-        double[] nitrogen=FluidDeviceSpec.nitrogen(CATALOG).composition(),water=FluidDeviceSpec.water(CATALOG).composition(),n=new double[nitrogen.length];
-        for(int c=0;c<n.length;c++)n[c]=.2*nitrogen[c]+.8*water[c];
-        long generator=world.place(0,64,0,Kind.GENERATOR,Direction.EAST,new FluidDeviceSpec(1,520,1e6,n),.05);
-        for(int x=1;x<=2;x++)world.place(x,64,0,Kind.PIPE,Direction.EAST,.05);
-        world.place(3,64,0,Kind.RESERVOIR,Direction.EAST);
-        world.runTo(400);
-        world.registry.submit(List.of(new WorldTopologyLedger.Edit(generator,null)),world.ledger.nextIdentity(),null);world.runTo(600);
-        world.assertKeptUp("the steam line");
-        return world;
-    }
-    /**
-     * A world saved with one-block pumps and compressors, by main {@code 96806b8a} before batch
-     * 2026-10-28-old-mover-removal (image under {@code compat/removed-movers/}, writer in
-     * {@code tools/old-mover-removal/image-writer/}). The owner removed them whole (decision 2026-10-28), so the world
-     * opens without them: its islands rebuild from the other facts, every vessel keeps its stock (a mover holds none),
-     * and the rebuilt world saves as an exact checkpoint. The image predates the virial steam of
-     * {@code separate-free-water-v3}, so the load names the property data's change, its first reason; the movers go all
-     * the same, logged by {@code FluidFacts}.
-     */
-    @Test void aWorldWithOneBlockMoversOpensWithoutThemAndKeepsEveryVessel() throws IOException {
-        var folder=Path.of("src/test/resources/compat/removed-movers");var image=read(folder);
-        var expected=new Properties();try(var in=Files.newBufferedReader(folder.resolve("expected.properties"))){expected.load(in);}
-        var loaded=load(image,key->key.on(model),CATALOG);
-        assertEquals(FluidCheckpointStore.Route.FACTS,loaded.route());
-        assertTrue(loaded.reason().contains("property data of package "+CORPUS_PACKAGE+" changed"),loaded.reason());
-        var ledger=loaded.world().orElseThrow();
-        assertEquals(Integer.parseInt(expected.getProperty("registrations"))-Integer.parseInt(expected.getProperty("movers")),ledger.active().size(),"every other registration kept");
-        assertTrue(ledger.active().values().stream().noneMatch(r->r.device().kind()==Kind.PUMP||r.device().kind()==Kind.COMPRESSOR),"no mover left");
-        double total=Arrays.stream(moles(loaded.checkpoint(),model.componentCount())).sum();
-        assertEquals(Double.parseDouble(expected.getProperty("moles")),total,1e-12*total,"every vessel keeps its stock");
-        assertEquals(Long.parseLong(expected.getProperty("vessels")),contents(loaded.checkpoint()).size());
-        var reloaded=new EventPathWorld(1,ledger,loaded.checkpoint().islands());
-        assertEquals(FluidCheckpointStore.Route.EXACT,load(image(reloaded),key->key.on(model),CATALOG).route(),"opened once");
     }
     private void write(FluidCheckpointCodec.Image image,Path folder) throws IOException {
         Files.createDirectories(folder);NbtIo.writeCompressed(image.core(),folder.resolve("core.dat"));
@@ -1931,21 +1751,22 @@ class FluidFactsCompatTest {
         return FluidFacts.section(f->f.text("minecraft:overworld").text(CORPUS_PACKAGE).list(model.components(),(c,id)->c.text(id.toString())).list(List.of(1L),(q,id)->{
             q.i64(id).f64(1).f64(1).bool(false).doubles(moles).f64(-5e4).list(List.of(),(s,none)->{});
             q.f64(300).f64(101325).doubles(liquid).doubles(vapor).f64(waterLiquid).f64(waterVapor).f64(90000).bool(false).doubles(oil).doubles(aqueous);
-            q.list(List.of(new TreeMap<>(tags)),(e,held)->e.list(held.entrySet(),(g,tag)->g.text(tag.getKey()).doubles(tag.getValue())));}));
+            q.list(List.of(new TreeMap<>(tags)),(e,held)->e.list(held.entrySet(),(g,tag)->g.text(tag.getKey()).doubles(tag.getValue())));}).list(List.of(),(q,none)->{}).list(List.of(),(q,none)->{}));
     }
     /**
-     * A row of schema 30 or before ends at its aqueous slot: it reads with no tags (null, the vessel's default contents). A row with
-     * the field reads its tags by id; a present, empty field reads explicitly none. A tag off the island's axis or with a
+     * A row that ends at its aqueous slot was written below the baseline and is refused. A row whose tag field is empty reads
+     * no tags (null, the vessel's default contents); a row with the field reads its tags by id; a present, empty tag set
+     * reads explicitly none. A tag off the island's axis or with a
      * non-finite amount is damaged; a negative amount reads (WP4d-1: an account's debt), and the rebuild's tag axis refuses
      * it on any other tag ({@link #aDebtOnAnAccountRebuildsWithItsSignAndANegativeSaltIsRefused}).
      */
-    @Test void aVesselRowWithoutTheTagFieldReadsNoTagsAndOneWithItReadsThemById() {
+    @Test void aVesselRowWithoutTheTagFieldIsRefusedAndOneWithItReadsThemById() {
         int w=model.componentCount()-1;
         var wet=FluidTestSupport.oneCubicMetreState(model,FluidTestSupport.Mixture.WET_CRUDE,300,101325);var split=FluidThermodynamics.legacySplit(wet);
         double[] moles=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(wet),liquid=split.liquid(),vapor=split.vapor(),oil=wet.liquidAmountsView().clone(),aqueous=wet.aqueousAmountsView().clone();
         double waterLiquid=split.waterLiquid(),waterVapor=split.waterVapor();
         var older=vesselRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,aqueous);
-        assertNull(FluidFacts.island(older,0,older.length,"a schema-30 row").vessels().getFirst().tags(),"one field less than schema 37: no tags");
+        assertThrows(IllegalArgumentException.class,()->FluidFacts.island(older,0,older.length,"a row without its tag field"));
         var salt=new double[moles.length];salt[w]=2.5e-3;
         var row=taggedRow(moles,liquid,vapor,waterLiquid,waterVapor,oil,aqueous,Map.of("salt",salt));
         var read=FluidFacts.island(row,0,row.length,"a tagged row").vessels().getFirst().tags();

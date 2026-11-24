@@ -15,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
 public final class ExchangerFigure {
     private static final int STEEL = 0xFF32434D, EDGE = 0xFF82959E, BORE = 0xFF1A242A;
     private static final int TIE = 34, TEE = 21, NOZZLE = 11;
-    private static final int VALVE = -6, METER = 7, BRANCH_FLOW = 16, EXCHANGER_VALVE = 16, PAIRED_BYPASS_VALVE = 20;
+    private static final int METER = 7, BRANCH_FLOW = 16, EXCHANGER_VALVE = 16, PAIRED_BYPASS_VALVE = 20;
 
     private ExchangerFigure() {}
 
@@ -52,13 +52,6 @@ public final class ExchangerFigure {
             meterTip = List.copyOf(meterTip);
             exchangerValveTip = List.copyOf(exchangerValveTip);
         }
-
-        public Branch(Side side, Flow flow, List<String> inletNozzleTip, List<String> outletNozzleTip,
-                      List<String> splitterTip, List<String> mixerTip, List<String> valveTip, List<String> meterTip) {
-            this(side, flow, inletNozzleTip, outletNozzleTip, splitterTip, mixerTip, valveTip, meterTip, List.of());
-        }
-
-        private boolean paired() { return !exchangerValveTip.isEmpty(); }
     }
 
     public record Input(List<Connection> connections, @Nullable Branch branch) {
@@ -158,12 +151,12 @@ public final class ExchangerFigure {
         int sign = side == Side.TUBE ? 1 : -1;
         int rail = rail(side);
         var hovers = new ArrayList<Hover>();
-        if (branch.paired()) hovers.add(hover(frame, inlet, sign * EXCHANGER_VALVE, 4, branch.exchangerValveTip()));
+        hovers.add(hover(frame, inlet, sign * EXCHANGER_VALVE, 4, branch.exchangerValveTip()));
         hovers.add(hover(frame, inlet, sign * NOZZLE, 3, branch.inletNozzleTip()));
         hovers.add(hover(frame, outlet, -sign * NOZZLE, 3, branch.outletNozzleTip()));
         hovers.add(hover(frame, inlet, sign * TEE, 4, branch.splitterTip()));
         hovers.add(hover(frame, outlet, -sign * TEE, 4, branch.mixerTip()));
-        hovers.add(hover(frame, rail, branch.paired() ? -sign * PAIRED_BYPASS_VALVE : VALVE, 5, branch.valveTip()));
+        hovers.add(hover(frame, rail, -sign * PAIRED_BYPASS_VALVE, 5, branch.valveTip()));
         hovers.add(hover(frame, rail, METER, 4, branch.meterTip()));
         return hovers;
     }
@@ -241,14 +234,12 @@ public final class ExchangerFigure {
         p.wire(new int[]{inlet, sign * TEE, rail, sign * TEE, rail, -sign * TEE, outlet, -sign * TEE}, false, false, line);
         tee(canvas, p.x(inlet), p.y(sign * TEE), ink);
         tee(canvas, p.x(outlet), p.y(-sign * TEE), ink);
-        int x = p.x(rail), valve = p.y(branch.paired() ? -sign * PAIRED_BYPASS_VALVE : VALVE), meter = p.y(METER);
+        int x = p.x(rail), valve = p.y(-sign * PAIRED_BYPASS_VALVE), meter = p.y(METER);
         valve(p, x, valve, ink);
-        if (branch.paired()) {
-            int inletValveX = p.x(inlet), inletValveY = p.y(sign * EXCHANGER_VALVE);
-            valve(p, inletValveX, inletValveY, ink);
-            valveId(canvas, "CV1", inletValveX, inletValveY, side == Side.TUBE, ink);
-            valveId(canvas, "CV2", x, valve, side == Side.TUBE, ink);
-        }
+        int inletValveX = p.x(inlet), inletValveY = p.y(sign * EXCHANGER_VALVE);
+        valve(p, inletValveX, inletValveY, ink);
+        valveId(canvas, "CV1", inletValveX, inletValveY, side == Side.TUBE, ink);
+        valveId(canvas, "CV2", x, valve, side == Side.TUBE, ink);
         p.rounded(x - 4, meter - 3, x + 5, meter + 4, 3, new FlowsheetPainter.Look(BORE, ink, Palette.TEXT));
         canvas.hLine(x - 1, x + 1, meter, ink);
         int direction = branch.flow() == Flow.IN ? -sign : sign;

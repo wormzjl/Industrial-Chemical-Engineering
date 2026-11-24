@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
-/** Pending physical removal of standalone devices, appended after integrity. Earlier schemas have none. */
+/** Pending physical removal of standalone devices, the section after integrity. */
 final class RuptureFacts implements FactsSection {
     private static final Comparator<PhysicalFluidTopology.Position> ORDER=Comparator
             .comparing(PhysicalFluidTopology.Position::dimension).thenComparingInt(PhysicalFluidTopology.Position::x)

@@ -107,7 +107,7 @@ public class DeviceTourTest {
                     DeviceMeters.PhaseRatioBasis.VOLUME, TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, true, T);
             var coolingTabs = List.of("overview", "datasheet");
             var exchangerTrim = new ExchangerOverview.Trim(Side.TUBE, edit, true, HeatUnit.Mode.OUTLET_TEMPERATURE,
-                    .9, .18, null, null);
+                    .9, .18, null, null, null);
             var exchangerReadings = new ExchangerOverview.Readings(375.15, 419.95, 630_000.0, 22_000.0, null, null);
             var exchangerRows = ExchangerOverview.rows(new ExchangerOverview.Input(Side.TUBE, exchangerReadings,
                     exchangerTrim, TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE), T);

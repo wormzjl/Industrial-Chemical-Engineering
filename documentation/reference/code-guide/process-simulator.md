@@ -157,8 +157,8 @@ unreadable. `SheetLayout` reads a stream's `route`, so a change to it is a forma
   | `simulator_answer` (`Answer`) | to client | Each request's answer key (`store.saved`, `store.design_saved`, `store.design_refused`, `store.designs_sent`, `store.designs_refused`, or `READ_ONLY`), detail up to 256 characters |
 
 - NBT of the block entity: `SheetId`, `Sheet` (the body), `KeptSheets`, `Design` (`ColumnDesignTags`), `Designs`
-  (`SentDesignTags`, unreadable entries kept). `process_simulator` replaced `column_calculator_v3`, whose id is an alias
-  for the block, its item and its block entity (`ModBlocks`, `ModItems`, `ModBlockEntities`); it has no recipe.
+  (`SentDesignTags`, unreadable entries kept). `process_simulator` (`ModBlocks`, `ModItems`, `ModBlockEntities`) has no recipe; the old
+  `column_calculator_v3` ids are not aliased.
 - Files on the client: `.minecraft/IChemE/flowsheets/<name>.json`; autosaves `<name>.autosave.json` or
   `autosave-<sheet id>.json` ([simulator-screen.md](simulator-screen.md)).
 
@@ -192,4 +192,4 @@ nothing solved) and `design_sent` after Send to block ([tutorial.md](tutorial.md
 - `SheetCompounds` is derived, never stored: a sheet holds compound ids, and its view is rebuilt per run. It moves a stream's tags between the axes with its moles.
 - A stream's tags are state: never saved in the file and not on the block's results wire (`SimulatorResults` FORMAT 4). A unit's free-water pH is its report's reading `ph` (NaN where nothing was solved), which the wire carries as any reading. A null is never replaced by a computed default set (the default profile is not the static standard); a tear closes on its tags with its moles (`FlowsheetSolver.tagsClosed`).
 
-**Snapshot:** `45032d7a2`, 2026-11-22.
+**Snapshot:** `896288fd2`, 2026-11-24.

@@ -19,8 +19,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Backward compatibility of saved equipment shapes (batch 2026-10-26-backward-compat, plan section 5.1): a shell's or
- * a constructor's saved shape is read by name with defaults, a value the current rules refuse is repaired and named,
- * a kind this build no longer has is retired, and no saved value makes the reader throw.
+ * a constructor's saved shape is read by name, a value the current rules refuse is repaired and named, a kind this build
+ * no longer has is retired, and so is a shape saved below shape fields 18 (a draft proposes the default design), and no
+ * saved value makes the reader throw.
  */
 class EquipmentShapeCompatTest {
     /** A component design with an exchanger condenser, an In-line reflux pump, one pumparound pump and an ejector. */
@@ -114,8 +115,8 @@ class EquipmentShapeCompatTest {
     }
 
     /**
-     * A batch still's options (shape fields 11): saved by name; a still saved before them is the default still; an unknown
-     * heater or an out-of-range column reads its default and is named, the other options kept.
+     * A batch still's options (shape fields 11): saved by name; a still saved without them is below shape fields 18 and
+     * retired; an unknown heater or an out-of-range column reads its default and is named, the other options kept.
      */
     @Test
     void aStillsOptionsReadByNameAndAreRepairedOneAtATime() {
@@ -126,8 +127,8 @@ class EquipmentShapeCompatTest {
         var old = tag.copy();
         old.remove("Still");
         var read = EquipmentShellBlockEntity.readShape(old);
-        assertEquals(still.withStill(BatchStillOptions.DEFAULT), read.shape());
-        assertTrue(read.repairs().isEmpty(), read.repairs().toString());
+        assertNull(read.shape());
+        assertEquals("batch_still saved below shape fields 18 (no Still)", read.retired());
         var heater = tag.copy();
         heater.getCompound("Still").putString("Heater", "steam");
         read = EquipmentShellBlockEntity.readShape(heater);
@@ -275,7 +276,7 @@ class EquipmentShapeCompatTest {
         built.putString("ExchangerBypass", "SHELL");
         assertThrows(IllegalArgumentException.class, () -> EquipmentShellBlockEntity.readShape(built));
         built.remove("ExchangerBypass");
-        assertThrows(IllegalArgumentException.class, () -> EquipmentShellBlockEntity.readShape(built));
+        assertEquals("exchanger saved below shape fields 18 (no ExchangerBypass)", EquipmentShellBlockEntity.readShape(built).retired());
     }
 
     private static CompoundTag saved(EquipmentShape shape) {
@@ -292,11 +293,11 @@ class EquipmentShapeCompatTest {
     }
 
     /**
-     * Member counts (S3b, shape fields 6): a design saved before them reads one unit on every step; a count out of range
-     * reads 1 and is named, the kinds and the other counts kept.
+     * Member counts (S3b, shape fields 6): a design saved without them is below shape fields 18 and retired; a count out of
+     * range reads 1 and is named, the kinds and the other counts kept.
      */
     @Test
-    void memberCountsReadOneWhenAbsentAndAreRepairedOneAtATime() {
+    void memberCountsAreRequiredAndAreRepairedOneAtATime() {
         var built = everyKind().stream().filter(s -> s.trays() != null && s.trays().components() != null && s.trays().components().units().condenser() > 1).findFirst().orElseThrow();
         var tag = saved(built);
         var components = tag.getCompound("Components");
@@ -304,8 +305,7 @@ class EquipmentShapeCompatTest {
         var older = tag.copy();
         for (var key : List.of("CondenserUnits", "KettleUnits", "CoolerUnits")) older.getCompound("Components").remove(key);
         var read = EquipmentShellBlockEntity.readShape(older);
-        assertEquals(List.of(), read.repairs());
-        assertEquals(new ColumnComponents.Units(1, 1, List.of(1)), read.shape().trays().components().units(), "an older design: one unit on every step");
+        assertEquals("column saved below shape fields 18 (no Components.CondenserUnits)", read.retired());
         var wrong = tag.copy();
         wrong.getCompound("Components").putInt("CondenserUnits", ColumnComponents.MAX_UNITS + 1);
         wrong.getCompound("Components").putIntArray("CoolerUnits", new int[]{0});
@@ -315,9 +315,9 @@ class EquipmentShapeCompatTest {
         assertEquals(built.trays().components().condenser(), read.shape().trays().components().condenser());
     }
 
-    /** The water trim's count (shape fields 7): a design saved before it reads one shell; a count out of range reads 1 and is named. */
+    /** The water trim's count (shape fields 7): a design saved without it is retired; a count out of range reads 1 and is named. */
     @Test
-    void theTrimCountReadsOneWhenAbsentAndIsRepaired() {
+    void theTrimCountIsRequiredAndIsRepaired() {
         var built = everyKind().stream().filter(s -> s.trays() != null && s.trays().components() != null
                 && s.trays().components().condenser() == ColumnComponents.Condenser.AIR_THEN_WATER).findFirst().orElseThrow();
         var tag = saved(built);
@@ -326,8 +326,7 @@ class EquipmentShapeCompatTest {
         var older = tag.copy();
         older.getCompound("Components").remove("TrimUnits");
         var read = EquipmentShellBlockEntity.readShape(older);
-        assertEquals(List.of(), read.repairs());
-        assertEquals(1, read.shape().trays().components().units().trim(), "a design saved before the trim: one shell");
+        assertEquals("column saved below shape fields 18 (no Components.TrimUnits)", read.retired());
         var wrong = tag.copy();
         wrong.getCompound("Components").putInt("TrimUnits", 0);
         read = EquipmentShellBlockEntity.readShape(wrong);
@@ -378,19 +377,48 @@ class EquipmentShapeCompatTest {
         assertEquals(UnitDesign.of(Kind.CYCLONE).maxSize(), big.diameter(), 1e-9);
     }
 
+    /**
+     * A shape below shape fields 18 (decision D1): a shell tag without a field its kind's writer always writes is retired,
+     * its saved kind named with the field, and its structure is removed whole; a draft without one proposes the default
+     * design, a named repair. The optional fields (a material, a demister, a column's turns, operating point or components,
+     * a vacuum pump) stay optional.
+     */
     @Test
-    void aDrumSavedBeforeItListedItsConnectionsGetsTheStandardInlet() {
-        var shape = EquipmentShape.drum(3, 6, Orientation.VERTICAL, Heading.NORTH, 4);var tag = saved(shape);tag.remove("Connections");
-        var read = EquipmentShellBlockEntity.readShape(tag);
-        assertEquals(EquipmentShape.defaultConnections(3, 6, Orientation.VERTICAL, 4, false), read.shape().connections(), "the behaviour before the field existed");
-        assertTrue(read.repairs().isEmpty(), read.repairs().toString());
+    void aShapeOrADraftBelowShapeFields18IsRetiredOrReset() {
+        int checked = 0;
+        for (var shape : everyKind()) {
+            var tag = saved(shape);
+            assertNull(EquipmentShellBlockEntity.belowShapeFields(tag), shape.toString());
+            for (var key : tag.getAllKeys()) {
+                var less = tag.copy();less.remove(key);
+                var below = EquipmentShellBlockEntity.belowShapeFields(less);
+                if (List.of("Material", "Demister", "Components", "Turns", "Operating", "Name").contains(key)) {
+                    assertNull(below, key + " is optional: " + shape);
+                    continue;
+                }
+                assertEquals(key, below, shape.toString());
+                var read = EquipmentShellBlockEntity.readShape(less);
+                assertNull(read.shape(), key);
+                assertEquals(less.getString("Kind") + " saved below shape fields 18 (no " + key + ")", read.retired());
+                checked++;
+            }
+        }
+        assertTrue(checked > 200, "required fields checked: " + checked);
+        var fresh = EquipmentConstructorBlockEntity.Design.DEFAULT;
+        var draft = new CompoundTag();
+        EquipmentConstructorBlockEntity.writeDesign(draft, fresh.withMaterial(Metallurgy.STAINLESS_STEEL));
+        for (var key : List.of("ExchangerBypass", "Offsets", "TowerBank")) {
+            var less = draft.copy();less.remove(key);
+            var repairs = new ArrayList<String>();
+            assertEquals(fresh, EquipmentConstructorBlockEntity.readDesign(less, fresh, repairs::add), key);
+            assertEquals(List.of("draft saved below shape fields 18 (no " + key + ") -> the default design"), repairs);
+        }
     }
 
     /**
      * A machine's design point (shape fields 8) reads by name; one this build cannot read (an unknown drive or steam
-     * class, a value out of its ranges) is dropped and named, and the machine takes its size's. A machine saved before
-     * the field takes its size's with no repair (decision A3); a condensing turbine is the steam turbine exhausting to a
-     * condenser at 10 kPa, its size kept (owner decision D5).
+     * class, a value out of its ranges) is dropped and named, and the machine takes its size's. A machine saved without
+     * the field is below shape fields 18 and retired.
      */
     @Test
     void aMachinesDesignPointReadsByNameAndAnUnreadableOneTakesItsSizes() {
@@ -407,23 +435,14 @@ class EquipmentShapeCompatTest {
         var repaired = EquipmentShellBlockEntity.readShape(pump);
         assertFalse(repaired.repairs().isEmpty());
         assertEquals(UnitDesign.of(Kind.PUMP).duty(repaired.shape().diameter(), 1), repaired.shape().duty());
-        // Before the field: the size's design point, no repair.
-        var custom = EquipmentShape.unit(Kind.PUMP, .25, 1, Heading.NORTH, 0).withDuty(MachineDuty.pump(400, 80, 4));
-        var old = saved(custom);
+        // Without the field: below shape fields 18.
+        var old = saved(EquipmentShape.unit(Kind.PUMP, .25, 1, Heading.NORTH, 0).withDuty(MachineDuty.pump(400, 80, 4)));
         old.remove("Duty");
-        var before = EquipmentShellBlockEntity.readShape(old);
-        assertEquals(EquipmentShape.unit(Kind.PUMP, custom.diameter(), 1, Heading.NORTH, 0), before.shape());
-        assertEquals(List.of(), before.repairs());
-        // A condensing turbine.
+        assertEquals("pump saved below shape fields 18 (no Duty)", EquipmentShellBlockEntity.readShape(old).retired());
+        // The retired condensing turbine kind has no alias.
         var turbine = saved(EquipmentShape.unit(Kind.STEAM_TURBINE, 1, 1, Heading.SOUTH, 0));
-        turbine.remove("Duty");
         turbine.putString("Kind", "condensing_turbine");
-        var condensing = EquipmentShellBlockEntity.readShape(turbine);
-        assertEquals(Kind.STEAM_TURBINE, condensing.shape().kind());
-        assertEquals(1, condensing.shape().diameter(), 1e-9);
-        assertEquals(SteamTurbineDesign.CONDENSING_EXHAUST, condensing.shape().duty().exhaust());
-        assertTrue(condensing.shape().duty().vacuum());
-        assertEquals(List.of(), condensing.repairs());
+        assertEquals("condensing_turbine", EquipmentShellBlockEntity.readShape(turbine).retired());
     }
 
     /** Any saved value: the reader gives a valid shape or a retired kind, and never throws. */
@@ -438,7 +457,8 @@ class EquipmentShapeCompatTest {
             int[] garbage = random.ints(random.nextInt(8), -3, 40).toArray();
             var saved = new ShapeRepair.Saved(kinds.get(random.nextInt(kinds.size())), headings.get(random.nextInt(headings.size())), random.nextBoolean() ? "horizontal" : "sideways",
                     diameter, length, random.nextInt(45) - 5, random.nextBoolean() ? ColumnTrays.simple(5 + random.nextInt(40), 2).encode() : garbage,
-                    random.nextBoolean() ? null : garbage, random.nextBoolean(), random.nextInt(8) - 2, random.nextBoolean() ? null : garbage);
+                    random.nextBoolean() ? null : garbage, random.nextBoolean(), random.nextInt(8) - 2, random.nextBoolean() ? null : garbage,
+                    null, List.of(), null, null);
             var read = assertDoesNotThrow(() -> ShapeRepair.read(saved), saved.toString());
             if (read.retired() != null) {
                 retired++;assertEquals("retired_unit", read.retired());continue;
@@ -575,7 +595,7 @@ class EquipmentShapeCompatTest {
     @Test
     void aConstructorDesignIsRepairedKeepingItsPlacementAndPaint() {
         var fresh = EquipmentConstructorBlockEntity.Design.DEFAULT;
-        var tag = new CompoundTag();
+        var tag = new CompoundTag();EquipmentConstructorBlockEntity.writeDesign(tag, fresh);
         tag.putDouble("Diameter", 0.2);tag.putInt("TangentLength", 4);tag.putString("Form", "vertical");tag.putInt("Support", 0);
         tag.putIntArray("Offsets", new int[]{3, -1, 0});tag.putIntArray("Paint", new Paint(0x123456, 0x654321).encode());
         var repairs = new ArrayList<String>();
@@ -627,7 +647,7 @@ class EquipmentShapeCompatTest {
     /**
      * A machine's design point as the constructor steps it (option A, batch 2026-11-03-rotating-machinery): every setting
      * to both ends, every pole count, the variable drive and every steam class make a valid design whose sizes follow it,
-     * and it reads back as written. A design saved before it (no {@code Duty}) takes the design point its sizes give.
+     * and it reads back as written. A machine draft saved without it (no {@code Duty}) proposes the default design.
      */
     @Test
     void aConstructorKeepsAMachinesDesignPointAcrossAReload() {
@@ -658,27 +678,24 @@ class EquipmentShapeCompatTest {
                 assertEquals(List.of(), repairs, kind::name);
                 checked++;
             }
-            // Saved before the constructor kept a design point: the one its sizes give.
+            // Saved without its design point: below shape fields 18, the default design.
             var old = new CompoundTag();
             EquipmentConstructorBlockEntity.writeDesign(old, new EquipmentConstructorBlockEntity.Design(0, 0, form, ProcessUnit.minSupport(kind, design.size(points.getLast()),
                     design.length(points.getLast())), fresh.placement(), fresh.trays(), List.of(), fresh.paint(), ProcessUnit.Bank.ONE, false, 0, null, List.of(), TowerBank.ONE,
                     points.getLast()));
             old.remove("Duty");
-            var read = EquipmentConstructorBlockEntity.readDesign(old, fresh, repair -> {
-            });
-            // Absence of Duty means the historical fixed-speed motor, not a new VFD default.
-            var legacy = kind == Kind.MOTOR ? MachineDuty.motor(read.diameter(), 4, MachineDuty.Drive.FIXED)
-                    : design.duty(read.diameter(), read.tangentLength());
-            assertEquals(legacy, read.duty(), kind::name);
+            var reset = new ArrayList<String>();
+            assertEquals(fresh, EquipmentConstructorBlockEntity.readDesign(old, fresh, reset::add), kind::name);
+            assertEquals(List.of("draft saved below shape fields 18 (no Duty) -> the default design"), reset, kind::name);
         }
         assertTrue(checked > 60, "design points checked: " + checked);
     }
 
-    // ---------------- the corpus: saved shell tags per shape-field change ----------------
+    // ---------------- the corpus: the saved shell tags of the baseline, shape fields 18 ----------------
 
     private static final Path CORPUS = Path.of("src/test/resources/compat/equipment");
     /**
-     * The shape fields' revision: the corpus file this build's tags are kept in. Raise it with a shape-field change (2: a
+     * The shape fields' revision, 18 the baseline: the corpus file this build's tags are kept in. Raise it with a shape-field change (2: a
      * column's components; 3: a column's turned nozzles; 4: a column's operating point; 5: a tower's cell bank; 6: a
      * column's member counts; 7: a column's water trim count and its air-then-water condenser; 8: a machine's design
      * point; 11: a batch still's options; 12: what holds a column's vacuum top; 13: the material of construction; 14: a
@@ -686,30 +703,9 @@ class EquipmentShapeCompatTest {
      */
     private static final int SHAPE_FIELDS = 18;
 
-    /** A column's components as an image written before the member counts shows them. */
-    private static final java.util.regex.Pattern COMPONENTS_BEFORE_UNITS = java.util.regex.Pattern.compile(
-            "(ColumnComponents\\[condenser=\\w+, refluxPump=\\w+, pumparoundPumps=\\[([A-Z_, ]*)\\], ejector=\\w+, kettle=\\w+)\\]");
-
-    /** Member counts as an image written before the water trim's count shows them. */
-    private static final java.util.regex.Pattern UNITS_BEFORE_TRIM = java.util.regex.Pattern.compile("(Units\\[condenser=\\d+, kettle=\\d+, coolers=\\[[0-9, ]*\\])\\]");
 
     /**
-     * {@code expected} as this build prints it: components written before the member counts read one unit on every step,
-     * and counts written before the trim's read one trim shell.
-     */
-    static String withUnits(String expected) {
-        var m = COMPONENTS_BEFORE_UNITS.matcher(expected);
-        var out = new StringBuilder();
-        while (m.find()) {
-            int pumps = m.group(2).isBlank() ? 0 : m.group(2).split(", ").length;
-            var units = new ColumnComponents.Units(1, 1, java.util.Collections.nCopies(pumps, 1));
-            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(m.group(1) + ", units=" + units + "]"));
-        }
-        return UNITS_BEFORE_TRIM.matcher(m.appendTail(out).toString()).replaceAll("$1, trim=1]");
-    }
-
-    /**
-     * Every corpus file's saved shell tags read with no repair, to the shapes recorded beside them. The file of this
+     * The baseline corpus file's saved shell tags read with no repair, to the shapes recorded beside them. The file of this
      * build's shape fields must exist (AGENTS.md: a shape-field change adds one); when it is missing the test writes it
      * under {@code build/compat/equipment/} to be copied into the corpus.
      */
@@ -732,61 +728,9 @@ class EquipmentShapeCompatTest {
                     if (line.isBlank()) continue;
                     var entry = TagParser.parseTag(line);
                     var tag = entry.getCompound("Saved");
-                    String kind = tag.getString("Kind").toLowerCase(Locale.ROOT);
-                    String bypass = tag.getString("ExchangerBypass");
-                    boolean obsoleteExchanger = kind.equals("exchanger")
-                            && !List.of("NONE", "TUBE_PAIRED", "SHELL_PAIRED").contains(bypass);
-                    boolean obsoleteColumn = kind.equals("column") && (!tag.contains("DesignerSpecs")
-                            || tag.contains("Operating") && !tag.getCompound("Operating").contains("Hydraulics"));
-                    boolean obsoleteTurbine = kind.equals("gas_turbine") && tag.getDouble("TangentLength") < 4;
-                    boolean obsoleteLength = switch (kind) {
-                        case "air_cooler", "vertical_heater", "cabin_heater" -> tag.getDouble("TangentLength")
-                                != UnitDesign.of(Kind.valueOf(kind.toUpperCase(Locale.ROOT))).defaultLength(tag.getDouble("Diameter"));
-                        default -> false;
-                    };
-                    if (obsoleteExchanger || obsoleteColumn || obsoleteTurbine || obsoleteLength) {
-                        assertThrows(IllegalArgumentException.class, () -> EquipmentShellBlockEntity.readShape(tag), file.toString());
-                        continue;
-                    }
                     var read = EquipmentShellBlockEntity.readShape(tag);
                     assertNotNull(read.shape(), file + ": " + line);assertTrue(read.repairs().isEmpty(), file + ": " + read.repairs());
-                    // A column's length is no fact: it follows its trays and diameter by the current layout rule
-                    // (ColumnTrays.tangentLength; batch 2026-10-27-column-sump), and a placed column refreshes to it.
-                    var expected = entry.getString("Expected").replace("exchangerBypass=LEGACY", "exchangerBypass=NONE");
-                    if(!expected.contains("towerBank="))expected=expected.substring(0,expected.length()-1)+", towerBank=TowerBank[columns=1, rows=1]]";
-                    expected = withUnits(expected);
-                    if (!expected.contains("exchangers=Exchangers[") && read.shape().trays() != null && read.shape().trays().components() != null) {
-                        var pattern = java.util.regex.Pattern.compile("(units=Units\\[condenser=\\d+, kettle=\\d+, coolers=\\[[0-9, ]*\\], trim=\\d+\\])\\]");
-                        var match = pattern.matcher(expected);
-                        var upgraded = new StringBuilder();
-                        while (match.find()) match.appendReplacement(upgraded, java.util.regex.Matcher.quoteReplacement(match.group(1) + ", exchangers=" + read.shape().trays().components().exchangers() + "]"));
-                        expected = match.appendTail(upgraded).toString();
-                    }
-                    if (!expected.contains("duty=MachineDuty[")) {
-                        // Shape fields 8: a machine saved before its design point takes its size's (decision A3); a
-                        // condensing turbine is the steam turbine exhausting to a condenser (owner decision D5).
-                        boolean condensing = expected.contains("kind=CONDENSING_TURBINE");
-                        expected = expected.replace("kind=CONDENSING_TURBINE", "kind=STEAM_TURBINE");
-                        var shape = read.shape();
-                        var duty = shape.designed() ? UnitDesign.of(shape.kind()).duty(shape.diameter(), (int) shape.tangentLength()) : MachineDuty.NONE;
-                        if(shape.kind()==Kind.MOTOR)duty=MachineDuty.motor(shape.diameter(),4,MachineDuty.Drive.FIXED);
-                        if (condensing) duty = MachineDuty.turbine(duty.power(), duty.steam(), SteamTurbineDesign.CONDENSING_EXHAUST);
-                        expected = expected.substring(0, expected.length() - 1) + ", duty=" + duty + "]";
-                    }
-                    if (read.shape().column()) expected = expected.replaceFirst("tangentLength=[0-9.]+", "tangentLength=" + read.shape().tangentLength());
-                    if (!expected.contains("exchangerType=")) expected = expected.substring(0, expected.length() - 1) + ", exchangerType=STANDARD]";
-                    // Shape fields 11: a shape saved before the still options has the default ones.
-                    if (!expected.contains("still=")) expected = expected.substring(0, expected.length() - 1) + ", still=" + BatchStillOptions.DEFAULT + "]";
-                    // Shape fields 13: a shape saved before the material of construction is carbon steel.
-                    if (!expected.contains("material=")) expected = expected.substring(0, expected.length() - 1) + ", material=CARBON_STEEL]";
-                    // Shape fields 14: a shape saved before the demister has none.
-                    if (!expected.contains("demister=")) expected = expected.substring(0, expected.length() - 1) + ", demister=false]";
-                    if (!expected.contains("exchangerBypass=")) expected = expected.substring(0, expected.length() - 1) + ", exchangerBypass=NONE]";
-                    // Shape fields 15: an operating point saved without a clean reference reads as unavailable.
-                    if (expected.contains("operating=ColumnOperatingPoint[") && !expected.contains(", hydraulics="))
-                        expected = expected.replace("]], connections=", ", hydraulics=null]], connections=");
-                    if(!expected.contains("baseSpeed="))expected=expected.replaceAll("(exhaust=[0-9.Ee+-]+)\\]","$1, baseSpeed=0.0]");
-                    assertEquals(expected, read.shape().toString(), file.toString());
+                    assertEquals(entry.getString("Expected"), read.shape().toString(), file.toString());
                 }
         }
     }

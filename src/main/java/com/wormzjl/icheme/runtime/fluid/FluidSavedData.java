@@ -111,7 +111,7 @@ public final class FluidSavedData extends SavedData {
     /**
      * Reads the core record and units of {@code store} ({@link FluidCheckpointStore#load}): exactly, or rebuilt from
      * the saved facts when the state cannot be used, which marks the data dirty so the next save writes the rebuilt
-     * world. {@link #open} separately resets a world saved before the envelope (owner decision D4).
+     * world.
      */
     public static FluidSavedData load(CompoundTag core,Function<FluidCheckpointCodec.PackageKey,FluidThermodynamics> models,FluidCheckpointStore store) {
         return of(store.load(core,models),models,store);
@@ -132,20 +132,13 @@ public final class FluidSavedData extends SavedData {
         if(a.toAbsolutePath().normalize().equals(b.toAbsolutePath().normalize()))return true;
         try{return a.getFileName().equals(b.getFileName())&&Files.isSameFile(a.toAbsolutePath().getParent(),b.toAbsolutePath().getParent());}catch(IOException unknown){return false;}
     }
-    /** A world saved before the envelope is reset (owner decision D4); one this build cannot read is refused, its files kept. */
+    /** A world this build cannot read (below the baseline, or written by a newer build) is refused, its files kept. */
     public static FluidSavedData open(MinecraftServer server,Function<FluidCheckpointCodec.PackageKey,FluidThermodynamics> models,MaterialCatalog catalog) {
         if(!server.isSameThread())throw new IllegalStateException("Fluid world data requires the server thread");
         var dataFolder=server.getWorldPath(LevelResource.ROOT).resolve("data");
         var store=FluidCheckpointStore.directory(dataFolder,net.neoforged.neoforge.common.IOUtilities::withIOWorker,true);
         var storage=server.overworld().getDataStorage();
-        var factory=new SavedData.Factory<>(()->new FluidSavedData(new FluidCheckpointCodec.Checkpoint(List.of()),models,store),(tag,registries)->{
-            try{return load(tag,models,catalog,store);}
-            catch(FluidCheckpointCodec.FormatMismatchException mismatch) {
-                com.wormzjl.icheme.IChemE.LOGGER.warn("fluid_checkpoint status=RESET detail={} Inventories, controls and pending fluid events discarded; placed devices rebuild on chunk load.",mismatch.getMessage());
-                var fresh=new FluidSavedData(new FluidCheckpointCodec.Checkpoint(List.of()),models,store.resetForFormatChange());
-                fresh.setDirty();return fresh;
-            }
-        });
+        var factory=new SavedData.Factory<>(()->new FluidSavedData(new FluidCheckpointCodec.Checkpoint(List.of()),models,store),(tag,registries)->load(tag,models,catalog,store));
         var existing=storage.get(factory,DATA_NAME);
         var path=dataFolder.resolve(FluidCheckpointStore.CORE_NAME);
         if(existing!=null) {

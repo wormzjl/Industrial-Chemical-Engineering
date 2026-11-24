@@ -41,7 +41,7 @@ class WorldTopologyLedgerTest {
         assertThrows(IllegalStateException.class,()->ledger.commit(applied));
     }
     @Test void sharedIslandDependenciesAndRemovalReplacementPositionsCannotBeReordered() {
-        var ledger=new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0,3,Map.of(1L,at(1,0),2L,at(2,20)),List.of(),WorldTopologyLedger.MaterialTotal.empty(),WorldTopologyLedger.MaterialTotal.empty()));
+        var ledger=new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0,3,Map.of(1L,at(1,0),2L,at(2,20)),List.of(),WorldTopologyLedger.MaterialTotal.empty(),WorldTopologyLedger.MaterialTotal.empty(),current()));
         var remove=ledger.queue(List.of(new WorldTopologyLedger.Edit(1,null)),Set.of(1L),3);ledger.commit(remove);
         var replacement=ledger.queue(List.of(new WorldTopologyLedger.Edit(3,at(3,0))),Set.of(3L),4);ledger.commit(replacement);
         assertEquals(List.of(remove.event()),ready(ledger));assertThrows(IllegalStateException.class,()->ledger.applyBatch(List.of(replacement.event().id()),List.of(),List.of(),new double[com.wormzjl.icheme.science.material.MaterialTestBasis.NETWORK+1],4));
@@ -72,7 +72,7 @@ class WorldTopologyLedgerTest {
         assertThrows(IllegalStateException.class,()->ledger.queue(List.of(new WorldTopologyLedger.Edit(1,registration)),Set.of(1L),3));
     }
     @Test void finiteReservoirInitializationCannotBeReappliedAsASettingsEdit() {
-        var registration=record(1,Kind.RESERVOIR);var snapshot=new WorldTopologyLedger.Snapshot(0,2,Map.of(1L,registration),List.of(),WorldTopologyLedger.MaterialTotal.empty(),WorldTopologyLedger.MaterialTotal.empty());
+        var registration=record(1,Kind.RESERVOIR);var snapshot=new WorldTopologyLedger.Snapshot(0,2,Map.of(1L,registration),List.of(),WorldTopologyLedger.MaterialTotal.empty(),WorldTopologyLedger.MaterialTotal.empty(),current());
         var ledger=new WorldTopologyLedger(snapshot);var changed=new WorldTopologyLedger.Registration(registration.device(),new FluidDeviceSpec(1,298.15,200000,registration.spec().composition()),1);
         assertThrows(IllegalStateException.class,()->ledger.queue(List.of(new WorldTopologyLedger.Edit(1,changed)),Set.of(1L),2));assertSame(snapshot,ledger.snapshot());
     }
@@ -83,7 +83,7 @@ class WorldTopologyLedgerTest {
      */
     @Test void buildFactsShareTheRegistryAndRoundTripThroughTheTopologyUnit() {
         var registration=record(1,Kind.PIPE);
-        var ledger=new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0,2,Map.of(1L,registration),List.of(),WorldTopologyLedger.MaterialTotal.empty(),WorldTopologyLedger.MaterialTotal.empty()));
+        var ledger=new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0,2,Map.of(1L,registration),List.of(),WorldTopologyLedger.MaterialTotal.empty(),WorldTopologyLedger.MaterialTotal.empty(),current()));
         var before=ledger.snapshot();
         ledger.paint(1,new WorldTopologyLedger.LinePaint(0x2271B3,com.wormzjl.icheme.science.equipment.Paint.BARE));
         var origin=new PhysicalFluidTopology.Position("minecraft:overworld",40,64,-8);
@@ -105,7 +105,7 @@ class WorldTopologyLedgerTest {
      * or applied, through an exact load, and its facts never carry one, so a load from facts releases every hold.
      */
     @Test void aHoldIsStateTheTopologyUnitCarriesAndItsFactsNever() {
-        var ledger=new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0,3,Map.of(1L,at(1,0),2L,at(2,20)),List.of(),WorldTopologyLedger.MaterialTotal.empty(),WorldTopologyLedger.MaterialTotal.empty()));
+        var ledger=new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0,3,Map.of(1L,at(1,0),2L,at(2,20)),List.of(),WorldTopologyLedger.MaterialTotal.empty(),WorldTopologyLedger.MaterialTotal.empty(),current()));
         var held=new WorldTopologyLedger.Registration(at(1,0).device().withHeld(true),at(1,0).spec(),1);
         ledger.commit(ledger.queue(List.of(new WorldTopologyLedger.Edit(1,held)),Set.of(1L),3));
         var queued=ledger.snapshot();
@@ -117,8 +117,9 @@ class WorldTopologyLedgerTest {
         var exact=FluidCheckpointCodec.decodeTopology(FluidCheckpointCodec.encodeTopology(applied),applied.onlineTick(),NO_RECOVERIES);
         assertEquals(applied.active(),exact.active(),"an applied hold survives an exact load");
         var unheld=new HashMap<>(applied.active());unheld.put(1L,new WorldTopologyLedger.Registration(at(1,0).device(),at(1,0).spec(),1));
-        var released=new WorldTopologyLedger.Snapshot(applied.onlineTick(),applied.nextIdentity(),unheld,List.of(),applied.constructed(),applied.destroyed(),applied.basis(),
-                applied.recoveries(),applied.restated(),applied.columns(),applied.shafts(),applied.stores(),applied.health(),applied.builds());
+        var released=SnapshotBuilder.of(applied.onlineTick(),applied.nextIdentity(),unheld,List.of(),applied.constructed(),applied.destroyed(),applied.basis())
+                .recoveries(applied.recoveries()).restated(applied.restated()).columns(applied.columns()).shafts(applied.shafts()).stores(applied.stores())
+                .health(applied.health()).builds(applied.builds()).build();
         assertArrayEquals(FluidFacts.world(released),FluidFacts.world(applied),"a registration's facts never carry its hold");
     }
     /**
@@ -130,7 +131,7 @@ class WorldTopologyLedgerTest {
      * part rebuilt at another cell under its identity, a removal; a second part at a taken cell is refused.
      */
     @Test void theShaftUnitsAreALiveViewWithAnIndexByCell() {
-        var ledger=new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0,3,Map.of(1L,at(1,0),2L,at(2,20)),List.of(),WorldTopologyLedger.MaterialTotal.empty(),WorldTopologyLedger.MaterialTotal.empty()));
+        var ledger=new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0,3,Map.of(1L,at(1,0),2L,at(2,20)),List.of(),WorldTopologyLedger.MaterialTotal.empty(),WorldTopologyLedger.MaterialTotal.empty(),current()));
         String dim=at(1,0).device().position().dimension();
         var a=new PhysicalFluidTopology.Position(dim,5,70,5);var b=new PhysicalFluidTopology.Position(dim,6,70,5);var c=new PhysicalFluidTopology.Position(dim,7,70,5);
         var view=ledger.shafts();
@@ -152,7 +153,7 @@ class WorldTopologyLedgerTest {
     }
 
     @Test void aHeldShaftPartIsStateTheTopologyUnitCarries() {
-        var ledger=new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0,3,Map.of(1L,at(1,0),2L,at(2,20)),List.of(),WorldTopologyLedger.MaterialTotal.empty(),WorldTopologyLedger.MaterialTotal.empty()));
+        var ledger=new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0,3,Map.of(1L,at(1,0),2L,at(2,20)),List.of(),WorldTopologyLedger.MaterialTotal.empty(),WorldTopologyLedger.MaterialTotal.empty(),current()));
         var cell=new PhysicalFluidTopology.Position(at(1,0).device().position().dimension(),5,70,5);
         long free=ledger.reserve(1),held=ledger.reserve(1);
         ledger.shaft(ShaftUnit.shaft(free,cell,0));ledger.shaft(ShaftUnit.shaft(held,new PhysicalFluidTopology.Position(cell.dimension(),6,70,5),0).withHeld(true));
@@ -161,8 +162,9 @@ class WorldTopologyLedgerTest {
         assertTrue(exact.shafts().get(held).held(),"a held part survives an exact load");
         assertFalse(exact.shafts().get(free).held(),"a free part stays free");
         var shafts=new HashMap<>(saved.shafts());shafts.put(held,shafts.get(held).withHeld(false));
-        var released=new WorldTopologyLedger.Snapshot(saved.onlineTick(),saved.nextIdentity(),saved.active(),List.of(),saved.constructed(),saved.destroyed(),saved.basis(),
-                saved.recoveries(),saved.restated(),saved.columns(),Map.copyOf(shafts),saved.stores(),saved.health(),saved.builds());
+        var released=SnapshotBuilder.of(saved.onlineTick(),saved.nextIdentity(),saved.active(),List.of(),saved.constructed(),saved.destroyed(),saved.basis())
+                .recoveries(saved.recoveries()).restated(saved.restated()).columns(saved.columns()).shafts(Map.copyOf(shafts)).stores(saved.stores())
+                .health(saved.health()).builds(saved.builds()).build();
         assertArrayEquals(FluidFacts.world(released),FluidFacts.world(saved),"a part's facts never carry its hold");
     }
     /**
@@ -170,7 +172,7 @@ class WorldTopologyLedgerTest {
      * A queued removal keeps it: a removal that never applies leaves the line, painted.
      */
     @Test void aLinesPaintLeavesWhenItsRemovalApplies() {
-        var ledger=new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0,3,Map.of(1L,at(1,0),2L,at(2,20)),List.of(),WorldTopologyLedger.MaterialTotal.empty(),WorldTopologyLedger.MaterialTotal.empty()));
+        var ledger=new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0,3,Map.of(1L,at(1,0),2L,at(2,20)),List.of(),WorldTopologyLedger.MaterialTotal.empty(),WorldTopologyLedger.MaterialTotal.empty(),current()));
         var red=new WorldTopologyLedger.LinePaint(0xE25303,0xE25303);ledger.paint(1,red);ledger.paint(2,red);
         ledger.commit(ledger.queue(List.of(new WorldTopologyLedger.Edit(1,null)),Set.of(1L),3));
         assertEquals(red,ledger.paint(1),"a queued removal keeps the paint");
@@ -189,7 +191,7 @@ class WorldTopologyLedgerTest {
         var old=at(2,20);
         var lane=new WorldTopologyLedger.Registration(PhysicalFluidTopology.Device.builder(1,new PhysicalFluidTopology.Position("minecraft:overworld",0,12,0,3),Kind.PIPE,PhysicalFluidTopology.Direction.EAST,
                 old.device().geometry(),old.device().control()).joints(along).slots(2).build(),old.spec(),0);
-        var ledger=new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0,3,Map.of(1L,lane,2L,old),List.of(),WorldTopologyLedger.MaterialTotal.empty(),WorldTopologyLedger.MaterialTotal.empty()));
+        var ledger=new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0,3,Map.of(1L,lane,2L,old),List.of(),WorldTopologyLedger.MaterialTotal.empty(),WorldTopologyLedger.MaterialTotal.empty(),current()));
         var tee=new WorldTopologyLedger.RackFrame(PhysicalFluidTopology.Direction.NORTH,WorldTopologyLedger.RackShape.TEE);
         assertThrows(IllegalArgumentException.class,()->ledger.rack(2,tee),"a block takes no rack frame");
         assertThrows(IllegalArgumentException.class,()->new WorldTopologyLedger.RackFrame(PhysicalFluidTopology.Direction.UP,WorldTopologyLedger.RackShape.STRAIGHT),"a rack faces a horizontal direction");
@@ -230,6 +232,8 @@ class WorldTopologyLedgerTest {
         assertTrue(destroyed.solidMasses().isEmpty(),"the crystal is booked as CO2, not as a solid's mass: "+destroyed.solidMasses());
     }
     // The fluid basis (merged from FluidBasisTest).
+    /** The basis of the materials published now, as a ledger opened now records it. */
+    private static WorldTopologyLedger.FluidBasis current(){return WorldTopologyLedger.FluidBasis.capture(com.wormzjl.icheme.science.material.MaterialRuntime.current());}
     @org.junit.jupiter.api.AfterEach void resetMaterials(){com.wormzjl.icheme.science.material.MaterialRuntime.reset();}
     private static MaterialCatalog reordered() {
         // The network package's own compound list, reversed: each compound keeps its dataset in the package.
@@ -246,9 +250,9 @@ class WorldTopologyLedgerTest {
     @Test void aNewNameForTheBasisKeepsEveryFact() {
         var empty=WorldTopologyLedger.Snapshot.empty(MaterialCatalog.bundled());
         var shaft=ShaftUnit.shaft(1,new PhysicalFluidTopology.Position("minecraft:overworld",0,64,0),0);
-        var saved=new WorldTopologyLedger.Snapshot(empty.onlineTick(),10,empty.active(),empty.events(),empty.constructed(),empty.destroyed(),empty.basis(),empty.recoveries(),
-                empty.restated(),empty.columns(),Map.of(1L,shaft),Map.of(1L,new com.wormzjl.icheme.science.machine.ElectricStore.Facts(5,true)),Map.of(2L,.5),
-                new WorldTopologyLedger.Builds(Map.of(3L,new WorldTopologyLedger.LinePaint(0x2271B3,0xA72920)),Map.of(),Map.of()));
+        var saved=SnapshotBuilder.of(empty.onlineTick(),10,empty.active(),empty.events(),empty.constructed(),empty.destroyed(),empty.basis()).recoveries(empty.recoveries())
+                .restated(empty.restated()).columns(empty.columns()).shafts(Map.of(1L,shaft)).stores(Map.of(1L,new com.wormzjl.icheme.science.machine.ElectricStore.Facts(5,true))).health(Map.of(2L,.5))
+                .builds(new WorldTopologyLedger.Builds(Map.of(3L,new WorldTopologyLedger.LinePaint(0x2271B3,0xA72920)),Map.of(),Map.of())).build();
         var renamed=saved.withBasis(WorldTopologyLedger.FluidBasis.capture(FluidFactsCompatTest.renamed()));
         assertNotEquals(saved.basis(),renamed.basis());
         assertEquals(saved.shafts(),renamed.shafts(),"shaft units");assertEquals(saved.stores(),renamed.stores(),"electric stores");

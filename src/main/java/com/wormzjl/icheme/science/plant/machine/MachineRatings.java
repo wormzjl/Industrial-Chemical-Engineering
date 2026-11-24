@@ -5,8 +5,8 @@ import com.wormzjl.icheme.science.equipment.UnitDesign;
 
 /**
  * A placed machine's law from its shape (finding E9, batch 2026-11-13-codebase-review): the shape's ratings
- * ({@link UnitDesign}) to the control the network registers. Moved unchanged from {@code EquipmentStructure}, which keeps
- * the compatibility repair of a casing saved before W3 ({@code restoredControl}) and reads these.
+ * ({@link UnitDesign}) to the control the network registers. Moved unchanged from {@code EquipmentStructure}; a frame's
+ * restore ({@code StructureRegistration.restoredControl}) reads these.
  */
 public final class MachineRatings {
     private MachineRatings() {

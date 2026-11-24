@@ -134,14 +134,33 @@ final class PhaseDraw {
         }
         /** As above; {@code gasDisplaced} as in {@link #decide(int[],double[],boolean[],boolean[],double,boolean)}. */
         static Segment mixed(double[] capacity,boolean[] held,boolean[] startHeld,double outflow,double oilDensity,double waterDensity,boolean gasDisplaced) {
+            return mixed(capacity,held,startHeld,outflow,oilDensity,waterDensity,gasDisplaced,0,null);
+        }
+        /** As above, decided within the band {@code band} about each capacity, {@code standing} kept inside it ({@link #beyond}). */
+        static Segment mixed(double[] capacity,boolean[] held,boolean[] startHeld,double outflow,double oilDensity,double waterDensity,boolean gasDisplaced,
+                             double band,Segment standing) {
             int[] order={OIL,AQUEOUS,GAS};
-            if(!held[OIL]||!held[AQUEOUS])return decide(order,capacity,held,startHeld,outflow,gasDisplaced);
+            if(!held[OIL]||!held[AQUEOUS])return decide(order,capacity,held,startHeld,outflow,gasDisplaced,band,standing);
             double sum=oilDensity+waterDensity,oilShare=oilDensity/sum,waterShare=waterDensity/sum;
-            if(outflow*oilShare<=capacity[OIL]&&outflow*waterShare<=capacity[AQUEOUS])
+            if(!beyond(outflow*oilShare,capacity[OIL],band,standing,OIL)&&!beyond(outflow*waterShare,capacity[AQUEOUS],band,standing,AQUEOUS))
                 return new Segment(order,capacity,new int[0],OIL,true);
             int first=capacity[OIL]/oilShare<=capacity[AQUEOUS]/waterShare?OIL:AQUEOUS,second=first==OIL?AQUEOUS:OIL;
-            return decide(new int[]{first,second,GAS},capacity,held,startHeld,outflow,gasDisplaced);
+            return decide(new int[]{first,second,GAS},capacity,held,startHeld,outflow,gasDisplaced,band,standing);
         }
+        /**
+         * Whether the flow {@code flow} a phase is asked for exceeds its capacity {@code capacity} (hold fix 5, 2026-11-24): above
+         * {@code capacity (1 + band)} it does, under {@code capacity (1 - band)} it does not, and inside the band the standing
+         * segment {@code standing} keeps its answer (the phase pinned where it pins it). The band is the cap's saturation gap at
+         * the decision's flow ({@code StepEquations.segmentBand}): the two segments' flows at a capacity differ by what the cap
+         * takes, so a decision inside the gap has no consistent answer. With no band, or none standing, the flow exceeds the
+         * capacity where it is above it, as before.
+         */
+        static boolean beyond(double flow,double capacity,double band,Segment standing,int phase) {
+            if(flow>capacity*(1+band))return true;
+            return band>0&&standing!=null&&standing.pins(phase)&&flow>=capacity*(1-band);
+        }
+        /** Whether this segment pins {@code phase}. */
+        boolean pins(int phase){for(int p:pinned)if(p==phase)return true;return false;}
         double[] rates(int marginal,double outflow,double oilDensity,double waterDensity) {
             if(!mixed||oilDensity<=0||waterDensity<=0)return rates(marginal,outflow);
             double[] result=new double[6];double total=oilDensity+waterDensity;
@@ -173,11 +192,15 @@ final class PhaseDraw {
          * of 171 passes; a tank filled with liquid CO2 at 0.08 m3/s has its 0.16 m3 vapour space displaced within 2 s.
          */
         static Segment decide(int[] order,double[] capacity,boolean[] seedHeld,boolean[] startHeld,double outflow,boolean gasDisplaced) {
+            return decide(order,capacity,seedHeld,startHeld,outflow,gasDisplaced,0,null);
+        }
+        /** As above, the remaining flow tested against each capacity within the band {@code band}, {@code standing} kept inside it ({@link #beyond}). */
+        static Segment decide(int[] order,double[] capacity,boolean[] seedHeld,boolean[] startHeld,double outflow,boolean gasDisplaced,double band,Segment standing) {
             double remaining=Math.max(outflow,0);int[] pinned=new int[3];int count=0,marginal=-1,after=0;
             for(int i=0;i<order.length;i++) {
                 int phase=order[i];if(!(capacity[phase]>0))continue;
                 boolean relieved=false;for(int j=i+1;j<order.length;j++)relieved|=seedHeld[order[j]];
-                if((remaining>capacity[phase]&&(phase!=GAS||!seedHeld[phase]||gasDisplaced)||!seedHeld[phase]&&startHeld[phase]&&Double.isFinite(capacity[phase]))&&relieved){pinned[count++]=phase;remaining=Math.max(0,remaining-capacity[phase]);after=i+1;continue;}
+                if((beyond(remaining,capacity[phase],band,standing,phase)&&(phase!=GAS||!seedHeld[phase]||gasDisplaced)||!seedHeld[phase]&&startHeld[phase]&&Double.isFinite(capacity[phase]))&&relieved){pinned[count++]=phase;remaining=Math.max(0,remaining-capacity[phase]);after=i+1;continue;}
                 if(seedHeld[phase]){marginal=phase;break;}
             }
             if(marginal<0)for(int i=after;i<order.length;i++)if(seedHeld[order[i]]){marginal=order[i];break;}

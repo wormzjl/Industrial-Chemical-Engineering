@@ -110,6 +110,20 @@ public final class CubicPhaseEvaluator {
     public DerivedPairs.Result derivation() { return derivation; }
     public List<String> components() { return names; }
     public ThermoComponent component(int index) { return components.get(index); }
+    /**
+     * The one rule that names two fluid phases (hold fix 2, 2026-11-24): of two, the liquid is the one with the larger mass
+     * density, its mean molar mass over its molar volume, the phase that settles. By molar volume a dense gas of light
+     * molecules beside an oil can be the denser: coking seed 274's tank at 727 K and 11.6 MPa held a methane-rich gas of
+     * 5.17e-4 m3/mol (81.5 kg/m3, vapour-like by its identification parameter, 0.91) beside an oil of 5.62e-4 m3/mol
+     * (791.7 kg/m3, parameter 9.5), and the gas was named the liquid. At equal mass densities {@code first} is the liquid.
+     */
+    public boolean liquidOfTwo(PhaseState first, PhaseState second) { return massDensity(first) >= massDensity(second); }
+    /** A fluid phase's mass density, kg/m3: its mean molar mass on this evaluator's list over its molar volume. */
+    public double massDensity(PhaseState state) {
+        double[] x = state.compositionView(); double molarMass = 0;
+        for (int i = 0; i < x.length; i++) molarMass += x[i] * components.get(i).molarMassKilogramPerMol();
+        return molarMass / state.molarVolume();
+    }
     public IdealGasFunction idealGas(int index) { return idealGas[index]; }
     /** The constant volume translation {@code c_i} of a component, m3/mol ({@code v = v_PR + c}). */
     public double translation(int index) { return translations[index]; }

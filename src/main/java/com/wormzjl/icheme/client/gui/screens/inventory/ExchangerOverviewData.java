@@ -89,7 +89,7 @@ final class ExchangerOverviewData {
             var mix = tip(texts.get("overview.exchanger.mixer"), reading == null ? null : reading.outlet(),
                     false, temperature, pressure, flow, texts);
             var valve = new ArrayList<String>();
-            valve.add(texts.get(paired ? "overview.exchanger.bypass_valve" : "overview.exchanger.valve"));
+            valve.add(texts.get("overview.exchanger.bypass_valve"));
             if (reading != null) {
                 String status = trimStatus(reading, texts);
                 if (status != null) valve.add(status);
@@ -98,11 +98,9 @@ final class ExchangerOverviewData {
             var meter = List.of(texts.get("overview.exchanger.meter"),
                     bypassFlow == null ? texts.get("overview.waiting") : quantity(flow.display(bypassFlow), flow.unit("kg")));
             var exchangerValve = new ArrayList<String>();
-            if (paired) {
-                exchangerValve.add(texts.get("overview.exchanger.exchanger_valve"));
-                if (reading != null && reading.exchangerValvePosition() != null)
-                    exchangerValve.add(quantity(reading.exchangerValvePosition() * 100, "%"));
-            }
+            exchangerValve.add(texts.get("overview.exchanger.exchanger_valve"));
+            if (reading != null && reading.exchangerValvePosition() != null)
+                exchangerValve.add(quantity(reading.exchangerValvePosition() * 100, "%"));
             branch = new ExchangerFigure.Branch(installed, state, nozzleIn, nozzleOut, split, mix, valve, meter, exchangerValve);
         }
         return new Overview(new ExchangerFigure.Input(List.copyOf(connections), branch), List.copyOf(sources));

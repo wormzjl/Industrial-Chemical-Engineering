@@ -213,10 +213,10 @@ class V3CondenserPhaseTransitionTest {
         assertTrue(success.result().streams().stream().anyMatch(stream -> stream.streamId().equals("overhead_vapor")
                 && stream.molarFlowMolPerSecond() > 0.0));
         assertEquals(V3InputDigest.of(selected, V3ColumnLabels.formulationRevision(input, cutoff), thermo.datasetRevision(),
-                V3ColumnCalculator.ASSUMPTIONS_REVISION, cutoff), success.result().inputDigest());
+                V3ColumnLabels.ASSUMPTIONS_REVISION, cutoff), success.result().inputDigest());
         V3ColumnProblem obsoleteBranch = V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.LIQUID_ONLY);
         assertNotEquals(V3InputDigest.of(obsoleteBranch, V3ColumnLabels.formulationRevision(input, cutoff), thermo.datasetRevision(),
-                V3ColumnCalculator.ASSUMPTIONS_REVISION, cutoff), success.result().inputDigest());
+                V3ColumnLabels.ASSUMPTIONS_REVISION, cutoff), success.result().inputDigest());
         assertTrue(System.nanoTime() - started < 45_000_000_000L);
     }
 }

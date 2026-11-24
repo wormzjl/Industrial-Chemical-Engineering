@@ -1174,18 +1174,4 @@ public final class CalculatorColumn {
                 c.text(cells.get(i), table.edges()[i + 2] - m.width(cells.get(i)), e.textY() - offset, Palette.ACCENT);
         }
     }
-
-    // ---- The templates on the glass ----
-
-    /** A new template's name on the glass: the lines above its box (the library, the label), the box, the hint's lines under it and their top. */
-    public record SaveForm(Sheet head, Rect name, Sheet hint, int hintY) {
-    }
-
-    /** The name's form in {@code box}: the library and the label, the name's box (up to 230 px), the hint wrapped under it. */
-    public static SaveForm saveForm(String library, String label, String hint, Rect box, Measure m) {
-        var head = new SheetBuilder(box.w(), m).note(library, Palette.MUTED).note(label, Palette.TEXT).build();
-        int y = box.y() + 2 + head.lines().size() * PITCH + 2;
-        var name = new Rect(box.x() + 3, y, Math.min(230, box.w() - 6), 18);
-        return new SaveForm(head, name, new SheetBuilder(box.w(), m).note(hint, Palette.MUTED).build(), name.bottom() + 4);
-    }
 }

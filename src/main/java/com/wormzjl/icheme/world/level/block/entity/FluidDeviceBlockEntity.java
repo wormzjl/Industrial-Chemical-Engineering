@@ -150,7 +150,7 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
     private long offsets;
     /**
      * The faces this pipe may connect through (batch 2026-10-26-pipe-laying-system), a copy of its registration's joints:
-     * drawing reads it, and a block that has lost its registration (the D4 reset) registers again with it. Saved only
+     * drawing reads it, and a block the registry holds no registration for (one placed by a command) registers with it. Saved only
      * when it is not every face, so a hand-placed pipe saves as before.
      */
     private int joints = PhysicalFluidTopology.ALL_FACES;

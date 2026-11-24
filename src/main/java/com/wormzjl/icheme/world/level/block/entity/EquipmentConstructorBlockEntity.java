@@ -429,27 +429,43 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
      * from the fields its form builds with ({@link Design#shape}); the other forms' fields (a drum's side connections and
      * boot, the air cooler's bank, the trays) are kept as saved, as a form switch keeps them (finding F2, batch
      * 2026-10-26-multi-machine-framework), and so are the column's turned nozzles (shape fields 3). Each change goes to
-     * {@code repairs}.
+     * {@code repairs}. A draft saved below shape fields 18 ({@link #belowDraftFields}) proposes {@code fresh}, a repair
+     * (decision D1, batch 2026-11-24-obsolete-compat-review).
      */
     public static Design readDesign(CompoundTag tag, Design fresh, java.util.function.Consumer<String> repairs) {
+        var below = belowDraftFields(tag);
+        if (below != null) {
+            repairs.accept("draft saved below shape fields 18 (no " + below + ") -> the default design");
+            return fresh;
+        }
         var design=readBaseDesign(tag,fresh,repairs).withName(savedName(tag,repairs));
-        if (design.form().kind() == EquipmentShape.Kind.EXCHANGER || tag.contains("ExchangerBypass"))
-            design = design.withExchangerBypass(ExchangerBypass.valueOf(tag.getString("ExchangerBypass")));
-        // The exchanger type by name (shape fields 9): a name this build does not have reads standard, a repair.
-        if(tag.contains("ExchangerType"))design=design.withExchangerType(ShapeRepair.exchangerType("exchanger type",tag.getString("ExchangerType"),repairs));
-        // A batch still's options (W6), as a shell saves them: absent, the default still; a refused field repaired to its default.
+        design = design.withExchangerBypass(ExchangerBypass.valueOf(tag.getString("ExchangerBypass")));
+        // The exchanger type by name: a name this build does not have reads standard, a repair.
+        design=design.withExchangerType(ShapeRepair.exchangerType("exchanger type",tag.getString("ExchangerType"),repairs));
+        // A batch still's options, as a shell saves them: written only when not the default still; a refused field repaired to its default.
         if(tag.contains("Still",net.minecraft.nbt.Tag.TAG_COMPOUND)){var still=tag.getCompound("Still");var list=new java.util.ArrayList<String>();
             design=design.withStill(com.wormzjl.icheme.science.equipment.BatchStillOptions.read(still.contains("Heater")?still.getString("Heater"):null,still.contains("Condenser")?still.getString("Condenser"):null,still.contains("Stages")?still.getInt("Stages"):null,list));
             list.forEach(repairs);}
-        // The material of construction (shape fields 13), as a shell saves it: absent is carbon steel with no repair.
+        // The material of construction, as a shell saves it: written only when not carbon steel.
         if(tag.contains("Material"))design=design.withMaterial(ShapeRepair.material("material",tag.getString("Material"),repairs));
-        // The demister (shape fields 14): absent reads none. Kept on any form, as the boot is; only a drum builds it.
+        // The demister: written only when the draft has one. Kept on any form, as the boot is; only a drum builds it.
         if(tag.getBoolean("Demister"))design=design.withDemister(true);
-        if(!tag.contains("TowerBank"))return design;
         try{return design.withTowerBank(com.wormzjl.icheme.science.equipment.TowerBank.decode(tag.getIntArray("TowerBank")));}
         catch(IllegalArgumentException invalid){repairs.accept("tower bank -> one cell: "+invalid.getMessage());return design;}
     }
-    /** The design's saved name (N1): absent reads unnamed, as a constructor saved before names; one that breaks the rule is cleaned, a repair. */
+    /**
+     * The first field shape fields 18 requires that a draft lacks, or null: what {@link #writeDesign} always writes, and
+     * a machine form's design point (decision D1).
+     */
+    static @org.jetbrains.annotations.Nullable String belowDraftFields(CompoundTag tag) {
+        for (var key : List.of("ExchangerType", "ExchangerBypass", "Diameter", "TangentLength", "Form", "Support", "Offsets", "Trays", "Connections", "Paint",
+                "Bank", "TowerBank", "Boot", "Outlet")) if (!tag.contains(key)) return key;
+        var form = ShapeRepair.form(tag.getString("Form")).orElse(null);
+        if (form != null && form.kind().designed() && UnitDesign.of(form.kind()).hasDuty())
+            return EquipmentShellBlockEntity.missing(tag, "Duty", "Flow", "Head", "PolytropicHead", "Power", "Poles", "Drive", "Exhaust", "BaseSpeed");
+        return null;
+    }
+    /** The design's saved name (N1): absent reads unnamed (the writer leaves an unnamed draft without it); one that breaks the rule is cleaned, a repair. */
     private static String savedName(CompoundTag tag, java.util.function.Consumer<String> repairs) {
         if (!tag.contains(DeviceNames.KEY)) return com.wormzjl.icheme.science.equipment.DeviceName.NONE;
         String saved = tag.getString(DeviceNames.KEY), cleaned = com.wormzjl.icheme.science.equipment.DeviceName.clean(saved);
@@ -479,15 +495,14 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
                     fresh.boot(), fresh.outlet(), null, turns, fresh.towerBank());
         }
         var trays = Design.TRAYS;
-        if (tag.contains("Trays"))
-            try {
-                trays = ColumnTrays.decode(tag.getIntArray("Trays"));
-            } catch (IllegalArgumentException invalid) {
-                repairs.accept("trays (" + invalid.getMessage() + ") -> " + Design.TRAYS.trays() + " trays");
-            }
+        try {
+            trays = ColumnTrays.decode(tag.getIntArray("Trays"));
+        } catch (IllegalArgumentException invalid) {
+            repairs.accept("trays (" + invalid.getMessage() + ") -> " + Design.TRAYS.trays() + " trays");
+        }
         // The shape from what its form builds with, as Design.shape: only a lying drum shows the boot.
         boolean drum = form.kind() == EquipmentShape.Kind.DRUM, lying = drum && form.orientation().horizontal(), boot = tag.getBoolean("Boot");
-        int[] savedConnections = tag.contains("Connections") ? tag.getIntArray("Connections") : null, savedBank = tag.contains("Bank") ? tag.getIntArray("Bank") : null;
+        int[] savedConnections = tag.getIntArray("Connections"), savedBank = tag.getIntArray("Bank");
         UnitDesign.requireCatalogLength(form.kind(), tag.getDouble("Diameter"), tag.getDouble("TangentLength"));
         var read = ShapeRepair.read(new ShapeRepair.Saved(form.kind().name(), "north", form.orientation().name(), tag.getDouble("Diameter"), tag.getInt("TangentLength"),
                 tag.getInt("Support"), trays.encode(), savedConnections, boot && lying, tag.getInt("Outlet"), savedBank, null, List.of(), null,
@@ -498,14 +513,14 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
         int length = form.column() ? (int) Math.max(1, Math.min(EquipmentShape.MAX_TANGENT_LENGTH, tag.getInt("TangentLength"))) : (int) shape.tangentLength();
         // What the other forms own is kept as saved: this form's shape does not carry it (finding F2).
         var connections = shape.connections();
-        if (!drum && savedConnections != null)
+        if (!drum)
             try {
                 connections = EquipmentShape.Connection.decode(savedConnections);
             } catch (IllegalArgumentException invalid) {
                 repairs.accept("connections (" + invalid.getMessage() + ") -> none");
             }
         var bank = shape.bank();
-        if (form.kind() != EquipmentShape.Kind.AIR_COOLER && savedBank != null)
+        if (form.kind() != EquipmentShape.Kind.AIR_COOLER)
             try {
                 bank = ProcessUnit.Bank.decode(savedBank);
             } catch (IllegalArgumentException invalid) {

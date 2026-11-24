@@ -58,12 +58,8 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
     public static final ModelProperty<ShapeRasterizer.CellKey> CELL = new ModelProperty<>();
     /** A saved cell or box beyond this many cells along any side is corrupt (the largest unit is under 100). */
     private static final int MAX_CELL = 512;
-    /**
-     * The cell's tags for the layout it was placed by (batch 2026-11-13-codebase-review, E20): {@code LayoutRevision}, the
-     * int this build writes ({@link ShapeRasterizer#layoutRevision}), and {@code Layout}, the long a save from before held
-     * ({@link ShapeRasterizer#legacyStamp}), read only, as an alias is.
-     */
-    private static final String LAYOUT_REVISION = "LayoutRevision", LEGACY_LAYOUT = "Layout";
+    /** The cell's tag for the layout it was placed by (batch 2026-11-13-codebase-review, E20): {@link ShapeRasterizer#layoutRevision}. */
+    private static final String LAYOUT_REVISION = "LayoutRevision";
     private @Nullable EquipmentShape shape;
     private int cellX, cellY, cellZ;
     private long nozzles;
@@ -132,9 +128,6 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
     /** Client: the structure this cell counts towards, and the level's index it counts in. */
     private LoadedEquipment.@Nullable Structure structure;
     private @Nullable LoadedEquipment structures;
-
-    /** Kept verbatim for migration until the engine has saved its own inventory. */
-    private net.minecraft.nbt.@Nullable Tag legacyStillFuel;
 
     public EquipmentShellBlockEntity(BlockPos position, BlockState state) {
         super(ModBlockEntities.EQUIPMENT_SHELL.get(), position, state);
@@ -573,8 +566,6 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         super.saveAdditional(tag, registries);instruments.write(tag);
         write(tag);
         if (identity != 0) tag.putLong("FluidIdentity", identity);
-        // A batch still's fuel slot (W4): written only while it holds something; absent is empty.
-        if (legacyStillFuel != null) tag.put("StillFuel", legacyStillFuel.copy());
     }
 
     @Override
@@ -588,7 +579,6 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         layoutRevision = EquipmentRefresh.STALE;
         box = new int[3];
         identity = tag.getLong("FluidIdentity");
-        legacyStillFuel = tag.contains("StillFuel") ? tag.get("StillFuel").copy() : null;
         lastView = null;
         roofLevel = tag.getFloat("RoofLevel");
         if (!Float.isFinite(roofLevel) || roofLevel < 0) {
@@ -610,7 +600,11 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
             cellY = cell[1];
             cellZ = cell[2];
             box = placed;
-            var read = readShape(tag);
+            // A cell saved below shape fields 18 (decision D1, batch 2026-11-24-obsolete-compat-review): removed whole, as
+            // a retired kind is, its kind named with the first field it lacks.
+            var below = !tag.contains("Box", net.minecraft.nbt.Tag.TAG_INT_ARRAY) ? "Box"
+                    : !tag.contains(LAYOUT_REVISION, net.minecraft.nbt.Tag.TAG_INT) ? LAYOUT_REVISION : null;
+            var read = below == null ? readShape(tag) : belowBaseline(tag, below);
             if (read.retired() != null) {
                 // Kept as saved until its structure is removed, so a save before then loses nothing of it.
                 retired = read.retired();
@@ -628,10 +622,7 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
             }
             assign(read.shape(), new ShapeRasterizer.Cell(cell[0], cell[1], cell[2]), tag.getLong("Nozzles"));
             paint = painted;
-            // A save from before layout revisions holds only the stamp (E20); this cell writes the revision at its next save.
-            layoutRevision = tag.contains(LAYOUT_REVISION, net.minecraft.nbt.Tag.TAG_INT)
-                    ? EquipmentRefresh.placedRevision(read.shape(), !read.repairs().isEmpty(), tag.getInt(LAYOUT_REVISION))
-                    : EquipmentRefresh.legacyRevision(read.shape(), tag.getLong(LEGACY_LAYOUT));
+            layoutRevision = EquipmentRefresh.placedRevision(read.shape(), !read.repairs().isEmpty(), tag.getInt(LAYOUT_REVISION));
         } catch (IllegalArgumentException invalid) {
             IChemE.LOGGER.warn("Equipment shell at {} has invalid data and stays unbound: {}", worldPosition, invalid.getMessage());
         }
@@ -707,11 +698,13 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
     }
 
     /**
-     * A saved shape read onto the current rules ({@link ShapeRepair}): every field by name, a missing one at its
-     * default, a refused one repaired, a kind this build no longer has named as retired. Throws for unsupported column
-     * and exchanger facts.
+     * A saved shape read onto the current rules ({@link ShapeRepair}): every field by name, a refused one repaired, a kind
+     * this build no longer has named as retired, and so is a shape saved below shape fields 18 ({@link #belowShapeFields}).
+     * Throws for unsupported column and exchanger facts.
      */
     public static ShapeRepair.Read readShape(CompoundTag tag) {
+        var below = belowShapeFields(tag);
+        if (below != null) return belowBaseline(tag, below);
         var fields = saved(tag);
         if (EquipmentShape.Kind.GAS_TURBINE.name().equalsIgnoreCase(fields.kind())) {
             var design = com.wormzjl.icheme.science.equipment.UnitDesign.of(EquipmentShape.Kind.GAS_TURBINE);
@@ -740,8 +733,8 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
                 read = new ShapeRepair.Read(read.shape(), read.retired(), repairs);
             }
         }
-        if(read.shape()!=null && tag.contains("ExchangerType")) {
-            // An exchanger's type by name (shape fields 9): a name this build does not have reads standard, a repair.
+        if(read.shape()!=null && read.shape().kind()==EquipmentShape.Kind.EXCHANGER) {
+            // An exchanger's type by name: a name this build does not have reads standard, a repair.
             var repairs = new java.util.ArrayList<>(read.repairs());
             var type = ShapeRepair.exchangerType("exchanger type", tag.getString("ExchangerType"), repairs::add);
             read = new ShapeRepair.Read(read.shape().withExchangerType(type), read.retired(), repairs);
@@ -751,16 +744,61 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
             read = new ShapeRepair.Read(read.shape().withExchangerBypass(bypass), read.retired(), read.repairs());
         }
         if (read.shape() != null && read.shape().kind() == EquipmentShape.Kind.BATCH_STILL) {
-            // Shape fields 11: a still saved without its options is the default still; a refused field is repaired to its default.
+            // A batch still's options by name: a refused field is repaired to its default.
             var still = tag.getCompound("Still");
             var repairs = new java.util.ArrayList<>(read.repairs());
-            var options = com.wormzjl.icheme.science.equipment.BatchStillOptions.read(still.contains("Heater") ? still.getString("Heater") : null,
-                    still.contains("Condenser") ? still.getString("Condenser") : null, still.contains("Stages") ? still.getInt("Stages") : null, repairs);
+            var options = com.wormzjl.icheme.science.equipment.BatchStillOptions.read(still.getString("Heater"), still.getString("Condenser"), still.getInt("Stages"), repairs);
             return new ShapeRepair.Read(read.shape().withStill(options), read.retired(), repairs);
         }
         if(read.shape()==null||read.shape().kind()!=EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER)return read;
         try{return new ShapeRepair.Read(read.shape().withTowerBank(com.wormzjl.icheme.science.equipment.TowerBank.decode(tag.getIntArray("TowerBank"))),null,read.repairs());}
         catch(IllegalArgumentException invalid){var repairs=new java.util.ArrayList<>(read.repairs());repairs.add("structure bank -> one cell: "+invalid.getMessage());return new ShapeRepair.Read(read.shape(),null,repairs);}
+    }
+
+    /**
+     * The first field shape fields 18 requires that {@code tag} lacks, or null (decision D1, batch
+     * 2026-11-24-obsolete-compat-review): what {@link #writeShape} always writes for the saved kind, a component design's
+     * counts and exchanger types among them. A kind this build does not have is checked for the common fields only: it is
+     * retired by its kind.
+     */
+    public static @Nullable String belowShapeFields(CompoundTag tag) {
+        for (var key : java.util.List.of("Kind", "Diameter", "TangentLength", "Orientation", "Front", "Support")) if (!tag.contains(key)) return key;
+        var kind = ShapeRepair.kind(tag.getString("Kind")).orElse(null);
+        if (kind == null) return null;
+        var keys = new java.util.ArrayList<String>();
+        if (kind == EquipmentShape.Kind.COLUMN) keys.addAll(java.util.List.of("Trays", "DesignerSpecs"));
+        else {
+            if (kind == EquipmentShape.Kind.DRUM) keys.addAll(java.util.List.of("Connections", "Boot"));
+            keys.add("Outlet");
+        }
+        if (kind == EquipmentShape.Kind.AIR_COOLER) keys.add("Bank");
+        if (kind == EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER) keys.add("TowerBank");
+        if (kind == EquipmentShape.Kind.EXCHANGER) keys.addAll(java.util.List.of("ExchangerType", "ExchangerBypass"));
+        for (var key : keys) if (!tag.contains(key)) return key;
+        if (kind == EquipmentShape.Kind.BATCH_STILL) {
+            var missing = missing(tag, "Still", "Heater", "Condenser", "Stages");
+            if (missing != null) return missing;
+        }
+        if (kind.designed() && UnitDesign.of(kind).hasDuty()) {
+            var missing = missing(tag, "Duty", "Flow", "Head", "PolytropicHead", "Power", "Poles", "Drive", "Exhaust", "BaseSpeed");
+            if (missing != null) return missing;
+        }
+        if (kind == EquipmentShape.Kind.COLUMN && tag.contains("Components", net.minecraft.nbt.Tag.TAG_COMPOUND))
+            return missing(tag, "Components", "CondenserUnits", "KettleUnits", "CoolerUnits", "TrimUnits", "Exchangers");
+        return null;
+    }
+
+    /** The record {@code key} of {@code tag}, or the first of its {@code fields} it lacks, named {@code key.field}; null when whole. */
+    static @Nullable String missing(CompoundTag tag, String key, String... fields) {
+        if (!tag.contains(key, net.minecraft.nbt.Tag.TAG_COMPOUND)) return key;
+        var record = tag.getCompound(key);
+        for (var field : fields) if (!record.contains(field)) return key + "." + field;
+        return null;
+    }
+
+    /** A shape saved below shape fields 18, read as retired: its saved kind with the first field it lacks (decision D1). */
+    private static ShapeRepair.Read belowBaseline(CompoundTag tag, String field) {
+        return new ShapeRepair.Read(null, tag.getString("Kind") + " saved below shape fields 18 (no " + field + ")", java.util.List.of());
     }
 
     /**
@@ -781,7 +819,7 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         return tag;
     }
 
-    /** A design point as saved, or null where the shape has none (a machine saved before shape fields 8, or a field that is not a compound). */
+    /** A design point as saved, or null where the shape has none (a field that is not a compound, or a draft of a form without one). */
     public static ShapeRepair.@org.jetbrains.annotations.Nullable SavedDuty savedDuty(CompoundTag tag) {
         if (!tag.contains("Duty", net.minecraft.nbt.Tag.TAG_COMPOUND)) return null;
         var d = tag.getCompound("Duty");

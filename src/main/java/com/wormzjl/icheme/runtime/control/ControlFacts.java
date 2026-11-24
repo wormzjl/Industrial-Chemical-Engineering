@@ -14,7 +14,7 @@ import java.util.*;
  * Connectivity is rebuilt.
  */
 public final class ControlFacts extends SavedData {
-    /** 6 records creative FE sources and allows store IDs on physical power sockets. */
+    /** The control store's format: 6, the baseline (batch 2026-11-24-obsolete-compat-review); another format is refused. */
     public static final int FORMAT = 6;
     public static final String NAME = "icheme_control";
 
@@ -136,7 +136,6 @@ public final class ControlFacts extends SavedData {
     private final Map<DataBus.Site, DataBus.Cable> cables = new HashMap<>();
     private final Map<UUID, DataPort> ports = new HashMap<>();
     private final Set<DataBus.Site> creativePower = new HashSet<>();
-    private boolean powerReady;
     private final Map<UUID, Panel> panels = new HashMap<>();
     /** The alarm beacons (W9), by identity. */
     private final Map<UUID, Alarm> alarms = new HashMap<>();
@@ -283,14 +282,6 @@ public final class ControlFacts extends SavedData {
         if (placed ? creativePower.add(site) : creativePower.remove(site)) changed();
     }
 
-    public boolean powerReady() {
-        return powerReady;
-    }
-
-    public void finishPowerMigration() {
-        powerReady = true;
-        setDirty();
-    }
 
     public Collection<Panel> panels() {
         return List.copyOf(panels.values());
@@ -463,25 +454,20 @@ public final class ControlFacts extends SavedData {
                     sources.add(source);
                 });
         tag.put("creativePower", sources);
-        tag.putBoolean("powerReady", powerReady);
+        // The retired power migration's flag: a fact field stays in its record, always true.
+        tag.putBoolean("powerReady", true);
         return tag;
     }
 
     public static ControlFacts load(CompoundTag tag) {
-        int format = tag.getInt("format");
-        boolean legacy = format == 1;
-        // Format 5 (W9) adds the alarm beacons' list; formats 1 to 4 read with none.
-        boolean beacons = format >= 5;
-        boolean power = format >= 6;
-        var fields = new HashSet<>(Set.of("format", "cables", "ports", "panels"));
-        if (!legacy) fields.addAll(Set.of("sensorIds", "nextSensorId"));
-        if (beacons) fields.add("alarms");
-        if (power) fields.addAll(Set.of("creativePower", "powerReady"));
+        if (tag.contains("format", 3) && tag.getInt("format") != FORMAT)
+            throw new IllegalArgumentException("Control facts format " + tag.getInt("format") + ": this build reads format " + FORMAT + " only"
+                    + (tag.getInt("format") < FORMAT ? ", and a store below it is refused whole (start a new world)" : ", so a newer build wrote it"));
+        var fields = Set.of("format", "cables", "ports", "panels", "sensorIds", "nextSensorId", "alarms", "creativePower", "powerReady");
         if (!tag.getAllKeys().equals(fields)
                 || !tag.contains("format", 3)
-                || format < 1 || format > FORMAT
-                || beacons && !tag.contains("alarms", 9)
-                || power && (!tag.contains("creativePower", 9) || !tag.contains("powerReady", 1))
+                || !tag.contains("alarms", 9)
+                || !tag.contains("creativePower", 9) || !tag.contains("powerReady", 1)
                 || !tag.contains("cables", 9)
                 || !tag.contains("ports", 9)
                 || !tag.contains("panels", 9))
@@ -495,7 +481,7 @@ public final class ControlFacts extends SavedData {
         var wires = tag.getList("cables", 10);
         var sockets = tag.getList("ports", 10);
         var boxes = tag.getList("panels", 10);
-        if (!legacy) {
+        {
             if (!tag.contains("sensorIds", 9) || !tag.contains("nextSensorId", 4))
                 throw new IllegalArgumentException("Missing sensor ID facts");
             var ids = (ListTag) tag.get("sensorIds");
@@ -519,15 +505,13 @@ public final class ControlFacts extends SavedData {
             var cable = DataBus.Cable.load((CompoundTag) value);
             if (facts.cables.put(cable.site(), cable) != null)
                 throw new IllegalArgumentException("Duplicate cable facts");
-            if (cable.frame() != null && tag.getInt("format") < 4)
-                throw new IllegalArgumentException("A cable frame in control facts of format " + tag.getInt("format"));
             facts.index(cable.site());
         }
         var hosts = new HashSet<Long>();
         for (var value : sockets) {
             var port = DataPort.load((CompoundTag) value);
             if (facts.ports.put(port.id(), port) != null
-                    || port.host() > 0 && (port.kind().power() ? !power : !hosts.add(port.host())))
+                    || port.host() > 0 && !port.kind().power() && !hosts.add(port.host()))
                 throw new IllegalArgumentException("Duplicate data port facts");
         }
         var positions = new HashSet<String>();
@@ -545,7 +529,7 @@ public final class ControlFacts extends SavedData {
                     || !port.dimension().equals(panel.dimension()))
                 throw new IllegalArgumentException("Missing or mismatched controller socket");
         }
-        if (beacons) {
+        {
             var list = (ListTag) tag.get("alarms");
             if (!list.isEmpty() && list.getElementType() != 10 || list.size() > 100_000)
                 throw new IllegalArgumentException("Invalid control facts list: alarms");
@@ -563,7 +547,7 @@ public final class ControlFacts extends SavedData {
                     throw new IllegalArgumentException("Missing or mismatched alarm beacon socket");
             }
         }
-        if (power) {
+        {
             var sources = (ListTag) tag.get("creativePower");
             if (!sources.isEmpty() && sources.getElementType() != 10 || sources.size() > 100_000)
                 throw new IllegalArgumentException("Invalid creative power facts");
@@ -575,9 +559,9 @@ public final class ControlFacts extends SavedData {
                                 BlockPos.of(source.getLong("owner")), 0)))
                     throw new IllegalArgumentException("Invalid creative power source");
             }
+            // The retired power migration's flag: required, its value ignored.
             if (tag.getByte("powerReady") != 0 && tag.getByte("powerReady") != 1)
                 throw new IllegalArgumentException("Invalid power migration flag");
-            facts.powerReady = tag.getBoolean("powerReady");
         }
         return facts;
     }

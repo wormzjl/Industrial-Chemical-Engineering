@@ -10,25 +10,23 @@ import java.util.function.Supplier;
  * installed gauges with their settings, the non-dial fittings, and the per-host slot revisions those records carry. Its
  * state, which the service computes again, is the pending operations and the retry deadline.
  *
- * <p>Facts schema {@link #SCHEMA}. A record is a compound read by name. A field is only ever added and never changes
- * meaning or unit, so a record an older build wrote lacks the newer fields only, and each reads the default written
- * beside its read: the behaviour before the field existed. A field of schema 1 has no earlier behaviour: a record without
- * it is damaged. A field this build does not read, like a later schema, was written by a newer build and refuses the
- * world. Enum constants and mount names are written by name; {@link #ALIASES} maps a renamed or removed one.</p>
+ * <p>Facts schema {@link #SCHEMA}, the baseline: a store of another schema refuses the world. A record is a compound read
+ * by name. A field is only ever added after the baseline and never changes meaning or unit, so a record an older build
+ * wrote lacks the newer fields only, and each reads the default written beside its read: the behaviour before the field
+ * existed. A field of the baseline has no earlier behaviour: a record without it is damaged, unless its writer leaves it
+ * absent (a fitting's ratio). A field this build does not read was written by a newer build and refuses the world. Enum constants and mount names are written by name; {@link #ALIASES} maps a renamed or removed one.</p>
  *
  * <p>State format {@link #STATE}, saved beside the facts. Another format, or state that does not validate, is dropped
  * and the facts load without it: an operation is pending until it commits, and only the commit shrinks the held stack
  * or refunds an item, so a dropped operation loses nothing.</p>
  */
 final class AccessoryFacts {
-    /** Schema 4: optional floating-roof level gauges, retaining schema 3's sensors and speed pickups. Schema 5 (batch
-     * 2026-11-11-gas-blanketing): the fitting type {@code BLANKET_VALVE}, a drum's gas blanketing valve, on the mount {@code blanket_valve}. Schema 6 (same batch): the fitting type
-     * {@code SAFETY_VALVE}, a pressure safety valve on the mount {@code safety_valve}: a drum's beside its other fitting, or a
-     * pipe's only one. Schema 7 (batch 2026-11-15-fluid-interfaces, W6): the fitting type {@code ORIFICE} (and, W7, {@code ACTUATED_VALVE}), and a fitting's {@code ratio} (an orifice plate's bore ratio; absent: 0, none). */
+    /** The facts schema: 7, the baseline (batch 2026-11-24-obsolete-compat-review). A fitting's {@code ratio} is an orifice
+     * plate's bore ratio, written only when it is not 0. The state format: 1. */
     static final int SCHEMA=7,STATE=1;
     /**
      * Renamed or removed saved names, per name set: the saved name to the current one. A gauge's kind and unit share the
-     * item component's tables, so one alias serves both. None at schema 1.
+     * item component's tables, so one alias serves both.
      */
     private static final Map<String,Map<String,String>> ALIASES=Map.of("type",Map.of(),"mount",Map.of(),"kind",GaugeSettings.KIND_ALIASES,"unit",GaugeSettings.UNIT_ALIASES);
     private AccessoryFacts(){}
@@ -93,7 +91,7 @@ final class AccessoryFacts {
     }
     static Instrument.Fitting fitting(CompoundTag tag) {
         var f=new Fields(tag,"accessory fitting");long host=f.i64("host");var instance=f.uuid("instance");long revision=f.i64("revision");var type=f.name("type","type",Instrument.Type.class);
-        // Schema 7: an orifice plate's bore ratio; absent (every record before it), 0: none.
+        // An orifice plate's bore ratio; absent (the writer leaves it out at 0): none.
         double ratio=f.has("ratio")?f.f64("ratio"):0;f.end();
         return f.valid("fitting on host "+host,()->new Instrument.Fitting(new Instrument.Key(host,Instrument.Fitting.mount(type)),instance,revision,type,ratio));
     }

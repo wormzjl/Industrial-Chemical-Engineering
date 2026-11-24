@@ -129,7 +129,7 @@ final class HeatPresentation {
                             ||passageValve!=null&&passageValve.flow()<0;
                     if(feed!=null&&feed>0&&flow!=null&&!reversed&&flow<=feed)share=flow/feed;
                     if(reversed)status="REVERSED";
-                    else if(trim.available()&&feed!=null&&outlet!=null&&flow!=null&&(trim.exchangerValve()==0||passageValve!=null)) {
+                    else if(trim.available()&&feed!=null&&outlet!=null&&flow!=null&&passageValve!=null) {
                         if(feed==0)status="DRY";
                         else if(opening!=null&&opening>=1)status="FULLY_OPEN";
                         else if(opening!=null&&opening==0)status="FULLY_CLOSED";

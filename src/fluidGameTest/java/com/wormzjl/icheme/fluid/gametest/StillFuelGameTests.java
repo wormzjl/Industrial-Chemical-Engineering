@@ -112,69 +112,6 @@ public final class StillFuelGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 3000, batch = "still-legacy-fuel")
-    public static void aLegacyStillFuelSlotMigratesFromDiskOnceWhileThePotIsUnloaded(GameTestHelper helper) {
-        var plant = remotePlant(helper, 104);
-        var level = plant.level;
-        var world = plant.world;
-        plant.hold();
-        var pot = pot(placeSolidStill(plant));
-        var potPosition = Positions.of(level, pot);
-        var registries = level.registryAccess();
-
-        var legacyCoal = new ItemStack(Items.COAL, 3);
-        legacyCoal.set(DataComponents.CUSTOM_NAME, Component.literal("Legacy still coal"));
-        var component = new CompoundTag();
-        component.putInt("batch", 27);
-        legacyCoal.set(DataComponents.CUSTOM_DATA, CustomData.of(component));
-        var legacySlot = new ItemStackHandler(1);
-        legacySlot.setStackInSlot(0, legacyCoal);
-        var fuelTag = legacySlot.serializeNBT(registries);
-        long[] device = {0};
-
-        helper.startSequence().thenWaitUntil(() -> {
-            var record = world.at(potPosition).orElse(null);
-            helper.assertTrue(record != null && world.powerTopology().still(record.device().id()) != null,
-                    "Waiting for the solid still's registry entry");
-            device[0] = record.device().id();
-        }).thenExecute(() -> {
-            var shell = (EquipmentShellBlockEntity) level.getBlockEntity(pot);
-            var old = shell.saveWithFullMetadata(registries);
-            old.put("StillFuel", fuelTag);
-            shell.loadWithComponents(old, registries);
-            shell.setChanged();
-            level.getChunkSource().save(true);
-            plant.release();
-        }).thenWaitUntil(() -> helper.assertTrue(!level.hasChunkAt(pot), "Waiting for the saved pot chunk to unload"))
-                .thenExecute(() -> {
-                    var topology = world.powerTopology();
-                    long id = device[0];
-                    // The old checkpoint has the pot and its state but no engine-owned fuel slot.
-                    topology.still(topology.still(id).withFuelStack(null));
-                    var slot = world.stillFuel(id);
-                    helper.assertTrue(slot != null, "The legacy pot's fuel slot was not imported");
-                    assertStack(helper, legacyCoal, slot.getStackInSlot(0));
-                    assertStack(helper, legacyCoal, slot.extractItem(0, legacyCoal.getCount(), true));
-                    assertStack(helper, legacyCoal, slot.getStackInSlot(0));
-                    assertStack(helper, legacyCoal, slot.extractItem(0, legacyCoal.getCount(), false));
-                    helper.assertTrue(slot.extractItem(0, legacyCoal.getCount(), false).isEmpty()
-                                    && "".equals(topology.still(id).fuelStack()),
-                            "The migrated engine slot did not stay empty after extraction");
-                    helper.assertTrue(!level.hasChunkAt(pot), "Legacy fuel migration loaded the pot chunk");
-                    plant.hold();
-                }).thenWaitUntil(() -> {
-                    var shell = level.getBlockEntity(pot);
-                    helper.assertTrue(shell instanceof EquipmentShellBlockEntity
-                                    && fuelTag.equals(shell.saveWithFullMetadata(registries).get("StillFuel")),
-                            "The returning pot did not have its old slot tag");
-                    var slot = level.getCapability(Capabilities.ItemHandler.BLOCK, pot, Direction.UP);
-                    helper.assertTrue(slot != null && slot.getStackInSlot(0).isEmpty(),
-                            "The pot imported the same legacy stack again on chunk load");
-                }).thenExecute(plant::remove)
-                .thenWaitUntil(() -> helper.assertTrue(plant.removed(), "Waiting for the legacy test still to be removed"))
-                .thenExecute(plant::release)
-                .thenSucceed();
-    }
 
     private static PlantBuilder remotePlant(GameTestHelper helper, int chunkOffset) {
         var test = helper.absolutePos(BlockPos.ZERO);

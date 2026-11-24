@@ -48,7 +48,7 @@ public record ColumnComponents(Condenser condenser, Pump refluxPump, List<Pump> 
         }
     }
 
-    /** {@code vacuum} named only where it is not the ejector, so a design saved before it prints as it did. */
+    /** {@code vacuum} named only where it is not the ejector. */
     @Override public String toString() {
         return "ColumnComponents[condenser=" + condenser + ", refluxPump=" + refluxPump + ", pumparoundPumps=" + pumparoundPumps + ", ejector=" + ejector
                 + ", kettle=" + kettle + ", units=" + units + ", exchangers=" + exchangers + (vacuum == Vacuum.EJECTOR ? "" : ", vacuum=" + vacuum) + "]";
@@ -167,13 +167,13 @@ public record ColumnComponents(Condenser condenser, Pump refluxPump, List<Pump> 
             throw new IllegalArgumentException("A column has at most " + ColumnTrays.MAX_PUMPAROUNDS + " pumparound pumps, not " + pumparoundPumps.size());
         Objects.requireNonNull(units, "units");
         if (units.coolers().size() > pumparoundPumps.size()) throw new IllegalArgumentException("More cooler counts than pumparounds");
-        // A design saved before the counts existed reads one unit on every step.
+        // A cooler count per pumparound: one unit where none is given.
         units = units.fit(pumparoundPumps.size());
         exchangers=Objects.requireNonNull(exchangers).fit(pumparoundPumps.size());
         Objects.requireNonNull(vacuum, "vacuum");
     }
 
-    /** A design of one unit on every member step: the design before the counts existed. */
+    /** A design of one unit on every member step. */
     public ColumnComponents(Condenser condenser, Pump refluxPump, List<Pump> pumparoundPumps, boolean ejector, boolean kettle) {
         this(condenser, refluxPump, pumparoundPumps, ejector, kettle, Units.ONE);
     }

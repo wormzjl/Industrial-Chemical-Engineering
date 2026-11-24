@@ -823,15 +823,14 @@ class IntegrityTest {
         var facts = rig.ledger.integrity().get(SIDE);
         assertEquals(.03, facts.cokeLoad()); assertEquals(2.5e-5, facts.fouling()); assertEquals(1e-3, facts.saltLoad());
         assertEquals(.03, rig.reload(new Host()).cokeLoad(SIDE), "a load reads it back");
-        // The section: written and read; an entry that ends before the coke (WP4d-3's form) reads 0.
+        // The section: written and read; an entry that ends before the coke (WP4d-3's form, on the batch's branch only) is below the baseline and refuses.
         var bytes = FluidFacts.section(f -> new IntegritySection().write(f, rig.ledger.snapshot()));
         var builder = FluidFacts.World.builder();
         FluidFacts.read(bytes, 0, bytes.length, "walls", r -> { new IntegritySection().read(r, builder); return null; });
         assertEquals(facts, builder.build().integrity().get(SIDE), "the entry round trips");
         var older = FluidFacts.section(f -> f.list(List.of(SIDE), (q, id) -> q.count(id).f64(.1).f64(2.5e-5).bool(false).f64(1e-3)));
         var read = FluidFacts.World.builder();
-        FluidFacts.read(older, 0, older.length, "older walls", r -> { new IntegritySection().read(r, read); return null; });
-        assertEquals(new WorldTopologyLedger.IntegrityFacts(.1, 2.5e-5, false, 1e-3, 0), read.build().integrity().get(SIDE), "no coke before the field");
+        assertThrows(IllegalArgumentException.class, () -> FluidFacts.read(older, 0, older.length, "older walls", r -> { new IntegritySection().read(r, read); return null; }), "an entry without its coke");
         var only = FluidFacts.section(f -> f.list(List.of(SIDE), (q, id) -> q.count(id).f64(0).f64(0).bool(false).f64(0).f64(.03)));
         var coke = FluidFacts.World.builder();
         FluidFacts.read(only, 0, only.length, "coke walls", r -> { new IntegritySection().read(r, coke); return null; });

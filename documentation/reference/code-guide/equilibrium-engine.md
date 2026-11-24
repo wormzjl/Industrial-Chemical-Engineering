@@ -187,7 +187,9 @@ fixtures, warm starts and factorizations.
   water-rich liquid. An absent slot is watched until it stays absent; two coinciding slots are one. A failed audit
   reseeds an absent slot once; a second failure is `UNSTABLE_PRODUCT`. Every other feed keeps the two-slot path.
 - **Merge and labels**: a split with Σ z_i (ln K_i)² < `mergeTieLine` and molar volumes within `mergeVolumeGap` is one
-  fluid (`SINGLE_FLUID`); otherwise both products are re-tested. The denser phase is `LIQUID`, the lighter `VAPOR`; two
+  fluid (`SINGLE_FLUID`); otherwise both products are re-tested. Of two fluid phases the denser by mass (mean molar mass over molar
+  volume, `CubicPhaseEvaluator.liquidOfTwo`, the one rule of every split, `DryCore` and `CarriedCrystals` alike) is
+  `LIQUID`, the other `VAPOR`; two liquids keep their order by molar volume. Two
   liquid-like products denser than the cubic's critical volume, outside the band, are `LIQUID_LIQUID`. A one-root
   single phase is labelled by PIP; a pure component above its critical point is `SUPERCRITICAL_FLUID`. Phases are
   listed lightest first, then the crystals. Every fluid `PhaseAmounts` carries the `PhaseTraits` of its root
@@ -254,4 +256,4 @@ boundary). Qualification families `science/thermo/qualification` (G3F1..G3F10, G
 - `IdealGasFunction` states a formation datum, but a spine-less package's `CoefficientIdealGas` sits on the network's
   sensible datum; a crystal anchored to such a family (CO2-I and ice in `icheme:refinery`) is on that datum too.
 
-**Snapshot:** `9195b5161`, 2026-11-16.
+**Snapshot:** `87669b815`, 2026-11-24.

@@ -42,7 +42,7 @@ Under `src/main/java/com/wormzjl/icheme/science/fluid/`. Lines at `d6f721b94`.
 | [`state/SolidInventory`](../../../src/main/java/com/wormzjl/icheme/science/fluid/state/SolidInventory.java) | Conserved solid populations (material × size, at most `MAXIMUM_POPULATIONS`), crystals among them: moments, merging, accumulation, `validate`, `crystals`, `withoutCrystals`, `oneSizePerSolid`, `SIZE_DIGITS` | 163 |
 | [`state/ParticleSize`](../../../src/main/java/com/wormzjl/icheme/science/fluid/state/ParticleSize.java) | Exact decimal particle diameter key: a population's identity | 24 |
 | [`state/EnergyReference`](../../../src/main/java/com/wormzjl/icheme/science/fluid/state/EnergyReference.java) | Energy datum per component basis: the sensible 298.15 K datum, rebasing | 49 |
-| [`state/LegacySplit`](../../../src/main/java/com/wormzjl/icheme/science/fluid/state/LegacySplit.java) | A node's split in the fields a vessel's facts row carries for an older reader: the compounds' liquid and vapour, liquid water, steam | 10 |
+| [`state/LegacySplit`](../../../src/main/java/com/wormzjl/icheme/science/fluid/state/LegacySplit.java) | A node's split in the baseline fields a vessel's facts row carries beside its slots: the compounds' liquid and vapour, liquid water, steam | 10 |
 
 ## Main flow
 
@@ -101,7 +101,7 @@ A model's life:
 
 ## Formats
 
-The `State` and the solid populations are written by the runtime's codecs ([runtime-saves.md](runtime-saves.md), numbers in [FORMATS.md](../FORMATS.md)). `legacySplit` writes the older fields a vessel's facts row keeps with their meaning; `fromLegacySplit` reads a row that carries no slots (it cannot say which liquid a dissolved compound is in). A row with the slots rebuilds through `state(t, p, vapour, oil, aqueous)`. A change to `FORMULATION` or the revision keys is a fresh state basis: the islands rebuild from their facts and the engine recomputes energies.
+The `State` and the solid populations are written by the runtime's codecs ([runtime-saves.md](runtime-saves.md), numbers in [FORMATS.md](../FORMATS.md)). `legacySplit` writes the split fields a vessel's facts row keeps with their meaning, and the facts check compares them; a row rebuilds from its slots through `state(t, p, vapour, oil, aqueous)`. A change to `FORMULATION` or the revision keys is a fresh state basis: the islands rebuild from their facts and the engine recomputes energies.
 
 ## Tests and gates
 
@@ -130,4 +130,4 @@ Gradle: `fluidScienceTest` (all of `science.fluid.*`). A change to the model's n
 - **A solid population below `Double.MIN_NORMAL` kg is roundoff zero** and is dropped: no double states its volume or heat capacity.
 - **`initialNitrogenCharge` is a placement initializer only**; persistence never calls it again, and its first argument is a volume (m³).
 
-**Snapshot:** `ed057125b`, 2026-11-22.
+**Snapshot:** `673ead927`, 2026-11-24.

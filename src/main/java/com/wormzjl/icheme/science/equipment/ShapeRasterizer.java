@@ -557,11 +557,9 @@ public final class ShapeRasterizer {
     }
 
     /**
-     * The legacy stamp of the shape's layout: a 64-bit FNV-1a hash of its box, its shell and interior cells and its ports,
-     * never 0. Only the reader of old saves, as an alias reader is: a shell cell saved before the layout revision (batch
-     * 2026-11-13-codebase-review, E20) holds the stamp it was placed with under {@code Layout}, and it is current when its
-     * design's {@link #layoutRevision} is still 1 and the stamp equals this one ({@link EquipmentRefresh#placedRevision}).
-     * Nothing new saves it; {@code EquipmentLayoutGoldenTest} prints it as its digest of the recorded cells.
+     * A digest of the shape's layout: a 64-bit FNV-1a hash of its box, its shell and interior cells and its ports, never 0.
+     * No save holds it, and no identity is drawn from it (a cell holds its {@link #layoutRevision}); the layout tests
+     * compare it, and {@code EquipmentLayoutGoldenTest} prints it as its digest of the recorded cells.
      */
     public static long legacyStamp(EquipmentShape shape) {
         var g = geometry(shape);

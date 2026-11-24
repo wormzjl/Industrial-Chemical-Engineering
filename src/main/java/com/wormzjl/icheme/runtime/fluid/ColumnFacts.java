@@ -15,13 +15,13 @@ import com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial;
 import java.util.*;
 
 /**
- * The running columns' facts section (schema 6, batch 2026-10-28-column-operation): one field, the column units by
- * identity; a world written before schema 6 has none. A unit's own record grows inside it (schemas 8, 9, 21 and 29). Its
- * setpoints and accounts are records the topology state's column states share, and stay in {@link FluidFacts}.
+ * The running columns' facts section (batch 2026-10-28-column-operation): one field, the column units by identity. A
+ * unit's own record grows inside it. Its setpoints and accounts are records the topology state's column states share, and
+ * stay in {@link FluidFacts}.
  */
 final class ColumnFacts implements FactsSection {
     @Override public void write(Fields f,WorldTopologyLedger.Snapshot s) {
-        // Schema 6: the column units, by identity.
+        // The column units, by identity.
         f.list(new TreeMap<>(s.columns()).values(),ColumnFacts::column);
     }
     @Override public void read(Record f,FluidFacts.World.Builder world) {
@@ -67,22 +67,19 @@ final class ColumnFacts implements FactsSection {
             required(taken,q,"taken total");required(produced,q,"produced total");
             return valid(q,"column totals",()->new ColumnUnit.Totals(taken,produced,reboiler,condenser,pumparounds));});
         long condenser=f.count(0);boolean leaving=f.bool(false);
-        // A unit written before schema 8 has one water side at most.
+        // The condenser's further water sides.
         var further=f.list(List.<Long>of(),q->q.count(0));
         var condensers=new ArrayList<Long>();if(condenser!=0)condensers.add(condenser);condensers.addAll(further);
         if(condenser==0&&!further.isEmpty())throw f.invalid("column condenser sides");
-        // A unit written before schema 9 has no air condenser surface: its air takes any duty, as before.
         double air=f.f64(0);
-        // A unit written before schema 21 has no utility sides: its reboiler and pumparound duties stay free until its next Start.
         var utilities=f.record(ColumnUnit.Utilities.NONE,q->{var reboiler=q.list(List.<Long>of(),p->p.count(0));var pumparounds=q.list(List.<List<Long>>of(),p->p.list(List.<Long>of(),s->s.count(0)));
             return valid(q,"column utilities",()->new ColumnUnit.Utilities(reboiler,pumparounds));});
-        // A unit written before schema 21 has no members: none draws power until its next Start.
         var members=f.record(ColumnUnit.Members.NONE,q->{var fans=q.list(List.<Long>of(),p->p.count(0));var reflux=q.list(List.<Long>of(),p->p.count(0));var pumparounds=q.list(List.<List<Long>>of(),p->p.list(List.<Long>of(),s->s.count(0)));
             return valid(q,"column members",()->new ColumnUnit.Members(fans,reflux,pumparounds));});
-        // A unit written before schema 29 (WP8) is a clean, new carbon steel column. A saved material is read through the
-        // material's own aliases (Metallurgy.byName); a name it does not know refuses the world, as a device spec's does.
-        double fouling=f.f64(0),loss=f.f64(0);String named=f.text(null);var material=com.wormzjl.icheme.science.integrity.Metallurgy.byName(named);
-        if(named!=null&&com.wormzjl.icheme.science.integrity.Metallurgy.named(named)==null)throw f.invalid("unknown Metallurgy "+named);
+        // A saved material is read through the material's own aliases (Metallurgy.byName); a name it does not know refuses
+        // the world, as a device spec's does.
+        double fouling=f.f64(0),loss=f.f64(0);String named=required(f.text(null),f,"column material");var material=com.wormzjl.icheme.science.integrity.Metallurgy.byName(named);
+        if(com.wormzjl.icheme.science.integrity.Metallurgy.named(named)==null)throw f.invalid("unknown Metallurgy "+named);
         if(!(fouling>=0&&fouling<=1))throw f.invalid("column tray fouling "+fouling);
         if(!(loss>=0&&loss<=WorldTopologyLedger.IntegrityFacts.MAX_LOSS))throw f.invalid("column wall loss "+loss);
         required(master,f,"column origin");required(setpoints,f,"column setpoints");required(totals,f,"column totals");

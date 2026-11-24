@@ -9,6 +9,7 @@ This file holds the core of each subject. The full rules are in `documentation/r
 - Saved data holds facts (what the player built and put in) and state (what the engine can compute again). Never discard a fact. A state mismatch drops the state, and the engine rebuilds it.
 - Fact and shape fields are append-only. A new field defaults to the behaviour before it existed. A field never changes meaning or unit. Enums are saved by name.
 - An identity is a declared revision, never a hash of content. A value change bumps the `revision` of the record that holds it.
+- Before the first public release each saved format has one baseline, its current number. A save below the baseline is refused whole; no reader, default, alias, repair or corpus image serves a version below it. The baseline moves only on the owner's word, and not after the release.
 - Wire protocols and the column calculator block get no compatibility work and no migrations.
 - Read `rules/saves.md` before you change a saved format, a facts or shape field, a material record or package, or an equipment layout.
 

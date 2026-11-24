@@ -7,24 +7,22 @@ import com.wormzjl.icheme.runtime.fluid.FluidFacts.Record;
 import java.util.*;
 
 /**
- * The fluid converters' facts section (schema 24, batch 2026-11-12-fluid-conversion), the record's last field today: the
- * converters by their vessels' identities; a world written before schema 24 has none.
+ * The fluid converters' facts section (batch 2026-11-12-fluid-conversion): the converters by their vessels' identities.
  */
 final class ConverterFacts implements FactsSection {
     @Override public void write(Fields f,WorldTopologyLedger.Snapshot s) {
-        // Schema 24, last: the fluid converters, by their vessels' identities.
+        // The fluid converters, by their vessels' identities.
         f.list(new TreeMap<>(s.converters()).values(),ConverterFacts::converter);
     }
     @Override public void read(Record f,FluidFacts.World.Builder world) {
-        // Schema 24: the fluid converters. A world written before schema 24 has none.
         var converters=f.list(List.<ConverterUnit>of(),ConverterFacts::converter);
         world.converters(converters);
     }
     /**
-     * A fluid converter (schema 24, batch 2026-11-12-fluid-conversion): its vessel's identity, its drain port and valve, its
+     * A fluid converter (batch 2026-11-12-fluid-conversion): its vessel's identity, its drain port and valve, its
      * fill port and valve (0 for none), whether it is the closed variant, its mode by name, its rate (L per process second),
      * deadband and four level thresholds (fill fractions; a facts number is finite, so none is written -1), its Forge tank's capacity, fluid id and contents
-     * (mB), its remainder (L), and its account's fluid id and litres. Every field absent reads as a converter built empty and off.
+     * (mB), its remainder (L), and its account's fluid id and litres.
      */
     private static void converter(Fields f,ConverterUnit u) {
         f.count(u.id()).count(u.drain()).count(u.drainValve()).count(u.fill()).count(u.fillValve()).bool(u.closed())

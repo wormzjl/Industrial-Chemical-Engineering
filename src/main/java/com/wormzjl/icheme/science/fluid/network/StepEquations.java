@@ -144,6 +144,14 @@ final class StepEquations implements SparseNewton.Equations {
      * fluid amount at or below it is a trace that {@link #project} keeps positive instead (see
      * {@link PassiveStepSolver#TRACE_CLAMP_FRACTION}). */
     final double[] clampFloors;
+    /**
+     * Per column, for a slot ratio ({@link PhaseLayout#ratioComponent}): its component, its slot, its node and the
+     * global column of the component's total; -1 for every other column, and for every column of a junction: the rule is
+     * for content a node holds. Read by {@link #maximumStep}.
+     */
+    private final int[] ratioComponents,ratioSlots,ratioNodes,ratioTotals;
+    /** {@code ln(1 / TRACE_RETENTION)}: the largest move of a slot ratio that leaves the slot it takes from {@link PassiveStepSolver#TRACE_RETENTION} of its share. */
+    static final double LOG_RETENTION=-DeterministicMath.log(TRACE_RETENTION);
     /** Edge indices incident to each node, ascending - which is the order the whole-island
      * residual accumulates that node's targets, energy and junction inflows in, so a per-node
      * re-assembly reproduces every accumulator bit for bit. */
@@ -152,6 +160,17 @@ final class StepEquations implements SparseNewton.Equations {
      * Depends on the pass's active set, so it is built with the equations and not per
      * evaluation; see {@link PhaseLayout#junctionRows}. */
     final double[] retainedPressures;
+    /**
+     * A junction's one open connection in this pass, or -1 (hold fix 3, 2026-11-24). A junction holds no mass, so with one
+     * connection open nothing passes it: its continuity row is that connection's law flow {@code y}, signed into the
+     * junction ({@code y = 0}), in place of the transported net flow {@code q(y) = 0}. Both hold only at {@code y = 0}, but
+     * the transported flow under the velocity cap, {@code q = y (1 + (y/q_cap)^8)^(-1/8)}, has the slope
+     * {@code (1 + r^8)^(-9/8)}, about 0 where the law flow stands far above the cap: coking seed 118's tee, left with one
+     * thin line to a node at 93 kPa while it stood at 38 kPa, gave a pass whose matrix was singular in the tee's pressure
+     * (pivot 4.3e-13) at every step size. The line's own law row then gives the junction's pressure. Open is this pass's
+     * set ({@link PassiveStepSolver#closedEdge}); a junction standing for an emptying vessel (its drain) keeps its row.
+     */
+    final int[] soleConnection;
     /**
      * The pressure each edge's pressure-dimensioned rows are stated in, so that the single Newton tolerance means the
      * same relative closure on every island: {@code max(1e5, max(P_first, P_second))} from the endpoint states of this
@@ -313,6 +332,8 @@ final class StepEquations implements SparseNewton.Equations {
         amountVariables=new boolean[size];solidVariables=new boolean[size];
         differenceFloors=new double[size];clampFloors=new double[size];Arrays.fill(differenceFloors,1);
         seedDifferenceScales=new double[size];Arrays.fill(seedDifferenceScales,-1);
+        ratioComponents=new int[size];ratioSlots=new int[size];ratioNodes=new int[size];ratioTotals=new int[size];
+        Arrays.fill(ratioComponents,-1);Arrays.fill(ratioSlots,-1);Arrays.fill(ratioNodes,-1);Arrays.fill(ratioTotals,-1);
         for(int node=0;node<count;node++)if(layout[node]!=null)for(int local=0;local<layout[node].size();local++) {
             int column=offsets[node]+local;
             amountVariables[column]=layout[node].totalAmountVariable(local);differenceFloors[column]=layout[node].differenceScale(local,0);
@@ -322,6 +343,11 @@ final class StepEquations implements SparseNewton.Equations {
             // On the node's scale in every layout: a layout that resolves traces differences a trace against its own value,
             // and a floor read from that would let a 1e-24 trace bound the step (WPD-2).
             else if(amountVariables[column])clampFloors[column]=TRACE_CLAMP_FRACTION*Math.max(PhaseLayout.BULK_DIFFERENCE_FLOOR,differenceFloors[column]);
+            // A junction holds nothing: its amounts are the normalized composition of what passes and its split is that
+            // stream's flash, which may go from mostly liquid to mostly vapour in one step (SetPointPlateauTest's A-high outlet
+            // junction, a ratio move of 6.0). Its amounts keep the positivity bound of their domain.
+            int component=graph.reservoirs().get(node).junction()?-1:layout[node].ratioComponent(local);
+            if(component>=0){ratioComponents[column]=component;ratioSlots[column]=layout[node].ratioSlot(local);ratioNodes[column]=node;ratioTotals[column]=offsets[node]+layout[node].amountVariable(component);}
         }
         int components=oldAmounts[0].length;
         targets=new double[count][components];incoming=new double[count][components];fractions=new double[components];
@@ -360,6 +386,13 @@ final class StepEquations implements SparseNewton.Equations {
         for(int node=0;node<count;node++) {
             if(layout[node]==null||!graph.reservoirs().get(node).junction()||pocket[node]<0||unsealed[pocket[node]]||retained[pocket[node]])continue;
             retained[pocket[node]]=true;retainedPressures[node]=graph.reservoirs().get(node).state().pressure();
+        }
+        soleConnection=new int[count];Arrays.fill(soleConnection,-1);
+        for(int node=0;node<count;node++) {
+            if(layout[node]==null||!graph.reservoirs().get(node).junction()||solver.emptyings!=null&&solver.emptyings[node]!=null)continue;
+            int open=-1,lines=0;
+            for(int edge:nodeEdges[node])if(!closedEdge(this.modes.get(edge),this.boundaryClosed[edge])){open=edge;lines++;}
+            if(lines==1)soleConnection[node]=open;
         }
         initialPoint=buildInitial(passStart);
         junctionDonorFirst=new boolean[graph.pipes().size()];
@@ -412,16 +445,18 @@ final class StepEquations implements SparseNewton.Equations {
      * the law's flows, and which phases a port draws at its capacity is a question of the transported ones
      * ({@link #flow}), which depend on the segments through a priority mixture's cap ({@link #capLimit}). Decided under
      * the bulk caps first, then under their own decision until it stands (at most three rounds); the pass loop decides
-     * again from the converged flows (decision D11).
+     * again from the converged flows (decision D11). A later round decides within each connection's band
+     * ({@link #segmentBand}) about the round before it.
      */
     private PhaseDraw.Segment[][] startSegments() {
-        int edges=graph.pipes().size();double[] q=new double[edges];PhaseDraw.Segment[][] decided=null;
+        int edges=graph.pipes().size();double[] q=new double[edges],bands=new double[edges];PhaseDraw.Segment[][] decided=null;
         for(int round=0;round<3;round++) {
             for(int edge=0;edge<edges;edge++) {
                 double y=initialPoint[edgeOffset+edge];int end=y>=0?0:1;var pipe=graph.pipes().get(edge);int node=end==0?pipe.first():pipe.second();
-                q[edge]=saturates(edge)?saturated(y,cap(decided==null?null:decided[edge][end],edge,end,transportAt(node,seeds.get(node)),y)):y;
+                double cap=saturates(edge)?cap(decided==null?null:decided[edge][end],edge,end,transportAt(node,seeds.get(node)),y):Double.POSITIVE_INFINITY;
+                q[edge]=saturates(edge)?saturated(y,cap):y;bands[edge]=segmentBand(y,cap);
             }
-            var next=decideSegments(q);
+            var next=decideSegments(q,bands,decided);
             if(decided!=null&&samePhases(decided,next))break;
             decided=next;
         }
@@ -434,6 +469,16 @@ final class StepEquations implements SparseNewton.Equations {
     }
     /** Whether connection {@code edge}'s law is saturated at its velocity cap in this pass ({@link PassiveStepSolver#saturates}): a
      * throttling mode and not closed. */
+    /**
+     * The band within which a phase-port end of a connection keeps its standing segment (hold fix 5, 2026-11-24,
+     * {@link PhaseDraw.Segment#beyond}): the share of the law's flow {@code y} the cap {@code cap} takes
+     * ({@link PassiveStepSolver#saturationGap}), at the flow and cap the transported flow is computed from. A segment is
+     * decided on the transported flow, and that flow depends on the segment through the cap: the two segments' flows at a
+     * capacity differ by the cap's gap (bundled seed 941: pinned 0.72442 kg/s, marginal 0.72809, capacity 0.72727), so a
+     * decision inside the gap has no consistent answer and the standing one is kept. An uncapped line has no band (0, bit
+     * for bit, where {@code (y/cap)^8} rounds away against 1), and its decisions are the plain comparison.
+     */
+    static double segmentBand(double y,double cap){return PassiveStepSolver.saturationGap(y,cap);}
     boolean saturates(int edge){return PassiveStepSolver.saturates(modes.get(edge))&&!boundaryClosed[edge];}
     /** What node {@code i} holds past its releases: a gas its vent takes whole is, like one it never held, no trace for its rows to resolve. */
     private double[] kept(int i) {
@@ -512,8 +557,11 @@ final class StepEquations implements SparseNewton.Equations {
     }
     /** The segment of every open phase-port end at the connection flows {@code flows} and this pass's seeds; each end's
      * priority order is read off the node's state on the accepted state the step starts from, like its capacities. */
-    private PhaseDraw.Segment[][] decideSegments(double[] flows) {
-        var first=decideSegments(flows,null);
+    private PhaseDraw.Segment[][] decideSegments(double[] flows){return decideSegments(flows,null,null);}
+    /** {@link #decideSegments(double[])} within each connection's band {@code bands} (null: none) about the standing segments
+     * {@code standing} (null: none; {@link PhaseDraw.Segment#beyond}). */
+    private PhaseDraw.Segment[][] decideSegments(double[] flows,double[] bands,PhaseDraw.Segment[][] standing) {
+        var first=decideSegments(flows,null,bands,standing);
         // W3b stage A group 5 (W3B_NETWORK_PLAN.md section 23): a gas the seed holds is pinned at a port only where the
         // liquid its node gains within the step, at these flows and through every other end, fills its vapour space.
         boolean any=false;for(var ends:first)for(var segment:ends)any|=segment!=null&&segment.pinsGas();
@@ -533,7 +581,7 @@ final class StepEquations implements SparseNewton.Equations {
             double vapour=graph.reservoirs().get(node).state().vaporVolume();
             displaced[edge][end]=(gained[node]+leaving[edge][end])*dt>=vapour;
         }
-        return decideSegments(flows,displaced);
+        return decideSegments(flows,displaced,bands,standing);
     }
     /** Per node, the flows (mol/s) its scheduled injections deliver, flashed at the step's start temperature and pressure;
      * null where none (for {@link #decideSegments}). */
@@ -569,8 +617,8 @@ final class StepEquations implements SparseNewton.Equations {
         }
         return volume;
     }
-    /** {@link #decideSegments(double[])} with {@code displaced} (null: every gas end as displaced, the outflow test). */
-    private PhaseDraw.Segment[][] decideSegments(double[] flows,boolean[][] displaced) {
+    /** {@link #decideSegments(double[],double[],PhaseDraw.Segment[][])} with {@code displaced} (null: every gas end as displaced, the outflow test). */
+    private PhaseDraw.Segment[][] decideSegments(double[] flows,boolean[][] displaced,double[] bands,PhaseDraw.Segment[][] standing) {
         var result=new PhaseDraw.Segment[graph.pipes().size()][2];
         for(int edge=0;edge<result.length;edge++)for(int end=0;end<2;end++) {
             var pipe=graph.pipes().get(edge);var port=end==0?pipe.firstPort():pipe.secondPort();int node=end==0?pipe.first():pipe.second();
@@ -592,9 +640,10 @@ final class StepEquations implements SparseNewton.Equations {
                 if(available==0)order=new int[]{FluidThermodynamics.OIL,FluidThermodynamics.GAS};
             }
             boolean gasDisplaced=displaced==null||displaced[edge][end];
+            var kept=standing==null?null:standing[edge][end];double band=kept==null||bands==null?0:bands[edge];
             result[edge][end]=port==PassiveNetwork.PhasePort.LIQUID?
-                    PhaseDraw.Segment.mixed(capacity,seedHeld[node],PhaseDraw.held(start),outflow,FluidThermodynamics.holdsPhase(seeds.get(node),FluidThermodynamics.OIL)?PortStreams.phaseDensity(model,seeds.get(node),FluidThermodynamics.OIL):0,FluidThermodynamics.holdsPhase(seeds.get(node),FluidThermodynamics.AQUEOUS)?PortStreams.phaseDensity(model,seeds.get(node),FluidThermodynamics.AQUEOUS):0,gasDisplaced):
-                    PhaseDraw.Segment.decide(order,capacity,seedHeld[node],PhaseDraw.held(start),outflow,gasDisplaced);
+                    PhaseDraw.Segment.mixed(capacity,seedHeld[node],PhaseDraw.held(start),outflow,FluidThermodynamics.holdsPhase(seeds.get(node),FluidThermodynamics.OIL)?PortStreams.phaseDensity(model,seeds.get(node),FluidThermodynamics.OIL):0,FluidThermodynamics.holdsPhase(seeds.get(node),FluidThermodynamics.AQUEOUS)?PortStreams.phaseDensity(model,seeds.get(node),FluidThermodynamics.AQUEOUS):0,gasDisplaced,band,kept):
+                    PhaseDraw.Segment.decide(order,capacity,seedHeld[node],PhaseDraw.held(start),outflow,gasDisplaced,band,kept);
         }
         return result;
     }
@@ -675,11 +724,14 @@ final class StepEquations implements SparseNewton.Equations {
         return codes;
     }
     /** Whether the converged connection flows {@code flows} land an open phase-port end in another segment than the one
-     * this pass froze (the pass loop then solves the pass again with the segments re-decided from them). */
-    boolean segmentsMoved(double[] flows) {
+     * this pass froze (the pass loop then solves the pass again with the segments re-decided from them), decided within each
+     * connection's band ({@link #segmentBand}) at its law flow {@code lawFlows} about the frozen segment. */
+    boolean segmentsMoved(double[] flows,double[] lawFlows) {
         boolean any=false;for(boolean draws:drawsPhase)any|=draws;
         if(!any)return false;
-        var decided=decideSegments(flows);
+        double[] bands=new double[flows.length];
+        for(int edge=0;edge<bands.length;edge++)bands[edge]=segmentBand(lawFlows[edge],cap(edge,lawFlows[edge],cachedTransport));
+        var decided=decideSegments(flows,bands,segments);
         for(int edge=0;edge<segments.length;edge++)for(int end=0;end<2;end++)
             if(segments[edge][end]!=null&&!segments[edge][end].samePhases(decided[edge][end]))return true;
         return false;
@@ -1016,14 +1068,38 @@ final class StepEquations implements SparseNewton.Equations {
         builtWall=sweepWall=walls;
     }
     @Override public void linearised(){sweepWall=null;}
+    /**
+     * The longest trial step along {@code direction}, by one rule: no held amount loses more than 99 % of itself in one Newton
+     * step ({@link PassiveStepSolver#TRACE_RETENTION}), through either form it takes in the unknowns.
+     * <ul>
+     * <li>Through its total: {@code alpha <= .99 x / -d}. Approach a nonnegative amount boundary directly instead of
+     * repeatedly halving a step that misses it by roundoff; this bounds a trial step and never clips accepted inventory.</li>
+     * <li>Through its split (batch 2026-11-24-junction-trace-slope, SLOT_RATIO_STEP_PLAN.md, owner approval 2026-11-24): a slot
+     * ratio moves at most {@link #LOG_RETENTION} ({@code ln 100}), {@code alpha <= ln 100 / |d|}, where the amount the move
+     * takes from is held: the ratio's own slot for {@code d < 0}, every other slot of the component for {@code d > 0}. The
+     * slot keeps at least 1 % of its share. Only a node that holds an inventory: a junction's split is the flash of what
+     * passes, not content it keeps, and bounds nothing. Measured on the pass-through rig (a tank of 2.30 g of oil under 24.31 g of gas
+     * receiving 72.7 g of crude in 0.1 s): the first step's linearised equilibrium rows asked two oil cuts' vapour ratios to
+     * move by -32, ten times their true move of ln(1/25); taken whole, the cushion went into the liquid slot (1.1e-9 kg of gas
+     * left), every later trial was refused and the step held.</li>
+     * </ul>
+     * Held is the amount rule's own: above {@code clampFloors} of the total's column (the share {@link PhaseLayout#slotShare}
+     * gives the slot, for a ratio). Below it the unknown is not a boundary this step has to respect: a solid moment 1e-30
+     * below its scale would bound alpha at 1e-12, where x+alpha*d is bitwise x for every unknown of order one.
+     */
     public double maximumStep(double[] variables,double[] direction) {
         double alpha=1;
-        // Approach a nonnegative amount boundary directly instead of repeatedly halving a step that misses it by
-        // roundoff; this bounds a trial step and never clips accepted inventory. Below clampFloors the unknown is not a
-        // boundary this step has to respect: a solid moment 1e-30 below its scale would bound alpha at 1e-12, where
-        // x+alpha*d is bitwise x for every unknown of order one.
         for(int c=0;c<edgeOffset;c++)if(amountVariables[c]&&variables[c]>clampFloors[c]&&direction[c]<0)alpha=Math.min(alpha,.99*variables[c]/-direction[c]);
+        for(int c=0;c<edgeOffset;c++)if(ratioComponents[c]>=0&&direction[c]!=0&&losesHeld(variables,c,direction[c]))alpha=Math.min(alpha,LOG_RETENTION/Math.abs(direction[c]));
         return alpha;
+    }
+    /** Whether slot ratio column {@code c} moving by {@code d} takes from a held amount: its own slot's for {@code d < 0}, any other slot's of its component for {@code d > 0} ({@link #maximumStep}). */
+    private boolean losesHeld(double[] variables,int c,double d) {
+        int node=ratioNodes[c],offset=offsets[node],component=ratioComponents[c],total=ratioTotals[c];
+        double amount=variables[total];
+        if(d<0)return amount*layout[node].slotShare(variables,offset,component,ratioSlots[c])>clampFloors[total];
+        for(int slot=0;slot<3;slot++)if(slot!=ratioSlots[c]&&layout[node].hasSlot(component,slot)&&amount*layout[node].slotShare(variables,offset,component,slot)>clampFloors[total])return true;
+        return false;
     }
     /**
      * The other half of the trace rule in {@link #maximumStep}: a fluid amount at or below its floor does not bound the
@@ -1362,6 +1438,8 @@ final class StepEquations implements SparseNewton.Equations {
             if(receiver){double reacted=pipe.reactionPower(flow);if(reacted!=0){stored+=dt*reacted;heat+=reacted;}}
         }
         // An emptying vessel standing as a junction (decision D54, emptyingGraph) passes its stock as well as what arrives.
+        int sole=soleConnection[node];
+        if(sole>=0){double y=x[edgeOffset+sole];net=graph.pipes().get(sole).second()==node?y:-y;}
         energy[node]=stored;incomingMass[node]=mass;incomingEnergy[node]=heat;netMass[node]=solver.emptyings!=null&&solver.emptyings[node]!=null?net+solver.emptyings[node].drain():net;
     }
     /** {@code moments.values()} written into {@code into} (P-07): the same three doubles in the same order (mass, volume,
@@ -1798,6 +1876,9 @@ final class StepEquations implements SparseNewton.Equations {
                     // the same node twice, and a seed must never overwrite a recomputed row.
                     for(int edge:nodeEdges[node])seed(other(edge,node),perturbed,f);
                     nodeAccumulate(node,trial,st,tr);nodeRows(node,trial,st,pr,perturbed);
+                    // This junction's weight, from the rows just stated: it reads the start inventory and the arriving
+                    // streams only, so it is the base evaluation's (a neighbour junction's rows below reset the field).
+                    double weight=junctionWeight;
                     for(int edge:nodeEdges[node]) {
                         edgeRows(edge,trial,st,tr,perturbed);
                         int other=other(edge,node);
@@ -1808,6 +1889,7 @@ final class StepEquations implements SparseNewton.Equations {
                     // A fitted bypass's row reading this node (section 10, stage 2).
                     if(mixNodeReaders!=null)for(int valve:mixNodeReaders[node])edgeRows(valve,trial,st,tr,perturbed);
                     write(entryOffsets,entryRows,entries,column,perturbed,f,step);
+                    if(graph.reservoirs().get(node).junction())exactJunctionEntries(node,local,baseStates[node],weight,column,entryOffsets,entryRows,entries);
                     st[node]=baseStates[node];tr[node]=baseTransport[node];pr[node]=basePrepared[node];
                     trial[column]=x[column];
                 }
@@ -1853,6 +1935,44 @@ final class StepEquations implements SparseNewton.Equations {
     private void write(int[] entryOffsets,int[] entryRows,double[] entries,int column,double[] perturbed,double[] f,double step) {
         for(int entry=entryOffsets[column];entry<entryOffsets[column+1];entry++) {
             int row=entryRows[entry];entries[entry]=(perturbed[row]-f[row])/step;
+        }
+    }
+    /** Scratch of {@link #exactJunctionEntries}, one node's rows at a time. */
+    private double[] junctionSlopes=new double[0];private boolean[] junctionSlopeRows=new boolean[0];
+    /**
+     * Junction node {@code node}'s own total-amount column {@code local}: its mixing and normalization entries replaced by
+     * their exact slopes ({@link PhaseLayout#junctionAmountSlopes}) at the base state {@code base} and the rows' weight,
+     * where the difference of a trace's column rounds to nothing (batch 2026-11-24-junction-trace-slope). Every other
+     * entry of the column stays differenced. The column declares every row of its node's block ({@link #buildSparsity}),
+     * so each stated row has its entry; a column without one is a pattern defect, not a value to drop.
+     */
+    private void exactJunctionEntries(int node,int local,FluidThermodynamics.State base,double weight,int column,int[] entryOffsets,int[] entryRows,double[] entries) {
+        var nodeLayout=layout[node];int rows=nodeLayout.size();
+        if(junctionSlopes.length<rows){junctionSlopes=new double[rows];junctionSlopeRows=new boolean[rows];}
+        Arrays.fill(junctionSlopeRows,0,rows,false);
+        if(!nodeLayout.junctionAmountSlopes(base,weight,local,junctionSlopes,junctionSlopeRows))return;
+        int stated=0,written=0;for(int r=0;r<rows;r++)if(junctionSlopeRows[r])stated++;
+        for(int entry=entryOffsets[column];entry<entryOffsets[column+1];entry++) {
+            int r=entryRows[entry]-offsets[node];
+            if(r>=0&&r<rows&&junctionSlopeRows[r]){entries[entry]=junctionSlopes[r];written++;}
+        }
+        if(written!=stated)throw new IllegalStateException("Junction amount column "+column+" declares "+written+" of its node's "+stated+" mixing rows");
+    }
+    /**
+     * The coloured sweep's entries ({@link SparseNewton}, where {@link #differentiateEntries} refused the island) with the
+     * exact junction slopes the block sweep writes ({@link #exactJunctionEntries}), so both forms of the Jacobian carry
+     * them. The sweep's trials left this pass's caches at a perturbed point: the residual at {@code x} restates the
+     * states, the arriving streams and each junction's weight first (one assembly, on this fallback only).
+     */
+    @Override public void exactEntries(double[] x,int[] entryOffsets,int[] entryRows,double[] entries) {
+        boolean any=false;
+        for(int node=0;node<layout.length&&!any;node++)any=layout[node]!=null&&graph.reservoirs().get(node).junction();
+        if(!any)return;
+        residual(x);
+        for(int node=0;node<layout.length;node++) {
+            if(layout[node]==null||!graph.reservoirs().get(node).junction())continue;
+            junctionInflow(node);double weight=junctionWeight;var base=cachedStates[node];
+            for(int local=0;local<layout[node].size();local++)exactJunctionEntries(node,local,base,weight,offsets[node]+local,entryOffsets,entryRows,entries);
         }
     }
     /** The balance, energy, volume, equilibrium and closure rows this node owns. */

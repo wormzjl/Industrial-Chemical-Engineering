@@ -39,6 +39,8 @@ public final class PassiveStepSolver {
      * traces (a liquid-full node) differences each trace against its own value, and a floor of 1e-6 of that left every
      * trace above it (batch 2026-11-16-solute-reaction-system, WPD-2: 6.9e-24 mol of hydrogen chloride in a junction of
      * 5.9 mol bounded a step at 2e-21, and the island held).
+     * {@value #TRACE_RETENTION} is also the share of itself a held amount keeps at least in one Newton step through its split:
+     * {@link StepEquations#maximumStep} bounds a slot ratio's move at {@code ln(1/TRACE_RETENTION)} ({@link StepEquations#LOG_RETENTION}).
      */
     static final double TRACE_CLAMP_FRACTION=1e-6,TRACE_RETENTION=.01;
     /**
@@ -549,7 +551,7 @@ public final class PassiveStepSolver {
         // boundary whose only root is zero, which refused the whole Newton step ({@link OneWayClosures#closeDeadHeads}).
         var reachable=reachableComponents(graph,boundaryClosed);
         var seeded=seeding.initialPhaseSeeds(graph,dt,checkpoint,reachable,modes,boundaryClosed);var seeds=seeded.states();
-        var seen=new HashSet<PassKey>();
+        var seen=new HashMap<PassKey,PassRecord>();
         // Constant for this solve: every pass keys on the same graph identity and component support.
         var pipeIdentities=identitiesOf(graph);int pipesHash=pipeIdentities.hashCode();
         long[] nodeIds=nodeIds(graph);byte[] kinds=new byte[nodeIds.length];
@@ -593,6 +595,7 @@ public final class PassiveStepSolver {
             int[] phases=new int[seeds.size()];for(int i=0;i<phases.length;i++)phases[i]=dry(graph.reservoirs().get(i),seeds.get(i))?DRY:phaseCode(seeds.get(i));
             byte[] modeCodes=new byte[modes.size()];for(int i=0;i<modeCodes.length;i++)modeCodes[i]=(byte)modes.get(i).ordinal();
             var supports=supports(graph,seeds,reachable,promoted);
+            var origin=new PassOrigin(carry,seeds,balanceLawFlows,passStart);
             var equations=new StepEquations(this,model,graph,dt,modes,boundaryClosed,seeds,reachable,supports,pipeIdentities,checkpoint,passStart);passStart=PassStart.NONE;
             // The active-set state is what varies between passes, so the structure key is also the cycle key: repeating one
             // means the pass sequence cannot make progress. The frozen junction donors, the phase-port segments and the static
@@ -600,7 +603,11 @@ public final class PassiveStepSolver {
             // {@link PassKey}).
             var structure=new WorkspaceKey(0,nodeIds,kinds,pipeIdentities,pipesHash,phases,componentMask,supportCodes(supports),modeCodes,boundaryClosed.clone(),equations.junctionDonorFirst);
             var passKey=new PassKey(structure,equations.segmentCodes(),equations.columnCodes(),foldedPhases.clone(),proposal==null?-1:proposal.node(),proposal==null?0:proposal.phases(),restarts);
-            if(!seen.add(passKey))throw new SparseNewton.Nonconvergence("Phase/device active-set cycle");
+            // Hold fix 4 of 2026-11-24 (bundled seed 116): a repeated key is a cycle only where its earlier pass converged or this
+            // one starts from where that one started (PassRecord); a failed pass gave no verdict on its active set.
+            var passRecord=seen.get(passKey);
+            if(passRecord==null)seen.put(passKey,passRecord=new PassRecord(origin));
+            else if(!passRecord.solvedAgainFrom(origin))throw new SparseNewton.Nonconvergence("Phase/device active-set cycle");
             var key=new WorkspaceKey(Double.doubleToLongBits(dt),nodeIds,kinds,pipeIdentities,pipesHash,phases,componentMask,structure.supports,modeCodes,structure.boundaryClosed,structure.junctionDonors);
             var workspace=workspaces.get(key);
             SolverDiagnostics.count(workspace==null?SolverDiagnostics.workspaceBuilds:SolverDiagnostics.workspaceReuses);
@@ -655,16 +662,15 @@ public final class PassiveStepSolver {
                 if(changedSeeds==null)changedSeeds=equations.drainedSeeds(checkpoint);
                 // Option B of VALVE_HOLD_TRACE.md (batch 2026-11-16-review-plant-sizing): where nothing else changed, a flow valve
                 // regulating in this pass is solved open, once per solve; asked for more than its line passes it has no root.
-                // The regulated pass that failed has not been decided: its Newton did not reach a point, from the start it was
-                // given (a column outlet's valve planned from 2 kg/s down to 0.148 kg/s started from the old plan's flows and
-                // stalled with its void line reversed). Its key is forgiven, so the open pass may hand it back to regulation
-                // from its own point or the balance's; once per valve per solve, as the opening is, so the sequence stays finite.
-                if(changedSeeds==null&&DeviceModes.openFailedRegulators(original,modes,openedOnFailure)){seen.remove(passKey);continue;}
+                // The regulated pass that failed has not been decided (a column outlet's valve planned from 2 kg/s down to 0.148
+                // kg/s started from the old plan's flows and stalled with its void line reversed): the open pass may hand it back
+                // to regulation from its own point or the balance's, a new start for its key (PassRecord).
+                if(changedSeeds==null&&DeviceModes.openFailedRegulators(original,modes,openedOnFailure))continue;
                 if(changedSeeds==null)throw new SparseNewton.Nonconvergence(failure.getMessage()+"; active-set pass="+pass,failure.lastVariables(),failure.phaseHold());
                 seeds=changedSeeds;continue;
             }
             // A pass that converges ends the proposal it was laid out with (D39 B): the network's closure kept it.
-            proposal=null;
+            proposal=null;passRecord.converged=true;
             double[] x=numerical.variables();var states=equations.states(x);double[] flows=new double[graph.pipes().size()],heads=new double[flows.length];
             // The edge unknowns are the law flows; the transported flows are their saturation at the caps (saturated).
             double[] lawFlows=Arrays.copyOfRange(x,equations.edgeOffset,equations.edgeOffset+flows.length);
@@ -770,7 +776,7 @@ public final class PassiveStepSolver {
             // (which phases a port draws at its capacity and which one carries the rest); otherwise the pass is solved
             // again, starting from these flows, under the segments they decide (see PhaseDraw). Like an active-set change,
             // and the cycle key carries the segments, so the sequence stays finite. An island without a phase port has none.
-            if(equations.segmentsMoved(flows)){seeds=states;carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes));continue;}
+            if(equations.segmentsMoved(flows,lawFlows)){seeds=states;carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes));continue;}
             // What each phase-port outflow drew, phase by phase, at these flows on this candidate: the reconstruction books it
             // and the transfer samples it (decision D11).
             var draws=equations.draws(flows,states);
@@ -903,7 +909,7 @@ public final class PassiveStepSolver {
             var suction=equations.drawn(edge,0,equations.cachedTransport[pipe.first()],flows[edge]);
             if(devices.nextMode(equations,variables,edge,modes.get(edge),flows[edge],heads[edge],states,states.get(pipe.first()),suction,tolerance)!=modes.get(edge))return null;
         }
-        if(equations.segmentsMoved(flows))return null;
+        if(equations.segmentsMoved(flows,Arrays.copyOfRange(variables,equations.edgeOffset,equations.edgeOffset+flows.length)))return null;
         var draws=equations.draws(flows,states);
         var projection=ConservativeTransport.reconstruct(graph,states,flows,heads,dt,model,checkpoint,transport,rateOnly,draws,equations.supports,emptyings,equations.releases,equations::bookedHeat,equations::moverPower);
         if(PhaseActiveSet.phaseAppeared(graph,states,projection.states())||PhaseActiveSet.phaseFolded(graph,states,projection.states(),equations.dry)
@@ -977,6 +983,33 @@ public final class PassiveStepSolver {
     private record PassKey(WorkspaceKey structure,byte[] segments,byte[] columns,int[] folded,int proposalNode,int proposalPhases,int restarts) {
         @Override public boolean equals(Object other){return other instanceof PassKey key&&structure.equals(key.structure)&&Arrays.equals(segments,key.segments)&&Arrays.equals(columns,key.columns)&&Arrays.equals(folded,key.folded)&&proposalNode==key.proposalNode&&proposalPhases==key.proposalPhases&&restarts==key.restarts;}
         @Override public int hashCode(){return 31*(31*(31*(31*(31*(31*structure.hashCode()+Arrays.hashCode(segments))+Arrays.hashCode(columns))+Arrays.hashCode(folded))+proposalNode)+proposalPhases)+restarts;}
+    }
+    /**
+     * What one pass starts from (hold fix 4, 2026-11-24): the carried point, the seeds, the balance's law flows and the start
+     * handed to it ({@link PassStart}), compared by identity. Each is replaced, never changed in place, when a pass converges,
+     * a failure changes the seeds or the balance starts a pass, so two passes with the same origin start from the same vector.
+     */
+    record PassOrigin(CarriedPoint carry,List<FluidThermodynamics.State> seeds,double[] balance,PassStart start) {
+        boolean same(PassOrigin other){return carry==other.carry&&seeds==other.seeds&&balance==other.balance&&start==other.start;}
+    }
+    /**
+     * The record of a cycle key in one solve (hold fix 4, 2026-11-24; bundled seed 116). A pass that repeats a key is a cycle
+     * only where the earlier pass with that key converged, or where it would start from the earlier one's origin: a pass that
+     * failed gave no verdict on its active set, and started from another pass's converged point it is a new solve. A set-flow
+     * pump's law pass failed from a start of 7.8 kg/s that pulled its suction to nothing; the suction-limit pass converged at
+     * 1.13 kg/s; the law pass from that point was refused as a repeat before it was solved. Bound: one further solve per key
+     * from a new start; a second failure of the key, or a repeat from the same origin, is the cycle, so the sequence stays
+     * finite. The same rule hands a failed regulated pass, its valve solved open, back to regulation (batch
+     * 2026-11-23-drum-island-hold).
+     */
+    static final class PassRecord {
+        private PassOrigin origin;private boolean retried;boolean converged;
+        PassRecord(PassOrigin origin){this.origin=origin;}
+        /** Whether the key may be solved again from {@code next}; if so, it is recorded as solved again from it. */
+        boolean solvedAgainFrom(PassOrigin next) {
+            if(converged||retried||next.same(origin))return false;
+            retried=true;origin=next;return true;
+        }
     }
     /**
      * A proposal (owner decision D39 B): the phases ({@link FluidThermodynamics#phaseBits} bits) the check of a converged
@@ -1332,6 +1365,9 @@ public final class PassiveStepSolver {
         double r=Math.abs(qLaw)/qCap,r2=r*r,r4=r2*r2,r8=r4*r4;
         return qLaw*DeterministicMath.pow(1+r8,-1/CAP_EXPONENT);
     }
+    /** The share of the law's flow {@code qLaw} the cap {@code qCap} takes, {@code 1 - q/q_law} ({@link #saturated}): 0 without a
+     * cap, and bit for bit where {@code (|q_law|/q_cap)^8} rounds away against 1. */
+    static double saturationGap(double qLaw,double qCap){return qLaw==0?0:1-saturated(qLaw,qCap)/qLaw;}
     /**
      * The floor of {@code 1 - (|q|/q_cap)^8} in {@link #unsaturated}: a law flow at most {@code 1e-6^(-1/8)} = 5.62 times the
      * cap. Near the cap the difference loses its digits (the cap itself is recomputed from the states), and there
@@ -1740,15 +1776,13 @@ public final class PassiveStepSolver {
             var physical=operation==null?null:operation.physicalBypass();
             var trim=physical==null?null:physical.controller();
             int trimValve=trim==null?-1:valvePipe(graph,physical.valve());
-            boolean paired=physical!=null&&physical.paired();
-            int exchangerValve=!paired||trim==null?-1:valvePipe(graph,physical.exchangerValve());
-            // Leave the branches to their hydraulic laws until an accepted forward flow supplies a trim basis.
+            int exchangerValve=trim==null?-1:valvePipe(graph,physical.exchangerValve());
+            // Leave the branches to their hydraulic laws until an accepted forward flow supplies a trim basis. A controlled
+            // station has both taps (ExchangerRelay.PhysicalBypass).
             double around=trimValve>=0&&known?flows[trimValve]:0;
-            double feed=physical==null||physical.feed()==null?flow+around:physical.feed().flow(graph,flows);
-            double product=physical==null||physical.product()==null?flow+around:physical.product().flow(graph,flows);
-            boolean trimValid=trimValve>=0&&known&&flow>=0&&around>=0&&feed>0&&product>=0;
-            if(paired)trimValid=trimValid&&exchangerValve>=0&&flows[exchangerValve]>=0
-                    &&physical.feed()!=null&&physical.product()!=null
+            double feed=physical==null?flow+around:physical.feed().flow(graph,flows);
+            boolean trimValid=trimValve>=0&&known&&flow>=0&&around>=0&&feed>0&&physical.product().flow(graph,flows)>=0
+                    &&exchangerValve>=0&&flows[exchangerValve]>=0
                     &&!((FlowControl.ControlValve)graph.pipes().get(trimValve).control()).bare()
                     &&!((FlowControl.ControlValve)graph.pipes().get(exchangerValve).control()).bare();
             double trimTarget=Double.NaN;
@@ -1797,15 +1831,14 @@ public final class PassiveStepSolver {
             else if(valve>=0&&operation.feed()&&partner!=null)target=operation.ratio()*Math.abs(partner.feedMassFlow());
             pipes=withValveTarget(graph,pipes,valve,target,false);
             // A fitted bypass (HEAT_CONTROL_PLAN.md section 10): the share of the feed through the exchanger is mixing arithmetic on
-            // the legs' own outflows as the slice starts (ExchangerRelay.mixing). One valve: its bypass part. A pair: one leg
-            // regulates to its part of the feed, the other stands open, so the feed follows the line (paired).
+            // the legs' own outflows as the slice starts (ExchangerRelay.mixing): one leg regulates to its part of the feed, the
+            // other stands open, so the feed follows the line (paired).
             var legs=trimValid?mixing(graph,pipe,flow,physical,trimValve,feed,flows,side,curves,checkpoint):null;var mixing=legs==null?null:legs.mixing();
-            if(mixing!=null&&paired)trimTarget=paired(graph,pipes,exchangerValve,trimValve,mixing.share(),feed,flows);
-            else if(mixing!=null)trimTarget=(1-mixing.share())*feed;
-            if(mixing!=null&&paired)pipes=withValveTarget(graph,pipes,exchangerValve,pairedPassage,true);
-            pipes=withValveTarget(graph,pipes,trimValve,trimTarget,paired);
-            // Stage 2: the regulating leg holds the target by the legs' energy balance in the step (bypassRow).
-            if(legs!=null)bypassRow(graph,pipe,flow,physical,paired&&pairedRegulates?exchangerValve:trimValve,trimValve,flows,legs,side,checkpoint);
+            if(mixing!=null){trimTarget=paired(graph,pipes,exchangerValve,trimValve,mixing.share(),feed,flows);pipes=withValveTarget(graph,pipes,exchangerValve,pairedPassage,true);}
+            pipes=withValveTarget(graph,pipes,trimValve,trimTarget,true);
+            // Stage 2: the regulating leg holds the target by the legs' energy balance in the step (bypassRow). Legs always carry
+            // a mixing, so paired set pairedRegulates just above.
+            if(legs!=null)bypassRow(graph,pipe,flow,physical,pairedRegulates?exchangerValve:trimValve,trimValve,flows,legs,side,checkpoint);
             // The side's limit: a share at its end short of the target, or held back by the low limit, shows on its status.
             if(mixing!=null)planned=planned.withInputs(planned.wall(),planned.bypass(),planned.giveBack(),planned.active(),mixing.limit());
             // The unit's UA (D16) is a reading: one within its deadband of the last stands, so a steady plant keeps its graph.
@@ -1850,8 +1883,8 @@ public final class PassiveStepSolver {
     /**
      * A fitted bypass's share for the slice ({@link ExchangerRelay#mixing}): the stream leaving the exchanger's body (the side's
      * receiving end, at {@code sideFlow}) and the bypass valve's outflow (its donor's end), both as the slice starts, against the
-     * target on the feed's curve at the mixer's pressure (the split's stream; the side's donor and receiving end without the
-     * taps). The region between the valves and the product tap holds no heat, so their mix is the product's at steady state for
+     * target on the feed's curve at the mixer's pressure (the split's stream; the side's donor and receiving end where a tap's
+     * connection is not in the island). The region between the valves and the product tap holds no heat, so their mix is the product's at steady state for
      * any layout of the legs.
      */
     private @Nullable Legs mixing(PassiveNetwork graph,PassiveNetwork.Pipe pipe,double sideFlow,ExchangerRelay.PhysicalBypass physical,int bypassValve,
@@ -1865,8 +1898,8 @@ public final class PassiveStepSolver {
         double bypassed=PortStreams.endSpecificEnthalpy(model,around,bypass.portAt(from),bypass.volume());
         HeatCurve product=null;
         int split=donor,mixer=out;var feedPipe=pipe;
-        if(physical.feed()!=null&&physical.feed().index(graph)>=0){feedPipe=graph.pipes().get(physical.feed().index(graph));split=physical.feed().forward()?feedPipe.second():feedPipe.first();}
-        if(physical.product()!=null&&physical.product().index(graph)>=0){var productPipe=graph.pipes().get(physical.product().index(graph));mixer=physical.product().forward()?productPipe.first():productPipe.second();}
+        if(physical.feed().index(graph)>=0){feedPipe=graph.pipes().get(physical.feed().index(graph));split=physical.feed().forward()?feedPipe.second():feedPipe.first();}
+        if(physical.product().index(graph)>=0){var productPipe=graph.pipes().get(physical.product().index(graph));mixer=physical.product().forward()?productPipe.first():productPipe.second();}
         var start=graph.reservoirs().get(split).state();double pressure=graph.reservoirs().get(mixer).state().pressure();
         if(control.target()==HeatControl.Target.OUTLET_TEMPERATURE||control.lowLimit()>0) {
             double low=Math.min(Math.min(start.temperature(),leaving.temperature()),around.temperature()),high=Math.max(Math.max(start.temperature(),leaving.temperature()),around.temperature());

@@ -32,8 +32,8 @@ class V3PumparoundCalculatorTest {
         assertEquals("v3-dry-mesh-r24-flash-trace-phase-r1-derived-pairs-r1", V3ColumnLabels.formulationRevision(heatFree, 1.0e-6));
         assertEquals("v3-dry-mesh-r27-stage-heat-phase-r1-derived-pairs-r1", V3ColumnLabels.formulationRevision(heated, 0.0));
         assertEquals("v3-dry-mesh-r27-flash-trace-stage-heat-phase-r1-derived-pairs-r1", V3ColumnLabels.formulationRevision(heated, 1.0e-6));
-        assertEquals(V3ColumnCalculator.ASSUMPTIONS_REVISION, V3ColumnLabels.assumptionsRevision(heatFree));
-        assertEquals(V3ColumnCalculator.ASSUMPTIONS_REVISION + "+" + V3ColumnCalculator.HEAT_ASSUMPTIONS_REVISION,
+        assertEquals(V3ColumnLabels.ASSUMPTIONS_REVISION, V3ColumnLabels.assumptionsRevision(heatFree));
+        assertEquals(V3ColumnLabels.ASSUMPTIONS_REVISION + "+" + V3ColumnLabels.HEAT_ASSUMPTIONS_REVISION,
                 V3ColumnLabels.assumptionsRevision(heated));
         assertEquals(List.of(), V3ContinuationLadder.withStageGeometry(heated, 8).pumparounds());
     }
@@ -228,7 +228,7 @@ class V3PumparoundCalculatorTest {
         assertTrue(failure.summary().contains(String.format(Locale.ROOT, "%.4g", baseCondenser / 1.0e6)),
                 failure::summary);
         assertTrue(failure.summary().contains("continuation path"), failure::summary);
-        assertTrue(failure.summary().contains(V3ColumnCalculator.PATH_DEPENDENT_BOUND_SUFFIX), failure::summary);
+        assertTrue(failure.summary().contains(PathDependentHeatBound.PATH_DEPENDENT_BOUND_SUFFIX), failure::summary);
     }
 
     @Test

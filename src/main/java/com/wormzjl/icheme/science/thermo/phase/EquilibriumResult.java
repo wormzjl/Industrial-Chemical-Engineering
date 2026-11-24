@@ -46,7 +46,7 @@ public final class EquilibriumResult {
         SINGLE_FLUID,
         /** One pure component above its critical temperature and pressure. */
         SUPERCRITICAL_FLUID,
-        /** Two fluid phases; the denser is labelled liquid, the lighter vapour. */
+        /** Two fluid phases; the denser by mass is labelled liquid, the lighter vapour ({@link CubicPhaseEvaluator#liquidOfTwo}). */
         VAPOR_LIQUID,
         /**
          * Two fluid phases both liquid-like by the phase identification parameter on their own roots

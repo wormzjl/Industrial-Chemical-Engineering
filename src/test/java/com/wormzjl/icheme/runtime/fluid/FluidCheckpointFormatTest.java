@@ -187,8 +187,7 @@ class FluidCheckpointFormatTest extends CertifyingRig.Islands {
         var image=FluidCheckpointCodec.encode(rig.checkpoint(),1_234,key->key.on(model));
         var defaults=CertificatePolicy.defaults();
         record Case(String reason,FluidThermodynamics model,CertificatePolicy policy,FluidCheckpointCodec.Image image) {}
-        // Another replay revision: an older save's graph digest (64 hexadecimal digits, read back as such), and an older declared one.
-        var digest=CheckpointImages.withIsland(image,2,key->key.on(model),entry->withReplayRevision(entry,"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
+        // Another replay revision: an older declared one.
         var older=CheckpointImages.withIsland(image,2,key->key.on(model),entry->withReplayRevision(entry,"replay-0"));
         assertNotEquals("replay-0",IslandCertificate.REPLAY_REVISION);
         var cases=List.of(
@@ -198,7 +197,6 @@ class FluidCheckpointFormatTest extends CertifyingRig.Islands {
                 new Case("certificate policy",model,new CertificatePolicy(true,1e-7,1e-6,17_279,2,0),image),
                 new Case("certificate policy",model,new CertificatePolicy(true,1e-7,1e-6,17_280,3,0),image),
                 new Case("certificate policy",model,new CertificatePolicy(true,1e-7,1e-6,17_280,2,60),image),
-                new Case("replay revision",model,defaults,digest),
                 new Case("replay revision",model,defaults,older));
         assertNotEquals(model.revision(),cases.getFirst().model().revision());
         assertEquals(model.thermodynamicRevision(),cases.getFirst().model().thermodynamicRevision(),"a velocity limit leaves the saved inventory readable");
@@ -325,16 +323,16 @@ class FluidCheckpointFormatTest extends CertifyingRig.Islands {
 
     // ---------------- other formats ----------------
 
-    /** Formats saved before the envelope (state format 19 and older: 3 and before, 7 with its ledger, ... 19) are a
-     * format mismatch, which a world open answers with its one reset (owner decision D4), and nothing in the tag is
-     * changed; a newer build's pack format is unreadable, so the world is refused. */
-    @Test void preEnvelopeFormatsAreAMismatchAndANewerPackIsUnreadable() {
+    /** Formats saved before the envelope (state format 19 and older: 3 and before, 7 with its ledger, ... 19) are below the
+     * baseline and unreadable: the world is refused whole and nothing in the tag is changed; a newer build's pack format is
+     * unreadable too. */
+    @Test void preEnvelopeFormatsAndANewerPackAreUnreadable() {
         for(int format:new int[]{1,2,3,7,8,9,10,11,19}) {
             var old=new CompoundTag();old.putInt("FluidFormat",format);old.putLong("Epoch",40);
             byte[] json=("{\"version\":"+format+",\"islands\":[],\"transfers\":{\"revision\":0,\"buffers\":[],\"pending\":[]}}").getBytes(StandardCharsets.UTF_8);
             old.putByteArray(format==3?"Ledger":"Checkpoint",json);old.put("Islands",new ListTag());old.putByteArray("SHA256",new byte[32]);var before=old.copy();
-            var refusal=assertThrows(FluidCheckpointCodec.FormatMismatchException.class,()->FluidSavedData.load(old,key->key.on(model),FluidCheckpointStore.memory()));
-            assertTrue(refusal.getMessage().contains("format "+format)&&refusal.getMessage().contains("has no envelope"),refusal.getMessage());
+            var refusal=assertThrows(FluidCheckpointCodec.Unreadable.class,()->FluidSavedData.load(old,key->key.on(model),FluidCheckpointStore.memory()));
+            assertTrue(refusal.getMessage().contains("format "+format)&&refusal.getMessage().contains("has no envelope")&&refusal.getMessage().contains("refused whole"),refusal.getMessage());
             assertEquals(before,old,"a refused save is left exactly as it was");
         }
         var data=new FluidSavedData(new FluidCheckpointCodec.Checkpoint(List.of()),world(40),key->{throw new AssertionError("no model needed");});

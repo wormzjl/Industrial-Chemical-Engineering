@@ -78,7 +78,7 @@ To prove a change: list the files changed since the last pass and the tests that
 | `FluidPresentationGameTests`, `FluidPacketGameTests`, `FluidCompletionBudgetGameTests` | Open replays the snapshot and follows the bucket; handlers refuse invalid, stale, distant, read-only and flooded edits; the routing budget per tick |
 | `FluidPhasePortGameTests`, `FluidPumpStartupGameTests`, `SolidPhaseGameTests`, `FluidPropertyReloadGameTests`, `MaterialReloadGameTests` | Phase outlets, a hot pump's start, filter capture and recovery, a property reload, an atomic `/reload` |
 | `ChunkLoadGameTests`, `DrawnJointGameTests`, `RegistryFirstGameTests` | Joints drawn from the registry; an in-line machine's joints; the world re-aligned to the registry |
-| `EquipmentCompatGameTests`, `EquipmentProtectionGameTests` | A cell's revision or stamp on load, the skylight restate, a retired kind removed whole, a blocked refresh retried; protected removal and deconstruction |
+| `EquipmentCompatGameTests`, `EquipmentProtectionGameTests` | A cell's layout revision on load, the skylight restate, a retired kind removed whole, a blocked refresh retried; protected removal and deconstruction |
 | `PipeLayingGameTests`, `ConduitLayingGameTests`, `CreativePowerGameTests`, `DcsConsoleGameTests` | Laid lines and racks, a column nozzle's largest pipe; the placement adapter for cables; creative power; the DCS console |
 | `AssemblyGameTests`, `ColumnOperationGameTests`, `TutorialUnitGameTests` | Assemblies validated and reverted; a column runs in its plant, a DCS runs it; the guide's small tower at its design feed |
 | `ControlLoopGameTests`, `LevelLoopGameTests`, `ReliefFlareGameTests`, `ProcessControlGameTests`, `ConverterGameTests` | A flow loop; level loops on the control cadence; relief to a flare; a valve's fitting across a refresh; converters both ways |
@@ -116,4 +116,4 @@ Filters that reach a change, by area (run in the task named; narrow to the chang
 - A test that edits a structure cell goes through `EquipmentPermissionChecks`; plain writes are refused by the protection.
 - Benchmark worlds must be fresh: `prepareFluidBenchmark` refuses an existing one.
 
-**Snapshot:** `9195b5161`, 2026-11-16.
+**Snapshot:** `093d4ff96`, 2026-11-24.

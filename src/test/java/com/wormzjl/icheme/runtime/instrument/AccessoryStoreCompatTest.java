@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Backward compatibility of the accessory store (AGENTS.md, "Saves and data formats"; batch
- * 2026-10-26-accessory-store-compat): its facts are read by name with defaults, a later schema, a field from a newer
+ * 2026-10-26-accessory-store-compat): its facts are read by name, a schema other than the baseline, a field from a newer
  * build, an unknown name or damaged facts refuse the world with its file as it is, state it cannot use is dropped with
  * every fact kept, and every corpus image under {@code compat/accessories/} still reads to what it was saved with.
  */
@@ -97,6 +97,12 @@ class AccessoryStoreCompatTest {
         var revision=saved.copy();revision.getList("revisions",10).getCompound(0).putLong("since",1);assertTrue(refusal(revision).contains("newer build"));
     }
 
+    /** A store below the baseline schema is refused whole: no reader serves it. */
+    @Test void aStoreBelowTheBaselineIsRefusedWhole() {
+        var below=corpusStore().save(new CompoundTag());below.putInt("format",AccessoryFacts.SCHEMA-1);
+        var reason=refusal(below);assertTrue(reason.contains("facts schema "+(AccessoryFacts.SCHEMA-1))&&reason.contains("refused whole"),reason);
+    }
+
     @Test void anUnknownNameRefusesAndAnAliasMapsItToTheCurrentOne() {
         var saved=corpusStore().save(new CompoundTag());
         var type=saved.copy();type.getList("fittings",10).getCompound(0).putString("type","GEARBOX");assertTrue(refusal(type).contains("unknown type GEARBOX"));
@@ -154,15 +160,14 @@ class AccessoryStoreCompatTest {
         }
     }
 
-    // ---------------- the corpus: one image per facts schema ----------------
+    // ---------------- the corpus: the images of the baseline schema ----------------
 
     private static final Path CORPUS=Path.of("src/test/resources/compat/accessories");
 
     /**
      * Every corpus image reads to the facts and state recorded beside it, and saves back to a store that reads the same.
      * The image of this build's schema must exist (AGENTS.md: a facts-schema change adds one); when it is missing the test
-     * writes it under {@code build/compat/accessories/} to be copied into the corpus. The schema-1 image was written by
-     * 0.13.0, before the state format existed.
+     * writes it under {@code build/compat/accessories/} to be copied into the corpus.
      */
     @Test void everyCorpusImageReadsToWhatItWasSavedWith() throws IOException, com.mojang.brigadier.exceptions.CommandSyntaxException {
         var current=CORPUS.resolve("schema-"+AccessoryFacts.SCHEMA+".snbt");

@@ -37,7 +37,7 @@ import java.util.function.Supplier;
  * pollution field, ledger and pending releases. Facts, schema {@link #SCHEMA}.
  *
  * <p>Crash-proof (owner, 2026-11-15): unlike the fluid facts, this store never refuses a world. {@link #read} never
- * throws: a newer schema or a damaged root sets the whole store aside (the service copies the file to
+ * throws: another schema (a newer one, or one below the baseline) or a damaged root sets the whole store aside (the service copies the file to
  * {@code icheme_pollution.damaged-<n>.dat} and starts empty); a damaged dimension or cube is dropped alone, the rest
  * kept. {@link #save} never throws into the world save. A dimension that is no loaded level is carried through every
  * save untouched.</p>
@@ -47,8 +47,8 @@ import java.util.function.Supplier;
  * array of 20 double bits, channel-major), {@code pending_keys} (long array), {@code pending_channels} (list of channel
  * names), {@code pending_amounts} (long array of double bits).</p>
  *
- * <p>Schema 2 (batch 2026-11-18-ground-pollution), append-only, each key absent for a dimension with no ground (and in
- * every schema-1 store, which reads with an empty ground): {@code ground_columns} (long array of chunk columns,
+ * <p>The ground (batch 2026-11-18-ground-pollution), each key absent for a dimension with no ground: {@code ground_columns}
+ * (long array of chunk columns,
  * {@code MapColumns.column}), {@code ground_amounts} (long array of double bits, one per column: the ground has one amount,
  * owner 2026-11-18), {@code ground_ledger} (long array of 4 double bits, {@link GroundLedger.Total} order),
  * {@code ground_ledger_compounds} (list of {@code {n: name, t: long array of 4 double bits}}), {@code ground_compounds}
@@ -80,7 +80,7 @@ public final class PollutionStore extends SavedData {
             groundPending = List.copyOf(groundPending);
         }
 
-        /** A dimension with no ground (as a schema-1 store reads). */
+        /** A dimension with no ground. */
         public Saved(PollutionField field, PollutionLedger ledger, List<Release> pending) {
             this(field, ledger, pending, GroundField.EMPTY, GroundLedger.EMPTY, List.of());
         }
@@ -96,7 +96,7 @@ public final class PollutionStore extends SavedData {
 
     /**
      * What {@link #read} found: the dimensions it kept, a note per thing it dropped or rebuilt, and whether the whole store
-     * is set aside (a newer schema or a damaged root; then {@code dimensions} is empty).
+     * is set aside (another schema or a damaged root; then {@code dimensions} is empty).
      */
     public record Loaded(Map<String, Saved> dimensions, List<String> notes, boolean setAside) {
         public Loaded {
@@ -206,7 +206,7 @@ public final class PollutionStore extends SavedData {
     }
 
     /**
-     * Reads a saved tag; never throws. An empty tag is a fresh store. A missing, wrong-typed or newer {@code schema}, or a
+     * Reads a saved tag; never throws. An empty tag is a fresh store. A missing or wrong-typed {@code schema}, one other than the baseline {@link #SCHEMA}, or a
      * {@code dimensions} entry that is no compound, sets the store aside. A dimension with an unparsable id or damaged
      * cube arrays is dropped; a cube with a non-finite, negative or too large amount, or a key seen before, is dropped and
      * its finite amounts booked {@code dissipated}; a ledger that does not validate is rebuilt from the kept cubes
@@ -224,8 +224,8 @@ public final class PollutionStore extends SavedData {
                 return new Loaded(Map.of(), notes, true);
             }
             int schema = schemaTag.getAsInt();
-            if (schema > SCHEMA || schema < 1) {
-                notes.add("schema " + schema + ": this build reads schema 1 to " + SCHEMA);
+            if (schema != SCHEMA) {
+                notes.add("schema " + schema + ": this build reads schema " + SCHEMA + " only" + (schema < SCHEMA ? ", and a store below it is set aside" : ""));
                 return new Loaded(Map.of(), notes, true);
             }
             Tag dimensionsTag = tag.get("dimensions");

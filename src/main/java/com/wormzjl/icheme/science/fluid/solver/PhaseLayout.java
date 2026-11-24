@@ -103,9 +103,11 @@ public final class PhaseLayout {
         for(int i:components)if((this.support[i]&~active)!=0)
             throw new IllegalArgumentException("Phase support does not match the seed's active phases at component "+i);
         junctionBasis=components.clone();
-        // The last of this basis has no mixing row: the closure row alone states it. That row's sum stands near 1, where the
-        // Newton's difference step of a share under 1.1e-10 rounds away and leaves its column empty, so the largest share takes
-        // that place and every trace keeps a row of its own (a dry outlet line's old nitrogen, batch 2026-11-02-valve-hold).
+        // The last of this basis has no mixing row: the closure row alone states it, so the largest share takes that place. Every
+        // trace keeps a mixing row of its own, because the closure row sums to 1 and rounds at 1e-16 of the total: a trace stated
+        // by the closure alone would be lost in the residual itself. The difference-step reason this swap was made for (a dry
+        // outlet line's old nitrogen, batch 2026-11-02-valve-hold) no longer applies: the exact slopes of junctionAmountSlopes
+        // replace that difference (batch 2026-11-24-junction-trace-slope).
         int bulk=junctionBasis.length-1;double most=-1;
         for(int index=0;index<junctionBasis.length;index++){double amount=totals[junctionBasis[index]];if(amount>=most){most=amount;bulk=index;}}
         if(bulk>=0){int held=junctionBasis[bulk];junctionBasis[bulk]=junctionBasis[junctionBasis.length-1];junctionBasis[junctionBasis.length-1]=held;}
@@ -201,6 +203,37 @@ public final class PhaseLayout {
         if(solidVariable(local))return true;
         for(int component:components)if(local==amountIndex[component])return true;
         return false;
+    }
+    /** The component whose slot ratio local column {@code local} is ({@code ln(n_slot / n_reference)}, {@link #decode}); -1 for a total, T, P or a solid moment. */
+    public int ratioComponent(int local) {
+        for(int i:components)for(int slot=0;slot<3;slot++)if(slot!=referenceSlot[i]&&slotIndex[i][slot]==local)return i;
+        return -1;
+    }
+    /** The slot whose ratio local column {@code local} is; -1 where it is none ({@link #ratioComponent}). */
+    public int ratioSlot(int local) {
+        for(int i:components)for(int slot=0;slot<3;slot++)if(slot!=referenceSlot[i]&&slotIndex[i][slot]==local)return slot;
+        return -1;
+    }
+    /** Whether {@code component} has slot {@code slot} in this layout (its reference slot or a ratio). */
+    public boolean hasSlot(int component,int slot){return slotIndex[component][slot]>=0;}
+    /**
+     * The share of {@code component}'s total that {@link #decode} places in {@code slot} at {@code variables}, in decode's own
+     * arithmetic: {@code 1 / sum_j exp(r_j - r_slot)} (the reference's ratio 0) for every slot but the largest, which takes
+     * the remainder; 1 for a component with one slot, 0 for a slot it does not have.
+     */
+    public double slotShare(double[] variables,int offset,int component,int slot) {
+        int i=component;if(slotIndex[i][slot]<0)return 0;
+        int ref=referenceSlot[i],last=ref;double largest=0;
+        for(int k=0;k<3;k++){int at=slotIndex[i][k];if(at<0||k==ref)continue;double r=variables[offset+at];if(r>=largest){largest=r;last=k;}}
+        if(last==ref&&!hasOther(i))return 1;
+        double rest=1,own=0;
+        for(int k=0;k<3;k++) {
+            if(slotIndex[i][k]<0||k==last)continue;
+            double rk=ratio(variables,offset,i,k),denominator=0;
+            for(int j=0;j<3;j++)if(slotIndex[i][j]>=0)denominator+=j==k?1:DeterministicMath.exp(ratio(variables,offset,i,j)-rk);
+            double share=1/denominator;rest-=share;if(k==slot)own=share;
+        }
+        return slot==last?rest:own;
     }
     public double amountScale(){return amountScale;}
     public double energyScale(){return energyScale;}
@@ -451,6 +484,9 @@ public final class PhaseLayout {
      *
      * <p>{@code branch}: the wall's branches the energy row's bag volume and the wall row are stated on ({@link Wall}); null, the state's own.
      */
+    /** The number of rows {@link #balanceRows} writes, the conservation rows that come before the equilibrium rows of {@link #residual}:
+     * one per component balance, the energy, the wall and, with solids, their three rows. */
+    public int conservationRows(){return components.length+2+(solidIndex>=0?3:0);}
     public int balanceRows(FluidThermodynamics.State state,double[] targetAmounts,double targetEnergy,double capacity,double workFrom,
                            double[] result,int offset,double[] variables,Wall branch) {
         double[] v=state.vaporAmountsView(),l=state.liquidAmountsView(),a=state.aqueousAmountsView();int row=offset;
@@ -497,6 +533,43 @@ public final class PhaseLayout {
         result[row++]=sum(n)/amountScale-1;
         if(solidIndex>=0){var target=junctionSolidTarget;System.arraycopy(solidReference,0,target,0,3);for(int i=0;i<3;i++)target[i]/=state.mass();solidRows(state,variables,offset,target,true,result);row+=3;}
         return row;
+    }
+    /**
+     * The exact slopes of {@link #junctionRows}' mixing rows and amount normalization in this junction's own total-amount
+     * column {@code local}, at {@code state} and the rows' {@code weight}. A total-amount unknown is
+     * {@code X_i = n_i / amountScale}; the slot ratios split the total between phases and leave it, so
+     * {@code dn_k/dX_i = amountScale delta_ki} and, with {@code m} the state's mass ({@code sum_k n_k M_k} and the solids,
+     * which have columns of their own), {@code dm/dX_i = amountScale M_i}. The rows, in {@link #junctionRows}' order, and
+     * their slopes:
+     * <ul>
+     * <li>the mixing row of basis component j (every basis member but the last): {@code R_j = weight (n_j M_j / m - w_in,j)},
+     * {@code dR_j/dX_i = weight amountScale (M_j delta_ij - w_j M_i) / m} with {@code w_j = n_j M_j / m};</li>
+     * <li>the normalization, {@code sum(n) / amountScale - 1}: slope 1.</li>
+     * </ul>
+     * The arriving fractions {@code w_in} and the weight read the start inventory and the streams arriving from the
+     * donors, never this junction's own amounts, so they add no term. A difference of a mixing row loses a trace: at
+     * {@code n_i M_i / m} near 1e-22 beside an arriving share near 1e-4 the row rounds at 2.7e-20 and a step of 1e-6 of
+     * the trace moves it by 1e-28, so the column came out empty and the step's matrix singular (coking seed 15, batch
+     * 2026-11-24-junction-trace-slope). The continuity, enthalpy, solid and equilibrium rows are not stated here.
+     *
+     * <p>Writes {@code slopes[r]} and sets {@code exact[r]} for each local row r it states (the other entries are left as
+     * they are), and returns true; returns false and writes nothing for a column that is not a component's total amount
+     * (a slot ratio, the temperature, the pressure or a solid moment).</p>
+     */
+    public boolean junctionAmountSlopes(FluidThermodynamics.State state,double weight,int local,double[] slopes,boolean[] exact) {
+        if(solidVariable(local))return false;
+        int component=-1;
+        for(int i:components)if(amountIndex[i]==local){component=i;break;}
+        if(component<0)return false;
+        var n=totals(state);double mass=state.mass(),own=model.molecularWeight(component);
+        int row=0;
+        for(int index=0;index<junctionBasis.length-1;index++,row++) {
+            int j=junctionBasis[index];double mj=model.molecularWeight(j);
+            slopes[row]=weight*amountScale*((j==component?mj:0)-n[j]*mj/mass*own)/mass;exact[row]=true;
+        }
+        // The continuity (or retained pressure) row and the enthalpy row sit between; then the normalization.
+        row+=2;slopes[row]=1;exact[row]=true;
+        return true;
     }
     /** {@link FluidThermodynamics.State#totals} written into this layout's scratch (P-07): the same sums in the same order,
      * every element written; read by {@link #junctionRows} within the call. */
@@ -683,8 +756,13 @@ public final class PhaseLayout {
      * (batch 2026-11-15-fluid-step-cost, S4).</p>
      */
     public SparseNewton.Equations wallClosure(double[] amounts,double energy,double capacity,double workFrom) {
+        return wallClosure(amounts,energy,capacity,workFrom,null);
+    }
+    /** {@link #wallClosure(double[],double,double,double)} converging on {@code norm} ({@link SparseNewton.Equations#residualNorm}; null: the largest row). */
+    public SparseNewton.Equations wallClosure(double[] amounts,double energy,double capacity,double workFrom,java.util.function.ToDoubleFunction<double[]> norm) {
         double[] target=amounts.clone();
         return new SparseNewton.Equations(){
+            @Override public double residualNorm(double[] residual){return norm==null?SparseNewton.Equations.super.residualNorm(residual):norm.applyAsDouble(residual);}
             private volatile FluidThermodynamics.Prepared prepared;
             /** The bundle a Jacobian column at another temperature than the build's point is prepared in, refilled in place
              * ({@link FluidThermodynamics#prepare(double, FluidThermodynamics.Prepared)}): {@link #prepared} stays at the

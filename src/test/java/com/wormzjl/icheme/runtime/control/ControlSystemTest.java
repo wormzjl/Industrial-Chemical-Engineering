@@ -209,18 +209,25 @@ class ControlSystemTest {
         var current = ControlFacts.load(TagParser.parseTag(Files.readString(
                 Path.of("src/test/resources/compat/control/control-6-power.snbt"))));
         var source = new DataBus.Site("minecraft:overworld", BlockPos.ZERO, 0);
-        assertTrue(current.powerReady());
         assertEquals(Set.of(source), current.creativePower());
         assertEquals(7, current.port(new UUID(0, 2)).host());
         assertEquals(7, current.port(new UUID(0, 3)).host());
         current.creativePower(source, false);
         assertTrue(ControlFacts.load(current.save(new CompoundTag(), null)).creativePower().isEmpty());
+    }
 
-        var legacy = ControlFacts.load(TagParser.parseTag(Files.readString(
-                Path.of("src/test/resources/compat/control/control-3-omni-power.snbt"))));
-        assertFalse(legacy.powerReady());
-        assertTrue(legacy.creativePower().isEmpty());
-        assertFalse(ControlFacts.load(legacy.save(new CompoundTag(), null)).powerReady());
+    /** A control store below the baseline format 6 is refused whole; one of a later format was written by a newer build. */
+    @Test
+    void aStoreBelowTheBaselineOrOfANewerFormatIsRefused() throws Exception {
+        var tag = TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-6-power.snbt")));
+        var below = tag.copy();
+        below.putInt("format", ControlFacts.FORMAT - 1);
+        var refusal = assertThrows(IllegalArgumentException.class, () -> ControlFacts.load(below)).getMessage();
+        assertTrue(refusal.contains("refused whole"), refusal);
+        var newer = tag.copy();
+        newer.putInt("format", ControlFacts.FORMAT + 1);
+        refusal = assertThrows(IllegalArgumentException.class, () -> ControlFacts.load(newer)).getMessage();
+        assertTrue(refusal.contains("newer build"), refusal);
     }
 
     @Test
@@ -230,7 +237,7 @@ class ControlSystemTest {
                         TagParser.parseTag(
                                 Files.readString(
                                         Path.of(
-                                                "src/test/resources/compat/control/control-2.snbt"))));
+                                                "src/test/resources/compat/control/control-6-sensor.snbt"))));
         var instance = new UUID(0, 3);
         var before =
                 new com.wormzjl.icheme.runtime.instrument.Sensor.Installed(
@@ -326,7 +333,7 @@ class ControlSystemTest {
         return ControlFacts.load(
                 TagParser.parseTag(
                         Files.readString(
-                                Path.of("src/test/resources/compat/control/control-1.snbt"))));
+                                Path.of("src/test/resources/compat/control/control-6-sensor.snbt"))));
     }
 
     @Test
@@ -455,7 +462,7 @@ class ControlSystemTest {
                         TagParser.parseTag(
                                 Files.readString(
                                         Path.of(
-                                                "src/test/resources/compat/control/control-3.snbt"))));
+                                                "src/test/resources/compat/control/control-6-power-cable.snbt"))));
         var power =
                 new DataBus(
                         facts.cables(),
@@ -492,12 +499,12 @@ class ControlSystemTest {
                                                 == com.wormzjl.icheme.science.equipment.CableMedium
                                                         .DATA));
     }
-    /** W5c C2 (option Q2): a rack lane keeps its rack cell's frame from format 4; a frame in an older format is refused. */
+    /** W5c C2 (option Q2): a rack lane keeps its rack cell's frame; a store of a format below the baseline is refused. */
     @Test
-    void aRackLanesFrameIsAFormat4Fact() throws Exception {
+    void aRackLanesFrameIsAFact() throws Exception {
         var tag =
                 TagParser.parseTag(
-                        Files.readString(Path.of("src/test/resources/compat/control/control-4.snbt")));
+                        Files.readString(Path.of("src/test/resources/compat/control/control-6-rack-frame.snbt")));
         var lane =
                 ControlFacts.load(tag).cables().stream()
                         .filter(c -> c.site().lane() > 0)
@@ -515,8 +522,8 @@ class ControlSystemTest {
                 ControlFacts.load(
                         TagParser.parseTag(
                                 Files.readString(
-                                        Path.of("src/test/resources/compat/control/control-3.snbt"))));
-        assertTrue(three.cables().stream().allMatch(c -> c.frame() == null), "format 3 lanes hold no frame");
+                                        Path.of("src/test/resources/compat/control/control-6-power-cable.snbt"))));
+        assertTrue(three.cables().stream().allMatch(c -> c.frame() == null), "cable blocks hold no frame");
         assertThrows(
                 IllegalArgumentException.class,
                 () ->
@@ -536,7 +543,7 @@ class ControlSystemTest {
                 ControlFacts.load(
                         TagParser.parseTag(
                                 Files.readString(
-                                        Path.of("src/test/resources/compat/control/control-3.snbt"))));
+                                        Path.of("src/test/resources/compat/control/control-6-power-cable.snbt"))));
         var power = com.wormzjl.icheme.science.equipment.CableMedium.POWER;
         var site = facts.cables().iterator().next().site();
         long revision = facts.topologyRevision();
@@ -556,7 +563,7 @@ class ControlSystemTest {
                 ControlFacts.load(
                         TagParser.parseTag(
                                 Files.readString(
-                                        Path.of("src/test/resources/compat/control/control-2.snbt"))));
+                                        Path.of("src/test/resources/compat/control/control-6-sensor.snbt"))));
         var id = facts.panels().iterator().next().id();
         var before = facts.save(new CompoundTag(), null);
         assertTrue(facts.holdPanel(id, true));

@@ -51,22 +51,10 @@ import static com.wormzjl.icheme.science.column.v3.V3SolveReport.waterDiagnostic
  * {@link V3HydraulicPublish} (batch 2026-11-13-codebase-review, D-C1 to D-C4).</p>
  */
 public final class V3ColumnCalculator {
-    /** Alias of {@link V3ColumnLabels#FORMULATION_REVISION}, kept for its readers (tests). */
-    public static final String FORMULATION_REVISION = V3ColumnLabels.FORMULATION_REVISION;
-    /** Alias of {@link V3ColumnLabels#ASSUMPTIONS_REVISION}, kept for its readers (tests). */
-    public static final String ASSUMPTIONS_REVISION = V3ColumnLabels.ASSUMPTIONS_REVISION;
-    /** Alias of {@link V3ColumnLabels#WET_ASSUMPTIONS_REVISION}, kept for its readers (tests). */
-    public static final String WET_ASSUMPTIONS_REVISION = V3ColumnLabels.WET_ASSUMPTIONS_REVISION;
-    /** Alias of {@link V3ColumnLabels#HEAT_ASSUMPTIONS_REVISION}, kept for its readers (tests). */
-    public static final String HEAT_ASSUMPTIONS_REVISION = V3ColumnLabels.HEAT_ASSUMPTIONS_REVISION;
     public static final int MAXIMUM_NEWTON_ITERATIONS = 128;
     public static final double SCALED_RESIDUAL_TOLERANCE = 1.0e-8;
     /** Fast interactive requests use the admitted gameplay closure; strict/offline requests retain 1e-8. */
     static final double AGGRESSIVE_CLOSURE_TOLERANCE = 1.0e-3;
-    /** Alias of {@link V3HydraulicPublish#HYDRAULIC_CORRECTION_BUDGET_POLLS}, kept for its readers (tests). */
-    static final long HYDRAULIC_CORRECTION_BUDGET_POLLS = V3HydraulicPublish.HYDRAULIC_CORRECTION_BUDGET_POLLS;
-    /** Alias of {@link PathDependentHeatBound#PATH_DEPENDENT_BOUND_SUFFIX}, kept for its readers (tests). */
-    static final String PATH_DEPENDENT_BOUND_SUFFIX = PathDependentHeatBound.PATH_DEPENDENT_BOUND_SUFFIX;
     /**
      * Calibrated ratio of the request-only liquid-supply screen every existing entry point uses.
      *

@@ -129,7 +129,7 @@ Not sources: the blanketing vent, a still pot and a still's outlet, a relief run
 
 ## Formats
 
-- `PollutionStore#SCHEMA` 2 (2 adds the ground: `ground_columns`, `ground_amounts` (one per column), `ground_ledger`, `ground_ledger_compounds`, `ground_compounds`, `ground_pending`, absent for a dimension with no ground; damaged ground arrays drop that dimension's ground alone; unknown compound names are kept). Schema 1 state the engine cannot compute again, so it is saved, but under its own rule: a damaged store is copied aside (`icheme_pollution.damaged-<n>.dat`) or, when that fails, erased, and the dimension starts clean. A damaged cube is dropped alone. Corpus: `src/test/resources/compat/pollution/`.
+- `PollutionStore#SCHEMA` 2 (2 adds the ground: `ground_columns`, `ground_amounts` (one per column), `ground_ledger`, `ground_ledger_compounds`, `ground_compounds`, `ground_pending`, absent for a dimension with no ground; damaged ground arrays drop that dimension's ground alone; unknown compound names are kept). The store is state the engine cannot compute again, so it is saved, but under its own rule: a store of another schema (1, below the baseline, or a newer one) is set aside as a damaged store is, copied aside (`icheme_pollution.damaged-<n>.dat`) or, when that fails, erased, and the dimension starts clean. A damaged cube is dropped alone. Corpus: `src/test/resources/compat/pollution/`.
 - `FluidDeviceSpec.breached` is a fluid fact (schema 26, [runtime-saves.md](runtime-saves.md)); `wrecked` is one of the integrity facts (schema 29).
 - The monitor adds no control fact: its socket is an ordinary sensor port; `Sensor.Kind.ANALYSER` and `Sensor.Unit.INDEX` are appended and saved by name.
 - The map answer's ground bytes are display only: no protocol number.
@@ -171,4 +171,4 @@ Not sources: the blanketing vent, a still pot and a still's outlet, a relief run
 - No class outside `compat/curios/` may name a Curios type (`RespiratorDataTest`). Curios is compile-only; no test loads it, and only a dev client with Curios proves the Curios slot and its look.
 - `LargeMapScreen` and `refreshIconsIfOpen` are FTB internals, not its API. A new FTB version that moves them turns the overlay off, not the game.
 
-**Snapshot:** `7a623345f`, 2026-11-22.
+**Snapshot:** `4e494b7c9`, 2026-11-24.
