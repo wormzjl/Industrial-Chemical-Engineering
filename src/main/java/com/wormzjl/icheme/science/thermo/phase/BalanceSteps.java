@@ -206,6 +206,10 @@ final class BalanceSteps {
                 if (!(slope > 0.0) || !Double.isFinite(next) || bracketed && !(next > below && next < above)) {
                     if (!bracketed) return Double.NaN;
                     next = 0.5 * (below + above);
+                } else if (!(next > 0.0)) {
+                    // T = 0 bounds the search from below: a step that would cross it, before a bracket is seen, halves
+                    // toward it. A superheated vapour far above its equal-fugacity point steps below 0 K from there.
+                    next = 0.5 * t;
                 }
             }
             if (Math.abs(next - t) <= 1.0e-14 * t) return next;

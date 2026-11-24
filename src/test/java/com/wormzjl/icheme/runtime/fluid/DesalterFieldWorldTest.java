@@ -157,6 +157,28 @@ class DesalterFieldWorldTest {
     }
 
     /**
+     * A certified desalter (batch 2026-11-24-test-world-desalter, F6): its certificate holds the committed interval, the
+     * field's heat resolved into its boundaries, so its replayed graph carries no slice input, it saves, and the next
+     * dispatch sets the field once. The certificate held the unresolved interval before: the replay wrote the field's
+     * injection into the island's graph and the next dispatch added it again (a duplicate identity).
+     */
+    @Test
+    void aCertifiedFieldReplaysWithNoSliceInput() {
+        var w = new EventPathWorld();
+        w.separators(new ElectricStores.Settings(ElectricStores.Settings.DEFAULT.joulesPerFE(), false));
+        w.runTo(100);
+        long id = desalter(w, true);
+        w.runTo(3000);
+        while (w.coordinator.observe(w.registry.owner(id)).certificate().isEmpty() && w.ledger.onlineTick() < 20_000) w.tick();
+        long owner = w.registry.owner(id);
+        assertTrue(w.coordinator.observe(owner).certificate().isPresent(), "the fed desalter certifies: " + w.describe(owner));
+        w.runTo(w.ledger.onlineTick() + 400);
+        var replayed = w.coordinator.snapshot(owner);
+        assertTrue(replayed.graph().scheduledTransfers().isEmpty(), "the replayed graph carries no slice input");
+        assertFalse(w.entries().isEmpty(), "it saves");
+    }
+
+    /**
      * The terminals (WP6 P2): one FE port on a desalter with one transformer, one on each of two; each an occupied cell of
      * the structure (a cell the tank fills whole has no surface and is no block), the first the terminal box's. A port's energy goes to the unit at the structure's fluid cell
      * ({@code TerminalEnergy}), whichever terminal cell it is, so every terminal feeds the one store, the field's.

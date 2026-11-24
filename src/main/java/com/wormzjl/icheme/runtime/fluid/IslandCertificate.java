@@ -32,10 +32,14 @@ import java.util.*;
  */
 public final class IslandCertificate {
 
-    /** One accepted solved interval, with the graph it started from. */
+    /**
+     * One accepted solved interval, with the graph it started from. Its result is the committed one: a slice input's
+     * transfers (a desalter's field heat) resolved into its boundaries, as the island commits it, so a replay's graph
+     * carries none and the next dispatch sets them again.
+     */
     public record Interval(long startTick,long endTick,PassiveNetwork before,PassiveIntervalSolver.Result result) {
         public Interval {
-            Objects.requireNonNull(before);Objects.requireNonNull(result);
+            Objects.requireNonNull(before);result=Objects.requireNonNull(result).resolved();
             if(startTick<0||endTick<=startTick)throw new IllegalArgumentException("Invalid certified interval");
         }
     }
