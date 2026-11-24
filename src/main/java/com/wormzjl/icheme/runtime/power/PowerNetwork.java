@@ -2,8 +2,6 @@ package com.wormzjl.icheme.runtime.power;
 
 import com.wormzjl.icheme.runtime.control.*;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
-import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position;
-import com.wormzjl.icheme.runtime.fluid.SavedEquipment;
 import com.wormzjl.icheme.runtime.fluid.ShaftUnit;
 import com.wormzjl.icheme.runtime.instrument.*;
 import com.wormzjl.icheme.science.equipment.CableMedium;
@@ -14,7 +12,6 @@ import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -101,11 +98,8 @@ public final class PowerNetwork {
         var facts = world.controls().facts();
         if (terminals == null) {
             terminals = new PowerTerminals(world.powerTopology());
-            terminals.refresh();
-            restoreLegacyShells();
         }
         terminals.refresh();
-        if (!facts.powerReady()) migratePower(facts);
         var physical = pending.isEmpty() ? Map.<DataBus.Site, List<DataPort>>of() : physical(facts.ports());
         for (var host : List.copyOf(pending)) {
             pending.remove(host);
@@ -173,77 +167,8 @@ public final class PowerNetwork {
         return DataPorts.remount(port, mount, facts.wired(port.id()));
     }
 
-    private void restoreLegacyShells() {
-        var anchors = terminals.legacyAnchors();
-        if (anchors.isEmpty()) return;
-        // Old readers still have process/shaft registrations; only their shell geometry is missing.
-        for (var at : anchors.stream().sorted(SITE_ORDER).toList()) {
-            try {
-                var vessel = SavedEquipment.ownedBy(world, at.dimension(), at.cell());
-                if (vessel == null) continue;
-                var origin = vessel.origin();
-                terminals.legacyShell(new Position(at.dimension(), origin.getX(), origin.getY(), origin.getZ()), vessel.shape());
-            } catch (IllegalArgumentException invalid) {
-                com.wormzjl.icheme.IChemE.LOGGER.warn("Cannot decode legacy power terminal at {}", at, invalid);
-            }
-        }
-    }
 
-    private void migratePower(ControlFacts facts) {
-        var physical = physical(facts.ports());
-        var candidates = new HashSet<DataBus.Site>();
-        for (var entry : physical.entrySet()) {
-            long unit = terminals.unit(entry.getKey());
-            if (unit > 0) {
-                for (var port : entry.getValue())
-                    if (port.host() == 0) facts.port(port.withPowerHost(unit));
-            } else if (entry.getValue().stream().anyMatch(p -> p.kind() == DataPort.Kind.POWER_OUTPUT)) {
-                candidates.add(entry.getKey());
-            }
-        }
-        // A pre-registry creative source could power a terminal before either end had a cable.
-        for (var terminal : terminals.sites())
-            for (var face : Direction.values())
-                candidates.add(neighbour(terminal, face));
-        // The old capability push also fed a cable beside a creative block, without a bound source socket.
-        var ports = facts.ports();
-        var standing = facts.standing();
-        var bus = new DataBus(standing, ports, CableMedium.POWER);
-        var receiving = new IdentityHashMap<Set<UUID>, Boolean>();
-        for (var cable : standing) {
-            if (cable.site().lane() != 0 || cable.geometry().medium() != CableMedium.POWER) continue;
-            boolean hasReceiver = receiving.computeIfAbsent(bus.connected(cable.site()),
-                    circuit -> circuit.stream().map(ports::get)
-                            .anyMatch(port -> port.kind() == DataPort.Kind.POWER_INPUT
-                                    || port.kind() == DataPort.Kind.POWER_BOTH));
-            if (hasReceiver)
-                for (var face : Direction.values())
-                    candidates.add(neighbour(cable.site(), face));
-        }
-        for (var source : candidates.stream().sorted(SITE_ORDER).toList()) {
-            var tag = world.savedBlockEntity(source.dimension(), source.cell());
-            if (tag == null || !"icheme:creative_power".equals(tag.getString("id"))) continue;
-            var cached = savedPrimary(tag, source);
-            var registered = physical.getOrDefault(source, List.of()).stream()
-                    .filter(p -> p.kind() == DataPort.Kind.POWER_OUTPUT).toList();
-            var mount = PowerPorts.creative(source.dimension(), source.cell());
-            var primary = remount(facts, registered, cached, mount).withPowerHost(0);
-            for (var socket : PowerPorts.omnidirectional(primary)) facts.port(socket);
-            facts.creativePower(source, true);
-        }
-        facts.finishPowerMigration();
-    }
 
-    private static DataPort savedPrimary(CompoundTag tag, DataBus.Site owner) {
-        if (!tag.contains("PowerPort", 10)) return null;
-        try {
-            var port = DataPort.load(tag.getCompound("PowerPort"));
-            return port.kind() == DataPort.Kind.POWER_OUTPUT && owner.equals(site(port)) ? port : null;
-        } catch (IllegalArgumentException invalid) {
-            // Mirror the block's metadata reader. A registered port still retains its identity.
-            return null;
-        }
-    }
 
     private static DataBus.Site site(DataPort port) {
         return new DataBus.Site(port.dimension(), port.owner(), 0);

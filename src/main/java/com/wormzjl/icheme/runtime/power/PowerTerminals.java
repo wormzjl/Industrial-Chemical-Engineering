@@ -45,7 +45,6 @@ public final class PowerTerminals {
     }
 
     private final WorldTopologyLedger topology;
-    private final Map<Position, Shell> legacy = new HashMap<>();
     private WorldTopologyLedger.Builds builds;
     private Map<Position, Shell> origins = Map.of();
     private Map<DataBus.Site, Shell> terminals = Map.of();
@@ -57,10 +56,8 @@ public final class PowerTerminals {
     void refresh() {
         var current = topology.builds();
         if (current == builds) return;
-        if (builds != null) legacy.keySet().removeAll(builds.structures().keySet());
-        var indexed = new HashMap<>(legacy);
+        var indexed = new HashMap<Position, Shell>();
         current.structures().forEach((origin, structure) -> {
-            indexed.remove(origin);
             var shell = Shell.of(origin, structure.shape());
             if (shell != null) indexed.put(origin, shell);
         });
@@ -71,11 +68,6 @@ public final class PowerTerminals {
         builds = current;
     }
 
-    void legacyShell(Position origin, EquipmentShape shape) {
-        if (topology.structure(origin) != null) return;
-        var shell = Shell.of(origin, shape);
-        if (shell != null && legacy.putIfAbsent(origin, shell) == null) builds = null;
-    }
 
     /** The store identity at the physical terminal. Registry edits and held state are read live. */
     long unit(DataBus.Site terminal) {
@@ -90,7 +82,7 @@ public final class PowerTerminals {
         return shell == null || !shell.shaft() || shell.unit(topology) != unit.id() ? null : shell.terminal();
     }
 
-    /** Resolve the same store for a loaded shell capability, including old shells before realignment. */
+    /** Resolve the same store for a loaded shell capability, from its own origin and shape. */
     public static long unit(WorldTopologyLedger topology, Position origin, EquipmentShape shape) {
         var shell = Shell.of(origin, shape);
         return shell == null ? 0 : shell.unit(topology);
@@ -103,23 +95,6 @@ public final class PowerTerminals {
         return sites;
     }
 
-    /** Known engine anchors from before the build registry held structure geometry. */
-    Set<DataBus.Site> legacyAnchors() {
-        var known = new HashSet<Long>();
-        terminals.values().forEach(shell -> known.add(shell.unit(topology)));
-        var anchors = new HashSet<DataBus.Site>();
-        for (var registration : topology.active().values()) {
-            long id = registration.device().id();
-            var still = topology.still(id);
-            if (!known.contains(id) && !inline(registration)
-                    && (ElectricStores.powered(registration) || still != null && ElectricStores.powered(still)))
-                anchors.add(site(registration.device().position()));
-        }
-        for (var shaft : topology.shafts().values())
-            if (ElectricStores.powered(shaft) && !origins.containsKey(shaft.position()) && !shaft.ends().isEmpty())
-                anchors.add(site(shaft.ends().getFirst().cell()));
-        return anchors;
-    }
 
     private static boolean inline(WorldTopologyLedger.Registration registration) {
         return registration != null && registration.device().position().lane() == 0
