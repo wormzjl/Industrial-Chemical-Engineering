@@ -273,14 +273,14 @@ class V3TrayHydraulicsColumnTest {
         java.util.Collections.sort(counts);
         assertTrue(largest > 0, "the literature preset runs a correction");
         System.out.println("V3 hydraulic correction polls: " + counts.size() + " corrections, median " + counts.get(counts.size() / 2)
-                + ", largest " + largest + " (" + largestCase + "), budget " + V3ColumnCalculator.HYDRAULIC_CORRECTION_BUDGET_POLLS);
-        assertTrue(8 * largest <= V3ColumnCalculator.HYDRAULIC_CORRECTION_BUDGET_POLLS,
+                + ", largest " + largest + " (" + largestCase + "), budget " + V3HydraulicPublish.HYDRAULIC_CORRECTION_BUDGET_POLLS);
+        assertTrue(8 * largest <= V3HydraulicPublish.HYDRAULIC_CORRECTION_BUDGET_POLLS,
                 "eight times the largest correction, " + largest + " polls, fits the budget");
     }
 
     private static String digest(V3ColumnInput input) {
         return V3InputDigest.of(V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.TWO_PHASE),
-                V3ColumnCalculator.FORMULATION_REVISION, "test-dataset",
+                V3ColumnLabels.FORMULATION_REVISION, "test-dataset",
                 V3ColumnLabels.assumptionsRevision(input)).hexadecimalSha256();
     }
 

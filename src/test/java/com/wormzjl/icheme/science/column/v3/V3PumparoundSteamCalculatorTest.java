@@ -153,7 +153,7 @@ class V3PumparoundSteamCalculatorTest {
         // State-dependent bound: typed as a hinted nonconvergence, never as an infeasible specification.
         assertEquals(V3SolverFailureCode.NONCONVERGENCE, failure.code());
         assertTrue(failure.summary().contains("Q_cond0"), failure::summary);
-        assertTrue(failure.summary().contains(V3ColumnCalculator.PATH_DEPENDENT_BOUND_SUFFIX), failure::summary);
+        assertTrue(failure.summary().contains(PathDependentHeatBound.PATH_DEPENDENT_BOUND_SUFFIX), failure::summary);
         assertTrue(failure.diagnostics().solvePath().contains("heat-condenser-bound"),
                 failure.diagnostics()::solvePath);
         // The bound must be the wet condenser duty. The dry surrogate seed of the same input carries a
