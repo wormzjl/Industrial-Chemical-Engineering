@@ -1798,6 +1798,9 @@ final class StepEquations implements SparseNewton.Equations {
                     // the same node twice, and a seed must never overwrite a recomputed row.
                     for(int edge:nodeEdges[node])seed(other(edge,node),perturbed,f);
                     nodeAccumulate(node,trial,st,tr);nodeRows(node,trial,st,pr,perturbed);
+                    // This junction's weight, from the rows just stated: it reads the start inventory and the arriving
+                    // streams only, so it is the base evaluation's (a neighbour junction's rows below reset the field).
+                    double weight=junctionWeight;
                     for(int edge:nodeEdges[node]) {
                         edgeRows(edge,trial,st,tr,perturbed);
                         int other=other(edge,node);
@@ -1808,6 +1811,7 @@ final class StepEquations implements SparseNewton.Equations {
                     // A fitted bypass's row reading this node (section 10, stage 2).
                     if(mixNodeReaders!=null)for(int valve:mixNodeReaders[node])edgeRows(valve,trial,st,tr,perturbed);
                     write(entryOffsets,entryRows,entries,column,perturbed,f,step);
+                    if(graph.reservoirs().get(node).junction())exactJunctionEntries(node,local,baseStates[node],weight,column,entryOffsets,entryRows,entries);
                     st[node]=baseStates[node];tr[node]=baseTransport[node];pr[node]=basePrepared[node];
                     trial[column]=x[column];
                 }
@@ -1853,6 +1857,44 @@ final class StepEquations implements SparseNewton.Equations {
     private void write(int[] entryOffsets,int[] entryRows,double[] entries,int column,double[] perturbed,double[] f,double step) {
         for(int entry=entryOffsets[column];entry<entryOffsets[column+1];entry++) {
             int row=entryRows[entry];entries[entry]=(perturbed[row]-f[row])/step;
+        }
+    }
+    /** Scratch of {@link #exactJunctionEntries}, one node's rows at a time. */
+    private double[] junctionSlopes=new double[0];private boolean[] junctionSlopeRows=new boolean[0];
+    /**
+     * Junction node {@code node}'s own total-amount column {@code local}: its mixing and normalization entries replaced by
+     * their exact slopes ({@link PhaseLayout#junctionAmountSlopes}) at the base state {@code base} and the rows' weight,
+     * where the difference of a trace's column rounds to nothing (batch 2026-11-24-junction-trace-slope). Every other
+     * entry of the column stays differenced. The column declares every row of its node's block ({@link #buildSparsity}),
+     * so each stated row has its entry; a column without one is a pattern defect, not a value to drop.
+     */
+    private void exactJunctionEntries(int node,int local,FluidThermodynamics.State base,double weight,int column,int[] entryOffsets,int[] entryRows,double[] entries) {
+        var nodeLayout=layout[node];int rows=nodeLayout.size();
+        if(junctionSlopes.length<rows){junctionSlopes=new double[rows];junctionSlopeRows=new boolean[rows];}
+        Arrays.fill(junctionSlopeRows,0,rows,false);
+        if(!nodeLayout.junctionAmountSlopes(base,weight,local,junctionSlopes,junctionSlopeRows))return;
+        int stated=0,written=0;for(int r=0;r<rows;r++)if(junctionSlopeRows[r])stated++;
+        for(int entry=entryOffsets[column];entry<entryOffsets[column+1];entry++) {
+            int r=entryRows[entry]-offsets[node];
+            if(r>=0&&r<rows&&junctionSlopeRows[r]){entries[entry]=junctionSlopes[r];written++;}
+        }
+        if(written!=stated)throw new IllegalStateException("Junction amount column "+column+" declares "+written+" of its node's "+stated+" mixing rows");
+    }
+    /**
+     * The coloured sweep's entries ({@link SparseNewton}, where {@link #differentiateEntries} refused the island) with the
+     * exact junction slopes the block sweep writes ({@link #exactJunctionEntries}), so both forms of the Jacobian carry
+     * them. The sweep's trials left this pass's caches at a perturbed point: the residual at {@code x} restates the
+     * states, the arriving streams and each junction's weight first (one assembly, on this fallback only).
+     */
+    @Override public void exactEntries(double[] x,int[] entryOffsets,int[] entryRows,double[] entries) {
+        boolean any=false;
+        for(int node=0;node<layout.length&&!any;node++)any=layout[node]!=null&&graph.reservoirs().get(node).junction();
+        if(!any)return;
+        residual(x);
+        for(int node=0;node<layout.length;node++) {
+            if(layout[node]==null||!graph.reservoirs().get(node).junction())continue;
+            junctionInflow(node);double weight=junctionWeight;var base=cachedStates[node];
+            for(int local=0;local<layout[node].size();local++)exactJunctionEntries(node,local,base,weight,offsets[node]+local,entryOffsets,entryRows,entries);
         }
     }
     /** The balance, energy, volume, equilibrium and closure rows this node owns. */

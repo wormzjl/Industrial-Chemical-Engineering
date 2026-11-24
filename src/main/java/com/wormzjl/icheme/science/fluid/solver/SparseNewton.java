@@ -41,7 +41,8 @@ public final class SparseNewton {
          * {@link #residual} would produce column by column. An implementation that can re-evaluate
          * one perturbed column's rows without a whole-system residual pass replaces the coloured
          * sweep with it; the arithmetic of every entry must be the coloured sweep's, which is why
-         * the row formulas have to be shared rather than restated.
+         * the row formulas have to be shared rather than restated. Entries with an exact slope are the
+         * same in both forms: the block sweep writes them itself, the coloured sweep through {@link #exactEntries}.
          *
          * <p>Returns the number of residual evaluations to charge the caller, or a negative number
          * when this call could not be completed - a trial outside the property domain, say - and
@@ -52,6 +53,12 @@ public final class SparseNewton {
                                          int[] entryOffsets,int[] entryRows,double[] entries,Runnable checkpoint) {
             return -1;
         }
+        /**
+         * Replaces, after the coloured sweep, the entries whose slope these equations know exactly (same layout as
+         * {@link #differentiateEntries}) at {@code variables}, the point the Jacobian is built at. A block sweep writes the
+         * same entries itself. The default knows none.
+         */
+        default void exactEntries(double[] variables,int[] entryOffsets,int[] entryRows,double[] entries){}
         /**
          * Brackets a Jacobian build at {@code base}. Between this call and {@link #linearised} every residual the build
          * evaluates is a one-sided trial about {@code base}; equations with a kinked row (a vessel's wall, decision A423)
@@ -360,6 +367,7 @@ public final class SparseNewton {
                 if(!found)throw new Nonconvergence("No finite Jacobian trial at variable "+column,x);
             }
         }
+        equations.exactEntries(x,pattern.offsets,pattern.rows,derivatives);
         return factor(x,derivatives,workspace,pattern,calls);
     }
     /** The ordering, numeric matrix and factorization are the same whichever sweep filled the entries. A Jacobian with a
