@@ -1,0 +1,312 @@
+diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/diagnostics/SolverDiagnostics.java b/src/main/java/com/wormzjl/icheme/science/fluid/diagnostics/SolverDiagnostics.java
+index 16b99be43..92463c1af 100644
+--- a/src/main/java/com/wormzjl/icheme/science/fluid/diagnostics/SolverDiagnostics.java
++++ b/src/main/java/com/wormzjl/icheme/science/fluid/diagnostics/SolverDiagnostics.java
+@@ -250,7 +250,9 @@ public final class SolverDiagnostics {
+ 
+     public static void count(LongAdder target){if(ENABLED)target.increment();}
+     public static void count(LongAdder target,long amount){if(ENABLED)target.add(amount);}
++    public static volatile Runnable ATTEMPT_HOOK; // TRACE PROBE (hold trace 2026-11-24, temporary)
+     public static void attempt(int index,double step,boolean accepted,String dominant,double error) {
++        {var h=ATTEMPT_HOOK;if(h!=null)h.run();}
+         if(!ENABLED)return;
+         stepAttempts.increment();if(accepted)stepAttemptsAccepted.increment();
+         synchronized(ATTEMPTS){if(ATTEMPTS.size()<MAXIMUM_ATTEMPTS)ATTEMPTS.add(new Attempt(index,step,accepted,dominant,error));}
+diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/solver/PhaseLayout.java b/src/main/java/com/wormzjl/icheme/science/fluid/solver/PhaseLayout.java
+index 6fbd5a706..98e7b3896 100644
+--- a/src/main/java/com/wormzjl/icheme/science/fluid/solver/PhaseLayout.java
++++ b/src/main/java/com/wormzjl/icheme/science/fluid/solver/PhaseLayout.java
+@@ -142,6 +142,19 @@ public final class PhaseLayout {
+     }
+     private static byte bit(int slot){return slot==FluidThermodynamics.State.VAPOR?VAPOR:slot==FluidThermodynamics.State.LIQUID?LIQUID:AQUEOUS;}
+     public int size(){return size;}
++    // TRACE PROBE (hold trace 2026-11-24, temporary): the meaning of a local column and a local row.
++    private static final String[] SLOT_NAME={"?","?","?"};
++    public String probeColumn(int local) {
++        if(local==temperatureIndex)return "T";if(local==pressureIndex)return "lnP";if(solidVariable(local))return "solid"+(local-solidIndex);
++        for(int i:components)for(int slot=0;slot<3;slot++)if(slotIndex[i][slot]==local)return (slot==referenceSlot[i]?"n":"ratio")+"[c"+i+",s"+slot+"]";
++        return "?"+local;
++    }
++    public String probeRow(int local,boolean junction) {
++        int c=components.length;
++        if(junction){if(local<junctionBasis.length-1)return "massFraction[c"+junctionBasis[local]+"]";int k=local-(junctionBasis.length-1);if(k==0)return "netFlow|retainedP";if(k==1)return "enthalpy";if(k==2)return "normalization";k-=3;if(solidIndex>=0){if(k<3)return "solidRow"+k;k-=3;}return "equilibrium#"+k;}
++        if(local<c)return "balance[c"+components[local]+"]";int k=local-c;if(k==0)return "energy";if(k==1)return "wall";k-=2;if(solidIndex>=0){if(k<3)return "solidRow"+k;k-=3;}return "equilibrium#"+k;
++    }
++    public String probeSlots(){StringBuilder b=new StringBuilder("active=").append(active).append(" comps=").append(components.length);return b.toString();}
+     /** The local column of a present component's total amount, -1 for one the layout does not carry. */
+     public int amountVariable(int component){return amountIndex[component];}
+     /**
+diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/solver/SparseNewton.java b/src/main/java/com/wormzjl/icheme/science/fluid/solver/SparseNewton.java
+index 90f0e5383..10482bfb8 100644
+--- a/src/main/java/com/wormzjl/icheme/science/fluid/solver/SparseNewton.java
++++ b/src/main/java/com/wormzjl/icheme/science/fluid/solver/SparseNewton.java
+@@ -239,7 +239,16 @@ public final class SparseNewton {
+             @Override public int hashCode(){return hash;}
+         }
+     }
++    // TRACE PROBE (hold trace 2026-11-24, temporary): hooks at a singular factorization and a failed Newton.
++    public interface TraceHook{void singular(Equations equations,double[] x,SparseMatrix matrix);void failed(Equations equations,double[] x,double[] f,String reason);default void started(Equations equations,double[] x){}}
++    public static volatile TraceHook TRACE_HOOK;
++    private static final ThreadLocal<Equations> TRACE_EQUATIONS=new ThreadLocal<>();
+     public static Result solve(Equations equations,double[] initial,Settings settings,Runnable checkpoint,Workspace workspace) {
++        var previous=TRACE_EQUATIONS.get();TRACE_EQUATIONS.set(equations);
++        {var h=TRACE_HOOK;if(h!=null)h.started(equations,initial);}
++        try{return solveTraced(equations,initial,settings,checkpoint,workspace);}finally{TRACE_EQUATIONS.set(previous);}
++    }
++    private static Result solveTraced(Equations equations,double[] initial,Settings settings,Runnable checkpoint,Workspace workspace) {
+         Objects.requireNonNull(equations);Objects.requireNonNull(settings);Objects.requireNonNull(checkpoint);
+         Objects.requireNonNull(workspace).owned();SolverDiagnostics.count(SolverDiagnostics.newtonSolves);
+         int n=equations.size();if(n==0||initial.length!=n)throw new IllegalArgumentException("Invalid equation dimension");
+@@ -316,10 +325,11 @@ public final class SparseNewton {
+                     workspace.invalidate();throw new Nonconvergence("Singular Newton Jacobian: "+failure.getMessage(),x);
+                 }
+                 if(!fresh){SolverDiagnostics.count(SolverDiagnostics.newtonRefreshesFailed);refresh=true;continue;}
+-                workspace.invalidate();throw new Nonconvergence("Newton line search stalled at residual "+norm,x,hold);
++                workspace.invalidate();{var h=TRACE_HOOK;if(h!=null)h.failed(equations,x,f,"line search stalled");}throw new Nonconvergence("Newton line search stalled at residual "+norm,x,hold);
+             }
+         }
+         workspace.invalidate();
++        {var h=TRACE_HOOK;if(h!=null)h.failed(equations,x,f,"iteration limit");}
+         throw new Nonconvergence("Newton iteration limit at residual "+norm,x,hold);
+     }
+     private static int differentiate(Equations equations,double[] x,double[] f,double differenceStep,Runnable checkpoint,Workspace workspace) {
+@@ -370,7 +380,7 @@ public final class SparseNewton {
+         try{numeric=pattern.numericMatrix(derivatives);}
+         catch(IllegalArgumentException nonFinite){workspace.invalidate();throw new Nonconvergence("Non-finite Newton Jacobian",x);}
+         try{if(workspace.ordering==null)workspace.ordering=SparseLuSolver.prepareOrdering(pattern.symbolicMatrix());workspace.factorization=workspace.shared.factors(pattern).factor(numeric,workspace.ordering);workspace.matrix=numeric;workspace.jacobianPoint=x.clone();}
+-        catch(SparseLuSolver.SolveFailure failure){workspace.invalidate();throw new Nonconvergence("Singular Newton Jacobian: "+failure.getMessage(),x);}
++        catch(SparseLuSolver.SolveFailure failure){{var h=TRACE_HOOK;if(h!=null)h.singular(TRACE_EQUATIONS.get(),x,numeric);}workspace.invalidate();throw new Nonconvergence("Singular Newton Jacobian: "+failure.getMessage(),x);}
+         return calls;
+     }
+     private static double[] evaluate(Equations equations,double[] variables,int size) {
+diff --git a/tools/unified-thermo-port-forms/hold-fuzz-bundled/hold-fuzz.init.gradle b/tools/unified-thermo-port-forms/hold-fuzz-bundled/hold-fuzz.init.gradle
+index 5fe3663ce..5fd4aa5f4 100644
+--- a/tools/unified-thermo-port-forms/hold-fuzz-bundled/hold-fuzz.init.gradle
++++ b/tools/unified-thermo-port-forms/hold-fuzz-bundled/hold-fuzz.init.gradle
+@@ -27,6 +27,7 @@ gradle.projectsEvaluated {
+         if (root.findProperty('holdFuzzTimeScale')) systemProperty 'holdFuzz.timeScale', root.findProperty('holdFuzzTimeScale')
+         systemProperty 'holdFuzz.pipeBetween', root.findProperty('holdFuzzPipeBetween') ?: 'true'
+         systemProperty 'holdFuzz.out', root.findProperty('holdFuzzOut') ?: new File(here, 'logs/report.txt').absolutePath
++        ["holdFuzzTrace":"holdFuzz.trace","holdFuzzTraceIsland":"holdFuzz.traceIsland","holdFuzzTraceFrom":"holdFuzz.traceFrom","holdFuzzTraceNode":"holdFuzz.traceNode"].each { k, v -> if (root.findProperty(k)) systemProperty v, root.findProperty(k) }
+         testLogging { showStandardStreams = true }
+         outputs.upToDateWhen { false }
+     }
+diff --git a/tools/unified-thermo-port-forms/hold-fuzz-bundled/src/HoldFuzzTest.java b/tools/unified-thermo-port-forms/hold-fuzz-bundled/src/HoldFuzzTest.java
+index 1987e0cad..05254cd0b 100644
+--- a/tools/unified-thermo-port-forms/hold-fuzz-bundled/src/HoldFuzzTest.java
++++ b/tools/unified-thermo-port-forms/hold-fuzz-bundled/src/HoldFuzzTest.java
+@@ -340,7 +340,9 @@ class HoldFuzzTest {
+             }
+             for(long request:List.copyOf(attempts.keySet())) {
+                 var attempt=attempts.remove(request);var command=commands.remove(request);
++                TraceProbe.before(attempt.islandId(),attempt.slice());
+                 var result=(ProcessSolveJobs.FluidIslandSolveResult)command.solve(NEVER);
++                TraceProbe.after(ledger.onlineTick(),attempt.islandId(),attempt.slice(),result);
+                 if(COKING){result.candidate().ifPresent(c->closure(command.model(),command.snapshot(),c,attempt.islandId(),attempt.slice()));if(firstCoke>=0)solvedAfter++;}
+                 coordinator.completed(attempt,Optional.of(result));
+             }
+diff --git a/tools/unified-thermo-port-forms/hold-fuzz-bundled/src/NetworkTraceHook.java b/tools/unified-thermo-port-forms/hold-fuzz-bundled/src/NetworkTraceHook.java
+new file mode 100644
+index 000000000..77079d74d
+--- /dev/null
++++ b/tools/unified-thermo-port-forms/hold-fuzz-bundled/src/NetworkTraceHook.java
+@@ -0,0 +1,131 @@
++package com.wormzjl.icheme.science.fluid.network;
++
++import com.wormzjl.icheme.science.fluid.linalg.SparseMatrix;
++import com.wormzjl.icheme.science.fluid.solver.SparseNewton;
++import java.io.PrintWriter;
++import java.util.*;
++
++/**
++ * Temporary trace probe (hold trace of bundled 707 and coking 15, 2026-11-24): at a singular Newton factorization of a step
++ * pass, the matrix's zero columns and rows, a dense complete-pivot elimination's rank, its null vectors (right: the
++ * unknowns that move together with no equation to fix them; left: the rows that depend on each other), each index named
++ * in the island's terms; at a failed Newton, the largest residual rows. Armed by TraceProbe for one island.
++ */
++public final class NetworkTraceHook implements SparseNewton.TraceHook {
++    public static volatile boolean ARMED;
++    public static PrintWriter out;
++    public static int singularLimit=3,failedLimit=40;
++    static int singulars,failures;
++    public static void interval(){singulars=0;failures=0;}
++
++    static String column(StepEquations e,int c) {
++        for(int node=0;node<e.layout.length;node++)if(e.layout[node]!=null&&c>=e.offsets[node]&&c<e.offsets[node]+e.layout[node].size())
++            return "node"+node+"("+e.graph.reservoirs().get(node).kind()+")."+e.layout[node].probeColumn(c-e.offsets[node]);
++        if(c>=e.edgeOffset&&c<e.edgeOffset+e.graph.pipes().size())return "pipe"+(c-e.edgeOffset)+".flow";
++        for(int p=0;p<e.graph.pipes().size();p++){if(e.controlOffsets[p]==c)return "pipe"+p+".control";if(e.filterOffsets[p]==c)return "pipe"+p+".filter";
++            for(int end=0;end<2;end++)if(e.weirOffsets[p][end]==c)return "pipe"+p+".weir"+end;}
++        return "?"+c;
++    }
++    static String row(StepEquations e,int r) {
++        for(int node=0;node<e.layout.length;node++)if(e.layout[node]!=null&&r>=e.offsets[node]&&r<e.offsets[node]+e.layout[node].size()) {
++            boolean junction=e.graph.reservoirs().get(node).junction();
++            return "node"+node+"("+e.graph.reservoirs().get(node).kind()+")."+e.layout[node].probeRow(r-e.offsets[node],junction);
++        }
++        if(r>=e.edgeOffset&&r<e.edgeOffset+e.graph.pipes().size())return "pipe"+(r-e.edgeOffset)+".law";
++        for(int p=0;p<e.graph.pipes().size();p++){if(e.controlOffsets[p]==r)return "pipe"+p+".controlRow";if(e.filterOffsets[p]==r)return "pipe"+p+".filterRow";
++            for(int end=0;end<2;end++)if(e.weirOffsets[p][end]==r)return "pipe"+p+".weirRow"+end;}
++        return "?"+r;
++    }
++    static String col(SparseNewton.Equations eq,int c){return eq instanceof StepEquations e?column(e,c):"#"+c;}
++    static String rowName(SparseNewton.Equations eq,int r){return eq instanceof StepEquations e?row(e,r):"#"+r;}
++
++    static void state(SparseNewton.Equations eq,double[] x) {
++        if(!(eq instanceof StepEquations e)){out.println("    equations="+eq.getClass().getName()+" size="+eq.size());return;}
++        out.println("    pass dt="+e.dt+" size="+e.size+" modes="+e.modes);
++        for(int node=0;node<e.layout.length;node++) {
++            var r=e.graph.reservoirs().get(node);var s=new StringBuilder("    node").append(node).append(' ').append(r.kind()).append(" id=").append(r.id()).append(" m=").append(r.state().mass()).append(" dry=").append(e.dry[node]);
++            if(e.layout[node]!=null&&r.junction()){try{var d=e.layout[node].decode(x,e.offsets[node]);s.append(" decoded[l,a,v m3]=").append(d.liquidSlotVolume()).append(",").append(d.aqueousSlotVolume()).append(",").append(d.vaporVolume()).append(" vapMol=").append(sum(d.vaporAmounts()));}catch(RuntimeException ex){s.append(" decode=").append(ex.getMessage());}}
++            if(e.layout[node]!=null){var l=e.layout[node];s.append(" offset=").append(e.offsets[node]).append(" size=").append(l.size()).append(' ').append(l.probeSlots());
++                s.append(" P=").append(1e5*Math.exp(x[e.offsets[node]+l.pressureVariable()])).append(" T=").append(l.temperature(x,e.offsets[node]));}
++            s.append(" phases[l,a,v]=").append(r.state().liquidSlotVolume()).append(',').append(r.state().aqueousSlotVolume()).append(',').append(r.state().vaporVolume()).append(" solidKg=").append(r.state().solids().massKg());
++            out.println(s);
++        }
++        for(int p=0;p<e.graph.pipes().size();p++){var pipe=e.graph.pipes().get(p);out.println("    pipe"+p+" "+pipe.first()+"->"+pipe.second()+" "+pipe.control().getClass().getSimpleName()+" mode="+(p<e.modes.size()?e.modes.get(p):"?")+" closed="+(e.boundaryClosed==null?"?":e.boundaryClosed[p])+" y="+x[e.edgeOffset+p]+(e.filterOffsets[p]>=0?" filterUnknown="+x[e.filterOffsets[p]]:""));}
++    }
++
++    @Override public synchronized void singular(SparseNewton.Equations eq,double[] x,SparseMatrix m) {
++        if(!ARMED||singulars++>=singularLimit)return;
++        int n=m.size();double[][] a=new double[n][n];double largest=0;
++        for(int c=0;c<n;c++)for(int k=m.columnStart(c);k<m.columnEnd(c);k++){a[m.rowAt(k)][c]=m.valueAt(k);}
++        double[] rowMax=new double[n],colMax=new double[n];
++        for(int r=0;r<n;r++)for(int c=0;c<n;c++){double v=Math.abs(a[r][c]);rowMax[r]=Math.max(rowMax[r],v);colMax[c]=Math.max(colMax[c],v);largest=Math.max(largest,v);}
++        out.println("  SINGULAR size="+n+" nonzeros="+m.nonzeroCount()+" largest="+largest);
++        state(eq,x);
++        for(int c=0;c<n;c++)if(colMax[c]<=1e-12*largest){var s=new StringBuilder("    ZERO_COLUMN "+c+" "+col(eq,c)+" max="+colMax[c]+" x="+x[c]+" entries:");
++            for(int k=m.columnStart(c);k<m.columnEnd(c);k++)s.append(' ').append(rowName(eq,m.rowAt(k))).append('=').append(m.valueAt(k));out.println(s);}
++        for(int r=0;r<n;r++)if(rowMax[r]<=1e-12*largest)out.println("    SMALL_ROW "+r+" "+rowName(eq,r)+" max="+rowMax[r]);
++        // Per empty column: the Newton's difference step, the residual at x and at x + step, the rows that moved, and the
++        // column's own mixing row's value; the same at steps 1e3, 1e6 and 1e9 times larger.
++        for(int c=0;c<n;c++)if(colMax[c]<=1e-12*largest)try {
++            double[] f=eq.residual(x.clone());String own=col(eq,c);String mf=own.replaceFirst("\\.n\\[(c\\d+),s\\d\\]",".massFraction[$1]");int mfRow=-1;
++            for(int r=0;r<n;r++)if(rowName(eq,r).equals(mf))mfRow=r;
++            double step0=1e-6*eq.differenceScale(c,x[c]);
++            var s=new StringBuilder("    STEP_PROBE "+own+" x="+x[c]+" step="+step0+" mixRow="+(mfRow<0?"none":rowName(eq,mfRow)+" f="+f[mfRow]));
++            for(double k:new double[]{1,1e3,1e6,1e9}){double[] t=x.clone();t[c]+=k*step0;double[] g=eq.residual(t);int moved=0;double big=0;for(int r=0;r<n;r++)if(g[r]!=f[r]){moved++;big=Math.max(big,Math.abs(g[r]-f[r]));}
++                s.append(" | x").append(k).append(": rowsMoved=").append(moved).append(" maxChange=").append(big);if(mfRow>=0)s.append(" mixChange=").append(g[mfRow]-f[mfRow]);}
++            out.println(s);
++        }catch(RuntimeException ex){out.println("    STEP_PROBE "+col(eq,c)+" failed: "+ex);}
++        // Row-scaled, as the LU scales.
++        double[][] b=new double[n][];for(int r=0;r<n;r++){b[r]=a[r].clone();if(rowMax[r]>0)for(int c=0;c<n;c++)b[r][c]/=rowMax[r];}
++        nullVector(eq,b,n,"RIGHT_NULL",false);
++        double[][] t=new double[n][n];for(int r=0;r<n;r++)for(int c=0;c<n;c++)t[c][r]=b[r][c];
++        nullVector(eq,t,n,"LEFT_NULL",true);
++        out.flush();
++    }
++    static void nullVector(SparseNewton.Equations eq,double[][] a,int n,String label,boolean rows) {
++        a=Arrays.stream(a).map(double[]::clone).toArray(double[][]::new);
++        int[] pc=new int[n];for(int i=0;i<n;i++)pc[i]=i;double first=0;int rank=n;double[] pivots=new double[n];
++        for(int k=0;k<n;k++) {
++            int br=-1,bc=-1;double best=-1;
++            for(int r=k;r<n;r++)for(int c=k;c<n;c++){double v=Math.abs(a[r][c]);if(v>best){best=v;br=r;bc=c;}}
++            if(k==0)first=best;pivots[k]=best;
++            if(best<=1e-14*first){rank=k;break;}
++            var tmp=a[k];a[k]=a[br];a[br]=tmp;
++            for(int r=0;r<n;r++){double v=a[r][k];a[r][k]=a[r][bc];a[r][bc]=v;}int ti=pc[k];pc[k]=pc[bc];pc[bc]=ti;
++            for(int r=k+1;r<n;r++){double f=a[r][k]/a[k][k];if(f==0)continue;for(int c=k;c<n;c++)a[r][c]-=f*a[k][c];}
++        }
++        var s=new StringBuilder("    ").append(label).append(" rank=").append(rank).append(" of ").append(n).append(" last pivots:");
++        for(int k=Math.max(0,Math.min(rank,n)-4);k<Math.min(n,rank+1);k++)s.append(' ').append(pivots[k]/first);
++        out.println(s);
++        if(rank==n)return;
++        for(int free=rank;free<Math.min(n,rank+2);free++) {
++            double[] v=new double[n];v[free]=1;
++            for(int k=rank-1;k>=0;k--){double sum=0;for(int j=k+1;j<n;j++)sum+=a[k][j]*v[j];v[k]=-sum/a[k][k];}
++            double max=0;for(double d:v)max=Math.max(max,Math.abs(d));
++            var line=new StringBuilder("      vector").append(free-rank).append(':');
++            Integer[] order=new Integer[n];for(int i=0;i<n;i++)order[i]=i;Arrays.sort(order,(p,q)->Double.compare(Math.abs(v[q]),Math.abs(v[p])));
++            for(int i:order){if(Math.abs(v[i])<1e-6*max)break;int orig=pc[i];line.append(' ').append(rows?rowName(eq,orig):col(eq,orig)).append('=').append(String.format("%.4g",v[i]/max));}
++            out.println(line);
++        }
++    }
++
++    static double sum(double[] v){double t=0;for(double d:v)t+=d;return t;}
++    public static int watchNode=-1;static String lastStart="";
++    @Override public synchronized void started(SparseNewton.Equations eq,double[] x) {
++        if(!ARMED||watchNode<0||!(eq instanceof StepEquations e)||watchNode>=e.layout.length)return;
++        var r=e.graph.reservoirs().get(watchNode);var st=r.state();
++        String line="  PASS dt="+e.dt+" size="+e.size+" node"+watchNode+" start[l,a,v m3]="+st.liquidSlotVolume()+","+st.aqueousSlotVolume()+","+st.vaporVolume()+" startVapMol="+sum(st.vaporAmounts())+" layout="+(e.layout[watchNode]==null?"none":e.layout[watchNode].probeSlots()+" size="+e.layout[watchNode].size());
++        if(!line.equals(lastStart))out.println(line);lastStart=line;
++    }
++    @Override public synchronized void failed(SparseNewton.Equations eq,double[] x,double[] f,String reason) {
++        if(!ARMED||failures++>=failedLimit)return;
++        int n=f.length;Integer[] order=new Integer[n];for(int i=0;i<n;i++)order[i]=i;
++        Arrays.sort(order,(p,q)->Double.compare(Math.abs(f[q]),Math.abs(f[p])));
++        var s=new StringBuilder("  NEWTON_FAILED ").append(reason).append(" size=").append(n).append(" norm=").append(eq.residualNorm(f));
++        if(eq instanceof StepEquations e)s.append(" dt=").append(e.dt).append(" modes=").append(e.modes);
++        s.append(" top:");
++        for(int i=0;i<Math.min(5,n);i++)s.append(' ').append(rowName(eq,order[i])).append('=').append(String.format("%.3e",f[order[i]]));
++        int bad=0;for(double v:f)if(!Double.isFinite(v))bad++;s.append(" nonfinite=").append(bad);
++        out.println(s);out.flush();
++    }
++}
+diff --git a/tools/unified-thermo-port-forms/hold-fuzz-bundled/src/TraceProbe.java b/tools/unified-thermo-port-forms/hold-fuzz-bundled/src/TraceProbe.java
+new file mode 100644
+index 000000000..40eb2e8c8
+--- /dev/null
++++ b/tools/unified-thermo-port-forms/hold-fuzz-bundled/src/TraceProbe.java
+@@ -0,0 +1,62 @@
++package com.wormzjl.icheme.runtime.fluid;
++
++import com.wormzjl.icheme.runtime.ProcessSolveJobs;
++import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
++import com.wormzjl.icheme.science.fluid.network.NetworkTraceHook;
++import com.wormzjl.icheme.science.fluid.solver.SparseNewton;
++import java.io.*;
++import java.nio.file.*;
++import java.util.*;
++
++/**
++ * Temporary trace probe (hold trace of bundled 707 and coking 15, 2026-11-24): per island solve, the counter differences,
++ * the result's substeps and rejection reasons; from tick -DholdFuzz.traceFrom on, each attempt with the counters it spent,
++ * and NetworkTraceHook's singular and failed-Newton dumps. Writes to -DholdFuzz.trace; silent without it.
++ * Island filter -DholdFuzz.traceIsland (default -1: all).
++ */
++final class TraceProbe {
++    static final String OUT=System.getProperty("holdFuzz.trace");
++    static final long ISLAND=Long.getLong("holdFuzz.traceIsland",-1L),FROM=Long.getLong("holdFuzz.traceFrom",Long.MAX_VALUE);
++    static final List<String> NAMES=List.of("newtonSolves","newtonIterations","newtonBacktracks","stepAttempts","stepAttemptsAccepted","residualEvaluations","jacobianBuilds","luFactorizations","restIntervals","restStops","activeSetPasses","implicitSolves");
++    static final List<String> PER_ATTEMPT=List.of("newtonSolves","newtonIterations","newtonBacktracks","residualEvaluations","jacobianBuilds","activeSetPasses");
++    static PrintWriter out;
++    static Map<String,Long> before;
++    static final List<long[]> attemptCounters=new ArrayList<>();
++    static long[] last;
++    static long[] counters(){var c=SolverDiagnostics.sample().counters();long[] v=new long[PER_ATTEMPT.size()];for(int i=0;i<v.length;i++)v[i]=c.getOrDefault(PER_ATTEMPT.get(i),0L);return v;}
++    static PrintWriter out() {
++        if(out==null)try{out=new PrintWriter(Files.newBufferedWriter(Path.of(OUT)),true);NetworkTraceHook.out=out;NetworkTraceHook.watchNode=Integer.getInteger("holdFuzz.traceNode",-1);SparseNewton.TRACE_HOOK=new NetworkTraceHook();}catch(IOException e){throw new UncheckedIOException(e);}
++        return out;
++    }
++    static void before(long island,IslandClock.Slice slice) {
++        if(OUT==null)return;
++        out();
++        try{var f=SolverDiagnostics.class.getDeclaredField("ATTEMPTS");f.setAccessible(true);var l=(List<?>)f.get(null);synchronized(l){l.clear();}}catch(ReflectiveOperationException e){throw new IllegalStateException(e);}
++        boolean armed=(ISLAND<0||island==ISLAND)&&slice.startTick()>=FROM;
++        NetworkTraceHook.ARMED=armed;NetworkTraceHook.interval();attemptCounters.clear();
++        if(armed){last=counters();SolverDiagnostics.ATTEMPT_HOOK=()->{long[] now=counters();long[] d=new long[now.length];for(int i=0;i<d.length;i++)d[i]=now[i]-last[i];attemptCounters.add(d);last=now;
++            out.println("  ATTEMPT_END #"+(attemptCounters.size()-1));};}
++        else SolverDiagnostics.ATTEMPT_HOOK=null;
++        before=SolverDiagnostics.sample().counters();
++        if(armed)out.println("BEGIN island="+island+" slice="+slice.startTick()+"-"+slice.endTick());
++    }
++    static void after(long tick,long island,IslandClock.Slice slice,ProcessSolveJobs.FluidIslandSolveResult result) {
++        if(OUT==null)return;
++        NetworkTraceHook.ARMED=false;SolverDiagnostics.ATTEMPT_HOOK=null;
++        if(ISLAND>=0&&island!=ISLAND)return;
++        var s=SolverDiagnostics.sample();var line=new StringBuilder("SOLVE tick=").append(tick).append(" island=").append(island).append(" slice=").append(slice.startTick()).append('-').append(slice.endTick());
++        for(var n:NAMES)line.append(' ').append(n).append('=').append(s.counters().getOrDefault(n,0L)-before.getOrDefault(n,0L));
++        line.append(" detail=").append(result.detail().replace('\n',' '));
++        result.candidate().ifPresent(c->line.append(" adv=").append(c.advancedSeconds()).append(" acc=").append(c.acceptedSubsteps()).append(" rej=").append(c.rejectedSubsteps()).append(" reasons=").append(c.rejectionReasons()));
++        if(result.candidate().isEmpty())line.append(" candidate=none");
++        out.println(line);
++        if(slice.startTick()>=FROM) {
++            var a=s.attempts();
++            var steps=new StringBuilder("  ATTEMPTS n=").append(a.size()).append(" (index step A/R dominant error | ").append(String.join(",",PER_ATTEMPT)).append(")\n");
++            for(int i=0;i<a.size();i++){var x=a.get(i);steps.append("    ").append(x.index()).append(' ').append(x.step()).append(' ').append(x.accepted()?'A':'R').append(' ').append(x.dominant()).append(' ').append(x.error());
++                if(i<attemptCounters.size())steps.append(" | ").append(Arrays.toString(attemptCounters.get(i)));steps.append('\n');}
++            out.print(steps);
++        }
++        out.flush();
++    }
++}
