@@ -113,18 +113,16 @@ public final class ExchangerRelay {
         }
     }
 
-    /** The bypass valve and optional passage valve, with the combined feed and mixed product flow taps. */
-    public record PhysicalBypass(long valve,@Nullable HeatControl controller,@Nullable FlowTap feed,@Nullable FlowTap product,
-                                 long exchangerValve) {
-        public PhysicalBypass(long valve,HeatControl controller){this(valve,controller,null,null,0);}
-        public PhysicalBypass(long valve,@Nullable HeatControl controller,@Nullable FlowTap feed,@Nullable FlowTap product) {
-            this(valve,controller,feed,product,0);
-        }
+    /**
+     * The bypass valve and the passage valve, with the combined feed and mixed product flow taps. A station whose bypass valve
+     * is not bound ({@code valve} 0) has no controller; a controlled one has both taps.
+     */
+    public record PhysicalBypass(long valve,@Nullable HeatControl controller,FlowTap feed,@Nullable FlowTap product,long exchangerValve) {
         public PhysicalBypass {
-            if(valve<0||valve==0&&controller!=null||exchangerValve<0||exchangerValve>0&&exchangerValve==valve)
-                throw new IllegalArgumentException("Invalid bypass valve");
+            Objects.requireNonNull(feed);
+            if(valve<0||valve==0&&controller!=null||exchangerValve<=0||exchangerValve==valve)throw new IllegalArgumentException("Invalid bypass valve");
+            if(controller!=null&&product==null)throw new IllegalArgumentException("A controlled bypass reads its product");
         }
-        boolean paired(){return exchangerValve>0;}
     }
 
     /** A fitted bypass's share of the feed through the exchanger and why it stands there ({@link #mixing}). */

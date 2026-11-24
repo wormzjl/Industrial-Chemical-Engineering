@@ -148,7 +148,7 @@ final class ExchangerCoupling {
         var stream=stream(graph,flows,pipe,model);
         var operation=operations.get(pipe);
         var physical=operation==null?null:operation.physicalBypass();
-        if(stream==null||physical==null||physical.feed()==null)return stream;
+        if(stream==null||physical==null)return stream;
         double feed=physical.feed().flow(graph,flows);
         return Double.isFinite(feed)?stream.withFeedMassFlow(feed):stream;
     }

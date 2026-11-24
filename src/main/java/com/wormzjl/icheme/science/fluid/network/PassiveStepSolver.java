@@ -1774,15 +1774,13 @@ public final class PassiveStepSolver {
             var physical=operation==null?null:operation.physicalBypass();
             var trim=physical==null?null:physical.controller();
             int trimValve=trim==null?-1:valvePipe(graph,physical.valve());
-            boolean paired=physical!=null&&physical.paired();
-            int exchangerValve=!paired||trim==null?-1:valvePipe(graph,physical.exchangerValve());
-            // Leave the branches to their hydraulic laws until an accepted forward flow supplies a trim basis.
+            int exchangerValve=trim==null?-1:valvePipe(graph,physical.exchangerValve());
+            // Leave the branches to their hydraulic laws until an accepted forward flow supplies a trim basis. A controlled
+            // station has both taps (ExchangerRelay.PhysicalBypass).
             double around=trimValve>=0&&known?flows[trimValve]:0;
-            double feed=physical==null||physical.feed()==null?flow+around:physical.feed().flow(graph,flows);
-            double product=physical==null||physical.product()==null?flow+around:physical.product().flow(graph,flows);
-            boolean trimValid=trimValve>=0&&known&&flow>=0&&around>=0&&feed>0&&product>=0;
-            if(paired)trimValid=trimValid&&exchangerValve>=0&&flows[exchangerValve]>=0
-                    &&physical.feed()!=null&&physical.product()!=null
+            double feed=physical==null?flow+around:physical.feed().flow(graph,flows);
+            boolean trimValid=trimValve>=0&&known&&flow>=0&&around>=0&&feed>0&&physical.product().flow(graph,flows)>=0
+                    &&exchangerValve>=0&&flows[exchangerValve]>=0
                     &&!((FlowControl.ControlValve)graph.pipes().get(trimValve).control()).bare()
                     &&!((FlowControl.ControlValve)graph.pipes().get(exchangerValve).control()).bare();
             double trimTarget=Double.NaN;
@@ -1831,15 +1829,14 @@ public final class PassiveStepSolver {
             else if(valve>=0&&operation.feed()&&partner!=null)target=operation.ratio()*Math.abs(partner.feedMassFlow());
             pipes=withValveTarget(graph,pipes,valve,target,false);
             // A fitted bypass (HEAT_CONTROL_PLAN.md section 10): the share of the feed through the exchanger is mixing arithmetic on
-            // the legs' own outflows as the slice starts (ExchangerRelay.mixing). One valve: its bypass part. A pair: one leg
-            // regulates to its part of the feed, the other stands open, so the feed follows the line (paired).
+            // the legs' own outflows as the slice starts (ExchangerRelay.mixing): one leg regulates to its part of the feed, the
+            // other stands open, so the feed follows the line (paired).
             var legs=trimValid?mixing(graph,pipe,flow,physical,trimValve,feed,flows,side,curves,checkpoint):null;var mixing=legs==null?null:legs.mixing();
-            if(mixing!=null&&paired)trimTarget=paired(graph,pipes,exchangerValve,trimValve,mixing.share(),feed,flows);
-            else if(mixing!=null)trimTarget=(1-mixing.share())*feed;
-            if(mixing!=null&&paired)pipes=withValveTarget(graph,pipes,exchangerValve,pairedPassage,true);
-            pipes=withValveTarget(graph,pipes,trimValve,trimTarget,paired);
-            // Stage 2: the regulating leg holds the target by the legs' energy balance in the step (bypassRow).
-            if(legs!=null)bypassRow(graph,pipe,flow,physical,paired&&pairedRegulates?exchangerValve:trimValve,trimValve,flows,legs,side,checkpoint);
+            if(mixing!=null){trimTarget=paired(graph,pipes,exchangerValve,trimValve,mixing.share(),feed,flows);pipes=withValveTarget(graph,pipes,exchangerValve,pairedPassage,true);}
+            pipes=withValveTarget(graph,pipes,trimValve,trimTarget,true);
+            // Stage 2: the regulating leg holds the target by the legs' energy balance in the step (bypassRow). Legs always carry
+            // a mixing, so paired set pairedRegulates just above.
+            if(legs!=null)bypassRow(graph,pipe,flow,physical,pairedRegulates?exchangerValve:trimValve,trimValve,flows,legs,side,checkpoint);
             // The side's limit: a share at its end short of the target, or held back by the low limit, shows on its status.
             if(mixing!=null)planned=planned.withInputs(planned.wall(),planned.bypass(),planned.giveBack(),planned.active(),mixing.limit());
             // The unit's UA (D16) is a reading: one within its deadband of the last stands, so a steady plant keeps its graph.
@@ -1884,8 +1881,8 @@ public final class PassiveStepSolver {
     /**
      * A fitted bypass's share for the slice ({@link ExchangerRelay#mixing}): the stream leaving the exchanger's body (the side's
      * receiving end, at {@code sideFlow}) and the bypass valve's outflow (its donor's end), both as the slice starts, against the
-     * target on the feed's curve at the mixer's pressure (the split's stream; the side's donor and receiving end without the
-     * taps). The region between the valves and the product tap holds no heat, so their mix is the product's at steady state for
+     * target on the feed's curve at the mixer's pressure (the split's stream; the side's donor and receiving end where a tap's
+     * connection is not in the island). The region between the valves and the product tap holds no heat, so their mix is the product's at steady state for
      * any layout of the legs.
      */
     private @Nullable Legs mixing(PassiveNetwork graph,PassiveNetwork.Pipe pipe,double sideFlow,ExchangerRelay.PhysicalBypass physical,int bypassValve,
@@ -1899,8 +1896,8 @@ public final class PassiveStepSolver {
         double bypassed=PortStreams.endSpecificEnthalpy(model,around,bypass.portAt(from),bypass.volume());
         HeatCurve product=null;
         int split=donor,mixer=out;var feedPipe=pipe;
-        if(physical.feed()!=null&&physical.feed().index(graph)>=0){feedPipe=graph.pipes().get(physical.feed().index(graph));split=physical.feed().forward()?feedPipe.second():feedPipe.first();}
-        if(physical.product()!=null&&physical.product().index(graph)>=0){var productPipe=graph.pipes().get(physical.product().index(graph));mixer=physical.product().forward()?productPipe.first():productPipe.second();}
+        if(physical.feed().index(graph)>=0){feedPipe=graph.pipes().get(physical.feed().index(graph));split=physical.feed().forward()?feedPipe.second():feedPipe.first();}
+        if(physical.product().index(graph)>=0){var productPipe=graph.pipes().get(physical.product().index(graph));mixer=physical.product().forward()?productPipe.first():productPipe.second();}
         var start=graph.reservoirs().get(split).state();double pressure=graph.reservoirs().get(mixer).state().pressure();
         if(control.target()==HeatControl.Target.OUTLET_TEMPERATURE||control.lowLimit()>0) {
             double low=Math.min(Math.min(start.temperature(),leaving.temperature()),around.temperature()),high=Math.max(Math.max(start.temperature(),leaving.temperature()),around.temperature());
