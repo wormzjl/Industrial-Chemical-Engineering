@@ -115,3 +115,23 @@ Printed results that moved against `c74064529` (no pinned reference fails):
 The let-down is the first case outside the rig of the defect the bound was designed on: a cushion collapsed by one Newton step, then folded away.
 
 Left open: the taut rigid tank whose fresh Jacobians repeat the collapse over several bounded steps (941's state, first pass); the active-set cycle between a pinned and a sealed pass (one grid cell); `TraceStepFloorTest`'s moved residual; `PhaseLayout`'s own two step bounds. Form A stays parked: the failing cell converges without it.
+
+## Bundled 678: the one new hold of the final lane (2026-11-24, traced by thread `hold-trace`, three runs of the seed alone; probes `92faa141a`)
+
+Expected: a crude generator feeds a junction; one line goes to a void, one (0.57 kg/s) into the top of a 1 m3 bag tank, whose bottom drains through 5 cm of line, 3 m down, into a second bag tank. The drain carries far more than arrives, so the first tank runs as a pass-through with a film of about 0.1 kg (residence about 0.2 s), and the second fills at 0.57 kg/s. Steps of seconds should pass.
+
+What the code does (measured):
+
+| | `c74064529` (no bound) | `979e92dea` (the bound, no merge) and the head |
+|---|---|---|
+| Seed | clean to tick 14,355 | held at tick 1968 (committed 1876), wall deadline; the two give the tank's holdup equal bit for bit, so the merge is ruled out |
+| The tank at tick 1876 | 1.145 kg of air in 1 m3, its placement state | 0.1213 kg of crude, no air, 1.97e-4 m3 |
+| The tank at tick 1968 | 2.740 kg | 0.1106 kg |
+| The 18.2 s interval | 5 attempts: 4 s rejected; 2, 4, 8 and 4.2 s accepted | 492 attempts in the 3 s budget, 10.97 s reached; after 4 s down to 1/16 s are rejected, one 5-attempt cycle 92 times between 1/64 and 1/16 s, the tank running dry and refilling in each |
+| Pinned passes (oil at its holdup, gas for the rest) | none converges in 18 intervals (0 of 11): each is rescued by the fold and the run-dry seed, or the step is rejected | some converge (3 of 21 in the interval) |
+| Newton | | 993 solves, 208 on the iteration limit, 294 stalled; a ratio sets the bound in 20 % of the iterations, all at this tank's vapour slot (the crude's light ends, about 0.1 g, against 17.8 g passing in a 1/32 s step) |
+
+- Ruled out (measured): the six fixes and the one-valve removal (in both runs), the merge (run on `979e92dea`), a pass loop without end (no pass key repeats; at most 4 passes an attempt).
+- The cost is the step size, not the iterations: a cycle advances 0.109 s in about 31 ms, and with the failing pinned solve at 3 iterations instead of 30 the interval would still need about 4 s against 3 s (candidate, from the per-attempt times).
+- Reading (candidate): with the bound the tank reaches the pass-through film, the state the port's segment rule cannot step over (the film is what arrives in one step, bundled 941's class; `SEGMENT_ARRIVALS_PLAN.md`, `PORT_LIQUID_RUNOUT_PLAN.md`). Without it the tank never gets there: its pinned passes always fail and it is found at its placement state of air again at ticks 1876, 1974 and 1998, taking crude by the kilogram in 2 to 8 s steps. Not checked: what returns it to that state, and when and how the head's tank lost its air (before the trace's start).
+- So the bound did lead to this hold (the thread's correction of the main thread's first reading), by letting the tank reach a state whose known defect is the run-out law, which is not built.
