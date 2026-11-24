@@ -204,6 +204,37 @@ public final class PhaseLayout {
         for(int component:components)if(local==amountIndex[component])return true;
         return false;
     }
+    /** The component whose slot ratio local column {@code local} is ({@code ln(n_slot / n_reference)}, {@link #decode}); -1 for a total, T, P or a solid moment. */
+    public int ratioComponent(int local) {
+        for(int i:components)for(int slot=0;slot<3;slot++)if(slot!=referenceSlot[i]&&slotIndex[i][slot]==local)return i;
+        return -1;
+    }
+    /** The slot whose ratio local column {@code local} is; -1 where it is none ({@link #ratioComponent}). */
+    public int ratioSlot(int local) {
+        for(int i:components)for(int slot=0;slot<3;slot++)if(slot!=referenceSlot[i]&&slotIndex[i][slot]==local)return slot;
+        return -1;
+    }
+    /** Whether {@code component} has slot {@code slot} in this layout (its reference slot or a ratio). */
+    public boolean hasSlot(int component,int slot){return slotIndex[component][slot]>=0;}
+    /**
+     * The share of {@code component}'s total that {@link #decode} places in {@code slot} at {@code variables}, in decode's own
+     * arithmetic: {@code 1 / sum_j exp(r_j - r_slot)} (the reference's ratio 0) for every slot but the largest, which takes
+     * the remainder; 1 for a component with one slot, 0 for a slot it does not have.
+     */
+    public double slotShare(double[] variables,int offset,int component,int slot) {
+        int i=component;if(slotIndex[i][slot]<0)return 0;
+        int ref=referenceSlot[i],last=ref;double largest=0;
+        for(int k=0;k<3;k++){int at=slotIndex[i][k];if(at<0||k==ref)continue;double r=variables[offset+at];if(r>=largest){largest=r;last=k;}}
+        if(last==ref&&!hasOther(i))return 1;
+        double rest=1,own=0;
+        for(int k=0;k<3;k++) {
+            if(slotIndex[i][k]<0||k==last)continue;
+            double rk=ratio(variables,offset,i,k),denominator=0;
+            for(int j=0;j<3;j++)if(slotIndex[i][j]>=0)denominator+=j==k?1:DeterministicMath.exp(ratio(variables,offset,i,j)-rk);
+            double share=1/denominator;rest-=share;if(k==slot)own=share;
+        }
+        return slot==last?rest:own;
+    }
     public double amountScale(){return amountScale;}
     public double energyScale(){return energyScale;}
     /** Resolve trace amounts relative to their own scale rather than the bulk inventory. This is also the floor

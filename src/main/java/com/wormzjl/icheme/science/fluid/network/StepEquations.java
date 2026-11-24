@@ -144,6 +144,13 @@ final class StepEquations implements SparseNewton.Equations {
      * fluid amount at or below it is a trace that {@link #project} keeps positive instead (see
      * {@link PassiveStepSolver#TRACE_CLAMP_FRACTION}). */
     final double[] clampFloors;
+    /**
+     * Per column, for a slot ratio ({@link PhaseLayout#ratioComponent}): its component, its slot, its node and the
+     * global column of the component's total; -1 for every other column. Read by {@link #maximumStep}.
+     */
+    private final int[] ratioComponents,ratioSlots,ratioNodes,ratioTotals;
+    /** {@code ln(1 / TRACE_RETENTION)}: the largest move of a slot ratio that leaves the slot it takes from {@link PassiveStepSolver#TRACE_RETENTION} of its share. */
+    static final double LOG_RETENTION=-DeterministicMath.log(TRACE_RETENTION);
     /** Edge indices incident to each node, ascending - which is the order the whole-island
      * residual accumulates that node's targets, energy and junction inflows in, so a per-node
      * re-assembly reproduces every accumulator bit for bit. */
@@ -324,6 +331,8 @@ final class StepEquations implements SparseNewton.Equations {
         amountVariables=new boolean[size];solidVariables=new boolean[size];
         differenceFloors=new double[size];clampFloors=new double[size];Arrays.fill(differenceFloors,1);
         seedDifferenceScales=new double[size];Arrays.fill(seedDifferenceScales,-1);
+        ratioComponents=new int[size];ratioSlots=new int[size];ratioNodes=new int[size];ratioTotals=new int[size];
+        Arrays.fill(ratioComponents,-1);Arrays.fill(ratioSlots,-1);Arrays.fill(ratioNodes,-1);Arrays.fill(ratioTotals,-1);
         for(int node=0;node<count;node++)if(layout[node]!=null)for(int local=0;local<layout[node].size();local++) {
             int column=offsets[node]+local;
             amountVariables[column]=layout[node].totalAmountVariable(local);differenceFloors[column]=layout[node].differenceScale(local,0);
@@ -333,6 +342,8 @@ final class StepEquations implements SparseNewton.Equations {
             // On the node's scale in every layout: a layout that resolves traces differences a trace against its own value,
             // and a floor read from that would let a 1e-24 trace bound the step (WPD-2).
             else if(amountVariables[column])clampFloors[column]=TRACE_CLAMP_FRACTION*Math.max(PhaseLayout.BULK_DIFFERENCE_FLOOR,differenceFloors[column]);
+            int component=layout[node].ratioComponent(local);
+            if(component>=0){ratioComponents[column]=component;ratioSlots[column]=layout[node].ratioSlot(local);ratioNodes[column]=node;ratioTotals[column]=offsets[node]+layout[node].amountVariable(component);}
         }
         int components=oldAmounts[0].length;
         targets=new double[count][components];incoming=new double[count][components];fractions=new double[components];
@@ -1053,14 +1064,37 @@ final class StepEquations implements SparseNewton.Equations {
         builtWall=sweepWall=walls;
     }
     @Override public void linearised(){sweepWall=null;}
+    /**
+     * The longest trial step along {@code direction}, by one rule: no held amount loses more than 99 % of itself in one Newton
+     * step ({@link PassiveStepSolver#TRACE_RETENTION}), through either form it takes in the unknowns.
+     * <ul>
+     * <li>Through its total: {@code alpha <= .99 x / -d}. Approach a nonnegative amount boundary directly instead of
+     * repeatedly halving a step that misses it by roundoff; this bounds a trial step and never clips accepted inventory.</li>
+     * <li>Through its split (batch 2026-11-24-junction-trace-slope, SLOT_RATIO_STEP_PLAN.md, owner approval 2026-11-24): a slot
+     * ratio moves at most {@link #LOG_RETENTION} ({@code ln 100}), {@code alpha <= ln 100 / |d|}, where the amount the move
+     * takes from is held: the ratio's own slot for {@code d < 0}, every other slot of the component for {@code d > 0}. The
+     * slot keeps at least 1 % of its share. Measured on the pass-through rig (a tank of 2.30 g of oil under 24.31 g of gas
+     * receiving 72.7 g of crude in 0.1 s): the first step's linearised equilibrium rows asked two oil cuts' vapour ratios to
+     * move by -32, ten times their true move of ln(1/25); taken whole, the cushion went into the liquid slot (1.1e-9 kg of gas
+     * left), every later trial was refused and the step held.</li>
+     * </ul>
+     * Held is the amount rule's own: above {@code clampFloors} of the total's column (the share {@link PhaseLayout#slotShare}
+     * gives the slot, for a ratio). Below it the unknown is not a boundary this step has to respect: a solid moment 1e-30
+     * below its scale would bound alpha at 1e-12, where x+alpha*d is bitwise x for every unknown of order one.
+     */
     public double maximumStep(double[] variables,double[] direction) {
         double alpha=1;
-        // Approach a nonnegative amount boundary directly instead of repeatedly halving a step that misses it by
-        // roundoff; this bounds a trial step and never clips accepted inventory. Below clampFloors the unknown is not a
-        // boundary this step has to respect: a solid moment 1e-30 below its scale would bound alpha at 1e-12, where
-        // x+alpha*d is bitwise x for every unknown of order one.
         for(int c=0;c<edgeOffset;c++)if(amountVariables[c]&&variables[c]>clampFloors[c]&&direction[c]<0)alpha=Math.min(alpha,.99*variables[c]/-direction[c]);
+        for(int c=0;c<edgeOffset;c++)if(ratioComponents[c]>=0&&direction[c]!=0&&losesHeld(variables,c,direction[c]))alpha=Math.min(alpha,LOG_RETENTION/Math.abs(direction[c]));
         return alpha;
+    }
+    /** Whether slot ratio column {@code c} moving by {@code d} takes from a held amount: its own slot's for {@code d < 0}, any other slot's of its component for {@code d > 0} ({@link #maximumStep}). */
+    private boolean losesHeld(double[] variables,int c,double d) {
+        int node=ratioNodes[c],offset=offsets[node],component=ratioComponents[c],total=ratioTotals[c];
+        double amount=variables[total];
+        if(d<0)return amount*layout[node].slotShare(variables,offset,component,ratioSlots[c])>clampFloors[total];
+        for(int slot=0;slot<3;slot++)if(slot!=ratioSlots[c]&&layout[node].hasSlot(component,slot)&&amount*layout[node].slotShare(variables,offset,component,slot)>clampFloors[total])return true;
+        return false;
     }
     /**
      * The other half of the trace rule in {@link #maximumStep}: a fluid amount at or below its floor does not bound the

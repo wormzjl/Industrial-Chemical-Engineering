@@ -39,6 +39,8 @@ public final class PassiveStepSolver {
      * traces (a liquid-full node) differences each trace against its own value, and a floor of 1e-6 of that left every
      * trace above it (batch 2026-11-16-solute-reaction-system, WPD-2: 6.9e-24 mol of hydrogen chloride in a junction of
      * 5.9 mol bounded a step at 2e-21, and the island held).
+     * {@value #TRACE_RETENTION} is also the share of itself a held amount keeps at least in one Newton step through its split:
+     * {@link StepEquations#maximumStep} bounds a slot ratio's move at {@code ln(1/TRACE_RETENTION)} ({@link StepEquations#LOG_RETENTION}).
      */
     static final double TRACE_CLAMP_FRACTION=1e-6,TRACE_RETENTION=.01;
     /**
