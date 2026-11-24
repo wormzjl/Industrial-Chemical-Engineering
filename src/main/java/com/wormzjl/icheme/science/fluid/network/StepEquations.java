@@ -153,6 +153,17 @@ final class StepEquations implements SparseNewton.Equations {
      * evaluation; see {@link PhaseLayout#junctionRows}. */
     final double[] retainedPressures;
     /**
+     * A junction's one open connection in this pass, or -1 (hold fix 3, 2026-11-24). A junction holds no mass, so with one
+     * connection open nothing passes it: its continuity row is that connection's law flow {@code y}, signed into the
+     * junction ({@code y = 0}), in place of the transported net flow {@code q(y) = 0}. Both hold only at {@code y = 0}, but
+     * the transported flow under the velocity cap, {@code q = y (1 + (y/q_cap)^8)^(-1/8)}, has the slope
+     * {@code (1 + r^8)^(-9/8)}, about 0 where the law flow stands far above the cap: coking seed 118's tee, left with one
+     * thin line to a node at 93 kPa while it stood at 38 kPa, gave a pass whose matrix was singular in the tee's pressure
+     * (pivot 4.3e-13) at every step size. The line's own law row then gives the junction's pressure. Open is this pass's
+     * set ({@link PassiveStepSolver#closedEdge}); a junction standing for an emptying vessel (its drain) keeps its row.
+     */
+    final int[] soleConnection;
+    /**
      * The pressure each edge's pressure-dimensioned rows are stated in, so that the single Newton tolerance means the
      * same relative closure on every island: {@code max(1e5, max(P_first, P_second))} from the endpoint states of this
      * pass. Those rows (the hydraulic balance, a mover's law, a valve's regulated inlet pressure and an open
@@ -360,6 +371,13 @@ final class StepEquations implements SparseNewton.Equations {
         for(int node=0;node<count;node++) {
             if(layout[node]==null||!graph.reservoirs().get(node).junction()||pocket[node]<0||unsealed[pocket[node]]||retained[pocket[node]])continue;
             retained[pocket[node]]=true;retainedPressures[node]=graph.reservoirs().get(node).state().pressure();
+        }
+        soleConnection=new int[count];Arrays.fill(soleConnection,-1);
+        for(int node=0;node<count;node++) {
+            if(layout[node]==null||!graph.reservoirs().get(node).junction()||solver.emptyings!=null&&solver.emptyings[node]!=null)continue;
+            int open=-1,lines=0;
+            for(int edge:nodeEdges[node])if(!closedEdge(this.modes.get(edge),this.boundaryClosed[edge])){open=edge;lines++;}
+            if(lines==1)soleConnection[node]=open;
         }
         initialPoint=buildInitial(passStart);
         junctionDonorFirst=new boolean[graph.pipes().size()];
@@ -1362,6 +1380,8 @@ final class StepEquations implements SparseNewton.Equations {
             if(receiver){double reacted=pipe.reactionPower(flow);if(reacted!=0){stored+=dt*reacted;heat+=reacted;}}
         }
         // An emptying vessel standing as a junction (decision D54, emptyingGraph) passes its stock as well as what arrives.
+        int sole=soleConnection[node];
+        if(sole>=0){double y=x[edgeOffset+sole];net=graph.pipes().get(sole).second()==node?y:-y;}
         energy[node]=stored;incomingMass[node]=mass;incomingEnergy[node]=heat;netMass[node]=solver.emptyings!=null&&solver.emptyings[node]!=null?net+solver.emptyings[node].drain():net;
     }
     /** {@code moments.values()} written into {@code into} (P-07): the same three doubles in the same order (mass, volume,
