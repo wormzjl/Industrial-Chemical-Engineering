@@ -105,3 +105,41 @@ What that changes:
 
 - Bundled 941's hold is not reproduced on the rig at `c74064529`. The "4.62 s of 20 s" of fix 5's report was measured at `268cfe45b`, before fix 4. Candidate, not run: fix 4's rule lets the third, pinned pass be solved from a new start where its key had been a cycle. Whether seed 941 is clean is the final lane's to show.
 - The defect left is the one of the failing cell: a pass whose stream changed kind starts from the old stream's law flow, its first step empties a rigid tank's cushion, and the fold of that failed iterate makes a seed the tank cannot hold. Open: whether the start alone sends the pass away (the split run), which rule accepted the step, and why the flash recovery does not fire there.
+
+## The split run and the three reads (2026-11-24, thread `hold-trace`; probes `e39526d25`)
+
+Measured, one run, on the unchanged code (`c74064529`), the failing cell (film 2.30 g, 0.05 s). The first pass's port flow was started at the root of its own hydraulic row under the decided segment (oil pinned, gas for the rest), the other unknowns at the start states; nothing else changed.
+
+| | Unchanged start | Start at the row's root |
+|---|---|---|
+| Start flow | 0.377502 kg/s (the liquid's) | 0.050742 kg/s (drive 32.73 Pa = loss 32.73 Pa, stream 11.0 kg/m3) |
+| First iteration | full step accepted, the cushion moved into the liquid slot | full step meets "Liquid root absent", taken at half |
+| First pass | "Singular Newton Jacobian" after 3 iterations | converges in 15 iterations, end norm 7.5e-12 |
+| Step | holds after the second pass | accepted on the first pass, no recovery |
+
+The answer: the port carries 0.072764 kg/s (cap 0.261): the whole film, 2.3016 g of oil, and 1.3366 g of gas in 0.05 s. The tank goes from 2.30 g to 34.83 g of oil, 24.31 g to 24.51 g of gas, 335.75 K to 330.91 K; the ledger closes at 59.339 g. The cushion's lowest point within the pass is 14.4 g. So the first pass's failure comes from its start flow alone.
+
+Not read: the end state's fluid volume is 0.022434 m3 in the 0.0235 m3 tank at exactly 101,325 Pa.
+
+Read from the code:
+
+- The step that was accepted with the norm rising from 3.64 to 8.35: `SparseNewton.solve` (lines 284 to 312) tests norm descent first, then the natural merit: the correction the candidate would need, under the Jacobian the step was solved with, smaller than the step taken. That test accepted it. It runs at every iteration and backtrack, and it exists so that an almost exact hydraulic row does not force tiny steps. Across a change of phase regime the old Jacobian reads the new residual as small.
+- The flash recovery (`PhaseActiveSet.flashes`) fires only for a rigid vessel whose seed holds no gas and whose iterate fell below the seed's pressure. The first pass's seed holds the cushion; the second pass's seed is the folded iterate at 80.6 kPa and its iterate ends at the void's 101.3 kPa, not below. 941's own state ends its second pass at 2.2 Pa, so it fires there.
+- The fold (`PhaseActiveSet.foldedIterate`, one caller, the failed-pass branch of `solvePasses`) returns the failed iterate's states at every node with the first changed node folded. `folded` judges a rigid vessel's gas by its volume share (under 1e-9: a trace). It does not check the folded state's volume against the vessel's, the iterate's residual, its distance from the seed, or whether the folded phase is content the vessel held at the step's input. The refutation record (D39 B) acts on proposed phases only and does not touch this path.
+
+## The form proposed: a pass starts each flow in the stream its segment draws
+
+Expected: a start value is a guess, and it does not change the answer. It should be a flow the connection could carry in the stream the pass has decided for it.
+
+What the code does (read, `StepEquations` constructor, `StartSeeds.startPoint`): the start flows are the carried point's law flows, or each connection's law on its ends' plain port streams. The segments are decided from those flows afterwards (`startSegments`), and the flows are kept. Where the decision changes a port's stream (here from oil to oil at its holdup plus gas), the flow stays the old stream's: 7.4 times the new stream's law flow in the failing cell.
+
+Form A (proposed): in `startSegments`' rounds, a connection whose leaving end's decided segment pins other phases than the stream its start flow was solved in takes the root of its own hydraulic row under the decided segment, on the start states, as its start flow; the segments are then decided again from the restated flows until they stand (the existing three rounds). The carried point records each end's pinned phases, so a line that stays in its segment keeps its carried flow to the bit. A mover's flow and a closed connection's are not restated.
+
+- Why it stands: under a pinned segment the stream at the holdup `c` is the liquid alone, so where the liquid's law flow is above `c` the pinned row's root is above `c` too, and the decision made on the restated flow is the same. Where it is below `c`, the restated flow says so and the next round decides the plain stream.
+- Measured on the failing cell by the split run (the table above). Not measured: 941's own state at 0.1 s, the other cells of the grid, `SegmentBandTest`'s settle; they are the build's first measurements.
+- Results: a pass whose start decision changes a segment starts elsewhere; its root is the same within the tolerance, its iteration and pass counts move. Passes that keep their segments are untouched.
+
+Not proposed:
+
+- A change of the line search's natural merit. It is a general rule of every solve; the regime jump it accepted came from the start.
+- A check in the fold (volume against the vessel, or no fold of content the vessel held at the input). After form A the measured cell does not reach the fold. If a cell of the build's measurements still does, it comes back with its numbers.
