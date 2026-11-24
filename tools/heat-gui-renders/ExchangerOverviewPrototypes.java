@@ -162,14 +162,14 @@ final class ExchangerOverviewPrototypes {
         var texts = GuiPrototypes.TEXTS;
         return switch (state) {
             case TUBE_AUTO -> new ExchangerOverview.Trim(Side.TUBE, editor, true, Mode.OUTLET_TEMPERATURE,
-                    1.08, .18, .57, null, true, .79);
+                    1.08, .18, .57, null, .79);
             case TUBE_DRY -> new ExchangerOverview.Trim(Side.TUBE, editor, false, Mode.OFF, 0.0, 0.0, .21,
-                    texts.get("overview.exchanger.status.dry"), true, .84);
-            case SHELL_MANUAL -> new ExchangerOverview.Trim(Side.SHELL, editor, false, Mode.OFF, 2.3, .2, .71, null, true, .66);
+                    texts.get("overview.exchanger.status.dry"), .84);
+            case SHELL_MANUAL -> new ExchangerOverview.Trim(Side.SHELL, editor, false, Mode.OFF, 2.3, .2, .71, null, .66);
             case SHELL_DUTY -> new ExchangerOverview.Trim(Side.SHELL, editor, true, Mode.DUTY, 2.3, .2, 1.0,
-                    texts.get("overview.exchanger.status.fully_open"), true, .42);
+                    texts.get("overview.exchanger.status.fully_open"), .42);
             case SHELL_REVERSED -> new ExchangerOverview.Trim(Side.SHELL, editor, false, Mode.OFF, -1.08, null, .57,
-                    texts.get("overview.exchanger.status.reversed"), true, .82);
+                    texts.get("overview.exchanger.status.reversed"), .82);
             case NO_BYPASS -> null;
         };
     }
@@ -192,7 +192,7 @@ final class ExchangerOverviewPrototypes {
         return new ExchangerFigure.Branch(trim.side(), ExchangerFigure.Flow.at(true, trim.bypassFlow()),
                 List.of("Exchanger inlet nozzle"), List.of("Exchanger outlet nozzle"),
                 List.of("Inlet tee"), List.of("Outlet tee"), List.of("Bypass control valve"), List.of("Bypass flowmeter"),
-                trim.paired() ? List.of("CV1 · Exchanger inlet valve") : List.of());
+                List.of("CV1 · Exchanger inlet valve"));
     }
 
     private static void readings(GuiPrototypes.Door d, Rect area, ExchangerOverview.Input input, State state) {

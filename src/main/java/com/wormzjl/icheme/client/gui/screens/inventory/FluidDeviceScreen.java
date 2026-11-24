@@ -2126,7 +2126,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             trim = new ExchangerOverview.Trim(installed, canEdit(), trimAutomatic, trimTarget,
                     branch == null ? null : branch.bypassFlow(), branch == null ? null : branch.bypassShare(),
                     branch == null ? null : branch.valvePosition(), ExchangerOverviewData.trimStatus(branch, FluidDeviceScreen::tr),
-                    exchangerOverview.bypass(heat()).fitted(), branch == null ? null : branch.exchangerValvePosition());
+                    branch == null ? null : branch.exchangerValvePosition());
         }
         return ExchangerOverview.rows(new ExchangerOverview.Input(side, exchangerOverview.readings(data == null ? null : data.view(), side),
                 trim, temperatureUnit, pressureUnit, flowRateUnit), FluidDeviceScreen::tr);

@@ -28,12 +28,7 @@ public final class ExchangerOverview {
     /** Selector and mode follow the draft. Bypass readings refer to the last accepted interval. */
     public record Trim(Side side, boolean canEdit, boolean automatic, HeatUnit.Mode mode, @Nullable Double bypassFlow,
                        @Nullable Double bypassShare, @Nullable Double valvePosition, @Nullable String statusHint,
-                       boolean paired, @Nullable Double exchangerValvePosition) {
-        public Trim(Side side, boolean canEdit, boolean automatic, HeatUnit.Mode mode, @Nullable Double bypassFlow,
-                    @Nullable Double bypassShare, @Nullable Double valvePosition, @Nullable String statusHint) {
-            this(side, canEdit, automatic, mode, bypassFlow, bypassShare, valvePosition, statusHint, false, null);
-        }
-    }
+                       @Nullable Double exchangerValvePosition) {}
 
     public static VesselOverview.Layout layout(int width, int height) {
         return VesselOverview.layout(width, height);
@@ -102,14 +97,10 @@ public final class ExchangerOverview {
                 present(trim.bypassFlow(), rate -> DeviceMeters.value(flow.display(rate))), flow.unit("kg"), trim.statusHint()));
         rows.add(new Column.Reading("bypass:share", texts.get(KEY + "bypass_share"),
                 percent(trim.bypassShare()), "%", trim.statusHint()));
-        if (trim.paired()) {
-            rows.add(new Column.Reading("bypass:cv1", "CV1", percent(trim.exchangerValvePosition()), "%",
-                    texts.get(KEY + "exchanger_valve")));
-            rows.add(new Column.Reading("bypass:cv2", "CV2", percent(trim.valvePosition()), "%",
-                    texts.get(KEY + "bypass_valve")));
-        } else if (trim.valvePosition() != null) {
-            rows.add(new Column.Reading("bypass:position", texts.get(KEY + "valve_position"), percent(trim.valvePosition()), "%", null));
-        }
+        rows.add(new Column.Reading("bypass:cv1", "CV1", percent(trim.exchangerValvePosition()), "%",
+                texts.get(KEY + "exchanger_valve")));
+        rows.add(new Column.Reading("bypass:cv2", "CV2", percent(trim.valvePosition()), "%",
+                texts.get(KEY + "bypass_valve")));
         return new Column.Group(texts.get("bypass"), trim.statusHint(), rows);
     }
 
