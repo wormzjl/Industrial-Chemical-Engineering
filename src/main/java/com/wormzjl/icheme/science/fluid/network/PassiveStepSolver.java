@@ -2297,10 +2297,12 @@ public final class PassiveStepSolver {
         return true;
     }
     /** The mint ({@link PassiveNetwork#mintJunctions}): every junction's state from the balance on the island's own states
-     * under the start modes, its round 0 the supplier composition ({@link BalanceStart#supplierSeeds}); null for every other node; a
-     * junction the balance does not state (one nothing reaches, or a set no source drives, {@code BalanceNet.driven}) keeps the
-     * state it was built with: round 0's seed is a start for the balance's pressures, not an answer, and kept, it put the
-     * supply's 4 bar water into lines behind a stopped pump (batch 2026-11-24-test-world-desalter, F6). */
+     * under the start modes, its round 0 the supplier composition ({@link BalanceStart#supplierSeeds}); null for every other node.
+     * Round 0's seed is a start for the balance's pressures, not an answer: a junction nothing reaches keeps the state it was
+     * built with, and one in a set no source drives is its built content at its rest pressure ({@link BalanceStart.Start#rest},
+     * the top of the range its balance allows; PT at its built temperature, as the balance restates a junction with no buffer).
+     * The test world's crude train at the crude's opening (batch 2026-11-24-test-world-desalter, F6) stood at the range's
+     * floor, 400 Pa, and kept at round 0, its lines behind a stopped pump held the wash supply's 4 bar water. */
     List<FluidThermodynamics.State> balanceStarts(PassiveNetwork graph) {
         var built=graph;
         // Round 0 from what reaches each junction ({@link BalanceStart#supplierSeeds}); the balance solves the pressures from there.
@@ -2319,7 +2321,15 @@ public final class PassiveStepSolver {
         closures.closeDeadHeads(graph,closed,null);relieveSealedPockets(graph,modes,closed);
         var start=balance.balanceStart(graph,modes,closed,null,()->{},null);
         var states=new ArrayList<FluidThermodynamics.State>();
-        for(int i=0;i<graph.reservoirs().size();i++)states.add(!graph.reservoirs().get(i).junction()?null:start.stated()[i]?start.graph().reservoirs().get(i).state():built.reservoirs().get(i).state());
+        for(int i=0;i<graph.reservoirs().size();i++) {
+            if(!graph.reservoirs().get(i).junction()){states.add(null);continue;}
+            var own=built.reservoirs().get(i).state();double rest=start.rest(i,own);
+            if(Double.isNaN(rest)){states.add(start.stated()[i]?start.graph().reservoirs().get(i).state():own);continue;}
+            FluidThermodynamics.State at;
+            try{at=Math.abs(rest-own.pressure())>1e-9*own.pressure()?model.flashTP(own.temperature(),rest,PhaseLayout.totalAmounts(own),()->{}):own;}catch(IllegalArgumentException refused){at=null;}
+            if(at!=null&&at!=own)at=at.withSolidState(own.solids(),own.solidMoments());
+            states.add(at==null?own:at);
+        }
         return states;
     }
     // ======== end of the t44 balance ========
