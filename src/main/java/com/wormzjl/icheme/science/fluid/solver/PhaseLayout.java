@@ -103,9 +103,11 @@ public final class PhaseLayout {
         for(int i:components)if((this.support[i]&~active)!=0)
             throw new IllegalArgumentException("Phase support does not match the seed's active phases at component "+i);
         junctionBasis=components.clone();
-        // The last of this basis has no mixing row: the closure row alone states it. That row's sum stands near 1, where the
-        // Newton's difference step of a share under 1.1e-10 rounds away and leaves its column empty, so the largest share takes
-        // that place and every trace keeps a row of its own (a dry outlet line's old nitrogen, batch 2026-11-02-valve-hold).
+        // The last of this basis has no mixing row: the closure row alone states it, so the largest share takes that place. Every
+        // trace keeps a mixing row of its own, because the closure row sums to 1 and rounds at 1e-16 of the total: a trace stated
+        // by the closure alone would be lost in the residual itself. The difference-step reason this swap was made for (a dry
+        // outlet line's old nitrogen, batch 2026-11-02-valve-hold) no longer applies: the exact slopes of junctionAmountSlopes
+        // replace that difference (batch 2026-11-24-junction-trace-slope).
         int bulk=junctionBasis.length-1;double most=-1;
         for(int index=0;index<junctionBasis.length;index++){double amount=totals[junctionBasis[index]];if(amount>=most){most=amount;bulk=index;}}
         if(bulk>=0){int held=junctionBasis[bulk];junctionBasis[bulk]=junctionBasis[junctionBasis.length-1];junctionBasis[junctionBasis.length-1]=held;}
