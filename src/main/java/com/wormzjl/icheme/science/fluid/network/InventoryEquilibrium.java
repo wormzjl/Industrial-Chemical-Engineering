@@ -261,9 +261,28 @@ public final class InventoryEquilibrium {
      * balances over the node's amount, energy, the wall; {@link PhaseLayout#wallClosure}): two orders below the step
      * Newton's 1e-9, so a lag between what a vessel holds and what its state says can never grow to the step's tolerance
      * (review "Hold class E6, grid overshoot (G2)": carried at zero iterations, it did, and the tanks of the extreme grid
-     * passed their generator once it jumped).
+     * passed their generator once it jumped). It holds the conservation rows; the equilibrium rows are held to the step's
+     * tolerance ({@link #closureNorm}).
      */
     public static final double CLOSURE=1e-11;
+    /**
+     * The closure's measure of a residual, held to {@link #CLOSURE} (hold fix 6, 2026-11-24), by row kind in
+     * {@link PhaseLayout#wallClosure}'s order: the first {@code conservation} rows ({@link PhaseLayout#conservationRows}: the
+     * component balances, the energy, the wall, the solids) to {@link #CLOSURE}, which is what G2 needs, and the equilibrium
+     * rows after them to the step Newton's own tolerance ({@link PassiveStepSolver#NEWTON_TOLERANCE}), weighted by
+     * {@code CLOSURE / NEWTON_TOLERANCE}. A fugacity row at 1e-9 moves no quantity anything reads, and the step accepts it on
+     * the same rows; at 1e-11 it lies at the difference Jacobian's floor: cold seed 629's crystal tank stood at 1.0003e-11 on
+     * its second equilibrium row, every conservation row under 1e-13, its line search without descent, and the step was refused
+     * twenty times down to 1e-17 s.
+     */
+    static double closureNorm(double[] residual,int conservation) {
+        double weight=CLOSURE/PassiveStepSolver.NEWTON_TOLERANCE,maximum=0;
+        for(int row=0;row<residual.length;row++) {
+            double value=residual[row];if(!Double.isFinite(value))return Double.POSITIVE_INFINITY;
+            maximum=Math.max(maximum,row<conservation?Math.abs(value):weight*Math.abs(value));
+        }
+        return maximum;
+    }
     /**
      * Decision D36, G2: the vessel's state at what it holds. Its inventory (amounts, internal energy) and its capacity
      * are the conserved truth and fix temperature, pressure and volume through the equation of state and the wall
@@ -298,8 +317,9 @@ public final class InventoryEquilibrium {
         if(below!=0)state=model.folded(state,inventory.rigid(),below);
         var layout=layout(model,state,support).atAmbient(inventory.ambient());var x=layout.encode(state);
         double[] residual=new double[layout.size()];layout.residual(state,n,energy,volume,workFrom,residual,0,x);
-        if(norm(residual)<=CLOSURE)return state;
-        var solved=SparseNewton.solve(layout.wallClosure(n,energy,volume,workFrom),x,new SparseNewton.Settings(SparseNewton.ITERATIONS,CLOSURE,1e-6,24),checkpoint);
+        int conservation=layout.conservationRows();
+        if(closureNorm(residual,conservation)<=CLOSURE)return state;
+        var solved=SparseNewton.solve(layout.wallClosure(n,energy,volume,workFrom,f->closureNorm(f,conservation)),x,new SparseNewton.Settings(SparseNewton.ITERATIONS,CLOSURE,1e-6,24),checkpoint);
         var closed=ConservativeTransport.repartition(model,layout.decode(solved.variables(),0),n,inventory.rigid());
         // The restatement applies the flash's trace-phase rule (decision D34), so a phase the closure left as a trace is
         // folded away and the vessel is closed again without it, in the folded state's own layout (decision D30). Folded

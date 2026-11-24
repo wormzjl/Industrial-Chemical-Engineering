@@ -453,6 +453,9 @@ public final class PhaseLayout {
      *
      * <p>{@code branch}: the wall's branches the energy row's bag volume and the wall row are stated on ({@link Wall}); null, the state's own.
      */
+    /** The number of rows {@link #balanceRows} writes, the conservation rows that come before the equilibrium rows of {@link #residual}:
+     * one per component balance, the energy, the wall and, with solids, their three rows. */
+    public int conservationRows(){return components.length+2+(solidIndex>=0?3:0);}
     public int balanceRows(FluidThermodynamics.State state,double[] targetAmounts,double targetEnergy,double capacity,double workFrom,
                            double[] result,int offset,double[] variables,Wall branch) {
         double[] v=state.vaporAmountsView(),l=state.liquidAmountsView(),a=state.aqueousAmountsView();int row=offset;
@@ -722,8 +725,13 @@ public final class PhaseLayout {
      * (batch 2026-11-15-fluid-step-cost, S4).</p>
      */
     public SparseNewton.Equations wallClosure(double[] amounts,double energy,double capacity,double workFrom) {
+        return wallClosure(amounts,energy,capacity,workFrom,null);
+    }
+    /** {@link #wallClosure(double[],double,double,double)} converging on {@code norm} ({@link SparseNewton.Equations#residualNorm}; null: the largest row). */
+    public SparseNewton.Equations wallClosure(double[] amounts,double energy,double capacity,double workFrom,java.util.function.ToDoubleFunction<double[]> norm) {
         double[] target=amounts.clone();
         return new SparseNewton.Equations(){
+            @Override public double residualNorm(double[] residual){return norm==null?SparseNewton.Equations.super.residualNorm(residual):norm.applyAsDouble(residual);}
             private volatile FluidThermodynamics.Prepared prepared;
             /** The bundle a Jacobian column at another temperature than the build's point is prepared in, refilled in place
              * ({@link FluidThermodynamics#prepare(double, FluidThermodynamics.Prepared)}): {@link #prepared} stays at the
