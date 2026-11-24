@@ -2298,8 +2298,11 @@ public final class PassiveStepSolver {
     }
     /** The mint ({@link PassiveNetwork#mintJunctions}): every junction's state from the balance on the island's own states
      * under the start modes, its round 0 the supplier composition ({@link BalanceStart#supplierSeeds}); null for every other node; a
-     * junction nothing reaches keeps the state it was built with. */
+     * junction the balance does not state (one nothing reaches, or a set no source drives, {@code BalanceNet.driven}) keeps the
+     * state it was built with: round 0's seed is a start for the balance's pressures, not an answer, and kept, it put the
+     * supply's 4 bar water into lines behind a stopped pump (batch 2026-11-24-test-world-desalter, F6). */
     List<FluidThermodynamics.State> balanceStarts(PassiveNetwork graph) {
+        var built=graph;
         // Round 0 from what reaches each junction ({@link BalanceStart#supplierSeeds}); the balance solves the pressures from there.
         var seeds=balance.supplierSeeds(graph,()->{});var seeded=new ArrayList<PassiveNetwork.Reservoir>(graph.reservoirs().size());
         for(int i=0;i<graph.reservoirs().size();i++){var node=graph.reservoirs().get(i);seeded.add(node.junction()&&seeds.get(i)!=null&&seeds.get(i)!=node.state()?new PassiveNetwork.Reservoir(node.id(),node.elevation(),seeds.get(i),node.kind(),node.inventory()):node);}
@@ -2316,7 +2319,7 @@ public final class PassiveStepSolver {
         closures.closeDeadHeads(graph,closed,null);relieveSealedPockets(graph,modes,closed);
         var start=balance.balanceStart(graph,modes,closed,null,()->{},null);
         var states=new ArrayList<FluidThermodynamics.State>();
-        for(int i=0;i<graph.reservoirs().size();i++)states.add(graph.reservoirs().get(i).junction()?start.graph().reservoirs().get(i).state():null);
+        for(int i=0;i<graph.reservoirs().size();i++)states.add(!graph.reservoirs().get(i).junction()?null:start.stated()[i]?start.graph().reservoirs().get(i).state():built.reservoirs().get(i).state());
         return states;
     }
     // ======== end of the t44 balance ========

@@ -39,8 +39,9 @@ final class BalanceStart {
      */
     static final int BALANCE_ROUNDS=2;
     /** The balance's result for one solve: the graph with its junctions at the balanced states, the law flows of every
-     * open connection at the balanced ends, the passive connections the one-way law closes, the device modes it decided, and whether it converged. */
-    record Start(PassiveNetwork graph,double[] lawFlows,boolean[] closed,List<FlowControl.Mode> modes,boolean converged) {}
+     * open connection at the balanced ends, the passive connections the one-way law closes, the device modes it decided, whether
+     * it converged, and which junctions it stated (an unknown or an anchored one; the others keep the state they came with). */
+    record Start(PassiveNetwork graph,double[] lawFlows,boolean[] closed,List<FlowControl.Mode> modes,boolean converged,boolean[] stated) {}
     /**
      * The mint's round 0 (owner decision of 2026-10-19 on t45's trace, {@code BRANCH_SELECTION_TRACE.md}): a minted
      * junction's first state is what reaches it, decision D55's supplier composition, not the placeholder (the island's
@@ -234,7 +235,9 @@ final class BalanceStart {
             boolean fwd=boundaryAllowed(current,pipe,1),rev=boundaryAllowed(current,pipe,-1);
             if(forward>band&&!fwd&&!(reverse<-band&&rev)||reverse<-band&&!rev&&!(forward>band&&fwd)){closed[e]=true;law[e]=0;}
         }
-        return new Start(current,law,closed,List.copyOf(modes),converged);
+        boolean[] stated=new boolean[current.reservoirs().size()];
+        for(int i=0;i<stated.length;i++)stated[i]=current.reservoirs().get(i).junction()&&(net.unknown[i]>=0||!Double.isNaN(net.anchor[i]));
+        return new Start(current,law,closed,List.copyOf(modes),converged,stated);
     }
     /** The balance of one island on its start states (decision D12's one-way estimate promoted, with every connection's mode): the junction pressures
      * at which every junction's net inflow vanishes, and the junctions' upwind mixtures at those pressures. */
@@ -378,7 +381,8 @@ final class BalanceStart {
             double w=DeterministicMath.log(pressure/tp[k-1])/DeterministicMath.log(tp[k]/tp[k-1]);return table[k-1]+w*(table[k]-table[k-1]);
         }
         /** The unknowns: junctions a node that holds its pressure reaches through pressure-coupling connections, numbered breadth
-         * first (a banded Jacobian); an anchored junction is a held node; a junction nothing reaches keeps its pressure. */
+         * first (a banded Jacobian); an anchored junction is a held node; a junction nothing reaches keeps its pressure, and so
+         * does a set of them no source drives ({@link #driven}). */
         private void number() {
             Arrays.fill(unknown,-1);anchored=0;band=0;
             var queue=new ArrayDeque<Integer>();boolean[] seen=new boolean[nodes];int n=0;
@@ -386,8 +390,35 @@ final class BalanceStart {
             while(!queue.isEmpty()){int at=queue.remove();
                 for(int e:nodeEdges[at]){if(closed[e]||!Double.isNaN(prescribed[e]))continue;var pipe=graph.pipes().get(e);int other=pipe.first()==at?pipe.second():pipe.first();
                     if(!seen[other]){seen[other]=true;unknown[other]=n++;queue.add(other);}}}
-            count=n;
+            count=driven(n);
             for(int e=0;e<edges;e++){var pipe=graph.pipes().get(e);if(!closed[e]&&unknown[pipe.first()]>=0&&unknown[pipe.second()]>=0)band=Math.max(band,Math.abs(unknown[pipe.first()]-unknown[pipe.second()]));}
+        }
+        /**
+         * The {@code n} unknowns less every set of them, joined by pressure-coupling connections, that no source drives, the
+         * rest renumbered in their breadth-first order; their count. A set is driven where one of its open connections carries a
+         * stated flow, or leads to an anchored junction or to a node that may send into it ({@link PassiveStepSolver#boundaryAllowed}).
+         * One that is not, bounded by closed devices, dry vessels and voids, which send nothing, has no inflow at any pressure
+         * below theirs: the balance cannot state it, and it keeps its pressure, as a sealed pocket does. Solved, the test world's
+         * crude train at the crude's opening (batch 2026-11-24-test-world-desalter, F6), two such sets between its stopped pumps,
+         * its empty desalter and its brine void, fell to the hull's floor, a thousandth of the wash supply's 4 bar, 400 Pa, and
+         * the step's Newton stood them on the numerical box's 1 Pa.
+         */
+        private int driven(int n) {
+            if(n==0)return 0;
+            int[] set=new int[nodes];Arrays.fill(set,-1);boolean[] driven=new boolean[n];int sets=0;var stack=new ArrayDeque<Integer>();
+            for(int start=0;start<nodes;start++) {
+                if(unknown[start]<0||set[start]>=0)continue;int s=sets++;set[start]=s;stack.push(start);
+                while(!stack.isEmpty()){int at=stack.pop();
+                    for(int e:nodeEdges[at]){if(closed[e])continue;var pipe=graph.pipes().get(e);int other=pipe.first()==at?pipe.second():pipe.first();
+                        if(!Double.isNaN(prescribed[e])){if(prescribed[e]!=0)driven[s]=true;continue;}
+                        if(unknown[other]>=0){if(set[other]<0){set[other]=s;stack.push(other);}continue;}
+                        if(!Double.isNaN(anchor[other])||allowed[e][pipe.first()==other?0:1])driven[s]=true;}}
+            }
+            boolean all=true;for(int s=0;s<sets;s++)all&=driven[s];
+            if(all)return n;
+            int[] order=new int[n];for(int i=0;i<nodes;i++)if(unknown[i]>=0)order[unknown[i]]=i;
+            int kept=0;for(int k=0;k<n;k++){int i=order[k];unknown[i]=driven[set[i]]?kept++:-1;}
+            return kept;
         }
         /** The net inflow of junction {@code node} through every open connection but {@code except}, at {@code p}. */
         private double inflowExcept(int node,int except,double[] p) {
