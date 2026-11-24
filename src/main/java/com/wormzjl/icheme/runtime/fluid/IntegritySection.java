@@ -5,15 +5,11 @@ import com.wormzjl.icheme.runtime.fluid.FluidFacts.Record;
 import java.util.*;
 
 /**
- * The walls' facts section (facts schema 29, batch 2026-11-16-fouling-corrosion, WP2): one list, per device identity in
- * identity order, its wall loss (mm), its fouling deposit (m²K/W) and whether a blast wrecked it
- * ({@link WorldTopologyLedger.IntegrityFacts}). An entry only for a device away from new and clean; a world written before
- * schema 29 has none (every wall new and clean, none wrecked: the behaviour before the fields existed). The last section of
- * the root record ({@link FactsSection}: the machines' section, which holds the health list, is not last). A control
- * valve's trim health is in the machines' health list. Appended per entry (batch 2026-11-16-solute-reaction-system, WP4d-3):
- * its salt load, kg of the salt of record {@code ammonium_chloride} per m² of the side's wetted wall, read as 0 where an entry
- * ends before it. Appended after it (WPK-1): its coke load, kg per m² of the side's clean wall, read as 0 where an entry ends
- * before it.
+ * The walls' facts section (batch 2026-11-16-fouling-corrosion, WP2): one list, per device identity in identity order, its
+ * wall loss (mm), its fouling deposit (m²K/W), whether a blast wrecked it, its salt load (kg of the salt of record
+ * {@code ammonium_chloride} per m² of the side's wetted wall) and its coke load (kg per m² of the side's clean wall)
+ * ({@link WorldTopologyLedger.IntegrityFacts}). An entry only for a device away from new and clean. A control valve's trim
+ * health is in the machines' health list.
  */
 final class IntegritySection implements FactsSection {
     @Override public void write(Fields f,WorldTopologyLedger.Snapshot s) {

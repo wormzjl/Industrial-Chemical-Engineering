@@ -652,15 +652,6 @@ public final class FluidThermodynamics {
         double nv=total(vapor),wv=vapor[n];
         return new LegacySplit(l,v,s.liquidWater(),wv,nv>0?s.pressure()*((nv-wv)/nv):0);
     }
-    /** The state of a pre-W3b record ({@link LegacySplit}) at {@code (t, p)}, read for a facts row without the slot fields: the vapour with its water, the compounds'
-     * liquid, and the liquid water as a second liquid (one liquid where only one of them is held), placed by the slot rule. */
-    public State fromLegacySplit(double t,double p,double[] liquid,double[] vapor,double waterLiquid,double waterVapor) {
-        int n=componentCount();
-        if(liquid.length!=n-1||vapor.length!=n-1)throw new IllegalArgumentException("Fluid state basis mismatch");
-        double[] v=Arrays.copyOf(vapor,n),l=Arrays.copyOf(liquid,n),a=new double[n];v[n-1]=waterVapor;
-        if(total(liquid)>0)a[n-1]=waterLiquid;else l[n-1]=waterLiquid;
-        return placedState(t,p,v,l,a,null);
-    }
     /** Direct properties of specified phase amounts (conserved basis, water last), without an inner flash. */
     public State state(double t,double p,double[] vapor,double[] liquid,double[] aqueous) {
         return state(t,p,vapor.clone(),liquid.clone(),aqueous.clone(),null,null);

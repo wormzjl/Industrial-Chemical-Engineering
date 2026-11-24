@@ -218,11 +218,20 @@ public final class FluidCheckpointCodec {
     private static byte[] sections(byte[] facts,byte[] state) {
         var w=new Writer();w.varint(FluidFacts.SCHEMA);w.varint(facts.length);w.raw(facts);w.varint(VERSION);w.varint(state.length);w.raw(state);return w.toByteArray();
     }
-    /** Reads the section layout that follows a unit's header, to the unit's end. Facts of a later schema refuse the unit. */
+    /**
+     * Why facts of {@code schema} cannot be read: below the baseline {@link FluidFacts#SCHEMA} a development build wrote them
+     * and they are refused whole (AGENTS.md, "Saves and data formats"); above it a newer build wrote them.
+     */
+    static String schemaRefusal(int schema) {
+        return schema<FluidFacts.SCHEMA
+                ?"facts schema "+schema+" cannot be read: this build reads schema "+FluidFacts.SCHEMA+" only, and a save below it is refused whole (start a new world)"
+                :"facts schema "+schema+" cannot be read: this build reads schema "+FluidFacts.SCHEMA+" only, so a newer build wrote it";
+    }
+    /** Reads the section layout that follows a unit's header, to the unit's end. Facts of another schema than the baseline refuse the unit. */
     private static Sections sections(Reader r,String what) {
         try {
             int schema=r.varint(Integer.MAX_VALUE);
-            if(!FluidFacts.readsSchema(schema))throw r.invalid("facts schema "+schema+": this build reads schemas 1 to 30 and 32 to "+FluidFacts.SCHEMA+", so a newer build wrote it");
+            if(!FluidFacts.readsSchema(schema))throw r.invalid(schemaRefusal(schema));
             int factsLength=r.varint(Integer.MAX_VALUE);int factsOffset=r.position();r.skip(factsLength);
             int format=r.varint(Integer.MAX_VALUE);int stateLength=r.varint(Integer.MAX_VALUE);int stateOffset=r.position();r.skip(stateLength);r.end();
             return new Sections(schema,factsOffset,factsLength,format,stateOffset,stateLength);
@@ -248,8 +257,6 @@ public final class FluidCheckpointCodec {
     }
     static WorldTopologyLedger.Snapshot topology(byte[] data,Sections s,long onlineTick,Function<PackageKey,FluidThermodynamics> models) {
         var world=worldFacts(data,s);
-        // The islands compiled the removed one-block movers: their state cannot be used, and the load rebuilds them from the facts.
-        if(!world.removedMovers().isEmpty())throw new IllegalArgumentException("its one-block movers "+world.removedMovers()+" were removed");
         if(s.stateFormat()!=VERSION)throw new IllegalArgumentException("The topology's state is of format "+s.stateFormat()+"; this build reads "+VERSION);
         var state=FluidFacts.topologyState(data,s.stateOffset(),s.stateLength());
         var model=new FluidThermodynamics[1];
@@ -966,7 +973,7 @@ public final class FluidCheckpointCodec {
         if(envelope!=ENVELOPE)throw new Unreadable("Fluid checkpoint envelope "+envelope+" cannot be read: this build reads envelope "+ENVELOPE+", so a newer build wrote it");
         int stateFormat=requireInt(tag,"StateFormat","checkpoint"),factsSchema=requireInt(tag,"FactsSchema","checkpoint");
         if(stateFormat<20)throw new Unreadable("Fluid checkpoint state format "+stateFormat+" in an envelope: envelopes carry state formats from 20 on");
-        if(!FluidFacts.readsSchema(factsSchema))throw new Unreadable("Fluid checkpoint facts schema "+factsSchema+" cannot be read: this build reads schemas 1 to 30 and 32 to "+FluidFacts.SCHEMA+", so a newer build wrote it");
+        if(!FluidFacts.readsSchema(factsSchema))throw new Unreadable("Fluid checkpoint "+schemaRefusal(factsSchema));
         long epoch=requireLong(tag,"Epoch","checkpoint");if(epoch<0)throw new IllegalArgumentException("Negative world epoch");
         if(!(tag.get("Strings") instanceof ListTag stringList)||!stringList.isEmpty()&&stringList.getElementType()!=Tag.TAG_STRING)throw new IllegalArgumentException("Missing or mistyped fluid checkpoint field Strings");
         if(!(tag.get("Packages") instanceof ListTag packageList)||!packageList.isEmpty()&&packageList.getElementType()!=Tag.TAG_COMPOUND)throw new IllegalArgumentException("Missing or mistyped fluid checkpoint field Packages");

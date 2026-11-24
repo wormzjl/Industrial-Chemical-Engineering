@@ -88,7 +88,7 @@ public final class WorldTopologyLedger {
      */
     public record Restated(double energy,Map<String,Double> removedMoles,Map<String,Double> removedSolids,Map<String,Double> removedTags) {
         public static final Restated NONE=new Restated(0,Map.of(),Map.of());
-        /** No tag removed (before facts schema 37). */
+        /** No tag removed. */
         public Restated(double energy,Map<String,Double> removedMoles,Map<String,Double> removedSolids){this(energy,removedMoles,removedSolids,Map.of());}
         public Restated {
             if(!Double.isFinite(energy))throw new IllegalArgumentException("Invalid restated energy");
@@ -773,7 +773,7 @@ public final class WorldTopologyLedger {
     /**
      * Persisted identity for topology/accounting even when a world has no active hydraulic islands. {@code revision} is
      * the network package's data identity, the declared revision of every record it reads
-     * ({@link MaterialCatalog#fluidRevision}); a world written before the field existed reads "" and restates once.
+     * ({@link MaterialCatalog#fluidRevision}); a world saved on another revision restates once at its load.
      * {@code packageId} names the package the world was saved on; it is a label only: a basis is the same as another when
      * it holds the same compound ids in the same order and the same fluid identity ({@link #sameAs}), so a renamed
      * network package keeps a world's state (batch 2026-11-04-refinery-compounds, W4).
