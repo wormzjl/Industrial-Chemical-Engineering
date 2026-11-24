@@ -271,8 +271,8 @@ class CalculatorColumnTest {
     void theFrameFitsAtEveryWidthAndHeight() {
         var t = texts();
         var statuses = new ArrayList<String>();
-        for (var key : List.of("waiting", "conflict", "solving", "design_saving", "failed", "accepted", "draft_changed", "ready", "request_rejected",
-                "invalid_input", "invalid_mixture", "invalid_draw", "invalid_steam", "invalid_pa", "save_failed", "preset_incompatible", "report_copied"))
+        for (var key : List.of("waiting", "conflict", "solving", "design_saving", "failed", "accepted", "draft_changed", "ready",
+                "invalid_input", "save_failed"))
             statuses.add(t.get("column." + key));
         String title = blockName();
         for (int width : widths())
@@ -712,7 +712,7 @@ class CalculatorColumnTest {
         var t = texts();
         for (boolean mass : new boolean[]{false, true}) {
             var header = List.of(t.get("column.component"), t.get("column.relative_amount"), t.get(mass ? "column.mass_percent" : "column.mole_percent"),
-                    t.get(mass ? "column.mass_rate" : "column.molar_rate"), t.get(mass ? "column.molar_rate" : "column.mass_rate"));
+                    mass ? "kg/h" : "kmol/h", mass ? "kmol/h" : "kg/h");
             for (int width = 143; width <= 560; width += 9) {
                 var area = new Rect(11, 101, width - ScrollView.BAR - 2, 0);
                 var blank = new ArrayList<FeedRow>();
@@ -841,21 +841,6 @@ class CalculatorColumnTest {
                             }
                         }
             }
-    }
-
-    /** The template's name form: the name's box under the library and the label, the hint under it, inside the glass. */
-    @Test
-    void theSaveFormStandsInsideTheGlass() {
-        var t = texts();
-        for (int width = 143; width <= 555; width += 23) {
-            var box = new Rect(11, 77, width, 200);
-            var form = CalculatorColumn.saveForm(t.get("column.column_library"), t.get("column.preset_filename"), t.get("column.preset_filename_hint"), box, M);
-            assertTrue(form.name().inside(box) && form.name().w() <= 230 && form.name().w() >= 40, width + ": the name's box " + form.name());
-            assertTrue(form.name().y() >= box.y() + form.head().lines().size() * CalculatorColumn.PITCH, width + ": the box under its label");
-            assertTrue(form.hintY() > form.name().bottom(), width + ": the hint under the box");
-            for (var line : form.hint().lines()) assertTrue(M.width(line.cells().getFirst()) <= width - 6, width + ": the hint cut");
-        }
-        assertEquals(Set.of(), t.missing);
     }
 
 }

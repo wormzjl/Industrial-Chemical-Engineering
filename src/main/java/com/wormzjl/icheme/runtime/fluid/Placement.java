@@ -61,7 +61,7 @@ final class Placement {
         for(var record:placed)authority.paint(record.device().id(),primary,secondary);
         return placed;
     }
-    /** A rack lane registered again from its rack's copy (a chunk load after the D4 reset): its joints, width, face points and bore. */
+    /** A rack lane the registry holds no registration for, registered from its rack's copy: its joints, width, face points and bore. */
     WorldTopologyLedger.Registration placeLane(PhysicalFluidTopology.Position position,PhysicalFluidTopology.Direction facing,int joints,int slots,long points,double diameter) {
         long id=authority.topology.nextIdentity();
         var device=PhysicalFluidTopology.Device.builder(id,position,TopologyCompiler.Kind.PIPE,facing,new PipeResistance.Geometry(1,diameter,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),

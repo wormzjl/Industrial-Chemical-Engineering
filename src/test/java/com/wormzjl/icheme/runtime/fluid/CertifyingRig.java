@@ -92,7 +92,7 @@ final class CertifyingRig {
         /** An empty world ledger at the given online tick. */
         static WorldTopologyLedger.Snapshot world(long onlineTick) {
             var empty=WorldTopologyLedger.Snapshot.empty(MaterialCatalog.bundled());
-            return new WorldTopologyLedger.Snapshot(onlineTick,empty.nextIdentity(),empty.active(),empty.events(),empty.constructed(),empty.destroyed(),empty.basis(),empty.recoveries());
+            return SnapshotBuilder.of(onlineTick,empty.nextIdentity(),empty.active(),empty.events(),empty.constructed(),empty.destroyed(),empty.basis()).recoveries(empty.recoveries()).build();
         }
 
         double[] pure(int component){var n=new double[components];n[component]=1;return n;}

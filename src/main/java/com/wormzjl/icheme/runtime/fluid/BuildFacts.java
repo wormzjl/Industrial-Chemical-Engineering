@@ -11,26 +11,25 @@ import com.wormzjl.icheme.runtime.fluid.FluidFacts.Record;
 import java.util.*;
 
 /**
- * The registry's build facts section (schema 15, batch 2026-11-03-save-corruption, registry first): four fields, the
- * painted lines' paints by identity, the equipment structures by origin, the rack lanes' rack frames by identity and the
- * named one-block devices' names by identity, read into one {@link WorldTopologyLedger.Builds}. A record written before
- * schema 15 holds none, and the blocks teach them at their next bind.
+ * The registry's build facts section (batch 2026-11-03-save-corruption, registry first): four fields, the painted lines'
+ * paints by identity, the equipment structures by origin, the rack lanes' rack frames by identity and the named one-block
+ * devices' names by identity, read into one {@link WorldTopologyLedger.Builds}. A block the registry holds no build fact
+ * for (one placed by a command or a template) teaches it at its next bind.
  */
 final class BuildFacts implements FactsSection {
     @Override public void write(Fields f,WorldTopologyLedger.Snapshot s) {
-        // Schema 15: the build facts, line paints by identity and structures by origin. A structure's shape is its
+        // Line paints by identity and structures by origin. A structure's shape is its
         // shell's own SNBT, made once when it was recorded.
         var builds=s.builds();
         f.list(new TreeMap<>(builds.paints()).entrySet(),(q,e)->q.count(e.getKey()).i32(e.getValue().primary()).i32(e.getValue().secondary()));
         var structures=new ArrayList<>(builds.structures().entrySet());structures.sort(Map.Entry.comparingByKey(ORIGIN_ORDER));
         f.list(structures,(q,e)->{position(q,e.getKey());var t=e.getValue();q.text(t.text()).i32(t.paint().body()).i32(t.paint().structure()).text(t.name());});
-        // Schema 15: each rack lane's rack frame, by identity.
+        // Each rack lane's rack frame, by identity.
         f.list(new TreeMap<>(builds.racks()).entrySet(),(q,e)->q.count(e.getKey()).name(e.getValue().facing()).name(e.getValue().shape()));
-        // Schema 15: each named one-block device's name (N1), by identity.
+        // Each named one-block device's name (N1), by identity.
         f.list(new TreeMap<>(builds.names()).entrySet(),(q,e)->q.count(e.getKey()).text(e.getValue()));
     }
     @Override public void read(Record f,FluidFacts.World.Builder world) {
-        // Schema 15: the build facts. A record written before them holds none, and the blocks teach them later.
         var paints=new HashMap<Long,WorldTopologyLedger.LinePaint>();
         for(var e:f.list(List.<Map.Entry<Long,WorldTopologyLedger.LinePaint>>of(),q->{long id=q.count(0);int primary=q.i32(com.wormzjl.icheme.science.equipment.Paint.BARE),secondary=q.i32(primary);
                 var paint=valid(q,"line paint of "+id,()->new WorldTopologyLedger.LinePaint(primary,secondary));if(id<=0||paint.bare())throw q.invalid("line paint of "+id);return Map.entry(id,paint);}))
@@ -42,12 +41,10 @@ final class BuildFacts implements FactsSection {
             if(!origins.add(e.getKey()))throw f.invalid("duplicate structure at "+e.getKey());
             e.getValue().ifPresent(s->structures.put(e.getKey(),s));
         }
-        // Schema 15: the rack frames. A record written before them holds none, and the racks teach them at bind.
         var racks=new HashMap<Long,WorldTopologyLedger.RackFrame>();
         for(var e:f.list(List.<Map.Entry<Long,WorldTopologyLedger.RackFrame>>of(),q->{long id=q.count(0);var facing=q.name(PhysicalFluidTopology.Direction.class,null);var shape=q.name(WorldTopologyLedger.RackShape.class,null);
                 if(id<=0||facing==null||shape==null)throw q.invalid("rack frame of "+id);return Map.entry(id,valid(q,"rack frame of "+id,()->new WorldTopologyLedger.RackFrame(facing,shape)));}))
             if(racks.put(e.getKey(),e.getValue())!=null)throw f.invalid("duplicate rack frame "+e.getKey());
-        // Schema 15: the device names. A record written before them holds none, and the blocks teach them at bind.
         var names=new HashMap<Long,String>();
         for(var e:f.list(List.<Map.Entry<Long,String>>of(),q->{long id=q.count(0);var name=q.text("");
                 if(id<=0||!WorldTopologyLedger.named(name))throw q.invalid("device name of "+id);return Map.entry(id,name);}))
@@ -57,7 +54,7 @@ final class BuildFacts implements FactsSection {
     private static final Comparator<PhysicalFluidTopology.Position> ORIGIN_ORDER=Comparator.comparing(PhysicalFluidTopology.Position::dimension)
             .thenComparingInt(PhysicalFluidTopology.Position::x).thenComparingInt(PhysicalFluidTopology.Position::y).thenComparingInt(PhysicalFluidTopology.Position::z);
     /**
-     * Schema 8: a structure's record. Its shape reads through the shell's own reader and repairs ({@code ShapeRepair}),
+     * A structure's record. Its shape reads through the shell's own reader and repairs ({@code ShapeRepair}),
      * repairs logged as a shell logs them. A shape of a kind this build retired is dropped: the shell's load removes the
      * structure whole (backward-compat decision D6), and the registry cannot place it again. Returns null for that.
      */

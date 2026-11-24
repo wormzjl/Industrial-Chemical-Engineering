@@ -64,7 +64,6 @@ public final class ModBlockEntities {
                     () -> BlockEntityType.Builder.of(com.wormzjl.icheme.world.level.block.entity.PipeRackBlockEntity::new, ModBlocks.PIPE_RACK.get()).build(null));
 
     public static void register(IEventBus modEventBus) {
-        BLOCK_ENTITY_TYPES.addAlias(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "column_calculator_v3"), PROCESS_SIMULATOR.getId());
         BLOCK_ENTITY_TYPES.register(modEventBus);
     }
 }

@@ -641,7 +641,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     }
     public WorldTopologyLedger.Registration place(PhysicalFluidTopology.Position position,TopologyCompiler.Kind kind,PhysicalFluidTopology.Direction facing,PhysicalFluidTopology.Cutoff cutoff,boolean pressureValve,boolean filter){return placement.place(position,kind,facing,List.of(),cutoff,pressureValve,filter,TopologyCompiler.Kind.PIPE,PhysicalFluidTopology.ALL_FACES);}
     public WorldTopologyLedger.Registration place(PhysicalFluidTopology.Position position,TopologyCompiler.Kind kind,PhysicalFluidTopology.Direction facing,PhysicalFluidTopology.Cutoff cutoff,boolean pressureValve,boolean filter,TopologyCompiler.Kind inlineMover){return placement.place(position,kind,facing,List.of(),cutoff,pressureValve,filter,inlineMover,PhysicalFluidTopology.ALL_FACES);}
-    /** A placed block registered again from what it holds (a chunk load after the D4 reset): a laid pipe keeps its joints. */
+    /** A placed block the registry holds no registration for, registered from what it holds (a block placed by a command or a template): a laid pipe keeps its joints. */
     public WorldTopologyLedger.Registration place(PhysicalFluidTopology.Position position,TopologyCompiler.Kind kind,PhysicalFluidTopology.Direction facing,PhysicalFluidTopology.Cutoff cutoff,boolean pressureValve,boolean filter,TopologyCompiler.Kind inlineMover,int joints){return placement.place(position,kind,facing,List.of(),cutoff,pressureValve,filter,inlineMover,joints);}
     /** A cell of a laid line: its position (a rack lane's too), its facing (along its run), its joints, and a lane's width in positions and face points (0: a pipe block). */
     public record Laid(PhysicalFluidTopology.Position position,PhysicalFluidTopology.Direction facing,int joints,int slots,long points){}
@@ -652,7 +652,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
      * registrations in the order of {@code cells}.
      */
     public List<WorldTopologyLedger.Registration> lay(List<Laid> cells,double diameter,Map<Long,Integer> hosts,int primary,int secondary){owned();return placement.lay(cells,diameter,hosts,primary,secondary);}
-    /** A rack lane registered again from its rack's copy (a chunk load after the D4 reset): its joints, width, face points and bore. */
+    /** A rack lane the registry holds no registration for, registered from its rack's copy: its joints, width, face points and bore. */
     public WorldTopologyLedger.Registration placeLane(PhysicalFluidTopology.Position position,PhysicalFluidTopology.Direction facing,int joints,int slots,long points,double diameter){owned();return placement.placeLane(position,facing,joints,slots,points,diameter);}
     /** One side of a heat-exchanging unit to place: its node (its first inlet's cell), its inlet and outlet ports, its
      * passage and its unit's facts ({@link #placeUnit} names the partners). */
@@ -2256,7 +2256,6 @@ public final class FluidWorldAuthority implements AutoCloseable {
         if (closed) return;
         String name = dimension.location().toString();
         savedEquipment.invalidate(name, chunk);
-        stillFuel.chunkLoaded(name, chunk);
         chunks.loadedChunk(dimension,chunk);
     }
     /**
@@ -2706,7 +2705,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
             columns.committed();
             // A batch still whose pot left takes its head's accounts along, booked as destroyed (batch 2026-11-09-batch-distiller).
             // Its accounts' tags by id (WP7b): an account of none stated is made explicit in the facts it leaves with.
-            for(long device:removed){var s=topology.still(device);if(s!=null){topology.removeStill(device,Stills.explicit(s,model.tagModel()));stills.removed(device);stillFuel.removed(device);}}
+            for(long device:removed){var s=topology.still(device);if(s!=null){topology.removeStill(device,Stills.explicit(s,model.tagModel()));stills.removed(device);}}
             // A converter whose vessel left leaves with it (W3); its Forge tank goes with the block. Swept against the registry,
             // not the batch's removals: a converter placed and broken before its registration applied never had an active vessel.
             if(!topology.converters().isEmpty())for(long id:List.copyOf(topology.converters().keySet()))if(!registrations().containsKey(id))converters.remove(id);

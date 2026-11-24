@@ -57,8 +57,8 @@ class AlarmSettingsTest {
     }
 
     @Test
-    void theFormatFiveStoreReadsItsBeaconAndOlderStoresReadWithNone() throws Exception {
-        var five = ControlFacts.load(TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-5.snbt"))));
+    void aStoreReadsItsBeaconAndOneWithoutBeaconsReadsNone() throws Exception {
+        var five = ControlFacts.load(TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-6-alarm.snbt"))));
         assertEquals(1, five.alarms().size());
         var beacon = five.alarm(new UUID(0, 5));
         assertEquals(LEVEL_HIGH, beacon.settings());
@@ -68,14 +68,14 @@ class AlarmSettingsTest {
         var saved = five.save(new CompoundTag(), null);
         assertEquals(ControlFacts.FORMAT, saved.getInt("format"));
         assertEquals(saved, ControlFacts.load(saved).save(new CompoundTag(), null));
-        for (var older : new String[] {"control-1", "control-2", "control-3", "control-4"})
+        for (var older : new String[] {"control-6-sensor", "control-6-power-cable", "control-6-rack-frame", "control-6-power"})
             assertTrue(ControlFacts.load(TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/" + older + ".snbt")))).alarms().isEmpty(), older);
     }
 
     @Test
-    void aFormatFiveStoreRefusesADamagedBeacon() throws Exception {
-        var tag = TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-5.snbt")));
-        // An older format with a beacon list is not a store of that format.
+    void aStoreRefusesADamagedBeacon() throws Exception {
+        var tag = TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-6-alarm.snbt")));
+        // A format below the baseline is refused whole.
         var four = tag.copy();
         four.putInt("format", 4);
         assertThrows(IllegalArgumentException.class, () -> ControlFacts.load(four));
@@ -84,7 +84,7 @@ class AlarmSettingsTest {
         orphan.put("ports", new net.minecraft.nbt.ListTag());
         orphan.put("cables", new net.minecraft.nbt.ListTag());
         assertThrows(IllegalArgumentException.class, () -> ControlFacts.load(orphan));
-        // Format 5 without its list.
+        // A store without its beacon list.
         var bare = tag.copy();
         bare.remove("alarms");
         assertThrows(IllegalArgumentException.class, () -> ControlFacts.load(bare));

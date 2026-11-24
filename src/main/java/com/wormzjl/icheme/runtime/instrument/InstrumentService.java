@@ -363,14 +363,14 @@ public final class InstrumentService {
         }
         public static Store load(CompoundTag t,HolderLookup.Provider ignored){return load(t);}
         /**
-         * A saved store: facts this build cannot read (a later schema, a field from a newer build, a damaged or conflicting
+         * A saved store: facts this build cannot read (another schema than the baseline, a field from a newer build, a damaged or conflicting
          * record) throw; state it cannot use (another state format, a record that does not validate) is dropped, the
          * facts kept.
          */
         public static Store load(CompoundTag t) {
             var root=new AccessoryFacts.Fields(t,"accessory store");int schema=root.i32("format");
-            if(schema>AccessoryFacts.SCHEMA)throw root.invalid("facts schema "+schema+" cannot be read: this build reads schemas 1 to "+AccessoryFacts.SCHEMA+", so a newer build wrote it");
-            if(schema<1)throw root.invalid("facts schema "+schema);
+            if(schema!=AccessoryFacts.SCHEMA)throw root.invalid("facts schema "+schema+" cannot be read: this build reads schema "+AccessoryFacts.SCHEMA+" only, "
+                    +(schema>AccessoryFacts.SCHEMA?"so a newer build wrote it":"and a store below it is refused whole (start a new world)"));
             var s=new Store();
             for(var r:root.list("revisions")){var e=AccessoryFacts.revision(r);if(s.revisions.put(e.getKey(),e.getValue())!=null)throw root.invalid("two revisions of host "+e.getKey());}
             for(var v:root.list("installed")){var i=AccessoryFacts.installed(v);long host=i.key().host();
@@ -379,14 +379,14 @@ public final class InstrumentService {
             for(var v:root.list("fittings")){var f=AccessoryFacts.fitting(v);long host=f.key().host();
                 if(f.revision()>s.revision(host)||!s.canFit(host,f.type())||(f.type()==Instrument.Type.SAFETY_VALVE?s.reliefs:s.legacy).put(host,f)!=null)throw root.invalid("the fitting on host "+host+" conflicts with its host's records");}
             var instances=new HashSet<UUID>();s.installed.values().forEach(i->instances.add(i.instance()));s.legacy.values().forEach(i->instances.add(i.instance()));s.reliefs.values().forEach(i->{if(!instances.add(i.instance()))throw root.invalid("two fittings of one instance");});
-            for(var v:root.list("sensors",List.of())){var sensor=Sensor.load(v);long host=sensor.key().host();
+            for(var v:root.list("sensors")){var sensor=Sensor.load(v);long host=sensor.key().host();
                 var fitting=s.legacy(host);
                 if(!instances.add(sensor.instance())||sensor.revision()>s.revision(host)||s.sensors.put(sensor.key(),sensor)!=null||s.host(host).stream().anyMatch(g->g.key().equals(sensor.key()))||
                         sensor.key().mount().equals("valve_sensor")&&(fitting==null||fitting.type()!=Instrument.Type.PRESSURE_VALVE)||
                         sensor.key().mount().startsWith("pipe_")&&(fitting!=null||s.reliefs.containsKey(host)||!s.host(host).isEmpty()||s.sensors(host).size()>1))
                     throw root.invalid("sensor conflicts with host "+host);
             }
-            for(var v:root.list("modular_valves",List.of())){var f=new AccessoryFacts.Fields(v,"modular valve");long id=f.i64("host");f.end();if(id<=0||!s.modular.add(id))throw root.invalid("invalid modular valve");}
+            for(var v:root.list("modular_valves")){var f=new AccessoryFacts.Fields(v,"modular valve");long id=f.i64("host");f.end();if(id<=0||!s.modular.add(id))throw root.invalid("invalid modular valve");}
             root.claim("state_format","next_due","pending");root.end();
             try{s.state(new AccessoryFacts.Fields(t,"accessory state"));}
             catch(IllegalArgumentException|NullPointerException dropped) {
@@ -394,11 +394,11 @@ public final class InstrumentService {
             }
             return s;
         }
-        /** Reads the state beside the facts; a store saved before the state format carried state format 1. */
+        /** Reads the state beside the facts; state it cannot use throws, and the caller drops it. */
         private void state(AccessoryFacts.Fields f) {
-            int format=f.i32("state_format",1);if(format!=AccessoryFacts.STATE)throw f.invalid("state format "+format+": this build reads state format "+AccessoryFacts.STATE);
-            long due=f.i64("next_due",0);if(due<0)throw f.invalid("deadline "+due);nextDue=due;
-            var events=f.list("pending",List.of());if(events.size()>4096)throw f.invalid("too many operations");
+            int format=f.i32("state_format");if(format!=AccessoryFacts.STATE)throw f.invalid("state format "+format+": this build reads state format "+AccessoryFacts.STATE);
+            long due=f.i64("next_due");if(due<0)throw f.invalid("deadline "+due);nextDue=due;
+            var events=f.list("pending");if(events.size()>4096)throw f.invalid("too many operations");
             for(var v:events){var p=AccessoryFacts.pending(v);
                 if(p.expectedRevision()>revision(p.key().host())||pending.values().stream().anyMatch(existing->existing.key().equals(p.key()))||pending.put(p.request,p)!=null)throw f.invalid("the operation "+p.request()+" conflicts with the store");}
         }

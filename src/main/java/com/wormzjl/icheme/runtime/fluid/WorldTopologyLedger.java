@@ -88,7 +88,7 @@ public final class WorldTopologyLedger {
      */
     public record Restated(double energy,Map<String,Double> removedMoles,Map<String,Double> removedSolids,Map<String,Double> removedTags) {
         public static final Restated NONE=new Restated(0,Map.of(),Map.of());
-        /** No tag removed (before facts schema 37). */
+        /** No tag removed. */
         public Restated(double energy,Map<String,Double> removedMoles,Map<String,Double> removedSolids){this(energy,removedMoles,removedSolids,Map.of());}
         public Restated {
             if(!Double.isFinite(energy))throw new IllegalArgumentException("Invalid restated energy");
@@ -247,26 +247,7 @@ public final class WorldTopologyLedger {
                            MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis,Map<UUID,RecoveredSolid> recoveries,Restated restated,
                            Map<Long,ColumnUnit> columns,Map<Long,ShaftUnit> shafts,Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores,Map<Long,Double> health,Builds builds,Map<Long,StillUnit> stills,Map<Long,ConverterUnit> converters,
                            Map<Long,IntegrityFacts> integrity) {
-        /** Without wall facts (fluid facts before schema 29, batch 2026-11-16-fouling-corrosion): every wall new and clean. */
-        public Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis,Map<UUID,RecoveredSolid> recoveries,Restated restated,Map<Long,ColumnUnit> columns,Map<Long,ShaftUnit> shafts,Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores,Map<Long,Double> health,Builds builds,Map<Long,StillUnit> stills,Map<Long,ConverterUnit> converters){this(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,recoveries,restated,columns,shafts,stores,health,builds,stills,converters,Map.of());}
-        /** Without fluid converters (fluid facts before schema 24, batch 2026-11-12-fluid-conversion). */
-        public Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis,Map<UUID,RecoveredSolid> recoveries,Restated restated,Map<Long,ColumnUnit> columns,Map<Long,ShaftUnit> shafts,Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores,Map<Long,Double> health,Builds builds,Map<Long,StillUnit> stills){this(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,recoveries,restated,columns,shafts,stores,health,builds,stills,Map.of());}
-        /** Without batch stills (fluid facts before schema 16, batch 2026-11-09-batch-distiller). */
-        public Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis,Map<UUID,RecoveredSolid> recoveries,Restated restated,Map<Long,ColumnUnit> columns,Map<Long,ShaftUnit> shafts,Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores,Map<Long,Double> health,Builds builds){this(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,recoveries,restated,columns,shafts,stores,health,builds,Map.of());}
-        /** Without the build facts (fluid facts before schema 15, batch 2026-11-03-save-corruption): the blocks teach them. */
-        public Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis,Map<UUID,RecoveredSolid> recoveries,Restated restated,Map<Long,ColumnUnit> columns,Map<Long,ShaftUnit> shafts,Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores,Map<Long,Double> health){this(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,recoveries,restated,columns,shafts,stores,health,Builds.NONE);}
-        /** Without pump health (fluid facts before schema 12, W10b): every pump new. */
-        public Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis,Map<UUID,RecoveredSolid> recoveries,Restated restated,Map<Long,ColumnUnit> columns,Map<Long,ShaftUnit> shafts,Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores){this(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,recoveries,restated,columns,shafts,stores,Map.of());}
-        /** Without electric stores (fluid facts before schema 11, batch 2026-11-03-rotating-machinery W5). */
-        public Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis,Map<UUID,RecoveredSolid> recoveries,Restated restated,Map<Long,ColumnUnit> columns,Map<Long,ShaftUnit> shafts){this(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,recoveries,restated,columns,shafts,Map.of());}
-        /** Without shaft units (fluid facts before schema 10, batch 2026-11-03-rotating-machinery W3). */
-        public Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis,Map<UUID,RecoveredSolid> recoveries,Restated restated,Map<Long,ColumnUnit> columns){this(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,recoveries,restated,columns,Map.of());}
-        public Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis,Map<UUID,RecoveredSolid> recoveries,Restated restated){this(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,recoveries,restated,Map.of());}
-        public Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis,Map<UUID,RecoveredSolid> recoveries){this(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,recoveries,Restated.NONE);}
-        public Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis){this(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,Map.of());}
-        public Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,MaterialTotal constructed,MaterialTotal destroyed) {
-            this(onlineTick,nextIdentity,active,events,constructed,destroyed,FluidBasis.capture(com.wormzjl.icheme.science.material.MaterialRuntime.current()));
-        }
+        public Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis){this(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,Map.of(),Restated.NONE,Map.of(),Map.of(),Map.of(),Map.of(),Builds.NONE,Map.of(),Map.of(),Map.of());}
         /** Each exchanger's heat in transit as its sides' facts carry it (plan section 5.2), J, by pair key: the connection id of
          * its side with the lower identity ({@link PhysicalFluidTopology#sideIdentity}). The two sides' values sum. */
         public Map<Long,Double> heatTransits() {
@@ -792,7 +773,7 @@ public final class WorldTopologyLedger {
     /**
      * Persisted identity for topology/accounting even when a world has no active hydraulic islands. {@code revision} is
      * the network package's data identity, the declared revision of every record it reads
-     * ({@link MaterialCatalog#fluidRevision}); a world written before the field existed reads "" and restates once.
+     * ({@link MaterialCatalog#fluidRevision}); a world saved on another revision restates once at its load.
      * {@code packageId} names the package the world was saved on; it is a label only: a basis is the same as another when
      * it holds the same compound ids in the same order and the same fluid identity ({@link #sameAs}), so a renamed
      * network package keeps a world's state (batch 2026-11-04-refinery-compounds, W4).

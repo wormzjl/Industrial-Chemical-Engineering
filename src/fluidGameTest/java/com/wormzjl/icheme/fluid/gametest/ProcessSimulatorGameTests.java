@@ -89,15 +89,6 @@ public final class ProcessSimulatorGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 20, batch = "simulator")
-    public static void theOldIdReachesTheSimulator(GameTestHelper helper) {
-        var old = ResourceLocation.fromNamespaceAndPath("icheme", "column_calculator_v3");
-        helper.assertTrue(BuiltInRegistries.BLOCK.get(old) == ModBlocks.PROCESS_SIMULATOR.get(), "The old block id reaches nothing");
-        helper.assertTrue(BuiltInRegistries.ITEM.get(old) == ModItems.PROCESS_SIMULATOR.get(), "The old item id reaches nothing");
-        helper.assertTrue(BuiltInRegistries.BLOCK_ENTITY_TYPE.get(old) == ModBlockEntities.PROCESS_SIMULATOR.get(), "The old block entity id reaches nothing");
-        helper.succeed();
-    }
-
-    @GameTest(template = "empty", timeoutTicks = 20, batch = "simulator")
     public static void aSheetSurvivesAReloadAndRidesInNoUpdateTag(GameTestHelper helper) {
         var block = place(helper, AT);
         var editor = player(helper, "editor", AT);

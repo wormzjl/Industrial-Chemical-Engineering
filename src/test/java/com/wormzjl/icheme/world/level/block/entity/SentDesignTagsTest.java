@@ -90,7 +90,7 @@ class SentDesignTagsTest {
         assertEquals(specs, read.shape().trays().designSpecs());
 
         saved.remove("DesignerSpecs");
-        assertThrows(IllegalArgumentException.class, () -> EquipmentShellBlockEntity.readShape(saved));
+        assertEquals("column saved below shape fields 18 (no DesignerSpecs)", EquipmentShellBlockEntity.readShape(saved).retired());
     }
 
     /** A design written with no count and no member is one unit, the block's own; a calculator's untagged design reads with no tag. */
@@ -183,44 +183,8 @@ class SentDesignTagsTest {
                     var list = new ListTag();
                     list.add(saved);
                     var read = SentDesignTags.read(list);
-                    var shape = saved.getCompound("Shape");
-                    String kind = shape.getString("Kind").toLowerCase(java.util.Locale.ROOT);
-                    boolean obsoleteLength = switch (kind) {
-                        case "air_cooler", "vertical_heater", "cabin_heater" -> shape.getDouble("TangentLength")
-                                != UnitDesign.of(EquipmentShape.Kind.valueOf(kind.toUpperCase(java.util.Locale.ROOT)))
-                                        .defaultLength(shape.getDouble("Diameter"));
-                        default -> false;
-                    };
-                    if (kind.equals("exchanger") && !shape.contains("ExchangerBypass")
-                            || kind.equals("column") && !shape.contains("DesignerSpecs") || obsoleteLength) {
-                        assertFalse(read.whole(), file + ": obsolete design was accepted");
-                        continue;
-                    }
                     assertTrue(read.whole(), file + ": " + read.repairs());
-                    // Counts written before the water trim's read one trim shell.
-                    var expected = UNITS_BEFORE_TRIM.matcher(entry.getString("Expected")).replaceAll("$1, trim=1]");
-                    // Appended defaults leave the historical saved payload untouched.
-                    if (!expected.contains("baseSpeed=")) expected = expected.replaceAll("(exhaust=[0-9.Ee+-]+)\\]", "$1, baseSpeed=0.0]");
-                    if (!expected.contains("exchangerType=")) expected = expected.replace("], column=", ", exchangerType=STANDARD], column=");
-                    if (!expected.contains("still=")) expected = expected.replaceAll("(exchangerType=[A-Z_]+)\\], column=",
-                            "$1, " + java.util.regex.Matcher.quoteReplacement("still=" + com.wormzjl.icheme.science.equipment.BatchStillOptions.DEFAULT) + "], column=");
-                    // Shape fields 13: a design stored before the material is carbon steel.
-                    if (!expected.contains("material=")) expected = expected.replaceAll("(still=BatchStillOptions\\[[^\\]]*\\])\\], column=", "$1, material=CARBON_STEEL], column=");
-                    // Shape fields 14: a design stored before the demister has none.
-                    if (!expected.contains("demister=")) expected = expected.replaceAll("(material=[A-Z_]+)\\], column=", "$1, demister=false], column=");
-                    if (!expected.contains("exchangerBypass=")) expected = expected.replaceAll("(demister=(?:true|false))\\], column=", "$1, exchangerBypass=NONE], column=");
-                    var design = read.designs().getFirst();
-                    if (!expected.contains("exchangers=Exchangers[") && design.shape().trays() != null && design.shape().trays().components() != null) {
-                        var pattern = java.util.regex.Pattern.compile("(units=Units\\[condenser=\\d+, kettle=\\d+, coolers=\\[[0-9, ]*\\], trim=\\d+\\])\\]");
-                        var match = pattern.matcher(expected);
-                        var upgraded = new StringBuilder();
-                        while (match.find()) match.appendReplacement(upgraded, java.util.regex.Matcher.quoteReplacement(match.group(1) + ", exchangers=" + design.shape().trays().components().exchangers() + "]"));
-                        match.appendTail(upgraded);
-                        expected = upgraded.toString();
-                    }
-                    var actual = design.toString();
-                    if (!expected.contains("duty=")) actual = DUTY.matcher(actual).replaceAll("");
-                    assertEquals(expected, actual, file.toString());
+                    assertEquals(entry.getString("Expected"), read.designs().getFirst().toString(), file.toString());
                 }
         }
     }

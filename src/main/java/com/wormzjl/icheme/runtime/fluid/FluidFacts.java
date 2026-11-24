@@ -29,90 +29,22 @@ import java.util.function.Function;
  * ({@link #rebuild}); a build that can still reads every facts section and checks it against the state
  * ({@link #disagreement}), so the facts reader runs at every load.
  *
- * <p>Facts schema {@link #SCHEMA}. A section is its table of texts, then one record. A record is its field count, then
- * its fields in a fixed order. A field is only ever appended to its record and never changes meaning or unit, so a
- * record an older build wrote lacks trailing fields only, and each reads the default written beside its read: the
- * behaviour before the field existed. A record with more fields than this build reads was written by a newer build and
- * is refused. Enum constants are written by name; {@link #ALIASES} maps a renamed or removed one. An optional value is a
- * list of at most one.</p>
+ * <p>Facts schema {@link #SCHEMA}, the baseline: before the first public release each saved format has one baseline, its
+ * current number, and a save below it is refused whole (AGENTS.md, "Saves and data formats"). A section is its table of
+ * texts, then one record. A record is its field count, then its fields in a fixed order. A field is only ever appended
+ * to its record and never changes meaning or unit. A record holds every field of the baseline; a field appended after it
+ * is read after the record's {@link Record#optional} mark, with the default written beside its read: the behaviour before
+ * the field existed. A record with more fields than this build reads was written by a newer build and is refused. Enum
+ * constants are written by name; {@link #ALIASES} maps a renamed or removed one. An optional value is a list of at most
+ * one.</p>
  */
 final class FluidFacts {
-    /** 1: the 0.13.0 records. 2 (batch 2026-10-26-pipe-laying-system): a registration's {@code joints}, a rack lane's width and face points, a position's rack lane.
-     *  3 (batch 2026-10-26-process-control): a device spec's vessel geometry, the {@code control_valve} control.
-     *  4 (batch 2026-10-26-multi-machine-framework): the world's basis retires its hash of the package data (written empty)
-     *  and appends the data's identity, the declared revision of every record it reads (owner decisions 2026-10-26).
-     *  5 (batch 2026-10-27-heat-exchanger-design): a geometry's channel count, a heat side's unit on its registration.
-     *  6 (batch 2026-10-28-column-operation): a registration's column unit (the running column that holds it), the column units.
-     *  7 (batch 2026-10-30-water-cooling-tower): a device spec's cooling tower.
-     *  8 (batch 2026-11-02-process-simulator, S3b): a column unit's further condenser water sides, one a shell in parallel.
-     *  9 (batch 2026-11-02-process-simulator, U2): a column unit's air condenser surface; a heat side's {@code COLUMN} mode.
-     *  10 (batch 2026-11-03-rotating-machinery, W3): the {@code machine} and {@code turbine} controls, the device kind
-     *  {@code TURBINE}, the control valve source {@code SHAFT_SPEED}, and the world's shaft units (after the column units).
-     *  11 (batch 2026-11-03-rotating-machinery, W5): the world's electric stores (after the shaft units), an air cooler side's
-     *  fans, the shaft trip {@code NO_POWER} (never written: it is not latched).
-     *  12 (batch 2026-11-03-rotating-machinery, W10b): the pumps' health (after the electric stores), only pumps below 1.
-     *  13 (batch 2026-11-06-simulator-sizing): a heat unit's exchanger configuration, absent means Standard.
-     *  14 (the same batch): a shaft unit's explicit VFD base speed, absent means its legacy pole-derived speed.
-     *  15 (batch 2026-11-03-save-corruption, REGISTRY_FIRST_PLAN.md 3 and step 5): the registry's build facts, after the
-     *  pumps' health: each painted line's paints, each equipment structure's shape and paint, and each rack lane's rack
-     *  frame (the facing and shape of the cell it lies in), so that the registry can place their blocks again.
-     *  16 (batch 2026-11-09-batch-distiller, W3 and W4): the world's batch stills (after the build facts); the control
-     *  valve source {@code STILL}; the {@code diverter} control.
-     *  17 (batch 2026-11-10-steam-ejector-flow): the device kind {@code EJECTOR} and the {@code ejector} control, its suction's bore.
-     *  18 (batch 2026-11-10-rigid-reservoir): a vessel's {@code rigid}, after its contents: whether its wall has once carried
-     *  them; absent means a bag (decision D54).
-     *  19 (batch 2026-11-10-vacuum-pump): the {@code machine} control's law {@code vacuum_pump}: its capacity (m³/s), rated
-     *  speed (rpm) and type by name, after the four fields every law carries.
-     *  20 (batch 2026-11-10-prime-movers): the shaft unit kinds {@code COMBUSTION_ENGINE} and {@code GAS_TURBINE} (each naming its
-     *  fuel void), the control valve source {@code ENGINE} (a prime mover's fuel valve), the heat unit {@code PRIME_MOVER} and
-     *  its side {@code EXHAUST} (a gas turbine's steam coil), generators past 20 MW and of 12 poles.
-     *  21 (batch 2026-11-10-column-failure-modes, W4 and W5): a column unit's utility sides, its reboiler's and each
-     *  pumparound cooler's; a kettle's tube side in the {@code COLUMN} mode; a column unit's powered members, its air
-     *  condenser's fan sides and its pumps' movers.
-     *  22 (batch 2026-11-11-gas-blanketing): a device spec's gas blanket set pressure, after its cooling tower (absent: 0,
-     *  no valve); the port role {@code BLANKET}, a vessel's blanket gas port.
-     *  23 (same batch, the pressure safety valve): a device spec's relief set pressure and a pipe's relief outlet face, after
-     *  its blanket (absent: 0 and none, no valve); the port role {@code RELIEF}, a vessel's relief port.
-     *  24 (batch 2026-11-12-fluid-conversion, W2): the world's fluid converters (after the batch stills): each one's devices,
-     *  its mode by name, rate, deadband and level thresholds, its Forge tank (capacity, fluid id as its string, mB), its
-     *  remainder and its account (absent: no converter).
-     *  25 (batch 2026-11-11-aqueous-solvents, W3b step 6; numbered 25 at the merge of main 0.28.0): a vessel's oil-liquid and
-     *  aqueous-liquid amounts, after its {@code rigid}; absent means the pre-W3b reading of its liquid fields (the compounds'
-     *  liquid and the water as two liquids).
-     *  26 (batch 2026-11-15-pollution-system, WP6b): a device spec's {@code breached}, after its relief face: a blast breached
-     *  the vessel's wall (absent: false, whole).
-     *  27 (batch 2026-11-15-fluid-interfaces): a device spec's {@code ambient}, after {@code breached} (absent: false, not the
-     *  atmosphere), a gas intake's. A liquid hopper's converter facts (W4) use the schema-24 fields: its fill port is its own
-     *  identity, with no drain. The control valve source {@code ON_OFF} (W7), an automated shutoff valve.
-     *  28 (batch 2026-11-15-supercritical-fluids, S8): the {@code machine} control's law {@code plunger_pump}: its
-     *  displacement (m³/s) in the rated flow's place, its relief rise (Pa) in the head's, its efficiency, its rated speed
-     *  (rpm).
-     *  29 (batch 2026-11-16-fouling-corrosion, WP2): a device spec's {@code metallurgy} by name, after {@code ambient}
-     *  (absent: {@code CARBON_STEEL}); and a last section, the walls' facts ({@link IntegritySection}): per device identity
-     *  its wall loss (mm), fouling deposit (m²K/W) and {@code wrecked}, an entry only for a device away from new and clean
-     *  (absent: every wall new and clean, none wrecked). A control valve's trim health is in the schema-12 health list.
-     *  WP8 of the same batch, under the same unreleased schema: a column unit's tray fouling (0 to 1), wall loss (mm) and
-     *  material of construction by name, after its members (absent: a clean, new carbon steel column).
-     *  30 (batch 2026-11-17-three-phase-separator): a vessel geometry's {@code demister} after its boot length (absent:
-     *  none). 34: burner fuel receivers use the established finite vessel records, keyed by burner identity.
-     * 35: heat units carry their built bypass policy and the fitted side's separate trim.
-     * 36: only current exchanger and column shapes and buffered furnace burners are supported.
-     *  37 (batch 2026-11-16-solute-reaction-system; it wrote 31 and then 34 on its branch and moves to 37 behind 34 to 36
-     *  of release 0.36.0): a device
-     *  spec's stated {@code contents}, after {@code metallurgy}:
-     *  per tag id, per compound id its kg per kg of carrier (absent: none stated, the default profile); a vessel's tags,
-     *  after its {@code aqueous} slot, an optional value: per tag id its kg on the island's component axis, a tag of all
-     *  zeros left out (absent: none, the vessel's default contents; present and empty: explicitly none), a certified
-     *  island's its base's; each of the two ledger totals' tag masses, after its solid masses, kg by tag id (absent: none);
-     *  the restated totals' removed tags, after their removed solids, kg by tag id (absent: none); a device spec's
-     *  {@code gridArea}, a desalter's grid plan area in m², after its contents (WP6 P2; absent: 0, no grids); a batch still's
-     *  account tags, inside each account's own record after its energy (WP7b; absent: none stated), so the pot record's
-     *  schema-32 fuel field keeps its place. */
+    /** The facts schema: 37, the baseline (batch 2026-11-24-obsolete-compat-review). The fields each schema up to 37 added
+     *  are listed in {@code CHANGELOG.md} and {@code documentation/reference/FORMATS.md}; a field appended after the baseline
+     *  is named here with the number that adds it. */
     static final int SCHEMA=37;
-    // Schema 31 was the solute batch's number on its branch only: its pot record held the accounts' tags where schema 32
-    // holds the fuel. No released build wrote it; it is not read. The batch also wrote 34 on its branch before release
-    // 0.36.0 took that number: such a branch world reads as the release's 34 and is not supported.
-    static boolean readsSchema(int schema){return schema>=1 && schema<=SCHEMA && schema!=31;}
+    /** Only the baseline: a lower schema is refused whole, a higher one was written by a newer build. */
+    static boolean readsSchema(int schema){return schema==SCHEMA;}
     /** Renamed or removed enum constants, per enum: the saved name to the current one. None at schema 37. */
     private static final Map<Class<?>,Map<String,String>> ALIASES=Map.of();
     private static final int MAXIMUM_FIELDS=256,MAXIMUM_ITEMS=1<<22,MAXIMUM_TEXTS=1<<20,MAXIMUM_ARRAY=4096,MAXIMUM_CHANNELS=1<<20;
@@ -146,17 +78,37 @@ final class FluidFacts {
         }
         private void writeTo(Writer target){target.varint(count);target.append(w,0,w.size());}
     }
-    /** Reads one section {@link #section} wrote, with nothing after it. */
-    static <T> T read(byte[] data,int offset,int length,String what,Function<Record,T> root) {
+    /**
+     * Reads one facts section {@link #section} wrote, with nothing after it. Its records hold every field of the baseline
+     * schema {@link #SCHEMA} (AGENTS.md, "Saves and data formats"): a record that ends before a field refuses the section,
+     * except after {@link Record#optional}.
+     */
+    static <T> T read(byte[] data,int offset,int length,String what,Function<Record,T> root){return read(data,offset,length,what,true,root);}
+    /** {@link #read} of a state section: a record that ends early gives each read its default (state is dropped and rebuilt, not refused). */
+    static <T> T readState(byte[] data,int offset,int length,String what,Function<Record,T> root){return read(data,offset,length,what,false,root);}
+    private static <T> T read(byte[] data,int offset,int length,String what,boolean strict,Function<Record,T> root) {
         var r=new Reader(data,offset,length,what);int n=r.varint(MAXIMUM_TEXTS);var texts=new String[n];var seen=new HashSet<String>();
         for(int i=0;i<n;i++){texts[i]=r.text();if(!seen.add(texts[i]))throw r.invalid("duplicate text "+texts[i]);}
-        var record=new Record(r,texts);var value=root.apply(record);record.end();r.end();return value;
+        var record=new Record(r,texts,strict);var value=root.apply(record);record.end();r.end();return value;
     }
-    /** One record being read: each read takes the next field, or gives its default when the record ends before it. */
+    /**
+     * One record being read: each read takes the next field. A facts record holds every field this build reads up to its
+     * {@link #optional} mark; one that ends before them was written below the baseline and refuses. After the mark, and in
+     * a state record, a read past the record's end gives its default.
+     */
     static final class Record {
-        private final Reader r;private final String[] texts;private final int count;private int next;
-        private Record(Reader r,String[] texts){this.r=r;this.texts=texts;count=r.varint(MAXIMUM_FIELDS);}
-        private boolean present(){return next++<count;}
+        private final Reader r;private final String[] texts;private final int count;private final boolean strict;private int next;private boolean optional;
+        private Record(Reader r,String[] texts,boolean strict){this.r=r;this.texts=texts;this.strict=strict;count=r.varint(MAXIMUM_FIELDS);}
+        private boolean present() {
+            if(next++<count)return true;
+            if(strict&&!optional)throw invalid("a record of "+count+" fields ends before field "+next+": written below the baseline facts schema "+SCHEMA);
+            return false;
+        }
+        /**
+         * Marks where this record may end: the fields read after it are written only when they hold something, or were
+         * appended after the baseline, and each reads its default when absent.
+         */
+        Record optional(){optional=true;return this;}
         IllegalArgumentException invalid(String reason){return r.invalid(reason);}
         double f64(double absent){return present()?r.f64():absent;}
         long count(long absent){return present()?r.varlong():absent;}
@@ -170,10 +122,10 @@ final class FluidFacts {
             try{return Enum.valueOf(type,name);}catch(IllegalArgumentException unknown){throw invalid("unknown "+type.getSimpleName()+" "+saved);}
         }
         double[] doubles(double[] absent){return present()?r.sparse(MAXIMUM_ARRAY):absent;}
-        <T> T record(T absent,Function<Record,T> read){if(!present())return absent;var nested=new Record(r,texts);var value=read.apply(nested);nested.end();return value;}
+        <T> T record(T absent,Function<Record,T> read){if(!present())return absent;var nested=new Record(r,texts,strict);var value=read.apply(nested);nested.end();return value;}
         <T> List<T> list(List<T> absent,Function<Record,T> read) {
             if(!present())return absent;int n=r.varint(MAXIMUM_ITEMS);var items=new ArrayList<T>(Math.min(n,1024));
-            for(int i=0;i<n;i++){var nested=new Record(r,texts);items.add(read.apply(nested));nested.end();}
+            for(int i=0;i<n;i++){var nested=new Record(r,texts,strict);items.add(read.apply(nested));nested.end();}
             return items;
         }
         /** Refuses fields this build does not read: a newer build wrote them. */
@@ -213,10 +165,10 @@ final class FluidFacts {
     }
     static void uuid(Fields f,UUID id){f.record(u->u.i64(id.getMostSignificantBits()).i64(id.getLeastSignificantBits()));}
     static UUID uuid(Record r){return r.record(null,u->new UUID(u.i64(0),u.i64(0)));}
-    /** A rack lane is written only when there is one: a block's position keeps its schema-1 record. */
+    /** A rack lane is written only when there is one: a block's position is its four fields. */
     static void position(Fields f,PhysicalFluidTopology.Position p){f.record(q->{q.text(p.dimension()).i32(p.x()).i32(p.y()).i32(p.z());if(p.lane()!=0)q.i32(p.lane());});}
     static PhysicalFluidTopology.Position position(Record r) {
-        return r.record(null,q->{var dimension=q.text("");int x=q.i32(0),y=q.i32(0),z=q.i32(0),lane=q.i32(0);
+        return r.record(null,q->{var dimension=q.text("");int x=q.i32(0),y=q.i32(0),z=q.i32(0),lane=q.optional().i32(0);
             try{return new PhysicalFluidTopology.Position(dimension,x,y,z,lane);}catch(IllegalArgumentException invalid){throw q.invalid(invalid.getMessage());}});
     }
     static <T> T required(T value,Record r,String what){if(value==null)throw r.invalid("missing "+what);return value;}
@@ -229,29 +181,14 @@ final class FluidFacts {
     /** A pending solid recovery as saved. */
     record Recovery(UUID id,PhysicalFluidTopology.Position position,UUID player,List<Solid> solids,double energy) {}
     /**
-     * The topology unit's facts as saved: compositions and totals lie on {@code basis}'s axis. {@code removedMovers}: the
-     * saved one-block pumps and compressors this build no longer has (owner decision 2026-10-28, batch
-     * 2026-10-28-old-mover-removal), left out of {@code registrations}. A mover holds no stock, so nothing is booked; the
-     * islands are rebuilt from the other facts. A world is built by {@link #builder}, each component at its default for a
-     * world written before it unless set.
+     * The topology unit's facts as saved: compositions and totals lie on {@code basis}'s axis. A world is built by
+     * {@link #builder}, each component empty unless set.
      */
     record World(long nextIdentity,WorldTopologyLedger.FluidBasis basis,List<WorldTopologyLedger.Registration> registrations,
                  WorldTopologyLedger.MaterialTotal constructed,WorldTopologyLedger.MaterialTotal destroyed,List<Recovery> recoveries,WorldTopologyLedger.Restated restated,
-                 List<String> removedMovers,List<ColumnUnit> columns,List<ShaftUnit> shafts,Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores,Map<Long,Double> health,WorldTopologyLedger.Builds builds,List<StillUnit> stills,List<ConverterUnit> converters,
+                 List<ColumnUnit> columns,List<ShaftUnit> shafts,Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores,Map<Long,Double> health,WorldTopologyLedger.Builds builds,List<StillUnit> stills,List<ConverterUnit> converters,
                  Map<Long,WorldTopologyLedger.IntegrityFacts> integrity) {
-        World {health=Map.copyOf(health);stills=List.copyOf(stills);converters=List.copyOf(converters);integrity=Map.copyOf(integrity);}
-        /**
-         * The electric stores (schema 11, W5). A world written before them ({@code stores} null) has a store, unmetered and
-         * empty, for each powered unit it holds: an air cooler, an induced-draft tower, a motor, a generator (owner decision
-         * A73 option A: they ran free, and run free until their port first receives FE).
-         */
-        Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> electricStores() {
-            if(stores!=null)return stores;
-            var legacy=new HashMap<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts>();
-            for(var r:registrations)if(ElectricStores.powered(r))legacy.put(r.device().id(),com.wormzjl.icheme.science.machine.ElectricStore.Facts.UNMETERED);
-            for(var u:shafts)if(ElectricStores.powered(u))legacy.put(u.id(),com.wormzjl.icheme.science.machine.ElectricStore.Facts.UNMETERED);
-            return legacy;
-        }
+        World {stores=Map.copyOf(stores);health=Map.copyOf(health);stills=List.copyOf(stills);converters=List.copyOf(converters);integrity=Map.copyOf(integrity);}
         /** The ledger these facts and {@code events} make at {@code onlineTick}, its recoveries' solids named by {@code record}. */
         WorldTopologyLedger.Snapshot snapshot(long onlineTick,List<WorldTopologyLedger.Event> events,Function<Solid,SolidMaterial> record) {            var active=new HashMap<Long,WorldTopologyLedger.Registration>();
             for(var r:registrations)if(active.put(r.device().id(),r)!=null)throw new IllegalArgumentException("Invalid saved topology: duplicate device "+r.device().id());
@@ -261,20 +198,20 @@ final class FluidFacts {
             var parts=new HashMap<Long,ShaftUnit>();for(var u:shafts)if(parts.put(u.id(),u)!=null)throw new IllegalArgumentException("Invalid saved topology: duplicate shaft unit "+u.id());
             var batch=new HashMap<Long,StillUnit>();for(var u:stills)if(batch.put(u.id(),u)!=null)throw new IllegalArgumentException("Invalid saved topology: duplicate batch still "+u.id());
             var converting=new HashMap<Long,ConverterUnit>();for(var u:converters)if(converting.put(u.id(),u)!=null)throw new IllegalArgumentException("Invalid saved topology: duplicate fluid converter "+u.id());
-            var snapshot=new WorldTopologyLedger.Snapshot(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,pending,restated,units,parts,electricStores(),health,builds,batch,converting,integrity);
+            var snapshot=new WorldTopologyLedger.Snapshot(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,pending,restated,units,parts,stores,health,builds,batch,converting,integrity);
             new WorldTopologyLedger(snapshot);return snapshot;
         }
         /**
-         * A builder of these facts (batch 2026-11-13-codebase-review, D-R5): each component starts at the default its read gives
-         * a world written before it; the identity counter, the basis and the two totals have none (the read requires them).
+         * A builder of these facts (batch 2026-11-13-codebase-review, D-R5): each component starts empty; the identity counter,
+         * the basis and the two totals have none (the read requires them).
          */
         static Builder builder(){return new Builder();}
         /** The facts of a world as its {@link FactsSection sections} read them: one setter per component. */
         static final class Builder {
             private long nextIdentity;private WorldTopologyLedger.FluidBasis basis;private List<WorldTopologyLedger.Registration> registrations=List.of();
             private WorldTopologyLedger.MaterialTotal constructed,destroyed;private List<Recovery> recoveries=List.of();private WorldTopologyLedger.Restated restated=WorldTopologyLedger.Restated.NONE;
-            private List<String> removedMovers=List.of();private List<ColumnUnit> columns=List.of();private List<ShaftUnit> shafts=List.of();
-            private Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores;private Map<Long,Double> health=Map.of();
+            private List<ColumnUnit> columns=List.of();private List<ShaftUnit> shafts=List.of();
+            private Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores=Map.of();private Map<Long,Double> health=Map.of();
             private WorldTopologyLedger.Builds builds=WorldTopologyLedger.Builds.NONE;private List<StillUnit> stills=List.of();private List<ConverterUnit> converters=List.of();
             private Map<Long,WorldTopologyLedger.IntegrityFacts> integrity=Map.of();
             private Builder(){}
@@ -285,10 +222,8 @@ final class FluidFacts {
             Builder destroyed(WorldTopologyLedger.MaterialTotal value){destroyed=value;return this;}
             Builder recoveries(List<Recovery> value){recoveries=value;return this;}
             Builder restated(WorldTopologyLedger.Restated value){restated=value;return this;}
-            Builder removedMovers(List<String> value){removedMovers=value;return this;}
             Builder columns(List<ColumnUnit> value){columns=value;return this;}
             Builder shafts(List<ShaftUnit> value){shafts=value;return this;}
-            /** Null: a world written before schema 11, read as unmetered stores for its powered units ({@link World#electricStores}). */
             Builder stores(Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> value){stores=value;return this;}
             Builder health(Map<Long,Double> value){health=value;return this;}
             Builder builds(WorldTopologyLedger.Builds value){builds=value;return this;}
@@ -297,9 +232,9 @@ final class FluidFacts {
             }
             Builder stills(List<StillUnit> value){stills=value;return this;}
             Builder converters(List<ConverterUnit> value){converters=value;return this;}
-            /** Schema 29: the walls' facts; empty for a world written before them (every wall new and clean). */
+            /** The walls' facts: an entry only for a wall away from new and clean. */
             Builder integrity(Map<Long,WorldTopologyLedger.IntegrityFacts> value){integrity=value;return this;}
-            World build(){return new World(nextIdentity,basis,registrations,constructed,destroyed,recoveries,restated,removedMovers,columns,shafts,stores,health,builds,stills,converters,integrity);}
+            World build(){return new World(nextIdentity,basis,registrations,constructed,destroyed,recoveries,restated,columns,shafts,stores,health,builds,stills,converters,integrity);}
         }
     }
     /**
@@ -342,16 +277,11 @@ final class FluidFacts {
                 .count(r.revision()).count(d.joints()).count(d.slots()).count(d.points())
                 .list(d.heat()==null?List.<HeatUnit>of():List.of(d.heat()),FluidFacts::heatUnit).count(d.suspendedBy());
     }
-    private static WorldTopologyLedger.Registration registration(Record f){return registration(f,null);}
-    /**
-     * A saved registration. A one-block pump or compressor (portless) is gone: with {@code removed} it is read whole, named
-     * there and returned as null; without (a queued event's replacement, which is state) it does not read.
-     */
-    static WorldTopologyLedger.Registration registration(Record f,List<String> removed) {
+    /** A saved registration. A one-block pump or compressor (portless), which this build no longer has, does not read. */
+    static WorldTopologyLedger.Registration registration(Record f) {
         long id=f.count(0);var position=position(f);
         var kind=f.name(TopologyCompiler.Kind.class,null);var facing=f.name(PhysicalFluidTopology.Direction.class,null);
         var geometry=f.record(null,q->{double length=q.f64(0),diameter=q.f64(0),roughness=q.f64(0),minorLoss=q.f64(0);
-            // Schema 5: a geometry written before channels existed is one channel, as every run was then.
             long channels=q.count(1);if(channels<1||channels>MAXIMUM_CHANNELS)throw q.invalid("channels "+channels);
             return valid(q,"geometry",()->new PipeResistance.Geometry(length,diameter,roughness,minorLoss,(int)channels));});
         var control=f.record((FlowControl)new FlowControl.Passive(),FluidFacts::control);
@@ -365,45 +295,34 @@ final class FluidFacts {
             double levelHeight=q.f64(com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.LEVEL_HEAD_HEIGHT);boolean open=q.bool(false);
             var shape=q.record(com.wormzjl.icheme.science.fluid.network.VesselGeometry.prism(volume,levelHeight),FluidFacts::geometry);
             var towers=q.list(List.<com.wormzjl.icheme.science.fluid.network.CoolingTower>of(),FluidFacts::tower);if(towers.size()>1)throw q.invalid("Multiple cooling towers");
-            // Schema 22: a spec written before the gas blanketing valve existed has none.
             double blanket=q.f64(0);
-            // Schema 23: a spec written before the pressure safety valve existed has none.
             double relief=q.f64(0);var faces=q.list(List.<PhysicalFluidTopology.Direction>of(),e->required(e.name(PhysicalFluidTopology.Direction.class,null),e,"relief face"));if(faces.size()>1)throw q.invalid("Multiple relief faces");
-            // Schema 26: a spec written before a blast could breach a vessel is whole.
             boolean breached=q.bool(false);
-            // Schema 27: a spec written before the gas intake existed is not the atmosphere.
             boolean ambient=q.bool(false);
-            // Schema 29: a spec written before materials of construction existed is carbon steel. A saved name is read
-            // through the material's own aliases (Metallurgy.byName); a name it does not know refuses the world.
-            String material=q.text(null);var metallurgy=com.wormzjl.icheme.science.integrity.Metallurgy.byName(material);
-            if(material!=null&&metallurgy==com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL&&!material.equals(metallurgy.name()))throw q.invalid("unknown Metallurgy "+material);
-            // Schema 30: a spec written before stated contents existed states none (D-o: the default profile).
+            // A saved material of construction is read through the material's own aliases (Metallurgy.byName); a name it does not know refuses the world.
+            String material=required(q.text(null),q,"metallurgy");var metallurgy=com.wormzjl.icheme.science.integrity.Metallurgy.byName(material);
+            if(metallurgy==com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL&&!material.equals(metallurgy.name()))throw q.invalid("unknown Metallurgy "+material);
             var contents=new TreeMap<String,Map<String,Double>>();
             for(var tag:q.list(List.<Map.Entry<String,Map<String,Double>>>of(),e->{var stated=required(e.text(null),e,"stated tag");var row=new TreeMap<String,Double>();
                 for(var c:e.list(List.<Map.Entry<String,Double>>of(),g->Map.entry(required(g.text(null),g,"stated compound"),g.f64(0))))if(row.put(c.getKey(),c.getValue())!=null)throw e.invalid("duplicate stated compound "+c.getKey());
                 return Map.entry(stated,(Map<String,Double>)row);}))
                 if(contents.put(tag.getKey(),tag.getValue())!=null)throw q.invalid("duplicate stated tag "+tag.getKey());
-            // Schema 37 (WP6 P2): a spec written before a desalter's grids existed has none.
             double gridArea=q.f64(0);
             required(composition,q,"composition");return valid(q,"device spec",()->new FluidDeviceSpec(volume,temperature,pressure,composition,feed,levelHeight,open,shape,towers.isEmpty()?null:towers.getFirst(),blanket,relief,faces.isEmpty()?null:faces.getFirst(),breached,ambient,metallurgy,contents,gridArea));});
         long revision=f.count(0);
-        // Schema 2: a record written before joints existed connects through every face, as every pipe did then.
         long joints=f.count(PhysicalFluidTopology.ALL_FACES);if(joints>PhysicalFluidTopology.ALL_FACES)throw f.invalid("joints "+joints);
         long slots=f.count(0);if(slots>PhysicalFluidTopology.RACK_WIDTH)throw f.invalid("lane width "+slots);
         long points=f.count(0);if(points>>>60!=0)throw f.invalid("lane points "+points);
-        // Schema 5: a heat side's unit, an optional value; a record written before it has none.
+        // A heat side's unit, an optional value.
         var heat=f.list(List.<HeatUnit>of(),FluidFacts::heatUnit);if(heat.size()>1)throw f.invalid("heat units "+heat.size());
-        // Schema 6: the column unit that holds the device (its identity); a record written before it is held by none.
         long suspendedBy=f.count(0);
         required(position,f,"device position");required(kind,f,"device kind");required(facing,f,"device facing");required(geometry,f,"device geometry");required(spec,f,"device spec");
         if (!heat.isEmpty() && heat.getFirst().unit() == com.wormzjl.icheme.science.equipment.HeatSides.Unit.FIRED_HEATER
                 && heat.getFirst().side() == com.wormzjl.icheme.science.equipment.HeatSides.Side.BURNER
                 && kind != TopologyCompiler.Kind.RESERVOIR)
             throw f.invalid("registration " + id + ": furnace burner without a fuel receiver");
-        if((kind==TopologyCompiler.Kind.PUMP||kind==TopologyCompiler.Kind.COMPRESSOR)&&ports.isEmpty()){
-            if(removed==null)throw f.invalid("registration "+id+": a one-block "+kind.name().toLowerCase(Locale.ROOT)+", which this build no longer has");
-            removed.add(kind.name().toLowerCase(Locale.ROOT)+" "+id+" at "+position.x()+", "+position.y()+", "+position.z());return null;
-        }
+        if((kind==TopologyCompiler.Kind.PUMP||kind==TopologyCompiler.Kind.COMPRESSOR)&&ports.isEmpty())
+            throw f.invalid("registration "+id+": a one-block "+kind.name().toLowerCase(Locale.ROOT)+", which this build no longer has");
         return valid(f,"registration "+id,()->new WorldTopologyLedger.Registration(new PhysicalFluidTopology.Device(id,position,kind,facing,geometry,control,ports,generatorEnabled,cutoff,filter,(int)joints,(int)slots,points,heat.isEmpty()?null:heat.getFirst(),suspendedBy,false),spec,revision));
     }
     static Fields setpoints(Fields q,com.wormzjl.icheme.science.plant.column.Setpoints s) {
@@ -432,15 +351,11 @@ final class FluidFacts {
         var control=f.record(HeatUnit.Control.OFF,q->{var mode=q.name(HeatUnit.Mode.class,HeatUnit.Mode.OFF);double target=q.f64(0),lowLimit=q.f64(0),share=q.f64(0);
             return valid(q,"heat unit control",()->new HeatUnit.Control(mode,target,lowLimit,share));});
         double transit=f.f64(0);
-        // A side saved before schema 11 has no fan count: 0, read as one fan motor for the bank until its structure restates it.
         long fans=f.count(0);
         required(unit,f,"heat unit");required(side,f,"heat unit side");
         if(fans>HeatUnit.MAXIMUM_FANS)throw f.invalid("heat unit fans "+fans);
         var type=f.name(com.wormzjl.icheme.science.equipment.ExchangerType.class,com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD);
-        boolean exchanger = unit == com.wormzjl.icheme.science.equipment.HeatSides.Unit.EXCHANGER;
-        var bypass=f.name(com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass.class,
-                exchanger ? null : com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass.NONE);
-        if (bypass == null) throw f.invalid("exchanger without a saved bypass layout");
+        var bypass=required(f.name(com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass.class,null),f,"heat unit bypass layout");
         var trim=f.record(HeatUnit.Control.OFF,q->{
             var mode=q.name(HeatUnit.Mode.class,HeatUnit.Mode.OFF);double target=q.f64(0),lowLimit=q.f64(0),share=q.f64(0);
             return valid(q,"exchanger bypass trim",()->new HeatUnit.Control(mode,target,lowLimit,share));
@@ -533,7 +448,7 @@ final class FluidFacts {
      */
     record TopologyState(List<WorldTopologyLedger.Event> events,Map<Long,ColumnUnit.State> columns,Map<Long,ShaftUnit.State> shafts,Set<Long> held) {}
     static TopologyState topologyState(byte[] data,int offset,int length) {
-        return read(data,offset,length,"state of the topology unit",f->{
+        return readState(data,offset,length,"state of the topology unit",f->{
             var events=f.list(List.<WorldTopologyLedger.Event>of(),q->{
                 var id=required(uuid(q),q,"event identity");long tick=q.count(0);
                 var edits=q.list(List.of(),e->{long device=e.count(0);var replacement=e.list(List.of(),FluidFacts::registration);if(replacement.size()>1)throw e.invalid("two replacements");
@@ -637,22 +552,17 @@ final class FluidFacts {
 
     /**
      * A vessel's contents as saved: its inventory and the phase split of its state, on the island's component axis.
-     * {@code oil} and {@code aqueous} (schema 25) are the amounts of its state's LIQUID and AQUEOUS slots on that axis, water
-     * last, as {@code moles} is; both null in a row an older build wrote, which states its liquids from {@code liquid} and
-     * {@code waterLiquid} ({@link FluidThermodynamics#fromLegacySplit}). {@code tags} (schema 37): kg of each tag by id on that
-     * axis, a tag of all zeros left out; null for a vessel saved without them (its default contents), an empty map for one
-     * that holds explicitly none.
+     * {@code oil} and {@code aqueous} are the amounts of its state's LIQUID and AQUEOUS slots on that axis, water last, as
+     * {@code moles} is; {@code liquid}, {@code vapor} and the water fields are the same state in the two-liquid record
+     * ({@link FluidThermodynamics#legacySplit}), which the comparison reads. {@code tags}: kg of each tag by id on that axis, a
+     * tag of all zeros left out; null for a vessel with no tags (its default contents), an empty map for one that holds
+     * explicitly none.
      */
     record Vessel(long id,double volume,double levelHeight,boolean open,double[] moles,double energy,List<Solid> solids,
                   double temperature,double pressure,double[] liquid,double[] vapor,double waterLiquid,double waterVapor,double hydrocarbonPressure,boolean rigid,
                   double[] oil,double[] aqueous,Map<String,double[]> tags) {
-        /** A vessel saved without tags (before schema 37): its default contents. */
-        Vessel(long id,double volume,double levelHeight,boolean open,double[] moles,double energy,List<Solid> solids,
-               double temperature,double pressure,double[] liquid,double[] vapor,double waterLiquid,double waterVapor,double hydrocarbonPressure,boolean rigid,
-               double[] oil,double[] aqueous){this(id,volume,levelHeight,open,moles,energy,solids,temperature,pressure,liquid,vapor,waterLiquid,waterVapor,hydrocarbonPressure,rigid,oil,aqueous,null);}
-        /** The state these facts give on {@code held}, without its solids: the three slots as saved (no placement rule, no flash), or an older row's reading. */
+        /** The state these facts give on {@code held}, without its solids: the three slots as saved (no placement rule, no flash). */
         FluidThermodynamics.State state(FluidThermodynamics held) {
-            if(oil==null)return held.fromLegacySplit(temperature,pressure,liquid,vapor,waterLiquid,waterVapor);
             var gas=Arrays.copyOf(vapor,moles.length);gas[moles.length-1]=waterVapor;
             return held.state(temperature,pressure,gas,oil,aqueous);
         }
@@ -753,7 +663,7 @@ final class FluidFacts {
         return read(data,offset,length,"facts of "+what,f->{
             var dimension=f.text(null);var packageId=f.text(null);var components=f.list(List.of(),c->c.text(""));
             var vessels=f.list(List.of(),q->new Vessel(q.i64(0),q.f64(0),q.f64(com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.LEVEL_HEAD_HEIGHT),q.bool(false),
-                    required(q.doubles(null),q,"vessel moles"),q.f64(0),solids(q),q.f64(0),q.f64(0),required(q.doubles(null),q,"vessel liquid"),required(q.doubles(null),q,"vessel vapour"),q.f64(0),q.f64(0),q.f64(0),q.bool(false),q.doubles(null),q.doubles(null),tags(q)));
+                    required(q.doubles(null),q,"vessel moles"),q.f64(0),solids(q),q.f64(0),q.f64(0),required(q.doubles(null),q,"vessel liquid"),required(q.doubles(null),q,"vessel vapour"),q.f64(0),q.f64(0),q.f64(0),q.bool(false),required(q.doubles(null),q,"vessel oil slot"),required(q.doubles(null),q,"vessel aqueous slot"),tags(q)));
             var filters=f.list(List.of(),q->new Filter(q.i64(0),q.f64(0),solids(q),q.f64(0),q.bool(false)));
             var drifts=f.list(List.of(),q->{long base=q.count(0);long duration=q.count(0);var moles=new HashMap<Long,double[]>();var energy=new HashMap<Long,Double>();
                 for(var node:q.list(List.of(),e->Map.entry(e.i64(0),Map.entry(required(e.doubles(null),e,"drift moles"),e.f64(0))))){
@@ -762,8 +672,7 @@ final class FluidFacts {
                 return new Drift(base,(int)duration,moles,energy);});
             required(dimension,f,"dimension");required(packageId,f,"package");if(drifts.size()>1)throw f.invalid("two drifts");
             var ids=new HashSet<Long>();for(var v:vessels){if(!ids.add(v.id))throw f.invalid("duplicate vessel "+v.id);if(v.moles.length!=components.size())throw f.invalid("vessel "+v.id+" off the island's axis");
-                if((v.oil==null)!=(v.aqueous==null))throw f.invalid("vessel "+v.id+" carries one liquid slot of two");
-                if(v.oil!=null)for(var slot:List.of(v.oil,v.aqueous)){
+                for(var slot:List.of(v.oil,v.aqueous)){
                     if(slot.length!=v.moles.length)throw f.invalid("vessel "+v.id+" liquid slot off the island's axis");
                     for(double amount:slot)if(!Double.isFinite(amount)||amount<0)throw f.invalid("vessel "+v.id+" liquid slot amount "+amount);}
                 if(v.tags!=null)for(var tag:v.tags.entrySet()){
@@ -802,7 +711,7 @@ final class FluidFacts {
             boolean restated=n.empty()&&t.pressure()==i.ambient()&&v.pressure!=t.pressure();
             if(!restated&&(v.temperature!=t.temperature()||v.pressure!=t.pressure()||!same(v.liquid,split.liquid())||!same(v.vapor,split.vapor())||v.waterLiquid!=split.waterLiquid()||v.waterVapor!=split.waterVapor()||v.hydrocarbonPressure!=split.hydrocarbonPressure()))
                 return "vessel "+n.id()+" state";
-            if(v.oil!=null&&(!same(v.oil,t.liquidAmountsView())||!same(v.aqueous,t.aqueousAmountsView())))return "vessel "+n.id()+" liquid slots";
+            if(!same(v.oil,t.liquidAmountsView())||!same(v.aqueous,t.aqueousAmountsView()))return "vessel "+n.id()+" liquid slots";
             if(!drifted&&!sameTags(v.tags,i.tags()==null?null:byId(i.tags(),tagIds)))return "vessel "+n.id()+" tags";
         }
         if(!vessels.isEmpty())return "vessels "+vessels.keySet()+" are in no node";
@@ -999,7 +908,7 @@ final class FluidFacts {
         var restatedTotal=world.restated.plus(new WorldTopologyLedger.Restated(energy,removed.moles,removed.solids,removed.tags));
         // The build facts are kept whole: a paint of a device this rebuild left out goes with it.
         var shafts=new HashMap<Long,ShaftUnit>();for(var u:world.shafts)shafts.put(u.id(),u);
-        var snapshot=new WorldTopologyLedger.Snapshot(epoch,next,registrations,List.of(),axis.total(world.constructed),axis.total(world.destroyed),basis,recoveries,restatedTotal,columns,shafts,world.electricStores(),world.health(),
+        var snapshot=new WorldTopologyLedger.Snapshot(epoch,next,registrations,List.of(),axis.total(world.constructed),axis.total(world.destroyed),basis,recoveries,restatedTotal,columns,shafts,world.stores(),world.health(),
                 world.builds.keeping(registrations.keySet()),stills,converters,world.integrity());
         var ledger=new WorldTopologyLedger(snapshot);
         // A dismantled column whose release was still queued leaves now, its accounts booked as destroyed.

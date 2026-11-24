@@ -79,7 +79,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         return value == exchangerBypass ? this : new EquipmentShape(kind, diameter, tangentLength, orientation, front,
                 support, trays, connections, bank, boot, outlet, towerBank, duty, exchangerType, still, material, demister, value);
     }
-    /** A shape before shape fields 14: no demister (every structure built before batch 2026-11-17-three-phase-separator's pad). */
+    /** A shape with no demister. */
     public EquipmentShape(Kind kind, double diameter, double tangentLength, Orientation orientation, Heading front, int support,
                           @Nullable ColumnTrays trays, List<Connection> connections, ProcessUnit.Bank bank, boolean boot, int outlet, TowerBank towerBank, MachineDuty duty,
                           ExchangerType exchangerType, BatchStillOptions still, Metallurgy material) {
@@ -97,13 +97,13 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
                           @Nullable ColumnTrays trays, List<Connection> connections, ProcessUnit.Bank bank, boolean boot, int outlet, TowerBank towerBank, MachineDuty duty) {
         this(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,ExchangerType.STANDARD);
     }
-    /** A shape before shape fields 11: a batch still's options at {@link BatchStillOptions#DEFAULT}. */
+    /** A shape with a batch still's options at {@link BatchStillOptions#DEFAULT}. */
     public EquipmentShape(Kind kind, double diameter, double tangentLength, Orientation orientation, Heading front, int support,
                           @Nullable ColumnTrays trays, List<Connection> connections, ProcessUnit.Bank bank, boolean boot, int outlet, TowerBank towerBank, MachineDuty duty,
                           ExchangerType exchangerType) {
         this(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,BatchStillOptions.DEFAULT);
     }
-    /** A shape before shape fields 13: carbon steel ({@link Metallurgy#CARBON_STEEL}, every structure built before batch 2026-11-16-fouling-corrosion). */
+    /** A shape of carbon steel ({@link Metallurgy#CARBON_STEEL}). */
     public EquipmentShape(Kind kind, double diameter, double tangentLength, Orientation orientation, Heading front, int support,
                           @Nullable ColumnTrays trays, List<Connection> connections, ProcessUnit.Bank bank, boolean boot, int outlet, TowerBank towerBank, MachineDuty duty,
                           ExchangerType exchangerType, BatchStillOptions still) {

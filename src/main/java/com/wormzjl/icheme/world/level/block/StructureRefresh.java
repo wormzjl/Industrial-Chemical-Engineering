@@ -153,7 +153,7 @@ final class StructureRefresh {
     }
 
     /**
-     * Server, from the load of a shell cell whose kind this build no longer has (owner decision D6, batch
+     * Server, from the load of a shell cell whose kind this build no longer has, or whose shape was saved below shape fields 18 (decision D1) (owner decision D6, batch
      * 2026-10-26-backward-compat: "simply remove it, and don't leave ghost blocks behind"): its structure is removed whole on
      * a later tick, once every chunk of the box it was placed by is loaded ({@link #removeRetired}). {@code box} is that
      * box (zeros when saved before the layout was recorded), {@code cell} the cell's position, which widens the region.
@@ -197,7 +197,7 @@ final class StructureRefresh {
                     var state = level.getBlockState(next);
                     if (state.getBlock() instanceof FluidDeviceBlock) Block.updateOrDestroy(state, Block.updateFromNeighbourShapes(state, level, next), level, next, Block.UPDATE_ALL);
                 }
-        IChemE.LOGGER.warn("equipment_compat status=REMOVED kind={} origin={} shell={} interior={} detail=this build no longer has the kind (owner decision D6)",
+        IChemE.LOGGER.warn("equipment_compat status=REMOVED kind={} origin={} shell={} interior={} detail=this build no longer reads it (a retired kind, owner decision D6, or a shape below shape fields 18, decision D1)",
                 retired.kind(), origin.toShortString(), shells.size(), interior.size());
     }
 

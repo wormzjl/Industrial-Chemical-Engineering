@@ -155,7 +155,6 @@ public final class ModItems {
     public static void register(IEventBus modEventBus) {
         COMPONENTS.register(modEventBus);
         ARMOR_MATERIALS.register(modEventBus);
-        ITEMS.addAlias(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "column_calculator_v3"), PROCESS_SIMULATOR.getId());
         ITEMS.register(modEventBus);
     }
 }

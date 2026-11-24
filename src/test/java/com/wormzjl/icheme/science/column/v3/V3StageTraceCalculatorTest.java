@@ -21,7 +21,7 @@ class V3StageTraceCalculatorTest {
         assertEquals("v3-dry-mesh-r23-phase-r1-derived-pairs-r1", V3ColumnDisplayResult.fromAccepted(zero).formulationRevision());
         V3PengRobinsonThermo thermo = V3PengRobinsonThermo.fromRegisteredPackage(input.packageId());
         assertEquals(V3InputDigest.of(zero.result().problem(), "v3-dry-mesh-r23-phase-r1-derived-pairs-r1", thermo.datasetRevision(),
-                V3ColumnCalculator.ASSUMPTIONS_REVISION), zero.result().inputDigest());
+                V3ColumnLabels.ASSUMPTIONS_REVISION), zero.result().inputDigest());
         assertTrue(zero.result().problem().truncationSupport().isIdentity());
         assertTrue(zero.diagnostics().events().stream().noneMatch(event -> event.startsWith("stage-trace")));
     }
@@ -33,11 +33,11 @@ class V3StageTraceCalculatorTest {
         V3ColumnOutcome.Success success = assertInstanceOf(V3ColumnOutcome.Success.class,
                 V3ColumnCalculator.calculate(input, V3SolveControl.UNBOUNDED, cutoff, 0.0, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
         assertTrue(success.result().problem().truncationSupport().isIdentity());
-        assertEquals(V3ColumnCalculator.FORMULATION_REVISION, success.result().formulationRevision());
+        assertEquals(V3ColumnLabels.FORMULATION_REVISION, success.result().formulationRevision());
         assertEquals(success.result().formulationRevision(), V3ColumnDisplayResult.fromAccepted(success).formulationRevision());
         V3PengRobinsonThermo thermo = V3PengRobinsonThermo.fromRegisteredPackage(input.packageId());
-        assertEquals(V3InputDigest.of(success.result().problem(), V3ColumnCalculator.FORMULATION_REVISION,
-                thermo.datasetRevision(), V3ColumnCalculator.ASSUMPTIONS_REVISION, cutoff), success.result().inputDigest());
+        assertEquals(V3InputDigest.of(success.result().problem(), V3ColumnLabels.FORMULATION_REVISION,
+                thermo.datasetRevision(), V3ColumnLabels.ASSUMPTIONS_REVISION, cutoff), success.result().inputDigest());
     }
 
     @Test
@@ -61,8 +61,8 @@ class V3StageTraceCalculatorTest {
         assertTrue(success.diagnostics().events().size() <= 32);
         assertTrue(success.diagnostics().events().stream().allMatch(event -> event.length() <= 256));
         V3PengRobinsonThermo thermo = V3PengRobinsonThermo.fromRegisteredPackage(input.packageId());
-        assertEquals(V3InputDigest.of(success.result().problem(), V3ColumnCalculator.FORMULATION_REVISION,
-                thermo.datasetRevision(), V3ColumnCalculator.ASSUMPTIONS_REVISION, 1.0e-6), success.result().inputDigest());
+        assertEquals(V3InputDigest.of(success.result().problem(), V3ColumnLabels.FORMULATION_REVISION,
+                thermo.datasetRevision(), V3ColumnLabels.ASSUMPTIONS_REVISION, 1.0e-6), success.result().inputDigest());
         for (V3ColumnStreamProperties stream : success.result().streams()) {
             int node = stream.streamId().equals("bottoms_liquid") ? success.result().problem().topology().reboilerNode() : 0;
             for (int component = 0; component < success.result().problem().activeComponentBasis().componentCount(); component++) {
@@ -99,8 +99,8 @@ class V3StageTraceCalculatorTest {
         double products = success.result().streams().stream().mapToDouble(V3ColumnStreamProperties::molarFlowMolPerSecond).sum();
         assertEquals(defect.value(), (feed - products) / feed, 1.0e-8);
         V3PengRobinsonThermo thermo = V3PengRobinsonThermo.fromRegisteredPackage(input.packageId());
-        assertEquals(V3InputDigest.of(success.result().problem(), V3ColumnCalculator.FORMULATION_REVISION,
-                thermo.datasetRevision(), V3ColumnCalculator.ASSUMPTIONS_REVISION, 1.0e-6), success.result().inputDigest());
+        assertEquals(V3InputDigest.of(success.result().problem(), V3ColumnLabels.FORMULATION_REVISION,
+                thermo.datasetRevision(), V3ColumnLabels.ASSUMPTIONS_REVISION, 1.0e-6), success.result().inputDigest());
     }
 
     @Test

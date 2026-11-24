@@ -12,23 +12,18 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * A saved equipment shape read onto the current rules (AGENTS.md, "Saves and data formats"; batch
- * 2026-10-26-backward-compat, plan section 5.1). Names are read through aliases; a field the shape was saved without
- * reads its default. A shape the current rules refuse is repaired a field at a time, in a fixed order: sizes clamped and
+ * 2026-10-26-backward-compat, plan section 5.1). Names are read through aliases; a shape saved below shape fields 18 is
+ * its caller's to retire (decision D1). A shape the current rules refuse is repaired a field at a time, in a fixed order: sizes clamped and
  * snapped to the kind's grid, the support into its range, side connections outside the shell dropped, the bottom outlet
  * to the front, the boot and the bank removed, and last the kind's default size. Each change is named, so the caller logs
- * it; a repaired shape's cells read as stale ({@link EquipmentRefresh#placedRevision}; a cell saved before layout
- * revisions when the repair changed its stamp), so the vessel is then rebuilt by the normal refresh. A kind this build
+ * it; a repaired shape's cells read as stale ({@link EquipmentRefresh#placedRevision}), so the vessel is then rebuilt by
+ * the normal refresh. A kind this build
  * no longer has is {@link Read#retired}: its structure is removed whole (owner decision D6).
  */
 public final class ShapeRepair {
-    /** The saved name of the retired condensing turbine kind: it reads as a steam turbine exhausting to a condenser. */
-    static final String CONDENSING_TURBINE = "CONDENSING_TURBINE";
-    /**
-     * Renamed or removed constants, by their saved name: the current name. The condensing turbine is the steam turbine
-     * with a vacuum exhaust (owner decision D5, batch 2026-11-03-rotating-machinery): the kind and the constructor's form.
-     */
-    static final Map<String, String> KIND_ALIASES = Map.of(CONDENSING_TURBINE, "STEAM_TURBINE"), HEADING_ALIASES = Map.of(), ORIENTATION_ALIASES = Map.of(),
-            FORM_ALIASES = Map.of(CONDENSING_TURBINE, "STEAM_TURBINE"), ROLE_ALIASES = Map.of();
+    /** Renamed or removed constants, by their saved name: the current name. None at the baseline, shape fields 18. */
+    static final Map<String, String> KIND_ALIASES = Map.of(), HEADING_ALIASES = Map.of(), ORIENTATION_ALIASES = Map.of(),
+            FORM_ALIASES = Map.of(), ROLE_ALIASES = Map.of();
     /** A column a repair falls back to: twenty trays, fed in the middle (the constructor's new column). */
     private static final ColumnTrays DEFAULT_TRAYS = ColumnTrays.simple(20, 10);
 
@@ -45,32 +40,6 @@ public final class ShapeRepair {
                         List<SavedTurn> turns, @Nullable SavedOperating operating, @Nullable SavedDuty duty) {
         public Saved {
             turns = List.copyOf(turns);
-        }
-
-        /** A shape saved before shape fields 8: a machine without its design point. */
-        public Saved(String kind, String front, @Nullable String orientation, double diameter, double length, int support, int @Nullable [] trays,
-                     int @Nullable [] connections, boolean boot, int outlet, int @Nullable [] bank, @Nullable SavedComponents components,
-                     List<SavedTurn> turns, @Nullable SavedOperating operating) {
-            this(kind, front, orientation, diameter, length, support, trays, connections, boot, outlet, bank, components, turns, operating, null);
-        }
-
-        /** A shape saved before its column could carry an operating point. */
-        public Saved(String kind, String front, @Nullable String orientation, double diameter, double length, int support, int @Nullable [] trays,
-                     int @Nullable [] connections, boolean boot, int outlet, int @Nullable [] bank, @Nullable SavedComponents components,
-                     List<SavedTurn> turns) {
-            this(kind, front, orientation, diameter, length, support, trays, connections, boot, outlet, bank, components, turns, null);
-        }
-
-        /** A shape saved before its column could carry a component design. */
-        public Saved(String kind, String front, @Nullable String orientation, double diameter, double length, int support, int @Nullable [] trays,
-                     int @Nullable [] connections, boolean boot, int outlet, int @Nullable [] bank) {
-            this(kind, front, orientation, diameter, length, support, trays, connections, boot, outlet, bank, null, List.of(), null);
-        }
-
-        /** A shape saved before its column could carry turned nozzles. */
-        public Saved(String kind, String front, @Nullable String orientation, double diameter, double length, int support, int @Nullable [] trays,
-                     int @Nullable [] connections, boolean boot, int outlet, int @Nullable [] bank, @Nullable SavedComponents components) {
-            this(kind, front, orientation, diameter, length, support, trays, connections, boot, outlet, bank, components, List.of(), null);
         }
     }
 
@@ -377,10 +346,8 @@ public final class ShapeRepair {
         List<Connection> connections = List.of();
         if (kind == Kind.DRUM) {
             try {
-                // A drum saved before it listed its side connections had the standard inlet a new drum has.
-                connections = saved.connections() != null ? Connection.decode(saved.connections())
-                        : EquipmentShape.defaultConnections(saved.diameter(), saved.length(), orientation, saved.support(), saved.boot());
-            } catch (IllegalArgumentException invalid) {
+                connections = Connection.decode(Objects.requireNonNull(saved.connections(), "no connections"));
+            } catch (IllegalArgumentException | NullPointerException invalid) {
                 repairs.add("connections (" + invalid.getMessage() + ") -> none");
             }
         }
@@ -392,18 +359,13 @@ public final class ShapeRepair {
                 repairs.add("bank (" + invalid.getMessage() + ") -> one bay");
             }
         }
-        MachineDuty duty = kind==Kind.MOTOR&&saved.duty()==null&&Double.isFinite(saved.diameter())
-                ?MachineDuty.motor(UnitDesign.of(kind).snap(saved.diameter()),4,MachineDuty.Drive.FIXED):null;
+        MachineDuty duty = null;
         if (saved.duty() != null && UnitDesign.of(kind).hasDuty())
             try {
                 duty = saved.duty().resolve();
             } catch (IllegalArgumentException invalid) {
                 repairs.add("duty (" + invalid.getMessage() + ") -> its size's");
             }
-        // A condensing turbine saved before shape fields 8 was the steam turbine exhausting to a condenser (owner decision D5).
-        if (duty == null && CONDENSING_TURBINE.equalsIgnoreCase(saved.kind()) && Double.isFinite(saved.diameter()))
-            duty = MachineDuty.turbine(1000 * SteamTurbineTrain.power(UnitDesign.of(kind).snap(saved.diameter())), SteamTurbineDesign.DEFAULT_STEAM,
-                    SteamTurbineDesign.CONDENSING_EXHAUST);
         var fields = new Fields(kind, front, orientation, saved.diameter(), saved.length(), saved.support(), trays, connections, saved.boot(), saved.outlet(), bank, duty);
         for (var step : LADDER) {
             try {

@@ -49,7 +49,7 @@ class V3PathDependentInfeasibilityTest {
                 failure::summary);
         // ...and now names the path it belongs to, so the text cannot be read as an infeasible specification.
         assertTrue(failure.summary().contains("continuation path"), failure::summary);
-        assertTrue(failure.summary().contains(V3ColumnCalculator.PATH_DEPENDENT_BOUND_SUFFIX), failure::summary);
+        assertTrue(failure.summary().contains(PathDependentHeatBound.PATH_DEPENDENT_BOUND_SUFFIX), failure::summary);
         assertTrue(failure.diagnostics().solvePath().contains("heat-condenser-bound"),
                 failure.diagnostics()::solvePath);
     }
@@ -65,7 +65,7 @@ class V3PathDependentInfeasibilityTest {
         assertEquals("input/heat-1", failure.diagnostics().solvePath());
         assertEquals(0, failure.diagnostics().newtonIterations(), "no solve may precede a request-only verdict");
         assertTrue(failure.summary().contains("exceeds"), failure::summary);
-        assertFalse(failure.summary().contains(V3ColumnCalculator.PATH_DEPENDENT_BOUND_SUFFIX), failure::summary);
+        assertFalse(failure.summary().contains(PathDependentHeatBound.PATH_DEPENDENT_BOUND_SUFFIX), failure::summary);
     }
 
     /** Draws that remove the whole feed close no material balance on any path. */
@@ -77,7 +77,7 @@ class V3PathDependentInfeasibilityTest {
         V3ColumnOutcome.Failure failure = assertInstanceOf(V3ColumnOutcome.Failure.class, outcome, outcome::toString);
         assertEquals(V3SolverFailureCode.INFEASIBLE_SPECIFICATION, failure.code());
         assertEquals(0, failure.diagnostics().newtonIterations(), "no solve may precede a request-only verdict");
-        assertFalse(failure.summary().contains(V3ColumnCalculator.PATH_DEPENDENT_BOUND_SUFFIX), failure::summary);
+        assertFalse(failure.summary().contains(PathDependentHeatBound.PATH_DEPENDENT_BOUND_SUFFIX), failure::summary);
     }
 
     private static V3ColumnOutcome calculate(V3ColumnInput input) {

@@ -41,7 +41,7 @@ It writes sixteen PNGs including the plain cover. The flush hex nut `equipment_b
 
 ## Controller, DCS and sensor finishes
 
-`ControlAssets.java` uses the workstation palette/model writer to generate eleven cabinet/sensor sprites and the controller/DCS block JSONs without changing their envelopes or UVs. It reads `pump_casting.png`; legacy shared `control_case.png` stays untouched. From the worktree root, with an indexed task folder:
+`ControlAssets.java` uses the workstation palette/model writer to generate eleven cabinet/sensor sprites and the controller/DCS block JSONs without changing their envelopes or UVs. It reads `pump_casting.png`. From the worktree root, with an indexed task folder:
 
 ```text
 javac -encoding UTF-8 -d tmp/<task>/classes tools/pump-sprites/ConstructorAssets.java tools/pump-sprites/SimulatorAssets.java tools/pump-sprites/ControlAssets.java

@@ -172,7 +172,7 @@ final class StructureRegistration {
                 if(vessel.shape().reservoir()&&!record.spec().geometry().equals(vessel.shape().fluidGeometry()))reregister(level,vessel,node,List.of());
                 // A converter missing its facts or a hidden port (W3) is restated whole onto its vessel, which keeps what it holds.
                 if(converter&&world.converterDevices(record.device().id()).size()<3)reregister(level,vessel,node,List.of());
-                // A casing saved before W3 (reading A29): its set-flow control becomes its machine, keeping its set flow.
+                // A frame's displacement follows its shape.
                 var machine=restoredControl(vessel.shape(),record.device().control());
                 if(machine!=null)world.edit(record.device().id(),record.revision(),record.device().withControl(machine),record.spec());
                 ShaftParts.structure(level,vessel.origin(),vessel.shape(),record.device().id());
@@ -677,19 +677,11 @@ final class StructureRegistration {
     }
 
     /**
-     * The control a casing saved before W3 takes at its restore (reading A29), or null when it already has its own: a pump's
-     * or centrifugal compressor's set-flow control becomes its machine, its set flow kept as the machine's; a frame takes
-     * its displacement, keeping its pressure ratio and switch. A machine's law itself is {@link MachineRatings}' (E9).
+     * The control a casing takes at its restore, or null when it already has its own: a frame takes its shape's
+     * displacement, keeping its pressure ratio and switch. A machine's law itself is {@link MachineRatings}' (E9).
      */
     static @Nullable com.wormzjl.icheme.science.fluid.network.FlowControl restoredControl(EquipmentShape shape, com.wormzjl.icheme.science.fluid.network.FlowControl control) {
         return switch (shape.kind()) {
-            case PUMP, CENTRIFUGAL_COMPRESSOR -> {
-                if (!(control instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.Pump) && !(control instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.Compressor)) yield null;
-                var mover = (com.wormzjl.icheme.science.fluid.network.FlowControl.Mover) control;
-                var machine = (com.wormzjl.icheme.science.fluid.network.FlowControl.Machine) MachineRatings.machineControl(shape);
-                double set = Math.max(0, Math.min(com.wormzjl.icheme.science.fluid.network.FlowControl.Mover.MAXIMUM_VOLUME_FLOW, mover.requestedVolumeFlow()));
-                yield new com.wormzjl.icheme.science.fluid.network.FlowControl.Machine(machine.law(), 0, mover.enabled(), set, 0);
-            }
             case COMPRESSOR -> control instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.Compressor c && c.requestedVolumeFlow() != MachineRatings.frameDisplacement(shape)
                     ? new com.wormzjl.icheme.science.fluid.network.FlowControl.Compressor(MachineRatings.frameDisplacement(shape), c.maximumPressureRatio(), c.enabled()) : null;
             default -> null;

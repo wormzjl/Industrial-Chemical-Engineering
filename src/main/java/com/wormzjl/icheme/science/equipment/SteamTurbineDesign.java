@@ -21,8 +21,7 @@ import java.util.List;
  * from the exhaust barrel's top through a flanged expansion joint of 0.15 Dc (0.15 m at least) to its flange, 0.4 Dc
  * across (less on a casing too short for it), a concentric reducer taking a larger one to a pipe's largest. Steam enters
  * the trip-and-throttle valve from the side (+x), on the cell row nearest the steam chest's axis that its stand reaches.
- * Nozzles: STEAM into the trip-and-throttle valve (0.15 Dc, 0.05 m at least) and EXHAUST up. The back-pressure and
- * condensing generator sets saved before rebuild as this kind (their moved nozzles approved by the owner).
+ * Nozzles: STEAM into the trip-and-throttle valve (0.15 Dc, 0.05 m at least) and EXHAUST up.
  *
  * <p>Its sections (batch 2026-11-15-equipment-visual-design; owner: "HP turbine should include MP and LP section, MP
  * should include LP section", straight through, every size): the turbine named by its inlet class expands through every
@@ -40,9 +39,9 @@ final class SteamTurbineDesign extends UnitDesign {
     static final double DOUBLE_FLOW = 100000;
     /** An LP section's hood across, in Dc: a single flow's, a double flow's (owner review S1: visibly wider than the MP casing). */
     static final double LP_WIDTH = 1.3, LP_DOUBLE_WIDTH = 1.7;
-    /** A turbine saved before its design point: its inlet class and its exhaust, kPa (a back-pressure set into the LP header; a condensing set's 10 kPa). */
+    /** A turbine's design point from its size (a refused saved one's repair): its inlet class and its exhaust, kPa (into the LP header). */
     static final MachineDuty.Steam DEFAULT_STEAM = MachineDuty.Steam.HP;
-    static final double DEFAULT_EXHAUST = 450, CONDENSING_EXHAUST = 10;
+    static final double DEFAULT_EXHAUST = 450;
     /** A fresh draft's design point in the constructor: HP steam to 10 kPa, a condensing turbine through its HP, MP and LP sections (owner point T2, option A pending the owner's answer). */
     static final MachineDuty.Steam DRAFT_STEAM = MachineDuty.Steam.HP;
     static final double DRAFT_EXHAUST = 10;
@@ -64,7 +63,7 @@ final class SteamTurbineDesign extends UnitDesign {
         return true;
     }
 
-    /** A turbine saved before its design point: 5 Dc² MW, HP steam, into the LP header. */
+    /** A turbine's design point from its size: 5 Dc² MW, HP steam, into the LP header. */
     @Override
     public MachineDuty duty(double size, int length) {
         return MachineDuty.turbine(1000 * SteamTurbineTrain.power(size), DEFAULT_STEAM, DEFAULT_EXHAUST);

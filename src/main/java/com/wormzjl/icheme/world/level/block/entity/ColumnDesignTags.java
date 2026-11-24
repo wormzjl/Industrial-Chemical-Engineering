@@ -256,7 +256,7 @@ public final class ColumnDesignTags {
 
     /**
      * The component fields of {@code tag} as written, before any rule reads them; a missing kind reads as an empty name, a
-     * missing count as 1 (a design saved before the counts), a count of another type as 0, which the reader names.
+     * missing count, or one of another type, as 0, which the reader names.
      */
     private static ShapeRepair.SavedComponents saved(CompoundTag tag) {
         var pumps = new ArrayList<String>();
@@ -267,7 +267,7 @@ public final class ColumnDesignTags {
         if (coolers.length > ColumnTrays.MAX_PUMPAROUNDS + 1) coolers = java.util.Arrays.copyOf(coolers, ColumnTrays.MAX_PUMPAROUNDS + 1);
         return new ShapeRepair.SavedComponents(tag.getString("Condenser"), tag.getString("RefluxPump"), pumps, tag.getBoolean("Ejector"), tag.getBoolean("Kettle"),
                 count(tag, "CondenserUnits"), count(tag, "KettleUnits"), coolers, count(tag, "TrimUnits"),readExchangers(tag),
-                // What holds a vacuum top, by name: the ejector where a design was saved before it; resolved with the other kinds.
+                // What holds a vacuum top, by name: the ejector where none is written (the writer leaves it out); resolved with the other kinds.
                 tag.contains("Vacuum") ? tag.getString("Vacuum") : ColumnComponents.Vacuum.EJECTOR.name());
     }
 
@@ -293,7 +293,6 @@ public final class ColumnDesignTags {
     }
 
     private static int count(CompoundTag tag, String key) {
-        if (!tag.contains(key)) return 1;
         return tag.get(key) instanceof net.minecraft.nbt.IntTag n ? n.getAsInt() : 0;
     }
 }

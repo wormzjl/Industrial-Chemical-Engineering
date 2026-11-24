@@ -9,29 +9,25 @@ import com.wormzjl.icheme.runtime.fluid.FluidFacts.Record;
 import java.util.*;
 
 /**
- * The machines' facts section (batch 2026-11-03-rotating-machinery): three fields, the shaft units by identity (schema
- * 10, W3), the electric stores by unit identity (schema 11, W5; a world written before them has null, read as unmetered
- * stores for its powered units: {@link FluidFacts.World#electricStores}) and the pumps' health by device identity (schema
- * 12, W10b; only pumps below 1, every pump new before it).
+ * The machines' facts section (batch 2026-11-03-rotating-machinery): three fields, the shaft units by identity, the
+ * electric stores by unit identity and the pumps' health by device identity (only pumps below 1: a pump without an entry
+ * is new).
  */
 final class MachineFacts implements FactsSection {
     @Override public void write(Fields f,WorldTopologyLedger.Snapshot s) {
-        // Schema 10: the shaft units, by identity.
+        // The shaft units, by identity.
         f.list(new TreeMap<>(s.shafts()).values(),MachineFacts::shaft);
-        // Schema 11: the electric stores, by unit identity: content (J) and whether metered.
+        // The electric stores, by unit identity: content (J) and whether metered.
         f.list(new TreeMap<>(s.stores()).entrySet(),(q,e)->q.count(e.getKey()).f64(e.getValue().joules()).bool(e.getValue().metered()));
-        // Schema 12: the pumps' health, by device identity, only pumps below 1 (a pump without an entry is new).
+        // The pumps' health, by device identity, only pumps below 1 (a pump without an entry is new).
         f.list(new TreeMap<>(s.health()).entrySet(),(q,e)->q.count(e.getKey()).f64(e.getValue()));
     }
     @Override public void read(Record f,FluidFacts.World.Builder world) {
-        // A world written before schema 10 has no shaft units: no part turned before them.
         var shafts=f.list(List.<ShaftUnit>of(),MachineFacts::shaft);
-        // A world written before schema 11 has no electric stores: null, read as unmetered stores for its powered units.
-        var saved=f.list(null,q->{long id=q.count(0);double joules=q.f64(0);boolean metered=q.bool(true);
+        var saved=f.list(List.<Map.Entry<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts>>of(),q->{long id=q.count(0);double joules=q.f64(0);boolean metered=q.bool(true);
             return valid(q,"electric store "+id,()->Map.entry(id,new com.wormzjl.icheme.science.machine.ElectricStore.Facts(joules,metered)));});
-        Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores=null;
-        if(saved!=null){stores=new HashMap<>();for(var e:saved)if(stores.put(e.getKey(),e.getValue())!=null)throw f.invalid("duplicate electric store "+e.getKey());}
-        // A world written before schema 12 has no pump health: every pump is new (health 1).
+        var stores=new HashMap<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts>();
+        for(var e:saved)if(stores.put(e.getKey(),e.getValue())!=null)throw f.invalid("duplicate electric store "+e.getKey());
         var health=new HashMap<Long,Double>();
         for(var e:f.list(List.<Map.Entry<Long,Double>>of(),q->{long id=q.count(0);double value=q.f64(1);
             if(!(value>=0&&value<=1))throw q.invalid("pump health "+id+": "+value);return Map.entry(id,value);}))
@@ -39,7 +35,7 @@ final class MachineFacts implements FactsSection {
         world.shafts(shafts).stores(stores).health(health);
     }
     /**
-     * A shaft unit (schema 10, batch 2026-11-03-rotating-machinery W3): its identity, kind by name, position, axis, ends (each a
+     * A shaft unit (batch 2026-11-03-rotating-machinery W3): its identity, kind by name, position, axis, ends (each a
      * cell, its step and whether power leaves), fluid device, rated power, design speed, poles, drive by name, settings
      * (running, mode by name, set point, power limit, ratio) and trip by name. Its engine state is in the topology state.
      */
