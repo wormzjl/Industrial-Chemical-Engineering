@@ -144,7 +144,7 @@ moles. The flood check's F-factor is per watt of the condenser's duty.
   holds the tags; an outlet plans its account's tags as of the fence (`PortPlan.tags`) and is debited what its generator gave
   (beyond the account: OVERDRAWN, the excess in `Stills.overdrawn`). `WorldTopologyLedger.removeStill` books the tags as
   destroyed by id and refuses an account of none stated; `accountTags(axis)` is the live total of the columns' and stills'.
-- **Fuel.** The solid heater draws from the pot's engine inventory (`StillFuelInventory`). A shell face, the still menu and the fire all access that same slot. The pot checkpoint stores the full item stack beside its remaining fire energy. A pre-schema-32 pot adopts its saved shell slot before its first slice, even when that chunk has no ticket. Liquid fuel comes through the burners of the FUEL void, power
+- **Fuel.** The solid heater draws from the pot's engine inventory (`StillFuelInventory`). A shell face, the still menu and the fire all access that same slot. The pot checkpoint stores the full item stack beside its remaining fire energy. A solid pot whose checkpoint holds no stack starts empty. Liquid fuel comes through the burners of the FUEL void, power
   from the terminal's store (`electricPerTick`). The fuel's heating value is on no energy account: the pot's HEAT
   boundary books what it took, the burners' void the fuel's mass and fluid energy.
 
@@ -191,4 +191,4 @@ All under `test`: `--tests 'com.wormzjl.icheme.science.fluid.network.BatchStillT
   the still's alone: `Stills.FENCE_TICKS` (`PortAccounts.FENCE_TICKS`, 440 ticks, from which `RESPONSE_TICKS` follows);
   the running column's is `ColumnOperation.fence()`, 0.
 
-**Snapshot:** `67fe3eeaf`, 2026-11-24.
+**Snapshot:** `093d4ff96`, 2026-11-24.
