@@ -2300,7 +2300,9 @@ public final class PassiveStepSolver {
      * under the start modes, its round 0 the supplier composition ({@link BalanceStart#supplierSeeds}); null for every other node.
      * Round 0's seed is a start for the balance's pressures, not an answer: a junction nothing reaches keeps the state it was
      * built with, and one in a set no source drives is its built content at its rest pressure ({@link BalanceStart.Start#rest},
-     * the top of the range its balance allows; PT at its built temperature, as the balance restates a junction with no buffer).
+     * the top of the range its balance allows; PT at its built temperature, as the balance restates a junction with no buffer),
+     * or its built state where that stands at or below its rest. A rest the head takes to 0 or below is no rest: the junction
+     * takes the balance's state.
      * The test world's crude train at the crude's opening (batch 2026-11-24-test-world-desalter, F6) stood at the range's
      * floor, 400 Pa, and kept at round 0, its lines behind a stopped pump held the wash supply's 4 bar water. */
     List<FluidThermodynamics.State> balanceStarts(PassiveNetwork graph) {
@@ -2325,8 +2327,10 @@ public final class PassiveStepSolver {
             if(!graph.reservoirs().get(i).junction()){states.add(null);continue;}
             var own=built.reservoirs().get(i).state();double rest=start.rest(i,own);
             if(Double.isNaN(rest)){states.add(start.stated()[i]?start.graph().reservoirs().get(i).state():own);continue;}
+            // Built at or below its rest, it is still where it stands: nothing enters, and it has nothing to drain.
+            if(!(rest<own.pressure()*(1-1e-9))){states.add(own);continue;}
             FluidThermodynamics.State at;
-            try{at=Math.abs(rest-own.pressure())>1e-9*own.pressure()?model.flashTP(own.temperature(),rest,PhaseLayout.totalAmounts(own),()->{}):own;}catch(IllegalArgumentException refused){at=null;}
+            try{at=model.flashTP(own.temperature(),rest,PhaseLayout.totalAmounts(own),()->{});}catch(IllegalArgumentException refused){at=null;}
             if(at!=null&&at!=own)at=at.withSolidState(own.solids(),own.solidMoments());
             states.add(at==null?own:at);
         }

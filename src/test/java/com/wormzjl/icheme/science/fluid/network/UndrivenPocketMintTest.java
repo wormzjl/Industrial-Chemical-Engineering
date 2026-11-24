@@ -13,8 +13,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * and a void sends nothing, so they carry nothing at any pressure up to the void's. The physical root is the top of that
  * range, the pocket drained into the void: its built gas at the void's pressure and the head from it. Solved as unknowns they
  * fell to the range's floor, the balance's hull floor, a thousandth of the supply's 4 bar, 400 Pa, from where the step's Newton
- * left the numerical box; kept at the mint's round 0 they held the supply's 4 bar water. Sealed at both ends, the pocket
- * keeps the state it was built with.
+ * left the numerical box; kept at the mint's round 0 they held the supply's 4 bar water. Built below the void's pressure, or
+ * sealed at both ends, the pocket keeps the state it was built with.
  */
 class UndrivenPocketMintTest extends PortFixture {
     private static final PipeResistance.Geometry LINE=new PipeResistance.Geometry(5,.1,PipeResistance.DEFAULT_ROUGHNESS_METRES,0);
@@ -44,6 +44,13 @@ class UndrivenPocketMintTest extends PortFixture {
             assertEquals(gas.mass(),s.mass(),1e-9*gas.mass(),"junction "+minted.reservoirs().get(i).id()+" keeps its built content");
             assertEquals(gas.temperature(),s.temperature(),1e-6,"at its built temperature");
         }
+    }
+
+    @Test void aPocketBelowItsReceiverKeepsItsPressure() {
+        // Half an atmosphere under the 1 atm void: nothing can enter, and it is still at its own pressure (a root of its range).
+        var gas=nitrogenAt(5e4);var minted=pocket(gas,false);
+        for(int i=2;i<=3;i++)assertSame(gas,minted.reservoirs().get(i).state(),"junction "+minted.reservoirs().get(i).id()+" below the void's pressure keeps its built gas, at "
+                +minted.reservoirs().get(i).state().pressure()+" Pa");
     }
 
     @Test void aSealedPocketKeepsItsBuiltState() {
