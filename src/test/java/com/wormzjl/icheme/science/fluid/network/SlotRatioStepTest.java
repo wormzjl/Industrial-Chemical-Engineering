@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
  * into a closed 0.0235 m3 tank of nitrogen over an oil film, whose bottom liquid port drains through 2 m of 0.05 m line to a
  * void 2 m below. In 0.1 s the tank receives about 73 g of crude against a 2.30 g film; before the bound, the first Newton step
  * moved the oil cuts' vapour ratios by -32 (ten times their true move), the nitrogen cushion went into the liquid slot and the
- * step held.
+ * step held. A junction's ratio bounds nothing: it holds no content, its split is the flash of what passes.
  */
 class SlotRatioStepTest {
     private static final Runnable NOOP = () -> {};
@@ -88,6 +88,38 @@ class SlotRatioStepTest {
         // The total's own bound, smaller, still wins.
         d[total] = -99 * x[total];
         assertEquals(.01, equations.maximumStep(x, d), 1e-12, "the .99 rule on the total");
+    }
+
+    /**
+     * A junction holds nothing: its split is the flash of what passes, so its ratios bound no step. A feed of the light crude
+     * under nitrogen at 2 bar through a junction into the void; at the solved point, a ratio of the junction whose own slot is
+     * held far above its floor, moved by -50, leaves the step whole, and the amounts' own bound still holds.
+     */
+    @Test void aJunctionsRatioBoundsNoStep() {
+        int nitrogen = model.components().indexOf("Nitrogen");
+        var n = oil(.05); n[nitrogen] = 2e5 * .01 / (FluidThermodynamics.R * T);
+        var feed = model.flashTP(T, 2e5, n, NOOP);
+        var air = new double[mw.length]; air[nitrogen] = 1;
+        var line = new PipeResistance.Geometry(2, .02, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0);
+        var graph = PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1, 0, feed, PassiveNetwork.NodeKind.GENERATOR),
+                new PassiveNetwork.Reservoir(2, 0, feed, PassiveNetwork.NodeKind.JUNCTION), new PassiveNetwork.Reservoir(3, 0, model.flashTP(298.15, 101325, air, NOOP), PassiveNetwork.NodeKind.VOID)),
+                List.of(new PassiveNetwork.Pipe(10, 0, 1, List.of(line), new FlowControl.Passive()), new PassiveNetwork.Pipe(11, 1, 2, List.of(line), new FlowControl.Passive()))), model);
+        var solver = new PassiveStepSolver(model);
+        solver.solve(graph, .05, NOOP);
+        var equations = solver.acceptedEquations(); double[] x = solver.acceptedPoint();
+        assertTrue(graph.reservoirs().get(1).junction(), "node 1 is the junction");
+        var layout = equations.layout[1]; int offset = equations.offsets[1], ratio = -1, total = -1; double decades = 0;
+        for (int local = 0; local < layout.size(); local++) {
+            int component = layout.ratioComponent(local); if (component < 0) continue;
+            int at = offset + layout.amountVariable(component);
+            double held = x[at] * layout.slotShare(x, offset, component, layout.ratioSlot(local)) / equations.clampFloors[at];
+            if (held > 1e3 && Math.log10(held) > decades) { ratio = offset + local; total = at; decades = Math.log10(held); }
+        }
+        assertTrue(ratio >= 0, "the junction lays out a ratio whose slot is held far above its floor");
+        double[] d = new double[x.length]; d[ratio] = -50;
+        assertEquals(1, equations.maximumStep(x, d), "a junction's ratio leaves the whole step (its slot " + decades + " decades above its floor)");
+        d[total] = -99 * x[total];
+        assertEquals(.01, equations.maximumStep(x, d), 1e-12, "the .99 rule on the junction's total still holds");
     }
 
     @Test void theTankKeepsItsCushionWhenAFeedOfCrudeArrivesInOneTenthOfASecond() {

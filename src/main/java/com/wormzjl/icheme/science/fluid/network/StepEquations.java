@@ -146,7 +146,8 @@ final class StepEquations implements SparseNewton.Equations {
     final double[] clampFloors;
     /**
      * Per column, for a slot ratio ({@link PhaseLayout#ratioComponent}): its component, its slot, its node and the
-     * global column of the component's total; -1 for every other column. Read by {@link #maximumStep}.
+     * global column of the component's total; -1 for every other column, and for every column of a junction: the rule is
+     * for content a node holds. Read by {@link #maximumStep}.
      */
     private final int[] ratioComponents,ratioSlots,ratioNodes,ratioTotals;
     /** {@code ln(1 / TRACE_RETENTION)}: the largest move of a slot ratio that leaves the slot it takes from {@link PassiveStepSolver#TRACE_RETENTION} of its share. */
@@ -342,7 +343,10 @@ final class StepEquations implements SparseNewton.Equations {
             // On the node's scale in every layout: a layout that resolves traces differences a trace against its own value,
             // and a floor read from that would let a 1e-24 trace bound the step (WPD-2).
             else if(amountVariables[column])clampFloors[column]=TRACE_CLAMP_FRACTION*Math.max(PhaseLayout.BULK_DIFFERENCE_FLOOR,differenceFloors[column]);
-            int component=layout[node].ratioComponent(local);
+            // A junction holds nothing: its amounts are the normalized composition of what passes and its split is that
+            // stream's flash, which may go from mostly liquid to mostly vapour in one step (SetPointPlateauTest's A-high outlet
+            // junction, a ratio move of 6.0). Its amounts keep the positivity bound of their domain.
+            int component=graph.reservoirs().get(node).junction()?-1:layout[node].ratioComponent(local);
             if(component>=0){ratioComponents[column]=component;ratioSlots[column]=layout[node].ratioSlot(local);ratioNodes[column]=node;ratioTotals[column]=offsets[node]+layout[node].amountVariable(component);}
         }
         int components=oldAmounts[0].length;
@@ -1073,7 +1077,8 @@ final class StepEquations implements SparseNewton.Equations {
      * <li>Through its split (batch 2026-11-24-junction-trace-slope, SLOT_RATIO_STEP_PLAN.md, owner approval 2026-11-24): a slot
      * ratio moves at most {@link #LOG_RETENTION} ({@code ln 100}), {@code alpha <= ln 100 / |d|}, where the amount the move
      * takes from is held: the ratio's own slot for {@code d < 0}, every other slot of the component for {@code d > 0}. The
-     * slot keeps at least 1 % of its share. Measured on the pass-through rig (a tank of 2.30 g of oil under 24.31 g of gas
+     * slot keeps at least 1 % of its share. Only a node that holds an inventory: a junction's split is the flash of what
+     * passes, not content it keeps, and bounds nothing. Measured on the pass-through rig (a tank of 2.30 g of oil under 24.31 g of gas
      * receiving 72.7 g of crude in 0.1 s): the first step's linearised equilibrium rows asked two oil cuts' vapour ratios to
      * move by -32, ten times their true move of ln(1/25); taken whole, the cushion went into the liquid slot (1.1e-9 kg of gas
      * left), every later trial was refused and the step held.</li>
