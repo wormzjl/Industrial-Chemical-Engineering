@@ -455,16 +455,27 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for(var c:s.credits())r.credits.computeIfAbsent(c.device(),d->new ArrayDeque<>()).addLast(new Credit(c.tick(),c.product(),c.solids(),AccountTags.onAxis(c.tags(),tags)));
         return r;
     }
-    /** A unit's engine state into the ledger after each cycle, so a save carries it: the windows older than the plans can still read are dropped. */
+    /**
+     * A unit's engine state into the ledger after each cycle, so a save carries it: the windows older than the plans can still
+     * read are dropped. A port's plan reads its log as of its slice start less the fence ({@link #inletPlan},
+     * {@link #outletPlan}), and a held island's next slice starts at its committed tick however far the cycles ran on past
+     * it ({@link IslandCoordinator#through}), so each port's log is kept back to its island's committed tick too
+     * ({@link #readFrom}): a late job reads what a prompt one would have (batch 2026-11-24-test-world-desalter, (n1)).
+     */
     private void save(Run r) {
         var u=topology.column(r.unit);if(u==null||!u.running())return;
         if(r.table==null){if(u.state()!=null)topology.column(u.withState(null));return;}
         long through=r.nextCycle-fence()-KEEP_TICKS;
         var levels=new ArrayList<ColumnUnit.State.Level>();
-        for(var e:new TreeMap<>(r.levels).entrySet()){asOf(e.getValue(),Level::tick,through);for(var l:e.getValue())levels.add(new ColumnUnit.State.Level(e.getKey(),l.tick(),l.held(),l.rate(),l.molarMass()));}
+        for(var e:new TreeMap<>(r.levels).entrySet()){asOf(e.getValue(),Level::tick,Math.min(through,readFrom(e.getKey())));for(var l:e.getValue())levels.add(new ColumnUnit.State.Level(e.getKey(),l.tick(),l.held(),l.rate(),l.molarMass()));}
         var credits=new ArrayList<ColumnUnit.State.Credit>();
-        for(var e:new TreeMap<>(r.credits).entrySet()){asOf(e.getValue(),Credit::tick,through);for(var c:e.getValue())credits.add(new ColumnUnit.State.Credit(e.getKey(),c.tick(),c.product(),c.solids(),c.tags()==null?null:AccountTags.of(c.tags(),null,tags)));}
+        for(var e:new TreeMap<>(r.credits).entrySet()){asOf(e.getValue(),Credit::tick,Math.min(through,readFrom(e.getKey())));for(var c:e.getValue())credits.add(new ColumnUnit.State.Credit(e.getKey(),c.tick(),c.product(),c.solids(),c.tags()==null?null:AccountTags.of(c.tags(),null,tags)));}
         topology.column(u.withState(new ColumnUnit.State(r.table,r.enthalpy,r.tableTick,r.applied,r.solvedCondenser,levels,credits,r.probes)));
+    }
+    /** The tick port {@code device}'s next plan reads its log as of: its island's committed tick, less the fence; none for a port no island holds. */
+    private long readFrom(long device) {
+        Long owner=registry.owner(device);var island=owner==null?null:coordinator.islands.get(owner);
+        return island==null?Long.MAX_VALUE:island.clock.committedTick()-fence();
     }
     /** A unit's first cycle: the next multiple of the cycle after now, staggered by its identity. */
     private long firstCycle(long unit) {

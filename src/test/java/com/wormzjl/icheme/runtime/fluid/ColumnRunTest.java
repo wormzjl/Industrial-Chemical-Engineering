@@ -451,6 +451,34 @@ class ColumnRunTest {
         assertFalse(world.held.isEmpty(),"the islands held");
         assertTrue(r.ops().status(unit).startsWith("LIMITED: feed"),r.ops().status(unit));
     }
+    /**
+     * (n1) of batch 2026-11-24-test-world-desalter: a feed island held while the column's cycles run on past it by more than
+     * {@link ColumnOperation#KEEP_TICKS} still reads the level of its slice start. Its plan for that slice is the one it read
+     * before the cycles ran on, so a late job plans what a prompt one would have (the review world's feed valve read 0 kg/s
+     * once the column pruned its level, run 58).
+     */
+    @Test void aHeldInletIslandStillReadsTheLevelOfItsSliceStart() {
+        var r=rig(0);var world=r.world();
+        world.runTo(2000);
+        long owner=world.registry.owner(r.feed());
+        world.failing.add(owner);
+        world.runTo(2200);
+        long start=world.coordinator.observe(owner).clock().committedTick();
+        var slice=new IslandClock.Slice(start,start+20,1);
+        double before=feedTarget(r,owner,slice);
+        long cycle=r.ops().run(r.unit()).nextCycle;
+        world.runTo(2200+ColumnOperation.KEEP_TICKS+1000);
+        assertEquals(start,world.coordinator.observe(owner).clock().committedTick(),"the feed island is still held");
+        assertTrue(r.ops().run(r.unit()).nextCycle>cycle+ColumnOperation.KEEP_TICKS,"the cycles ran on past it by more than the kept window");
+        assertTrue(before>0,"the feed's plan before: "+before);
+        assertEquals(before,feedTarget(r,owner,slice),"the late plan reads the level of its slice start");
+    }
+    private static double feedTarget(Rig r,long owner,IslandClock.Slice slice) {
+        var plans=r.ops().plans(owner,r.world().coordinator.observe(owner).graph(),slice);
+        var plan=plans.get(r.feed());
+        assertNotNull(plan,"a plan for the feed port: "+plans.keySet());
+        return plan.massTarget();
+    }
     /** A product line too narrow for the column's rate fills the outlet's buffer: the cut does not depend on when the jobs complete (merge review, finding 9). */
     @Test void aFullBufferDoesNotDependOnWhenItsIslandsJobsComplete() {
         for(double bore:new double[]{.003,.005}) {
