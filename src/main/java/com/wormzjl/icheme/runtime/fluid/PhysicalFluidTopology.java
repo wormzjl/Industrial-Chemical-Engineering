@@ -815,16 +815,11 @@ public final class PhysicalFluidTopology {
                         // A tank is never an actuator, so only a run with at most one driven end has a tank end.
                         if(start!=null&&start.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(start.id,k->new HashMap<>()).put(pipeId,tankContacts.get(startLink.id()));
                         if(end!=null&&end.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(end.id,k->new HashMap<>()).put(pipeId,tankContacts.get(endLink.id()));
-                        if(start!=null&&start.filter()&&positiveSide(start,points.get(other(startLink,run.first()))))positiveFilterEdges.computeIfAbsent(start.id,k->new HashSet<>()).add(pipeId);
-                        if(end!=null&&end.filter()&&positiveSide(end,points.get(other(endLink,run.second()))))positiveFilterEdges.computeIfAbsent(end.id,k->new HashSet<>()).add(pipeId);
-                        // A heat side's outlet runs leave from its outlet junction, as a filter's positive side does.
-                        if(start!=null&&start.kind==TopologyCompiler.Kind.HEAT_SIDE&&outletLinks.contains(startLink.id()))positiveFilterEdges.computeIfAbsent(start.id,k->new HashSet<>()).add(pipeId);
-                        if(end!=null&&end.kind==TopologyCompiler.Kind.HEAT_SIDE&&outletLinks.contains(endLink.id()))positiveFilterEdges.computeIfAbsent(end.id,k->new HashSet<>()).add(pipeId);
-                        // An ejector's motive run ends at its motive junction, its discharge run leaves its discharge junction.
-                        if(start!=null&&start.kind==TopologyCompiler.Kind.EJECTOR&&outletLinks.contains(startLink.id()))(motiveLinks.contains(startLink.id())?motiveEdges:positiveFilterEdges).computeIfAbsent(start.id,k->new HashSet<>()).add(pipeId);
-                        if(end!=null&&end.kind==TopologyCompiler.Kind.EJECTOR&&outletLinks.contains(endLink.id()))(motiveLinks.contains(endLink.id())?motiveEdges:positiveFilterEdges).computeIfAbsent(end.id,k->new HashSet<>()).add(pipeId);
                     }
                 }
+                // Each end of the run on a device's own junction moves there, whatever law the run carries: the run's pipe at that end.
+                ownJunction(start,startLink,run.first(),endPipe(pipes,firstPipe,a),points,outletLinks,motiveLinks,positiveFilterEdges,motiveEdges);
+                ownJunction(end,endLink,run.second(),endPipe(pipes,firstPipe,b),points,outletLinks,motiveLinks,positiveFilterEdges,motiveEdges);
                 // A valve can split a run. The pipe actually incident to each physical end owns its contact.
                 recordBoundaryContact(boundaryContacts, boundaryLinks.get(new BoundaryEnd(run.first(), startLink.id())),
                         run.first(), a, pipes, firstPipe);
@@ -856,7 +851,7 @@ public final class PhysicalFluidTopology {
                 double elevation=side?device.ports.stream().filter(p->p.role==ConnectionRole.OUTLET).findFirst().orElseThrow().cell.y:device.position.y;
                 reservoirs.add(new PassiveNetwork.Reservoir(virtual--,elevation,seed,PassiveNetwork.NodeKind.JUNCTION));
                 var positiveEdges=positiveFilterEdges.getOrDefault(id,Set.of());
-                for(int i=0;i<pipes.size();i++){var p=pipes.get(i);if(positiveEdges.contains(p.id()))pipes.set(i,new PassiveNetwork.Pipe(p.id(),p.first()==negative?positive:p.first(),p.second()==negative?positive:p.second(),p.sections(),p.control(),p.blockedDirections(),p.filter(),p.firstPort(),p.secondPort(),p.forbiddenDirections()));}
+                for(int i=0;i<pipes.size();i++){var p=pipes.get(i);if(positiveEdges.contains(p.id()))pipes.set(i,moved(p,p.first()==negative?positive:p.first(),p.second()==negative?positive:p.second()));}
                 long identity=side?sideIdentity(id):filterIdentity(id);
                 // The side's heat law (W5: an air cooler against its air) rides on its passage; a side waiting for its partner has none.
                 // A fouled side (WP5): its films behind the deposit, its passage narrowed by it; a clean side as it was.
@@ -878,7 +873,7 @@ public final class PhysicalFluidTopology {
                 reservoirs.add(new PassiveNetwork.Reservoir(virtual--,device.ports.stream().filter(p->p.role==ConnectionRole.INLET).findFirst().orElseThrow().cell.y,seed,PassiveNetwork.NodeKind.JUNCTION));
                 var leaving=positiveFilterEdges.getOrDefault(id,Set.of());var arriving=motiveEdges.getOrDefault(id,Set.of());
                 for(int i=0;i<pipes.size();i++){var p=pipes.get(i);int to=leaving.contains(p.id())?discharge:arriving.contains(p.id())?motive:-1;if(to<0)continue;
-                    pipes.set(i,new PassiveNetwork.Pipe(p.id(),p.first()==suctionNode?to:p.first(),p.second()==suctionNode?to:p.second(),p.sections(),p.control(),p.blockedDirections(),p.filter(),p.firstPort(),p.secondPort(),p.forbiddenDirections()));}
+                    pipes.set(i,moved(p,p.first()==suctionNode?to:p.first(),p.second()==suctionNode?to:p.second()));}
                 pipes.add(new PassiveNetwork.Pipe(ejectorIdentity(id),suctionNode,discharge,List.of(ejectorBody(ejector)),ejector));
                 pipes.add(new PassiveNetwork.Pipe(motiveIdentity(id),motive,discharge,List.of(ejectorNozzle(ejector)),FlowControl.ControlValve.ejector()));
                 views.put(id,List.of(new View(islandIndex,ejectorIdentity(id),true)));
@@ -958,6 +953,26 @@ public final class PhysicalFluidTopology {
         return reversed?((mask&1)<<1)|((mask&2)>>1):mask;
     }
     private static long other(TopologyCompiler.Link link,long id){return link.first()==id?link.second():link.first();}
+    /** Pipe {@code p} between nodes {@code first} and {@code second}, everything else kept: a run end moved onto a device's own junction. */
+    private static PassiveNetwork.Pipe moved(PassiveNetwork.Pipe p,int first,int second){return new PassiveNetwork.Pipe(p.id(),first,second,p.sections(),p.control(),p.blockedDirections(),p.filter(),p.firstPort(),p.secondPort(),p.forbiddenDirections(),p.observationPoints(),p.actuatorArea(),p.heat(),p.reactionHeat());}
+    /** The id of the first of the run's pipes, from {@code firstPipe} on, with an end at node {@code node}: the pipe at that end of a run a valve split. */
+    private static long endPipe(List<PassiveNetwork.Pipe> pipes,int firstPipe,int node) {
+        for(int i=firstPipe;i<pipes.size();i++)if(pipes.get(i).first()==node||pipes.get(i).second()==node)return pipes.get(i).id();
+        throw new IllegalStateException("A compiled run has no pipe at its end");
+    }
+    /**
+     * Books pipe {@code pipeId}, the run's pipe at its end {@code runEnd} on {@code device} through {@code link}, onto the
+     * device's own junction where that end leaves one: a filter's positive side, a heat side's outlet, an ejector's
+     * discharge; an ejector's motive run ends at its motive junction. Every run end is booked here, whatever law its run
+     * carries (batch 2026-11-24-test-world-desalter, e1): a run from a heat side's outlet into a vessel's built-in inlet valve,
+     * or into a firebox's burners or a vessel's blanket valve, leaves the side's outlet junction, as a plain run does.
+     */
+    private static void ownJunction(Device device,TopologyCompiler.Link link,long runEnd,long pipeId,Map<Long,Point> points,Set<Long> outletLinks,Set<Long> motiveLinks,Map<Long,Set<Long>> positiveFilterEdges,Map<Long,Set<Long>> motiveEdges) {
+        if(device==null)return;
+        if(device.filter()&&positiveSide(device,points.get(other(link,runEnd))))positiveFilterEdges.computeIfAbsent(device.id,k->new HashSet<>()).add(pipeId);
+        if(device.kind==TopologyCompiler.Kind.HEAT_SIDE&&outletLinks.contains(link.id()))positiveFilterEdges.computeIfAbsent(device.id,k->new HashSet<>()).add(pipeId);
+        if(device.kind==TopologyCompiler.Kind.EJECTOR&&outletLinks.contains(link.id()))(motiveLinks.contains(link.id())?motiveEdges:positiveFilterEdges).computeIfAbsent(device.id,k->new HashSet<>()).add(pipeId);
+    }
     /**
      * The port a run end compiles to: at a tank, the port its link leaves the tank by ({@link Device#portAt}); every other
      * end BULK. A run of one link from a junction into a tank has that link at both ends; only the tank's end is a port.
