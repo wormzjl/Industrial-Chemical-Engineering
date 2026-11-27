@@ -475,6 +475,17 @@ Their documents are on those branches, not on this one.
   own set, so nothing after it moves; H-102's typed drops at its coils' values; P-101's outlet set raised to the
   smallest value that gives 1.20 times the run flow through the world's line at full speed. The numbers come before
   any sample is written. Only P-101's rows and the streams before V-101 may move; anything else stops the build.
+- 2026-11-27, 20:00: that fix stopped at its numbers, before any sample was written (the build thread, read and
+  computed). The pump law reproduces the run's point (1 506.7 kPa at 0.1523 m³/s). For 1.20 times the run flow
+  (0.2212 m³/s) into V-101 at 1 421 kPa the line needs a rise of 1 762.7 kPa; the smallest outlet set is 1 950 kPa:
+  rise 1 800 kPa, head 212.3 m, shaft 396.5 kW, motor 500 kW. The sizer's PUMP_HEAD is a MUST of 204.5 m (the
+  world's 2 MPa of added pressure at water reference; a rise of 1 734 kPa on this crude), so that pump is refused.
+  At the limit (outlet 1 880 kPa, rise 1 730 kPa, head 204.0 m, motor 500 kW) the pump gives 1.147 of the run flow.
+  Today's pump gives 0.818.
+  - The choices, now the owner's (the delegation ended at about 20:00): (i) the pump at the head limit, 1.147 and
+    not 1.20; (ii) two charge pumps in series; (iii) a bypass round H-102 for the steady run, which takes 218.5 kPa
+    out of the line; (iv) reading the 20 % rule on the rated flow, which holds today.
+  - The build worktree is returned to its head; 1b's diff is kept in its `tmp/wp6-run/sample-1b/`.
 
 ## Open items
 
