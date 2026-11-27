@@ -998,6 +998,34 @@ Their documents are on those branches, not on this one.
     a line holds come through its pipes; if no option fits the existing structure without rewriting an owner decision
     (D46, D55, (z4)), the batch is not merged and the options go to the owner. After any fix: one lane and one world
     run on the final code, and the changelog and code guide lines on the take are corrected.
+- 2026-11-28 02:40: closure step 0 read and the fix chosen (build thread's report `tmp/closure-0/REPORT.md` in its
+  worktree, `5bfcb025b`; its figures, the code lines read by the parent).
+  - Confirmed at unit cost (measured, one probe run on the placeholder rig): in the slice of the take 19.01 kg of
+    water appear and 0.8028 mol of nitrogen are deleted with nothing booked (expected +18.99 kg, computed first); the
+    next four slices close. Seed 431 tied (computed): its vessels close alone, the residual 325.26 kg is all junction
+    buffer, and 325.681 / 0.41906 = 777.2 is crude over nitrogen density (777.1); the baseline without (z4) closed at
+    3.7e-16. The GameTest is consistent, not shown (no node print). Nothing else changes a committed junction amount.
+  - In the test world the take minted 30.5 to 34.5 t of crude at H-101's passes (the thread's candidate), so run 4's
+    start held minted buffers.
+  - Options, and the one taken standalone, for the owner's veto. Taken: (a) a placeholder that something reaches
+    loses its mark and is a junction like any other; its buffer keeps its amounts, its ambient gas leaves with the
+    stream; the take's re-mint is removed. Exact, less code, no format or gate change. Its cost: the line's own
+    ambient gas goes downstream once, 1/777 of the liquid buffers' mass, 39 to 44 kg of nitrogen through H-101's
+    passes into the column (computed), where the mint before (z4) sent 811.7 kg and the take sent 0: the owner's "no
+    nitrogen" becomes "the line's own ambient gas, once". Not taken: (b) a buffer that fills from the flow (the
+    complete physics of a line's volume; needs a new junction regime; carried); (c) the donor pays (30 t out of the
+    donor in one step); (d) the mint booked as a boundary (mass still created); (e) (z4) leaves the batch (the mint's
+    811.7 kg of compressed nitrogen returns).
+  - A second lane follows the fix: the parent's choice under the standalone word (`AGENTS.md` allows none without
+    the owner), because the merge rule asks the lane on the final code. Then world run 5, expectations first.
+  - From the lane's other output (read by the thread, no run): printed lines of 34 classes differ from a baseline 35
+    commits before `main`; not stated in the build README with old and new: the crude unit sample's lines (E-101
+    clean 847.2 to 721.7, WARM_START 31,956 to 254,008), `ColumnRunTest`'s fence lines, `SampleMaterials` 1.8035 to
+    1.9632 mm/y, `SampleReactions` H-101 73.05 to 75.21 MW; flagged: `ConvertersTest` reverse (stored 1,436 to 1,435 L)
+    and `InlineFilterLineHoldTest` (junction state mass 1.0 to 997.05). The second lane's report must give each its
+    package or "not stated". Campaign: every held seed is on its watch line; cold 6 is E5 where the baseline was
+    clean, coking 279 went F to E5.
+  - Sent: the fix, the lane, world run 5 and the documents' corrections (`tmp/port-lines-briefs/CLOSURE-1.md`).
 ## Open items
 
 - Whether the port line's first opening commits on the new branch without (v1)'s re-layout after a device change:
