@@ -198,6 +198,27 @@ Their documents are on those branches, not on this one.
   the plant it is written from; WP5 ends at S5. Two conditions sent: the wash port's label key comes now if S2's
   wash inlet reads it; the old sample's tests stay in the final selection, and a failure of the old sample on S2's
   sheet stops the build.
+- 2026-11-27: WP5 built through S5 on the build branch (head `0cddb5f3c`, not merged, not pushed) and reviewed by
+  the parent.
+  - Checked in the stored results (`tmp/wp5-runs/` of the build worktree): every stage gate at 0 failures after two
+    reruns in S1; the final selection `test` 4 052, `holdGates` 99, `columnGates` 24, `equipmentGates` 333, with one
+    failure, `FormatsTableTest` (the state 55 row still named `VERSION`), fixed by `64d55e2a7` and run again alone.
+  - Read: the port line's first opening is unchanged after (o1) at 3 attempts, 1 refused, 8 passes; no behavioural
+    pin of the unit moved; the closures stand at roundoff (moles 1.5e-15, energy 7.7e-16); the corpus values equal
+    the source's (moles 25896.197742357537); the old sample's tests pass on S2's sheet, so the sample waits for WP6.
+  - Measured by the parent on `main`'s source (`95484a59b`, `tmp/process-unit-baseline/`): of three `ProcessUnitTest`
+    methods the lane leaves out, two fail on `main` (`everyUnitsDecksAreWalkedAndLaddersClimbed`, GAS_TURBINE 7 × 4;
+    `everyNozzleLeavesAFreeBlockForItsPipe`, COMBUSTION_ENGINE 4 × 1) and one passes on `main` and fails with S1
+    (`everyNozzleNeckAtItsLargestStandsClear`: DESALTER 2 × 6 FEED, DESALTER 5 × 32 WATER). The third is WP5's.
+  - A fault of the parent's brief: decision 1 brought a part of D1/D2 "only where a line or test of the unit reads
+    it", which left out three clauses inside `main`'s own methods (read on both branches): the safety valve's set
+    must stand above the desalter's pressure control in `FluidDeviceSpec.reliefTakes`, in `FluidNetwork`'s relief
+    edit, and in `Placement.fittedRelief`'s default (1.1 times the control set). The build head refused a control
+    set at the safety valve's but took a safety valve edited down to the control set.
+  - Sent as follow-ups: (A) those three lines with a gate; (B) `IslandCertificate`'s F6 line, whose only case went
+    with the in-island field: removed if no slice input can still leave unresolved transfers, gated otherwise;
+    (C) the desalter's nozzle necks: the numbers first, then the desalter joins `NozzleBore`'s existing rule if each
+    neck stands clear at its design pipe, and a stop otherwise. No accepted touch is added.
 
 ## Open items
 
@@ -210,9 +231,11 @@ Their documents are on those branches, not on this one.
   is started. The owner on 2026-11-27: "After WP5 and WP6", so no merge prep before the unit and the world run.
 - The number reservations (`claude/port-lines-number-reservations`, `81b603468`) are not on `main`; the merge is
   the owner's. `main` stood at `95484a59b` when WP5 was sent, so state 56, shape fields 19 and `icheme-28` stand.
-- WP5's open reads, for its report: what gates `IslandCertificate`'s F6 lines once step 7 removes the field's case
-  from `DesalterFieldWorldTest`; whether a pin of the unit moves without the rules left out (they were in the
-  tree when the pins were measured).
+- WP5's follow-ups A, B and C (the history above) are with the build thread; WP6 waits for them.
+- Two defects on `main`, outside this batch, for the owner: `ProcessUnitTest.everyUnitsDecksAreWalkedAndLaddersClimbed`
+  fails for GAS_TURBINE 7 × 4 (its climb from 0 to 16.08 m) and `everyNozzleLeavesAFreeBlockForItsPipe` fails for
+  COMBUSTION_ENGINE 4 × 1 (measured on `95484a59b`). The lane leaves both methods out for their time ("no failure in
+  18 lanes"), so nothing has watched them since. Not traced, not fixed.
 - O7, the marching solve: recommended no after step 1 and the trace; the owner's word is open.
 - An item of its own, not in the build: a junction's buffer is sized once, on its seed's density and velocity
   limit, so its mixing lag at the plant's flow follows the phase its line first saw (580 kg and 13.7 s on
