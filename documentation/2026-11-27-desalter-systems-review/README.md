@@ -896,16 +896,29 @@ Their documents are on those branches, not on this one.
 - 2026-11-28 00:32: the owner: "ok finish the fixes and do the merge, you will no longer need my approvals and will
   work standalone". Read by the parent as: this batch only; delegations, design choices, the version and the merge
   into `main` without asking; no push (not named); no dev client. The parent's choices, each open to the owner's veto:
-  - Fixed in this batch: (F1) the warm step reads the charge line's gauge; (F2) a pumparound cooler's crude side
-    takes its heat at the rate the column asks, not all that is due at once (`ExchangerRelay.column`: the bound the
-    read's `heatRate` gives, beside the wall's; the condenser's water and the batch still keep their rule: their
-    rate sizes a valve and their holds differ); (F3) the review's report prints the desalter's salt reading, its
-    oil, brine and wash flows, and the burners at every report. Then one third headless world run.
+  - Fixed in this batch: (F1) the warm step reads the charge line's gauge; (F2) a pumparound's cooler is owed its
+    heat at the duty's rate, not all that is due at once (`ColumnOperation.heatRead`: for a pumparound the heat
+    handed over is at most the asked rate times the slice; the condenser's water, the reboiler and the batch still
+    keep their rule: their rate sizes a valve and their holds differ); (F3) the review's report prints the
+    desalter's salt reading, its four flows, and the burners at every report. Then one third headless world run.
+  - F2's place: first drafted as a bound in `ExchangerRelay.column` keyed on the read's stream. Moved to `heatRead`
+    before the brief went out: the utility's kind is known there, the relay's key would be off after every reload
+    until the draw curves are sampled, and `ColumnOperation` is already this batch's file (the plant lane's hot
+    file; `ExchangerRelay` is not in this batch).
+  - F2's baseline: the relay's rule is pinned on `main` by `ExchangerRelayTest` (106: the whole due in one slice;
+    108 to 111: a short surface takes the wall's heat). The world's split stays computed.
+  - F2's trip-wire: it is one commit. A moved reference that is not a pumparound cooler's slice, a hold, or a
+    refusal it can reach, in the selection, world run 3 or the lane: revert it, merge without it, carry it as a
+    batch of its own.
+  - Also in this batch, after the fixes: WP7 step 3 (the sizing page's stages line, the hydrotreater sheet case).
+    Still owed to the owner: the NPSH table by bore at 2-pole speed.
   - Option not taken for F2: one rate rule for every column read (it would move the condenser's and the still's
     references on no measured defect). Option not taken: leave the uneven split and only average the display (the
     crude's temperature would still swing down the train).
   - Not in this batch, kept in the build README's open items: the let-down after the desalter's oil port, the
     junction buffers' sizing, the relight's extra firing, the safety valve on a unit desalter, the fuel lend.
+- 2026-11-28 00:41: the brief `tmp/port-lines-briefs/FIXES-1.md` sent to the build thread (reused, idle 14
+  minutes): F2, F1, F3, the selection, world run 3. A wake-up at 01:31.
   - Candidates, not traced: the pulses as the cause of E-101's 4.0 MW gap between its tube's rise and its booking,
     of H-102's 0.29 MW rise with no firing, and of part of the plant not being steady at the end.
 
