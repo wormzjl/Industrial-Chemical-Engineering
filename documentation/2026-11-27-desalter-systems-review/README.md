@@ -795,6 +795,24 @@ Their documents are on those branches, not on this one.
   as predicted. Measured by the build thread: test 2,339, holdGates 48, equipmentGates 342, the one failure the
   predicted pin. The selection also names the game tests for `PumpDesign`: left to the final lane. The second world
   run has started.
+- 2026-11-28: the second world run (the build thread's `tmp/world-run-2/REPORT.md`, read by the parent; build head
+  `7f262f7ee`, clean, not pushed). Exit 0, "All 7 required tests passed", one run, no rerun.
+  - New against the first run (measured in the log): the review ran its whole length, fed at 6,005 and its end at
+    7,605; no hold, no overdraw, no clamp, island 1587 FULL in the save; no NO_FUEL alarm; the feed 714.32 mol/s at
+    the end, 1.006 of the design 710.33 (the first run's 355.2 was the step's half share); V-101 at 1,421.0 kPa
+    throughout with no gas, full at 5,504 against 6,308, its interface flat from 7,205, the brine flowing.
+  - The column: SOLVE_REFUSED once at 6,005 (2.384 MW of pumparound cooling authored against 1.857 MW available; the
+    first run's 18.46 against 14.14 MW not traced), then a COMPOSITION solve accepted (table 6,079, applied 6,279) and
+    RUNNING on it to the end.
+  - The ports, read in the save: feed 270.927 kPa, draws 255.232, 259.882 and 265.695, bottoms and steam 272.671,
+    the overhead ports 250.000. Computed by the parent: each is the top plus its tray intervals times 581.3 Pa, a
+    drop of 22.67 kPa, so the stage rule holds on every port. No hold at a recompile. The move's tick is not logged.
+  - Still wrong, none traced: H-101's burners fire 120.08 MW against a demand of 67.61 MW; the warm step ends on its
+    cap in both runs because the charge temperature reads NaN; the plant is not steady at the end (E-101's tube
+    outlet still rising, 465.5 to 482.7 K over the last 800 ticks; H-101's absorbed duty falling, 88.1 to 78.3 MW);
+    the pumparound coolers' tube duties read 4.0 and 5.9 MW against 13.1 and 21.0 MW booked, and 0 on the third.
+  - Not logged: P-101's 1.20 margin (it runs at top speed and delivers the crude valve's set, 159.42 kg/s, at a
+    discharge of 1,977 kPa). The wake-up is cancelled; the build thread has stopped.
 
 ## Open items
 
