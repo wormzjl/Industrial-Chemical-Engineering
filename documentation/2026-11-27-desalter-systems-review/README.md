@@ -768,6 +768,19 @@ Their documents are on those branches, not on this one.
     nothing in the drawing, if a geometry gate fails. The owner's two open questions were not answered and are
     dropped: the nozzle arrangement stays as drawn ("Looks right"), and "a different back model" was never
     explained.
+- 2026-11-27, 23:50: the model is merged on the build branch (head `a635e6932`, clean, not pushed), checked by the
+  parent: the drawing identical to `d7f12cdc1`, three layout rows added and none removed, the pump's two reflection
+  rows restated.
+  - Measured by the build thread: test 2,339 and equipmentGates 342, the only failures the five predicted pins;
+    `ProcessUnitTest` passes, so the six barrels (2 and 4 poles) pass the nozzle, room and free-block gates as
+    drawn. Not run by it: the selection's 5 holdGates classes; asked for now.
+  - A correction of the parent to the owner: the barrel pump is 3 blocks wide, not 2 (3 by 3 by 7 for the
+    hydrotreater size; the layout rows). Read: `ProcessUnit.centre` makes a width odd, so that the shaft and the top
+    nozzles stand on a block centre. The build thread's bare barrel was 3 wide as well.
+  - Polygons (the build thread's count from the export): the hydrotreater barrel 2,430 against 1,320 bare and
+    1,366 for the BB2; bolts and pipes make most of the gain. Decided by the parent, for the owner's veto: the
+    normal view stays (the owner asked for it and has seen it); the small lines leave the low detail
+    (`717cb2e50` on the model branch, sent for merge with its one moved pin).
 
 ## Open items
 
