@@ -101,6 +101,8 @@ public final class ColumnTestWorldReviewWorld {
                     helper.assertTrue(now >= nextSample[0], "Waiting for the next accepted stream samples");
                     nextSample[0] = now + 20;
                     assertStreamReadings(helper, rig);
+                    // A wait ends at its first call that throws nothing: it holds until the review's end.
+                    helper.assertTrue(now >= deadline[0], "Waiting for the review's end at t=" + deadline[0]);
                 })
                 .thenExecute(() -> {
                     try {
