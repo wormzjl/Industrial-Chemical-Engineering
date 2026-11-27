@@ -233,7 +233,11 @@ package.
   `columnGates` 24, `equipmentGates` 333. One failure, `FormatsTableTest` (the 55 row still named
   `FluidCheckpointCodec#VERSION`), fixed by `64d55e2a7`; its class passes. HEAD's sample tests pass (`CrudePagesTest`,
   `DrawCallTest`, `FlowsheetExamplesTest`, `SampleMaterialsTest`, `SampleReactionsTest`, `SizingPageTest`,
-  `CrudeUnitSampleTest`). The residual against the source (95 files) is in `RESIDUAL.md`.
+  `CrudeUnitSampleTest`). The filter file keeps the lane's `left-out.txt` (307 methods); the 24 of them in classes
+  WP5 brought or edited ran once more by name: `ColumnRunTest` 7, `FluidFactsCompatTest` 5 (the corpus method among
+  them), `FluidPacketCodecTest` 2, `EquipmentNetworkCodecTest` 1, `EquipmentShapeCompatTest` 1, `ProcessUnitTest` 7, 0
+  failures; `ProcessUnitTest`'s other 3 fail (open items). The four (o1) clamp asserts ran in the selection. The
+  residual against the source (95 files) is in `RESIDUAL.md`.
 
 ## Open items
 
