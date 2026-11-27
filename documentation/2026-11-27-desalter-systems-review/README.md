@@ -16,6 +16,10 @@ the pass loop, made unrecoverable by uncapped fired heat. O7 waits for the owner
   (structure, flowsheet against a real crude unit, code defects, method), the desalter's form, the segregation study,
   the proposal and its steps, the salvage table of every rule the batch built, the owner options.
 
+- [PORT_LINE_AND_DESALTER_PLAN.md](PORT_LINE_AND_DESALTER_PLAN.md): the plan of the new branch from `main` (O9):
+  what is established, the owner's decisions P1 to P6, step 0 (two prototype replays), work packages WP1 to WP6 with
+  files, logic, gates and done, the guard against the old loop, what is ruled out and what is not known.
+
 ## Reviewed
 
 - `claude/worldgen-desalter-systems-0181c5` (`8bfaa86a1`), batch `2026-11-24-test-world-desalter`.
@@ -58,10 +62,17 @@ Their documents are on those branches, not on this one.
   the radiant coils take 344 and 318 MW against a 67.6 MW duty; the oil valve's return to regulation fails. The same
   in all 20 attempts. Scratch prints reverted; nothing committed.
 
+- 2026-11-27: the plan written (owner: "Write the plan"), in the main thread, from reads of `main`'s
+  `PassiveStepSolver.solvePasses`, `DeviceModes`, `ControlConstraints`, `FiredHeaters` and `FiredCoil`, the branch's
+  commit list, and `git apply` checks of the keep rows on a scratch index of `main` (seven apply in sequence). The
+  port-line fix's stage: the start-mode block keeps an accepted CLOSED for a standing valve. The burner fix's
+  stage: the still-tubes branch of `FiredHeaters.booked`. Neither is built or run.
+
 ## Open items
 
 - O7, the marching solve: recommended no after step 1 and the trace; the owner's word is open.
-- Next: the plan of the new branch from `main` (O9), for the owner's approval.
+- The plan's decisions P1 to P6 wait for the owner. Step 0 (two prototype replays) needs the owner's word; its
+  premise, that the feed valve stands on island 1587, is not verified.
 - The heater plan's H1 (a coil's in-step heat bounded at its duty, F3) is open; O6 does not cover it.
 - Not decided, not needed for the plan: why the feed valve opens and does not regulate at pass 2; why the second
   regulated balance does not converge (review, section 12).
