@@ -417,6 +417,24 @@ Their documents are on those branches, not on this one.
 - 2026-11-27: two read-only proposals asked for the owner's decision: the pump and H-102 (size for the built line,
   larger-bore coils, or a bypass), and a defect met in passing that `main` may share: a fuel line removed while a
   heater fires leaves it firing with no fuel booked.
+- 2026-11-27: the two proposals (the build worktree's `tmp/wp6-run/CD_REPORT.md`; by the build thread's read and
+  arithmetic; the sheet's three entries read by the parent).
+  - The pump is not sized from the line: the sheet sets P-101's outlet at 1 600 kPa (rise 1 450 kPa), and V-101 has
+    no set of its own, so it stands at what the run leaves, 1 421 kPa = 1 600 less 179 (H-102's typed drops, 50 + 30,
+    and the exchangers' 99). The world's path at the set flow takes about 380 kPa (coils 218.5, exchangers 126.6,
+    lines and valve 18.9, rise 16.3). The typed drops ignore flow, and the sheet's path does not count elevation.
+  - Raising P-101's outlet raises V-101 with it, so it gains under 1 %. The levers are what the sheet counts and
+    V-101's own pressure.
+  - Options, computed: (1a) H-102's typed drops at its coils' values: 0.965 of the set flow, short. (1b) 1a plus a
+    set pressure on V-101: 1 180 kPa gives 1.05 of the set flow, 1 080 kPa gives the 20 % excess; pump unchanged.
+    (2) larger-bore coils: 0.92, short. (3) a bypass round H-102: 1.05, but only because the sheet's typed 80 kPa
+    happens to cover what its path leaves out. The build thread recommends 1b at 1 080 kPa.
+  - The parent's objection: that figure was checked against water's vapour pressure only. A desalter's pressure is
+    set by the crude's bubble pressure. Asked: the bubble pressure of the crude and of the crude with its wash at
+    V-101's temperatures, and the lowest set that keeps the mix liquid with 150 kPa of margin, beside the 1 085 kPa
+    the pump's excess allows.
+  - The fuel line removed while firing: no defect by reading. The burners keep an island of their own; its slice
+    books the buffer and then nothing, so the heater stops and alarms. `main` is the same. A gate case is added.
 
 ## Open items
 
