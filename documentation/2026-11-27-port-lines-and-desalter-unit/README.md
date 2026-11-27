@@ -384,10 +384,33 @@ package.
 
 - 2026-11-27: WP7 step 0 (M0), the multistage pump's inventory (read only; `tmp/wp7-inventory/INVENTORY.md`). The 2 MPa constant bounds only the bare in-line pump; a casing is held by PumpDesign's 300 m rated head and the sizer's 204.5 m design-head MUST. The test world's charge pump with its 20 % spare (194.1 m rated) stays one stage under the plan's rule; the hydrotreater charge (300 m³/h, 20 MPa) is 12 stages. Proposed top: 3,000 m of head. Six owner questions (stage head, speed, bare pump, Auto's plunger threshold, motor cap, datasheet power).
 
+- 2026-11-27: WP7 step 1, the sizer's head limit on the casing's range and the charge pump at its 20 % spare (`f778ecf92`, then the
+  1B commits). Part A: the PUMP_HEAD row reads the design head against `PumpDesign.MAX_HEAD` (300 m rated) times the curve's
+  share at the design flow (`PumpSizing.share`), red exactly where `built` falls back; `mostHead` keeps the bare pump's 2 MPa
+  as head (204.5 m) for Auto's type alone. Part B: P-101 at 19.5 bar gives 1.207 of the run's flow into V-101 at its set
+  (19.4 bar: 1.198; computed on its law). Correction: the constant's comment gave 1.147 at 18.8 bar; the same method gives
+  1.143 (it was not recomputed when the outlet moved from 16 bar). Premise of the moves, measured: heat, P-101's extra 15.42 kW
+  of shaft work warms the crude 0.040 K ahead of V-101, the brine carries 1.41 kW out and H-101 fires 13.97 kW less (energy
+  from P-101's suction to H-101's outlet closes at 0.0 W); water, V-101 0.040 K warmer keeps 0.0017 mol/s more water in the
+  oil (brine -0.0017), which reaches the overhead. E-101's surface checked against its LMTD: 56.5895 to 56.5525 K, +0.79 m2
+  computed against +0.71 measured.
+
+    | Reference | Old | New | Bound | Effect |
+    |---|---|---|---|---|
+    | `LimitTest` PUMP_HEAD value | 2e6 Pa | 300 m | exact | Part A |
+    | `UnitSizingTest` 731 m3/h at 210 m on 0.30 m | red (204.5 m) | green (304.5 m); 320 m red | lamp | Part A |
+    | `p101` PUMP_HEAD | 204.0 | 212.3 | 0.5 | P-101 |
+    | `p101sPathEndsAtTheDesalter` from | 18.80 | 19.50 bar | 0.005 | P-101 |
+    | `v101SettlesTheWashWater` DESALTER_COLD | 122.3 | 122.36 °C | 0.05 | heat |
+    | `e101` EXCHANGER_SURFACE low | 1202.7 | 1203.4 m2 | 0.5 | heat |
+    | `theSampleSizedMovesAsThePlanSays` H-101 duty | 75.22 | 75.21 MW | 0.005 | heat |
+    | `SampleMaterialsTest` top carbon steel, chromium | 8.6202, 8.6202 | 8.6200, 8.6200 mm/a | 1e-4 | water |
+    | crude_contents.json top pH, top CS, bottom CS | 1.574151, 8.620197, 0.4011630 | 1.574173, 8.620040, 0.4011632 | recording | water |
+    | Sizing log P-101 rise, head, rated head, shaft, motor | 1,730 kPa, 204.0, 186.50, 381.1 kW, 500 kW | 1,800, 212.3, 194.05, 396.5, 500 | - | P-101 |
+    | Sizing log V-101 T, power; E-101 cold end, approach; H-101 duty, cabin | 395.4685 K, 24.73 kW; 41.18, 41.18; 70.610 MW, 77.67 | 395.5086, 24.75; 41.14, 41.15; 70.596, 77.66 | - | heat |
+
 ## Open items
 
-- For the owner: P-101 stands at the centrifugal pump's head limit (204.0 of 204.5 m) with 14.7 % spare over the run's flow
-  at its top speed (computed), short of the 20 %, until the multistage pump (WP7).
 - For the owner: the charge pump against the built line (WP6 C, step 4; computed on the pump law, which gives W2's measured
   1,506.7 kPa at 0.1523 m3/s exactly). Today's pump (rise 1,450 kPa, head 171.0 m, motor 400 kW) gives 0.818 of the run flow
   into V-101 at 1,421 kPa. 1.20 of it (0.2212 m3/s) needs an outlet of 1,950 kPa: rise 1,800, head 212.3 m, rated head
