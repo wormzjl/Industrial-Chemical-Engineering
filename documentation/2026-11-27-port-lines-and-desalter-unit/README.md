@@ -451,13 +451,17 @@ package.
 - WP8: the code guide's lines for the port rule and the move (`PortConditions`, `ColumnOperation.move`) wait for merge
   prep. The fluid GameTests and the campaign are due (`ColumnOperation`, `FluidWorldAuthority` changed): the final lane's.
 
-- For the owner: the charge pump against the built line (WP6 C, step 4; computed on the pump law, which gives W2's measured
-  1,506.7 kPa at 0.1523 m3/s exactly). Today's pump (rise 1,450 kPa, head 171.0 m, motor 400 kW) gives 0.818 of the run flow
-  into V-101 at 1,421 kPa. 1.20 of it (0.2212 m3/s) needs an outlet of 1,950 kPa: rise 1,800, head 212.3 m, rated head
-  194.0 m, shaft 396.5 kW, motor 500 kW; over PUMP_HEAD's 204.5 m MUST (a rise of 1,734 kPa on this crude). At that limit
-  (outlet 1,880 kPa) it gives 1.147. A V-101 set of 1,000 kPa was tried and withdrawn: it moved T-101 (7.5 to 8.0 m),
-  E-101 and the lines through H-101's outlet pressure. Choices: (i) 1,880 kPa at the head limit, (ii) two charge pumps in
-  series, (iii) the H-102 bypass (today's pump then gives 1.05 of the set), (iv) the 20 % read on the rated flow (held).
+- Settled by WP7 step 1: the charge pump against the built line (WP6 C, step 4). The sizer's PUMP_HEAD row reads the
+  casing's 300 m range times its curve's share, so P-101 goes to 1,950 kPa (rise 1,800, head 212.3 m, rated head 194.0 m,
+  shaft 396.5 kW, motor 500 kW) and gives 1.207 of the run's flow into V-101 at its set (computed on its law; the world
+  run is not repeated). The figure once given at the old 1,880 kPa limit, 1.147, is 1.143 by the same method. Choices (i)
+  to (iv) are withdrawn.
+- WP8, not traced: `ColumnSolveTest`'s first fixture for the port pressure, tia_juana_nitrogen with an authored drop of
+  5 kPa a tray (a THROUGHPUT solve, cold route), did not converge in V3 (iteration budget exhausted; the side draw on tray
+  19 asked 515.4 kmol/h). The authored drop reaches V3 as before WP8. A candidate for a later look: a player can type such
+  a drop.
+- WP8 candidates, not built: the draws at their solved stage (`SplitTable.Product.pressure()`, 1.0 to 1.5 kPa below the
+  uniform split); the design's interval as V3's nominal drop; the sump's liquid head.
 - For the owner, not built: the oil port valve takes about 1,030 kPa at the desalter (W2's save, measured), so PA 3's
   cooler, E-101 and H-101 run two-phase from their inlets (1.6 % vapour by mole at PA 3's inlet, 78 % at H-101's outlets).
   Where the line's pressure is let down is a design point of its own.

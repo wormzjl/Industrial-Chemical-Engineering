@@ -1343,6 +1343,39 @@ class ColumnRunTest {
         assertTrue(back.moves.isEmpty(),"after the rebuildProbes solve: "+back.moves);
         assertEquals(target,again.ledger.latest().get(r.feed()).spec().pressure(),0,"the feed keeps its stage pressure");
     }
+    /**
+     * WP8: a port with an event already queued when the run's first table is installed (the save window's one path: its move
+     * waits in memory) keeps its move through every call while the event waits, and a later call moves it once the event
+     * applied. The start is refused so the table is installed by hand, behind the queued event.
+     */
+    @Test void aPortWithAnEventQueuedAtTheFirstTableIsMovedByALaterCall() {
+        var f=new Fake(0);f.fail=j->true;var r=rig(0,f);f.world=r.world();var world=r.world();var ops=r.ops();long unit=r.unit();
+        f.runTo(1500);
+        var run=ops.run(unit);assertNull(run.table,ops.status(unit));
+        var queued=world.ledger.latest().get(r.feed());
+        world.registry.submit(List.of(new WorldTopologyLedger.Edit(r.feed(),new WorldTopologyLedger.Registration(queued.device(),queued.spec(),queued.revision()+1))),world.ledger.nextIdentity(),null);
+        assertTrue(world.ledger.pending(r.feed()),"queued before the table");
+        var u=world.ledger.column(unit);var s=table(world.model,u.setpoints());
+        ops.table(unit,s.table().withFlood(new SplitTable.Flood(1,12,true,1000,3000)),s.enthalpy());
+        var design=Fake.DESIGN;double target=design.topPressurePascal()+(design.feedStageNumber()-1)*4000.0/(design.stageCount()-1);
+        assertEquals(Map.of(r.feed(),target),run.moves,"the feed's move, taken at the install");
+        var edits=new ArrayList<WorldTopologyLedger.Edit>();ops.move(edits::addAll);
+        assertTrue(edits.isEmpty(),"waits for the queued event: "+edits);
+        assertEquals(Map.of(r.feed(),target),run.moves,"kept");
+        int calls=0;
+        for(long cap=world.ledger.onlineTick()+2000;world.ledger.pending(r.feed())&&world.ledger.onlineTick()<cap;calls++){f.runTo(world.ledger.onlineTick()+1);if(world.ledger.pending(r.feed())){ops.move(edits::addAll);assertTrue(edits.isEmpty(),edits::toString);}}
+        assertFalse(world.ledger.pending(r.feed()),"the queued event applied");
+        assertEquals(Map.of(r.feed(),target),run.moves,"still kept until a call");
+        ops.move(edits::addAll);
+        System.out.printf(Locale.ROOT,"queued port gate: kept through %d ticks, then %s%n",calls,edits);
+        assertEquals(1,edits.size(),edits::toString);
+        assertEquals(r.feed(),edits.getFirst().id());
+        assertEquals(queued.spec().withPressure(target),edits.getFirst().replacement().spec());
+        assertEquals(queued.revision()+2,edits.getFirst().replacement().revision());
+        assertTrue(run.moves.isEmpty());
+        edits.clear();ops.move(edits::addAll);
+        assertTrue(edits.isEmpty(),"moved once: "+edits);
+    }
     /** A first table without hydraulics (the Fake's default, a prescribed drop) moves no port (WP8). */
     @Test void aFirstTableWithoutHydraulicsMovesNoPort() {
         var f=new Fake(0);var r=rig(0,f);f.world=r.world();
