@@ -527,6 +527,21 @@ package.
   `everyUnitsDecksAreWalkedAndLaddersClimbed` (GAS_TURBINE) and `everyNozzleLeavesAFreeBlockForItsPipe` (COMBUSTION_ENGINE),
   main's defects, in `left-out.txt`; both stop before the barrels, which pass both checks on a scratch copy at 2 and 4 poles
   (not a committed test).
+- 2026-11-28: WP7 step 3, the sizing page's stages and the hydrotreater sheet case. `SizingPage.buildText` names the stages
+  where a pump's rated head is more than one stage (new key `sizing.size.pump_duty_stages`, en_us only): the hydrotreater
+  charge on the 0.25 m bore reads "530 m³/h at 2411 m, discharge 0.25 m, 2950 rpm, 9 stages"; one stage keeps today's key
+  and text (P-101: "1039 m³/h at 194 m, discharge 0.35 m, 900 rpm", the bore and figures of the
+  world log's sizing line, not the brief's 0.30 m). Fit (m, the Build view): the line is 336 px at x 32; it stands
+  whole in a 400 px glass, crosses a 320 px glass by 44 px, and on the 270 px narrow glass today's one-stage line (270 px)
+  crosses too: the table does not wrap a long cell, so a shorter word cannot make it fit there (open item for the parent).
+  `UnitSizingTest.theHydrotreaterChargeIsSizedFromItsStreamToABarrel`: the load from a stream and a 20.0 MPa rise by
+  `Load.of` (water at 300 K on a 750.7 kg/m³ line, NPSHa 15 m set on the load), head 2,716.7 m, type centrifugal; Auto picks
+  the 0.20 m bore, not step 2's 0.25 m (300 m³/h is 56.6 % of 0.25 m's rated flow, under PUMP_RATED's 70 %, its only miss;
+  0.20 m at 88.4 %, every row met); share 1.0397, rated 2,613.0 m, 9 stages of 290.3 m, 2 poles, 2,950 rpm, no base speed,
+  the barrel; NPSH3 6.511 m at 300 m³/h, so 15 m is green and 5 m red (under the 5.534 m world floor); the sizer's shaft
+  2,108 kW (best efficiency at 300 m³/h; step 2's 2,283 kW is the world law's), motor 2,800 kW; 80 m³/h is a plunger pump.
+  Selection since f6b1b870a: 253 test classes (the lang file), holdGates 6, equipmentGates 6; all passed but the two new
+  tests' first predictions, which were corrected (P-101's bore, Auto's bore, the shaft's quantity); no reference moved.
 
 ## Open items
 

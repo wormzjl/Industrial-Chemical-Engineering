@@ -120,8 +120,12 @@ class SizingPageTest {
     }
 
     private static SheetContext context(SheetFixture.Texts texts, SheetEditor editor, FlowsheetRun run, boolean reader) {
+        return context(texts, editor, run, reader, sized());
+    }
+
+    private static SheetContext context(SheetFixture.Texts texts, SheetEditor editor, FlowsheetRun run, boolean reader, SheetSizing.Sized sized) {
         var last = new SimulatorHost.Finished(editor.sheet(), run, 1);
-        var host = host(last, new SimulatorRunner.Rated(editor.sheet(), last, sized(), false), reader);
+        var host = host(last, new SimulatorRunner.Rated(editor.sheet(), last, sized, false), reader);
         if (reader) editor.lock(true, SheetEditor.LOCKED);
         return new SheetContext(editor, SheetState.of(editor.sheet(), last), SheetUnits.DEFAULT, texts, texts.measure, SheetFixture.FLUIDS, host, List.of());
     }
@@ -479,6 +483,38 @@ class SizingPageTest {
         state.unit = "T-101/condenser";
         SizingGlass.draw(canvas, x, state, new Rect(189, 77, 1200, 600));
         for (var line : requirements) assertTrue(canvas.texts.stream().anyMatch(text -> text.text().equals(line)), line);
+    }
+
+    /**
+     * The Build list names a pump's stages where it is built as a barrel (WP7 step 3 of batch 2026-11-27-port-lines-and-desalter-unit):
+     * the hydrotreater's charge, 300 m³/h at 2,719.2 m in the 0.25 m bore, is rated 530 m³/h at 2,411 m, 9 stages at 2 poles; the
+     * test world's P-101, 730 m³/h at 212.3 m in the 0.35 m bore (rated 1,039 m³/h at 194.05 m, 900 rpm in its sizing log), one stage, reads
+     * as before. The longer line stands whole in
+     * a 400 px glass.
+     */
+    @Test
+    void aBarrelPumpsBuildLineNamesItsStages() {
+        var x = context(new SheetFixture.Texts(), SheetFixture.editor(SHEET), STEADY, false);
+        var barrel = PumpSizing.rate(new PumpSizing.Load(300, 2719.2, 204.5, 15., 750.7), new PumpSizing.Size(.25));
+        assertEquals("530 m³/h at 2411 m, discharge 0.25 m, 2950 rpm, 9 stages", SizingPage.buildText(x, new PumpSizing.Size(.25), barrel));
+        var single = PumpSizing.rate(new PumpSizing.Load(730, 212.3, 204.5, 11.03), new PumpSizing.Size(.35));
+        assertEquals("1039 m³/h at 194 m, discharge 0.35 m, 900 rpm", SizingPage.buildText(x, new PumpSizing.Size(.35), single));
+        // The barrel in P-101's row of the Build list. Measured: on a 400 px glass every cell is inside; on 320 px the barrel's line
+        // (336 px at x 32) crosses by 44 px, and on 270 px today's one-stage line crosses too (270 px at x 32): the table does not
+        // wrap a long cell (reported to the batch, WP7 step 3).
+        var sized = sized();
+        var units = new LinkedHashMap<>(sized.units());
+        units.put("P-101", new SheetSizing.SizedUnit(new PumpSizing.Size(.25), barrel));
+        var texts = new SheetFixture.Texts();
+        var y = context(texts, SheetFixture.editor(SHEET), STEADY, false, new SheetSizing.Sized(sized.lines(), units, sized.paths()));
+        var state = new SizingPage.State();
+        state.unit = "P-101";
+        state.view = SizingPage.View.BUILD;
+        var canvas = new Recording(texts.measure);
+        SizingGlass.draw(canvas, y, state, new Rect(189, 77, 400, 300));
+        String line = SizingPage.buildText(y, new PumpSizing.Size(.25), barrel);
+        assertTrue(canvas.texts.stream().anyMatch(text -> text.text().equals(line)), "the Build list draws the barrel's line");
+        for (var text : canvas.texts) assertTrue(text.x() + texts.measure.width(text.text()) <= 189 + 400 + 4 || text.x() >= 189 + 400, "a cell inside the glass: " + text.text());
     }
 
     @Test

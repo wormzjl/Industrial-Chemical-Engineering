@@ -295,16 +295,21 @@ public final class SizingPage {
 
     /**
      * What the player builds, in a few words (the Build list): a centrifugal pump built with its duty reads the rated flow and
-     * head to enter in the constructor, then its discharge and its design speed (rpm, the constructor's rated speed) ({@link PumpSizing#built(PumpSizing.Size, PumpSizing.Duty)}); any
-     * other size, or a pump with no duty, reads as {@link #sizeText}.
+     * head to enter in the constructor, then its discharge and its design speed (rpm, the constructor's rated speed) ({@link PumpSizing#built(PumpSizing.Size, PumpSizing.Duty)}),
+     * and where its rated head is more than one stage its stages ({@link com.wormzjl.icheme.science.equipment.design.UnitRatings#stages}: the
+     * constructor builds it as a barrel; WP7 step 3 of batch 2026-11-27-port-lines-and-desalter-unit); any other size, or a pump with no
+     * duty, reads as {@link #sizeText}.
      */
     public static String buildText(SheetContext x, @Nullable UnitSize size, com.wormzjl.icheme.science.flowsheet.sizing.Rating rating) {
         if (size instanceof PumpSizing.Size p) {
             var built = PumpSizing.built(p, PumpSizing.Duty.of(rating));
             if (built != null && !built.equals(p.shape())) {
                 var u = x.units();
-                return x.text("sizing.size.pump_duty", number(u.time().display(built.duty().flow() / 3600)), u.time().unit("m³"), number(built.duty().head()),
-                        SheetUnits.number(2, p.discharge()), SheetUnits.number(0, com.wormzjl.icheme.science.equipment.UnitDesign.designSpeed(built)));
+                String flow = number(u.time().display(built.duty().flow() / 3600)), unit = u.time().unit("m³"), head = number(built.duty().head()),
+                        discharge = SheetUnits.number(2, p.discharge()), speed = SheetUnits.number(0, com.wormzjl.icheme.science.equipment.UnitDesign.designSpeed(built));
+                int stages = com.wormzjl.icheme.science.equipment.design.UnitRatings.stages(built.duty().head());
+                return stages > 1 ? x.text("sizing.size.pump_duty_stages", flow, unit, head, discharge, speed, stages)
+                        : x.text("sizing.size.pump_duty", flow, unit, head, discharge, speed);
             }
         }
         return sizeText(x, size);

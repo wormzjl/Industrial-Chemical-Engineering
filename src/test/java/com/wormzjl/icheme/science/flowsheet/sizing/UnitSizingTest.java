@@ -184,6 +184,74 @@ final class UnitSizingTest {
         assertTrue(Double.isNaN(duty.motor()), "no motor above 20 MW");
     }
 
+    /**
+     * The hydrotreater's charge as the sheet sizes it (WP7 step 3 of batch 2026-11-27-port-lines-and-desalter-unit): 300 m³/h of a
+     * 750.7 kg/m³ liquid raised 20.0 MPa, its load taken from its stream and its rise by {@link PumpSizing.Load#of}, through Auto to the
+     * built shape. The stream is water at 300 K (the load reads its density from the suction line, 750.7 kg/m³, and its head from the
+     * rise); its 15 m of NPSH available is set on the load, since {@code Load.of} reads it from the stream's vapour pressure.
+     * Auto picks the 0.20 m bore, not step 2's 0.25 m: 300 m³/h is 56.6 % of the 0.25 m bore's 530 m³/h, under PUMP_RATED's 70 % (a SHOULD
+     * row, its only miss), so the spare-first search settles on the 0.20 m bore at 88.4 % of its 339 m³/h. There every MUST row is met and
+     * it builds: 9 stages at 2 poles, the barrel. At 80 m³/h a plunger pump.
+     */
+    @Test void theHydrotreaterChargeIsSizedFromItsStreamToABarrel() {
+        var catalog = com.wormzjl.icheme.science.material.MaterialCatalog.bundled();
+        String pack = com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.NETWORK_PACKAGE;
+        var model = com.wormzjl.icheme.science.material.MaterialRuntime.with(catalog, pack, () -> com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.forNetwork(catalog, pack));
+        var thermo = new com.wormzjl.icheme.science.flowsheet.FlowThermo(model, catalog, pack, () -> {
+        });
+        double[] water = new double[model.components().size()];
+        water[water.length - 1] = 1;
+        var liquid = thermo.atTemperature(300, 2e5, water, com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY);
+        double density = 750.7, g = com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.GRAVITY;
+        var suction = new LineSizing.Line(null, 300 / 3600. * density, 300 / 3600., density, 1e-3, 2e5, 10, .05, 3, null);
+        var streams = PumpSizing.Load.of(suction, new LineSizing.Size(.2, 1), liquid, 20.0e6, null, thermo);
+        assertEquals(300, streams.flow(), 1e-9);
+        assertEquals(20.0e6 / (density * g), streams.head(), 1e-9, "2,716.7 m");
+        assertEquals(204.5, streams.mostHead(), .05);
+        var load = new PumpSizing.Load(streams.flow(), streams.head(), streams.mostHead(), 15., density);
+        assertSame(UnitType.CENTRIFUGAL_PUMP, PumpSizing.type(load), "300 m³/h: over the plunger models' 100 m³/h");
+        var choice = PumpSizing.auto(load);
+        var spared = PumpSizing.rate(load, new PumpSizing.Size(.25));
+        for (var reading : spared.readings())
+            assertEquals(reading.limit() != Limit.PUMP_RATED, reading.met(), "0.25 m misses only PUMP_RATED: " + reading);
+        assertEquals(new PumpSizing.Size(.2), choice.size(), "the 0.20 m bore, at 88.4 % of its rated flow");
+        assertTrue(choice.rating().settled(), "every row met at 0.20 m");
+        for (var reading : choice.rating().readings())
+            if (reading.limit().kind() == Limit.Kind.MUST) assertTrue(reading.met(), "a MUST row met: " + reading);
+        var size = choice.size();
+        double share = PumpSizing.share(size, 300);
+        var head = choice.rating().reading(Limit.PUMP_HEAD);
+        assertTrue(head.met());
+        assertEquals(load.head(), head.value(), 1e-9);
+        assertEquals(3000 * share, head.high(), 1e-9, "the casing's 3,000 m times its curve's share");
+        double required = PumpSizing.requiredNpsh(size, 300, load.head());
+        assertEquals(Npsh.rated(UnitRatings.pumpFlow(.2) / 3600, 2950, 1).required(300 / 3600.), required, 1e-12, "the 2-pole NPSH3 at 300 m³/h");
+        var npsh = choice.rating().reading(Limit.PUMP_NPSH);
+        assertEquals(15, npsh.value(), 0);
+        assertEquals(required + Limit.PUMP_NPSH.value(), npsh.low(), 1e-12);
+        assertTrue(npsh.met(), "15 m against " + npsh.low());
+        var starved = PumpSizing.rate(new PumpSizing.Load(load.flow(), load.head(), load.mostHead(), 5., density), size);
+        assertEquals(Lamp.RED, starved.lamp(), "5 m available");
+        var duty = PumpSizing.Duty.of(choice.rating());
+        assertNotNull(duty);
+        var shape = PumpSizing.built(size, duty);
+        assertNotNull(shape);
+        assertNotEquals(size.shape(), shape, "built with its duty");
+        assertEquals(2, shape.duty().poles());
+        assertEquals(0, shape.duty().baseSpeed(), 0, "no base speed");
+        assertEquals(2950, UnitDesign.designSpeed(shape), 0);
+        assertEquals(load.head() / share, shape.duty().head(), 1e-9);
+        assertEquals(9, UnitRatings.stages(shape.duty().head()));
+        assertEquals(".barrel", UnitDesign.of(EquipmentShape.Kind.PUMP).variant(shape));
+        // The sizer's shaft is rho g Q H over the best efficiency at 300 m3/h; step 2's 2,283 kW is the world law's at the design point.
+        assertTrue(Double.isFinite(duty.motor()) && duty.motor() >= Math.max(duty.shaft(), 2283e3), "a motor at or above both shafts: " + duty.motor());
+        System.out.printf(java.util.Locale.ROOT, "WP7_3_SHEET bore=%.2f m head=%.1f m share=%.4f rated=%.1f m stages=%d stage=%.1f m npsh3=%.3f m floor=%.3f m shaft=%.0f kW motor=%.0f kW lamp=%s starved=%s%n",
+                size.discharge(), load.head(), share, shape.duty().head(), UnitRatings.stages(shape.duty().head()), shape.duty().head() / 9, required, Npsh.BREAKDOWN * required,
+                duty.shaft() / 1e3, duty.motor() / 1e3, choice.rating().lamp(), starved.closest());
+        var small = new PumpSizing.Load(80, load.head(), load.mostHead(), 15., density);
+        assertSame(UnitType.PLUNGER, PumpSizing.type(small), "80 m³/h: within the plunger models, over the casing's 204.5 m");
+    }
+
     @Test void aSizedPumpIsBuiltAtItsDesignSpeed() {
         assertEquals(1000, PumpSizing.builtSpeed(.203), 0, "0.203 m³/s: duty speed 1086 rpm, built at 1000");
         assertEquals(1086.8, Npsh.dutySpeed(.203, 2950), .1);
