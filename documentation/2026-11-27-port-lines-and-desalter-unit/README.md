@@ -146,7 +146,8 @@ package.
   held through 6 still rounds, repaid after the relight); a stop beside a delivering fuel slice. Measured on the rig (water
   at 2.01 kg/s, set 443.15 K, duty 3.5 MW, 20 s slices): the first flowing slice takes no heat and asks the duty's fuel;
   the outlet stands at 443.11 K one round later (two together); the outlet buffer 9.70 kg, τ 4.8 s, τ ln 2 3.3 s. The duty
-  bound is read on slice averages (5 steps each): at most 1220 kW of 3500. `aHeaterThatKnowsNoFuelIslandWakesTheIslands
+  bound is read on slice averages (5 steps each): at most 1220 kW of 3500 in the relighting rounds, 2368 kW in the rise
+  before the stop. `aHeaterThatKnowsNoFuelIslandWakesTheIslands
   HoldingItsBurners` rested on the still-tubes demand: restated on a flowing stream, its assertions unchanged.
   `FiredCoilTest` (7): a stream above the set point takes 0 in every form; limit 0 takes 0 with or without a curve.
   `PortLineFirstOpeningTest.theOpeningWithTheBurnersOutCommitsAndItsOutletsReachTheSetPoint`, the plant's opening after
@@ -157,7 +158,8 @@ package.
   commit whole, 0 refused; the most heat over duty in a slice 0.955 (old, per step: 0.936). The radiant outlets 423.9 and
   421.5 K (slice 2), 495.3 and 489.2 K (5), 578.2 and 569.0 K (10), 638.15 and 638.15 K (50); the old branch 636.3 and
   632.7 K at its 51st. The buffers after the opening: 164.5 and 167.6 kg at the radiant outlets (old 580.45 kg), 49 to
-  210 kg elsewhere. The selection since `7af0f402b^` (`test` 346 of 670 classes, `holdGates` 6 of 11,
+  210 kg elsewhere. Not traced: why the buffers and the outlets' lag differ from the old branch's, or the opening's one
+  refusal; the number does not separate B and (v1) from the burner change. The selection since `7af0f402b^` (`test` 346 of 670 classes, `holdGates` 6 of 11,
   `equipmentGates` 10 of 36; `FiredHeaterFuelTest` and `FiredCoilTest` left out of it: their passes after the change
   stand, only a comment changed since) ran once: 2,064, 91 and 108 tests; the only failures are WP3's three cases, red
   and unedited. No pinned reference moved; the printed lines were not compared.
