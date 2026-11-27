@@ -300,6 +300,11 @@ Their documents are on those branches, not on this one.
   Sent to the build thread as item E, inside WP6's W1 and before the run: the three probes built in by the existing
   policy (level reads the interface's height), a `DESALTER:TEMPERATURE` input, the safety valve left optional, and
   a read of what a fitted safety valve does on a unit desalter. A saved-format, packet or golden change stops it.
+- 2026-11-27, 18:00: the owner is away for 2 hours: "decide by yourself in this period". The parent's reading, until
+  about 20:00: choices that would otherwise go to the owner as options are the parent's (design, the form of a
+  rule or a gate, releasing the one world run), each recorded with its reason for the owner to overturn. Not
+  covered: a merge into `main`, a push, a version bump, removing another session's worktree, a dev client, and a
+  second world run (the plan's guard keeps it for the owner).
 
 ## Open items
 
