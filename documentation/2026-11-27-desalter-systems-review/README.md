@@ -293,6 +293,13 @@ Their documents are on those branches, not on this one.
   plant lines are the warm wait on the mixed inlet only.
 - 2026-11-27: a correction of what the parent told the owner. The WP6 run is `runReviewWorldServer`, a server with
   no screen: it cannot show D's marks or an oversized pipe's neck. Those need a client check that the owner starts.
+- 2026-11-27: the owner on the desalter's accessories: "built-in P, T, level, optional PSV". Read on the build head:
+  a desalter has three probes (`pressure_top`, `temperature_top`, `level_body`) and one reserved flange for a safety
+  valve, as a drum has; `EquipmentInstruments.automatic` (the built-in policy) is false for a desalter, so its
+  instruments are fitted by hand; `BuiltInInputs` gives it a pressure and an interface input and no temperature.
+  Sent to the build thread as item E, inside WP6's W1 and before the run: the three probes built in by the existing
+  policy (level reads the interface's height), a `DESALTER:TEMPERATURE` input, the safety valve left optional, and
+  a read of what a fitted safety valve does on a unit desalter. A saved-format, packet or golden change stops it.
 
 ## Open items
 
