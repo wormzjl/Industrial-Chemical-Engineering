@@ -689,6 +689,22 @@ Their documents are on those branches, not on this one.
     load) keeps the design input's pressure, and only a solve of a taken state reads the port's registered one: so
     the 0.747 K step between two starts never appears. Read by the parent: `DriftBands` lines 82 to 84 compare
     enthalpies, so the port's move does not touch the band. The draws' own solved pressure is a candidate, not built.
+- 2026-11-27: WP8's step 1 is built and green on the build branch (head `4b355b385`, not merged, not pushed), checked
+  by the parent on the diff `6216ab04a..4b355b385` (11 files).
+  - The solve: a job carries the feed's and each steam's pressure; the three lines that used `top + j` drops read
+    them. A start (the first, a restart, the rebuild after a load) keeps the design input's stage pressure by V3's
+    rule; a solve of a taken state reads the ports' active registrations.
+  - The ports: at the first table of a run, at both install sites, each port more than 1 Pa off its stage pressure
+    is registered again at it, once; nothing at a restore, at a later table or without hydraulics. The edit is
+    queued in the install's tick by one call after the cycles, and a queued event is saved with the world (the build
+    thread's read), so only a port with an event already queued at the install can lose its move on a save.
+  - Measured by the build thread: the selection since `6216ab04a`, test 2,189, holdGates 90, equipmentGates 5; no
+    revision, event or initialization count and no reference moved, as it predicted before the run. Its run test
+    moves a void inlet (150 to 253.69 kPa) and a generator outlet (250 to 254.00 kPa) to their stages.
+  - Not proven: no world run, so the tick's call and a hold at the recompile are not exercised. Not traced: the build
+    thread's first solve fixture, an authored 5 kPa a tray, did not converge in V3; it was replaced by 547 Pa.
+  - Asked for, then the thread stops: a run-test case for a port with an event already queued, and the batch
+    README's stale open item. WP7's multistage pump waits for the owner on its speed and look.
 
 ## Open items
 
