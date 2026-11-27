@@ -749,3 +749,34 @@ line's bore over its flow** (580 kg on two-phase oil, measured; 4 628 kg on liqu
   limit; that caveat was too narrow.
 - What decides it: WP3's gate on the new branch. If it fails where the oil valve first regulates, (v1) is the first
   rule the plan's guard lets over, with its own gate.
+
+### 13.3 The first measurement on the new branch (2026-11-27, WP2's stop)
+
+After (z4) one test that passed before it holds: `ConvertersTest.balanceModeStopsInsideItsDeadband`, a fill valve
+that opens onto a line built while its vessel stood empty. Two traced runs of that test by the build thread, one
+on (z4) (`eee0b6fcf`) and one on the commit before it (`d6b5d8cc7`), the baseline; the parent read both traces.
+
+Measured, the same in both: the pass after the valve goes CLOSED to REGULATING runs on the line's nitrogen (no
+junction is laid out for the water), the regulated balance does not converge, and the pass fails at every step
+from 1 s down to 3.9 ms, 9 attempts. At 2 ms a pass with the valve open converges.
+
+- The baseline creeps: no junction is restated; the nitrogen is compressed and pushed into the vessel; the interval
+  retries for a reopened boundary five times; the step is accepted from attempt 22 and the valve first regulates
+  its 4.985 kg/s at attempt 34.
+- (z4): at 2 ms junctions 3 and 2 take the water and the step is accepted with the valve regulating 4.985 kg/s. The
+  interval retries it for the reopened boundary. The retry starts from the unadvanced start, the placeholders,
+  with the refused solve's carried point (4.985 kg/s through the line), and its first pass stalls at every step.
+
+Read: the step solver's `carriedPoint` test compares the structure only, for a step solve; the interval's reopen
+retry keeps the refused solve's point on purpose, and the baseline's retry converges from it.
+
+So two things, of different ages:
+
+- The older one, on `main`: a valve that opens onto a gas-laid line costs tens of attempts at millisecond steps.
+  This is (v1)'s case, now measured on this branch's solver (section 13.2 gave it as read).
+- (z4)'s own: a point found after a taking is carried onto a start that has not taken. The correction chosen, in
+  (z4)'s stage: the carried point records which placeholders its solve took, and does not start a solve in which
+  one of them is still a placeholder. Not chosen: restoring the carried point at every refusal of the interval,
+  which changes every reopen retry on every island.
+- The count: this correction is the first change beyond the plan's text; (v1) would be the second; a third stops
+  the build and goes to the owner.

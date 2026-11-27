@@ -148,6 +148,10 @@ coils at limit 0 for two slices, then at limit 1).
   the twelve first-fill rules in the tree, and the oil reached the placeholders through `changedArrivals`, which
   is (v1) and is not on the new branch. "P3 is (a)" and the short path are measured for that solver and expected
   for this one. WP2 brings (z4) without the adoption line that sits in (v1)'s stage; WP3's gate decides (v1).
+- Measured on this branch (2026-11-27, review section 13.3): with or without (z4), the pass after a valve goes
+  CLOSED to REGULATING onto a gas-laid line fails from 1 s down to 3.9 ms; `main` creeps through at 2 ms. (z4)
+  needed one correction of its own (the carried point after a taking). The count beyond this plan's text: that
+  correction is one, (v1) would be two, a third goes to the owner.
 - The item of its own, not in this build: a junction's buffer is sized once on its seed's density and velocity
   limit, so its lag at the plant's flow follows the phase its line first saw (580 kg or 4 628 kg here) and the
   excess of the line's bore over its flow (69 times here).

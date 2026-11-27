@@ -129,6 +129,11 @@ Their documents are on those branches, not on this one.
   not on `main`; the build branch merges it directly, on the owner's word. The main thread now carries WP2 to WP6
   on that thread without a per-package approval; merges into `main`, pushes, version bumps, a second world run and a
   third first-fill rule stay with the owner.
+- 2026-11-27: WP2 stopped at one held test after (z4), `ConvertersTest.balanceModeStopsInsideItsDeadband`; the
+  rest of its selection and its named gates passed with the source's values. Two traced runs by the build thread
+  ((z4) and the commit before it) and a read of the interval's retry; the parent read both traces and the two
+  code sites (review section 13.3). Decided in the main thread: a correction of (z4) at the carried point, scoped
+  to placeholders; one traced run decides it; (v1) is not brought with it.
 
 ## Open items
 
