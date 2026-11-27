@@ -121,8 +121,12 @@ Done: a table as section 11's, the two `standing` bits, and for each replay the 
 - The two keep-CLOSED branches (a shut line, a backward drive) did not arise; WP3's gate cases cover them.
 - 0b commits, and the coils refire inside their duty (0.937), but the outlets are at 444 K after 50 ticks: the
   long first tick leaves five junctions of 4 629 kg, against 1 kg after 0a's path. So the burner change alone gives
-  a slow start; with WP3 the path is 0a's. WP4's gate measures its lag on the path WP3 leaves, and WP6's
-  expectation of the outlets "within tens of ticks" stands only on that path.
+  a slow start.
+- Expected, not measured: with WP3 and WP4 together the first tick takes 0a's path. No replay had both changes on
+  (the feed valve started open with the coils at limit 0), and what sets a junction's holdup is not traced. WP4's
+  gate measures the lag on the path the two leave; WP6's expectation of the outlets "within tens of ticks" stands
+  only on 0a's path. If the combined start takes the long path, the holdup item below is met inside the build and
+  goes to the owner (section 6's guard), not to a new rule.
 - A new item, not in this build: a junction's holdup after a first flow depends on the path that filled it (1 kg,
   818.5 kg or 4 629 kg; review section 13).
 

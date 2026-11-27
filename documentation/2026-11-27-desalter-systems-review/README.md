@@ -86,14 +86,17 @@ Their documents are on those branches, not on this one.
 - O7, the marching solve: recommended no after step 1 and the trace; the owner's word is open.
 - A new item of its own, not traced: a junction's holdup after a first flow depends on the path that filled it
   (1 kg, 818.5 kg, 4 629 kg), and with it the time a heated stream takes to show at a coil's outlet (review
-  section 13).
+  section 13; 109 s of mixing lag at a coil end in variant (a), computed).
+- Not run: the start with both of the plan's changes on (the feed valve started open, the coils at limit 0). That
+  it takes 0a's short path is expected, not measured.
 - Before the build: the owner's steps on `main` (the lanes free, the number reservations), and the approval of the
-  build's sub-thread.
+  build's sub-thread. Read on 2026-11-27: `main` is at `95484a59b` (state format 54, facts schema 37, `icheme-27`);
+  of the local worktrees' branches only the four reviewed desalter branches, the logo branch and the MATLAB tool
+  are ahead of `main`. Whether a session with no worktree here holds a lane is the owner's to say.
 - The heater plan's H1 (a coil's in-step heat bounded at its duty, F3) is open; O6 does not cover it.
-- Not decided, not needed for the plan: why the feed valve opens and does not regulate at pass 2; why the second
-  regulated balance does not converge (review, section 12).
-- A liquid junction's mixing lag as its buffer is sized (109 s at a coil end in variant (a), computed): an item of
-  its own, not traced.
+- Not decided, not needed for the plan: why the second regulated balance does not converge (review, section 12).
+  The feed valve opening without regulating at pass 2 is answered: it stands (`standing` true, measured in step 0),
+  and a standing valve is shut or open, never regulating (read, the start-mode block).
 - The scratch worktree `island-1587-replay-scratch-fe08fc` stays until the owner says it may go (it holds the saved
   world's copy).
 - The new branch from `main` (O9): seven "keep" commits apply to `main` in sequence (`git apply` on a scratch

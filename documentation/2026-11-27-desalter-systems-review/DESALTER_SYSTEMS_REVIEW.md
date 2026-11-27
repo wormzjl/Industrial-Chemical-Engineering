@@ -657,7 +657,10 @@ What it settles for the plan:
 - P3 is (a): the start modes. The helper reads the series from `standing`'s own grouping, not from
   `constants.series`.
 - The burner change alone is not enough for a prompt start: it commits, but through the long path that leaves the
-  heavy junctions. With the start modes fixed the path is 0a's.
+  heavy junctions.
+- Expected, not measured: with both changes the first tick takes 0a's path. No replay had both on (the feed valve
+  started open with the coils at limit 0), and what sets a junction's holdup is not traced. If that start takes the
+  long path, the build meets the item below in WP4's gate and in the world run.
 
 A new finding, an item of its own (not traced):
 
