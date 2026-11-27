@@ -733,6 +733,18 @@ Their documents are on those branches, not on this one.
     maker's page asked for a bot check and was left.
   - Next, the parent's own work: the barrel's look on a branch from the build thread's head, in the parent's
     worktree, rendered with `tools/equipment-drawings`, shown to the owner as iso views.
+- 2026-11-27: the multistage pump's functional base is committed on the build branch (head `c2da8cc60`, clean, not
+  merged, not pushed; the build thread's report, its diff not yet read by the parent): the 3,000 m range in 300 m
+  stages, the 2-pole sizer, the build thread's barrel, its tests, three drawing scenes.
+  - Its step A, measured by it: a casing rated 2,411 m raises 20.0002 MPa in an island, no cap.
+  - Its gates, measured by it: test 2,507, holdGates 51, no failure. One reference it had not predicted: the pinned
+    sums of reflective polygons over all pump shapes grew, because three barrels joined the summed list.
+  - Decided by the parent: the base goes in without the barrels in the pinned shape list, since the parent redraws
+    the barrel. `EquipmentLayoutGoldenTest` (6 of 6) and `EquipmentPipeReflectionTest` (51 of 51) pass with their
+    two files untouched, so the present pumps did not move. Owed with the final model: the barrel's layout rows and
+    its reflection pins.
+  - The build thread has stopped; the wake-up is cancelled. The parent now switches this worktree to a model branch
+    cut from `c2da8cc60` (`claude/barrel-pump-model-271126`); this README is next written when it switches back.
 
 ## Open items
 
