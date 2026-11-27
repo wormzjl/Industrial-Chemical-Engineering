@@ -130,11 +130,10 @@ Their documents are on those branches, not on this one.
 - Not printed: 0a's and variant (a)'s buffers. Why 0a stood on its set point 5 ticks after its opening is a
   candidate (fired from the first tick, buffers adopted hot).
 - Before WP2: the owner merges `claude/port-lines-number-reservations` into `main`, the build branch merges
-  `main`, and the owner approves the package. Earlier wording of this item: the owner's steps on `main` (the
-  lanes free, the number reservations), and the approval of the
-  build's sub-thread. Read on 2026-11-27: `main` is at `95484a59b` (state format 54, facts schema 37, `icheme-27`);
-  of the local worktrees' branches only the four reviewed desalter branches, the logo branch and the MATLAB tool
-  are ahead of `main`. Whether a session with no worktree here holds a lane is the owner's to say.
+  `main`, and the owner approves the package. Read on 2026-11-27: `main` is at `95484a59b` (state format 54,
+  facts schema 37, `icheme-27`); of the local worktrees' branches only the four reviewed desalter branches, the
+  logo branch and the MATLAB tool are ahead of `main`. Whether a session with no worktree here holds a lane is the
+  owner's to say.
 - The heater plan's H1 (a coil's in-step heat bounded at its duty, F3) is open; O6 does not cover it.
 - Not decided, not needed for the plan: why the second regulated balance does not converge (review, section 12).
   The feed valve opening without regulating at pass 2 is answered: it stands (`standing` true, measured in step 0),
