@@ -445,6 +445,20 @@ package.
     start read 250 kPa, about 0.75 K on V3's feed temperature (computed in step A; the Fake does not solve).
   - Candidates, not built: the draws at their solved stage (`SplitTable.Product.pressure()`, 1.0 to 1.5 kPa below the
     uniform split); the design's interval as V3's nominal drop; the sump's liquid head; `V3EditorDraft` line 134.
+- 2026-11-27: WP7 step 2, the multistage pump (owner: "2-pole speed"; the form an API 610 BB5 barrel; results in the
+  worktree's `tmp/wp7-run/`). Step A (`177d3f7a1`, a test only): a casing rated 530.1 m³/h at 2,410.6 m at 2,950 rpm
+  lifts a 750.7 kg/m³ liquid 20.0002 MPa on its own law (MOVER_LAW, 0.571 of its rated flow, 2,716.6 m, 2,283 kW of
+  shaft), carried over three 5 s slices with the boundaries balanced; the bare in-line pump's 2 MPa does not enter.
+  Step B (`fc0ec8a2e`): the casing's top 3,000 m in stages of up to 300 m (`UnitRatings.stages`; both kept for the
+  owner's veto), one stage's impeller, a pump of more than one stage built at 2 poles with no base speed and its NPSH3
+  at that speed (10.09 m for the 0.25 m bore at its rated flow, 3.04 m at today's 1,200 rpm), one stage on D21; the
+  ".barrel" variant (`PumpDesign.barrelPump`), a datasheet stages line above one stage, three en_us lines; the sound
+  is the pump's loop by kind. Drawing scenes `318ea1857` (renders in the worktree's `tmp/wp7-renders/`). Moved
+  references, all predicted: `LimitTest` 300 to 3,000; `UnitSizingTest`'s fallback (now 3,400 m) and its red head
+  (now 3,100 m). Gates since `177d3f7a1`: test 389 classes, 2,507 tests; holdGates 10, 51; equipmentGates 35, 342. The
+  owner found the barrel's look too bare; the parent redraws it. Its golden layout rows and pipe-reflection pins are
+  owed with the final model: `EquipmentLayoutGoldenTest.shapes()` does not list the barrel, and with it out both
+  classes pass on unchanged `layouts.txt` and `pipe-reflections.csv` (the present pumps did not move).
 
 ## Open items
 
