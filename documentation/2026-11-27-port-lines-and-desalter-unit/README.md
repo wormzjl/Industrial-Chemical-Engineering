@@ -337,6 +337,8 @@ package.
 - WP6 E: sensors a player already fitted on a desalter's probes lose their mount;
   `InstrumentService.recoverInvalidSensors` removes them within 100 ticks and gives the item back at the host (read).
 - WP6 E: the fluid GameTests and the campaign are due (`BuiltInInputs` changed): the final lane's.
+- Merge prep: `tools/merge-lane/left-out.txt` names `CrudeUnitSampleTest.sevenAndAHalfMetresFloodsPastTheShould`,
+  which WP6 brought renamed (`sevenMetres...`), so the renamed test now runs in the lane.
 - WP6: the world run is a server with no client: the desalter's marks and its necks drawn over its own parts (WP5's
   items below) are not seen in it. They wait for an in-game check the owner starts.
 - WP5: after unit step 7 nothing in `src/main` puts a `ScheduledTransfer` into a graph (read), so
