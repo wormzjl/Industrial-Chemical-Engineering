@@ -843,3 +843,36 @@ a still line, the state WP4 removes. So WP3 stays open with the fix and (v1) as 
 red and unedited; WP4 is built next, and its port-line case measures the first opening with unfired coils. The
 owner chooses on that number: keep the fix and (v1) as they are, bring (z1), or drop the fix as the plan's step 2
 says.
+
+### 13.6 The opening the plant sees after the burner change (2026-11-27, WP4)
+
+WP4 is built on the build branch (`0b0b56e89`): a still coil asks no fuel and puts its burners out, the first
+stream relights them. Beyond the brief's hunks, read by the parent in the diff: a `still` flag on the heater (not
+saved), so that a fuel slice planned while the stream flowed cannot latch the delivery after the stream stopped,
+and a debt asks no fuel while the coil is still; `FiredCoil.unplanned()`; a package-private read of the debt for
+the gate.
+
+The port-line gate's new case, the first opening with the burners out, with the start-mode fix and (v1) in:
+
+| First opening, one 0.2 s slice | Attempts | Refused | Passes | Iterations | Backtracks |
+|---|---|---|---|---|---|
+| Burners out (the fix, (v1), WP4) | 3 | 1 | 8 | 129 | 156 |
+| Coils at firing 1 (the fix, (v1)) | 13 | 6 | 58 | 845 | 3 092 |
+| Old branch, the combined start | 1 | 0 | 2 | 36 | 0 |
+
+- Measured: the opening commits whole, the oil valve regulating and the feed valve open at 83.5469 kg/s; the 50
+  slices after it commit with none refused; the radiant outlets are at 424 and 422 K at slice 2, 578 and 569 K at
+  slice 10, and both at 638.15 K at slice 50; the most heat over duty in a slice is 0.955 (a slice average, where
+  the old branch's 0.936 was per accepted step).
+- Measured: the outlet junctions' buffers are 164.5 and 167.6 kg, where the old branch had 580 kg. Not traced.
+- Not separated: the number has the fix, (v1) and the burner change all in. The one refusal (an iteration limit) is
+  not traced and not tied to the header.
+- Recounted by the parent from the stored results: `test` 2 064 tests with 0 failures; `holdGates` 91 with the 3
+  known red cases of WP3; `equipmentGates` 108 with 0. One thing not reconciled: the stored results hold a run of
+  `FiredHeaterFuelTest` after the change with 4 failures and a second with none, where the report says one run.
+- The three red cases of WP3 rest on coils at firing 1 into a still line. After WP4 a still coil is out, and a
+  load starts every heater not delivering, so the plant cannot reach that state (read).
+
+The owner's choice on WP3, with this number: keep the fix and (v1) and restate the three cases on the burners-out
+start; bring (z1); or measure the opening without the fix (one run with a fix off, which needs the owner's word)
+and drop it if it earns nothing.

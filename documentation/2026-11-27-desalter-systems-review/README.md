@@ -155,6 +155,10 @@ Their documents are on those branches, not on this one.
   refused, about its cost before either change. The parent corrected its count of the plan's guard (table rules
   only) and decided: no further rule now; WP3 stays open, the fix and (v1) as WIP commits; WP4 next, whose
   port-line case with unfired coils gives the number for the owner's choice.
+- 2026-11-27: WP4 built on the build branch (`0b0b56e89`, head `f512467ac`; review section 13.6). The parent
+  read its production diff and recounted the stored results (`test` 2 064 with 0 failures, `holdGates` 91 with
+  WP3's 3 known red cases, `equipmentGates` 108 with 0). The port-line opening with the burners out, the fix and
+  (v1) in: 3 attempts, 1 refused, 8 passes; the outlets at 638.15 K by slice 50. Put to the owner: how WP3 closes.
 
 ## Open items
 
