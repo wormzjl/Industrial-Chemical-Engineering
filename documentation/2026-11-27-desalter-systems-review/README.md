@@ -566,6 +566,25 @@ Their documents are on those branches, not on this one.
     approach, V-101's settling and power). The third premise was not in the parent's instruction; it is the pump's
     heat with its measured gain, and it is accepted.
   - Open: P-101 stands at the centrifugal pump's limit with 14.7 % spare until the multistage pump (WP7).
+- 2026-11-27: WP8's step 0, the column's port pressures (the build worktree's `tmp/wp8-inventory/INVENTORY.md`; by
+  the build thread's read; nothing built).
+  - The parent's candidate is refuted as a rule and holds for this column: no code zeroes the drop for a diameter,
+    but the test column's preset (`column_medium_crude.json`, also the sample's door) authors a stage drop of 0 with
+    an 8 m diameter. So `PortConditions.estimate` puts every port at the top pressure, 2.50 bar, and no table moves a
+    port: only the column's start writes a port's pressure.
+  - Against the sheet's solved profile (measured from its stored path lines): kerosene, tray 10, 4 kPa under its
+    stage; diesel, tray 18, 8 kPa; AGO, tray 28, 13 kPa; the feed, tray 37, 19 kPa; the bottoms and the sump's steam
+    20 kPa; the overhead ports at their stage. The profile is near uniform, 0.44 to 0.53 kPa a tray.
+  - Read: a port's pressure is a field of its registration, re-derived at the start, so a change needs no format
+    change. Energy stays exact either way; today a draw priced at its tray is flashed again 4 to 13 kPa lower at
+    its port. `ColumnSolve` prices the feed and the steam at top + j drops where `PortConditions` uses j - 1; they
+    agree only because the drop is 0.
+  - Options: (a) set at the start from the design's hydraulic total spread over the trays, with the solve on the
+    same rule: ports move by +4.6 to +20.0 kPa, no format change, no recompile in the run, up to about 15 kPa off at
+    half feed; (b) moved when a table is applied: a checkpoint append and up to 8 island recompiles a table;
+    (c) every cycle: every port island recompiles every 5 s. The build thread recommends (a). Put to the owner.
+  - Met in passing, not traced: `V3EditorDraft` line 134 never reads its drop field back; the sump's level head is
+    in no profile; whether the world's saved point holds its design hydraulics cannot be told without a run.
 
 ## Open items
 
