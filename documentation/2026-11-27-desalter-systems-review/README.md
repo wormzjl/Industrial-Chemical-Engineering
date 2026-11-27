@@ -9,7 +9,8 @@ Status: Concluded 2026-11-27 (a review; no code). Branch `claude/desalter-system
 Step 1, the replay of island 1587's checkpoint, ran on 2026-11-27 (review, section 11): each of three changes alone
 frees the held tick. The base was then traced (section 12): the hold is the order of the two port valves' modes in
 the pass loop, made unrecoverable by uncapped fired heat. The new branch's plan is written and its decisions P1 to
-P6 are taken; step 0 ran (section 13): the start-mode rule commits the held tick. The build has not started: it
+P6 are taken; step 0 and the combined start ran (sections 13 and 13.1): the start-mode rule commits the held tick,
+with the burner change too, and the outlets then warm at the junction buffers' lag. The build has not started: it
 waits for the owner's steps on `main` and the approval of its sub-thread. O7 waits for the owner.
 
 ## Documents
@@ -78,17 +79,25 @@ Their documents are on those branches, not on this one.
   edits reverted, nothing committed. Measured: 0a, the feed valve stands (`standing` true) and, started open, the
   held tick commits in 2 passes with variant (d)'s counters, 50 of 50 follow, the outlets at 638.15 K from tick
   6393; P3 is (a). 0b, the burners alone commit and refire inside their duty (0.937), but the outlets are at 444 K
-  after 50 ticks: five junctions hold 4 629 kg after that start path, 1 kg after 0a's. The parent checked both
-  against the outputs.
+  after 50 ticks. The parent checked both against the outputs. (Its junction figures, 4 629 kg against 1 kg, were
+  state masses, not buffers: corrected by the next line.)
+
+- 2026-11-27: the combined start (owner: "Approve replay"; review section 13.1), the same sub-thread, one replay
+  with both scratch changes on, reverted, nothing committed. Measured: the first tick is the short path (2 passes);
+  50 of 50 follow; heat over duty at most 0.936; the junction buffers are 580 kg, sized on two-phase oil at
+  36 m/s; the radiant outlets are at 636.3 and 632.7 K after 49 fired slices, none at 638.15 K. Computed: a lag of
+  13.7 s a buffer at 42 kg/s; 4 628 kg and 109 s when sized on liquid oil. The parent checked the counters, the
+  sizing lines, the buffer masses and the follow lines against the output, and read the sizing rule on `main`.
 
 ## Open items
 
 - O7, the marching solve: recommended no after step 1 and the trace; the owner's word is open.
-- A new item of its own, not traced: a junction's holdup after a first flow depends on the path that filled it
-  (1 kg, 818.5 kg, 4 629 kg), and with it the time a heated stream takes to show at a coil's outlet (review
-  section 13; 109 s of mixing lag at a coil end in variant (a), computed).
-- Not run: the start with both of the plan's changes on (the feed valve started open, the coils at limit 0). That
-  it takes 0a's short path is expected, not measured.
+- An item of its own, not in the build: a junction's buffer is sized once, on its seed's density and velocity
+  limit, so its mixing lag at the plant's flow follows the phase its line first saw (580 kg and 13.7 s on
+  two-phase oil, measured; 4 628 kg and 109 s on liquid, computed) and the excess of the line's bore over its
+  flow (69 times on island 1587). Review section 13.1.
+- Not printed: 0a's and variant (a)'s buffers. Why 0a stood on its set point 5 ticks after its opening is a
+  candidate (fired from the first tick, buffers adopted hot).
 - Before the build: the owner's steps on `main` (the lanes free, the number reservations), and the approval of the
   build's sub-thread. Read on 2026-11-27: `main` is at `95484a59b` (state format 54, facts schema 37, `icheme-27`);
   of the local worktrees' branches only the four reviewed desalter branches, the logo branch and the MATLAB tool

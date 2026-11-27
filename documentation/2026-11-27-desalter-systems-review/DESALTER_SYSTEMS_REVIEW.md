@@ -52,10 +52,12 @@ run, no world run and no delegation was made for this review.
     the oil valve regulating into a line still shut at the feed valve; the failure rule then opens the oil valve,
     not the feed valve; with both open the line runs at 728 kg/s and the coils take 5 times their duty; the way back
     fails. The fix's stage is O3's: the line's flow setter chosen at dispatch, the other valve open from the start.
-14. **The plan and its step 0** (section 13, measured): with the feed valve started open by the series rule the
-    held tick commits in 2 passes and the outlets are on their set point 5 ticks later. The burner change alone
-    also commits, but leaves junctions of 4.6 t that take over 250 ticks to warm: a junction's holdup depends on
-    the path that filled it, a new item of its own.
+14. **The plan and its step 0** (sections 13 and 13.1, measured): with the feed valve started open by the series
+    rule the held tick commits in 2 passes, with the coils fired or unfired. Refired after the first flow, the
+    radiant outlets are at 636 and 633 K after 49 slices and still rising: each junction's mixing buffer, 580 kg,
+    lags its 42 kg/s stream by 13.7 s. The burner change alone also commits, by the long path, which sizes the
+    buffers on liquid oil (4.6 t, 109 s, computed). A junction's buffer follows the phase its line first saw: an
+    item of its own.
 
 ## 1. What was reviewed
 
@@ -647,31 +649,75 @@ printed premise, the counters and the follow lines against the outputs.
   coils refire cleanly and inside their duty.
 - But the outlets rise about 1 K a slice: 394 K at 6390, 444.5 and 443.1 K at 6438. At that pace the set point is
   at least 200 slices further (computed).
-- Why (measured states, computed balance): after this start path five junctions round the coils hold 4 629 kg each
-  (41 m³ at the coil outlets), where after 0a's path the same junctions hold 1 kg. Each radiant coil gives about
-  63 MW, of which 5.4 MW is the stream's own rise and 57.9 MW heats the junction's contents: 11.0 MJ/K, which is
-  2.4 kJ/kg K over 4 629 kg. Energy closes; the ramp is that inventory warming up.
+- Why (measured states, computed balance): each radiant coil gives about 63 MW, of which 5.4 MW is the stream's
+  own rise and 57.9 MW heats the outlet junction's buffer: 11.0 MJ/K, which is 2.4 kJ/kg K over 4 629 kg. Energy
+  closes; the ramp is that buffer warming up. The 4 629 kg is the junction state's mass as printed; it equals the
+  sizing rule on liquid oil (computed, 13.1). The buffer itself was not printed in this run.
 
 What it settles for the plan:
 
 - P3 is (a): the start modes. The helper reads the series from `standing`'s own grouping, not from
   `constants.series`.
-- The burner change alone is not enough for a prompt start: it commits, but through the long path that leaves the
-  heavy junctions.
-- Expected, not measured: with both changes the first tick takes 0a's path. No replay had both on (the feed valve
-  started open with the coils at limit 0), and what sets a junction's holdup is not traced. If that start takes the
-  long path, the build meets the item below in WP4's gate and in the world run.
+- The burner change alone is not enough for a prompt start: it commits, but through the long path, which sizes
+  the junction buffers on liquid oil.
 
-A new finding, an item of its own (not traced):
+### 13.1 The combined start, and a correction (2026-11-27)
 
-- **A junction's holdup after a first flow depends on the path that filled it**: 1 kg where a placeholder took the
-  oil in pass 0 (0a, variant (d)); 818.5 kg where the oil was seeded (variant (a)); 4 629 kg after the long path
-  (variant (c), 0b). The time a heated stream takes to show at a coil's outlet follows it: 5 ticks against more than
-  250.
-- Read: D46 sizes a buffer at `HOLDUP_TAU` × the time factor × the seed's density × the line's area × the velocity
-  limit. 4 629 kg of oil at 818.5 kg/m³ is 0.2 s of 28.3 m³/s, which is 0.283 m² at the 100 m/s limit (computed
-  back from the mass; the area was not read). It is a mixing lag of 110 s at 42 kg/s, against the stated aim of
-  1 % of a slice. A fitting does not hold 4.6 t.
-- Candidate: the 1 kg state is a junction adopted but never sized, and the 4.6 t state is the sizing rule applied
-  to a liquid at the gas-like cap. Which of the two is the defect is the owner's question after a read of
-  `sizeJunctionHoldups` and the adoption; it is not part of this plan's build.
+Owner: "Approve replay". The same sub-thread; one replay with both scratch changes on (the rule; the coils at limit
+0 for slices 6388 and 6389, then at limit 1), 50 follow ticks, the buffers printed; reverted, nothing committed.
+The parent checked the counters, the sizing lines, the buffer masses and the follow lines against the output.
+
+**Correction.** Until this run section 13 said that a junction holds 1 kg after 0a's path, 818.5 kg where the oil
+was seeded and 4 629 kg after the long path. Those three numbers were junction *state* masses (`State.mass()`),
+not buffers: a junction's state is carried at 1 kg, or at its seed's 1 m³, and its buffer is its inventory
+record. "1 kg after 0a's path" was a misreading. 0a's and variant (a)'s buffers were not printed.
+
+Measured:
+
+- The first tick takes the short path. The feed valve starts open; pass 0 converges with no flow; the oil valve
+  goes to REGULATING; all 15 junctions are sized and adopted; pass 1 converges at 83.547 kg/s with 0 MW; accepted.
+  1 attempt, 2 passes, 17 Newton solves, 36 iterations, 0 backtracks, 1 491 flash calls (0a: 37 and 1 689; 0b: 14
+  passes).
+- The buffers are sized once, at that pass, on the seed's state: two-phase oil at 393 K, 284 kg/m³, a velocity
+  limit of 36.07 m/s. 580.45 kg at each radiant outlet and at the header after the passes, 579.26 kg at the radiant
+  inlets, 197 kg on the smaller lines. The same masses at every point read up to the last state; the follow slices
+  size nothing.
+- 50 of 50 follow slices commit (41 in one pass, 9 in two). The most heat over duty in any accepted step is 0.936.
+- The radiant outlets: 392.75 K unfired (6389); 402.0 and 401.8 K (6390); 427.6 and 426.8 K (6393); 476.9 and
+  475.1 K (6400); 636.3 and 632.7 K (6438), still rising 2.9 K a slice. No slice is at 638.15 K in 49 fired
+  slices. The header after the passes is at 527 K in the last state.
+
+Read (`main`): `m_J = HOLDUP_TAU × the time factor × the largest over its connections of ρ_seed × minimum area ×
+velocityLimit(seed)`, 0.05 s × 4 = 0.2 s here; `velocityLimit` is the lower of 100 m/s and the state's isothermal
+acoustic bound. The rule's comment: "its mixing lag at full flow is tau".
+
+Computed:
+
+- The line's area: 2 902.25 kg/s over 284.6 kg/m³ × 36.07 m/s = 0.2827 m², a 0.6 m bore. Its velocity-cap flow is
+  69 times the stream (42.28 kg/s), so the buffer's lag at the plant's flow is 580.45 / 42.28 = 13.7 s, not 0.2 s.
+- A mixed buffer heated at twice its stream's rise reaches the set point at τ ln 2 = 9.5 s, 48 slices at a constant
+  heat capacity. Measured: 636.3 K after 49.
+- On liquid oil the same rule gives 0.2 s × 818.5 kg/m³ × 100 m/s × 0.2827 m² = 4 628 kg, 0b's 4 629 kg: a lag of
+  109 s, the set point about 380 fired slices out.
+- The expectation given before the run, the outlets on their set point within about 5 slices of refiring, was the
+  parent's, from the misread 1 kg. It was wrong.
+
+Candidate: 0a stood on its set point at 6393 because it fired from the first tick, so its buffers were adopted from
+a heated arrival (574 K in its first tick, measured) and sized on a lighter state. Its buffers were not printed.
+That start, coils at limit 1 into a still line, is the one the burner change removes.
+
+What it settles:
+
+- With both changes on, the first opening is the short path (measured). On this checkpoint the build does not
+  meet the long path.
+- The warm-up after refiring is the buffers' lag: about 10 s of process time a buffer at this flow, and the
+  buffers stand in series (the radiant outlet, the header, the feed valve's junction). The burner gate and the
+  world run expect that, not 5 ticks.
+- Physics: a fired heater's outlet answers a firing change in tens of seconds to minutes (from memory, not read),
+  so a 10 s lag is not a wrong plant. What the physics does not support is the rule's result: one fitting lags by
+  13.7 s or by 109 s as the phase of its seed at the first flow, and both are far from the 0.2 s the rule names,
+  because this plant's lines carry 1/69 of their velocity-cap flow.
+
+The item of its own, restated (not in this build): **a junction's buffer is sized once, on its seed's density and
+velocity limit, so its mixing lag at the plant's flow follows the phase its line first saw and the excess of the
+line's bore over its flow** (580 kg on two-phase oil, measured; 4 628 kg on liquid, computed).

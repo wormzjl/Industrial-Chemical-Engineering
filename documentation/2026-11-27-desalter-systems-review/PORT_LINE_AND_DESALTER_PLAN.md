@@ -120,15 +120,30 @@ Done: a table as section 11's, the two `standing` bits, and for each replay the 
   (`ControlConstraints.inSeries`, or the helper WP3 names), never from `constants.series`.
 - The two keep-CLOSED branches (a shut line, a backward drive) did not arise; WP3's gate cases cover them.
 - 0b commits, and the coils refire inside their duty (0.937), but the outlets are at 444 K after 50 ticks: the
-  long first tick leaves five junctions of 4 629 kg, against 1 kg after 0a's path. So the burner change alone gives
-  a slow start.
-- Expected, not measured: with WP3 and WP4 together the first tick takes 0a's path. No replay had both changes on
-  (the feed valve started open with the coils at limit 0), and what sets a junction's holdup is not traced. WP4's
-  gate measures the lag on the path the two leave; WP6's expectation of the outlets "within tens of ticks" stands
-  only on 0a's path. If the combined start takes the long path, the holdup item below is met inside the build and
-  goes to the owner (section 6's guard), not to a new rule.
-- A new item, not in this build: a junction's holdup after a first flow depends on the path that filled it (1 kg,
-  818.5 kg or 4 629 kg; review section 13).
+  long first tick sizes the junction buffers on liquid oil (4 628 kg, computed; a lag of 109 s at 42 kg/s). So the
+  burner change alone gives a slow start.
+
+### The combined start (2026-11-27, measured; review section 13.1)
+
+Owner: "Approve replay". One replay with WP3's rule and WP4's burners together (the feed valve started open, the
+coils at limit 0 for two slices, then at limit 1).
+
+- The first tick is the short path: 2 passes, 17 Newton solves, 36 iterations, 0 backtracks. 50 of 50 follow.
+  The most heat over duty 0.936.
+- The junction buffers are sized at that tick on two-phase oil at 393 K (284 kg/m³, velocity limit 36.07 m/s):
+  580 kg on the 0.6 m lines, a lag of 13.7 s at 42 kg/s.
+- The radiant outlets are at 636.3 and 632.7 K 49 fired slices after refiring, still rising 2.9 K a slice;
+  none stands at 638.15 K inside the 50. Computed: a buffer heated at twice its stream's rise reaches the set
+  point at τ ln 2 = 9.5 s, 48 slices.
+- A correction: the "1 kg", "818.5 kg" and "4 629 kg" this plan and the review gave for junction holdups were
+  state masses, not buffers. 0a's 5 ticks to the set point came with the coils fired into a still line, the start
+  WP4 removes; it is not the build's expectation.
+- For the build: WP4's gate and WP6 expect the outlet at its set point about τ ln 2 after refiring, τ the outlet
+  junction's buffer over its stream, and the column's feed later by the buffers behind it. No rule is added for
+  the lag.
+- The item of its own, not in this build: a junction's buffer is sized once on its seed's density and velocity
+  limit, so its lag at the plant's flow follows the phase its line first saw (580 kg or 4 628 kg here) and the
+  excess of the line's bore over its flow (69 times here).
 
 ## 4. The branch, lanes, numbers
 
@@ -253,7 +268,9 @@ For P2 (a): hand-port (c1) (`91dbab001`, `a632ea8a8`, `4f2e909d3`) and (z4) (`af
   limit returns once it is delivered.
 - Gate: `FiredHeaterFuelTest.stillTubesBelowTheSetPointKeepTheBurnersLit` is replaced by its opposite: a lit, still
   coil below its set point asks no fuel and burns none over N slices; the first flowing slice takes no heat; the
-  outlet stands on its set point within a number of slices the test measures and then pins; at no accepted step is
+  outlet stands on its set point within a number of slices the test measures and then pins (expected about
+  τ ln 2 over the slice, τ the outlet junction's buffer over the stream; 48 slices on island 1587, where 49 gave
+  636.3 K); at no accepted step is
   the coil's heat above its duty × (1 + 1e-3). A second case stops the stream of a heater that has fired and starts
   it again: no fuel while still, limit 0 at the restart's first slice, the same lag back to the set point.
   `FiredCoilTest`: a stream above the set point takes 0 heat in every
@@ -297,7 +314,9 @@ the first-fill rules.
 - One world run: `./gradlew runReviewWorldServer -PreviewBatch=review-column-test-world`, a fresh world, in the
   background. Expected (computed from the records): fill at about 6 300 to 6 500 ticks; V-101 at 1421.0 kPa with no
   gas; the oil line's first opening commits; the feed reaches the tower at about 83 kg/s rising to the design's
-  159 kg/s as the unit's credits grow; H-101's outlets at 638.15 K within tens of ticks of the first flow.
+  159 kg/s as the unit's credits grow; H-101's radiant outlets within 6 K of 638.15 K about 50 slices after the
+  burners refire (measured on island 1587, review 13.1), the column's feed later by the header's and the feed
+  valve junction's buffers.
 - If it holds: no rule. Save the held island's checkpoint, replay it once with toggles as step 1 did, and report.
 - Done: `ColumnTestWorldReviewWorld` passes once, or a replay table of what held.
 
