@@ -790,17 +790,31 @@ public final class PassiveStepSolver {
             // A flow valve leaving its open pass for regulation leaves that pass's flows behind: a choked line's law flow stands on the
             // saturated law's plateau, where the full Newton step to the target crosses zero and lands further out (steam at 3.65 kg/s
             // through a valve set to 0.75: law flow 5.25, -75.9, then 48, slope 1e-11, at every step size). The regulated pass takes its
-            // law flows from the balance on these modes ({@link BalanceStart#balanceStart}) and keeps its seeds: a junction still holding its old
-            // charge is laid out on that, not on the mixture the balance sends it (a liquid reaching a gas junction went singular).
+            // law flows from the balance on these modes ({@link BalanceStart#balanceStart}) and keeps its seeds' stock: a junction still holding
+            // its old charge is laid out for that charge and what those flows deliver over the step ({@link StartSeeds#changedArrivals}), not
+            // on the mixture the balance sends it (a liquid reaching a gas junction went singular).
             // An unconverged balance states no point of the island (VALVE_HOLD_TRACE.md of batch 2026-11-16-review-plant-sizing,
             // option C3: one left at 1 kPa behind a one-way inlet started that inlet 8.5 times past its reverse cap and the pass
             // never took a step): the regulated pass then starts from this pass's own flows, as every other change does (below),
-            // and where that fails too the failure goes to the failure branch like any other.
+            // and where that fails too the failure goes to the failure branch like any other. After any device change the next pass
+            // is laid out for what its flows deliver, the changed connection at the flow its new mode states (owner, 2026-11-25,
+            // option (v1) of batch 2026-11-24-test-world-desalter, {@link StartSeeds#changedArrivals}, brought by batch
+            // 2026-11-27-port-lines-and-desalter-unit); a placeholder that takes what they bring stands as that from here ({@link #adopt}).
             if(deviceChange>=0&&deviceNext==FlowControl.Mode.VALVE_REGULATING&&graph.pipes().get(deviceChange).control() instanceof FlowControl.Valve valve&&!valve.pressureControl()) {
                 var regulated=balance.balanceStart(graph,new ArrayList<>(modes),boundaryClosed,keep,checkpoint);
-                if(regulated.converged()){seeds=states;balanceLawFlows=regulated.lawFlows();passStart=new PassStart(null,true,null);carry=carry.withModes(List.copyOf(modes));continue;}
+                if(regulated.converged()){
+                    balanceLawFlows=regulated.lawFlows();var laid=seeding.changedArrivals(graph,states,balanceLawFlows,-1,modes,boundaryClosed,dt,checkpoint);
+                    seeds=laid.states();passStart=new PassStart(null,true,laid.flashRestated());
+                    if(laid.graph()!=null){if(taken==null)taken=new boolean[original.reservoirs().size()];original=adopt(original,graph,laid.graph(),inputStates,taken);}
+                    carry=carry.withModes(List.copyOf(modes));continue;
+                }
             }
-            if(changed){seeds=states;carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;}
+            if(changed){
+                seeds=states;
+                if(deviceChange>=0){var laid=seeding.changedArrivals(graph,states,lawFlows,deviceChange,modes,boundaryClosed,dt,checkpoint);seeds=laid.states();if(laid.flashRestated()!=null)passStart=new PassStart(null,false,laid.flashRestated());
+                    if(laid.graph()!=null){if(taken==null)taken=new boolean[original.reservoirs().size()];original=adopt(original,graph,laid.graph(),inputStates,taken);}}
+                carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
+            }
             // Decision D11: the phase-port segments this pass froze must be the ones its own converged flows land in
             // (which phases a port draws at its capacity and which one carries the rest); otherwise the pass is solved
             // again, starting from these flows, under the segments they decide (see PhaseDraw). Like an active-set change,

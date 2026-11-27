@@ -146,7 +146,68 @@ final class StartSeeds {
         if(solver.rateOnly||graph.reservoirs().stream().noneMatch(node->node.junction()&&!node.fixed()||holdsNoFluidVessel(node)))return new Seeded(seeds,null);
         int edges=graph.pipes().size();double[] flows=new double[edges];
         startPoint(graph,modes,boundaryClosed,solver.identitiesOf(graph),null,flows,new double[edges],new boolean[edges],PassStart.NONE);
-        return arrivingPhases(graph,seeds,flows,null,false,modes,boundaryClosed,dt,checkpoint);
+        return arrivingPhases(graph,seeds,flows,null,false,true,modes,boundaryClosed,dt,checkpoint);
+    }
+    /**
+     * Group L again after a pass changed a device's mode (owner, 2026-11-25, batch 2026-11-24-test-world-desalter, option
+     * (v1)): {@code seeds}, the changed pass's own states, with every junction and dry vessel laid out for its stock plus
+     * what the next pass's flows deliver over {@code dt}, as {@link #arrivingPhases} lays out a solve's first pass. A pass's
+     * phases are its seeds' ({@link PhaseLayout}), and the solve's first layout read the start flows of the modes it began
+     * with: a brine line holding 1.15 kg of gas behind a shut flow valve was laid out as that gas, the pass that set the
+     * valve regulating at 8.37 kg/s of 358.7 K water had no unknown for the water, and its Newton stalled at 111.7 K on the
+     * junction's enthalpy row at every step size (run 40 of that batch). {@code start} is what the next pass starts from
+     * (the balance's law flows, or the changed pass's own); {@code changed}, where not -1, is the connection whose mode
+     * changed and whose new mode states a flow the start does not hold ({@link #changedFlows}). A seed laid out for its
+     * mixture is kept to the bit. A closure brings nothing to any junction, so a connection closed by the change lays out
+     * nothing: on the start's flows, which the closure stops, the column test world's feed valve closing at the column's
+     * start laid H-101's passes, which hold gas behind it, out for 120 kg/s of crude, and every pass after stalled on
+     * their equilibrium rows (run 43 of batch 2026-11-24-test-world-desalter). Where a closure turns a flow into another
+     * branch, that branch's junctions are not laid out for it here.
+     */
+    Seeded changedArrivals(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,double[] start,int changed,List<FlowControl.Mode> modes,
+                           boolean[] boundaryClosed,double dt,Runnable checkpoint) {
+        if(solver.rateOnly||graph.reservoirs().stream().noneMatch(node->node.junction()&&!node.fixed()||holdsNoFluidVessel(node)))return new Seeded(seeds,null);
+        if(changed>=0&&(boundaryClosed[changed]||modes.get(changed)==FlowControl.Mode.CLOSED))return new Seeded(seeds,null);
+        var flows=changed<0?start:changedFlows(graph,seeds,start,changed,modes,boundaryClosed);
+        return arrivingPhases(graph,seeds,flows,null,false,false,modes,boundaryClosed,dt,checkpoint);
+    }
+    /**
+     * {@code start} with connection {@code changed}, which the change left open, at the flow its new mode states: a
+     * regulating flow valve its target, and one opened from no flow its own law at its ends' pressures in {@code seeds} ({@link PassiveStepSolver#lawFlow}:
+     * a flow valve carried shut whose new target opens it first stands VALVE_OPEN, and the fitting behind it was laid out as
+     * the air it held); one that already flows keeps its start. Where that moves its flow, continuity carries the move along the
+     * series run it sits on: a junction that one set connection reaches and that has one other open connection passes the
+     * balance of its flows through that one (the junction's continuity row, its buffer pinned, D46). A junction with two or
+     * more other open connections ends the run, as do a vessel and a boundary.
+     */
+    private double[] changedFlows(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,double[] start,int changed,List<FlowControl.Mode> modes,boolean[] boundaryClosed) {
+        double[] flows=start.clone();var pipe=graph.pipes().get(changed);var mode=modes.get(changed);
+        if(mode==FlowControl.Mode.VALVE_REGULATING&&pipe.control() instanceof FlowControl.Valve valve&&!valve.pressureControl())
+            flows[changed]=valve.targetMassFlow(PortStreams.endDensity(model,seeds.get(pipe.first()),pipe.firstPort(),pipe.volume()));
+        else if(start[changed]==0) {
+            var a=graph.reservoirs().get(pipe.first());var b=graph.reservoirs().get(pipe.second());
+            double own=solver.lawFlow(graph,pipe,PortStreams.endPressure(model,a,pipe.firstPort(),seeds.get(pipe.first())),PortStreams.endPressure(model,b,pipe.secondPort(),seeds.get(pipe.second())));
+            flows[changed]=boundaryAllowed(graph,pipe,own)?own:0;
+        }
+        if(flows[changed]==start[changed])return flows;
+        int[][] nodeEdges=incidence(graph);boolean[] set=new boolean[flows.length];set[changed]=true;
+        for(boolean moved=true;moved;) {
+            moved=false;
+            for(int node=0;node<nodeEdges.length;node++) {
+                var reservoir=graph.reservoirs().get(node);if(!reservoir.junction()||reservoir.fixed())continue;
+                int free=-1,open=0;boolean reached=false;double in=0;
+                for(int edge:nodeEdges[node]) {
+                    var p=graph.pipes().get(edge);if(p.first()==p.second())continue;
+                    reached|=set[edge];
+                    if(!set[edge]&&!boundaryClosed[edge]&&modes.get(edge)!=FlowControl.Mode.CLOSED){free=edge;open++;continue;}
+                    in+=p.second()==node?flows[edge]:-flows[edge];
+                }
+                if(!reached||open!=1)continue;
+                var p=graph.pipes().get(free);double q=p.second()==node?-in:in;
+                flows[free]=boundaryAllowed(graph,p,q)?q:0;set[free]=true;moved=true;
+            }
+        }
+        return flows;
     }
     /** {@link #arrivingPhases} at the law flows {@code flows}; {@code vesselsOnly} leaves the junctions, for a converged pass
      * whose junctions are solved; {@code seeds} itself where nothing is laid out. A connection the pass drew phases on
@@ -155,6 +216,12 @@ final class StartSeeds {
      * with it ({@link Seeded}). */
     Seeded arrivingPhases(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,double[] flows,double[][] draws,boolean vesselsOnly,List<FlowControl.Mode> modes,
                                   boolean[] boundaryClosed,double dt,Runnable checkpoint) {
+        return arrivingPhases(graph,seeds,flows,draws,vesselsOnly,false,modes,boundaryClosed,dt,checkpoint);
+    }
+    /** {@link #arrivingPhases}; {@code solveSeed} where {@code seeds} are the solve's first ({@link #initialPhaseSeeds}), the
+     * balance's restatement among them ({@link #stocked}); a later pass's seeds are its own states. */
+    private Seeded arrivingPhases(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,double[] flows,double[][] draws,boolean vesselsOnly,boolean solveSeed,
+                                  List<FlowControl.Mode> modes,boolean[] boundaryClosed,double dt,Runnable checkpoint) {
         int nodes=graph.reservoirs().size();
         List<FluidThermodynamics.State> result=null;
         // The junctions still on their placeholder ({@link #taken}), and the nodes as they stand once one has taken what
@@ -216,7 +283,7 @@ final class StartSeeds {
                 // A cold solve's seed is the balance's upwind mixture (balanceStart), right for a junction the step flushes. One
                 // that keeps at least half its stock over the step is stated by that stock: its seed is the stock's mixture
                 // whatever it is laid out for (stocked).
-                boolean stocked=stocked(j,seed,seeds,heldMass,mass);
+                boolean stocked=solveSeed&&stocked(j,seed,seeds,heldMass,mass);
                 if(!stocked&&laidOutFor(phaseCode(model.folded(engine,true)),phaseCode(seed)))continue;
                 // The engine's answer is the start of the junction's own split, not its verdict (D26): its rows decide the phase.
                 var own=StepPhaseRules.junctionSplit(model,n,enthalpy,solver.molarMass(n),seed.pressure(),engine,checkpoint);
