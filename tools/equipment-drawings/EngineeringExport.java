@@ -47,7 +47,7 @@ public class EngineeringExport {
      emit(ids.get(i)+"_LOW",engine,0,RenderDetail.LOW);
     }
    }
-   else if(kind==EquipmentShape.Kind.PUMP){emit("PUMP_OH2",EquipmentShape.unit(kind,.1,1,heading,0));emit("PUMP_BB2",EquipmentShape.unit(kind,.4,1,heading,0));}
+   else if(kind==EquipmentShape.Kind.PUMP){emit("PUMP_OH2",EquipmentShape.unit(kind,.1,1,heading,0));emit("PUMP_BB2",EquipmentShape.unit(kind,.4,1,heading,0));for(double[] at:new double[][]{{.05,600},{.25,2411},{.6,3000}})emit(at[0]==.05?"PUMP_BB5_SMALLEST":at[0]==.25?"PUMP_BB5_HYDROTREATER":"PUMP_BB5_LARGEST",EquipmentShape.unit(kind,at[0],1,heading,0).withDuty(MachineDuty.pump(com.wormzjl.icheme.science.equipment.design.UnitRatings.pumpFlow(at[0]),at[1],2)));}
    else if(kind==EquipmentShape.Kind.BATCH_STILL){emit("BATCH_STILL",s);emit("BATCH_STILL_SMALL",EquipmentShape.unit(kind,100,1,heading,0));emit("BATCH_STILL_LIQUID_COLUMN",s.withStill(new BatchStillOptions(BatchStillOptions.Heater.LIQUID,BatchStillOptions.Condenser.BUILT_IN,5)));emit("BATCH_STILL_ELECTRIC_VAPOUR",s.withStill(new BatchStillOptions(BatchStillOptions.Heater.ELECTRIC,BatchStillOptions.Condenser.NONE,0)));emit("BATCH_STILL_LARGE_COLUMN",EquipmentShape.unit(kind,2000,1,heading,0).withStill(new BatchStillOptions(BatchStillOptions.Heater.SOLID,BatchStillOptions.Condenser.BUILT_IN,8)));}
    else if(kind==EquipmentShape.Kind.AIR_COOLER){
     var design=UnitDesign.of(kind);
