@@ -5,11 +5,10 @@ fixes that stand alone, the port line's start modes, the burners, then the desal
 
 Lanes: fluid step, fluid laws, thermo, plant, runtime (WP1); equipment, client and flowsheet join with WP5. Class: DEFECT.
 
-Status: In progress since 2026-11-27 (WP1 and WP2 built 2026-11-27; WP3 closed and WP4 built 2026-11-27; WP5 built
-2026-11-27, its sample moved to WP6; WP6's port (W1) built 2026-11-27, its world run waiting). Branch `claude/port-lines-and-desalter-unit-211126`, cut from `main`
-`95484a59b`; worktree `.claude/worktrees/port-lines-and-desalter-unit-211126`. WP1 approved by the owner on
-2026-11-27 ("Approve WP1"); WP2 to WP6 wait for their format numbers on `main` and the owner's approval, package by
-package.
+Status: Ready to merge, 2026-11-28 (WP1 to WP8 and F1 to F3 built; merge prep steps 1 to 6 done, the final lane next).
+Branch `claude/port-lines-and-desalter-unit-211126`, cut from `main` `95484a59b`; worktree
+`.claude/worktrees/port-lines-and-desalter-unit-211126`. The owner's standing approval (2026-11-28): finish the fixes and
+merge without per-package approval.
 
 ## Documents
 
@@ -542,101 +541,94 @@ package.
   2,108 kW (best efficiency at 300 m³/h; step 2's 2,283 kW is the world law's), motor 2,800 kW; 80 m³/h is a plunger pump.
   Selection since f6b1b870a: 253 test classes (the lang file), holdGates 6, equipmentGates 6; all passed but the two new
   tests' first predictions, which were corrected (P-101's bore, Auto's bore, the shaft's quantity); no reference moved.
+- 2026-11-28: merge prep, step 1, tooling cleanup (`bffa3c9ac`): the review world's two readback scratch tests to
+  `tools/load-hold/` (README section and history; `tools/INDEX.md` row). `main-reach`: 6 unreachable classes, none of this
+  batch. The method sweep found one accessor read only by a tool, `CrudeUnitPlant.SizedPlant.sheetFile()`
+  (`tools/crude-unit-sample`); no gate needs it, left as it is.
+- 2026-11-28: merge prep, step 2, the tutorial (`44966e3b5`): the desalter's guide line names the interface (a new term),
+  its needs line its own two inlets, the vessel tour's readings line its interface and Controls. No line changed for the
+  pump's stages, the Build text, the pipe tool's marks or the column's port pressures: no guide line states them.
+- 2026-11-28: merge prep, step 3, the translation commit (`e24d2c16b`): zh_cn, fr_fr, es_es and ja_jp, 25 new keys and 4
+  changed lines each; `tools/localization` check OK at 5,454 keys; `LanguageFilesTest` and `UnitTextTest` passed.
+- 2026-11-28: merge prep, step 4, the code guide (`f6908d31a`): 23 chapters at `ab6327a21` (the desalter unit, fire follows
+  flow, the ports at stage pressure, the multistage pump, (c1), (z4), (v1), B, F2's `owedOverSlice`, the connection
+  markers). The guide had still named the desalter's field a `ScheduledTransfer` through `Separators`, and the fluid step
+  chapter lacked (c1), (z4) and (v1). `FORMATS.md` matched the code (state 56, icheme-28, shape fields 19).
+- 2026-11-28: merge prep, step 5, the CHANGELOG under `[Unreleased]` (`ef7cf0431`), no version heading.
+- 2026-11-28: merge prep, step 6, this README's open items sorted and the INDEX row (ready to merge).
 
 ## Open items
 
-- The test world's start is sensitive to the 3 s wall budget per island round (`wallBudgetMilliseconds`): a round near the
-  fill's end that passes it holds the charge islands and the start fails at FED (run 3); the replay passed (run 4). Not traced
-  further; one worker on an unthrottled GameTest server.
+### Closed by this batch
 
-- WP8: the code guide's lines for the port rule and the move (`PortConditions`, `ColumnOperation.move`) wait for merge
-  prep. The fluid GameTests and the campaign are due (`ColumnOperation`, `FluidWorldAuthority` changed): the final lane's.
+- The code guide lines of WP4, WP5, WP8, (c1) and (z4) (merge prep, step 4); `LanguageFilesTest` and `UnitTextTest` with
+  the translation commit (step 3).
+- The charge pump against the built line (WP6 C, step 4): settled by WP7 step 1. P-101 at 1,950 kPa (head 212.3 m, rated
+  194.0 m, shaft 396.5 kW, motor 500 kW) gives 1.207 of the run's flow into V-101 at its set (computed). Choices (i) to
+  (iv) withdrawn.
+- WP6's warm step that never passed its band check: F1 reads the charge line, so `charge_K` is finite on every warm line
+  (run 3, measured).
+- The pumparound coolers' uneven duty: F2; world run 4 books 13,093 / 21,012 / 13,238 kW at every report (measured).
+- WP3: closed by the owner (B and (v1) kept, (z1) not brought).
+- The number reservations (`81b603468`, merged here at `2ca841f59`) reach `main` with this batch's merge.
 
-- Settled by WP7 step 1: the charge pump against the built line (WP6 C, step 4). The sizer's PUMP_HEAD row reads the
-  casing's 300 m range times its curve's share, so P-101 goes to 1,950 kPa (rise 1,800, head 212.3 m, rated head 194.0 m,
-  shaft 396.5 kW, motor 500 kW) and gives 1.207 of the run's flow into V-101 at its set (computed on its law; the world
-  run is not repeated). The figure once given at the old 1,880 kPa limit, 1.147, is 1.143 by the same method. Choices (i)
-  to (iv) are withdrawn.
-- WP8, not traced: `ColumnSolveTest`'s first fixture for the port pressure, tia_juana_nitrogen with an authored drop of
-  5 kPa a tray (a THROUGHPUT solve, cold route), did not converge in V3 (iteration budget exhausted; the side draw on tray
-  19 asked 515.4 kmol/h). The authored drop reaches V3 as before WP8. A candidate for a later look: a player can type such
-  a drop.
-- WP8 candidates, not built: the draws at their solved stage (`SplitTable.Product.pressure()`, 1.0 to 1.5 kPa below the
-  uniform split); the design's interval as V3's nominal drop; the sump's liquid head.
-- For the owner, not built: the oil port valve takes about 1,030 kPa at the desalter (W2's save, measured), so PA 3's
-  cooler, E-101 and H-101 run two-phase from their inlets (1.6 % vapour by mole at PA 3's inlet, 78 % at H-101's outlets).
-  Where the line's pressure is let down is a design point of its own.
-- The warm step's cap (200 ticks, `HOT_TICKS`): unchanged.
-- For the owner: when a fuel supply runs dry, the coil takes one lent slice of heat that no fuel repays (about
-  59.5 MJ in `aFuelLineRemovedUnderFiringRaisesNoFuelAndTheCoilTakesNoHeat`, measured). Whether the lend should stand is
-  the lending design's question (P1 of batch 2026-11-23-drum-island-hold).
-- The number reservations (`81b603468`, merged here at `2ca841f59`) are not yet on `main`. Owner step.
-- The owner's O7 (the marching solve, review section 6.3): open, decided after step 1's table; the plan rules it out
-  for this branch (step 1 measured that the solver does the line).
-- An item of its own, not in this batch: a junction's buffer is sized once on its seed's density and velocity
-  limit, so its lag at the plant's flow follows the phase its line first saw (580 kg or 4 628 kg on the test
-  world's heater lines) and the excess of the bore over the flow (review section 13.1).
-- The code guide chapters for (c1), (z4) and its correction wait for merge prep.
-- WP3, closed: (z1) is not brought; (v1)'s layout stops at a header with two other open connections (measured).
-  Not traced: the one refusal of the burners-out opening (an iteration limit); the stall at 120.8 on junction 30's
-  continuity row after a taking at the converged-pass site, with a regulated balance that does not converge; the shut
-  case's slices with no step attempt. The restated bounds (`80eeb8f10`) have not run. `carryModes` does not go through `carriedPoint`, and no rig with a mover and placeholders has
-  tested it. B and (v1) are covered by WP4's selection (since WP3's first commit).
-- WP4: the code guide's fired-heater text waits for merge prep. A stream's first slice after the burners relit asks the
-  duty's fuel, so the fuel it burns beyond the stream's need goes up the stack (on the rig 6.2 MW fired for one slice
-  against 2.2 MW the next). Not measured: a heater whose stream stops for less than a slice; the duty bound per step
-  (slice averages only). A fuel line removed after its first booking leaves the burners delivering on their last
-  verdict, so the coil keeps firing with no fuel booked (read, as before WP6 B; not fixed).
-- WP6, for the owner's decision on a second run, not changed:
-  - WARM's 200-tick cap counts from the fill. The first flow came 140 ticks after it (W2, measured), and the relight
-    takes 2 rounds, about 200 ticks at a 100-tick cadence (computed). So the cap ends WARM unwarmed (all three runs,
-    measured). Option: count the cap from the first flow, at least 300 ticks.
-  - The charge pump and its line: at its top speed (900 rpm) P-101 gives 131.7 of its 167.4 kg/s against a line that
-    takes 225 kPa of friction plus 16 kPa static from its discharge (1,662.6 kPa) to V-101's port (1,421.0 kPa)
-    (W2's save, measured). By segment, at 131.7 kg/s:
-    - the startup heater's convection and radiant coils (316 m each at 0.146 m): 75.3 and 59.9 kPa;
-    - the two pumparound exchangers' crude sides, cold at 298 K: 41.7 and 36.7 kPa;
-    - plain pipe: 10.3 kPa;
-    - the port's valve, open: 1.4 kPa.
-    The sheet sizes the startup heater at count 0 (no drop allowed, read), and its 179 kPa is at 167.4 kg/s. At that flow
-    the coils alone take about 218 kPa (computed, quadratic). Options: size the charge pump on the line with the startup
-    heater, or give that heater a larger coil bore.
-- WP6: `run/review-world/` holds W2's world as the run left it; it must be cleared before any second run (the task
-  builds a fresh world only where none stands). A copy is in the worktree's `tmp/wp6-run/world/`.
-- WP6: the review's GameTest has `timeoutTicks = 20000` (the source's `Integer.MAX_VALUE`; a deliberate difference,
-  the parent's decision for W2, listed in the worktree's `tmp/wp5-inventory/RESIDUAL.md`): a run that never ends fails
-  the test, and the server saves the world on its stop. Vanilla also autosaves every 6,000 server ticks, logged at
-  DEBUG only (read).
-- WP6 E: the desalter's three heads and cables are not seen in a client, and the equipment drawings
-  (`tools/equipment-drawings`) are not rendered (Python is a stub here): a look for the owner's client check.
-- WP6 E: the safety valve is inert on a unit desalter until the design-pressure package gives the unit a relief law
-  (option (a), decided by the parent): the unit vessel is no island node, so no relief connection is compiled for it,
-  and the unit, held at its set below the valve's, never lifts it. The two `FluidNetwork` refusals (a control set at or
-  above the valve's set, a valve set at or below the control) stay ungated: no test reaches `prepareEdit`.
-- WP6 E: sensors a player already fitted on a desalter's probes lose their mount;
-  `InstrumentService.recoverInvalidSensors` removes them within 100 ticks and gives the item back at the host (read).
-- WP6 E: the fluid GameTests and the campaign are due (`BuiltInInputs` changed): the final lane's.
-- Merge prep: `tools/merge-lane/left-out.txt` names `CrudeUnitSampleTest.sevenAndAHalfMetresFloodsPastTheShould`,
-  which WP6 brought renamed (`sevenMetres...`), so the renamed test now runs in the lane.
-- WP6: the world run is a server with no client: the desalter's marks and its necks drawn over its own parts (WP5's
-  items below) are not seen in it. They wait for an in-game check the owner starts.
-- WP5: after unit step 7 nothing in `src/main` puts a `ScheduledTransfer` into a graph (read), so
-  `IslandCoordinator`'s `candidate.resolved()` and `Result.resolved()` have no producer; left as `main` has them, not
-  removed here. The (e1) test's crude-valve case does not return: the unit's valves are outside the island.
-- WP5: `ProcessUnitTest`, run by name, fails 2 methods that the lane leaves out (`left-out.txt`):
-  `everyUnitsDecksAreWalkedAndLaddersClimbed` (GAS_TURBINE 7 × 4) and `everyNozzleLeavesAFreeBlockForItsPipe`
-  (COMBUSTION_ENGINE 4 × 1), which fail on `main` too (measured by the parent on `95484a59b`): `main`'s defects, no fix
-  here. `everyNozzleNeckAtItsLargestStandsClear` passes with follow-up C's rule (31 tests: these two fail, and C's new case, whose solid count was wrong, 5 for 4,
-  passed on its one rerun after the count was set).
-- WP5: with a pipe larger than its design size, a desalter's neck is drawn over its own valve, and the feed's over the
-  tee and the static mixer (owner, 2026-11-27, "Keep 0.8 m"). Not seen in a client; a look in WP6's world run.
-- WP5: the safety valve's refusal message on a desalter ("must lie above the desalter's pressure control set", in
-  `FluidNetwork.prepareEdit`) is not gated: no test reaches `prepareEdit`, which needs a world (read). The rule itself
-  (`reliefTakes`, `fittedRelief`) is gated in `DesalterControlsTest`.
-- WP5: the desalter's connection marks (follow-up D) are not seen in a client; the look is judged in WP6's world run.
-- WP5: the code guide lines (D0/D3, D7, the unit, (o1)) wait for merge prep, with `LanguageFilesTest` and
-  `UnitTextTest` for the translation commit. The final lane is due (`fluidSolverRegression`, GameTests, campaign).
-- A start with a table standing (`rebuildProbes`) also takes the new branch: its `held` is what the feed island
-  carries, not the table's. Read, not measured.
-- The final lane: `fluidSolverRegression`, the fluid GameTests and the campaign are due (`ColumnOperation`,
-  `PassiveStepSolver` changed).
+### Carried to a later batch
+
+- The start's sensitivity to the 3 s wall budget per island round (`wallBudgetMilliseconds`): a round near the fill's end
+  that passes it holds the charge islands and the start fails at FED (run 3); runs 2, 3 and 4 waited 2 s, 3 s and 2 s at
+  the fill's end (candidate: no job time is logged). Why later: a budget question of the scheduler, not of this batch's laws.
+- The warm step ends on its 200-tick cap (`HOT_TICKS`) 1.25 K under the band (measured). Why later: counting the cap from
+  the first flow (at least 300 ticks) is a choice for the owner.
+- The Build list's Size cell does not wrap: a barrel's line crosses a 320 px glass by 44 px; today's one-stage line
+  already crosses the 270 px glass by 28 px, on `main` too (the requirement lines wrap, so the text is readable there).
+  Why later: a table layout change of its own.
+- The burners' demand line reads the radiant coil alone (candidate, not traced). Why later: a reading, not a law.
+- The let-down after the oil port: the port valve takes about 1,030 kPa at the desalter (W2, measured), so PA 3's cooler,
+  E-101 and H-101 run two-phase from their inlets (1.6 % vapour by mole at PA 3's inlet, 78 % at H-101's outlets). Why
+  later: where the line's pressure is let down is a design point of its own.
+- The junction buffers' sizing: a buffer is sized once on its seed's density and velocity limit, so its lag follows the
+  phase its line first saw (580 kg or 4,628 kg on the heater lines; review section 13.1). Why later: an item of its own.
+- The relight's extra firing: a stream's first slice after the burners relit asks the duty's fuel (6.2 MW fired for one
+  slice against 2.2 MW the next, rig). Not measured: a stop shorter than a slice; the duty bound per step. A fuel line
+  removed after its first booking leaves the burners delivering on their last verdict (read). Why later: the fired
+  heater's slice law.
+- The fuel lend: a supply that runs dry lends the coil one slice of heat no fuel repays (about 59.5 MJ, measured). Why
+  later: the lending design's question (P1 of batch 2026-11-23-drum-island-hold).
+- A safety valve on a unit desalter is inert: the unit vessel is no island node, so no relief connection is compiled.
+  The two `FluidNetwork.prepareEdit` refusals stay ungated (no test reaches `prepareEdit`). Why later: the design-pressure
+  package gives the unit a relief law.
+- WP3's untraced part: the one refusal of the burners-out opening (an iteration limit); the stall at 120.8 on junction
+  30's continuity row; the shut case's slices with no step attempt. The restated bounds (`80eeb8f10`) have not run;
+  `carryModes` does not go through `carriedPoint` and no rig with a mover and placeholders tests it. Why later: no hold
+  of world runs 2 and 4 rests on it.
+- V3 at an authored drop of 5 kPa a tray: `ColumnSolveTest`'s tia_juana_nitrogen fixture did not converge (iteration
+  budget; the side draw on tray 19 asked 515.4 kmol/h). The drop reaches V3 as before WP8. Why later: a V3 question; a
+  player can type such a drop.
+- The WP8 candidates, not built: the draws at their solved stage (1.0 to 1.5 kPa below the uniform split); the design's
+  interval as V3's nominal drop; the sump's liquid head. Why later: refinements on the port rule.
+- Run 3's unexplained part beyond the wall budget: 1609, 1611 and 1612 held from 7,700 and the feed swung to 1.94 times
+  the design before 0 (measured, `tmp/world-run-3/REPORT.md`). From run 2's readback, every cooler store at exactly one
+  cycle (read). Why later: run 4 on the same code ran clean.
+- After unit step 7 nothing in `src/main` puts a `ScheduledTransfer` into a graph, so `IslandCoordinator`'s
+  `candidate.resolved()` and `Result.resolved()` have no producer (read); left as on `main`. Why later: a removal of its own.
+- `CrudeUnitPlant.SizedPlant.sheetFile()` is read only by `tools/crude-unit-sample` (read). Why later: a tool's accessor.
+- A start with a table standing (`rebuildProbes`) takes the new feed branch: its `held` is the feed island's (read, not
+  measured). Why later: no test reaches it.
+- Sensors already fitted on a desalter's probes lose their mount; `InstrumentService.recoverInvalidSensors` gives the item
+  back within 100 ticks (read). Why later: no released world holds one.
+
+### For the owner
+
+- An in-game check, not started: the desalter's marks, its necks over its own valve with a pipe above design size, its
+  three heads and cables, and the barrel pump's look; `tools/equipment-drawings` was not rendered here (Python is a stub).
+- `ProcessUnitTest`'s `everyUnitsDecksAreWalkedAndLaddersClimbed` (GAS_TURBINE) and `everyNozzleLeavesAFreeBlockForItsPipe`
+  (COMBUSTION_ENGINE) fail on `main` too (measured on `95484a59b`), in `left-out.txt`: `main`'s defects.
+- O7, the marching solve (review section 6.3): open; ruled out for this branch (step 1 measured that the solver does the line).
+
+### For the final lane (the next step of this batch)
+
+- `fluidSolverRegression`, the fluid GameTests and the campaign are due (`ColumnOperation`, `FluidWorldAuthority`,
+  `PassiveStepSolver`, `BuiltInInputs` changed). `left-out.txt` names `CrudeUnitSampleTest.sevenAndAHalfMetresFloodsPastTheShould`,
+  which WP6 renamed (`sevenMetres...`), so the renamed test runs in the lane.
+- The review's GameTest has `timeoutTicks = 20000` (the parent's decision for W2): a run that never ends fails the test.
+  `run/review-world/` must be cleared before any further run.
