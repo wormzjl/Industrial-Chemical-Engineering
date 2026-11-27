@@ -377,6 +377,26 @@ Their documents are on those branches, not on this one.
   at 0.867 and 1.00 at the design temperature; the pump's sized duty against the measured point and the pressure the
   unit's crude port presents, for a verdict of plant sizing or the unit's port; the ticks from first flow to first
   fuel in the two-island rig against the world's 60 or more.
+- 2026-11-27: the four follow-ups' results (build head `fe891a5ef`; by the build thread's report, not yet checked by
+  the parent beyond the wait's code).
+  - The wait: fixed in `c22c4bfe3`, compiled, not run. A failing sample inside it is only retried (read), so a bad
+    second run would show as the 20 000-tick timeout with its last message.
+  - The column's refusal: not reproduced. The probe at 0.867 of the feed and 506.9 K gave 41.05 MW authored against
+    60.79 MW available, admitted (measured); the log had 18.46 against 14.14. Read: the refused job was the START at
+    about tick 5 269, before the feed reached the tower. So the refusal at 6 809 is an old job's, and whether the
+    column solves on the arrived feed is not known.
+  - The charge pump: plant sizing, not the unit's port (read and computed). Sized 730 m³/h at a rise of 1 450 kPa
+    and 900 rpm; measured 548 m³/h at 1 506.7 kPa at that top speed, on its curve. The unit's crude port presents
+    its set, 1 421 kPa, as the sheet assumed. The line from P-101 to V-101 took 236 kPa at 548 m³/h, about 418 kPa
+    at 730 m³/h by a quadratic law, against 179 kPa allowed by the sheet. Where the extra drop sits: not known.
+  - NO_FUEL: by design of the burner change (measured in the rig, computed for the world). The first flow is
+    followed by two rounds without fire; a round is the island's slice up to its cadence, 100 ticks at the start
+    value. The world agrees: flow by 6 448, both outlets at 638.1 K by 6 809. The warm step's cap counts 200 ticks
+    from the fill, and here the first flow came 140 ticks after it, so the cap cannot pass on temperature.
+- 2026-11-27: decided by the parent (the owner away): a read-back of the saved world, one headless run by name, for
+  the line's pressure profile and the column's saved job; and a fix of the NO_FUEL alarm in the relight rounds
+  (raised only when fuel asked in an earlier span did not come), with its gates. Left for the owner: the warm
+  step's cap, the pump or the line's sizing, and a second run.
 
 ## Open items
 
