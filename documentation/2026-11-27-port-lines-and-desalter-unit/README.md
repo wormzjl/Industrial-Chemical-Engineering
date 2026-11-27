@@ -514,9 +514,8 @@ package.
   round deadline, where run 2 had none: the charge island (1594) and its neighbours from committed 5,388 (before the fill
   ended), and 1609, 1611, 1612 held from 7,700 to the end. The column's feed swung between shut and up to 1.94 times the
   design (308 kg/s), then 0 from 8,398. F1 reads: `charge_K` finite on every warm line, 581.1 K at the cap (below the band,
-  so WARM ended on its cap again). F3's lines print. Of the three changes only F2 can reach the holds and the feed's swings
-  (the coolers 0 and 1 are in the charge island); the mechanism is not traced. Reported to the parent at once (FIXES-1
-  section 5); nothing reverted. Also found: the selection runs leave out `left-out.txt`'s methods, so `ProcessUnitTest`'s
+  so WARM ended on its cap again). F3's lines print. Reported to the parent at once (FIXES-1 section 5); nothing reverted;
+  the analysis (`tmp/world-run-3/REPORT.md`) waits for the parent's word on F2. Also found: the selection runs leave out `left-out.txt`'s methods, so `ProcessUnitTest`'s
   heavy nozzle and room methods never ran on the barrels; run by name, only main's two known failures, which stop before
   the barrels; on a scratch copy with the barrels alone both pass.
 
