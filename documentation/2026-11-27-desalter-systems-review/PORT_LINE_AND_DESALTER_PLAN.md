@@ -110,6 +110,22 @@ reverted; nothing committed. Each replay once.
 
 Done: a table as section 11's, the two `standing` bits, and for each replay the first tick's counters and the follow.
 
+### Step 0's result (2026-11-27, measured; review section 13)
+
+- 0a commits: `standing` false for pipe 0, true for pipe 10; the rule changed only the feed valve's start mode;
+  2 passes, counters equal to variant (d)'s; 50 of 50 follow; the radiant outlets at 638.15 K from tick 6393; the
+  most heat over duty 0.946. **P3 is (a).**
+- A correction to the rule's wording above and in WP3: `constants.series` is null on an island with no pressure
+  valve (measured), so "the lowest target of its series" is read from `standing`'s own grouping
+  (`ControlConstraints.inSeries`, or the helper WP3 names), never from `constants.series`.
+- The two keep-CLOSED branches (a shut line, a backward drive) did not arise; WP3's gate cases cover them.
+- 0b commits, and the coils refire inside their duty (0.937), but the outlets are at 444 K after 50 ticks: the
+  long first tick leaves five junctions of 4 629 kg, against 1 kg after 0a's path. So the burner change alone gives
+  a slow start; with WP3 the path is 0a's. WP4's gate measures its lag on the path WP3 leaves, and WP6's
+  expectation of the outlets "within tens of ticks" stands only on that path.
+- A new item, not in this build: a junction's holdup after a first flow depends on the path that filled it (1 kg,
+  818.5 kg or 4 629 kg; review section 13).
+
 ## 4. The branch, lanes, numbers
 
 - Branch: cut from `main` at its tip on the day; its own worktree under `.claude/worktrees/`. Batch folder
@@ -196,8 +212,9 @@ For P2 (a): hand-port (c1) (`91dbab001`, `a632ea8a8`, `4f2e909d3`) and (z4) (`af
 3. **The fix**, in `PassiveStepSolver.solvePasses`, the accepted-mode block, the standing line. Today: a standing
    valve keeps an accepted CLOSED and otherwise starts VALVE_OPEN. Change: an accepted CLOSED is kept only where
    the lowest target of the valve's series is 0 (the line is shut) or the start states drive the valve backward;
-   elsewhere it starts VALVE_OPEN. The series' lowest target is read through a new package-private helper in
-   `ControlConstraints` beside `standing` (the same `Line` grouping; no second statement of the rule). For P4 (b)
+   elsewhere it starts VALVE_OPEN. Whether the line is shut is read through a new package-private helper in
+   `ControlConstraints` beside `standing` (the same `Line` grouping; no second statement of the rule; not
+   `constants.series`, which is null without a pressure valve). For P4 (b)
    the test `PortPlan.COLUMN_SENSOR.equals(sensor)` is added to the condition.
    - Logic: `standing` says which valve regulates. A standing valve that is shut while its regulator has a target
      leaves the regulator a dead end, and a junction holds no mass, so that pass has no solution (measured: pass 1,

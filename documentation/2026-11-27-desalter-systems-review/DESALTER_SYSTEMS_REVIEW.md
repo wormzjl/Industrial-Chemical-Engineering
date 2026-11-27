@@ -52,6 +52,10 @@ run, no world run and no delegation was made for this review.
     the oil valve regulating into a line still shut at the feed valve; the failure rule then opens the oil valve,
     not the feed valve; with both open the line runs at 728 kg/s and the coils take 5 times their duty; the way back
     fails. The fix's stage is O3's: the line's flow setter chosen at dispatch, the other valve open from the start.
+14. **The plan and its step 0** (section 13, measured): with the feed valve started open by the series rule the
+    held tick commits in 2 passes and the outlets are on their set point 5 ticks later. The burner change alone
+    also commits, but leaves junctions of 4.6 t that take over 250 ticks to warm: a junction's holdup depends on
+    the path that filled it, a new item of its own.
 
 ## 1. What was reviewed
 
@@ -612,3 +616,59 @@ flow on the nitrogen point is under its target); why the second regulated balanc
 reversed law flow in passes 10 and 11 is an allowed state or only an iterate. No further replay is proposed.
 
 Next: the plan of the new branch from `main` (O9), written by the main thread for the owner's approval.
+
+## 13. Step 0 of the plan: the two laws on the checkpoint (2026-11-27)
+
+Owner: "Approve step 0" (the plan's P6). The same sub-thread and worktree; two replays, one each, scratch edits
+reverted, nothing committed, no tracked change. The plan is
+[PORT_LINE_AND_DESALTER_PLAN.md](PORT_LINE_AND_DESALTER_PLAN.md). Measured = by those runs; the parent checked the
+printed premise, the counters and the follow lines against the outputs.
+
+**0a, the start-mode rule: commits; the premise holds.**
+
+- Measured: `standing` is false for the oil valve and true for the feed valve. So section 12's open point is
+  settled: the feed valve opened at pass 2 because it stands, not because its law flow was under its target.
+- The rule changed one start mode, the feed valve's, from CLOSED to VALVE_OPEN (its line not shut, 0.0 Pa of
+  backward drive). The oil valve kept its accepted CLOSED.
+- Pass 0 converges with no flow; the oil valve goes to REGULATING; all 15 placeholders take the oil; pass 1
+  converges and is accepted. Counters: 1 attempt, 2 passes, 17 Newton solves, 37 iterations, 0 backtracks, 1 689
+  flash calls: equal to variant (d)'s, counter for counter.
+- 50 of 50 follow ticks commit. The radiant outlets stand at 638.15 K from tick 6393, 5 ticks after the opening.
+  The most heat over duty in any accepted step is 0.946.
+- Not tested: the two branches that keep a valve CLOSED (a shut line, a backward drive). Neither arose here.
+- Read by the sub-thread: `constants.series` is null on this island (it holds no pressure valve), so the rule
+  cannot read a series from it. It used `ControlConstraints.inSeries`, the grouping `standing` itself uses.
+
+**0b, the burners alone: commits; the outlets do not reach their set point in 50 ticks.**
+
+- The first tick, unfired, is variant (c)'s path: 14 passes, the oil valve opened by `openFailedRegulators` at pass
+  1, accepted at pass 13 with the oil valve regulating 83.547 kg/s.
+- From 6390, at limit 1, every slice commits (48 of 50 in one pass). Firing 1; the most heat over duty 0.937. So the
+  coils refire cleanly and inside their duty.
+- But the outlets rise about 1 K a slice: 394 K at 6390, 444.5 and 443.1 K at 6438. At that pace the set point is
+  at least 200 slices further (computed).
+- Why (measured states, computed balance): after this start path five junctions round the coils hold 4 629 kg each
+  (41 m³ at the coil outlets), where after 0a's path the same junctions hold 1 kg. Each radiant coil gives about
+  63 MW, of which 5.4 MW is the stream's own rise and 57.9 MW heats the junction's contents: 11.0 MJ/K, which is
+  2.4 kJ/kg K over 4 629 kg. Energy closes; the ramp is that inventory warming up.
+
+What it settles for the plan:
+
+- P3 is (a): the start modes. The helper reads the series from `standing`'s own grouping, not from
+  `constants.series`.
+- The burner change alone is not enough for a prompt start: it commits, but through the long path that leaves the
+  heavy junctions. With the start modes fixed the path is 0a's.
+
+A new finding, an item of its own (not traced):
+
+- **A junction's holdup after a first flow depends on the path that filled it**: 1 kg where a placeholder took the
+  oil in pass 0 (0a, variant (d)); 818.5 kg where the oil was seeded (variant (a)); 4 629 kg after the long path
+  (variant (c), 0b). The time a heated stream takes to show at a coil's outlet follows it: 5 ticks against more than
+  250.
+- Read: D46 sizes a buffer at `HOLDUP_TAU` × the time factor × the seed's density × the line's area × the velocity
+  limit. 4 629 kg of oil at 818.5 kg/m³ is 0.2 s of 28.3 m³/s, which is 0.283 m² at the 100 m/s limit (computed
+  back from the mass; the area was not read). It is a mixing lag of 110 s at 42 kg/s, against the stated aim of
+  1 % of a slice. A fitting does not hold 4.6 t.
+- Candidate: the 1 kg state is a junction adopted but never sized, and the 4.6 t state is the sizing rule applied
+  to a liquid at the gas-like cap. Which of the two is the defect is the owner's question after a read of
+  `sizeJunctionHoldups` and the adoption; it is not part of this plan's build.

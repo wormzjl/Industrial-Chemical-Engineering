@@ -72,10 +72,19 @@ Their documents are on those branches, not on this one.
   (z4) with (c1) come over; P3 the start modes if step 0a commits; P4 every standing valve; P5 the still-tubes
   branch deleted; P6 step 0 approved. Step 0 sent to the sub-thread `island-1587-replay` (two prototype replays).
 
+- 2026-11-27: step 0 (review section 13; the plan's "Step 0's result"), the same sub-thread, two replays, scratch
+  edits reverted, nothing committed. Measured: 0a, the feed valve stands (`standing` true) and, started open, the
+  held tick commits in 2 passes with variant (d)'s counters, 50 of 50 follow, the outlets at 638.15 K from tick
+  6393; P3 is (a). 0b, the burners alone commit and refire inside their duty (0.937), but the outlets are at 444 K
+  after 50 ticks: five junctions hold 4 629 kg after that start path, 1 kg after 0a's. The parent checked both
+  against the outputs.
+
 ## Open items
 
 - O7, the marching solve: recommended no after step 1 and the trace; the owner's word is open.
-- Step 0 is running; its premise, that the feed valve stands on island 1587, is not verified until it reports.
+- A new item of its own, not traced: a junction's holdup after a first flow depends on the path that filled it
+  (1 kg, 818.5 kg, 4 629 kg), and with it the time a heated stream takes to show at a coil's outlet (review
+  section 13).
 - Before the build: the owner's steps on `main` (the lanes free, the number reservations), and the approval of the
   build's sub-thread.
 - The heater plan's H1 (a coil's in-step heat bounded at its duty, F3) is open; O6 does not cover it.
