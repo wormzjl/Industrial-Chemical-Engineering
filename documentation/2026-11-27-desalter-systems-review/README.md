@@ -672,6 +672,23 @@ Their documents are on those branches, not on this one.
     the restatement the sample's classes 39 of 39 and `SampleMaterialsTest` 7 of 7.
   - A slip of the parent's brief stands in a comment of `PumpSizing.share` (1.0938 is not at 0.70 of the rated flow);
     sent back for the next commit. WP8's step 1 has started.
+- 2026-11-27: WP8's step A (the build thread's probe, scratch; its worktree's `tmp/wp8-run/stepA/STEP_A.md`;
+  computed on the model). It stopped on the brief's rule: the move can be lost on a save.
+  - The default crude column's start solve drops 21.35 kPa: 5.76 kPa dry and 15.59 kPa of liquid head. So the feed's
+    port goes to 269.7 kPa and the bottoms to 271.3, not the 268.5 and 270.0 the parent gave from the sheet's
+    20 kPa. The uniform split stands 1.0 to 1.5 kPa above the solved draws. At half feed the dry part falls to a
+    quarter, so the ports stand about 4.3 kPa high there, not the "up to 15 kPa" the parent quoted to the owner.
+  - The start's reference: the feed's enthalpy at 638.15 K is 569.6 J/mol lower at 269.7 kPa than at 250.0 kPa,
+    0.747 K on its slope, inside the 1 K band.
+  - Read by the build thread: a table installed at tick t queues its moves in memory; the edit is submitted and
+    applied at t + 1; a world saved between keeps the table and loses the moves.
+  - Decided by the parent: no move at a restore and no saved flag. At a restore the table in force may be a later
+    one, so a move there would break the owner's requirement and the recorded rule that a loaded world keeps its
+    ports. The loss is benign: such a world stands where every loaded world stands. A flush of the pending moves in
+    the same tick is taken only if it is one call. Every START job (the first start, a restart, the rebuild after a
+    load) keeps the design input's pressure, and only a solve of a taken state reads the port's registered one: so
+    the 0.747 K step between two starts never appears. Read by the parent: `DriftBands` lines 82 to 84 compare
+    enthalpies, so the port's move does not touch the band. The draws' own solved pressure is a candidate, not built.
 
 ## Open items
 
