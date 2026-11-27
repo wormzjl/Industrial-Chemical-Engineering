@@ -116,24 +116,26 @@ public final class ColumnOperationReviewWorld {
                     }
                 })
                 // The charge pump's drive holds its flow (PUMP_DRIVE_FLOW_PLAN.md): once its train has compiled, the pump's set
-                // flow, the drive stopped in REGULATE_FLOW (the motor on FE wired to the pump by a data cable), then the heaters.
+                // flow, the drive stopped in REGULATE_FLOW (the motor on FE wired to the pump by a data cable), the heaters at
+                // their design set points (a built fired heater fires at 300 °C until then, owner 2026-11-25), the column
+                // started, then the crude opened. The column test world's order (ColumnTestWorld.Start; batch
+                // 2026-11-24-test-world-desalter): the column's inlet is never closed (owner, 2026-11-26), so the charge line runs
+                // to the tower from the crude's first tick; the desalter's own valves hold its pressure and its interface (D1,
+                // D4), its pressure valve shut until it stands at its set; then the fuel, the desalter full, the charge hot, and
+                // the column past its first solve with its feed carrying the charge.
                 .thenWaitUntil(() -> helper.assertTrue(failure[0] != null || rig.chargeDriven(), "Waiting for the charge pump's drive"))
                 .thenExecute(() -> {
                     if (failure[0] == null) rig.holdCharge(failure);
                     if (failure[0] == null) rig.light(failure);
-                })
-                .thenWaitUntil(() -> helper.assertTrue(failure[0] != null || rig.paced() && rig.fueled(), "Waiting for the heaters' fuel"))
-                // The furnace lit before any feed (owner, 2026-11-17): the crude enters the empty train only now, through
-                // lit burners, and the column starts once the charge line is full and hot (or after HOT_TICKS, logged).
-                .thenExecute(() -> {
-                    if (failure[0] == null && rig.chargeEnd != null) rig.openCrude();
-                })
-                .thenWaitUntil(() -> helper.assertTrue(failure[0] != null || rig.paced() && rig.warmed(), "Waiting for the hot charge"))
-                .thenExecute(() -> {
                     if (failure[0] == null) rig.start(failure);
                     if (failure[0] == null) rig.spawn();
+                    if (failure[0] == null && rig.chargeEnd != null) rig.openCrude();
                 })
-                .thenWaitUntil(() -> helper.assertTrue(failure[0] != null || rig.paced() && rig.past(), "Waiting for the first solve"));
+                .thenWaitUntil(() -> helper.assertTrue(failure[0] != null || rig.paced() && rig.fueled(), "Waiting for the heaters' fuel"))
+                .thenWaitUntil(() -> helper.assertTrue(failure[0] != null || rig.paced() && rig.filled(), "Waiting for the desalter to stand full"))
+                .thenWaitUntil(() -> helper.assertTrue(failure[0] != null || rig.paced() && rig.warmed(), "Waiting for the hot charge"))
+                .thenWaitUntil(() -> helper.assertTrue(failure[0] != null || rig.paced() && rig.past() && rig.fed() && rig.filled() && rig.cold() == null,
+                        "Waiting for the first solve, the warm desalter and the fed column" + (rig.cold() == null ? "" : ": " + rig.cold())));
         // The crude unit fills its preheat train before the tower sees a feed: it reports for longer.
         int reports = rig.options.preheat() == null ? REPORTS : PREHEAT_REPORTS;
         // The reports end early once the column has run on a solved table for STEADY_REPORTS reports in a row.
