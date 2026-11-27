@@ -76,6 +76,29 @@ a model and the limits, not a new law.
 - "A different back model": read here as a different underlying model. The law needs none; say so if it meant the
   back of the 3D model.
 
+## 5a. After the inventory (2026-11-27)
+
+The build thread's read (its worktree's `tmp/wp7-inventory/INVENTORY.md`) corrects sections 1 to 5:
+
+- **"Three places" is wrong.** A casing has two limits: `PumpDesign.MAX_HEAD`, 300 m on the rated head, and the
+  sizer's MUST, the bare in-line pump's 2 MPa turned into 204.5 m and compared with the design head (read by the
+  parent). The 2 MPa constant itself bounds only the bare pump (the build thread's read; proven only by the later
+  gate, a casing rated 2,720 m in an island).
+- **The charge pump needs no second stage.** With its 20 % spare its rated head is 194.1 m, one stage under any
+  stage head on the table. Only the sizer's MUST refuses it. So section 3's "two-stage" use and M4's first half are
+  withdrawn: the sizer's limit is put on the casing's own range, and the charge pump goes to 19.5 bar, first
+  (`tmp/port-lines-briefs/WP7-1.md`). The test world will show no barrel pump.
+- **"14 stages" is wrong.** It used the design head. 300 m³/h at 20 MPa on 750 kg/m³ is 2,411 m rated.
+- **The top is a head**: 3,000 m (20.6 MPa on 700 kg/m³, 22.1 MPa on 750). Kept by the parent, for the owner's veto.
+- **The stage head is 300 m**, today's casing top, not 204.5 m: a casing of 205 to 300 m can be built today and
+  must not become a barrel. 2,411 m is then 9 stages of 268 m (computed). Kept, for veto.
+- **Unchanged, for veto**: the bare in-line pump's 2 MPa; Auto's plunger choice at 204.5 m for flows up to
+  100 m³/h; the 20 MW motor table (it refuses the largest bore at the top head); the datasheet's water-basis power.
+- **Open, the owner's**: the speed of a multistage pump. The sizer's NPSH rule gives 900 to 1,200 rpm and an
+  impeller of about 1.0 m a stage; a real barrel pump runs at 2-pole speed, about 0.4 m a stage, and its suction
+  must then give about 10 m of NPSH (a booster or a pressurised drum). And the look, BB5 or BB3, on renders.
+- Then: M1b the range and the stages, M2 the barrel, M3 the sizer and screens, M4b the hydrotreater charge case.
+
 ## 6. Ruled out
 
 - A mechanistic pump (the owner's pump model rule): no per-stage hydraulics, no balance drum, no thrust.

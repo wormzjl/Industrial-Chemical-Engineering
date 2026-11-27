@@ -599,6 +599,22 @@ Their documents are on those branches, not on this one.
     In both, the solve takes the feed and the steam at the port's registered pressure, not at a second rule.
   - The fix's brief is a draft (`tmp/port-lines-briefs/WP8-1.md`): its build was not in the owner's approval of the
     read-only step, so it waits for the owner's word.
+- 2026-11-27, 21:37: WP7's step 0, the multistage pump's inventory (the build worktree's
+  `tmp/wp7-inventory/INVENTORY.md`; nothing built). It corrects the plan (`MULTISTAGE_PUMP_PLAN.md` section 5a):
+  - Read by the parent: a casing has two limits, not three: `PumpDesign.MAX_HEAD`, 300 m on the rated head, and the
+    sizer's MUST, the bare in-line pump's 2 MPa as 204.5 m against the design head (`Limit` line 117, `PumpSizing`
+    lines 138, 143, 287). The build thread's read, not the parent's: the 2 MPa constant bounds no casing.
+  - Computed by the build thread: the charge pump with its 20 % spare is one stage (design 212.3 m, rated 194.1 m);
+    only the sizer's MUST refuses it. So the parent's "two-stage charge pump" and "14 stages" were wrong, and the
+    test world will show no barrel pump. 300 m³/h at 20 MPa on 750 kg/m³ is 2,411 m rated.
+  - Sent to the build thread under the owner's approval of WP7's build (`tmp/port-lines-briefs/WP7-1.md`): the
+    sizer's row on the casing's own range (the load's head against 300 m times the curve's share at its flow), then
+    the charge pump at 1.20 of the run's flow (computed: 19.5 bar). Headless only.
+  - Kept by the parent, for the owner's veto: the top as a head, 3,000 m; the stage head at 300 m, so no pump that
+    can be built today changes form; the bare pump's 2 MPa, Auto's plunger choice, the motor table and the
+    datasheet's power unchanged.
+  - Open, the owner's: the speed of a multistage pump (the NPSH rule's 900 to 1,200 rpm with impellers of about
+    1.0 m a stage, or 2-pole speed with about 0.4 m and about 10 m of NPSH asked of the suction), and the look.
 
 ## Open items
 
