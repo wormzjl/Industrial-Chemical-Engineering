@@ -865,6 +865,28 @@ Their documents are on those branches, not on this one.
   build thread (reused, idle 20 minutes; Opus medium): one print-only readback of run 2's save, the column's utility
   sides, their partners and stores for the three pumparounds, and each cooler tube side's booked heat against its
   flow times its enthalpy rise, with E-101 and H-102 as controls. No code change, no world run. A wake-up at 01:11.
+- 2026-11-28: the coolers readback read (the build thread's `tmp/world-run-2/readback/COOLERS.md` and
+  `coolers-output.txt`; build head `46df65894`, clean; one run, exit 0; the wake-up cancelled). Save at online tick
+  7,627; the two crude islands committed at 7,590 and 7,588, 20-tick slices of 4.0 s.
+  - Read in the save: every pumparound has its cooler's tube side as its utility (7, 10, 13), each with its shell
+    as heat partner (8, 11, 14), held by the column. "No heat partner" on cooler 3 is ruled out.
+  - Read in the save: each store holds one cycle of its duty to six figures (261.867, 420.238, 264.769 MJ). Read in
+    the code: a store changes only by a cycle's `owe` and by the tube island's own bookings (`ExchangerCoupling`
+    224, 401 to 404); the fence is 0 (`ColumnOperation.fence`, 348). So the lump of the cycle after 7,590 stands
+    unread, and before it every store was empty. Computed: over a cycle each crude side takes all its pumparound
+    books, 13.09, 21.01 and 13.24 MW, cooler 3 too. There is no shortfall.
+  - What the 30 % reading is (read, computed): the last slice before the next lump. Cooler 1's give-back there is
+    24,950 J/kg on 159.423 kg/s for 4.0 s, 15.91 MJ, the rest of a 261.87 MJ lump; cooler 3's lump was gone before
+    it. Every report and the save read that same slice, so the figure repeats. The heat arrives in a pulse each
+    100-tick cycle (`ExchangerRelay.column`, 479: all that is due over the slice, less what the ceiling and the
+    wall cut). The split over the other four slices is not measured.
+  - A check on the read enthalpies (computed): cooler 1's inlet plus its whole duty gives -217.0 kJ/kg; cooler 2's
+    inlet node, the next down the line, reads -219.0 kJ/kg (340.8 K), while cooler 1's own outlet node reads 334.9 K
+    at that instant. Cooler 2's inlet plus its whole duty gives about 403.6 K; H-102's coils read 404.7 K.
+  - The parent's earlier readings withdrawn: "37.4 MW not traced", "a steady rate, not a chance slice" and
+    "cooler 3 gives 0 to 5 MW". All three took one point of a pulse for the whole.
+  - Candidates, not traced: the pulses as the cause of E-101's 4.0 MW gap between its tube's rise and its booking,
+    of H-102's 0.29 MW rise with no firing, and of part of the plant not being steady at the end.
 
 ## Open items
 
