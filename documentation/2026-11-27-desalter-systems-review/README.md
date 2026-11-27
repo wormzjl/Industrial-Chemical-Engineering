@@ -790,6 +790,11 @@ Their documents are on those branches, not on this one.
     the first run's world kept, expectations written before the run, read against the first run's five open points
     and the new parts (P-101 at 19.5 bar, the ports' move at the first table, every later solve). No rerun, no fix,
     no further run proposed.
+- 2026-11-27: the barrel's far-view trim is merged and pinned on the build branch (head `470a8cb6f`, clean, not
+  pushed; the pin's diff read by the parent). Only the pump's LOW reflection row moved, its pipe count 1,388 to 520,
+  as predicted. Measured by the build thread: test 2,339, holdGates 48, equipmentGates 342, the one failure the
+  predicted pin. The selection also names the game tests for `PumpDesign`: left to the final lane. The second world
+  run has started.
 
 ## Open items
 
