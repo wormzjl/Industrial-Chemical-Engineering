@@ -861,6 +861,10 @@ Their documents are on those branches, not on this one.
     at once: each pumparound's utility sides, their partner and the store's level (booked less delivered).
   - This replaces "37.4 MW not traced" above: 8 to 13 MW of it is cooler 3; whether the other 24 MW is delivered
     (the temperatures) or held in the store (the duty reading) is open.
+- 2026-11-28 00:21: the owner said "Run readback". The brief `tmp/port-lines-briefs/READBACK-COOLERS.md` sent to the
+  build thread (reused, idle 20 minutes; Opus medium): one print-only readback of run 2's save, the column's utility
+  sides, their partners and stores for the three pumparounds, and each cooler tube side's booked heat against its
+  flow times its enthalpy rise, with E-101 and H-102 as controls. No code change, no world run. A wake-up at 01:11.
 
 ## Open items
 
