@@ -214,6 +214,13 @@ public final class InventoryEquilibrium {
      * shrink past its compressibility's margin over its bubble line), so the vessel opens a gas at its bubble pressure. Gas
      * the solve removed (the A85 record) is not seeded. One seed per solve; where the seeded passes fail too, the failure
      * that stands is the first, the closure's stall, never the cycle or the limit the seed led to.</p>
+     *
+     * <p>The second recorded exception (batch 2026-11-26-liquid-high-point, (c1); owner 2026-11-26: "Accept (A)", widened
+     * by "Accept (A2)") is a junction's flash in the network's pass loop ({@link StartSeeds#bubbleFlashes}). It is asked
+     * last on a failed pass, after the drained seeds and before the regulators. It fires only on a junction the failed
+     * iterate drove below 1.5 Pa (the box's 1 Pa floor times the flash step). It seeds only at the bracketed root of the
+     * junction's own balance under its bubble pressure, that balance read with the failed iterate's other nodes as they
+     * stand in it (A2). The failed iterate is never a state: no node is seeded at it, and no root means no seed.</p>
      */
     static FluidThermodynamics.State passes(FluidThermodynamics model,FluidThermodynamics.State state,Closure closure,Runnable checkpoint) {
         SparseNewton.Nonconvergence[] first={null};
@@ -231,7 +238,8 @@ public final class InventoryEquilibrium {
             catch(SparseNewton.Nonconvergence failure) {
                 if(failure.lastVariables()==null)throw failure;
                 // Decisions D28 A', D39 and D40 A: a failed closure's last iterate is a trial layout, not a state: the phases it
-                // empties are folded, and it proposes nothing. Laid out again with the solids of the pass's state (the vessel's
+                // empties are folded, and it proposes nothing (two recorded exceptions: the rigid gas space below, and a
+                // junction's flash in the pass loop, StartSeeds#bubbleFlashes, batch 2026-11-26-liquid-high-point (A2)). Laid out again with the solids of the pass's state (the vessel's
                 // own closure: its inventory's).
                 var iterate=closure.iterate(state,failure.lastVariables());
                 var checked=model.folded(iterate,false,closure.rigid(),closure.open(),from);
