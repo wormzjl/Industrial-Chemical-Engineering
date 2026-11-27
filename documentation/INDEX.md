@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-11-27-desalter-systems-review/](2026-11-27-desalter-systems-review/README.md) | Review of the three desalter attempts (in-island vessel, island cut, unit); cause by class; proposal for port lines, segregation and later units | Concluded 2026-11-27 |
 | [2026-11-24-junction-trace-slope/](2026-11-24-junction-trace-slope/README.md) | A singular step where a junction holds a component as a trace and a stream brings it back: exact slopes of the mixing rows | Merged into main as 0.37.2, 2026-11-24 |
 | [2026-11-24-obsolete-compat-review/](2026-11-24-obsolete-compat-review/README.md) | Obsolete compatibility, dead feature branches, orphan assets and translation keys, the tests that keep them | Merged into main as 0.37.2, 2026-11-24 |
 | [2026-11-23-column-fence-lag/](2026-11-23-column-fence-lag/README.md) | A shorter lag between a running column and its port islands: no fence (L = 0) | Built 2026-11-23 (W0 to W4); merged in 0.37.1, 2026-11-24; D3 open |
