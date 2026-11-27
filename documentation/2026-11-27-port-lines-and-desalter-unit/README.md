@@ -469,6 +469,11 @@ package.
   tests; equipmentGates 35 classes, 342 tests; no failures beyond the predicted pins, both classes passing on their rerun
   by name. Moved references: only those predicted. Not run: holdGates' 5 selected classes (the parent's list named test
   and equipmentGates).
+- 2026-11-27: WP7 step 2, the barrel's small lines (drains and their header, the seal pots' and the lube oil's lines) at normal
+  detail only, the balance line kept at low (the parent's `717cb2e50`, merged by fast-forward). As predicted, only
+  `pipe-reflections.csv` PUMP,LOW moved: pipes 1,388 to 520; its fittings 108, cladding 0, other 0 and body 4,090, PUMP,NORMAL
+  and every layout row unchanged. Gates since `a635e6932`: test 358 classes, 2,339 tests; holdGates 9 classes, 48 tests;
+  equipmentGates 35 classes, 342 tests; the one failure was the predicted pin, passing on its rerun by name.
 
 ## Open items
 
