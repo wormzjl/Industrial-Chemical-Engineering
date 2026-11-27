@@ -189,6 +189,15 @@ Their documents are on those branches, not on this one.
   code was the same and only the test changed. The build thread's account of the change (from its notes, not read
   again): the cases' stream asked more heat than the coil's duty, so the outlet never reached its set point; the
   stream was lowered inside the duty.
+- 2026-11-27: WP5 stopped at S6 with S1 to S5 committed on the build branch (`35a248b75`, `887368c2d`, `5aae4455f`,
+  `fde4404e2`, `49d2e9d47`, `2233f5086`; their gates pass by the build thread's report, not yet checked by the
+  parent). The stop: the sample's `CrudeUnitSampleTest.h102IdlesInTheSteadyRun` reads
+  `CrudeUnitPlant.STARTUP_OUTLET` (403.15 K), a constant that stands with the startup heater in WP6's plant (read
+  by the parent at `328a228a5`: the only test-world read in the sample's tests), and `tools/crude-unit-sample`
+  writes the sample from that plant. Decided by the parent: the sample (S6) moves to WP6 whole, so it lands with
+  the plant it is written from; WP5 ends at S5. Two conditions sent: the wash port's label key comes now if S2's
+  wash inlet reads it; the old sample's tests stay in the final selection, and a failure of the old sample on S2's
+  sheet stops the build.
 
 ## Open items
 
