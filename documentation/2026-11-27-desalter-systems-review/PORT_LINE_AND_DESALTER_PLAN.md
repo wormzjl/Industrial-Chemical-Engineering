@@ -71,6 +71,20 @@ because its law flow was under its target). Step 0 prints it.
 | P5 | The burners (O6 said "below a least pass flow the burners cut back with the flow") | (a) delete the still-tubes branch: a still coil asks no fuel and its burners count as out (`delivering` cleared); a flowing coil's fuel already follows the heat its stream takes (read: `demand = max(0, rate)` at firing 1). The first stream passes unheated until the fuel it asks has arrived (a few slices; measured in WP4's gate). No "least flow" number. (b) as (a) plus the heater plan's (f1) second half, lit burners count as delivering: the first flowing slice fires at once, at firing 1 planned from a still start, which is the uncapped heat of the trace (F3). Not recommended before the heater plan's H1 | (a) |
 | P6 | Step 0 | (a) two prototype replays on the live sub-thread before any build; (b) skip: WP3's gate on the new branch is the first test of the rule | (a): the owner's rule, laws verified in planning |
 
+### Decided (owner, 2026-11-27, asked option by option)
+
+| # | Decision |
+|---|---|
+| P1 | (b) two merges: the first after WP4, the desalter unit second |
+| P2 | (a) (z4) with (c1) come over, in WP2 |
+| P3 | (a) the start modes, if step 0a commits; else (b) |
+| P4 | (a) every standing valve; (b) is the fallback if a reference moves without a physical reason |
+| P5 | (a) the still-tubes branch deleted, a still coil's burners out; no instant relight |
+| P6 | (a) step 0 approved; started on the sub-thread `island-1587-replay` the same day |
+
+All as recommended. With P1 (b) the first merge's final lane runs the fluid GameTests where what they load changed;
+that is the lane's run, beside the one world run of WP6.
+
 ## 3. Step 0: the laws on the real input
 
 On `claude/island-1587-replay-scratch-fe08fc`, the step 1 harness, the saved checkpoint at 6388. Scratch edits,

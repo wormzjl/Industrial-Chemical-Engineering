@@ -68,11 +68,16 @@ Their documents are on those branches, not on this one.
   port-line fix's stage: the start-mode block keeps an accepted CLOSED for a standing valve. The burner fix's
   stage: the still-tubes branch of `FiredHeaters.booked`. Neither is built or run.
 
+- 2026-11-27: the owner's decisions on the plan, asked option by option, all as recommended: P1 two merges; P2
+  (z4) with (c1) come over; P3 the start modes if step 0a commits; P4 every standing valve; P5 the still-tubes
+  branch deleted; P6 step 0 approved. Step 0 sent to the sub-thread `island-1587-replay` (two prototype replays).
+
 ## Open items
 
 - O7, the marching solve: recommended no after step 1 and the trace; the owner's word is open.
-- The plan's decisions P1 to P6 wait for the owner. Step 0 (two prototype replays) needs the owner's word; its
-  premise, that the feed valve stands on island 1587, is not verified.
+- Step 0 is running; its premise, that the feed valve stands on island 1587, is not verified until it reports.
+- Before the build: the owner's steps on `main` (the lanes free, the number reservations), and the approval of the
+  build's sub-thread.
 - The heater plan's H1 (a coil's in-step heat bounded at its duty, F3) is open; O6 does not cover it.
 - Not decided, not needed for the plan: why the feed valve opens and does not regulate at pass 2; why the second
   regulated balance does not converge (review, section 12).
