@@ -264,6 +264,25 @@ Their documents are on those branches, not on this one.
   valve; for the feed also the tee and the static mixer) and the branch nozzle's neck where it joins that line at
   its tee are not counted against that nozzle's neck; every other solid is, along the whole neck. A neck that
   still meets something stops the build. The look with an oversized pipe is not seen in a client.
+- 2026-11-27: WP5's follow-ups A to D built on the build branch (head `39f2cf85b`, not merged, not pushed) and
+  reviewed by the parent.
+  - Checked in the stored results (`tmp/wp5-runs/followups/`): the selections since WP5's head, `test` 2 670,
+    `holdGates` 92, `equipmentGates` 231 with one failure (`designsShareOnlyTheKit`, fixed by `75d47fc93`), then
+    `test` 84, `holdGates` 3, `equipmentGates` 214 at 0 failures. `ProcessUnitTest` by name fails only `main`'s two
+    defects and, once, the new case's own count (fixed, rerun alone, passed).
+  - C (`76e704680`, read): the rule sits in the test's `NozzleRoom` only; each part of a nozzle's own line is
+    rebuilt as `DesalterDesign` places it and must be found among the unit's solids, or the test throws; all 42
+    necks clear at 0.8 m; `aNecksOwnLineIsNotCountedButAnotherNozzlesValveIs` shows the crude valve still counts
+    against the wash water's neck and the wash valve against the feed's.
+  - D (`4abf69019`, `75d47fc93`, read): `ExchangerConnectionMarkers` became `ConnectionMarkers`, one ring, arrow
+    and label for an exchanger with a bypass and for a desalter; `DesalterPlantPorts` names the four connections
+    ("Crude in", "Wash water in", "Desalted crude out", "Brine out"; the oil's two amber, the water's two teal, the
+    exchanger's colours). By the build thread's read, not seen in a client: with the pipe-laying tool in hand the
+    marks show within 48 blocks and the labels within 18; aiming at a nozzle the hint reads "Crude in · free · fits
+    up to 0.8 m"; a constructor's preview shows the same marks. On a desalter these marks replace the class
+    squares, and with them the grey "connected" colour, the assembly tool's colour and frame and the assembly line
+    of the hint, as they already do on an exchanger with a bypass.
+  - WP5 is built. Left for a client: D's marks, the neck of an oversized pipe, the D3 controls page.
 
 ## Open items
 
