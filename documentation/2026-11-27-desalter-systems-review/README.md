@@ -5,10 +5,12 @@ vessel, the island cut, the unit on a cycle), the cause of their holds by class 
 proposal for the desalter, for island segregation and for later units (reactors, membranes, absorbers).
 
 Status: Concluded 2026-11-27 (a review; no code). Branch `claude/desalter-systems-review-e0b4ff`, cut from `main`
-`95484a59b`. The owner decided options O1 to O9 on 2026-11-27 (review, section 10); O7 waits for step 1's table.
+`95484a59b`. The owner decided options O1 to O9 on 2026-11-27 (review, section 10), O7 excepted.
 Step 1, the replay of island 1587's checkpoint, ran on 2026-11-27 (review, section 11): each of three changes alone
 frees the held tick. The base was then traced (section 12): the hold is the order of the two port valves' modes in
-the pass loop, made unrecoverable by uncapped fired heat. O7 waits for the owner; the new branch's plan is next.
+the pass loop, made unrecoverable by uncapped fired heat. The new branch's plan is written and its decisions P1 to
+P6 are taken; step 0 ran (section 13): the start-mode rule commits the held tick. The build has not started: it
+waits for the owner's steps on `main` and the approval of its sub-thread. O7 waits for the owner.
 
 ## Documents
 
@@ -94,8 +96,7 @@ Their documents are on those branches, not on this one.
   its own, not traced.
 - The scratch worktree `island-1587-replay-scratch-fe08fc` stays until the owner says it may go (it holds the saved
   world's copy).
-- The new branch from `main` (O9): the independence of each "keep" row of section 7 is not checked.
-- Not decided by any run: which of the line's seed, the oil port's stated temperature, the fired coils and the two regulators makes island 1587 fail
-  (review, section 3.5); step 1 of the proposal decides it.
+- The new branch from `main` (O9): seven "keep" commits apply to `main` in sequence (`git apply` on a scratch
+  index, the plan's section 4); none is compiled or run there.
 - The refinery and simulator practice of sections 3.2 and 5 is named from memory, not read in this session (review,
   section 9).
