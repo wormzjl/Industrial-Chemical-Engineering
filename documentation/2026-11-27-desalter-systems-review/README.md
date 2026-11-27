@@ -813,6 +813,23 @@ Their documents are on those branches, not on this one.
     the pumparound coolers' tube duties read 4.0 and 5.9 MW against 13.1 and 21.0 MW booked, and 0 on the third.
   - Not logged: P-101's 1.20 margin (it runs at top speed and delivers the crude valve's set, 159.42 kg/s, at a
     discharge of 1,977 kPa). The wake-up is cancelled; the build thread has stopped.
+  - Corrections after the parent read the run's log itself (`icheme-lines.txt`):
+    - The firing figures are per cabin and from the warm step only (online 5,604 to 5,704). They compare fuel heat
+      with the radiant coil's duty: at warm tick 140 a cabin absorbs 94.7 MW (radiant 63.4, convection 31.3) of
+      120.1 MW fired, 79 %; at the cap 68.9 of 113.6 MW, 61 % (computed). So "fires above demand" is not shown as a
+      defect; what is open is that the firing lags a falling demand. The fed run logs no firing figure; at 7,605
+      the cabins absorb 39.8 and 38.5 MW.
+    - Not steady, but settling: the steps between reports shrink (E-101's outlet +10.7 then +6.5 K; H-101's
+      absorbed duty -6.7 then -3.1 MW; steam +0.49 then +0.23 kg/s toward the table's 5.96). Computed.
+    - The column's drop: the parent told the owner 21.35 kPa with the feed at 269.7 kPa; the save has 22.67 kPa and
+      270.927 kPa. Not traced. The ports sit 9, 17, 27, 36 and 39 whole intervals above the top (40 trays); the
+      tray numbers were not compared, so the stage rule is consistent with the save, not proven on each port.
+    - The desalter's salt removal is not measured in the run. The log holds only the sizer's design line (chloride
+      removed 0.901, wash 4.96 %, 24.7 kW) and, in the run, the vessel's status, pressure, temperature, interface,
+      water volume and the wash and brine lines' states.
+    - The pumparound coolers, the most serious open point: their shell sides are part of the column and read 0; their
+      tubes take 3.98, 5.95 and 0 MW, 9.9 MW in all, against 47.3 MW the column books. Where the other 37.4 MW goes
+      is not traced.
 
 ## Open items
 
