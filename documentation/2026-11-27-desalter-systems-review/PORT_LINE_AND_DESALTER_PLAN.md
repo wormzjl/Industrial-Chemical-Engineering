@@ -144,6 +144,10 @@ coils at limit 0 for two slices, then at limit 1).
   stream's rise inside the duty's headroom), which WP4 keeps; without it the approach is a plain exponential.
 - This is a prototype's result: the scratch rule and the coils' limit set by hand for two slices. WP3's helper
   and WP4's edits have not run; their gates decide them.
+- A wider limit (2026-11-27, read; review section 13.2): every replay ran on the unit branch at `328a228a5`, with
+  the twelve first-fill rules in the tree, and the oil reached the placeholders through `changedArrivals`, which
+  is (v1) and is not on the new branch. "P3 is (a)" and the short path are measured for that solver and expected
+  for this one. WP2 brings (z4) without the adoption line that sits in (v1)'s stage; WP3's gate decides (v1).
 - The item of its own, not in this build: a junction's buffer is sized once on its seed's density and velocity
   limit, so its lag at the plant's flow follows the phase its line first saw (580 kg or 4 628 kg here) and the
   excess of the line's bore over its flow (69 times here).
@@ -340,7 +344,7 @@ the first-fill rules.
 | (z4), (c1) | P2 | P2 (a): brought in WP2 |
 | (g1) | An island recompiled by a compound growth or the column's start has no accepted job and holds on the round deadline at that tick | Possible: the unit grows its oil island's list |
 | (u1) | A job right after a set-point edit starts cold (`sameLines` false in the log) and holds | Not expected: the unit's sets are plans, not edits |
-| (v1) | A valve opens onto a junction laid out for gas and the pass's iterate falls in temperature | Covered by P2 (a) for port lines |
+| (v1) | A valve opens onto a junction laid out for gas and the pass's iterate falls in temperature | Was "covered by P2 (a) for port lines": refuted as written (2026-11-27, read). The replays' placeholders took the oil through (v1)'s re-layout after a device change, which is not on this branch; (z4) alone takes at the solve's start and after a converged pass. Expected to be the first rule WP3's gate brings over |
 | (z1) | At the first flow into parallel passes the junctions past the header have no liquid slot | Possible on H-101's passes |
 | (t1) | The wash line holds at its first positive plan, singular, P-102 shut behind its closure | Possible |
 | (b0) | A port valve stands VALVE_OPEN at a target of 0 and its island holds | Not expected: `main` closes an accepted REGULATING at target 0 |

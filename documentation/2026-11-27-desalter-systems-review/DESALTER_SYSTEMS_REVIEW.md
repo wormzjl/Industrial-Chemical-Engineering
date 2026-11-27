@@ -58,6 +58,7 @@ run, no world run and no delegation was made for this review.
     lags its 42 kg/s stream by 13.7 s. The burner change alone also commits, by the long path, which sizes the
     buffers on liquid oil (4.6 t, 109 s, computed). A junction's buffer follows the phase its line first saw: an
     item of its own.
+    All of it on the unit branch's solver, with (v1)'s re-layout in the tree: expected on the new branch (13.2).
 
 ## 1. What was reviewed
 
@@ -728,3 +729,23 @@ What it settles:
 The item of its own, restated (not in this build): **a junction's buffer is sized once, on its seed's density and
 velocity limit, so its mixing lag at the plant's flow follows the phase its line first saw and the excess of the
 line's bore over its flow** (580 kg on two-phase oil, measured; 4 628 kg on liquid, computed).
+
+### 13.2 What the replays did not measure (2026-11-27, read while briefing WP2)
+
+- Every replay of this review (step 1, the traced base, 0a, 0b, the combined start) ran in the scratch worktree at
+  `328a228a5`, the unit branch, with all twelve first-fill rules in the tree. None ran on `main` or on the new
+  branch.
+- In 0a and in the combined start the oil reached the placeholders through `changedArrivals`: the pass loop's
+  re-layout of every junction after a device change. That stage is (v1) (`167b0cb9f`, "Group L after a device
+  change"). It is not on `main` and not on the new branch (read: no `changedArrivals` there). (z4)'s taking at a
+  device change is one line inside that stage.
+- (z4) has two sites of its own: the solve's start, on the start flows, and after a converged pass, on that pass's
+  flows. At the first opening the start flows are still, so on the new branch the pass that sets the oil valve
+  regulating runs on the placeholders' nitrogen, and only a converged pass lets them take the oil. (v1)'s own record
+  is a pass of that kind that stalled (run 40 of batch 2026-11-24-test-world-desalter).
+- So "P3 is (a)" and "the short path with both changes" are measured for the unit branch's solver. For the new
+  branch they are expected, not measured. The plan's guard row "(v1): covered by P2 (a) for port lines" is refuted
+  as written. Sections 13 and 13.1 called the result a prototype's because of the scratch rule and the hand-set
+  limit; that caveat was too narrow.
+- What decides it: WP3's gate on the new branch. If it fails where the oil valve first regulates, (v1) is the first
+  rule the plan's guard lets over, with its own gate.

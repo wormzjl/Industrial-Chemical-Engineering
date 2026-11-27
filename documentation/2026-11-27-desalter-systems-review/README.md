@@ -117,9 +117,17 @@ Their documents are on those branches, not on this one.
   `documentation/reference/FORMATS.md`: state format 55 (WP2, the placeholder mark), state format 56, shape fields
   19 and `icheme-28` (WP5, the unit). Built from a scratch index, no checkout; not merged. Read, not run:
   `FormatsTableTest` skips a row whose value starts with "reserved by".
+- 2026-11-27: a correction found while briefing WP2 (owner: "Approve WP2"; review section 13.2). Every replay ran
+  on the unit branch at `328a228a5` with the first-fill rules in the tree, and the placeholders took the oil through
+  (v1)'s re-layout after a device change, which the new branch does not have. The step 0 results are measured for
+  that solver and expected for the new branch; the plan's guard row for (v1) is corrected. Also read: the three
+  (c1) commits' `src` hunks apply to the build branch in sequence; (z4) does not apply and is ported by hand; no
+  later commit of the old branches changed (z4)'s own functions.
 
 ## Open items
 
+- Whether the port line's first opening commits on the new branch without (v1)'s re-layout after a device change:
+  not measured; WP3's gate decides it (review section 13.2).
 - O7, the marching solve: recommended no after step 1 and the trace; the owner's word is open.
 - An item of its own, not in the build: a junction's buffer is sized once, on its seed's density and velocity
   limit, so its mixing lag at the plant's flow follows the phase its line first saw (580 kg and 13.7 s on
