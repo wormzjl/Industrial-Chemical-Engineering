@@ -185,6 +185,14 @@ package.
   | fired start, B and (v1) | 13 | 7 | 6 | 58 | 153 | 845 | 3092 | committed |
   | burners out, B and (v1) and WP4 | 3 | 2 | 1 | 8 | 28 | 129 | 156 | committed |
 
+- 2026-11-27: WP5 step 0, the port inventory (read only, no code change, no Gradle run), in the worktree's
+  `tmp/wp5-inventory/INVENTORY.md`: every line of `git diff HEAD 328a228a5` (141 files, +7014 −2143) classed by blame.
+  BRING +4681 / −1160 in 103 files (production +2678 / −374), HAVE +202 / −802, LEAVE +1409 / −72, WP6 +633 / −81,
+  UNKNOWN +89 / −28 (docs, a guard comment, two test cases, the review worlds' start commits). Four dependencies of
+  BRING on LEAVE: the surviving D1/D2 controls and outlet-valve path (`2c44b4610`), the clamp bodies of probe
+  `45c510290`, the vestigial `Inventory` fields, and the pins measured with the LEAVE rules in the tree (candidate).
+  Six stages proposed (shape and protocol; spec and controls; kernels and table; cut, unit and state 56; view; sample).
+
 
 - The number reservations (`81b603468`, merged here at `2ca841f59`) are not yet on `main`. Owner step.
 - The owner's O7 (the marching solve, review section 6.3): open, decided after step 1's table; the plan rules it out
