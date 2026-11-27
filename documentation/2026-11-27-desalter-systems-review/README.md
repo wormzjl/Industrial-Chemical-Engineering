@@ -963,6 +963,19 @@ Their documents are on those branches, not on this one.
   - The wall budget: runs 2, 3 and 4 waited 2 s, 3 s and 2 s between t=5,356 and the fill's end; only run 3 held. That
     the charge islands' solve there stands at the 3 s budget stays a candidate (no job time is logged). Open item.
   - Sent: WP7 step 3 (`tmp/port-lines-briefs/WP7-3.md`).
+- 2026-11-28 02:00: WP7 step 3 and the merge preparation (build thread). WP7 step 3 (`ab6327a21`): the Build list
+  names a barrel's stages (a new key; a one-stage pump reads as before); the hydrotreater charge from a stream through
+  the sizer: Auto picks the 0.20 m bore (0.25 m misses the SHOULD row of 70 % of the rated flow), 9 stages of 290.3 m,
+  2 poles, 2,950 rpm, NPSH3 6.51 m at 300 m3/h. Choices taken standalone, open to the owner's veto: "9 stages" stays
+  whole though the Build list's Size cell does not wrap (a barrel's line crosses a 320 px glass by 44 px; today's
+  one-stage line crosses the 270 px glass by 28 px on `main` too): carried; the datasheet keeps its water rating.
+  Merge preparation (`bffa3c9ac` to `60d5e946a`, read): the two readback tests to `tools/load-hold/`; the tutorial's
+  desalter lines (own inlets, the interface as a new term, its Controls), shortened to the guide's word limits; the
+  translations in two commits (not squashed); 23 code guide chapters at `ab6327a21`; the changelog under
+  `[Unreleased]`; the open items sorted. Selection 381 classes green (the thread's figure). Version to write at the
+  release commit: 0.38.0 (minor: the unit desalter, the multistage pump, the ports' pressures). The review batch's
+  documents go to `main` after the batch, as a documentation-only merge.
+  - Sent: the final lane and the release commit (`tmp/port-lines-briefs/LANE.md`).
 ## Open items
 
 - Whether the port line's first opening commits on the new branch without (v1)'s re-layout after a device change:
