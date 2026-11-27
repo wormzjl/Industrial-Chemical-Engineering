@@ -560,6 +560,14 @@ merge without per-package approval.
   (the lang files and `guide.json`): the first run failed `TutorialTextTest`'s two limit methods on step 2's four lines (over
   14 and 25 words; step 2's own run had not included the class). Shortened in en_us and the four translations
   (`8ea63bb9a`); the rerun of all 381 picks passed: test 246 classes, 1,434 tests; holdGates 10, 51; equipmentGates 6, 86.
+- 2026-11-28: the final lane on `60d5e946a` (`lane.sh head`, 8 workers; `tmp/merge-lane/head/`) ran and failed. Tests: test
+  675 classes, holdGates 11, columnGates 7, equipmentGates 38; 4,550 tests, 0 failed, 0 skipped. chain-100 exact; the 33
+  junction lines identical. Failed (measured): the GameTest `DenseFluidGameTests.aClosedCarbonDioxideLoopCrossesItsCriticalPointEveryCircuitWithNoHold`,
+  "the components do not close", island 3743, 4 intervals, worst component closure 0.9965 (bound 1e-12), energy 0.063
+  (bound 1e-10); the campaign's coking seed 431, a new class X, CLOSURE mass 7.842e-01, ticks 1,374 to 1,376, island 32:
+  vessels 29.70 to 89.10 kg with 59.40 kg in, junctions 0.419 to 325.68 kg with nothing booked. Campaign refused 0 on all
+  three lines. The merge is blocked; no release commit. Step 0 of the diagnosis (`CLOSURE-0`) follows.
+
 
 ## Open items
 
