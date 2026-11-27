@@ -459,6 +459,16 @@ package.
   owner found the barrel's look too bare; the parent redraws it. Its golden layout rows and pipe-reflection pins are
   owed with the final model: `EquipmentLayoutGoldenTest.shapes()` does not list the barrel, and with it out both
   classes pass on unchanged `layouts.txt` and `pipe-reflections.csv` (the present pumps did not move).
+- 2026-11-27: WP7 step 2, the barrel's final look and its pins. The look is the parent's (`d7f12cdc1`, merged by
+  fast-forward), drawn from the references in the review batch's `MULTISTAGE_PUMP_PLAN.md` section 5c; the owner: "Looks
+  right". The pins are in: the three barrels back in `EquipmentLayoutGoldenTest.shapes()`, three new rows in
+  `layouts.txt` (every present row identical), and `pipe-reflections.csv`'s PUMP rows restated as new-shape pins
+  (NORMAL 256/180/0/240, body 2,331 to 1,424/388/0/492, body 6,363; LOW 256/60/0/0, body 1,908 to 1,388/108/0/0, body
+  4,090). Polygons (computed from the drawings' geometry): 2,192, 2,430 and 2,454 for the smallest, hydrotreater and
+  largest barrels, against 1,214, 1,320 and 1,230 for the bare barrel. Gates since `c2da8cc60`: test 358 classes, 2,339
+  tests; equipmentGates 35 classes, 342 tests; no failures beyond the predicted pins, both classes passing on their rerun
+  by name. Moved references: only those predicted. Not run: holdGates' 5 selected classes (the parent's list named test
+  and equipmentGates).
 
 ## Open items
 
