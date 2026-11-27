@@ -99,6 +99,18 @@ The build thread's read (its worktree's `tmp/wp7-inventory/INVENTORY.md`) correc
   must then give about 10 m of NPSH (a booster or a pressurised drum). And the look, BB5 or BB3, on renders.
 - Then: M1b the range and the stages, M2 the barrel, M3 the sizer and screens, M4b the hydrotreater charge case.
 
+## 5b. The owner's choice of speed, and the form (2026-11-27)
+
+- **Speed, the owner: "2-pole speed".** A pump of more than one stage is built at 2-pole speed; one stage keeps the
+  NPSH speed rule (decision D21). The suction must then give the law's NPSH3 at that speed: about 10 m in the
+  0.25 m bore (computed), more in a larger bore (a table is asked of the build thread).
+- **Form: BB5, not an open choice.** `2026-11-03-rotating-machinery/PUMP_TYPES_REVIEW.md` already holds the casing
+  rule the owner's BB2 pick rests on: a flammable liquid above 100 bar takes a radially split casing, and the BB5
+  barrel is the hydrotreater charge pump. The axially split BB3 is out by it. The owner judges the look on renders.
+- **Order** (`tmp/port-lines-briefs/WP7-2.md`): the law's gate first, in a test only (a casing rated 2,411 m in an
+  island at 20 MPa); then the range, the stages, the speed and the barrel in one commit; then renders, and a stop
+  for the owner. The sizing page's stages line and the hydrotreater sheet case follow as step 3.
+
 ## 6. Ruled out
 
 - A mechanistic pump (the owner's pump model rule): no per-stage hydraulics, no balance drum, no thrust.

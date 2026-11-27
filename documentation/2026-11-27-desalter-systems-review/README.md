@@ -710,6 +710,18 @@ Their documents are on those branches, not on this one.
   after it; `ColumnRunTest` 71 of 71, the build thread's run), and the batch README's open items. The build thread
   has stopped; the parent's wake-up is cancelled. Open, the owner's: the multistage pump's speed and look, a second
   world run, a look in a dev client, merge preparation.
+- 2026-11-27, 22:59: the owner on the multistage pump's speed: "2-pole speed". Recorded in
+  `MULTISTAGE_PUMP_PLAN.md` section 5b; WP7's step 2 is sent to the build thread under the owner's approval of
+  WP7's build (`tmp/port-lines-briefs/WP7-2.md`).
+  - The form is the BB5 barrel, not an open choice: read by the parent in
+    `2026-11-03-rotating-machinery/PUMP_TYPES_REVIEW.md`, the casing rule the owner's BB2 pick rests on puts a
+    flammable liquid above 100 bar in a radially split casing and names the BB5 as the hydrotreater charge pump. The
+    parent had promised the owner a choice between BB5 and BB3; that is withdrawn, the look is judged on renders.
+  - The order: the law's gate first, in a test only (a casing rated 2,411 m in an island at 20 MPa: the build
+    thread's read that 2 MPa bounds no casing is proven by nothing yet); then the range (3,000 m), the stages (up to
+    300 m each, derived from the head), the speed and the barrel in one commit; then renders and a stop.
+  - A figure to correct with the renders: the parent's "about 10 m of NPSH" is the 0.25 m bore's; a larger bore
+    asks more at 2-pole speed (a table is asked of the build thread).
 
 ## Open items
 
