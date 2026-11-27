@@ -643,13 +643,13 @@ public final class CrudeUnitPlant {
     }
     /**
      * The crude from storage, K and Pa: 25 °C, at a storage tank's 1.5 bar, so the charge pump makes the line's head and its drive holds the flow (PUMP_DRIVE_FLOW_REVIEW.md); the charge pump's outlet, Pa
-     * (18.8 bar; batch 2026-11-27-port-lines-and-desalter-unit, WP6, the owner's choice (i)): a rise of 1,730 kPa, head 204.0 m,
-     * at the centrifugal pump's limit (PUMP_HEAD, 204.5 m). Through the world's line into V-101 at its set it gives 1.147 of the
-     * run's flow at its top speed, short of the 20 % spare, until a multistage pump exists (computed on its law; 16 bar before,
-     * 0.818 of the run's flow); the wash pump's outlet, Pa (16 bar, over V-101's set); the residue's outlet from the residue
+     * (19.5 bar; batch 2026-11-27-port-lines-and-desalter-unit, WP7 step 1): a rise of 1,800 kPa, head 212.3 m, rated 194.0 m, one
+     * casing within its 300 m. Through the world's line into V-101 at its set it gives 1.207 of the run's flow at its top speed, the
+     * least 0.1 bar over the 20 % spare (computed on its law; 19.4 bar gives 1.198; 18.8 bar 1.143 and 16 bar 0.818 before);
+     * the wash pump's outlet, Pa (16 bar, over V-101's set); the residue's outlet from the residue
      * exchanger, K (200 °C, as the sheet example's E-101).
      */
-    public static final double CRUDE_TEMPERATURE = 298.15, CRUDE_SUPPLY = 1.5e5, CHARGE_PRESSURE = 18.8e5, WASH_PRESSURE = 16e5, RESIDUE_TEMPERATURE = 473.15;
+    public static final double CRUDE_TEMPERATURE = 298.15, CRUDE_SUPPLY = 1.5e5, CHARGE_PRESSURE = 19.5e5, WASH_PRESSURE = 16e5, RESIDUE_TEMPERATURE = 473.15;
     /**
      * The startup heater's typed coil drops, Pa: its built coils (two of 316 m at a 0.146 m bore) at the charge pump's design
      * flow, 730 m3/h, by flow squared from what they took in the test world (WP6 W2's read-back: convection 75.3 and radiant
