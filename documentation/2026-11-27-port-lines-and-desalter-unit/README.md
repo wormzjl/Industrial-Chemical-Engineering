@@ -335,6 +335,14 @@ package.
     fuel line alarms on its first asking slice: the same round as before, or one round later when both islands are
     dispatched together.
 
+- 2026-11-27: WP6 C and D (read-only report, then one probe and one gate; results in the worktree's `tmp/wp6-run/bubble/`).
+  - C: V-101 runs at the sheet's pressure, so P-101's outlet does not set the world's flow; V-101's own set does.
+    The design crude's bubble pressure with its 5 % wash is 612.3 kPa at 393.3 K and 732.2 kPa at 403.15 K (measured
+    by a scratch probe, not committed); the mix holds no vapour at 1,080, 1,180 or 1,421 kPa at 393.3 K. A set of 882 to
+    1,085 kPa holds both the 150 kPa margin and the pump's 20 % excess (computed). Not applied.
+  - D: `aFuelLineRemovedUnderFiringRaisesNoFuelAndTheCoilTakesNoHeat`. The receiver fires its buffer for 5 rounds after
+    the cut, then LOW FUEL, then NO FUEL from round 8; the coil then takes no heat. The one lent slice is 59.5 MJ of coil
+    heat that no fuel repays (measured), as with any supply that runs dry.
 ## Open items
 
 - The number reservations (`81b603468`, merged here at `2ca841f59`) are not yet on `main`. Owner step.

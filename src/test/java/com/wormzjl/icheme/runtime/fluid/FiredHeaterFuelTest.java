@@ -667,6 +667,61 @@ class FiredHeaterFuelTest {
                 volume, consumed * model.molecularWeights()[methane], rated / 1e6, leastFired / 1e6, left.state().pressure() / 1000);
     }
 
+    /**
+     * A fuel line removed under firing (batch 2026-11-27-port-lines-and-desalter-unit, WP6 D). The world's burners are a
+     * buffered receiver ({@link FluidWorldAuthority#bufferedBurner}) whose internal valve the compile keeps with no line: the
+     * topology change leaves the receiver an island of its own, and that island's slices are the burners' evidence. The
+     * receiver fires what its buffer holds, each slice booked from the fuel that crossed its valve; once the buffer is spent,
+     * NO_FUEL, and from then on the coil takes no heat. Over the rounds after the cut the coil takes no more than the radiant
+     * share of the fuel burnt, plus the one slice the receiver lends.
+     */
+    @Test
+    void aFuelLineRemovedUnderFiringRaisesNoFuelAndTheCoilTakesNoHeat() {
+        var burner = burners();
+        var receiver = FluidWorldAuthority.bufferedBurner(BURNERS, burner.position(), burner.ports(), burner.heat(),
+                FluidDeviceSpec.nitrogen(catalog).composition(), com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL, 0);
+        var stock = new HashMap<Long, PassiveNetwork.Reservoir>();
+        stock.put(FUEL, reservoir(FUEL, pure("Methane", 300, 500_000), PassiveNetwork.NodeKind.GENERATOR));
+        stock.put(BURNERS, receiver.spec().initialize(receiver.device(), model, () -> {}));
+        PhysicalRegistry.addBurnerSinks(List.of(receiver), stock, model);
+        var lined = PhysicalFluidTopology.compile(List.of(plain(FUEL, 0, 20, Kind.GENERATOR), plain(140, 1, 20, Kind.PIPE), plain(141, 2, 20, Kind.PIPE), receiver.device()), stock);
+        assertEquals(1, lined.islands().size(), "the line and the receiver are one island");
+        var rig = new Rig(new Islands(compile(pure("Methane", 300, 500_000)).radiant(), lined.islands().getFirst().graph()));
+        rig.power();
+        rig.run(12, true);
+        var firing = rig.heaters.view(BURNERS);
+        assertTrue(firing.fired() > 0 && rig.heat() > 0, "the heater fires on its line");
+        assertEquals(List.of(), rig.heaters.alarms(BURNERS), "no alarm while it fires");
+        // The cut: the receiver alone, its buffer as the line left it.
+        var cutStock = new HashMap<Long, PassiveNetwork.Reservoir>();
+        cutStock.put(BURNERS, buffer(rig.fuel));
+        PhysicalRegistry.addBurnerSinks(List.of(receiver), cutStock, model);
+        var cut = PhysicalFluidTopology.compile(List.of(receiver.device()), cutStock);
+        assertEquals(1, cut.islands().getFirst().graph().pipes().size(), "the internal valve survives the fuel line's removal");
+        rig.fuel = cut.islands().getFirst().graph();
+        int firstNoFuel = -1;
+        double heat = 0, fuelHeat = 0, lend = Burners.radiant(firing.fired()) * 20;
+        for (int round = 1; round <= 40; round++) {
+            rig.run(1, true);
+            var view = rig.heaters.view(BURNERS);
+            var alarms = rig.heaters.alarms(BURNERS);
+            heat += rig.heat() * 20;
+            fuelHeat += Burners.radiant(view.fired()) * 20;
+            System.out.printf(Locale.ROOT, "cut %d: buffer %.1f kPa, fired %.1f kW, coil %.1f kW, alarms %s%n",
+                    round, buffer(rig.fuel).state().pressure() / 1e3, view.fired() / 1e3, rig.heat() / 1e3, alarms);
+            if (firstNoFuel < 0 && alarms.contains(EquipmentAlarm.NO_FUEL)) firstNoFuel = round;
+            if (firstNoFuel > 0 && round > firstNoFuel) {
+                assertEquals(List.of(EquipmentAlarm.NO_FUEL), alarms, "NO_FUEL stays: round " + round);
+                assertEquals(0, view.fired(), 1e-9, "nothing fires: round " + round);
+                assertEquals(0, rig.heat(), 1, "the coil takes no heat: round " + round);
+            }
+        }
+        System.out.printf(Locale.ROOT, "cut: NO_FUEL from round %d; coil %.3f MJ against the buffer's radiant %.3f MJ and one lent slice %.3f MJ%n",
+                firstNoFuel, heat / 1e6, fuelHeat / 1e6, lend / 1e6);
+        assertTrue(firstNoFuel > 0, "NO_FUEL once the buffer is spent");
+        assertTrue(heat <= fuelHeat + lend * 1.01 + 1e3, "no heat beyond the buffer's fuel and the one lent slice: " + heat + " J against " + (fuelHeat + lend));
+    }
+
     private static PassiveNetwork.Reservoir buffer(PassiveNetwork graph) {
         return graph.reservoirs().stream().filter(node -> node.id() == BURNERS).findFirst().orElseThrow();
     }
