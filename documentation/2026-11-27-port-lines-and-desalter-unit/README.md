@@ -5,7 +5,7 @@ fixes that stand alone, the port line's start modes, the burners, then the desal
 
 Lanes: fluid step, fluid laws, thermo, plant, runtime (WP1); equipment, client and flowsheet join with WP5. Class: DEFECT.
 
-Status: In progress since 2026-11-27 (WP1 built 2026-11-27). Branch `claude/port-lines-and-desalter-unit-211126`, cut from `main`
+Status: In progress since 2026-11-27 (WP1 and WP2 built 2026-11-27). Branch `claude/port-lines-and-desalter-unit-211126`, cut from `main`
 `95484a59b`; worktree `.claude/worktrees/port-lines-and-desalter-unit-211126`. WP1 approved by the owner on
 2026-11-27 ("Approve WP1"); WP2 to WP6 wait for their format numbers on `main` and the owner's approval, package by
 package.
@@ -22,6 +22,9 @@ package.
 
 - WP1: `IslandCertificate`, `BalanceSteps`, `BalanceStart`, `PassiveStepSolver` (the mint of undriven junction
   sets), `PhysicalFluidTopology`, `ColumnOperation`, `ColumnSolve`.
+- WP2: `StartSeeds` (the junction flash, a placeholder's taking), `PassiveStepSolver` (the adoption, the carried point's
+  taken marks), `PassiveNetwork` (the placeholder mark, the mint), `PhysicalFluidTopology` (8 junction sites),
+  `IslandSets`, `FluidCheckpointCodec` (state format 55), `documentation/reference/FORMATS.md`.
 
 ## History
 
@@ -61,17 +64,55 @@ package.
   nitrogen line with "19 ... (Methane, Ethane, Propane, ...)". Each text equals `ColumnSolve.lacking` of the lacking
   compounds in world-list order. The full list's start is
   `aStartSolvesTheDesignAndItsTableClosesACycleOnTheNetworksBasis`. `test --tests ColumnSolveTest`: 16 tests, 0 failures.
+- 2026-11-27: WP2 built by the sub-thread (owner: "Approve WP2", then "finish the task without my intervention").
+  (c1) of batch 2026-11-26-liquid-high-point, which the owner accepted as (A2) on 2026-11-26, came over as its source's
+  src hunks in three commits (`f01b9e698`, `bc1216728`, `d6b5d8cc7`): a junction a failed Newton drives to the box's
+  pressure floor flashes at the root of its own balance. `LiquidHighPointTest` matched the source's pins (top 3179.14 Pa,
+  42.80 kg/s, 7583 Pa with N2; the 0, 6 and 12 m tops liquid). `2ca841f59` merged `claude/port-lines-number-reservations`
+  (`81b603468`, not yet on `main`): the reservation rows of state formats 55 and 56, shape fields 19 and icheme-28.
+  (z4) (`eee0b6fcf`): a junction built on an empty vessel's ambient is a placeholder that takes what first reaches it
+  (`StartSeeds.taken`, 1e-6 kg/s) and sends nothing before; the mark is bit 1 of a node's tag flag byte, state format 55.
+  The source's adoption line after `changedArrivals` is left out: it belongs to (v1), the re-layout after a device
+  change, which is not on this branch. Moved pins, the source's own: `LiquidHighPointTest`'s top 3179.14 to 3177.79 Pa
+  (source 3177.8), with N2 in the supply 12.04 kPa (source 12.0); 42.80 kg/s unchanged; `PlaceholderJunctionTest`: 0 mol
+  of N2 reach the void. The selection since `5c639b922` (`test` 463 of 670 classes, `holdGates` 9 of 10,
+  `equipmentGates` 1 of 36) ran 2,906, 96 and 25 tests: one failure,
+  `ConvertersTest.balanceModeStopsInsideItsDeadband` (the island held, "Newton line search stalled at residual 0.3156;
+  active-set pass=0"), a stop point.
+- 2026-11-27: the hold traced, one run each, nothing disabled (scratch prints in the worktree's `tmp/wp2-runs/`).
+  Measured: the fill valve goes CLOSED to VALVE_REGULATING at a converged pass 0; the regulated balance does not
+  converge; the next pass fails on the nitrogen placeholders; at 1.95 ms the open pass converges, junctions 3 and 2 take
+  the water and the solve is accepted regulating at 4.985 kg/s; the interval refuses it for a reopened boundary; the
+  retry starts from the same unadvanced placeholders, with the refused solve's carried point (4.985 kg/s through the
+  line, the valve shut), and its pass 0 stalls at 0.3156 down to 1.9e-6 s. The baseline (`d6b5d8cc7`, no (z4)) fails
+  the same passes, accepts the valve OPEN at 0.45 kg/s on compressed nitrogen, retries from that point (reopens at
+  attempts 9, 12, 14, 19, 22), is accepted from attempt 22 and regulates from attempt 34. Read: the retry's flows come
+  from the step solver's `carry` (written at acceptance, kept through the interval's refusal; the S2 restore runs only
+  on a throw), passed by `carriedPoint`, which compares structure only for a step solve.
+- 2026-11-27: the correction of (z4) (`d9ea39117`), the first change beyond the plan's text, chosen by the parent: a
+  carried point records the placeholders its solve took (`CarriedPoint.taken`, null where none), and `carriedPoint`
+  refuses one whose taken node is still a placeholder in the input. With no placeholder on an island nothing changes
+  (read: `taken` is non-null only after an adoption). One traced run: the retry starts from the balance, its pass 0
+  converges in one iteration, reopens at attempts 9 and 11, accepted from attempt 12 (9.8e-4 s) regulating at
+  4.985 kg/s; the slice 11 accepted and 12 rejected steps (baseline 19 and 23). The selection since `eee0b6fcf`
+  (`test` 346 of 670 classes, `holdGates` 5 of 10; no test class edited) ran once: 2,078 and 87 tests, 0 failures.
+  Among them `ConvertersTest` (8), `PlaceholderJunctionTest` (4), `LiquidHighPointTest` (5),
+  `FluidCheckpointCodecTest` (22), `UndrivenPocketMintTest` (3), `BlanketDrainWorldTest` (1). No assertion was edited;
+  no pinned reference failed; the printed lines were not compared. Read: the carried modes (`carryModes`, the movers'
+  start and `refusedInlets`) do not pass through `carriedPoint`; they carry modes, not the taken states.
 
 ## Open items
 
-- The number reservations on `main` before WP2's first code commit (plan, section 4): two state formats (the
-  placeholder mark, the unit's cycle state), one protocol number, one shape-field count. Owner step.
+- The number reservations (`81b603468`, merged here at `2ca841f59`) are not yet on `main`. Owner step.
 - The owner's O7 (the marching solve, review section 6.3): open, decided after step 1's table; the plan rules it out
   for this branch (step 1 measured that the solver does the line).
 - An item of its own, not in this batch: a junction's buffer is sized once on its seed's density and velocity
   limit, so its lag at the plant's flow follows the phase its line first saw (580 kg or 4 628 kg on the test
   world's heater lines) and the excess of the bore over the flow (review section 13.1).
-- WP2 to WP6: not started.
+- The code guide chapters for (c1), (z4) and its correction wait for merge prep.
+- Whether (v1), the re-layout after a device change, is needed is the gate of WP3. The pass after CLOSED to
+  VALVE_REGULATING onto a gas-laid line fails in the baseline too (measured); the test passes without (v1).
+- WP3 to WP6: not started.
 - WP5: whether the (e1) test's crude-valve case, with its flow part, returns depends on the form the unit has there
   (source `6e95aa8df`); `DesalterFieldWorldTest`'s F6 case retires with the in-island path.
 - A start with a table standing (`rebuildProbes`) also takes the new branch: its `held` is what the feed island
