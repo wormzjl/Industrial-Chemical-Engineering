@@ -186,19 +186,25 @@ public final class PassiveStepSolver {
      * {@code standIn}: {@code lawFlows} are the job start's stand-in ({@link #replayStart}: the committed transported flows), which
      * the step's start takes through the cap's inverse ({@link #unsaturated}, {@code StepEquations.buildInitial}) on
      * {@code inputStates}, the job's start graph's states; false for the law flows of a pass's own point.
+     * {@code taken}: the nodes whose placeholder the point's solve took ({@code StartSeeds.taken}, (z4) of batch
+     * 2026-11-26-liquid-high-point), null where it took none: its point stands on what those junctions took, which exists
+     * only where the step is accepted ({@link #carriedPoint}).
      */
     record CarriedPoint(List<PassiveNetwork.Pipe.Identity> pipes,long[] nodeIds,List<FluidThermodynamics.State> inputStates,
                                 List<FluidThermodynamics.State> outputStates,boolean rateOnly,double[] flows,double[] lawFlows,double[] heads,
-                                List<FlowControl.Mode> modes,boolean standIn) {
+                                List<FlowControl.Mode> modes,boolean standIn,boolean[] taken) {
         /** A pass's own point: its law flows are its edge unknowns. */
         CarriedPoint(List<PassiveNetwork.Pipe.Identity> pipes,long[] nodeIds,List<FluidThermodynamics.State> inputStates,List<FluidThermodynamics.State> outputStates,
-                     boolean rateOnly,double[] flows,double[] lawFlows,double[] heads,List<FlowControl.Mode> modes){this(pipes,nodeIds,inputStates,outputStates,rateOnly,flows,lawFlows,heads,modes,false);}
+                     boolean rateOnly,double[] flows,double[] lawFlows,double[] heads,List<FlowControl.Mode> modes){this(pipes,nodeIds,inputStates,outputStates,rateOnly,flows,lawFlows,heads,modes,false,null);}
+        /** A pass's own point, found after the solve took the placeholders {@code taken} (null for none). */
+        CarriedPoint(List<PassiveNetwork.Pipe.Identity> pipes,long[] nodeIds,List<FluidThermodynamics.State> inputStates,List<FluidThermodynamics.State> outputStates,
+                     boolean rateOnly,double[] flows,double[] lawFlows,double[] heads,List<FlowControl.Mode> modes,boolean[] taken){this(pipes,nodeIds,inputStates,outputStates,rateOnly,flows,lawFlows,heads,modes,false,taken);}
         /** No carried point: a fresh solver's, and a job start's without a committed interval. */
         static CarriedPoint none(){return new CarriedPoint(List.of(),new long[0],List.of(),List.of(),false,new double[0],new double[0],new double[0],List.of());}
         /** This point without its structure, flows and heads (a solve that starts from the balance); its states, rate flag and modes kept. */
-        CarriedPoint withoutFlows(){return new CarriedPoint(List.of(),new long[0],inputStates,outputStates,rateOnly,new double[0],new double[0],new double[0],modes);}
+        CarriedPoint withoutFlows(){return new CarriedPoint(List.of(),new long[0],inputStates,outputStates,rateOnly,new double[0],new double[0],new double[0],modes,taken);}
         /** This point with the device active set {@code next}. */
-        CarriedPoint withModes(List<FlowControl.Mode> next){return new CarriedPoint(pipes,nodeIds,inputStates,outputStates,rateOnly,flows,lawFlows,heads,next,standIn);}
+        CarriedPoint withModes(List<FlowControl.Mode> next){return new CarriedPoint(pipes,nodeIds,inputStates,outputStates,rateOnly,flows,lawFlows,heads,next,standIn,taken);}
     }
     CarriedPoint carry=CarriedPoint.none();
     /**
@@ -347,7 +353,7 @@ public final class PassiveStepSolver {
             // states are the start graph's: the committed ones in this solver's basis (IslandSets.graph re-bases them where the
             // island's compound list and the solver's differ; committed.graph() keeps the island's).
             carry=new CarriedPoint(ids,nodes,graph.reservoirs().stream().map(PassiveNetwork.Reservoir::state).toList(),List.of(),false,
-                    committed.endpointFlows(),committed.endpointFlows(),committed.endpointHeads(),committed.endpointModes(),true);
+                    committed.endpointFlows(),committed.endpointFlows(),committed.endpointHeads(),committed.endpointModes(),true,null);
             rememberOpenings(graph,carry.flows(),carry.heads(),committed.endpointModes());
         } else {beAcceptedPipes=List.of();beAcceptedNodeIds=new long[0];acceptedPipes=List.of();acceptedNodeIds=new long[0];}
     }
@@ -555,7 +561,9 @@ public final class PassiveStepSolver {
         // boundary whose only root is zero, which refused the whole Newton step ({@link OneWayClosures#closeDeadHeads}).
         var reachable=reachableComponents(graph,boundaryClosed);
         var seeded=seeding.initialPhaseSeeds(graph,dt,checkpoint,reachable,modes,boundaryClosed);var seeds=seeded.states();
-        graph=adopt(graph,graph,seeded.graph(),inputStates);
+        // The placeholders this solve has taken (null while none): the carried points it writes stand on them (CarriedPoint#taken).
+        boolean[] taken=seeded.graph()==null?null:new boolean[graph.reservoirs().size()];
+        graph=adopt(graph,graph,seeded.graph(),inputStates,taken);
         var seen=new HashMap<PassKey,PassRecord>();
         // Constant for this solve: every pass keys on the same graph identity and component support.
         var pipeIdentities=identitiesOf(graph);int pipesHash=pipeIdentities.hashCode();
@@ -785,12 +793,12 @@ public final class PassiveStepSolver {
                 var regulated=balance.balanceStart(graph,new ArrayList<>(modes),boundaryClosed,keep,checkpoint);
                 if(regulated.converged()){seeds=states;balanceLawFlows=regulated.lawFlows();passStart=new PassStart(null,true,null);carry=carry.withModes(List.copyOf(modes));continue;}
             }
-            if(changed){seeds=states;carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes));continue;}
+            if(changed){seeds=states;carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;}
             // Decision D11: the phase-port segments this pass froze must be the ones its own converged flows land in
             // (which phases a port draws at its capacity and which one carries the rest); otherwise the pass is solved
             // again, starting from these flows, under the segments they decide (see PhaseDraw). Like an active-set change,
             // and the cycle key carries the segments, so the sequence stays finite. An island without a phase port has none.
-            if(equations.segmentsMoved(flows,lawFlows)){seeds=states;carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes));continue;}
+            if(equations.segmentsMoved(flows,lawFlows)){seeds=states;carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;}
             // What each phase-port outflow drew, phase by phase, at these flows on this candidate: the reconstruction books it
             // and the transfer samples it (decision D11).
             var draws=equations.draws(flows,states);
@@ -809,12 +817,13 @@ public final class PassiveStepSolver {
                 var arrived=seeding.arrivingPhases(graph,point,lawFlows,draws,true,modes,boundaryClosed,dt,checkpoint);
                 if(arrived.states()!=point){
                     seeds=arrived.states();passStart=new PassStart(null,false,arrived.flashRestated());
-                    carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes));
+                    carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);
                     if(arrived.graph()!=null) {
                         // The placeholders that took what reached them stand at the pressures of the ambient this pass carried
                         // (the nitrogen compressed to 500 to 730 kPa): the line is laid out afresh, and its next pass starts from
                         // the balance on what they took, as a solve with no carried point does (BalanceStart#balanceStart).
-                        original=adopt(original,graph,arrived.graph(),inputStates);
+                        if(taken==null)taken=new boolean[original.reservoirs().size()];
+                        original=adopt(original,graph,arrived.graph(),inputStates,taken);
                         var adopted=emptying==null?original:PhaseActiveSet.emptyingGraph(original,emptying);
                         var start=balance.balanceStart(adopted,new ArrayList<>(modes),boundaryClosed,keep,checkpoint);
                         if(start.converged()) {
@@ -856,7 +865,7 @@ public final class PassiveStepSolver {
                     // (a tank full of water 0.01 Pa above its generator, pushed back into it by the polish). The boundary
                     // is closed as at a converged point, and the pass is solved again from the reconstruction.
                     OneWayClosures.closeBoundary(graph,polished.closure(),boundaryClosed,modes);Arrays.fill(emptied,false);
-                    seeds=projection.states();carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes));continue;
+                    seeds=projection.states();carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
                 }
                 if(polished!=null){numerical=polished.numerical();x=polished.variables();states=polished.states();System.arraycopy(polished.flows(),0,flows,0,flows.length);lawFlows=Arrays.copyOfRange(x,equations.edgeOffset,equations.edgeOffset+flows.length);
                     System.arraycopy(polished.heads(),0,heads,0,heads.length);draws=polished.draws();
@@ -866,7 +875,7 @@ public final class PassiveStepSolver {
             // The ledger reads the island as it is: an emptying vessel is a vessel that ends empty, not the junction it stood
             // as in this pass.
             observations.checkConservation(original,projection);
-            carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes));
+            carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);
             acceptedPipes=pipeIdentities;acceptedNodeIds=nodeIds;
             var acceptedModes=new ArrayList<>(modes);
             for(int edge=0;edge<flows.length;edge++)if(boundaryClosed[edge]&&graph.pipes().get(edge).control() instanceof FlowControl.Passive)acceptedModes.set(edge,FlowControl.Mode.CLOSED);
@@ -2323,12 +2332,19 @@ public final class PassiveStepSolver {
      * identities, node ids, a flow per connection) and its point is this solve's own. A rate solve warm-starts only on
      * value-identical input states (review 7.7); a rate solve's point starts a step only where it was written back into the
      * step's graph (the cold rate seed, {@code PassiveIntervalSolver.coldRateSeed}: owner decision of 2026-10-19, the plan's
-     * fallback), so a step whose rate seed failed, or any solve on other states, starts from the balance instead.
+     * fallback), so a step whose rate seed failed, or any solve on other states, starts from the balance instead. A point
+     * found after a solve took a placeholder ({@link CarriedPoint#taken}) is this solve's own only where the junctions it took
+     * are no longer placeholders in this input: the interval retries a step it refused from the same unadvanced start, where
+     * they still are, and the point found on what they took has no root there (a fill valve's 4.985 kg/s regulated onto
+     * water, laid onto the line's ambient nitrogen with the valve shut: residual 0.3156 at every step size, batch
+     * 2026-11-27-port-lines-and-desalter-unit).
      */
     boolean carriedPoint(PassiveNetwork graph,List<PassiveNetwork.Pipe.Identity> pipeIdentities) {
         if(!(sameLines(carry.pipes(),pipeIdentities)&&Arrays.equals(carry.nodeIds(),nodeIds(graph))&&carry.flows().length==graph.pipes().size()&&carry.lawFlows().length==graph.pipes().size()))return false;
         if(rateOnly&&!sameStates(carry.inputStates(),constants.inputStates))return false;
         if(carry.rateOnly()&&!rateOnly&&!sameFluidStates(carry.outputStates(),constants.inputStates))return false;
+        var taken=carry.taken();
+        if(taken!=null)for(int i=0;i<taken.length&&i<graph.reservoirs().size();i++)if(taken[i]&&graph.reservoirs().get(i).inventory().placeholder())return false;
         return true;
     }
     /**
@@ -2336,15 +2352,16 @@ public final class PassiveStepSolver {
      * took what reached it, {@code StartSeeds.taken}), and that junction's input state in {@code inputStates}: the step starts
      * from that buffer, so its rows, its booking and the conservation check read it, and nothing is booked for it (owner
      * decision D46). {@code into} itself where {@code laid} is null or restates nothing; {@code from} is the graph the
-     * stage read, the pass's own where a vessel empties ({@link PhaseActiveSet#emptyingGraph}).
+     * stage read, the pass's own where a vessel empties ({@link PhaseActiveSet#emptyingGraph}). Each junction it restates is
+     * marked in {@code taken} (non-null where {@code laid} is).
      */
-    private static PassiveNetwork adopt(PassiveNetwork into,PassiveNetwork from,PassiveNetwork laid,List<FluidThermodynamics.State> inputStates) {
+    private static PassiveNetwork adopt(PassiveNetwork into,PassiveNetwork from,PassiveNetwork laid,List<FluidThermodynamics.State> inputStates,boolean[] taken) {
         if(laid==null)return into;
         List<PassiveNetwork.Reservoir> nodes=null;
         for(int i=0;i<laid.reservoirs().size();i++) {
             var node=laid.reservoirs().get(i);if(node==from.reservoirs().get(i)||!node.junction())continue;
             if(nodes==null)nodes=new ArrayList<>(into.reservoirs());
-            nodes.set(i,node);inputStates.set(i,node.state());
+            nodes.set(i,node);inputStates.set(i,node.state());taken[i]=true;
         }
         return nodes==null?into:new PassiveNetwork(nodes,into.pipes(),into.scheduledTransfers());
     }
