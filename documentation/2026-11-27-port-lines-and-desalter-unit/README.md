@@ -343,8 +343,46 @@ package.
   - D: `aFuelLineRemovedUnderFiringRaisesNoFuelAndTheCoilTakesNoHeat`. The receiver fires its buffer for 5 rounds after
     the cut, then LOW FUEL, then NO FUEL from round 8; the coil then takes no heat. The one lent slice is 59.5 MJ of coil
     heat that no fuel repays (measured), as with any supply that runs dry.
+- 2026-11-27: WP6 (i), the owner's choice: the charge pump at the centrifugal pump's head limit (`30ce71bf0`, `dababf754`,
+  `53bc0bc2d`, `9977c7700`). P-101's outlet 18.8 bar (rise 1,730 kPa, head 204.0 m against PUMP_HEAD's 204.5 m), H-102's
+  typed drops at its built coils' 1.06 and 1.34 bar, V-101 at its own set of 1,421.02 kPa, the wash pump at its 16 bar.
+  - Correction: `30ce71bf0` gave the pump's heat as the reason the units after V-101 move. That heat is about 0.06 % of
+    the column's move (measured, by a probe). The path is V-101's set in the typed-drop run: V-101 1,520.0 to 1,421.02 kPa,
+    H-101's outlet 710.0 to 611.0 kPa, charge vapour 0.58607 to 0.62435, condenser +0.821 MW. In the Size-all run the
+    condenser moves +0.6 kW. Gains: +8.3 kW of condenser per kPa less at H-101's outlet, +2.5 kW per K of crude (computed).
+  - H-102 idle: a heater that is out reports the heat it gave, 0 (`53bc0bc2d`); it read -1.369e-3 W, the flash's closure.
+  - Moved references (premises: C the change itself; V V-101's set in the typed-drop run, 99 kPa under its old remainder;
+    W the crude 0.20 K warmer at V-101, 0.16 K of the pump's heat and 0.04 K of V-101's set; all measured):
+
+    | Reference | Old | New | Bound | Premise |
+    |---|---|---|---|---|
+    | P-101 rise / head / rated head (sizing) | 1,450 kPa / 171.0 m / 156.32 m | 1,730 / 204.0 / 186.50 | PUMP_HEAD <= 204.5 m | C |
+    | P-101 shaft / electric / motor | 319.4 / 333.4 / 400 kW | 381.1 / 397.8 / 500 | motor 1.2 x shaft | C |
+    | `p101` PUMP_HEAD | 171 | 204.0 | 0.5 | C |
+    | `p101sPathEndsAtTheDesalter`: H-102 step, lost, from, set | 0.80, 2.25, 16.00, false | 2.40, 3.85, 18.80, true | 0.005 | C |
+    | `v101SettlesTheWashWater`: P-101 path set | false | true | - | C |
+    | `theSampleSizedMovesAsThePlanSays`: charge before sizing, H-101 duty, vapour | 7.10 bar, 74.35 MW, 0.586 | 6.11, 75.22, 0.624 | 0.005 | V |
+    | V-101 path: H-101, charge, lost, feed tray | 0.763, 0.034, 1.43, 2.68 bar | 0.870, 0.042, 1.54, 2.69 | 0.005 | V |
+    | `h101TakesACabin` HEATER_DUTY low | 81.78 MW | 82.75 | 0.05 | V |
+    | `e101`: surface low, LMTD surface, hot end, over need | 1,197.4, 483.5, 75.08, 26.8 | 1,202.7, 485.5, 75.42, 26.3 | 0.5, 0.5, 0.05, 0.5 | V |
+    | `e101`: cold end, approach | 41.37, 41.36 | 41.19, 41.18 | 0.05 | W |
+    | `theViscousFilmRaisesTheCleanNeeds` E-101 clean | 718.0 | 721.3 | 0.5 | V |
+    | `v101SettlesTheWashWater`: settle, cold, power | 15.13, 122.1, 21.79 | 15.14, 122.3, 21.86 | 0.005, 0.05, 0.05 | W |
+    | `h102IdlesInTheSteadyRun` duty | -4.68e-4 W (old) / -1.369e-3 W | 0 (fixed, not restated) | 1e-3 | - |
+    | Column flood, 7.5 m and 7 m | 77.26, 88.7 | 78.54, 89.8 | 0.5 | V |
+    | Condenser shell drop; air cooler surface; reflux pump rated | 0.12; 1,236; 74.5 | 0.127; 1,269; 76.2 | 0.005; 10; 0.5 | V |
+    | Line probes: crude 5, charge, RESIDUE, OFFGAS, NAPHTHA | 0.086, 0.069, 0.188, 0.075, 0.176 | 0.087, 0.085, 0.187, 0.072, 0.185 | 0.0006 | V |
+    | `SampleMaterialsTest` top: CS, Cr, SS, Ni | 8.6219, 8.6219, 2.5866, 0.1724 | 8.6202, 8.6202, 2.5861, 0.1724 | 1e-4 | V |
+    | `SampleMaterialsTest` plain feed: CS, Cr, SS, Ni | 1.9369, 0.1162, 0.0194, 0.0194 | 1.9632, 0.1178, 0.0196, 0.0196 | 1e-4 | V |
+    | crude_contents.json: top pH, top CS, bottom CS | 1.57391, 8.6219, 0.3926 | 1.57415, 8.6202, 0.4012 | recording | V |
+    | Sizing log: V-101 T, settling, salt removed | 395.31 K, 17.635, 0.90102 | 395.47, 17.640, 0.90104 | - | W |
+    | Sizing log: H-101 duty, vapour, cabin; E-101 approach, need | 70.665 MW, 0.38360, 77.73; 41.33, 1,192 | 70.610, 0.38362, 77.67; 41.18, 1,195 | - | W |
+    | Sizing log: T-101 condenser (typed-drop run) | 29.234 MW | 30.056 | - | V |
+    | Sizing log: cold start, heaters' spare, fuel; crude at H-102 | 152.6 MW, 32.6 %, 69.4 MW; 131.4 °C | 152.5, 32.7, 69.3; 131.5 | - | W |
 ## Open items
 
+- For the owner: P-101 stands at the centrifugal pump's head limit (204.0 of 204.5 m) with 14.7 % spare over the run's flow
+  at its top speed (computed), short of the 20 %, until the multistage pump (WP7).
 - For the owner: the charge pump against the built line (WP6 C, step 4; computed on the pump law, which gives W2's measured
   1,506.7 kPa at 0.1523 m3/s exactly). Today's pump (rise 1,450 kPa, head 171.0 m, motor 400 kW) gives 0.818 of the run flow
   into V-101 at 1,421 kPa. 1.20 of it (0.2212 m3/s) needs an outlet of 1,950 kPa: rise 1,800, head 212.3 m, rated head
