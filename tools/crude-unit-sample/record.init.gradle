@@ -1,0 +1,25 @@
+// The bundled crude unit example (batch 2026-11-24-test-world-desalter, tools/crude-unit-sample). No production or test
+// source set changes, no client, no test suite. Usage, from the worktree root:
+//   ./gradlew --offline --init-script tools/crude-unit-sample/record.init.gradle recordCrudeUnitSample [-Pwrite]
+gradle.projectsEvaluated {
+    def p = gradle.rootProject
+    def sources = p.sourceSets.create('crudeUnitSampleTools') {
+        java.srcDir p.file('tools/crude-unit-sample')
+        compileClasspath += p.sourceSets.main.output + p.sourceSets.main.compileClasspath
+        runtimeClasspath += output + p.sourceSets.main.runtimeClasspath
+    }
+    p.tasks.named(sources.compileJavaTaskName) {
+        dependsOn p.tasks.named('classes')
+        options.compilerArgs.add('-proc:none')
+    }
+    p.tasks.register('recordCrudeUnitSample', JavaExec) {
+        group = 'documentation'
+        description = 'Sizes the column test world crude unit and (with -Pwrite) writes it as the bundled example crude_unit.json (CrudeUnitSample).'
+        dependsOn p.tasks.named(sources.classesTaskName)
+        classpath = sources.runtimeClasspath
+        mainClass = 'CrudeUnitSample'
+        workingDir = p.projectDir
+        args(p.projectDir.absolutePath)
+        if (p.hasProperty('write')) args('-write')
+    }
+}
