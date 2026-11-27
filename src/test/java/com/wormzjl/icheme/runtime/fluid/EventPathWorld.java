@@ -90,6 +90,7 @@ class EventPathWorld {
             public boolean acceptsRecovery(UUID player){return true;}
             // W3b option A: a running column's outlet names its compounds and Water (as FluidWorldAuthority's host does).
             public Set<String> portCompounds(long port) {
+                if(cut!=null&&DesalterCut.port(port)!=null)return cut.compounds(port);
                 var column=columns==null?Set.<String>of():columns.compounds(port);var converter=converters==null?Set.<String>of():converters.compounds(port);
                 if(converter.isEmpty())return column;var all=new java.util.TreeSet<>(column);all.addAll(converter);return all;
             }
@@ -98,7 +99,11 @@ class EventPathWorld {
         });
         for(var island:islands)coordinator.register(island.snapshot(),island.compounds()==null?model:model.on(island.compounds()));
         registry.flowmeters(flowmeters);registry.load();
+        // The cut desalters (the island cut), wired as FluidWorldAuthority wires them; a test that sets its own ports replaces them.
+        cut=new DesalterCut(ledger,coordinator,registry::portOwner,model);coordinator.ports(cut);
     }
+    /** The cut desalters' accounts and port plans (batch 2026-11-24-test-world-desalter). */
+    DesalterCut cut;
     /** Online ticks more that one island's jobs take: a slow island beside quick ones. */
     final Map<Long,Integer> lags=new HashMap<>();
 
@@ -179,9 +184,21 @@ class EventPathWorld {
     }
     /** A desalter as FluidWorldAuthority.placeVessel registers it (WP6 P2): an empty reservoir of {@code geometry} with its grids' plan area. */
     long placeDesalter(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,double gridArea) {
+        return placeDesalter(node,ports,geometry,gridArea,0);
+    }
+    /** A desalter whose shape runs at {@code operatingPressure} Pa absolute (batch 2026-11-24-test-world-desalter): its built-in valves at their defaults; 0 for none. */
+    long placeDesalter(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,double gridArea,double operatingPressure) {
+        return placeDesalter(node,ports,geometry,gridArea,operatingPressure,0,0);
+    }
+    /** As {@link #placeDesalter(PhysicalFluidTopology.Position,List,com.wormzjl.icheme.science.fluid.network.VesselGeometry,double,double)}, its crude valve set to {@code feedRate} kg/s and its wash valve to {@code washRatio} (D7; 0: the defaults). */
+    long placeDesalter(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,double gridArea,double operatingPressure,double feedRate,double washRatio) {
+        return placeDesalter(node,ports,geometry,gridArea,operatingPressure,feedRate,washRatio,FluidDeviceSpec.nitrogen(catalog).composition());
+    }
+    /** As the overload before, the vessel first holding {@code initial} (mole fractions on the model's axis) at 1 atm and 298.15 K. */
+    long placeDesalter(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,double gridArea,double operatingPressure,double feedRate,double washRatio,double[] initial) {
         long id=ledger.nextIdentity();
         var device=PhysicalFluidTopology.Device.builder(id,node,Kind.RESERVOIR,PhysicalFluidTopology.Direction.NORTH,new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive()).ports(ports).build();
-        var spec=new FluidDeviceSpec(geometry.capacity(),298.15,101325,FluidDeviceSpec.nitrogen(catalog).composition(),SlurryFeed.NONE,geometry.height(),false,geometry,null).withGridArea(gridArea);
+        var spec=new FluidDeviceSpec(geometry.capacity(),298.15,101325,initial,SlurryFeed.NONE,geometry.height(),false,geometry,null).withGridArea(gridArea).withDesalter(operatingPressure,0,0).withDesalterFeed(0,0,feedRate,washRatio);
         registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(device,spec,0))),id+1,null);
         return id;
     }
@@ -190,11 +207,15 @@ class EventPathWorld {
     /** Runs the separators' port and the electric stores under {@code settings}, as FluidWorldAuthority wires them. */
     ElectricStores separators(ElectricStores.Settings settings) {
         electric=new ElectricStores(ledger,registry::owner,coordinator,()->settings);
-        coordinator.ports(new Separators(coordinator,electric,ledger));
+        coordinator.ports(IslandCoordinator.Ports.both(cut,new Separators(coordinator)));
+        // The desalter units' field books on the stores, as FluidWorldAuthority wires it (batch 2026-11-26-desalter-unit).
+        cut.operation().electric(electric);
         return electric;
     }
     /** One online tick as FluidWorldAuthority.tick runs it, with the worker's jobs run to completion in the tick. */
     void tick() {
+        // A cut desalter's generator whose account holds a compound its island lacks grows it (as FluidWorldAuthority.tick does).
+        if(cut!=null)cut.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
         if(electric!=null&&ledger.onlineTick()%ElectricStores.CADENCE==0)electric.cadence();
         ledger.tick();coordinator.tick();
         if(ledger.hasPendingEvents()){registry.applyPending();coordinator.pumpIfUseful();}

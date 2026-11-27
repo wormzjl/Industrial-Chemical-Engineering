@@ -23,8 +23,8 @@ import org.jetbrains.annotations.Nullable;
  * Nothing is selected until the player picks: fitting a sensor writes no law. A law whose sensor is not linked has no
  * signal, and the slice takes it bare, so the valve stands open ({@link #slice}); the registry's law stays as saved, and
  * the signal returns when the link does. The valves equipment works itself (a governor, a burner, a flare, a still, an
- * ejector, an engine, a blanket, a converter, an automated shutoff valve) and the valves a running column works
- * ({@link PortPlan#COLUMN_SENSOR}) take no selection ({@link #exempt}). The law holds its own flow or its upstream
+ * ejector, an engine, a blanket, a converter, an automated shutoff valve) and the valves a running column or a desalter
+ * unit works ({@link PortPlan#COLUMN_SENSOR}) take no selection ({@link #exempt}). The law holds its own flow or its upstream
  * pressure; it does not read the selected sensor's value (an approved simplification).
  */
 public final class ValveSignal {
@@ -35,7 +35,7 @@ public final class ValveSignal {
     public record Choice(Sensor.Installed sensor, String label, @Nullable BlockPos position, boolean mount, long equipment) {
     }
 
-    /** Whether {@code law} takes no selection: equipment works its source, or a running column works it. */
+    /** Whether {@code law} takes no selection: equipment works its source, or a running column or a desalter works it. */
     public static boolean exempt(FlowControl.ControlValve law) {
         return worked(law.source()) || PortPlan.COLUMN_SENSOR.equals(law.sensor());
     }

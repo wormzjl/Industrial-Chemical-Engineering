@@ -161,7 +161,45 @@ class FluidFactsCompatTest {
         plungerPumps(world);
         tagged(world);
         demisters(world);
+        desalterUnit(world);
         world.runTo(world.ledger.onlineTick()+20);return world;
+    }
+    /**
+     * Facts schema 37 (batch 2026-11-26-desalter-unit, option O-e (e1)): a desalter unit with no set pressure, so it takes and
+     * gives nothing; its crude account and its contents hold water and nitrogen with salt on the water, the contents after
+     * the accounts in the unit's record.
+     */
+    private static void desalterUnit(EventPathWorld world) {
+        var shape=EquipmentShape.unit(EquipmentShape.Kind.DESALTER,2,6,EquipmentShape.Heading.NORTH,0);
+        var origin=new net.minecraft.core.BlockPos(0,64,-80);
+        var ports=com.wormzjl.icheme.world.level.block.VesselPorts.of(shape,origin,p->new PhysicalFluidTopology.Position(EventPathWorld.DIM,p.getX(),p.getY(),p.getZ()));
+        var cell=com.wormzjl.icheme.science.equipment.ShapeRasterizer.fluidCell(shape);
+        long id=world.placeDesalter(new PhysicalFluidTopology.Position(EventPathWorld.DIM,origin.getX()+cell.x(),origin.getY()+cell.y(),origin.getZ()+cell.z()),ports,shape.fluidGeometry(),shape.gridArea());
+        world.runTo(world.ledger.onlineTick()+20);
+        var list=world.model.components();int water=list.indexOf("Water"),nitrogen=list.indexOf("Nitrogen");
+        double[] crude=new double[list.size()],held=new double[list.size()],crudeSalt=new double[list.size()],heldSalt=new double[list.size()];
+        crude[water]=120;crude[nitrogen]=3;crudeSalt[water]=.3;
+        held[water]=5000;held[nitrogen]=40;heldSalt[water]=2.5;
+        var unit=world.ledger.desalter(id);if(unit==null)unit=DesalterUnit.empty(id,list.size());
+        var none=com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY;
+        unit=unit.with(DesalterCut.Nozzle.CRUDE,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(crude,-3.4e7),none,new AccountTags(new TreeMap<>(Map.of("salt",crudeSalt)))))
+                .withContents(new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(held,-1.4e9),none,new AccountTags(new TreeMap<>(Map.of("salt",heldSalt)))));
+        world.ledger.desalter(unit);
+    }
+    /** The desalter units' holdings (facts schema 37): by unit, each account in nozzle order then the contents, its moles, energy and tags by id. */
+    private static String desalters(WorldTopologyLedger.Snapshot world) {
+        var text=new StringBuilder();
+        for(var e:new TreeMap<>(world.desalters()).entrySet()) {
+            if(text.length()>0)text.append(';');
+            text.append(e.getKey()).append('=');
+            var holdings=e.getValue().holdings();
+            for(int k=0;k<holdings.size();k++) {
+                var h=holdings.get(k);
+                if(k>0)text.append('|');
+                text.append(Arrays.toString(h.account().moles())).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
+            }
+        }
+        return text.toString();
     }
     /**
      * Facts schema 30 (batch 2026-11-17-three-phase-separator): a standing drum, 1 m by 3 m, with a demister in its spec's
@@ -1506,7 +1544,8 @@ class FluidFactsCompatTest {
         if(!Files.isDirectory(current)) {
             var written=Path.of("build/compat/fluid/schema-"+FluidFacts.SCHEMA);
             // Schema 37 (batch 2026-11-16-solute-reaction-system): the corpus world, its salted tank, its still's tagged head and its
-            // column's tagged feed station (schema 36's image is the exchanger bypass fixture).
+            // column's tagged feed station (schema 36's image is the exchanger bypass fixture); written again by batch
+            // 2026-11-26-desalter-unit with its desalter unit, its accounts and contents with salt.
             write(image(corpusWorld()),written);
             fail("No corpus image of facts schema "+FluidFacts.SCHEMA+": copy "+written.toAbsolutePath()+" to "+current);
         }
@@ -1540,6 +1579,7 @@ class FluidFactsCompatTest {
                 assertEquals(expected.getProperty("breached",""),breached(ledger),folder+": breached vessels");
                 assertEquals(expected.getProperty("walls",""),walls(ledger),folder+": walls");
                 assertEquals(Long.parseLong(expected.getProperty("demisters","0")),demisters(ledger),folder+": demisters");
+                assertEquals(expected.getProperty("desalters",""),desalters(ledger),folder+": desalter units");
                 long vessels=rebuilt.checkpoint().islands().stream().flatMap(e->e.snapshot().graph().reservoirs().stream()).filter(n->n.kind()==PassiveNetwork.NodeKind.RESERVOIR).count();
                 assertEquals(Long.parseLong(expected.getProperty("rigid","0")),rigid(rebuilt.checkpoint()),folder+": rigid vessels");
                 assertEquals(expected.getProperty("vacuumPumps",""),vacuumPumps(ledger),folder+": vacuum pumps");
@@ -1578,6 +1618,7 @@ class FluidFactsCompatTest {
         props.setProperty("breached",breached(loaded.world().orElseThrow()));
         props.setProperty("walls",walls(loaded.world().orElseThrow()));
         props.setProperty("demisters",Long.toString(demisters(loaded.world().orElseThrow())));
+        props.setProperty("desalters",desalters(loaded.world().orElseThrow()));
         props.setProperty("vessels",Long.toString(contents(loaded.checkpoint()).values().stream().filter(v->v instanceof PassiveNetwork.Inventory).count()));
         props.setProperty("rigid",Long.toString(rigid(loaded.checkpoint())));
         props.setProperty("vacuumPumps",vacuumPumps(loaded.world().orElseThrow()));

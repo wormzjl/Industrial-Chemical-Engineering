@@ -19,12 +19,12 @@ public final class ProcessSolveJobs {
     private ProcessSolveJobs() {}
 
     /** Immutable worker envelope. Adding a job family extends this sealed protocol, never the executor count. */
-    public sealed interface ProcessSolveCommand permits FluidIslandCommand,ColumnUnitCommand,StillCommand,PollutionCommand {
+    public sealed interface ProcessSolveCommand permits FluidIslandCommand,ColumnUnitCommand,StillCommand,DesalterCommand,PollutionCommand {
         ProcessSolveResult solve(BoundedCpuSolveService.CancellationToken cancellationToken);
     }
 
     /** Immutable worker result envelope routed only after main-thread completion draining. */
-    public sealed interface ProcessSolveResult permits FluidIslandSolveResult,ColumnUnitSolveResult,StillSolveResult,PollutionSolveResult {}
+    public sealed interface ProcessSolveResult permits FluidIslandSolveResult,ColumnUnitSolveResult,StillSolveResult,DesalterSolveResult,PollutionSolveResult {}
 
     /** Contains no live level, block entity, callback, or mutable server-owned collection. {@code reads}: each coupled
      * exchanger side's read of its other side, by connection id, made on the server at the dispatch (plan section 5.2).
@@ -145,6 +145,16 @@ public final class ProcessSolveJobs {
     }
     public record StillSolveResult(com.wormzjl.icheme.science.plant.still.StillHead.Outcome outcome) implements ProcessSolveResult {
         public StillSolveResult {Objects.requireNonNull(outcome);}
+    }
+    /** A desalter unit's table (batch 2026-11-26-desalter-unit): the job and the contents' own model, read on the server at admission. */
+    public record DesalterCommand(com.wormzjl.icheme.science.fluid.network.DesalterTable.Job job,FluidThermodynamics model) implements ProcessSolveCommand {
+        public DesalterCommand {Objects.requireNonNull(job);Objects.requireNonNull(model);}
+        @Override public ProcessSolveResult solve(BoundedCpuSolveService.CancellationToken cancellationToken) {
+            return new DesalterSolveResult(com.wormzjl.icheme.science.fluid.network.DesalterTable.solve(model,job,cancellationToken::throwIfCancellationRequested));
+        }
+    }
+    public record DesalterSolveResult(com.wormzjl.icheme.science.fluid.network.DesalterTable.Outcome outcome) implements ProcessSolveResult {
+        public DesalterSolveResult {Objects.requireNonNull(outcome);}
     }
     /**
      * One pass of a dimension's pollution field (batch 2026-11-15-pollution-system, WP3): the step over an immutable

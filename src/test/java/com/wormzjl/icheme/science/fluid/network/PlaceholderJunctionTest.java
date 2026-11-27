@@ -66,6 +66,41 @@ class PlaceholderJunctionTest extends PortFixture {
         assertEquals(2,waterToVoid/2,.1,"the valve passes its 2 kg/s of water");
     }
 
+    /**
+     * A desalter unit's outlet port (batch 2026-11-26-desalter-unit, step 5): its line's first boundary is the port's
+     * generator, standing at the ambient at the vessel's set ({@link NetworkReduction#ambient}, 10 bar here) behind its port
+     * valve, shut until its account first gives. The junctions minted behind it are placeholders; once its plan restates it
+     * on what it gives (water) and its valve opens, they take that and none of the port's nitrogen reaches the void.
+     */
+    @Test void aShutPortGeneratorLeavesItsLineToPlaceholders() {
+        double[] n=new double[mw.length];n[water]=1;
+        var given=model.flashTP(358.7,1e6,n,NOOP);var port=NetworkReduction.ambient(model,1e6);var air=nitrogenAt(101325);
+        var minted=PassiveNetwork.mintJunctions(new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,1,port,PassiveNetwork.NodeKind.GENERATOR),
+                PassiveNetwork.placeholderJunction(2,0,port),PassiveNetwork.placeholderJunction(3,0,port),new PassiveNetwork.Reservoir(4,0,air,PassiveNetwork.NodeKind.VOID)),
+                List.of(new PassiveNetwork.Pipe(10,0,1,List.of(PIPE),new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,0,PortPlan.COLUMN_SENSOR,1)),
+                        new PassiveNetwork.Pipe(11,1,2,PIPE),new PassiveNetwork.Pipe(12,2,3,PIPE))),model);
+        for(int node=1;node<=2;node++)assertTrue(minted.reservoirs().get(node).inventory().placeholder(),"fitting "+node+" is minted as a placeholder behind the shut port");
+        var nodes=new ArrayList<>(minted.reservoirs());nodes.set(0,new PassiveNetwork.Reservoir(1,1,given,PassiveNetwork.NodeKind.GENERATOR));
+        var pipes=new ArrayList<>(minted.pipes());
+        pipes.set(0,pipes.get(0).withControl(new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,2,PortPlan.COLUMN_SENSOR,2)));
+        var graph=new PassiveNetwork(nodes,pipes,minted.scheduledTransfers());
+        var solver=new PassiveIntervalSolver(model);PassiveIntervalSolver.Result committed=null;double nitrogenToVoid=0,waterToVoid=0;
+        for(int slice=0;slice<20;slice++) {
+            solver.replayStart(graph,committed);
+            var result=solver.solve(graph,.1,PassiveIntervalSolver.Settings.defaults(),NOOP);committed=result;graph=result.graph();
+            assertEquals(.1,result.advancedSeconds(),0,"slice "+slice+": the whole slice commits");
+            for(var transfer:result.boundaries())if(transfer.nodeId()==4){nitrogenToVoid-=transfer.moles()[nitrogen];waterToVoid-=transfer.moles()[water]*mw[water];}
+        }
+        for(int node=1;node<=2;node++) {
+            var reservoir=graph.reservoirs().get(node);
+            assertFalse(reservoir.inventory().placeholder(),"fitting "+node+" took what reached it");
+            assertEquals(0,reservoir.inventory().moles()[nitrogen],0,"fitting "+node+" holds no nitrogen");
+        }
+        System.out.println("PLACEHOLDER_PORT nitrogenToVoidMol="+nitrogenToVoid+" waterToVoidKg="+waterToVoid);
+        assertEquals(0,nitrogenToVoid,0,"none of the port's nitrogen reaches the void");
+        assertEquals(2,waterToVoid/2,.1,"the port valve passes its 2 kg/s of water");
+    }
+
     @Test void aJunctionASourceDrivesIsNoPlaceholder() {
         double[] n=new double[mw.length];n[water]=1;
         var generator=model.flashTP(358.7,180000,n,NOOP);var air=nitrogenAt(101325);
