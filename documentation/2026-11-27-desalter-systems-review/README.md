@@ -352,6 +352,31 @@ Their documents are on those branches, not on this one.
   game tick. The prerequisite tasks up to `prepareReviewWorldServerRun` passed from the cache.
 - 2026-11-27, 18:50: W2 released by the parent (the owner away, inside the plan's one run): the 20 000-tick timeout
   first, then `runReviewWorldServer -PreviewBatch=review-column-test-world`, once, in the background.
+- 2026-11-27: the one world run (build commit `43092e699`; log, report and world copy in the build worktree's
+  `tmp/wp6-run/`). Read by the parent in the log: "All 7 required tests passed", build successful, one HELD line.
+  It proves the unit, the port line and a fed column, not a running column.
+  - Measured: valves 167, settle 187, drive 200, fuel 400, fill 6 308 (the old run 2's tick), warm 6 508 on its
+    200-tick cap with hot=false, fed 6 809. V-101 at 1421.0 kPa with no gas, 190.22 m³ of oil and 7.83 m³ of water,
+    393.3 K; at 6 809 running, interface 0.406 m. The oil line first carried flow between 6 408 and 6 448. The
+    column's feed read 477.5 mol/s (106.6 kg/s) at 6 509 and 615.8 mol/s (137.5 kg/s, 506.9 K) at 6 809, against the
+    bar of 355.2 mol/s. H-101's radiant outlets 638.1 K at 6 809. No old run brought oil to the tower.
+  - Island 1587 held once on the round deadline at committed tick 6 388 and cleared: the plan's observable for (g1),
+    seen once, no rule.
+  - Qualifier 1, read by the parent in `ColumnTestWorldReviewWorld`: the review's second wait returns without
+    throwing after its first accepted sample, so the review ended at 6 809 and its 1 600 ticks never ran. The form is
+    the source's.
+  - Qualifier 2: at 6 809 the column's solve was refused (INFEASIBLE_SPECIFICATION: 18.46 MW of pumparound cooling
+    authored, 14.14 MW available) and the feed left as bottoms; no solved table.
+  - Qualifier 3: the plant ran feed-short at 0.87. The charge pump at its top speed gave 131.7 of its 167.39 kg/s
+    (0.152 of 0.194 m³/s at a rise of 1 506.7 kPa), so the pump, not V-101's crude valve, set the flow.
+  - H-101's burners asked 67.6 MW and read NO_FUEL from the first flow through the warm step's end; fired by 6 809.
+  - A gap in the parent's pre-run list: it set each wait against a timeline and never asked whether each wait can
+    block.
+- 2026-11-27: four headless follow-ups sent to the build thread, no world run: the wait's fix (test-only, one
+  line, "not run"); a probe that first reproduces the column's refusal at 0.867 of the feed and 506.9 K, then solves
+  at 0.867 and 1.00 at the design temperature; the pump's sized duty against the measured point and the pressure the
+  unit's crude port presents, for a verdict of plant sizing or the unit's port; the ticks from first flow to first
+  fuel in the two-island rig against the world's 60 or more.
 
 ## Open items
 
