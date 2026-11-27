@@ -379,6 +379,12 @@ public final class ColumnSolve {
         }
     }
 
+    /** The refusal of a start whose feed island does not carry the design's compounds {@code lacking} (F): their count and the first three. */
+    static String lacking(List<String> lacking) {
+        var named = String.join(", ", lacking.subList(0, Math.min(3, lacking.size())));
+        return String.format(java.util.Locale.ROOT, "the feed line does not carry %d of the design's compounds yet (%s%s)", lacking.size(), named, lacking.size() > 3 ? ", ..." : "");
+    }
+
     private static Outcome solve(Job job, FluidThermodynamics model, String packageId, double screen, Runnable checkpoint, boolean onAxis,
                                  MaterialCatalog catalog) {
         var design = job.design();
@@ -395,6 +401,14 @@ public final class ColumnSolve {
         for (int i = 0; i < m; i++) feed[i] = worldFeed[at[i]];
         double rate = taken.feedRate();
         if (!(rate > 0)) return new Failed("no feed");
+        // A start solves the design's feed (F of batch 2026-11-27-port-lines-and-desalter-unit): a compound of it the feed
+        // island does not carry would drop out of the solve, so the start is refused, naming them, until the island carries
+        // them (the column grows it, ColumnOperation.compounds). Before, an island carrying none of them gave an empty feed.
+        if (job.trigger() == DriftBands.Trigger.START) {
+            var lacking = new ArrayList<String>();
+            for (int i = 0; i < worldFeed.length; i++) if (worldFeed[i] > 0 && !axis.contains(world.get(i))) lacking.add(world.get(i));
+            if (!lacking.isEmpty()) return new Failed(lacking(lacking));
+        }
         double feedPressure = design.topPressurePascal() + design.feedStageNumber() * design.stagePressureDropPascal();
         // The feed's temperature: its taken enthalpy at the feed tray.
         double h = Double.isNaN(taken.feedEnthalpy()) ? specific(model, design.feedTemperatureKelvin(), feedPressure, feed, checkpoint) : taken.feedEnthalpy();

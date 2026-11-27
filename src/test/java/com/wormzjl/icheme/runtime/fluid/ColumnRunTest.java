@@ -1012,6 +1012,35 @@ class ColumnRunTest {
         assertFalse(r.ops().status(r.unit()).contains("failed"),r.ops().status(r.unit()));
     }
     /**
+     * A start's feed island that carries none of the design's feed (F and (r3) of batch 2026-11-27-port-lines-and-desalter-unit):
+     * the 3 bar nitrogen line here, the bundled design's crude. The start solves the design's feed on that island's list, so a
+     * refused start is not asked again while the island stays as it is. The feed port names the design's compounds for its
+     * island and the column queues one growth of it; once the island carries them, the start is asked again and its table applies.
+     */
+    @Test void aRefusedStartIsAskedAgainOnceItsFeedIslandCarriesTheDesignsFeed() {
+        var f=new Fake(0);f.fail=j->j.trigger()==DriftBands.Trigger.START;
+        var r=rig(0,f);f.world=r.world();var world=r.world();
+        var ids=world.model.components();var design=new TreeSet<String>();var flows=Fake.DESIGN.feedComponentMolarFlowsMolPerSecond();
+        for(int c=0;c<flows.length;c++){String id=Fake.DESIGN.componentBasis().componentId(c);if(flows[c]>0&&ids.contains(id))design.add(id);}
+        java.util.function.Supplier<List<String>> island=()->world.coordinator.model(world.registry.owner(r.feed())).components();
+        f.runTo(1500);
+        assertFalse(island.get().containsAll(design),"the nitrogen line's island lacks the design's feed: "+island.get());
+        assertEquals(1,f.asked(DriftBands.Trigger.START).size(),"one start, refused, not asked again: "+f.asked(DriftBands.Trigger.START));
+        assertNull(r.ops().run(r.unit()).table);
+        assertTrue(r.ops().compounds(r.feed()).containsAll(design),"the feed port names the design's feed: "+r.ops().compounds(r.feed()));
+        var edits=new ArrayList<WorldTopologyLedger.Edit>();r.ops().grow(edits::addAll);
+        assertEquals(1,edits.size(),"one growth: "+edits);assertEquals(r.feed(),edits.getFirst().id());
+        f.fail=j->false;long grown=world.ledger.onlineTick();
+        world.registry.submit(edits,world.ledger.nextIdentity(),null);
+        f.runTo(grown+1500);
+        assertTrue(island.get().containsAll(design),"the island carries the design's feed: "+island.get());
+        var starts=f.asked(DriftBands.Trigger.START);
+        System.out.printf(Locale.ROOT,"refused start gate: design %d compounds, island %d, starts at %s, grown at %d%n",design.size(),island.get().size(),starts,grown);
+        assertEquals(2,starts.size(),"asked again once: "+starts);
+        assertTrue(starts.get(1)>grown,"after the island grew: "+starts);
+        assertNotNull(r.ops().run(r.unit()).table,"its table applies");
+    }
+    /**
      * A solve the worker did not finish (a deadline) is not a refusal (W2): it is asked once more 30 s after it applied; a
      * second such failure refuses the state.
      */

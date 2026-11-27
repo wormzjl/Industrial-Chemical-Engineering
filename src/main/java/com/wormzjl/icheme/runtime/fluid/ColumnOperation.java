@@ -174,6 +174,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         Refused refused;com.wormzjl.icheme.science.plant.column.Setpoints refusedSetpoints;Condition.Active setpointRefusal;
         /** The design had no operating point at the last request while no table stands: NOT READY, or null. */
         Condition.Active missing;
+        /**
+         * The compounds of the design's feed on the world list (those with a flow), as the last start's request read the
+         * design: what the feed port names for its island ({@link #compounds}, F of batch 2026-11-27-port-lines-and-desalter-unit);
+         * none before a design was read. Memory only.
+         */
+        Set<String> designCompounds=Set.of();
         /** The last solve of the state taken found a compound solidifying in the column (FROZEN, owner D6): the cycle takes nothing until a solve of the state taken finds none. Memory only. */
         Condition.Active frozen;
         /** Rule A in force (owner Q1, C1: rule B, with A where a solve fails): a solve of the short steam was refused, so every input is cut together until the steam is no longer short or its shortage leaves the refused state's bands. */
@@ -1187,12 +1193,22 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var design=solves.design(u);
         if(design==null){if(r.table==null)r.missing=new Condition.Active(Condition.SOLVE_REFUSED,Refusal.NO_OPERATING_POINT.text());return;}
         r.missing=null;
-        ColumnSolve.Taken taken;
-        if(state==null){taken=designTaken(u,design);state=state(taken);}else taken=taken(state,design);
+        ColumnSolve.Taken taken;boolean[] read=null;
+        if(state==null) {
+            taken=designTaken(u,design);
+            var feed=taken.feed();var compounds=new java.util.TreeSet<String>();for(int i=0;i<feed.length;i++)if(feed[i]>0)compounds.add(axis.get(i));
+            r.designCompounds=Set.copyOf(compounds);
+            // The start solves the design's feed on its feed island's list (ColumnSolve.solve). Its state is that feed, holding
+            // only the compounds the island carries ((r3)): a refused start is asked again once the island carries more of
+            // them, or once the feed's composition or rate leaves the bands. An island short of them grows (F, V2).
+            read=feedIsland(u);
+            state=state(read==null?taken:new ColumnSolve.Taken(on(read,feed),taken.feedEnthalpy(),taken.steam()));
+            if(read!=null&&!carries(read,feed))growth.add(u.station(Port.FEED,0).device());
+        } else taken=taken(state,design);
         var setpoints=urgent?u.setpoints():running(u,r.table);
         double designDemand=time().seconds(u.setpoints().designFeedRate()*CYCLE_TICKS);
+        boolean[] held;if(read!=null)held=read;else if(r.table!=null)held=r.table.held();else{held=new boolean[weights.length];Arrays.fill(held,true);}
         if(trigger!=DriftBands.Trigger.SETPOINT&&r.refused!=null&&inside(r.refused,setpoints,state,designDemand))return;
-        boolean[] held;if(r.table!=null)held=r.table.held();else{held=new boolean[weights.length];Arrays.fill(held,true);}
         var pending=new Pending(trigger,tick,setpoints,DriftBands.reference(state,designDemand,setpoints,r.table==null?0:r.table.reference().enthalpySlope()),held);
         double[] duties=urgent||r.table==null?setpoints.pumparoundsPerFeed():relaxed(r.table,setpoints,state);
         // A pumparound band left where the relaxed duties are the table's own (each at its floor or its set point): a solve
@@ -1245,10 +1261,29 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             if(!solves.submit(unit,job,outcome->done(r,pending,outcome))){r.heldJob=job;refusedSolves.add(unit);}
         }
     }
-    /** Whether {@code state}, at set points {@code setpoints}, stands inside the bands of the refused state {@code refused}. */
+    /**
+     * Whether {@code state}, at set points {@code setpoints}, stands inside the bands of the refused state {@code refused}:
+     * the same intensive set points, and no band of {@link DriftBands#check} left (a compound the refused solve did not hold
+     * now fed, the composition, the steam ratios, the throughput).
+     */
     private static boolean inside(Refused refused,Setpoints setpoints,ColumnCycle.Step state,double designDemand) {
         return !refused.state().setpoints().intensivelyDiffers(setpoints)&&DriftBands.check(refused.state(),refused.held(),state,designDemand).isEmpty();
     }
+    /**
+     * Which compounds of the world list the feed port's island carries, or null where the port is in no island yet (the
+     * solve service then holds the job, R-ST4).
+     */
+    private boolean[] feedIsland(ColumnUnit u) {
+        var feed=u.station(Port.FEED,0);Long island=feed==null||feed.device()==0?null:registry.owner(feed.device());
+        if(island==null)return null;
+        var own=coordinator.model(island).components();var carried=new boolean[weights.length];
+        for(int i=0;i<carried.length;i++)carried[i]=own.contains(axis.get(i));
+        return carried;
+    }
+    /** {@code rates} on the world list, each compound {@code carried} does not carry at 0. */
+    static double[] on(boolean[] carried,double[] rates){var out=rates.clone();for(int i=0;i<out.length;i++)if(!carried[i])out[i]=0;return out;}
+    /** Whether {@code carried} carries every compound of {@code rates} with a rate. */
+    static boolean carries(boolean[] carried,double[] rates){for(int i=0;i<rates.length;i++)if(rates[i]>0&&!carried[i])return false;return true;}
     /** A state given as rates (the design's at a start) as one cycle's take, for the bands. */
     private ColumnCycle.Step state(ColumnSolve.Taken taken) {
         double seconds=cycleSeconds();double[] feed=taken.feed();double total=0;
@@ -1700,7 +1735,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         }
         return new PortPlan(node.id(),s.valve(),Math.min(cap,rate),temperature,mine,solids,Double.isFinite(energy/total)?energy/total:Double.NaN,planned);
     }
-    /** The ports whose islands must grow before they give their accounts (V2): queued edits, applied on the engine's tick. */
+    /**
+     * The ports whose islands must grow (V2): an outlet before it gives its account, the feed inlet before its island
+     * carries the design's feed (F); queued edits, applied on the engine's tick.
+     */
     private final Set<Long> growth=new LinkedHashSet<>();
     /**
      * Queues, through {@code submit}, an edit of every port whose account holds a compound its island does not carry (its
@@ -1716,14 +1754,21 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         }
     }
     /**
-     * The compounds outlet port {@code device} may deliver, for its island's list (V2): those its account holds, and Water
+     * The compounds port {@code device} names for its island's list (V2). An outlet: those its account holds, and Water
      * whatever the account holds now (W3b option A: a column's steam and its feed's water reach every product, so the
-     * island is wet from the column's start, not from its first wet product).
+     * island is wet from the column's start, not from its first wet product). The feed inlet: its design feed's compounds
+     * as the last start's request read them (F of batch 2026-11-27-port-lines-and-desalter-unit): the column solves its
+     * start on the feed island's model, so that island carries the design's feed before any of it arrives.
      */
     public Set<String> compounds(long device) {
         Long unit=portUnits.get(device);if(unit==null)return Set.of();var u=topology.column(unit);if(u==null)return Set.of();
         var found=new HashSet<String>();
-        for(var st:u.stations())if(st.device()==device&&!st.port().inlet()){found.add(SplitTable.WATER);var n=st.account().moles();for(int i=0;i<n.length;i++)if(n[i]>0)found.add(axis.get(i));}
+        for(var st:u.stations()) {
+            if(st.device()!=device)continue;
+            if(st.port()==Port.FEED){var r=runs.get(unit);if(r!=null)found.addAll(r.designCompounds);}
+            if(st.port().inlet())continue;
+            found.add(SplitTable.WATER);var n=st.account().moles();for(int i=0;i<n.length;i++)if(n[i]>0)found.add(axis.get(i));
+        }
         return found;
     }
     /** {@code moles} on the world list on island {@code island}'s own list, or null where it holds a compound the island does not carry. */
