@@ -134,6 +134,18 @@ Their documents are on those branches, not on this one.
   ((z4) and the commit before it) and a read of the interval's retry; the parent read both traces and the two
   code sites (review section 13.3). Decided in the main thread: a correction of (z4) at the carried point, scoped
   to placeholders; one traced run decides it; (v1) is not brought with it.
+- 2026-11-27: WP2 built on the build branch (head `36a7fe2c1`, not merged, not pushed): (c1) in three commits whose
+  `src` hunks equal their sources (patch-id, checked by the parent); the reservation branch merged into the build
+  branch; (z4) by hand at state format 55, eight junction build sites; the correction of (z4) at the carried point
+  (`d9ea39117`). Measured by one traced run with the correction: the retry starts from the balance, the first
+  slice has 11 accepted and 12 rejected steps against the baseline's 19 and 23, and the valve regulates its
+  4.985 kg/s from the first accepted step. Recounted by the parent from the stored results: the selection after
+  (z4), 2 906 tests with the one failure; the selection after the correction, `test` 2 078 and `holdGates` 87
+  tests, 0 failures, the named gates among them. Read by the build thread, not tested: `carryModes` does not go
+  through `carriedPoint`.
+- 2026-11-27: WP3 started on the build thread. Its brief: this worktree's `tmp/port-lines-briefs/WP3.md`. The gate
+  first, run once before any fix; the start-mode fix; (v1) specified and held for the main thread's word on the
+  gate's evidence.
 
 ## Open items
 
