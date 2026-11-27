@@ -745,6 +745,29 @@ Their documents are on those branches, not on this one.
     its reflection pins.
   - The build thread has stopped; the wake-up is cancelled. The parent now switches this worktree to a model branch
     cut from `c2da8cc60` (`claude/barrel-pump-model-271126`); this README is next written when it switches back.
+- 2026-11-27, 23:38: the barrel pump's model, built by the parent itself (branch `claude/barrel-pump-model-271126`,
+  one commit `d7f12cdc1` on the build thread's `c2da8cc60`; not merged, not pushed; no test run on it).
+  - What it draws, from the references of the plan's section 5c: the head on a ring of studs with tall nuts, a boss,
+    a step against the barrel's flange and a lifting eye; a reduced drive end; forged necks on reinforcing bosses;
+    four gusseted feet on capped pedestals tied across; the flanged balance line into the suction neck; two drains to
+    a header with hand valves; glands, a seal pot at each end, a larger thrust housing, junction boxes; the lube
+    oil's flat reservoir under the barrel, its filter and pump, its line into both housings.
+  - Three render rounds with `tools/equipment-drawings` (this worktree's `tmp/equipment-drawings/`, views copied to
+    `tmp/barrel-model/`). After the first: a stage shortened to 0.28 of its impeller and 0.03 m, so the hydrotreater
+    case's branches stand two blocks apart; the base back to two blocks wide. The owner on the second: "Looks
+    right", then, on a crop of the lube line by the drive housing, "not connected". Read by the parent: that line
+    ran level with the housing's underside and never touched it; the upper seal line stopped 3 cm short of its
+    chamber; the balance line ended at the suction neck's surface; the reservoir had no line to its pump. All four
+    are joined in the third round, which also shows the smallest and the largest size without broken geometry.
+  - The owner asked for the size basis. Answered: every size follows the duty (the bore from the rated flow at
+    3 m/s, the stages from the head over 300 m, a stage's impeller from its head at 2-pole speed, the barrel 2.1
+    impellers across). A consequence stated to the owner: the barrel is about 1 m across at every bore, so the
+    smallest bore shows a short fat barrel with thin necks.
+  - Sent to the build thread: merge the branch, put the three barrels back into the pinned shape list, accept
+    their three layout rows, restate the two pump rows of the reflection pins, run the selection; stop, changing
+    nothing in the drawing, if a geometry gate fails. The owner's two open questions were not answered and are
+    dropped: the nozzle arrangement stays as drawn ("Looks right"), and "a different back model" was never
+    explained.
 
 ## Open items
 
