@@ -518,8 +518,21 @@ package.
   the analysis (`tmp/world-run-3/REPORT.md`) waits for the parent's word on F2. Also found: the selection runs leave out `left-out.txt`'s methods, so `ProcessUnitTest`'s
   heavy nozzle and room methods never ran on the barrels; run by name, only main's two known failures, which stop before
   the barrels; on a scratch copy with the barrels alone both pass.
+- 2026-11-28: world run 4, the one replay of run 3 on the same code (parent's decision; `tmp/world-run-4/REPORT.md`). Outcome
+  A: no hold, all 7 required tests passed, the review ran its length (fed 5,998, end 7,598, feed 1.005 of the design). F2's
+  test: the three pumparound coolers' tubes book 13,093 / 21,012 / 13,238 kW at every report, their duties, cooler 2's outlet
+  429 to 430.5 K; E-101's sides agree within 1.4 %. V-101 removes 0.90 of the salt (146.4 to 14.5 mg/kg). So run 3's first
+  hold (committed 5,388 to 5,397, before any fed cycle) was the 3 s wall budget passed by chance near the fill's end, and the
+  start is sensitive to that budget (open item). Known to fail on the branch: `ProcessUnitTest`'s
+  `everyUnitsDecksAreWalkedAndLaddersClimbed` (GAS_TURBINE) and `everyNozzleLeavesAFreeBlockForItsPipe` (COMBUSTION_ENGINE),
+  main's defects, in `left-out.txt`; both stop before the barrels, which pass both checks on a scratch copy at 2 and 4 poles
+  (not a committed test).
 
 ## Open items
+
+- The test world's start is sensitive to the 3 s wall budget per island round (`wallBudgetMilliseconds`): a round near the
+  fill's end that passes it holds the charge islands and the start fails at FED (run 3); the replay passed (run 4). Not traced
+  further; one worker on an unthrottled GameTest server.
 
 - WP8: the code guide's lines for the port rule and the move (`PortConditions`, `ColumnOperation.move`) wait for merge
   prep. The fluid GameTests and the campaign are due (`ColumnOperation`, `FluidWorldAuthority` changed): the final lane's.
