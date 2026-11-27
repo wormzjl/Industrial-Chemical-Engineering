@@ -321,6 +321,26 @@ Their documents are on those branches, not on this one.
     so the valve cannot lift. Refusing the fitting would go against the owner's "optional PSV"; a relief law in the
     unit's cycle belongs to the owner's design-pressure package. One gate case pins that it compiles and holds
     nothing.
+- 2026-11-27: WP6's W1 and item E built on the build branch (head `5ca5f9244`, not merged, not pushed), reviewed by
+  the parent.
+  - Checked in the stored results (`tmp/wp6-run/` of the build worktree): the selection since the port's first
+    commit, `test` 1 275, `holdGates` 98, `equipmentGates` 29 and the 12 left-out methods, 0 failures; E's selection
+    `test` 895 and `equipmentGates` 345 with one failure each, both in the new tests' own code, then the changed
+    classes 32 of 32.
+  - Read: the test world's files differ from `328a228a5` only by the probe's log lines in `CrudeUnitPlant`; the
+    sample's tool writes `crude_unit.json` byte for byte the source's (the build thread's run); the plant fits no
+    instrument on the desalter by hand; E's production change is the `manual` flag from the built-in policy, the
+    `DESALTER:TEMPERATURE` input and the explicit dispatch.
+  - The build thread's checklist (`tmp/wp6-run/CHECKLIST.md`): no start step rests on a rule left out; the
+    timeline expects the fill at 6 300 to 6 500 online ticks and the review's end near 8 600; each start step gives
+    up after 6 000 ticks; the task makes a fresh world and leaves its folder; a clean stop saves state 56.
+  - The run is held for one check, by reading and arithmetic: `fed()` and the review's end need 0.5 of the design
+    feed's moles; the checklist has 0.52 by mass at 83 kg/s and no molar figure, and the sample's commit calls the
+    desalter "unsized". Asked: the desalter's feed and ratio sets in the plant, the unit's steady oil outlet in
+    mol/s against the pass figure, and the ticks to reach it.
+  - Decided by the parent for the run (the owner away): a 20 000-tick timeout on the review's test, one line, a
+    deliberate difference from the source; no kill for length; on a hold the start's own patience ends it and the
+    server saves; no read-back and no replay until briefed; no log line added for solver counters.
 
 ## Open items
 
