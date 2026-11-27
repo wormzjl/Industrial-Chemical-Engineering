@@ -341,6 +341,17 @@ Their documents are on those branches, not on this one.
   - Decided by the parent for the run (the owner away): a 20 000-tick timeout on the review's test, one line, a
     deliberate difference from the source; no kill for length; on a hold the start's own patience ends it and the
     server saves; no read-back and no replay until briefed; no log line added for solver counters.
+- 2026-11-27: the pass figure checked by the build thread (read and computed; build head `853e36b5f`). The plant's
+  V-101 is sized, not the fallback case: `feedSet()` 159.42 kg/s and `ratioSet()` 0.050, beside a charge pump of
+  167.39 kg/s. The design feed is 710.33 mol/s, so the review's bar is 355.2 mol/s (79.7 kg/s of oil). The crude
+  is dry, so the oil out equals the crude valve's take: 710 mol/s at the set, 1.00 of the design. The old run 2's
+  fill gave 132 kg/s arriving (computed from 189.67 m³ over about 5 860 ticks; cause of the shortfall under the set
+  not traced), 0.83 of the design. Either is over the bar. A correction: the plan's "83 kg/s at the tower" was the
+  saved island's opening flow, not a plant figure. In runs 1 and 2 the oil never reached the tower. A test timeout
+  fails the test and the server then saves and stops (read in the NeoForge sources); the plant's build takes no
+  game tick. The prerequisite tasks up to `prepareReviewWorldServerRun` passed from the cache.
+- 2026-11-27, 18:50: W2 released by the parent (the owner away, inside the plan's one run): the 20 000-tick timeout
+  first, then `runReviewWorldServer -PreviewBatch=review-column-test-world`, once, in the background.
 
 ## Open items
 
