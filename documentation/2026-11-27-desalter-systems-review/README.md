@@ -108,6 +108,10 @@ Their documents are on those branches, not on this one.
   classes); three commits do not compile their test sources alone. A follow-up was sent: a gate in
   `ColumnSolveTest` for the start refusal, which no test ran. Left for the final lane: chain-100, the GameTests,
   the campaign.
+- 2026-11-27: WP1's follow-up done (head `5c639b922`): `ColumnSolveTest.aStartWhoseFeedIslandLacksADesignCompoundIsRefusedNamingIt`
+  drives a real START on an island lacking four of the design's feed compounds and on a nitrogen line lacking all of
+  them; both are refused with the naming text. Checked by the parent: the test's diff, and 16 tests with 0 failures
+  in the stored result. WP1 is complete on its branch; nothing is merged or pushed.
 
 ## Open items
 
