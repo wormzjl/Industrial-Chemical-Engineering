@@ -628,6 +628,21 @@ Their documents are on those branches, not on this one.
     the steam at the port's registered pressure. Before any edit the build thread computes the start reference's
     enthalpy offset against the drift band, the one path by which the move could ask a solve right after the start.
   - Not proven headless: a hold at the port islands' recompile. A loaded world keeps its ports until a restart.
+- 2026-11-27: WP7's step 1 (the build thread's report; its branch at `f778ecf92`, not merged, not pushed).
+  - Part A, the sizer's head limit on the casing's own range, is built and green (measured: test 2,335 with
+    `UnitSizingTest` 58 of 58 after one slip of the test's own, holdGates 51, equipmentGates 342). The row reads the
+    load's head against 300 m times the curve's share at its flow; `mostHead` stays 204.5 m and only Auto's type
+    choice reads it. Moved, as predicted before the run: `LimitTest` line 35, 2e6 Pa to 300 m; `UnitSizingTest`
+    line 81, restated at 320 m. A slip of the parent's brief: the curve's share at 0.70 of the rated flow is
+    1.0945; 1.0938 is at 730 over 1,039 m³/h.
+  - Part B, the charge pump at 19.5 bar (1.207 of the run's flow, computed; 19.4 bar gives 1.198), stopped on the
+    parent's rule: a stream after V-101 moves. Measured from the sample tool's log: V-101 is 0.040 K warmer, H-101's
+    duty 14.0 kW lower, the column and everything after H-101 unchanged. Computed: the 15.4 kW of extra shaft work
+    warms the crude 0.039 K. The old comment's 1.147 at 18.8 bar was wrong; the method gives 1.143.
+  - Decided by the parent, for the owner's veto: 19.5 bar stands (the owner's 20 % spare), on one check before any
+    pin is restated: the energy from P-101's suction to H-101's outlet closes within 0.5 kW from the two logs (the
+    shaft work against H-101's duty and the brine's enthalpy; the parent expects about 1.4 kW in the brine). The
+    premise is not taken on the computation alone: the last one taken so cost 16 pins. Then WP8's step 1 starts.
 
 ## Open items
 
