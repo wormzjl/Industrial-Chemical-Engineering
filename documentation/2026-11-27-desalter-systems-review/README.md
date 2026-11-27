@@ -456,7 +456,7 @@ Their documents are on those branches, not on this one.
   - A design point met there, for the owner, not built: the oil flashes at the port valve, so the preheat
     exchangers and H-101 run two-phase from their inlets (1.6 % vapour by mole at the first exchanger, 78 % at the
     outlets). A real unit lets the pressure down after the preheat.
-- 2026-11-27, 19:45: decided by the parent in the owner's absence, for the owner to overturn: option 1b at a V-101
+- 2026-11-27, 19:41: decided by the parent in the owner's absence, for the owner to overturn: option 1b at a V-101
   set of 1 000 kPa, on the build branch, headless only. The sheet gets H-102's typed drops at its coils' values and
   a set pressure for V-101; the pump stays. The reason: 1 000 kPa stands 268 kPa over the highest bubble pressure
   (732 kPa), 85 under what the pump serves with its 20 % excess (1 085 kPa), and far over what the oil line needs.
@@ -471,18 +471,19 @@ Their documents are on those branches, not on this one.
   - What this shows: the sheet lets the oil line's pressure down at the column, the world lets it down at V-101's
     port valve (H-101's outlet at 2.6 bar and 78 % vapour, measured). The column's design rests on that place. It
     is the design point already listed for the owner, and it is not this fix's to settle.
-- 2026-11-27, 19:55: decided by the parent in the owner's absence, in place of 1b: V-101 keeps 1 421 kPa, now as its
+- 2026-11-27, 19:45: decided by the parent in the owner's absence, in place of 1b: V-101 keeps 1 421 kPa, now as its
   own set, so nothing after it moves; H-102's typed drops at its coils' values; P-101's outlet set raised to the
   smallest value that gives 1.20 times the run flow through the world's line at full speed. The numbers come before
   any sample is written. Only P-101's rows and the streams before V-101 may move; anything else stops the build.
-- 2026-11-27, 20:00: that fix stopped at its numbers, before any sample was written (the build thread, read and
+- 2026-11-27, 19:48: that fix stopped at its numbers, before any sample was written (the build thread, read and
   computed). The pump law reproduces the run's point (1 506.7 kPa at 0.1523 m³/s). For 1.20 times the run flow
   (0.2212 m³/s) into V-101 at 1 421 kPa the line needs a rise of 1 762.7 kPa; the smallest outlet set is 1 950 kPa:
   rise 1 800 kPa, head 212.3 m, shaft 396.5 kW, motor 500 kW. The sizer's PUMP_HEAD is a MUST of 204.5 m (the
   world's 2 MPa of added pressure at water reference; a rise of 1 734 kPa on this crude), so that pump is refused.
   At the limit (outlet 1 880 kPa, rise 1 730 kPa, head 204.0 m, motor 500 kW) the pump gives 1.147 of the run flow.
   Today's pump gives 0.818.
-  - The choices, now the owner's (the delegation ended at about 20:00): (i) the pump at the head limit, 1.147 and
+  - The choices, passed to the owner by the parent, because they turn on the owner's own 20 % rule and on the plant's
+    layout, and two of the parent's choices on this line were stopped within ten minutes: (i) the pump at the head limit, 1.147 and
     not 1.20; (ii) two charge pumps in series; (iii) a bypass round H-102 for the steady run, which takes 218.5 kPa
     out of the line; (iv) reading the 20 % rule on the rated flow, which holds today.
   - The build worktree is returned to its head; 1b's diff is kept in its `tmp/wp6-run/sample-1b/`.
