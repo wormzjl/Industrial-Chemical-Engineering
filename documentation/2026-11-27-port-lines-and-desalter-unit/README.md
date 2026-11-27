@@ -5,7 +5,7 @@ fixes that stand alone, the port line's start modes, the burners, then the desal
 
 Lanes: fluid step, fluid laws, thermo, plant, runtime (WP1); equipment, client and flowsheet join with WP5. Class: DEFECT.
 
-Status: In progress since 2026-11-27 (WP1 and WP2 built 2026-11-27; WP3 stopped and open 2026-11-27). Branch `claude/port-lines-and-desalter-unit-211126`, cut from `main`
+Status: In progress since 2026-11-27 (WP1 and WP2 built 2026-11-27; WP3 stopped and open, WP4 built 2026-11-27). Branch `claude/port-lines-and-desalter-unit-211126`, cut from `main`
 `95484a59b`; worktree `.claude/worktrees/port-lines-and-desalter-unit-211126`. WP1 approved by the owner on
 2026-11-27 ("Approve WP1"); WP2 to WP6 wait for their format numbers on `main` and the owner's approval, package by
 package.
@@ -27,6 +27,8 @@ package.
   `IslandSets`, `FluidCheckpointCodec` (state format 55), `documentation/reference/FORMATS.md`.
 - WP3 (WIP): `ControlConstraints` (`shutLines`), `DeviceModes` (`drivenBackward`), `PassiveStepSolver` (the accepted
   mode of a standing valve, the re-layout after a device change), `StartSeeds` (`changedArrivals`, `changedFlows`).
+- WP4: `FiredHeaters` (the still span, `target`, the fuel booking), `FiredCoil` (the floors, `unplanned`),
+  `PassiveStepSolver.plan` (its `FiredCoil` case).
 
 ## History
 
@@ -130,6 +132,35 @@ package.
   (`PhaseLayout.junctionRows`) are the basis-1 mass fractions, continuity (net mass flow, kg/s), enthalpy, then
   normalisation, so with 21 components row 20 is continuity and row 21 enthalpy. The parent's decision: no further rule
   is ported; WP4 goes on from this head, and its port-line case's first-slice number decides WP3.
+- 2026-11-27: WP4 built (`0b0b56e89`, owner's decisions O6 and P5: fire follows flow). `FiredHeaters.booked`: a still
+  radiant span (under 1e-6 kg/s) asks no demand, clears `delivering` and wakes the fuel islands; the heater is marked
+  still (not saved, like `delivering`), so `target` asks no fuel, the debt included, which waits for the stream, and a
+  fuel slice booked while still sets no delivery (read: with both islands dispatched together, the fuel slice planned
+  while the stream flowed delivered after the still booking and latched `delivering`, so the restart fired at limit 1).
+  The still-tubes rule and its comment are gone. `FiredCoil.heat`'s first form and its step form without a fitting floor
+  at 0; `FiredCoil.unplanned` (moved from the plan's no-curve line before the gates' first run, then changed) fires only
+  where the limit allows heat. `delivering` is not saved (read). The gates failed before the change (6 cases: the
+  still-tubes demand, the latched limit, the negative heat, the no-curve firing) and pass after it, one run each.
+  `FiredHeaterFuelTest` (14): the still-tubes case is replaced by four: a still coil burns nothing and its first stream
+  relights the burners; the same with both islands dispatched together; a stop and a restart with a live debt (47.7 MJ,
+  held through 6 still rounds, repaid after the relight); a stop beside a delivering fuel slice. Measured on the rig (water
+  at 2.01 kg/s, set 443.15 K, duty 3.5 MW, 20 s slices): the first flowing slice takes no heat and asks the duty's fuel;
+  the outlet stands at 443.11 K one round later (two together); the outlet buffer 9.70 kg, τ 4.8 s, τ ln 2 3.3 s. The duty
+  bound is read on slice averages (5 steps each): at most 1220 kW of 3500. `aHeaterThatKnowsNoFuelIslandWakesTheIslands
+  HoldingItsBurners` rested on the still-tubes demand: restated on a flowing stream, its assertions unchanged.
+  `FiredCoilTest` (7): a stream above the set point takes 0 in every form; limit 0 takes 0 with or without a curve.
+  `PortLineFirstOpeningTest.theOpeningWithTheBurnersOutCommitsAndItsOutletsReachTheSetPoint`, the plant's opening after
+  WP4 (coils at limit 0 for the opening and the slice after, then 1): the opening commits whole in 3 attempts, 2 accepted,
+  1 refused (iteration limit), 8 passes, 28 Newton solves, 129 iterations, 156 backtracks, the oil valve regulating and
+  the feed valve open at 83.5469 kg/s. The old branch's prototype: 1 attempt, 2 passes, 17 solves, 36 iterations, 0
+  backtracks; this branch's WP3 gate with the coils at firing 1: 13 attempts, 58 passes, 6 refused. 50 slices after it
+  commit whole, 0 refused; the most heat over duty in a slice 0.955 (old, per step: 0.936). The radiant outlets 423.9 and
+  421.5 K (slice 2), 495.3 and 489.2 K (5), 578.2 and 569.0 K (10), 638.15 and 638.15 K (50); the old branch 636.3 and
+  632.7 K at its 51st. The buffers after the opening: 164.5 and 167.6 kg at the radiant outlets (old 580.45 kg), 49 to
+  210 kg elsewhere. The selection since `7af0f402b^` (`test` 346 of 670 classes, `holdGates` 6 of 11,
+  `equipmentGates` 10 of 36; `FiredHeaterFuelTest` and `FiredCoilTest` left out of it: their passes after the change
+  stand, only a comment changed since) ran once: 2,064, 91 and 108 tests; the only failures are WP3's three cases, red
+  and unedited. No pinned reference moved; the printed lines were not compared.
 
 ## Open items
 
@@ -140,11 +171,16 @@ package.
   limit, so its lag at the plant's flow follows the phase its line first saw (580 kg or 4 628 kg on the test
   world's heater lines) and the excess of the bore over the flow (review section 13.1).
 - The code guide chapters for (c1), (z4) and its correction wait for merge prep.
-- WP3: whether B and (v1) stay, and whether (z1) comes, are the owner's, after WP4's port-line number. Not traced: the
+- WP3: whether B and (v1) stay, and whether (z1) comes, are the owner's, on WP4's port-line number (the opening with
+  the burners out: committed whole, 3 attempts, 1 refused). Not traced: the
   stall at 120.8 on junction 30's continuity row after a taking at the converged-pass site, with a regulated balance
   that does not converge. `carryModes` does not go through `carriedPoint`, and no rig with a mover and placeholders has
-  tested it. No selection was run for B and (v1); WP4's selection, since WP3's first commit, covers them.
-- WP4 to WP6: not started.
+  tested it. B and (v1) are covered by WP4's selection (since WP3's first commit).
+- WP4: the code guide's fired-heater text waits for merge prep. A stream's first slice after the burners relit asks the
+  duty's fuel, so the fuel it burns beyond the stream's need goes up the stack (on the rig 6.2 MW fired for one slice
+  against 2.2 MW the next); with both islands dispatched together NO FUEL shows for the first flowing slice (read, not measured). Not
+  measured: a heater whose stream stops for less than a slice; the duty bound per step (slice averages only).
+- WP5 and WP6: not started.
 - WP5: whether the (e1) test's crude-valve case, with its flow part, returns depends on the form the unit has there
   (source `6e95aa8df`); `DesalterFieldWorldTest`'s F6 case retires with the in-island path.
 - A start with a table standing (`rebuildProbes`) also takes the new branch: its `held` is what the feed island
