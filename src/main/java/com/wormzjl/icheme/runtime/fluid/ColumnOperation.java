@@ -12,6 +12,7 @@ import com.wormzjl.icheme.science.plant.column.Refusal;
 import com.wormzjl.icheme.science.plant.column.Setpoints;
 import com.wormzjl.icheme.science.plant.column.DriftBands;
 import com.wormzjl.icheme.science.plant.column.Port;
+import com.wormzjl.icheme.science.plant.column.PortConditions;
 import com.wormzjl.icheme.science.plant.column.SplitTable;
 import com.wormzjl.icheme.science.plant.port.PortAccounts;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
@@ -180,6 +181,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
          * none before a design was read. Memory only.
          */
         Set<String> designCompounds=Set.of();
+        /**
+         * Each port the run's first table moves to its stage pressure, by device, until its edit is submitted ({@link #move},
+         * WP8 of batch 2026-11-27-port-lines-and-desalter-unit). Memory only: a run restored with its table moves nothing.
+         */
+        final Map<Long,Double> moves=new LinkedHashMap<>();
         /** The last solve of the state taken found a compound solidifying in the column (FROZEN, owner D6): the cycle takes nothing until a solve of the state taken finds none. Memory only. */
         Condition.Active frozen;
         /** Rule A in force (owner Q1, C1: rule B, with A where a solve fails): a solve of the short steam was refused, so every input is cut together until the steam is no longer short or its shortage leaves the refused state's bands. */
@@ -954,7 +960,51 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(enthalpy.length!=table.products().size())throw new IllegalArgumentException("One enthalpy row per product");
         var u=topology.column(unit);
         for(var p:table.products())if(u.station(p.port(),p.index())==null)throw new IllegalArgumentException("Product "+p.port()+" "+p.index()+" has no station");
+        boolean first=r.table==null;
         r.table=table;r.enthalpy=ColumnSolve.copy(enthalpy);publish(r,List.of(),null);
+        if(first)firstTable(r,u,table);
+    }
+    /** A port is moved where its stage pressure stands more than this off its registration's, Pa. */
+    static final double MOVE_PASCAL=1;
+    /**
+     * The run's first table {@code table} (WP8 of batch 2026-11-27-port-lines-and-desalter-unit; the owner's "from the
+     * start"): each port of {@code u} is to stand at its stage pressure, the table's drop at its own feed shared over the
+     * trays ({@link PortConditions#pressure}); a port more than {@link #MOVE_PASCAL} off it waits in {@link Run#moves}.
+     * Nothing where the table has no hydraulics, the unit no design or one tray: the ports keep the start's estimate.
+     */
+    private void firstTable(Run r,ColumnUnit u,SplitTable table) {
+        var design=solves.design(u);var flood=table.flood();
+        if(design==null||!flood.known()||design.stageCount()<2)return;
+        double interval=flood.drop(1)/(design.stageCount()-1);
+        if(!(interval>=0)||!Double.isFinite(interval))return;
+        for(var s:u.stations()) {
+            if(s.device()==0)continue;
+            var registration=topology.latest().get(s.device());if(registration==null)continue;
+            double target=PortConditions.pressure(design,interval,s.port(),s.index());
+            if(target>0&&Double.isFinite(target)&&Math.abs(target-registration.spec().pressure())>MOVE_PASCAL)r.moves.put(s.device(),target);
+        }
+    }
+    /**
+     * Submits, through {@code submit}, the edit of each port a run's first table moved ({@link #firstTable}): its
+     * registration at its next revision at its stage pressure, which initialises its boundary again and recompiles its island
+     * on the engine's schedule. The world calls it in the tick the table is installed in, after the cycles, so the edit is
+     * queued in that tick (a queued event is saved with the world) and applies when its island reaches its fence. A port
+     * with an event already queued keeps its move until a later call; a port waiting to grow too gets the one edit. A port
+     * that left its run is forgotten.
+     */
+    public void move(java.util.function.Consumer<List<WorldTopologyLedger.Edit>> submit) {
+        for(var r:runs.values()) {
+            if(r.moves.isEmpty())continue;
+            for(var i=r.moves.entrySet().iterator();i.hasNext();) {
+                var e=i.next();long device=e.getKey();
+                var registration=topology.latest().get(device);
+                if(registration==null||!Long.valueOf(r.unit).equals(portUnits.get(device))){i.remove();continue;}
+                if(topology.pending(device))continue;
+                i.remove();boolean grown=growth.remove(device);
+                var spec=registration.spec().withPressure(e.getValue());
+                if(spec!=registration.spec()||grown)submit.accept(List.of(new WorldTopologyLedger.Edit(device,new WorldTopologyLedger.Registration(registration.device(),spec,Math.addExact(registration.revision(),1)))));
+            }
+        }
     }
     /**
      * The set points of unit {@code unit} were applied (W2): a refusal of the ones requested before is forgotten, so the next
@@ -1157,11 +1207,13 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         }
         String refused=p.outcome instanceof ColumnSolve.Solved s?missingStation(u,s.table()):null;
         if(p.outcome instanceof ColumnSolve.Solved s&&refused==null) {
+            boolean first=r.table==null;
             r.before=r.table;r.table=s.table();r.curvesBefore=r.curves;r.curves=s.drawCurves();r.enthalpy=s.enthalpy();r.seed=s.seed();r.probes=probes(s.inspection(),s.table());r.rebuildProbes=false;r.tableTick=p.tick;r.applied=tick;r.solvedCondenser=s.solvedCondenser();r.solvedBy=p.trigger;r.warm=s.route().contains("warm");
             r.pumparoundCompositions=pumparoundCompositions(s.inspection());
             r.routed=s.note().isEmpty()?null:new Condition.Active(Condition.FEED_WATER_ROUTED,s.note());
             r.advisories=s.advisories().stream().map(a->new Condition.Active(Condition.ADVISORY,a)).toList();
             r.refused=null;r.retried=false;r.frozen=null;
+            if(first)firstTable(r,u,s.table());
             // The requested set points are in force: no refusal of them stands.
             if(p.trigger==DriftBands.Trigger.SETPOINT||p.trigger==DriftBands.Trigger.START){r.refusedSetpoints=null;r.setpointRefusal=null;}
             // Only a solve of the short steam itself lifts rule A: one at A's own state says nothing of B's.
@@ -1761,14 +1813,17 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     /**
      * Queues, through {@code submit}, an edit of every port whose account holds a compound its island does not carry (its
      * registration at its next revision, which recompiles its island on the engine's schedule with the compounds the port
-     * delivers, {@link #compounds}); a port with an event already queued waits for it. Nothing when none is waiting.
+     * delivers, {@link #compounds}); a port with an event already queued waits for it. Nothing when none is waiting. A port
+     * its run's first table moved ({@link #move}) is moved by the same edit.
      */
     public void grow(java.util.function.Consumer<List<WorldTopologyLedger.Edit>> submit) {
         if(growth.isEmpty())return;
         var waiting=List.copyOf(growth);growth.clear();
         for(long device:waiting) {
             var r=topology.latest().get(device);if(r==null||topology.pending(device))continue;
-            submit.accept(List.of(new WorldTopologyLedger.Edit(device,new WorldTopologyLedger.Registration(r.device(),r.spec(),Math.addExact(r.revision(),1)))));
+            Long unit=portUnits.get(device);var run=unit==null?null:runs.get(unit);Double moved=run==null?null:run.moves.remove(device);
+            var spec=moved==null?r.spec():r.spec().withPressure(moved);
+            submit.accept(List.of(new WorldTopologyLedger.Edit(device,new WorldTopologyLedger.Registration(r.device(),spec,Math.addExact(r.revision(),1)))));
         }
     }
     /**

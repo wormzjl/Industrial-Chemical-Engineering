@@ -2034,6 +2034,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // A converter's queued settings (W4), each a fact its island reads at its next slice.
         converters.applyQueued();
         runtime.tick();
+        // A column's ports moved to their stage pressures by its run's first table, installed in this tick's cycles (WP8):
+        // edits queued in that tick, so a save keeps them.
+        columns.move(edits->submit(edits,topology.nextIdentity()));
         if(topology.hasPendingEvents()){applyPending();runtime.coordinator().pumpIfUseful();}
         // Shaft events apply after the devices they name (W3), then their trains recompile and wake what moved.
         if(shafts.hasEvents()&&propertyHold==null){shafts.apply();if(topology.hasPendingEvents())applyPending();runtime.coordinator().pumpIfUseful();}

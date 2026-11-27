@@ -1276,6 +1276,73 @@ class ColumnRunTest {
         assertNull(equipment.at(master, ignored -> null, tags::get));
     }
 
+    /**
+     * WP8 of batch 2026-11-27-port-lines-and-desalter-unit: the run's first table with hydraulics moves each port to its stage
+     * pressure once, the table's drop at its own feed shared over the trays. The Fake's design is the default crude column
+     * (40 trays, top 250 kPa); a drop of 1,000 + 3,000 Pa gives 102.56 Pa an interval, so the feed on tray 37 goes from the
+     * rig's 150 kPa to 253.69 kPa, and the distillate, at the top already, stays. A port with an event queued keeps its move
+     * until the event applies; a second table moves nothing; a run restored with its table, and its rebuildProbes solve,
+     * move nothing.
+     */
+    @Test void theRunsFirstTableMovesEachPortToItsStageOnce() {
+        var f=new Fake(0);f.flood=j->new SplitTable.Flood(1,12,true,1000,3000);var r=rig(0,f);f.world=r.world();var world=r.world();var ops=r.ops();long unit=r.unit();
+        f.runTo(1500);
+        var run=ops.run(unit);assertNotNull(run.table,ops.status(unit));
+        var design=Fake.DESIGN;double interval=4000.0/(design.stageCount()-1),target=design.topPressurePascal()+(design.feedStageNumber()-1)*interval;
+        assertEquals(250_000,design.topPressurePascal());
+        assertEquals(253_692.3,target,.1);
+        assertEquals(Map.of(r.feed(),target),run.moves,"the feed moves; the distillate stands at the top already");
+        assertEquals(250_000,world.ledger.latest().get(r.product()).spec().pressure(),0);
+        // A port with an event queued keeps its move until the event applies.
+        var queued=world.ledger.latest().get(r.feed());
+        world.registry.submit(List.of(new WorldTopologyLedger.Edit(r.feed(),new WorldTopologyLedger.Registration(queued.device(),queued.spec(),queued.revision()+1))),world.ledger.nextIdentity(),null);
+        var edits=new ArrayList<WorldTopologyLedger.Edit>();ops.move(edits::addAll);
+        assertTrue(edits.isEmpty(),"waits for the queued event: "+edits);
+        assertEquals(target,run.moves.get(r.feed()));
+        // The event applies once its island reaches the event's fence.
+        for(long cap=world.ledger.onlineTick()+2000;world.ledger.pending(r.feed())&&world.ledger.onlineTick()<cap;)f.runTo(world.ledger.onlineTick()+1);
+        assertFalse(world.ledger.pending(r.feed()),"the queued event applied");
+        ops.move(edits::addAll);
+        assertEquals(1,edits.size(),edits::toString);
+        var moved=edits.getFirst();
+        assertEquals(r.feed(),moved.id());
+        assertEquals(target,moved.replacement().spec().pressure(),0);
+        assertEquals(queued.revision()+2,moved.replacement().revision());
+        assertEquals(queued.spec().withPressure(target),moved.replacement().spec(),"the spec the same but for its pressure");
+        assertTrue(run.moves.isEmpty());
+        world.registry.submit(edits,world.ledger.nextIdentity(),null);
+        f.runTo(world.ledger.onlineTick()+300);
+        double node=Double.NaN;
+        for(var island:world.coordinator.snapshots())for(var n:island.graph().reservoirs())if(n.id()==r.feed())node=n.state().pressure();
+        System.out.printf(Locale.ROOT,"port move gate: feed %.1f Pa to %.1f Pa, node %.1f Pa; status %s%n",queued.spec().pressure(),target,node,ops.status(unit));
+        assertEquals(target,node,1e-6,"the feed's node at its stage");
+        assertFalse(ops.status(unit).contains("failed"),ops.status(unit));
+        // A second table moves nothing.
+        ops.table(unit,run.table.withFlood(new SplitTable.Flood(1,12,true,2000,6000)),run.enthalpy);
+        assertTrue(run.moves.isEmpty(),"a later table: "+run.moves);
+        // A run restored with its table moves nothing, nor does the solve that rebuilds its probes.
+        var bytes=FluidCheckpointCodec.encodeTopology(world.ledger.snapshot());
+        var saved=FluidCheckpointCodec.decodeTopology(bytes,world.ledger.onlineTick(),k->world.model);
+        var again=new EventPathWorld(1,saved,world.entries());
+        var g=new Fake(0);g.world=again;g.model=again.model;g.flood=f.flood;
+        var restored=new ColumnOperation(again.ledger,again.registry,again.coordinator,again.model);
+        restored.solves(g);again.coordinator.ports(restored);restored.refresh();
+        var back=restored.run(unit);
+        assertNotNull(back.table,"restored with its table");
+        assertTrue(back.moves.isEmpty(),"a restored run: "+back.moves);
+        g.runTo(again.ledger.onlineTick()+1000);
+        assertFalse(g.jobs.isEmpty(),"its probes are rebuilt by a solve");
+        assertTrue(back.moves.isEmpty(),"after the rebuildProbes solve: "+back.moves);
+        assertEquals(target,again.ledger.latest().get(r.feed()).spec().pressure(),0,"the feed keeps its stage pressure");
+    }
+    /** A first table without hydraulics (the Fake's default, a prescribed drop) moves no port (WP8). */
+    @Test void aFirstTableWithoutHydraulicsMovesNoPort() {
+        var f=new Fake(0);var r=rig(0,f);f.world=r.world();
+        f.runTo(1500);
+        var run=r.ops().run(r.unit());
+        assertNotNull(run.table,r.ops().status(r.unit()));
+        assertTrue(run.moves.isEmpty(),run.moves::toString);
+    }
     /** A solver's hydraulics where the worst tray stands at 0.6 of flood per unit of reflux ratio at the design feed (0.5 mol/s): tray 12, vapour limited. */
     private static SplitTable.Flood floodByReflux(ColumnSolve.Job job){return new SplitTable.Flood(.6*job.setpoints().refluxRatio()/.5,12,true,1000,3000);}
     private void reflux(Rig r,double ratio){var u=r.world().ledger.column(r.unit());var s=u.setpoints();
