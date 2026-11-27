@@ -1621,23 +1621,29 @@ public final class CrudeUnitPlant {
             if (chargeEnd == null) return true;
             boolean hot = hot();
             if (hot || ++warming % 600 == 0 || warming <= 200 && warming % 20 == 0 || warming >= HOT_TICKS) {
-                var outlets = new ArrayList<String>();
-                for (var h : heaters) {
-                    var ids = com.wormzjl.icheme.world.level.block.EquipmentStructure.sideIdentities(plant.level, h);
-                    for (long id : ids) {
-                        var heat = plant.world.view(id).heat();
-                        outlets.add(heat == null ? "-" : String.format(Locale.ROOT, "%.1f/%.0fkW", heat.outletTemperature(), heat.heatWatt() / 1000));
-                        long burners = plant.world.burners().burnersOf(id);
-                        if (burners != 0) {
-                            var b = plant.world.burners().view(burners);
-                            outlets.add(b == null ? "burners -" : String.format(Locale.ROOT, "burners demand=%.0fkW fired=%.0fkW fuel=%.3fkg/s %s", b.demand() / 1000, b.fired() / 1000, b.fuelFlow(), b.alarms()));
-                        }
-                    }
-                }
+                var outlets = heaterReadings();
                 IChemE.LOGGER.info("review_operation warming ticks={} hot={} charge_K={} charge=\"{}\" heaters={} crude=\"{}\"", warming, hot,
                         String.format(Locale.ROOT, "%.1f", chargeTemperature()), plant.world.view(id(chargeEnd)).status(), outlets, plant.world.view(id(feed)).status());
             }
             return hot || warming >= HOT_TICKS;
+        }
+
+        /** Each fired heater's sides, outlet K and duty kW, with their burners' demand, firing, fuel and alarms. */
+        private List<String> heaterReadings() {
+            var outlets = new ArrayList<String>();
+            for (var h : heaters) {
+                var ids = com.wormzjl.icheme.world.level.block.EquipmentStructure.sideIdentities(plant.level, h);
+                for (long id : ids) {
+                    var heat = plant.world.view(id).heat();
+                    outlets.add(heat == null ? "-" : String.format(Locale.ROOT, "%.1f/%.0fkW", heat.outletTemperature(), heat.heatWatt() / 1000));
+                    long burners = plant.world.burners().burnersOf(id);
+                    if (burners != 0) {
+                        var b = plant.world.burners().view(burners);
+                        outlets.add(b == null ? "burners -" : String.format(Locale.ROOT, "burners demand=%.0fkW fired=%.0fkW fuel=%.3fkg/s %s", b.demand() / 1000, b.fired() / 1000, b.fuelFlow(), b.alarms()));
+                    }
+                }
+            }
+            return outlets;
         }
 
         /**
@@ -1885,7 +1891,17 @@ public final class CrudeUnitPlant {
                             state == null ? "-" : String.format(Locale.ROOT, "%.1f", state.temperature()), state == null ? "-" : String.format(Locale.ROOT, "%.1f", state.pressure() / 1000),
                             geometry == null || state == null ? "-" : String.format(Locale.ROOT, "%.3f", geometry.heightAt(Math.min(water, geometry.capacity()))),
                             state == null ? "-" : String.format(Locale.ROOT, "%.3f", water), plant.world.view(id(wash)).status(), plant.world.view(id(ends.get(BRINE))).status());
+                    // Its salt over the last slice, mg of sodium chloride per kg of oil, and each nozzle's line flow (F3).
+                    var salt = held.tank() == null ? null : held.tank().desalter();
+                    IChemE.LOGGER.info("review_operation t={} desalter salt_in_mg_kg={} salt_out_mg_kg={} removed={} wash_kg_kg={}", ticks,
+                            salt == null || salt.saltIn() == null ? "-" : String.format(Locale.ROOT, "%.3f", salt.saltIn()),
+                            salt == null || salt.saltOut() == null ? "-" : String.format(Locale.ROOT, "%.3f", salt.saltOut()),
+                            salt == null || salt.removed() == null ? "-" : String.format(Locale.ROOT, "%.4f", salt.removed()),
+                            salt == null || salt.wash() == null ? "-" : String.format(Locale.ROOT, "%.4f", salt.wash()));
+                    for (var o : held.outlets())
+                        IChemE.LOGGER.info("review_operation t={} desalter nozzle face={} port={} kg_s={}", ticks, o.face(), o.port(), String.format(Locale.ROOT, "%.3f", o.massFlow()));
                 }
+                IChemE.LOGGER.info("review_operation t={} burners heaters={}", ticks, heaterReadings());
             }
             if (view.solve() != null)
                 IChemE.LOGGER.info("review_operation t={} solve trigger={} route={} age_s={}", ticks, view.solve().trigger(), view.solve().route(),

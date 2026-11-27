@@ -505,6 +505,10 @@ package.
   where the line's end is one, else its line gauge (`FluidView.pipeInfo().reading()`), else NaN: in runs 1 and 2 the end
   was no node of its island, so `charge_K` read NaN on every warm line and `hot()` could never pass (WARM ended on its
   200-tick cap). The charge pump's discharge print takes the same fallback. `hot()`, `HOT_BAND` and `HOT_TICKS` stay.
+- 2026-11-28: F3 (FIXES-1): the review's report prints, at every report, the desalter's salt over its last slice (salt in and
+  out with the oil, mg NaCl per kg of oil, the share removed, the wash's share) and each of its nozzles' line flow, kg/s, and
+  the fired heaters' burners (demand, firing, fuel, alarms) as the warm step prints them (`heaterReadings`, now shared).
+  Log lines only: no assert, no translation key.
 
 ## Open items
 
