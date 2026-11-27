@@ -134,4 +134,27 @@ class DesalterControlsTest {
         assertEquals(0, track.signChanges(), "its error keeps its sign: " + track);
         DesalterCutTest.keptUp(w, "a desalter after a step in wash water");
     }
+
+    /**
+     * D1: a desalter's pressure safety valve stands above its pressure control's set, so it never lifts in normal running.
+     * A valve fitted on the unit starts at 1.1 times the control pressure, rounded up to 1 kPa, where that is above
+     * {@link FluidDeviceSpec#DEFAULT_RELIEF}; a set at or below the control pressure is refused, one above it taken.
+     */
+    @Test
+    void aFittedSafetyValveStandsAboveThePressureControlsSet() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        long id = DesalterOperationTest.desalter(w, 0, 14e5, 20, .05, 14e5);
+        var spec = w.registry.registrations().get(id).spec();
+        double control = spec.controlPressure();
+        assertEquals(DesalterOperationTest.SET, control, "the control stands at the unit's operating pressure");
+        double fitted = Placement.fittedRelief(spec);
+        assertEquals(Math.ceil(control * 1.1 / 1000) * 1000, fitted, "a fitted valve starts at 1.1 times the control, rounded up to 1 kPa");
+        assertTrue(fitted > FluidDeviceSpec.DEFAULT_RELIEF, "above the default here: " + fitted);
+        var fit = spec.withRelief(fitted, null);
+        assertTrue(fit.reliefTakes(fitted), "the fitted set is one the valve takes");
+        assertFalse(fit.reliefTakes(control), "an edit down to the control set is refused");
+        assertFalse(fit.reliefTakes(control - 1000), "and one below it");
+        assertTrue(fit.reliefTakes(control + 1000), "an edit above it is taken");
+    }
 }

@@ -117,8 +117,11 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
      * 10 MPa over it; 300 kPa over it when fitted.
      */
     public static final double MIN_RELIEF=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE+1e4,MAX_RELIEF=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE+1e7,DEFAULT_RELIEF=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE+3e5;
-    /** Whether {@code value} Pa absolute is a set pressure a pressure safety valve on a device with these settings takes. */
-    public boolean reliefTakes(double value){return reliefTakes(value,blanket);}
+    /**
+     * Whether {@code value} Pa absolute is a set pressure a pressure safety valve on a device with these settings takes: in
+     * range, above its blanketing valve's vent pressure, and above a desalter's control pressure (D1).
+     */
+    public boolean reliefTakes(double value){return reliefTakes(value,blanket)&&!(controlPressure()>0&&value<=controlPressure());}
     /** Whether a safety valve takes the set pressure {@code value} beside a blanketing valve set to {@code blanket} (0: none). */
     public static boolean reliefTakes(double value,double blanket){return value>=MIN_RELIEF&&value<=MAX_RELIEF&&(!(blanket>0)||value>com.wormzjl.icheme.science.fluid.network.GasBlanket.ventPressure(blanket));}
     /** The largest vessel volume, m³ (a floating-roof tank 40 m across with 23 m of fill holds about 28,900 m³, owner
