@@ -781,6 +781,15 @@ Their documents are on those branches, not on this one.
     1,366 for the BB2; bolts and pipes make most of the gain. Decided by the parent, for the owner's veto: the
     normal view stays (the owner asked for it and has seen it); the small lines leave the low detail
     (`717cb2e50` on the model branch, sent for merge with its one moved pin).
+- 2026-11-27: the owner asked "is the test world with desalter running fine now?". Answered: not proven. The one
+  world run was before the wait fix, the alarm fix, the charge pump's spare and the column's ports; in it the
+  desalter held its set with no gas and the plant fed the column, but the review ended early, the column ended in
+  SOLVE_REFUSED and the feed was short at 0.87.
+  - The owner approved a second run ("do it"). Sent to the build thread (`tmp/port-lines-briefs/WORLD-RUN-2.md`):
+    one headless run of the review world from empty, after the barrel's last pin is committed, alone on the machine,
+    the first run's world kept, expectations written before the run, read against the first run's five open points
+    and the new parts (P-101 at 19.5 bar, the ports' move at the first table, every later solve). No rerun, no fix,
+    no further run proposed.
 
 ## Open items
 
