@@ -99,6 +99,15 @@ Their documents are on those branches, not on this one.
   `main` (its crude-valve case needs the in-island desalter's valve types; checked on `main`). Decided in the main
   thread: the pick stays, the test is reduced to its blanket-valve case in a follow-up commit (topology only).
   The plan's section 4 carries the correction.
+- 2026-11-27: WP1 built on `claude/port-lines-and-desalter-unit-211126` (head `73887b730`, not merged, not pushed):
+  seven picks, the e1 test cut to its blanket case, the hand port of F and (r3). Checked by the parent: each pick
+  equals its source (patch-id); the hand port holds no (r2) or (r4) symbol; `holdGates` 96, `columnGates` 24 and
+  `equipmentGates` 25 tests and the 9 left-out methods with 0 failures in the stored results; the `test` run's
+  log ends in success. Not checked: the `test` run's 3 793 tests by class, its results being overwritten by the
+  later 9-method run. Deviations: the classes went to Gradle through the lane's filter file, not `--tests` (619
+  classes); three commits do not compile their test sources alone. A follow-up was sent: a gate in
+  `ColumnSolveTest` for the start refusal, which no test ran. Left for the final lane: chain-100, the GameTests,
+  the campaign.
 
 ## Open items
 
