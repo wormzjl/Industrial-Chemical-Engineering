@@ -922,6 +922,29 @@ Their documents are on those branches, not on this one.
   - Candidates, not traced: the pulses as the cause of E-101's 4.0 MW gap between its tube's rise and its booking,
     of H-102's 0.29 MW rise with no firing, and of part of the plant not being steady at the end.
 
+- 2026-11-28 01:06: the fixes built and world run 3 (build thread; `c69506cad` F2, `009ebb418` F1, `6fc0b7610` F3,
+  `adb033b69` the run's line). The diffs are as briefed (read). The selection passed with nothing moved (the thread's
+  figures: test 149 classes, 1,011 tests; holdGates 3; equipmentGates 5). F2's gate rig runs slices of one cycle, so
+  its cut does not bind there; only a world run exercises it in the engine.
+  - Run 3 failed: the start stopped at FED at 11,697. 39 round-deadline holds against none in run 2; the column's feed
+    swung between 0 and 1.94 times the design (measured, the thread's report `tmp/world-run-3/REPORT.md`).
+  - F1 works: `charge_K` is finite on every warm line (394.2, then 545 to 581.1 K); the warm step still ends on its cap.
+  - The thread attributed the failure to F2 by the files each commit touches. Not taken, for these reasons. (read) A
+    cycle's pumparound duty is its table's per-feed duty times the feed it took (`ColumnCycle` 366 to 371), so nothing
+    is owed and F2 is inert before the first fed cycle. (measured) The first three holds (committed 5,388 to 5,397) and
+    the 308 kg/s at the first fed tick (5,698) both come before any fed cycle. (read) A round-deadline hold is a job
+    answered past the wall budget, 3 s by default (`IslandCoordinator` 58, 864, 877). (measured) Each hold group follows
+    a 3 s or longer wait of the server thread; run 2 waited 2 s at the same place and held nothing; the WP6 run's log
+    has one such hold, before F2 existed. (candidate) The charge islands' solve near the fill's end stands at the 3 s
+    budget, and run 3 fell on the wrong side of it; the cold line at the warm cap and the feed's swings follow.
+  - Decision (the parent's, standalone): no revert now; one replay on the same head, alone on the machine (world run
+    4), expectations written first. With a clean start and the coolers at 13,093 / 21,012 / 13,238 kW, F2 stays.
+    With a hold again before the first fed cycle, or the coolers not at their duties, F2 is reverted as unverified in
+    the engine and carried as its own batch. Either way the start's sensitivity to the wall budget is an open item.
+  - Withdrawn from the thread's earlier reports (its own correction): the barrels were never put through
+    `ProcessUnitTest`'s left-out nozzle and room methods; on a scratch copy with only the barrels both pass.
+  - WP7 step 3 and the merge preparation are briefed (`tmp/port-lines-briefs/WP7-3.md`, `MERGE-PREP.md`), not sent:
+    they wait for the decision on F2.
 ## Open items
 
 - Whether the port line's first opening commits on the new branch without (v1)'s re-layout after a device change:
