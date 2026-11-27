@@ -568,8 +568,19 @@ merge without per-package approval.
   vessels 29.70 to 89.10 kg with 59.40 kg in, junctions 0.419 to 325.68 kg with nothing booked. Campaign refused 0 on all
   three lines. The merge is blocked; no release commit. Step 0 of the diagnosis (`CLOSURE-0`) follows.
 
+- 2026-11-28: CLOSURE-1, option (a) tried (the parent's decision, standalone): a reached placeholder keeps its buffer and
+  loses its mark. Measured: the line gate closes at 1.8e-15 with the nitrogen arriving exactly (0.8027928 mol to the void);
+  the ring gate (an empty tank, three fittings on its ambient behind a stopped pump, charged, the pump started) closes at
+  2.7e-16 but the pump never primes: the suction fitting keeps 0.011 kg of ambient gas (a junction's mass is pinned),
+  INLET_WRONG_PHASE, then CLOSED. Not committed; kept as the worktree's `tmp/closure-1/option-a.patch`. The choice between
+  the remaining routes is the owner's.
+
 
 ## Open items
+
+- The merge is blocked on the placeholder take's closure: the final lane on `60d5e946a` failed the CO2 loop GameTest and
+  coking seed 431 (a reached placeholder's buffer minted again with nothing booked); option (a) alone leaves a gas-bound
+  pump suction that never primes (CLOSURE-1). For the owner.
 
 ### Closed by this batch
 
