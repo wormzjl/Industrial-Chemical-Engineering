@@ -26,8 +26,8 @@ checked. Nothing in this plan is built. No Gradle run was made for it.
    started shut in the trace. The rule: a standing valve closed with nothing driving it backward starts open while
    its series' regulator has a positive target.
 4. **The stage of the burner fix** (read): `FiredHeaters.booked` gives a still coil below its set point its design
-   duty as demand (the still-tubes rule). With that branch at 0 the burners never deliver before the first flow, so
-   the coil's limit is 0 at the first opening: variant (c)'s state, measured to commit. Fuel is asked once the coil
+   duty as demand (the still-tubes rule). With that branch at 0, and a still span counting the burners as out, the
+   coil's limit is 0 whenever a stream first arrives: variant (c)'s state, measured to commit. Fuel is asked once the coil
    flows, and the limit returns with it. No new constant.
 5. **Departures from decided options**, each a row of section 2: O9 (one branch, with a possible first merge after
    WP4); O3 (the fix in the start modes, not a new form set at dispatch; its second half is P2); O6 (no "least
@@ -64,11 +64,11 @@ because its law flow was under its target). Step 0 prints it.
 
 | # | Decision | Options | Recommended |
 |---|---|---|---|
-| P1 | One merge or two (O9 said one new branch) | (a) one branch, one merge after WP6; (b) the same branch order, with a first merge after WP4: the defect fixes, the port line and the burners, no desalter. COLLABORATION.md's size rule is about 1 500 production lines a batch; WP5 alone is about 3 500 (computed from the branch's diff less the first-fill rules) | (b) |
-| P2 | What a port line holds before its first flow (O3's second half: "junctions built on the offered stream, no placeholder gas"; the owner on 2026-11-25: no nitrogen in the system) | (a) (z4) with (c1) come over: a junction built on a port's ambient is a placeholder that takes what first reaches it and gives nothing before. It is O3's second half as already built and gated, acting in the pass loop; variants (c) and (d) committed with it (measured). About 560 lines with tests, one state format number, two of the twelve first-fill rules. (b) A new rule at dispatch: `ports` restates a line's junctions as the offered stream at the first positive plan. Not built; variant (a) is its analogue (measured: commits, 20 passes). (c) `main`'s behaviour: the lines hold nitrogen as inventory, which passes into the tower at the first flow (candidate: 0.15 to 0.9 t for this line, by its rest pressure). No number, not measured for a first opening, against both owner statements | (a) |
-| P3 | The form of the port-line fix (O3's first half said "chosen at dispatch") | (a) the start modes: a standing valve starts open (section 5, WP3). The choice is already made once per solve; no new valve form. Not measured: step 0a. (b) the measured form: `ports` gives the standing port valve the bare open form for the slice, and `IslandCoordinator.sameControl` gains a clause for it (read: without one the commit refuses the candidate) | (a) if step 0a commits, else (b) |
+| P1 | One merge or two (O9 said one new branch) | (a) one branch, one merge after WP6; (b) the same branch order, with a first merge after WP4: the defect fixes, the port line and the burners, no desalter. COLLABORATION.md's size rule is about 1 500 production lines a batch; WP5 alone is about 3 500 (computed from the branch's diff less the first-fill rules) and stays over the rule under either option: an exception the owner accepts with this plan. It is not split because the screen's Controls group (D3), the two inlets (D7) and the operating pressure (D0) are read only by the unit; merged alone they are dead controls on `main` (read: the in-island path that read them is deleted by the unit's step 7) | (b) |
+| P2 | What a port line holds before its first flow (O3's second half: "junctions built on the offered stream, no placeholder gas"; the owner on 2026-11-25: no nitrogen in the system) | **This reverses part of O3 as approved**: its text said the contract "replaces ... the placeholder adoption on port lines". (a) (z4) with (c1) come over: a junction built on a port's ambient is a placeholder that takes what first reaches it and gives nothing before. It has the effect O3's second half asked for, by the adoption in the pass loop that O3 said it would replace. Variants (c) and (d) committed with it in the tree, together with the other ten first-fill rules (measured); (z4) and (c1) alone on `main` are not measured. About 560 lines with tests, one state format number, two of the twelve first-fill rules back. (b) A new rule at dispatch: `ports` restates a line's junctions as the offered stream at the first positive plan. Not built; variant (a) is its analogue (measured: commits, 20 passes). (c) `main`'s behaviour: the lines hold nitrogen as inventory, which passes into the tower at the first flow (candidate: 0.15 to 0.9 t for this line, by its rest pressure). No number, not measured for a first opening, against both owner statements | (a) |
+| P3 | The form of the port-line fix (O3's first half said "chosen at dispatch") | **This also departs from O3 as approved**: its text said the contract "replaces 'Lower target wins'". Both options here keep that rule and correct where it acts. (a) the start modes: a standing valve starts open (section 5, WP3). The choice is already made once per solve; no new valve form. Not measured: step 0a. (b) the measured form: `ports` gives the standing port valve the bare open form for the slice, and `IslandCoordinator.sameControl` gains a clause for it (read: without one the commit refuses the candidate) | (a) if step 0a commits, else (b) |
 | P4 | The scope of P3 (a) | (a) every standing valve; (b) only a valve a unit plans (`PortPlan.COLUMN_SENSOR`). (a) is the series rule as the owner stated it ("the others stand open"); it may move references of `main`'s plants, each reported old and new. (b) can move none that has no two planned valves in one series | (a), with (b) as the fallback if a reference moves without a physical reason |
-| P5 | The burners (O6 said "below a least pass flow the burners cut back with the flow") | (a) delete the still-tubes branch: a still coil asks no fuel; a flowing coil's fuel already follows the heat its stream takes (read: `demand = max(0, rate)` at firing 1). The first stream passes unheated until the fuel it asks has arrived (a few slices; measured in WP4's gate). No "least flow" number. (b) as (a) plus the heater plan's (f1) second half, lit burners count as delivering: the first flowing slice fires at once, at firing 1 planned from a still start, which is the uncapped heat of the trace (F3). Not recommended before the heater plan's H1 | (a) |
+| P5 | The burners (O6 said "below a least pass flow the burners cut back with the flow") | (a) delete the still-tubes branch: a still coil asks no fuel and its burners count as out (`delivering` cleared); a flowing coil's fuel already follows the heat its stream takes (read: `demand = max(0, rate)` at firing 1). The first stream passes unheated until the fuel it asks has arrived (a few slices; measured in WP4's gate). No "least flow" number. (b) as (a) plus the heater plan's (f1) second half, lit burners count as delivering: the first flowing slice fires at once, at firing 1 planned from a still start, which is the uncapped heat of the trace (F3). Not recommended before the heater plan's H1 | (a) |
 | P6 | Step 0 | (a) two prototype replays on the live sub-thread before any build; (b) skip: WP3's gate on the new branch is the first test of the rule | (a): the owner's rule, laws verified in planning |
 
 ## 3. Step 0: the laws on the real input
@@ -161,8 +161,17 @@ For P2 (a): hand-port (c1) (`91dbab001`, `a632ea8a8`, `4f2e909d3`) and (z4) (`af
 1. **The gate first**, `PortLineFirstOpeningTest` (hold gates): island 1587 rebuilt without a world. A GENERATOR
    built as a unit's port is (`NetworkReduction.ambient` at 1 421 019.66 Pa), a `ControlValve.port()` on its run,
    0.25 m lines, two parallel passes each a `ConvectionCoil` then a `FiredCoil` (duty 67.6118 MW, set 638.15 K),
-   a header, a `ControlValve.port()` into a VOID at 250 kPa. Its first interval has both valves planned at 0 and is
-   accepted with no flow. The slice under test plans the generator at 83.547 kg/s of the oil (the 20 mole shares and
+   a header, a `ControlValve.port()` into a VOID at 250 kPa. The hold needs three conditions together (measured:
+   each one removed alone frees it), so the test states all three and does not leave them to the build:
+   - the junctions as the saved island had them: with P2 (a), `PassiveNetwork.placeholderJunction` on the port's
+     ambient (nitrogen, 298.15 K) at 1 421 019.66 Pa for the 13 junctions from the oil valve to the header, and on
+     the void's ambient at 250 kPa for the two before the feed valve; with P2 (b) or (c), junctions as `main` mints
+     them (`PassiveNetwork.mintJunctions`), nitrogen as inventory. Under (b) or (c) a gate that does not hold is the
+     expected reading of variant (a), not a failure of the rebuild;
+   - both radiant coils at firing 1 and limit 1, set in the graph (burners that delivered, the state before WP4);
+   - both valves as planned mass-flow valves, accepted CLOSED.
+
+   Its first interval has both valves planned at 0 and is accepted with no flow. The slice under test plans the generator at 83.547 kg/s of the oil (the 20 mole shares and
    -24 566.96 J/mol of `inputs.out.txt`, written into the test as constants) and the feed valve at 318.845 kg/s.
    The two exchanger passages of the real island carry no heat in the replays and are left out (stated in the test).
 2. **Run it once before any fix.** Expected: HELD as the base, with e0 CLOSED then REGULATING then opened by
@@ -195,16 +204,24 @@ For P2 (a): hand-port (c1) (`91dbab001`, `a632ea8a8`, `4f2e909d3`) and (z4) (`af
 
 - `FiredHeaters.booked`, the `flow<STILL` branch: `demand = 0`. The class comment's "its design duty for still
   tubes" goes with it.
+- `FiredHeaters.booked`, the same branch: a span in which the coil stands still clears `delivering` (the burners
+  are out on no flow). Read: `delivering` is written only inside `if(asked>0)` of the fuel span, so without this a
+  heater that fired once keeps limit 1 through a still period, and its restart fires at once from a still start:
+  P5 (b)'s behaviour, the trace's uncapped heat. The change of `delivering` wakes the other island as the existing
+  `wasDelivering != h.delivering` test does; read that wake before writing it from the radiant span.
 - `PassiveStepSolver.plan`, the `FiredCoil` case: with no curve, `coil.withFiring(coil.available()>0?1:0)` (F2).
 - `FiredCoil.heat`, all three forms: `firing × max(0, |ṁ| × rise)` (F1; the fitting branch already floors at 0).
-- Logic: with no fuel asked, `delivering` stays false and `fired` 0, so `FiredHeaters.plans` gives the coil
-  `Burners.limit(0, duty) = 0`: a still coil has no heat to give when the first stream arrives. That stream finds
+- Logic: with no fuel asked and `delivering` cleared, `fired` is 0 and `FiredHeaters.plans` gives the coil
+  `Burners.limit(0, duty) = 0`: a still coil has no heat to give when a stream arrives, at the first light and at
+  every relight. That stream finds
   firing 0, the booking then reads `demand = duty` (the inlet is under the set point), the fuel is asked, and the
   limit returns once it is delivered.
 - Gate: `FiredHeaterFuelTest.stillTubesBelowTheSetPointKeepTheBurnersLit` is replaced by its opposite: a lit, still
   coil below its set point asks no fuel and burns none over N slices; the first flowing slice takes no heat; the
   outlet stands on its set point within a number of slices the test measures and then pins; at no accepted step is
-  the coil's heat above its duty × (1 + 1e-3). `FiredCoilTest`: a stream above the set point takes 0 heat in every
+  the coil's heat above its duty × (1 + 1e-3). A second case stops the stream of a heater that has fired and starts
+  it again: no fuel while still, limit 0 at the restart's first slice, the same lag back to the set point.
+  `FiredCoilTest`: a stream above the set point takes 0 heat in every
   form; a coil at limit 0 takes 0 with or without a curve.
 - Expected moves: every test whose first stream left a heater at its set point (the still-tubes rule's promise).
   Each is listed old and new.
