@@ -448,6 +448,19 @@ Their documents are on those branches, not on this one.
     the owner: round 7 is one lent slice of about 59.5 MJ of coil heat that no fuel repays.
   - Asked before 1b's set is chosen: the oil line's pressures from V-101 to the tower in the saved world, because a
     lower V-101 set also lowers what drives that line.
+- 2026-11-27: the oil line in the saved world (island 1587, 137.52 kg/s; a second scratch read, deleted; by the
+  build thread's report). Measured: 1 421.0 kPa at V-101's oil port; the port valve takes 1 031.8 kPa; then 389.2
+  kPa falling to 250.0 at the column, 92 kPa of friction and 47 of static. Computed for 159.42 kg/s: the line needs
+  about 387 kPa at V-101 (511 with the two-phase friction doubled), so it does not bind anywhere in the window. The
+  sheet's spare for that path and the world's agree within 2.4 % at 1 421 kPa.
+  - A design point met there, for the owner, not built: the oil flashes at the port valve, so the preheat
+    exchangers and H-101 run two-phase from their inlets (1.6 % vapour by mole at the first exchanger, 78 % at the
+    outlets). A real unit lets the pressure down after the preheat.
+- 2026-11-27, 19:45: decided by the parent in the owner's absence, for the owner to overturn: option 1b at a V-101
+  set of 1 000 kPa, on the build branch, headless only. The sheet gets H-102's typed drops at its coils' values and
+  a set pressure for V-101; the pump stays. The reason: 1 000 kPa stands 268 kPa over the highest bubble pressure
+  (732 kPa), 85 under what the pump serves with its 20 % excess (1 085 kPa), and far over what the oil line needs.
+  A sizing that moves, a new warning or gas at V-101 stops the build. No world run.
 
 ## Open items
 
