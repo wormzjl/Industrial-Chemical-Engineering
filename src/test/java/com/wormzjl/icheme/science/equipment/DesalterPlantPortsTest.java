@@ -35,9 +35,9 @@ class DesalterPlantPortsTest {
                 for (var port : ports) {
                     var at = NozzleFaces.of(shape, port.id().role());
                     assertNotNull(at, label + " " + port.id());
-                    assertEquals(at.cell(), port.cell(), label + " " + port.id() + ": its nozzle's port cell");
-                    assertTrue(cells.contains(port.cell()), label + " " + port.id() + ": on the unit");
-                    assertFalse(cells.contains(port.firstPipe()), label + " " + port.id() + ": its first pipe outside the unit");
+                    assertEquals(at, port.at(), label + " " + port.id() + ": its nozzle's port cell and face");
+                    assertTrue(cells.contains(port.at().cell()), label + " " + port.id() + ": on the unit");
+                    assertFalse(cells.contains(port.at().firstPipe()), label + " " + port.id() + ": its first pipe outside the unit");
                     assertSame(port.id(), DesalterPlantPorts.of(shape, port.id().role()), label);
                 }
                 checked++;

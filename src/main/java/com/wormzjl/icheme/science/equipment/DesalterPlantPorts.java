@@ -1,8 +1,6 @@
 package com.wormzjl.icheme.science.equipment;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
-import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute.Face;
-import com.wormzjl.icheme.science.equipment.ShapeRasterizer.Cell;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -46,9 +44,8 @@ public final class DesalterPlantPorts {
         }
     }
 
-    public record Port(Id id, Cell cell, Face face) {
-        /** The free cell across the exposed face, in the equipment's local grid. */
-        public Cell firstPipe() { return face.from(cell); }
+    /** Connection {@code id} at its nozzle's port cell and face ({@link NozzleFaces}). */
+    public record Port(Id id, NozzleFaces.At at) {
     }
 
     private DesalterPlantPorts() {}
@@ -59,7 +56,7 @@ public final class DesalterPlantPorts {
         var ports = new ArrayList<Port>(4);
         for (var id : Id.values()) {
             var at = NozzleFaces.of(shape, id.role());
-            if (at != null) ports.add(new Port(id, at.cell(), at.face()));
+            if (at != null) ports.add(new Port(id, at));
         }
         return List.copyOf(ports);
     }

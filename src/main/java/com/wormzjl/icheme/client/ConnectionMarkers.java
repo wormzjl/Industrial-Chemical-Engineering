@@ -68,7 +68,7 @@ final class ConnectionMarkers {
             for (var port : ExchangerPlantPorts.of(shape, bypass))
                 out.add(new Local(port.cell(), Mark.exchanger(BlockPos.ZERO, Direction.values()[port.face().ordinal()], port.id())));
         for (var port : DesalterPlantPorts.of(shape))
-            out.add(new Local(port.cell(), Mark.desalter(BlockPos.ZERO, Direction.values()[port.face().ordinal()], port.id())));
+            out.add(new Local(port.at().cell(), Mark.desalter(BlockPos.ZERO, Direction.values()[port.at().face().ordinal()], port.id())));
         return List.copyOf(out);
     }
 
