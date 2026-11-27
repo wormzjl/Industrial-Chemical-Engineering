@@ -425,6 +425,8 @@ class FiredHeaterFuelTest {
             System.out.printf(Locale.ROOT, "%s %2d: %d steps, flow %.4f kg/s, limit %.4f, firing %.4f, coil %.1f kW of %.1f kW, asked %.1f kW, fired %.1f kW, outlet %.3f K, buffer %.4f kg, tau %.4f s, tau ln 2 %.4f s%n",
                     name, i, rig.radiantResult.acceptedSubsteps(), flow, coil.limit(), coil.firing(), heat / 1e3, coil.duty() / 1e3, view.asked() / 1e3, view.fired() / 1e3, out.state().temperature(), mass, mass / flow, Math.log(2) * mass / flow);
             assertTrue(flow > 1e-3, name + ": the stream flows in slice " + i);
+            // The fuel first asked is on its way until the fuel slice that asks for it is booked: no fuel alarm on a relight.
+            assertFalse(view.alarms().contains(EquipmentAlarm.NO_FUEL), name + ": slice " + i + " raises no NO FUEL: " + view.alarms());
             assertTrue(heat <= coil.duty() * (1 + 1e-3), name + ": slice " + i + " takes at most the duty: " + heat + " of " + coil.duty());
             if (i < unfired) {
                 assertEquals(0, coil.limit(), 0, name + ": flowing slice " + i + " finds the burners out");
@@ -551,6 +553,49 @@ class FiredHeaterFuelTest {
         assertEquals(List.of(EquipmentAlarm.LOW_FUEL), view.alarms());
         assertTrue(rig.heat() < .9 * full, "the coil works at a reduced duty: " + rig.heat());
         assertEquals(Burners.radiant(view.fired()), rig.heat(), .05 * rig.heat() + 1e3, "the radiant share of what was fired");
+    }
+
+    /**
+     * The world reads alarms at any tick, between the two islands' commits: after the still rounds, the first stream's
+     * radiant slice booked alone (its fuel island not yet booked) asks for fuel that is on its way, and raises no alarm; the
+     * fuel slice that asks for it then delivers.
+     */
+    @Test
+    void aFirstStreamsRadiantSliceBookedBeforeItsFuelRaisesNoFuelAlarm() {
+        var rig = new Rig(compile(pure("Methane", 300, 500_000), 323.15, 1_000_000));
+        rig.power();
+        rig.run(4, true);
+        drain(rig, 999_000);
+        rig.run(1, false);
+        var view = rig.heaters.view(BURNERS);
+        assertTrue(view.demand() > 0 && view.fired() == 0, "the stream asks and nothing has burnt yet: " + view);
+        assertEquals(List.of(), view.alarms(), "the fuel is on its way");
+        rig.run(1, true);
+        assertTrue(rig.heaters.view(BURNERS).fired() > 0, "the fuel slice that asked delivers");
+        assertEquals(List.of(), rig.heaters.alarms(BURNERS));
+    }
+
+    /**
+     * A fuel line that gives nothing (its supply under the burner tips' back pressure) still raises NO FUEL: on the fuel slice
+     * that asked and got nothing, the first round when that slice is planned after the demand, one round later when both
+     * islands are dispatched together (its first fuel slice was planned before the demand and asked nothing).
+     */
+    @Test
+    void aFuelLineThatGivesNothingRaisesNoFuelOnTheSliceThatAskedForIt() {
+        for (boolean together : new boolean[]{false, true}) {
+            var rig = new Rig(compile(pure("Methane", 300, 150_000)));
+            rig.together = together;
+            rig.power();
+            rig.run(1, true);
+            var first = rig.heaters.view(BURNERS);
+            rig.run(1, true);
+            var second = rig.heaters.view(BURNERS);
+            System.out.printf(Locale.ROOT, "dead fuel line together=%s: first asked %.0f kW fired %.0f kW %s, second asked %.0f kW fired %.0f kW %s%n", together,
+                    first.asked() / 1e3, first.fired() / 1e3, first.alarms(), second.asked() / 1e3, second.fired() / 1e3, second.alarms());
+            assertEquals(together ? List.of() : List.of(EquipmentAlarm.NO_FUEL), first.alarms(), "together=" + together + ": the first round");
+            assertEquals(List.of(EquipmentAlarm.NO_FUEL), second.alarms(), "together=" + together + ": by the second round");
+            assertEquals(0, rig.heat(), 1, "nothing burns");
+        }
     }
 
     @Test

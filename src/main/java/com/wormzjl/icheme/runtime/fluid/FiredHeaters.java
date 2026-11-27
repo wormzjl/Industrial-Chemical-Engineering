@@ -29,8 +29,8 @@ import java.util.*;
  * components delivered to the firebox over the span (the material records' {@code combustion} sub-records), and the
  * combustion-air fans' draw at that firing, booked on the burners' electric store. A slice whose valve asked for fuel sets
  * whether the burners deliver: the valve passed at least {@link Burners#SHORT} of its target in mass and it burns
- * ({@code delivering}), or it passed less ({@code fuelShort}); a slice booked while the coil stands still sets neither, and
- * the still coil's booking clears {@code delivering}. The debt, J, grows by the fuel of the coil's last heat over the
+ * ({@code delivering}), or it passed less, nothing included ({@code fuelShort}); a slice booked while the coil stands still
+ * sets neither, and the still coil's booking clears both. The debt, J, grows by the fuel of the coil's last heat over the
  * span and falls by what burnt, never below 0: fuel burnt with no heat taken is lost up the stack, not credited;</li>
  * <li>at each dispatch, the slice inputs: the fuel valve's mass target, the demand's fuel plus the debt over
  * {@link Burners#RESERVE_SECONDS}, over the fuel's heating value, 0 with the burners out, unpowered or on a still coil (a
@@ -41,7 +41,10 @@ import java.util.*;
  * the duty's fuel, and the coil fires from the slice after that fuel was delivered;</li>
  * <li>a heater whose demand, fired heat or delivery moved wakes the other island, and a fuel island whose next target leaves
  * its valve's deadband wakes itself ({@link IslandCoordinator#shaftsMoved});</li>
- * <li>its alarms ({@link #alarms}): {@code NO POWER}, {@code NO FUEL}, {@code LOW FUEL}, {@code FUEL NOT COMBUSTIBLE}.</li>
+ * <li>its alarms ({@link #alarms}): {@code NO POWER}, {@code NO FUEL}, {@code LOW FUEL}, {@code FUEL NOT COMBUSTIBLE}. No fuel
+ * means fuel was asked and did not come: a fuel slice that asked passed nothing, or no fuel island books for the burners
+ * at all (no fuel line). Fuel first asked is on its way until the fuel island's slice that asks for it is booked, so a
+ * relighting stream's unfired slices raise none.</li>
  * </ul>
  * All of it is state: a load starts every heater at no demand, no fuel, no debt and not delivering, and the first slices
  * light it again.
@@ -74,8 +77,10 @@ public final class FiredHeaters {
         double water=Burners.METHANE_WATER;
         Burners.Fuel fuel=Burners.Fuel.GAS;
         boolean demandSeen;
-        /** The last fuel slice whose valve had a positive target: it delivered it ({@code delivering}), or less than {@link Burners#SHORT} of it in mass ({@code fuelShort}). */
+        /** The last fuel slice whose valve had a positive target: it delivered it ({@code delivering}), or less than {@link Burners#SHORT} of it in mass, nothing included ({@code fuelShort}). */
         boolean delivering,fuelShort;
+        /** A fuel island has booked a span for these burners since the load: a burner with no fuel line has none. */
+        boolean fuelBooked;
         /** The radiant coil's last booked span stood still: the burners are out and ask no fuel. */
         boolean still;
         Long radiantIsland;
@@ -217,7 +222,8 @@ public final class FiredHeaters {
                 // A shut valve is no evidence of the supply: only a slice that asked for fuel sets whether it delivered. Fuel
                 // planned while the stream flowed and booked after the coil stood still does not relight burners out on no flow.
                 boolean wasDelivering=h.delivering;
-                if(asked>0&&!h.still){h.fuelShort=joules>0&&h.flow<Burners.SHORT*asked;h.delivering=joules>0&&!h.fuelShort;}
+                h.fuelBooked=true;
+                if(asked>0&&!h.still){h.fuelShort=h.flow<Burners.SHORT*asked;h.delivering=joules>0&&!h.fuelShort;}
                 // The coil's firing over this island's own span at its last heat rate, less what burnt: no credit for fuel burnt with no heat taken.
                 h.owed=Math.max(0,h.owed+Burners.fired(h.heat)*seconds-joules);
                 electric.bookedBurners(h.burners,ElectricStores.burnerDraw(topology.active().get(h.burners),fired),start,end);
@@ -233,7 +239,8 @@ public final class FiredHeaters {
                 double demand;
                 // Fire follows flow (WP4): still contents ask for nothing and put the burners out.
                 boolean wasDelivering=h.delivering;h.still=flow<STILL;
-                if(h.still){demand=0;h.delivering=false;}
+                // A stop clears the delivery's verdict: a restart is judged on its own fuel slices.
+                if(h.still){demand=0;h.delivering=false;h.fuelShort=false;}
                 else if(coil.firing()>0&&coil.firing()<1)demand=coil.available()/coil.firing();
                 else if(coil.firing()==1)demand=Math.max(0,rate);
                 else demand=inlet.temperature()<coil.setTemperature()-.05&&coil.duty()>0?coil.duty():0;
@@ -279,7 +286,8 @@ public final class FiredHeaters {
         double asked=Burners.fired(h.demand);
         if(!(asked>0)||!h.demandSeen)return out;
         if(h.flow>0&&h.perKilogram==0)out.add(EquipmentAlarm.NOT_COMBUSTIBLE);
-        else if(!(h.fired>0))out.add(EquipmentAlarm.NO_FUEL);
+        // No fuel: a slice that asked passed nothing, or no fuel island books for the burners; fuel first asked is on its way.
+        else if(!(h.fired>0)){if(h.fuelShort||!h.fuelBooked)out.add(EquipmentAlarm.NO_FUEL);}
         else if(h.fuelShort)out.add(EquipmentAlarm.LOW_FUEL);
         return out;
     }

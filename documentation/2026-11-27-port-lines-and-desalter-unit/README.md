@@ -323,6 +323,17 @@ package.
   548 m3/h, where the sheet sized 179 kPa at 730 m3/h (computed). The fuel rig's relight (both islands dispatched
   together) lags two 20 s slices; at the world's 100-tick cadence (5 s of play at factor 4) that is 200 ticks, past
   WARM's 200-tick cap whenever the first flow comes after the fill (computed).
+- 2026-11-27: WP6 W2's read-back and B (results in the worktree's `tmp/wp6-run/readback/` and `followups/`).
+  - The save (state 56, tick 6,831): the charge island 1585 (cadence 25) splits the line's drop as the open items
+    state.
+  - The column holds only its table from tick 446, applied at 646: alpha 1.0 at 638.15 K, the design's steam and
+    pumparound duties per mole. It holds no job: the refused solve's inputs are not saved.
+  - B: NO FUEL means fuel asked and not delivered. A fuel slice that asked and passed nothing raises it, as does a
+    heater no fuel island books for. Fuel first asked is on its way until the fuel slice that asks for it is booked,
+    and a stop clears the verdict.
+  - B's gates: the relight rounds raise none, nor does a first stream's radiant slice booked before its fuel. A dead
+    fuel line alarms on its first asking slice: the same round as before, or one round later when both islands are
+    dispatched together.
 
 ## Open items
 
@@ -340,8 +351,23 @@ package.
   tested it. B and (v1) are covered by WP4's selection (since WP3's first commit).
 - WP4: the code guide's fired-heater text waits for merge prep. A stream's first slice after the burners relit asks the
   duty's fuel, so the fuel it burns beyond the stream's need goes up the stack (on the rig 6.2 MW fired for one slice
-  against 2.2 MW the next); with both islands dispatched together NO FUEL shows for the first flowing slice (read, not measured). Not
-  measured: a heater whose stream stops for less than a slice; the duty bound per step (slice averages only).
+  against 2.2 MW the next). Not measured: a heater whose stream stops for less than a slice; the duty bound per step
+  (slice averages only). A fuel line removed after its first booking leaves the burners delivering on their last
+  verdict, so the coil keeps firing with no fuel booked (read, as before WP6 B; not fixed).
+- WP6, for the owner's decision on a second run, not changed:
+  - WARM's 200-tick cap counts from the fill. The first flow came 140 ticks after it (W2, measured), and the relight
+    takes 2 rounds, about 200 ticks at a 100-tick cadence (computed). So the cap ends WARM unwarmed (all three runs,
+    measured). Option: count the cap from the first flow, at least 300 ticks.
+  - The charge pump and its line: at its top speed (900 rpm) P-101 gives 131.7 of its 167.4 kg/s against a line that
+    takes 225 kPa of friction plus 16 kPa static from its discharge (1,662.6 kPa) to V-101's port (1,421.0 kPa)
+    (W2's save, measured). By segment, at 131.7 kg/s:
+    - the startup heater's convection and radiant coils (316 m each at 0.146 m): 75.3 and 59.9 kPa;
+    - the two pumparound exchangers' crude sides, cold at 298 K: 41.7 and 36.7 kPa;
+    - plain pipe: 10.3 kPa;
+    - the port's valve, open: 1.4 kPa.
+    The sheet sizes the startup heater at count 0 (no drop allowed, read), and its 179 kPa is at 167.4 kg/s. At that flow
+    the coils alone take about 218 kPa (computed, quadratic). Options: size the charge pump on the line with the startup
+    heater, or give that heater a larger coil bore.
 - WP6: `run/review-world/` holds W2's world as the run left it; it must be cleared before any second run (the task
   builds a fresh world only where none stands). A copy is in the worktree's `tmp/wp6-run/world/`.
 - WP6: the review's GameTest has `timeoutTicks = 20000` (the source's `Integer.MAX_VALUE`; a deliberate difference,
