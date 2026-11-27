@@ -424,12 +424,22 @@ package.
     registration at revision + 1, and `FluidWorldAuthority.tick` calls it after `runtime.tick`, so the edit is queued in
     the install's tick. A queued event is saved with the world, so a save loses no move, except that of a port that had
     an event queued at the install (its move waits in memory for it): such a world keeps that port at the estimate until
-    a restart, as a loaded world kept every port before (accepted). The event applies when its island reaches its fence.
+    a restart, as a loaded world kept every port before (accepted). A queued event is saved with the world (read:
+    `FluidCheckpointCodec.encodeTopology` writes the events; not tested). It applies when the islands fenced for it are
+    aligned at its tick (read, `PhysicalRegistry`): 2 ticks after its submission on the rig (measured), so the cycle that
+    installs the table and the plans dated before the edit applies demand on the old pressures. A restart builds the
+    unit with no state (read, `startColumn`), so its run starts without a table and moves again.
+  - Growth: `move` submits a port waiting to grow in its own edit after `runtime.tick`, a tick before `grow` would (at the
+    top of the next tick). The alternative is to leave such a port to `grow`, which takes the move with it.
   - Moved references: none. The prediction (no test counting revisions, events or initializations moves; only
     `ColumnCarbonDioxideTest`, the one fixture with an authored drop, prices its feed 700 Pa lower, pinned by nothing)
     held. Gates since `6216ab04a`: test 342 classes, 2,189 tests; holdGates 13 classes, 90 tests; equipmentGates 2, 5. The two
-    failures were the new tests themselves (the run test read the queued event after one tick; V3 does not converge on
-    tia_juana_nitrogen at an authored 5 kPa a tray, so the solve test uses step A's 547.4 Pa), both passing on their rerun.
+    failures were the new tests themselves, each passing on its rerun by name: the run test read the queued event after one
+    tick; the solve test's first fixture, tia_juana_nitrogen at an authored 5 kPa a tray, failed to converge in V3 (a failed
+    convergence in a selected test, on a fixture of this package; the drop goes to V3 as before), so it uses step A's
+    547.4 Pa. The run test then got the bottoms as a generator outlet (250 to 254 kPa, its node at its stage, RUNNING).
+    The nine real-preset solves of `ColumnSolveTest` the selection leaves to the final lane (line 56's among them) and the
+    edited lines 56 and 265 are value-neutral at drop 0 by arithmetic (read, not run).
   - Not proven: no world run, so the call in `FluidWorldAuthority.tick` and a hold at the ports' recompile are not
     exercised headless. The first taken-state solve after a START reads the same feed enthalpy at 269.7 kPa where the
     start read 250 kPa, about 0.75 K on V3's feed temperature (computed in step A; the Fake does not solve).

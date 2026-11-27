@@ -988,7 +988,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * Submits, through {@code submit}, the edit of each port a run's first table moved ({@link #firstTable}): its
      * registration at its next revision at its stage pressure, which initialises its boundary again and recompiles its island
      * on the engine's schedule. The world calls it in the tick the table is installed in, after the cycles, so the edit is
-     * queued in that tick (a queued event is saved with the world) and applies when its island reaches its fence. A port
+     * queued in that tick (a queued event is saved with the world) and applies when the islands fenced for it align. A port
      * with an event already queued keeps its move until a later call; a port waiting to grow too gets the one edit. A port
      * that left its run is forgotten.
      */

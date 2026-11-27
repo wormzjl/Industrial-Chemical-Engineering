@@ -1279,29 +1279,35 @@ class ColumnRunTest {
     /**
      * WP8 of batch 2026-11-27-port-lines-and-desalter-unit: the run's first table with hydraulics moves each port to its stage
      * pressure once, the table's drop at its own feed shared over the trays. The Fake's design is the default crude column
-     * (40 trays, top 250 kPa); a drop of 1,000 + 3,000 Pa gives 102.56 Pa an interval, so the feed on tray 37 goes from the
-     * rig's 150 kPa to 253.69 kPa, and the distillate, at the top already, stays. A port with an event queued keeps its move
-     * until the event applies; a second table moves nothing; a run restored with its table, and its rebuildProbes solve,
-     * move nothing.
+     * (40 trays, top 250 kPa); a drop of 1,000 + 3,000 Pa gives 102.56 Pa an interval, so the feed on tray 37 (a void) goes
+     * from the rig's 150 kPa to 253.69 kPa and the bottoms (a generator) from 250 kPa to 254.00 kPa. A port with an event
+     * queued keeps its move until the event applies; a second table moves nothing; a run restored with its table, and its
+     * rebuildProbes solve, move nothing.
      */
     @Test void theRunsFirstTableMovesEachPortToItsStageOnce() {
-        var f=new Fake(0);f.flood=j->new SplitTable.Flood(1,12,true,1000,3000);var r=rig(0,f);f.world=r.world();var world=r.world();var ops=r.ops();long unit=r.unit();
+        productPort=Port.BOTTOMS;
+        var f=new Fake(0);f.port=Port.BOTTOMS;f.flood=j->new SplitTable.Flood(1,12,true,1000,3000);var r=rig(0,f);f.world=r.world();var world=r.world();var ops=r.ops();long unit=r.unit();
         f.runTo(1500);
         var run=ops.run(unit);assertNotNull(run.table,ops.status(unit));
-        var design=Fake.DESIGN;double interval=4000.0/(design.stageCount()-1),target=design.topPressurePascal()+(design.feedStageNumber()-1)*interval;
+        var design=Fake.DESIGN;double interval=4000.0/(design.stageCount()-1),target=design.topPressurePascal()+(design.feedStageNumber()-1)*interval,bottoms=design.topPressurePascal()+(design.stageCount()-1)*interval;
         assertEquals(250_000,design.topPressurePascal());
         assertEquals(253_692.3,target,.1);
-        assertEquals(Map.of(r.feed(),target),run.moves,"the feed moves; the distillate stands at the top already");
-        assertEquals(250_000,world.ledger.latest().get(r.product()).spec().pressure(),0);
-        // A port with an event queued keeps its move until the event applies.
-        var queued=world.ledger.latest().get(r.feed());
+        assertEquals(254_000,bottoms,1e-6);
+        assertEquals(Map.of(r.feed(),target,r.product(),bottoms),run.moves,"the feed and the bottoms move");
+        // A port with an event queued keeps its move until the event applies; the other goes at once.
+        var queued=world.ledger.latest().get(r.feed());var outlet=world.ledger.latest().get(r.product());
         world.registry.submit(List.of(new WorldTopologyLedger.Edit(r.feed(),new WorldTopologyLedger.Registration(queued.device(),queued.spec(),queued.revision()+1))),world.ledger.nextIdentity(),null);
+        long submitted=world.ledger.onlineTick();
         var edits=new ArrayList<WorldTopologyLedger.Edit>();ops.move(edits::addAll);
-        assertTrue(edits.isEmpty(),"waits for the queued event: "+edits);
-        assertEquals(target,run.moves.get(r.feed()));
-        // The event applies once its island reaches the event's fence.
+        assertEquals(1,edits.size(),"the bottoms only, the feed waits for its queued event: "+edits);
+        assertEquals(r.product(),edits.getFirst().id());
+        assertEquals(outlet.spec().withPressure(bottoms),edits.getFirst().replacement().spec(),"the spec the same but for its pressure");
+        assertEquals(Map.of(r.feed(),target),run.moves);
+        world.registry.submit(edits,world.ledger.nextIdentity(),null);edits.clear();
+        // The event applies once the islands fenced for it are aligned at its tick.
         for(long cap=world.ledger.onlineTick()+2000;world.ledger.pending(r.feed())&&world.ledger.onlineTick()<cap;)f.runTo(world.ledger.onlineTick()+1);
         assertFalse(world.ledger.pending(r.feed()),"the queued event applied");
+        long applied=world.ledger.onlineTick();
         ops.move(edits::addAll);
         assertEquals(1,edits.size(),edits::toString);
         var moved=edits.getFirst();
@@ -1312,11 +1318,13 @@ class ColumnRunTest {
         assertTrue(run.moves.isEmpty());
         world.registry.submit(edits,world.ledger.nextIdentity(),null);
         f.runTo(world.ledger.onlineTick()+300);
-        double node=Double.NaN;
-        for(var island:world.coordinator.snapshots())for(var n:island.graph().reservoirs())if(n.id()==r.feed())node=n.state().pressure();
-        System.out.printf(Locale.ROOT,"port move gate: feed %.1f Pa to %.1f Pa, node %.1f Pa; status %s%n",queued.spec().pressure(),target,node,ops.status(unit));
+        double node=Double.NaN,outletNode=Double.NaN;
+        for(var island:world.coordinator.snapshots())for(var n:island.graph().reservoirs()){if(n.id()==r.feed())node=n.state().pressure();if(n.id()==r.product())outletNode=n.state().pressure();}
+        System.out.printf(Locale.ROOT,"port move gate: feed %.1f Pa to %.1f Pa, node %.1f Pa; bottoms %.1f Pa to %.1f Pa, node %.1f Pa; queued event applied %d ticks after its submission; status %s%n",
+                queued.spec().pressure(),target,node,outlet.spec().pressure(),bottoms,outletNode,applied-submitted,ops.status(unit));
         assertEquals(target,node,1e-6,"the feed's node at its stage");
-        assertFalse(ops.status(unit).contains("failed"),ops.status(unit));
+        assertEquals(bottoms,outletNode,1e-6,"the bottoms' node at its stage");
+        assertTrue(ops.status(unit).startsWith("RUNNING"),ops.status(unit));
         // A second table moves nothing.
         ops.table(unit,run.table.withFlood(new SplitTable.Flood(1,12,true,2000,6000)),run.enthalpy);
         assertTrue(run.moves.isEmpty(),"a later table: "+run.moves);
