@@ -5,7 +5,7 @@ fixes that stand alone, the port line's start modes, the burners, then the desal
 
 Lanes: fluid step, fluid laws, thermo, plant, runtime (WP1); equipment, client and flowsheet join with WP5. Class: DEFECT.
 
-Status: In progress since 2026-11-27 (WP1 and WP2 built 2026-11-27). Branch `claude/port-lines-and-desalter-unit-211126`, cut from `main`
+Status: In progress since 2026-11-27 (WP1 and WP2 built 2026-11-27; WP3 stopped and open 2026-11-27). Branch `claude/port-lines-and-desalter-unit-211126`, cut from `main`
 `95484a59b`; worktree `.claude/worktrees/port-lines-and-desalter-unit-211126`. WP1 approved by the owner on
 2026-11-27 ("Approve WP1"); WP2 to WP6 wait for their format numbers on `main` and the owner's approval, package by
 package.
@@ -25,6 +25,8 @@ package.
 - WP2: `StartSeeds` (the junction flash, a placeholder's taking), `PassiveStepSolver` (the adoption, the carried point's
   taken marks), `PassiveNetwork` (the placeholder mark, the mint), `PhysicalFluidTopology` (8 junction sites),
   `IslandSets`, `FluidCheckpointCodec` (state format 55), `documentation/reference/FORMATS.md`.
+- WP3 (WIP): `ControlConstraints` (`shutLines`), `DeviceModes` (`drivenBackward`), `PassiveStepSolver` (the accepted
+  mode of a standing valve, the re-layout after a device change), `StartSeeds` (`changedArrivals`, `changedFlows`).
 
 ## History
 
@@ -100,6 +102,34 @@ package.
   `FluidCheckpointCodecTest` (22), `UndrivenPocketMintTest` (3), `BlanketDrainWorldTest` (1). No assertion was edited;
   no pinned reference failed; the printed lines were not compared. Read: the carried modes (`carryModes`, the movers'
   start and `refusedInlets`) do not pass through `carriedPoint`; they carry modes, not the taken states.
+- 2026-11-27: WP3 stopped and open. The gate `PortLineFirstOpeningTest` (`7af0f402b`, a holdGates class) rebuilds
+  island 1587's first opening from its dump (17 nodes, 17 pipes, the convection and fired coils at firing 1) in three
+  cases: the line's first opening, the line shut when the offer returns to 0, the valves' roles when the demand falls
+  under the offer. Step B (`0cb74fbd9`, WIP: a standing valve accepted CLOSED starts open where its line has a target
+  and nothing drives it backward) and step C, (v1) (`18cff3cdc`, WIP: the next pass laid out for what its flows
+  deliver after a device change, with the adoption after it; not (u1)) stay WIP commits. (v1)'s own gate,
+  `JunctionWaterTraceTest.aFlowValveOpenedOntoAnAirFilledJunctionPassesItsWater` (the edit at the same revision: no
+  (u1) here): 11 refused steps before the port, passes after it. The three gate cases stay red on "no refused
+  substep", unedited. Measured, the first opening (slice 0.2 s), one run each:
+
+  | | attempts | accepted | passes | Newton solves | iterations | backtracks | result |
+  |---|---|---|---|---|---|---|---|
+  | old branch base | 20 | - | 202 | - | - | - | held |
+  | old branch with the rule | 1 | 1 | 2 | 17 | 37 | 0 | committed |
+  | this branch before B | 17 | 9 | 54 | 129 | 517 | 726 | committed, 8 refused |
+  | after B | 20 | 0 | 148 | 418 | 2103 | 8448 | held (residual 121.6) |
+  | after B and (v1) | 13 | 7 | 58 | 153 | 845 | 3092 | committed whole, 6 refused |
+
+  After B and (v1) the oil valve regulates at 83.5469 kg/s, the feed valve open at the same; the refusals are 5
+  line-search stalls and 1 iteration limit; no attempt exhausts the slice. Measured for the layout: (v1)'s run stops at
+  header 985 (two other open connections), so the junctions past it stay vapour placeholders; the failing rows sit on
+  those, and after a taking at the converged-pass site on junction 30's continuity row (120.8, then 121.6). Candidate,
+  not traced: that this stop is the cause. Read: the placeholders stand near 250 kPa, not the 1421 kPa they were built
+  with, by the mint's rule: `mintJunctions` lays them on `DeviceModes.initialModes`, which opens a standing valve even
+  on a line whose target is 0, so they settle hydrostatic with the void; left as is. Read: a junction's rows
+  (`PhaseLayout.junctionRows`) are the basis-1 mass fractions, continuity (net mass flow, kg/s), enthalpy, then
+  normalisation, so with 21 components row 20 is continuity and row 21 enthalpy. The parent's decision: no further rule
+  is ported; WP4 goes on from this head, and its port-line case's first-slice number decides WP3.
 
 ## Open items
 
@@ -110,9 +140,11 @@ package.
   limit, so its lag at the plant's flow follows the phase its line first saw (580 kg or 4 628 kg on the test
   world's heater lines) and the excess of the bore over the flow (review section 13.1).
 - The code guide chapters for (c1), (z4) and its correction wait for merge prep.
-- Whether (v1), the re-layout after a device change, is needed is the gate of WP3. The pass after CLOSED to
-  VALVE_REGULATING onto a gas-laid line fails in the baseline too (measured); the test passes without (v1).
-- WP3 to WP6: not started.
+- WP3: whether B and (v1) stay, and whether (z1) comes, are the owner's, after WP4's port-line number. Not traced: the
+  stall at 120.8 on junction 30's continuity row after a taking at the converged-pass site, with a regulated balance
+  that does not converge. `carryModes` does not go through `carriedPoint`, and no rig with a mover and placeholders has
+  tested it. No selection was run for B and (v1); WP4's selection, since WP3's first commit, covers them.
+- WP4 to WP6: not started.
 - WP5: whether the (e1) test's crude-valve case, with its flow part, returns depends on the form the unit has there
   (source `6e95aa8df`); `DesalterFieldWorldTest`'s F6 case retires with the in-island path.
 - A start with a table standing (`rebuildProbes`) also takes the new branch: its `held` is what the feed island
