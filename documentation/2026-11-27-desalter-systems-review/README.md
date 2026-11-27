@@ -209,7 +209,8 @@ Their documents are on those branches, not on this one.
   - Measured by the parent on `main`'s source (`95484a59b`, `tmp/process-unit-baseline/`): of three `ProcessUnitTest`
     methods the lane leaves out, two fail on `main` (`everyUnitsDecksAreWalkedAndLaddersClimbed`, GAS_TURBINE 7 × 4;
     `everyNozzleLeavesAFreeBlockForItsPipe`, COMBUSTION_ENGINE 4 × 1) and one passes on `main` and fails with S1
-    (`everyNozzleNeckAtItsLargestStandsClear`: DESALTER 2 × 6 FEED, DESALTER 5 × 32 WATER). The third is WP5's.
+    (`everyNozzleNeckAtItsLargestStandsClear`; the two necks first written here were the ends of a list of 42,
+    corrected below). The third is WP5's.
   - A fault of the parent's brief: decision 1 brought a part of D1/D2 "only where a line or test of the unit reads
     it", which left out three clauses inside `main`'s own methods (read on both branches): the safety valve's set
     must stand above the desalter's pressure control in `FluidDeviceSpec.reliefTakes`, in `FluidNetwork`'s relief
@@ -223,6 +224,27 @@ Their documents are on those branches, not on this one.
   build branch: the crude valve holds the feed rate set, kg/s (`DesalterCut` line 314, `spec.feedSet()`), and the
   wash valve holds the wash ratio times the crude arriving (line 317, `spec.ratioSet()`), the form of the owner's
   D7 choice "Crude flow + wash ratio". Owner's decision: "Keep the ratio". No absolute wash-water rate set is added.
+- 2026-11-27: WP5's follow-ups A and B built (`a3bb1572a`, `1578b4428` on the build branch): the three relief lines
+  with `DesalterControlsTest.aFittedSafetyValveStandsAboveThePressureControlsSet` (fitted set 1 100 000 Pa on a
+  control of 1e6 Pa; 3 of 3 pass by the build thread's report); `IslandCertificate` back at `main`'s form, because
+  nothing in `src/main` puts a `ScheduledTransfer` into a graph once step 7 took the field out of the island.
+- 2026-11-27: a correction of the parent's own record. The neck failure of
+  `everyNozzleNeckAtItsLargestStandsClear` is not two necks: "DESALTER 2 × 6 FEED" and "5 × 32 WATER" were the first
+  and the last entry of a long list. Measured by the build thread's probe: 42 necks, FEED, WATER and BOOT_DRAIN on
+  all 14 gated sizes, none clear even at its design pipe; each first meets solid where D5 and D7 put that nozzle's
+  built-in valve (candidate cause: a valve's casting is drawn round its nozzle's own line, so the gate counts the
+  neck's own valve as a clash; `main`'s desalter has no built-in valves). `NozzleRoom` is the test's own class, not
+  `src/main` (read). Follow-up C waits on one more measurement: every contact interval and its solid, and the necks
+  with their own valve set aside. If all 42 contacts are the neck's own valve and nothing else is met at 0.8 m, the
+  gate takes one rule (a nozzle's own built-in valve is not counted against its neck); otherwise the build stops.
+  No accepted touch is added and no pipe limit changes; both are the owner's.
+- 2026-11-27: the owner asked for markers on the desalter's inlets and outlets ("to make it obvious for users about
+  where to connect oil and where to connect water, as well as outlets"). Read: every nozzle already has direction
+  arrows (`PortMarkings`), which make the two inlets look alike and the two outlets look alike; an exchanger has a
+  flange ring, an arrow and a role label at each connection (`ExchangerConnectionMarkers`). Sent as follow-up D:
+  the desalter's four nozzles get the exchanger's marks through one shared marker, labelled "Crude in", "Wash water
+  in", "Desalted crude out", "Brine out", and the pipe-laying hint names them the same way. Not seen in a client
+  until WP6's world run.
 
 ## Open items
 
