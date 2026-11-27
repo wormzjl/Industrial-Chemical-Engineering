@@ -306,13 +306,23 @@ package.
   valve fitted and piped to a void: no hold, no relief connection, nothing carried). `BuiltInInputs.read` takes its
   missing views through a lambda, so a cached view reads without a world.
 - 2026-11-27: WP6 W2, the one world run (parent's word; `43092e699`, the 20,000-tick timeout; report and log in the
-  worktree's `tmp/wp6-run/`, the saved world in `tmp/wp6-run/world/`). The review passed (exit 0), no hold: island 1587
-  held once at committed 6,388 and went on. Steps: valves 167, settle 187, drive 200, fuel 400, fill 6,308, warm 6,508
+  worktree's `tmp/wp6-run/`, the saved world in `tmp/wp6-run/world/`). The review passed (exit 0), no hold. The plan's
+  (g1) observable, seen once, cleared, no rule: island 1587 held on the round deadline at committed 6,388 and the
+  charge line read FULL again by 6,448 (at most 60 ticks lost, computed). Steps: valves 167, settle 187, drive 200, fuel 400, fill 6,308, warm 6,508
   (its 200-tick cap, unwarmed), fed 6,809. V-101 at 1,421.0 kPa with no gas; the feed at the tower 477.5 mol/s at
   6,509 and 615.8 mol/s (137.5 kg/s) at 6,809, against the bar of 355.2. Found, no change made: the review's wait ends
   at its first call (the source's form), so its 1,600 ticks did not run; the charge pump at its top speed gives 131.7
   of its 167.4 kg/s; H-101 at NO_FUEL through WARM, both radiant outlets at 638.1 K by 6,809; the column's composition
   solve refused (INFEASIBLE_SPECIFICATION).
+- 2026-11-27: WP6 W2's follow-ups (headless; results in the worktree's `tmp/wp6-run/followups/`). The review's wait
+  now holds until its end (`c22c4bfe3`, compiled, not run); `ColumnOperationReviewWorld`'s waits already did. A
+  print-only probe of V3's static cooling admission at 0.867 of the design feed and 506.9 K does not reproduce the
+  run's refusal (41.05 MW authored against 60.79 MW available, admitted), so it says nothing of the other cases; it
+  is deleted. The charge pump's shortfall is the plant's line, not the unit's port: the port stands at the unit's set,
+  1,421 kPa, as the sheet sized for; the pump at its top speed meets a line that takes 236 kPa over that set at
+  548 m3/h, where the sheet sized 179 kPa at 730 m3/h (computed). The fuel rig's relight (both islands dispatched
+  together) lags two 20 s slices; at the world's 100-tick cadence (5 s of play at factor 4) that is 200 ticks, past
+  WARM's 200-tick cap whenever the first flow comes after the fill (computed).
 
 ## Open items
 
@@ -332,6 +342,8 @@ package.
   duty's fuel, so the fuel it burns beyond the stream's need goes up the stack (on the rig 6.2 MW fired for one slice
   against 2.2 MW the next); with both islands dispatched together NO FUEL shows for the first flowing slice (read, not measured). Not
   measured: a heater whose stream stops for less than a slice; the duty bound per step (slice averages only).
+- WP6: `run/review-world/` holds W2's world as the run left it; it must be cleared before any second run (the task
+  builds a fresh world only where none stands). A copy is in the worktree's `tmp/wp6-run/world/`.
 - WP6: the review's GameTest has `timeoutTicks = 20000` (the source's `Integer.MAX_VALUE`; a deliberate difference,
   the parent's decision for W2, listed in the worktree's `tmp/wp5-inventory/RESIDUAL.md`): a run that never ends fails
   the test, and the server saves the world on its stop. Vanilla also autosaves every 6,000 server ticks, logged at
