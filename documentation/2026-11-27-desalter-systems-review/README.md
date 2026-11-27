@@ -768,7 +768,7 @@ Their documents are on those branches, not on this one.
     nothing in the drawing, if a geometry gate fails. The owner's two open questions were not answered and are
     dropped: the nozzle arrangement stays as drawn ("Looks right"), and "a different back model" was never
     explained.
-- 2026-11-27, 23:50: the model is merged on the build branch (head `a635e6932`, clean, not pushed), checked by the
+- 2026-11-27, 23:47: the model is merged on the build branch (head `a635e6932`, clean, not pushed), checked by the
   parent: the drawing identical to `d7f12cdc1`, three layout rows added and none removed, the pump's two reflection
   rows restated.
   - Measured by the build thread: test 2,339 and equipmentGates 342, the only failures the five predicted pins;
