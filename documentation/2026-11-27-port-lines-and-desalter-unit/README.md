@@ -54,6 +54,13 @@ package.
   other 253 left-out methods did not run. `testClasses` does not compile `fluidGameTest` or `mcpCompat`: one more
   compile invocation did, clean. The commits `65dc1a601` to `792755c10` do not compile the test sources alone
   (`6eae402cf` fixes it). Read: the design's 19 compounds against the island cap of 64 (`IslandSets.MAXIMUM_COMPOUNDS`).
+- 2026-11-27: the parent accepted WP1 (the picks equal their sources by patch-id) and asked for a gate of F's refusal,
+  which `ColumnRunTest`'s fake solver never reached. `f51b95da5`:
+  `ColumnSolveTest.aStartWhoseFeedIslandLacksADesignCompoundIsRefusedNamingIt`, on `tia_juana_nitrogen`. An island
+  without four of the feed's compounds is refused with "does not carry 4 ... (Ethane, Propane, Isobutane, ...)"; a
+  nitrogen line with "19 ... (Methane, Ethane, Propane, ...)". Each text equals `ColumnSolve.lacking` of the lacking
+  compounds in world-list order. The full list's start is
+  `aStartSolvesTheDesignAndItsTableClosesACycleOnTheNetworksBasis`. `test --tests ColumnSolveTest`: 16 tests, 0 failures.
 
 ## Open items
 
@@ -67,8 +74,6 @@ package.
 - WP2 to WP6: not started.
 - WP5: whether the (e1) test's crude-valve case, with its flow part, returns depends on the form the unit has there
   (source `6e95aa8df`); `DesalterFieldWorldTest`'s F6 case retires with the in-island path.
-- F has no gate of its own for `ColumnSolve`'s refusal: `ColumnRunTest`'s fake solver answers START itself. The
-  refusal text (`ColumnSolve.lacking`) and the refused START run only in a real solve (the test world, WP6).
 - A start with a table standing (`rebuildProbes`) also takes the new branch: its `held` is what the feed island
   carries, not the table's. Read, not measured.
 - The final lane: `fluidSolverRegression`, the fluid GameTests and the campaign are due (`ColumnOperation`,
