@@ -14,7 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
-| [2026-11-27-port-lines-and-desalter-unit/](2026-11-27-port-lines-and-desalter-unit/README.md) | The desalter work restarted from `main`: standalone defect fixes, port-line start modes, burners, the desalter unit, the test world | In progress since 2026-11-27 (WP1 to WP5 built, WP3 closed by the owner, WP6's port built, its world run waiting, 2026-11-27) |
+| [2026-11-27-port-lines-and-desalter-unit/](2026-11-27-port-lines-and-desalter-unit/README.md) | The desalter work restarted from `main`: standalone defect fixes, port-line start modes, burners, the desalter unit, the test world | In progress since 2026-11-27 (WP1 to WP5 built, WP3 closed by the owner, WP6's port built, its world run waiting; WP7 step 1 and WP8 step 1 built, 2026-11-27) |
 | [2026-11-24-junction-trace-slope/](2026-11-24-junction-trace-slope/README.md) | A singular step where a junction holds a component as a trace and a stream brings it back: exact slopes of the mixing rows | Merged into main as 0.37.2, 2026-11-24 |
 | [2026-11-24-obsolete-compat-review/](2026-11-24-obsolete-compat-review/README.md) | Obsolete compatibility, dead feature branches, orphan assets and translation keys, the tests that keep them | Merged into main as 0.37.2, 2026-11-24 |
 | [2026-11-23-column-fence-lag/](2026-11-23-column-fence-lag/README.md) | A shorter lag between a running column and its port islands: no fence (L = 0) | Built 2026-11-23 (W0 to W4); merged in 0.37.1, 2026-11-24; D3 open |

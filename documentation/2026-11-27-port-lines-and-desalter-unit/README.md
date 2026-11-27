@@ -409,7 +409,37 @@ package.
     | Sizing log P-101 rise, head, rated head, shaft, motor | 1,730 kPa, 204.0, 186.50, 381.1 kW, 500 kW | 1,800, 212.3, 194.05, 396.5, 500 | - | P-101 |
     | Sizing log V-101 T, power; E-101 cold end, approach; H-101 duty, cabin | 395.4685 K, 24.73 kW; 41.18, 41.18; 70.610 MW, 77.67 | 395.5086, 24.75; 41.14, 41.15; 70.596, 77.66 | - | heat |
 
+- 2026-11-27: WP8 step 1, the column's ports at their stage pressure from the start's own solve (`d3216e372`, `4e8137b7b`;
+  the owner's "Set at start", "from the start"). Step A, computed on the default crude column at its design feed: the start's
+  drop 21,349.3 Pa (dry 5,755.9, liquid 15,593.4), 547.42 Pa an interval; targets feed (tray 37) 269.707 kPa, draws
+  (10, 18, 28) 254.93, 259.31, 264.78, bottoms and the sump's steam 271.349, overhead 250.000. The solved draws stand 1.0 to
+  1.5 kPa below the uniform split; the bottoms match.
+  - The solve: `ColumnSolve.Job` carries the feed's and each steam's pressure. A START (no state: the first start, a restart,
+    a rebuildProbes solve) takes the design's stage pressure on V3's rule (`PortConditions.stage`, `top + (min(j, N) - 1) *
+    drop`, where the solve took `top + j * drop` before); a solve of a taken state takes its ports' registered pressures.
+    So every START shares the design's reference.
+  - The ports: one rule for every port (`PortConditions.pressure`). They move once, at the first table of a run (both
+    install sites), by the table's `flood().drop(1)` over N - 1; not at restore, not by a later table, not by a
+    rebuildProbes solve; nothing where the table has no hydraulics. `ColumnOperation.move` submits each as its
+    registration at revision + 1, and `FluidWorldAuthority.tick` calls it after `runtime.tick`, so the edit is queued in
+    the install's tick. A queued event is saved with the world, so a save loses no move, except that of a port that had
+    an event queued at the install (its move waits in memory for it): such a world keeps that port at the estimate until
+    a restart, as a loaded world kept every port before (accepted). The event applies when its island reaches its fence.
+  - Moved references: none. The prediction (no test counting revisions, events or initializations moves; only
+    `ColumnCarbonDioxideTest`, the one fixture with an authored drop, prices its feed 700 Pa lower, pinned by nothing)
+    held. Gates since `6216ab04a`: test 342 classes, 2,189 tests; holdGates 13 classes, 90 tests; equipmentGates 2, 5. The two
+    failures were the new tests themselves (the run test read the queued event after one tick; V3 does not converge on
+    tia_juana_nitrogen at an authored 5 kPa a tray, so the solve test uses step A's 547.4 Pa), both passing on their rerun.
+  - Not proven: no world run, so the call in `FluidWorldAuthority.tick` and a hold at the ports' recompile are not
+    exercised headless. The first taken-state solve after a START reads the same feed enthalpy at 269.7 kPa where the
+    start read 250 kPa, about 0.75 K on V3's feed temperature (computed in step A; the Fake does not solve).
+  - Candidates, not built: the draws at their solved stage (`SplitTable.Product.pressure()`, 1.0 to 1.5 kPa below the
+    uniform split); the design's interval as V3's nominal drop; the sump's liquid head; `V3EditorDraft` line 134.
+
 ## Open items
+
+- WP8: the code guide's lines for the port rule and the move (`PortConditions`, `ColumnOperation.move`) wait for merge
+  prep. The fluid GameTests and the campaign are due (`ColumnOperation`, `FluidWorldAuthority` changed): the final lane's.
 
 - For the owner: the charge pump against the built line (WP6 C, step 4; computed on the pump law, which gives W2's measured
   1,506.7 kPa at 0.1523 m3/s exactly). Today's pump (rise 1,450 kPa, head 171.0 m, motor 400 kW) gives 0.818 of the run flow
