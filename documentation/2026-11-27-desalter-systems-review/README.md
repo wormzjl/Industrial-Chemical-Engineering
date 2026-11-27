@@ -513,6 +513,18 @@ Their documents are on those branches, not on this one.
   - A correction of the plan by the parent, computed: the pump's limit is a rise at water reference scaled by the
     pumped fluid's density, so a top of 25 MPa gives only 18.75 MPa on a 750 kg/m³ feed. 20 MPa on a 700 kg/m³ feed
     needs about 28.6 MPa at water reference; 30 MPa is proposed, and the inventory confirms the rule first.
+- 2026-11-27: the charge pump at the limit is committed on the build branch (`30ce71bf0`, `dababf754`) and its
+  gates stop on the parent's own condition (the build thread's runs, `tmp/wp6-run/sample-i/sel/`). The selection:
+  `test` 1 278 with 2 failures, `holdGates` 52 with 14, `equipmentGates` 31 with none. 16 pins fail. Three state the
+  change itself (the pump's head 171 to 204.0 m, H-102's step 0.80 to 2.40 bar, the charge before sizing). Thirteen
+  do not, and each moves by more than its tolerance: on the column side by 1.3 to 2.7 % (flood 77.26 to 78.54 %,
+  the air cooler's surface 1 236 to 1 269 m², the reflux pump 74.5 to 76.24 %), before the column by under 1 %. No
+  size moved. No pin is edited.
+  - The parent's decision: hold the pins and trace first. The change adds about 0.19 K to the crude; H-101's
+    outlet temperature and pressure do not move and its vapour goes from 0.38360 to 0.38362; a column fed that
+    should move by parts in ten thousand. Asked: a table of everything that enters T-101, old and new; the size
+    of the loop through the pumparound exchangers; a three-point probe if no input moved; and where the idle
+    H-102's duty of -0.00137 MW comes from. WP7's inventory waits for this trace. The branch is red on those 16.
 
 ## Open items
 
