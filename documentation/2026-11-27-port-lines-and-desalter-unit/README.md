@@ -474,6 +474,17 @@ package.
   `pipe-reflections.csv` PUMP,LOW moved: pipes 1,388 to 520; its fittings 108, cladding 0, other 0 and body 4,090, PUMP,NORMAL
   and every layout row unchanged. Gates since `a635e6932`: test 358 classes, 2,339 tests; holdGates 9 classes, 48 tests;
   equipmentGates 35 classes, 342 tests; the one failure was the predicted pin, passing on its rerun by name.
+- 2026-11-27: the second world run (owner: "do it"; one headless run from empty on `470a8cb6f`; report, log, save and
+  read-back in the worktree's `tmp/world-run-2/`). Exit 0, all 7 required tests passed, no hold, no NO_FUEL line. The
+  review ran its whole 1,600 ticks (fed 6,005, end 7,605, five reports), against the first run's end at 6,809. Feed at the
+  end 714.32 mol/s, 1.006 of the design 710.33 (0.87 in the first run); P-101 at its top speed, 159.42 kg/s held by V-101's
+  crude valve, discharge 1,977 kPa (computed); V-101 at 1,421.0 kPa, no gas, interface 0.455 m, brine flowing from about
+  6,805. The column: the start's table near online 685 (computed from its age); SOLVE_REFUSED at 6,005 (pumparound cooling
+  2.384 MW authored, 1.857 MW available; the first run's 18.46 and 14.14 MW, not traced), then a COMPOSITION solve accepted
+  (table 6,079, applied 6,279) and RUNNING on it to the end. The ports in the save at their stage pressures (feed 270.927,
+  draws 255.232, 259.882, 265.695, bottoms and steam 272.671 kPa); the move's tick is not logged. Still open: WARM ends on its
+  cap because the charge temperature reads NaN (both runs); H-101's burners fire 120.08 MW against a 67.61 MW demand; E-101
+  still warming at the end (482.7 K, rising), H-101's duty falling; the pumparound coolers' tube duties far under the booked.
 
 ## Open items
 
