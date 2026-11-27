@@ -1026,6 +1026,30 @@ Their documents are on those branches, not on this one.
     package or "not stated". Campaign: every held seed is on its watch line; cold 6 is E5 where the baseline was
     clean, coking 279 went F to E5.
   - Sent: the fix, the lane, world run 5 and the documents' corrections (`tmp/port-lines-briefs/CLOSURE-1.md`).
+- 2026-11-28 02:50: option (a) WITHDRAWN; the merge stays blocked; the choice goes to the owner. The build thread
+  built (a) as briefed (uncommitted, kept as a patch in its `tmp/closure-1/`) and stopped on its ring gate.
+  - Measured by the thread: the line gate closes at 1.8e-15 and the buffers' nitrogen arrives exactly (0.8027928 mol);
+    the ring gate (an empty tank, three fittings behind a stopped pump, the tank charged, the pump started) closes at
+    2.7e-16, but the pump never primes: the suction fitting, once reached, keeps its 0.011 kg of ambient gas, the
+    inlet reads gas (INLET_WRONG_PHASE, then CLOSED) and every flow stays 0.
+  - Read by the parent: a junction's mass is pinned (out = in), so a junction at a shut outlet cannot flood; and on
+    this branch the mint leaves an undriven set on its built state (`balanceStarts` 2423 to 2434, WP1's mint
+    commits), where `main` gives every junction the balance's state (2319). So removing (z4)'s two commits alone
+    ((e)) leaves the same ring on its ambient gas (candidate, not run): the take as built is what primes such a line
+    in this batch.
+  - The routes by two tests (mass exact; a shut pump's suction floods), each with the owner decision it touches:
+    exact and floods: (b) a buffer that fills from the flow (a new junction regime; D46's pinned buffer), (c) the
+    donor pays (about 30 t out of the donor in one step at H-101), back to `main`'s mint (unwinds WP1's mint, the
+    batch's first-opening hold fix, and P2 (a)). Exact, does not flood: (a), (e). Floods, not exact: the take as
+    built, (d) the mint booked, the ledgers restarted at a take; these pass only if the owner rules that a take is a
+    mint like a compile's, which changes the conservation rule (D46 extended).
+  - Corrections to the 02:40 line: the 811.7 kg of nitrogen is batch 11-24's figure from before WP1's mint commits,
+    not this branch's; it is not recomputed. "The GameTest would fail under (a)" and the GameTest's tie to the take
+    are candidates, not shown. Run 4 passed on a start that held minted buffers, so no world run certifies any route.
+  - Owed table delivered (computed from `Npsh.rated`, `(N * sqrt(Q) / 200)^(4/3)`, at the bore's rated flow, 3 m/s):
+    NPSH3 at 2 poles (2,950 rpm) per bore 0.05 to 0.60 m: 1.18, 2.97, 5.10, 7.49, 10.09, 12.86, 15.80, 18.88, 22.09,
+    25.42, 28.86, 32.41 m; one stage keeps 2.7 to 3.3 m at its D21 speed (2,950, 2,950, 2,100, 1,500, 1,200, 1,000,
+    900, 700, 700, 600, 500, 500 rpm).
 ## Open items
 
 - Whether the port line's first opening commits on the new branch without (v1)'s re-layout after a device change:
