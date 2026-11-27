@@ -134,7 +134,8 @@ final class SampleMaterialsTest {
         // 14.3564, 14.3564, 4.3069, 0.2871 and a pH of 0.941 before the test world's crude unit became the sample (batch 2026-11-24-test-world-desalter): the desalter's brine takes
         // part of the chloride before the heater makes it acid.
         // 8.6219, 8.6219, 2.5866, 0.1724 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit).
-        rates(row, 8.6202, 8.6202, 2.5861, .1724);
+        // 8.6202 and 8.6202 before(water: V-101 0.040 K warmer keeps 0.0017 mol/s more water in the oil, which reaches the overhead; WP7 step 1 of batch 2026-11-27-port-lines-and-desalter-unit)
+        rates(row, 8.6200, 8.6200, 2.5861, .1724);
         assertTrue(row.rated(Metallurgy.CARBON_STEEL).wet());
         assertEquals(1.574, row.rated(Metallurgy.CARBON_STEEL).ph(), 5e-4);
         assertEquals(Mechanism.ACID_CHLORIDE, row.rated(Metallurgy.CARBON_STEEL).mechanism());

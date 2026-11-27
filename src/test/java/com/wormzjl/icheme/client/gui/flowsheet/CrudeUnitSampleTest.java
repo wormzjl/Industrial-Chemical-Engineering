@@ -480,7 +480,7 @@ class CrudeUnitSampleTest {
             closest(unit.rating(), Limit.PUMP_RATED);
             assertEquals(70.3, read(unit.rating(), Limit.PUMP_RATED), ONE);
             assertEquals(730, read(unit.rating(), Limit.PUMP_FLOW), ONE);
-            assertEquals(204.0, read(unit.rating(), Limit.PUMP_HEAD), ONE, "171 before the charge pump's outlet rose to 18.8 bar (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit); 71 before the test world's crude unit became the sample (batch 2026-11-24-test-world-desalter): the crude stands in storage at 1.5 bar, not 8");
+            assertEquals(212.3, read(unit.rating(), Limit.PUMP_HEAD), ONE, "204.0 at 18.8 bar before P-101 took its 20 % spare at 19.5 bar (WP7 step 1 of batch 2026-11-27-port-lines-and-desalter-unit); 171 before the charge pump's outlet rose to 18.8 bar (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit); 71 before the test world's crude unit became the sample (batch 2026-11-24-test-world-desalter): the crude stands in storage at 1.5 bar, not 8");
             assertEquals(11.03, read(unit.rating(), Limit.PUMP_NPSH), TENTH, "a feed stands at grade, so no height is missing; 87.39 before the test world's crude unit became the sample (batch 2026-11-24-test-world-desalter)");
         }
 
@@ -509,7 +509,7 @@ class CrudeUnitSampleTest {
             closest(unit.rating(), Limit.EXCHANGER_SURFACE);
             var surface = unit.rating().reading(Limit.EXCHANGER_SURFACE);
             assertEquals(1518.75, surface.value(), ONE, "1800 before the test world's crude unit became the sample (batch 2026-11-24-test-world-desalter)");
-            assertEquals(1202.7, surface.low(), ONE, "the curves' surface on the design deposit, FOULED on both sides; 1197.4 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit); 1416.1 before the test world's crude unit became the sample (batch 2026-11-24-test-world-desalter)");
+            assertEquals(1203.4, surface.low(), ONE, "the curves' surface on the design deposit, FOULED on both sides; 1202.7 before (heat: P-101's extra 15.4 kW of shaft work at 19.5 bar warms the crude 0.040 K ahead of V-101, WP7 step 1 of batch 2026-11-27-port-lines-and-desalter-unit); 1197.4 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit); 1416.1 before the test world's crude unit became the sample (batch 2026-11-24-test-world-desalter)");
             assertEquals(485.5, probesSurface(), ONE, "one LMTD at U 1000, from the same streams; 483.5 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit); 575.0 before the test world's crude unit became the sample (batch 2026-11-24-test-world-desalter)");
             assertEquals(75.42, read(unit.rating(), Limit.EXCHANGER_HOT_END), TENTH, "75.08 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
             assertEquals(41.19, read(unit.rating(), Limit.EXCHANGER_COLD_END), TENTH, "41.37 before the charge pump's heat (0.16 K at V-101) and V-101's set (0.04 K) warmed the crude (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
@@ -597,7 +597,7 @@ class CrudeUnitSampleTest {
             assertEquals(new com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size(4.5, 11), unit.size());
             closest(unit.rating(), Limit.DESALTER_SETTLE);
             assertEquals(15.14, read(unit.rating(), Limit.DESALTER_SETTLE), HUNDREDTH, "15.13 before the charge pump's heat (0.16 K at V-101) and V-101's set (0.04 K) warmed the crude (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
-            assertEquals(122.3, read(unit.rating(), Limit.DESALTER_COLD), TENTH, "122.1 before the charge pump's heat (0.16 K at V-101) and V-101's set (0.04 K) warmed the crude (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
+            assertEquals(122.36, read(unit.rating(), Limit.DESALTER_COLD), TENTH, "122.3 before (heat: P-101's extra 15.4 kW of shaft work at 19.5 bar warms the crude 0.040 K ahead of V-101, WP7 step 1 of batch 2026-11-27-port-lines-and-desalter-unit); 122.1 before the charge pump's heat (0.16 K at V-101) and V-101's set (0.04 K) warmed the crude (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
             assertEquals(4.955, read(unit.rating(), Limit.DESALTER_WASH_LOW), HUNDREDTH);
             assertEquals(21.86, read(unit.rating(), Limit.DESALTER_POWER), TENTH, "21.79 before the charge pump's heat (0.16 K at V-101) and V-101's set (0.04 K) warmed the crude (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
             assertEquals(35.32, unit.rating().reading(Limit.DESALTER_POWER).high(), TENTH, "the transformer's rating");
@@ -1095,7 +1095,7 @@ class CrudeUnitSampleTest {
             assertEquals(List.of(items), path.steps().stream().map(PressurePath.Step::item).toList());
             for (int i = 0; i < lost.length; i++) assertEquals(lost[i], path.steps().get(i).lost(), HUNDREDTH, items[i]);
             assertEquals(3.85, path.lost(), HUNDREDTH, "2.25 before H-102's coils took their built drops (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit); 2.29 before M-101 left the sample");
-            assertEquals(18.80, path.from(), HUNDREDTH, "16.00 before the charge pump's outlet rose to 18.8 bar (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
+            assertEquals(19.50, path.from(), HUNDREDTH, "18.80 before P-101 took its 20 % spare at 19.5 bar (WP7 step 1 of batch 2026-11-27-port-lines-and-desalter-unit); 16.00 before the charge pump's outlet rose to 18.8 bar (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
             assertTrue(path.set(), "V-101 holds its own set (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit): the path ended at its free inlet before");
             assertNull(path.taker());
             var on = path(proposal, "V-101");
@@ -1145,7 +1145,7 @@ class CrudeUnitSampleTest {
             assertEquals(FlowsheetRun.Status.STEADY, all.run().status());
             assertEquals(6.11, before.get("charge").pressure() / 1e5, HUNDREDTH, "7.10 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
             assertEquals(13.13, after.get("charge").pressure() / 1e5, .15, "the sized units lose less than the doors' typed drops");
-            assertEquals(75.22, run.reports().get("H-101").readings().get("duty") / 1e6, HUNDREDTH, "74.35 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
+            assertEquals(75.21, run.reports().get("H-101").readings().get("duty") / 1e6, HUNDREDTH, "75.22 before (heat: P-101's extra 15.4 kW of shaft work at 19.5 bar warms the crude 0.040 K ahead of V-101, WP7 step 1 of batch 2026-11-27-port-lines-and-desalter-unit); 74.35 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
             assertEquals(70.66, all.run().reports().get("H-101").readings().get("duty") / 1e6, .1);
             assertEquals(365.0, before.get("charge").temperature() - 273.15, .1);
             assertEquals(365.0, after.get("charge").temperature() - 273.15, .1, "H-101's set outlet");
