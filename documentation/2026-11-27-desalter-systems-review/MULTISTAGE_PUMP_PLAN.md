@@ -41,8 +41,11 @@ a model and the limits, not a new law.
 - **Stages are derived, not saved** (proposed): `stages = ceil(H_r / STAGE_HEAD)`, with `STAGE_HEAD` the present
   single-stage limit (204.5 m at water reference, so today's pumps stay single-stage and no saved shape changes).
   No new shape field, no format number.
-- **Limits** (proposed): one constant for the top, 25 MPa at water reference (the plunger pump's relief rise, the
-  mod's highest pump pressure), in place of 2 MPa in the three places of section 1; `MAX_HEAD` follows it.
+- **Limits** (proposed): one constant for the top in place of 2 MPa in the three places of section 1; `MAX_HEAD`
+  follows it. The figure is open: the setting is the rise for the reference fluid, scaled by the pumped fluid's
+  density, so a top of 25 MPa at water reference (the plunger pump's relief rise) gives only 18.75 MPa on a
+  750 kg/m³ feed (computed). 20 MPa on a 700 kg/m³ feed needs about 28.6 MPa at water reference; 30 MPa is the
+  round figure (computed; the inventory confirms the rule first).
 - **Model** (proposed): a third casing form in `PumpDesign` for `stages > 1`: a BB5 barrel between bearings, its
   length growing by the stage count, each impeller from `H_r / stages`; suction and discharge on top at the two
   ends; the same baseplate, plinth and shaft end as the BB2. Variant key ".barrel".

@@ -507,6 +507,12 @@ Their documents are on those branches, not on this one.
   warmer (energy conserved). The condenser's 2.8 % is not traced; H-101's outlet temperature and pressure did not
   move. A new constant keeps the wash pump at its old outlet. Every moved figure goes into the build batch's README
   as old, new and bound; a pin tighter than its move with another premise stops the build.
+- 2026-11-27: the owner approved the multistage pump's build ("Build thread now"): on the build thread and the
+  port-line branch, as a further package, WP7. Its step 0, a read-only inventory, is sent (brief: this worktree's
+  `tmp/port-lines-briefs/WP7-0.md`) and starts after the charge pump fix is committed and reported.
+  - A correction of the plan by the parent, computed: the pump's limit is a rise at water reference scaled by the
+    pumped fluid's density, so a top of 25 MPa gives only 18.75 MPa on a 750 kg/m³ feed. 20 MPa on a 700 kg/m³ feed
+    needs about 28.6 MPa at water reference; 30 MPa is proposed, and the inventory confirms the rule first.
 
 ## Open items
 
