@@ -48,6 +48,10 @@ run, no world run and no delegation was made for this review.
 12. **Step 1 ran** (section 11, measured): the port temperature changes no input; each of the other three changes
     alone lets the held tick and 50 more commit. The hold needs the placeholder line, the fired coils and the
     regulating feed valve together. The island solver does this line, so the marching solve (O7) is not needed for it.
+13. **The base traced** (section 12, measured): the control reproduces the hold to the digit. The pass loop starts
+    the oil valve regulating into a line still shut at the feed valve; the failure rule then opens the oil valve,
+    not the feed valve; with both open the line runs at 728 kg/s and the coils take 5 times their duty; the way back
+    fails. The fix's stage is O3's: the line's flow setter chosen at dispatch, the other valve open from the start.
 
 ## 1. What was reviewed
 
@@ -537,3 +541,74 @@ For the owner:
   once, and it names the stage in which the three conditions meet. Recommended. It needs the owner's word: the base
   has been replayed once.
 - N2, without it: the plan of the new branch (O9) is written next, and its world run is the test.
+
+## 12. The base traced, the control (2026-11-27)
+
+Owner: "Approve traced replay" (N1). The same sub-thread and worktree; one replay of the base in the step 1 harness,
+with scratch prints in `PassiveStepSolver.solvePasses` and `SparseNewton`, reverted after the run (kept as a patch
+beside the outputs). Nothing committed; the worktree has no tracked change. Measured = by that run; the parent
+checked the counters, the first attempt's passes, the coils' heat lines and the other attempts' lines against the
+trace files.
+
+**The control reproduces the hold** (measured): the same detail to the digit ("Newton iteration limit at residual
+6.565903773247241; active-set pass=6") and every counter equal to the stored base (20 attempts, 0 accepted, 202
+passes, 674 Newton solves, 4 399 iterations, 24 124 backtracks, 3 098 Jacobian builds, 32 forbidden-plateau passes,
+30 779 flash calls, 1 607 579 state calls). The budget was 60 s, so the prints could not end the job early. Section
+11's table stands.
+
+Expected (section 11): the oil valve e0 regulates 83.547 kg/s, the feed valve e10 stands open under its 318.85 kg/s
+target, the line lets down to 250 kPa, and each radiant coil takes heat only as flow passes, about 28 MW at 42 kg/s,
+inside its 67.6 MW duty.
+
+What the first attempt (0.2 s) did (measured):
+
+| Pass | e0, oil valve | e10, feed valve | Result | What follows |
+|---|---|---|---|---|
+| 0 | CLOSED | CLOSED | converges, no flow; the line 1420 kPa | e0 goes to REGULATING; its regulated balance converges (e0 83.547, e10 0 kg/s); junction 13 takes the oil |
+| 1 | REGULATING, 83.547 kg/s | CLOSED | fails at once: residual 892 on the continuity rows of 1116, -705 and -707 | `openFailedRegulators` opens e0, the only regulating flow valve; its one opening a solve is spent |
+| 2 | OPEN | CLOSED | converges, no flow; the line 1461 kPa | e10 goes to OPEN; the other 14 placeholders take the oil |
+| 3 to 7 | OPEN | OPEN | five failures on equilibrium and continuity rows, re-laid each time | the line at 728 to 779 kg/s |
+| 8, 9 | OPEN | OPEN | converge at 728.5 and 727.7 kg/s; 1420, 605 and 272 kPa at junctions 13, 985 and 30 | the radiant coils take 344 and 318 MW at firing 1, outlets 565 K, two-phase; e0 goes back to REGULATING; its regulated balance does not converge |
+| 10, 11 | REGULATING | OPEN | fail: residual 605, then 110 on junction 30's continuity; e10's law flow reversed | e0 cannot be opened again: the attempt throws |
+
+The other 19 attempts follow the same course (measured): e0 CLOSED, REGULATING, OPEN by `openFailedRegulators`,
+and in 16 of them REGULATING again; e10 CLOSED, then OPEN. e10 regulates in none of the 202 passes.
+
+Expected against what the code did, in plain words:
+
+1. The pass loop changes one device a pass, and it started the upstream valve first. Pass 1 asks 83.5 kg/s into a
+   line still shut at its far end, and a junction holds no mass (S1), so that pass has no solution.
+2. The failure rule then opens the valve that was right, the oil valve, and can do so once. When the feed valve
+   opens in its turn, no regulator stands between 1421 and 250 kPa: 728 kg/s, 8.7 times the plan.
+3. At that flow the fired coils take 5 times their duty, because their firing share was planned at the step's
+   start, when nothing flowed, and nothing in the step bounds the heat at the duty (read by the sub-thread:
+   `FiredCoil`; the heater plan's F3). The coil outlets go two-phase.
+4. The oil valve's way back to regulation starts from that point, and fails.
+
+Where each condition sits, and its stage (measured sequence; stages read):
+
+| Condition | Where it acts | Stage |
+|---|---|---|
+| The placeholder line (S1) | Pass 1: a regulated flow into a dead end has no slack to go to | `DeviceModes.nextMode` after pass 0; the adoption in `StartSeeds` |
+| Two port valves on one line (S2) | Passes 1 to 9: they leave CLOSED one at a time, upstream first; the failure rule opens the wrong one | `DeviceModes.nextMode`, `openFailedRegulators`: an active set decided inside the solve |
+| The fired coils (S3, heater plan F3) | Passes 8 to 11: 5 times the duty at the unregulated flow | `FiredCoil`'s planned share |
+
+Each variant of section 11 removes one link: (a) no dead nitrogen line at pass 1; (c) no heat at the unregulated
+flow; (d) the feed valve open from the start, so e0 regulates into an open line (2 passes). Which link each breaks
+in its own run was not traced (candidate).
+
+What this settles:
+
+- The mechanism of island 1587's hold is the order of two port valves' modes inside the pass loop, on a line with
+  no slack, made unrecoverable by uncapped fired heat. S1, S2 and S3 of section 3.1 each have a measured part in it.
+- The stage of the fix is the one the owner chose in O3: a port line's flow setter is chosen at dispatch, and the
+  other valve stands open from the slice's start. Variant (d) is that state, and the cheapest first tick of all.
+- O6 covers the first tick (no flow, no fire). It does not bound a coil's heat at its duty when the flow rises
+  inside a step: that is the heater plan's H1 (F3), still open.
+- O7: no marching solve.
+
+Not decided, and not needed for the plan: why e10 goes to OPEN and not to REGULATING at pass 2 (candidate: its law
+flow on the nitrogen point is under its target); why the second regulated balance does not converge; whether e10's
+reversed law flow in passes 10 and 11 is an allowed state or only an iterate. No further replay is proposed.
+
+Next: the plan of the new branch from `main` (O9), written by the main thread for the owner's approval.

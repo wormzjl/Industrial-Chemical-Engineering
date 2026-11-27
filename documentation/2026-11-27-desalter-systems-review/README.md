@@ -50,12 +50,20 @@ Their documents are on those branches, not on this one.
   The parent checked the table against the test outputs. Its report, scratch test and outputs: that worktree's
   `tmp/island-1587-replay/`, with copies in this worktree's `tmp/island-1587-replay/`.
 
+- 2026-11-27: N1 (owner: "Approve traced replay"), the same sub-thread: one traced replay of the base in the step 1
+  harness (review, section 12). Measured: the control reproduces the hold to the digit, every counter equal. The pass
+  loop sets the oil valve regulating into a line still shut at the feed valve (pass 1 fails on continuity rows);
+  `openFailedRegulators` opens the oil valve; the feed valve then opens, the line runs unregulated at 728 kg/s and
+  the radiant coils take 344 and 318 MW against a 67.6 MW duty; the oil valve's return to regulation fails. The same
+  in all 20 attempts. Scratch prints reverted; nothing committed.
+
 ## Open items
 
-- O7, the marching solve: recommended no after step 1; the owner's word is open.
-- N1 (review, section 11): one traced replay of the base in the step 1 harness, the control and the pass trace at
-  once; needs the owner's word.
-- Not traced: how the placeholder line, the fired coils and the regulating feed valve meet in the base's passes.
+- O7, the marching solve: recommended no after step 1 and the trace; the owner's word is open.
+- Next: the plan of the new branch from `main` (O9), for the owner's approval.
+- The heater plan's H1 (a coil's in-step heat bounded at its duty, F3) is open; O6 does not cover it.
+- Not decided, not needed for the plan: why the feed valve opens and does not regulate at pass 2; why the second
+  regulated balance does not converge (review, section 12).
 - A liquid junction's mixing lag as its buffer is sized (109 s at a coil end in variant (a), computed): an item of
   its own, not traced.
 - The scratch worktree `island-1587-replay-scratch-fe08fc` stays until the owner says it may go (it holds the saved
