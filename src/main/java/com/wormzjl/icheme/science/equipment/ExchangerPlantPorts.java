@@ -64,7 +64,6 @@ public final class ExchangerPlantPorts {
 
     public static List<Port> of(EquipmentShape shape, @Nullable ExchangerBypassRoute route) {
         if (shape.kind() != EquipmentShape.Kind.EXCHANGER) return List.of();
-        var nozzles = ShapeRasterizer.ports(shape);
         var ports = new ArrayList<Port>(4);
         for (var id : Id.values()) {
             if (route != null && fitted(shape, id)) {
@@ -72,13 +71,8 @@ public final class ExchangerPlantPorts {
                         : new Port(id, route.product(), route.productFace()));
                 continue;
             }
-            for (var port : nozzles) {
-                if (shape.nozzles().get(port.nozzle()).role() != id.role) continue;
-                var cell = port.cell();
-                var out = new Cell(cell.x() + port.dx(), cell.y() + port.dy(), cell.z() + port.dz());
-                ports.add(new Port(id, cell, Face.between(cell, out)));
-                break;
-            }
+            var at = NozzleFaces.of(shape, id.role);
+            if (at != null) ports.add(new Port(id, at.cell(), at.face()));
         }
         return List.copyOf(ports);
     }
