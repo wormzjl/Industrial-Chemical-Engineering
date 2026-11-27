@@ -163,6 +163,26 @@ Their documents are on those branches, not on this one.
   gate's three red cases are restated on the burners-out start (the fired start into a still line is a state the
   plant cannot reach after WP4). Sent to the build thread with WP5's step 0, a read-only inventory of the unit's
   port (this worktree's `tmp/port-lines-briefs/WP5-0.md`).
+- 2026-11-27: WP3's closure checked on the build branch (`80eeb8f10`, `ab585bfc4`): `PortLineFirstOpeningTest` 3
+  tests, 0 failures; each case's first opening 3 attempts, 1 refused, 8 passes (read from the stored results).
+- 2026-11-27: WP5's inventory made by the build thread (`bcfc84a64`; its worktree's
+  `tmp/wp5-inventory/INVENTORY.md`): 141 files differ from `328a228a5`, +7014 −2143; to bring +4681 −1160 (103
+  files, production +2678 −374); already here +202 −802; left +1409 −72; WP6 +633 −81; unclassed +89 −28. Reviewed
+  by the parent against the source's lines, and its open cases decided inside the plan's guard:
+  - D1/D2's parts that survive the unit's step 7 (the controls' facts, the set-point inputs, the relief guard, the
+    outlet-valve compile path) come, each only where a line or test of the unit reads it.
+  - The account clamps come in (o1)'s own one-line form (`9fa7d8ca1`, read); the probe's WARN lines stay out.
+  - The node's `interfaceSet` and `washRatio` are not brought: at the source head they are set from the spec at five
+    sites and read only by copies, `equals`, `hashCode` and the codec (read, by a grep the build thread repeats), so
+    state format 56 here is state 55's node layout plus the units' state.
+  - (o1)'s solver hunk sits in `PassiveStepSolver.ports` on lines whose text equals the source's before (o1) (read);
+    it gets a stage of its own (S3b) with the port-line gate's counters.
+  - The corpus images of facts schema 37 are written again on the build branch, not copied; on the source their
+    `moles` and salt moved in the 11th to 15th digit when the desalter joined the corpus world (read).
+  - Code guide lines wait for merge prep; the review worlds and `testworld/**` are WP6.
+- 2026-11-27: WP5 sent to the build thread at 16:04 (brief: this worktree's `tmp/port-lines-briefs/WP5.md`): stages
+  S1 shape and protocol, S2 spec, controls and screen, S3 kernels and table, S3b (o1), S4 cut, unit and state 56, S5
+  view, S6 sample. A hold in a gate is replayed once and stops the build; no rule left out comes over.
 
 ## Open items
 
@@ -172,7 +192,12 @@ Their documents are on those branches, not on this one.
   refused attempt of the burners-out opening; the stall at 120.8 on the continuity row of the last junction before
   the feed valve (review sections 13.5 and 13.6).
 - The first merge (P1 (b): WP1 to WP4, no desalter) needs merge prep, a final lane and the owner's merge; none
-  is started.
+  is started. The owner on 2026-11-27: "After WP5 and WP6", so no merge prep before the unit and the world run.
+- The number reservations (`claude/port-lines-number-reservations`, `81b603468`) are not on `main`; the merge is
+  the owner's. `main` stood at `95484a59b` when WP5 was sent, so state 56, shape fields 19 and `icheme-28` stand.
+- WP5's open reads, for its report: what gates `IslandCertificate`'s F6 lines once step 7 removes the field's case
+  from `DesalterFieldWorldTest`; whether a pin of the unit moves without the rules left out (they were in the
+  tree when the pins were measured).
 - O7, the marching solve: recommended no after step 1 and the trace; the owner's word is open.
 - An item of its own, not in the build: a junction's buffer is sized once, on its seed's density and velocity
   limit, so its mixing lag at the plant's flow follows the phase its line first saw (580 kg and 13.7 s on
