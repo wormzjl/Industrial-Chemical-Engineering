@@ -345,6 +345,10 @@ package.
     heat that no fuel repays (measured), as with any supply that runs dry.
 ## Open items
 
+- For the owner, not built: the oil port valve takes about 1,030 kPa at the desalter (W2's save, measured), so PA 3's
+  cooler, E-101 and H-101 run two-phase from their inlets (1.6 % vapour by mole at PA 3's inlet, 78 % at H-101's outlets).
+  Where the line's pressure is let down is a design point of its own.
+- The warm step's cap (200 ticks, `HOT_TICKS`): unchanged.
 - For the owner: when a fuel supply runs dry, the coil takes one lent slice of heat that no fuel repays (about
   59.5 MJ in `aFuelLineRemovedUnderFiringRaisesNoFuelAndTheCoilTakesNoHeat`, measured). Whether the lend should stand is
   the lending design's question (P1 of batch 2026-11-23-drum-island-hold).
