@@ -265,38 +265,38 @@ public final class PassiveStepSolver {
     static final class SolveConstants {
         final List<FluidThermodynamics.State> inputStates;
         final double[] suctionFloors,zoneEdges;final InletPhase.Drawn[] drawnStreams;final Runnable suctionCheckpoint;final boolean[] vapourLocked;
-        final double[] heldOpenings;final BitSet standing;final int[] series;
+        final double[] heldOpenings;final BitSet standing,shutLines;final int[] series;
         final PassiveNetwork supplyGraph;final double supplyDuration;final double[] supplyDensities;
         final FlowControl[] readControls;final FlowControl.Mover[] suctionMovers;final com.wormzjl.icheme.science.machine.Npsh[] npshDesigns;
         final double[] liquidDensities,wetShares,vapourShares,condensedShares,bubbleShares;
         private SolveConstants(List<FluidThermodynamics.State> inputStates,double[] suctionFloors,double[] zoneEdges,InletPhase.Drawn[] drawnStreams,Runnable suctionCheckpoint,
-                               boolean[] vapourLocked,double[] heldOpenings,BitSet standing,int[] series,PassiveNetwork supplyGraph,double supplyDuration,double[] supplyDensities,
+                               boolean[] vapourLocked,double[] heldOpenings,BitSet standing,BitSet shutLines,int[] series,PassiveNetwork supplyGraph,double supplyDuration,double[] supplyDensities,
                                FlowControl[] readControls,FlowControl.Mover[] suctionMovers,com.wormzjl.icheme.science.machine.Npsh[] npshDesigns,
                                double[] liquidDensities,double[] wetShares,double[] vapourShares,double[] condensedShares,double[] bubbleShares) {
             this.inputStates=inputStates;this.suctionFloors=suctionFloors;this.zoneEdges=zoneEdges;this.drawnStreams=drawnStreams;this.suctionCheckpoint=suctionCheckpoint;
-            this.vapourLocked=vapourLocked;this.heldOpenings=heldOpenings;this.standing=standing;this.series=series;
+            this.vapourLocked=vapourLocked;this.heldOpenings=heldOpenings;this.standing=standing;this.shutLines=shutLines;this.series=series;
             this.supplyGraph=supplyGraph;this.supplyDuration=supplyDuration;this.supplyDensities=supplyDensities;
             this.readControls=readControls;this.suctionMovers=suctionMovers;this.npshDesigns=npshDesigns;
             this.liquidDensities=liquidDensities;this.wetShares=wetShares;this.vapourShares=vapourShares;this.condensedShares=condensedShares;this.bubbleShares=bubbleShares;
         }
         /** A fresh solver's, before any solve: every array empty, no series, no supply graph. */
         static SolveConstants none() {
-            return new SolveConstants(List.of(),new double[0],new double[0],new InletPhase.Drawn[0],()->{},new boolean[0],new double[0],new BitSet(),null,null,0,new double[0],
+            return new SolveConstants(List.of(),new double[0],new double[0],new InletPhase.Drawn[0],()->{},new boolean[0],new double[0],new BitSet(),new BitSet(),null,null,0,new double[0],
                     new FlowControl[0],new FlowControl.Mover[0],new com.wormzjl.icheme.science.machine.Npsh[0],new double[0],new double[0],new double[0],new double[0],new double[0]);
         }
         /** A solve's (or the mint's) on {@code edges} connections, its suction readings and vapour lock not yet written: no
          * floor and no zone edge (positive infinity), no supply density read (NaN), no condensed share and no bubble share (NaN), the rest empty. */
-        static SolveConstants of(List<FluidThermodynamics.State> inputStates,int edges,Runnable checkpoint,double[] heldOpenings,BitSet standing,int[] series,
+        static SolveConstants of(List<FluidThermodynamics.State> inputStates,int edges,Runnable checkpoint,double[] heldOpenings,BitSet standing,BitSet shutLines,int[] series,
                                  PassiveNetwork supplyGraph,double supplyDuration) {
             double[] floors=new double[edges];Arrays.fill(floors,Double.POSITIVE_INFINITY);double[] zoneEdges=new double[edges];Arrays.fill(zoneEdges,Double.POSITIVE_INFINITY);
             double[] supplyDensities=new double[edges];Arrays.fill(supplyDensities,Double.NaN);double[] condensedShares=new double[edges];Arrays.fill(condensedShares,Double.NaN);
             double[] bubbleShares=new double[edges];Arrays.fill(bubbleShares,Double.NaN);
-            return new SolveConstants(inputStates,floors,zoneEdges,new InletPhase.Drawn[edges],checkpoint,new boolean[edges],heldOpenings,standing,series,supplyGraph,supplyDuration,supplyDensities,
+            return new SolveConstants(inputStates,floors,zoneEdges,new InletPhase.Drawn[edges],checkpoint,new boolean[edges],heldOpenings,standing,shutLines,series,supplyGraph,supplyDuration,supplyDensities,
                     new FlowControl[edges],new FlowControl.Mover[edges],new com.wormzjl.icheme.science.machine.Npsh[edges],new double[edges],new double[edges],new double[edges],condensedShares,bubbleShares);
         }
         /** These constants with the input states {@code next}, every other value the same object. */
         SolveConstants withInputStates(List<FluidThermodynamics.State> next) {
-            return new SolveConstants(next,suctionFloors,zoneEdges,drawnStreams,suctionCheckpoint,vapourLocked,heldOpenings,standing,series,supplyGraph,supplyDuration,supplyDensities,
+            return new SolveConstants(next,suctionFloors,zoneEdges,drawnStreams,suctionCheckpoint,vapourLocked,heldOpenings,standing,shutLines,series,supplyGraph,supplyDuration,supplyDensities,
                     readControls,suctionMovers,npshDesigns,liquidDensities,wetShares,vapourShares,condensedShares,bubbleShares);
         }
     }
@@ -455,7 +455,7 @@ public final class PassiveStepSolver {
         double[] heldOpenings=new double[inputGraph.pipes().size()];Arrays.fill(heldOpenings,Double.NaN);
         var conflicts=ControlConstraints.dependent(inputGraph);
         for(int e=conflicts.nextSetBit(0);e>=0;e=conflicts.nextSetBit(e+1))heldOpenings[e]=acceptedOpenings.getOrDefault(inputGraph.pipes().get(e).identity(),1.0);
-        constants=SolveConstants.of(inputStates,inputGraph.pipes().size(),checkpoint,heldOpenings,ControlConstraints.standing(inputGraph),ControlConstraints.series(inputGraph),inputGraph,rateOnly?0:dt);
+        constants=SolveConstants.of(inputStates,inputGraph.pipes().size(),checkpoint,heldOpenings,ControlConstraints.standing(inputGraph),ControlConstraints.shutLines(inputGraph),ControlConstraints.series(inputGraph),inputGraph,rateOnly?0:dt);
         suctions.suctionFloors(inputGraph,inputStates,constants);suctions.readSuctions(inputGraph,rateOnly?0:dt,constants);suctions.vapourLocks(inputGraph,inputStates,constants.vapourLocked);
         SolverDiagnostics.count(SolverDiagnostics.implicitSolves);
         ownership.check("Each executing island job needs its own step workspace");
@@ -482,7 +482,14 @@ public final class PassiveStepSolver {
                 var accepted=acceptedEndpointModes.get(edge);
                 if(accepted!=FlowControl.Mode.CLOSED&&accepted!=FlowControl.Mode.VALVE_OPEN&&accepted!=FlowControl.Mode.VALVE_REGULATING&&accepted!=FlowControl.Mode.VALVE_CONFLICT)
                     throw new IllegalArgumentException("Invalid accepted valve mode");
-                if(constants.standing.get(edge)||accepted==FlowControl.Mode.VALVE_CONFLICT&&Double.isNaN(heldOpenings[edge])){modes.set(edge,accepted==FlowControl.Mode.CLOSED?accepted:FlowControl.Mode.VALVE_OPEN);continue;}
+                // Owner decisions P3 (a) and P4 (a) (batch 2026-11-27-port-lines-and-desalter-unit, WP3): a standing valve with no held
+                // opening that its accepted mode holds CLOSED starts open where its line has a target (ControlConstraints.shutLines)
+                // and the step's start states do not drive it backward (DeviceModes.drivenBackward). Shut there, it leaves the line's
+                // regulator a dead end its junctions cannot buffer: island 1587's oil valve regulated onto a feed valve still shut.
+                if(constants.standing.get(edge)||accepted==FlowControl.Mode.VALVE_CONFLICT&&Double.isNaN(heldOpenings[edge])){
+                    boolean kept=accepted==FlowControl.Mode.CLOSED&&!(constants.standing.get(edge)&&Double.isNaN(heldOpenings[edge])&&!constants.shutLines.get(edge)&&!devices.drivenBackward(graph,edge));
+                    modes.set(edge,kept?accepted:FlowControl.Mode.VALVE_OPEN);continue;
+                }
                 if(!Double.isNaN(heldOpenings[edge]))continue;
                 var start=accepted;
                 // A regulating flow valve whose target went to zero is closed: its regulation row would state a zero flow through its open line.
@@ -2387,7 +2394,7 @@ public final class PassiveStepSolver {
         // The mint's constants replace the solver's and stay (S-02): its suction readings, vapour lock and supply on the seeded
         // graph with no slice; the input states, held openings, standing set and series are the previous constants' objects.
         var held=constants;
-        constants=SolveConstants.of(held.inputStates,graph.pipes().size(),()->{},held.heldOpenings,held.standing,held.series,graph,0);
+        constants=SolveConstants.of(held.inputStates,graph.pipes().size(),()->{},held.heldOpenings,held.standing,held.shutLines,held.series,graph,0);
         suctions.suctionFloors(graph,seededStates,constants);suctions.readSuctions(graph,0,constants);suctions.vapourLocks(graph,seededStates,constants.vapourLocked);
         var modes=devices.initialModes(graph);boolean[] closed=new boolean[graph.pipes().size()];
         for(int i=0;i<closed.length;i++)if(graph.pipes().get(i).effectiveBlockedDirections()==3){closed[i]=true;if(!(graph.pipes().get(i).control() instanceof FlowControl.Passive))modes.set(i,FlowControl.Mode.CLOSED);}

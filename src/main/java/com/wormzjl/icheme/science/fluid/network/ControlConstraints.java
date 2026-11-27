@@ -27,17 +27,10 @@ public final class ControlConstraints {
      * only holds more. Actual-volume rows depend on the local density, so they fix no constant mass flow and stay out.
      */
     public static BitSet standing(PassiveNetwork graph){
-        int edges=graph.pipes().size();var result=new BitSet(edges);var valves=new ArrayList<Integer>();
-        for(int e=0;e<edges;e++)if(graph.pipes().get(e).control() instanceof FlowControl.Valve v&&!v.bare()&&v.massControl())valves.add(e);
+        int edges=graph.pipes().size();var result=new BitSet(edges);var valves=flowValves(graph);
         if(valves.size()<2)return result;
         var basis=junctionBasis(graph);
-        var lines=new ArrayList<Line>();
-        for(int e:valves){
-            double[] row=reduced(basis,unit(edges,e));Line line=null;
-            for(var l:lines)if(same(l.row(),row)){line=l;break;}
-            if(line==null)lines.add(line=new Line(row,new ArrayList<>()));
-            line.valves().add(e);
-        }
+        var lines=lines(graph,valves,basis);
         Comparator<Integer> lowest=Comparator.comparingDouble(e->target(graph,e));lowest=lowest.thenComparingInt(e->rank(graph,e)).thenComparingInt(e->e);
         var regulators=new ArrayList<Integer>();var ranks=new HashMap<Integer,Integer>();
         for(var line:lines){
@@ -48,6 +41,35 @@ public final class ControlConstraints {
         regulators.sort(Comparator.<Integer>comparingInt(ranks::get).thenComparing(lowest));
         for(int e:regulators)if(!insert(basis,unit(edges,e)))result.set(e);
         return result;
+    }
+    /**
+     * The flow valves whose line ({@link #standing}'s grouping: the valves junction balances make one flow) is shut: its
+     * lowest target is 0, so the line carries nothing (batch 2026-11-27-port-lines-and-desalter-unit, WP3). A standing
+     * valve on a line that is not shut has a regulator with a target; started closed it leaves that regulator a dead end.
+     */
+    static BitSet shutLines(PassiveNetwork graph){
+        int edges=graph.pipes().size();var result=new BitSet(edges);var valves=flowValves(graph);
+        if(valves.isEmpty())return result;
+        for(var line:lines(graph,valves,junctionBasis(graph)))
+            if(line.valves().stream().mapToDouble(e->target(graph,e)).min().orElseThrow()==0)for(int e:line.valves())result.set(e);
+        return result;
+    }
+    /** The flow valves that regulate a mass flow: not bare, set by mass. */
+    private static List<Integer> flowValves(PassiveNetwork graph){
+        var valves=new ArrayList<Integer>();
+        for(int e=0;e<graph.pipes().size();e++)if(graph.pipes().get(e).control() instanceof FlowControl.Valve v&&!v.bare()&&v.massControl())valves.add(e);
+        return valves;
+    }
+    /** {@code valves} grouped by the flow their junction balances make one ({@code basis}, {@link #junctionBasis}). */
+    private static List<Line> lines(PassiveNetwork graph,List<Integer> valves,double[][] basis){
+        int edges=graph.pipes().size();var lines=new ArrayList<Line>();
+        for(int e:valves){
+            double[] row=reduced(basis,unit(edges,e));Line line=null;
+            for(var l:lines)if(same(l.row(),row)){line=l;break;}
+            if(line==null)lines.add(line=new Line(row,new ArrayList<>()));
+            line.valves().add(e);
+        }
+        return lines;
     }
     /**
      * What each connection's series passes at most on its movers' laws (owner decision D11, A1): the lowest
