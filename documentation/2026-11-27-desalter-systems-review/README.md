@@ -245,6 +245,19 @@ Their documents are on those branches, not on this one.
   the desalter's four nozzles get the exchanger's marks through one shared marker, labelled "Crude in", "Wash water
   in", "Desalted crude out", "Brine out", and the pipe-laying hint names them the same way. Not seen in a client
   until WP6's world run.
+- 2026-11-27: follow-up C's second measurement (the build thread's probe, `tmp/wp5-runs/followups/C/probe-4.*` of
+  the build worktree; nothing changed). On all 14 sizes: BOOT_DRAIN's and WATER's necks meet only their own valve
+  and stand clear end to end without it, at the design pipe and at 0.8 m. FEED's neck is a built-in line of about
+  3.9 m (2 m desalter): the static mixer at 0.92 to 1.71 m, the tee where WATER's neck joins at 2.20 to 2.40 m, the
+  crude valve at 3.09 to 3.53 m. Without its own valve it still meets the mixer, the tee and WATER's neck at the
+  design pipe, and WATER's neck at 0.8 m on every size. LIQUID_OUTLET passes only because its valve sits at the
+  neck's start, where the gate's scan begins past the casting. So the condition of the gate rule failed and the
+  rule was not applied. The source plan's sentence on a larger line's neck through a casting is a plan's note, not
+  an owner's decision (read by the build thread). The choice is put to the owner: a valved nozzle limited to its
+  design pipe (the still's fuel nozzle is the precedent), or 0.8 m kept with the neck drawn over the built-in
+  parts. C is parked on the build branch; the 42 necks stay failing in a method the lane leaves out.
+- 2026-11-27: follow-up A's last check: no test reaches `FluidNetwork`'s edit, so the relief guard's message
+  stays ungated (the clause in `reliefTakes` and the fitted default are gated).
 
 ## Open items
 
