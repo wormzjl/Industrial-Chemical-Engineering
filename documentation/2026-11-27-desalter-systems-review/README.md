@@ -159,14 +159,20 @@ Their documents are on those branches, not on this one.
   read its production diff and recounted the stored results (`test` 2 064 with 0 failures, `holdGates` 91 with
   WP3's 3 known red cases, `equipmentGates` 108 with 0). The port-line opening with the burners out, the fix and
   (v1) in: 3 attempts, 1 refused, 8 passes; the outlets at 638.15 K by slice 50. Put to the owner: how WP3 closes.
+- 2026-11-27: the owner closed WP3 ("Keep fix and (v1)"): the start-mode fix and (v1) stay, (z1) is not brought, the
+  gate's three red cases are restated on the burners-out start (the fired start into a still line is a state the
+  plant cannot reach after WP4). Sent to the build thread with WP5's step 0, a read-only inventory of the unit's
+  port (this worktree's `tmp/port-lines-briefs/WP5-0.md`).
 
 ## Open items
 
 - Whether the port line's first opening commits on the new branch without (v1)'s re-layout after a device change:
   not measured; WP3's gate decides it (review section 13.2).
-- The owner's choice after WP4's number: keep the start-mode fix and (v1); bring (z1) (the re-layout past a
-  header, the second rule of the plan's guard table); or drop the fix, as the plan's WP3 step 2 says for a gate
-  that does not hold (review section 13.5).
+- Decided by the owner on 2026-11-27: the start-mode fix and (v1) stay; (z1) is not brought. Not traced: the one
+  refused attempt of the burners-out opening; the stall at 120.8 on the continuity row of the last junction before
+  the feed valve (review sections 13.5 and 13.6).
+- The first merge (P1 (b): WP1 to WP4, no desalter) needs merge prep, a final lane and the owner's merge; none
+  is started.
 - O7, the marching solve: recommended no after step 1 and the trace; the owner's word is open.
 - An item of its own, not in the build: a junction's buffer is sized once, on its seed's density and velocity
   limit, so its mixing lag at the plant's flow follows the phase its line first saw (580 kg and 13.7 s on
