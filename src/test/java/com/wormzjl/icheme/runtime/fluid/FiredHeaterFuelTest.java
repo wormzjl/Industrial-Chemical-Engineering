@@ -348,18 +348,14 @@ class FiredHeaterFuelTest {
     }
 
     /**
-     * Still tubes (owner, 2026-11-17): a lit coil whose water stands still below its 443 K set point keeps its design duty's
-     * fuel burning, so the first stream through it leaves at the set point; still water above the set point asks for none.
-     * The coil takes no heat while nothing flows.
-     */
-    /**
      * After a load a heater knows no fuel island, and a fuel island saved at rest books nothing until it is woken (the
      * owner's test world, 2026-11-18: NO FUEL for five minutes after a reload). The radiant coil's first demand wakes every
-     * island that holds the burners; once the fuel island has booked, that island is the one woken.
+     * island that holds the burners; once the fuel island has booked, that island is the one woken. The coil's water flows
+     * (WP4: a still coil asks for nothing, so the demand that wakes is a stream's).
      */
     @Test
     void aHeaterThatKnowsNoFuelIslandWakesTheIslandsHoldingItsBurners() {
-        var rig = new Rig(compile(pure("Methane", 300, 500_000), 323.15, 1_000_000));
+        var rig = new Rig(compile(pure("Methane", 300, 500_000)));
         rig.power();
         var asked = new ArrayList<Long>();
         rig.heaters.islands(id -> {
@@ -367,7 +363,7 @@ class FiredHeaterFuelTest {
             return List.of(7L);
         });
         rig.run(1, false);
-        assertTrue(rig.heaters.view(BURNERS).demand() > 0, "the still cold coil asks for its duty");
+        assertTrue(rig.heaters.view(BURNERS).demand() > 0, "the cold stream asks for its duty");
         assertEquals(List.of(BURNERS), asked, "its burners' islands are looked up: no fuel booking named one");
         assertEquals(0, rig.heaters.view(BURNERS).fired(), 0, "nothing fired yet");
         asked.clear();
@@ -376,22 +372,167 @@ class FiredHeaterFuelTest {
         assertEquals(List.of(), asked, "a heater whose fuel island booked wakes that one, with no lookup");
     }
 
+    /** The radiant coil's set point, K ({@link #coil}). */
+    private static final double SET = 443.15;
+    /** Rounds from a coil's first flowing slice to the first whose outlet stands within 0.5 K of its set point (measured once),
+     * with the fuel island dispatched after the radiant island's booking; one more where both are dispatched together. */
+    private static final int LAG = 1;
+
+    /** The radiant island's drain void at {@code pressure} Pa: 1 MPa, the generator's, stands the water still. */
+    private void drain(Rig rig, double pressure) {
+        var reservoirs = new ArrayList<>(rig.radiant.reservoirs());
+        int drain = -1;
+        for (int n = 0; n < reservoirs.size(); n++) if (reservoirs.get(n).id() == 2) drain = n;
+        assertTrue(drain >= 0, "the drain void");
+        reservoirs.set(drain, reservoir(2, pure("Water", 300, pressure), PassiveNetwork.NodeKind.VOID));
+        rig.radiant = new PassiveNetwork(reservoirs, rig.radiant.pipes(), rig.radiant.scheduledTransfers());
+    }
+
+    /** The radiant coil's outlet node as the last slice left it: the end its stream leaves by. */
+    private static PassiveNetwork.Reservoir outlet(Rig rig) {
+        var graph = rig.radiantResult.graph();
+        var pipes = graph.pipes();
+        for (int e = 0; e < pipes.size(); e++)
+            if (pipes.get(e).heat() instanceof FiredCoil)
+                return graph.reservoirs().get(rig.radiantResult.averageMassFlows()[e] >= 0 ? pipes.get(e).second() : pipes.get(e).first());
+        throw new AssertionError("the radiant coil");
+    }
+
+    /** A node's buffer, kg: its inventory's mass, not its state's. */
+    private double buffer(PassiveNetwork.Reservoir node) {
+        double mass = 0;
+        var moles = node.inventory().moles();
+        for (int c = 0; c < moles.length; c++) mass += moles[c] * model.molecularWeight(c);
+        return mass + node.inventory().solids().massKg();
+    }
+
+    /**
+     * The drain opened to {@code drain} Pa onto a coil whose burners are out, {@code rounds} rounds: the first flowing slice
+     * takes no heat (limit 0) and its booking asks the duty's fuel, which the round's fuel slice delivers; with both islands
+     * dispatched together that fuel slice was planned before the booking, so the fuel comes one round later and the coil
+     * stands unfired for two slices. No slice takes more than the duty (slice averages, printed with their accepted steps).
+     * Returns the rounds to the set point (0.5 K), or -1 for none.
+     */
+    private int relit(Rig rig, double drain, String name, int rounds) {
+        drain(rig, drain);
+        int lag = -1, unfired = rig.together ? 2 : 1;
+        for (int i = 0; i < rounds; i++) {
+            rig.run(1, true);
+            var coil = solvedCoil(rig);
+            var view = rig.heaters.view(BURNERS);
+            var out = outlet(rig);
+            double flow = coilFlow(rig), heat = rig.heat(), mass = buffer(out);
+            System.out.printf(Locale.ROOT, "%s %2d: %d steps, flow %.4f kg/s, limit %.4f, firing %.4f, coil %.1f kW of %.1f kW, asked %.1f kW, fired %.1f kW, outlet %.3f K, buffer %.4f kg, tau %.4f s, tau ln 2 %.4f s%n",
+                    name, i, rig.radiantResult.acceptedSubsteps(), flow, coil.limit(), coil.firing(), heat / 1e3, coil.duty() / 1e3, view.asked() / 1e3, view.fired() / 1e3, out.state().temperature(), mass, mass / flow, Math.log(2) * mass / flow);
+            assertTrue(flow > 1e-3, name + ": the stream flows in slice " + i);
+            assertTrue(heat <= coil.duty() * (1 + 1e-3), name + ": slice " + i + " takes at most the duty: " + heat + " of " + coil.duty());
+            if (i < unfired) {
+                assertEquals(0, coil.limit(), 0, name + ": flowing slice " + i + " finds the burners out");
+                assertEquals(0, heat, 1, name + ": and takes no heat");
+                assertTrue(view.asked() > 0, name + ": its booking asks for fuel");
+            }
+            if (i == unfired - 1) assertTrue(view.fired() > 0, name + ": the fuel slice planned after that booking delivers");
+            if (lag < 0 && Math.abs(out.state().temperature() - SET) <= .5) lag = i;
+        }
+        return lag;
+    }
+
+    /**
+     * Fire follows flow (owner's decisions O6 and P5, batch 2026-11-27-port-lines-and-desalter-unit, WP4): a lit coil whose
+     * water stands still below its 443 K set point asks no fuel and burns none: the burners are out on no flow. The first
+     * stream finds them out, so its first slice takes no heat; the fuel it asks is delivered in the same round, and from the
+     * next slice the coil fires its stream's rise. The outlet then stands on its set point {@link #LAG} rounds after the first
+     * flow. The lag after relighting is the outlet node's mixing (a stream inside the duty: the drain at 999 kPa,
+     * 2.01 kg/s): its buffer over the stream, τ (9.70 kg, 4.8 s), printed with τ ln 2 (3.3 s, the time
+     * that halves the outlet's offset when the coil drives at twice the stream's rise); here both are a small part of a 20 s
+     * slice, so the set point comes in the first fired slice. The duty bound is read on slice averages: the rig reads no step.
+     */
     @Test
-    void stillTubesBelowTheSetPointKeepTheBurnersLit() {
-        var cold = new Rig(compile(pure("Methane", 300, 500_000), 323.15, 1_000_000));
-        cold.power();
-        cold.run(6, true);
-        var view = cold.heaters.view(BURNERS);
-        System.out.printf(Locale.ROOT, "still tubes: demand %.0f kW, fired %.0f kW, coil %.0f kW%n", view.demand() / 1e3, view.fired() / 1e3, cold.heat() / 1e3);
-        assertTrue(view.demand() > 0, "still cold water asks for the coil's duty");
-        assertEquals(view.asked(), view.fired(), .02 * view.asked(), "the burners fire what the duty asks");
-        assertEquals(List.of(), view.alarms(), "no alarm");
-        assertEquals(0, cold.heat(), 1, "nothing flows: the coil takes no heat");
-        var hot = new Rig(compile(pure("Methane", 300, 500_000), 450, 1_000_000));
-        hot.power();
-        hot.run(6, true);
-        assertEquals(0, hot.heaters.view(BURNERS).demand(), 1e-9, "still water above the set point asks for nothing");
-        assertEquals(0, hot.heaters.view(BURNERS).fuelFlow(), 1e-9, "and the fuel valve stays shut");
+    void aStillCoilBurnsNoFuelAndItsFirstStreamRelightsTheBurners() {
+        var rig = new Rig(compile(pure("Methane", 300, 500_000), 323.15, 1_000_000));
+        rig.power();
+        for (int i = 0; i < 6; i++) {
+            rig.run(1, true);
+            var view = rig.heaters.view(BURNERS);
+            assertEquals(0, view.demand(), 0, "still water asks for nothing: slice " + i);
+            assertEquals(0, view.fuelFlow(), 1e-12, "no fuel flows: slice " + i);
+            assertEquals(0, view.fired(), 0, "none burns: slice " + i);
+            assertEquals(0, rig.heat(), 1, "nothing flows: the coil takes no heat");
+            assertEquals(List.of(), view.alarms(), "burners out on no flow raise no alarm");
+        }
+        assertEquals(LAG, relit(rig, 999_000, "first stream", 8), "rounds from the first flow to the set point");
+    }
+
+    /** The first stream with both islands dispatched together, as the engine may: two unfired slices, one round more. */
+    @Test
+    void aFirstStreamDispatchedBesideItsFuelIslandRelightsOneRoundLater() {
+        var rig = new Rig(compile(pure("Methane", 300, 500_000), 323.15, 1_000_000));
+        rig.together = true;
+        rig.power();
+        rig.run(4, true);
+        assertEquals(0, rig.heaters.view(BURNERS).fuelFlow(), 1e-12, "still: no fuel");
+        assertEquals(LAG + 1, relit(rig, 999_000, "together", 8), "rounds from the first flow to the set point");
+    }
+
+    /**
+     * A heater that has fired: its stream stops (the drain at the generator's pressure), the burners go out and ask no fuel,
+     * not even for the debt it carries into the stop (one rise fired while its fuel slice burnt the fuel planned before it:
+     * both islands dispatched together); it starts again and relights as a first stream does, limit 0 in its first slice and
+     * the same lag back to the set point, and the debt is repaid after it. The first still round can still carry the
+     * stopping stream, so the still asserts start at the second.
+     */
+    @Test
+    void aStreamThatStopsAndStartsAgainRelightsWithTheSameLag() {
+        var rig = new Rig(compile(pure("Methane", 300, 500_000), 323.15, 1_000_000));
+        rig.power();
+        rig.run(2, true);
+        assertEquals(LAG, relit(rig, 999_000, "fired", 12), "the first stream's lag");
+        rig.together = true;
+        drain(rig, 995_000);
+        rig.run(1, true);
+        rig.together = false;
+        System.out.printf(Locale.ROOT, "rise before the stop: coil %.1f kW, fired %.1f kW, debt %.1f kJ%n", rig.heat() / 1e3, rig.heaters.view(BURNERS).fired() / 1e3, rig.heaters.debt(BURNERS) / 1e3);
+        assertTrue(rig.heaters.debt(BURNERS) > 0, "the rise leaves a debt");
+        drain(rig, 1_000_000);
+        for (int i = 0; i < 6; i++) {
+            rig.run(1, true);
+            var view = rig.heaters.view(BURNERS);
+            System.out.printf(Locale.ROOT, "stopped %d: flow %.3g kg/s, demand %.1f kW, fuel %.3g kg/s, fired %.1f kW, coil %.1f kW, debt %.1f kJ%n",
+                    i, coilFlow(rig), view.demand() / 1e3, view.fuelFlow(), view.fired() / 1e3, rig.heat() / 1e3, rig.heaters.debt(BURNERS) / 1e3);
+            if (i == 0) continue;
+            assertTrue(rig.heaters.debt(BURNERS) > 0, "the debt stands while the stream does: round " + i);
+            assertEquals(0, view.demand(), 0, "a stopped stream asks for nothing: round " + i);
+            assertEquals(0, view.fuelFlow(), 1e-12, "no fuel flows while it stands: round " + i);
+            assertEquals(0, view.fired(), 0, "none burns: round " + i);
+            assertEquals(0, rig.heat(), 1, "the coil takes no heat: round " + i);
+        }
+        assertEquals(LAG, relit(rig, 999_000, "restarted", 8), "the restart's lag equals the first stream's");
+        assertEquals(0, rig.heaters.debt(BURNERS), 1, "and the debt is repaid after it");
+    }
+
+    /**
+     * The stop and the restart with both islands dispatched together: the fuel slice beside the first still slice was planned
+     * while the stream flowed and delivers, which must not relight burners that are out on no flow; the restart stands
+     * unfired for two slices and takes the together lag.
+     */
+    @Test
+    void aStopBesideADeliveringFuelSliceLeavesTheBurnersOut() {
+        var rig = new Rig(compile(pure("Methane", 300, 500_000), 323.15, 1_000_000));
+        rig.together = true;
+        rig.power();
+        rig.run(2, true);
+        assertEquals(LAG + 1, relit(rig, 999_000, "together fired", 12), "the first stream's lag");
+        drain(rig, 1_000_000);
+        for (int i = 0; i < 6; i++) {
+            rig.run(1, true);
+            var view = rig.heaters.view(BURNERS);
+            System.out.printf(Locale.ROOT, "together stopped %d: flow %.3g kg/s, demand %.1f kW, fuel %.3g kg/s, fired %.1f kW, coil %.1f kW%n",
+                    i, coilFlow(rig), view.demand() / 1e3, view.fuelFlow(), view.fired() / 1e3, rig.heat() / 1e3);
+            if (i < 2) continue;
+            assertEquals(0, view.fuelFlow(), 1e-12, "no fuel flows while it stands: round " + i);
+            assertEquals(0, rig.heat(), 1, "the coil takes no heat: round " + i);
+        }
+        assertEquals(LAG + 1, relit(rig, 999_000, "together restarted", 8), "the restart's lag equals the first stream's");
     }
 
     @Test

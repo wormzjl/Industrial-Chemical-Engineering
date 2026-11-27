@@ -35,6 +35,8 @@ class PortLineFirstOpeningTest {
     private static final Runnable NOOP=()->{};
     private static final long OIL=-72057594037927740L,FEED=1562;
     private static final int OIL_VALVE=0,FEED_VALVE=10,LAST_JUNCTION=7;
+    /** The two passes' radiant coils (pipes 14 and 16). */
+    private static final int[] RADIANT={14,16};
     private static final double OFFER=83.54686074653974,DEMAND=318.8451086953092,SLICE=.2;
     private static final double PORT_PRESSURE=1421019.656463519,COLUMN_PRESSURE=250000,ROUGHNESS=4.5e-5;
     /** The oil's account (`IN oil`): total moles, enthalpy per mole, and the 21 mole shares by compound. */
@@ -137,6 +139,13 @@ class PortLineFirstOpeningTest {
             assertEquals(COLUMN_PRESSURE,first.graph().reservoirs().get(LAST_JUNCTION).state().pressure(),.01*COLUMN_PRESSURE,name+": the last junction at the column's pressure");
             return first;
         }
+        /** The radiant coils at the burners' limit {@code limit} for the next slice, as the heaters' plans set it. */
+        Line burners(double limit) {
+            var pipes=new ArrayList<>(graph.pipes());
+            for(int e:RADIANT)pipes.set(e,pipes.get(e).withHeat(((FiredCoil)pipes.get(e).heat()).withLimit(limit)));
+            graph=new PassiveNetwork(graph.reservoirs(),pipes,graph.scheduledTransfers());
+            return this;
+        }
         void whole(String name,int slices,double offer,double demand) {
             for(int s=0;s<slices;s++){var result=slice(offer,demand);assertEquals(SLICE,result.advancedSeconds(),0,name+": slice "+s+" commits whole "+result.rejectionReasons());}
         }
@@ -148,6 +157,61 @@ class PortLineFirstOpeningTest {
         if(result!=null)line.append(" oil=").append(result.endpointModes().get(OIL_VALVE)).append(" feed=").append(result.endpointModes().get(FEED_VALVE))
                 .append(String.format(Locale.ROOT," flows=%.6g/%.6g rejected=%d reasons=%s",result.endpointFlows()[OIL_VALVE],result.endpointFlows()[FEED_VALVE],result.rejectedSubsteps(),result.rejectionReasons()));
         System.out.println(line);
+    }
+
+    /** The largest heat over duty of the radiant coils in {@code result}: each coil's HEAT boundary over the slice (a slice
+     * average; the test reads no single step). */
+    private static double heatOverDuty(PassiveIntervalSolver.Result result) {
+        double worst=0;
+        for(int e:RADIANT){double joule=0;
+            for(var b:result.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.HEAT&&b.nodeId()==PIPE_IDS[e])joule+=b.totalEnergyJoule();
+            worst=Math.max(worst,joule/result.advancedSeconds()/DUTY);}
+        return worst;
+    }
+    /** The radiant coils' outlet nodes as {@code result} left them: the end each stream leaves by. */
+    private static List<PassiveNetwork.Reservoir> outlets(PassiveIntervalSolver.Result result) {
+        var graph=result.graph();var out=new ArrayList<PassiveNetwork.Reservoir>();
+        for(int e:RADIANT){var pipe=graph.pipes().get(e);out.add(graph.reservoirs().get(result.endpointFlows()[e]>=0?pipe.second():pipe.first()));}
+        return out;
+    }
+    /** A node's buffer, kg: its inventory's mass, not its state's. */
+    private static double buffer(FluidThermodynamics model,PassiveNetwork.Reservoir node) {
+        double mass=0;var moles=node.inventory().moles();
+        for(int c=0;c<moles.length;c++)mass+=moles[c]*model.molecularWeight(c);
+        return mass+node.inventory().solids().massKg();
+    }
+
+    /**
+     * The opening the plant sees after WP4 (batch 2026-11-27-port-lines-and-desalter-unit, step C; fire follows flow): the
+     * radiant coils of a line that stood still are out, limit 0, for its first two slices (the opening, and the slice beside
+     * which the fuel its booking asked is delivered), and at limit 1 after. The opening and the 50 slices after it commit
+     * whole; no slice's coil heat is above its duty × (1 + 1e-3) (slice averages); the radiant outlets stand within 6 K of
+     * 638.15 K at the 50th. The opening's counters are printed, not pinned, while WP3 is open: they decide it. Printed beside
+     * the old branch's replay (each radiant outlet's buffer 580 kg; the outlets 636.3 and 632.7 K at its 51st slice): every
+     * junction's buffer after the opening, the outlets at slices 2, 5, 10 and 50 after it.
+     */
+    @Test void theOpeningWithTheBurnersOutCommitsAndItsOutletsReachTheSetPoint() {
+        var line=new Line().burners(0).closed();
+        SolverDiagnostics.reset();SolverDiagnostics.ENABLED=true;PassiveIntervalSolver.Result first;
+        try{first=line.slice(OFFER,DEMAND);}finally{SolverDiagnostics.ENABLED=false;print("burners out, first opening",SolverDiagnostics.sample(),line.committed);}
+        assertEquals(SLICE,first.advancedSeconds(),0,"the opening commits whole "+first.rejectionReasons());
+        var buffers=new StringBuilder("buffers after the opening:");
+        for(var node:first.graph().reservoirs())if(node.junction())buffers.append(String.format(Locale.ROOT," %d=%.2fkg",node.id(),buffer(line.model,node)));
+        System.out.println(buffers);
+        double worst=heatOverDuty(first);
+        for(int s=1;s<=50;s++) {
+            var result=line.burners(s<2?0:1).slice(OFFER,DEMAND);
+            assertEquals(SLICE,result.advancedSeconds(),0,"slice "+s+" commits whole "+result.rejectionReasons());
+            worst=Math.max(worst,heatOverDuty(result));
+            if(s==2||s==5||s==10||s==50) {
+                var out=outlets(result);
+                System.out.printf(Locale.ROOT,"slice %d: outlets %.2f and %.2f K, heat over duty %.4f, refused %d, oil %s %.4f, feed %s %.4f%n",s,out.get(0).state().temperature(),out.get(1).state().temperature(),
+                        heatOverDuty(result),result.rejectedSubsteps(),result.endpointModes().get(OIL_VALVE),result.endpointFlows()[OIL_VALVE],result.endpointModes().get(FEED_VALVE),result.endpointFlows()[FEED_VALVE]);
+            }
+        }
+        System.out.printf(Locale.ROOT,"the most heat over duty in a slice: %.4f%n",worst);
+        assertTrue(worst<=1+1e-3,"no slice above the duty: "+worst);
+        for(var out:outlets(line.committed))assertEquals(SET,out.state().temperature(),6,"the outlet "+out.id()+" at its set point");
     }
 
     /** The first opening of the line between the two port valves commits in one attempt, and the 50 slices after it whole. */

@@ -60,6 +60,30 @@ class FiredCoilTest {
         assertThrows(IllegalArgumentException.class,()->coil.withLimit(1.5));
         assertThrows(IllegalArgumentException.class,()->coil.withLimit(-.1));
     }
+    /**
+     * Fire follows flow (batch 2026-11-27-port-lines-and-desalter-unit, WP4): a stream that arrives above the set point takes
+     * no heat in any form of the law, even at a firing share planned before it arrived; burners never cool a stream.
+     */
+    @Test void aStreamAboveTheSetPointTakesNoHeatInAnyForm() {
+        var coil=new FiredCoil(450,1e7,1,0);
+        double hot=BOILING.enthalpyAt(460);
+        for(double flow:new double[]{2,-2}) {
+            assertEquals(0,coil.heat(BOILING,hot,flow),"the first form");
+            assertEquals(0,coil.heat(BOILING,hot,flow,0,0,0,0,hot,1e6),"the step's own state without a fitting");
+            assertEquals(0,coil.heat(BOILING,hot,flow,0,0,0,50,hot,1e6),"the step's own state into a fitting");
+            assertEquals(0,coil.heat(BOILING,hot,flow,0,0,0,50,BOILING.enthalpyAt(470),1e6),"into a fitting hotter still");
+        }
+    }
+    /** A coil whose burners allow no heat (limit 0: out, unpowered, or not relit yet) takes none, planned on a curve or not. */
+    @Test void aCoilAtLimitZeroTakesNoHeatWithOrWithoutACurve() {
+        var out=new FiredCoil(450,1e7,1,0).withLimit(0);
+        double inlet=BOILING.enthalpyAt(320);
+        assertEquals(0,out.planned(BOILING,inlet,2).heat(BOILING,inlet,2),"planned on the stream's curve");
+        assertEquals(0,out.unplanned().firing(),"planned without a curve");
+        assertEquals(0,out.unplanned().heat(BOILING,inlet,2),"and so no heat");
+        assertEquals(0,out.unplanned().heat(BOILING,inlet,2,0,0,0,50,inlet,0),"in the step's own state");
+        assertEquals(1,new FiredCoil(450,1e7,1,0).unplanned().firing(),"burners that allow heat fire fully without a curve");
+    }
     @Test void aCoilValidatesItsFacts() {
         assertThrows(IllegalArgumentException.class,()->new FiredCoil(0,1,1,0));
         assertThrows(IllegalArgumentException.class,()->new FiredCoil(450,-1,1,0));

@@ -1760,7 +1760,7 @@ public final class PassiveStepSolver {
                 case FiredCoil coil->{
                     // P2: what the duty leaves over the stream's own demand bounds the heat its fitting may take in the step.
                     headrooms.put(pipe.id(),curve==null?coil.available():coil.headroom(curve,inlet,flow));
-                    yield curve==null?coil.withFiring(1):coil.planned(curve,inlet,flow);
+                    yield curve==null?coil.unplanned():coil.planned(curve,inlet,flow);
                 }
                 // A set point (section 9) solves its heat in the step and reads its share back after it: a share read back under
                 // the same control stands (it seeds the step's start, delivered without the receiver's pressure), so a steady
