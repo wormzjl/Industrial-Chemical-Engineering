@@ -382,6 +382,8 @@ package.
 
 - 2026-11-27: WP8 step 0, the column's port pressures (read only; `tmp/wp8-inventory/INVENTORY.md`). Every world port of the test column stands at the top, 2.50 bar, because its preset authors a stage drop of 0 with an 8 m diameter; the stages stand 4 to 20 kPa higher (2.54 to 2.70 bar, the sheet's solved profile). No code zeroes the drop for a diameter, and no table moves a port. Options (a) set at the start from the design's hydraulic drop, (b) moved per table, (c) per cycle; (a) recommended.
 
+- 2026-11-27: WP7 step 0 (M0), the multistage pump's inventory (read only; `tmp/wp7-inventory/INVENTORY.md`). The 2 MPa constant bounds only the bare in-line pump; a casing is held by PumpDesign's 300 m rated head and the sizer's 204.5 m design-head MUST. The test world's charge pump with its 20 % spare (194.1 m rated) stays one stage under the plan's rule; the hydrotreater charge (300 m³/h, 20 MPa) is 12 stages. Proposed top: 3,000 m of head. Six owner questions (stage head, speed, bare pump, Auto's plunger threshold, motor cap, datasheet power).
+
 ## Open items
 
 - For the owner: P-101 stands at the centrifugal pump's head limit (204.0 of 204.5 m) with 14.7 % spare over the run's flow
