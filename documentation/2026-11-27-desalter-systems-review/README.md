@@ -435,6 +435,19 @@ Their documents are on those branches, not on this one.
     the pump's excess allows.
   - The fuel line removed while firing: no defect by reading. The burners keep an island of their own; its slice
     books the buffer and then nothing, so the heater stops and alarms. `main` is the same. A gate case is added.
+- 2026-11-27: the bubble pressure and the fuel-line gate (build head `0d45694f3`; by the build thread's report).
+  - Measured by a scratch probe on the plant's model and the design feed (deleted, not committed): the bubble
+    pressure of the crude alone and of the crude with its wash is 405.0 and 612.3 kPa at 393.30 K, and 449.8 and
+    732.2 kPa at 403.15 K. At 393.3 K the mix holds no vapour at 1 080, 1 180 or 1 421 kPa.
+  - Computed: with 150 kPa of margin the lowest set is 882 kPa; the pump's 20 % excess allows at most 1 085 kPa. So
+    option 1b holds with the pump unchanged for a V-101 set between 882 and 1 085 kPa.
+  - Read: the sheet's desalter checks no bubble pressure; with gas at the set it warns, gives the field no power
+    and sends the gas out with the oil. The world's unit does the same with no hold.
+  - The gate `aFuelLineRemovedUnderFiringRaisesNoFuelAndTheCoilTakesNoHeat` passes (class 17 of 17): after the cut
+    the receiver fires its buffer for 5 rounds, LOW_FUEL in round 6, NO_FUEL from round 8, then no heat. Open, for
+    the owner: round 7 is one lent slice of about 59.5 MJ of coil heat that no fuel repays.
+  - Asked before 1b's set is chosen: the oil line's pressures from V-101 to the tower in the saved world, because a
+    lower V-101 set also lowers what drives that line.
 
 ## Open items
 
