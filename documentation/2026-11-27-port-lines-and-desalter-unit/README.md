@@ -345,6 +345,9 @@ package.
     heat that no fuel repays (measured), as with any supply that runs dry.
 ## Open items
 
+- For the owner: when a fuel supply runs dry, the coil takes one lent slice of heat that no fuel repays (about
+  59.5 MJ in `aFuelLineRemovedUnderFiringRaisesNoFuelAndTheCoilTakesNoHeat`, measured). Whether the lend should stand is
+  the lending design's question (P1 of batch 2026-11-23-drum-island-hold).
 - The number reservations (`81b603468`, merged here at `2ca841f59`) are not yet on `main`. Owner step.
 - The owner's O7 (the marching solve, review section 6.3): open, decided after step 1's table; the plan rules it out
   for this branch (step 1 measured that the solver does the line).
