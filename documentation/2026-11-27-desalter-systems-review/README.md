@@ -976,7 +976,7 @@ Their documents are on those branches, not on this one.
   release commit: 0.38.0 (minor: the unit desalter, the multistage pump, the ports' pressures). The review batch's
   documents go to `main` after the batch, as a documentation-only merge.
   - Sent: the final lane and the release commit (`tmp/port-lines-briefs/LANE.md`).
-- 2026-11-28 02:35: the final lane on `60d5e946a` FAILED; the merge is blocked, no release commit (build thread's
+- 2026-11-28 02:24: the final lane on `60d5e946a` FAILED; the merge is blocked, no release commit (build thread's
   report; figures its own, not yet read by the parent in the lane's files). The test step passed (4,550 tests, 0
   failed), chain-100 exact, the 33 junction lines identical. Failed: the GameTest
   `DenseFluidGameTests.aClosedCarbonDioxideLoopCrossesItsCriticalPointEveryCircuitWithNoHold` (component closure
