@@ -1495,10 +1495,20 @@ public final class CrudeUnitPlant {
             }
         }
 
-        /** The crude's temperature at the charge line's end, K (NaN before it holds any). */
+        /**
+         * The crude's temperature at the charge line's end, K: its node's state where it is one, else its line gauge (a pipe
+         * that is no node of its island has no state; F1 of batch 2026-11-27-port-lines-and-desalter-unit), else NaN.
+         */
         public double chargeTemperature() {
-            var state = plant.world.view(id(chargeEnd)).state();
-            return state == null ? Double.NaN : state.temperature();
+            var view = plant.world.view(id(chargeEnd));
+            if (view.state() != null) return view.state().temperature();
+            var gauge = gauge(view);
+            return gauge == null ? Double.NaN : gauge.temperature();
+        }
+
+        /** A view's line gauge, or null where it has none. */
+        private static com.wormzjl.icheme.runtime.fluid.FluidView.Reading gauge(com.wormzjl.icheme.runtime.fluid.FluidView view) {
+            return view.pipeInfo() == null ? null : view.pipeInfo().reading();
         }
 
         /** Whether the charge line is full to the tower's feed line and at the feed temperature, within {@link #HOT_BAND} K. */
@@ -1947,7 +1957,8 @@ public final class CrudeUnitPlant {
                     : plant.world.shafts().setSpeed(driver.id());
             var discharge = plant.world.view(id(PlantBuilder.front(chargePump, Role.DISCHARGE)));
             IChemE.LOGGER.info("review_operation t={} charge_pump suction_kPa={} discharge_kPa={} rise_kPa={}", ticks, state == null ? "-" : String.format(Locale.ROOT, "%.1f", state.pressure() / 1000),
-                    discharge.state() == null ? "-" : String.format(Locale.ROOT, "%.1f", discharge.state().pressure() / 1000),
+                    discharge.state() != null ? String.format(Locale.ROOT, "%.1f", discharge.state().pressure() / 1000)
+                            : gauge(discharge) != null ? String.format(Locale.ROOT, "%.1f", gauge(discharge).pressure() / 1000) : "-",
                     view.devicePressureChange() == null ? "-" : String.format(Locale.ROOT, "%.1f", view.devicePressureChange() / 1000));
             IChemE.LOGGER.info("review_operation t={} charge_pump set_m3_s={} flow_m3_s={} kg_s={} suction_kg_m3={} speed_rpm={} top_rpm={} speed_share={} mode={} status=\"{}\"", ticks,
                     String.format(Locale.ROOT, "%.5f", set), String.format(Locale.ROOT, "%.5f", flow), String.format(Locale.ROOT, "%.2f", view.massFlow()),

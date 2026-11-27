@@ -501,6 +501,10 @@ package.
   books the duty within 1 %, the store at most a cycle and a slice, the condenser's water handed all its transit) and
   `aPumparoundCoolersCutHandsALumpOutAtTheRate` (the cut alone). On that rig a slice is one cycle (5 s), so the cut does not
   bind there; the world's 4 s slices on 20 s cycles are world run 3's. The L5 wall tests stay green.
+- 2026-11-28: F1 (FIXES-1): the warm step reads the charge line. `CrudeUnitPlant.chargeTemperature()` reads its node's state
+  where the line's end is one, else its line gauge (`FluidView.pipeInfo().reading()`), else NaN: in runs 1 and 2 the end
+  was no node of its island, so `charge_K` read NaN on every warm line and `hot()` could never pass (WARM ended on its
+  200-tick cap). The charge pump's discharge print takes the same fallback. `hot()`, `HOT_BAND` and `HOT_TICKS` stay.
 
 ## Open items
 
