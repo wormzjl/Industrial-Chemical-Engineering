@@ -15,7 +15,7 @@ import java.util.List;
  * A centrifugal pump casing by its design point ({@link #build}; batch 2026-11-03-rotating-machinery, W4):
  * rated flow, rated head and speed class (2 or 4 poles). Its discharge carries the flow at 3 m/s; its impeller follows
  * the head and the speed. API 610 OH2 up to a {@link ProcessUnit#OH2_MAX} discharge, BB2 radially split between bearings above, both nozzles on top, up to
- * 0.6 m. It has no motor of its own: its shaft end takes a driver through a shaft block (owner decision D4). Its plinth
+ * 0.6 m; a pump of more than one stage ({@link UnitRatings#stages}: over 300 m) a BB5 barrel at every bore ({@link #barrelPump}). It has no motor of its own: its shaft end takes a driver through a shaft block (owner decision D4). Its plinth
  * stands at grade; the constructor's Up lifts it onto a deck. A pump saved before its design point takes the datasheet's
  * values of its discharge (decision A3): the flow at 3 m/s, 100 m, 2 poles.
  */
@@ -54,18 +54,28 @@ final class PumpDesign extends UnitDesign {
     void checkDuty(MachineDuty duty) {
         if (!(duty.flow() >= MIN_FLOW && duty.flow() <= UnitRatings.pumpFlow(maxSize()) + 1e-6))
             throw new IllegalArgumentException("A pump's rated flow is " + MIN_FLOW + " to " + whole(UnitRatings.pumpFlow(maxSize())) + " m³/h, not " + duty.flow());
-        if (!(duty.head() >= MIN_HEAD && duty.head() <= MAX_HEAD)) throw new IllegalArgumentException("A pump's rated head is 5 to 300 m, not " + duty.head());
+        if (!(duty.head() >= MIN_HEAD && duty.head() <= MAX_HEAD)) throw new IllegalArgumentException("A pump's rated head is 5 to 3,000 m, not " + duty.head());
         if (duty.poles() != 2 && duty.poles() != 4) throw new IllegalArgumentException("A pump runs at 2 or 4 poles, not " + duty.poles());
         if (duty.polytropicHead() != 0 || duty.power() != 0 || duty.steam() != null || duty.exhaust() != 0 || duty.drive() != MachineDuty.Drive.FIXED)
             throw new IllegalArgumentException("A pump's design point is its flow, head and speed");
     }
 
-    /** Flow and head step along the R10 numbers, to the largest discharge's flow and to 300 m. */
+    /** The head's steps, m: the R10 numbers from 5 to 3,000 m, and 300 m, one stage's top (WP7 step 2). */
+    static final List<Double> HEADS = heads();
+
+    private static List<Double> heads() {
+        var out = new ArrayList<>(MachineDuty.series(MIN_HEAD, MAX_HEAD));
+        if (!out.contains(UnitRatings.PUMP_STAGE_HEAD)) out.add(UnitRatings.PUMP_STAGE_HEAD);
+        out.sort(null);
+        return List.copyOf(out);
+    }
+
+    /** Flow and head step along the R10 numbers, to the largest discharge's flow and to 3,000 m with 300 m kept ({@link #HEADS}). */
     @Override
     public MachineDuty step(MachineDuty duty, String setting, int steps) {
         return switch (setting) {
             case "flow" -> MachineDuty.pump(MachineDuty.step(MachineDuty.series(MIN_FLOW, UnitRatings.pumpFlow(maxSize())), duty.flow(), steps), duty.head(), duty.poles()).withBaseSpeed(duty.baseSpeed());
-            case "head" -> MachineDuty.pump(duty.flow(), MachineDuty.step(MachineDuty.series(MIN_HEAD, MAX_HEAD), duty.head(), steps), duty.poles()).withBaseSpeed(duty.baseSpeed());
+            case "head" -> MachineDuty.pump(duty.flow(), MachineDuty.step(HEADS, duty.head(), steps), duty.poles()).withBaseSpeed(duty.baseSpeed());
             case "base_speed" -> duty.withBaseSpeed(Math.clamp(UnitDesign.designSpeed(EquipmentShape.Kind.PUMP,duty)+steps*100,300,com.wormzjl.icheme.science.machine.Motor.MAXIMUM_RPM));
             default -> duty;
         };
@@ -79,15 +89,19 @@ final class PumpDesign extends UnitDesign {
 
     @Override
     public String variant(EquipmentShape shape) {
-        return shape.diameter() > ProcessUnit.OH2_MAX + 1e-9 ? ".split" : "";
+        return UnitRatings.stages(shape.duty().head()) > 1 ? ".barrel" : shape.diameter() > ProcessUnit.OH2_MAX + 1e-9 ? ".split" : "";
     }
 
     @Override
     public List<Line> datasheet(EquipmentShape shape) {
         double d = shape.diameter();
         var duty = shape.duty();
-        return List.of(new Line("pump", size(d), size(ProcessUnit.pumpSuction(d))),
-                new Line("pump_duty", whole(duty.flow()), whole(duty.head()), whole(duty.speed()), whole(UnitRatings.pumpPower(duty))));
+        var lines = new ArrayList<>(List.of(new Line("pump", size(d), size(ProcessUnit.pumpSuction(d))),
+                new Line("pump_duty", whole(duty.flow()), whole(duty.head()), whole(duty.speed()), whole(UnitRatings.pumpPower(duty)))));
+        // A pump of more than one stage: its stages and each one's head (a pump of one stage keeps its two lines).
+        int stages = UnitRatings.stages(duty.head());
+        if (stages > 1) lines.add(new Line("pump_stages", stages, whole(duty.head() / stages)));
+        return List.copyOf(lines);
     }
 
     /**
@@ -111,6 +125,10 @@ final class PumpDesign extends UnitDesign {
     @Override
     void build(ProcessUnit u) {
         var pipework = u.mesh.pipework();
+        if (UnitRatings.stages(u.shape.duty().head()) > 1) {
+            barrelPump(u);
+            return;
+        }
         if (u.shape.diameter() > ProcessUnit.OH2_MAX + 1e-9) {
             betweenBearingsPump(u);
             return;
@@ -210,12 +228,13 @@ final class PumpDesign extends UnitDesign {
     }
 
     /**
-     * This pump's impeller, m: from its design point's head and speed, {@code D = 60/(π n) √(2 g H)} (plan section 6), at
-     * least {@code least}, the casing that takes its discharge's throat (the drawing's proportions before the design point).
+     * This pump's impeller, m: one stage's, from its design point's head over its stages ({@link UnitRatings#stages}) and its
+     * speed, {@code D = 60/(π n) √(2 g H / stages)} (plan section 6), at least {@code least}, the casing that takes its
+     * discharge's throat (the drawing's proportions before the design point).
      */
     private static double impeller(ProcessUnit u, double least) {
         var duty = u.shape.duty();
-        return Math.max(least, 60 / (Math.PI * duty.speed()) * Math.sqrt(2 * 9.81 * duty.head()));
+        return Math.max(least, 60 / (Math.PI * duty.speed()) * Math.sqrt(2 * 9.81 * duty.head() / UnitRatings.stages(duty.head())));
     }
 
     /** This pump's drawn shaft end radius: its rated power at its speed ({@link ProcessUnit#shaftRadius}). */
@@ -235,6 +254,98 @@ final class PumpDesign extends UnitDesign {
      * the discharge d: suction {@link ProcessUnit#pumpSuction}, impeller from the rated head and speed ({@link #impeller}), at least
      * 0.35 + 0.8 d.
      */
+    /**
+     * An API 610 BB5 pump (WP7 step 2 of batch 2026-11-27-port-lines-and-desalter-unit; {@code PUMP_TYPES_REVIEW.md}: above
+     * 100 bar a flammable liquid takes a radially split casing, and the BB5 is the hydrotreater's charge pump): between
+     * bearings, multistage, its stages in a long plain barrel closed at the drive end, the heavy head bolted on its stud ring
+     * at the free end. Both branches on top on the shaft's line, the discharge over its chamber next to the head, the suction
+     * over its chamber at the drive end, a whole number of blocks apart; a balance line low along one side from the head to the
+     * suction chamber. Centreline feet near both ends on pedestals; windowed brackets and finned bearing housings at both ends;
+     * the shaft end's half coupling under its guard behind, on one baseplate, grout line and plinth, as the BB2
+     * ({@link #betweenBearingsPump}). Sizes follow the discharge d and one stage's impeller ({@link #impeller}, at least
+     * 0.2 + 0.8 d): the barrel's radius 1.05 of it (a real barrel's diameter is about twice its impeller's), a stage 0.32 of it and
+     * 0.04 m along the shaft, the head 0.15 m and 0.25 of it thick.
+     */
+    private static void barrelPump(ProcessUnit u) {
+        int stages = UnitRatings.stages(u.shape.duty().head());
+        double d = u.shape.diameter(), s = ProcessUnit.pumpSuction(d), di = impeller(u, .2 + .8 * d);
+        double rc = 1.05 * di, pitch = .32 * di + .04, ls = Math.max(.55 * di, s + .12), ld = Math.max(.45 * di, d + .12);
+        double th = .15 + .25 * di, rh = rc + .08;
+        double fs = 1.15 * PipeSizes.flange(s) / 2, ts = 1.3 * PipeSizes.flangeThickness(s), fd = 1.15 * PipeSizes.flange(d) / 2, td = 1.3 * PipeSizes.flangeThickness(d);
+        double rb = .1 + .2 * di, lb = .25 + .35 * di, lk = .2 + .25 * di, shaft = .04 + .05 * di, rs = pumpShaft(u), plate = .2 + .1 * di;
+        // Across x: both branches on the shaft's line; the box holds the wider flange and the baseplate.
+        double deck = rc + .2;
+        double a = ProcessUnit.centre(Math.max(Math.max(fs, fd) + .05, deck + .12));
+        // Heights: the shaft on the lowest cell centre whose head clears a baseplate on a 0.3 m plinth by 0.1 m; the plinth rises
+        // to bring the baseplate up to 0.1 m under the head, so the pedestals stay short (as the OH2's block).
+        double y = Math.ceil(.3 + .04 + plate + rh + .1 - .5) + .5, plinth = Math.max(.3, y - rh - .1 - .04 - plate), top = plinth + .04 + plate;
+        // Along z: the free end's housing and bracket, the head, the barrel (the discharge chamber under its branch on a cell
+        // centre, the stages, the suction chamber under its branch a whole number of blocks on), the drive end's bracket and
+        // housing, the shaft end under its guard to the coupling face.
+        double zd = Math.ceil(.15 + lb + lk + th + ld / 2 - .5) + .5, z0 = zd - ld / 2, zh0 = z0 - th, zf1 = zh0 - lk, zf0 = zf1 - lb;
+        double run = ld / 2 + stages * pitch + ls / 2, apart = Math.max(Math.ceil(run - 1e-9), Math.ceil(fs + fd + .1 - 1e-9));
+        double zs = zd + apart, z1 = zs + ls / 2, zk = z1, zb0 = zk + lk, zb1 = zb0 + lb, face = Math.ceil(zb1 + .2 + rs - 1e-9);
+        var f = Frame.of(new double[]{a, y, 0}, 2, 1);
+        int n = ProcessUnit.sides(2 * rh), nb = ProcessUnit.sides(2 * rb);
+        // The head: its free face, its stud ring, its shoulder onto the barrel; the barrel, closed at the drive end.
+        u.mesh.disc(f, rh, zh0, n, -1, Material.PUMP_DISC);
+        u.mesh.band(f, rh, rh, zh0, z0, n, Material.PUMP_JOINT);
+        u.mesh.annulus(f, rc, rh, z0, n, 1, Material.PUMP_CASTING);
+        u.mesh.band(f, rc, rc, z0, z1, n, Material.PUMP_CASTING);
+        u.mesh.annulus(f, 0, rc, z1, n, 1, Material.PUMP_CASTING);
+        // The branches: a round neck rising from inside the barrel over its crown to the equipment neck, the suction first.
+        double[] neck = new double[2], at = {zs, zd};
+        for (int i = 0; i < 2; i++) {
+            double bore = i == 0 ? s : d, rn = .5 * bore + .04, low = y + .5 * rc;
+            neck[i] = y + rc + .12 + .2 * bore;
+            u.mesh.cylinder(Frame.of(new double[]{a, 0, at[i]}, 1, 1), rn, low, neck[i], ProcessUnit.sides(2 * rn), Material.PUMP_CASTING);
+            u.solids.add(Solid.rod(new double[]{a, 0, at[i]}, 1, low, neck[i], rn, 0));
+            u.round(new double[]{a, 0, at[i]}, 1, low, neck[i], rn);
+        }
+        // The centreline feet near both ends of the barrel, each on its pedestal.
+        for (int side = -1; side <= 1; side += 2)
+            for (double z : new double[]{z0 + .05, z1 - .3}) {
+                double inner = a + side * .8 * rc, outer = a + side * (rc + .12), px = a + side * (rc + .05);
+                u.box(new double[]{Math.min(inner, outer), y - .06, z}, new double[]{Math.max(inner, outer), y + .02, z + .25}, Material.PUMP_CASTING, false);
+                u.box(new double[]{px - .09, top, z + .02}, new double[]{px + .09, y - .06, z + .23}, Mesh.ALL_FACES & ~12, Material.STEELWORK, false);
+            }
+        // The balance line, low along the -x side, from the head to the suction chamber.
+        double xl = a - (rc + .17), yl = y - .3 * rc, zm = (zh0 + z0) / 2;
+        u.line(.02, Material.PIPE, new double[]{a - .9 * rh, yl, zm}, new double[]{xl, yl, zm}, new double[]{xl, yl, zs}, new double[]{a - .9 * rc, yl, zs});
+        // The brackets, seal chambers and finned bearing housings at both ends; the shaft through them.
+        u.bracket(f, rb + .03, .45 * di, zf1, zh0, n, Material.PUMP_CASTING);
+        u.bracket(f, .45 * di, rb + .03, zk, zb0, n, Material.PUMP_CASTING);
+        u.mesh.cylinder(f, .22 * di, zh0 - .55 * lk, zh0, n, Material.PUMP_CASTING);
+        u.mesh.cylinder(f, .22 * di, zk, zk + .55 * lk, n, Material.PUMP_CASTING);
+        u.shaft(f, shaft, new double[][]{{zf1, zh0 - .55 * lk}, {zk + .55 * lk, zb0}}, zh0 - .55 * lk - ProcessUnit.collar(shaft) / 2, zk + .55 * lk + ProcessUnit.collar(shaft) / 2);
+        for (int e = 0; e < 2; e++) {
+            double h0 = e == 0 ? zf0 : zb0, h1 = e == 0 ? zf1 : zb1;
+            u.mesh.band(f, rb, rb, h0, h1, nb, Material.PUMP_FINS);
+            u.mesh.annulus(f, shaft * DeterministicMath.cos(Math.PI / ShaftGeometry.SIDES), rb + .03, e == 0 ? h1 : h0, n, e == 0 ? 1 : -1, Material.PUMP_CASTING);
+            u.mesh.disc(f, rb, e == 0 ? zf0 : zb1, nb, e == 0 ? -1 : 1, Material.PUMP_DISC);
+            u.mesh.pipework().cylinder(Frame.of(new double[]{a, 0, (h0 + h1) / 2}, 1, 1), .025 + .01 * di, y + rb - .01, y + rb + .05, 8, Material.PIPE);
+        }
+        // The shaft end: the half coupling under its guard, the driver joined by a shaft block beyond the face.
+        u.coupling(a, y, zb1, face, 1, rs, top, ProcessUnit.shown(u.shape.duty().speed()), EquipmentShape.ShaftEnd.Role.DRIVEN_INPUT);
+        // The baseplate on its grout line and chamfered plinth, both to the coupling's face.
+        double zp0 = zf0 - .15, zp1 = face - .01, base = deck + .12, chamfer = .04;
+        u.baseplate(a - deck, a + deck, plinth + .04, top, zp0, zp1);
+        u.box(new double[]{a - deck + .02, plinth, zp0 + .02}, new double[]{a + deck - .02, plinth + .04, zp1 - .02}, Mesh.ALL_FACES & ~12, Material.CONCRETE, false);
+        u.extrude(List.of(new double[]{a - base, 0}, new double[]{a + base, 0}, new double[]{a + base, plinth - chamfer}, new double[]{a + base - chamfer, plinth},
+                new double[]{a - base + chamfer, plinth}, new double[]{a - base, plinth - chamfer}), zp0 - .12, zp1, Material.CONCRETE);
+        u.solids.add(Solid.box(new double[]{a - base, 0, zp0 - .12}, new double[]{a + base, plinth + .04, zp1}));
+        u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, z0, z1, rc, 0));
+        u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, zh0, z0, rh, 0));
+        u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, zf0, zb1, Math.max(rb + .03, .45 * di), 0));
+        u.volumes.add(Solid.rod(new double[]{a, y, 0}, 2, z0 + .05, z1 - .05, rc - .05, 0));
+        u.round(a, y, z0, z1, rc);
+        // One equipment neck on each branch, up to its connection face on a block face.
+        for (int i = 0; i < 2; i++) {
+            double bore = i == 0 ? s : d, top0 = Math.ceil(neck[i] + (i == 0 ? ts : td) + EquipmentShape.STAND_OUT);
+            u.pumpNozzle(i == 0 ? Role.SUCTION : Role.DISCHARGE, new double[]{a, 0, at[i]}, 1, 1, neck[i], top0, bore, .5 * bore + .025);
+        }
+    }
+
     private static void betweenBearingsPump(ProcessUnit u) {
         double d = u.shape.diameter(), s = ProcessUnit.pumpSuction(d), di = impeller(u, .35 + .8 * d);
         double rv = .9 * di, rc = .72 * di, wv = .5 * di, lc = 1.5 * di, joint = rc + .1, tj = .04 + .04 * di;

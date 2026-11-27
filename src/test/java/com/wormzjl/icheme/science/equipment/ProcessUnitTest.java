@@ -90,6 +90,18 @@ class ProcessUnitTest {
      * too where the kind has at most nine sizes, else at its smallest and largest (2026-10-18: every kind's design is
      * gated, the new ones as soon as they exist); odd and turned ones.
      */
+    /**
+     * A multistage pump's BB5 barrels at {@code poles} (WP7 step 2 of batch 2026-11-27-port-lines-and-desalter-unit): the
+     * smallest bore at 600 m (2 stages), the hydrotreater's charge in the 0.25 m bore at 2,411 m (9 stages), the largest bore at
+     * 3,000 m (10 stages), each at its bore's rated flow.
+     */
+    static List<EquipmentShape> barrels(int poles) {
+        var out = new ArrayList<EquipmentShape>();
+        for (double[] at : new double[][]{{.05, 600}, {.25, 2411}, {.6, 3000}})
+            out.add(EquipmentShape.unit(Kind.PUMP, at[0], 1, Heading.NORTH, 0).withDuty(MachineDuty.pump(UnitRatings.pumpFlow(at[0]), at[1], poles)));
+        return out;
+    }
+
     static List<EquipmentShape> everySize() {
         var shapes = new ArrayList<EquipmentShape>();
         for (var kind : Kind.values()) {
@@ -105,6 +117,9 @@ class ProcessUnitTest {
         }
         shapes.add(EquipmentShape.unit(Kind.PUMP, .25, 1, Heading.EAST, 0));
         shapes.add(EquipmentShape.unit(Kind.PUMP, .45, 1, Heading.SOUTH, 0));
+        // The multistage barrels (WP7 step 2), which the default duties cannot reach: at 2 and at 4 poles.
+        shapes.addAll(barrels(2));
+        shapes.addAll(barrels(4));
         shapes.add(EquipmentShape.unit(Kind.COMPRESSOR, .15, 6, Heading.SOUTH, 3));
         shapes.add(EquipmentShape.unit(Kind.COMPRESSOR, .45, 4, Heading.WEST, ProcessUnit.minSupport(Kind.COMPRESSOR, .45, 4)));
         shapes.add(EquipmentShape.unit(Kind.VERTICAL_HEATER, 4.5, 9, Heading.EAST, 5));
@@ -428,7 +443,7 @@ class ProcessUnitTest {
                         Role.SOLIDS_OUTLET, "1-", Role.QUENCH, "1+", Role.LIQUID_OUTLET, "1-", Role.SYNGAS, "0+")));
         for (var kind : Kind.values()) assertEquals(kind.unit(), expected.containsKey(kind), kind + " has its nozzles' faces listed");
         for (var shape : everySize()) {
-            var sides = shape.kind() == Kind.PUMP && shape.diameter() > ProcessUnit.OH2_MAX ? Map.of(Role.SUCTION, "1+", Role.DISCHARGE, "1+")
+            var sides = shape.kind() == Kind.PUMP && (shape.diameter() > ProcessUnit.OH2_MAX || UnitRatings.stages(shape.duty().head()) > 1) ? Map.of(Role.SUCTION, "1+", Role.DISCHARGE, "1+")
                     : shape.kind() == Kind.BATCH_STILL ? stillSides(shape.still())
                     : shape.kind() == Kind.GAS_TURBINE && !PrimeMoverDesign.coil(shape) ? Map.of(Role.FUEL, "0+") : expected.get(shape.kind());
             var nozzles = shape.nozzles();

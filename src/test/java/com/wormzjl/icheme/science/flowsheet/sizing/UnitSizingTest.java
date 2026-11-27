@@ -63,7 +63,8 @@ final class UnitSizingTest {
         }
         var size = new PumpSizing.Size(.35);
         assertEquals(size.shape(), PumpSizing.built(size, null), "no duty: the bore-only shape");
-        assertEquals(size.shape(), PumpSizing.built(size, new PumpSizing.Duty(731, 400, Double.NaN, 3.3, Double.NaN)), "a head over the design's 300 m: the bore-only shape");
+        assertEquals(size.shape(), PumpSizing.built(size, new PumpSizing.Duty(731, 3400, Double.NaN, 3.3, Double.NaN)), "a head over the design's 3,000 m (rated 3,108 m): the bore-only shape");
+        assertNotEquals(size.shape(), PumpSizing.built(size, new PumpSizing.Duty(731, 400, Double.NaN, 3.3, Double.NaN)), "400 m: two stages, built (before WP7 step 2, over 300 m: the bore-only shape)");
         assertEquals(size.shape(), PumpSizing.built(size, new PumpSizing.Duty(731, 2, Double.NaN, 3.3, Double.NaN)), "a head under the design's 5 m: the bore-only shape");
     }
 
@@ -83,7 +84,7 @@ final class UnitSizingTest {
                 assertEquals(top, under.reading(Limit.PUMP_HEAD).high(), 1e-9, at + ": the bound is the top times the curve's share");
                 var built = PumpSizing.built(size, PumpSizing.Duty.of(under));
                 assertNotEquals(size.shape(), built, at + ": built with its duty");
-                assertEquals(UnitRatings.PUMP_MAX_HEAD * (1 - 1e-6), built.duty().head(), 1e-6, at + ": rated just under 300 m");
+                assertEquals(UnitRatings.PUMP_MAX_HEAD * (1 - 1e-6), built.duty().head(), 1e-6, at + ": rated just under 3,000 m");
                 var over = PumpSizing.rate(new PumpSizing.Load(flow, top * (1 + 1e-6), 204.5, null, 850), size);
                 assertFalse(over.reading(Limit.PUMP_HEAD).met(), at + ": just over the casing's top");
                 assertEquals(Lamp.RED, over.lamp(), at);
@@ -129,13 +130,15 @@ final class UnitSizingTest {
         // At 52 times its rated flow the pump's NPSH3 is the closest row; the world's flow row is red too.
         assertFalse(PumpSizing.rate(new PumpSizing.Load(40000, 71, 204.5, 80.), size).reading(Limit.PUMP_FLOW).met());
         assertEquals(Lamp.RED, PumpSizing.rate(new PumpSizing.Load(40000, 71, 204.5, 80.), size).lamp());
-        // Over the casing's 300 m times its curve's 1.0149 at 731 of 763 m³/h, 304.5 m: 210 m was red against 204.5 m before WP7
-        // of batch 2026-11-27-port-lines-and-desalter-unit, and is green now.
-        assertEquals(Lamp.RED, PumpSizing.rate(new PumpSizing.Load(731, 320, 204.5, 80.), size).lamp());
-        assertTrue(PumpSizing.rate(new PumpSizing.Load(731, 210, 204.5, 80.), size).reading(Limit.PUMP_HEAD).met(), "210 m: under 304.5 m");
+        // Over the casing's 3,000 m times its curve's 1.0149 at 731 of 763 m³/h, 3,044.7 m (WP7 step 2: 304.5 m at a 300 m top,
+        // where 320 m was red): 210 m was red against 204.5 m before WP7 of batch 2026-11-27-port-lines-and-desalter-unit, and
+        // 320 m, two stages, is met now.
+        assertEquals(Lamp.RED, PumpSizing.rate(new PumpSizing.Load(731, 3100, 204.5, 80.), size).lamp());
+        assertTrue(PumpSizing.rate(new PumpSizing.Load(731, 320, 204.5, 80.), size).reading(Limit.PUMP_HEAD).met(), "320 m: under 3,044.7 m");
+        assertTrue(PumpSizing.rate(new PumpSizing.Load(731, 210, 204.5, 80.), size).reading(Limit.PUMP_HEAD).met(), "210 m: under 3,044.7 m");
         // Owner decision D21 and option O4: the pump built at 0.3 m (763 m³/h at 1000 rpm, NPSH3_r 3.04 m) needs 2.89 m at 731 m³/h,
         // so it starves under 0.85 of that and the margin row asks for 1 m more.
-        double required = PumpSizing.requiredNpsh(size, 731);
+        double required = PumpSizing.requiredNpsh(size, 731, 71);
         assertEquals(2.889, required, .005);
         assertEquals(Lamp.RED, PumpSizing.rate(new PumpSizing.Load(731, 71, 204.5, 0.), size).lamp(), "NPSH on 0 misses");
         assertEquals(Lamp.RED, PumpSizing.rate(new PumpSizing.Load(731, 71, 204.5, .85 * required - .01), size).lamp(), "under the world's floor");
@@ -143,7 +146,7 @@ final class UnitSizingTest {
         assertEquals(Lamp.YELLOW, PumpSizing.rate(new PumpSizing.Load(731, 71, 204.5, required + .99), size).lamp());
         assertEquals(Lamp.GREEN, PumpSizing.rate(new PumpSizing.Load(731, 71, 204.5, required + 1), size).lamp(), "NPSH3 plus 1 m meets it");
         var small = new PumpSizing.Size(.05);
-        assertEquals(Npsh.rated(UnitRatings.pumpFlow(.05) / 3600, 2950, 1).required(20 / 3600.), PumpSizing.requiredNpsh(small, 20), 1e-12,
+        assertEquals(Npsh.rated(UnitRatings.pumpFlow(.05) / 3600, 2950, 1).required(20 / 3600.), PumpSizing.requiredNpsh(small, 20, 71), 1e-12,
                 "a small pump at the 2-pole speed, as before");
     }
 
@@ -152,6 +155,35 @@ final class UnitSizingTest {
      * rated NPSH3 at most 3.3 m, rounded down to the constructor's 100 rpm grid, a base speed only below the 2-pole speed. The
      * world's law of the built shape has that speed and that NPSH3, and the sizer's NPSH rows read the same law at the design flow.
      */
+    /**
+     * A pump of more than one stage is built at 2 poles with no base speed (owner, 2026-11-27, "2-pole speed"; WP7 step 2), and
+     * its NPSH3 is its law's there: the hydrotreater's charge, 300 m³/h at 2,719 m in the 0.25 m bore (rated 2,411 m, 9 stages),
+     * needs 10.09 m at its rated flow where one stage at 1,200 rpm needs 3.04 m. One stage keeps D21.
+     */
+    @Test void aPumpOfMoreThanOneStageIsBuiltAtTwoPoles() {
+        var size = new PumpSizing.Size(.25);
+        double share = PumpSizing.share(size, 300), rated = 2719.2 / share;
+        assertEquals(2410.6, rated, .5, "the rated head");
+        assertEquals(9, UnitRatings.stages(rated));
+        var shape = PumpSizing.built(size, new PumpSizing.Duty(300, 2719.2, Double.NaN, 3.3, Double.NaN));
+        assertNotEquals(size.shape(), shape, "built with its duty");
+        assertEquals(2, shape.duty().poles());
+        assertEquals(0, shape.duty().baseSpeed(), 0, "no base speed");
+        assertEquals(2950, com.wormzjl.icheme.science.equipment.UnitDesign.designSpeed(shape), 0);
+        double ratedFlow = UnitRatings.pumpFlow(.25) / 3600;
+        assertEquals(10.09, Npsh.rated(ratedFlow, 2950), .01);
+        assertEquals(Npsh.rated(ratedFlow, 2950, 1).required(300 / 3600.), PumpSizing.requiredNpsh(size, 300, 2719.2), 1e-12, "the law's NPSH3 at 2 poles");
+        assertEquals(Npsh.rated(ratedFlow, 1200, 1).required(300 / 3600.), PumpSizing.requiredNpsh(size, 300, 200), 1e-12, "one stage at 1,200 rpm (D21)");
+        assertEquals(1, UnitRatings.stages(300), "300 m: one stage");
+        assertEquals(2, UnitRatings.stages(300.001));
+        assertEquals(10, UnitRatings.stages(3000));
+        // Above the largest motor (20 MW) the sizer does not throw: its motor reads NaN.
+        var big = new PumpSizing.Size(.6);
+        var duty = PumpSizing.duty(new PumpSizing.Load(.9 * UnitRatings.pumpFlow(.6), 2900, 204.5, null, 850), big);
+        System.out.printf(java.util.Locale.ROOT, "MULTISTAGE_MOTOR 0.6 m at 2,900 m: shaft %.0f kW, motor %s%n", duty.shaft() / 1e3, duty.motor());
+        assertTrue(Double.isNaN(duty.motor()), "no motor above 20 MW");
+    }
+
     @Test void aSizedPumpIsBuiltAtItsDesignSpeed() {
         assertEquals(1000, PumpSizing.builtSpeed(.203), 0, "0.203 m³/s: duty speed 1086 rpm, built at 1000");
         assertEquals(1086.8, Npsh.dutySpeed(.203, 2950), .1);
@@ -699,7 +731,7 @@ final class UnitSizingTest {
         assertEquals(Lamp.GREEN, gassy.reading(Limit.PUMP_NPSH_WORLD).lamp());
         assertEquals(Lamp.GREEN, gassy.reading(Limit.PUMP_NPSH).lamp(), "the margin row reads the same NPSH available");
         assertEquals(Lamp.RED, PumpSizing.rate(new PumpSizing.Load(731, 71, 204.5, 21.5, 850, 21.6, true), size).lamp(), "under the edge the world starves it");
-        assertEquals(.85 * PumpSizing.requiredNpsh(size, 731), PumpSizing.rate(new PumpSizing.Load(731, 71, 204.5, 25., 850, 1., true), size).reading(Limit.PUMP_NPSH_WORLD).low(), 1e-9, "an edge under the breakdown: 0.85 NPSH3");
+        assertEquals(.85 * PumpSizing.requiredNpsh(size, 731, 71), PumpSizing.rate(new PumpSizing.Load(731, 71, 204.5, 25., 850, 1., true), size).reading(Limit.PUMP_NPSH_WORLD).low(), 1e-9, "an edge under the breakdown: 0.85 NPSH3");
         assertEquals(12, PumpSizing.rate(new PumpSizing.Load(731, 71, 204.5, 30., 850, 12., false), size).reading(Limit.PUMP_NPSH_WORLD).low(), 1e-12, "no vapour pressure: the edge alone, over zero pressure");
         var dead = PumpSizing.rate(new PumpSizing.Load(731, 71, 204.5, 30., 850, Double.POSITIVE_INFINITY, false), size);
         assertNull(dead.reading(Limit.PUMP_NPSH_WORLD), "neither: the world has no limit");

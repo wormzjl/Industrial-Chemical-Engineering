@@ -186,7 +186,7 @@ public final class PumpSizing {
      */
     public static Duty duty(Load load, Size size) {
         double volume = load.flow() / 3600, shaft = load.density() * PassiveStepSolver.GRAVITY * volume * load.head() / CentrifugalPump.bestEfficiency(volume);
-        return new Duty(load.flow(), load.head(), shaft, requiredNpsh(size, load.flow()), Double.isNaN(shaft) ? Double.NaN : Motor.ratingFor(shaft));
+        return new Duty(load.flow(), load.head(), shaft, requiredNpsh(size, load.flow(), load.head()), Double.isNaN(shaft) ? Double.NaN : Motor.ratingFor(shaft));
     }
 
     /** Every limit of {@code load} read at {@code size}, with its {@link Duty} beside them. */
@@ -258,7 +258,8 @@ public final class PumpSizing {
      * {@code size}'s shape as it is built for {@code duty} (owner, 2026-11-17: a sized pump is built with its duty): the pump
      * design rated at its bore's flow ({@link UnitRatings#pumpFlow}), at the rated head for which its own curve ({@link
      * CentrifugalPump}, the law the world builds from it) gives the design head at the design flow, at the poles the pump design
-     * gives the bore, at its design speed ({@link #builtSpeed}: a base speed only where that is below the 2-pole speed). The curve
+     * gives the bore, at its design speed ({@link #builtSpeed(Size, double, double)}: a base speed only where that is below the
+     * 2-pole speed; a pump of more than one stage at 2 poles with none, owner 2026-11-27). The curve
      * is in shares of the rated flow, head and speed, so the speed moves no point of it at the rated speed. The bore-only shape
      * where there is no duty, or where that design point is outside the pump design's ranges (the PUMP_HEAD and PUMP_FLOW rows
      * say why). Null where the constructor refuses the bore itself.
@@ -269,7 +270,7 @@ public final class PumpSizing {
         double share = share(size, duty.flow());
         if (!(share > 0)) return shape;
         try {
-            double speed = builtSpeed(UnitRatings.pumpFlow(size.discharge()) / 3600);
+            double speed = builtSpeed(size, duty.flow(), duty.head());
             return shape.withDuty(MachineDuty.pump(UnitRatings.pumpFlow(size.discharge()), duty.head() / share, shape.duty().poles())
                     .withBaseSpeed(speed < Motor.ratedSpeed(2) ? speed : 0));
         } catch (IllegalArgumentException outside) {
@@ -300,7 +301,7 @@ public final class PumpSizing {
         readings.add(Limit.PUMP_HEAD.against(load.head(), Math.max(0, Limit.PUMP_HEAD.value() * share(size, load.flow()))));
         var npsh = load.npsh();
         if (npsh != null) {
-            double required = requiredNpsh(size, load.flow());
+            double required = requiredNpsh(size, load.flow(), load.head());
             // The world's suction limit as heads over the pressure the NPSH counts from: p_v stands at 0 there, or nowhere.
             double floor = ReleasePressure.limit(load.boils() ? 0 : Double.POSITIVE_INFINITY, load.edge(), Npsh.BREAKDOWN * required);
             if (floor < Double.POSITIVE_INFINITY) readings.add(Limit.PUMP_NPSH_WORLD.against(npsh, floor));
@@ -318,7 +319,8 @@ public final class PumpSizing {
      * The design speed (rpm) a sized pump rated {@code ratedFlow} (m³/s) is built at: its duty speed ({@link Npsh#dutySpeed},
      * owner decision D21: a designer turns a large pump slower so that its rated NPSH3 is at most {@link Npsh#DUTY_NPSH3}) on the
      * 2-pole speed, which a pump up to 0.0275 m³/s keeps; below it, rounded down to the constructor's 100 rpm grid (at least 300
-     * rpm), which keeps the NPSH3 at most the duty's. 1000 rpm for 0.2 m³/s.
+     * rpm), which keeps the NPSH3 at most the duty's. 1000 rpm for 0.2 m³/s. D21 stands for a pump of one stage; one of more
+     * stages runs at 2 poles (the owner's exception of 2026-11-27, "2-pole speed": {@link #builtSpeed(Size, double, double)}).
      */
     public static double builtSpeed(double ratedFlow) {
         double top = Motor.ratedSpeed(2), duty = Npsh.dutySpeed(ratedFlow, top);
@@ -326,13 +328,24 @@ public final class PumpSizing {
     }
 
     /**
-     * The NPSH3 (m) at {@code flow} (m³/h) of the pump built at {@code size} ({@link #built(Size, Duty)}): rated at its bore's flow
-     * at its design speed ({@link #builtSpeed}), so at most 3.3 m at its rated flow (owner decision D21). The law the world builds
-     * from the built shape ({@code CentrifugalPump.npsh}), at its rated speed.
+     * The design speed (rpm) of the pump built at {@code size} for {@code head} m at {@code flow} m³/h ({@link #built(Size, Duty)}):
+     * the 2-pole speed where its rated head, the design head over its curve's share ({@link #share}), is more than one stage
+     * ({@link UnitRatings#stages}; owner, 2026-11-27: "2-pole speed"), else {@link #builtSpeed(double)} of its bore's flow.
      */
-    public static double requiredNpsh(Size size, double flow) {
+    static double builtSpeed(Size size, double flow, double head) {
+        double share = share(size, flow);
+        return share > 0 && UnitRatings.stages(head / share) > 1 ? Motor.ratedSpeed(2) : builtSpeed(UnitRatings.pumpFlow(size.discharge()) / 3600);
+    }
+
+    /**
+     * The NPSH3 (m) at {@code flow} (m³/h) of the pump built at {@code size} for {@code head} m ({@link #built(Size, Duty)}): rated
+     * at its bore's flow at its design speed ({@link #builtSpeed(Size, double, double)}), so at most 3.3 m at its rated flow for
+     * one stage (owner decision D21), and what its law gives at 2 poles for more. The law the world builds from the built shape
+     * ({@code CentrifugalPump.npsh}), at its rated speed.
+     */
+    public static double requiredNpsh(Size size, double flow, double head) {
         double rated = UnitRatings.pumpFlow(size.discharge()) / 3600;
-        return Npsh.rated(rated, builtSpeed(rated), 1).required(flow / 3600);
+        return Npsh.rated(rated, builtSpeed(size, flow, head), 1).required(flow / 3600);
     }
 
     /** The smallest discharge that meets every limit, those whose rated flow holds the design flow with {@link Limit#AUTO_SPARE} first. No flow, no size. */

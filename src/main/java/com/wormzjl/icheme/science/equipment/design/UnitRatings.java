@@ -21,8 +21,19 @@ public final class UnitRatings {
 
     /** A pump's design head, m of liquid, and its efficiency, for the datasheet's motor size. */
     public static final double PUMP_HEAD = 100, PUMP_EFFICIENCY = .7;
-    /** A centrifugal pump casing's top rated head, m of liquid ({@code PumpDesign.MAX_HEAD}): what the sizer's PUMP_HEAD row reads. */
-    public static final double PUMP_MAX_HEAD = 300;
+    /**
+     * A centrifugal pump casing's top rated head, m of liquid ({@code PumpDesign.MAX_HEAD}): what the sizer's PUMP_HEAD row
+     * reads. 3,000 m, a multistage barrel's (WP7 step 2 of batch 2026-11-27-port-lines-and-desalter-unit: 20.6 MPa on a
+     * 700 kg/m³ feed); one stage gives up to {@link #PUMP_STAGE_HEAD}.
+     */
+    public static final double PUMP_MAX_HEAD = 3000;
+    /** The most head one stage of a centrifugal pump gives, m: today's single-stage casing top, so no pump of one stage changes form. */
+    public static final double PUMP_STAGE_HEAD = 300;
+
+    /** The stages a centrifugal pump rated {@code head} m has on its shaft: one up to {@link #PUMP_STAGE_HEAD}, then one more each 300 m. */
+    public static int stages(double head) {
+        return Math.max(1, (int) Math.ceil(head / PUMP_STAGE_HEAD - 1e-9));
+    }
     /**
      * A balanced-opposed compressor's mean piston speed, m/s: process frames run at 3 to 4.5 m/s
      * ({@code MACHINES_SCALE_RESEARCH.md}: Siemens HHE-VL, Baker Hughes HE/HF).

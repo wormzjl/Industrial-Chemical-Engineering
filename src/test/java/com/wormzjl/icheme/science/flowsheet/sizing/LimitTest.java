@@ -35,7 +35,7 @@ final class LimitTest {
         assertEquals(36000, Limit.PUMP_FLOW.value(), EXACT);
         // The casing's top rated head, m; 2e6 Pa, the bare in-line pump's rise, before WP7 of batch 2026-11-27-port-lines-and-desalter-unit.
         assertEquals(UnitRatings.PUMP_MAX_HEAD, Limit.PUMP_HEAD.value(), EXACT);
-        assertEquals(300, Limit.PUMP_HEAD.value(), EXACT);
+        assertEquals(3000, Limit.PUMP_HEAD.value(), EXACT);
         assertEquals(FluidNetwork.MAXIMUM_PRESSURE_RATIO, Limit.COMPRESSOR_RATIO.value(), EXACT);
         assertEquals(FluidDeviceSpec.MAX_VOLUME, Limit.TANK_VOLUME.value(), EXACT);
         assertEquals(EquipmentShape.MAX_COLUMN_DIAMETER, Limit.COLUMN_DIAMETER.value(), EXACT);
