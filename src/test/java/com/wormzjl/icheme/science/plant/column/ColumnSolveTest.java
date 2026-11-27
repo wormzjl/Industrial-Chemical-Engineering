@@ -371,6 +371,49 @@ class ColumnSolveTest {
                 d.columnDiameterMetres());
     }
 
+    /**
+     * F of batch 2026-11-27-port-lines-and-desalter-unit: a START solves the design's feed on its feed island's list, so a
+     * START whose island lacks compounds of the design's feed that have a rate is refused, naming them (their count, the
+     * first three in world-list order, ", ..." past three), not solved on the cut feed. Two islands: one without four of
+     * the feed's compounds, so its rate stays above 0, and a nitrogen line that carries none of them (before F, an empty
+     * feed). The refusal is of a START only (a later solve takes the island's own feed). The same job on the full list
+     * solves: {@link #aStartSolvesTheDesignAndItsTableClosesACycleOnTheNetworksBasis}.
+     */
+    @Test void aStartWhoseFeedIslandLacksADesignCompoundIsRefusedNamingIt() {
+        var catalog = com.wormzjl.icheme.science.material.TiaJuanaTestCatalog.catalog();
+        V3ColumnInput design = V3ColumnPresets.input(catalog.presets().column("tia_juana_nitrogen"), catalog);
+        var full = column(catalog, design);
+        var world = full.whole().components();
+        double[] feed = feedOnTheNetwork(full, design);
+        var setpoints = Setpoints.of(ColumnOperatingPoint.of(design));
+        var steam = design.steamFeeds().stream().map(s -> new ColumnSolve.Steam(s.molarFlowMolPerSecond(), s.temperatureKelvin(), Double.NaN)).toList();
+        double screen = V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO;
+        var fed = new ArrayList<String>();
+        for (int i = 0; i < world.size(); i++) if (feed[i] > 0 && !world.get(i).equals(SplitTable.WATER)) fed.add(world.get(i));
+        assertTrue(fed.size() > 5, "the design feeds more than five compounds: " + fed);
+        var removed = List.copyOf(fed.subList(1, 5));
+        var kept = new ArrayList<>(full.compounds());
+        kept.removeAll(removed);
+        var nitrogen = com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.NITROGEN;
+        var partial = full.whole().on(kept, true);
+        for (var island : List.of(partial, full.whole().on(List.of(nitrogen), true))) {
+            var axis = island.components();
+            var lacking = new ArrayList<String>();
+            for (int i = 0; i < world.size(); i++) if (feed[i] > 0 && !axis.contains(world.get(i))) lacking.add(world.get(i));
+            if (island == partial) assertEquals(removed, lacking, "the island without four lacks exactly those four");
+            else assertTrue(lacking.containsAll(fed.stream().filter(id -> !id.equals(nitrogen)).toList()), "the nitrogen line lacks the whole feed: " + lacking);
+            var outcome = ColumnSolve.run(new ColumnSolve.Job(DriftBands.Trigger.START, design, setpoints, new ColumnSolve.Taken(feed, Double.NaN, steam), null),
+                    island, screen, () -> {});
+            var failed = assertInstanceOf(ColumnSolve.Failed.class, outcome, outcome::toString);
+            assertEquals(ColumnSolve.lacking(lacking), failed.reason());
+            assertFalse(failed.transientFailure(), "a refusal, not a deadline");
+            assertTrue(failed.reason().contains(lacking.size() + " of the design's compounds"), failed.reason());
+            assertTrue(failed.reason().contains(String.join(", ", lacking.subList(0, 3)) + ", ..."), "the first three, then more: " + failed.reason());
+            if (island == partial) assertTrue(failed.reason().startsWith("the feed line does not carry 4 of the design's compounds yet ("), failed.reason());
+            System.out.printf(java.util.Locale.ROOT, "lacking start gate: island %d compounds, %s%n", axis.size(), failed.reason());
+        }
+    }
+
     private static FluidThermodynamics column(MaterialCatalog catalog, V3ColumnInput design) {
         var network = FluidThermodynamics.forNetwork(catalog, com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.networkPackage(catalog));
         var ids = new ArrayList<String>();
