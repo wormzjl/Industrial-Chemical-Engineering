@@ -705,6 +705,11 @@ Their documents are on those branches, not on this one.
     thread's first solve fixture, an authored 5 kPa a tray, did not converge in V3; it was replaced by 547 Pa.
   - Asked for, then the thread stops: a run-test case for a port with an event already queued, and the batch
     README's stale open item. WP7's multistage pump waits for the owner on its speed and look.
+- 2026-11-27: WP8's closing items are in (the build branch's head `c05bd3d87`, clean, not merged, not pushed): the
+  run-test case for a port with an event already queued (the move is kept while the event waits and submitted once
+  after it; `ColumnRunTest` 71 of 71, the build thread's run), and the batch README's open items. The build thread
+  has stopped; the parent's wake-up is cancelled. Open, the owner's: the multistage pump's speed and look, a second
+  world run, a look in a dev client, merge preparation.
 
 ## Open items
 
