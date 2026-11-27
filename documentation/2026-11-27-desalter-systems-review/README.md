@@ -397,6 +397,26 @@ Their documents are on those branches, not on this one.
   the line's pressure profile and the column's saved job; and a fix of the NO_FUEL alarm in the relight rounds
   (raised only when fuel asked in an earlier span did not come), with its gates. Left for the owner: the warm
   step's cap, the pump or the line's sizing, and a second run.
+- 2026-11-27: the read-back of the saved world (the build thread's scratch class, deleted; state 56 at tick 6 831;
+  by its report).
+  - The charge line, island 1585, 131.7 kg/s: 1 662.6 kPa at the discharge to 1 421.0 kPa at V-101's port, 241.6 kPa,
+    of which 225.2 friction and 16.3 static (measured from the save; the split computed). H-102's convection and
+    radiant coils, 316 m at 0.146 m each: 75.3 + 59.9 = 135.2 kPa. The two pumparound exchangers' crude sides:
+    78.3 kPa. Plain pipe: 10.3 kPa. The unit's port valve: 1.4 kPa, wide open.
+  - Read: the sheet lists H-102 at count 0 and allows nothing for its coils. Scaled to 167.4 kg/s the coils take
+    about 218 kPa, more than the sheet's whole 179 kPa. So the shortfall is the startup heater kept in series
+    (the owner's O4) without its drop in the pump's sizing: a flowsheet matter, not the unit and not the solver.
+  - The column's refusal stays unexplained: the save holds no job's inputs. It holds the design's start table
+    (from tick 446, alpha 1.000, feed 638.15 K). A correction by the build thread: the refused solve was not the
+    START; it was a later job. Candidate only: 18.46 MW over the saved pumparound duty is 277 mol/s, 0.39 of the
+    design, an early cold feed. No job was outstanding at 6 809 (read in the log).
+- 2026-11-27: the NO_FUEL alarm fixed on the build branch (`0fccd83cc`; diff read by the parent). It is raised when
+  a fuel slice that asked passed nothing, or when no fuel island books for the burners; one in-memory flag, nothing
+  saved. `FiredHeaterFuelTest` 16 of 16 and the selection at 0 failures by the build thread's report. The review's
+  wait fix (`c22c4bfe3`) read by the parent: one `assertTrue` on the deadline.
+- 2026-11-27: two read-only proposals asked for the owner's decision: the pump and H-102 (size for the built line,
+  larger-bore coils, or a bypass), and a defect met in passing that `main` may share: a fuel line removed while a
+  heater fires leaves it firing with no fuel booked.
 
 ## Open items
 
