@@ -656,7 +656,7 @@ Their documents are on those branches, not on this one.
     temperature difference is read from the two logs and gives the move. Any further pin is restated only if it lies
     downstream of V-101's temperature or of the water in the oil, moves with the premise's sign and by at most 1 part
     in 1,000, and keeps its tolerance; more than 12 pins in all stops the work.
-- 2026-11-27, 22:10: WP7's step 1 is built and green on the build branch (head `6216ab04a`, not merged, not pushed),
+- 2026-11-27, 22:08: WP7's step 1 is built and green on the build branch (head `6216ab04a`, not merged, not pushed),
   checked by the parent on the diff `f778ecf92~1..6216ab04a`: 12 files; `Load.of` takes the bare pump's 2 MPa, so
   `mostHead` stays 204.5 m; `built` and the row read one share; no tolerance changed; the tree is clean.
   - P-101 stands at 19.5 bar, 1.207 of the run's flow into V-101 at its set (computed on its law): head 212.3 m,
