@@ -833,30 +833,34 @@ Their documents are on those branches, not on this one.
 - 2026-11-28: the owner said "Trace them" (the warm step's NaN and the pumparound cooling gap). Read-only, by the
   parent, in the build worktree at `7f262f7ee` and in run 2's log. Nothing changed, nothing run.
   - The NaN, traced (read): `CrudeUnitPlant.chargeTemperature()` (1499) reads `view(chargeEnd).state()`, and
-    `chargeEnd` is the last cell of the charge line (1107), a plain pipe. A view's state is set only for a device
-    that is a node of its island's graph (`ViewBuilder` 282 to 284; `FluidView` line 9: "a null state denotes a
-    zero-holdup pipe segment"), so it is null and the step reads NaN, always. The pipe's temperature is its line
+    `chargeEnd` is the last cell of the charge line (1107). A view's state is set only for a device that is a
+    node of its island's graph and not empty (`ViewBuilder` 282 to 284; `FluidView` line 9: "a null state denotes a
+    zero-holdup pipe segment"). Which of the two holds for this cell was not checked; the log reads NaN on all ten
+    warm lines of both runs. The pipe's temperature is its line
     gauge, `pipeInfo().reading()` (`ViewBuilder` 466 to 470). The same read gives `discharge_kPa=-` on P-101's
-    discharge. Its cost in run 2 (computed): the radiant outlets were inside the 10 K band at warm tick 160, so at
-    most 40 ticks.
+    discharge. Its cost in run 2 (computed): the radiant outlets entered the 10 K band between warm ticks 140 and
+    160, so 40 to 60 ticks, less the line's lag.
   - The pumparound duty path (read): a cycle books each pumparound's duty into a store between the cooler's shell
     and its tube side (`ColumnOperation.owed`, `owe`, 2038 to 2067). The tube side takes it as a rise of its stream,
     bounded by the draw tray less the approach and by its own wall against the draw liquid
     (`ExchangerRelay.column`, `wallHeat`, 476 to 501). What it cannot take stays owed, up to 12 cycles of the design
     duty (`room`, 2022), then the cycle is cut. A pumparound with no utility side keeps its duty as the column's
     own (`FluidWorldAuthority` 1556). No heat is lost on any of these paths.
-  - Coolers 1 and 2: the logged duty is wrong, not the heat. Measured: the crude enters at 298.15 K and 159.42
-    kg/s; H-102's coils read 404.7 K at 0 MW from 6,405; V-101 holds 394.7 to 394.9 K for 1,600 ticks. Computed
-    (cp about 2.07 kJ/kg K, the parent's estimate): 298.15 to 404.7 K takes about 35 MW; the two pumparounds book
-    34.1 MW. The logged `duty_kW` is the heat of the tube island's last interval over that interval's length
-    (`ViewBuilder` 364, 406 to 411), one slice, read at the same point of the column's 100-tick cycle at every
-    report. Why that slice reads about 30 % is not traced.
-  - Cooler 3: a real shortfall. Measured: its duty reads 0 at all five reports, its outlet 399.7 K against V-101's
-    394.9 K. Computed from E-101 (27.4 MW to 482.7 K): the crude reaches E-101 at 400 to 410 K, so cooler 3 gives 2
+  - Coolers 1 and 2: two measurements disagree, not reconciled. The temperatures: the crude enters at 298.15 K and
+    159.42 kg/s; H-102's two coils read 404.7 and 404.6 K, flat and above its 403.15 K set, so it adds nothing;
+    V-101 holds 394.7 to 394.9 K for 1,600 ticks. Computed (cp about 2.07 kJ/kg K, the parent's estimate, 10 %
+    either way): 298.15 to 404.7 K takes about 35 MW; the two pumparounds book 34.1 MW. The duty reading: 3,978 kW
+    at three reports running and 5,947 or 5,948 kW, 30 % of the booked. It is the heat of the tube island's last
+    interval over that interval's length (`ViewBuilder` 364, 406 to 411). A value that repeats to the kW is a
+    steady rate, not a chance slice; why it differs from the temperatures is not traced.
+  - Cooler 3: short on both measurements. Its duty reads 0 at all five reports, its outlet 399.7 K against V-101's
+    394.9 K. Computed from E-101 (27.4 MW to 482.7 K): the crude reaches E-101 at 400 to 410 K, so cooler 3 gives 0
     to 5 MW of the 13.2 MW booked. Two candidates, not told apart: it has no heat partner, so its duty is the
     column's own; or it has one and its wall passes little, so the heat piles up in the store and the column is cut
-    soon after the run's end. The save's column unit (pumparound 3's utility sides, their partner, the store) decides.
-  - This replaces "37.4 MW not traced" above: about 26 MW of it was the reading, 8 to 11 MW is cooler 3.
+    (read in the comments at `ColumnOperation` 1502, not in `ColumnCycle.step`). The save decides all three coolers
+    at once: each pumparound's utility sides, their partner and the store's level (booked less delivered).
+  - This replaces "37.4 MW not traced" above: 8 to 13 MW of it is cooler 3; whether the other 24 MW is delivered
+    (the temperatures) or held in the store (the duty reading) is open.
 
 ## Open items
 
