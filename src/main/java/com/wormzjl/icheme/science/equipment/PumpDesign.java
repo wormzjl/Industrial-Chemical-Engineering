@@ -243,6 +243,192 @@ final class PumpDesign extends UnitDesign {
     }
 
     /**
+     * An API 610 BB5 pump (WP7 of batch 2026-11-27-port-lines-and-desalter-unit; {@code PUMP_TYPES_REVIEW.md}: above 100 bar
+     * a flammable liquid takes a radially split casing, and the BB5 is the hydrotreater's charge pump), drawn from four
+     * makers' barrel pumps and a package's photographs (the owner, 2026-11-27: "too bare", "find some good reference
+     * first"): between bearings, multistage. The barrel: a thick body, the wide flange its head bolts to at the free end, a
+     * reduced end at the drive end. The head on its ring of large studs, their tall nuts proud of its face, a lifting eye
+     * over the joint. Both branches on top on the shaft's line, each a forged neck on a reinforcing boss, the discharge
+     * next to the head, the suction at the drive end, a whole number of blocks apart. The balance line, flanged, from the
+     * head over the barrel into the suction neck. Four centreline feet with gussets on capped pedestals tied across under
+     * the barrel. Two drains from the barrel to a header with hand valves along the baseplate. At each end a windowed
+     * bracket over the seal chamber and its gland, a seal pot on its stand beside it, and a finned bearing housing, the
+     * thrust end's larger, each with its junction box; the lube oil's flat reservoir under the barrel, its duplex filter and
+     * pump beside the thrust housing, its line to both housings. The shaft end's half coupling under its guard behind, on one baseplate, grout line
+     * and plinth. Sizes follow the discharge d and one stage's impeller ({@link #impeller}, at least 0.2 + 0.8 d): the
+     * barrel's radius 1.05 of it, a stage 0.32 of it and 0.04 m along the shaft. The small parts (nuts, gussets, the eye,
+     * the valves, the boxes, the filters) are drawn at normal detail only.
+     */
+    private static void barrelPump(ProcessUnit u) {
+        int stages = UnitRatings.stages(u.shape.duty().head());
+        boolean fine = u.mesh.detail() == RenderDetail.NORMAL;
+        var pipework = u.mesh.pipework();
+        double d = u.shape.diameter(), s = ProcessUnit.pumpSuction(d), di = impeller(u, .2 + .8 * d);
+        double rc = 1.05 * di, pitch = .28 * di + .03, ls = Math.max(.55 * di, s + .12), ld = Math.max(.45 * di, d + .12);
+        // The flange and the head, the head a little the smaller; the head's boss; the reduced end; the head's studs.
+        double rf = rc + .1 + .12 * di, tf = .1 + .16 * di, th = .12 + .2 * di, hb = .3 * th, re = .72 * rc, le = .12 + .2 * di;
+        int count = di < .3 ? 12 : di < .6 ? 16 : 20;
+        double ds = Math.max(.035, .11 * di), circle = (rc + rf) / 2, rhd = rf - .025;
+        double fs = 1.15 * PipeSizes.flange(s) / 2, ts = 1.3 * PipeSizes.flangeThickness(s), fd = 1.15 * PipeSizes.flange(d) / 2, td = 1.3 * PipeSizes.flangeThickness(d);
+        double rb = .1 + .2 * di, lb = .25 + .35 * di, lk = .2 + .25 * di, shaft = .04 + .05 * di, rs = pumpShaft(u), plate = .2 + .1 * di;
+        // The thrust end's housing; a seal's pot.
+        double rt = 1.2 * rb, lt = 1.25 * lb, pot = d >= .1 ? .07 + .1 * d : 0;
+        // Across x: both branches on the shaft's line; the baseplate holds the pedestals and, beside the brackets, the seal pots
+        // on one side and the lube oil filter and pump on the other.
+        double deck = Math.max(rf + .2, rc + .36);
+        double a = ProcessUnit.centre(Math.max(Math.max(fs, fd) + .05, deck + .12));
+        // Heights: the shaft on the lowest cell centre whose head clears a baseplate on a 0.3 m plinth by 0.1 m; the plinth rises
+        // to bring the baseplate up to 0.1 m under the head, so the pedestals stay short (as the OH2's block).
+        double y = Math.ceil(.3 + .04 + plate + rf + .1 - .5) + .5, plinth = Math.max(.3, y - rf - .1 - .04 - plate), top = plinth + .04 + plate;
+        // Along z: the thrust housing and its bracket, the head's boss, the head, the flange, the body (the discharge chamber
+        // under its branch on a cell centre, the stages, the suction chamber under its branch a whole number of blocks on),
+        // the reduced end, the drive end's bracket and housing, the shaft end under its guard to the coupling face.
+        double zd = Math.ceil(.15 + lt + lk + hb + th + tf + ld / 2 - .5) + .5, z0 = zd - ld / 2, zj = z0 - tf, zh0 = zj - th, zhb = zh0 - hb, zf1 = zhb - lk, zf0 = zf1 - lt;
+        double run = ld / 2 + stages * pitch + ls / 2, apart = Math.max(Math.ceil(run - 1e-9), Math.ceil(fs + fd + .1 - 1e-9));
+        double zs = zd + apart, z1 = zs + ls / 2, zk = z1 + le, zb0 = zk + lk, zb1 = zb0 + lb, face = Math.ceil(zb1 + .2 + rs - 1e-9);
+        var f = Frame.of(new double[]{a, y, 0}, 2, 1);
+        int n = Math.max(16, ProcessUnit.sides(2 * rf)), nb = ProcessUnit.sides(2 * rb), nt = ProcessUnit.sides(2 * rt);
+        // The head: its boss, its free face, the joint's rim over head and flange; the body; the shoulder and the reduced end.
+        u.mesh.cylinder(f, .5 * rf, zhb, zh0, n, Material.PUMP_CASTING);
+        u.mesh.disc(f, rhd, zh0, n, -1, Material.PUMP_DISC);
+        u.mesh.band(f, rhd, rhd, zh0, zj, n, Material.PUMP_JOINT);
+        u.mesh.annulus(f, rhd, rf, zj, n, -1, Material.PUMP_CASTING);
+        u.mesh.band(f, rf, rf, zj, z0, n, Material.PUMP_JOINT);
+        u.mesh.annulus(f, rc, rf, z0, n, 1, Material.PUMP_CASTING);
+        u.mesh.band(f, rc, rc, z0, z1, n, Material.PUMP_CASTING);
+        u.mesh.frustum(f, rc, re, z1, z1 + .35 * le, n, Material.PUMP_CASTING);
+        u.mesh.band(f, re, re, z1 + .35 * le, zk, n, Material.PUMP_CASTING);
+        u.mesh.annulus(f, 0, re, zk, n, 1, Material.PUMP_CASTING);
+        if (fine) {
+            // The head's studs: a tall nut and the stud's end on each, proud of the free face; the lifting eye over the joint.
+            double nut = Math.max(Mesh.MIN_NUT, 1.6 * ds) / Math.sqrt(3);
+            for (int k = 0; k < count; k++) {
+                double t = 2 * Math.PI * (k + .5) / count;
+                var stud = new Frame(new double[]{a + circle * DeterministicMath.cos(t), y + circle * DeterministicMath.sin(t), zh0}, new double[]{0, 0, -1}, new double[]{0, 1, 0});
+                u.mesh.nut(stud, nut, 0, 1.4 * ds, 6, Material.BOLT);
+                u.mesh.cylinder(stud, ds / 2, 1.4 * ds, 2.3 * ds, 6, Material.BOLT);
+            }
+            u.mesh.ring(Frame.of(new double[]{a, y + rf + .05, 0}, 2, 1), .03, .065, zj - .02, zj + .02, 8, 3, Material.STEELWORK);
+        }
+        // The branches: a reinforcing boss on the crown, a forged neck rising from it to the equipment neck, the suction first.
+        double[] neck = new double[2], at = {zs, zd};
+        for (int i = 0; i < 2; i++) {
+            double bore = i == 0 ? s : d, rn = .5 * bore + .04, boss = rn + .05 + .1 * bore, low = y + .5 * rc, crown = y + rc + .06;
+            neck[i] = y + rc + .12 + .2 * bore;
+            var up = Frame.of(new double[]{a, 0, at[i]}, 1, 1);
+            u.mesh.cylinder(up, boss, low, crown, ProcessUnit.sides(2 * boss), Material.PUMP_CASTING);
+            u.mesh.cylinder(up, rn, crown - .01, neck[i], ProcessUnit.sides(2 * rn), Material.PUMP_CASTING);
+            u.solids.add(Solid.rod(new double[]{a, 0, at[i]}, 1, low, neck[i], boss, 0));
+            u.round(new double[]{a, 0, at[i]}, 1, low, neck[i], boss);
+        }
+        // The centreline feet near both ends of the body, each with two gussets on its capped pedestal; the pedestals of a
+        // station tied across under the barrel.
+        double lf = .25, under = Math.min(y - rc - .08, top + .14);
+        double[] stations = {z0 + .08, z1 - lf - .08};
+        for (double z : stations) {
+            for (int side = -1; side <= 1; side += 2) {
+                double inner = a + side * .85 * rc, outer = a + side * (rc + .2), px = a + side * (rc + .1);
+                u.box(new double[]{Math.min(inner, outer), y - .07, z}, new double[]{Math.max(inner, outer), y + .03, z + lf}, Material.PUMP_CASTING, false);
+                u.box(new double[]{px - .1, top, z + .02}, new double[]{px + .1, y - .1, z + lf - .02}, Mesh.ALL_FACES & ~12, Material.STEELWORK, false);
+                u.box(new double[]{px - .13, y - .1, z - .01}, new double[]{px + .13, y - .07, z + lf + .01}, Material.STEELWORK, false);
+                if (fine) for (double zg : new double[]{z + .03, z + lf - .06}) {
+                    double[] apex = {a + side * .74 * rc, y + .64 * rc}, in = {inner, y + .03}, out = {outer, y + .03};
+                    u.extrude(side > 0 ? List.of(in, out, apex) : List.of(out, in, apex), zg, zg + .03, Material.PUMP_CASTING);
+                }
+            }
+            if (under > top + .06) u.box(new double[]{a - rc - .2, top, z + .05}, new double[]{a + rc + .2, under, z + lf - .05}, Material.STEELWORK, false);
+        }
+        // The balance line, from the head's rim up over the barrel on the -x side and into the suction neck; its flanged joints.
+        double rl = .02 + .04 * d, xb = a - .5 * rf, yb = y + rf + .1, zm = zh0 + th / 2;
+        u.line(rl, Material.PIPE, new double[]{a - .47 * rf, y + .82 * rf, zm}, new double[]{xb, yb, zm}, new double[]{xb, yb, zs}, new double[]{a - .25 * s, yb, zs});
+        if (fine) for (double zq : new double[]{zm + .3, zs - .35})
+            pipework.cylinder(Frame.of(new double[]{xb, yb, 0}, 2, 1), 2.3 * rl, zq, zq + .05, 8, Material.FLANGE);
+        // The drains: two stubs from the barrel's underside on the -x side down to a header along the baseplate, a hand valve
+        // at each of its ends.
+        double yh = top + .12, xh = a - (deck - .12);
+        double[] drains = {z0 + .3 * (z1 - z0), z0 + .68 * (z1 - z0)};
+        for (double z : drains)
+            u.line(.02, Material.PIPE, new double[]{a - .6 * rc, y - .78 * rc, z}, new double[]{a - .6 * rc, yh, z}, new double[]{xh, yh, z});
+        u.line(.025, Material.PIPE, new double[]{xh, yh, drains[0] - .3}, new double[]{xh, yh, drains[1] + .3});
+        if (fine) for (double z : new double[]{drains[0] - .16, drains[1] + .16}) handValve(u, xh, yh, z);
+        // The brackets, the seal chambers and their glands at both ends; the shaft through them.
+        double gf = zhb - .55 * lk, gd = zk + .55 * lk;
+        u.bracket(f, rt + .03, .45 * di, zf1, zhb, n, Material.PUMP_CASTING);
+        u.bracket(f, .45 * di, rb + .03, zk, zb0, n, Material.PUMP_CASTING);
+        u.mesh.cylinder(f, .22 * di, gf, zhb, n, Material.PUMP_CASTING);
+        u.mesh.cylinder(f, .22 * di, zk, gd, n, Material.PUMP_CASTING);
+        u.mesh.cylinder(f, .28 * di, gf - .04, gf, n, Material.FLANGE);
+        u.mesh.cylinder(f, .28 * di, gd, gd + .04, n, Material.FLANGE);
+        u.shaft(f, shaft, new double[][]{{zf1, gf - .04}, {gd + .04, zb0}}, gf - .04 - ProcessUnit.collar(shaft) / 2, gd + .04 + ProcessUnit.collar(shaft) / 2);
+        // The finned bearing housings, the thrust end's larger, each with its vent and its junction box.
+        for (int e = 0; e < 2; e++) {
+            double h0 = e == 0 ? zf0 : zb0, h1 = e == 0 ? zf1 : zb1, r = e == 0 ? rt : rb, mid = (h0 + h1) / 2;
+            int nh = e == 0 ? nt : nb;
+            u.mesh.band(f, r, r, h0, h1, nh, Material.PUMP_FINS);
+            // Close the housing behind its bracket; tuck the bore under the hexagonal shaft so the joint cannot leak light.
+            u.mesh.annulus(f, shaft * DeterministicMath.cos(Math.PI / ShaftGeometry.SIDES), r + .03, e == 0 ? h1 : h0, n, e == 0 ? 1 : -1, Material.PUMP_CASTING);
+            u.mesh.disc(f, r, e == 0 ? zf0 : zb1, nh, e == 0 ? -1 : 1, Material.PUMP_DISC);
+            pipework.cylinder(Frame.of(new double[]{a, 0, mid}, 1, 1), .025 + .01 * di, y + r - .01, y + r + .05, 8, Material.PIPE);
+            if (fine) u.box(new double[]{a - r - .09, y - .06, mid - .06}, new double[]{a - r + .01, y + .08, mid + .06}, Material.MACHINE, false);
+        }
+        // A seal's pot on its stand beside each bracket, on the -x side, and its two lines into the gland.
+        if (pot > 0) for (double zp : new double[]{zhb - .3 * lk, zk + .3 * lk}) {
+            double xp = a - (deck - pot - .06), bottom = y - .1, height = .5 + 1.2 * d;
+            var p = Frame.of(new double[]{xp, 0, zp}, 1, 1);
+            u.mesh.prism(p, pot, bottom, bottom + height, 12, Material.SHELL);
+            u.mesh.head(p, pot, bottom + height, pot / 2, 12, Material.HEAD);
+            u.mesh.annulus(p, 0, pot, bottom, 12, -1, Material.HEAD);
+            u.box(new double[]{xp - .04, top, zp - .04}, new double[]{xp + .04, bottom, zp + .04}, Mesh.ALL_FACES & ~12, Material.STEELWORK, false);
+            for (double yq : new double[]{y - .08 * di, y + .08 * di})
+                pipework.cylinder(Frame.of(new double[]{0, yq, zp}, 0, 1), .012, xp + pot - .01, a - .15 * di, 6, Material.PIPE);
+            u.solids.add(Solid.rod(new double[]{xp, 0, zp}, 1, bottom, bottom + height, pot, pot / 2));
+        }
+        // The lube oil: a flat reservoir on the baseplate under the barrel between the pedestals' ties; its duplex filter and
+        // its pump on the baseplate beside the thrust housing on the +x side; its line along that side to both housings.
+        double tank = y - rc - .05, cz0 = stations[0] + lf + .06, cz1 = stations[1] - .06;
+        if (tank > top + .1 && cz1 - cz0 > .4) u.box(new double[]{a - .8 * rc, top, cz0}, new double[]{a + .8 * rc, tank, cz1}, Material.MACHINE, true);
+        double xc = a + deck - .13, zc = (zf0 + zf1) / 2, yl = y - .2;
+        if (fine) {
+            for (double z : new double[]{zc - .16, zc - .03})
+                u.mesh.cylinder(Frame.of(new double[]{xc, 0, z}, 1, 1), .05, top, top + .3, 8, Material.MACHINE);
+            u.mesh.cylinder(Frame.of(new double[]{xc, top + .08, 0}, 2, 1), .07, zc + .08, zc + .34, 8, Material.MOTOR);
+        }
+        // Each end of a line lies inside the part it joins: a housing is entered through its side, half its radius under the shaft.
+        double zdh = (zb0 + zb1) / 2;
+        u.line(.015, Material.PIPE, new double[]{xc, top + .3, zc - .03}, new double[]{xc, yl, zc - .03}, new double[]{xc, yl, zc}, new double[]{xc, y - .5 * rt, zc}, new double[]{a + .7 * rt, y - .5 * rt, zc});
+        u.line(.015, Material.PIPE, new double[]{xc, yl, zc}, new double[]{xc, yl, zdh}, new double[]{xc, y - .5 * rb, zdh}, new double[]{a + .7 * rb, y - .5 * rb, zdh});
+        // The pump's suction from the reservoir, along the baseplate.
+        if (tank > top + .1 && cz1 - cz0 > .4)
+            u.line(.02, Material.PIPE, new double[]{xc, top + .08, zc + .34}, new double[]{xc, top + .08, cz0 + .1}, new double[]{a + .7 * rc, top + .08, cz0 + .1});
+        // The shaft end: the half coupling under its guard, the driver joined by a shaft block beyond the face.
+        u.coupling(a, y, zb1, face, 1, rs, top, ProcessUnit.shown(u.shape.duty().speed()), EquipmentShape.ShaftEnd.Role.DRIVEN_INPUT);
+        // The baseplate on its grout line and chamfered plinth, both to the coupling's face.
+        double zp0 = zf0 - .15, zp1 = face - .01, base = deck + .12, chamfer = .04;
+        u.baseplate(a - deck, a + deck, plinth + .04, top, zp0, zp1);
+        u.box(new double[]{a - deck + .02, plinth, zp0 + .02}, new double[]{a + deck - .02, plinth + .04, zp1 - .02}, Mesh.ALL_FACES & ~12, Material.CONCRETE, false);
+        u.extrude(List.of(new double[]{a - base, 0}, new double[]{a + base, 0}, new double[]{a + base, plinth - chamfer}, new double[]{a + base - chamfer, plinth},
+                new double[]{a - base + chamfer, plinth}, new double[]{a - base, plinth - chamfer}), zp0 - .12, zp1, Material.CONCRETE);
+        u.solids.add(Solid.box(new double[]{a - base, 0, zp0 - .12}, new double[]{a + base, plinth + .04, zp1}));
+        u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, zh0, z0, rf, 0));
+        u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, z0, zk, rc, 0));
+        u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, zf0, zb1, Math.max(rt + .03, .45 * di), 0));
+        u.volumes.add(Solid.rod(new double[]{a, y, 0}, 2, z0 + .05, z1 - .05, rc - .05, 0));
+        u.round(a, y, z0, z1, rc);
+        // One equipment neck on each branch, up to its connection face on a block face.
+        for (int i = 0; i < 2; i++) {
+            double bore = i == 0 ? s : d, top0 = Math.ceil(neck[i] + (i == 0 ? ts : td) + EquipmentShape.STAND_OUT);
+            u.pumpNozzle(i == 0 ? Role.SUCTION : Role.DISCHARGE, new double[]{a, 0, at[i]}, 1, 1, neck[i], top0, bore, .5 * bore + .025);
+        }
+    }
+
+    /** A hand valve on a line along z at (x, y, z): its body, its stem up and its handwheel. */
+    private static void handValve(ProcessUnit u, double x, double y, double z) {
+        u.mesh.pipework().cylinder(Frame.of(new double[]{x, y, 0}, 2, 1), .045, z - .05, z + .05, 8, Material.MACHINE);
+        u.line(.01, Material.PIPE, new double[]{x, y + .04, z}, new double[]{x, y + .13, z});
+        u.mesh.ring(Frame.of(new double[]{x, 0, z}, 1, 1), .03, .06, y + .13, y + .145, 8, 3, Material.STEELWORK);
+    }
+
+    /**
      * An API 610 BB2 pump (owner pick 2026-11-04, {@code PUMP_TYPES_REVIEW.md} option A; it replaces the axially split BB1,
      * a water pump, which API 610 does not allow at 200 °C and above or for light hydrocarbon): between bearings, single
      * stage, double suction, its casing split radially, the cover bolted on its joint ring at the drive end. Top suction
@@ -254,98 +440,6 @@ final class PumpDesign extends UnitDesign {
      * the discharge d: suction {@link ProcessUnit#pumpSuction}, impeller from the rated head and speed ({@link #impeller}), at least
      * 0.35 + 0.8 d.
      */
-    /**
-     * An API 610 BB5 pump (WP7 step 2 of batch 2026-11-27-port-lines-and-desalter-unit; {@code PUMP_TYPES_REVIEW.md}: above
-     * 100 bar a flammable liquid takes a radially split casing, and the BB5 is the hydrotreater's charge pump): between
-     * bearings, multistage, its stages in a long plain barrel closed at the drive end, the heavy head bolted on its stud ring
-     * at the free end. Both branches on top on the shaft's line, the discharge over its chamber next to the head, the suction
-     * over its chamber at the drive end, a whole number of blocks apart; a balance line low along one side from the head to the
-     * suction chamber. Centreline feet near both ends on pedestals; windowed brackets and finned bearing housings at both ends;
-     * the shaft end's half coupling under its guard behind, on one baseplate, grout line and plinth, as the BB2
-     * ({@link #betweenBearingsPump}). Sizes follow the discharge d and one stage's impeller ({@link #impeller}, at least
-     * 0.2 + 0.8 d): the barrel's radius 1.05 of it (a real barrel's diameter is about twice its impeller's), a stage 0.32 of it and
-     * 0.04 m along the shaft, the head 0.15 m and 0.25 of it thick.
-     */
-    private static void barrelPump(ProcessUnit u) {
-        int stages = UnitRatings.stages(u.shape.duty().head());
-        double d = u.shape.diameter(), s = ProcessUnit.pumpSuction(d), di = impeller(u, .2 + .8 * d);
-        double rc = 1.05 * di, pitch = .32 * di + .04, ls = Math.max(.55 * di, s + .12), ld = Math.max(.45 * di, d + .12);
-        double th = .15 + .25 * di, rh = rc + .08;
-        double fs = 1.15 * PipeSizes.flange(s) / 2, ts = 1.3 * PipeSizes.flangeThickness(s), fd = 1.15 * PipeSizes.flange(d) / 2, td = 1.3 * PipeSizes.flangeThickness(d);
-        double rb = .1 + .2 * di, lb = .25 + .35 * di, lk = .2 + .25 * di, shaft = .04 + .05 * di, rs = pumpShaft(u), plate = .2 + .1 * di;
-        // Across x: both branches on the shaft's line; the box holds the wider flange and the baseplate.
-        double deck = rc + .2;
-        double a = ProcessUnit.centre(Math.max(Math.max(fs, fd) + .05, deck + .12));
-        // Heights: the shaft on the lowest cell centre whose head clears a baseplate on a 0.3 m plinth by 0.1 m; the plinth rises
-        // to bring the baseplate up to 0.1 m under the head, so the pedestals stay short (as the OH2's block).
-        double y = Math.ceil(.3 + .04 + plate + rh + .1 - .5) + .5, plinth = Math.max(.3, y - rh - .1 - .04 - plate), top = plinth + .04 + plate;
-        // Along z: the free end's housing and bracket, the head, the barrel (the discharge chamber under its branch on a cell
-        // centre, the stages, the suction chamber under its branch a whole number of blocks on), the drive end's bracket and
-        // housing, the shaft end under its guard to the coupling face.
-        double zd = Math.ceil(.15 + lb + lk + th + ld / 2 - .5) + .5, z0 = zd - ld / 2, zh0 = z0 - th, zf1 = zh0 - lk, zf0 = zf1 - lb;
-        double run = ld / 2 + stages * pitch + ls / 2, apart = Math.max(Math.ceil(run - 1e-9), Math.ceil(fs + fd + .1 - 1e-9));
-        double zs = zd + apart, z1 = zs + ls / 2, zk = z1, zb0 = zk + lk, zb1 = zb0 + lb, face = Math.ceil(zb1 + .2 + rs - 1e-9);
-        var f = Frame.of(new double[]{a, y, 0}, 2, 1);
-        int n = ProcessUnit.sides(2 * rh), nb = ProcessUnit.sides(2 * rb);
-        // The head: its free face, its stud ring, its shoulder onto the barrel; the barrel, closed at the drive end.
-        u.mesh.disc(f, rh, zh0, n, -1, Material.PUMP_DISC);
-        u.mesh.band(f, rh, rh, zh0, z0, n, Material.PUMP_JOINT);
-        u.mesh.annulus(f, rc, rh, z0, n, 1, Material.PUMP_CASTING);
-        u.mesh.band(f, rc, rc, z0, z1, n, Material.PUMP_CASTING);
-        u.mesh.annulus(f, 0, rc, z1, n, 1, Material.PUMP_CASTING);
-        // The branches: a round neck rising from inside the barrel over its crown to the equipment neck, the suction first.
-        double[] neck = new double[2], at = {zs, zd};
-        for (int i = 0; i < 2; i++) {
-            double bore = i == 0 ? s : d, rn = .5 * bore + .04, low = y + .5 * rc;
-            neck[i] = y + rc + .12 + .2 * bore;
-            u.mesh.cylinder(Frame.of(new double[]{a, 0, at[i]}, 1, 1), rn, low, neck[i], ProcessUnit.sides(2 * rn), Material.PUMP_CASTING);
-            u.solids.add(Solid.rod(new double[]{a, 0, at[i]}, 1, low, neck[i], rn, 0));
-            u.round(new double[]{a, 0, at[i]}, 1, low, neck[i], rn);
-        }
-        // The centreline feet near both ends of the barrel, each on its pedestal.
-        for (int side = -1; side <= 1; side += 2)
-            for (double z : new double[]{z0 + .05, z1 - .3}) {
-                double inner = a + side * .8 * rc, outer = a + side * (rc + .12), px = a + side * (rc + .05);
-                u.box(new double[]{Math.min(inner, outer), y - .06, z}, new double[]{Math.max(inner, outer), y + .02, z + .25}, Material.PUMP_CASTING, false);
-                u.box(new double[]{px - .09, top, z + .02}, new double[]{px + .09, y - .06, z + .23}, Mesh.ALL_FACES & ~12, Material.STEELWORK, false);
-            }
-        // The balance line, low along the -x side, from the head to the suction chamber.
-        double xl = a - (rc + .17), yl = y - .3 * rc, zm = (zh0 + z0) / 2;
-        u.line(.02, Material.PIPE, new double[]{a - .9 * rh, yl, zm}, new double[]{xl, yl, zm}, new double[]{xl, yl, zs}, new double[]{a - .9 * rc, yl, zs});
-        // The brackets, seal chambers and finned bearing housings at both ends; the shaft through them.
-        u.bracket(f, rb + .03, .45 * di, zf1, zh0, n, Material.PUMP_CASTING);
-        u.bracket(f, .45 * di, rb + .03, zk, zb0, n, Material.PUMP_CASTING);
-        u.mesh.cylinder(f, .22 * di, zh0 - .55 * lk, zh0, n, Material.PUMP_CASTING);
-        u.mesh.cylinder(f, .22 * di, zk, zk + .55 * lk, n, Material.PUMP_CASTING);
-        u.shaft(f, shaft, new double[][]{{zf1, zh0 - .55 * lk}, {zk + .55 * lk, zb0}}, zh0 - .55 * lk - ProcessUnit.collar(shaft) / 2, zk + .55 * lk + ProcessUnit.collar(shaft) / 2);
-        for (int e = 0; e < 2; e++) {
-            double h0 = e == 0 ? zf0 : zb0, h1 = e == 0 ? zf1 : zb1;
-            u.mesh.band(f, rb, rb, h0, h1, nb, Material.PUMP_FINS);
-            u.mesh.annulus(f, shaft * DeterministicMath.cos(Math.PI / ShaftGeometry.SIDES), rb + .03, e == 0 ? h1 : h0, n, e == 0 ? 1 : -1, Material.PUMP_CASTING);
-            u.mesh.disc(f, rb, e == 0 ? zf0 : zb1, nb, e == 0 ? -1 : 1, Material.PUMP_DISC);
-            u.mesh.pipework().cylinder(Frame.of(new double[]{a, 0, (h0 + h1) / 2}, 1, 1), .025 + .01 * di, y + rb - .01, y + rb + .05, 8, Material.PIPE);
-        }
-        // The shaft end: the half coupling under its guard, the driver joined by a shaft block beyond the face.
-        u.coupling(a, y, zb1, face, 1, rs, top, ProcessUnit.shown(u.shape.duty().speed()), EquipmentShape.ShaftEnd.Role.DRIVEN_INPUT);
-        // The baseplate on its grout line and chamfered plinth, both to the coupling's face.
-        double zp0 = zf0 - .15, zp1 = face - .01, base = deck + .12, chamfer = .04;
-        u.baseplate(a - deck, a + deck, plinth + .04, top, zp0, zp1);
-        u.box(new double[]{a - deck + .02, plinth, zp0 + .02}, new double[]{a + deck - .02, plinth + .04, zp1 - .02}, Mesh.ALL_FACES & ~12, Material.CONCRETE, false);
-        u.extrude(List.of(new double[]{a - base, 0}, new double[]{a + base, 0}, new double[]{a + base, plinth - chamfer}, new double[]{a + base - chamfer, plinth},
-                new double[]{a - base + chamfer, plinth}, new double[]{a - base, plinth - chamfer}), zp0 - .12, zp1, Material.CONCRETE);
-        u.solids.add(Solid.box(new double[]{a - base, 0, zp0 - .12}, new double[]{a + base, plinth + .04, zp1}));
-        u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, z0, z1, rc, 0));
-        u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, zh0, z0, rh, 0));
-        u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, zf0, zb1, Math.max(rb + .03, .45 * di), 0));
-        u.volumes.add(Solid.rod(new double[]{a, y, 0}, 2, z0 + .05, z1 - .05, rc - .05, 0));
-        u.round(a, y, z0, z1, rc);
-        // One equipment neck on each branch, up to its connection face on a block face.
-        for (int i = 0; i < 2; i++) {
-            double bore = i == 0 ? s : d, top0 = Math.ceil(neck[i] + (i == 0 ? ts : td) + EquipmentShape.STAND_OUT);
-            u.pumpNozzle(i == 0 ? Role.SUCTION : Role.DISCHARGE, new double[]{a, 0, at[i]}, 1, 1, neck[i], top0, bore, .5 * bore + .025);
-        }
-    }
-
     private static void betweenBearingsPump(ProcessUnit u) {
         double d = u.shape.diameter(), s = ProcessUnit.pumpSuction(d), di = impeller(u, .35 + .8 * d);
         double rv = .9 * di, rc = .72 * di, wv = .5 * di, lc = 1.5 * di, joint = rc + .1, tj = .04 + .04 * di;
