@@ -95,6 +95,10 @@ Their documents are on those branches, not on this one.
   `2026-11-27-port-lines-and-desalter-unit`. WP1 only: seven picks, the hand port of F and (r3), the selected
   tests. Its brief is in this worktree's `tmp/port-lines-briefs/BRIEFS.md` (the write hook refuses the main
   checkout's `research/`) and, in full, in the call that started it. WP2 on waits for the number reservations.
+- 2026-11-27: WP1, a decision asked by the build thread: the test of pick `6e95aa8df` (e1) does not compile on
+  `main` (its crude-valve case needs the in-island desalter's valve types; checked on `main`). Decided in the main
+  thread: the pick stays, the test is reduced to its blanket-valve case in a follow-up commit (topology only).
+  The plan's section 4 carries the correction.
 
 ## Open items
 

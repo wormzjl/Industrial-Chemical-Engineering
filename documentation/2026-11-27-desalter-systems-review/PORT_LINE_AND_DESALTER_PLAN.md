@@ -162,6 +162,11 @@ coils at limit 0 for two slices, then at limit 1).
   appended section, as built. **Owner step** before the first code commit: the reservation rows on `main`.
 - Keep rows that apply to `main` in this order (read: each `git diff c^ c -- src` applied to a scratch index of
   `main`): `fb053675c`, `9434976ef`, `7060d0739`, `cc13c7f49`, `b7d2cfbd9`, `6e95aa8df`, `cacfe8f73`.
+- A correction from WP1 (2026-11-27, measured by the build thread, the symbols checked on `main` by the parent):
+  `6e95aa8df` applies, and its production half compiles, but its test does not: the VESSEL case of
+  `HeatSideTopologyTest` needs the in-island desalter's valve types (`PhysicalFluidTopology.OutletValve`,
+  `ControlValve.desalterFeed`, a `compile` with a valves map). WP1 keeps the pick and reduces the test to its
+  BLANKET case in a follow-up commit; that gate covers the compiled lines only, no flow.
 - Keep rows that do not apply alone and are ported by hand: F and (r3) of `9e1b25815` (`ColumnOperation`,
   `ColumnSolve`, two `ColumnRunTest` cases) in WP1; (o1) (`9fa7d8ca1`, `66a7fd145`, `fdd525927`) and the rig's
   `4f2d18b85` with the unit in WP5 and WP6.
