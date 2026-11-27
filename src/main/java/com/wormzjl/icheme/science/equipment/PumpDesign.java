@@ -257,7 +257,8 @@ final class PumpDesign extends UnitDesign {
      * pump beside the thrust housing, its line to both housings. The shaft end's half coupling under its guard behind, on one baseplate, grout line
      * and plinth. Sizes follow the discharge d and one stage's impeller ({@link #impeller}, at least 0.2 + 0.8 d): the
      * barrel's radius 1.05 of it, a stage 0.32 of it and 0.04 m along the shaft. The small parts (nuts, gussets, the eye,
-     * the valves, the boxes, the filters) are drawn at normal detail only.
+     * the valves, the boxes, the filters) and the small lines (drains, seal and lube oil) are drawn at normal detail
+     * only; the balance line stays at low detail.
      */
     private static void barrelPump(ProcessUnit u) {
         int stages = UnitRatings.stages(u.shape.duty().head());
@@ -347,10 +348,12 @@ final class PumpDesign extends UnitDesign {
         // at each of its ends.
         double yh = top + .12, xh = a - (deck - .12);
         double[] drains = {z0 + .3 * (z1 - z0), z0 + .68 * (z1 - z0)};
-        for (double z : drains)
-            u.line(.02, Material.PIPE, new double[]{a - .6 * rc, y - .78 * rc, z}, new double[]{a - .6 * rc, yh, z}, new double[]{xh, yh, z});
-        u.line(.025, Material.PIPE, new double[]{xh, yh, drains[0] - .3}, new double[]{xh, yh, drains[1] + .3});
-        if (fine) for (double z : new double[]{drains[0] - .16, drains[1] + .16}) handValve(u, xh, yh, z);
+        if (fine) {
+            for (double z : drains)
+                u.line(.02, Material.PIPE, new double[]{a - .6 * rc, y - .78 * rc, z}, new double[]{a - .6 * rc, yh, z}, new double[]{xh, yh, z});
+            u.line(.025, Material.PIPE, new double[]{xh, yh, drains[0] - .3}, new double[]{xh, yh, drains[1] + .3});
+            for (double z : new double[]{drains[0] - .16, drains[1] + .16}) handValve(u, xh, yh, z);
+        }
         // The brackets, the seal chambers and their glands at both ends; the shaft through them.
         double gf = zhb - .55 * lk, gd = zk + .55 * lk;
         u.bracket(f, rt + .03, .45 * di, zf1, zhb, n, Material.PUMP_CASTING);
@@ -379,7 +382,7 @@ final class PumpDesign extends UnitDesign {
             u.mesh.head(p, pot, bottom + height, pot / 2, 12, Material.HEAD);
             u.mesh.annulus(p, 0, pot, bottom, 12, -1, Material.HEAD);
             u.box(new double[]{xp - .04, top, zp - .04}, new double[]{xp + .04, bottom, zp + .04}, Mesh.ALL_FACES & ~12, Material.STEELWORK, false);
-            for (double yq : new double[]{y - .08 * di, y + .08 * di})
+            if (fine) for (double yq : new double[]{y - .08 * di, y + .08 * di})
                 pipework.cylinder(Frame.of(new double[]{0, yq, zp}, 0, 1), .012, xp + pot - .01, a - .15 * di, 6, Material.PIPE);
             u.solids.add(Solid.rod(new double[]{xp, 0, zp}, 1, bottom, bottom + height, pot, pot / 2));
         }
@@ -395,10 +398,10 @@ final class PumpDesign extends UnitDesign {
         }
         // Each end of a line lies inside the part it joins: a housing is entered through its side, half its radius under the shaft.
         double zdh = (zb0 + zb1) / 2;
-        u.line(.015, Material.PIPE, new double[]{xc, top + .3, zc - .03}, new double[]{xc, yl, zc - .03}, new double[]{xc, yl, zc}, new double[]{xc, y - .5 * rt, zc}, new double[]{a + .7 * rt, y - .5 * rt, zc});
-        u.line(.015, Material.PIPE, new double[]{xc, yl, zc}, new double[]{xc, yl, zdh}, new double[]{xc, y - .5 * rb, zdh}, new double[]{a + .7 * rb, y - .5 * rb, zdh});
+        if (fine) u.line(.015, Material.PIPE, new double[]{xc, top + .3, zc - .03}, new double[]{xc, yl, zc - .03}, new double[]{xc, yl, zc}, new double[]{xc, y - .5 * rt, zc}, new double[]{a + .7 * rt, y - .5 * rt, zc});
+        if (fine) u.line(.015, Material.PIPE, new double[]{xc, yl, zc}, new double[]{xc, yl, zdh}, new double[]{xc, y - .5 * rb, zdh}, new double[]{a + .7 * rb, y - .5 * rb, zdh});
         // The pump's suction from the reservoir, along the baseplate.
-        if (tank > top + .1 && cz1 - cz0 > .4)
+        if (fine && tank > top + .1 && cz1 - cz0 > .4)
             u.line(.02, Material.PIPE, new double[]{xc, top + .08, zc + .34}, new double[]{xc, top + .08, cz0 + .1}, new double[]{a + .7 * rc, top + .08, cz0 + .1});
         // The shaft end: the half coupling under its guard, the driver joined by a shaft block beyond the face.
         u.coupling(a, y, zb1, face, 1, rs, top, ProcessUnit.shown(u.shape.duty().speed()), EquipmentShape.ShaftEnd.Role.DRIVEN_INPUT);
