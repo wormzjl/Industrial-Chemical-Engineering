@@ -123,6 +123,12 @@ Their documents are on those branches, not on this one.
   that solver and expected for the new branch; the plan's guard row for (v1) is corrected. Also read: the three
   (c1) commits' `src` hunks apply to the build branch in sequence; (z4) does not apply and is ported by hand; no
   later commit of the old branches changed (z4)'s own functions.
+- 2026-11-27: WP2 started on the build thread (owner: "Approve WP2", then "finish the task without my intervention,
+  you have my approval"). Its brief: this worktree's `tmp/port-lines-briefs/WP2.md`. (c1) by three `src` applies,
+  (z4) by hand at state format 55, without the adoption line that sits in (v1)'s stage. The reservation branch is
+  not on `main`; the build branch merges it directly, on the owner's word. The main thread now carries WP2 to WP6
+  on that thread without a per-package approval; merges into `main`, pushes, version bumps, a second world run and a
+  third first-fill rule stay with the owner.
 
 ## Open items
 
