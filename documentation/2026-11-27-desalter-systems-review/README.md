@@ -552,6 +552,20 @@ Their documents are on those branches, not on this one.
   `tmp/port-lines-briefs/WP8-0.md`); its delegation waits for the owner's approval.
 - 2026-11-27: the owner approved it ("Approve"). WP8's step 0 is sent to the build thread, to run after the charge
   pump's pins are green and before WP7's inventory.
+- 2026-11-27, 21:11: the charge pump at the head limit is built and green on the build branch (head `464540697`,
+  not merged, not pushed), checked by the parent.
+  - Commits: `30ce71bf0` (P-101's outlet at 18.8 bar, H-102's typed drops at its coils' values, V-101 at its own
+    set of 1 421 kPa), `dababf754` (the recorded contents), `53bc0bc2d` (a fired heater that is out reports the
+    heat it gave), `9977c7700` (the pins), `464540697` (the record).
+  - Checked in the stored results (`tmp/wp6-run/sample-i/final/`): `test` 1 576, `holdGates` 98, `equipmentGates` 31,
+    0 failures. Read: the pins commit touches two test files, leaves no print, and keeps each tolerance's constant;
+    the heater fix is one line that gives the outlet the inlet's enthalpy plus the heat given.
+  - The pins moved on three premises, by the build thread's table: the change itself (the pump's head 171 to
+    204.0 m, the path's loss 2.25 to 3.85 bar); V-101's set in the typed-drop run (flood 77.26 to 78.54 %, H-101's
+    duty 74.35 to 75.22 MW there, the onward path); and the crude 0.20 K warmer at V-101 (E-101's cold end and
+    approach, V-101's settling and power). The third premise was not in the parent's instruction; it is the pump's
+    heat with its measured gain, and it is accepted.
+  - Open: P-101 stands at the centrifugal pump's limit with 14.7 % spare until the multistage pump (WP7).
 
 ## Open items
 
