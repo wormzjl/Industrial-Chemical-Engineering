@@ -643,6 +643,19 @@ Their documents are on those branches, not on this one.
     pin is restated: the energy from P-101's suction to H-101's outlet closes within 0.5 kW from the two logs (the
     shaft work against H-101's duty and the brine's enthalpy; the parent expects about 1.4 kW in the brine). The
     premise is not taken on the computation alone: the last one taken so cost 16 pins. Then WP8's step 1 starts.
+- 2026-11-27: the charge pump's energy check (the build thread's probe, its worktree's `tmp/wp7-run/energy`; measured).
+  - It closes at 0.0 W from P-101's suction to H-101's outlet: P-101's shaft +15,420 W and V-101's power +17 W in;
+    H-101 -13,970 W and E-101 -6.5 W; the brine +1,409 W and the charge +52 W out. The parent's expected 1.4 kW in
+    the brine holds. The water closes too: 0.0017 mol/s more of it stays in the desalted crude and less in the brine,
+    V-101 being 0.040 K warmer.
+  - Two failing pins lay outside the parent's set, so the build thread stopped again: E-101's surface, 1,202.7 to
+    1,203.4 m² (the crude enters 0.040 K warmer; computed, its end temperatures not yet read), and the column top's
+    carbon steel and chromium rate, 8.6202 to 8.6200 mm/a (measured chain: the water reaches the overhead, the top
+    pH rises 2.2e-5). The parent's "everything after H-101 unchanged" was too strong: the water moves the overhead.
+  - Decided by the parent, for the owner's veto: 19.5 bar stands. E-101's surface is restated only after its mean
+    temperature difference is read from the two logs and gives the move. Any further pin is restated only if it lies
+    downstream of V-101's temperature or of the water in the oil, moves with the premise's sign and by at most 1 part
+    in 1,000, and keeps its tolerance; more than 12 pins in all stops the work.
 
 ## Open items
 
