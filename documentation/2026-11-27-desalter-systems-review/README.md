@@ -283,6 +283,16 @@ Their documents are on those branches, not on this one.
     squares, and with them the grey "connected" colour, the assembly tool's colour and frame and the assembly line
     of the hint, as they already do on an exchanger with a bypass.
   - WP5 is built. Left for a client: D's marks, the neck of an oversized pipe, the D3 controls page.
+- 2026-11-27: WP6 sent to the build thread at 17:46 (brief: this worktree's `tmp/port-lines-briefs/WP6.md`), split
+  at the run. W1 brings the test world, the review worlds, `DesalterMixedInletTest` and the sample (moved from S6),
+  checks the sample by running its tool, and ends in a pre-run checklist: the start's waits against the expected
+  timeline, a ceiling (the review's timeout is `Integer.MAX_VALUE`, read), how a held island is saved and read back
+  without Python at state 56, which rows of the plan's guard table the log can show, how a fresh world is made.
+  W2, the one world run, starts on the parent's word. Read by the parent at `328a228a5`: `Rig.fueled()` waits for
+  the fuel tanks and for powered burners, not for firing, so the burner change does not stall it; `9e1b25815`'s
+  plant lines are the warm wait on the mixed inlet only.
+- 2026-11-27: a correction of what the parent told the owner. The WP6 run is `runReviewWorldServer`, a server with
+  no screen: it cannot show D's marks or an oversized pipe's neck. Those need a client check that the owner starts.
 
 ## Open items
 
