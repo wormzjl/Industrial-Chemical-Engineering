@@ -133,7 +133,8 @@ final class SampleMaterialsTest {
         assertEquals(ColumnParts.Kind.TOP, ColumnParts.rating(r.spots(), Metallurgy.CARBON_STEEL).part().kind(), "the top governs");
         // 14.3564, 14.3564, 4.3069, 0.2871 and a pH of 0.941 before the test world's crude unit became the sample (batch 2026-11-24-test-world-desalter): the desalter's brine takes
         // part of the chloride before the heater makes it acid.
-        rates(row, 8.6219, 8.6219, 2.5866, .1724);
+        // 8.6219, 8.6219, 2.5866, 0.1724 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit).
+        rates(row, 8.6202, 8.6202, 2.5861, .1724);
         assertTrue(row.rated(Metallurgy.CARBON_STEEL).wet());
         assertEquals(1.574, row.rated(Metallurgy.CARBON_STEEL).ph(), 5e-4);
         assertEquals(Mechanism.ACID_CHLORIDE, row.rated(Metallurgy.CARBON_STEEL).mechanism());
@@ -178,7 +179,8 @@ final class SampleMaterialsTest {
         // Moved with the cuts' sulfur and acid forms (tag spread B): 1.6747, 0.2798, 0.0167, 0.0167 on corrosion-fit-r1; 1.8500,
         // 0.1110, 0.0185, 0.0185 on corrosion-form-r2 (r3, the sulfur form fitted to assay sheets: 1.8034, 0.1082, 0.0180, 0.0180).
         // 1.8034, 0.1082, 0.0180, 0.0180 before the test world's crude unit became the sample (batch 2026-11-24-test-world-desalter).
-        rates(row, 1.9369, .1162, .0194, .0194);
+        // 1.9369, 0.1162, 0.0194, 0.0194 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit).
+        rates(row, 1.9632, .1178, .0196, .0196);
         assertEquals(Metallurgy.STAINLESS_STEEL, row.auto());
     }
 
