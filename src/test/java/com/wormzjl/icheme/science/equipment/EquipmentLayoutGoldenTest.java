@@ -249,6 +249,9 @@ class EquipmentLayoutGoldenTest {
         for (double model : new double[]{1, 3}) shapes.add(EquipmentShape.unit(Kind.LIQUID_RING_PUMP, model, 2, Heading.NORTH, 0));
         // A plunger pump's second model (batch 2026-11-15-supercritical-fluids, S8): the loop above takes 1, 3 and 4.
         shapes.add(EquipmentShape.unit(Kind.PLUNGER_PUMP, 2, 1, Heading.NORTH, 0));
+        // A multistage pump's BB5 barrel (WP7 step 2 of batch 2026-11-27-port-lines-and-desalter-unit): the smallest bore at two
+        // stages, the hydrotreater's charge at nine, the largest at ten.
+        shapes.addAll(ProcessUnitTest.barrels(2));
         // A desalter's default size and one long enough for its second transformer (batch 2026-11-16-solute-reaction-system, WP6).
         for (int length : new int[]{16, 24}) shapes.add(EquipmentShape.unit(Kind.DESALTER, 3.5, length, Heading.NORTH, 0));
         var turbineDesign = UnitDesign.of(Kind.GAS_TURBINE);
