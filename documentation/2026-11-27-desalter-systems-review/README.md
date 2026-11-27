@@ -872,19 +872,40 @@ Their documents are on those branches, not on this one.
     as heat partner (8, 11, 14), held by the column. "No heat partner" on cooler 3 is ruled out.
   - Read in the save: each store holds one cycle of its duty to six figures (261.867, 420.238, 264.769 MJ). Read in
     the code: a store changes only by a cycle's `owe` and by the tube island's own bookings (`ExchangerCoupling`
-    224, 401 to 404); the fence is 0 (`ColumnOperation.fence`, 348). So the lump of the cycle after 7,590 stands
-    unread, and before it every store was empty. Computed: over a cycle each crude side takes all its pumparound
-    books, 13.09, 21.01 and 13.24 MW, cooler 3 too. There is no shortfall.
+    224, 401 to 404), by a load (`FluidWorldAuthority` 159) and by a removed device (2726); the save writes the
+    live map (2449); the fence is 0 (`ColumnOperation.fence`, 348). The table's ticks (6,079, applied 6,279) put the
+    cycles on ...79, so the last lump was owed at 7,579, inside the islands' last slice, which read the column as of
+    its start: it stands unread, and before it every store was empty. Computed: over a cycle each crude side books
+    all its pumparound owes, 13.09, 21.01 and 13.24 MW.
+  - Cooler 3 is not reconciled on its stream: its whole duty puts the crude at -24.3 kJ/kg (about 430 K) on the
+    mean; its outlet node reads -96.6 kJ/kg and E-101's inlet node, the next down the line, -82.8 kJ/kg (405.7 K).
+    The store says it took its heat; the two nodes show little of it at the save's instant. A shorter, larger
+    burst early in the cycle fits both (candidate). Each side's heat per slice over one cycle decides.
   - What the 30 % reading is (read, computed): the last slice before the next lump. Cooler 1's give-back there is
     24,950 J/kg on 159.423 kg/s for 4.0 s, 15.91 MJ, the rest of a 261.87 MJ lump; cooler 3's lump was gone before
-    it. Every report and the save read that same slice, so the figure repeats. The heat arrives in a pulse each
-    100-tick cycle (`ExchangerRelay.column`, 479: all that is due over the slice, less what the ceiling and the
-    wall cut). The split over the other four slices is not measured.
+    it. Every report and the save read that same slice, so the figure repeats. The heat arrives unevenly within
+    the 100-tick cycle (`ExchangerRelay.column`, 479: all that is due over the slice, less what the ceiling and the
+    wall cut). Computed: (lump less the last slice) over four slices is 15.37 and 24.78 MW, 1.17 and 1.18 times the
+    duty on coolers 1 and 2, so four slices at one bound and a fifth with the rest; the wall's bound (`wallHeat`,
+    491) is the candidate. The split itself is not measured.
   - A check on the read enthalpies (computed): cooler 1's inlet plus its whole duty gives -217.0 kJ/kg; cooler 2's
     inlet node, the next down the line, reads -219.0 kJ/kg (340.8 K), while cooler 1's own outlet node reads 334.9 K
     at that instant. Cooler 2's inlet plus its whole duty gives about 403.6 K; H-102's coils read 404.7 K.
   - The parent's earlier readings withdrawn: "37.4 MW not traced", "a steady rate, not a chance slice" and
-    "cooler 3 gives 0 to 5 MW". All three took one point of a pulse for the whole.
+    "cooler 3 gives 0 to 5 MW". All three took one slice of an uneven cycle for the whole.
+- 2026-11-28 00:32: the owner: "ok finish the fixes and do the merge, you will no longer need my approvals and will
+  work standalone". Read by the parent as: this batch only; delegations, design choices, the version and the merge
+  into `main` without asking; no push (not named); no dev client. The parent's choices, each open to the owner's veto:
+  - Fixed in this batch: (F1) the warm step reads the charge line's gauge; (F2) a pumparound cooler's crude side
+    takes its heat at the rate the column asks, not all that is due at once (`ExchangerRelay.column`: the bound the
+    read's `heatRate` gives, beside the wall's; the condenser's water and the batch still keep their rule: their
+    rate sizes a valve and their holds differ); (F3) the review's report prints the desalter's salt reading, its
+    oil, brine and wash flows, and the burners at every report. Then one third headless world run.
+  - Option not taken for F2: one rate rule for every column read (it would move the condenser's and the still's
+    references on no measured defect). Option not taken: leave the uneven split and only average the display (the
+    crude's temperature would still swing down the train).
+  - Not in this batch, kept in the build README's open items: the let-down after the desalter's oil port, the
+    junction buffers' sizing, the relight's extra firing, the safety valve on a unit desalter, the fuel lend.
   - Candidates, not traced: the pulses as the cause of E-101's 4.0 MW gap between its tube's rise and its booking,
     of H-102's 0.29 MW rise with no firing, and of part of the plant not being steady at the end.
 
