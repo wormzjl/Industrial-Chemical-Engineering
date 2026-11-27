@@ -157,17 +157,33 @@ final class StartSeeds {
                                   boolean[] boundaryClosed,double dt,Runnable checkpoint) {
         int nodes=graph.reservoirs().size();
         List<FluidThermodynamics.State> result=null;
+        // The junctions still on their placeholder ({@link #taken}), and the nodes as they stand once one has taken what
+        // reached it (null while none has).
+        boolean[] guess=new boolean[nodes];for(int j=0;j<nodes;j++){var node=graph.reservoirs().get(j);guess[j]=node.junction()&&!node.fixed()&&node.inventory().placeholder();}
+        List<PassiveNetwork.Reservoir> laid=null;
         for(int round=0;round<=nodes;round++) {
             boolean changed=false;
             for(int j=0;j<nodes;j++) {
-                var node=graph.reservoirs().get(j);boolean empty=holdsNoFluidVessel(node);if(!(node.junction()&&!node.fixed()&&!vesselsOnly||empty))continue;
-                var current=result==null?seeds:result;var seed=current.get(j);
+                var node=graph.reservoirs().get(j);var current=result==null?seeds:result;
+                // A placeholder takes what first reaches it, and is then that arrival; one nothing reaches keeps its layout. A
+                // converged pass's flows reach it too ({@code vesselsOnly}): a step's start flows may bring it nothing (the
+                // line behind a pump that starts in the step) while the pass's own flows fill it.
+                if(node.inventory().placeholder()) {
+                    if(!guess[j])continue;
+                    var taken=taken(graph,j,current.get(j),current,flows,draws,guess,dt,checkpoint);if(taken==null)continue;
+                    if(laid==null)laid=new ArrayList<>(graph.reservoirs());
+                    if(result==null)result=new ArrayList<>(seeds);
+                    laid.set(j,taken);result.set(j,taken.state());guess[j]=false;changed=true;continue;
+                }
+                boolean empty=holdsNoFluidVessel(node);if(!(node.junction()&&!node.fixed()&&!vesselsOnly||empty))continue;
+                var seed=current.get(j);
                 if(empty&&!dry(node,seed))continue;
                 double[] n=node.inventory().moles().clone();double heldMass=solver.molarMass(n),mass=heldMass,weighted=heldMass*node.state().temperature(),heat=0;boolean arrives=false;
                 for(int edge=0;edge<flows.length;edge++) {
                     var pipe=graph.pipes().get(edge);double flow=flows[edge];
                     if(!(Math.abs(flow)>0)||(flow>=0?pipe.second():pipe.first())!=j||!boundaryAllowed(graph,pipe,flow))continue;
-                    int donor=flow>=0?pipe.first():pipe.second();var stream=current.get(donor);var port=pipe.drawPort(flow);
+                    // A placeholder holds the ambient, never a fluid (D55): it sends nothing until it has taken what reaches it.
+                    int donor=flow>=0?pipe.first():pipe.second();if(guess[donor])continue;var stream=current.get(donor);var port=pipe.drawPort(flow);
                     var rates=draws==null?null:draws[edge];var drawn=rates==null?null:PortStreams.drawnStream(model,rates,stream,graph.reservoirs().get(donor).state());
                     double rate=Math.abs(transported(graph,pipe,flow)),delivered=dt*rate,streamMass=drawn!=null?1:PortStreams.endMass(model,stream,port,pipe.volume());double[] moles=drawn!=null?drawn:PortStreams.endMoles(model,stream,port,pipe.volume());
                     for(int c=0;c<n.length;c++)n[c]+=delivered*moles[c]/streamMass;
@@ -212,7 +228,53 @@ final class StartSeeds {
             }
             if(!changed)break;
         }
-        return result==null?new Seeded(seeds,null):flashSeeds(graph,modes,boundaryClosed,seeds,result,checkpoint);
+        if(result==null)return new Seeded(seeds,null);
+        if(laid==null)return flashSeeds(graph,modes,boundaryClosed,seeds,result,checkpoint);
+        var restated=PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(laid,graph.pipes(),graph.scheduledTransfers()),model);
+        var seeded=flashSeeds(restated,modes,boundaryClosed,seeds,result,checkpoint);
+        return new Seeded(seeded.states(),seeded.flashRestated(),restated);
+    }
+    /** The least flow, kg/s, that brings something to a placeholder ({@link #taken}): a flow below it is still, as a fired
+     * coil's ({@code FiredHeaters.STILL}) and a flare's ({@code Flares.NO_FLOW}). A shut line's start flows stand at 1e-33 to
+     * 1e-9 kg/s of rounding (run 47 of batch 2026-11-24-test-world-desalter). */
+    static final double ARRIVES=1e-6;
+    /**
+     * Junction {@code j}, a placeholder ({@link PassiveNetwork.Inventory#withPlaceholder}), as what reaches it at
+     * {@code flows} (owner, 2026-11-25, option (z4) of batch 2026-11-24-test-world-desalter, the owner's "no nitrogen"):
+     * the mixture of the streams its connections deliver at {@link #ARRIVES} or more from a node that is not a placeholder
+     * (in {@code guess}), split at its seed's pressure on what they bring (their composition and enthalpy, a heated
+     * connection's heat included), fluid only. Its buffer is then minted on that state, unsized here and sized by the
+     * mint's rule ({@link PassiveNetwork#sizeJunctionHoldups}), no longer a placeholder: nothing is booked (owner decision
+     * D46), so what it held never leaves it. Before, the placeholder's ambient nitrogen washed out into the vessel
+     * downstream (finding (N)): H-101's passes held 812 kg of it at the feed's opening. Null where nothing reaches it or
+     * the split fails.
+     */
+    private PassiveNetwork.Reservoir taken(PassiveNetwork graph,int j,FluidThermodynamics.State seed,List<FluidThermodynamics.State> current,double[] flows,
+                                           double[][] draws,boolean[] guess,double dt,Runnable checkpoint) {
+        var node=graph.reservoirs().get(j);double[] n=new double[node.inventory().moles().length];double mass=0,weighted=0,enthalpy=0;
+        for(int edge=0;edge<flows.length;edge++) {
+            var pipe=graph.pipes().get(edge);double flow=flows[edge];
+            if(!(Math.abs(flow)>=ARRIVES)||(flow>=0?pipe.second():pipe.first())!=j||!boundaryAllowed(graph,pipe,flow))continue;
+            int donor=flow>=0?pipe.first():pipe.second();if(guess[donor])continue;
+            var stream=current.get(donor);var port=pipe.drawPort(flow);
+            var rates=draws==null?null:draws[edge];var drawn=rates==null?null:PortStreams.drawnStream(model,rates,stream,graph.reservoirs().get(donor).state());
+            double rate=Math.abs(transported(graph,pipe,flow)),delivered=dt*rate,streamMass=drawn!=null?1:PortStreams.endMass(model,stream,port,pipe.volume());
+            double[] moles=drawn!=null?drawn:PortStreams.endMoles(model,stream,port,pipe.volume());
+            if(!(delivered>0)||!(streamMass>0))continue;
+            for(int c=0;c<n.length;c++)n[c]+=delivered*moles[c]/streamMass;
+            var through=solver.delivered(graph,pipe,drawn!=null?drawn[n.length]:PortStreams.endSpecificEnthalpy(model,stream,port,pipe.volume()),stream.temperature(),Math.copySign(rate,flow),checkpoint);
+            mass+=delivered;weighted+=delivered*through[1];enthalpy+=delivered*through[0];
+        }
+        if(!(mass>0))return null;
+        // Per kilogram of what arrives: the split does not depend on how much a step brings.
+        for(int c=0;c<n.length;c++)n[c]/=mass;
+        double temperature=weighted/mass,h=enthalpy/mass;
+        FluidThermodynamics.State engine;
+        try{var split=model.equilibriumPH(temperature,seed.pressure(),h,n,checkpoint);engine=split!=null?split:model.flashTP(temperature,seed.pressure(),n,checkpoint);}
+        catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){return null;}
+        var own=StepPhaseRules.junctionSplit(model,n,h,solver.molarMass(n),seed.pressure(),engine,checkpoint);
+        var state=model.folded(own!=null?own:engine,true);
+        return new PassiveNetwork.Reservoir(node.id(),node.elevation(),state,node.kind());
     }
     /**
      * Whether junction {@code j} of a cold solve is seeded by its stock: its {@code seed} is the balance's restatement

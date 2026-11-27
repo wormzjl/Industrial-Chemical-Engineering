@@ -516,6 +516,14 @@ public final class PhysicalFluidTopology {
      * carries with the same facts keeps its slice inputs; any other is compiled idle, at the contents' temperature, and its
      * first slice plans it. Every other node as it is, a pool it carries dropped.
      */
+    /**
+     * A junction built on {@code seed}, the island's first boundary state: a placeholder where that boundary holds nothing
+     * ({@code ambient}: its state is the ambient, a pressure and never a fluid, owner decision D55), which takes what first
+     * reaches it (owner, 2026-11-25, option (z4) of batch 2026-11-24-test-world-desalter).
+     */
+    private static PassiveNetwork.Reservoir junction(long id,double elevation,com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State seed,boolean ambient) {
+        return ambient?PassiveNetwork.placeholderJunction(id,elevation,seed):new PassiveNetwork.Reservoir(id,elevation,seed,PassiveNetwork.NodeKind.JUNCTION);
+    }
     private static PassiveNetwork.Reservoir pooled(Device device,PassiveNetwork.Reservoir node) {
         var held=node.inventory().pool();
         if(device==null||device.heat==null||device.kind!=TopologyCompiler.Kind.RESERVOIR||device.bufferedBurner())
@@ -686,7 +694,12 @@ public final class PhysicalFluidTopology {
             // every junction the compiler creates, on every topology edit, including the junction on
             // the far side of a filter edge, where no connection can ever deliver them. See
             // documentation/FULL_TANK_SOLIDS_EVENT.md.
-            var boundarySeed=boundaryStates.get(boundaries.getFirst()).state();
+            // Owner, 2026-11-25, option (z4) of batch 2026-11-24-test-world-desalter (brought by batch
+            // 2026-11-27-port-lines-and-desalter-unit): where that boundary holds nothing, its state is the ambient, a pressure
+            // and never a fluid (D55), so each junction built on it, a virtual one too, is a placeholder, which takes what first
+            // reaches it (junction, PassiveNetwork.placeholderJunction).
+            var first=boundaryStates.get(boundaries.getFirst());boolean ambient=first.empty();
+            var boundarySeed=first.state();
             var seed=boundarySeed.solids().empty()?boundarySeed:boundarySeed.withSolids(com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY);
             var reservoirs=new ArrayList<PassiveNetwork.Reservoir>();var indices=new HashMap<Long,Integer>();
             var fuelReceivers=new LinkedHashMap<Integer,Device>();
@@ -694,7 +707,7 @@ public final class PhysicalFluidTopology {
                 indices.put(id,reservoirs.size());var node=retained.get(id);var boundary=boundaryStates.get(id);
                 var device=physical.get(id);
                 if(device!=null&&device.bufferedBurner())fuelReceivers.put(reservoirs.size(),device);
-                reservoirs.add(boundary!=null?pooled(device,boundary):new PassiveNetwork.Reservoir(id,node.elevation(),seed,PassiveNetwork.NodeKind.JUNCTION));
+                reservoirs.add(boundary!=null?pooled(device,boundary):junction(id,node.elevation(),seed,ambient));
             }
             var pipes=new ArrayList<PassiveNetwork.Pipe>();int islandIndex=islands.size();var positiveFilterEdges=new HashMap<Long,Set<Long>>();var motiveEdges=new HashMap<Long,Set<Long>>();
             var boundaryContacts = new HashMap<BoundaryEnd, Contact>();
@@ -728,7 +741,7 @@ public final class PhysicalFluidTopology {
                     boolean farSink=far!=null&&(far.valvedSink()&&!far.flare()||far.kind==TopologyCompiler.Kind.RESERVOIR&&blanketLinks.contains(farLink.id()));
                     boolean farDriven=far!=null&&(far.stillOutlet()||far.actuator()&&outletLinks.contains(farLink.id()));
                     if(farSink||farDriven) {
-                        int middle=reservoirs.size();reservoirs.add(new PassiveNetwork.Reservoir(virtual--,.5*(reservoirs.get(a).elevation()+reservoirs.get(b).elevation()),seed,PassiveNetwork.NodeKind.JUNCTION));
+                        int middle=reservoirs.size();reservoirs.add(junction(virtual--,.5*(reservoirs.get(a).elevation()+reservoirs.get(b).elevation()),seed,ambient));
                         var halves=sections.stream().map(g->scaled(g,.5)).toList();
                         pipes.add(new PassiveNetwork.Pipe(pipeId,from,middle,halves,valve).withPorts(fromPort,PassiveNetwork.PhasePort.BULK).withActuatorArea(halves.getFirst().area()));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,reliefStart,true);
                         reliefPipes.add(pipeId);
@@ -756,7 +769,7 @@ public final class PhysicalFluidTopology {
                     int from=outletStart?a:b,to=outletStart?b:a;var farPort=outletStart?endPort:startPort;
                     boolean driven=far!=null&&far.actuator()&&outletLinks.contains(farLink.id());
                     if(driven) {
-                        int middle=reservoirs.size();reservoirs.add(new PassiveNetwork.Reservoir(virtual--,.5*(reservoirs.get(a).elevation()+reservoirs.get(b).elevation()),seed,PassiveNetwork.NodeKind.JUNCTION));
+                        int middle=reservoirs.size();reservoirs.add(junction(virtual--,.5*(reservoirs.get(a).elevation()+reservoirs.get(b).elevation()),seed,ambient));
                         var halves=sections.stream().map(g->scaled(g,.5)).toList();
                         pipes.add(new PassiveNetwork.Pipe(pipeId,from,middle,halves,outlet.control).withActuatorArea(halves.getFirst().area()));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,outletStart,true);
                         pipeId=runIdentity(run,linkOwner,1);if(!pipeIdentities.add(pipeId))throw new IllegalStateException("Compiled pipe identity collision");
@@ -780,7 +793,7 @@ public final class PhysicalFluidTopology {
                     if(burner.flare()){var all=new ArrayList<>(sections);if(burnerEnd)all.add(burner.geometry());else all.addFirst(burner.geometry());sections=List.copyOf(all);}
                     boolean driven=feeder!=null&&feeder.actuator()&&outletLinks.contains(feederLink.id());
                     if(driven) {
-                        int middle=reservoirs.size();reservoirs.add(new PassiveNetwork.Reservoir(virtual--,.5*(reservoirs.get(a).elevation()+reservoirs.get(b).elevation()),seed,PassiveNetwork.NodeKind.JUNCTION));
+                        int middle=reservoirs.size();reservoirs.add(junction(virtual--,.5*(reservoirs.get(a).elevation()+reservoirs.get(b).elevation()),seed,ambient));
                         var halves=sections.stream().map(g->scaled(g,.5)).toList();
                         pipes.add(new PassiveNetwork.Pipe(pipeId,source,middle,halves,control(feeder,compiled.invalidPumpCycles())).withPorts(sourcePort,PassiveNetwork.PhasePort.BULK));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,burnerEnd,true);
                         pipeId=runIdentity(run,linkOwner,1);if(!pipeIdentities.add(pipeId))throw new IllegalStateException("Compiled pipe identity collision");
@@ -801,7 +814,7 @@ public final class PhysicalFluidTopology {
                         var all=new ArrayList<>(sections);if(end!=null&&end.chimney())all.add(end.geometry());else all.addFirst(start.geometry());sections=List.copyOf(all);
                     }
                     if(fromStart&&fromEnd) {
-                        int middle=reservoirs.size();reservoirs.add(new PassiveNetwork.Reservoir(virtual--,.5*(reservoirs.get(a).elevation()+reservoirs.get(b).elevation()),seed,PassiveNetwork.NodeKind.JUNCTION));
+                        int middle=reservoirs.size();reservoirs.add(junction(virtual--,.5*(reservoirs.get(a).elevation()+reservoirs.get(b).elevation()),seed,ambient));
                         var halves=sections.stream().map(g->scaled(g,.5)).toList();
                         pipes.add(new PassiveNetwork.Pipe(pipeId,a,middle,halves,control(start,compiled.invalidPumpCycles())).withPorts(startPort,PassiveNetwork.PhasePort.BULK));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,true,true);
                         pipeId=runIdentity(run,linkOwner,1);if(!pipeIdentities.add(pipeId))throw new IllegalStateException("Compiled pipe identity collision");
@@ -849,7 +862,7 @@ public final class PhysicalFluidTopology {
                 int negative=indices.get(id),positive=reservoirs.size();var device=physical.get(id);
                 boolean side=device.kind==TopologyCompiler.Kind.HEAT_SIDE;
                 double elevation=side?device.ports.stream().filter(p->p.role==ConnectionRole.OUTLET).findFirst().orElseThrow().cell.y:device.position.y;
-                reservoirs.add(new PassiveNetwork.Reservoir(virtual--,elevation,seed,PassiveNetwork.NodeKind.JUNCTION));
+                reservoirs.add(junction(virtual--,elevation,seed,ambient));
                 var positiveEdges=positiveFilterEdges.getOrDefault(id,Set.of());
                 for(int i=0;i<pipes.size();i++){var p=pipes.get(i);if(positiveEdges.contains(p.id()))pipes.set(i,moved(p,p.first()==negative?positive:p.first(),p.second()==negative?positive:p.second()));}
                 long identity=side?sideIdentity(id):filterIdentity(id);
@@ -869,8 +882,8 @@ public final class PhysicalFluidTopology {
             for(long id:new TreeSet<>(members))if(physical.containsKey(id)&&physical.get(id).kind==TopologyCompiler.Kind.EJECTOR){
                 var device=physical.get(id);var ejector=(FlowControl.Ejector)device.control;
                 int suctionNode=indices.get(id),discharge=reservoirs.size(),motive=discharge+1;
-                reservoirs.add(new PassiveNetwork.Reservoir(virtual--,device.ports.stream().filter(p->p.role==ConnectionRole.DISCHARGE).findFirst().orElseThrow().cell.y,seed,PassiveNetwork.NodeKind.JUNCTION));
-                reservoirs.add(new PassiveNetwork.Reservoir(virtual--,device.ports.stream().filter(p->p.role==ConnectionRole.INLET).findFirst().orElseThrow().cell.y,seed,PassiveNetwork.NodeKind.JUNCTION));
+                reservoirs.add(junction(virtual--,device.ports.stream().filter(p->p.role==ConnectionRole.DISCHARGE).findFirst().orElseThrow().cell.y,seed,ambient));
+                reservoirs.add(junction(virtual--,device.ports.stream().filter(p->p.role==ConnectionRole.INLET).findFirst().orElseThrow().cell.y,seed,ambient));
                 var leaving=positiveFilterEdges.getOrDefault(id,Set.of());var arriving=motiveEdges.getOrDefault(id,Set.of());
                 for(int i=0;i<pipes.size();i++){var p=pipes.get(i);int to=leaving.contains(p.id())?discharge:arriving.contains(p.id())?motive:-1;if(to<0)continue;
                     pipes.set(i,moved(p,p.first()==suctionNode?to:p.first(),p.second()==suctionNode?to:p.second()));}

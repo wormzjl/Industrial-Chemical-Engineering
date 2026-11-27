@@ -485,6 +485,24 @@ class FluidCheckpointCodecTest {
     }
 
     /**
+     * State format 55 (batch 2026-11-27-port-lines-and-desalter-unit, WP2, option (z4) of batch 2026-11-24-test-world-desalter):
+     * a junction's placeholder mark, bit 1 of the node's flag byte beside its tags' bit 0, comes back; every other node
+     * comes back without one.
+     */
+    @Test void aJunctionsPlaceholderMarkRoundTrips() {
+        var solved=new PassiveIntervalSolver(LINE).solve(taggedLine(),5,PassiveIntervalSolver.Settings.defaults(),()->{});
+        var nodes=new ArrayList<>(solved.graph().reservoirs());int junction=-1;
+        for(int i=0;i<nodes.size();i++)if(nodes.get(i).junction()){junction=i;var n=nodes.get(i);nodes.set(i,new PassiveNetwork.Reservoir(n.id(),n.elevation(),n.state(),n.kind(),n.inventory().withPlaceholder(true)));}
+        assertTrue(junction>=0&&nodes.get(junction).inventory().tags()!=null,"the line's junction holds tags, so both bits are set");
+        var graph=new PassiveNetwork(nodes,solved.graph().pipes(),solved.graph().scheduledTransfers());
+        var state=new IslandCoordinator.Snapshot(1,4,graph,new IslandClock.Snapshot(350,200,400,100),Optional.of(solved),"FULL");
+        var image=FluidCheckpointCodec.encode(new FluidCheckpointCodec.Checkpoint(List.of(lineEntry(state))),key->key.on(REFINERY));
+        var after=FluidCheckpointCodec.decode(image,key->key.on(REFINERY)).islands().getFirst().snapshot().graph();
+        for(int i=0;i<nodes.size();i++)assertEquals(i==junction,after.reservoirs().get(i).inventory().placeholder(),"node "+nodes.get(i).id()+"'s mark");
+        assertEquals(tagsById(graph),tagsById(after),"the tags beside the mark, bit for bit");
+    }
+
+    /**
      * WP4d-1: a debt on an account (acid_chloride below 0 on the tank's light cut) round-trips bit for bit; a negative amount
      * on any other tag (salt) fails the state.
      */

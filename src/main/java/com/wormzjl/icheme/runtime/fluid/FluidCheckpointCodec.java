@@ -134,10 +134,14 @@ import java.util.function.Function;
  * ordinal, appended). T3 stage 2, the same number: heat law tag 6, a fired coil with a reaction heat (its five fields as
  * tag 2, then its reaction heat, J/kg, f64, a slice input), written only for a heat other than 0; a coil without one is
  * tag 2 as before.</p>
+ * <p>55 (batch 2026-11-27-port-lines-and-desalter-unit, WP2, option (z4) of batch 2026-11-24-test-world-desalter): a
+ * node's tag flag byte carries bit 1, a junction's placeholder mark (its buffer still the mint's guess on an empty
+ * vessel's ambient, {@code PassiveNetwork.Inventory#placeholder}); bit 0 still says tags follow, and a byte above 3 is
+ * refused.</p>
  */
 public final class FluidCheckpointCodec {
     /** The state format: the core record's {@code StateFormat} and every unit's state section. */
-    public static final int VERSION=54;
+    public static final int VERSION=55;
     /** The most wall cells a saved heat side holds (crossflow 64, Standard 8, an air cooler's flat wall 1). */
     private static final int MAXIMUM_WALL_CELLS=64;
     /** The envelope: the core record's frame, the unit header and the section layout. Frozen. */
@@ -602,8 +606,9 @@ public final class FluidCheckpointCodec {
             var inventory=n.inventory();var s=n.state();
             w.sparse(inventory.moles());w.f64(inventory.internalEnergy());solids(w,inventory.solids());w.bool(inventory.rigid());
             w.f64(s.temperature());w.f64(s.pressure());w.sparse(s.vaporAmountsView());w.sparse(s.liquidAmountsView());w.sparse(s.aqueousAmountsView());
-            // Format 53: the node's tags, a flag for none (its default contents).
-            w.bool(inventory.tags()!=null);if(inventory.tags()!=null)tags(w,inventory.tags());
+            // Format 53: the node's tags, a flag for none (its default contents). Format 55, option (z4): the flag byte's
+            // bit 1 marks a junction's placeholder (bit 0 still says tags follow).
+            w.u8((inventory.tags()!=null?1:0)|(inventory.placeholder()?2:0));if(inventory.tags()!=null)tags(w,inventory.tags());
         }
         for(var p:graph.pipes()) {
             w.varint(p.blockedDirections());var filter=p.filter();
@@ -827,8 +832,9 @@ public final class FluidCheckpointCodec {
         for(int n=0;n<t.ids.length;n++) {
             var moles=r.sparse(MAXIMUM_ARRAY);double energy=r.f64();var solids=solids(r,model);boolean rigid=r.bool();
             double temperature=r.f64(),pressure=r.f64();var vapor=r.sparse(MAXIMUM_ARRAY);var liquid=r.sparse(MAXIMUM_ARRAY);var aqueous=r.sparse(MAXIMUM_ARRAY);
-            var tags=r.bool()?tags(r,model,moles.length):null;
-            var inventory=new PassiveNetwork.Inventory(t.volumes[n],moles,energy,solids,t.heights[n],t.opens[n],t.geometries[n],t.pools[n],t.towers[n],rigid).withBlanket(t.blankets[n]).withTags(tags);
+            int flag=r.u8();if(flag>3)throw r.invalid("node flag "+flag);
+            var tags=(flag&1)!=0?tags(r,model,moles.length):null;
+            var inventory=new PassiveNetwork.Inventory(t.volumes[n],moles,energy,solids,t.heights[n],t.opens[n],t.geometries[n],t.pools[n],t.towers[n],rigid).withBlanket(t.blankets[n]).withTags(tags).withPlaceholder((flag&2)!=0);
             var state=Arrays.stream(moles).sum()==0&&!solids.empty()?model.solidState(temperature,pressure,solids):model.state(temperature,pressure,vapor,liquid,aqueous).withSolids(solids);
             var node=new PassiveNetwork.Reservoir(t.ids[n],t.elevations[n],state,t.kinds[n],inventory);
             // An empty vessel's state is only the pressure outside its wall, which the engine computes again: a row saved
