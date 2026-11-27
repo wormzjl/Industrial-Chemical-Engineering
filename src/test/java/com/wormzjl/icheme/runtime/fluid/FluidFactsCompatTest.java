@@ -325,6 +325,29 @@ class FluidFactsCompatTest {
         assertNotEquals(vessel.spec(),desalter.spec(),"the grids are part of the spec's identity");
         assertThrows(IllegalArgumentException.class,()->vessel.spec().withGridArea(-1));
     }
+    /**
+     * A desalter's controls (batch 2026-11-24-test-world-desalter, D0 to D2), after the spec record's optional mark in facts
+     * schema 37: its shape's operating pressure and both set points round-trip the facts record and are part of the spec's
+     * identity; a desalter with none writes the record it wrote before the fields (the corpus image reads every spec with
+     * none); a value out of range is refused.
+     */
+    @Test void aDesaltersControlsRoundTrip() throws IOException {
+        var world=corpusWorld();
+        var vessel=world.ledger.active().values().stream().filter(r->r.device().kind()==Kind.RESERVOIR).findFirst().orElseThrow();
+        var bare=new WorldTopologyLedger.Registration(vessel.device(),vessel.spec().withGridArea(56),vessel.revision());
+        var set=new WorldTopologyLedger.Registration(vessel.device(),bare.spec().withDesalter(1.421e6,1.3e6,.4),vessel.revision());
+        var section=FluidFacts.section(f->FluidFacts.registration(f,set));
+        var read=FluidFacts.read(section,0,section.length,"a desalter's registration",r->FluidFacts.registration(r));
+        assertEquals(set.spec(),read.spec());assertEquals(1.421e6,read.spec().operatingPressure());assertEquals(1.3e6,read.spec().desalterPressure());assertEquals(.4,read.spec().interfaceHeight());
+        assertEquals(1.3e6,read.spec().controlPressure(),"the player's set over the shape's");
+        assertNotEquals(bare.spec(),set.spec(),"the controls are part of the spec's identity");
+        var plain=FluidFacts.section(f->FluidFacts.registration(f,bare));
+        assertTrue(plain.length<=section.length-3*8,"a desalter with none writes no field: "+plain.length+" of "+section.length);
+        assertEquals(bare.spec(),FluidFacts.read(plain,0,plain.length,"a desalter's registration",r->FluidFacts.registration(r)).spec());
+        assertEquals(0,bare.spec().controlPressure());assertEquals(0,bare.spec().interfaceSet(),"no controls without an operating pressure");
+        assertThrows(IllegalArgumentException.class,()->bare.spec().withDesalter(5e4,0,0));
+        assertThrows(IllegalArgumentException.class,()->bare.spec().withDesalter(1.4e6,0,.9*bare.spec().levelHeight()));
+    }
     @Test void wallFactsAndMaterialsSurviveBothLoads() throws IOException {
         var world=corpusWorld();var saved=image(world);var expected=walls(world.ledger.snapshot());
         assertFalse(expected.isEmpty());

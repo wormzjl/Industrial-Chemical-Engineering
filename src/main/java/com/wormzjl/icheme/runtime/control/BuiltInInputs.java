@@ -144,6 +144,12 @@ final class BuiltInInputs {
             out.add(ControlInput.builtIn(host, vessel, "level_forge", Sensor.Kind.LEVEL, "CONVERTER:LEVEL_FORGE"));
             out.add(ControlInput.builtIn(host, vessel, "rate", Sensor.Kind.FLOW, "CONVERTER:RATE"));
             out.add(ControlInput.builtIn(host, vessel, "direction", Sensor.Kind.ALARM, "CONVERTER:DIRECTION"));
+        } else if (kind == EquipmentShape.Kind.DESALTER) {
+            // A desalter's own measurements, which its built-in valves hold (batch 2026-11-24-test-world-desalter, D2): its
+            // pressure, and its interface's height over its body bottom (m; % of its height second), read from its vessel's
+            // published state as the interface valve reads its state (its free water's volume, no emulsion band).
+            out.add(ControlInput.builtIn(host, binding.node(0), "pressure", Sensor.Kind.PRESSURE, "DESALTER:PRESSURE"));
+            out.add(ControlInput.builtIn(host, binding.node(0), "interface", Sensor.Kind.LEVEL, "DESALTER:INTERFACE"));
         }
         if (kind.mover()
                 || kind == EquipmentShape.Kind.STEAM_TURBINE
@@ -402,6 +408,16 @@ final class BuiltInInputs {
             if (state != null) {
                 value = state.speed();
                 tick = world.onlineTick();
+                quality = Instrument.Availability.AVAILABLE;
+            }
+        } else if (input.role().startsWith("DESALTER:")) {
+            if (view != null && view.tank() != null && view.state() != null && tick > 0) {
+                if (input.role().equals("DESALTER:INTERFACE")) {
+                    var geometry = view.tank().geometry();
+                    span = geometry.height();
+                    value = geometry.heightAt(Math.min(view.state().phaseVolumes()[1], geometry.capacity()));
+                    secondary = span > 0 ? 100 * value / span : 0;
+                } else value = view.state().pressure();
                 quality = Instrument.Availability.AVAILABLE;
             }
         } else if (input.role().equals("LEVEL")) {
