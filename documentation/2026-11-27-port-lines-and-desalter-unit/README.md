@@ -6,7 +6,7 @@ fixes that stand alone, the port line's start modes, the burners, then the desal
 Lanes: fluid step, fluid laws, thermo, plant, runtime (WP1); equipment, client and flowsheet join with WP5. Class: DEFECT.
 
 Status: In progress since 2026-11-27 (WP1 and WP2 built 2026-11-27; WP3 closed and WP4 built 2026-11-27; WP5 built
-2026-11-27, its sample moved to WP6). Branch `claude/port-lines-and-desalter-unit-211126`, cut from `main`
+2026-11-27, its sample moved to WP6; WP6's port (W1) built 2026-11-27, its world run waiting). Branch `claude/port-lines-and-desalter-unit-211126`, cut from `main`
 `95484a59b`; worktree `.claude/worktrees/port-lines-and-desalter-unit-211126`. WP1 approved by the owner on
 2026-11-27 ("Approve WP1"); WP2 to WP6 wait for their format numbers on `main` and the owner's approval, package by
 package.
@@ -39,6 +39,9 @@ package.
   relief rule (`FluidDeviceSpec.reliefTakes`, `Placement.fittedRelief`, `FluidNetwork`), `IslandCertificate` (back to
   `main`), the connection marks (`ConnectionMarkers`, `DesalterPlantPorts`, `NozzleFaces`, `ExchangerPlantPorts`,
   `EquipmentGhost`, `PipeLayingClient`).
+- WP6: the test world (`testworld/CrudeUnitPlant`, `ColumnTestWorld`), the review worlds (`ColumnOperationReviewWorld`,
+  `ColumnTestWorldReviewWorld`), the sample (`flowsheet_examples/crude_unit.json`, `crude_contents.json`, the sample
+  gates and `SheetFixture`, `tools/crude-unit-sample/`).
 
 ## History
 
@@ -271,6 +274,19 @@ package.
   (`DesalterPlantPorts -> ExchangerBypassRoute`), fixed by `75d47fc93`. After it and C, `ProcessUnitTest` ran whole by
   name and the selection since `4abf69019` ran once: `test` 84, `holdGates` 3, `equipmentGates` 214 (`EquipmentLayoutGoldenTest`
   among them), 0 failures. No golden, corpus or other kind's result moved.
+- 2026-11-27: WP6 W1, the port (owner's standing approval; results and the pre-run checklist in the worktree's
+  `tmp/wp6-run/`, the scan in `tmp/wp6-port/`). The scan first: of the 1,091 lines WP6 adds, none names a declaration
+  only `328a228a5` has (81 identifiers this head lacks, all declared in WP6's own files); the 94 left-out symbols match
+  only by common words, `mixedInlet` being (r4)'s, which WP6 brings. Read on the head: no step of the start rests on
+  (r2), (g1), (z1) or (t1); `9e1b25815`'s plant lines are `cold()` and `mixedInlet` only; `fueled()` waits for the
+  fuel lines and for burners that are not NO POWER, which WP4's still coil does not raise. Brought from `328a228a5`:
+  the plant and the world (`6cec1f8a1`; the probe's nozzle log of `45c510290` left out, the desalter's report line at
+  its form before it; `0c027b643` touches no WP6 file), the review worlds (`2221924ff`), the sample (`7ad82933c`:
+  `recordCrudeUnitSample -Pwrite` on this branch writes `crude_unit.json` byte for byte the source's; its language key
+  came with WP5 S2). Each commit compiles in every source set. The selection since `6cec1f8a1^` (without
+  `LanguageFilesTest`), once per task: `test` 227 classes, 1,275 tests; `holdGates` 15 classes, 98 tests
+  (`CrudeUnitSampleTest`, `PortLineFirstOpeningTest`); `equipmentGates` 2 classes, 29 tests; 0 failures, no hold. The
+  gametest it marks due is the world run, which waits for the parent's word.
 
 ## Open items
 
@@ -290,7 +306,11 @@ package.
   duty's fuel, so the fuel it burns beyond the stream's need goes up the stack (on the rig 6.2 MW fired for one slice
   against 2.2 MW the next); with both islands dispatched together NO FUEL shows for the first flowing slice (read, not measured). Not
   measured: a heater whose stream stops for less than a slice; the duty bound per step (slice averages only).
-- WP6: not started. It takes the sample (S6 of WP5), the test world and the review worlds.
+- WP6: the world run (W2) waits for the parent's word. The review's GameTest has no timeout
+  (`Integer.MAX_VALUE`) and the GameTest server does not autosave (run 2's log), so a run stopped by hand saves no
+  state; the checklist proposes a 20,000-tick timeout (not made).
+- WP6: the world run is a server with no client: the desalter's marks and its necks drawn over its own parts (WP5's
+  items below) are not seen in it. They wait for an in-game check the owner starts.
 - WP5: after unit step 7 nothing in `src/main` puts a `ScheduledTransfer` into a graph (read), so
   `IslandCoordinator`'s `candidate.resolved()` and `Result.resolved()` have no producer; left as `main` has them, not
   removed here. The (e1) test's crude-valve case does not return: the unit's valves are outside the island.
