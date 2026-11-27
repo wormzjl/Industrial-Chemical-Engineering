@@ -498,6 +498,15 @@ Their documents are on those branches, not on this one.
   - Written by the parent: `MULTISTAGE_PUMP_PLAN.md` in this folder. Stages derived from the rated head, so no saved
     field; one top limit of 25 MPa in place of 2 MPa; a third casing form (a BB5 barrel); packages M0 to M4. Not
     built: its delegation waits for the owner's approval.
+- 2026-11-27: the charge pump at the limit stopped once more before its commit, and was accepted by the parent with
+  its moves (the build worktree's `tmp/wp6-run/sample-i/`; measured in the sizing log by the build thread). No
+  equipment size, line, run count or lamp moved. P-101: rise 1 450 to 1 730 kPa, head 171.0 to 204.0 m, shaft 319.4
+  to 381.1 kW, motor 400 to 500 kW. After V-101, small moves: V-101 395.31 to 395.47 K, H-101's duty 70.665 to
+  70.610 MW, E-101's approach 41.33 to 41.18 K, T-101's condenser 29.234 to 30.056 MW. The reason accepted: the
+  larger pump puts 61.7 kW more shaft work into the crude and V-101 holds its set, so the crude arrives 0.16 K
+  warmer (energy conserved). The condenser's 2.8 % is not traced; H-101's outlet temperature and pressure did not
+  move. A new constant keeps the wash pump at its old outlet. Every moved figure goes into the build batch's README
+  as old, new and bound; a pin tighter than its move with another premise stops the build.
 
 ## Open items
 
