@@ -805,3 +805,41 @@ before the start-mode fix, one after it, one traced; the parent read the trace's
   dump has 13 of them at 1 421 kPa (asked of the build thread: the mint's rule or the test's construction).
 - Decided in the main thread: (v1) is released on top of the fix, as the second and last change beyond the plan's
   text. If the gate still fails with both, the build stops and the next change is the owner's.
+
+### 13.5 The fix and (v1) together, and WP3 left open (2026-11-27)
+
+(v1) ported on top of the start-mode fix, both as WIP commits on the build branch. One run of the gate, one traced.
+
+| First opening, one 0.2 s slice | Attempts | Accepted | Passes | Iterations | Backtracks | Result |
+|---|---|---|---|---|---|---|
+| This branch, before the fix | 17 | 9 | 54 | 517 | 726 | commits, 8 refused |
+| With the fix | 20 | 0 | 148 | 2 103 | 8 448 | held |
+| With the fix and (v1) | 13 | 7 | 58 | 845 | 3 092 | commits, 6 refused |
+| Old branch, with the rule | 1 | 1 | 2 | 37 | 0 | committed |
+
+- Measured: the two changes together bring the line back to about the cost it had before either. (v1)'s own
+  gate fails before it (11 refused steps) and passes after it.
+- Measured, the layout: after the oil valve's mode change (v1) lays out the five junctions up to the header as oil.
+  Its run stops at the header, which has two other open connections, and the ten junctions past it stay vapour
+  placeholders; the passes that fail sit on those junctions. Candidate for the cause, not traced: that stop. It is
+  the observable of (z1) in the plan's guard table ("the re-layout's estimate spreads past a header").
+- Still there, not traced: the stall at 120.8 on the continuity row of the last junction before the feed valve,
+  after a taking at the converged-pass site whose regulated balance does not converge.
+- Read by the build thread: the gate's placeholders stand near 250 kPa because the mint lays them on
+  `DeviceModes.initialModes`, which opens a standing valve even where its line's target is 0; a row 20 is a
+  junction's continuity row.
+- "One attempt, two passes" was measured on the old branch with all twelve first-fill rules in the tree. For this
+  branch's set it is expected only.
+
+A correction of the count. Sections 13.3 and 13.4, and the parent's messages to the owner, gave "the second and
+last change beyond the plan's text" as the plan's guard. The guard counts the rules of its table only: (v1) is the
+first, the carried-point correction of (z4) is not one, and (z1) would be the second. The stricter count was the
+parent's own.
+
+Decided in the main thread: no further rule now. The gate did not hold before the fix; it failed only on "no
+refused substep", an assertion the WP3 brief added. By the plan's own step 2 a gate that does not hold builds no
+fix; the fix was built on that assertion, not on a hold. And the gate's first case rests on coils at firing 1 into
+a still line, the state WP4 removes. So WP3 stays open with the fix and (v1) as WIP commits and its three cases
+red and unedited; WP4 is built next, and its port-line case measures the first opening with unfired coils. The
+owner chooses on that number: keep the fix and (v1) as they are, bring (z1), or drop the fix as the plan's step 2
+says.

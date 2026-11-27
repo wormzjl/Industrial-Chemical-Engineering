@@ -152,6 +152,10 @@ coils at limit 0 for two slices, then at limit 1).
   CLOSED to REGULATING onto a gas-laid line fails from 1 s down to 3.9 ms; `main` creeps through at 2 ms. (z4)
   needed one correction of its own (the carried point after a taking). The count beyond this plan's text: that
   correction is one, (v1) would be two, a third goes to the owner.
+- A correction of that count (2026-11-27, review section 13.5): section 6 counts the rules of its table only.
+  (v1) is the first; the correction of (z4) is not one; (z1) would be the second. WP3 is left open with the
+  start-mode fix and (v1) as WIP commits; WP4's port-line case with unfired coils gives the number on which the
+  owner chooses.
 - The item of its own, not in this build: a junction's buffer is sized once on its seed's density and velocity
   limit, so its lag at the plant's flow follows the phase its line first saw (580 kg or 4 628 kg here) and the
   excess of the line's bore over its flow (69 times here).

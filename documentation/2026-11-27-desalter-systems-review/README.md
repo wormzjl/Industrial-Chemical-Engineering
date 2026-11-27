@@ -151,11 +151,18 @@ Their documents are on those branches, not on this one.
   parent read the trace's first attempt: the pass after the oil valve's mode change runs on nitrogen placeholders
   and fails, (v1)'s case. Decided: (v1) released on top of the fix, the second and last change beyond the plan's
   text; a failure after it stops the build for the owner.
+- 2026-11-27: WP3 stopped again (review section 13.5): with the fix and (v1) the gate commits in 13 attempts with 6
+  refused, about its cost before either change. The parent corrected its count of the plan's guard (table rules
+  only) and decided: no further rule now; WP3 stays open, the fix and (v1) as WIP commits; WP4 next, whose
+  port-line case with unfired coils gives the number for the owner's choice.
 
 ## Open items
 
 - Whether the port line's first opening commits on the new branch without (v1)'s re-layout after a device change:
   not measured; WP3's gate decides it (review section 13.2).
+- The owner's choice after WP4's number: keep the start-mode fix and (v1); bring (z1) (the re-layout past a
+  header, the second rule of the plan's guard table); or drop the fix, as the plan's WP3 step 2 says for a gate
+  that does not hold (review section 13.5).
 - O7, the marching solve: recommended no after step 1 and the trace; the owner's word is open.
 - An item of its own, not in the build: a junction's buffer is sized once, on its seed's density and velocity
   limit, so its mixing lag at the plant's flow follows the phase its line first saw (580 kg and 13.7 s on
