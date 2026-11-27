@@ -10,8 +10,9 @@ Step 1, the replay of island 1587's checkpoint, ran on 2026-11-27 (review, secti
 frees the held tick. The base was then traced (section 12): the hold is the order of the two port valves' modes in
 the pass loop, made unrecoverable by uncapped fired heat. The new branch's plan is written and its decisions P1 to
 P6 are taken; step 0 and the combined start ran (sections 13 and 13.1): the start-mode rule commits the held tick,
-with the burner change too, and the outlets then warm at the junction buffers' lag. The build has not started: it
-waits for the owner's steps on `main` and the approval of its sub-thread. O7 waits for the owner.
+with the burner change too, and the outlets then warm at the junction buffers' lag. The build's WP1 started on
+2026-11-27 on its own branch; WP2 on waits for the number reservations on `main` and the owner's approval of each
+package. O7 waits for the owner.
 
 ## Documents
 
@@ -88,6 +89,12 @@ Their documents are on those branches, not on this one.
   36 m/s; the radiant outlets are at 636.3 and 632.7 K after 49 fired slices, none at 638.15 K. Computed: a lag of
   13.7 s a buffer at 42 kg/s; 4 628 kg and 109 s when sized on liquid oil. The parent checked the counters, the
   sizing lines, the buffer masses and the follow lines against the output, and read the sizing rule on `main`.
+
+- 2026-11-27: the build's first package started (owner: "Approve WP1"): a new sub-thread on Opus high,
+  `port-lines-build`, in its own worktree cut from `main` `95484a59b`, batch
+  `2026-11-27-port-lines-and-desalter-unit`. WP1 only: seven picks, the hand port of F and (r3), the selected
+  tests. Its brief is in this worktree's `tmp/port-lines-briefs/BRIEFS.md` (the write hook refuses the main
+  checkout's `research/`) and, in full, in the call that started it. WP2 on waits for the number reservations.
 
 ## Open items
 
