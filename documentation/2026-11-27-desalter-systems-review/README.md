@@ -656,6 +656,22 @@ Their documents are on those branches, not on this one.
     temperature difference is read from the two logs and gives the move. Any further pin is restated only if it lies
     downstream of V-101's temperature or of the water in the oil, moves with the premise's sign and by at most 1 part
     in 1,000, and keeps its tolerance; more than 12 pins in all stops the work.
+- 2026-11-27, 22:10: WP7's step 1 is built and green on the build branch (head `6216ab04a`, not merged, not pushed),
+  checked by the parent on the diff `f778ecf92~1..6216ab04a`: 12 files; `Load.of` takes the bare pump's 2 MPa, so
+  `mostHead` stays 204.5 m; `built` and the row read one share; no tolerance changed; the tree is clean.
+  - P-101 stands at 19.5 bar, 1.207 of the run's flow into V-101 at its set (computed on its law): head 212.3 m,
+    rated 194.0 m, one casing, 0.35 m bore, 500 kW motor, the flow at 70.3 % of the rated flow as before. The open
+    item "P-101 at the limit with 14.7 % spare" is closed. Not seen in a world.
+  - E-101's check (computed from the logs' temperatures): its mean temperature difference falls from 56.590 to
+    56.553 K, a surface 0.79 m² larger against 0.71 m² measured, inside the pin's band.
+  - Restated: 6 pins, 7 values, each by the parent's four conditions: P-101's head (204.0 to 212.3 m) and its path's
+    start (18.80 to 19.50 bar); V-101's temperature (122.3 to 122.36 °C), E-101's surface (1,202.7 to 1,203.4 m²) and
+    H-101's duty (75.22 to 75.21 MW) by the heat; the column top's carbon steel and chromium rate (8.6202 to
+    8.6200 mm/a) by the water. Nothing failed behind a first assert.
+  - Measured by the build thread: the selection since `f778ecf92`, test 1,278, holdGates 52, equipmentGates 31; after
+    the restatement the sample's classes 39 of 39 and `SampleMaterialsTest` 7 of 7.
+  - A slip of the parent's brief stands in a comment of `PumpSizing.share` (1.0938 is not at 0.70 of the rated flow);
+    sent back for the next commit. WP8's step 1 has started.
 
 ## Open items
 
