@@ -106,6 +106,19 @@ public final class PortAccounts {
         return new Debit(new Account(held,account.energy()-debited),moles,debited);
     }
 
+    /**
+     * An outlet's give rate, kg/s: what the last cycle produced, {@code produced} kg/s, times the account's fill against its
+     * aim, clamp({@code held}/{@code aim}, 0, 2) with {@code held} and {@code aim} in kg, and never more than {@code cap}
+     * kg/s (what the account holds over the slice). {@code cap} where there is no aim. A column's outlet aims at half its
+     * buffer ({@code ColumnOperation.outletPlan}); a desalter unit's at one cycle, read as of its credit (batch
+     * 2026-11-26-desalter-unit, plan section 3.5).
+     */
+    public static double outletRate(double produced,double held,double aim,double cap) {
+        double rate=cap;
+        if(aim>0)rate=produced*Math.max(0,Math.min(2,held/aim));
+        return Math.min(cap,rate);
+    }
+
     /** Drops the oldest entries of a dated {@code log} whose tick is before {@code from}, always keeping the newest one. */
     public static <T> void keep(ArrayDeque<T> log,ToLongFunction<T> tick,long from) {
         while(log.size()>1&&tick.applyAsLong(log.peekFirst())<from)log.removeFirst();

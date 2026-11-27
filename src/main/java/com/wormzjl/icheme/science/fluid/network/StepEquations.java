@@ -775,8 +775,7 @@ final class StepEquations implements SparseNewton.Equations {
             if(oil==null||water==null)return null;
             int other=own==FluidThermodynamics.OIL?FluidThermodynamics.AQUEOUS:FluidThermodynamics.OIL;
             double ratio=own==FluidThermodynamics.OIL?carried.waterInOil():carried.oilInWater();
-            double mass=ratio*start[other].density;
-            shares[other]=mass/(start[own].density+mass);
+            shares[other]=Separation.Carried.massShare(ratio,start[own].density,start[other].density);
         }
         return shares[FluidThermodynamics.OIL]>0||shares[FluidThermodynamics.AQUEOUS]>0?shares:null;
     }

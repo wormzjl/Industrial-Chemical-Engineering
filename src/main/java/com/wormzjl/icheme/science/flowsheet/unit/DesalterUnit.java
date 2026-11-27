@@ -186,20 +186,9 @@ public final class DesalterUnit implements UnitModel {
         if (oil.empty() || oil.tags() == null) return new Landed(oil, brine, 0, 0);
         double[][] kg = oil.tags().kg();
         double[][] gained = brine.empty() || brine.tags() == null ? null : brine.tags().kg();
-        double in = 0, removed = 0;
-        double[] moved = new double[kg.length];
-        for (int t : new int[]{salt, hydrolysable}) {
-            if (t < 0) continue;
-            double share = t == salt ? removal.salt() : removal.hydrolysable();
-            for (var rows : gained == null ? new double[][][]{kg} : new double[][][]{kg, gained})
-                for (int c = 0; c < water; c++) {
-                    in += rows[t][c];
-                    double gone = share * rows[t][c];
-                    rows[t][c] -= gone;
-                    moved[t] += gone;
-                }
-            removed += moved[t];
-        }
+        var landing = Desalting.land(salt, hydrolysable, water, removal.salt(), removal.hydrolysable(), gained == null ? new double[][][]{kg} : new double[][][]{kg, gained});
+        double in = landing.in(), removed = landing.removed();
+        double[] moved = landing.moved();
         if (!(removed > 0) || brine.empty()) return new Landed(oil, brine, in, 0);
         if (gained == null) gained = new double[kg.length][axis.carrierCount()];
         for (int t = 0; t < kg.length; t++) gained[t][water] += moved[t];

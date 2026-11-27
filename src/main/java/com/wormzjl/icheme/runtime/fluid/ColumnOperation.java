@@ -1730,8 +1730,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var planned=held==null?null:PortAccounts.tagsOnIsland(model.components(),axis,held.rescaled(available,available),model.tagModel());
         double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=cap;
         if(made!=null) {
-            double produced=mass(made.product().moles())/cycleSeconds(),aim=produced*bufferSeconds()/2;
-            if(aim>0)rate=produced*Math.max(0,Math.min(2,mass/aim));
+            double produced=mass(made.product().moles())/cycleSeconds();
+            rate=PortAccounts.outletRate(produced,mass,produced*bufferSeconds()/2,cap);
         }
         return new PortPlan(node.id(),s.valve(),Math.min(cap,rate),temperature,mine,solids,Double.isFinite(energy/total)?energy/total:Double.NaN,planned);
     }
