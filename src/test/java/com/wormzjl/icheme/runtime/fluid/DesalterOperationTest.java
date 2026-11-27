@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.ReliefValveGeometry;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
@@ -10,6 +11,7 @@ import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -240,6 +242,57 @@ class DesalterOperationTest {
         assertEquals(0, w.cut.overdrawn(), "no account overdrawn");
         assertEquals(0, w.cut.clamped(), "no account's clamp made moles");
         w.assertKeptUp("a desalter unit at steady state");
+    }
+
+    /**
+     * WP6 E, option (a) (2026-11-27): a safety valve fitted on a unit desalter's reserved flange stays an optional fitting
+     * that never lifts. The unit vessel is no island node (only its four cut nozzles join an island), so no relief stub is
+     * built for it, and the unit's cycle holds its set, which the edits keep below the valve's. The unit runs its cycle with
+     * no hold, no relief connection is compiled, and a pipe on the valve's outlet to a void at the ambient carries nothing.
+     */
+    @Test
+    void aSafetyValveOnTheUnitStaysFittedAndNeverLifts() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        long id = desalter(w, .05, 14e5, 20, .05, 14e5);
+        var place = ReliefValveGeometry.of(SMALL);
+        assertNotNull(place, "the desalter's flange takes a safety valve");
+        int[] c = place.cell(), f = place.face();
+        var face = Arrays.stream(PhysicalFluidTopology.Direction.values()).filter(d -> d.x == f[0] && d.y == f[1] && d.z == f[2]).findFirst().orElseThrow();
+        // Fitted as Placement.reliefValve fits it: a relief port on the vapour space, at the set it starts at.
+        var record = w.registry.registrations().get(id);
+        var ports = new ArrayList<>(record.device().ports());
+        ports.add(new PhysicalFluidTopology.Port(at(c[0], c[1], c[2]), face, PassiveNetwork.PhasePort.VAPOR, PhysicalFluidTopology.ConnectionRole.RELIEF));
+        double set = Placement.fittedRelief(record.spec());
+        assertTrue(set > SET, "the valve's set stands above the unit's: " + set);
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(id, new WorldTopologyLedger.Registration(
+                record.device().withPlacement(record.device().position(), ports), record.spec().withRelief(set, null), record.revision() + 1))), w.ledger.nextIdentity(), null);
+        // Its outlet piped to a void at the ambient.
+        long pipe = w.place(c[0] + f[0], c[1] + f[1], c[2] + f[2], Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, .05);
+        w.place(c[0] + 2 * f[0], c[1] + 2 * f[1], c[2] + 2 * f[2], Kind.VOID, PhysicalFluidTopology.Direction.NORTH,
+                new FluidDeviceSpec(1, 298.15, 101325, FluidDeviceSpec.nitrogen(EventPathWorld.CATALOG).composition()), .05);
+        w.runTo(20000);
+        var reading = w.cut.operation().reading(id);
+        assertTrue(w.held.isEmpty(), "no hold: " + w.held);
+        assertEquals(set, w.registry.registrations().get(id).spec().relief(), 0, "the valve stays fitted");
+        assertEquals(SET, reading.pressure(), 0, "the unit's table at its set, below the valve's");
+        long stub = PhysicalFluidTopology.reliefIdentity(id);
+        for (var s : w.coordinator.snapshots())
+            assertTrue(s.graph().pipes().stream().noneMatch(p -> p.id() == stub), "no relief connection in island " + s.id());
+        Long line = w.registry.owner(pipe);
+        String status = "-";
+        double carried = 0;
+        if (line != null) {
+            var s = w.coordinator.snapshots().stream().filter(x -> x.id() == line).findFirst().orElseThrow();
+            status = s.status();
+            assertTrue(s.lastResult().isPresent(), "the outlet line's island solves: " + status);
+            for (double m : s.lastResult().get().averageMassFlows()) carried = Math.max(carried, Math.abs(m));
+            assertEquals(0, carried, 1e-9, "nothing passes the valve's outlet line");
+        }
+        System.out.println("UNIT_PSV set=" + set + " P=" + reading.pressure() + " outletIsland=" + line + " status=" + status + " carried=" + carried
+                + " oil=" + flow(w, id, DesalterCut.Nozzle.OIL) + " crude=" + flow(w, id, DesalterCut.Nozzle.CRUDE));
+        assertEquals(0, w.cut.overdrawn(), "no account overdrawn");
+        w.assertKeptUp("a desalter unit with a safety valve fitted");
     }
 
     /**

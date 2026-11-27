@@ -194,4 +194,54 @@ class BuiltInInputsTest {
             assertNull(EquipmentAlarm.of(quiet), quiet.name());
         assertEquals("DESTINATION FULL", EquipmentAlarm.DESTINATION_FULL.text);
     }
+
+    /**
+     * A desalter's built-in pressure, temperature and level (owner, 2026-11-27: "built-in P, T, level"): its three channels
+     * read its published view, the unit's ({@code ViewBuilder.unitView}): the state's pressure, its contents' temperature and
+     * the interface's height over the body bottom (the free water's volume through its geometry), at the view's tick; none
+     * before the unit's first table.
+     */
+    @Test
+    void aDesaltersBuiltInPressureTemperatureAndInterfaceReadItsView() {
+        var shape = EquipmentShape.unit(EquipmentShape.Kind.DESALTER, 2, 6, EquipmentShape.Heading.NORTH, 0);
+        var own = new LinkedHashMap<String, ControlInput>();
+        for (var input : BuiltInInputs.channels(binding(shape, 10)))
+            if (input.role().startsWith("DESALTER:")) own.put(input.role(), input);
+        assertEquals(List.of("DESALTER:PRESSURE", "DESALTER:INTERFACE", "DESALTER:TEMPERATURE"), List.copyOf(own.keySet()));
+        assertEquals(List.of("pressure", "interface", "temperature"), own.values().stream().map(ControlInput::channel).toList());
+        assertEquals(List.of(Sensor.Kind.PRESSURE, Sensor.Kind.LEVEL, Sensor.Kind.TEMPERATURE), own.values().stream().map(ControlInput::kind).toList());
+        assertTrue(own.values().stream().allMatch(i -> i.source() == 10 && i.host() == 77));
+        var g = shape.fluidGeometry();
+        double water = .3 * g.capacity(), p = 1421e3, t = 393.7;
+        double[][] moles = {new double[]{1, 0}, new double[]{0, 1}, new double[]{0, 0}};
+        var state = new FluidView.State(p, t, g.capacity(), 1, new double[]{g.capacity() - water, water, 0}, moles,
+                com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, g.capacity());
+        var view = new FluidView(10, 0, 500, 520, "RUNNING", state, 0, List.of())
+                .withTank(new FluidView.Tank(shape.levelHeight(), false, 0, 0, g.capacity(), p, p + 1e4, g));
+        var views = new HashMap<Long, FluidView>();
+        views.put(10L, view);
+        var b = binding(shape, 10);
+        var pressure = BuiltInInputs.read(own.get("DESALTER:PRESSURE"), null, b, views);
+        var temperature = BuiltInInputs.read(own.get("DESALTER:TEMPERATURE"), null, b, views);
+        var level = BuiltInInputs.read(own.get("DESALTER:INTERFACE"), null, b, views);
+        for (var r : List.of(pressure, temperature, level)) {
+            assertEquals(Instrument.Availability.AVAILABLE, r.availability());
+            assertEquals(500, r.tick(), "the view's tick");
+        }
+        assertEquals(p, pressure.value(), 0, "the unit's pressure");
+        assertEquals(t, temperature.value(), 0, "its contents' temperature");
+        assertEquals(g.heightAt(water), level.value(), 0, "the interface's height");
+        assertEquals(g.height(), level.span(), 0);
+        assertEquals(100 * g.heightAt(water) / g.height(), level.secondary(), 1e-12);
+        // A desalter role none of the three reads nothing: it never falls through to the pressure.
+        var unknown = BuiltInInputs.read(ControlInput.builtIn(77, 10, "unknown", Sensor.Kind.PRESSURE, "DESALTER:UNKNOWN"), null, b, views);
+        assertEquals(Instrument.Availability.UNAVAILABLE, unknown.availability());
+        assertEquals(0, unknown.value(), 0);
+        // Before the unit's first table its view has no state: nothing to read.
+        var waiting = new HashMap<Long, FluidView>();
+        waiting.put(10L, new FluidView(10, 0, 0, 520, "WAITING: the unit's first table", null, 0, List.of())
+                .withTank(new FluidView.Tank(shape.levelHeight(), false, 0, 0, g.capacity(), null, null, g)));
+        for (var input : own.values())
+            assertEquals(Instrument.Availability.UNAVAILABLE, BuiltInInputs.read(input, null, b, waiting).availability(), input.role());
+    }
 }

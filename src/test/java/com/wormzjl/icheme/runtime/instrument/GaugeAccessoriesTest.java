@@ -87,6 +87,14 @@ class GaugeAccessoriesTest {
         }
         assertEquals(2,InstrumentHosts.reservoirMounts(EquipmentShape.drum(2,4,EquipmentShape.Orientation.HORIZONTAL,EquipmentShape.Heading.NORTH,1),BlockPos.ZERO).size());
     }
+    /** A desalter's pressure, temperature and level come with it (owner, 2026-11-27: "built-in P, T, level, optional PSV"): no vessel mount for the wrench, at any size or heading. */
+    @Test void aDesalterHasNoVesselMountForTheWrench(){
+        for(var heading:EquipmentShape.Heading.values())for(double[] size:new double[][]{{2,6},{3.5,16}}){
+            var desalter=EquipmentShape.unit(EquipmentShape.Kind.DESALTER,size[0],(int)size[1],heading,0);
+            assertEquals(List.of(),InstrumentHosts.reservoirMounts(desalter,BlockPos.ZERO),desalter.toString());
+            assertEquals(List.of(),Sensor.levelMounts(desalter,BlockPos.ZERO),desalter.toString());
+        }
+    }
     @Test void tankDigitalLevelMountIsReachableAtGradeAndSeparateFromServiceTapsAndSightColumn(){
         var origin=new BlockPos(23,64,-41);
         for(var heading:EquipmentShape.Heading.values())for(double diameter:new double[]{4,5,6,20,40})for(int height:new int[]{4,14,24}){

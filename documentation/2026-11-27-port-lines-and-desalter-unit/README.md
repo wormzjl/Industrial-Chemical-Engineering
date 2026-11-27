@@ -276,7 +276,8 @@ package.
   among them), 0 failures. No golden, corpus or other kind's result moved.
 - 2026-11-27: WP6 W1, the port (owner's standing approval; results and the pre-run checklist in the worktree's
   `tmp/wp6-run/`, the scan in `tmp/wp6-port/`). The scan first: of the 1,091 lines WP6 adds, none names a declaration
-  only `328a228a5` has (81 identifiers this head lacks, all declared in WP6's own files); the 94 left-out symbols match
+  only `328a228a5` has (read whole against the pre-port head `39f2cf85b`: 70 identifiers it lacks, each declared in
+  WP6's own files or Gradle DSL); the 94 left-out symbols match
   only by common words, `mixedInlet` being (r4)'s, which WP6 brings. Read on the head: no step of the start rests on
   (r2), (g1), (z1) or (t1); `9e1b25815`'s plant lines are `cold()` and `mixedInlet` only; `fueled()` waits for the
   fuel lines and for burners that are not NO POWER, which WP4's still coil does not raise. Brought from `328a228a5`:
@@ -287,6 +288,23 @@ package.
   `LanguageFilesTest`), once per task: `test` 227 classes, 1,275 tests; `holdGates` 15 classes, 98 tests
   (`CrudeUnitSampleTest`, `PortLineFirstOpeningTest`); `equipmentGates` 2 classes, 29 tests; 0 failures, no hold. The
   gametest it marks due is the world run, which waits for the parent's word.
+- 2026-11-27: WP6 E, the desalter's instruments (owner: "For the accessory: built-in P, T, level, optional PSV";
+  results in the worktree's `tmp/wp6-run/E/`). By the existing policy (`EquipmentInstruments.automatic`, one flag on
+  each probe) a desalter's pressure, temperature and level probes are built in: wired and drawn with it, three
+  transmitter heads, no wrench place on them; its PSV flange stays reserved and optional. The built-in channels are
+  pressure (the unit's state pressure), interface (the free water's height, as before) and the new temperature
+  (`DESALTER:TEMPERATURE`, its contents' temperature), all read from the unit's published view. A drum is unchanged.
+  The level changed meaning with the fitting's kind (parent's decision): the built-in level is the interface
+  (`DESALTER:INTERFACE`), where the hand-fitted `level_body` read the whole liquid level, about the full height in a
+  vessel that runs full; a hand-fitted level gauge on a desalter no longer exists. The three roles are dispatched
+  explicitly; a `DESALTER:` role none of them reads nothing (UNAVAILABLE, as a port's unknown kind), never the
+  pressure. The safety valve, option (a) (parent's decision: the owner asked for an optional PSV; a relief law belongs
+  to the design-pressure package): it stays an optional fitting and stays inert on a unit desalter. No saved field,
+  packet, accessory fact, layout row or golden moved (`EquipmentLayoutGoldenTest` 6 of 6). New gates:
+  `DesalterInstrumentsTest` (every desalter size and heading; the drums), `GaugeAccessoriesTest` (no vessel mount on a
+  desalter), `BuiltInInputsTest` (the three readings, an unknown role), `DesalterOperationTest` (a unit with a safety
+  valve fitted and piped to a void: no hold, no relief connection, nothing carried). `BuiltInInputs.read` takes its
+  missing views through a lambda, so a cached view reads without a world.
 
 ## Open items
 
@@ -307,8 +325,18 @@ package.
   against 2.2 MW the next); with both islands dispatched together NO FUEL shows for the first flowing slice (read, not measured). Not
   measured: a heater whose stream stops for less than a slice; the duty bound per step (slice averages only).
 - WP6: the world run (W2) waits for the parent's word. The review's GameTest has no timeout
-  (`Integer.MAX_VALUE`) and the GameTest server does not autosave (run 2's log), so a run stopped by hand saves no
-  state; the checklist proposes a 20,000-tick timeout (not made).
+  (`Integer.MAX_VALUE`); vanilla autosaves every 6,000 server ticks, logged at DEBUG only (read), so a run killed by
+  hand keeps a held state only if an autosave fell after the hold began; the checklist proposes a 20,000-tick timeout
+  (not made).
+- WP6 E: the desalter's three heads and cables are not seen in a client, and the equipment drawings
+  (`tools/equipment-drawings`) are not rendered (Python is a stub here): a look for the owner's client check.
+- WP6 E: the safety valve is inert on a unit desalter until the design-pressure package gives the unit a relief law
+  (option (a), decided by the parent): the unit vessel is no island node, so no relief connection is compiled for it,
+  and the unit, held at its set below the valve's, never lifts it. The two `FluidNetwork` refusals (a control set at or
+  above the valve's set, a valve set at or below the control) stay ungated: no test reaches `prepareEdit`.
+- WP6 E: sensors a player already fitted on a desalter's probes lose their mount;
+  `InstrumentService.recoverInvalidSensors` removes them within 100 ticks and gives the item back at the host (read).
+- WP6 E: the fluid GameTests and the campaign are due (`BuiltInInputs` changed): the final lane's.
 - WP6: the world run is a server with no client: the desalter's marks and its necks drawn over its own parts (WP5's
   items below) are not seen in it. They wait for an in-game check the owner starts.
 - WP5: after unit step 7 nothing in `src/main` puts a `ScheduledTransfer` into a graph (read), so

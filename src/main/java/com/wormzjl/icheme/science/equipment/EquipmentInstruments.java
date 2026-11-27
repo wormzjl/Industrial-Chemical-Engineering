@@ -129,6 +129,9 @@ public final class EquipmentInstruments {
                 || switch (kind) {
                     case COLUMN,
                                     EXCHANGER,
+                                    // A desalter's pressure, temperature and level come with it (owner, 2026-11-27: "built-in P, T,
+                                    // level, optional PSV"); its safety valve stays a fitting on its reserved flange.
+                                    DESALTER,
                                     KETTLE,
                                     AIR_COOLER,
                                     VERTICAL_HEATER,
@@ -156,6 +159,8 @@ public final class EquipmentInstruments {
         var reserved = new ArrayList<Reservation>();
         double d = shape.diameter();
         var kind = shape.kind();
+        // The policy: a kind whose instruments come with it has no probe the accessory wrench fits.
+        boolean manual = !automatic(kind);
         switch (kind) {
             case DRUM, DESALTER -> {
                 var b = surface.bounds(BODY);
@@ -172,7 +177,8 @@ public final class EquipmentInstruments {
                                     new double[] {0, 0, -1},
                                     cx,
                                     cz,
-                                    d / 2));
+                                    d / 2,
+                                    manual));
                     points.add(
                             top(
                                     surface,
@@ -183,7 +189,8 @@ public final class EquipmentInstruments {
                                     new double[] {0, 0, -1},
                                     cx,
                                     cz,
-                                    d / 2));
+                                    d / 2,
+                                    manual));
                     points.add(
                             top(
                                     surface,
@@ -194,7 +201,8 @@ public final class EquipmentInstruments {
                                     new double[] {0, 0, -1},
                                     cx,
                                     cz,
-                                    d / 2));
+                                    d / 2,
+                                    manual));
                     for (int i = 0; i < 2; i++) {
                         double pad = Math.min(r, .16 * d),
                                 half = Math.min(.5, .175 * d),
@@ -298,7 +306,8 @@ public final class EquipmentInstruments {
                                         new double[] {1, 0, 0},
                                         cx,
                                         cz,
-                                        d / 2));
+                                        d / 2,
+                                        manual));
                     if (north.bootPlace() != null) {
                         var bootPlace = north.bootPlace();
                         var axis =
@@ -317,7 +326,8 @@ public final class EquipmentInstruments {
                                         new double[] {1, 0, 0},
                                         cx,
                                         cz,
-                                        d / 2);
+                                        d / 2,
+                                        manual);
                         var tip =
                                 north.transform()
                                         .point(
@@ -338,7 +348,7 @@ public final class EquipmentInstruments {
                                         p.tap,
                                         p.normal,
                                         true,
-                                        true,
+                                        manual,
                                         true,
                                         tip,
                                         null));
@@ -508,7 +518,8 @@ public final class EquipmentInstruments {
             double[] normal,
             double cx,
             double cz,
-            double radius) {
+            double radius,
+            boolean manual) {
         var head = new double[] {x, 0, z};
         double[] tap;
         try {
@@ -526,6 +537,6 @@ public final class EquipmentInstruments {
                 quantity == Quantity.TEMPERATURE
                         ? plus(surface.ray(1, tap, -1, BODY), new double[] {0, .20, 0})
                         : null;
-        return new Probe(id, quantity, head, tap, normal, true, true, true, tip, null);
+        return new Probe(id, quantity, head, tap, normal, true, manual, true, tip, null);
     }
 }
