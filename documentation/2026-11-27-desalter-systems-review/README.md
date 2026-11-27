@@ -305,6 +305,22 @@ Their documents are on those branches, not on this one.
   rule or a gate, releasing the one world run), each recorded with its reason for the owner to overturn. Not
   covered: a merge into `main`, a push, a version bump, removing another session's worktree, a dev client, and a
   second world run (the plan's guard keeps it for the owner).
+- 2026-11-27: WP6's W1 port committed on the build branch (`6cec1f8a1`, `2221924ff`, `7ad82933c`, record
+  `85e435d09`; not yet reviewed by the parent; the checklist follows with item E).
+- 2026-11-27: item E's read by the build thread (its worktree's `tmp/wp6-run/E/READ.md`), and three choices taken
+  by the parent in the owner's absence, for the owner to overturn:
+  - Read: the built-in policy is a probe's `manual` flag; only manual probes are wrench mounts; a built-in probe
+    is a transmitter head wired to a `BuiltInInputs` channel and shows no value on the model. A desalter's hand-
+    fitted probes read the unit's view: the set pressure, the table's temperature, and the whole liquid level,
+    not the interface. A sensor already fitted loses its mount and is refunded within 100 ticks.
+  - Decided: the built-in level is the interface (`DESALTER:INTERFACE`), because a desalter runs full and its
+    whole level says nothing. So a hand-fitted level gauge on a desalter no longer exists.
+  - Decided: the channel dispatch names its three roles; an unknown `DESALTER:` role no longer reads as pressure.
+  - Decided: a fitted safety valve on a unit desalter stays optional and inert (the build thread's option (a)).
+    Read: the unit's vessel is in no island, the cycle holds the set, and the edits keep the valve's set above it,
+    so the valve cannot lift. Refusing the fitting would go against the owner's "optional PSV"; a relief law in the
+    unit's cycle belongs to the owner's design-pressure package. One gate case pins that it compiles and holds
+    nothing.
 
 ## Open items
 
