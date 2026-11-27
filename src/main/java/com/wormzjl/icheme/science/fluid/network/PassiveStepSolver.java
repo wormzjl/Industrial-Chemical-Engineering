@@ -2132,13 +2132,16 @@ public final class PassiveStepSolver {
      * slice ({@link PortPlan}). An outlet's generator stands at its account's composition and the planned temperature, at
      * the port's pressure and its own volume, holding the account's solids in their ratio to the moles; each port's boundary valve regulates the mass flow planned for it, measured
      * by the column ({@link PortPlan#COLUMN_SENSOR}; a valve the column works is never bare). A generator already at the
-     * planned state and a target within {@link #VALVE_DEADBAND} of the valve's stand, so a steady plant keeps its graph. A
-     * valve that bounds two columns takes the lower plan.
+     * planned state and a target within {@link #VALVE_DEADBAND} of the valve's stand, so a steady plant keeps its graph; a
+     * standing target above the plan's bound ({@link PortPlan#most}, what the slice may ask of the account) does not, so a
+     * valve never takes more than its account (batch 2026-11-26-desalter-unit: a desalter unit plans its whole account, and its valve kept a
+     * target up to 0.1 % above it). A valve that bounds two columns takes the lower plan and the lower bound.
      */
     public PassiveNetwork ports(PassiveNetwork graph,Map<Long,PortPlan> plans,Runnable checkpoint) {
         if(plans.isEmpty())return graph;
         List<PassiveNetwork.Reservoir> nodes=null;List<PassiveNetwork.Pipe> pipes=null;
-        var lowest=new HashMap<Long,Double>();for(var plan:plans.values())lowest.merge(plan.valve(),plan.massTarget(),Math::min);
+        var lowest=new HashMap<Long,Double>();var most=new HashMap<Long,Double>();
+        for(var plan:plans.values()){lowest.merge(plan.valve(),plan.massTarget(),Math::min);most.merge(plan.valve(),plan.most(),Math::min);}
         for(var plan:plans.values()) {
             int node=-1;for(int i=0;i<graph.reservoirs().size();i++)if(graph.reservoirs().get(i).id()==plan.node()){node=i;break;}
             if(node<0)continue;
@@ -2179,7 +2182,8 @@ public final class PassiveStepSolver {
             var driven=pipes==null?graph.pipes().get(valve):pipes.get(valve);var law=(FlowControl.Valve)driven.control();
             double target=lowest.get(plan.valve());
             if(law instanceof FlowControl.ControlValve c&&c.source()==FlowControl.ValveSource.MASS_FLOW&&PortPlan.COLUMN_SENSOR.equals(c.sensor())
-                    &&(target>0||c.massTarget()==0)&&Math.abs(target-c.massTarget())<=VALVE_DEADBAND*Math.max(c.massTarget(),target)+1e-6)continue;
+                    &&(target>0||c.massTarget()==0)&&Math.abs(target-c.massTarget())<=VALVE_DEADBAND*Math.max(c.massTarget(),target)+1e-6
+                    &&c.massTarget()<=most.get(plan.valve()))continue;
             var volume=law instanceof FlowControl.ControlValve c?c.volumeTarget():.01;long revision=law instanceof FlowControl.ControlValve c?c.revision():0;
             if(pipes==null)pipes=new ArrayList<>(graph.pipes());
             pipes.set(valve,driven.withControl(new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,law.targetPressure(),target,volume,PortPlan.COLUMN_SENSOR,revision)));

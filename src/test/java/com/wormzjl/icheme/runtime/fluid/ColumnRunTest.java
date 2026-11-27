@@ -264,6 +264,7 @@ class ColumnRunTest {
         assertTrue(sum(given)>15&&stock>sum(given)*.5,"the product reached the tank, the outlet filling its buffer toward 60 s of production first: given "+sum(given)+", tank "+stock);
         assertTrue(totals.condenser()<0,"the condenser removed heat: "+totals.condenser());
         assertTrue(world.held.isEmpty(),"no island held: "+world.held);
+        assertEquals(0,ops.clamped(),"no account's clamp made moles");
     }
     /**
      * A booking records; the column acts at the decision point after it (batch 2026-11-11-drum-operation-holds, defect 5). A
@@ -520,6 +521,7 @@ class ColumnRunTest {
         secondValve=1;var r=rig(0);var world=r.world();world.runTo(4000);int m=world.model.componentCount();
         assertTrue(world.held.isEmpty(),"no island held: "+world.held);
         closes(r.counting(),world.ledger.column(r.unit()),r.feed(),r.product(),m);
+        assertEquals(0,r.ops().clamped(),"no account's clamp made moles");
         var line=valves(world,r.product());
         System.out.println("FENCE_W2_SECOND fence="+r.ops().fence()+" "+line);
         assertTrue(line.get(0).startsWith("VALVE_REGULATING")&&line.get(1).startsWith("VALVE_OPEN"),line.toString());
@@ -530,6 +532,7 @@ class ColumnRunTest {
         secondValve=.002;productBore=.01;var r=rig(0);var world=r.world();world.runTo(8000);int m=world.model.componentCount();
         assertTrue(world.held.isEmpty(),"no island held: "+world.held);
         closes(r.counting(),world.ledger.column(r.unit()),r.feed(),r.product(),m);
+        assertEquals(0,r.ops().clamped(),"no account's clamp made moles");
         var line=valves(world,r.product());
         assertTrue(line.get(0).startsWith("VALVE_OPEN")&&line.get(1).startsWith("VALVE_REGULATING"),line.toString());
         assertTrue(r.ops().status(r.unit()).startsWith("LIMITED: outlet"),r.ops().status(r.unit()));
@@ -588,6 +591,7 @@ class ColumnRunTest {
             assertTrue(world.held.isEmpty(),"no island held, shared "+shared+": "+world.held);
             closes(c.counting(),world.ledger.column(c.first()),c.feed(),c.outlet(),m);
             closes(c.counting(),world.ledger.column(c.second()),c.inlet(),c.product(),m);
+            assertEquals(0,c.ops().clamped(),"no account's clamp made moles, shared "+shared);
             double given=sum(c.counting().moles.getOrDefault(c.outlet(),new double[m])),taken=-sum(c.counting().moles.getOrDefault(c.inlet(),new double[m]));
             assertTrue(given>100,"the line carried: "+given+" mol, "+c.ops().status(c.first())+" / "+c.ops().status(c.second()));
             assertEquals(given,taken,5,"what one gave the other took, but for the line's own holdup");

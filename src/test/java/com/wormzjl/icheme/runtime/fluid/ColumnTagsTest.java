@@ -220,6 +220,7 @@ class ColumnTagsTest {
         // A plant whose stated contents still replace its start-up stocks plans other contents each slice: its outlets certify
         // only once they settle (measured: 2e-4 per slice at tick 9000, below 1e-12 by tick 30000); reported, not asserted.
         assertEquals(0,r.ops().overdrawnTags,"no tag overdrawn");
+        assertEquals(0,r.ops().clamped(),"no account's clamp made moles");
         assertTrue(world.held.isEmpty(),"no island held: "+world.held);
     }
 
@@ -558,6 +559,7 @@ class ColumnTagsTest {
                 for(int c=0;c<model.componentCount();c++)assertEquals(defaults.get(t,c),held.get(t,c),1e-12*Math.max(1e-300,defaults.get(t,c)),PORTS[k]+" "+axis.tags().get(t).id()+" on "+model.components().get(c));}
         }
         assertEquals(0,r.ops().overdrawnTags);
+        assertEquals(0,r.ops().clamped(),"no account's clamp made moles");
         assertTrue(world.held.isEmpty(),"no island held: "+world.held);
         System.out.println("WP7A_DEFAULT_CERT "+certified(r));
     }

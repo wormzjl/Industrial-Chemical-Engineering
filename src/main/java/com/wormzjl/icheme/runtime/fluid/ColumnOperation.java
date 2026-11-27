@@ -56,8 +56,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * accounts answer in the same play time at any time factor: 2 min of feed and 8 min of products at 4.
      */
     public static final int INLET_AIM_CYCLES=6,BUFFER_CYCLES=24;
-    /** The share of an outlet's available moles a slice may take: a margin over the valve's regulation tolerance. */
-    static final double TAKE_MARGIN=1-1e-6;
+    /** The share of an outlet's available moles a slice may take: a margin over the valve's regulation tolerance (shared with the desalter unit). */
+    static final double TAKE_MARGIN=PortAccounts.TAKE_MARGIN;
     /**
      * The least an outlet's account gives, kg: below it the account holds the round-off its bookings left (a Stop's booking
      * left 1e-17 kg on a full-size column's off-gas, which planned its valve at 4e-17 kg/s and left the island's Newton system
@@ -261,6 +261,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private final List<com.wormzjl.icheme.science.reaction.Reaction> bottomRecords;
     /** The tag amounts an outlet gave beyond what its account held, each logged {@code OVERDRAWN} (WP7a): a count the tests read. */
     int overdrawnTags;
+    /** The moles each account's clamps at 0 made (a generator's debit, an inlet's take), by port device: none in a sound run. */
+    final Map<Long,Double> clamped=new HashMap<>();
+    /** The moles the accounts' clamps at 0 made, summed over every account: 0 in a sound run (the gates assert it). */
+    double clamped(){double sum=0;for(double c:clamped.values())sum+=c;return sum;}
+    private void clamp(long device,double moles){if(moles>0)clamped.merge(device,moles,Double::sum);}
     /** The largest relative change of a product's moles by the acid and base gases' split (WP7c), over every cycle: a figure the tests read. */
     double largestMove;
     /**
@@ -1543,6 +1548,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             var kept=tags.set(tagShares.kept());
             if(feedStation!=null&&!kept.zero()){int i=stations.indexOf(station(stations,Port.FEED,0));var s=stations.get(i);stations.set(i,s.withTags(AccountTags.of(tagsOf(s).plus(kept),s.tags(),tags)));}
         }
+        for(var s:stations)if(s.port()==Port.FEED&&s.index()==0||s.port()==Port.STEAM&&s.index()<steam.size())
+            clamp(s.device(),PortAccounts.beyond(s.account().moles(),(s.port()==Port.FEED?step.feed():step.steam().get(s.index())).moles()));
         replace(stations,Port.FEED,0,a->a.less(step.feed()));
         for(int j=0;j<steam.size();j++){var taken=step.steam().get(j);replace(stations,Port.STEAM,j,a->a.less(taken));}
         for(var e:available.entrySet()){for(var s:stations)if(s.device()==e.getKey())available.put(e.getKey(),s.port()==Port.FEED?e.getValue().less(step.feed()):s.port()==Port.STEAM?e.getValue().less(step.steam().get(s.index())):e.getValue());}
@@ -1733,7 +1740,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             double produced=mass(made.product().moles())/cycleSeconds();
             rate=PortAccounts.outletRate(produced,mass,produced*bufferSeconds()/2,cap);
         }
-        return new PortPlan(node.id(),s.valve(),Math.min(cap,rate),temperature,mine,solids,Double.isFinite(energy/total)?energy/total:Double.NaN,planned);
+        return new PortPlan(node.id(),s.valve(),Math.min(cap,rate),temperature,mine,solids,Double.isFinite(energy/total)?energy/total:Double.NaN,planned,cap);
     }
     /**
      * The ports whose islands must grow (V2): an outlet before it gives its account, the feed inlet before its island
@@ -1838,7 +1845,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 // A generator gives: debit exactly that, component by component; the energy by the same share of the account.
                 var port=s.port();
                 var debit=PortAccounts.debit(s.account(),n,(i,held,g)->com.wormzjl.icheme.IChemE.LOGGER.error("column status=OVERDRAWN unit={} port={} component={} held={} given={}",unit,port,i,held,g));
-                double given=debit.moles(),debited=debit.energy();var account=debit.account();
+                double given=debit.moles(),debited=debit.energy();var account=debit.account();clamp(device,debit.clamped());
                 var t=u.totals();
                 // WP7a: the tags the generator gave, as its moles: off the account, an account row signed, every other never
                 // below 0 (beyond what it held: OVERDRAWN, with the tag).
