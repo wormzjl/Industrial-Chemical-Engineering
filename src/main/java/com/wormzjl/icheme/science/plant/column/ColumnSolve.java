@@ -85,10 +85,13 @@ public final class ColumnSolve {
      * One solve: why, the design's calculator input, the setpoints, the state taken, the last accepted seed (null: cold), the
      * design's condenser, which says what share of its duty the cooling water takes, and each pumparound's duty per mole of
      * feed to solve at, J (column sign; batch 2026-11-17-column-cold-feed, L4): the set points' at a start or an edit, else
-     * the engine's relaxed duties, which follow the coolers.
+     * the engine's relaxed duties, which follow the coolers. {@code feedPressure} and {@code steamPressures} (one per design
+     * steam), Pa, are where the feed and each steam enter: their taken enthalpy becomes a temperature there (WP8 of batch
+     * 2026-11-27-port-lines-and-desalter-unit: a taken state's at its port's registered pressure, a start's at the design's
+     * stage pressure, {@link #stagePressure}).
      */
     public record Job(DriftBands.Trigger trigger, V3ColumnInput design, Setpoints setpoints, Taken taken, V3NeuralSeed seed, ColumnComponents.Condenser condenser,
-                      double[] pumparounds) {
+                      double[] pumparounds, double feedPressure, double[] steamPressures) {
         public Job {
             Objects.requireNonNull(trigger, "trigger");
             Objects.requireNonNull(design, "design");
@@ -98,6 +101,16 @@ public final class ColumnSolve {
             pumparounds = pumparounds.clone();
             if (pumparounds.length != setpoints.pumparoundsPerFeed().length) throw new IllegalArgumentException("One duty per pumparound set point");
             for (double q : pumparounds) if (!Double.isFinite(q)) throw new IllegalArgumentException("Invalid pumparound duty " + q);
+            steamPressures = steamPressures.clone();
+            if (steamPressures.length != design.steamFeeds().size()) throw new IllegalArgumentException("One pressure per design steam");
+            if (!(feedPressure > 0) || !Double.isFinite(feedPressure)) throw new IllegalArgumentException("Invalid feed pressure " + feedPressure);
+            for (double p : steamPressures) if (!(p > 0) || !Double.isFinite(p)) throw new IllegalArgumentException("Invalid steam pressure " + p);
+        }
+
+        /** A solve at the set duties {@code pumparounds}, its feed and steam at the design's stage pressures ({@link #stagePressure}). */
+        public Job(DriftBands.Trigger trigger, V3ColumnInput design, Setpoints setpoints, Taken taken, V3NeuralSeed seed, ColumnComponents.Condenser condenser,
+                   double[] pumparounds) {
+            this(trigger, design, setpoints, taken, seed, condenser, pumparounds, stagePressure(design, design.feedStageNumber()), steamPressures(design));
         }
 
         /** A solve at the set points' pumparound duties. */
@@ -108,6 +121,24 @@ public final class ColumnSolve {
         @Override
         public double[] pumparounds() {
             return pumparounds.clone();
+        }
+
+        @Override
+        public double[] steamPressures() {
+            return steamPressures.clone();
+        }
+
+        /** The design's pressure at stage {@code j}, Pa: V3's rule on its authored drop ({@link PortConditions#stage}). */
+        public static double stagePressure(V3ColumnInput design, int j) {
+            return PortConditions.stage(design.topPressurePascal(), design.stagePressureDropPascal(), design.stageCount(), j);
+        }
+
+        /** Each design steam's stage pressure, Pa ({@link #stagePressure}). */
+        public static double[] steamPressures(V3ColumnInput design) {
+            var steam = design.steamFeeds();
+            double[] out = new double[steam.size()];
+            for (int j = 0; j < out.length; j++) out[j] = stagePressure(design, steam.get(j).stageNumber());
+            return out;
         }
 
         /** A solve of a water-cooled condenser's column. */
@@ -409,8 +440,8 @@ public final class ColumnSolve {
             for (int i = 0; i < worldFeed.length; i++) if (worldFeed[i] > 0 && !axis.contains(world.get(i))) lacking.add(world.get(i));
             if (!lacking.isEmpty()) return new Failed(lacking(lacking));
         }
-        double feedPressure = design.topPressurePascal() + design.feedStageNumber() * design.stagePressureDropPascal();
-        // The feed's temperature: its taken enthalpy at the feed tray.
+        double feedPressure = job.feedPressure();
+        // The feed's temperature: its taken enthalpy where it enters (the job's pressure).
         double h = Double.isNaN(taken.feedEnthalpy()) ? specific(model, design.feedTemperatureKelvin(), feedPressure, feed, checkpoint) : taken.feedEnthalpy();
         double t = temperature(model, feed, feedPressure, h, design.feedTemperatureKelvin(), checkpoint);
         if (Double.isNaN(t)) return new Failed("the feed's enthalpy has no temperature");
@@ -435,7 +466,7 @@ public final class ColumnSolve {
             if (!(s.rate() > 0) || water < 0) continue;
             double[] steam = new double[m];
             steam[water] = s.rate();
-            double p = design.topPressurePascal() + designSteam.get(j).stageNumber() * design.stagePressureDropPascal();
+            double p = job.steamPressures()[j];
             steamT[j] = Double.isNaN(s.enthalpy()) ? s.temperature() : temperature(model, steam, p, s.enthalpy(), s.temperature(), checkpoint);
             if (Double.isNaN(steamT[j])) return new Failed("the steam's enthalpy has no temperature");
             steamFeeds.add(new V3SteamFeedSpec(designSteam.get(j).stageNumber(), s.rate(), steamT[j]));
@@ -506,7 +537,7 @@ public final class ColumnSolve {
             double[] steam = new double[m];
             steam[water] = s.rate();
             pooled[worldWater] += s.rate();
-            double p = design.topPressurePascal() + designSteam.get(j).stageNumber() * design.stagePressureDropPascal();
+            double p = job.steamPressures()[j];
             in += Double.isNaN(s.enthalpy()) ? model.flashTP(steamT[j], p, steam, checkpoint).enthalpy() : s.enthalpy() * s.rate();
         }
         double[][] split = solved.split(pooled);

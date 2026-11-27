@@ -1198,6 +1198,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var design=solves.design(u);
         if(design==null){if(r.table==null)r.missing=new Condition.Active(Condition.SOLVE_REFUSED,Refusal.NO_OPERATING_POINT.text());return;}
         r.missing=null;
+        // A start (no state: the first start, a restart, a rebuildProbes solve) solves at the design's stage pressures; a
+        // taken state at its ports' registered pressures (WP8 of batch 2026-11-27-port-lines-and-desalter-unit).
+        boolean start=state==null;
         ColumnSolve.Taken taken;boolean[] read=null;
         if(state==null) {
             taken=designTaken(u,design);
@@ -1219,13 +1222,21 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // A pumparound band left where the relaxed duties are the table's own (each at its floor or its set point): a solve
         // would give the same table, so none is asked.
         if(trigger==DriftBands.Trigger.PUMPAROUND&&Arrays.equals(duties,r.table.reference().pumparounds()))return;
-        var job=new ColumnSolve.Job(trigger,design,setpoints,taken,trigger==DriftBands.Trigger.START?null:r.seed,solves.condenser(u),duties);
+        double feedPressure=ColumnSolve.Job.stagePressure(design,design.feedStageNumber());double[] steamPressures=ColumnSolve.Job.steamPressures(design);
+        if(!start){feedPressure=registered(u,Port.FEED,0,feedPressure);for(int j=0;j<steamPressures.length;j++)steamPressures[j]=registered(u,Port.STEAM,j,steamPressures[j]);}
+        var job=new ColumnSolve.Job(trigger,design,setpoints,taken,trigger==DriftBands.Trigger.START?null:r.seed,solves.condenser(u),duties,feedPressure,steamPressures);
         // In flight before the submission: a solver may answer at once. A solve the service refuses (at capacity, a machine's
         // load) is not dropped: it is held and asked again at each decision point until it is taken (resend), and the cycle it
         // applies at waits for its outcome (applied), so the table applied is the one this cycle asked on a quiet machine
         // (codebase review R-ST4).
         r.pending=pending;r.lastSolve=tick;
         if(!solves.submit(r.unit,job,outcome->done(r,pending,outcome))){r.heldJob=job;refusedSolves.add(r.unit);}
+    }
+    /** Port {@code port} number {@code index}'s registered pressure, Pa, or {@code otherwise} where it has no station or registration. */
+    private double registered(ColumnUnit u,Port port,int index,double otherwise) {
+        var s=u.station(port,index);var registration=s==null||s.device()==0?null:topology.active().get(s.device());
+        double p=registration==null?Double.NaN:registration.spec().pressure();
+        return p>0&&Double.isFinite(p)?p:otherwise;
     }
     /** The relaxation of a pumparound's duty toward what its cycle booked (L4 of batch 2026-11-17-column-cold-feed, decision D4). */
     static final double PUMPAROUND_RELAXATION=.5;

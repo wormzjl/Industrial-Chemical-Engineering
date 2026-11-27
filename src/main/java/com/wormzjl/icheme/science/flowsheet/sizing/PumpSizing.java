@@ -284,8 +284,8 @@ public final class PumpSizing {
 
     /**
      * The share of its rated head a casing of {@code size} gives at a design flow of {@code flow} m³/h at its rated speed: its
-     * curve's {@code h(q)} at {@code q = flow / pumpFlow(bore)} ({@link CentrifugalPump}, the law the world builds), 1.0938 at
-     * q = 0.70, 0.922 at q = 1.2; 0 or less past the curve's end. {@link #built} rates at the design head over it, and the
+     * curve's {@code h(q)} at {@code q = flow / pumpFlow(bore)} ({@link CentrifugalPump}, the law the world builds), 1.0945 at
+     * q = 0.70, 1.0938 at 730 over 1,039 m³/h, 0.922 at q = 1.2; 0 or less past the curve's end. {@link #built} rates at the design head over it, and the
      * PUMP_HEAD row bounds the design head by the casing's top times it.
      */
     static double share(Size size, double flow) {

@@ -30,6 +30,14 @@ public final class PortConditions {
 
     /** The pressure at stage {@code j}, Pa: stage {@code trays + 1} is the sump. */
     private static double stage(ColumnOperatingPoint point, ColumnTrays trays, int j) {
-        return point.topPressure() + (Math.min(j, trays.trays()) - 1) * point.stageDrop();
+        return stage(point.topPressure(), point.stageDrop(), trays.trays(), j);
+    }
+
+    /**
+     * The pressure at stage {@code j} of a column of {@code trays} trays, Pa, with {@code interval} Pa between trays (V3's
+     * {@code V3ColumnProblemResolver.pressureProfile}): tray 1 at the top, stage {@code trays + 1} (the sump) at the bottom tray's.
+     */
+    public static double stage(double top, double interval, int trays, int j) {
+        return top + (Math.min(Math.max(j, 1), trays) - 1) * interval;
     }
 }
