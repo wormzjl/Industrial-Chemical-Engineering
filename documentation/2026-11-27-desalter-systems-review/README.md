@@ -219,6 +219,10 @@ Their documents are on those branches, not on this one.
     with the in-island field: removed if no slice input can still leave unresolved transfers, gated otherwise;
     (C) the desalter's nozzle necks: the numbers first, then the desalter joins `NozzleBore`'s existing rule if each
     neck stands clear at its design pipe, and a stop otherwise. No accepted touch is added.
+- 2026-11-27: the owner asked whether the desalter has its own feed rate control of oil and of water. Read on the
+  build branch: the crude valve holds the feed rate set, kg/s (`DesalterCut` line 314, `spec.feedSet()`), and the
+  wash valve holds the wash ratio times the crude arriving (line 317, `spec.ratioSet()`), the form of the owner's
+  D7 choice "Crude flow + wash ratio". Owner's decision: "Keep the ratio". No absolute wash-water rate set is added.
 
 ## Open items
 
