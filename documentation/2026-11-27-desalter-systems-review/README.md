@@ -525,6 +525,23 @@ Their documents are on those branches, not on this one.
     should move by parts in ten thousand. Asked: a table of everything that enters T-101, old and new; the size
     of the loop through the pumparound exchangers; a three-point probe if no input moved; and where the idle
     H-102's duty of -0.00137 MW comes from. WP7's inventory waits for this trace. The branch is red on those 16.
+- 2026-11-27: the trace (the build thread's probe, deleted; its worktree's `tmp/wp6-run/sample-i/trace/`; measured).
+  The column's answer is smooth, and the input that moved is V-101's pressure in the sample's typed-drop run, not
+  the pump's heat.
+  - The sample has two runs. In the Size-all run V-101 stood at 1 421.02 kPa before and after, and nothing moves:
+    condenser 25.96722 to 25.96782 MW. In the typed-drop run, which the 13 pins read, V-101 was the run's remainder,
+    1 520.0 kPa, and is now its set, 1 421.02 kPa. H-101's outlet goes from 710.0 to 611.0 kPa at the same 638.15 K,
+    the charge's vapour from 0.58607 to 0.62435, the condenser from 29.234 to 30.056 MW.
+  - Three points (crude 0.19 K warmer, as is, colder): condenser 29.23471, 29.23422, 29.23374 MW. Gain about
+    2.5 kW per K, so the pump's heat gives about 0.5 kW of the 821 kW; the pressure path gives 8.3 kW per kPa.
+    The pumparound duties are specified, so the preheat train carries nothing back into the column.
+  - A correction of the parent's earlier line: the moves after V-101 are not the pump's heat. The parent accepted
+    that reason on a candidate.
+  - The idle H-102's reading is the flash's closure across its typed drop, in W, reported as duty (read): -4.7e-4 W
+    before, hidden under the pin's 1e-3; -1.37e-3 W now.
+  - Decided by the parent: V-101 keeps 1 421 kPa in both runs. The 13 pins are restated on that premise and the 3
+    on the change, none loosened. A heater that is out reports the heat it gave, 0, in that one branch. Then the
+    gates, and WP7's inventory follows.
 
 ## Open items
 
