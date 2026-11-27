@@ -112,6 +112,11 @@ Their documents are on those branches, not on this one.
   drives a real START on an island lacking four of the design's feed compounds and on a nitrogen line lacking all of
   them; both are refused with the naming text. Checked by the parent: the test's diff, and 16 tests with 0 failures
   in the stored result. WP1 is complete on its branch; nothing is merged or pushed.
+- 2026-11-27: the number reservations prepared (owner: "Prepare the branch"): branch
+  `claude/port-lines-number-reservations`, one commit `81b603468` on `main` `95484a59b`, four inserted rows in
+  `documentation/reference/FORMATS.md`: state format 55 (WP2, the placeholder mark), state format 56, shape fields
+  19 and `icheme-28` (WP5, the unit). Built from a scratch index, no checkout; not merged. Read, not run:
+  `FormatsTableTest` skips a row whose value starts with "reserved by".
 
 ## Open items
 
@@ -124,7 +129,9 @@ Their documents are on those branches, not on this one.
   own code has not run.
 - Not printed: 0a's and variant (a)'s buffers. Why 0a stood on its set point 5 ticks after its opening is a
   candidate (fired from the first tick, buffers adopted hot).
-- Before the build: the owner's steps on `main` (the lanes free, the number reservations), and the approval of the
+- Before WP2: the owner merges `claude/port-lines-number-reservations` into `main`, the build branch merges
+  `main`, and the owner approves the package. Earlier wording of this item: the owner's steps on `main` (the
+  lanes free, the number reservations), and the approval of the
   build's sub-thread. Read on 2026-11-27: `main` is at `95484a59b` (state format 54, facts schema 37, `icheme-27`);
   of the local worktrees' branches only the four reviewed desalter branches, the logo branch and the MATLAB tool
   are ahead of `main`. Whether a session with no worktree here holds a lane is the owner's to say.
