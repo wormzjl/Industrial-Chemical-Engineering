@@ -15,6 +15,27 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Added
+
+- The desalter is a unit of its own: crude and wash water come in at their own inlets, the static mixer and the electric field wash the salt out, the brine settles below the oil at the interface, and the unit's built-in pressure, interface and feed valves hold the sets on its Controls. Its readings show the salt in and out and the interface; the pipe tool marks its four connections (crude and wash water in, desalted crude and brine out). State format 56, shape fields 19, protocol icheme-28 (`35a248b75`, `887368c2d`, `5aae4455f`, `fde4404e2`, `49d2e9d47`, `2233f5086`, `4abf69019`, `5ca5f9244`, `2026-11-27-port-lines-and-desalter-unit`).
+- A centrifugal pump casing reaches 3,000 m of head in stages of 300 m, built as a BB5 barrel at 2 poles above one stage; the constructor's head field goes to 3,000 m, and the sizer's Build list names the stages. The simulator's hydrotreater charge is sized to a 9-stage barrel (`fc0ec8a2e`, `d7f12cdc1`, `717cb2e50`, `ab6327a21`, `2026-11-27-port-lines-and-desalter-unit`).
+- The review world's crude unit with its desalter unit, and the crude unit sample on it (`6cec1f8a1`, `7ad82933c`, `2026-11-27-port-lines-and-desalter-unit`).
+
+### Changed
+
+- A fired heater's fire follows its flow: a coil with no stream asks no fuel and its burners go out, and the first stream that comes back relights them. A heater that is out reports 0 heat given, and NO FUEL shows only when the fuel asked was not delivered (`0b0b56e89`, `0fccd83cc`, `53bc0bc2d`, `2026-11-27-port-lines-and-desalter-unit`).
+- A column's ports stand at their stage's pressure, from the start's own solve, and move once with the run's first table; the solve reads each port's own pressure (`d3216e372`, `4e8137b7b`, `4b355b385`, `2026-11-27-port-lines-and-desalter-unit`).
+- A column start whose feed island does not carry the design's feed compounds is refused, naming them, and is asked again when the island changes (`792755c10`, `2026-11-27-port-lines-and-desalter-unit`).
+- A standing valve set CLOSED starts open where its line has a target and nothing drives it backward, and after a device change the next pass is laid out for what its flows deliver (`0cb74fbd9`, `18cff3cdc`, `2026-11-27-port-lines-and-desalter-unit`).
+- The sizer's pump head limit reads the casing's own range (300 m rated times the curve's share at the design flow); the crude unit's charge pump P-101 runs at 19.5 bar with its 20 % spare (`f778ecf92`, `0f18f6342`, `0c6ce7afb`, `2026-11-27-port-lines-and-desalter-unit`).
+- Tooling cleanup: the review world's two readback tests are kept in `tools/load-hold/`, not in a source path (`bffa3c9ac`, `2026-11-27-port-lines-and-desalter-unit`).
+
+### Fixed
+
+- A pumparound's cooler gives its duty evenly: 13.1, 21.0 and 13.2 MW in the test world, where one slice in five read 4.0, 5.9 and 0 MW. The review world's warm step reads the charge line, and the review prints the desalter's salt and flows (`c69506cad`, `009ebb418`, `6fc0b7610`, `2026-11-27-port-lines-and-desalter-unit`).
+- A port line's first opening no longer holds: an undriven junction set rests at its lowest receiver's pressure, a junction built on an empty vessel takes what first reaches it (state format 55), a junction a failed step drives to the pressure floor flashes at its own balance, and a pure fluid's search halves toward 0 K (`19a1aff98`, `813955557`, `2b9e90162`, `543670aee`, `f01b9e698`, `bc1216728`, `d6b5d8cc7`, `eee0b6fcf`, `d9ea39117`, `2026-11-27-port-lines-and-desalter-unit`).
+- A column keeps each port's log back to its island's committed tick, and every run end books onto its own device's junction (`a41968264`, `65dc1a601`, `2026-11-27-port-lines-and-desalter-unit`).
+
 ## [0.37.2] - 2026-11-24
 
 ### Changed
