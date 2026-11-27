@@ -573,7 +573,7 @@ public final class PassiveStepSolver {
         // Decision D54: the vessels this solve has found running dry within the step (a failed Newton drove what they hold to
         // nothing); each pass solves them as junctions holding their stock (emptyingGraph), null while there is none.
         // A vessel a converged pass has confirmed as emptying is not released again within the solve ({@link PhaseActiveSet#keptEmptying}).
-        final var original=graph;boolean[] emptying=null,emptied=new boolean[graph.reservoirs().size()],flashedVessels=new boolean[graph.reservoirs().size()];
+        final var original=graph;boolean[] emptying=null,emptied=new boolean[graph.reservoirs().size()],flashedNodes=new boolean[graph.reservoirs().size()];
         // Owner decision of 2026-11-10 (option A, batch 2026-11-10-custom-shader-system): the connections at a void or generator
         // end this solve has restarted in their allowed direction ({@link OneWayClosures#allowedRestart}), and how many restarts it took.
         boolean[] restarted=new boolean[graph.pipes().size()];int restarts=0;
@@ -627,7 +627,7 @@ public final class PassiveStepSolver {
                 if(devices.cavitates(equations,failure.lastVariables(),modes,boundaryClosed,tolerance))continue;
                 // Batch 2026-11-10-rigid-reservoir: a rigid vessel holding no gas whose draw the iterate holds below its
                 // vapour pressure flashes; the pass is solved again with it laid out at its fixed-volume equilibrium.
-                var flashed=phaseSet.flashes(equations,failure.lastVariables(),seeds,flashedVessels,checkpoint);
+                var flashed=phaseSet.flashes(equations,failure.lastVariables(),seeds,flashedNodes,checkpoint);
                 if(flashed!=null){seeds=flashed;continue;}
                 // Decision D54: a vessel the failed iterate drained to nothing runs dry within the step. Its end state has no
                 // contents, so the pass laid out with them has no root (every step size fails the same way); it is solved
@@ -660,6 +660,15 @@ public final class PassiveStepSolver {
                 // Decision D11: a phase a vessel's ports draw at their full capacity leaves the vessel within the step; a
                 // pass whose seed still holds it may have no root (see drainedSeeds).
                 if(changedSeeds==null)changedSeeds=equations.drainedSeeds(checkpoint);
+                // Batch 2026-11-26-liquid-high-point (c1): where nothing else changed, a junction laid out without a vapour that
+                // the iterate drove to the box's pressure floor has no root as a liquid (a line's high point that its down leg
+                // pulls below the vapour pressure). It is laid out with its vapour at the root of its own balance under its
+                // bubble pressure, its connections restarted there, once per node per solve (StartSeeds.bubbleFlashes;
+                // flashedNodes holds the rigid vessels' flashes too).
+                if(changedSeeds==null) {
+                    var bubbled=seeding.bubbleFlashes(equations.graph,equations.modes,equations.boundaryClosed,seeds,iterate,flashedNodes,checkpoint);
+                    if(bubbled!=null){seeds=bubbled.states();passStart=new PassStart(null,false,bubbled.flashRestated());continue;}
+                }
                 // Option B of VALVE_HOLD_TRACE.md (batch 2026-11-16-review-plant-sizing): where nothing else changed, a flow valve
                 // regulating in this pass is solved open, once per solve; asked for more than its line passes it has no root.
                 // The regulated pass that failed has not been decided (a column outlet's valve planned from 2 kg/s down to 0.148

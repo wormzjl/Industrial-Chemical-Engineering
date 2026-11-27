@@ -16,13 +16,14 @@ import com.wormzjl.icheme.science.fluid.solver.PhaseLayout;
 import com.wormzjl.icheme.science.fluid.solver.StepPhaseRules;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.thermo.NumericalBox;
 import java.util.*;
 
 /**
  * The start of a step solve's passes: the connection flows and actuator heads a pass starts from ({@link #startPoint}),
  * the node seeds of the first pass ({@link #initialPhaseSeeds}: each vessel's committed layout with what is about to
  * arrive, each junction laid out for its step's mixture, {@link #arrivingPhases}), and the junctions a vapour first
- * appears in seeded where their connections settle them ({@link #flashSeeds}). One per solver
+ * appears in seeded where their connections settle them ({@link #flashSeeds}; on a failed Newton, {@link #bubbleFlashes}). One per solver
  * ({@code PassiveStepSolver.seeding}), built with it; it reads the solver's carried point, balance law flows, solve
  * constants and laws through {@code solver} and holds no state of its own (S-01, batch 2026-11-13-codebase-review, D-S5:
  * moved out of the solver with every body unchanged but its qualifiers).
@@ -417,6 +418,92 @@ final class StartSeeds {
         if(own==null)return null;
         var folded=model.folded(own.withSolidState(seed.solids(),seed.solidMoments()),true);
         return (FluidThermodynamics.phaseBits(folded)&added)==added?folded:null;
+    }
+    /**
+     * The junctions a failed pass's iterate {@code iterate} drives to the floor of the numerical box with no root as a
+     * liquid (batch 2026-11-26-liquid-high-point, package (c1)): each junction laid out without a vapour in {@code seeds},
+     * not yet flashed in this solve ({@code flashed}), that the iterate holds within one {@link #FLASH_STEP} of
+     * {@link NumericalBox#MINIMUM_PRESSURE} and below the bubble pressure of what its seed holds is seeded with its vapour
+     * at the root of its own balance ({@link #bubbleSeed}), its connections restarted there ({@link #restateFlashFlows}).
+     * Null where none is. The solver asks for it last on a failed pass, where nothing else changed the pass.
+     *
+     * <p>A line's high point that the column of its down leg pulls below the bubble pressure has no root as a liquid: a
+     * full down leg needs it below zero absolute, so the Newton drives it to the box's floor (the box refuses a state
+     * below 1 Pa; the line search's last iterate stood at 1.000 to 1.229 Pa). The unit case of the batch: water lifted
+     * 24 m by a pump (0.02 m3/s, 50 m) and dropped 24 m into a vessel at 1 atm. Seeded liquid at the step's start pressure
+     * (105 kPa, 309 K), the top was driven to 1.0 Pa at every step size and the line search stalled; only steps short
+     * enough for a 0.020 mol stock of vapour to keep the seed two-phase converged (7.4e-5 s of a 0.1 s slice in 966
+     * accepted steps). With the vapour the top stands at 3179 Pa and 298.19 K, 8.7 % vapour by volume, and its down leg's
+     * column at 92 % of water's: the leg runs part full. The phase check of a converged pass ({@link #flashSeeds}) never
+     * ran: no pass converged.
+     *
+     * <p>Read at any iterate below the bubble pressure, the flash fired beside the failure: water saturated with a
+     * blanket's nitrogen stands at its bubble pressure, and the blanketed drum of {@code BlanketDrainWorldTest} flashed
+     * 108 times (5543 PH splits) at iterates from 1 Pa to 3 MPa with no high point, and held on its wall budget under
+     * load. On the floor, 4 times (289 splits), its drain line's top once the drum ran empty.
+     */
+    Seeded bubbleFlashes(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,List<FluidThermodynamics.State> seeds,
+                         List<FluidThermodynamics.State> iterate,boolean[] flashed,Runnable checkpoint) {
+        List<FluidThermodynamics.State> result=null;boolean[] restated=null;
+        for(int j=0;j<seeds.size();j++) {
+            var node=graph.reservoirs().get(j);var seed=seeds.get(j);
+            if(flashed[j]||!node.junction()||node.fixed()||(FluidThermodynamics.phaseBits(seed)&VAPOUR_BITS)!=0||!(seed.mass()>0))continue;
+            var own=bubbleSeed(graph,modes,boundaryClosed,result==null?seeds:result,j,iterate.get(j).pressure(),checkpoint);
+            if(own==null)continue;
+            flashed[j]=true;if(result==null){result=new ArrayList<>(seeds);restated=new boolean[seeds.size()];}
+            result.set(j,own);restated[j]=true;
+        }
+        return result==null?null:new Seeded(result,restated);
+    }
+    /**
+     * Junction {@code j}'s seed with its vapour, where its iterate's pressure {@code at} stands within one
+     * {@link #FLASH_STEP} of the box's floor and below the bubble pressure of what its seed holds; null where it does not,
+     * where no split holds the vapour, or where its balance brackets no root under the bubble pressure.
+     * <ul>
+     * <li>The bubble pressure: the lowest pressure between {@code at} and the seed's at which the seed's amounts and
+     * enthalpy, split PH, hold no vapour ({@link ReleasePressure#lowest}, the suction floor's search).</li>
+     * <li>The seed: its own split ({@link #flashAt}) at the root of its own balance under the bubble pressure, every other
+     * node at its seed ({@link #netInflow}): the highest pressure at which it still holds the vapour and takes in more than
+     * it passes, by bisection in ln P from a low end one {@link #FLASH_STEP} under the bubble pressure (marched down by it
+     * until it takes in more, never below {@code at}) up to the bubble pressure.</li>
+     * </ul>
+     * In pure water the root lies within 0.2 Pa of the bubble pressure. Seeded one flash step under it instead, the top
+     * held 99.9 % vapour by volume; the Newton's linear model of the down leg's column is flat there, it overshot past the
+     * bubble pressure, the vapour collapsed and the matrix was singular. Where the balance takes in more up to the bubble
+     * pressure, its root as a liquid lies above it, and where it passes more down to {@code at}, it has none under it:
+     * neither is seeded.
+     */
+    private FluidThermodynamics.State bubbleSeed(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,List<FluidThermodynamics.State> seeds,
+                                                 int j,double at,Runnable checkpoint) {
+        var seed=seeds.get(j);
+        if(!(at<NumericalBox.MINIMUM_PRESSURE*FLASH_STEP)||!(at<seed.pressure()))return null;
+        double[] n=PhaseLayout.totalAmounts(seed);double h=seed.enthalpy();
+        double bubble=ReleasePressure.lowest(p->ReleasePressure.vapourVolumeShare(engineSplit(n,h,seed,p,checkpoint)),p->0,at,seed.pressure(),MoverSuction.BUBBLE_WIDTH);
+        if(!(bubble<Double.POSITIVE_INFINITY))return null;
+        var low=vapourAt(n,seed,Math.max(at,bubble/FLASH_STEP),checkpoint);
+        for(int k=0;k<FLASH_STEPS&&low!=null&&low.pressure()>at&&!(netInflow(graph,modes,boundaryClosed,seeds,j,low)>0);k++)
+            low=vapourAt(n,seed,Math.max(at,low.pressure()/FLASH_STEP),checkpoint);
+        if(low==null||!(netInflow(graph,modes,boundaryClosed,seeds,j,low)>0))return null;
+        var root=low;boolean bracketed=false;double lo=low.pressure(),hi=bubble;
+        for(int k=0;k<200&&hi>lo*(1+MoverSuction.BUBBLE_WIDTH);k++) {
+            double mid=Math.sqrt(lo*hi);var trial=vapourAt(n,seed,mid,checkpoint);
+            if(trial!=null&&netInflow(graph,modes,boundaryClosed,seeds,j,trial)>0){root=trial;lo=mid;}
+            else{hi=mid;bracketed|=trial!=null;}
+        }
+        return bracketed?root:null;
+    }
+    /** The engine's PH split of junction {@code seed}'s amounts {@code n} and enthalpy {@code h} at {@code p}, folded as a
+     * junction; null where the engine answers nothing. */
+    private FluidThermodynamics.State engineSplit(double[] n,double h,FluidThermodynamics.State seed,double p,Runnable checkpoint) {
+        try{var answer=model.equilibriumPH(seed.temperature(),p,h,n,checkpoint);return answer==null?null:model.folded(answer,true);}
+        catch(IllegalArgumentException refused){return null;}
+    }
+    /** The junction's own split ({@link #flashAt}) of {@code seed}'s amounts {@code n} at {@code p}, from the engine's PH
+     * answer there, holding a vapour; null where either fails or holds none. */
+    private FluidThermodynamics.State vapourAt(double[] n,FluidThermodynamics.State seed,double p,Runnable checkpoint) {
+        var start=engineSplit(n,seed.enthalpy(),seed,p,checkpoint);
+        if(start==null||(FluidThermodynamics.phaseBits(start)&VAPOUR_BITS)==0)return null;
+        try{return flashAt(n,seed,p,start,VAPOUR_BITS,checkpoint);}catch(IllegalArgumentException refused){return null;}
     }
     /** The net mass inflow (kg/s) of junction {@code j} stated as {@code trial}, every other node as {@code states}: each open
      * connection at its law's flow on those end pressures ({@link PassiveStepSolver#lawFlow}), saturated at its donor's cap
