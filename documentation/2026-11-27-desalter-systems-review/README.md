@@ -7,7 +7,8 @@ proposal for the desalter, for island segregation and for later units (reactors,
 Status: Concluded 2026-11-27 (a review; no code). Branch `claude/desalter-systems-review-e0b4ff`, cut from `main`
 `95484a59b`. The owner decided options O1 to O9 on 2026-11-27 (review, section 10); O7 waits for step 1's table.
 Step 1, the replay of island 1587's checkpoint, ran on 2026-11-27 (review, section 11): each of three changes alone
-frees the held tick. O7 and a traced control replay (N1) wait for the owner.
+frees the held tick. The base was then traced (section 12): the hold is the order of the two port valves' modes in
+the pass loop, made unrecoverable by uncapped fired heat. O7 waits for the owner; the new branch's plan is next.
 
 ## Documents
 
