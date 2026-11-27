@@ -35,7 +35,10 @@ package.
   `FluidDeviceSpec`, `Placement`); the kernels and table (`DesalterTable`, `Separation`, `Desalting`); (o1)
   (`PortAccounts`, `PortPlan`, `PassiveStepSolver.ports`, `ColumnOperation`); the unit (`DesalterCut`,
   `DesalterOperation`, `DesalterUnit`, `DesalterFacts`, `IslandCoordinator`, `PhysicalFluidTopology`, `Separators`,
-  `FluidFacts`, `FluidCheckpointCodec` at state format 56); the view (`TankOutlets`, `ViewBuilder`).
+  `FluidFacts`, `FluidCheckpointCodec` at state format 56); the view (`TankOutlets`, `ViewBuilder`). Follow-ups: the
+  relief rule (`FluidDeviceSpec.reliefTakes`, `Placement.fittedRelief`, `FluidNetwork`), `IslandCertificate` (back to
+  `main`), the connection marks (`ConnectionMarkers`, `DesalterPlantPorts`, `NozzleFaces`, `ExchangerPlantPorts`,
+  `EquipmentGhost`, `PipeLayingClient`).
 
 ## History
 
@@ -238,6 +241,36 @@ package.
   them), `FluidPacketCodecTest` 2, `EquipmentNetworkCodecTest` 1, `EquipmentShapeCompatTest` 1, `ProcessUnitTest` 7, 0
   failures; `ProcessUnitTest`'s other 3 fail (open items). The four (o1) clamp asserts ran in the selection. The
   residual against the source (95 files) is in `RESIDUAL.md`.
+- 2026-11-27: WP5's follow-ups (parent's review, two rounds; results in the worktree's `tmp/wp5-runs/followups/`).
+  A (`a3bb1572a`): the safety valve stands above the pressure control (decision 1 restated: these are clauses inside
+  `main`'s own methods). Three source lines of `2c44b4610`: `reliefTakes` refuses a set at or below the control,
+  `fittedRelief` starts a fitted valve at 1.1 times it rounded up to 1 kPa, `FluidNetwork`'s relief edit refuses one at
+  or below it. `2c44b4610` had no case for it; `DesalterControlsTest.aFittedSafetyValveStandsAboveThePressureControlsSet`
+  (control 1e6 Pa: fitted 1,100,000 Pa; refused at the control and 1 kPa under it, taken 1 kPa over). B (`1578b4428`):
+  `IslandCertificate` back to `main`'s form; its F6 line resolved slice inputs that nothing produces after step 7. C:
+  (`76e704680`, owner, 2026-11-27, "Keep 0.8 m": the desalter's nozzles keep taking pipes up to 0.8 m, a larger pipe's
+  neck drawn over the nozzle's own built-in parts). Measured first (probe, `tmp/wp5-runs/followups/C/`): 42 necks
+  (FEED, WATER, BOOT_DRAIN on 14 sizes) did not clear even at their design pipe; BOOT_DRAIN and WATER met only their own
+  valve, FEED also the static mixer, the tee and WATER's neck; LIQUID_OUTLET cleared because its valve sits at its neck's
+  base. `ProcessUnitTest.NozzleRoom` now leaves a nozzle's own line out of its neck's check (its valve; on the feed the
+  mixer, the tee and the wash water neck at the tee), each part rebuilt as `DesalterDesign` places it and found among the
+  unit's solids by value; every other solid counts. All 42 clear at 0.8 m; TOUCHES, `NozzleBore` and `src/main`
+  unchanged. `aNecksOwnLineIsNotCountedButAnotherNozzlesValveIs`: the crude valve counts against the wash water's neck and
+  the wash valve against the feed's. D (`4abf69019`, owner: "you need markers on the inlet
+  to make it obvious for users about where to connect oil and where to connect water, as well as outlets"):
+  `ExchangerConnectionMarkers` became `ConnectionMarkers`, its mark a label, a colour and a direction, so the
+  exchanger's ring, arrow and label also mark a desalter's four connections, "Crude in", "Wash water in", "Desalted
+  crude out", "Brine out" (`DesalterPlantPorts`; the oil's two amber, the water's two teal). The constructor's preview of
+  an unbuilt desalter draws them with the first pipe's cell, and the pipe-laying tool draws them on a built one, labels
+  within 18 blocks, its hint naming the nozzle ("Crude in · free · fits up to 0.8 m"). `NozzleFaces` is the
+  nozzle-to-port lookup the exchanger's and the desalter's ports share (`75d47fc93`: a desalter's port holds it, so
+  `designsShareOnlyTheKit` finds no exchanger type in a desalter's file). S1's first `SentDesignTagsTest` run failed on
+  `designs-2.snbt`: its expected print was HEAD's, without the three new shape fields; the class taken whole passed.
+  The selection since `0cddb5f3c` (A, B, D; without `LanguageFilesTest` and `UnitTextTest`) ran once per task: `test`
+  2,670 tests, `holdGates` 92, `equipmentGates` 231; one failure, `ProcessUnitTest.designsShareOnlyTheKit`
+  (`DesalterPlantPorts -> ExchangerBypassRoute`), fixed by `75d47fc93`. After it and C, `ProcessUnitTest` ran whole by
+  name and the selection since `4abf69019` ran once: `test` 84, `holdGates` 3, `equipmentGates` 214 (`EquipmentLayoutGoldenTest`
+  among them), 0 failures. No golden, corpus or other kind's result moved.
 
 ## Open items
 
@@ -258,15 +291,20 @@ package.
   against 2.2 MW the next); with both islands dispatched together NO FUEL shows for the first flowing slice (read, not measured). Not
   measured: a heater whose stream stops for less than a slice; the duty bound per step (slice averages only).
 - WP6: not started. It takes the sample (S6 of WP5), the test world and the review worlds.
-- WP5: `DesalterFieldWorldTest`'s F6 case went with the in-island path (unit step 7), so no test now reaches
-  `IslandCertificate`'s F6 `result.resolved()` line (read: the only producer of a slice input, `Separators.java:126`,
-  went with it). The (e1) test's crude-valve case does not return: the unit's valves are outside the island.
-- WP5: `ProcessUnitTest`, run by name, fails 3 methods that the lane leaves out (`left-out.txt`):
-  `everyUnitsDecksAreWalkedAndLaddersClimbed` (GAS_TURBINE), `everyNozzleLeavesAFreeBlockForItsPipe`
-  (COMBUSTION_ENGINE), `everyNozzleNeckAtItsLargestStandsClear` (DESALTER 2×6 WATER neck, the files equal to the
-  source's). Not traced; candidate: the two machine cases fail before WP5 too.
-- WP5: the D1/D2 relief and control-pressure lines stay out (no reader); the desalter's relief has no control-pressure
-  clause on this branch.
+- WP5: after unit step 7 nothing in `src/main` puts a `ScheduledTransfer` into a graph (read), so
+  `IslandCoordinator`'s `candidate.resolved()` and `Result.resolved()` have no producer; left as `main` has them, not
+  removed here. The (e1) test's crude-valve case does not return: the unit's valves are outside the island.
+- WP5: `ProcessUnitTest`, run by name, fails 2 methods that the lane leaves out (`left-out.txt`):
+  `everyUnitsDecksAreWalkedAndLaddersClimbed` (GAS_TURBINE 7 × 4) and `everyNozzleLeavesAFreeBlockForItsPipe`
+  (COMBUSTION_ENGINE 4 × 1), which fail on `main` too (measured by the parent on `95484a59b`): `main`'s defects, no fix
+  here. `everyNozzleNeckAtItsLargestStandsClear` passes with follow-up C's rule (31 tests: these two fail, and C's new case, whose solid count was wrong, 5 for 4,
+  passed on its one rerun after the count was set).
+- WP5: with a pipe larger than its design size, a desalter's neck is drawn over its own valve, and the feed's over the
+  tee and the static mixer (owner, 2026-11-27, "Keep 0.8 m"). Not seen in a client; a look in WP6's world run.
+- WP5: the safety valve's refusal message on a desalter ("must lie above the desalter's pressure control set", in
+  `FluidNetwork.prepareEdit`) is not gated: no test reaches `prepareEdit`, which needs a world (read). The rule itself
+  (`reliefTakes`, `fittedRelief`) is gated in `DesalterControlsTest`.
+- WP5: the desalter's connection marks (follow-up D) are not seen in a client; the look is judged in WP6's world run.
 - WP5: the code guide lines (D0/D3, D7, the unit, (o1)) wait for merge prep, with `LanguageFilesTest` and
   `UnitTextTest` for the translation commit. The final lane is due (`fluidSolverRegression`, GameTests, campaign).
 - A start with a table standing (`rebuildProbes`) also takes the new branch: its `held` is what the feed island
