@@ -1,0 +1,79 @@
+# A multistage centrifugal pump: plan
+
+Owner, 2026-11-27: "afterwards there needs to be a 20MPa pump for hydrotreating"; then "do both, and the multistage
+pump only need addition of new model (maybe some different back model perhaps)". "Both": the charge pump at the
+present limit now (on the build branch), and this pump.
+
+Status: a plan, not built. Every figure is labelled read (in the code of the build branch
+`claude/port-lines-and-desalter-unit-211126`), computed, or proposed.
+
+## 1. What exists (read)
+
+- **The law** (`science/machine/CentrifugalPump`): one rated point (flow, head, efficiency, speed), one curve shape,
+  the affinity laws. Nothing in it knows a stage or a pressure limit. A multistage pump is the same law at a higher
+  rated head.
+- **The limit, in three places**:
+  - `FlowControl.Pump.MAXIMUM_ADDED_PRESSURE = 2e6` Pa, "the largest rise a pump's controls take, for the reference
+    fluid"; used by the device screen's field and by `FluidNetwork`'s validation of a mover's settings;
+  - `Limit.PUMP_HEAD`, a MUST of the sheet's pump sizer built from that constant (204.5 m);
+  - `PumpDesign.MAX_HEAD = 300` m, the casing design's range (`checkDuty`, the constructor's head stepper).
+- **The model** (`science/equipment/PumpDesign`): two casings by discharge size, API 610 OH2 up to 0.4 m and BB2
+  above (`variant` gives ".split"). One impeller, `D = 60/(π n) √(2 g H)`: 0.41 m for 204 m at 2 950 rpm, and
+  1.34 m for the charge pump's 204 m at 900 rpm (computed).
+- **Saved**: a pump's duty holds flow, head, poles and base speed. No stage count.
+- **The other high-pressure pump**: the plunger pump, a catalogue of four models of 3, 10, 30 and 100 m³/h with a
+  relief rise of 25 MPa. A hydrotreater's charge is several hundred m³/h, above its largest model.
+- **Motors**: rated outputs to 20 MW.
+
+## 2. Physics, simplified
+
+A centrifugal stage gives a head set by its impeller's tip speed; a real single stage gives about 150 to 250 m at
+2-pole speed. More head is more stages on one shaft: the heads add, the flow is one, the efficiency is that of a
+stage, the NPSH is the first stage's. API 610 calls the between-bearings multistage forms BB3 (axially split) and
+BB5 (barrel, the high-pressure form used for hydrotreater charge). 20 MPa on a 750 kg/m³ feed is 2 720 m: 14 stages
+of about 200 m (computed).
+
+At the process level this is the present law with `H_r` up to that figure. So the owner's reading holds: the work is
+a model and the limits, not a new law.
+
+## 3. Proposal
+
+- **Stages are derived, not saved** (proposed): `stages = ceil(H_r / STAGE_HEAD)`, with `STAGE_HEAD` the present
+  single-stage limit (204.5 m at water reference, so today's pumps stay single-stage and no saved shape changes).
+  No new shape field, no format number.
+- **Limits** (proposed): one constant for the top, 25 MPa at water reference (the plunger pump's relief rise, the
+  mod's highest pump pressure), in place of 2 MPa in the three places of section 1; `MAX_HEAD` follows it.
+- **Model** (proposed): a third casing form in `PumpDesign` for `stages > 1`: a BB5 barrel between bearings, its
+  length growing by the stage count, each impeller from `H_r / stages`; suction and discharge on top at the two
+  ends; the same baseplate, plinth and shaft end as the BB2. Variant key ".barrel".
+- **Sizer and screens**: the sizer's design point allowed to the new limit; a "stages" line on the datasheet and
+  the sizing page; the constructor's head stepper over the new range.
+- **Uses**: the test world's charge pump as a two-stage pump with its 20 % spare (212.3 m, computed by the build
+  thread), in place of the pump at the head limit; a hydrotreater charge case as the design gate (several hundred
+  m³/h at 20 MPa).
+
+## 4. Work packages
+
+- **M0, inventory (read only)**: every reader of the three limits and of `PumpDesign`'s two forms; the tests and
+  goldens that pin a pump's shape, datasheet, curve or limit (`LimitTest`, `MachineRpmDesignTest`, `SizingPageTest`,
+  `CrudeUnitSampleTest`, `EquipmentShapeCompatTest`, `ProcessUnitTest`, the layout goldens); what the device screen
+  and `FluidNetwork` validate; whether any saved image holds a head over 300 m. Stop points named there.
+- **M1, the limits**: the one constant; the sizer's MUST; the range. Gate: a pump rated 2 720 m solves in an island
+  and holds its curve; every existing pump's result is unchanged (no reference moves).
+- **M2, the model**: the barrel form, read with `models-and-sfx` and `rules/equipment.md`; the nozzle-room, deck and
+  free-block gates for its sizes; layout goldens for the new sizes only. Software renders for the owner's look.
+- **M3, sizer and screens**: the stages line, the stepper, the pump curve page.
+- **M4, uses**: the charge pump with 20 % spare; the hydrotreater charge case as a headless gate.
+
+## 5. Open, for the owner
+
+- The look: BB5 barrel (proposed) or BB3 axially split.
+- The head per stage (proposed: the present limit) and the top (proposed: 25 MPa).
+- Whether it is built on the port-line branch as a further package, or as a batch of its own after that merge.
+- "A different back model": read here as a different underlying model. The law needs none; say so if it meant the
+  back of the 3D model.
+
+## 6. Ruled out
+
+- A mechanistic pump (the owner's pump model rule): no per-stage hydraulics, no balance drum, no thrust.
+- Pumps in series as the answer: it needs two machines, two drives and a line between, where a real plant buys one.

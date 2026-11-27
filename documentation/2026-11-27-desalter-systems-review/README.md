@@ -487,6 +487,17 @@ Their documents are on those branches, not on this one.
     not 1.20; (ii) two charge pumps in series; (iii) a bypass round H-102 for the steady run, which takes 218.5 kPa
     out of the line; (iv) reading the 20 % rule on the rated flow, which holds today.
   - The build worktree is returned to its head; 1b's diff is kept in its `tmp/wp6-run/sample-1b/`.
+- 2026-11-27: the owner asked what the pump limit is ("afterwards there needs to be a 20MPa pump for hydrotreating")
+  and then chose "do both, and the multistage pump only need addition of new model (maybe some different back model
+  perhaps)". Read on the build branch: the limit is `FlowControl.Pump.MAXIMUM_ADDED_PRESSURE`, 2 MPa at water
+  reference, mirrored by the sizer's `Limit.PUMP_HEAD` (204.5 m) and beside `PumpDesign.MAX_HEAD` (300 m); the
+  centrifugal law itself has no stage and no limit; the plunger pump goes to 25 MPa in four models of at most
+  100 m³/h; there is no multistage centrifugal pump.
+  - Sent to the build thread: the charge pump at the present limit (V-101 set at 1 421 kPa, H-102's typed drops at
+    its coils' values, P-101's outlet 1 880 kPa: 1.147 of the run flow, short of the 20 % spare), headless only.
+  - Written by the parent: `MULTISTAGE_PUMP_PLAN.md` in this folder. Stages derived from the rated head, so no saved
+    field; one top limit of 25 MPa in place of 2 MPa; a third casing form (a BB5 barrel); packages M0 to M4. Not
+    built: its delegation waits for the owner's approval.
 
 ## Open items
 
