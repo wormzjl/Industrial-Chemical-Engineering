@@ -50,12 +50,17 @@ class ColumnRunTest {
         public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice){return inner.plans(island,graph,slice);}
         public com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read heatRead(long side,long partner,long start,double seconds,double transit) {
             var read=inner.heatRead(side,partner,start,seconds,transit);
+            if(read!=null)reads.computeIfAbsent(side,k->new ArrayList<>()).add(new double[]{start,seconds,transit,read.transitDue(),read.heatRate()});
             return before&&read!=null&&read.ceiling()>0?com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read.column(read.transitDue(),read.partnerSeconds(),read.ceiling()):read;
         }
+        /** Each side's reads: start tick, seconds, the transit given, the heat due handed over, the heat rate asked (F2). */
+        final Map<Long,List<double[]>> reads=new HashMap<>();
+        /** Each HEAT node's bookings by commit: start tick, end tick, J (F2). */
+        final Map<Long,List<double[]>> slices=new HashMap<>();
         /** Each side's heat as it stood after each commit, by the commit's end tick (batch 2026-11-23-column-fence-lag). */
         final Map<Long,TreeMap<Long,Double>> heatAt=new HashMap<>();
         public void booked(long island,PassiveNetwork graph,long start,long end,PassiveIntervalSolver.Result result) {
-            for(var b:result.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.HEAT){heat.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);heatAt.computeIfAbsent(b.nodeId(),k->new TreeMap<>()).put(end,heat.get(b.nodeId()));}
+            for(var b:result.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.HEAT){slices.computeIfAbsent(b.nodeId(),k->new ArrayList<>()).add(new double[]{start,end,b.totalEnergyJoule()});heat.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);heatAt.computeIfAbsent(b.nodeId(),k->new TreeMap<>()).put(end,heat.get(b.nodeId()));}
             for(var b:result.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE){var sum=moles.computeIfAbsent(b.nodeId(),id->new double[world.componentCount()]);var n=IslandSets.amounts(b.moles(),islands.model(island),world);for(int i=0;i<n.length;i++)sum[i]+=n[i];solids.merge(b.nodeId(),b.solids().massKg(),Double::sum);energy.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);}
             inner.booked(island,graph,start,end,result);
         }
@@ -2085,6 +2090,71 @@ class ColumnRunTest {
             closesWithDuties(r);
         }
         assertTrue(taken[1]>taken[0],"the short surface takes less: "+Arrays.toString(taken));
+    }
+    /**
+     * F2 of batch 2026-11-27-port-lines-and-desalter-unit: a pumparound's cooler is owed its heat at the duty's rate. On the
+     * rig's whole surface (L5: it takes the set 200 W, 400 J/mol at 0.5 mol/s) with the condenser's cooling water beside it,
+     * over ten cycles once steady: every read of the cooler's side hands over no more than the rate asked times the slice;
+     * the heat its island books in each slice is the duty within 1 %; its store never passes one cycle and one slice of the
+     * duty. The condenser's water still reads all it is owed: a cycle's lump at its first slice, above its rate's slice.
+     */
+    @Test void aPumparoundCoolerIsOwedItsHeatAtTheDutysRate() {
+        utility=Utility.PUMPAROUND;utilityTemperature=300;openOutlet=true;utilityArea=1;
+        var f=new Fake(0);
+        f.atDuties=(job,t)->{double[] d=job.pumparounds();var ref=t.reference();
+            var reference=new SplitTable.Reference(ref.feedFractions(),ref.feedEnthalpy(),ref.enthalpySlope(),ref.steamRatios(),ref.alpha(),ref.setpoints(),ref.feedTemperature(),ref.steamTemperatures(),d);
+            return new SplitTable(t.axis(),t.products(),0,d,t.condenserPerFeed()-(d.length>0?d[0]:0),reference,t.held()).withPumparoundDraw(new double[]{400});};
+        var oil=com.wormzjl.icheme.science.fluid.network.HeatCurve.of(List.of(new double[]{0,280,.4},new double[]{2000*140,420,.4}));
+        f.curves=job->List.of(oil);
+        var r=rig(0,f,false,false,true);f.world=r.world();
+        f.runTo(30000);
+        long from=r.world().ledger.onlineTick();
+        f.runTo(from+10*ColumnOperation.CYCLE_TICKS);
+        assertTrue(r.world().held.isEmpty(),"no island held: "+r.world().held);
+        double duty=pumparoundPerFeed*.5;
+        long tube=PhysicalFluidTopology.sideIdentity(r.utilityTube()),pair=PhysicalFluidTopology.sideIdentity(Math.min(r.utilityTube(),r.utilityShell()));
+        double cycle=duty*r.world().coordinator.time().seconds(ColumnOperation.CYCLE_TICKS);
+        int n=0;double most=0;
+        for(var read:r.counting().reads.getOrDefault(tube,List.of())) {
+            if(read[0]<from)continue;n++;
+            double seconds=read[1],transit=read[2],due=read[3],asked=read[4];
+            assertEquals(duty,asked,.01*duty,"the rate asked is the duty");
+            assertTrue(due<=asked*seconds*(1+1e-9),"the cooler is handed at most its rate over the slice: "+due+" J against "+asked*seconds);
+            assertTrue(transit<=cycle+duty*seconds*(1+1e-9),"the store holds at most a cycle and a slice: "+transit+" J against "+(cycle+duty*seconds));
+            most=Math.max(most,transit);
+        }
+        assertTrue(n>=2,"the cooler was read: "+n);
+        // Each slice's seconds as the read at its start gave them.
+        var secondsAt=new HashMap<Long,Double>();for(var read:r.counting().reads.getOrDefault(tube,List.of()))secondsAt.put((long)read[0],read[1]);
+        // Each slice's bookings (an island books a slice in its own steps), summed: the duty within 1 % over the slice. On this
+        // rig a slice is one cycle (100 ticks, 5 s), so the cut does not bind here; aPumparoundCoolersCutHandsALumpOutAtTheRate
+        // covers the cut, and the world's 4 s slices on 20 s cycles are world run 3's.
+        var bySlice=new TreeMap<Long,Double>();
+        for(var slice:r.counting().slices.getOrDefault(pair,List.of()))if(slice[0]>=from)bySlice.merge((long)slice[0],slice[2],Double::sum);
+        for(var e:bySlice.entrySet()) {
+            Double length=secondsAt.get(e.getKey());
+            assertNotNull(length,"a read at the slice's start "+e.getKey());
+            assertEquals(duty,e.getValue()/length,.01*duty,"each slice books the duty: "+e.getValue()+" J over "+length+" s");
+        }
+        assertTrue(bySlice.size()>=3,"the cooler's island booked: "+bySlice.size());
+        // The condenser's water still reads all that is owed: each read hands over the whole transit it was given (nothing is
+        // owed after a slice's start at a fence of 0), where a cut would leave the rest.
+        int water=0;double apart=0;
+        for(var read:r.counting().reads.getOrDefault(PhysicalFluidTopology.sideIdentity(r.tube()),List.of()))if(read[0]>=from){water++;apart=Math.max(apart,Math.abs(read[3]-read[2])/Math.max(1,Math.abs(read[2])));}
+        System.out.printf(Locale.ROOT,"F2_RATE reads=%d slices=%d duty=%.2f W cycle=%.1f J store_most=%.2f J condenser_reads=%d apart=%.3g%n",n,bySlice.size(),duty,cycle,most,water,apart);
+        assertTrue(water>=2,"the condenser's water was read: "+water);
+        assertEquals(0,apart,1e-9,"the condenser's water is handed all its transit");
+        closesWithDuties(r);
+    }
+    @Test void aPumparoundCoolersCutHandsALumpOutAtTheRate() {
+        // A lump of five slices handed out in five equal parts, the store at 0 after the fifth.
+        double asked=100,seconds=4,store=5*asked*seconds;
+        for(int k=0;k<5;k++){double part=ColumnOperation.owedOverSlice(store,asked,seconds);assertEquals(asked*seconds,part,1e-9);store-=part;}
+        assertEquals(0,store,1e-9,"empty after the fifth slice");
+        // A backlog raises the part by its share over the hold; a due under the rate's slice and a negative due pass whole.
+        assertEquals((asked+3*asked*20/240.)*seconds,ColumnOperation.owedOverSlice(1e9,asked+3*asked*20/240.,seconds),1e-9);
+        assertEquals(150,ColumnOperation.owedOverSlice(150,asked,seconds),0);
+        assertEquals(-50,ColumnOperation.owedOverSlice(-50,asked,seconds),0);
     }
     /**
      * W0 of batch 2026-11-23-column-fence-lag: a feed step from 0.25 to 0.5 mol/s (a feed loop's plan lifted) on a running

@@ -492,6 +492,15 @@ package.
   and 18.6 MW (computed, outlets flat), cooler 2 books 0 with a 1.7 MW rise against 13.2 MW owed. Controls: H-101's coils
   close (radiant exactly, convection within 0.6 %), E-101's shell within 0.1 %, its tube 4.0 MW apart while still warming.
   Not explained: where the coolers' other heat enters, cooler 2's shortfall, and every store at exactly one cycle.
+- 2026-11-28: F2 (FIXES-1, owner: "finish the fixes and do the merge"): a pumparound's cooler is owed its heat at the duty's
+  rate. `ColumnOperation.heatRead` hands a pumparound cooler at most what the column asks over the slice
+  (`owedOverSlice(due, asked, seconds)`, asked = rate + excess over the hold); the condenser's water and the reboiler read
+  all that is owed, as before; the relay is unchanged. Before it, a cycle's lump went to the first slices at the wall's bound
+  (about 1.17 times the duty for four slices, the fifth the rest, computed from run 2's save). Gates: `ColumnRunTest`
+  `aPumparoundCoolerIsOwedItsHeatAtTheDutysRate` (ten cycles on the L5 rig: every read at most the rate's slice, each slice
+  books the duty within 1 %, the store at most a cycle and a slice, the condenser's water handed all its transit) and
+  `aPumparoundCoolersCutHandsALumpOutAtTheRate` (the cut alone). On that rig a slice is one cycle (5 s), so the cut does not
+  bind there; the world's 4 s slices on 20 s cycles are world run 3's. The L5 wall tests stay green.
 
 ## Open items
 
