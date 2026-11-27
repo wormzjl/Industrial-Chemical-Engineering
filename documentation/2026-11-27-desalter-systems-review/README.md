@@ -542,6 +542,14 @@ Their documents are on those branches, not on this one.
   - Decided by the parent: V-101 keeps 1 421 kPa in both runs. The 13 pins are restated on that premise and the 3
     on the change, none loosened. A heater that is out reports the heat it gave, 0, in that one branch. Then the
     gates, and WP7's inventory follows.
+- 2026-11-27: the owner on the column: "column in/output pressure should at its stage pressure (top P+dP), not top
+  pressure". Read by the parent on the build branch: `PortConditions.estimate` already gives a port its stage's
+  pressure, `P_top + (j - 1) * drop`, from the operating point's prescribed `stageDrop`, "before the column's first
+  solve"; that field is "the calculator's; with a diameter the hydraulics replace it"; `ColumnOperation.drop` gives
+  the live drop and says "port pressures do not move with it". Measured in the world run: the feed void at 250.00
+  kPa, the sheet's feed tray at 2.68 bar. Candidate, not verified: with a diameter the prescribed drop is 0, so
+  every port stands at the top pressure. A read-only step 0 is briefed (this worktree's
+  `tmp/port-lines-briefs/WP8-0.md`); its delegation waits for the owner's approval.
 
 ## Open items
 
