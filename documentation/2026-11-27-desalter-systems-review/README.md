@@ -550,6 +550,8 @@ Their documents are on those branches, not on this one.
   kPa, the sheet's feed tray at 2.68 bar. Candidate, not verified: with a diameter the prescribed drop is 0, so
   every port stands at the top pressure. A read-only step 0 is briefed (this worktree's
   `tmp/port-lines-briefs/WP8-0.md`); its delegation waits for the owner's approval.
+- 2026-11-27: the owner approved it ("Approve"). WP8's step 0 is sent to the build thread, to run after the charge
+  pump's pins are green and before WP7's inventory.
 
 ## Open items
 
