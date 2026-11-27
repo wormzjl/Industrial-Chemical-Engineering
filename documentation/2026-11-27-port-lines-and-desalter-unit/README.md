@@ -485,6 +485,13 @@ package.
   draws 255.232, 259.882, 265.695, bottoms and steam 272.671 kPa); the move's tick is not logged. Still open: WARM ends on its
   cap because the charge temperature reads NaN (both runs); H-101's burners fire 120.08 MW against a 67.61 MW demand; E-101
   still warming at the end (482.7 K, rising), H-101's duty falling; the pumparound coolers' tube duties far under the booked.
+- 2026-11-28: the second world run's save read back for the pumparound coolers (owner: "Run readback"; one print-only run;
+  the worktree's `tmp/world-run-2/readback/COOLERS.md`). Each pumparound has one utility side, an exchanger tube (7, 10,
+  13), partnered with its shell, which points back; each pair's store is exactly one cycle of its duty (261.9, 420.2,
+  264.8 MJ). The logged duty is the HEAT boundary exactly: coolers 0 and 1 book 4.0 and 5.9 MW while their streams rise 10.9
+  and 18.6 MW (computed, outlets flat), cooler 2 books 0 with a 1.7 MW rise against 13.2 MW owed. Controls: H-101's coils
+  close (radiant exactly, convection within 0.6 %), E-101's shell within 0.1 %, its tube 4.0 MW apart while still warming.
+  Not explained: where the coolers' other heat enters, cooler 2's shortfall, and every store at exactly one cycle.
 
 ## Open items
 
