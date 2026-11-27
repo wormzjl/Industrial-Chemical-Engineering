@@ -780,3 +780,28 @@ So two things, of different ages:
   which changes every reopen retry on every island.
 - The count: this correction is the first change beyond the plan's text; (v1) would be the second; a third stops
   the build and goes to the owner.
+
+### 13.4 The port line's first opening on the new branch (2026-11-27, WP3's stop at step B)
+
+The gate `PortLineFirstOpeningTest` rebuilds island 1587 from its dump, with the three conditions stated. One run
+before the start-mode fix, one after it, one traced; the parent read the trace's first attempt.
+
+| First opening, one 0.2 s slice | Attempts | Accepted | Passes | Result |
+|---|---|---|---|---|
+| This branch, before the fix | 17 | 9 | 54 | commits, with 8 refused attempts; oil valve regulating 83.547 kg/s, feed valve open |
+| This branch, with the fix | 20 | 0 | 148 | held |
+| Old branch, base (section 12) | 20 | 0 | 202 | held |
+| Old branch, with the rule (section 13) | 1 | 1 | 2 | committed |
+
+- The old branch's hold is not reproduced on this branch before the fix: the line opens, slowly. The start-mode fix
+  alone makes it hold. The verdict of sections 3 and 12, the start modes as the cause, is the old branch's; on this
+  solver the first opening's cost is the pass after the oil valve's mode change.
+- Measured, with the fix, at the slice's own step: the feed valve starts open, pass 0 converges, the oil valve goes
+  CLOSED to REGULATING, the regulated balance does not converge, and the next pass runs on the 15 nitrogen
+  placeholders and fails. That is (v1)'s case. From 0.05 s down a pass on nitrogen converges, the placeholders take
+  the oil at the converged-pass site, and the next regulated pass stalls at 120.8 on the last junction before the
+  feed valve at every step size (not traced).
+- Not the saved island's state: the gate's placeholders stand at 248 to 251 kPa at the slice's start, where the
+  dump has 13 of them at 1 421 kPa (asked of the build thread: the mint's rule or the test's construction).
+- Decided in the main thread: (v1) is released on top of the fix, as the second and last change beyond the plan's
+  text. If the gate still fails with both, the build stops and the next change is the owner's.

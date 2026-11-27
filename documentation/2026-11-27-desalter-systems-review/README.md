@@ -146,6 +146,11 @@ Their documents are on those branches, not on this one.
 - 2026-11-27: WP3 started on the build thread. Its brief: this worktree's `tmp/port-lines-briefs/WP3.md`. The gate
   first, run once before any fix; the start-mode fix; (v1) specified and held for the main thread's word on the
   gate's evidence.
+- 2026-11-27: WP3 stopped at step B (review section 13.4). The gate, committed on the build branch as `7af0f402b`,
+  commits before the start-mode fix with 8 refused attempts and holds with it (`0cb74fbd9`, a WIP commit). The
+  parent read the trace's first attempt: the pass after the oil valve's mode change runs on nitrogen placeholders
+  and fails, (v1)'s case. Decided: (v1) released on top of the fix, the second and last change beyond the plan's
+  text; a failure after it stops the build for the owner.
 
 ## Open items
 
