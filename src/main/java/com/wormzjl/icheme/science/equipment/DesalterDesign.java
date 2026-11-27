@@ -6,6 +6,9 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.Mesh.Frame;
 import com.wormzjl.icheme.science.equipment.Mesh.Material;
 import com.wormzjl.icheme.science.equipment.ProcessUnit.Solid;
+import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
+
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
@@ -15,12 +18,21 @@ import java.util.List;
  * 6 to 32 m in whole metres; its plan area, the oil-water interface's {@code D L}, is what settles the water.
  *
  * <p>Crude with its wash water enters low through the far head (a distributor inside); the desalted oil leaves on top near
- * the front end, the brine low on the front head. A transformer (tank, radiator fins, terminal box) stands on a bushing
+ * the front end, the brine low on the front head. Each outlet carries its built-in control valve, the game's
+ * pressure-control casting on a horizontal run, actuator up (batch 2026-11-24-test-world-desalter, D5): the oil outlet's
+ * riser turns across the crown to the east (owner, 2026-11-25: "control valve should be laid horizontal", "H2 across"),
+ * the brine valve sits on the head's neck. A transformer (tank, radiator fins, terminal box) stands on a bushing
  * housing on the crown at the middle; a vessel over {@link #SECOND_TRANSFORMER} m of tangent length has two, at the
  * quarter points. The pressure safety valve mounts on the reserved top flange near the front ({@link EquipmentInstruments}).
  *
+ * <p>The crude and its wash water enter through their own inlets behind the far head (D7, owner "S1 two ports"): the crude
+ * through its control valve and a tee, the wash water from the east into the tee through its own, both through the
+ * static mixer into the feed neck (owner: "Static mixer body"); the tee and the mixer are drawn only. Each valve carries a data gland on its positioner
+ * (D6, owner "(a) Glands, one port").
+ *
  * <p>Ports: the top outlet draws the oil layer ({@code BOOT_HC}), the head's low outlet the water layer
- * ({@code BOOT_WATER}), the feed is {@code BULK} ({@code StructureRegistration}). It runs as the three-phase separator's
+ * ({@code BOOT_WATER}), the crude inlet ({@code FEED}) and the wash water inlet ({@code WATER}) are {@code BULK}
+ * ({@code StructureRegistration}). It runs as the three-phase separator's
  * lying drum with its two liquid outlets; its electric field, store and salt law are later packages.
  */
 final class DesalterDesign extends UnitDesign {
@@ -38,12 +50,14 @@ final class DesalterDesign extends UnitDesign {
     static final double DEFAULT_AREA = 3.5 * 16;
 
     DesalterDesign() {
-        // Support fixed: the design draws its own saddles SADDLE high. Layout 2: transformers in proportion (owner, 2026-11-18); 3: the FE terminal.
+        // Support fixed: the design draws its own saddles SADDLE high. Layout 2: transformers in proportion (owner, 2026-11-18); 3: the FE terminal;
+        // 4: the built-in control valves, the oil outlet's run across the crown (batch 2026-11-24-test-world-desalter, D5);
+        // 5: the feed inlet's static mixer, tee, crude and wash valves and the wash water inlet (D7).
         super(new Sizes(2, 5, .5,
                 6, 32,
                 0, 0,
                 Orientation.HORIZONTAL, "desalter.diameter", "desalter.length", null, false,
-                3));
+                5));
     }
 
     @Override
@@ -104,8 +118,15 @@ final class DesalterDesign extends UnitDesign {
         double d = u.shape.diameter(), r = d / 2, length = u.shape.tangentLength(), depth = d / 4;
         double y = SADDLE + r, a = ProcessUnit.centre(r), top = y + r;
         int n = ProcessUnit.sides(d);
-        // The front tangent leaves room for the brine outlet's neck on the front head, its face on a block face at or past 0.
-        double z0 = Math.ceil(depth + ProcessUnit.NECK), z1 = z0 + length;
+        double liquid = Math.min(PipeSizes.MAX_OUTSIDE, d / 2);
+        // The front tangent leaves room for the brine outlet's neck on the front head, its face on a block face at or past 0,
+        // and for its control valve at full size (owner, 2026-11-25: "Full-size brine valve"): one cell further back where
+        // the head would reach the casting (the 2 to 3 m desalters), the face staying on the front block face.
+        double yBrine = Math.ceil(SADDLE + .3 - .5) + .5, brineOd = ColumnStructure.size(.05 * d, liquid);
+        double front = Math.ceil(depth + ProcessUnit.NECK), brineFace = Math.floor(front - depth - ProcessUnit.NECK), z0 = front;
+        while (brineValve(head(Role.BOOT_DRAIN, a, y, yBrine, r, depth, z0, -1, brineOd, brineFace), y, r, depth, z0) == null)
+            if (++z0 > front + 2) throw new IllegalStateException("No room for the brine valve on a " + d + " m desalter");
+        double z1 = z0 + length;
         var f = new Frame(new double[]{a, y, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0});
         var back = new Frame(new double[]{a, y, 0}, new double[]{0, 0, -1}, new double[]{0, 1, 0});
         u.mesh.prism(f, r, z0, z1, n, Material.SHELL);
@@ -118,15 +139,22 @@ final class DesalterDesign extends UnitDesign {
         // The node: the lowest inside cell at mid-length.
         u.fluidPoint = new double[]{a, y - r + .01, (z0 + z1) / 2};
 
-        double liquid = Math.min(PipeSizes.MAX_OUTSIDE, d / 2);
-        // The oil outlet on the crown near the front end (its collector header inside).
+        // The oil outlet over the crown near the front end (its collector header inside): a riser, an elbow across (east)
+        // and a horizontal run to its face, its pressure control valve on the run.
         double zOil = Math.ceil(z0 + .5) + .5;
-        u.nozzles.add(ProcessUnit.radial(Role.LIQUID_OUTLET, a, y, r, n, zOil, 1, ColumnStructure.size(.1 * d, liquid)));
+        var oil = crownRun(Role.LIQUID_OUTLET, a, y, r, n, zOil, ColumnStructure.size(.1 * d, liquid));
+        u.nozzles.add(oil);
         // The brine low on the front head and the feed low on the far head: each at a cell centre, its neck rooted under the
         // head where a pipe's largest neck's edge meets it, its face on the next block face.
-        double yBrine = Math.ceil(SADDLE + .3 - .5) + .5, yFeed = Math.floor(y - .3 * r) + .5;
-        u.nozzles.add(head(Role.BOOT_DRAIN, a, y, yBrine, r, depth, z0, -1, ColumnStructure.size(.05 * d, liquid)));
-        u.nozzles.add(head(Role.FEED, a, y, yFeed, r, depth, z1, 1, ColumnStructure.size(.1 * d, liquid)));
+        double yFeed = Math.floor(y - .3 * r) + .5;
+        var brine = head(Role.BOOT_DRAIN, a, y, yBrine, r, depth, z0, -1, brineOd, brineFace);
+        u.nozzles.add(brine);
+        feedInlet(u, a, y, yFeed, r, depth, z1, ColumnStructure.size(.1 * d, liquid), ColumnStructure.size(.05 * d, liquid));
+        // The two built-in control valves at their lines' default sizes: the pressure valve on the oil outlet's run across
+        // the crown, midway between its elbow and its face flange; the interface valve on the brine neck.
+        double oilOd = oil.defaultOd(), oilFace = oil.face()[0] - PipeSizes.hub(oilOd) - PipeSizes.flangeThickness(oilOd);
+        new Valve(new double[]{(a + oilOd + oilFace) / 2, oil.base()[1], oil.base()[2]}, oilOd, 5).draw(u);
+        brineValve(brine, y, r, depth, z0).draw(u);
 
         // The transformers on bushing housings on the crown, each with radiator fins on its east side and a terminal box on
         // its west side.
@@ -155,13 +183,144 @@ final class DesalterDesign extends UnitDesign {
     }
 
     /**
-     * A nozzle low on a 2:1 head at the tangent line {@code tangent}, facing {@code sign} along z, at height {@code at}: its
-     * default size within 0.85 of the head's radius from the axis.
+     * The feed inlet behind the far head (batch 2026-11-24-test-world-desalter, D7; owner, 2026-11-25: "It should also have a
+     * 2 pipe + mixer -> 1 pipe as input", "these 2 needs control valve as well to control the feed ratio", the wash water
+     * from the east; "holdon inlet should have 2 valves instead of 3", "Static mixer body"). Outward along +z from the head
+     * at {@code at}: the feed neck, a static mixer (a plain in-line body between flanges, no actuator and no setting), a tee,
+     * the crude control valve and the crude inlet's face ({@code FEED}); from the tee east (+x) the wash water's control
+     * valve and its inlet's face ({@code WATER}). The mixer at the first cell centre where it stands {@link #VALVE_GAP} clear
+     * of the head, the tee and the crude valve each one cell on, the wash valve one cell east of the tee; each valve the
+     * pressure-control casting, actuator up; each face on the first block face past its valve and flange.
      */
-    private static Nozzle head(Role role, double a, double y, double at, double r, double depth, double tangent, int sign, double defaultOd) {
+    static void feedInlet(ProcessUnit u, double a, double y, double at, double r, double depth, double tangent, double crudeOd, double washOd) {
+        var probe = head(Role.FEED, a, y, at, r, depth, tangent, 1, crudeOd, tangent + depth + ProcessUnit.NECK);
+        double od = probe.defaultOd(), start = probe.base()[2];
+        double zMix = Math.floor(start) + .5;
+        double mixerRadius = PipeSizes.flange(od) / 2, mixerHalf = MIXER_LENGTH / 2 + PipeSizes.flangeThickness(od);
+        while (!mixerClear(mixerRadius, mixerHalf, at, zMix, y, r, depth, tangent)) zMix += 1;
+        double zTee = zMix + 1, zCrude = zTee + 1, xWash = a + 1;
+        double crudePlane = Math.ceil(zCrude + ValveGeometry.pressureBodySize(od)[1] + VALVE_GAP + PipeSizes.hub(od) + PipeSizes.flangeThickness(od) - 1e-9);
+        double washPlane = Math.ceil(xWash + ValveGeometry.pressureBodySize(washOd)[1] + VALVE_GAP + PipeSizes.hub(washOd) + PipeSizes.flangeThickness(washOd) - 1e-9);
+        u.nozzles.add(new Nozzle(Role.FEED, new double[]{a, at, start}, 2, 1, crudePlane - start, od, 0));
+        u.nozzles.add(new Nozzle(Role.WATER, new double[]{a, at, zTee}, 0, 1, washPlane - a, washOd, 0));
+        staticMixer(u, a, at, zMix, od);
+        new Valve(new double[]{a, at, zCrude}, od, 3).draw(u);
+        new Valve(new double[]{xWash, at, zTee}, washOd, 5).draw(u);
+        // The tee: a ball where the wash branch meets the feed line.
+        double ball = .6 * od;
+        u.mesh.pipework().sphere(new double[]{a, at, zTee}, ball, ProcessUnit.sides(2 * ball), Material.PIPE);
+        u.solids.add(ProcessUnit.span(new double[]{a - ball, at - ball, zTee - ball}, new double[]{a + ball, at + ball, zTee + ball}));
+    }
+
+    /** The static mixer's body length between its flanges, m (D7; a fixed body, as the castings are). */
+    static final double MIXER_LENGTH = .8;
+
+    /** The static mixer on the feed line at ({@code x}, {@code at}, {@code z}), a line of outside {@code od}: a body 1.2 times the line, a flange at each end. */
+    static void staticMixer(ProcessUnit u, double x, double at, double z, double od) {
+        var frame = new Frame(new double[]{x, at, z}, new double[]{0, 0, 1}, new double[]{0, 1, 0});
+        double half = MIXER_LENGTH / 2, body = .6 * od, flange = PipeSizes.flange(od) / 2, thick = PipeSizes.flangeThickness(od);
+        int sides = ProcessUnit.sides(2 * flange);
+        u.mesh.pipework().cylinder(frame, body, -half, half, sides, Material.PIPE);
+        u.mesh.pipework().cylinder(frame, flange, -half - thick, -half, sides, Material.FLANGE);
+        u.mesh.pipework().cylinder(frame, flange, half, half + thick, sides, Material.FLANGE);
+        u.solids.add(ProcessUnit.span(new double[]{x - flange, at - flange, z - half - thick}, new double[]{x + flange, at + flange, z + half + thick}));
+    }
+
+    /** Whether a static mixer of flange radius {@code radius} and half length {@code half} (its flanges' outer faces) centred at {@code z} on a line at height {@code at} stands {@link #VALVE_GAP} clear of the far head. */
+    static boolean mixerClear(double radius, double half, double at, double z, double y, double r, double depth, double tangent) {
+        for (int j = 0; j <= 20; j++) {
+            double e = (y - at - radius + 2 * radius * j / 20) / r;
+            if (Math.abs(e) < 1 && z - half < tangent + depth * Math.sqrt(1 - e * e) + VALVE_GAP) return false;
+        }
+        return true;
+    }
+
+    /** The gap a built-in valve's casting keeps from the line's elbow and face flange, and from the vessel, m. */
+    static final double VALVE_GAP = .02;
+
+    /**
+     * A built-in control valve (D5): the game's pressure-control casting ({@link ValveGeometry#pressureOnPipe}), its centre
+     * {@code centre} on a line of outside {@code od} facing {@code facing} (a {@link LineGeometry#STEPS} index), its stem
+     * up. It collides as two boxes, the body and the actuator.
+     */
+    record Valve(double[] centre, double od, int facing) {
+        LineGeometry.Key key() {
+            return new LineGeometry.Key(TopologyCompiler.Kind.VALVE, facing, 0, PipeSizes.code(od), 0, 0, false);
+        }
+
+        /** The transform that places the casting's unit cell: its centre at {@link #centre}. */
+        Mesh.Transform place() {
+            return new Mesh.Transform(Mesh.Transform.IDENTITY.matrix(), new double[]{centre[0] - .5, centre[1] - .5, centre[2] - .5});
+        }
+
+        void draw(ProcessUnit u) {
+            var was = u.mesh.transform();
+            u.mesh.transform(was.after(place()));
+            ValveGeometry.pressureOnPipe(u.mesh, key());
+            // Its data gland on the positioner (D6, O9): the desalter's one data port carries the valve's channels.
+            ValveGeometry.gland(u.mesh, key());
+            u.mesh.transform(was);
+            int axis = (facing & ~1) == 4 ? 0 : (facing & ~1) == 2 ? 2 : 1;
+            double[] body = ValveGeometry.pressureBodySize(od);
+            double[][] outline = ValveGeometry.pressureOutline(od);
+            double cap = outline[outline.length - 1][0], across = 0;
+            for (var point : outline) if (point[0] > body[0]) across = Math.max(across, point[1]);
+            double[] lo = new double[3], hi = new double[3], alo = new double[3], ahi = new double[3];
+            for (int i = 0; i < 3; i++) {
+                double half = i == axis ? body[1] : body[0];
+                lo[i] = centre[i] - half;
+                hi[i] = centre[i] + half;
+                alo[i] = i == 1 ? centre[1] + body[0] : centre[i] - across;
+                ahi[i] = i == 1 ? centre[1] + cap : centre[i] + across;
+            }
+            u.solids.add(ProcessUnit.span(lo, hi));
+            u.solids.add(ProcessUnit.span(alo, ahi));
+        }
+    }
+
+    /**
+     * The interface valve on the brine neck {@code brine} (facing -z) of a vessel whose front head (2:1, axis height
+     * {@code y}, radius {@code r}, depth {@code depth}) stands at tangent {@code z0}: as near its face flange as it fits, its
+     * body {@link #VALVE_GAP} clear of the flange and any part above the flange's rim inside the face plane; null when its
+     * outline across the line does not then stand {@link #VALVE_GAP} clear of the head, on the vessel's centre plane, where
+     * the head reaches furthest forward.
+     */
+    static @Nullable Valve brineValve(Nozzle brine, double y, double r, double depth, double z0) {
+        double od = brine.defaultOd(), face = brine.face()[2], back = face + PipeSizes.hub(od) + PipeSizes.flangeThickness(od);
+        double rim = PipeSizes.flange(od) / 2, at = brine.base()[1], c = Double.NEGATIVE_INFINITY;
+        double[][] outline = ValveGeometry.pressureOutline(od);
+        for (var p : outline) c = Math.max(c, (Math.abs(p[0]) <= rim + VALVE_GAP ? back + VALVE_GAP : face) + p[1]);
+        for (int k = 0; k + 1 < outline.length; k++)
+            for (int j = 0; j <= 20; j++) {
+                double t = outline[k][0] + (outline[k + 1][0] - outline[k][0]) * j / 20, w = outline[k][1] + (outline[k + 1][1] - outline[k][1]) * j / 20;
+                double e = (y - at - t) / r;
+                if (Math.abs(e) < 1 && c + w > z0 - depth * Math.sqrt(1 - e * e) - VALVE_GAP) return null;
+            }
+        return new Valve(new double[]{brine.base()[0], at, c}, od, 2);
+    }
+
+    /**
+     * The oil outlet over the crown of a body lying along z (its axis at (x, y), radius {@code r} to its {@code n}
+     * vertices) at station {@code z} (owner, 2026-11-25, O7 "H2 across"): a riser from under the crown, where a pipe's
+     * largest neck's edge meets it (as {@link ProcessUnit#radial}), an elbow across to the east, and a horizontal neck at
+     * the cell centre where the largest line's elbow stands on the crown. Its face is the first block face past the elbow
+     * at the default size, the valve's casting and the face's flange, each {@link #VALVE_GAP} apart, and at least
+     * {@link ProcessUnit#NECK} past the neck's start.
+     */
+    static Nozzle crownRun(Role role, double x, double y, double r, int n, double z, double defaultOd) {
+        double max = PipeSizes.MAX_OUTSIDE, top = y + r, run = Math.ceil(top + max - .5) + .5, start = x + max;
+        double valve = 2 * ValveGeometry.pressureBodySize(defaultOd)[1], flange = PipeSizes.hub(defaultOd) + PipeSizes.flangeThickness(defaultOd);
+        double plane = Math.ceil(Math.max(x + defaultOd + valve + flange + 2 * VALVE_GAP, start + ProcessUnit.NECK) - 1e-9);
+        return new Nozzle(role, new double[]{start, run, z}, 0, 1, plane - start, defaultOd, y + ProcessUnit.rootUnder(r, n));
+    }
+
+    /**
+     * A nozzle low on a 2:1 head at the tangent line {@code tangent}, facing {@code sign} along z, at height {@code at}: its
+     * default size within 0.85 of the head's radius from the axis, its face on the block face {@code plane}.
+     */
+    private static Nozzle head(Role role, double a, double y, double at, double r, double depth, double tangent, int sign, double defaultOd, double plane) {
         double e = y - at, edge = (Math.abs(e) + PipeSizes.MAX_OUTSIDE / 2) / r;
         double under = depth * Math.sqrt(Math.max(0, 1 - edge * edge)), start = tangent + sign * (under - .03);
-        double plane = sign > 0 ? Math.ceil(tangent + depth + ProcessUnit.NECK) : Math.floor(tangent - depth - ProcessUnit.NECK);
         double od = Math.min(defaultOd, 2 * (.85 * r - Math.abs(e)));
         return new Nozzle(role, new double[]{a, at, start}, 2, sign, Math.abs(plane - start), od, 0);
     }

@@ -39,11 +39,13 @@ package com.wormzjl.icheme.network;
  * {@code icheme-26} removes obsolete exchanger bypass choices and requires explicit column design fields.
  * {@code icheme-27} (batch 2026-11-16-solute-reaction-system; it wrote {@code icheme-8} and then its own {@code icheme-10}
  * on its branch): a fluid edit's controls carry {@code contentsOf}, the preset whose contents a generator takes, a fluid
- * menu's presets carry their {@code contents}, and the views carry the solute readings, with {@code icheme-26}'s payloads.</p>
+ * menu's presets carry their {@code contents}, and the views carry the solute readings, with {@code icheme-26}'s payloads.
+ * {@code icheme-28} (batch 2026-11-27-port-lines-and-desalter-unit, the form of batch 2026-11-24-test-world-desalter): the
+ * constructor's design carries a desalter's operating pressure; the desalter's controls' commands.</p>
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-27";
+    public static final String VERSION = "icheme-28";
 
     private NetworkProtocol() {
     }

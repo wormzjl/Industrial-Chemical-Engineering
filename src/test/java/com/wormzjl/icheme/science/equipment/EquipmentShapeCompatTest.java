@@ -111,6 +111,8 @@ class EquipmentShapeCompatTest {
         // Shape fields 14 (batch 2026-11-17-three-phase-separator): a standing and a lying drum with a demister.
         shapes.add(EquipmentShape.drum(1.5, 5, Orientation.VERTICAL, Heading.NORTH, 2).withDemister(true));
         shapes.add(EquipmentShape.drum(2, 6, Orientation.HORIZONTAL, Heading.EAST, EquipmentShape.defaultSupport(2, Orientation.HORIZONTAL)).withDemister(true));
+        // Shape fields 19 (batch 2026-11-24-test-world-desalter, D0): a desalter with its operating pressure (V-101's sizing).
+        shapes.add(EquipmentShape.unit(Kind.DESALTER, 4.5, 11, Heading.NORTH, 0).withOperatingPressure(1.421e6));
         return shapes;
     }
 
@@ -200,6 +202,36 @@ class EquipmentShapeCompatTest {
         tag.putString("Material", "TITANIUM");
         assertEquals(com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL, EquipmentConstructorBlockEntity.readDesign(tag, fresh, repairs::add).material());
         assertEquals(List.of("material TITANIUM -> CARBON_STEEL"), repairs);
+    }
+
+    /**
+     * A desalter's operating pressure (shape fields 19, D0): saved only when set, so a desalter without keeps its tags of
+     * before the field; absent reads none with no repair; out of range or on another kind it is dropped and named. Not part
+     * of the layout.
+     */
+    @Test
+    void aDesaltersOperatingPressureIsSavedOnlyWhenSet() {
+        var desalter = EquipmentShape.unit(Kind.DESALTER, 4.5, 11, Heading.NORTH, 0);
+        assertEquals(0, desalter.operatingPressure());
+        assertFalse(saved(desalter).contains("OperatingPressure"));
+        var set = desalter.withOperatingPressure(1.421e6);
+        var tag = saved(set);
+        assertEquals(1.421e6, tag.getDouble("OperatingPressure"));
+        var read = EquipmentShellBlockEntity.readShape(tag);
+        assertEquals(set, read.shape());
+        assertTrue(read.repairs().isEmpty(), read.repairs().toString());
+        assertEquals(ShapeRasterizer.legacyStamp(desalter), ShapeRasterizer.legacyStamp(set), "the operating pressure is not part of the layout");
+        var old = tag.copy();
+        old.remove("OperatingPressure");
+        assertEquals(desalter, EquipmentShellBlockEntity.readShape(old).shape());
+        // Out of range, or on another kind: dropped and named.
+        var wrong = tag.copy();
+        wrong.putDouble("OperatingPressure", 1e9);
+        var repaired = EquipmentShellBlockEntity.readShape(wrong);
+        assertEquals(desalter, repaired.shape());
+        assertEquals(1, repaired.repairs().size(), repaired.repairs().toString());
+        assertThrows(IllegalArgumentException.class, () -> EquipmentShape.drum(2, 6, Orientation.HORIZONTAL, Heading.EAST, 1).withOperatingPressure(1e6));
+        assertThrows(IllegalArgumentException.class, () -> desalter.withOperatingPressure(5e4));
     }
 
     /**
@@ -392,7 +424,7 @@ class EquipmentShapeCompatTest {
             for (var key : tag.getAllKeys()) {
                 var less = tag.copy();less.remove(key);
                 var below = EquipmentShellBlockEntity.belowShapeFields(less);
-                if (List.of("Material", "Demister", "Components", "Turns", "Operating", "Name").contains(key)) {
+                if (List.of("Material", "Demister", "Components", "Turns", "Operating", "OperatingPressure", "Name").contains(key)) {
                     assertNull(below, key + " is optional: " + shape);
                     continue;
                 }
@@ -699,9 +731,10 @@ class EquipmentShapeCompatTest {
      * column's components; 3: a column's turned nozzles; 4: a column's operating point; 5: a tower's cell bank; 6: a
      * column's member counts; 7: a column's water trim count and its air-then-water condenser; 8: a machine's design
      * point; 11: a batch still's options; 12: what holds a column's vacuum top; 13: the material of construction; 14: a
-     * drum's demister; 15: a column's clean hydraulic reference; 16: designer specifications by assembly slot).
+     * drum's demister; 15: a column's clean hydraulic reference; 16: designer specifications by assembly slot; 19: a
+     * desalter's operating pressure).
      */
-    private static final int SHAPE_FIELDS = 18;
+    private static final int SHAPE_FIELDS = 19;
 
 
     /**
@@ -716,7 +749,7 @@ class EquipmentShapeCompatTest {
             var written = Path.of("build/compat/equipment/shapes-" + SHAPE_FIELDS + ".snbt");Files.createDirectories(written.getParent());
             var lines = new ArrayList<String>();
             for (var shape : everyKind()) {
-                var entry = new CompoundTag();entry.put("Saved", saved(shape));entry.putString("Expected", shape.toString());lines.add(entry.toString());
+                var entry = new CompoundTag();entry.put("Saved", saved(shape));entry.putString("Expected", shape.toString().replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]"));lines.add(entry.toString());
             }
             Files.write(written, lines, StandardCharsets.UTF_8);
             fail("No corpus file of shape fields " + SHAPE_FIELDS + ": copy " + written.toAbsolutePath() + " to " + current);
@@ -730,7 +763,8 @@ class EquipmentShapeCompatTest {
                     var tag = entry.getCompound("Saved");
                     var read = EquipmentShellBlockEntity.readShape(tag);
                     assertNotNull(read.shape(), file + ": " + line);assertTrue(read.repairs().isEmpty(), file + ": " + read.repairs());
-                    assertEquals(entry.getString("Expected"), read.shape().toString(), file.toString());
+                    // Shape fields 19: a shape with no operating pressure prints as it did before the field.
+                    assertEquals(entry.getString("Expected"), read.shape().toString().replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]"), file.toString());
                 }
         }
     }

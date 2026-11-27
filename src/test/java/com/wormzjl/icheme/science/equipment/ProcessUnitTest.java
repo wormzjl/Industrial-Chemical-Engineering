@@ -397,8 +397,9 @@ class ProcessUnitTest {
                 Map.entry(Kind.LIQUID_RING_PUMP, Map.of(Role.SUCTION, "1+", Role.DISCHARGE, "1+")), Map.entry(Kind.DRY_SCREW_PUMP, Map.of(Role.SUCTION, "1+", Role.DISCHARGE, "1+")),
                 // A plunger pump's suction riser at the front of its liquid end and its discharge from the back end, both up (batch 2026-11-15-supercritical-fluids, S8).
                 Map.entry(Kind.PLUNGER_PUMP, Map.of(Role.SUCTION, "1+", Role.DISCHARGE, "1+")),
-                // A desalter's oil out on top, its brine out of the front head, its feed into the far head (batch 2026-11-16-solute-reaction-system, WP6).
-                Map.entry(Kind.DESALTER, Map.of(Role.LIQUID_OUTLET, "1+", Role.BOOT_DRAIN, "2-", Role.FEED, "2+")),
+                // A desalter's oil out over the top, on a run across the crown to the east (batch 2026-11-24-test-world-desalter, D5 H2),
+                // its brine out of the front head, its feed into the far head (batch 2026-11-16-solute-reaction-system, WP6).
+                Map.entry(Kind.DESALTER, Map.of(Role.LIQUID_OUTLET, "0+", Role.BOOT_DRAIN, "2-", Role.FEED, "2+", Role.WATER, "0+")),
                 Map.entry(Kind.STEAM_TURBINE, Map.of(Role.STEAM, "0+", Role.EXHAUST, "1+")),
                 // A prime mover's fuel out of its +x side; a gas turbine's coil steam and feed water on top (batch 2026-11-10-prime-movers).
                 Map.entry(Kind.COMBUSTION_ENGINE, Map.of(Role.FUEL, "0+", Role.EXHAUST, "1+")),

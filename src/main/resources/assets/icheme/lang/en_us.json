@@ -5415,6 +5415,8 @@
   "gui.icheme.equipment_constructor.desalter.diameter.hint": "Inside diameter of the vessel, 2 to 5 m in 0.5 m steps",
   "gui.icheme.equipment_constructor.desalter.length": "Length",
   "gui.icheme.equipment_constructor.desalter.length.hint": "Tangent-to-tangent length, 6 to 32 m in whole metres; over 20 m it carries a second transformer",
+  "gui.icheme.equipment_constructor.desalter.pressure": "Pressure",
+  "gui.icheme.equipment_constructor.desalter.pressure.hint": "Operating pressure, absolute: the desalter's built-in pressure control holds it unless you set another. A desalter sized on a sheet takes the sheet's. Steps of 50 kPa",
   "gui.icheme.equipment_constructor.desalter.held": "Holds %s m³, plan area %s m²",
   "gui.icheme.equipment_constructor.desalter.held.hint": "The vessel's volume, and its plan area (diameter times length), which sets how much water settles out of the oil",
   "gui.icheme.vessel.title.desalter": "Electric desalter",
