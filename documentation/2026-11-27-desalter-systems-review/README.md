@@ -38,7 +38,7 @@ Their documents are on those branches, not on this one.
 ## Open items
 
 - Owner options O1 to O9 (review, section 8).
-- Not decided by any run: which of the line's seed, the fired coils and the two regulators makes island 1587 fail
+- Not decided by any run: which of the line's seed, the oil port's stated temperature, the fired coils and the two regulators makes island 1587 fail
   (review, section 3.5); step 1 of the proposal decides it.
 - The refinery and simulator practice of sections 3.2 and 5 is named from memory, not read in this session (review,
   section 9).

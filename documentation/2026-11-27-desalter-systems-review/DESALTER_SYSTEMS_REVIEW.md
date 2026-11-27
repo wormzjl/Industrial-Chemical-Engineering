@@ -11,9 +11,10 @@ run, no world run and no delegation was made for this review.
 
 ## Summary
 
-1. **Verdict: all three combined, and the root is structural.** The flowsheet and the start procedure expose the
-   structure; the code defects were real but incidental; the working method (one world run, one new rule) kept the
-   structure out of view.
+1. **Verdict: all three combined. My reading is that the root is structural** (read in the code, not shown by a
+   run: `main` has the same structure and passes, section 2). The flowsheet and the start procedure put the first
+   flow under conditions `main` never meets; the code defects were real but incidental; the working method (one
+   world run, one new rule) kept the structure out of view.
 2. **The desalter is not what blocks.** It was built three ways. In two of them (the island cut and the unit) V-101
    holds its set with no hold of its own (branch). The owner's "worst case", an equipment on correlations outside the
    island solve, exists as the unit form and passes its seven gates (branch). The plant still does not run.
@@ -33,15 +34,16 @@ run, no world run and no delegation was made for this review.
    not solved; a dead end parks 14 to 24 t in its accounts against 0.16 t physically (branch, computed).
 7. **Island segregation** (section 5): yes, but cut where there is real holdup and a law of its own (units), not at
    exchangers or coils. Heat equipment is separated thermally: its heat leaves the hydraulic unknowns.
-8. **Proposal** (section 6): (1) the 17-node line becomes a unit gate, with three toggles replayed once each to rank
+8. **Proposal** (section 6): (1) the 17-node line is replayed with four toggles, once each, to rank
    its causes; (2) a port-line contract: one flow setter per line, chosen at dispatch, and no line contents; (3) a
    burner permissive and a simpler test-world start; (4) a boundary-unit kit, so a reactor, a membrane or an absorber
    is a law and a table, not another 1 000 lines of accounts and fences; (5) only if (1) shows the island solver cannot
    do a port line: a marching solve for port lines.
 9. **Base for future work**: `claude/desalter-unit-build-fe47a8` (`328a228a5`). It holds the other two attempts and
    the liquid-high-point work. Section 7 sorts every rule the batch built into keep, hold and superseded.
-10. **Not decided by any run**: which of the line's seed, the fired coils and the two regulators makes island 1587
-    fail. Step (1) decides it.
+10. **Not decided by any run**: which of the line's seed, the oil port's stated temperature, the fired coils and
+    the two regulators makes island 1587 fail. Step (1) decides it, and it may show that a small fix at the port is
+    enough for a functional desalter.
 
 ## 1. What was reviewed
 
@@ -75,8 +77,23 @@ All values: branch (`README.md` of batch `2026-11-24-test-world-desalter`, `DESA
 `DESALTER_UNIT_REVIEW.md` sections 6a and 6b, `LIQUID_HIGH_POINT_REVIEW.md` section 16, all at
 `claude/desalter-unit-build-fe47a8@328a228a5`).
 
+The control: `main` `95484a59b`, no desalter, passes the review world (branch). Its crude goes P-101 → the
+pumparound coolers → E-101 → H-101 → the feed valve → T-101 (read: `CrudeUnitPlant.sizing` on `main`). So the same
+coils and the same feed valve take a first flow there, with the same placeholder lines (S1) and the same feed valve
+plan (S2). What differs on that stretch (read and branch):
+
+| | `main` | Unit form, world run 2 |
+|---|---|---|
+| The line's source | P-101 on its law at the speed its drive sets; the drive holds the flow slice by slice (read: `holdCharge`, `ShaftTrain.Mode.REGULATE_FLOW`) | A generator port restated each slice at its account's enthalpy, its temperature guess the seed's 298.15 K |
+| The line's seed | Not read on `main` (candidate: the mint's own, as the branch found before layer 3's fix) | 1421.02 kPa in every junction, 250 kPa at the column's end |
+| Fire before the first flow | About 200 ticks: the column starts `HOT_TICKS` after the opening | About 6 000 ticks at 120 MW a cabin |
+| The arriving crude | 298 K from storage | 393.6 K from V-101 |
+| Regulators inside a solve | The feed valve | The oil port's valve (83.55 kg/s) and the feed valve (318.85 kg/s) |
+
 Read across the rows:
 
+- The structure of section 3.1 does not fail by itself: `main` runs on it. It fails under the conditions of the
+  right-hand column, and no run has separated them.
 - The vessel was solved twice ((b), (a)). The column was never fed in either.
 - The stretch that fails is the same in the first and the third form: the first liquid through the line from V-101's
   outlet through H-101 to the feed valve. In (b) the column's start was refused first (the defect later traced as
@@ -99,8 +116,9 @@ Read across the rows:
 - Expected (physics): a line that starts empty takes its own volume of liquid, then passes it on; the gas it held goes
   ahead of the front or out of a vent.
 - What the model has instead: no volume to fill. "Empty" is a placeholder gas in each buffer, and the first flow is a
-  run of phase changes, junction by junction, each an active-set change of the island's one Newton. Every finding from
-  the 400 Pa hull floor to (z1), (z4), (c1), (t2), (x1c) and island 1587 is on this event (branch).
+  run of phase changes, junction by junction, each an active-set change of the island's one Newton. The 400 Pa hull
+  floor, (z1), (z4), (c1), (t2), (x1c) and island 1587 are all a first flow into such a line (my reading of the
+  branch's records; the branch does not state it as one class).
 
 **S2. A unit's boundary is a mass-flow target at every nozzle.**
 
@@ -111,8 +129,10 @@ Read across the rows:
 - Read (`ColumnBlueprint`, the link `feed`): the feed valve is a required slot at the column's nozzle. H-101 is
   upstream of it. So the column's regulator works on the furnace's outlet, two-phase at 638 K, and the coils stand
   between two regulators whenever another unit feeds the column.
-- With a free end (a pump on its curve, a tank) one regulator a line is well posed, and that is `main`'s plant. Between
-  two units both ends state a flow. The rule "Lower target wins" then picks one inside the Newton, as an active set.
+- On `main` the line has one regulator inside a solve, the feed valve: the charge pump is on its law, and its
+  drive's flow loop acts on the speed between slices (read: `ShaftTrain.Mode`'s Javadoc; not traced further).
+  Between two units both ends state a flow inside the solve. The rule "Lower target wins" then picks one, as an
+  active set.
 - Island 1587 at its held slice (branch): 83.55 kg/s planned at the oil port, 318.85 kg/s at the feed valve.
 
 **S3. One Newton carries everything, and its only failure mode is a hold.**
@@ -186,18 +206,23 @@ None of them is why the plant does not run now.
 
 - The only test of the whole was the review world: 1 512 devices, about 6 500 ticks before the event, seven review
   batches on one server, a 3 s budget that load can break.
-- Each run was traced to one cause and answered with one rule. Section 7 counts 12 such rules in the step solver and
-  the start. `rules/physics.md` asks for the opposite: a fix in its stage that removes special cases.
+- Each run was traced to one cause and answered with one rule. Section 7 counts 12 such rules, in the step solver,
+  the runtime and the column. `rules/physics.md` asks for the opposite: a fix in its stage that removes special cases.
 - There was no test between a unit case and the world until island 1587, which is small, saved and replayable.
 
 ### 3.5 What is not decided
 
-Island 1587's failed passes were not traced (branch: "the replay counted the attempts, not the passes"). Three
-candidates, each from the read of section 3.1, none ranked by a run:
+Island 1587's failed passes were not traced (branch: "the replay counted the attempts, not the passes"). Four
+candidates, the differences from `main` in section 2, none ranked by a run:
 
 1. The seed: nitrogen at 1421 kPa and 298 K in every junction, against 250 kPa at the far end (S1).
-2. The fired coils: design fire, set-point heat inside the Newton, on a first flow (S3).
-3. The two regulators: 83.55 kg/s against 318.85 kg/s on one line with no capacity (S2).
+2. The oil port's state: solved at the account's enthalpy from the seed's 298.15 K guess, 95 K under the oil's (the
+   unit review's candidate (1)). The cheapest to fix: a few lines in `DesalterCut.give`.
+3. The fired coils: design fire for about 6 000 ticks, set-point heat inside the Newton, on a first flow (S3).
+4. The two regulators: 83.55 kg/s against 318.85 kg/s on one line with no capacity (S2).
+
+If 1 or 2 decides it, the desalter runs after a fix at the port, and the structural steps are an improvement, not a
+condition.
 
 The experiment that decides: section 6.4, step 1.
 
@@ -236,7 +261,7 @@ Where to cut, and where not:
 | Cut | Verdict | Reason |
 |---|---|---|
 | The two sides of an exchanger in two islands, coupled by the heat in transit (`ExchangerCoupling`) | Exists; keep | Each side's fluid is its own network |
-| At a unit with real holdup and its own law: column, still, desalter, later reactor, absorber, membrane | Exists for six kinds (read: `ColumnOperation`, `Stills`, `Converters`, `Ejectors`, `Separators`, `DesalterCut` implement `IslandCoordinator.Ports`); make it the rule | The holdup is real, so the account is physics, and a cycle's lag is small against its residence time (V-101: 20 s against 956 s) |
+| At a unit with real holdup and its own law: column, still, desalter, later reactor, absorber, membrane | Exists for four kinds with accounts: `ColumnOperation`, `Stills`, `Converters`, `DesalterCut` (read: they implement `IslandCoordinator.Ports`; `Ejectors` and `Separators` use the hook for plans only); make it the rule | The holdup is real, so the account is physics, and a cycle's lag is small against its residence time (V-101: 20 s against 956 s) |
 | At an exchanger's passage or a coil, as a unit with accounts | Do not | It has no holdup. Each cut parks a cycle's flow (159 kg/s × 20 s = 3.2 t, computed) and delays a pressure change by a cycle; this train has seven such items |
 | Inside a line: hydraulics apart from heat and phase | Proposed (section 6.2) | This is the segregation heat equipment needs: thermal, not geographic |
 
@@ -268,7 +293,10 @@ For an island whose boundaries are unit ports, pumps' supplies and voids:
 - The coordinator plans the pair together: flow = the least of the offer, the demand and what the line passes wide
   open. The valve at the other end stands open for the slice. "Lower target wins" leaves the pass loop for these
   lines.
-- The line's junctions take the offered stream from the first slice. No nitrogen, no ambient guess, no adoption rule.
+- The line's junctions are built on the offered stream at the first slice with a flow. This is one rule at the
+  build, in place of the ambient guess and of (z4)'s adoption in the pass loop. Conservation stays exact as it is
+  for a buffer today (D46): the rule states where the buffer's mass is booked when it is sized and replaced, and its
+  gate closes moles and energy over the first opening.
 - Later, as an owner option: a line's own volume as a booked delay (a line pack), if a fill time should be seen.
 
 ### 6.3 If the island solver cannot do a port line (decided by step 1)
@@ -277,8 +305,8 @@ A marching solve for port lines that are a chain, with parallel groups (H-101's 
 
 - One unknown a branch, the mass flow. March from the source: each element's drop from the same `Pipe.pressureDrop`
   and valve kernels, each heat from the same `HeatLaw` kernels, one PH flash an element.
-- The end pressure falls as the flow rises, so a bracketed root finds the flow and always returns. No active set, no
-  phase layout, no seed.
+- The end pressure should fall as the flow rises, so a bracketed root finds the flow (candidate: a duty-limited
+  coil or the velocity cap could break the monotony; a gate must show it). No active set, no phase layout, no seed.
 - Cost for island 1587: about 17 elements × 40 trials, some 700 flashes (computed), against 30 779 with no result.
 - It is a second solve strategy, not a second set of laws: the kernels are shared. It is still a risk of a twin, so it
   waits for step 1's evidence and the owner's word.
@@ -290,11 +318,14 @@ proposed now.
 
 ### 6.4 Steps
 
-1. **Island 1587 as a unit gate** (`holdGates`): an oil source at V-101's state, the port valve, H-101's two cabins,
-   the feed valve, a void at 250 kPa, built by `PlantBuilder`, no world. Then three variants, each replayed once,
-   alone: (a) the junctions built on the offered oil in place of the seed; (b) H-101 at limit 0; (c) the feed valve
-   open with no target. Done: a table of commit or hold with the solver's counters for the base and each variant.
-   It ranks section 3.5 and chooses between 6.2 alone and 6.2 with 6.3.
+1. **Island 1587, ranked.** First on its saved checkpoint at 6388 (the unit branch's replay,
+   `tmp/desalter-unit-build/world-run-2/` in that worktree), because a rebuilt case failed to reproduce a hold once
+   before (O11). Four variants, each replayed once, alone: (a) the junctions built on the offered oil in place of
+   the seed; (b) the oil port stated at V-101's temperature; (c) H-101 at limit 0; (d) the feed valve open with no
+   target. Done: a table of commit or hold with the solver's counters for the base and each variant. Then the same
+   line as a unit case built by `PlantBuilder`, shown to hold as the checkpoint does; it becomes a gate in
+   `holdGates` once it passes. The table ranks section 3.5 and chooses between a port fix alone, 6.2, and 6.2 with
+   6.3.
 2. **The port-line contract** (6.2) on the desalter's oil and brine lines and the column's feed line. Done: the gate
    of step 1 commits its first opening inside the 3 s budget and runs to the design flow; (z4)'s adoption and the
    port seed are deleted for these lines.
@@ -362,9 +393,9 @@ desalter line.
 | # | Decision | Options | Recommended |
 |---|---|---|---|
 | O1 | The desalter's form | (A) the unit, as built; (B) back to the in-island vessel with real valves | A |
-| O2 | The first step | (a) step 1, the 17-node gate and its three variants; (b) trace island 1587's passes as the branch's (s1); (c) another world run | (a): it ranks three causes at once and leaves a gate |
+| O2 | The first step | (a) step 1, island 1587's checkpoint with its four variants; (b) trace island 1587's passes as the unit review's (s1); (c) another world run | (a): it ranks four causes at once and leaves a gate |
 | O3 | The port-line contract (6.2) | (a) build it after step 1; (b) keep "Lower target wins" and the placeholders, and fix the event in the solver | (a) |
-| O4 | F-a, the startup heater H-102 | (a) remove it: the desalter runs cold until the pumparounds warm the crude, 12 % of the salt removed against 93 % (branch, computed), with a COLD notice; (b) keep it | (a) |
+| O4 | F-a, the startup heater H-102 | (a) remove it, and the wash stays shut until V-101 is warm, as in a real unit: cold, the wash leaves with the oil (run 55 at 299 K: N = 0.011, 98.9 % of the wash carried into the oil; that wet feed dropped the column's feed target in run 54; branch). Until then the crude passes unwashed, no salt removed against 93 %, with a COLD notice; (b) keep it. Not offered: no heater with the wash running cold, which sends the water to H-101 and the tower | (a), as a pair: no heater, and a warm permissive on the wash |
 | O5 | F-d, the test world's first state | (a) built charged with crude at rest, as a plant after cold circulation; an exception to D54 for this build only; saves about 6 400 ticks a run; (b) from empty | (a) |
 | O6 | The burner permissive (heater plan H2) | (a) fire follows the pass flow below a least flow; (b) the still-tubes rule of 2026-11-17 stays | (a) |
 | O7 | The marching solve (6.3) | Decided after step 1's table, not now | wait |
@@ -382,3 +413,6 @@ desalter line.
   the guide were read, no line count of shared code was made); the cost figure of 6.3; whether each "keep" row applies
   to `main` alone.
 - The ranking of section 3.5 is open by design.
+- Not examined: closed loops of units (an absorber and its stripper, a reactor's recycle). With an account at each
+  unit and each line's flow the least of offer and demand, a closed loop needs one inventory left free; the contract
+  of 6.2 does not yet say which. An open item for the kit's plan (step 5).
