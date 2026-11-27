@@ -305,6 +305,14 @@ package.
   desalter), `BuiltInInputsTest` (the three readings, an unknown role), `DesalterOperationTest` (a unit with a safety
   valve fitted and piped to a void: no hold, no relief connection, nothing carried). `BuiltInInputs.read` takes its
   missing views through a lambda, so a cached view reads without a world.
+- 2026-11-27: WP6 W2, the one world run (parent's word; `43092e699`, the 20,000-tick timeout; report and log in the
+  worktree's `tmp/wp6-run/`, the saved world in `tmp/wp6-run/world/`). The review passed (exit 0), no hold: island 1587
+  held once at committed 6,388 and went on. Steps: valves 167, settle 187, drive 200, fuel 400, fill 6,308, warm 6,508
+  (its 200-tick cap, unwarmed), fed 6,809. V-101 at 1,421.0 kPa with no gas; the feed at the tower 477.5 mol/s at
+  6,509 and 615.8 mol/s (137.5 kg/s) at 6,809, against the bar of 355.2. Found, no change made: the review's wait ends
+  at its first call (the source's form), so its 1,600 ticks did not run; the charge pump at its top speed gives 131.7
+  of its 167.4 kg/s; H-101 at NO_FUEL through WARM, both radiant outlets at 638.1 K by 6,809; the column's composition
+  solve refused (INFEASIBLE_SPECIFICATION).
 
 ## Open items
 
