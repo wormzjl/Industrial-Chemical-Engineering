@@ -945,6 +945,24 @@ Their documents are on those branches, not on this one.
     `ProcessUnitTest`'s left-out nozzle and room methods; on a scratch copy with only the barrels both pass.
   - WP7 step 3 and the merge preparation are briefed (`tmp/port-lines-briefs/WP7-3.md`, `MERGE-PREP.md`), not sent:
     they wait for the decision on F2.
+- 2026-11-28 01:10: world run 4, the one replay of run 3 on the same code (build thread, `f6b1b870a`; report
+  `tmp/world-run-4/REPORT.md` in its worktree; the figures below read by the parent in the run's log). Exit 0, the 7
+  required tests passed, no HELD line. F2 stays; FIXES-1 is closed.
+  - F2's test, at every report from 5,998 to 7,598 (measured): the coolers' tubes book 13,093 / 21,012 / 13,238 kW (run
+    2: 3,978 / 5,948 / 0), their outlets 341.8, 404.5 and 429.0 to 430.5 K; E-101's tube and shell agree within 1.4 %
+    (15 % apart in run 2's save). So cooler 3's heat does reach its stream, and the E-101 gap was the uneven delivery.
+  - The start (measured): fill 5,497, warm on its cap at 626.9 K (1.25 K under the band), first fed line 166.30 kg/s,
+    review end 7,598 at 1.005 of the design feed. H-102 fires 17.6 MW at 5,998 and nothing by 7,598.
+  - The desalter, F3's lines (measured): salt 149.2 to 146.4 mg/kg in, 15.6 to 14.5 out, removed 0.895 to 0.901
+    (sizing 0.901); crude in 159.42, wash 7.97, oil out 159.47, brine 7.89 kg/s at 7,598.
+  - Still moving at the end: E-101's tube outlet (+15.3 K over three reports), H-101's absorbed duty (-9.9 MW), the
+    stripping steam (5.74 toward 5.96 kg/s). The column refuses its first solve at 5,998 and accepts a COMPOSITION
+    solve by 6,398, as in run 2.
+  - Burners: fired over radiant plus convection is 0.88 at 7,598 (computed), so the earlier "firing above demand" is
+    the demand line reading the radiant coil alone (candidate, from the numbers only).
+  - The wall budget: runs 2, 3 and 4 waited 2 s, 3 s and 2 s between t=5,356 and the fill's end; only run 3 held. That
+    the charge islands' solve there stands at the 3 s budget stays a candidate (no job time is logged). Open item.
+  - Sent: WP7 step 3 (`tmp/port-lines-briefs/WP7-3.md`).
 ## Open items
 
 - Whether the port line's first opening commits on the new branch without (v1)'s re-layout after a device change:
