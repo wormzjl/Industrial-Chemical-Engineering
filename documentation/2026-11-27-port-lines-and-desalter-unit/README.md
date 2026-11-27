@@ -379,6 +379,7 @@ package.
     | Sizing log: H-101 duty, vapour, cabin; E-101 approach, need | 70.665 MW, 0.38360, 77.73; 41.33, 1,192 | 70.610, 0.38362, 77.67; 41.18, 1,195 | - | W |
     | Sizing log: T-101 condenser (typed-drop run) | 29.234 MW | 30.056 | - | V |
     | Sizing log: cold start, heaters' spare, fuel; crude at H-102 | 152.6 MW, 32.6 %, 69.4 MW; 131.4 °C | 152.5, 32.7, 69.3; 131.5 | - | W |
+- 2026-11-27: WP8 step 0, the column's port pressures (read only; `tmp/wp8-inventory/INVENTORY.md`). Every world port of the test column stands at the top, 2.50 bar, because its preset authors a stage drop of 0 with an 8 m diameter; the stages stand 4 to 20 kPa higher (2.54 to 2.70 bar, the sheet's solved profile). No code zeroes the drop for a diameter, and no table moves a port. Options (a) set at the start from the design's hydraulic drop, (b) moved per table, (c) per cycle; (a) recommended.
 ## Open items
 
 - For the owner: P-101 stands at the centrifugal pump's head limit (204.0 of 204.5 m) with 14.7 % spare over the run's flow
