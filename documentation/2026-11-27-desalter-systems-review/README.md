@@ -461,6 +461,20 @@ Their documents are on those branches, not on this one.
   a set pressure for V-101; the pump stays. The reason: 1 000 kPa stands 268 kPa over the highest bubble pressure
   (732 kPa), 85 under what the pump serves with its 20 % excess (1 085 kPa), and far over what the oil line needs.
   A sizing that moves, a new warning or gas at V-101 stops the build. No world run.
+- 2026-11-27: 1b at 1 000 kPa stopped by its own rule and withdrawn; nothing of it committed (the build worktree's
+  `tmp/wp6-run/sample-1b/`). Measured in the sample's sizing log, old against new: T-101 from 7.50 to 8.00 m with its
+  condenser from 29.23 to 35.39 MW, E-101 and a pumparound cooler resized, three lines resized, H-101's duty from
+  70.66 to 73.33 MW and its outlet vapour from 0.384 to 0.541, the V-101 path's spare from 10.08 to 5.13 bar. P-101
+  and V-101's own results did not move beyond rounding. Cause (the build thread's read): on the sheet every unit
+  after V-101 takes V-101's pressure less its drops, so H-101's outlet stood 4.2 bar lower at the same 638.15 K and
+  carried more vapour to the column.
+  - What this shows: the sheet lets the oil line's pressure down at the column, the world lets it down at V-101's
+    port valve (H-101's outlet at 2.6 bar and 78 % vapour, measured). The column's design rests on that place. It
+    is the design point already listed for the owner, and it is not this fix's to settle.
+- 2026-11-27, 19:55: decided by the parent in the owner's absence, in place of 1b: V-101 keeps 1 421 kPa, now as its
+  own set, so nothing after it moves; H-102's typed drops at its coils' values; P-101's outlet set raised to the
+  smallest value that gives 1.20 times the run flow through the world's line at full speed. The numbers come before
+  any sample is written. Only P-101's rows and the streams before V-101 may move; anything else stops the build.
 
 ## Open items
 
