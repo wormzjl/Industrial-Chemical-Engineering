@@ -5,7 +5,8 @@ vessel, the island cut, the unit on a cycle), the cause of their holds by class 
 proposal for the desalter, for island segregation and for later units (reactors, membranes, absorbers).
 
 Status: Concluded 2026-11-27 (a review; no code). Branch `claude/desalter-systems-review-e0b4ff`, cut from `main`
-`95484a59b`. Its options O1 to O9 wait for the owner.
+`95484a59b`. The owner decided options O1 to O9 on 2026-11-27 (review, section 10); O7 waits for step 1's table.
+Step 1, the replay of island 1587's checkpoint, is not started.
 
 ## Documents
 
@@ -35,9 +36,16 @@ Their documents are on those branches, not on this one.
 - 2026-11-27: the review written in the main thread from the four branches' records and the code reads above. No
   Gradle run, no world run, no delegation. Scratch copies of the branches' documents in `tmp/desalter-review/`.
 
+- 2026-11-27: the owner's decisions, asked option by option: O1 the unit; O2 the four-variant replay of island
+  1587's checkpoint; O3 the port-line contract after step 1; O4 keep H-102; O5 from empty; O6 fire follows the pass
+  flow; O8 the kit with the first new unit; O9 a new branch from `main`. O4, O5, O8 and O9 are not the review's
+  recommendations; section 10 states what they change.
+
 ## Open items
 
-- Owner options O1 to O9 (review, section 8).
+- Step 1 (review, section 6.4) needs a sub-thread and the owner's approval of it; not started.
+- O7, the marching solve, waits for step 1's table.
+- The new branch from `main` (O9): the independence of each "keep" row of section 7 is not checked.
 - Not decided by any run: which of the line's seed, the oil port's stated temperature, the fired coils and the two regulators makes island 1587 fail
   (review, section 3.5); step 1 of the proposal decides it.
 - The refinery and simulator practice of sections 3.2 and 5 is named from memory, not read in this session (review,

@@ -44,6 +44,7 @@ run, no world run and no delegation was made for this review.
 10. **Not decided by any run**: which of the line's seed, the oil port's stated temperature, the fired coils and
     the two regulators makes island 1587 fail. Step (1) decides it, and it may show that a small fix at the port is
     enough for a functional desalter.
+11. **Owner decisions** of 2026-11-27 on options O1 to O9, and what they change in the steps: section 10.
 
 ## 1. What was reviewed
 
@@ -416,3 +417,45 @@ desalter line.
 - Not examined: closed loops of units (an absorber and its stripper, a reactor's recycle). With an account at each
   unit and each line's flow the least of offer and demand, a closed loop needs one inventory left free; the contract
   of 6.2 does not yet say which. An open item for the kit's plan (step 5).
+
+## 10. Owner decisions (2026-11-27)
+
+Given in the session after the review, option by option:
+
+| # | Decision | Against the recommendation |
+|---|---|---|
+| O1 | (A) the unit on its cycle | as recommended |
+| O2 | (a) island 1587's checkpoint with its four variants | as recommended |
+| O3 | (a) the port-line contract, built after step 1 | as recommended |
+| O4 | (b) keep H-102 | not (a) |
+| O5 | (b) the test world starts from empty | not (a) |
+| O6 | (a) fire follows the pass flow | as recommended; it revises the still-tubes rule of 2026-11-17 |
+| O7 | waits for step 1's table | as recommended |
+| O8 | (b) the boundary-unit kit with the first new unit | not (a) |
+| O9 | (b) a new branch from `main` | not (a) |
+
+What the decisions change in section 6.4:
+
+- **Step 1** is unchanged. It is a measurement on `claude/desalter-unit-build-fe47a8`'s saved checkpoint, so it runs
+  in a scratch worktree of that branch and commits nothing there. Its table is recorded in this batch.
+- **O9 (b)**: the work moves to a new branch from `main`, in this order:
+  1. the "keep" rows of section 7, each first shown to stand alone on `main` with its own gate (their independence
+     is a candidate today);
+  2. the desalter as a feature and the unit (O1), without the 12 "hold" rules;
+  3. the port-line contract (O3) on the unit's and the column's port lines. The unit's port nodes rely on (z4)
+     today (the unit plan's step 5), and (z4) is a "hold" rule, so 2 and 3 land together or the unit's port gates
+     wait for 3;
+  4. the burner permissive (O6) with the heater plan's F1 and F2;
+  5. the test world as it is (O4, O5) and its one world run.
+
+  A "hold" rule comes over only where step 1's table or a gate on the new branch shows it is needed, each as its own
+  decision. The four old branches are then superseded; bringing their documents to `main` is a documentation-only
+  merge, the owner's call.
+- **O4 (b) and O5 (b)**: the start keeps its FILL and WARM steps, and every world run keeps about 6 400 ticks of
+  fill before V-101's oil outlet first opens (branch: 6308 and 6504). The wash runs from the start on a crude that
+  H-102 heats (run 57: 403.15 K at 19.49 MW, branch), so the cold-wash case of O4 (a) does not arise while H-102
+  fires.
+- **O6 (a) with O5 (b)**: H-101 no longer fires through the fill, so candidate 3 of section 3.5 loses its 6 000
+  ticks of fire before the first flow. Step 1's variant (c) measures the same condition on the checkpoint.
+- **O8 (b)**: step 5 leaves this batch. Its open item, closed loops of units (section 9), goes with it to the first
+  new unit's plan.
