@@ -45,7 +45,7 @@ public final class ColumnTestWorldReviewWorld {
 
     static final String BATCH = "review-column-test-world";
 
-    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = BATCH)
+    @GameTest(template = "empty", timeoutTicks = 20000, batch = BATCH)
     public static void theColumnTestWorldStartsItsPlant(GameTestHelper helper) {
         AssemblyGameTests.clearStartControls(helper);
         if (!BATCH.equals(System.getProperty(ReviewBatch.PROPERTY, ""))) {

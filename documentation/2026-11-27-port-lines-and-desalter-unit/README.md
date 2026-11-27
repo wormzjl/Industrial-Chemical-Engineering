@@ -324,10 +324,10 @@ package.
   duty's fuel, so the fuel it burns beyond the stream's need goes up the stack (on the rig 6.2 MW fired for one slice
   against 2.2 MW the next); with both islands dispatched together NO FUEL shows for the first flowing slice (read, not measured). Not
   measured: a heater whose stream stops for less than a slice; the duty bound per step (slice averages only).
-- WP6: the world run (W2) waits for the parent's word. The review's GameTest has no timeout
-  (`Integer.MAX_VALUE`); vanilla autosaves every 6,000 server ticks, logged at DEBUG only (read), so a run killed by
-  hand keeps a held state only if an autosave fell after the hold began; the checklist proposes a 20,000-tick timeout
-  (not made).
+- WP6: the review's GameTest has `timeoutTicks = 20000` (the source's `Integer.MAX_VALUE`; a deliberate difference,
+  the parent's decision for W2, listed in the worktree's `tmp/wp5-inventory/RESIDUAL.md`): a run that never ends fails
+  the test, and the server saves the world on its stop. Vanilla also autosaves every 6,000 server ticks, logged at
+  DEBUG only (read).
 - WP6 E: the desalter's three heads and cables are not seen in a client, and the equipment drawings
   (`tools/equipment-drawings`) are not rendered (Python is a stub here): a look for the owner's client check.
 - WP6 E: the safety valve is inert on a unit desalter until the design-pressure package gives the unit a relief law
