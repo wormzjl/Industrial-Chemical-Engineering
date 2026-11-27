@@ -585,6 +585,20 @@ Their documents are on those branches, not on this one.
     (c) every cycle: every port island recompiles every 5 s. The build thread recommends (a). Put to the owner.
   - Met in passing, not traced: `V3EditorDraft` line 134 never reads its drop field back; the sump's level head is
     in no profile; whether the world's saved point holds its design hydraulics cannot be told without a run.
+- 2026-11-27: the owner chose "Set at start". The parent's read before the brief (nothing built, nothing sent):
+  - Read: the test world's column saves no clean hydraulic reference. `CrudeUnitPlant` lines 757 and 934 call the
+    two-argument `ColumnDesign.of`, and `SizedPlant` (line 541) drops the sized column's layout. A constructor
+    template saves none either (`EquipmentNetwork` line 886). So option (a) as put to the owner would move no port in
+    the test world: the inventory's candidate is refuted, and the parent's +4.6 to +20.0 kPa rested on it.
+  - Read: V3's own stage rule is j - 1 (`V3ColumnProblemResolver` line 238, `V3HeatFeasibility` lines 43 and 52);
+    `ColumnSolve` lines 412, 438 and 509 use j. The 23,000 Pa of two tests are fixtures, not the sample's column.
+    The inventory's +12.3 kPa for tray 28 is a slip: 27 intervals of 512.8 Pa are +13.8 kPa (computed).
+  - Put to the owner: where a column with no saved reference gets its ports' pressures. P1, the saved design only
+    (the test world made to carry the sized run's reference; a template stays at the top pressure). P2, from the
+    start's own solve (each port registered once when the start's table is applied; every sized column covered).
+    In both, the solve takes the feed and the steam at the port's registered pressure, not at a second rule.
+  - The fix's brief is a draft (`tmp/port-lines-briefs/WP8-1.md`): its build was not in the owner's approval of the
+    read-only step, so it waits for the owner's word.
 
 ## Open items
 
