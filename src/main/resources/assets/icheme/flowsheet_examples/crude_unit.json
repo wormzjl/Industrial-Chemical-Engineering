@@ -135,7 +135,7 @@
       "y": 60,
       "params": {
         "target": "outlet",
-        "pressure": 1600000.0
+        "pressure": 1880000.0
       }
     },
     {
@@ -187,8 +187,8 @@
         "coils": "series",
         "target": "outlet",
         "temperature": 403.15,
-        "radiant_drop": 0.5e5,
-        "convection_drop": 0.3e5
+        "radiant_drop": 106000.0,
+        "convection_drop": 134000.0
       }
     },
     {
@@ -197,7 +197,10 @@
       "name": "V-101",
       "x": 250,
       "y": 189,
-      "params": {}
+      "params": {
+        "pressure_mode": "set",
+        "pressure": 1421019.656463519
+      }
     }
   ],
   "streams": [

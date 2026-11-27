@@ -20,7 +20,8 @@ final class DesalterMixedInletTest {
         MaterialRuntime.with(catalog, network, () -> {
             var model = FluidThermodynamics.forNetwork(catalog, network);
             var design = V3ColumnPresets.input(catalog.presets().column(catalog.presets().network().defaultColumnPreset()), catalog);
-            double p = 1421e3;
+            // V-101's pressure as the start first reads it: the sheet's set.
+            double p = CrudeUnitPlant.DESALTER_PRESSURE;
             double t = CrudeUnitPlant.Rig.mixedInlet(model, design, p);
             // The same mix by hand: each inlet's fluid enthalpy at its own temperature, their sum at the mix's.
             var ids = model.components();

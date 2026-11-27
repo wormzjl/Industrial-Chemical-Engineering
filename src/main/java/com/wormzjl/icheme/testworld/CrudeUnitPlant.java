@@ -394,10 +394,10 @@ public final class CrudeUnitPlant {
                         + ",\"tube_drop\":0.5e5,\"shell_drop\":0.3e5}")),
                 new Flowsheet.Unit(HEATER, "fired_heater", HEATER, 230, 290, json("{\"coils\":\"series\",\"target\":\"outlet\",\"temperature\":" + input.feedTemperatureKelvin()
                         + ",\"radiant_drop\":5.1e5,\"convection_drop\":2.5e5}")),
-                new Flowsheet.Unit(WASH_PUMP, "pump", WASH_PUMP, 130, 250, json("{\"target\":\"outlet\",\"pressure\":" + CHARGE_PRESSURE + "}")),
+                new Flowsheet.Unit(WASH_PUMP, "pump", WASH_PUMP, 130, 250, json("{\"target\":\"outlet\",\"pressure\":" + WASH_PRESSURE + "}")),
                 new Flowsheet.Unit(STARTUP_HEATER, "fired_heater", STARTUP_HEATER, 110, 130, json("{\"coils\":\"series\",\"target\":\"outlet\",\"temperature\":" + STARTUP_OUTLET
-                        + ",\"radiant_drop\":0.5e5,\"convection_drop\":0.3e5}")),
-                new Flowsheet.Unit(DESALTER, "desalter", DESALTER, 250, 189, json("{}")));
+                        + ",\"radiant_drop\":" + STARTUP_RADIANT_DROP + ",\"convection_drop\":" + STARTUP_CONVECTION_DROP + "}")),
+                new Flowsheet.Unit(DESALTER, "desalter", DESALTER, 250, 189, json("{\"pressure_mode\":\"set\",\"pressure\":" + DESALTER_PRESSURE + "}")));
         for (int s = 0; s < door.steam().size(); s++) {
             var row = door.steam().get(s);
             streams.add(new Flowsheet.Stream(sheetName("steam" + (s + 1)), sheetName("steam" + (s + 1)), null, new Flowsheet.End(TOWER, ColumnUnit.steamPort(row)),
@@ -643,10 +643,25 @@ public final class CrudeUnitPlant {
     }
     /**
      * The crude from storage, K and Pa: 25 °C, at a storage tank's 1.5 bar, so the charge pump makes the line's head and its drive holds the flow (PUMP_DRIVE_FLOW_REVIEW.md); the charge pump's outlet, Pa
-     * (16 bar: the coolers' and the exchanger's tube drops, the heater's coils, 7.6 bar, and the feed valve above the tower's
-     * 2.5 bar); the residue's outlet from the residue exchanger, K (200 °C, as the sheet example's E-101).
+     * (18.8 bar; batch 2026-11-27-port-lines-and-desalter-unit, WP6, the owner's choice (i)): a rise of 1,730 kPa, head 204.0 m,
+     * at the centrifugal pump's limit (PUMP_HEAD, 204.5 m). Through the world's line into V-101 at its set it gives 1.147 of the
+     * run's flow at its top speed, short of the 20 % spare, until a multistage pump exists (computed on its law; 16 bar before,
+     * 0.818 of the run's flow); the wash pump's outlet, Pa (16 bar, over V-101's set); the residue's outlet from the residue
+     * exchanger, K (200 °C, as the sheet example's E-101).
      */
-    public static final double CRUDE_TEMPERATURE = 298.15, CRUDE_SUPPLY = 1.5e5, CHARGE_PRESSURE = 16e5, RESIDUE_TEMPERATURE = 473.15;
+    public static final double CRUDE_TEMPERATURE = 298.15, CRUDE_SUPPLY = 1.5e5, CHARGE_PRESSURE = 18.8e5, WASH_PRESSURE = 16e5, RESIDUE_TEMPERATURE = 473.15;
+    /**
+     * The startup heater's typed coil drops, Pa: its built coils (two of 316 m at a 0.146 m bore) at the charge pump's design
+     * flow, 730 m3/h, by flow squared from what they took in the test world (WP6 W2's read-back: convection 75.3 and radiant
+     * 59.9 kPa of friction at 131.7 kg/s, 0.152 m3/s). The crude passes them in the steady run with no fire, so the sheet
+     * counts them: 0.3 and 0.5 bar typed before.
+     */
+    public static final double STARTUP_RADIANT_DROP = 1.06e5, STARTUP_CONVECTION_DROP = 1.34e5;
+    /**
+     * V-101's set pressure, Pa: what the run left at its inlet before it had a set (WP6), so no stream after it moves. It
+     * stands 689 kPa over its crude and wash's highest bubble pressure, 732 kPa at the startup heater's 130 °C set.
+     */
+    public static final double DESALTER_PRESSURE = 1421019.656463519;
     /** The heater's fuel gas supply, Pa: methane at 3 bar. */
     public static final double FUEL_SUPPLY = 3e5;
 
