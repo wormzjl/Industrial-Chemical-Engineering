@@ -541,4 +541,63 @@ class DesalterOperationTest {
         assertEquals(0, w.cut.clamped(), "no account's clamp made moles");
         assertTrue(w.held.isEmpty(), "no hold: " + w.held);
     }
+
+    /**
+     * Step 8: what the view shows of the unit ({@link DesalterOperation#shown}), whose vessel is no island node. Its contents
+     * stand in the view's rows (oil, aqueous, gas) as the table states them: each component's moles over the three rows are
+     * the contents', each row's volume the reading's, the volume their sum and the capacity the vessel's. So the built-in
+     * inputs (BuiltInInputs: DESALTER:PRESSURE reads the state's pressure, DESALTER:INTERFACE the height of row 1) read the
+     * set and the layer's height. The tank's condensed head ({@link TankOutlets#head}) is the two layers' weight, the water
+     * below, and the contents (the Contents table) state the salt the unit holds.
+     */
+    @Test
+    void theViewStatesTheContentsByTheTable() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        var list = w.model.components();
+        double[] crude = new double[list.size()];
+        crude[list.indexOf("N-pentane")] = .95;
+        crude[list.indexOf("Water")] = .05;
+        long id = desalter(w, crude, Map.of("salt", Map.of("N-pentane", 1e-4)), 14e5, 20, .05, 14e5, false);
+        w.runTo(20000);
+        var geometry = SMALL.fluidGeometry();
+        var spec = w.registry.registrations().get(id).spec();
+        var operation = w.cut.operation();
+        var shown = operation.shown(id, geometry.capacity());
+        var reading = operation.reading(id);
+        var state = shown.state();
+        assertNotNull(state, "a table in force");
+        assertTrue(shown.tick() > 0 && shown.tick() <= w.ledger.onlineTick() && (shown.tick() - DesalterOperation.cycleAfter(id, 0)) % DesalterOperation.CYCLE_TICKS == 0,
+                "the tick of a cycle on the unit's grid: " + shown.tick());
+        assertEquals(SET, state.pressure(), 0, "the state at the set");
+        assertEquals(reading.temperature(), state.temperature(), 0, "at the table's temperature");
+        double[] v = state.phaseVolumes(), r = reading.volumes();
+        assertArrayEquals(new double[]{r[1], r[2], r[0]}, v, 0, "the rows oil, aqueous, gas: the reading's volumes");
+        assertEquals(v[0] + v[1] + v[2], state.volume(), 0, "the volume the phases' sum");
+        assertEquals(geometry.capacity(), state.capacity(), 0, "the vessel's capacity");
+        assertEquals(geometry.capacity(), state.volume(), .5, "the vessel full");
+        // Each component's moles over the three rows are the contents'.
+        var rows = state.phaseMoles();
+        double[] held = w.ledger.desalter(id).contents().account().moles();
+        double most = 0, worst = 0;
+        for (double x : held) most = Math.max(most, x);
+        for (int i = 0; i < held.length; i++) worst = Math.max(worst, Math.abs(rows[0][i] + rows[1][i] + rows[2][i] - held[i]) / most);
+        assertTrue(worst <= 1e-12, "the rows hold the contents: " + worst);
+        // DESALTER:INTERFACE: the height of the free water, at its set within the layer's 0.1 % (gate 2).
+        double layer = geometry.volumeAt(spec.interfaceSet()), height = geometry.heightAt(Math.min(v[1], geometry.capacity()));
+        assertEquals(spec.interfaceSet(), height, geometry.heightAt(layer * 1.001) - spec.interfaceSet(), "the interface at its set height");
+        // The head: the water below, the oil over it, each at its own density.
+        double[] weights = w.model.molecularWeights(), mass = new double[2];
+        for (int k = 0; k < 2; k++) for (int i = 0; i < weights.length; i++) mass[k] += rows[k][i] * weights[i];
+        double hw = geometry.heightAt(v[1]), top = geometry.heightAt(v[0] + v[1]);
+        double law = 9.80665 * (mass[1] / v[1] * hw + mass[0] / v[0] * (top - hw)), head = TankOutlets.head(state, geometry, spec.levelHeight(), weights);
+        assertEquals(law, head, 1e-12 * law, "the two layers' weight");
+        var contents = TankOutlets.contents(FluidWorldAuthority.contentsAxis(w.catalog, w.model), state, shown.tags(), list);
+        System.out.println("UNIT_VIEW tick=" + shown.tick() + " P=" + state.pressure() + " T=" + state.temperature() + " rows=" + java.util.Arrays.toString(v)
+                + " moles=" + worst + " interface=" + height + " set=" + spec.interfaceSet() + " head=" + head + " carried=" + shown.carried()
+                + " salt=" + (contents == null ? null : contents.salt()));
+        assertNotNull(shown.carried(), "the outlets' carry-over by the table");
+        assertNotNull(contents, "the contents read");
+        assertTrue(contents.salt() != null && contents.salt() > 0, "the contents state the salt: " + contents.salt());
+    }
 }

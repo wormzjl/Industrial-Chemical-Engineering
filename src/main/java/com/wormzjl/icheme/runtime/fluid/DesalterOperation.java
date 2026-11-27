@@ -492,4 +492,31 @@ public final class DesalterOperation {
         if(t!=null&&u!=null){var n=u.contents().account().moles();volumes=new double[]{phaseVolume(t,n,GAS),phaseVolume(t,n,OIL),phaseVolume(t,n,AQ)};}
         return new Reading(t==null?Double.NaN:t.temperature,t==null?Double.NaN:t.pressure,volumes,r.field,t!=null&&t.gas,r.notices,r.reading);
     }
+    /**
+     * What a view shows of a unit (plan section 6, "The view"): the tick of its last cycle on its grid; its contents as its
+     * table in force states them, in the view's rows (oil, aqueous, gas), the volume the sum of the three phases', the mass the
+     * fluid's; what its outlets carry beside their own phase by that table; the contents' tags on the world list (null
+     * untagged). The state and the carry-over are null without a table or contents.
+     */
+    public record Shown(long tick,FluidView.State state,FluidView.CarryOver carried,TagSet tags) {}
+    /**
+     * Unit {@code unit}'s {@link Shown} in a vessel of {@code capacity} m³, or null for a unit with no run: arithmetic on the
+     * table's shares and molar volumes, as the cycle reads them, never a flash.
+     */
+    public Shown shown(long unit,double capacity) {
+        var r=runs.get(unit);if(r==null)return null;
+        long tick=Math.max(0,r.nextCycle-CYCLE_TICKS);
+        var u=topology.desalter(unit);var t=r.table;
+        if(t==null||u==null)return new Shown(tick,null,null,null);
+        var held=u.contents();double[] n=held.account().moles();
+        double total=0;for(double x:n)total+=x;
+        if(!(total>0))return new Shown(tick,null,null,null);
+        int[] rows={OIL,AQ,GAS};
+        double[][] moles=new double[3][n.length];double[] volumes=new double[3];double mass=0;
+        for(int k=0;k<3;k++){for(int w=0;w<n.length;w++)if(n[w]>0)moles[k][w]=n[w]*share(t,rows[k],w);volumes[k]=phaseVolume(t,n,rows[k]);}
+        for(int w=0;w<n.length;w++)if(n[w]>0)mass+=n[w]*weights[w];
+        var state=new FluidView.State(t.pressure,t.temperature,volumes[0]+volumes[1]+volumes[2],mass,volumes,moles,held.solids(),capacity);
+        var carried=new FluidView.CarryOver(t.carried.waterInOil(),t.carried.oilInWater(),null);
+        return new Shown(tick,state,carried,tagged()?cut.tagsOf(held):null);
+    }
 }
