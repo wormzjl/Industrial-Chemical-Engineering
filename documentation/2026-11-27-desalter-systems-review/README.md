@@ -976,6 +976,28 @@ Their documents are on those branches, not on this one.
   release commit: 0.38.0 (minor: the unit desalter, the multistage pump, the ports' pressures). The review batch's
   documents go to `main` after the batch, as a documentation-only merge.
   - Sent: the final lane and the release commit (`tmp/port-lines-briefs/LANE.md`).
+- 2026-11-28 02:35: the final lane on `60d5e946a` FAILED; the merge is blocked, no release commit (build thread's
+  report; figures its own, not yet read by the parent in the lane's files). The test step passed (4,550 tests, 0
+  failed), chain-100 exact, the 33 junction lines identical. Failed: the GameTest
+  `DenseFluidGameTests.aClosedCarbonDioxideLoopCrossesItsCriticalPointEveryCircuitWithNoHold` (component closure
+  0.9965 against 1e-12) and the coking campaign's seed 431 (mass closure: junctions 0.419 to 325.68 kg with no
+  boundary flow).
+  - The parent's read of the code (not yet tied to either failure): (z4)'s take mints mass inside a solve.
+    `StartSeeds.taken` returns the placeholder with an unsized buffer, `arrivingPhases` sizes it on the arriving state
+    (`sizeJunctionHoldups`: `holdupTau * rho * area * velocityLimit`), and `PassiveStepSolver.adopt` puts it into the
+    solve with nothing booked (its comment cites D46). A buffer minted on an ambient gas and re-minted on a liquid
+    gains the density ratio (computed: 325.68 / 0.419 = 777). On `main` a buffer is minted only where an island is
+    compiled, before a ledger's origin, and keeps its mass inside a revision.
+  - So the batch's placeholder package (the owner's P2 (a), `eee0b6fcf`, `d9ea39117`) breaks conservation as the
+    lane's two ledgers define it. It was not seen earlier because the GameTests and the campaign are the lane's alone.
+  - Sent: step 0, read-only with one unit probe (`tmp/port-lines-briefs/CLOSURE-0.md`): the mechanism on the
+    placeholder rig, both failures tied to it from stored output, what a fix must fit, five options ((a) the take
+    keeps the amounts, (b) a placeholder holds nothing and fills from the flow, (c) the donor pays, (d) the mint is
+    booked, (e) (z4) leaves the batch), and the rest of the lane's output (34 printed classes, the new hold classes).
+  - Rule for the choice (the parent's, before the report): no gate, bound, left-out or watch-seed change; the amounts
+    a line holds come through its pipes; if no option fits the existing structure without rewriting an owner decision
+    (D46, D55, (z4)), the batch is not merged and the options go to the owner. After any fix: one lane and one world
+    run on the final code, and the changelog and code guide lines on the take are corrected.
 ## Open items
 
 - Whether the port line's first opening commits on the new branch without (v1)'s re-layout after a device change:
