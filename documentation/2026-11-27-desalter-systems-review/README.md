@@ -258,6 +258,12 @@ Their documents are on those branches, not on this one.
   parts. C is parked on the build branch; the 42 necks stay failing in a method the lane leaves out.
 - 2026-11-27: follow-up A's last check: no test reaches `FluidNetwork`'s edit, so the relief guard's message
   stays ungated (the clause in `reliefTakes` and the fitted default are gated).
+- 2026-11-27: the owner decided follow-up C: "Keep 0.8 m". The desalter's nozzles keep taking pipes up to 0.8 m and
+  a larger pipe's neck stays drawn over the nozzle's own built-in parts; no pipe limit, no `NozzleBore` change, no
+  accepted touch. Sent to the build thread: in the test's own `NozzleRoom`, a nozzle's own built-in line (its
+  valve; for the feed also the tee and the static mixer) and the branch nozzle's neck where it joins that line at
+  its tee are not counted against that nozzle's neck; every other solid is, along the whole neck. A neck that
+  still meets something stops the build. The look with an oversized pipe is not seen in a client.
 
 ## Open items
 
