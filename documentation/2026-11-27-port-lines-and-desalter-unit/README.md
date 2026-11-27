@@ -345,6 +345,13 @@ package.
     heat that no fuel repays (measured), as with any supply that runs dry.
 ## Open items
 
+- For the owner: the charge pump against the built line (WP6 C, step 4; computed on the pump law, which gives W2's measured
+  1,506.7 kPa at 0.1523 m3/s exactly). Today's pump (rise 1,450 kPa, head 171.0 m, motor 400 kW) gives 0.818 of the run flow
+  into V-101 at 1,421 kPa. 1.20 of it (0.2212 m3/s) needs an outlet of 1,950 kPa: rise 1,800, head 212.3 m, rated head
+  194.0 m, shaft 396.5 kW, motor 500 kW; over PUMP_HEAD's 204.5 m MUST (a rise of 1,734 kPa on this crude). At that limit
+  (outlet 1,880 kPa) it gives 1.147. A V-101 set of 1,000 kPa was tried and withdrawn: it moved T-101 (7.5 to 8.0 m),
+  E-101 and the lines through H-101's outlet pressure. Choices: (i) 1,880 kPa at the head limit, (ii) two charge pumps in
+  series, (iii) the H-102 bypass (today's pump then gives 1.05 of the set), (iv) the 20 % read on the rated flow (held).
 - For the owner, not built: the oil port valve takes about 1,030 kPa at the desalter (W2's save, measured), so PA 3's
   cooler, E-101 and H-101 run two-phase from their inlets (1.6 % vapour by mole at PA 3's inlet, 78 % at H-101's outlets).
   Where the line's pressure is let down is a design point of its own.
