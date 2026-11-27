@@ -140,7 +140,10 @@ coils at limit 0 for two slices, then at limit 1).
   WP4 removes; it is not the build's expectation.
 - For the build: WP4's gate and WP6 expect the outlet at its set point about τ ln 2 after refiring, τ the outlet
   junction's buffer over its stream, and the column's feed later by the buffers behind it. No rule is added for
-  the lag.
+  the lag. The ln 2 rests on the present fitting term of `FiredCoil.heat` (read on `main`: up to twice the
+  stream's rise inside the duty's headroom), which WP4 keeps; without it the approach is a plain exponential.
+- This is a prototype's result: the scratch rule and the coils' limit set by hand for two slices. WP3's helper
+  and WP4's edits have not run; their gates decide them.
 - The item of its own, not in this build: a junction's buffer is sized once on its seed's density and velocity
   limit, so its lag at the plant's flow follows the phase its line first saw (580 kg or 4 628 kg here) and the
   excess of the line's bore over its flow (69 times here).

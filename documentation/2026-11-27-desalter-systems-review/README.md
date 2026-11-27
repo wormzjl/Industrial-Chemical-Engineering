@@ -95,7 +95,9 @@ Their documents are on those branches, not on this one.
 - An item of its own, not in the build: a junction's buffer is sized once, on its seed's density and velocity
   limit, so its mixing lag at the plant's flow follows the phase its line first saw (580 kg and 13.7 s on
   two-phase oil, measured; 4 628 kg and 109 s on liquid, computed) and the excess of the line's bore over its
-  flow (69 times on island 1587). Review section 13.1.
+  flow (69 times on island 1587's two-phase seed, 545 on liquid). Review section 13.1.
+- The combined start is a prototype's result (the scratch rule, the coils' limit set by hand); WP3's and WP4's
+  own code has not run.
 - Not printed: 0a's and variant (a)'s buffers. Why 0a stood on its set point 5 ticks after its opening is a
   candidate (fired from the first tick, buffers adopted hot).
 - Before the build: the owner's steps on `main` (the lanes free, the number reservations), and the approval of the

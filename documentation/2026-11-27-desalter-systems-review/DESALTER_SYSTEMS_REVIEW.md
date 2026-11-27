@@ -669,8 +669,10 @@ The parent checked the counters, the sizing lines, the buffer masses and the fol
 
 **Correction.** Until this run section 13 said that a junction holds 1 kg after 0a's path, 818.5 kg where the oil
 was seeded and 4 629 kg after the long path. Those three numbers were junction *state* masses (`State.mass()`),
-not buffers: a junction's state is carried at 1 kg, or at its seed's 1 m³, and its buffer is its inventory
-record. "1 kg after 0a's path" was a misreading. 0a's and variant (a)'s buffers were not printed.
+read as buffers. A junction's buffer is its inventory record. In this run the state of each junction prints
+1.000 kg while its buffer is 580 kg, so a state's mass does not give the buffer, and "1 kg after 0a's path" was a
+misreading. Not traced: why 0b's state mass equals the sizing rule on liquid oil. 0a's and variant (a)'s buffers
+were not printed.
 
 Measured:
 
@@ -695,8 +697,11 @@ Computed:
 
 - The line's area: 2 902.25 kg/s over 284.6 kg/m³ × 36.07 m/s = 0.2827 m², a 0.6 m bore. Its velocity-cap flow is
   69 times the stream (42.28 kg/s), so the buffer's lag at the plant's flow is 580.45 / 42.28 = 13.7 s, not 0.2 s.
-- A mixed buffer heated at twice its stream's rise reaches the set point at τ ln 2 = 9.5 s, 48 slices at a constant
-  heat capacity. Measured: 636.3 K after 49.
+- Read (`FiredCoil.heat` on `main`): into a fitting the coil gives its stream's rise plus the fitting's own
+  demand, the second clamped to the first and to the duty's headroom, so up to twice the stream's rise. Measured:
+  56.9 MW against a stream's rise of 28.2 MW at 6438. A mixed buffer heated so reaches the set point at
+  τ ln 2 = 9.5 s, 48 slices at a constant heat capacity. Measured: 636.3 K after 49. The burner change keeps that
+  term.
 - On liquid oil the same rule gives 0.2 s × 818.5 kg/m³ × 100 m/s × 0.2827 m² = 4 628 kg, 0b's 4 629 kg: a lag of
   109 s, the set point about 380 fired slices out.
 - The expectation given before the run, the outlets on their set point within about 5 slices of refiring, was the
@@ -708,15 +713,17 @@ That start, coils at limit 1 into a still line, is the one the burner change rem
 
 What it settles:
 
-- With both changes on, the first opening is the short path (measured). On this checkpoint the build does not
-  meet the long path.
+- With both changes on as the prototype has them, the first opening is the short path (measured). The prototype
+  is the scratch rule and the coils' limit set by hand for two slices. The build's own code (the helper in
+  `ControlConstraints`, the edits to `FiredHeaters.booked`, to the no-curve plan and to `FiredCoil.heat`) has not
+  run; its gates decide it.
 - The warm-up after refiring is the buffers' lag: about 10 s of process time a buffer at this flow, and the
   buffers stand in series (the radiant outlet, the header, the feed valve's junction). The burner gate and the
   world run expect that, not 5 ticks.
 - Physics: a fired heater's outlet answers a firing change in tens of seconds to minutes (from memory, not read),
   so a 10 s lag is not a wrong plant. What the physics does not support is the rule's result: one fitting lags by
   13.7 s or by 109 s as the phase of its seed at the first flow, and both are far from the 0.2 s the rule names,
-  because this plant's lines carry 1/69 of their velocity-cap flow.
+  because this plant's lines carry 1/69 of their velocity-cap flow on the two-phase seed and 1/545 on liquid.
 
 The item of its own, restated (not in this build): **a junction's buffer is sized once, on its seed's density and
 velocity limit, so its mixing lag at the plant's flow follows the phase its line first saw and the excess of the
