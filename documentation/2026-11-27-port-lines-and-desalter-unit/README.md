@@ -556,6 +556,10 @@ merge without per-package approval.
   chapter lacked (c1), (z4) and (v1). `FORMATS.md` matched the code (state 56, icheme-28, shape fields 19).
 - 2026-11-28: merge prep, step 5, the CHANGELOG under `[Unreleased]` (`ef7cf0431`), no version heading.
 - 2026-11-28: merge prep, step 6, this README's open items sorted and the INDEX row (ready to merge).
+- 2026-11-28: merge prep, step 7, the checks: no tracked ignored file, a clean tree. `affected.mjs select --since ab6327a21`
+  (the lang files and `guide.json`): the first run failed `TutorialTextTest`'s two limit methods on step 2's four lines (over
+  14 and 25 words; step 2's own run had not included the class). Shortened in en_us and the four translations
+  (`8ea63bb9a`); the rerun of all 381 picks passed: test 246 classes, 1,434 tests; holdGates 10, 51; equipmentGates 6, 86.
 
 ## Open items
 
