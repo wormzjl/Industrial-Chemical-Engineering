@@ -5,7 +5,7 @@ fixes that stand alone, the port line's start modes, the burners, then the desal
 
 Lanes: fluid step, fluid laws, thermo, plant, runtime (WP1); equipment, client and flowsheet join with WP5. Class: DEFECT.
 
-Status: In progress since 2026-11-27 (WP1 and WP2 built 2026-11-27; WP3 stopped and open, WP4 built 2026-11-27). Branch `claude/port-lines-and-desalter-unit-211126`, cut from `main`
+Status: In progress since 2026-11-27 (WP1 and WP2 built 2026-11-27; WP3 closed and WP4 built 2026-11-27). Branch `claude/port-lines-and-desalter-unit-211126`, cut from `main`
 `95484a59b`; worktree `.claude/worktrees/port-lines-and-desalter-unit-211126`. WP1 approved by the owner on
 2026-11-27 ("Approve WP1"); WP2 to WP6 wait for their format numbers on `main` and the owner's approval, package by
 package.
@@ -25,7 +25,7 @@ package.
 - WP2: `StartSeeds` (the junction flash, a placeholder's taking), `PassiveStepSolver` (the adoption, the carried point's
   taken marks), `PassiveNetwork` (the placeholder mark, the mint), `PhysicalFluidTopology` (8 junction sites),
   `IslandSets`, `FluidCheckpointCodec` (state format 55), `documentation/reference/FORMATS.md`.
-- WP3 (WIP): `ControlConstraints` (`shutLines`), `DeviceModes` (`drivenBackward`), `PassiveStepSolver` (the accepted
+- WP3: `ControlConstraints` (`shutLines`), `DeviceModes` (`drivenBackward`), `PassiveStepSolver` (the accepted
   mode of a standing valve, the re-layout after a device change), `StartSeeds` (`changedArrivals`, `changedFlows`).
 - WP4: `FiredHeaters` (the still span, `target`, the fuel booking), `FiredCoil` (the floors, `unplanned`),
   `PassiveStepSolver.plan` (its `FiredCoil` case).
@@ -140,7 +140,10 @@ package.
   The still-tubes rule and its comment are gone. `FiredCoil.heat`'s first form and its step form without a fitting floor
   at 0; `FiredCoil.unplanned` (moved from the plan's no-curve line before the gates' first run, then changed) fires only
   where the limit allows heat. `delivering` is not saved (read). The gates failed before the change (6 cases: the
-  still-tubes demand, the latched limit, the negative heat, the no-curve firing) and pass after it, one run each.
+  still-tubes demand, the latched limit, the negative heat, the no-curve firing) and pass after it. `FiredCoilTest` ran once after the change; `FiredHeaterFuelTest` twice:
+  the first run (4 failures) had the stream at a 900 kPa drain, 21.8 kg/s, beyond the coil's duty (firing 0.316, the
+  outlet at 361.5 K), so the lag never came; the test was edited to the 999 kPa drain (and the rise to 995 kPa) and the
+  class ran again, passing.
   `FiredHeaterFuelTest` (14): the still-tubes case is replaced by four: a still coil burns nothing and its first stream
   relights the burners; the same with both islands dispatched together; a stop and a restart with a live debt (47.7 MJ,
   held through 6 still rounds, repaid after the relight); a stop beside a delivering fuel slice. Measured on the rig (water
@@ -164,7 +167,24 @@ package.
   stand, only a comment changed since) ran once: 2,064, 91 and 108 tests; the only failures are WP3's three cases, red
   and unedited. No pinned reference moved; the printed lines were not compared.
 
-## Open items
+- 2026-11-27: WP3 closed by the owner's choice ("Keep fix and (v1)"): step B (`0cb74fbd9`) and (v1) (`18cff3cdc`) are
+  final under those WIP subjects, kept as they are; (z1) is not brought. `80eeb8f10` restates the gate on the start the
+  plant reaches after WP4: the coils out (limit 0) for the opening and the slice after it, then lit. The fired start (both
+  coils at firing 1 and limit 1 on the still line) cannot be reached after WP4 and is kept in the class doc as a measured
+  record. `theLinesFirstOpeningCommitsWhole` is removed: the burners-out case is the first opening. "No refused substep"
+  is replaced by bounds of twice the measured attempts, guards against the 13 to 20 attempts of the other starts, not
+  pins: the opening (every case) at most 6; the shut case's slices at most 2 (each of its 10 slices measured no step
+  attempt; 2 is twice the one attempt a stepped slice takes at least); the roles case's at most 14 (its worst, slice 1 at
+  the demand of 40 kg/s, 7 attempts, 4 accepted, 3 refused, line-search stalls, 79 passes). The class ran once, by name,
+  before the bounds were set: 3 tests, 0 failures; the bound edit itself has not run. The first opening, measured:
+
+  | | attempts | accepted | refused | passes | Newton solves | iterations | backtracks | result |
+  |---|---|---|---|---|---|---|---|---|
+  | fired start, before B | 17 | 9 | 8 | 54 | 129 | 517 | 726 | committed |
+  | fired start, B | 20 | 0 | 20 | 148 | 418 | 2103 | 8448 | held |
+  | fired start, B and (v1) | 13 | 7 | 6 | 58 | 153 | 845 | 3092 | committed |
+  | burners out, B and (v1) and WP4 | 3 | 2 | 1 | 8 | 28 | 129 | 156 | committed |
+
 
 - The number reservations (`81b603468`, merged here at `2ca841f59`) are not yet on `main`. Owner step.
 - The owner's O7 (the marching solve, review section 6.3): open, decided after step 1's table; the plan rules it out
@@ -173,10 +193,10 @@ package.
   limit, so its lag at the plant's flow follows the phase its line first saw (580 kg or 4 628 kg on the test
   world's heater lines) and the excess of the bore over the flow (review section 13.1).
 - The code guide chapters for (c1), (z4) and its correction wait for merge prep.
-- WP3: whether B and (v1) stay, and whether (z1) comes, are the owner's, on WP4's port-line number (the opening with
-  the burners out: committed whole, 3 attempts, 1 refused). Not traced: the
-  stall at 120.8 on junction 30's continuity row after a taking at the converged-pass site, with a regulated balance
-  that does not converge. `carryModes` does not go through `carriedPoint`, and no rig with a mover and placeholders has
+- WP3, closed: (z1) is not brought; (v1)'s layout stops at a header with two other open connections (measured).
+  Not traced: the one refusal of the burners-out opening (an iteration limit); the stall at 120.8 on junction 30's
+  continuity row after a taking at the converged-pass site, with a regulated balance that does not converge; the shut
+  case's slices with no step attempt. The restated bounds (`80eeb8f10`) have not run. `carryModes` does not go through `carriedPoint`, and no rig with a mover and placeholders has
   tested it. B and (v1) are covered by WP4's selection (since WP3's first commit).
 - WP4: the code guide's fired-heater text waits for merge prep. A stream's first slice after the burners relit asks the
   duty's fuel, so the fuel it burns beyond the stream's need goes up the stack (on the rig 6.2 MW fired for one slice
