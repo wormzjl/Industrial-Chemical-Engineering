@@ -67,6 +67,57 @@ final class UnitSizingTest {
         assertEquals(size.shape(), PumpSizing.built(size, new PumpSizing.Duty(731, 2, Double.NaN, 3.3, Double.NaN)), "a head under the design's 5 m: the bore-only shape");
     }
 
+    /**
+     * The PUMP_HEAD row is the casing's own range (WP7 of batch 2026-11-27-port-lines-and-desalter-unit): the design head against
+     * the casing's top rated head times its curve's share at the design flow. So it is green exactly where the pump is built
+     * rated for that head, and red exactly where the built shape falls back to the bore only.
+     */
+    @Test void aPumpsHeadRowIsTheCasingsRange() {
+        for (double d : new double[]{.1, .35, .6})
+            for (double q : new double[]{.7, 1, 1.2}) {
+                var size = new PumpSizing.Size(d);
+                double flow = q * UnitRatings.pumpFlow(d), share = PumpSizing.share(size, flow), top = UnitRatings.PUMP_MAX_HEAD * share;
+                String at = d + " m at q " + q;
+                var under = PumpSizing.rate(new PumpSizing.Load(flow, top * (1 - 1e-6), 204.5, null, 850), size);
+                assertTrue(under.reading(Limit.PUMP_HEAD).met(), at + ": just under the casing's top");
+                assertEquals(top, under.reading(Limit.PUMP_HEAD).high(), 1e-9, at + ": the bound is the top times the curve's share");
+                var built = PumpSizing.built(size, PumpSizing.Duty.of(under));
+                assertNotEquals(size.shape(), built, at + ": built with its duty");
+                assertEquals(UnitRatings.PUMP_MAX_HEAD * (1 - 1e-6), built.duty().head(), 1e-6, at + ": rated just under 300 m");
+                var over = PumpSizing.rate(new PumpSizing.Load(flow, top * (1 + 1e-6), 204.5, null, 850), size);
+                assertFalse(over.reading(Limit.PUMP_HEAD).met(), at + ": just over the casing's top");
+                assertEquals(Lamp.RED, over.lamp(), at);
+                assertEquals(size.shape(), PumpSizing.built(size, PumpSizing.Duty.of(over)), at + ": the bore-only shape");
+            }
+        assertEquals(1.0945, PumpSizing.share(new PumpSizing.Size(.35), .7 * UnitRatings.pumpFlow(.35)), 1e-9, "the curve's share at q = 0.7");
+        assertEquals(1.0938, PumpSizing.share(new PumpSizing.Size(.35), 730), 1e-4, "the charge pump's 730 of 1,039 m³/h");
+        assertEquals(.922, PumpSizing.share(new PumpSizing.Size(.35), 1.2 * UnitRatings.pumpFlow(.35)), 1e-9, "the curve's share at q = 1.2");
+    }
+
+    /**
+     * Auto's type still reads the bare in-line pump's 2 MPa as head of the reference liquid through {@link PumpSizing.Load#of}:
+     * the PUMP_HEAD row's value is metres since WP7 of batch 2026-11-27-port-lines-and-desalter-unit, and a load that read it
+     * as pascals would stand at 0.03 m and take a plunger pump at every small flow.
+     */
+    @Test void aLoadsMostHeadIsTheBarePumpsRiseAsHead() {
+        var catalog = com.wormzjl.icheme.science.material.MaterialCatalog.bundled();
+        String pack = com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.NETWORK_PACKAGE;
+        var model = com.wormzjl.icheme.science.material.MaterialRuntime.with(catalog, pack, () -> com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.forNetwork(catalog, pack));
+        var thermo = new com.wormzjl.icheme.science.flowsheet.FlowThermo(model, catalog, pack, () -> {
+        });
+        double[] water = new double[model.components().size()];
+        water[water.length - 1] = 1;
+        var liquid = thermo.atTemperature(300, 2e5, water, com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY);
+        double g = com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.GRAVITY, density = 1000;
+        for (double[] at : new double[][]{{10, 300}, {50, 80}}) {
+            var suction = new LineSizing.Line(null, at[0] / 3600 * density, at[0] / 3600, density, 1e-3, 2e5, 10, .05, 3, null);
+            var load = PumpSizing.Load.of(suction, new LineSizing.Size(.05, 1), liquid, at[1] * density * g, null, thermo);
+            assertEquals(2e6 / (model.pumpReferenceDensity() * g), load.mostHead(), 1e-9, "204.5 m: the 2 MPa of the reference liquid");
+            assertEquals(at[1], load.head(), 1e-9);
+            assertSame(at[1] > 204.5 ? UnitType.PLUNGER : UnitType.CENTRIFUGAL_PUMP, PumpSizing.type(load), at[0] + " m³/h at " + at[1] + " m");
+        }
+    }
+
     /** A bore's rated flow gives the same bore back on every grid size: the built shape keeps its size's discharge. */
     @Test void everyPumpBoreIsTheBoreOfItsRatedFlow() {
         for (double d : UnitSize.grid(EquipmentShape.Kind.PUMP))
@@ -78,7 +129,10 @@ final class UnitSizingTest {
         // At 52 times its rated flow the pump's NPSH3 is the closest row; the world's flow row is red too.
         assertFalse(PumpSizing.rate(new PumpSizing.Load(40000, 71, 204.5, 80.), size).reading(Limit.PUMP_FLOW).met());
         assertEquals(Lamp.RED, PumpSizing.rate(new PumpSizing.Load(40000, 71, 204.5, 80.), size).lamp());
-        assertEquals(Lamp.RED, PumpSizing.rate(new PumpSizing.Load(731, 210, 204.5, 80.), size).lamp());
+        // Over the casing's 300 m times its curve's 1.0149 at 731 of 763 m³/h, 304.5 m: 210 m was red against 204.5 m before WP7
+        // of batch 2026-11-27-port-lines-and-desalter-unit, and is green now.
+        assertEquals(Lamp.RED, PumpSizing.rate(new PumpSizing.Load(731, 320, 204.5, 80.), size).lamp());
+        assertTrue(PumpSizing.rate(new PumpSizing.Load(731, 210, 204.5, 80.), size).reading(Limit.PUMP_HEAD).met(), "210 m: under 304.5 m");
         // Owner decision D21 and option O4: the pump built at 0.3 m (763 m³/h at 1000 rpm, NPSH3_r 3.04 m) needs 2.89 m at 731 m³/h,
         // so it starves under 0.85 of that and the margin row asks for 1 m more.
         double required = PumpSizing.requiredNpsh(size, 731);

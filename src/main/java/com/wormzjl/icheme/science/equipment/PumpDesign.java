@@ -21,7 +21,7 @@ import java.util.List;
  */
 final class PumpDesign extends UnitDesign {
     /** The pump's heads, m, and the least flow, m³/h. */
-    static final double MIN_HEAD = 5, MAX_HEAD = 300, MIN_FLOW = 1;
+    static final double MIN_HEAD = 5, MAX_HEAD = UnitRatings.PUMP_MAX_HEAD, MIN_FLOW = 1;
     /** A pump saved before its design point: its head, m, and its poles (decision A3). */
     static final double DEFAULT_HEAD = 100;
     static final int DEFAULT_POLES = 2;

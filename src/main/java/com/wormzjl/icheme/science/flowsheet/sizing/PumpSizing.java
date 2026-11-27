@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.equipment.MachineDuty;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.FlowThermo;
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.PassiveStepSolver;
 import com.wormzjl.icheme.science.fluid.network.ReleasePressure;
 import com.wormzjl.icheme.science.machine.CentrifugalPump;
@@ -69,7 +70,9 @@ public final class PumpSizing {
      *
      * @param flow     m³/h
      * @param head     m of what it pumps
-     * @param mostHead what the world's 2 MPa of its reference fluid gives, m
+     * @param mostHead what the bare in-line pump's 2 MPa of its reference fluid gives, m ({@code FlowControl.Pump.MAXIMUM_ADDED_PRESSURE}):
+     *                 only Auto's {@link #type} reads it, the single casing's head above which a small flow takes a plunger pump;
+     *                 the PUMP_HEAD row reads the casing's own top ({@link #limits})
      * @param npsh     what it has available (m), null until the height it draws from is known: then neither NPSH row reads.
      *                 Its suction pressure over its liquid's p_v ({@link FlowThermo#vapourPressure}), or over zero pressure
      *                 where the liquid has none ({@code boils} false)
@@ -135,12 +138,12 @@ public final class PumpSizing {
             // A plunger pump's clearance and work read the suction's pressure and exponent (P1); the world's row reads the same.
             double exponent = liquid.state() != null ? thermo.model().isentropicExponent(liquid.state()) : Double.NaN;
             double pressure = Double.isNaN(exponent) ? Double.NaN : liquid.pressure();
-            if (height == null) return new Load(suction.volume() * 3600, rise / weight, Limit.PUMP_HEAD.value() / reference, null, suction.density(), Double.POSITIVE_INFINITY, true, dense,
+            if (height == null) return new Load(suction.volume() * 3600, rise / weight, FlowControl.Pump.MAXIMUM_ADDED_PRESSURE / reference, null, suction.density(), Double.POSITIVE_INFINITY, true, dense,
                     pressure, exponent);
             double vapour = thermo.vapourPressure(liquid.temperature(), liquid.pressure(), liquid.amountsView()), edge = thermo.zoneEdge(liquid.temperature(), liquid.pressure(), liquid.amountsView());
             boolean boils = vapour < Double.POSITIVE_INFINITY;
             double from = boils ? vapour : 0, at = liquid.pressure() + weight * height - 1e5 * LineSizing.drop(suction, size, suction.length());
-            return new Load(suction.volume() * 3600, rise / weight, Limit.PUMP_HEAD.value() / reference, (at - from) / weight, suction.density(),
+            return new Load(suction.volume() * 3600, rise / weight, FlowControl.Pump.MAXIMUM_ADDED_PRESSURE / reference, (at - from) / weight, suction.density(),
                     edge < Double.POSITIVE_INFINITY ? (edge - from) / weight : Double.POSITIVE_INFINITY, boils, dense, pressure, exponent);
         }
 
@@ -263,12 +266,10 @@ public final class PumpSizing {
     public static @Nullable EquipmentShape built(Size size, @Nullable Duty duty) {
         var shape = UnitSize.built(size);
         if (shape == null || duty == null || !(duty.flow() > 0) || !(duty.head() > 0)) return shape;
-        double rated = UnitRatings.pumpFlow(size.discharge()) / 3600, design = duty.flow() / 3600;
-        var unit = new CentrifugalPump(rated, 1, CentrifugalPump.bestEfficiency(rated), 1);
-        double share = unit.head(design, 1);
+        double share = share(size, duty.flow());
         if (!(share > 0)) return shape;
         try {
-            double speed = builtSpeed(rated);
+            double speed = builtSpeed(UnitRatings.pumpFlow(size.discharge()) / 3600);
             return shape.withDuty(MachineDuty.pump(UnitRatings.pumpFlow(size.discharge()), duty.head() / share, shape.duty().poles())
                     .withBaseSpeed(speed < Motor.ratedSpeed(2) ? speed : 0));
         } catch (IllegalArgumentException outside) {
@@ -281,10 +282,22 @@ public final class PumpSizing {
         return unit.size() instanceof Size size ? built(size, Duty.of(unit.rating())) : null;
     }
 
+    /**
+     * The share of its rated head a casing of {@code size} gives at a design flow of {@code flow} m³/h at its rated speed: its
+     * curve's {@code h(q)} at {@code q = flow / pumpFlow(bore)} ({@link CentrifugalPump}, the law the world builds), 1.0938 at
+     * q = 0.70, 0.922 at q = 1.2; 0 or less past the curve's end. {@link #built} rates at the design head over it, and the
+     * PUMP_HEAD row bounds the design head by the casing's top times it.
+     */
+    static double share(Size size, double flow) {
+        double rated = UnitRatings.pumpFlow(size.discharge()) / 3600;
+        return new CentrifugalPump(rated, 1, CentrifugalPump.bestEfficiency(rated), 1).head(flow / 3600, 1);
+    }
+
     private static Rating limits(Load load, Size size) {
         var readings = UnitSize.readings(UnitSize.built(size));
         readings.add(Limit.PUMP_FLOW.read(load.flow()));
-        readings.add(Limit.PUMP_HEAD.against(load.head(), load.mostHead()));
+        // The most design head a casing of this bore can be rated for: red exactly where built falls back for the head.
+        readings.add(Limit.PUMP_HEAD.against(load.head(), Math.max(0, Limit.PUMP_HEAD.value() * share(size, load.flow()))));
         var npsh = load.npsh();
         if (npsh != null) {
             double required = requiredNpsh(size, load.flow());
