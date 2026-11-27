@@ -111,6 +111,43 @@ The build thread's read (its worktree's `tmp/wp7-inventory/INVENTORY.md`) correc
   island at 20 MPa); then the range, the stages, the speed and the barrel in one commit; then renders, and a stop
   for the owner. The sizing page's stages line and the hydrotreater sheet case follow as step 3.
 
+## 5c. The barrel's look: the owner's verdict, references and cues (2026-11-27)
+
+The owner on the build thread's first barrel: "model looks too bare you have to do it by youself", then "find some
+good reference first". The bare look was the parent's brief (a plain barrel, no seal pots), not the builder's. The
+parent builds the model's look itself, from these references (viewed by the parent in the browser; nothing copied).
+
+References:
+- Sulzer CP, volute-style barrel pump (BB5), product render:
+  https://www.sulzer.com/en/shared/products/cp-horizontal-radially-split-multistage-barrel-pump
+- Sulzer GSG, diffuser-style barrel pump (BB5), product render:
+  https://www.sulzer.com/en/shared/products/gsg-diffuser-style-barrel-pump
+- Flowserve Byron Jackson HDO/HSO double case (BB5), product render:
+  https://flowserve.com/products/products-catalog/pumps/between-bearings-pumps/horizontal-multistage-double-case-hdo-hso
+- KSB CHTR barrel pull-out pump (BB5), product render: https://ksb.com/en-za/lc/C38A
+- A real package in a dealer's yard, 25 photographs (Byron Jackson P-HDB on its skid, with its lube and seal
+  auxiliaries): https://inventory.powerzone.com/item/56151/search/filters
+
+Cues, seen on all four makers' pumps:
+1. A thick barrel in two or three diameters: a wide head flange at the discharge end, the body, a reduced neck at
+   the other end.
+2. The head's closure: a ring of 12 to 20 large studs with tall nuts, standing proud of the head's face. It is the
+   pump's signature and has a silhouette, so it is geometry, not only a sprite.
+3. Two top nozzles on tall forged necks with very thick high-pressure flanges, side by side near the middle (CP,
+   HDO) or one towards each end (GSG, CHTR).
+4. Four blocky centreline feet with gussets at the shaft's height.
+5. An external balance line: a small-bore pipe with flanged joints from the head's end, over the barrel, to the
+   suction.
+6. Small flanged drain stubs under the barrel; a lifting eye on the head.
+7. At each end a stepped seal chamber with its own stud ring, then a bearing housing (the thrust end's larger),
+   with small instrument blocks; a keyed shaft end.
+
+Cues of the installed package (the yard photographs):
+8. The barrel on a tall fabricated box pedestal with tall gusseted supports under its feet; nameplates on it.
+9. Drain piping with hand valves along the base; a duplex filter on the pedestal's front.
+10. Seal reservoirs (two upright pots) on a stand beside the pump; a lube oil cooler and its small piping to both
+    bearing housings; a flat skid with a drain rim.
+
 ## 6. Ruled out
 
 - A mechanistic pump (the owner's pump model rule): no per-stage hydraulics, no balance drum, no thrust.

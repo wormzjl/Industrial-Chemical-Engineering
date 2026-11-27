@@ -722,6 +722,17 @@ Their documents are on those branches, not on this one.
     300 m each, derived from the head), the speed and the barrel in one commit; then renders and a stop.
   - A figure to correct with the renders: the parent's "about 10 m of NPSH" is the 0.25 m bore's; a larger bore
     asks more at 2-pole speed (a table is asked of the build thread).
+- 2026-11-27, 23:17: the owner on the build thread's first barrel: "model looks too bare you have to do it by
+  youself", then "find some good reference first".
+  - The cause is the parent's brief ("a long plain barrel", seal pots ruled out), not the builder.
+  - The build thread is told: no rework of the barrel's drawing; commit step B as the functional base when its gates
+    pass (its step A, the law's gate, is committed at `177d3f7a1`: by its report a casing rated 2,411 m raises
+    20 MPa with no cap; not yet read by the parent); then stop.
+  - References found and viewed by the parent, with the cue list, in `MULTISTAGE_PUMP_PLAN.md` section 5c: four
+    makers' BB5 pumps (Sulzer CP and GSG, Flowserve HDO/HSO, KSB CHTR) and a real package's photographs. A fifth
+    maker's page asked for a bot check and was left.
+  - Next, the parent's own work: the barrel's look on a branch from the build thread's head, in the parent's
+    worktree, rendered with `tools/equipment-drawings`, shown to the owner as iso views.
 
 ## Open items
 
