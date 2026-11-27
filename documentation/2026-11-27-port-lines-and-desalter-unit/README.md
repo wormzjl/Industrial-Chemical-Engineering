@@ -5,7 +5,8 @@ fixes that stand alone, the port line's start modes, the burners, then the desal
 
 Lanes: fluid step, fluid laws, thermo, plant, runtime (WP1); equipment, client and flowsheet join with WP5. Class: DEFECT.
 
-Status: In progress since 2026-11-27 (WP1 and WP2 built 2026-11-27; WP3 closed and WP4 built 2026-11-27). Branch `claude/port-lines-and-desalter-unit-211126`, cut from `main`
+Status: In progress since 2026-11-27 (WP1 and WP2 built 2026-11-27; WP3 closed and WP4 built 2026-11-27; WP5 built
+2026-11-27, its sample moved to WP6). Branch `claude/port-lines-and-desalter-unit-211126`, cut from `main`
 `95484a59b`; worktree `.claude/worktrees/port-lines-and-desalter-unit-211126`. WP1 approved by the owner on
 2026-11-27 ("Approve WP1"); WP2 to WP6 wait for their format numbers on `main` and the owner's approval, package by
 package.
@@ -29,6 +30,12 @@ package.
   mode of a standing valve, the re-layout after a device change), `StartSeeds` (`changedArrivals`, `changedFlows`).
 - WP4: `FiredHeaters` (the still span, `target`, the fuel booking), `FiredCoil` (the floors, `unplanned`),
   `PassiveStepSolver.plan` (its `FiredCoil` case).
+- WP5: the desalter's shape and protocol (`DesalterDesign`, `EquipmentShape`, `ValveGeometry`, `EquipmentNetwork`,
+  `NetworkProtocol`, shape fields 19, icheme-28); its sheet and spec (`DeviceColumn`, `SheetLayout`, `DesalterSizing`,
+  `FluidDeviceSpec`, `Placement`); the kernels and table (`DesalterTable`, `Separation`, `Desalting`); (o1)
+  (`PortAccounts`, `PortPlan`, `PassiveStepSolver.ports`, `ColumnOperation`); the unit (`DesalterCut`,
+  `DesalterOperation`, `DesalterUnit`, `DesalterFacts`, `IslandCoordinator`, `PhysicalFluidTopology`, `Separators`,
+  `FluidFacts`, `FluidCheckpointCodec` at state format 56); the view (`TankOutlets`, `ViewBuilder`).
 
 ## History
 
@@ -192,7 +199,43 @@ package.
   BRING on LEAVE: the surviving D1/D2 controls and outlet-valve path (`2c44b4610`), the clamp bodies of probe
   `45c510290`, the vestigial `Inventory` fields, and the pins measured with the LEAVE rules in the tree (candidate).
   Six stages proposed (shape and protocol; spec and controls; kernels and table; cut, unit and state 56; view; sample).
+- 2026-11-27: WP5 built by the sub-thread (owner's standing approval): the desalter as a boundary unit, by content from
+  `328a228a5`, this branch's forms kept. Commits: S1 shape and protocol `35a248b75`; S2 sheet, spec and controls
+  `887368c2d`, its wash port's label `f0ab1e58c`; S3 kernels and table `5aae4455f`; S3b (o1) `fde4404e2`; S4 the cut,
+  the cycle and its state (state format 56) `49d2e9d47`, its FORMATS rows folded `64d55e2a7`; S5 the view `2233f5086`.
+  Taken whole: S1 `DesalterDesign`, `EquipmentShape`, `ShapeRasterizer`, `ValveGeometry`, `ConstructorColumn`,
+  `EquipmentConstructorScreen`, `EquipmentNetwork`, the two block entities, `shapes-19.snbt`, `layouts.txt`,
+  `EngineeringExport`; S2 `DeviceColumn`, `SheetLayout`, `FluidDeviceScreen`, `BuiltInInputs`,
+  `StructureRegistration`, `DesalterSizing`, `SheetSizing`, `DesalterPrototypes`; S3 `DesalterTable`, `Separation`,
+  `Desalting`, the sheet's `DesalterUnit`; S3b `PortAccounts`, `PortPlan`; S4 `DesalterFacts`, the runtime
+  `DesalterUnit`, `FactsSection`, `Integrity`, `IslandScheduler`, `Reactions`, `Separators`, `WorldTopologyLedger`, the
+  three `ProcessSolve` classes, `ValveSignal`, `DesalterCut` (less the probe's lines, the clamp in (o1)'s one-line
+  form); S5 `TankOutlets`, `ViewBuilder`, `DesalterOperation`; with their tests. Merged by hunk: `NetworkProtocol` and
+  `FORMATS.md` name this batch; `en_us.json` 16 keys; `FluidNetwork`, `Placement`, `FluidDeviceSpec`, `FluidFacts`,
+  `FluidWorldAuthority`, `PhysicalRegistry` less the node fields and the D1/D2 survivors; `PhysicalFluidTopology` keeps
+  (z4) and adds the cut port node at the ambient; `FluidCheckpointCodec` the units' state at 56, 55's node layout
+  (decision 3); `IslandCoordinator` less (g1); `FlowControl` the unit valve's doc, not (u1); `StepEquations` the
+  `massShare` line; `ColumnOperation`, `PassiveStepSolver`, `ColumnRunTest` (o1)'s hunks, not (r2) or the WARN line.
+  Not brought, no BRING reader (decision 1): `Placement.desalterPressure` and `interfaceHeight`, the two
+  `FluidWorldAuthority` setters, `fittedRelief`'s control line, `reliefTakes`' control clause, the relief guard of
+  `FluidNetwork`'s relief edit. The node fields `interfaceSet` and `washRatio` have no reader beyond copy, `equals`,
+  `hashCode` and the codec (read). Pins: none moved but the corpus: `FluidFactsCompatTest`'s writer rewrote
+  `schema-37` (a `desalters=` line, registrations 65 to 66, shaped 5 to 6, moles 25896.19774227732 to
+  25896.197742357537, destroyed salt 0.30890047933142123 to 0.3089004793314243). The unit's values match the source's
+  stored run to about 1e-10 relative (`DesalterOperationTest`: unit load 19.738665308742114 to 19.741096545866128, fill
+  overshoot 7.763e-7, field power 226.02941396544966 W; `DesalterTableTest`: N 17.660, X_salt 0.9291); closures at
+  roundoff (steady moles 1.5e-15, energy 7.7e-16). `PortLineFirstOpeningTest` after (o1): 3 attempts, 1 refused, 8
+  passes, as before; `ColumnRunTest`'s clamp counters 0. The sample (S6) moved to WP6 whole (parent's option C):
+  `CrudeUnitSampleTest` reads `CrudeUnitPlant.STARTUP_OUTLET` and its tool builds from `CrudeUnitPlant.sized`, both WP6;
+  its paths stand at HEAD's form (the worktree's `tmp/wp5-inventory/RESIDUAL.md`, "WP6: the sample"). The selection
+  since `bcfc84a64` ran once per task through the filter file, leaving out `LanguageFilesTest`, `UnitTextTest` and
+  `EquipmentLayoutGoldenTest` (passed at S1, nothing it loads changed since): `test` 4,052 tests, `holdGates` 99,
+  `columnGates` 24, `equipmentGates` 333. One failure, `FormatsTableTest` (the 55 row still named
+  `FluidCheckpointCodec#VERSION`), fixed by `64d55e2a7`; its class passes. HEAD's sample tests pass (`CrudePagesTest`,
+  `DrawCallTest`, `FlowsheetExamplesTest`, `SampleMaterialsTest`, `SampleReactionsTest`, `SizingPageTest`,
+  `CrudeUnitSampleTest`). The residual against the source (95 files) is in `RESIDUAL.md`.
 
+## Open items
 
 - The number reservations (`81b603468`, merged here at `2ca841f59`) are not yet on `main`. Owner step.
 - The owner's O7 (the marching solve, review section 6.3): open, decided after step 1's table; the plan rules it out
@@ -210,9 +253,18 @@ package.
   duty's fuel, so the fuel it burns beyond the stream's need goes up the stack (on the rig 6.2 MW fired for one slice
   against 2.2 MW the next); with both islands dispatched together NO FUEL shows for the first flowing slice (read, not measured). Not
   measured: a heater whose stream stops for less than a slice; the duty bound per step (slice averages only).
-- WP5 and WP6: not started.
-- WP5: whether the (e1) test's crude-valve case, with its flow part, returns depends on the form the unit has there
-  (source `6e95aa8df`); `DesalterFieldWorldTest`'s F6 case retires with the in-island path.
+- WP6: not started. It takes the sample (S6 of WP5), the test world and the review worlds.
+- WP5: `DesalterFieldWorldTest`'s F6 case went with the in-island path (unit step 7), so no test now reaches
+  `IslandCertificate`'s F6 `result.resolved()` line (read: the only producer of a slice input, `Separators.java:126`,
+  went with it). The (e1) test's crude-valve case does not return: the unit's valves are outside the island.
+- WP5: `ProcessUnitTest`, run by name, fails 3 methods that the lane leaves out (`left-out.txt`):
+  `everyUnitsDecksAreWalkedAndLaddersClimbed` (GAS_TURBINE), `everyNozzleLeavesAFreeBlockForItsPipe`
+  (COMBUSTION_ENGINE), `everyNozzleNeckAtItsLargestStandsClear` (DESALTER 2×6 WATER neck, the files equal to the
+  source's). Not traced; candidate: the two machine cases fail before WP5 too.
+- WP5: the D1/D2 relief and control-pressure lines stay out (no reader); the desalter's relief has no control-pressure
+  clause on this branch.
+- WP5: the code guide lines (D0/D3, D7, the unit, (o1)) wait for merge prep, with `LanguageFilesTest` and
+  `UnitTextTest` for the translation commit. The final lane is due (`fluidSolverRegression`, GameTests, campaign).
 - A start with a table standing (`rebuildProbes`) also takes the new branch: its `held` is what the feed island
   carries, not the table's. Read, not measured.
 - The final lane: `fluidSolverRegression`, the fluid GameTests and the campaign are due (`ColumnOperation`,
