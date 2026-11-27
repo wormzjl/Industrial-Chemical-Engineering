@@ -6,7 +6,8 @@ proposal for the desalter, for island segregation and for later units (reactors,
 
 Status: Concluded 2026-11-27 (a review; no code). Branch `claude/desalter-systems-review-e0b4ff`, cut from `main`
 `95484a59b`. The owner decided options O1 to O9 on 2026-11-27 (review, section 10); O7 waits for step 1's table.
-Step 1, the replay of island 1587's checkpoint, is not started.
+Step 1, the replay of island 1587's checkpoint, ran on 2026-11-27 (review, section 11): each of three changes alone
+frees the held tick. O7 and a traced control replay (N1) wait for the owner.
 
 ## Documents
 
@@ -41,10 +42,24 @@ Their documents are on those branches, not on this one.
   flow; O8 the kit with the first new unit; O9 a new branch from `main`. O4, O5, O8 and O9 are not the review's
   recommendations; section 10 states what they change.
 
+- 2026-11-27: step 1 (owner: "Approve step 1"), a sub-thread on Opus high in the scratch worktree
+  `claude/island-1587-replay-scratch-fe08fc` at `328a228a5`, nothing committed there. Three replays of island 1587's
+  checkpoint at 6388, one each; the base from world run 2's stored result. Measured: the port temperature changes no
+  input (not run); the junctions on the offered oil, H-101 unfired, and the feed valve an open line each commit the
+  held tick in one attempt (20, 14 and 2 passes against the base's 202 with none accepted) and the 50 ticks after it.
+  The parent checked the table against the test outputs. Its report, scratch test and outputs: that worktree's
+  `tmp/island-1587-replay/`, with copies in this worktree's `tmp/island-1587-replay/`.
+
 ## Open items
 
-- Step 1 (review, section 6.4) needs a sub-thread and the owner's approval of it; not started.
-- O7, the marching solve, waits for step 1's table.
+- O7, the marching solve: recommended no after step 1; the owner's word is open.
+- N1 (review, section 11): one traced replay of the base in the step 1 harness, the control and the pass trace at
+  once; needs the owner's word.
+- Not traced: how the placeholder line, the fired coils and the regulating feed valve meet in the base's passes.
+- A liquid junction's mixing lag as its buffer is sized (109 s at a coil end in variant (a), computed): an item of
+  its own, not traced.
+- The scratch worktree `island-1587-replay-scratch-fe08fc` stays until the owner says it may go (it holds the saved
+  world's copy).
 - The new branch from `main` (O9): the independence of each "keep" row of section 7 is not checked.
 - Not decided by any run: which of the line's seed, the oil port's stated temperature, the fired coils and the two regulators makes island 1587 fail
   (review, section 3.5); step 1 of the proposal decides it.

@@ -45,6 +45,9 @@ run, no world run and no delegation was made for this review.
     the two regulators makes island 1587 fail. Step (1) decides it, and it may show that a small fix at the port is
     enough for a functional desalter.
 11. **Owner decisions** of 2026-11-27 on options O1 to O9, and what they change in the steps: section 10.
+12. **Step 1 ran** (section 11, measured): the port temperature changes no input; each of the other three changes
+    alone lets the held tick and 50 more commit. The hold needs the placeholder line, the fired coils and the
+    regulating feed valve together. The island solver does this line, so the marching solve (O7) is not needed for it.
 
 ## 1. What was reviewed
 
@@ -459,3 +462,78 @@ What the decisions change in section 6.4:
   ticks of fire before the first flow. Step 1's variant (c) measures the same condition on the checkpoint.
 - **O8 (b)**: step 5 leaves this batch. Its open item, closed loops of units (section 9), goes with it to the first
   new unit's plan.
+
+## 11. Step 1: island 1587 replayed (2026-11-27)
+
+Owner: "Approve step 1". A sub-thread (Opus high) in the scratch worktree `claude/island-1587-replay-scratch-fe08fc`
+at `328a228a5`; nothing committed there. Its report, scratch test (`Island1587ReplayScratchTest`) and outputs are in
+that worktree's `tmp/island-1587-replay/`. Labels below: measured = by the sub-thread's runs; the parent checked the
+counters, the result lines, the follow counts and the last tick's values against the test outputs, and that the
+scratch worktree has no tracked change.
+
+Three replays, one each, on the saved checkpoint at committed tick 6388, with the base's settings (one tick, a 20 s
+budget, no exchanger reads). The base is the stored result of world run 2 and was not run again.
+
+Expected (computed from the model's PH reads): 83.547 kg/s of oil leaves V-101's port at 1421.02 kPa and 393.64 K,
+liquid. It splits into H-101's two passes and lets down to 250 kPa at the column; unheated there it is 392.55 K with
+4.1 mol % of vapour, 66 % by volume. The feed valve's target, 318.85 kg/s, is above what the port offers, so that
+valve should stand open and the oil valve regulate.
+
+| Case | Result | Attempts / accepted | Passes | Newton solves / iterations / backtracks | Phase seeds | Forbidden plateau | Flash calls | 3 s budget |
+|---|---|---|---|---|---|---|---|---|
+| Base (stored) | HOLD: substep refinement exhausted | 20 / 0 | 202 | 674 / 4399 / 24 124 | 0 | 32 | 30 779 | outside |
+| (b) the oil port stated at 393.65 K | not run: no input changes | | | | | | | |
+| (a) the junctions on the offered oil | COMMIT | 1 / 1 | 20 | 59 / 273 / 894 | 3 | 0 | 1 548 | inside |
+| (c) H-101 unfired | COMMIT | 1 / 1 | 14 | 54 / 344 / 1 613 | 3 | 0 | 2 053 | inside |
+| (d) the feed valve an open line | COMMIT | 1 / 1 | 2 | 17 / 37 / 0 | 0 | 0 | 1 689 | inside |
+
+The 50 ticks after it, on the same plans: 50 of 50 commit in (a), (c) and (d), each with one attempt and one pass. At
+the last one the oil valve regulates at 83.547 kg/s, the feed valve is open at 83.547 kg/s, junction 30 stands at
+250.0 kPa, and the passes carry 42.2 to 42.5 and 41.1 to 41.3 kg/s. The radiant coils: (a) 5.57 and 5.23 MW, outlets
+446.2 and 444.7 K, still rising; (c) no heat, 392.8 K; (d) 28.27 and 27.83 MW, both outlets at the 638.15 K set point
+from tick 6398.
+
+What it shows (measured):
+
+- **The port temperature is ruled out** (candidate 2 of section 3.5). The PH equilibrium returns 393.6446 K from a
+  guess of 298.15 K and of 393.65 K, and `PassiveStepSolver.ports` builds the same generator from both. The base's
+  generator already stood at 393.64 K.
+- **Each of the other three changes alone removes the hold.** So the hold needs all three together: the line as
+  nitrogen placeholders, the coils at their design fire, and the feed valve as a regulator with a target the line
+  cannot pass. None of them is the cause by itself, and the table ranks none above the others.
+- **The island solver does this line.** In every committing case it lands on the expected state in one attempt and
+  keeps it for 50 ticks at one pass a tick. The marching solve (6.3, O7) is not needed for it.
+
+What it does not show:
+
+- Only (c) is one clean change. (a) also drops the placeholder mark and makes the buffers about 50 times larger (31
+  to 1 575 kg on the fittings, 91 to 4 628 kg at the coils' ends). (d) also makes the valve bare, which lets the
+  balance take reverse flow through it (read: `BalanceStart`).
+- No control: the base was not run in the new harness. Its inputs match the base's printed lines and its solve call
+  is the base's (compared and read by the sub-thread).
+- How the three meet in the base's passes: not traced. Candidates: the feed valve regulating toward 318.85 kg/s on a
+  line that passes 83.5; fired heat entering junctions laid out as nitrogen. Whether `openFailedRegulators` opened
+  the feed valve in the base is not known.
+- Why the heat ramps slowly in (a) and at once in (d). Candidate (computed): (a)'s buffers are sized on the oil at
+  the velocity cap, so a coil end's 4 628 kg is a mixing lag of 109 s at 42.45 kg/s. A liquid junction's lag as its
+  buffer is sized is an item of its own.
+- The follow ticks reuse one plan and debit no account: they show that the line runs, not the unit's balance.
+
+Against the decided steps (candidate: a variant is not the built rule):
+
+| Variant | The decided step it stands for |
+|---|---|
+| (a) | O3, the contract: the line's junctions built on the offered stream |
+| (d) | O3, the contract: one flow setter a line, so the feed valve stands open while the offer is under its demand |
+| (c) | O6, fire follows the pass flow: no flow at the first opening, so no fire |
+
+Each decided step alone would remove this hold by the table, so O3 and O6 together are two independent covers.
+
+For the owner:
+
+- O7, the marching solve: recommended **no**. The solver does the line.
+- N1, one more replay on the live sub-thread: the base in the same harness with a per-pass print (the feed valve's
+  mode and flow, each coil's in-step heat, the placeholders' adoption). It is the missing control and the trace at
+  once, and it names the stage in which the three conditions meet. Recommended. It needs the owner's word: the base
+  has been replayed once.
+- N2, without it: the plan of the new branch (O9) is written next, and its world run is the test.
