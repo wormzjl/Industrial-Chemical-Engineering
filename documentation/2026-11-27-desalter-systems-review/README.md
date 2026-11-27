@@ -183,6 +183,12 @@ Their documents are on those branches, not on this one.
 - 2026-11-27: WP5 sent to the build thread at 16:04 (brief: this worktree's `tmp/port-lines-briefs/WP5.md`): stages
   S1 shape and protocol, S2 spec, controls and screen, S3 kernels and table, S3b (o1), S4 cut, unit and state 56, S5
   view, S6 sample. A hold in a gate is replayed once and stops the build; no rule left out comes over.
+- 2026-11-27: WP4's two `FiredHeaterFuelTest` runs explained. Read by the parent in the build worktree's
+  `tmp/wp4-runs/after.txt` and `after-2.txt`: `compileJava` up to date in both, `compileTestJava` up to date in the
+  first and run in the second; the first failed 4 of 21 (the four new cases), the second passed. So the production
+  code was the same and only the test changed. The build thread's account of the change (from its notes, not read
+  again): the cases' stream asked more heat than the coil's duty, so the outlet never reached its set point; the
+  stream was lowered inside the duty.
 
 ## Open items
 
