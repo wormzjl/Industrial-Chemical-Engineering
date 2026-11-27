@@ -615,6 +615,19 @@ Their documents are on those branches, not on this one.
     datasheet's power unchanged.
   - Open, the owner's: the speed of a multistage pump (the NPSH rule's 900 to 1,200 rpm with impellers of about
     1.0 m a stage, or 2-pole speed with about 0.4 m and about 10 m of NPSH asked of the suction), and the look.
+- 2026-11-27: the owner on the column's ports: "from the start, but the start might be unstable". Taken as the
+  choice of the start's own solve and as the approval of WP8's build; the caution is a requirement of the design.
+  - Read by the parent before the send: a boundary device whose spec changes is initialised again from the new spec
+    (`PhysicalRegistry` lines 556 and 572 to 577), so a re-registration moves a port; with no table the column
+    demands nothing of a port (`ColumnOperation` lines 1405 to 1407, 1630, 1697); the start solves the design's feed
+    at the set rate, not what the plant delivers (lines 1202 to 1210); line 1410 asks a START solve on a loaded
+    running column, so the first table of a run marks the start, not the trigger.
+  - The design (`tmp/port-lines-briefs/WP8-1.md`, sent, queued behind WP7's step 1): the saved reference is not
+    read; at a run's first table each port is registered once at top + (j - 1) times that table's drop over the
+    N - 1 intervals; a refused start, a later table and a restored run move nothing; the solve takes the feed and
+    the steam at the port's registered pressure. Before any edit the build thread computes the start reference's
+    enthalpy offset against the drift band, the one path by which the move could ask a solve right after the start.
+  - Not proven headless: a hold at the port islands' recompile. A loaded world keeps its ports until a restart.
 
 ## Open items
 
