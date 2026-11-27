@@ -110,6 +110,7 @@ The relief rise is `MAXIMUM_DISCHARGE` less the suction (`reliefRise`). The ejec
   power on a log scale. The inlet class (`MachineDuty.Steam`: LP, MP, HP, VHP) and the sections it expands through
   (`SteamTurbineDesign.sections`: HP through MP and LP, MP through LP) name and draw the machine; the work law is one
   expansion from the inlet to the exhaust, whatever sections it passes.
+- A pump of more than one stage (`UnitRatings.stages` of its rated head over 1) is one `CentrifugalPump` law at its whole rated head; its stages shape its drawing and impeller only. A sized one is built at 2 poles, 2,950 rpm, with no base speed (`PumpSizing.builtSpeed(Size, flow, head)`; the owner's exception to D21), so its NPSH3 is the 2-pole law's (10.09 m at the rated flow of the 0.25 m bore against 3.04 m for one stage at 1,200 rpm).
 - Motor: IEC ratings with `SPARE` on the duty (`ratingFor`), IE3 efficiency by poles (12 poles read the 8-pole row,
   motors and generators alike), the drive's `DRIVE_EFFICIENCY` in `electricPower`. Every motor runs on its variable-speed
   drive: constant torque below its base speed and constant power above it (`availablePower`), at most `MAXIMUM_RPM`;
@@ -218,4 +219,4 @@ All under `test`: `--tests 'com.wormzjl.icheme.science.machine.*'`.
 - `science/machine` may not import the equipment or the network: a law that needs a shape's number takes it as an
   argument (`science/plant/machine/MachineRatings` maps a shape to the law's inputs).
 
-**Snapshot:** `3bcd4b8cc`, 2026-11-21.
+**Snapshot:** `ab6327a21`, 2026-11-28.

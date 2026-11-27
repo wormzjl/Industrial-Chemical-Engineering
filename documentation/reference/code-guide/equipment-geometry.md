@@ -83,6 +83,8 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 - **Server only.** `serverOnly()` (dedicated server) drops facets once laid out; layout, keys, ports, solids and revisions stay; `surface`, `fixedSurface` and `moving` throw.
 - **Low detail** (`RenderDetail.LOW`) changes drawing only: facts, collision, layout, nozzle and shaft positions are those of Normal.
 - **Names.** `DeviceName.clean` drops formatting codes and control characters, trims and cuts to `MAX` code points; empty is no name; two devices may share one. `PlantTag` gives a new whole structure a default name (`V-101`, `P-102`): only names exactly `prefix-n` count as taken. A nameplate fits where its corners stand within `STAND_OFF` of the surface and `CLEAR` before it holds no solid or climb zone; drawn, never a cell.
+- **Risers.** A horizontal neck may start from a riser (`Nozzle.riser`): a vertical line from a vessel above (a skirted drum's bottom outlet) or from one below (a desalter's oil outlet over its crown), turning into the neck through a 1 D elbow, all at the neck's size; its cells are the neck's.
+- **Nozzle faces** (`NozzleFaces`): where a shape's nozzle of a role meets its plant pipe, its port cell and exposed face on the rotated layout; the pipe tool's connection markers and the constructor's ghost read it ([pipe-laying.md](pipe-laying.md)).
 - **Valves on drums** have no cells: they are drawn, and the host's registration takes their inlet and outlet as its `BLANKET` and `RELIEF` ports ([instrument-accessories.md](instrument-accessories.md)).
 
 ## Laws and constants
@@ -125,4 +127,4 @@ In `equipmentGates` (`src/test/java/com/wormzjl/icheme/science/equipment/`; run 
 - Fittings, dials and a tank's roof are not baked from a cell key alone: fittings from the pipe's state and drawn geometry, the roof, ladder, level bands, sight-glass liquid and needles per frame ([client-rendering.md](client-rendering.md)).
 - `NozzleBore.proposed` keeps no geometry in the cache: proposed sizes are shapes no world places.
 
-**Snapshot:** `093d4ff96`, 2026-11-24.
+**Snapshot:** `ab6327a21`, 2026-11-28.

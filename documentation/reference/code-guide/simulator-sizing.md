@@ -45,7 +45,7 @@ the snapshot. "pp" = package-private.
 | [`SizingFacts`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/SizingFacts.java), [`DesignBasis`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/DesignBasis.java) | What the player keeps of sizing (facts of the sheet): the design basis, each item's mode, type and size; the basis's three entries (`DEFAULT`: 1.10 design flow, 50 m line length, 60 K pumparound fall) | 189, 23 |
 | [`LineSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/LineSizing.java), [`Service`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/Service.java) | A line's bore and runs (`rate`, `auto`), its drop on the network's viscosity; what a line carries, which picks its rows (the stream gives it, the player may choose) | 188, 125 |
 | [`ColumnSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/ColumnSizing.java) | A column's diameter in the world's half metres, each rated by the real solver (`ColumnSolve.calculate`, the sheet's `ColdStart.LEARNED`) | 230 |
-| [`PumpSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/PumpSizing.java) The Pump tile's two types (`type`: Auto's choice): the smallest discharge whose rated flow fits the window (`Size`), or the smallest plunger pump model that holds the spared flow (`Plunger`, `autoPlunger`); `Duty` (flow, head, shaft power, NPSH3, proposed motor; `plungerDuty`), `Load` (`npsh`, `edge`, `boils`, `reducedDensity`, `pressure`, `exponent`) | 288 |
+| [`PumpSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/PumpSizing.java) The Pump tile's two types (`type`: Auto's choice): the smallest discharge whose rated flow fits the window (`Size`), or the smallest plunger pump model that holds the spared flow (`Plunger`, `autoPlunger`); `Duty` (flow, head, shaft power, NPSH3, proposed motor; `plungerDuty`), `Load` (`mostHead`, m: the bare pump's 2 MPa as head of the reference liquid, 204.5 m; `npsh`, `edge`, `boils`, `reducedDensity`, `pressure`, `exponent`) | 363 |
 | [`CompressorSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/CompressorSizing.java) | The type by its inlet flow, then the smallest frame; stages here alone; the discharge one stage's polytropic estimate on the world's exponent | 152 |
 | [`TurbineSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/TurbineSizing.java) | A steam turbine's design point, rated power, inlet steam class and exhaust | 105 |
 | [`ExchangerSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/ExchangerSizing.java) | An exchanger or a kettle on `ExchangerRating`, over shells, shell sizes, tubes and the `ExchangerType` catalog (a kettle Standard only); rated on each side's design deposit (`Load.tubeFouling`, `shellFouling`) | 227 |
@@ -103,9 +103,14 @@ Outside the package: [`science/equipment/SentDesign`](../../../src/main/java/com
 - **Pumps** (`PumpSizing`): NPSH available over the liquid's p_v, or over zero pressure where it has none;
   `PUMP_NPSH_WORLD` against the greater of the clean zone's edge and 0.85 NPSH3 (`ReleasePressure.limit` as heads over
   p_v; no row where neither exists), `PUMP_NPSH` against NPSH3 plus its margin. NPSH3 is the built pump's own law
-  (`requiredNpsh(size, flow)`): rated at the bore's flow at its design speed `builtSpeed`, the duty speed (`Npsh.dutySpeed`,
-  owner D21, rated NPSH3 at most 3.3 m) rounded down to the constructor's 100 rpm grid, 2950 rpm up to 0.0275 m³/s, 1000 rpm
-  at 0.2 m³/s. `built(Size, Duty)` gives the pump that speed as its base speed (none at 2950 rpm); the Build list shows it.
+  (`requiredNpsh(size, flow, head)`): rated at the bore's flow at its design speed `builtSpeed(size, flow, head)`: for one
+  stage the duty speed (`Npsh.dutySpeed`, owner D21, rated NPSH3 at most 3.3 m) rounded down to the constructor's 100 rpm
+  grid, 2950 rpm up to 0.0275 m³/s, 1000 rpm at 0.2 m³/s; for more than one stage (the design head over the curve's share,
+  `share`, above 300 m) 2 poles. `built(Size, Duty)` rates the bore at the design head over that share and gives the pump
+  its speed as its base speed (none at 2950 rpm). `PUMP_HEAD` (MUST) reads the design head against `PUMP_MAX_HEAD`
+  (3,000 m) times the share, red exactly where `built` falls back to the bare shape. The Build list (`SizingPage.buildText`)
+  reads the rated flow and head, the discharge and the speed, and the stages where there are more than one
+  (`pump_duty_stages`).
   A drum liquid saturated with gas has the head over its vapour pressure. On one dense suction (`State.dense()`) `PUMP_DENSITY` (SHOULD) reads its reduced density
   against 0.86, the lightest suction pumps run on carbon dioxide; no other suction reads it.
 - **Plunger pumps** (`PumpSizing.Plunger`, the Pump tile's `PLUNGER` type): `PUMP_RATED` reads the spared flow against
@@ -153,7 +158,7 @@ Outside the package: [`science/equipment/SentDesign`](../../../src/main/java/com
   reads no film.
 - **Stills** (`StillSizing`): the pot from the constructor's list; the heater at 25 kW/m², the worm at the full boil-up
   plus 20 % at 40 K, the column at an F-factor of 1.5 Pa^0.5; one fill threshold, `BatchStill.FILL`.
-- **Desalters** (`DesalterSizing`): the least plan area on the constructor's grid whose water settles at a number of at least 15 at design flow (`Limit.DESALTER_SETTLE`, 94 % of the water settled; `DesalterField.numbers`, the field's drops, the run's held state heated by its power); 110 to 150 °C and 3 to 8 % wash water as Should rows; the field's power read against the transformer's rating.
+- **Desalters** (`DesalterSizing`): a sized desalter is built at the run's operating point (`built(size, rating)`: the rating's `operating_pressure`, `feed_rate` and `wash_ratio` where each lies in the shape's range, shape fields 19), so its built-in valves hold the sheet's sets by default. The size is the least plan area on the constructor's grid whose water settles at a number of at least 15 at design flow (`Limit.DESALTER_SETTLE`, 94 % of the water settled; `DesalterField.numbers`, the field's drops, the run's held state heated by its power); 110 to 150 °C and 3 to 8 % wash water as Should rows; the field's power read against the transformer's rating.
 - **Chimneys** (`ChimneySizing`): the smallest diameter passing `AUTO_SPARE` over the design flow at the form's velocity,
   within 7.5 to 30 m/s and the 100 m/s cap; the GEP height (2.5 times the structure's, at least 10 m) within the form's
   range. **Flares**: the tip that passes the design flow with the spare. **Prime movers** and **vacuum pumps**: the
@@ -213,4 +218,4 @@ Sizing facts are facts of the sheet (`SizingFactsFile`, in the flowsheet file); 
 - The type of an exchanger (Standard or crossflow) is a sizing choice, not another tile.
 - A sent list replaces the earlier one whole; the constructor imports from the nearest simulator only.
 
-**Snapshot:** `7a623345f`, 2026-11-22.
+**Snapshot:** `ab6327a21`, 2026-11-28.

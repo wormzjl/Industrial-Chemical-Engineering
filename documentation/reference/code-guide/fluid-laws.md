@@ -39,7 +39,7 @@ Under `src/main/java/com/wormzjl/icheme/science/fluid/`. Lines at `979e92dea`.
 | [`network/HeatLaw`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/HeatLaw.java) | The sealed heat law of a connection's passage | 54 |
 | [`network/HeatSide`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/HeatSide.java) | An exchanger side's law: the wall against its partner's curve, its bypass; the unit's UA as last planned (`conductance`) | 96 |
 | [`network/AirCooled`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/AirCooled.java) | An air cooler's law against ambient air: draught, louvers, `fanLimit`; the bank's UA (`conductance`) | 197 |
-| [`network/FiredCoil`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/FiredCoil.java) | A fired heater's radiant coil: firing and its `limit` | 122 |
+| [`network/FiredCoil`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/FiredCoil.java) | A fired heater's radiant coil: firing and its `limit`; `unplanned` | 126 |
 | [`network/ConvectionCoil`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/ConvectionCoil.java) | A fired heater's convection coil on the radiant coil's flue gas; `stackTemperature` | 61 |
 | [`network/ExhaustCoil`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/ExhaustCoil.java) | A gas turbine's counterflow steam coil designed to its pinch (`PINCH`, `APPROACH`), cold with the turbine stopped (`COLD`) | 67 |
 | [`network/HeatCurve`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/HeatCurve.java) | One side's enthalpy-temperature-film curve at one composition and pressure, fixed for a step; `Films`, the liquid film of viscosity, conductivity and heat capacity (`liquidResistance`) | 536 |
@@ -160,7 +160,7 @@ The devices' controls, valve sources and heat laws are written by the runtime's 
 - **"100 m/s" is a default, not the cap.** A line's cap is the donor stream's velocity limit ([fluid-thermo-port.md](fluid-thermo-port.md)).
 - **An open vessel's `volume` is not its shell.** It is the volume to the fill height; the shell's is `OpenVessel.topVolume`. Code that reads the wall uses `wallCapacity()`.
 - **`PhasePort` vs `NodeKind.PORT`.** A tank outlet face and a rate-solve copy of a vessel are unrelated.
-- **`ScheduledTransfer`'s one runtime producer is a desalter's field**; see [fluid-interval.md](fluid-interval.md).
+- **`ScheduledTransfer` has no runtime producer** since the desalter became a unit; see [fluid-interval.md](fluid-interval.md).
 - **`InlineMovers`' fixed duty** (liquid at 2 m/s and 25 m, gas at 10 m/s and ratio 1.5 at 300 K, in `InlineMachines`) is a game design value, not a universal rating.
 
 **Snapshot:** `c74064529`, 2026-11-24.

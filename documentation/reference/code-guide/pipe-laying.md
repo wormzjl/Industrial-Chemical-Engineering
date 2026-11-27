@@ -41,6 +41,8 @@ A centred 90-degree elbow fits a circular sweep between its two ends. Wide flang
 
 `LineShapes` is the common solid/picking path for pipe and conduit blocks/rack lanes. `LineToolMarkers` includes disconnected DATA/POWER ends as well as fluid ends. Marking, ghost geometry, collision and server validation must use actual retained face points, never substitute cell centres. A rack keeps its occupied lanes when a line is dismantled elsewhere; only the selected lane/block is removed/refunded.
 
+Plant connections that carry a name are marked with `ConnectionMarkers` (flange ring, arrow, label) instead of the class squares: an exchanger's with a bypass fitted, and every desalter nozzle (`PipeLayingClient.exchangerNozzle`, `DesalterPlantPorts.of`: `CRUDE_IN`, `WASH_IN`, `CRUDE_OUT`, `BRINE_OUT`).
+
 ## Rendering, racks and formats
 
 `ConduitGeometry` uses the shared line sweep/finish path, steel housing, blue DATA and orange FE bands/symbols, opaque closed ends and `floorMod(x+y+z,4)==0` marking (about every four cells on a straight run). The cache includes finish and marking; neither is a saved layout change. Low-polygon clients simplify round meshes and flange fasteners independently of the server's physical geometry, route or connection keys.
@@ -115,4 +117,4 @@ Change workflow in `LineToolSession`, command/admission in `LineLaying`/`LinePla
 
 Offline render/probe tools live under `tools/pipe-laying-renders`, `tools/pipe-laying-system` and `tools/simulator-sizing`; generated evidence remains local.
 
-**Snapshot:** `3d5e4f3bc`, 2026-11-20 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).
+**Snapshot:** `ab6327a21`, 2026-11-28 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).

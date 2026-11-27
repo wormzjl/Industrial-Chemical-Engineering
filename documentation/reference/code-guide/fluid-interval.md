@@ -33,7 +33,7 @@ Under `src/main/java/com/wormzjl/icheme/science/fluid/`. Lines at `979e92dea`.
 | [`network/NetworkReduction`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/NetworkReduction.java) | Dead-end pruning, split at fixed boundaries, static drives (`drives`), the rest test (`atRest`, `REST_RESOLUTION`, `resolutionFlow`, `WALL_RESOLUTION`), `reopened`, `viscosity`, `ambient` | 416 |
 | [`network/PassiveNetwork`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/PassiveNetwork.java) | The immutable island snapshot: `Reservoir` (any node), `NodeKind`, `Pipe` (with `Identity`), `Inventory`, `PhasePort`; `mintJunctions`, `sizeJunctionHoldups`, `withJunctionStates`, `sameStructure`, `sameLines`, `emptyVessel` | 435 |
 | [`network/PipeTransfer`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/PipeTransfer.java) | Gross per-pipe transport history, forward and reverse, by phase; not owned stock | 118 |
-| [`network/ScheduledTransfer`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/ScheduledTransfer.java) | Boundary withdrawal or injection rates at a vessel, booked with the pipe flows; an injection with no material is heat above 0 (a desalter's field, `Separators`) | 26 |
+| [`network/ScheduledTransfer`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/ScheduledTransfer.java) | Boundary withdrawal or injection rates at a vessel, booked with the pipe flows; an injection with no material is heat above 0; no runtime producer since the desalter became a unit | 26 |
 | [`topology/TopologyCompiler`](../../../src/main/java/com/wormzjl/icheme/science/fluid/topology/TopologyCompiler.java) | Block ids to runs and islands, the pump-cycle check, `Kind`; `compile(nodes, links, retainedPipes)` keeps a check-valve pipe as a node of its run | 101 |
 | [`SimulationTime`](../../../src/main/java/com/wormzjl/icheme/science/fluid/SimulationTime.java) | The time factor: one online tick is `factor / 20` s of process time (`seconds`, `ticks`, `tickSeconds`), `playSeconds`, `ONLINE`, `DEFAULT_FACTOR`, `MINIMUM_FACTOR`, `MAXIMUM_FACTOR` | 60 |
 
@@ -128,7 +128,7 @@ Shared helpers: `FluidTestSupport`, `ConservationAssertions`, `PortFixture`. Gra
 - **An unsized junction is an all-zero inventory** (`unsized` tests exactly that), so a sized junction always holds positive mass.
 - **A vessel off its wall is not at rest.** A closed bag charged below the ambient misses its row too (its slack branch stands it at the ambient).
 - **A dry end holds no fluid whatever solids it holds**: a vessel whose fluid is at most `HOLDS_NOTHING` of its capacity gives nothing, its column is the other end's.
-- **`ScheduledTransfer` has one runtime producer**: a desalter's field, an energy-only `Injection` at dispatch (`Separators`); the commit resolves it out of the committed graph. A transfer's id must meet no node's or pipe's id.
+- **`ScheduledTransfer` has no runtime producer**: its one producer, a desalter's field, left the islands with the desalter unit (its heat is the unit cycle's, [runtime-units.md](runtime-units.md)). The step still reads a transfer a test builds; the commit resolves it out of the committed graph. A transfer's id must meet no node's or pipe's id.
 - **`initialNitrogenCharge` takes a volume (m³) first**, not an amount; it is a placement initializer only.
 
-**Snapshot:** `025a970d0`, 2026-11-24.
+**Snapshot:** `ab6327a21`, 2026-11-28.

@@ -71,7 +71,11 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
    to the start (not to the dispatch tick), then gives each coupled side its `ExchangerRelay.Read` (the partner as of
    the slice start: the later of its two records at or before that tick, after a load only the current one), carried by
    `FluidIslandCommand` to the worker. A running column's water and utility sides take the column's read first
-   (`Ports.heatRead`), with the side's own operation added (`withOperation`).
+   (`Ports.heatRead`), with the side's own operation added (`withOperation`). A relay read is what one side may take
+   over its slice: the partner's record, or for a column's side the heat owed it (its pair's transit, `owe`) with the
+   ceiling or floor its duty allows. The condenser's water and the reboiler read all that is owed; a pumparound's cooler
+   at most its duty's rate over the slice (`ColumnOperation.owedOverSlice`), the rest staying owed
+   ([column-run.md](column-run.md)).
 5. **The worker** plans and steps the laws ([heat-exchangers.md](heat-exchangers.md)).
 6. **Commit.** At a commit or a certificate replay, `booked` takes each side's heat (its `HEAT` boundaries) out of the
    pair's transit, keeps the span for its partner's as-of reads, records the sit-out, and moves the side's record to the
@@ -217,4 +221,4 @@ studies: `tools/heat-exchanger-design/`.
 - Not built: the split-range pass valve, a LIMITED status for a saturated real valve, operating a valve outside the
   side's own island.
 
-**Snapshot:** `c74064529`, 2026-11-24.
+**Snapshot:** `ab6327a21`, 2026-11-28.
