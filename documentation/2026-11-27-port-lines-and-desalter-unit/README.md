@@ -48,6 +48,12 @@ package.
   starts at ticks 168 and 1567, the growth at 1500, 19 design compounds). No pinned reference failed; the printed lines
   were not compared (the lane's work). The selection also names `fluidSolverRegression` (chain-100) and the GameTest
   and campaign steps as due: they are the final lane's, not run here.
+- 2026-11-27: the filter file kept the lane's `left-out.txt` (262 methods), so 7 `ColumnRunTest` and 2
+  `ConvertersTest` methods, the two edited test classes, had not run; one `test` invocation by name ran the 9: 0
+  failures. `ConvertersTest`'s edited method (`aSupersededOrLapsedReservationIsReleased`) ran in the selection. The
+  other 253 left-out methods did not run. `testClasses` does not compile `fluidGameTest` or `mcpCompat`: one more
+  compile invocation did, clean. The commits `65dc1a601` to `792755c10` do not compile the test sources alone
+  (`6eae402cf` fixes it). Read: the design's 19 compounds against the island cap of 64 (`IslandSets.MAXIMUM_COMPOUNDS`).
 
 ## Open items
 
