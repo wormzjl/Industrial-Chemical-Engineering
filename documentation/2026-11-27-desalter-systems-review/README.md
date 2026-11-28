@@ -1094,6 +1094,28 @@ Their documents are on those branches, not on this one.
       steps are restated from computed bounds.
     Order: step 0 (phantom), step 1 (solver, unit gates with a CO2 ring at 9 MPa, a gas line at two slice lengths,
     a one-metre line), a stop for the parent, then the runtime, the start, a second lane and world run 5.
+- 2026-11-28 10:51: the fill's step 1 stopped for the parent (the build thread's `tmp/fill-1/STEP1_REPORT.md`; step 0,
+  the empty-vessel phantom, is committed as `e5a2a3779`; step 1 is not committed). Measured: 9 of 10 unit gates
+  pass, closure at most 3.3e-15 everywhere; a line fills from its flow, a shut pump's suction floods, the pump then
+  runs; a one-metre line (1 L fittings) does not stall. Six production files, +151 / -170.
+  - A correction of the line above this one: the hand-over rule does NOT hold a gas fitting until it has the
+    line's pressure. As built it hands a full fitting over once what it still gains in 1 s (4 s at the game's time
+    factor) is less than what it holds. Measured on a carbon dioxide ring charged at 2 kg/s through a valve: the
+    fittings handed over with 0.160, 2.065 and 0.166 kg (2.39 kg) where their volumes at 9 MPa would hold about
+    63 kg; the ledger still closes. And D-F2's nitrogen figure: measured 23,200 J/kg, not the 18 kJ/kg and 17 K
+    computed (the fitting fills hot, 418 K against 298 K); water 101.6 J/kg as computed.
+  - The parent's decision, for the owner's veto: the rule stays as built, and the gate's 21 kg per fitting was the
+    parent's wrong expectation. A junction's mass is sized by a rule and pinned after it, on `main` as here; it was
+    never the line's holdup. No test on one fitting gives the line's pressure in a chain (the first fitting stood in
+    a real steady state at 1.07 bar while the next one filled); a test on the whole line would keep every liquid
+    fitting a rigid vessel until its line is through (the oil line's 15 for about 1,500 ticks), at a step cost
+    nobody has measured. Not taken, carried to the open item on the junction buffers' sizing.
+  - Sent (`tmp/port-lines-briefs/FILL-1-STEP1-ANSWER.md`), each before step 1 commits: the CO2 gate restated to what
+    the failed GameTest asserts (the ring circulates across the critical point with no hold, closing on every
+    slice); step independence on the throttled fill; a marked junction that is carried still empty is never minted
+    where a source now drives it (read in the diff: it would be); the readers not yet checked, solute tags first,
+    with a tag closure gate through a fill. Then steps 2 and 3, the second lane and world run 5 without another
+    stop.
 
 ## Open items
 
