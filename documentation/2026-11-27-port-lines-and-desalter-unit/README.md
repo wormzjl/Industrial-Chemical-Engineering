@@ -583,6 +583,14 @@ merge without per-package approval.
   47.7 t, at most 1,496 ticks. Design A recommended to the parent. Report and probes in the worktree's `tmp/fill-0/`
   (probe tests uncommitted).
 
+- 2026-11-28: FILL-1 step 0, the empty-vessel phantom (decision D-F5's vessel half, a defect of `main`):
+  `PassiveIntervalSolver.stateChange` reads an empty vessel's mass after the step from its inventory (0), not from its
+  state (the 1 m3 ambient's 1.1454 kg), which made 1.1454/(900 V) the change of every vessel that stayed empty and
+  stalled every one under 0.0255 m3. Gate `EmptyVesselStepTest` (two 0.0098 m3 vessels in series): 9.5063 and 9.5062 kg,
+  69/28 steps over 10 slices (before: the substep limit in slice 0, FILL-0's P1). Selection 358 test classes and 7 hold
+  gates, 2,143 tests: no printed reference moves against the lane on `60d5e946a` (timing, allocation counters and one
+  object hash only). The chain-100 regression is the lane's.
+
 
 ## Open items
 
