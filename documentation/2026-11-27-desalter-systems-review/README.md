@@ -1180,6 +1180,26 @@ Their documents are on those branches, not on this one.
     the count of fittings on falling legs in the review world's oil and charge lines. Then a stop. If the bag's
     law itself fails on a falling leg and a rule on top of it fails too, design A is stopped and the cost of
     "fill from the flow" goes back to the owner with the numbers.
+- 2026-11-28 11:38: the trace of the high-point hold (the build thread's `tmp/fill-1/POINT5_TRACE_REPORT.md`, no
+  production change).
+  - Measured: the same rig with real empty vessels at the fittings holds too (slice 17: 845 accepted and 179
+    refused steps; the two fittings on the falling leg enter the emptying set 226 and 251 times and their pipes
+    flip between closed and 65 to 84 kg/s). The stand-in holds nine slices earlier because one check
+    (`implicit.reopenable`) reads the plain graph while the solve ran on the stand-in graph (479 reopenings).
+  - Computed with the code's friction law: a falling leg never fills. A bag stands at 1 atm, the pipe below the
+    high point drains about 70 kg/s freely against 38 to 43 kg/s fed. The high point stays at 1 atm and 38.09 kg/s,
+    where the full line runs a siphon at water's vapour pressure and 42.8 kg/s. No probe of step 0 had a falling
+    leg. In run 4's save the charge line has 5 fittings on falling legs (1 to 18 m) and the oil line 7 (2 to 10 m).
+  - So the bag's law does not describe a closed line: it vents every fitting to the ambient.
+  - The parent's decision D-F6, for the owner's veto: a fitting that is still filling takes what reaches it and
+    passes nothing on, so a line fills in order along the flow, as a front in a full-bore pipe. Its hand-over is
+    unchanged. Cost, to be measured: the flow into the line pauses for a step each time a fitting completes. Not
+    taken: bags that drain (they hold, and never reach the full line's state).
+  - Sent (`tmp/port-lines-briefs/FILL-1-POINT5-RULE.md`): the reopen check on the pass's graph and one audit of
+    such reads; D-F6 by the closure the solver already has for a vessel that sends nothing; gates in order:
+    `LiquidHighPointTest`, `PortLineFirstOpeningTest`, a tee, the 13 unit gates. If either of the first two holds
+    under D-F6, the thread stops, design A is stopped, and the cost of "fill from the flow" goes back to the owner
+    with the numbers of the four stops.
 
 ## Open items
 
