@@ -14,9 +14,10 @@ class SolidTransportAcceptanceTest {
     private final FluidThermodynamics model=FluidTestSupport.networkModel();
     /** The mobility check of a bulk withdrawal from {@code donor}, as the solid event integrator makes it. */
     private SolidMobility.Check check(FluidThermodynamics.State donor,PassiveNetwork.Pipe pipe,double massFlow,SolidMobility.Outlet outlet){return SolidMobility.check(SolidMobility.donor(model,donor,model.defaultParticles()),donor,pipe,massFlow,outlet,donor.mass());}
+    /** {@code count} grades of {@code total} kg from 41 µm up: above the fines (owner 2026-11-28), so a slurry of them can lay a bed. */
     private SolidInventory stock(int count,double total) {
         var entries=new ArrayList<SolidInventory.Population>();
-        for(int i=0;i<count;i++)entries.add(new SolidInventory.Population(model.solids.require("icheme:demo_particle"),ParticleSize.micrometres(Integer.toString(i+1)),total/count));
+        for(int i=0;i<count;i++)entries.add(new SolidInventory.Population(model.solids.require("icheme:demo_particle"),ParticleSize.micrometres(Integer.toString(41+i)),total/count));
         return new SolidInventory(entries);
     }
     private FluidThermodynamics.State water(double p) {

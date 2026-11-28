@@ -57,14 +57,21 @@ class SolidChainTransportTest {
         long ms=(System.nanoTime()-start)/1_000_000;
 
         assertEquals(0,reasons(result,"line search stalled"),"Solid dust must not bound the Newton step: "+result.rejectionReasons());
-        // The bound is on the adaptive controller's own work. Walking onto each of the two closures
-        // costs its own rejections, which are counted separately and are not these. Measured 29/6;
+        // The bound is on the adaptive controller's own work. Walking onto the closure costs its own
+        // rejections, which are counted separately and are not these. Measured 29/6 with two closures;
         // the headroom covers a different event instant, not a different order of work.
         assertTrue(result.acceptedSubsteps()<=50,"accepted="+result.acceptedSubsteps());
         assertTrue(result.rejectedSubsteps()<=16,"rejected="+result.rejectedSubsteps());
-        assertEquals(2,result.graph().pipes().stream().filter(p->p.blockedDirections()!=0).count(),
-                "Both deposition closures must be present");
-        assertEquals(2,reasons(result,"DEPOSITION"));
+        // The slurry's own pipe closes. What crossed it first is dilute in the second vessel, below
+        // SlurryTransport.DILUTE_FRACTION of its liquid and solids, and lays no bed: the next pipe stays open
+        // (owner 2026-11-28; it closed too before).
+        assertEquals(1,result.graph().pipes().stream().filter(p->p.blockedDirections()!=0).count(),"one deposition closure");
+        assertNotEquals(0,result.graph().pipes().getFirst().blockedDirections(),"on the slurry's own pipe");
+        assertEquals(1,reasons(result,"DEPOSITION"));
+        var second=result.graph().reservoirs().get(1).state();
+        double solids=second.solidMoments().volume();
+        assertTrue(solids>0&&solids<com.wormzjl.icheme.science.fluid.transport.SlurryTransport.DILUTE_FRACTION*(second.condensedVolume()+solids),
+                "the second vessel's solids are dilute: "+solids+" m3 in "+second.condensedVolume());
         assertSolidMassClosed(result,100);
         assertEquals(5,result.advancedSeconds());
         System.out.printf(Locale.ROOT,"solid chain: 10 nodes 5 s ms=%d accepted=%d rejected=%d reasons=%s%n",

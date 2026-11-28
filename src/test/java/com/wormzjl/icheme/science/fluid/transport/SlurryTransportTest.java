@@ -43,6 +43,17 @@ class SlurryTransportTest {
         assertFalse(SlurryTransport.immobile(1, 100));
     }
 
+    /** Fines under 40 µm and a solid under 1e-4 of a line's liquid and solids lay no bed (owner 2026-11-28); both bounds deposit. */
+    @Test void finesAndDiluteSolidsLayNoBed() {
+        assertFalse(SlurryTransport.deposits(Math.nextDown(40e-6), .3, 1), "a fine, however much");
+        assertTrue(SlurryTransport.deposits(40e-6, .3, 1));
+        assertFalse(SlurryTransport.deposits(1e-3, Math.nextDown(1e-4), 1), "a dilute solid, however large");
+        assertTrue(SlurryTransport.deposits(1e-3, 1e-4, 1));
+        assertFalse(SlurryTransport.deposits(1e-3, 0, 0), "nothing carried");
+        // The 50 µm coke fines of a crude cut stay in the test where they are not dilute: 1 mm/s in a 5 mPa.s crude.
+        assertEquals(9.5e-4, SlurryTransport.depositionVelocity(50e-6, 1200, 850, .005, 10), 1e-5);
+    }
+
     @Test void TraceCutoffIsStrictAndCanBeDisabledWithoutTreatingZeroAsPresent() {
         assertFalse(SlurryTransport.activeForBlockage(0, 1, 0));
         assertFalse(SlurryTransport.activeForBlockage(Math.nextDown(1e-8), 1, 1e-8));

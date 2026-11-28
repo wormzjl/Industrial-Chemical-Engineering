@@ -17,6 +17,20 @@ public final class SlurryTransport {
      */
     public static final double SLUSH_FRACTION = 0.5;
     public static final double DEFAULT_TRACE_VOLUME_FRACTION = 1e-8;
+    /**
+     * The size below which a solid is part of its carrier liquid and lays no bed in a line (owner 2026-11-28): the
+     * homogeneous fines of Wilson and Sellgren's four-component model (Sellgren and Wilson 2007, about 40 µm). By
+     * {@link #depositionVelocity} a 40 µm solid of 2650 kg/m3 in water needs 14 mm/s, and 50 µm coke in a 5 mPa.s crude
+     * 1 mm/s.
+     */
+    public static final double FINES_DIAMETER = 40e-6;
+    /**
+     * The share of a line's carried volume (its liquid and solids) below which a solid lays no bed in it (owner
+     * 2026-11-28). Below its deposition velocity every particle reaching a line settles, so a bed packed at 0.6 fills a
+     * 10 m line at 1 m/s in 17 process hours at this share, and at 0.1 m/s in ten times that. The deposition correlations
+     * and their experiments start near 0.5 % (Oroskar and Turian 1980; Rice et al. 2015).
+     */
+    public static final double DILUTE_FRACTION = 1e-4;
 
     /** Captured solid transport settings; changing them never changes a material or energy basis. {@link #defaults} is the one
      * statement of their defaults: the server config and an unconfigured filter ({@code InlineFilter.empty}) read it. */
@@ -75,6 +89,15 @@ public final class SlurryTransport {
         double result = suspensionMultiplier * settlingSpeed(diameter, particleDensity, carrierDensity, carrierViscosity);
         if (!Double.isFinite(result)) throw new IllegalArgumentException("Nonfinite deposition velocity");
         return result;
+    }
+
+    /**
+     * Whether a solid of {@code diameter} m, {@code solidVolume} of a line's carried {@code carriedVolume} (its liquid and
+     * solids, m3 alike), can lay a bed: it is no fine ({@link #FINES_DIAMETER}) and not dilute ({@link #DILUTE_FRACTION}).
+     * Fines and a dilute solid ride the liquid at any flow. Both bounds count as depositing.
+     */
+    public static boolean deposits(double diameter, double solidVolume, double carriedVolume) {
+        return diameter >= FINES_DIAMETER && carriedVolume > 0 && solidVolume >= DILUTE_FRACTION * carriedVolume;
     }
 
     /** The agreed cutoff is strict: a phase exactly at the threshold remains mobile. */
