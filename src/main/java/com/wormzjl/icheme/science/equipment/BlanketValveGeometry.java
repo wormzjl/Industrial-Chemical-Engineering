@@ -71,6 +71,18 @@ public record BlanketValveGeometry(double[] foot, double centre, double seat, in
         return new BlanketValveGeometry(foot, .5 * (foot[1] + seat), seat, side, cell, scale);
     }
 
+    /**
+     * The valve alone as its item shows it (batch 2026-11-28-engine-equipment-tweaks: it drew as a control valve), in a block
+     * (0 to 1): on its nozzle stub with both flanges, the actuator lying to +x and the vent to -x, at full size; cut to the block.
+     */
+    public static java.util.List<Mesh.Polygon> item(RenderDetail detail) {
+        double foot = .3;
+        var place = new BlanketValveGeometry(new double[] {.44, foot, .5}, foot + HEIGHT / 2, foot + HEIGHT, 1, new int[3], 1);
+        var mesh = new Mesh(detail);
+        place.build(mesh);
+        return java.util.List.copyOf(mesh.cell(0, 0, 0));
+    }
+
     /** The direction out of {@link #cell} the gas inlet faces, as a unit step: up. */
     public int[] face() {
         return new int[] {0, 1, 0};

@@ -498,10 +498,11 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
     /**
      * A machine's shaft end (batch 2026-11-03-rotating-machinery, W4), in the vessel frame: its coupling face's centre
      * {@code face}, on a block face, with the shaft running out of the machine along frame axis {@code axis} towards
-     * {@code sign}; a driver's output or a driven machine's input. The shaft block that joins it stands in
-     * {@link #shaftBlock()}, as a pipe stands in a nozzle's {@link Nozzle#pipeBlock()}.
+     * {@code sign}; a driver's output or a driven machine's input; {@code radius} the drawn shaft's, m (its design torque,
+     * {@code ProcessUnit.shaftRadius}). The shaft block that joins it stands in {@link #shaftBlock()}, as a pipe stands in a
+     * nozzle's {@link Nozzle#pipeBlock()}.
      */
-    public record ShaftEnd(ShaftEnd.Role role, double[] face, int axis, int sign) {
+    public record ShaftEnd(ShaftEnd.Role role, double[] face, int axis, int sign, double radius) {
         /** Which way power passes the coupling. */
         public enum Role {
             DRIVER_OUTPUT, DRIVEN_INPUT

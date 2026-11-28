@@ -207,6 +207,9 @@ public final class InstrumentRenderer {
         boolean placing=draft!=null||sensorDraft!=null||wrench||levelGauge||blanketValve||reliefValve;
         var hosts=placing?InstrumentHosts.nearby(mc.level,mc.player.position(),120,false):shownHosts(mc);
         var selected=draft==null?null:InstrumentHosts.select(hosts,mc.player.getEyePosition(),mc.player.getLookAngle(),mc.player.blockInteractionRange(),draft.kind(),false);
+        // A click on a vessel installs at its place out of reach too (InstrumentHosts.installable): the place it would take shows aimed.
+        if(draft!=null&&selected==null)selected=InstrumentHosts.clickedMount(mc.player,draft.kind());
+        var clicked=levelGauge||blanketValve||reliefValve?InstrumentHosts.clicked(mc.player):null;
         boolean shadow=SHADOW.test(()->com.wormzjl.icheme.client.fx.FxCompat.iris().shadowPass(),false);
         SHOWN.clear();
         for(int h=0;h<hosts.size();h++) {
@@ -239,10 +242,11 @@ public final class InstrumentRenderer {
                 if(mount!=null&&frustum.isVisible(mount.bounds())&&view.pixels(.4,mount.bounds().getCenter().distanceToSqr(camera))>=3)drawBlanketValve(pose,buffers,host,camera,-1,255);
             }else if(blanketValve&&host.metadata().fitting()==null){
                 var mount=InstrumentHosts.BlanketValve.of(host);
-                if(mount!=null&&mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64){
+                boolean on=clicked!=null&&clicked.identity()==host.identity();
+                if(mount!=null&&(on||mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64)){
                     boolean clear=InstrumentHosts.clear(mc.level,host,mount);
                     var hit=mount.bounds().clip(mc.player.getEyePosition(),mc.player.getEyePosition().add(mc.player.getLookAngle().scale(mc.player.blockInteractionRange())));
-                    boolean aimed=hit.isPresent()&&InstrumentHosts.reachable(mc.player,host,mount);
+                    boolean aimed=on||hit.isPresent()&&InstrumentHosts.reachable(mc.player,host,mount);
                     drawBlanketValve(pose,buffers,host,camera,clear?(aimed?0x73a38e:0x779ba9):0xad7770,aimed?64:40);
                     outline(pose,buffers,mount,camera,clear?0x73a38e:0xad7770);
                 }
@@ -253,10 +257,11 @@ public final class InstrumentRenderer {
                 if(mount!=null&&frustum.isVisible(mount.bounds())&&view.pixels(.4,mount.bounds().getCenter().distanceToSqr(camera))>=3)drawReliefValve(pose,buffers,host,mount,camera,-1,255);
             }else if(reliefValve&&(!host.pipe()||host.metadata().installed().isEmpty()&&host.metadata().sensors().isEmpty()&&InstrumentHosts.legacy(host.entity().getBlockState())==null)){
                 var mount=InstrumentHosts.ReliefValve.of(host,InstrumentHosts.toward(mc.player.getLookAngle()));
-                if(mount!=null&&mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64){
+                boolean on=clicked!=null&&clicked.identity()==host.identity();
+                if(mount!=null&&(on||mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64)){
                     boolean clear=InstrumentHosts.clear(mc.level,host,mount);
                     var hit=mount.bounds().clip(mc.player.getEyePosition(),mc.player.getEyePosition().add(mc.player.getLookAngle().scale(mc.player.blockInteractionRange())));
-                    boolean aimed=hit.isPresent()&&InstrumentHosts.reachable(mc.player,host,mount);
+                    boolean aimed=on||hit.isPresent()&&InstrumentHosts.reachable(mc.player,host,mount);
                     if(!host.pipe()||aimed){
                         drawReliefValve(pose,buffers,host,mount,camera,clear?(aimed?0x73a38e:0x779ba9):0xad7770,aimed?64:40);
                         outline(pose,buffers,mount,camera,clear?0x73a38e:0xad7770);
@@ -265,17 +270,19 @@ public final class InstrumentRenderer {
             }
             if(levelGauge){
                 var mount=InstrumentHosts.LevelGauge.of(host);
-                if(mount!=null&&mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64&&!host.metadata().levelGauge()){
+                boolean on=clicked!=null&&clicked.identity()==host.identity();
+                if(mount!=null&&(on||mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64)&&!host.metadata().levelGauge()){
                     boolean clear=InstrumentHosts.clear(mc.level,host,mount);
                     var hit=mount.bounds().clip(mc.player.getEyePosition(),mc.player.getEyePosition().add(mc.player.getLookAngle().scale(mc.player.blockInteractionRange())));
-                    boolean aimed=hit.isPresent()&&InstrumentHosts.reachable(mc.player,host,mount);
+                    boolean aimed=on||hit.isPresent()&&InstrumentHosts.reachable(mc.player,host,mount);
                     drawLevelGhost(pose,buffers,host,camera,clear?(aimed?0x73a38e:0x779ba9):0xad7770,aimed?64:40);
                 }
             }
             if(draft!=null&&!host.pipe())for(var mount:host.mounts()) {
-                if(!mount.kinds().contains(draft.kind())||mount.centre().distanceToSqr(mc.player.getEyePosition())>64)continue;
+                boolean chosen=selected!=null&&selected.host().identity()==host.identity()&&selected.mount().id().equals(mount.id());
+                if(!mount.kinds().contains(draft.kind())||!chosen&&mount.centre().distanceToSqr(mc.player.getEyePosition())>64)continue;
                 boolean blocked=host.occupied(mount)||!InstrumentHosts.clear(mc.level,host,mount);
-                boolean aimed=selected!=null&&selected.host().identity()==host.identity()&&selected.mount().id().equals(mount.id())&&InstrumentHosts.reachable(mc.player,host,mount);
+                boolean aimed=chosen&&InstrumentHosts.installable(mc.player,host,mount);
                 int colour=blocked?0xad7770:aimed?0x73a38e:0x779ba9;
                 // Occupied instruments already supply the silhouette. An outline avoids coincident ghost/model planes.
                 if(!blocked){drawGhostDial(pose,buffers,mount,camera,aimed?88:56);drawRootGhost(pose,buffers,host,mount,camera,colour,aimed?88:56);}

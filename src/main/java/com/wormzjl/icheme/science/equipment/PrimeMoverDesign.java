@@ -23,7 +23,7 @@ import java.util.List;
  */
 final class PrimeMoverDesign extends UnitDesign {
     static final double PLINTH = .25;
-    private static final int TURBINE_LAYOUT_REVISION = 17;
+    private static final int TURBINE_LAYOUT_REVISION = 18;
     /** Unpainted brushed-metal sheet, using the seamless stainless texture. */
     private static final Material EXHAUST_SKIN = Material.STAINLESS_LINE;
     private static final double RADIATOR_RECESS = .07, RADIATOR_RAIL = .07;
@@ -133,7 +133,7 @@ final class PrimeMoverDesign extends UnitDesign {
         var law = new PrimeMover(m);
         double fuel = m.ratedFuel(), heat = law.exhaustHeat(fuel, m.power());
         var lines = new ArrayList<Line>();
-        lines.add(new Line("prime_mover.rating", m.name(), number(law.ratedNet() / 1e6), whole(m.speed()), whole(100 * m.efficiency())));
+        lines.add(new Line("prime_mover.rating", m.name(), number(law.ratedNet() / 1e6), whole(m.speed()), number(100 * m.efficiency())));
         lines.add(new Line("prime_mover.fuel", number(fuel / 1e6), number(fuel / law.defaultHeatingValue()), number(m.required() / 1e5)));
         lines.add(new Line("prime_mover.exhaust", number(law.exhaustFlow(heat)), whole(m.exhaust() - 273.15), number(heat / 1e6)));
         if (family == PrimeMover.Family.ENGINE)

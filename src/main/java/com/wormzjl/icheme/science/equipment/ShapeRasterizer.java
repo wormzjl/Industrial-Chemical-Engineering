@@ -125,9 +125,10 @@ public final class ShapeRasterizer {
 
     /**
      * A machine's shaft end in the box (batch 2026-11-03-rotating-machinery): the cell inside its coupling face, the
-     * face's outward direction and which way power passes it. Its shaft block stands in {@link #block()}.
+     * face's outward direction, which way power passes it, and its drawn diameter in pixels (1/16 m, as a shaft block's
+     * size). Its shaft block stands in {@link #block()}.
      */
-    public record Shaft(Cell cell, int dx, int dy, int dz, EquipmentShape.ShaftEnd.Role role) {
+    public record Shaft(Cell cell, int dx, int dy, int dz, EquipmentShape.ShaftEnd.Role role, int pixels) {
         /** The cell beyond the coupling face, where a shaft block joins the machine. */
         public Cell block() {
             return new Cell(cell.x() + dx, cell.y() + dy, cell.z() + dz);
@@ -985,7 +986,8 @@ public final class ShapeRasterizer {
                     direction[end.axis()] = end.sign();
                     var inner = transform.point(new double[]{face[0] - direction[0] * .01, face[1] - direction[1] * .01, face[2] - direction[2] * .01});
                     var out = transform.direction(direction);
-                    shafts.add(new Shaft(new Cell(floor(inner[0]), floor(inner[1]), floor(inner[2])), (int) out[0], (int) out[1], (int) out[2], end.role()));
+                    shafts.add(new Shaft(new Cell(floor(inner[0]), floor(inner[1]), floor(inner[2])), (int) out[0], (int) out[1], (int) out[2], end.role(),
+                            (int) Math.round(32 * end.radius())));
                 }
                 var centre = unit.terminal();
                 if (centre != null) {

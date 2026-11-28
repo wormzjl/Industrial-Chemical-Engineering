@@ -135,6 +135,52 @@ public final class AssemblyService {
         return dx * dx + dy * dy + dz * dz <= range * range;
     }
 
+    /**
+     * Whether a complete column holds the valve whose block is {@code at} (one of its valve slots) or the unit whose origin is
+     * {@code at} (batch 2026-11-28-engine-equipment-tweaks): such a valve or drum has no data socket of its own, the column's
+     * carries its readings and the column works it. Reads the stored reports only.
+     */
+    public static boolean columnHolds(ServerLevel level, BlockPos at) {
+        long o = at.asLong();
+        for (var stored : AssemblyStore.of(level).entries().entrySet()) {
+            var entry = stored.getValue();
+            if (stored.getKey() == o || entry.status() != Status.COMPLETE || !entry.column()) continue;
+            if (entry.report().members().contains(o)) return true;
+            for (var slot : entry.report().slots()) if (slot.member() == o && slot.slot().part().endsWith("_valve")) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Binds again the loaded valves and drums a column report held ({@code before}) or holds ({@code after}), so their data
+     * sockets follow {@link #columnHolds}: a socket leaves when the column is complete and comes back when its report reverts.
+     * Loads no chunk.
+     */
+    private static void rebindParts(ServerLevel level, @Nullable Entry before, @Nullable Entry after) {
+        var world = FluidWorldAuthority.find(level.getServer()).orElse(null);
+        if (world == null) return;
+        var parts = new java.util.LinkedHashSet<Long>();
+        for (var entry : java.util.Arrays.asList(before, after)) {
+            if (entry == null || entry.report() == null || !entry.column()) continue;
+            var report = entry.report();
+            for (var slot : report.slots()) if (slot.member() != AssemblyReport.NONE && slot.slot().part().endsWith("_valve")) parts.add(slot.member());
+            for (long member : report.members()) if (member != report.members().getFirst()) parts.add(member);
+        }
+        for (long at : parts) {
+            var pos = BlockPos.of(at);
+            var host = level.isLoaded(pos) ? com.wormzjl.icheme.runtime.instrument.InstrumentHosts.at(level, pos) : null;
+            if (host == null) {
+                var shape = SavedEquipment.at(world, position(level, at));
+                if (shape == null || shape.kind() != EquipmentShape.Kind.DRUM) continue;
+                var cell = ShapeRasterizer.fluidCell(shape);
+                if (cell == null) continue;
+                var node = pos.offset(cell.x(), cell.y(), cell.z());
+                if (level.isLoaded(node)) host = com.wormzjl.icheme.runtime.instrument.InstrumentHosts.at(level, node);
+            }
+            if (host != null) world.controls().bind(host);
+        }
+    }
+
     /** The column whose report holds the unit at {@code origin}, or null: a click on that unit opens the column's GUI. */
     public static @Nullable Long holder(ServerLevel level, BlockPos origin) {
         var store = AssemblyStore.of(level);
@@ -192,7 +238,9 @@ public final class AssemblyService {
         var walker = new AssemblyWalker(new LevelGround(level, world));
         var report = AssemblyMatcher.match(blueprint, walker, walker.unit(vessel.origin(), vessel.shape()), store.taken(master));
         var entry = Entry.of(report, designed(vessel.shape()) ? walker.columnCodes(report) : walker.codes());
+        var before = store.entry(master);
         store.put(master, entry);
+        rebindParts(level, before, entry);
         publishExchanger(level, world, master, entry);
         queue(level.getServer()).walks++;
         if (walker.exhausted())
@@ -341,7 +389,9 @@ public final class AssemblyService {
         var store = AssemblyStore.of(level);
         long origin = vessel.origin().asLong();
         stopColumn(level, origin);
+        var before = store.entry(origin);
         store.forget(origin);
+        rebindParts(level, before, null);
         published(level, store, origin);
         for (long master : store.mastersAt(origin))
             if (store.entry(master) != null && store.entry(master).holds(origin)) revert(level, store, master, vessel.origin(), "removed");
@@ -657,7 +707,9 @@ public final class AssemblyService {
     private static void revert(ServerLevel level, AssemblyStore store, long master, BlockPos at, String why) {
         var status = status(store, master);
         if (status == null || status == Status.NOT_VALIDATED) return;
+        var before = store.entry(master);
         store.revert(master, at.asLong());
+        rebindParts(level, before, null);
         stopColumn(level, master);
         published(level, store, master);
         IChemE.LOGGER.info("assembly status=REVERTED master={} was={} at={} reason={}", BlockPos.of(master).toShortString(), status, at.toShortString(), why);

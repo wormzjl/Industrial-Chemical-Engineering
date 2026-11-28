@@ -2673,6 +2673,17 @@ public final class FluidWorldAuthority implements AutoCloseable {
             var state=level.getBlockState(pos);
             if(state.getBlock() instanceof com.wormzjl.icheme.world.level.block.ShaftBlock&&state.getValue(com.wormzjl.icheme.world.level.block.ShaftBlock.SIZE)!=pixels)
                 level.setBlock(pos,state.setValue(com.wormzjl.icheme.world.level.block.ShaftBlock.SIZE,pixels),net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+            // A creative motor's stub draws its train's machines' size (batch 2026-11-28-engine-equipment-tweaks).
+            int stub=Math.max(2,Math.min(8,pixels));
+            if(state.getBlock() instanceof com.wormzjl.icheme.world.level.block.CreativeMotorBlock&&state.getValue(com.wormzjl.icheme.world.level.block.CreativeMotorBlock.SIZE)!=stub)
+                level.setBlock(pos,state.setValue(com.wormzjl.icheme.world.level.block.CreativeMotorBlock.SIZE,stub),net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+        }
+        /** A driven machine's drawn shaft size, px: its built shape's driven shaft end (the first end where it has none). */
+        @Override public int drawnPixels(ShaftUnit unit) {
+            var shape=SavedEquipment.at(FluidWorldAuthority.this,unit.position());if(shape==null)return 0;
+            var ends=com.wormzjl.icheme.science.equipment.ShapeRasterizer.shafts(shape);if(ends.isEmpty())return 0;
+            for(var end:ends)if(end.role()==com.wormzjl.icheme.science.equipment.EquipmentShape.ShaftEnd.Role.DRIVEN_INPUT)return end.pixels();
+            return ends.getFirst().pixels();
         }
     }
     private final class RegistryHost implements PhysicalRegistry.Host {
