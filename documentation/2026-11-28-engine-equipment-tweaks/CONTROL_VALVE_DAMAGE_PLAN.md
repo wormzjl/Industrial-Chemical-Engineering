@@ -7,7 +7,7 @@ The owner, 2026-11-28: "Investigate control valve damaging mechanism, and think 
 | Mechanism | Service | What happens | Verdict for the game |
 |---|---|---|---|
 | Cavitation | liquid, P2 above Pv but the vena contracta below it | Vapour bubbles form at the vena contracta and collapse as the pressure recovers; microjets and shock waves pit the plug, seat and body. Damage starts at σ_id, below the noise onset σ_i, and is worst near choking. | Build (law A) |
-| Flashing | liquid, P2 below Pv | The vapour stays; the two-phase jet's droplets wear the trim and the outlet smooth. Emerson: "no erosion coefficient, no industry standards" predict it; velocity, the outlet's expansion and hard materials govern it. | Build (law B) |
+| Flashing | liquid with P2 below Pv, or a two-phase inlet | The vapour stays; the two-phase jet's droplets wear the trim and the outlet smooth. Emerson: "no erosion coefficient, no industry standards" predict it; velocity, the outlet's expansion and hard materials govern it. | Build (law B) |
 | Solid particles | any | Erosion at the trim's jet speed. | Built already (`ErosionLaw.trim`) |
 | Aerodynamic noise | gas, high drop | Above about 110 dBA, vibration fatigues stems and cracks the downstream pipe (Emerson; Masoneilan: below 95 dBA, no vibration). | Option, later: needs the IEC 60534-8-3 noise model |
 | Wire drawing | near-closed throttling, a leaking seat | High-speed leakage cuts grooves in the seat. | Not built: the game's valve is an ideal regulator, with no seat, travel or leakage |
@@ -58,11 +58,27 @@ Mitigation in real plants, and in the game as designed:
 
 ### B: flashing, P2 < Pv
 
-`I_f = α (v_m / 30 m/s)^2.6` in health per corrosion year.
+`I_f = α w_l (v_m / 30 m/s)^2.6` in health per corrosion year.
 
-- α is the flashed vapour's volume share at P2, and v_m the two-phase mixture's speed in the valve's outlet bore. The game's 100 m/s cap still holds.
+- α is the vapour's volume share at P2 and w_l the liquid's mass share, both of the stream the valve passes. v_m is the two-phase mixture's speed in the valve's outlet bore. The game's 100 m/s cap still holds.
+- The droplets do the damage, so `w_l` weights it as the particle law weights by the solids' share. A dry gas wears nothing, and a wet gas in proportion to its liquid. Without it, a gas carrying 1 % liquid at 25 m/s would have worn as a flashing liquid does (1.6 y instead of more than 100 y; the owner's question on a two-phase inlet).
 - It goes to 0 with the vapour, so it joins law A without a jump at σ = 1. A level valve on a saturated drum liquid flashes little and wears nothing.
 - 30 m/s and 2.6 are the particle trim law's reference speed and exponent, reused on the mixture (candidate). No source predicts flashing damage.
+
+### A two-phase inlet
+
+A valve whose inlet already holds vapour beside its liquid is in law B, never in law A.
+- Its liquid stands at its bubble point, so Pv = P1 and σ = 0.
+- Every drop makes more vapour, and no bubble meets a pressure above Pv that would collapse it.
+- The game reads it so already: a donor holding gas takes its node's pressure as Pv and reads FLASHING.
+- α and w_l count the vapour that came in with the stream and the vapour that flashes.
+- Law B must read the stream the valve passes (its pipe's drawn stream), not the donor's whole state. A valve on a drum's gas port draws dry gas and wears nothing, though the drum holds liquid. Today's regime read looks at the donor's state; the sound is still right, because it takes the gas loop by the stream's density first.
+
+| Two-phase inlet | α | w_l | v_m | Life |
+|---|---|---|---|---|
+| wet gas, 1 % liquid, 30 bar, 80 mm | 1.00 | 0.01 | 25 m/s | > 100 y |
+| wet steam, 10 % moisture, 5 bar, 100 mm | 1.00 | 0.10 | 41 m/s | 2200 h (4.4 y) |
+| two-phase line, 50 % liquid by mass, 10 bar, 80 mm | 0.98 | 0.50 | 32 m/s | 860 h (1.7 y) |
 
 ### The trim's total
 
@@ -85,13 +101,13 @@ Life of a standard trim; one corrosion year is 500 process h.
 | cold water 40 → 10 bar | 1.33 | 12 h | none |
 | boiler feedwater 150 °C, 110 → 10 bar | 1.05 | 23 h | 38 h |
 
-| Flashing service | α | v_m | Life |
-|---|---|---|---|
-| drum level valve, saturated hydrocarbon, 5 → 4.5 bar | 0.17 | 1.3 m/s | > 100 y |
-| HP to LP separator, hydrocarbon 10 → 3 bar, DN50 / DN25 | 0.84 | 8.8 / 34 m/s | 29 y / 420 h |
-| hot water 150 °C, 10 → 3 bar, DN80 | 0.95 | 22 m/s | 1200 h |
-| hot water 150 °C, 10 → 1.5 bar, DN100 / DN150 | 0.99 | 53 / 23 m/s | 120 h / 980 h |
-| LNG 159 K, 40 bar → 1 atm (estimated flash), 50 / 100 mm | 0.99 | 91 / 23 m/s | 28 h / 1000 h |
+| Flashing service | α | w_l | v_m | Life |
+|---|---|---|---|---|
+| drum level valve, saturated hydrocarbon, 5 → 4.5 bar | 0.17 | 0.995 | 1.3 m/s | > 100 y |
+| HP to LP separator, hydrocarbon 10 → 3 bar, DN50 / DN25 | 0.84 | 0.92 | 8.8 / 34 m/s | 32 y / 460 h |
+| hot water 150 °C, 10 → 3 bar, DN80 | 0.95 | 0.97 | 22 m/s | 1200 h |
+| hot water 150 °C, 10 → 1.5 bar, DN100 / DN150 | 0.99 | 0.93 | 53 / 23 m/s | 130 h / 1100 h |
+| LNG 159 K, 40 bar → 1 atm (estimated flash), 50 / 100 mm | 0.99 | 0.68 | 91 / 23 m/s | 41 h / 1500 h |
 
 Read:
 - Ordinary utility and reflux valves do not wear.
@@ -103,7 +119,7 @@ Read:
 
 - **`StepObservations.cavitation`:**
   - Read σ and Pv: water directly, a hydrocarbon by bisection on `liquidPH`, only where the regime is CAVITATING.
-  - Read α and the mixture's density at P2 from the PH flash it already makes, only where it is FLASHING.
+  - Read α, w_l and the mixture's density at P2 from the PH flash it already makes, only where it is FLASHING, on the stream the pipe draws.
   - Carry them on `PipeObservation` (to check: whether observations are in a saved or checkpoint format).
 - **`ErosionLaw`:** pure `cavitation(...)` and `flashing(...)` beside `trim`.
 - **`MachineHealth.booked`:**
