@@ -1140,6 +1140,28 @@ Their documents are on those branches, not on this one.
     a fitting hands over only when it passes on what it takes, so a fitting with no outflow stays a vessel, gated
     with a liquid chain of 15; (B) if the refusal is the state or the case cannot be reached in the game, no rule
     change and the ring an open item. No set rule and no buffer floor in this batch.
+- 2026-11-28 11:17: the fill's step 1 stopped a third time (the build thread's `tmp/fill-1/STEP1_ANSWER2_REPORT.md`).
+  - The ring's cause, measured: not the buffers. Once the last fitting has handed over, the interval solver's rest
+    gauge reads a dead end of junctions behind a source as at rest, so the ring keeps the pressure of its last
+    hand-over: 14.1 bar and 243 K (on carbon dioxide's saturation line, two-phase) at 0.025 s slices, where the
+    0.1 s run hands over mid-slice and its remaining steps put the ring at the source's 9 MPa. The refusal after
+    the shut is of that two-phase ring. It cannot be reached in the game: the shut is a control edit, the
+    recompile mints the ring at the source's state (20.2 kg a junction) and it circulates at both slice lengths.
+    The frozen reading can be reached without an edit.
+  - The thread built the narrow rule (A: a fitting hands over only when flow passes through it, so a dead end
+    stays a vessel). Measured: the ring then agrees at both slice lengths (7.6745 against 7.6748 kg at 43.0 bar)
+    and a liquid chain of 15 fittings still hands over one at a time; but the loop like the failed GameTest's
+    holds in its first slice (927 accepted and 92 refused steps over 0.0026 s; the tank on the frost line at
+    1.61 bar and 192.7 K, three fittings of 4 to 30 g standing as dead-end vessels beside a dry pump), where the
+    first rule ran 7.32 circuits.
+  - The parent's decision, for the owner's veto: the first rule stays (a full fitting hands over once what it
+    gains in 1 s, 4 s at the game's time factor, is less than what it holds). It has no reachable hold, only the
+    frozen reading on a dead-end gas line; rule A has a reachable hold in what a player does to charge a loop.
+    Open items carried to the build batch's README with their numbers: the frozen dead end and its two candidate
+    fixes (the rest gauge; rule A once its frost stall is traced), rule A's stall, a closed two-phase junction ring
+    with no vessel as a candidate capability limit, the junction buffers' sizing.
+  - Sent (`tmp/port-lines-briefs/FILL-1-STEP1-ANSWER-3.md`): back to the first rule, the gates restated, then the
+    step 1 commit, steps 2 and 3, the second lane and world run 5.
 
 ## Open items
 
