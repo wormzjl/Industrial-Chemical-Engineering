@@ -1162,6 +1162,24 @@ Their documents are on those branches, not on this one.
     with no vessel as a candidate capability limit, the junction buffers' sizing.
   - Sent (`tmp/port-lines-briefs/FILL-1-STEP1-ANSWER-3.md`): back to the first rule, the gates restated, then the
     step 1 commit, steps 2 and 3, the second lane and world run 5.
+- 2026-11-28 11:27: the fill's step 1 stopped a fourth time, on a liquid (the build thread's
+  `tmp/fill-1/STEP1_POINT5_REPORT.md`; all 13 unit gates pass on the first rule; step 1 not committed).
+  - Measured: `LiquidHighPointTest`'s line (a pump lifting 1.5 bar water over a 24 m high point, a 30 m down leg,
+    into an empty vessel or a void) holds at its 8th slice under the fill: 264 accepted and 760 refused steps in
+    3.78e-4 s, 479 of the refusals a boundary reopened. The two low fittings fill and hand over; at the high point
+    the fitting holds 0.95 kg, the one below it on the down leg holds 0 with 49 kg/s leaving it, the lowest 1.2 kg.
+    On `main` (the take) this case passes. It can be reached in the game: it is the test world's charge line and
+    the port line of island 1587, reduced.
+  - Not known: the mechanism. Candidates (the thread's): an empty fitting on a falling leg passes flow on as fast
+    as it is fed and flips between empty and not; the fall through the down leg.
+  - The parent's reading, a candidate: a fitting solved as a bag at the ambient's pressure can drain downhill
+    before it is full, which a line does not do in this model (a junction line is full bore). If a falling leg's
+    fittings never back up, they never hand over, and the line never reaches `main`'s end state.
+  - Sent (`tmp/port-lines-briefs/FILL-1-POINT5-TRACE.md`): the trace only, no fix and no rule: the same rig with
+    real empty vessels at the fittings; which node and pipe reopen; computed, whether a falling leg can ever fill;
+    the count of fittings on falling legs in the review world's oil and charge lines. Then a stop. If the bag's
+    law itself fails on a falling leg and a rule on top of it fails too, design A is stopped and the cost of
+    "fill from the flow" goes back to the owner with the numbers.
 
 ## Open items
 
