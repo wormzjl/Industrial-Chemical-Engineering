@@ -1064,6 +1064,36 @@ Their documents are on those branches, not on this one.
     A, a marked junction solved as an empty bag of its buffer's volume while it fills (the reverse of
     `PhaseActiveSet.emptyingGraph`); B, a filling term on the junction's own row. The parent writes the build plan
     from the report.
+- 2026-11-28 10:19: step 0 of the fill reported (the build thread's `tmp/fill-0/REPORT.md`, README `a581ac6cb`; no
+  production change, two probe classes uncommitted). Measured on rigs with the fittings as empty vessels: the bag
+  law fills a line from its flow with no production change, closure 6e-14 or better (line, ring with a pump, gas,
+  flashing stream, dead end); a shut pump's suction floods. No stop: the CO2 loop's and seed 431's sources are
+  unlimited (read; the two rigs were not run with the fill). Found on the way: `PassiveIntervalSolver.stateChange`
+  counts an empty vessel's after-mass from its 1 m3 ambient state (1.1454 kg), which stalls every empty vessel
+  under 0.0255 m3 (measured at factor 1). Computed from run 4's save: the oil line would fill 47.7 t in at most
+  1,496 ticks (candidate).
+  - The build plan sent (`tmp/port-lines-briefs/FILL-1.md`), design A: a marked junction is solved as an empty bag
+    while it fills, inside the step solver. The parent's decisions, made under the standalone word, for the owner's
+    veto:
+    - D-F1, the volume that fills: the lesser of the mint's rule at the velocity cap (20 m of the pipe at the
+      game's time factor) and half the built volume of the junction's pipes. Not taken: the rule everywhere (a
+      one-metre line would hold back 10 times its pipes, 87 to 667 kg); the built volume everywhere (the oil line
+      321 m3, a fill of about 7,300 ticks).
+    - The hand-over: the mark clears when the bag is taut and has stopped filling (net rate times the buffer's lag
+      at most 0.05 of its mass), not at the moment it turns taut, which would pin a gas buffer anywhere between the
+      ambient's and the line's density by the slice's length.
+    - D-F2: the junction's record keeps the bag's internal energy; nothing is booked. Cost (computed): its first
+      buffer reads `P_ambient / rho` low against the inflow, 0.024 K for water, 17 K for nitrogen at 5 bar, under
+      0.1 K for carbon dioxide at 9 MPa, for one buffer lag.
+    - D-F3: a line a source drives at the compile that first builds it is still minted full, free (the charge line's
+      16.4 t and the wash line's 0.51 t in the review world, candidates). Once marked, no mint clears or sizes a
+      junction.
+    - D-F4: a recompile carries a marked junction as it is. D-F5: a filling junction is capped per step as a vessel,
+      and the empty-vessel phantom is fixed first in its own commit.
+    - The review world's start waits for the line to fill (about 1,500 ticks later than run 4); the caps of its
+      steps are restated from computed bounds.
+    Order: step 0 (phantom), step 1 (solver, unit gates with a CO2 ring at 9 MPa, a gas line at two slice lengths,
+    a one-metre line), a stop for the parent, then the runtime, the start, a second lane and world run 5.
 ## Open items
 
 - Whether the port line's first opening commits on the new branch without (v1)'s re-layout after a device change:
