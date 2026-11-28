@@ -39,10 +39,11 @@ Both laws use the oil liquid's viscosity μ at the vessel the run leaves:
 
 With no viscosity, a vessel with no oil liquid or a value that is not a number, both laws use a light liquid's values: 2 % soot, all of it burnt.
 
-Sources for the soot anchors:
+Sources:
 
-- Aurell and Gullett (2010), the EPA and NOAA sampling of the Deepwater Horizon in-situ burns: 0.088 kg of particulate per kg of carbon burnt, about 7.6 % of a crude's mass. A second study cited there gives about 4 % of the burnt oil as soot.
-- EPA AP-42, section 1.3: residual oil gives about five times the particulate of distillate oil.
+- Aurell and Gullett (2010), the EPA and NOAA sampling of the Deepwater Horizon in-situ burns ([report](https://arl.noaa.gov/documents/reports/Aurell_and_Gullett_2010.pdf)): 0.088 kg of particulate per kg of carbon burnt, about 7.6 % of a crude's mass. A second study cited there gives about 4 % of the burnt oil as soot. Read in this batch's research.
+- EPA AP-42, section 1.3 (fuel oil combustion): residual oil gives about five times the particulate of distillate oil. Not re-checked: no link was kept from the research.
+- API 521 on liquid in a flare: large drops and liquid loading make smoke, and burning or unburnt liquid falls from the flare. Read through secondary sources, not the standard itself: Oil & Gas Journal, [Flare systems 1](https://www.ogj.com/home/article/17219054/flare-systems-1-design-alternatives-components-key-to-optimum-flares) and [Flare systems, conclusion](https://www.ogj.com/home/article/17218768/flare-systemsconclusion-safety-noise-and-emissions-elements-round-out-flare-guidelines); AIChE 2022, [Is your knockout drum adequately sized?](https://proceedings.aiche.org/conferences/aiche-spring-meeting-and-global-congress-on-process-safety/2022/proceeding/paper/104a-your-knockout-drum-adequately-sized).
 
 The rain thresholds (300 and 3000 mPa·s) are game anchors from the drop estimate on the option board, not measured flare data.
 
@@ -95,10 +96,19 @@ For a run with no liquid every result is the same arithmetic as before:
 - The soot is the gas index × 1 % of the carbon.
 - The tags' SO2 is booked whole.
 
+## Choices made in the build
+
+These follow option B but were not drawn on the board:
+
+- With the flame out, the liquid falls at the foot. Before, all of it left at the tip as unburnt gas.
+- A tip whose liquid all falls and that receives no other fuel reads FLAME OUT, not FLARING with no heat.
+- LIQUID CARRYOVER shows for any liquid of at least 1e-6 kg/s, the flare's own no-flow limit.
+- At 1000 mPa·s the soot is 5.7 g/s for 0.1 kg/s; the option board rounded u to 0.52 and showed 5.8 g/s.
+
 ## Simplifications
 
 - The burnt part's heat is still taken from the vessel's whole inventory, as before. Only the unburnt part's heat is taken from the liquid's own composition.
-- The tags' SO2 is scaled by the share of the mass that burns, not by the tags' own carriers.
+- The tags' SO2 is scaled by the share of the mass that burns, not by the tags' own carriers. For a crude whose sulphur tag rides on its heaviest cuts, this books a little too much SO2 when part of the liquid falls.
 - The flame's look (`Flares.Flame.soot`, the shader) is unchanged: a liquid does not make the drawn flame smokier.
 - The flowsheet's flare unit (`FlareUnit`) gives no carryover note.
 
@@ -109,23 +119,31 @@ For a run with no liquid every result is the same arithmetic as before:
 - `FlareRuntimeTest.aLiquidAtTheTipRaisesLiquidCarryover`: liquid toluene through a run into the tip. The liquid is read, with the toluene's viscosity, and raises the alarm; a methane run carries none.
 - `FlareRuntimeTest` and `ReliefValveWorldTest`: the new signatures.
 
-18 test classes (251 tests) passed: these four, and the direct users of `Flare`, `Flares`, `Releases` and `EquipmentAlarm` in the `affected.mjs select` selection, with its left-out methods excluded. `LanguageFilesTest` and `UnitTextTest` were not run; they wait for the translation commit.
+Runs, with the selection's left-out methods excluded:
+
+- 18 test classes (251 tests) pass: these four, and the direct users of `Flare`, `Flares`, `Releases` and `EquipmentAlarm` in the `affected.mjs select` selection.
+- The 5 other selected classes that build `ShaftTrains` (65 tests) pass. No unit test wires a flare into `ShaftTrains`: the path `ShaftTrains` → `Flares` → `Releases` is compiled, and is run only by the GameTests of the final lane.
+- `LanguageFilesTest` and `UnitTextTest` were not run; they wait for the translation commit.
 
 ## An open point for the owner: liquid in the exit velocity
 
 **Measured.** In `aLiquidAtTheTipRaisesLiquidCarryover`, 309 kg/s of liquid toluene reaches a 0.3 m tip. The flare reads FLAME OUT, so all of the liquid falls to the foot.
 
-**Why (read).** `Flare.gas` gives the tip's density as an ideal gas of the vessel's whole inventory. A liquid's moles therefore count as gas volume: for toluene, about 230 times the liquid's own. A run that is mostly liquid seems to leave the tip far above its stable velocity, so the flame lifts off.
+**Why (read).** `Flare.gas` gives the tip's density as an ideal gas of the vessel's whole inventory. A liquid's moles therefore count as gas volume: for toluene, about 230 times the liquid's own.
+
+- The toluene "gas" at the tip is 3.74 kg/m³ at 300 K. Its heating value, 157 MJ/scm, gives the highest stable velocity, 122 m/s.
+- The tip's area is 0.0707 m², so the flame lifts off above 3.74 × 122 × 0.0707 = 32 kg/s.
+- The tip's rating is reached at 5.2 kg/s. Between 5.2 and 32 kg/s a liquid run burns OVER CAPACITY; above 32 kg/s it reads FLAME OUT.
 
 **Effect.**
 
 - For a gas with a little liquid, the effect is small. 0.1 kg/s of a crude cut (678 g/mol) with 1 kg/s of propane adds 0.65 % to the gas volume.
-- A run that is mostly liquid always reads FLAME OUT. Its liquid then falls whole, light or heavy.
+- A liquid run burns up to its lift-off flow, as if it were its own vapour at the tip. Above that, all of its liquid falls, light or heavy.
 
 **Options.**
 
-- (a) Keep it. A tip flooded with liquid has no gas jet to hold a flame, and the liquid pours out.
-- (b) Count only the gas phase in the exit velocity. A light liquid flooding the tip then burns, with its soot, by the new law.
+- (a) Keep it: a liquid counts as its own vapour in the tip's velocity.
+- (b) Count only the gas phase in the exit velocity. A run that is mostly liquid then never lifts the flame: it burns, with the new law's soot and rain, at any flow.
 
 Nothing was changed. The tip's density is the flare's own law from batch 2026-11-09-flare-stack.
 

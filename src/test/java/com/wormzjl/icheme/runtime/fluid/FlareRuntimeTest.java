@@ -133,8 +133,8 @@ class FlareRuntimeTest {
     /**
      * Liquid at the tip (batch 2026-11-28-engine-equipment-tweaks, owner option B): liquid toluene through the run raises LIQUID
      * CARRYOVER, and its laws read the toluene's viscosity at the supply (about 0.55 mPa·s: a light liquid's 2 % soot, none
-     * unburnt). The run passes about 300 kg/s, and the tip's exit velocity counts the liquid as gas, so the flame lifts off
-     * (FLAME OUT) and the liquid falls whole. A gas run carries none.
+     * unburnt). The run passes about 300 kg/s; the tip's exit velocity counts the liquid as its vapour (3.7 kg/m3), which lifts
+     * the flame above about 32 kg/s here, so it reads FLAME OUT and the liquid falls whole. A gas run carries none.
      */
     @Test
     void aLiquidAtTheTipRaisesLiquidCarryover() {
