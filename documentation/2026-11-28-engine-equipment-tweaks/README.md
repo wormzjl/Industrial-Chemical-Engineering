@@ -1,6 +1,6 @@
 # Engine and equipment tweaks
 
-Purpose: nine small tweaks and fixes the owner listed on 2026-11-28:
+Purpose: nine small tweaks and fixes and one design study and fixes the owner listed on 2026-11-28:
 
 - Prime mover efficiency rises with size, from a stated source.
 - The creative motor draws its machine's shaft.
@@ -11,6 +11,7 @@ Purpose: nine small tweaks and fixes the owner listed on 2026-11-28:
 - Pipes from 0.8 to 0.95 m, their flanges and valves past the block, machine nozzles still at most 0.8 m (added later the same day).
 - A simulator feed's Paste takes a composition copied as JSON on the system clipboard (added later the same day).
 - A solid lays a bed in a line only where its share times its deposition velocity reaches 1e-4 m/s, so finer and slower-settling solids ride at a higher share (added later the same day).
+- Design study: how control valves are damaged and how the game could wear their trims by cavitation and flashing (added later the same day; nothing built).
 
 Lane: equipment and rotating machinery. The batch touches these files:
 
@@ -36,6 +37,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
 - [EQUIPMENT_TWEAKS_REVIEW.md](EQUIPMENT_TWEAKS_REVIEW.md): the other four fixes, each with the reading taken, what the code did and the change.
 - [LARGE_PIPES_REVIEW.md](LARGE_PIPES_REVIEW.md): pipes from 0.8 to 0.95 m, the owner's four choices (flange A, 0.95 m, step down C, sizer F), what moved and what did not.
 - [DEPOSITION_CUT_REVIEW.md](DEPOSITION_CUT_REVIEW.md): the literature and the fill-time bound behind a share, rising as a solid settles slower, below which it lays no bed; the owner's choices (first 40 µm and 1e-4, then the flux form, share × V_D ≥ 1e-4 m/s, with no size cut and no floor), the change and what moved.
+- [CONTROL_VALVE_DAMAGE_PLAN.md](CONTROL_VALVE_DAMAGE_PLAN.md): the damage mechanisms with a verdict each, what the game has (a regime read for sound, a trim worn by particles), candidate laws for cavitation and flashing run on the game's services, two packages and the owner's questions.
 - [PASTE_JSON_REVIEW.md](PASTE_JSON_REVIEW.md): a feed's Paste reads the system clipboard's JSON first (owner's option A), the JSON it reads and refuses, and every copy writing JSON.
 - [FLARE_LIQUID_REVIEW.md](FLARE_LIQUID_REVIEW.md): the flare's liquid law, its sources and anchors, the split of its releases, the new alarm, and a defect found on the way (the flare read an island's amounts against the world's list).
 
@@ -149,3 +151,4 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - Of `affected.mjs select --since ee6ff8261` (603 `test` classes, 9 `holdGates`, the solver regression), the changed classes' tests and their direct users ran: 25 `test` classes and two hold gates, 395 tests. Four failed on solids now fines or dilute; updated, `SolidTransportAcceptanceTest` (10) and `SolidChainTransportTest` (1) pass. The rest is left to the final lane.
   - Committed as `d0e1913aa`. A review pass ran the crystal and closure classes the code guide names (six classes, 21 tests), `SolidTransportAcceptanceTest` with a new check-level test (11) and `HoldClassWorldsTest`'s five left-out deposition methods: all pass. `chain-100.json` holds no solids, so `fluidSolverRegression` cannot move.
 - 2026-11-28: the owner asked how the two cuts interact (both must hold, each solid on its own share), then: "a lower particle size can have higher loading". A fill-time bound at the deposition velocity gives a flux form, share × V_D ≥ 1e-4 m/s, the 17 h of the first choice; run on the tests' loadings first. The owner chose the flux form, no 40 µm cut, no 1e-4 floor. Built: `BED_FLUX`, `deposits` on the velocity, `depositionVelocityLimit` as a viscosity-free pre-screen; tests updated. The same classes, each whole with the methods the lane leaves out: 27 `test` classes and two hold gates, 447 tests, all pass.
+- 2026-11-28: the owner: "Investigate control valve damaging mechanism, and think about how to implement it ingame". Code read (`StepObservations.cavitation`, `MachineHealth`, `ErosionLaw.trim`, `Wear`); literature from search snippets (ISA-RP75.23, Thiruvengadam 1970, Emerson, Masoneilan; Tullis NUREG/CR-6031 not read). Two candidate laws, cavitation by collapse pressure and cavity extent, flashing by vapour share and mixture speed, run on the game's services (`tmp/valve-damage/`); a first flashing form on API RP 14E dropped, it wore ordinary drum level valves. Plan written, put to the owner; nothing built.
