@@ -121,7 +121,7 @@ public final class HeatDiagramRender {
     }
 
     /** The illustrative readings, the English texts, and line parts cycling teal, yellow and red to show the legend's colours. */
-    private static HeatFlowsheet.Data data() {
+    static HeatFlowsheet.Data data() {
         String[] cycle = {"OK", "WRONG_ORDER", "MISSING"};
         var states = new HashMap<String, String>();
         return new HeatFlowsheet.Data() {

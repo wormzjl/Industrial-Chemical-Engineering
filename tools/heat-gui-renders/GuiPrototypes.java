@@ -99,6 +99,7 @@ public final class GuiPrototypes {
         else if (only.startsWith("furnace-overview-built")) all = framed(FurnaceOverviewRender.sheets());
         else if (only.startsWith("equipment-constructor-heater-")) all = heaterConstructors();
         else if (only.startsWith("exchanger-overview")) all = exchangerOverviews();
+        else if (only.startsWith("door-removal")) all = framed(DoorRemovalPrototypes.sheets());
         else all = prototypes();
         for (var p : all) {
             if (!p.file().startsWith(only)) continue;
