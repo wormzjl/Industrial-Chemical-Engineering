@@ -105,15 +105,4 @@ class PrimeMoverTest {
                 assertTrue(list.get(i).efficiency() >= list.get(i - 1).efficiency() + .003, list.get(i).name() + " above " + list.get(i - 1).name());
         }
     }
-
-    /**
-     * A shaft unit placed under the earlier catalogue carries that catalogue's net rating: an engine's fans moved with its
-     * efficiency (MS-20000 19.8396 MW then, 19.855 MW now), and it still names its model. A rating between two models names none.
-     */
-    @Test void anEarlierRatingStillNamesItsModel() {
-        assertEquals("MS-20000", PrimeMover.ofRating(PrimeMover.Family.ENGINE, 19.8396e6).name());
-        assertEquals("HS-500", PrimeMover.ofRating(PrimeMover.Family.ENGINE, .4938e6).name());
-        assertNull(PrimeMover.ofRating(PrimeMover.Family.ENGINE, 3.5e6));
-        assertNull(PrimeMover.ofRating(PrimeMover.Family.GAS_TURBINE, 80e6));
-    }
 }

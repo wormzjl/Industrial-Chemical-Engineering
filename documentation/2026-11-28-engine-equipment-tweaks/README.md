@@ -29,7 +29,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
 
 ## Code areas
 
-- `PrimeMover.Family.ratedEfficiency` and `Model.efficiency()`. The record no longer holds an efficiency. `ofRating` matches the nearest model within 5 %. The datasheet shows the efficiency to one decimal (`PrimeMoverDesign`). `TURBINE_LAYOUT_REVISION` goes from 17 to 18. `buildTurbine` starts the body `TURBINE_SLEEVE` (1.45 m) behind the exhaust duct's neck.
+- `PrimeMover.Family.ratedEfficiency` and `Model.efficiency()`. The record no longer holds an efficiency. `ofRating` stays an exact match. The datasheet shows the efficiency to one decimal (`PrimeMoverDesign`). `TURBINE_LAYOUT_REVISION` goes from 17 to 18. `buildTurbine` starts the body `TURBINE_SLEEVE` (1.45 m) behind the exhaust duct's neck.
 - Creative motor:
   - `ShaftTrains.resize` and `usersTorque`, and `Host.drawnPixels`.
   - `ProcessUnit.drawnTorque`.
@@ -47,7 +47,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - `AssemblyService.columnHolds` and `rebindParts`.
   - `ControlHosts.bind` and `columnPart`.
 - Tests:
-  - `PrimeMoverTest`: moved pins, and the new tests `efficiencyRisesWithSize` and `anEarlierRatingStillNamesItsModel`.
+  - `PrimeMoverTest`: moved pins, and the new test `efficiencyRisesWithSize`.
   - `ShaftCouplingTest.aCreativeMotorDrawsTheShaftOfTheMachineItDrives`.
   - `compat/layouts/layouts.txt`: five gas turbine rows.
   - `pipe-reflections.csv`: the two gas turbine rows.
@@ -56,7 +56,6 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
 
 - Against 0.37.2, 3 of the 16 gas turbine packages change a nozzle-to-shaft gap by one block: both IND-5 packages and IND-15's heat-recovery package. A placed unit of these refreshes with one connection off by a block, which only affects test worlds. The efficiency review, "The turbine body on the block grid".
 - Owner's choice: one law per gas turbine family (the fleet fit), or two laws for aeroderivative and frame (keeps the classes, loses a monotone catalogue). The fleet fit is built. AE-50 goes from 41 to 38.8 %, HD-130 from 35 to 40.4 %. The efficiency review, "The scatter the law smooths".
-- `PrimeMover.ofRating` matches the nearest model within 5 %, so that a unit placed under the old catalogue keeps its model. This is compatibility with old worlds, which the owner's 2026-11-24 pre-release rule may not want. If the rule applies, the match goes back to exact.
 - Test coverage: `affected.mjs select` picked 509 `test` classes, 6 `holdGates` and 35 `equipmentGates`. 32 `test` classes (the changed classes' tests and their direct users) and all 35 `equipmentGates` classes ran. The rest, the hold gates and the GameTests are left to the final lane.
 - Merge preparation, when the owner asks for it:
   - `CHANGELOG.md`.
@@ -90,3 +89,4 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - The 32 `test` classes (422 tests) and the 35 `equipmentGates` classes (339 tests) pass.
   - Of the left-out methods: every shaft end meets a free block. The nozzle check fails on the engine MS-5000, a known failure on `main`, and passes for every gas turbine when run on those alone.
   - A result page was shown to the owner.
+- 2026-11-28: the owner: no old-save matching. `PrimeMover.ofRating` is the exact match of 0.37.2 again, and `anEarlierRatingStillNamesItsModel` is removed. A shaft unit placed before this batch carries an engine rating that no longer matches; it is a test world. The 32 `test` classes (421 tests) and the 35 `equipmentGates` classes (339 tests) pass.

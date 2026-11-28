@@ -171,9 +171,7 @@ Tests:
 - `PrimeMoverTest`, new test `efficiencyRisesWithSize`:
   - Pins IND-1 0.2429, HD-300 0.4141, HS-500 0.4026 and MS-20000 0.4950.
   - Checks that each step rises by at least 0.3 points.
-- `PrimeMoverTest`, new test `anEarlierRatingStillNamesItsModel`:
-  - An engine placed under the old catalogue saved its net rating, e.g. 19.8396 MW for MS-20000.
-  - `ofRating` now takes the nearest model within 5 %. That covers 0.1 % of drift; the models stand a third apart or more.
+- `PrimeMover.ofRating` stays the exact match of 0.37.2 (the owner: no old-save matching). An engine placed before this batch saved its old net rating, which no longer names a model; only test worlds hold one.
 - Layouts: see the next section. `TURBINE_LAYOUT_REVISION` goes from 17 to 18, so placed turbines refresh. All five gas turbine rows of `compat/layouts/layouts.txt` take the new revision. In those rows (models 1, 5 and 8) the nozzle pipe blocks do not move, and the shell cell counts change:
   - Model 5 (AE-35), stack package: 564 to 572.
   - Model 8 (HD-300), stack package: 2,185 to 2,208.

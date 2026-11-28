@@ -133,26 +133,11 @@ public record PrimeMover(Model model) {
         return best;
     }
 
-    /**
-     * The family's model whose rated net shaft power is {@code net} W (a shaft unit's rating), or null: the nearest within
-     * {@link #RATING_MATCH} of its rating. A unit placed before a catalogue revision carries the net rating of its time (an
-     * engine's moves with its efficiency through its fans, 0.1 % at most); the models stand a third apart or more.
-     */
+    /** The family's model whose rated net shaft power is {@code net} W (a shaft unit's rating), or null. */
     public static Model ofRating(Family family, double net) {
-        Model best = null;
-        double nearest = RATING_MATCH;
-        for (var m : models(family)) {
-            double rated = new PrimeMover(m).ratedNet(), off = Math.abs(rated - net) / rated;
-            if (off <= nearest) {
-                best = m;
-                nearest = off;
-            }
-        }
-        return best;
+        for (var m : models(family)) if (Math.abs(new PrimeMover(m).ratedNet() - net) <= 1e-6 * net + 1) return m;
+        return null;
     }
-
-    /** The share by which a shaft unit's saved rating may stand off its model's ({@link #ofRating}). */
-    static final double RATING_MATCH = .05;
 
     /** The smallest model of {@code family} that holds {@code load} W with the 20 % spare ({@link Motor#SPARE}); the largest above. */
     public static Model sized(Family family, double load) {
