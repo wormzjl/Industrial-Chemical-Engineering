@@ -50,7 +50,7 @@ The owner, 2026-11-28: "Build it", package 1 of [CONTROL_VALVE_DAMAGE_PLAN.md](C
 - Saved formats: none. `PipeObservation` is not saved (FORMATS.md has no row for it). `Wear.Fault` on a health record is state, never saved. `FluidView.Trim` crosses in the view's JSON (Gson), a display packet: no protocol number (owner rule).
 - A trim on an island without solids now wears where it cavitates or flashes. A trim with particles only books exactly what it did (`trim` = `perYear(trimSolids)`).
 - `WearTest` no longer pins the fault count at 7; it pins `SOLIDS` at index 6 and `FLASHING` last.
-- `fluidSolverRegression` compares reference states, not observation rows. The rows' new field cannot move it.
+- `fluidSolverRegression` compares reference states, not observation rows, and `chain-100.json` holds no control valve (read and searched, not run).
 
 ## Tests
 
@@ -74,10 +74,12 @@ The owner, 2026-11-28: "Build it", package 1 of [CONTROL_VALVE_DAMAGE_PLAN.md](C
 
 ## Not covered
 
+- Not verified: no built island's valves were read. The lives in "Expected" rest on the plan's assumed bores and flows. The case most likely to surprise is a liquid line sized near 2 m/s whose stream flashes to a vapour share of 0.96 to 0.99. In its own bore the mixture then runs at about 50 to 100 m/s, and law B gives about 170 to 25 process hours. Real valves in that service are made with a wider outlet, and so must the player's.
+- The plan read Pv by a bisection on `liquidPH`. The build reads it by `MoverSuction.release`, as a pump's suction does, which leaves out gases above their critical temperature. So for a liquid with dissolved gas, the sound's regime (which counts that gas) and σ (which does not) read two different vapour pressures. This is a choice for the owner.
 - The process simulator's Materials tab (`SheetMetallurgy`) still rates a valve's trim on particles only. A letdown that fails in hours in the game shows no wear there.
 - σ is not read where the liquid has no bubble pressure above the numerical box's floor (`release` gives +∞), though the regime says CAVITATING (its test pressure is below the floor). That valve wears nothing. The choice is the owner's: today a liquid with no vapour pressure in range does not cavitate.
 - A drum's liquid port that cavitates reads Pv as the drum's pressure. A mixed (BULK) port draws vapour with the liquid, which is law B's case, but where P2 stands above the drum's pressure it reads law A. Its head is a static head of about a bar or less: at most about 0.02 health per corrosion year.
-- A reversed valve reads the first section's bore as its outlet too (the valve stands at the line's first end).
+- A reversed valve reads the first section's bore as its outlet too (the valve stands at the line's first end). Reverse flow has no test.
 - Cost was not measured. Per converged step it adds:
   - one PH equilibrium per flashing control valve;
   - for a cavitating one, one PH (the pre-test) and, under σ 1.917, one bubble-pressure search, about 24 PH, cached per state.

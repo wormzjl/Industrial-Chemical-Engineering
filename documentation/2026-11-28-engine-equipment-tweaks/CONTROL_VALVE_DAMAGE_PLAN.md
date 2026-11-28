@@ -1,5 +1,7 @@
 # Control valve damage: mechanisms and a design for the game
 
+Status: package 1 built on 2026-11-28 with the defaults below; see [CONTROL_VALVE_DAMAGE_REVIEW.md](CONTROL_VALVE_DAMAGE_REVIEW.md). `PipeObservation` turned out not to be saved. Package 2 is not built.
+
 The owner, 2026-11-28: "Investigate control valve damaging mechanism, and think about how to implement it ingame". Research and design only; nothing is built. The numbers come from `tmp/valve-damage/laws.js` and `services.js`.
 
 ## Expected: how real control valves are damaged

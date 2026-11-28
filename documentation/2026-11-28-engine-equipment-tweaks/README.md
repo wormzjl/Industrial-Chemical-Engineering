@@ -92,6 +92,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
 
 ## Open items
 
+- Control valve trims: no built island's valves were read, so the lives on a real plant are not verified. Most likely to surprise: a liquid line sized near 2 m/s that flashes, about 25 to 170 process hours. The simulator's Materials tab still rates a trim on particles only (`SheetMetallurgy`). Two choices for the owner are in [CONTROL_VALVE_DAMAGE_REVIEW.md](CONTROL_VALVE_DAMAGE_REVIEW.md), "Not covered": Pv without gases above their critical temperature, and no σ where a liquid has no bubble pressure in range.
 - Against 0.37.2, 3 of the 16 gas turbine packages change a nozzle-to-shaft gap by one block: both IND-5 packages and IND-15's heat-recovery package. A placed unit of these refreshes with one connection off by a block, which only affects test worlds. The efficiency review, "The turbine body on the block grid".
 - Owner's review of the flare's build choices: the liquid falls while the flame is out; all-unburnt reads FLAME OUT; the alarm from 1e-6 kg/s; the tags' SO2 scaled by the burnt share. The flare liquid review, "Choices made in the build" and "Simplifications".
 - `Chimneys` takes the world's molar masses the way `Flares` did before its fix: a candidate defect, not checked.
@@ -105,6 +106,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - The translation commit: `en_us.json` gains the alarm text `gui.icheme.control.alarm.liquid_carryover`, the large pipes' `line_resized_stepped` with the new bore hint and invalid-entry text, the five paste keys, and the trim's `gui.icheme.fluid.trim_wear` with its hint and three names, and the Trim group's changed hint. Until then `SimulatorColumnsTest.everyDoorFitsAtEveryWidthInChinese` fails on the two Paste hovers.
   - The code guide's `process-simulator.md` for the clipboard: Paste reads the system clipboard's JSON, and every copy writes it; `fluid-laws.md` and `fluid-interval.md` for the deposition cut.
 - To be seen in game by the owner, at most one check:
+  - First: a built plant's letdown and flashing valves, their Trim group and life.
   - The two item icons.
   - The install by click on a large vessel.
   - A column's drums and valves losing their sockets on completion and getting them back on removal.
