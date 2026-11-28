@@ -944,7 +944,7 @@ Their documents are on those branches, not on this one.
   - Withdrawn from the thread's earlier reports (its own correction): the barrels were never put through
     `ProcessUnitTest`'s left-out nozzle and room methods; on a scratch copy with only the barrels both pass.
   - WP7 step 3 and the merge preparation are briefed (`tmp/port-lines-briefs/WP7-3.md`, `MERGE-PREP.md`), not sent:
-    they wait for the decision on F2.
+    they wait for the decision on F2.
 - 2026-11-28 01:10: world run 4, the one replay of run 3 on the same code (build thread, `f6b1b870a`; report
   `tmp/world-run-4/REPORT.md` in its worktree; the figures below read by the parent in the run's log). Exit 0, the 7
   required tests passed, no HELD line. F2 stays; FIXES-1 is closed.
@@ -962,7 +962,7 @@ Their documents are on those branches, not on this one.
     the demand line reading the radiant coil alone (candidate, from the numbers only).
   - The wall budget: runs 2, 3 and 4 waited 2 s, 3 s and 2 s between t=5,356 and the fill's end; only run 3 held. That
     the charge islands' solve there stands at the 3 s budget stays a candidate (no job time is logged). Open item.
-  - Sent: WP7 step 3 (`tmp/port-lines-briefs/WP7-3.md`).
+  - Sent: WP7 step 3 (`tmp/port-lines-briefs/WP7-3.md`).
 - 2026-11-28 02:00: WP7 step 3 and the merge preparation (build thread). WP7 step 3 (`ab6327a21`): the Build list
   names a barrel's stages (a new key; a one-stage pump reads as before); the hydrotreater charge from a stream through
   the sizer: Auto picks the 0.20 m bore (0.25 m misses the SHOULD row of 70 % of the rated flow), 9 stages of 290.3 m,
@@ -975,7 +975,7 @@ Their documents are on those branches, not on this one.
   `[Unreleased]`; the open items sorted. Selection 381 classes green (the thread's figure). Version to write at the
   release commit: 0.38.0 (minor: the unit desalter, the multistage pump, the ports' pressures). The review batch's
   documents go to `main` after the batch, as a documentation-only merge.
-  - Sent: the final lane and the release commit (`tmp/port-lines-briefs/LANE.md`).
+  - Sent: the final lane and the release commit (`tmp/port-lines-briefs/LANE.md`).
 - 2026-11-28 02:24: the final lane on `60d5e946a` FAILED; the merge is blocked, no release commit (build thread's
   report; figures its own, not yet read by the parent in the lane's files). The test step passed (4,550 tests, 0
   failed), chain-100 exact, the 33 junction lines identical. Failed: the GameTest
@@ -997,7 +997,7 @@ Their documents are on those branches, not on this one.
   - Rule for the choice (the parent's, before the report): no gate, bound, left-out or watch-seed change; the amounts
     a line holds come through its pipes; if no option fits the existing structure without rewriting an owner decision
     (D46, D55, (z4)), the batch is not merged and the options go to the owner. After any fix: one lane and one world
-    run on the final code, and the changelog and code guide lines on the take are corrected.
+    run on the final code, and the changelog and code guide lines on the take are corrected.
 - 2026-11-28 02:40: closure step 0 read and the fix chosen (build thread's report `tmp/closure-0/REPORT.md` in its
   worktree, `5bfcb025b`; its figures, the code lines read by the parent).
   - Confirmed at unit cost (measured, one probe run on the placeholder rig): in the slice of the take 19.01 kg of
@@ -1025,7 +1025,7 @@ Their documents are on those branches, not on this one.
     and `InlineFilterLineHoldTest` (junction state mass 1.0 to 997.05). The second lane's report must give each its
     package or "not stated". Campaign: every held seed is on its watch line; cold 6 is E5 where the baseline was
     clean, coking 279 went F to E5.
-  - Sent: the fix, the lane, world run 5 and the documents' corrections (`tmp/port-lines-briefs/CLOSURE-1.md`).
+  - Sent: the fix, the lane, world run 5 and the documents' corrections (`tmp/port-lines-briefs/CLOSURE-1.md`).
 - 2026-11-28 02:50: option (a) WITHDRAWN; the merge stays blocked; the choice goes to the owner. The build thread
   built (a) as briefed (uncommitted, kept as a patch in its `tmp/closure-1/`) and stopped on its ring gate.
   - Measured by the thread: the line gate closes at 1.8e-15 and the buffers' nitrogen arrives exactly (0.8027928 mol);
@@ -1049,7 +1049,7 @@ Their documents are on those branches, not on this one.
   - Owed table delivered (computed from `Npsh.rated`, `(N * sqrt(Q) / 200)^(4/3)`, at the bore's rated flow, 3 m/s):
     NPSH3 at 2 poles (2,950 rpm) per bore 0.05 to 0.60 m: 1.18, 2.97, 5.10, 7.49, 10.09, 12.86, 15.80, 18.88, 22.09,
     25.42, 28.86, 32.41 m; one stage keeps 2.7 to 3.3 m at its D21 speed (2,950, 2,950, 2,100, 1,500, 1,200, 1,000,
-    900, 700, 700, 600, 500, 500 rpm).
+    900, 700, 700, 600, 500, 500 rpm).
 - 2026-11-28 09:41: the owner's choice on the routes: "Fill from the flow" ((b)). A line built on an empty vessel
   holds nothing, and what it holds afterwards comes through its pipes. The build tree is clean at `7ed8c58eb` (read),
   the option (a) patch kept in its `tmp/closure-1/`. The first lane's printed moves are attributed by code path in
@@ -1063,7 +1063,7 @@ Their documents are on those branches, not on this one.
     record check; the rule's edges; what the fill does to the review world's start, in ticks. Two candidate designs:
     A, a marked junction solved as an empty bag of its buffer's volume while it fills (the reverse of
     `PhaseActiveSet.emptyingGraph`); B, a filling term on the junction's own row. The parent writes the build plan
-    from the report.
+    from the report.
 - 2026-11-28 10:19: step 0 of the fill reported (the build thread's `tmp/fill-0/REPORT.md`, README `a581ac6cb`; no
   production change, two probe classes uncommitted). Measured on rigs with the fittings as empty vessels: the bag
   law fills a line from its flow with no production change, closure 6e-14 or better (line, ring with a pump, gas,
@@ -1094,6 +1094,7 @@ Their documents are on those branches, not on this one.
       steps are restated from computed bounds.
     Order: step 0 (phantom), step 1 (solver, unit gates with a CO2 ring at 9 MPa, a gas line at two slice lengths,
     a one-metre line), a stop for the parent, then the runtime, the start, a second lane and world run 5.
+
 ## Open items
 
 - Whether the port line's first opening commits on the new branch without (v1)'s re-layout after a device change:
