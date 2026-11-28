@@ -125,7 +125,7 @@ Runs, with the selection's left-out methods excluded:
 - The 5 other selected classes that build `ShaftTrains` (65 tests) pass. No unit test wires a flare into `ShaftTrains`: the path `ShaftTrains` → `Flares` → `Releases` is compiled, and is run only by the GameTests of the final lane.
 - `LanguageFilesTest` and `UnitTextTest` were not run; they wait for the translation commit.
 
-## An open point for the owner: liquid in the exit velocity
+## Liquid in the exit velocity (owner: keep it)
 
 **Measured.** In `aLiquidAtTheTipRaisesLiquidCarryover`, 309 kg/s of liquid toluene reaches a 0.3 m tip. The flare reads FLAME OUT, so all of the liquid falls to the foot.
 
@@ -145,7 +145,7 @@ Runs, with the selection's left-out methods excluded:
 - (a) Keep it: a liquid counts as its own vapour in the tip's velocity.
 - (b) Count only the gas phase in the exit velocity. A run that is mostly liquid then never lifts the flame: it burns, with the new law's soot and rain, at any flow.
 
-Nothing was changed. The tip's density is the flare's own law from batch 2026-11-09-flare-stack.
+The owner chose (a), 2026-11-28: "Keep it". Nothing was changed. The tip's density is the flare's own law from batch 2026-11-09-flare-stack.
 
 ## Not verified
 

@@ -65,7 +65,6 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
 
 - Against 0.37.2, 3 of the 16 gas turbine packages change a nozzle-to-shaft gap by one block: both IND-5 packages and IND-15's heat-recovery package. A placed unit of these refreshes with one connection off by a block, which only affects test worlds. The efficiency review, "The turbine body on the block grid".
 - Owner's choice: one law per gas turbine family (the fleet fit), or two laws for aeroderivative and frame (keeps the classes, loses a monotone catalogue). The fleet fit is built. AE-50 goes from 41 to 38.8 %, HD-130 from 35 to 40.4 %. The efficiency review, "The scatter the law smooths".
-- Owner's choice: the flare's exit velocity counts a liquid as its own vapour. A liquid run lifts the flame above its lift-off flow (toluene, 0.3 m tip: 32 kg/s), and its liquid then falls whole. Keep it, or count only the gas phase. The flare liquid review, "An open point for the owner".
 - Owner's review of the flare's build choices: the liquid falls while the flame is out; all-unburnt reads FLAME OUT; the alarm from 1e-6 kg/s; the tags' SO2 scaled by the burnt share. The flare liquid review, "Choices made in the build" and "Simplifications".
 - `Chimneys` takes the world's molar masses the way `Flares` did before its fix: a candidate defect, not checked.
 - Test coverage: `affected.mjs select` picked 509 `test` classes, 6 `holdGates` and 35 `equipmentGates`. 32 `test` classes (the changed classes' tests and their direct users) and all 35 `equipmentGates` classes ran. The rest, the hold gates and the GameTests are left to the final lane.
@@ -108,3 +107,4 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - Found on the way: `Flares` read an island's amounts against the world's list. It now maps them first. Nothing moves on an island with the world's list.
   - 18 test classes (251 tests) pass: the tests of `Flare`, `Flares`, `Releases` and `EquipmentAlarm` and their direct users in the selection. The 5 other selected classes that build `ShaftTrains` (65 tests) pass; no unit test wires a flare into it, so that path runs only in the final lane's GameTests.
   - A run of 309 kg/s of liquid toluene into a 0.3 m tip reads FLAME OUT: the tip's exit velocity counts the liquid as its vapour, and lifts the flame above 32 kg/s. This goes to the owner.
+- 2026-11-28: the owner kept the flare's exit velocity as it is (option a): a liquid counts as its own vapour at the tip. Documents only.
