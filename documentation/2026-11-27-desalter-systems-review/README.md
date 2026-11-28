@@ -1050,6 +1050,20 @@ Their documents are on those branches, not on this one.
     NPSH3 at 2 poles (2,950 rpm) per bore 0.05 to 0.60 m: 1.18, 2.97, 5.10, 7.49, 10.09, 12.86, 15.80, 18.88, 22.09,
     25.42, 28.86, 32.41 m; one stage keeps 2.7 to 3.3 m at its D21 speed (2,950, 2,950, 2,100, 1,500, 1,200, 1,000,
     900, 700, 700, 600, 500, 500 rpm).
+- 2026-11-28 09:41: the owner's choice on the routes: "Fill from the flow" ((b)). A line built on an empty vessel
+  holds nothing, and what it holds afterwards comes through its pipes. The build tree is clean at `7ed8c58eb` (read),
+  the option (a) patch kept in its `tmp/closure-1/`. The first lane's printed moves are attributed by code path in
+  its `tmp/closure-1/PRINTED.md` (the thread's table): most are this batch's own packages, not stated in its README
+  with old and new; `InlineFilterLineHoldTest`'s junction masses are WP1's mint, not the take; `ConvertersTest`'s
+  reverse line is not attributable by reading.
+  - Sent: step 0 of the fill (`tmp/port-lines-briefs/FILL-0.md`), no production change: first whether the two failed
+    gates can pass unchanged when their lines fill from their sources (an early stop to the owner if not); what sets
+    the fill volume (the time factor, the acoustic bound, the built pipe); six readings; probes on rigs with the
+    fittings as empty vessels (line, ring, gas, flashing stream, dead end) and the hand-over to a junction as a
+    record check; the rule's edges; what the fill does to the review world's start, in ticks. Two candidate designs:
+    A, a marked junction solved as an empty bag of its buffer's volume while it fills (the reverse of
+    `PhaseActiveSet.emptyingGraph`); B, a filling term on the junction's own row. The parent writes the build plan
+    from the report.
 ## Open items
 
 - Whether the port line's first opening commits on the new branch without (v1)'s re-layout after a device change:
