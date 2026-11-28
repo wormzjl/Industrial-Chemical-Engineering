@@ -38,7 +38,7 @@ Four choices were drawn on an option board (scratch, `tmp/large-pipes/`). The ow
 - The spool pair, the blind flange and the orifice plate's flanges use `lineFlange`.
 - The pipe valve castings (check, shutoff and pressure valve) scale on with the line above 0.8 m instead of stopping at about 0.97 m across. On a 0.95 m line the check valve is 1.22 m across. Levers and positioners keep their sizes.
 - Clipping is exact: a polygon on a cell boundary belongs to the one cell its centre nudges into (`Mesh.piece`), so nothing is drawn twice.
-- An elbow above about 0.83 m outside turns in the ball, as a junction's corner does (`LineGeometry.elbow`). A bend of 1.05 radii and two flange plates no longer fit in one block: at 0.95 m the bend radius would be 0.44 m on a 0.475 m pipe radius, so the torus would turn through itself and show its inside. A real 36" short-radius elbow has a 0.91 m bend radius and does not fit one block either.
+- An elbow on a line above 0.8 m turns in the ball, as a junction's corner does, with its reducers and flanges at full length (`LineGeometry.elbow`). A bend of 1.05 radii leaves its fittings a few millimetres of the block from 0.81 m, and none above 0.83 m: at 0.95 m with flanges the bend radius would be 0.44 m on a 0.475 m pipe radius, so the torus would turn through itself and show its inside. A real 36" short-radius elbow has a 0.91 m bend radius and does not fit one block either. This form is the agent's choice; the owner may want another.
 - An in-line pump or compressor on a 0.95 m line keeps its body and foot above the block below; only the line's own flanges pass into it.
 - The pressure valve's actuator stands on its larger casting: on a 0.95 m line its top is 1.77 m above the pipe axis, against 1.70 m at 0.8 m. Its casing grows from 0.90 to its cap of 0.96 m.
 
@@ -79,6 +79,7 @@ Four choices were drawn on an option board (scratch, `tmp/large-pipes/`). The ow
 - Instruments on a pipe keep their own sizes.
 - In-line pumps and compressors, tanks and other in-line devices on a large line keep their own sizes; only their flanged arms follow the line.
 - The equipment drawing tool has no pipe scenes, so no render of a large line was made.
+- Two large lines side by side, one block apart, draw flanges that pass into each other where both have one at the same face (1.27 m flanges on a 1 m pitch). Nothing refuses that layout.
 
 ## Tests
 
@@ -88,6 +89,7 @@ Four choices were drawn on an option board (scratch, `tmp/large-pipes/`). The ow
   - `aPipeValveOnALargeLinePassesItsBlock`: the three valve castings.
   - The shared size list gains 0.95 m, so every kind of line block is built at it: the envelope test allows 0.2 m more than each kind's allowance for such a block. `unconnectedEndsCloseInABlindFlange` checks `lineFlange`.
   - `aViewerOutsideTheBlockSeesOnlyOuterFaces` found the 0.95 m elbow's inside showing; the ball corner fixes it.
+  - `aLargeElbowKeepsItsReducersWholeLength`: every size above 0.8 m: an arm stepping down to 0.8 m keeps its 0.3 m reducer welded, and 0.29 m from the block's centre flanged, where the reducer, flange and hub need 0.51 m (as on a straight run).
 - `PipeLineResizeTest.aNozzleThatTakesASmallerPipeStepsItsPipeDown` replaces `aNozzleThatTakesASmallerPipeRefusesTheLine`.
 - `LimitTest`: the line limit is 0.95 m.
 - `LineSizingTest.aFixedLineRatesAnyBoreAndAnyCount`: a 1 m line with no unit at its ends fails the line limit; a 0.9 m line on a 0.8 m nozzle fails the nozzle limit.

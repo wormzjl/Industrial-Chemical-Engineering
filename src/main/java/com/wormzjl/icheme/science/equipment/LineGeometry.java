@@ -392,21 +392,22 @@ public final class LineGeometry {
     }
 
     /**
-     * A tangent quarter bend between the pipe's fittings. A line too large for a bend of 1.05 radii inside its block with
-     * its flanges (above about 0.83 m outside, past a nozzle's largest) turns in the ball, as a corner of the junction form.
+     * A tangent quarter bend between the pipe's fittings. A line past a nozzle's largest turns in the ball, as a junction's
+     * corner does, its reducers and flanges at full length: a bend of 1.05 radii leaves them a few millimetres of its
+     * block, or none.
      */
     private static void elbow(Mesh m, Key key, int a, int b, double od, int sides) {
         End ea = end(key, a, od), eb = end(key, b, od);
-        double r = od / 2, room = .5 - 1.05 * r;
-        ea = fit(ea, room);
-        eb = fit(eb, room);
-        double bend = bend(ea, eb, od);
-        if (bend < 1.05 * r - EPS) {
+        if (key.outside() > PipeSizes.code(PipeSizes.MAX_OUTSIDE)) {
             ball(m, od, sides);
             arm(m, a, 0, od, ea, ref(a), sides, true);
             arm(m, b, 0, od, eb, ref(b), sides, true);
             return;
         }
+        double r = od / 2, room = .5 - 1.05 * r;
+        ea = fit(ea, room);
+        eb = fit(eb, room);
+        double bend = bend(ea, eb, od);
         double[] da = step(a), db = step(b);
         var origin = new double[]{.5 + bend * (da[0] + db[0]), .5 + bend * (da[1] + db[1]), .5 + bend * (da[2] + db[2])};
         // Angle 0 at the tangent point on arm a (towards -b), sweeping a quarter turn to the tangent point on arm b.

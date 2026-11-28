@@ -137,6 +137,29 @@ class LineGeometryTest {
         }
     }
 
+    /**
+     * An elbow on a line past a nozzle's largest turns in the ball, and an arm stepping down to a 0.8 m line keeps its
+     * whole reducer (0.3 m at these sizes): the pipe's own rim stands where the end's fittings start. Flanged, the reducer,
+     * flange and hub need 0.51 m, so the reducer starts at the block's centre, as a straight run's arm does.
+     */
+    @Test
+    void aLargeElbowKeepsItsReducersWholeLength() {
+        for (int code = PipeSizes.code(PipeSizes.MAX_OUTSIDE) + 1; code <= PipeSizes.code(PipeSizes.MAX_LINE_OUTSIDE); code++)
+            for (boolean flanged : new boolean[]{false, true}) {
+                double od = PipeSizes.outsideOf(code);
+                var key = key(Kind.PIPE, EAST, od, new int[]{NORTH, EAST}, PipeSizes.MAX_OUTSIDE, flanged ? 1 << NORTH | 1 << EAST : 0, false);
+                double start = 1 - Math.min(.5, LineGeometry.end(key, EAST, od).tail());
+                assertEquals(LineGeometry.reducerLength(od), LineGeometry.end(key, EAST, od).reducer(), 1e-12);
+                int rim = 0;
+                for (var polygon : LineGeometry.polygons(key)) {
+                    var p = polygon.positions();
+                    for (int v = 0; v < p.length; v += 3)
+                        if (Math.abs(p[v] - start) < 1e-6 && Math.abs(Math.hypot(p[v + 1] - .5, p[v + 2] - .5) - od / 2) < 1e-3) rim++;
+                }
+                assertTrue(rim >= 3, "code " + code + (flanged ? " flanged" : " welded") + ": the reducer starts " + (1 - start) + " m in");
+            }
+    }
+
     /** A pipe valve on a 0.95 m line stands past the block; on a 0.8 m line its casting stays inside it, as before. */
     @Test
     void aPipeValveOnALargeLinePassesItsBlock() {
