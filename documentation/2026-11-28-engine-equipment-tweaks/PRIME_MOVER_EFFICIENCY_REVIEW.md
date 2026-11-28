@@ -99,7 +99,7 @@ Engines (electrical rating, electrical efficiency; Cummins figures from the full
 
 The fit script and its output are in the main thread's scratch folder (`tmp/prime-mover-efficiency/fit.py`). They are not tracked.
 
-### The scatter the law smooths (for the owner)
+### The scatter the law smooths (owner: one law per family)
 
 Gas turbine efficiency is not a function of size alone:
 
@@ -108,7 +108,7 @@ Gas turbine efficiency is not a function of size alone:
 
 The owner's rule ("increase with size") is met by the law. In the game, AE-35 and AE-50 lose their aeroderivative edge, and HD-130 and HD-300 gain over their E- and F-class pasts.
 
-A family split (aeroderivative and frame on two laws) would keep the classes, but the catalogue would then not rise monotonically. Not built.
+A family split (aeroderivative and frame on two laws) would keep the classes, but the catalogue would then not rise monotonically. Not built: the owner kept one law per family, 2026-11-28.
 
 ## Results that moved
 
