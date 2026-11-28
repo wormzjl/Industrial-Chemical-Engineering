@@ -200,27 +200,28 @@ public class DeviceTourTest {
             }
             var level = new DeviceColumn.Level(0.6, "300", "500");
             var tank = input(Kind.RESERVOIR, edit, false, DeviceColumn.Valve.NONE, null, false, level, null, List.of(), phases(), meters("temperature", "top_pressure", "mass"), null, null);
-            var tankTabs = List.of("overview", "outlets", "datasheet", "accessory");
+            var tankTabs = List.of("overview", "outlets", "datasheet");
             out.add(overview("tank" + who, DeviceTour.Layout.VESSEL, tankTabs, edit, true, tank));
             for (var tab : List.of("outlets", "datasheet"))
-                out.add(new Sample("tank " + tab + who, tab, DeviceTour.Layout.VESSEL, tankTabs, edit, true, w -> device(DeviceColumn.rows(tank, T), w)));
+                out.add(new Sample("tank " + tab + who, tab, DeviceTour.Layout.VESSEL, tankTabs, edit, true, w -> List.of()));
             var generator = plain(Kind.GENERATOR, edit, true);
             var feedTabs = edit ? List.of("overview", "composition", "solids") : overview;
             out.add(new Sample("feed" + who, "overview", DeviceTour.Layout.BOUNDARY, feedTabs, edit, false,
                     w -> device(BoundaryOverview.rows(generator, null, T), w)));
             if (edit) for (var tab : List.of("composition", "solids"))
-                out.add(new Sample("feed " + tab, tab, DeviceTour.Layout.VESSEL, feedTabs, true, false, w -> device(DeviceColumn.rows(generator, T), w)));
+                out.add(new Sample("feed " + tab, tab, DeviceTour.Layout.VESSEL, feedTabs, true, false, w -> List.of()));
             out.add(overview("filter" + who, DeviceTour.Layout.FILTER, overview, edit, false, input(Kind.FILTER, edit, false, DeviceColumn.Valve.NONE, null, true, null, null, List.of(), phases(),
                     meters("throughput", "filter_load", "captured"), null, null)));
             var boundary = plain(Kind.VOID, edit, false);
             out.add(new Sample("void" + who, "overview", DeviceTour.Layout.BOUNDARY, overview, edit, false,
                     w -> device(BoundaryOverview.rows(boundary, null, T), w)));
-            // The drum's valves (DeviceColumn.accessories): either or both; a pipe's safety valve, the screen's one tab.
+            // A tank's valves (DeviceColumn.accessories) on its Overview, under its readings: either or both; a pipe's safety valve, the screen's one tab.
             var blanket = DeviceColumn.blanketValve(edit, "bar", "1.1", "1.0", T);
             for (var both : List.of(List.of(true, false), List.of(false, true), List.of(true, true))) {
                 var relief = both.get(1) ? DeviceColumn.reliefValve(edit, "bar", "5.0", both.get(0) ? null : "1.0", "0", "kg/h", true, T) : List.<Column.Row>of();
                 var rows = DeviceColumn.accessories(both.get(0) ? blanket : List.of(), relief);
-                out.add(new Sample("accessory " + both + who, "accessory", DeviceTour.Layout.VESSEL, tankTabs, edit, true, w -> device(rows, w)));
+                var pane = DeviceColumn.beforeWall(DeviceColumn.rows(tank, T), rows, T);
+                out.add(new Sample("tank valves " + both + who, "overview", DeviceTour.Layout.VESSEL, tankTabs, edit, true, w -> device(pane, w)));
             }
             var psv = DeviceColumn.accessories(List.of(), DeviceColumn.reliefValve(edit, "bar", "5.0", "1.0", "0", "kg/h", false, T));
             out.add(new Sample("pipe safety valve" + who, "safety_valve", DeviceTour.Layout.PIPE, List.of("safety_valve"), edit, false, w -> device(psv, w)));

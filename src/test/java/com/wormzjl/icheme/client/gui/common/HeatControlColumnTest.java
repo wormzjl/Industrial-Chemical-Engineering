@@ -146,6 +146,11 @@ class HeatControlColumnTest {
                 var area = VesselOverview.layout(w, 254).readings();
                 var column = Column.place(VesselOverview.alignedUnits(rows), area.x(), area.y(), area.w(), M, Column.Metrics.COMPACT);
                 DeviceColumnTest.assertInLine(column, c.name() + " at " + w);
+                for (var p : column.rows()) {
+                    for (var text : p.texts()) assertTrue(M.width(text) <= p.rect().w(), c.name() + " a text cut at " + w + ": " + text);
+                    for (var slot : p.slots().values()) assertTrue(slot.inside(p.rect()) && slot.w() >= 40, c.name() + " a widget at " + w + ": " + slot);
+                    if (p.row() instanceof Column.Group g) assertEquals(1, p.texts().size(), c.name() + " a plate in one line at " + w + ": " + g.title());
+                }
                 var keys = new HashSet<String>();
                 for (var p : column.rows()) for (var key : p.slots().keySet()) assertTrue(keys.add(key), c.name() + " at " + w + ": one widget per key, " + key);
             }
@@ -194,61 +199,26 @@ class HeatControlColumnTest {
     void aFanUnitsPowerIsAGroupOfMeters() {
         var texts = new Recording();
         var heat = heat("AIR_COOLER", "PROCESS", false, "fans", 0.5, null, List.of());
-        var right = HeatControlColumn.columns(new HeatControlColumn.Input(heat, null, true, true, HeatUnit.Mode.OFF, true, TemperatureUnit.CELSIUS, com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.KILOPASCAL, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_SECOND, new DeviceColumn.Power("26.7", "534")), texts).right();
+        var right = HeatControlColumn.rows(new HeatControlColumn.Input(heat, null, true, true, HeatUnit.Mode.OFF, true, TemperatureUnit.CELSIUS, com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.KILOPASCAL, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_SECOND, new DeviceColumn.Power("26.7", "534")), texts);
         var power = (Column.Group) right.getLast();
         assertEquals(texts.get("device_group.power"), power.title());
         assertEquals(List.of("power:draw", "power:fe"), power.rows().stream().map(r -> ((Column.Reading) r).key()).toList());
-        assertTrue(HeatControlColumn.columns(new HeatControlColumn.Input(heat, null, true, true, HeatUnit.Mode.OFF, true, TemperatureUnit.CELSIUS), texts).right().stream()
+        assertTrue(HeatControlColumn.rows(new HeatControlColumn.Input(heat, null, true, true, HeatUnit.Mode.OFF, true, TemperatureUnit.CELSIUS), texts).stream()
                 .noneMatch(r -> r instanceof Column.Group g && g.title().equals(texts.get("device_group.power"))));
     }
 
-    /** Layout C's two columns, or one on a narrow screen, as FluidDeviceScreen.buildControl places them. */
-    static List<Column> place(HeatControlColumn.Input in, HeatControlColumn.Texts texts, FluidGuiLayout.ControlSlots slots) {
-        if (!slots.split()) return List.of(Column.place(HeatControlColumn.rows(in, texts), slots.rightX(), 74, slots.rightWidth(), M, Column.Metrics.COMPACT));
-        var two = HeatControlColumn.columns(in, texts);
-        return List.of(Column.place(two.left(), slots.leftX(), 74, slots.leftWidth(), M, Column.Metrics.COMPACT),
-                Column.place(two.right(), slots.rightX(), 74, slots.rightWidth(), M, Column.Metrics.COMPACT));
-    }
-
-    /** Owner, 2026-10-28: "so new users are not overwhelmed". Every plate is one line at every width; nothing is cut. */
+    /** The column's order: the side selector, Control and Target, then Set point and what acts; a pool's note alone. */
     @Test
-    void theColumnsAndTheirWidgetsFitThePanelAtEverySupportedWidth() {
-        var texts = new Recording();
-        for (var c : cases()) {
-            for (int width = 300; width <= 790; width += 7) {
-                var slots = FluidGuiLayout.control(width);
-                var keys = new HashSet<String>();
-                for (var column : place(c.in(), texts, slots)) {
-                    var bounds = column.bounds();
-                    for (var p : column.rows()) {
-                        assertTrue(p.rect().x() >= bounds.x() && p.rect().right() <= bounds.right(), c.name() + " at " + width);
-                        for (var t : p.texts()) assertTrue(M.width(t) <= p.rect().w(), c.name() + " a text cut at " + width + ": " + t);
-                        for (var s : p.slots().values()) assertTrue(s.inside(p.rect()) && s.w() >= 40, c.name() + " a widget at " + width + ": " + s);
-                        if (p.row() instanceof Column.Group g) assertEquals(1, p.texts().size(), c.name() + " a plate in one line at " + width + ": " + g.title());
-                    }
-                    for (var key : column.slots().keySet()) assertTrue(keys.add(key), c.name() + " one widget per key: " + key);
-                    DeviceColumnTest.assertInLine(column, c.name() + " at " + width);
-                }
-            }
-        }
-    }
-
-    @Test
-    void layoutCPutsTheSelectorControlAndTargetLeftAndTheRestRight() {
+    void theSelectorControlAndTargetComeFirstThenTheSettingsAndWhatActs() {
         var texts = new Recording();
         var lines = new FluidView.Lines("CHECKED", 1, List.of());
         var in = new HeatControlColumn.Input(heat("EXCHANGER", "TUBE", true, "bypass", 0.25, lines, List.of()), new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 330, 0, 0), true, true, HeatUnit.Mode.OUTLET_TEMPERATURE, true, TemperatureUnit.CELSIUS);
-        var two = HeatControlColumn.columns(in, texts);
-        assertInstanceOf(Column.Buttons.class, two.left().getFirst(), "the side selector heads the left");
-        assertEquals(List.of(texts.get("heat_group.control"), texts.get("heat_group.target")), groups(two.left()));
-        assertEquals(List.of(texts.get("heat_group.set_point"), texts.get("heat_acting.bypass")), groups(two.right()));
-        assertEquals(List.of("side:0", "side:1", "power:on"), keys(two.left()));
-        assertEquals(List.of("heatTemperature", "lowLimit", "check_lines"), keys(two.right()));
-        assertEquals(HeatControlColumn.rows(in, texts), java.util.stream.Stream.concat(two.left().stream(), two.right().stream()).toList(), "one column: the left, then the right");
+        var rows = HeatControlColumn.rows(in, texts);
+        assertInstanceOf(Column.Buttons.class, rows.getFirst(), "the side selector heads the column");
+        assertEquals(List.of(texts.get("heat_group.control"), texts.get("heat_group.target"), texts.get("heat_group.set_point"), texts.get("heat_acting.bypass")), groups(rows));
+        assertEquals(List.of("side:0", "side:1", "power:on", "heatTemperature", "lowLimit", "check_lines"), keys(rows));
         var pool = new HeatControlColumn.Input(heat("KETTLE", "SHELL", true, "none", null, null, List.of()), null, true, false, HeatUnit.Mode.OFF, true, TemperatureUnit.CELSIUS);
-        var poolColumns = HeatControlColumn.columns(pool, texts);
-        assertInstanceOf(Column.Paragraph.class, poolColumns.left().getLast(), "the pool's note closes the left");
-        assertTrue(poolColumns.right().isEmpty());
+        assertInstanceOf(Column.Paragraph.class, HeatControlColumn.rows(pool, texts).getLast(), "the pool's note closes the column");
     }
 
     /** Owner, 2026-10-28: "The logic should be something like a On/off switch plus a target duty mode and target temperature mode". */

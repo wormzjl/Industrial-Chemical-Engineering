@@ -159,6 +159,9 @@ final class ProcessEquipmentOverviewRender {
         var pane = switch (example.id()) {
             case "kettle-tubes" -> com.wormzjl.icheme.client.gui.common.HeatControlColumn.overview(DeviceColumn.rows(input, t), DoorRemovalPrototypes.heat("KETTLE", "TUBE"), t);
             case "still-water" -> com.wormzjl.icheme.client.gui.common.HeatControlColumn.overview(DeviceColumn.rows(input, t), DoorRemovalPrototypes.heat("STILL", "WATER"), t);
+            // A one-block tank's valves on its Overview, under its readings (the Accessory page's settings).
+            case "reservoir" -> DeviceColumn.beforeWall(DeviceColumn.rows(input, t), DeviceColumn.accessories(DeviceColumn.blanketValve(true, "kPa", "110.0", "101.3", t),
+                    DeviceColumn.reliefValve(true, "kPa", "320.0", null, "0", "kg/min", true, t)), t);
             default -> DeviceColumn.rows(input, t);
         };
         var rows = new ArrayList<>(pane);

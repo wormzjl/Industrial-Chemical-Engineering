@@ -47,6 +47,8 @@ The owner, 2026-11-28: "A A": Control A (the controls on the Overview, no Contro
 ## Build
 
 0. Control A (package 1, built): `HeatControlColumn.overview` places a side's controls under its readings, before its wall group; the screen's kettle, still, prime mover and exchanger panes use it; the Control tab, its tour and its tour texts are gone; Apply on an exchanger's Overview sends its trim and its side's control, each where drafted. The Control page's code is left for the deletion sweep (step 4).
+
+Steps 1, 3 to 7 built 2026-11-28; step 2 not done, step 4 by `ProcessOverviewData.any` ([OLD_GUI_REMOVAL_REVIEW.md](OLD_GUI_REMOVAL_REVIEW.md)).
 1. `fullGlass()` holds for every page but the Overview.
 2. The full-glass pages' tables in Minecraft-free builders, so the gates and the renders draw what ships: the outlets, the connections and the recipe tables.
 3. The Accessory settings in the reservoir's and the cooling tower's Overview rows; `Page.ACCESSORY` deleted with its tab, `accessoryRows` kept only for the safety valve's Overview.

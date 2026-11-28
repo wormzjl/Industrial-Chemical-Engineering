@@ -258,16 +258,6 @@
       { "anchor": "tab:overview" }
     ]
   },
-  "fluid_device.accessory": {
-    "stops": [
-      { "anchor": "glass" },
-      { "anchor": "group:accessory.blanket.group" },
-      { "anchor": "blanket" },
-      { "anchor": "group:accessory.relief.group" },
-      { "anchor": "relief" },
-      { "anchor": "apply" }
-    ]
-  },
   "fluid_device.safety_valve": {
     "stops": [
       { "anchor": "title" },

@@ -101,31 +101,11 @@ public final class HeatControlColumn {
         var controls = new ArrayList<>(rows(in, t));
         var side = sideSelector(in, t);
         if (!side.isEmpty() && pane.containsAll(side) && controls.subList(0, side.size()).equals(side)) controls.subList(0, side.size()).clear();
-        var out = new ArrayList<>(pane);
-        int at = out.size();
-        while (at > 0 && out.get(at - 1) instanceof Column.Group g
-                && (g.title().equals(t.get("device_group.integrity")) || g.title().equals(t.get("device_group.trim")))) at--;
-        out.addAll(at, controls);
-        return out;
+        return DeviceColumn.beforeWall(pane, controls, t);
     }
 
-    /** The column in two (layout C): what to operate on the left, what to set and what acts on the right. */
-    public record Columns(List<Column.Row> left, List<Column.Row> right) {
-    }
-
-    /**
-     * Layout C (owner: "C looks better", GUI_TOOLKIT_PLAN.md sections 7, 10 and 11): the side selector, Control and
-     * Target (or the pool's note) on the left; Set point or By hand, the actuator's group and the reader's note on the
-     * right.
-     */
-    public static Columns columns(Input in, Texts t) {
-        var two = controls(in, t);
-        if (in.burners()) {
-            var coils = furnaceCoils(in, t);
-            two.left().add(coils.getFirst());
-            two.right().add(coils.getLast());
-        }
-        return two;
+    /** The column's two halves: what to operate (the side selector, Control and Target), then what to set and what acts. */
+    private record Columns(List<Column.Row> left, List<Column.Row> right) {
     }
 
     private static Columns controls(Input in, Texts t) {

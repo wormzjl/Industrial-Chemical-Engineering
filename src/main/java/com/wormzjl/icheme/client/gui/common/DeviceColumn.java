@@ -325,6 +325,19 @@ public final class DeviceColumn {
      * valve's Trim (batch 2026-11-28-engine-equipment-tweaks), as a vessel Overview's Corrosion closes its pane. Meters and
      * words only, so nothing it reads moves a widget. Empty for a device with none.
      */
+    /**
+     * {@code rows} placed in an Overview's {@code pane} ahead of its closing wall groups (Integrity, Trim), which stay last
+     * (batch 2026-11-28-old-gui-removal: a heat side's controls, a tank's valves).
+     */
+    public static List<Column.Row> beforeWall(List<Column.Row> pane, List<? extends Column.Row> rows, HeatControlColumn.Texts t) {
+        var out = new java.util.ArrayList<>(pane);
+        int at = out.size();
+        while (at > 0 && out.get(at - 1) instanceof Column.Group g
+                && (g.title().equals(t.get("device_group.integrity")) || g.title().equals(t.get("device_group.trim")))) at--;
+        out.addAll(at, rows);
+        return out;
+    }
+
     public static List<Column.Row> closing(Input in, HeatControlColumn.Texts t) {
         return in.trim() == null ? List.of() : List.of(trim(in.trim(), t));
     }

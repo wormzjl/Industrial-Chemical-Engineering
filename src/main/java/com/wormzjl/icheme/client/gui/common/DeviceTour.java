@@ -24,7 +24,7 @@ public final class DeviceTour {
 
     /** Every tab id the screen shows ({@code FluidDeviceScreen.rebuild}), the Overview first. */
     public static final List<String> TABS = List.of("overview", "composition", "solids", "connections", "outlets",
-            "datasheet", "accessory", "safety_valve", "performance");
+            "datasheet", "safety_valve", "performance");
 
     /**
      * The Overview's door layouts, by what leads the device column ({@code DeviceColumn.Input.lead}) and what the glass
@@ -59,9 +59,9 @@ public final class DeviceTour {
         return frame;
     }
 
-    /** The table area's left edge and width on every page but the Control tab ({@code FluidDeviceScreen.tableX}, {@code tableWidth}). */
+    /** The table area's left edge and width on the full-glass pages ({@code FluidDeviceScreen.tableX}, {@code tableWidth}). */
     public static int tableX(int width) {
-        return FluidGuiLayout.side(width) + 24;
+        return 18;
     }
 
     public static int tableWidth(int width) {
@@ -71,23 +71,23 @@ public final class DeviceTour {
     /** The Composition page's two keys over its table, Load and New ({@code FluidDeviceScreen.buildComposition}). */
     public static List<Rect> mixtureKeys(int width) {
         int x = tableX(width), bw = Math.max(60, (tableWidth(width) - 12) / 3);
-        return List.of(new Rect(x, 82, bw, 18), new Rect(x + bw + 6, 82, bw, 18));
+        return List.of(new Rect(x, 80, bw, 18), new Rect(x + bw + 6, 80, bw, 18));
     }
 
-    /** The Composition page's component search entry. */
+    /** The Composition page's component search entry, on the keys' line after them. */
     public static Rect search(int width) {
-        return new Rect(tableX(width), 112, Math.min(360, tableWidth(width) - 4) - 20, 18);
+        int x = tableX(width), bw = Math.max(60, (tableWidth(width) - 12) / 3), at = x + 2 * (bw + 6);
+        return new Rect(at, 80, Math.min(360, x + tableWidth(width) - 4 - at) - 20, 18);
     }
 
     /** The Solids page's solid fraction entry (under its label). */
     public static Rect solidFraction(int width) {
-        return new Rect(tableX(width), 94, Math.min(160, tableWidth(width)), 18);
+        return new Rect(tableX(width), 92, Math.min(160, tableWidth(width)), 18);
     }
 
-    /** The table area's well on every page but the Control tab ({@code FluidDeviceScreen.pageWell}). */
+    /** A page's glass across the screen, on every page but the Overview ({@code FluidDeviceScreen.pageWell}). */
     public static Rect pageWell(int width, int height) {
-        int side = FluidGuiLayout.side(width);
-        return new Rect(side + 15, 72, width - side - 20, height - 50 - 72);
+        return new Rect(8, 72, width - 13, height - 50 - 72);
     }
 
     /**
@@ -100,10 +100,7 @@ public final class DeviceTour {
         out.put("status", new Rect(8, 56, width - 16, 14));
         var slots = FluidGuiLayout.tabs(width, tabs.size());
         for (int i = 0; i < tabs.size(); i++) out.put("tab:" + tabs.get(i), new Rect(slots.get(i).x(), 29, slots.get(i).width(), 18));
-        out.put("glass", switch (tab) {
-            case "performance" -> new Rect(8, 72, width - 13, height - 50 - 72);
-            default -> pageWell(width, height);
-        });
+        out.put("glass", pageWell(width, height));
         out.put("units", FluidGuiLayout.softKeys(width, height));
         var footer = FluidGuiLayout.footer(width);
         out.put("close", new Rect(footer.get(0).x(), height - 27, footer.get(0).width(), 18));
