@@ -174,20 +174,48 @@ Tests:
 - `PrimeMoverTest`, new test `anEarlierRatingStillNamesItsModel`:
   - An engine placed under the old catalogue saved its net rating, e.g. 19.8396 MW for MS-20000.
   - `ofRating` now takes the nearest model within 5 %. That covers 0.1 % of drift; the models stand a third apart or more.
-- Layouts. The golden table holds turbine models 1, 5 and 8 only. A scratch probe compared every prime mover model, every heading and both turbine packages (stack, length 4; heat recovery, length 5) at the base commit `95484a59b` and at the batch. It printed the box, the shell cell count, the nozzle pipe blocks and the shaft end. The probe and its worktree are removed.
-  - Engines: no layout moves, so the engine revision stays 6.
-  - AE-35 (model 5) and HD-300 (model 8): the shell cell count moves with the stack diameter; the box and the pipe blocks do not. Stack package: 564 to 566 (AE-35), 2,185 to 2,182 (HD-300). Recovery package: 2,802 to 2,779 (HD-300).
-  - IND-15 (model 3, stack package), AE-50 (model 6, recovery) and HD-130 (model 7, recovery): the box changes by one block at the stack end. IND-15 goes from 16 to 15, AE-50 from 29 to 30, HD-130 from 38 to 37. The nozzle pipe blocks keep their places relative to the shaft end. In the headings where the stack end is the box's low corner, every box coordinate shifts by one, all the same way.
-  - **IND-5 (model 2), both packages: the nozzle pipe blocks move one block toward the shaft end.** The box goes from 15 to 14 (stack) and from 21 to 20 (recovery). Stack package: the fuel nozzle stands 3 blocks from the shaft end in place of 4. Recovery package: fuel 3 in place of 4, water 11 and 16 in place of 12 and 17. A placed IND-5 that had its pipes and its generator joined refreshes with one of the two off by a block. Owner's decision.
-  - `TURBINE_LAYOUT_REVISION` goes from 17 to 18, so that placed turbines refresh. All five gas turbine rows of `compat/layouts/layouts.txt` take the new revision.
-  - Model 1 (IND-1) does not move.
+- Layouts: see the next section. `TURBINE_LAYOUT_REVISION` goes from 17 to 18, so placed turbines refresh. All five gas turbine rows of `compat/layouts/layouts.txt` take the new revision. In those rows (models 1, 5 and 8) the nozzle pipe blocks do not move, and the shell cell counts change:
+  - Model 5 (AE-35), stack package: 564 to 572.
+  - Model 8 (HD-300), stack package: 2,185 to 2,208.
+  - Model 8 (HD-300), recovery package: 2,802 to 2,805.
+  - Model 1 (IND-1): unchanged.
 - `pipe-reflections.csv`, gas turbine NORMAL:
   - Pipe polygons from 1,909 to 1,908.
   - Fittings from 3,569 to 3,273.
-  - Other from 9,331 to 9,176.
-  - Body from 27,247 to 28,386.
+  - Other from 9,331 to 9,188.
+  - Body from 27,247 to 28,586.
 - `pipe-reflections.csv`, gas turbine LOW:
   - Pipe polygons from 1,187 to 1,186.
-  - Other from 4,471 to 4,446.
-  - Body from 23,551 to 24,614.
-- `pipe-reflections.csv`, cause (candidate, not traced): the counts move with the stack diameters and the exhaust's flows. The body grows by about 1,100 polygons while most stacks shrink, and that was not checked.
+  - Other from 4,471 to 4,454.
+  - Body from 23,551 to 24,732.
+- `pipe-reflections.csv`, cause (candidate, not traced): the counts move with the stack diameters and with the body's new place behind the neck.
+
+## The turbine body on the block grid
+
+**What the code did.** `buildTurbine` draws the exhaust and the stack forward from the duct's neck, `ductZ = floor(raw) − 0.75`, where `raw` = the stack centre + the stack's half-width + its clearance. The neck is on the block grid. The body started at `zg0 = raw` itself, so the sleeve between neck and body drifted between 0.75 and 1.75 m with the stack size.
+
+The fuel nozzle snaps down (`floor`) from the body, and the coupling face snaps up (`ceil`). So a stack a few centimetres narrower or wider could carry one of them across a block line and not the other. Example: IND-5's stack narrows from 0.81 to 0.78 m radius under the new law. That slides the body 3 cm toward the stack, and the coupling face falls one block forward while the fuel nozzle stays.
+
+**The change.** The owner chose to snap the body to the grid (2026-11-28, option B). The body now starts `TURBINE_SLEEVE` = 1.45 m behind the neck: `zg0 = ductZ + 1.45`. The body's fuel nozzle and coupling face then stand at fixed blocks from the neck for each model. A later change to a rating moves neither of them, unless the neck itself changes block, and then the whole package moves together.
+
+**Choosing the sleeve.** A hand port of the formulas (a scratch script, not tracked) reproduces the probe's fuel nozzle to shaft gaps for all 8 models, both at 0.37.2 and with the snap. No sleeve keeps all 16 packages as they were in 0.37.2. Every sleeve from 0.75 to 1.75 m was scored, counting both the fuel nozzle to coupling gap and, in the recovery package, the body's place against the exhaust's water nozzles.
+- Any sleeve from 1.35 to 1.59 m changes 3 packages, the fewest possible. 1.45 m is the middle of that band.
+- 1.25 m changes 6.
+- 0.85 to 1.00 m change 7.
+
+**Results against 0.37.2.** A scratch probe compared every model, heading and package at `95484a59b` and at the batch. It printed the box, the cells, the nozzle pipe blocks and the shaft end.
+- Engines: no layout moves. The engine revision stays 6.
+- IND-5, stack package: the fuel nozzle stands 3 blocks from the shaft block in place of 4. The box goes from 15 to 14.
+- IND-5, recovery package: fuel 3 blocks from the shaft block in place of 4; steam 11 in place of 12; feedwater 16 in place of 17. The box goes from 21 to 20.
+- IND-15, recovery package: the fuel gap stays 4. The body sits one block further from the exhaust: steam 13 blocks from the shaft block in place of 12, feedwater 19 in place of 18. The box goes from 23 to 24.
+- The other 13 packages keep every nozzle-to-shaft gap.
+  - AE-50 (recovery) and HD-130 (recovery) change length by one block at the stack end.
+  - The rest keep their box. Some change their cell count.
+- A placed IND-5, or a placed IND-15 with heat recovery, refreshes on load. Its pipes and its generator joint can no longer all meet: the refresh keeps the most nozzles on a pipe. The mod is not released, so only test worlds are affected.
+
+**Checks.**
+- The 32 `test` classes and 35 `equipmentGates` classes pass.
+- `ProcessUnitTest.everyShaftEndMeetsAFreeBlockForItsShaft`, a left-out method, passes.
+- `ProcessUnitTest.everyNozzleLeavesAFreeBlockForItsPipe`, a left-out method, fails on the engine MS-5000.
+  - That failure is known on `main` (batch 2026-11-24-junction-trace-slope, final lane), and this batch moves no engine layout.
+  - The method stops at its first failure. So it was run once more, limited to the gas turbines by a local edit that was then reverted. Every gas turbine size passes.

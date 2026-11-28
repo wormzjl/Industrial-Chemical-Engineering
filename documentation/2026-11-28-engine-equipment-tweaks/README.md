@@ -20,7 +20,7 @@ Class: tweaks and defect fixes.
 
 Hot files: `FluidWorldAuthority`, `EquipmentShape` and `ShapeRasterizer` are also changed by the port-lines batch (`claude/port-lines-and-desalter-unit-211126`). The two batches change different hunks: this batch adds a record field and the shaft host's size calls. The second batch to merge resolves the overlap.
 
-Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged. The changed classes' tests and the equipment gates pass; the rest of the selection is left to the final lane. One owner decision is open: IND-5's nozzles move. No merge preparation yet.
+Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged. The changed classes' tests and the equipment gates pass; the rest of the selection is left to the final lane. The turbine body is snapped to the block grid (owner's option B). No merge preparation yet.
 
 ## Documents
 
@@ -29,7 +29,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
 
 ## Code areas
 
-- `PrimeMover.Family.ratedEfficiency` and `Model.efficiency()`. The record no longer holds an efficiency. `ofRating` matches the nearest model within 5 %. The datasheet shows the efficiency to one decimal (`PrimeMoverDesign`). `TURBINE_LAYOUT_REVISION` goes from 17 to 18.
+- `PrimeMover.Family.ratedEfficiency` and `Model.efficiency()`. The record no longer holds an efficiency. `ofRating` matches the nearest model within 5 %. The datasheet shows the efficiency to one decimal (`PrimeMoverDesign`). `TURBINE_LAYOUT_REVISION` goes from 17 to 18. `buildTurbine` starts the body `TURBINE_SLEEVE` (1.45 m) behind the exhaust duct's neck.
 - Creative motor:
   - `ShaftTrains.resize` and `usersTorque`, and `Host.drawnPixels`.
   - `ProcessUnit.drawnTorque`.
@@ -54,10 +54,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
 
 ## Open items
 
-- **Owner's decision: IND-5's nozzles move.** In both IND-5 packages the nozzle pipe blocks move one block toward the shaft end. It follows from the efficiency law through the package's smaller flows; which part shortens was not traced. A placed IND-5 refreshes with either its pipes or its generator joint off by a block. Options:
-  - Accept the move, as built.
-  - Keep IND-5's old geometry.
-  The other turbines keep their nozzles relative to the shaft end. The efficiency review, "Results that moved".
+- Against 0.37.2, 3 of the 16 gas turbine packages change a nozzle-to-shaft gap by one block: both IND-5 packages and IND-15's heat-recovery package. A placed unit of these refreshes with one connection off by a block, which only affects test worlds. The efficiency review, "The turbine body on the block grid".
 - Owner's choice: one law per gas turbine family (the fleet fit), or two laws for aeroderivative and frame (keeps the classes, loses a monotone catalogue). The fleet fit is built. AE-50 goes from 41 to 38.8 %, HD-130 from 35 to 40.4 %. The efficiency review, "The scatter the law smooths".
 - `PrimeMover.ofRating` matches the nearest model within 5 %, so that a unit placed under the old catalogue keeps its model. This is compatibility with old worlds, which the owner's 2026-11-24 pre-release rule may not want. If the rule applies, the match goes back to exact.
 - Test coverage: `affected.mjs select` picked 509 `test` classes, 6 `holdGates` and 35 `equipmentGates`. 32 `test` classes (the changed classes' tests and their direct users) and all 35 `equipmentGates` classes ran. The rest, the hold gates and the GameTests are left to the final lane.
@@ -85,3 +82,11 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - A scratch probe compared every prime mover model, heading and package at `95484a59b` and at the batch. Engines do not move. IND-5's nozzles move one block toward its shaft end, which goes to the owner. IND-15, AE-50 and HD-130 change length at the stack end only.
   - The column-part branch of `ControlHosts.bind` drops only the port, not the binding that the column's member inputs read.
   - The 32 `test` classes rerun and pass (422 tests), as do `EquipmentRefreshTest` and `EquipmentShapeCompatTest` (35 tests), which read the layout revision.
+- 2026-11-28: the owner asked to see the IND-5 change first. A before-and-after drawing was built from the real layout cells (scratch, not tracked) and shown. The cause was read in `buildTurbine`: the body's start drifted with the stack size, while the fuel nozzle and the coupling face snap to blocks in opposite directions.
+- 2026-11-28: the owner chose option B, snap to the grid. The body now starts a fixed sleeve behind the exhaust neck.
+  - Every sleeve from 0.75 to 1.75 m was scored by a hand port of the formulas, which matches the probe. The fewest packages any sleeve changes is 3, for sleeves from 1.35 to 1.59 m; 1.45 m was taken.
+  - Probe at 1.45 m: both IND-5 packages and IND-15's heat-recovery package change; the other 13 keep every gap; engines do not move.
+  - The layout table and the reflection counts were recorded again against 0.37.2, at revision 18.
+  - The 32 `test` classes (422 tests) and the 35 `equipmentGates` classes (339 tests) pass.
+  - Of the left-out methods: every shaft end meets a free block. The nozzle check fails on the engine MS-5000, a known failure on `main`, and passes for every gas turbine when run on those alone.
+  - A result page was shown to the owner.
