@@ -1116,6 +1116,30 @@ Their documents are on those branches, not on this one.
     where a source now drives it (read in the diff: it would be); the readers not yet checked, solute tags first,
     with a tag closure gate through a fill. Then steps 2 and 3, the second lane and world run 5 without another
     stop.
+- 2026-11-28 11:09: the fill's step 1 stopped a second time (the build thread's `tmp/fill-1/STEP1_ANSWER_REPORT.md`;
+  step 1 still not committed, 7 files, +185 / -170).
+  - Measured, passing: a loop like the failed GameTest's (an empty 20 L tank, a pump, a heater, a cooler, four
+    marked fittings, charged with carbon dioxide at 9 MPa through a valve) runs 7.3 circuits across the critical
+    point with no hold, closing at 5.4e-15 and 9.1e-16 on every slice; salt tags close at 2.1e-16 through a fill
+    and across the hand-overs.
+  - Read and fixed by the thread: every control edit (a valve toggle, a controller edit) recompiles the island and
+    re-mints its junctions with nothing carried, so a valve's opening dropped every mark and every filling
+    fitting's contents. The marks and contents are now carried through such a recompile, gated.
+  - What that reading also means, a correction of this file's earlier lines: a fitting that has handed over is an
+    ordinary junction, and the next control edit re-mints it free on the balance's state, as on `main`. "Holds
+    exactly what was delivered" and the fill volume of D-F1 last within a revision. The fill removes the creation
+    of mass inside a revision (what the two failed lane gates measure), not the mint at a recompile.
+  - The stop: a ring of three fittings with no vessel, charged through a 2 kg/s valve, then shut and its pump
+    started. At 0.1 s slices it circulates at 27.47 kg/s; at 0.025 s it is refused (singular Jacobian). The
+    thread's cause (the fill's small buffers) is a candidate, not shown: the 0.1 s run holds the same 2.39 kg and
+    runs; the hand-over masses agree (2.0649 against 2.0245 kg); the runs part after the hand-over (9 MPa against
+    14.1 bar and 243 K at 4 s); its comparison ring on `main`'s mint ran at 9 MPa, not at 14.1 bar.
+  - Sent (`tmp/port-lines-briefs/FILL-1-STEP1-ANSWER-2.md`): the mechanism slice by slice, whether 14.1 bar at
+    243 K is two-phase, one like-for-like probe, and whether the game's own shut (a recompile) ever leaves the
+    ring as the rig has it. Then one of two, without a stop: (A) if a dead-end set of handed-over fittings froze,
+    a fitting hands over only when it passes on what it takes, so a fitting with no outflow stays a vessel, gated
+    with a liquid chain of 15; (B) if the refusal is the state or the case cannot be reached in the game, no rule
+    change and the ring an open item. No set rule and no buffer floor in this batch.
 
 ## Open items
 
