@@ -26,7 +26,7 @@ public final class OrificeGeometry {
         int axis = key.facing() & ~1, sides = Math.max(16, PipeSizes.sides(od));
         double[] run = LineGeometry.step(axis | 1), up = handleUp(axis);
         var f = new Frame(CENTRE, run, up);
-        double rim = PipeSizes.flange(od) / 2, hub = PipeSizes.hubOutside(od) / 2, t = PipeSizes.flangeThickness(od);
+        double rim = PipeSizes.lineFlange(od) / 2, hub = PipeSizes.hubOutside(od) / 2, t = PipeSizes.flangeThickness(od);
         double plate = plateThickness(od), gap = plate / 2, neck = Math.max(t, PipeSizes.hub(od));
         double back = gap + t, end = back + neck;
         double bore = accessory ? Math.min(.46 * od, .9 * hub) : 0;

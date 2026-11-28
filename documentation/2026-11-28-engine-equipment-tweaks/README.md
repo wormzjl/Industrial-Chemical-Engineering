@@ -1,6 +1,6 @@
 # Engine and equipment tweaks
 
-Purpose: six small tweaks and fixes the owner listed on 2026-11-28:
+Purpose: seven small tweaks and fixes the owner listed on 2026-11-28:
 
 - Prime mover efficiency rises with size, from a stated source.
 - The creative motor draws its machine's shaft.
@@ -8,6 +8,7 @@ Purpose: six small tweaks and fixes the owner listed on 2026-11-28:
 - The blanketing valve and the PSV get their own item models.
 - A built column's valves and drums have no data socket.
 - A flare that burns liquid smokes more, and a thick liquid falls unburnt, by its viscosity (added later the same day).
+- Pipes from 0.8 to 0.95 m, their flanges and valves past the block, machine nozzles still at most 0.8 m (added later the same day).
 
 Lane: equipment and rotating machinery. The batch touches these files:
 
@@ -16,6 +17,7 @@ Lane: equipment and rotating machinery. The batch touches these files:
 - `runtime/fluid/ShaftTrains` and `FluidWorldAuthority.ShaftHost`.
 - `runtime/instrument`, `runtime/control/ControlHosts` and `runtime/assembly/AssemblyService`.
 - The flare: `science/fluid/network/Flare`, `runtime/fluid/Flares`, `Releases` and `EquipmentAlarm`.
+- Large pipes: `PipeSizes`, `LineGeometry`, `ValveGeometry`, `OrificeGeometry`, `PhysicalRegistry.resizeLine`, the pipe tools, `FluidDeviceBlockEntity`, `EquipmentShellBlockEntity`, `EquipmentStructure` and the sizer's `Limit`, `LineSizing` and `SheetSizing`.
 - The client models.
 
 Class: tweaks and defect fixes.
@@ -28,6 +30,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
 
 - [PRIME_MOVER_EFFICIENCY_REVIEW.md](PRIME_MOVER_EFFICIENCY_REVIEW.md): the efficiency law of each family, with its data, sources, fit and scatter, and the results that moved (fuel, exhaust, stacks, nozzles, layouts).
 - [EQUIPMENT_TWEAKS_REVIEW.md](EQUIPMENT_TWEAKS_REVIEW.md): the other four fixes, each with the reading taken, what the code did and the change.
+- [LARGE_PIPES_REVIEW.md](LARGE_PIPES_REVIEW.md): pipes from 0.8 to 0.95 m, the owner's four choices (flange A, 0.95 m, step down C, sizer F), what moved and what did not.
 - [FLARE_LIQUID_REVIEW.md](FLARE_LIQUID_REVIEW.md): the flare's liquid law, its sources and anchors, the split of its releases, the new alarm, and a defect found on the way (the flare read an island's amounts against the world's list).
 
 ## Code areas
@@ -54,12 +57,18 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - `Flares.booked` and `plans` (now with the island and its model), `Flares.Liquid`, `View.liquidFlow`.
   - `Releases.Flame` and the flare case of `book`, `formulaMass`.
   - `EquipmentAlarm.LIQUID_CARRYOVER` and its `en_us.json` key.
+- Large pipes:
+  - `PipeSizes.MAX_LINE_BORE`, `MAX_LINE_OUTSIDE`, `outside` and `lineFlange`.
+  - `LineGeometry.beyond` and `kept`, `ValveGeometry.casting`.
+  - `PhysicalRegistry.Resized`; `NOZZLE_TOO_SMALL` removed.
+  - `en_us.json`: `line_resized_stepped`, and the bore hint and invalid-entry text.
 - Tests:
   - `PrimeMoverTest`: moved pins, and the new test `efficiencyRisesWithSize`.
   - `ShaftCouplingTest.aCreativeMotorDrawsTheShaftOfTheMachineItDrives`.
   - `compat/layouts/layouts.txt`: five gas turbine rows.
   - `pipe-reflections.csv`: the two gas turbine rows.
   - `FlareTest`, `ReleasesTest` and `FlareRuntimeTest`: the flare's liquid.
+  - `LineGeometryTest`, `PipeLineResizeTest` and `LimitTest`: the large pipes.
 
 ## Open items
 
@@ -70,7 +79,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
 - Merge preparation, when the owner asks for it:
   - `CHANGELOG.md`.
   - The `mod_version` proposal.
-  - The code guide: `rotating-machinery.md` for the prime mover law and the creative motor's shaft size; the instruments and control chapters for the click install and the column parts' sockets; `fluid-laws.md`, `runtime-units.md` and `pollution.md` for the flare's liquid.
+  - The code guide: `rotating-machinery.md` for the prime mover law and the creative motor's shaft size; the instruments and control chapters for the click install and the column parts' sockets; `fluid-laws.md`, `runtime-units.md` and `pollution.md` for the flare's liquid; `equipment-geometry.md`, `instrument-accessories.md` and `runtime-registry.md` for the large pipes (they name `MAX_BORE` 0.8 m as every pipe's limit and `nozzle_too_small` for a line).
   - The tutorial.
   - The final lane.
   - The translation commit: `en_us.json` gains the alarm text `gui.icheme.control.alarm.liquid_carryover`.
@@ -80,6 +89,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - A column's drums and valves losing their sockets on completion and getting them back on removal.
   - The creative motor's stub size.
   - A flare's LIQUID CARRYOVER alarm and the rain at its foot.
+  - A 0.95 m line: its flanges and valves past the block, and its reducer at a nozzle.
 
 ## History
 
@@ -108,3 +118,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - A run of 309 kg/s of liquid toluene into a 0.3 m tip reads FLAME OUT: the tip's exit velocity counts the liquid as its vapour, and lifts the flame above 32 kg/s. This goes to the owner.
 - 2026-11-28: the owner kept the flare's exit velocity as it is (option a): a liquid counts as its own vapour at the tip. Documents only.
 - 2026-11-28: the owner kept one efficiency law per gas turbine family (the fleet fit, as built), not two laws for aeroderivative and frame. Documents only.
+- 2026-11-28: the owner: "Add support for pipe 1m>D>0.8m. The flange & accessory can exceed 1 block size. Regular machine nozzle support max 0.8m unchanged." Four questions were drawn on an option board (scratch); the owner chose flange A (table size, uncut), 0.95 m, step down C at nozzles and sizer F. See [LARGE_PIPES_REVIEW.md](LARGE_PIPES_REVIEW.md).
+  - `equipmentGates` after the size and drawing change, no reference edited: 35 classes, 348 tests; one failure, the blind flange test, which now checks `lineFlange`.
+  - `test` (43 classes, 562 tests), `LineGeometryTest` with its two left-out methods and `CrudeUnitSampleTest$SizeAllSampleTest` (6 tests): 5 failures. The 0.95 m elbow turned through itself (now the ball corner); the pressure valve's actuator stood 0.07 m past the envelope on its larger casting; the mover test, the tool's limit test and a sizer test expected 0.8 m.
+  - Those four classes run again and pass (63 tests).

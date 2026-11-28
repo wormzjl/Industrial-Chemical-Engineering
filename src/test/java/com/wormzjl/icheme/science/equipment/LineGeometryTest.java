@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class LineGeometryTest {
     private static final int DOWN = 0, UP = 1, NORTH = 2, SOUTH = 3, WEST = 4, EAST = 5;
-    private static final double[] SIZES = {1 / 16.0, .15, .4, PipeSizes.MAX_OUTSIDE};
+    private static final double[] SIZES = {1 / 16.0, .15, .4, PipeSizes.MAX_OUTSIDE, PipeSizes.MAX_LINE_OUTSIDE};
 
     @Test
     void junctionPreviewKeepsTheHostSizeFlangesAndOtherFacePoints() {
@@ -89,6 +89,71 @@ class LineGeometryTest {
         }
     }
 
+    /**
+     * Lines above a nozzle's largest (batch 2026-11-28-engine-equipment-tweaks, owner 2026-11-28): up to 0.8 m every pipe
+     * keeps its drawn size and flange; above it the outside is the bore, to 0.95 m, and the flange is 1.25 OD + 85 mm uncut.
+     */
+    @Test
+    void aLineAboveANozzlesLargestDrawsItsBoreAndAnUncutFlange() {
+        for (int mm = 1; mm <= 800; mm++) {
+            double bore = mm / 1000.0;
+            assertEquals(Math.max(PipeSizes.MIN_OUTSIDE, Math.min(.8, 1.1 * bore)), PipeSizes.outside(bore), 1e-15, "unchanged at " + bore);
+            double od = PipeSizes.outside(bore);
+            assertEquals(PipeSizes.flange(od), PipeSizes.lineFlange(od), 1e-15, "a nozzle's flange at " + od);
+        }
+        assertEquals(.85, PipeSizes.outside(.85), 1e-15);
+        assertEquals(.95, PipeSizes.outside(.95), 1e-15);
+        assertEquals(.95, PipeSizes.outside(1.2), 1e-15, "at most the largest line");
+        assertEquals(1, PipeSizes.lineFlange(.8), 1e-15, "0.8 m keeps its cut flange");
+        assertEquals(1.2725, PipeSizes.lineFlange(.95), 1e-12);
+        assertEquals(61, PipeSizes.code(PipeSizes.outside(PipeSizes.MAX_LINE_BORE)));
+        assertFalse(LineGeometry.beyond(key(Kind.PIPE, EAST, PipeSizes.MAX_OUTSIDE, new int[]{WEST, EAST}, 0, 1 << EAST, true)));
+        assertTrue(LineGeometry.beyond(key(Kind.PIPE, EAST, .4, new int[]{WEST, EAST}, .9, 0, false)), "a reducer to a larger line met");
+    }
+
+    /**
+     * A spool pair on a 0.95 m line: its flange reaches 14 cm past the block's four side faces and nothing passes the two
+     * faces the run goes through, where the next pipe draws its own.
+     */
+    @Test
+    void aLargeLinesSpoolFlangeReachesPastItsBlockButNotAlongItsRun() {
+        for (var detail : RenderDetail.values()) {
+            var key = key(Kind.PIPE, EAST, PipeSizes.MAX_LINE_OUTSIDE, new int[]{WEST, EAST}, 0, 0, true);
+            double least = Double.MAX_VALUE, most = -Double.MAX_VALUE;
+            for (var polygon : LineGeometry.polygons(key, detail)) {
+                var p = polygon.positions();
+                for (int v = 0; v < p.length; v += 3) {
+                    assertTrue(p[v] > -1e-9 && p[v] < 1 + 1e-9, "along the run at " + p[v]);
+                    least = Math.min(least, Math.min(p[v + 1], p[v + 2]));
+                    most = Math.max(most, Math.max(p[v + 1], p[v + 2]));
+                }
+            }
+            double reach = PipeSizes.lineFlange(PipeSizes.MAX_LINE_OUTSIDE) / 2;
+            assertEquals(.5 - reach, least, .01, "the flange below and beside");
+            assertEquals(.5 + reach, most, .01, "the flange above and beside");
+            var cut = key(Kind.PIPE, EAST, PipeSizes.MAX_OUTSIDE, new int[]{WEST, EAST}, 0, 0, true);
+            for (var polygon : LineGeometry.polygons(cut, detail))
+                for (double v : polygon.positions()) assertTrue(v > -1e-9 && v < 1 + 1e-9, "a 0.8 m spool stays in its block");
+        }
+    }
+
+    /** A pipe valve on a 0.95 m line stands past the block; on a 0.8 m line its casting stays inside it, as before. */
+    @Test
+    void aPipeValveOnALargeLinePassesItsBlock() {
+        for (double od : new double[]{PipeSizes.MAX_OUTSIDE, PipeSizes.MAX_LINE_OUTSIDE}) {
+            var key = key(Kind.PIPE, EAST, od, new int[]{WEST, EAST}, 0, 0, false);
+            // The pressure valve's positioner already stands out beside a 0.8 m line; only the castings are compared there.
+            var valves = od > PipeSizes.MAX_OUTSIDE ? List.of(ValveGeometry.check(key, true), ValveGeometry.shutoff(key, true, true), ValveGeometry.pressure(key, true))
+                    : List.of(ValveGeometry.check(key, true), ValveGeometry.shutoff(key, true, true));
+            for (var polygons : valves) {
+                double least = Double.MAX_VALUE;
+                for (var polygon : polygons) for (int v = 2; v < polygon.positions().length; v += 3) least = Math.min(least, polygon.positions()[v]);
+                if (od > PipeSizes.MAX_OUTSIDE) assertTrue(least < -.05, "past the block at " + od + ": " + least);
+                else assertTrue(least > -1e-9, "inside the block at " + od + ": " + least);
+            }
+        }
+    }
+
     /** A key whose connected faces meet lines of {@code met} outside (0: own size), flanged where {@code flanged} says. */
     private static Key key(Kind kind, int facing, double own, int[] faces, double met, int flanged, boolean spool) {
         int connections = 0;
@@ -149,6 +214,9 @@ class LineGeometryTest {
                     }
                     // The scalable filter body and diagonal service cover retain their decorative overhang.
                     if(key.kind()==Kind.FILTER){lo=-1;hi=2;}
+                    // A line past a nozzle's largest keeps its flanges and castings past the block, and the castings
+                    // carry their actuators that much further out (owner 2026-11-28).
+                    if(LineGeometry.beyond(key)){lo-=.2;hi+=.2;}
                     assertTrue(v>=lo&&v<=hi,key+" position "+v);
                 }
                 for (double v : polygon.uvs()) assertTrue(v >= 0 && v <= 1, key + " uv " + v);
@@ -528,7 +596,7 @@ class LineGeometryTest {
     void unconnectedEndsCloseInABlindFlange() {
         // Owner request 2026-10-16: "Non-connected pipe tip should look like a flange". A dead end runs straight through
         // its block and a bare pipe through both faces; every unconnected end shows a flange face, as large as the
-        // pipe's flange, on the block face.
+        // pipe's flange, on the block face (a line past a nozzle's largest: its uncut flange, owner 2026-11-28).
         for (double od : SIZES)
             for (int[] faces : new int[][]{{WEST}, {}}) {
                 var key = key(Kind.PIPE, EAST, od, faces, 0, 0, false);
@@ -541,7 +609,7 @@ class LineGeometryTest {
                     if (!onFace || newell(polygon)[0] <= 0) continue;
                     for (int i = 0; i < polygon.size(); i++) reach = Math.max(reach, Math.hypot(p[3 * i + 1] - .5, p[3 * i + 2] - .5));
                 }
-                assertEquals(PipeSizes.flange(drawn) / 2, reach, .02 * PipeSizes.flange(drawn) + 1e-6, key.toString());
+                assertEquals(PipeSizes.lineFlange(drawn) / 2, reach, .02 * PipeSizes.lineFlange(drawn) + 1e-6, key.toString());
             }
     }
 

@@ -23,7 +23,7 @@ import java.util.List;
  */
 public final class LineSizing {
     /** The bores Auto offers, m: the pipe tool takes any, these are the usual sizes, NPS 1 to 32 near enough. */
-    private static final double[] BORES = {.025, .05, .075, .1, .15, .2, .25, .3, .35, .4, .45, .5, .6, .7, .8};
+    private static final double[] BORES = {.025, .05, .075, .1, .15, .2, .25, .3, .35, .4, .45, .5, .6, .7, .8, .9, PipeSizes.MAX_LINE_BORE};
     /** The most parallel runs Auto offers. */
     private static final int MOST_RUNS = 4;
     private static final List<Size> SIZES = sizes();
@@ -112,7 +112,7 @@ public final class LineSizing {
         /**
          * {@code stream} at {@code basis}'s design flow. A line with no flow, or no service to read it by, is {@link #NONE}.
          *
-         * @param nozzle  what its ends take (m); with no nozzle to say, {@link PipeSizes#MAX_BORE}
+         * @param nozzle  what its ends take (m): an end with no unit, {@link PipeSizes#MAX_LINE_BORE}; a unit whose nozzle the sheet does not model, {@link PipeSizes#MAX_BORE}
          * @param length  its own length (m), null for the sheet's
          * @param scratch the caller's: this runs on the run's thread
          */

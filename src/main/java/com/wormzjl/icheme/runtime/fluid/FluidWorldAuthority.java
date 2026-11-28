@@ -1861,11 +1861,11 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public static final int LINE_LIMIT=4096;
     /** Resizes the pipe line through pipe {@code id} as one event: see {@link PhysicalRegistry#resizeLine}. */
     public int resizeLine(long id,double diameter,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest) {
-        return resizeLine(id,diameter,largest,(event,count)->{});
+        return resizeLine(id,diameter,largest,(event,pipes,stepped)->{});
     }
 
     public int resizeLine(long id,double diameter,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest,
-            java.util.function.BiConsumer<WorldTopologyLedger.Event,Integer> queued) {
+            PhysicalRegistry.Resized queued) {
         owned();
         return registry.resizeLine(id,diameter,LINE_LIMIT,largest,queued);
     }

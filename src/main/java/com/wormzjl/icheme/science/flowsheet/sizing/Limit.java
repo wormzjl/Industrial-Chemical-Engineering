@@ -53,7 +53,7 @@ public enum Limit {
     AUTO_SPARE(RULE, least(20), "%", "This plan"),
 
     // ---- Every line, section 3.3 ----
-    LINE_BORE(MUST, most(PipeSizes.MAX_BORE), "m", "World: `PipeSizes.MAX_BORE`", QUIET),
+    LINE_BORE(MUST, most(PipeSizes.MAX_LINE_BORE), "m", "World: `PipeSizes.MAX_LINE_BORE`", QUIET),
     /** The line's state gives this one: the lesser of 100 m/s and the isothermal acoustic bound. */
     LINE_SPEED(MUST, given(Sense.MOST), "m/s", "World: `velocityLimit`", QUIET),
     LINE_NOZZLE(MUST, given(Sense.MOST), "m", "World: `NozzleBore.largest`", QUIET),
