@@ -11,7 +11,7 @@ Purpose: nine small tweaks and fixes and one design study and fixes the owner li
 - Pipes from 0.8 to 0.95 m, their flanges and valves past the block, machine nozzles still at most 0.8 m (added later the same day).
 - A simulator feed's Paste takes a composition copied as JSON on the system clipboard (added later the same day).
 - A solid lays a bed in a line only where its share times its deposition velocity reaches 1e-4 m/s, so finer and slower-settling solids ride at a higher share (added later the same day).
-- Design study: how control valves are damaged and how the game could wear their trims by cavitation and flashing (added later the same day; nothing built).
+- Control valve trims worn by cavitation and flashing: a design study, then its package 1 built (added later the same day).
 
 Lane: equipment and rotating machinery. The batch touches these files:
 
@@ -24,6 +24,7 @@ Lane: equipment and rotating machinery. The batch touches these files:
 - The client models.
 - Deposition cut: `science/fluid/transport/SlurryTransport` and `SolidMobility`.
 - Paste JSON: `client/gui/flowsheet/SheetClipboard` and `StreamDoors`, `FlowsheetFile.crude`, `ProcessSimulatorScreen.init` and `FluidDeviceScreen.copyContents`.
+- Valve trim wear: `science/integrity/ErosionLaw`, `science/machine/Wear`, `StepObservations`, `PassiveStepSolver.PipeObservation`, `FlowControl.ControlValve`, `runtime/fluid/MachineHealth`, `FluidView`, `ViewBuilder`, `DeviceMeters`, `DeviceColumn` and `FluidDeviceScreen`.
 
 Class: tweaks and defect fixes.
 
@@ -38,6 +39,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
 - [LARGE_PIPES_REVIEW.md](LARGE_PIPES_REVIEW.md): pipes from 0.8 to 0.95 m, the owner's four choices (flange A, 0.95 m, step down C, sizer F), what moved and what did not.
 - [DEPOSITION_CUT_REVIEW.md](DEPOSITION_CUT_REVIEW.md): the literature and the fill-time bound behind a share, rising as a solid settles slower, below which it lays no bed; the owner's choices (first 40 µm and 1e-4, then the flux form, share × V_D ≥ 1e-4 m/s, with no size cut and no floor), the change and what moved.
 - [CONTROL_VALVE_DAMAGE_PLAN.md](CONTROL_VALVE_DAMAGE_PLAN.md): the damage mechanisms with a verdict each, what the game has (a regime read for sound, a trim worn by particles), candidate laws for cavitation and flashing run on the game's services, two packages and the owner's questions.
+- [CONTROL_VALVE_DAMAGE_REVIEW.md](CONTROL_VALVE_DAMAGE_REVIEW.md): package 1 as built: the two laws in `ErosionLaw`, σ and the outlet flash read on the solver's rows, the trim booking the three terms, the fault on the valve page, the tests and what is not covered.
 - [PASTE_JSON_REVIEW.md](PASTE_JSON_REVIEW.md): a feed's Paste reads the system clipboard's JSON first (owner's option A), the JSON it reads and refuses, and every copy writing JSON.
 - [FLARE_LIQUID_REVIEW.md](FLARE_LIQUID_REVIEW.md): the flare's liquid law, its sources and anchors, the split of its releases, the new alarm, and a defect found on the way (the flare read an island's amounts against the world's list).
 
@@ -100,7 +102,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - The code guide: `rotating-machinery.md` for the prime mover law and the creative motor's shaft size; the instruments and control chapters for the click install and the column parts' sockets; `fluid-laws.md`, `runtime-units.md` and `pollution.md` for the flare's liquid; `equipment-geometry.md`, `instrument-accessories.md` and `runtime-registry.md` for the large pipes (they name `MAX_BORE` 0.8 m as every pipe's limit and `nozzle_too_small` for a line).
   - The tutorial.
   - The final lane.
-  - The translation commit: `en_us.json` gains the alarm text `gui.icheme.control.alarm.liquid_carryover`, the large pipes' `line_resized_stepped` with the new bore hint and invalid-entry text, and the five paste keys. Until then `SimulatorColumnsTest.everyDoorFitsAtEveryWidthInChinese` fails on the two Paste hovers.
+  - The translation commit: `en_us.json` gains the alarm text `gui.icheme.control.alarm.liquid_carryover`, the large pipes' `line_resized_stepped` with the new bore hint and invalid-entry text, the five paste keys, and the trim's `gui.icheme.fluid.trim_wear` with its hint and three names, and the Trim group's changed hint. Until then `SimulatorColumnsTest.everyDoorFitsAtEveryWidthInChinese` fails on the two Paste hovers.
   - The code guide's `process-simulator.md` for the clipboard: Paste reads the system clipboard's JSON, and every copy writes it; `fluid-laws.md` and `fluid-interval.md` for the deposition cut.
 - To be seen in game by the owner, at most one check:
   - The two item icons.
@@ -110,6 +112,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - A flare's LIQUID CARRYOVER alarm and the rain at its foot.
   - A 0.95 m line: its flanges and valves past the block, and its reducer at a nozzle.
   - A tank's copied JSON pasted into a feed, and a feed's Copy pasted into a text editor.
+  - A letdown valve's Trim group naming Cavitation or Flashing, and its life.
 
 ## History
 
@@ -153,3 +156,6 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
 - 2026-11-28: the owner asked how the two cuts interact (both must hold, each solid on its own share), then: "a lower particle size can have higher loading". A fill-time bound at the deposition velocity gives a flux form, share × V_D ≥ 1e-4 m/s, the 17 h of the first choice; run on the tests' loadings first. The owner chose the flux form, no 40 µm cut, no 1e-4 floor. Built: `BED_FLUX`, `deposits` on the velocity, `depositionVelocityLimit` as a viscosity-free pre-screen; tests updated. The same classes, each whole with the methods the lane leaves out: 27 `test` classes and two hold gates, 447 tests, all pass.
 - 2026-11-28: the owner: "Investigate control valve damaging mechanism, and think about how to implement it ingame". Code read (`StepObservations.cavitation`, `MachineHealth`, `ErosionLaw.trim`, `Wear`); literature from search snippets (ISA-RP75.23, Thiruvengadam 1970, Emerson, Masoneilan; Tullis NUREG/CR-6031 not read). Two candidate laws, cavitation by collapse pressure and cavity extent, flashing by vapour share and mixture speed, run on the game's services (`tmp/valve-damage/`); a first flashing form on API RP 14E dropped, it wore ordinary drum level valves. Plan written, put to the owner; nothing built.
   - The owner approved the download of Tullis NUREG/CR-6031 (OSTI, 8.0 MB, scanned). Read its damage law, globe valve limits, pressure scale effect and material data; law A re-anchored on them (n 5 in 4 to 8, σ_id 1.8 at 6 bar with X 0.11, σ_ch 1.3, hardened trim ×0.25); lives within a factor of about 2 of the first candidates except boiler feedwater (23 h to 5 h) and 150 → 50 bar water (0.5 h to 4.3 h). Flashing stays unsourced.
+- 2026-11-28: the owner: "Build it", package 1 on the plan's defaults (cavitation and flashing, the corrosion year, trim kinds later, a failed trim stays open). Built on the main thread: the two laws in `ErosionLaw`, `StepObservations.valveWear` on a new trailing `PipeObservation.ValveWear`, the trim rule moved to `ControlValve.trimWears`, `MachineHealth` summing the three terms with the largest as the fault (new `Wear.Fault.FLASHING`), the fault on the valve page. See [CONTROL_VALVE_DAMAGE_REVIEW.md](CONTROL_VALVE_DAMAGE_REVIEW.md).
+  - Of `affected.mjs select --since a9ddb18d3` (544 `test` classes, 9 `holdGates`, 10 `equipmentGates`, the solver regression), the changed classes' tests and their direct users ran: 34 `test` classes and the hold gates `HoldClassWorldsTest` and `CrudeUnitSampleTest` whole, 367 tests, all pass. `LanguageFilesTest` and `UnitTextTest` wait for the translation commit. The rest is left to the final lane.
+  - The valve page rendered (`GuiPrototypes -Donly=integrity`, both themes, `tmp/gui-prototypes/`): the Trim group's new line stands under its meters.

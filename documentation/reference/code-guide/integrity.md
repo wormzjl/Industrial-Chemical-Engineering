@@ -6,7 +6,8 @@ Up: [code guide](README.md)
 
 - A wall's corrosion rate, its governing mechanism or its life looks wrong for its material and fluid.
 - A hydrogen or oxygen service limit, or a material factor, needs a number.
-- A valve trim, a heat-side wall or a pump erodes too fast or not at all; the `SOLIDS` wear fault.
+- A valve trim, a heat-side wall or a pump erodes too fast or not at all; the `SOLIDS` wear fault; a trim worn by cavitation
+  or flashing.
 - A heat side's fouling deposit, its asymptote or its level steps; an oil side's surface coking (the threshold law).
 - A crude cut's sulfur, acid number or fouling number (`corrosion` sub-record).
 
@@ -24,7 +25,8 @@ nozzle ports (never a one-block device, a pipe or a port lane) that is a closed 
 wears. Each has a wall loss (mm), a fouling deposit (m²K/W) and `wrecked` as facts; its rates are state. A wall through
 fails by the failure its kind already has; a blast wrecks the structure for good; the Equipment Constructor's repair
 and cleaning are queued engine events, accepted only while every device is idle and every vessel empty. A control
-valve's trim and a mover's `SOLIDS` fault wear the machine health of [shaft-trains.md](shaft-trains.md).
+valve's trim (particles, cavitation and flashing) and a mover's `SOLIDS` fault wear the machine health of
+[shaft-trains.md](shaft-trains.md).
 
 ## Class map
 
@@ -41,7 +43,8 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | `science/plant/column/ColumnPartsInput` | What a column's spots read, from a V3 inspection and tagged products: `inspected` (top, bottom and reflux T and P, reflux and top vapour kg/s), `Tags`, `product`, `top`, `kw`, `dew`; `ColumnOperation.probes`/`spots` and `SheetMetallurgy.spots` both call it |
 | `science/integrity/CorrosionStandard` | Per list: molar masses, sulfur (formula, else the sub-record), acid and fouling numbers, the gases found by exact formula; `digest(...)` |
 | `science/integrity/CorrosionLaw` | M1 to M7 on carbon steel (`rate`), the material's M8, M10, M11, the inside rate (`inside`), M9 (`outside`) |
-| `science/integrity/ErosionLaw` | Wall erosion, trim speed and trim wear, the pump's solids intensity |
+| `science/integrity/ErosionLaw` | Wall erosion, trim speed and trim wear by particles (`trimSolids`), cavitation (`cavitation`, `incipient`) and flashing (`flashing`), each per corrosion year (`perYear`); the pump's solids intensity |
+| `science/fluid/network/StepObservations.valveWear`, `PipeObservation.ValveWear` | A throttling control valve's σ where it cavitates under the highest incipient damage (Pv by `MoverSuction.release`), or its outlet stream where it flashes (α, the liquid mass share, the speed in its first section's bore); observational |
 | `science/integrity/FoulingLaw` | `Rf∞` from the digest (`PLACEHOLDER_SHARE`, half the TEMA anchor; an oil's base 0), the exact exponential step, levels of 5e-5, thickness, `DEPOSIT_DENSITY` |
 | `science/reaction/Reaction.ThresholdDeposit`, `science/fluid/network/SurfaceCoking` | An oil side's coke: the threshold law `dRf/dt = s p max(0, F − R)` of the record `surface_coking` (Re, Pr and wall shear on a 20 mm bore; `s` = 500 h / `fouling.asymptoteProcessHours`; `p` from asphaltenes and cores); the oil liquid's properties and precursors at the hotter end |
 | `runtime/fluid/Reactions.depositRate`, `Integrity.deposits` | The rate each heat side's last evaluation gives (m²K/W per process second); the walls read it at each booking |
@@ -54,7 +57,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | `runtime/fluid/FluidDeviceSpec.metallurgy` | A device's material, a fact (carbon steel by default) |
 | `runtime/fluid/FluidWorldAuthority` | Builds `Integrity` with its `IntegrityHost` (close = breach, open = repair, release = `releaseContents`, the corrosive air index, `corrosionStandards`); `queueStructureRepair`, `queueClean`, `closable`; drains the events at the tick, runs the cadence after the health's |
 | `runtime/fluid/PhysicalRegistry.closedSides` | A breached heat side's passage compiles with fitting mask 3 (closed both ways) |
-| `runtime/fluid/MachineHealth` | `trim`, `tracked`, `solidShare`; trims and `SOLIDS` in `booked`; `ShaftPlan.trim` in `plans`; `trimStatus`; `renew`; a kit only while `idle` |
+| `runtime/fluid/MachineHealth` | `trim`, `tracked`, `solidShare`; trims (the three terms summed, the fault the largest: `SOLIDS`, `CAVITATION`, `FLASHING`) and `SOLIDS` in `booked`; `ShaftPlan.trim` in `plans`; `trimStatus`; `renew`; a kit only while `idle` |
 | `science/fluid/network/ShaftPlan.Kind.TRIM` | A failed trim stands as `ControlValve.unconfigured()`; a repaired one takes its registered control back |
 | `runtime/pollution/Breaches` | Wrecks every device of a blasted structure; heat sides close and release once |
 | `runtime/pollution/IntegrityCommands` | `/icheme integrity get`, `set <loss> <fouling> <wrecked>`, `clear`, by `id <device>` or `at <pos>` |
@@ -64,8 +67,8 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | `world/level/block/EquipmentDeconstruction.checked` | The removal group's shared check (reach, build rights, target origin and stamp, loaded and interactable cells; break events only for a removal) |
 | `network/EquipmentNetwork.Repair`, `RepairAnswer`, `StructureState`, `StructureStateAnswer` | The Repair key's request and its answer from the event's reply (dropped when the player left); the state, a read answered at once |
 | `client/gui/common/ConstructorColumn.Removal`, `EquipmentConstructorScreen` | Repair beside Deconstruct; the state line after the keys; asks the state when the target changes and after a repair's answer |
-| `runtime/fluid/FluidView.Integrity`, `FluidView.Trim`, `ViewBuilder.wall`, `trim` | The page's wall (used share, rate, mechanism, life in play seconds, material) and a trimmed control valve's trim (health, life) |
-| `client/gui/common/DeviceMeters.wall`, `trim`, `DeviceColumn.integrity`, `trim` | The Integrity and Trim groups after the Phases (their names wrap, so they stand below the basis key); names under `gui.icheme.mechanism.*` and `gui.icheme.metallurgy.*` |
+| `runtime/fluid/FluidView.Integrity`, `FluidView.Trim`, `ViewBuilder.wall`, `trim` | The page's wall (used share, rate, mechanism, life in play seconds, material) and a trimmed control valve's trim (health, life, the fault that wears it most) |
+| `client/gui/common/DeviceMeters.wall`, `trim`, `DeviceColumn.integrity`, `trim` | The Integrity and Trim groups after the Phases (their names wrap, so they stand below the basis key); names under `gui.icheme.mechanism.*`, `gui.icheme.metallurgy.*` and `gui.icheme.fluid.trim_wear.*` |
 | `Integrity.weeps`, `Host.weeping`, `EquipmentShellBlockEntity.weeping` | A weeping wall marks its node's shell cell at every cadence (the cell sends its update tag only when its flag changes; never saved) |
 | `client/WallWeeps` | Drips from the structure's lowest shell cells (one per 10 ticks a structure, at most 16 a tick) and the `wall_weep` loop through `FxSounds`, both within 8 blocks |
 | `science/fluid/network/HeatCurve.Films.fouled`, `PipeResistance.Geometry.narrowed` | The deposit's effect: each film `h/(1 + h Rf)`; the passage less twice `FoulingLaw.thickness`, at least half its bore; the same instance at 0 |
@@ -210,6 +213,9 @@ stopped, the column runs again), `FluidFactsCompatTest` (the facts, older images
   `50 p_O2 / p_limit` above `max(0.3, p_150 2^(−(T − 150 °C)/100))`.
 - Erosion `(φ/0.01) (v/10)^2.6` mm/y; a trim `(φ/0.01) (v/30)^2.6` health per corrosion year, `v = sqrt(2Δp/ρ)`; a pump
   `clamp((φ − 0.001)/0.05, 0, 1)`.
+- A trim's cavitation (Tullis, NUREG/CR-6031): `((V − V_id)/6.30 m/s)^5` per corrosion year for `1.3 ≤ σ < σ_id`, V the
+  water speed of the drop `sqrt(2Δp/1000)`, `σ_id = 1 + 0.8 (min(P1 − Pv, 20.7 bar)/5.97 bar)^0.11`; from σ 1 to 1.3 the
+  value at 1.3 times `(σ − 1)/0.3`. Its flashing `α w_l (v_m/30)^2.6`. The trim books the three summed.
 - Fouling cap 0.002 m²K/W, step 5e-5, `FOULED` from 0.0005, deposit conductivity 1 W/mK; the end value `Rf∞` is half the
   TEMA anchor (`PLACEHOLDER_SHARE`): water 0.000175 (0.00035 above 50 °C), oil 0, plus half of `min(0.0005, 0.02 φ)`
   for solids. An oil's coke is the threshold law's: `F = a Re^-0.66 Pr^-0.33 exp(−4811/T)`, `R = c τ_w`, a 0.001763,
@@ -226,7 +232,7 @@ formula's own value where the plan rounds further), the factor table, monotony a
 `MaterialCorrosionTest` holds the twelve records, the assays, refusals and the no-identity check; `WearTest` the
 `SOLIDS` row; `LayeringTest` keeps `science/integrity` below the machine, network, column, plant, sheet and equipment
 packages. `runtime/fluid/IntegrityTest` holds the runtime (rates at the time factor, the 256 bound and the round-robin,
-failures once by kind, wrecked, idle-and-empty, cleaning, corrosive air, the switches); `MachineHealthTest` the trims;
+failures once by kind, wrecked, idle-and-empty, cleaning, corrosive air, the switches); `MachineHealthTest` the trims (particles, cavitation, flashing); `ValveCavitationTest` a valve's σ and outlet flash;
 `HeatSideTopologyTest` the closed passage; `IntegrityGameTests` a corroded drum repaired once drained and a failed trim
 standing open, and the constructor's repair path mending a weeping drum (the cell's flag set, then cleared); `PollutionBreachGameTests` a
 wrecked drum; `PumpHealthGameTests` the kit refused on a casing. `IntegrityTest` also holds the weep calls; `EquipmentRepairTest`

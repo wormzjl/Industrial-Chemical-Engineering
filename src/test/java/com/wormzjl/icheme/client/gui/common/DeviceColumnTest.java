@@ -229,7 +229,7 @@ class DeviceColumnTest {
         var texts = new HeatControlColumnTest.Recording();
         var thin = new DeviceColumn.Wall("28.0", "0.4", "1.5", "Ammonium bisulfide", "Stainless steel");
         var sound = new DeviceColumn.Wall("100.0", "0.0", "—", "—", "Carbon steel");
-        var trim = new DeviceColumn.Trim("30.0", "10.0");
+        var trim = new DeviceColumn.Trim("30.0", "10.0", "Cavitation");
         var suction = new DeviceColumn.Suction("6.8", "3.3", "0.4", "73.0", "87.6");
         for (var kind : List.of(Kind.RESERVOIR, Kind.PUMP, Kind.VALVE))
             for (boolean edit : new boolean[]{true, false}) {

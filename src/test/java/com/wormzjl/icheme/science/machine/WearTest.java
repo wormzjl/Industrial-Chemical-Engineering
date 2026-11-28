@@ -197,7 +197,15 @@ class WearTest {
         for (double q : new double[]{Double.NaN, -1, 0, .001}) assertEquals(0, Wear.Fault.SOLIDS.intensity(q), "share " + q);
         for (double q = 0; q < .06; q += .001)
             assertEquals(com.wormzjl.icheme.science.integrity.ErosionLaw.solidsIntensity(q), Wear.Fault.SOLIDS.intensity(q));
-        assertEquals(7, Wear.Fault.values().length, "SOLIDS appended last");
-        assertEquals(Wear.Fault.SOLIDS, Wear.Fault.values()[6]);
+        assertEquals(Wear.Fault.SOLIDS, Wear.Fault.values()[6], "SOLIDS appended after the first six");
+    }
+
+    /** A valve trim's flashing (batch 2026-11-28-engine-equipment-tweaks): erosion, booked by its own law, 1 for any read. */
+    @Test
+    void theFlashingFaultIsATrimsErosion() {
+        assertEquals(Wear.FaultClass.EROSION, Wear.Fault.FLASHING.type);
+        assertEquals(1, Wear.Fault.FLASHING.intensity(.2));
+        for (double q : new double[]{Double.NaN, -1, 0}) assertEquals(0, Wear.Fault.FLASHING.intensity(q), "q " + q);
+        assertEquals(Wear.Fault.FLASHING, Wear.Fault.values()[Wear.Fault.values().length - 1], "appended last");
     }
 }

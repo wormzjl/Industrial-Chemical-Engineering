@@ -88,8 +88,12 @@ final class StepObservations {
                 // The valve stands at the line's first end: its node side is that end's pressure, its line side the row's
                 // first pressure, which includes the valve's drop (the control head).
                 double node=PortStreams.columnEndPressure(model,e.graph.reservoirs().get(a),pipe.firstPort(),states.get(a),column),line=observed.firstPressure();
-                var read=Math.abs(flows[edge])<=1e-10?PipeObservation.Cavitation.NONE:flows[edge]>=0?cavitation(states.get(donor),node,line,checkpoint):cavitation(states.get(donor),line,node,checkpoint);
-                observed=observed.withValve(Math.abs(node-line),read);
+                double p1=flows[edge]>=0?node:line,p2=flows[edge]>=0?line:node;
+                var read=Math.abs(flows[edge])<=1e-10?PipeObservation.Cavitation.NONE:cavitation(states.get(donor),p1,p2,checkpoint);
+                // What wears a throttling control valve's trim besides particles (batch 2026-11-28-engine-equipment-tweaks).
+                observed=pipe.control() instanceof FlowControl.ControlValve valve&&valve.trimWears()
+                        ?observed.withValve(Math.abs(node-line),read,valveWear(read,states.get(donor),p1,p2,carried,Math.abs(flows[edge]),pipe.sections().getFirst(),checkpoint))
+                        :observed.withValve(Math.abs(node-line),read);
             }
             samples.add(observed);
         }
@@ -126,6 +130,45 @@ final class StepObservations {
             if(oil.ordinal()>worst.ordinal())worst=oil;
         }
         return worst;
+    }
+    /**
+     * What wears a flowing control valve's trim besides particles (batch 2026-11-28-engine-equipment-tweaks,
+     * CONTROL_VALVE_DAMAGE_PLAN.md; {@link com.wormzjl.icheme.science.integrity.ErosionLaw#cavitation},
+     * {@link com.wormzjl.icheme.science.integrity.ErosionLaw#flashing}), from its {@link #cavitation} regime {@code regime}:
+     * <ul>
+     * <li>CAVITATING: σ = (P1 − Pv)/(P1 − P2), read only where it can lie under the highest incipient damage
+     * ({@link com.wormzjl.icheme.science.integrity.ErosionLaw#INCIPIENT_LIMIT}): the liquid, throttled at its own enthalpy,
+     * holds vapour at {@code p1 − σ_id,max (p1 − p2)}. Pv is the bubble pressure of donor {@code s}'s liquids, as a pump's
+     * suction reads it ({@link MoverSuction#release}, cached per state), or a liquid beside vapour its node's pressure.</li>
+     * <li>FLASHING: the stream the valve passes ({@code carried}, its amounts and mass in one proportion), at its own enthalpy
+     * at {@code p2}, by one PH equilibrium of the fluid phases: its vapour volume share, its liquid (droplet) mass share, and
+     * the mixture's speed at {@code massFlow} (kg/s) in the valve's outlet bore, the first section {@code bore} of its line,
+     * at most {@link FluidThermodynamics#DEFAULT_MAXIMUM_VELOCITY}. A valve on a drum's gas port passes dry gas: no liquid.</li>
+     * </ul>
+     * {@link PipeObservation.ValveWear#NONE} otherwise and where the thermodynamics refuses. Observational only.
+     */
+    PipeObservation.ValveWear valveWear(PipeObservation.Cavitation regime,FluidThermodynamics.State s,double p1,double p2,StepEquations.Transport carried,double massFlow,PipeResistance.Geometry bore,Runnable checkpoint) {
+        var none=PipeObservation.ValveWear.NONE;
+        try {
+            if(regime==PipeObservation.Cavitation.CAVITATING) {
+                double pv;
+                if(FluidThermodynamics.holdsPhase(s,FluidThermodynamics.GAS))pv=s.pressure();
+                else {
+                    double screen=p1-com.wormzjl.icheme.science.integrity.ErosionLaw.INCIPIENT_LIMIT*(p1-p2);
+                    if(screen>NumericalBox.MINIMUM_PRESSURE&&solver.liquidPH(s,liquidMoles(s),liquidEnthalpy(s),screen,checkpoint)==PH_LIQUID)return none;
+                    pv=solver.suctions.release(s,checkpoint);
+                }
+                double sigma=(p1-pv)/(p1-p2);
+                return Double.isFinite(sigma)?new PipeObservation.ValveWear(sigma,0,0,0):none;
+            }
+            if(regime!=PipeObservation.Cavitation.FLASHING||!(carried.mass()>0)||!(massFlow>0))return none;
+            var out=model.fluidPH(s.temperature(),Math.max(p2,NumericalBox.MINIMUM_PRESSURE),carried.mass()*carried.specificEnthalpy(),carried.moles(),checkpoint);
+            if(out==null)return none;
+            var supply=InletPhase.bulk(model,out);
+            double area=Math.max(1,bore.channels())*Math.PI*bore.diameter()*bore.diameter()/4,speed=massFlow/carried.mass()*(out.volume()+carried.solids().volume())/area;
+            if(!(area>0)||!Double.isFinite(speed))return none;
+            return new PipeObservation.ValveWear(Double.NaN,supply.vapourVolumeShare(),supply.dropletMassShare(),Math.min(speed,FluidThermodynamics.DEFAULT_MAXIMUM_VELOCITY));
+        }catch(IllegalArgumentException unavailable){return none;}
     }
     /** The regime of a liquid of vapour pressure {@code pv} throttled to {@code p2}, cavitating from {@code incipient} (Pa). */
     static PipeObservation.Cavitation regime(double pv,double p2,double incipient) {

@@ -226,8 +226,12 @@ public final class DeviceColumn {
     public record Wall(String left, String rate, String life, String mechanism, String material) {
     }
 
-    /** A control valve's trim (WP4), as shown: its health (%) and its life (minutes of play; — while it does not wear). */
-    public record Trim(String health, String life) {
+    /** A control valve's trim (WP4), as shown: its health (%), its life (minutes of play; — while it does not wear) and the
+     * name of what wears it most (— while it does not wear). */
+    public record Trim(String health, String life, String wear) {
+        public Trim(String health, String life) {
+            this(health, life, "—");
+        }
     }
 
     /** The Integrity group: the wall left, its rate and life, LED meters, then the governing mechanism and the material. */
@@ -244,11 +248,12 @@ public final class DeviceColumn {
                 new Column.Paragraph(t.get("wall_material", w.material()), Palette.TEXT, t.get("wall_material.hint"))));
     }
 
-    /** The Trim group: the trim's health and its life, LED meters. */
+    /** The Trim group: the trim's health and its life, LED meters, then what wears it most. */
     public static Column.Group trim(Trim v, HeatControlColumn.Texts t) {
         return new Column.Group(t.get("device_group.trim"), t.get("device_group.trim.hint"), List.of(
                 new Column.Reading("trim:health", t.get("trim_health"), v.health(), "%", t.get("trim_health.hint")),
-                new Column.Reading("trim:life", t.get("trim_life"), v.life(), "min", t.get("trim_life.hint"))));
+                new Column.Reading("trim:life", t.get("trim_life"), v.life(), "min", t.get("trim_life.hint")),
+                new Column.Paragraph(t.get("trim_wear", v.wear()), Palette.TEXT, t.get("trim_wear.hint"))));
     }
 
     /** The Drive group: the driver's line and state, then Open driver, a push button (it opens a page; A100). */

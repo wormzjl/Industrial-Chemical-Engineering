@@ -1664,7 +1664,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var m=deviceMeters();var input=new DeviceColumn.Input(data.kind(),canEdit()&&!fixed(),switchable(),powerOn,pressureUnit.symbol(),temperatureUnit.symbol(),flowRateUnit.suffix(),valve,opening,
             view.filter()!=null&&!view.filter().captured().empty(),m.level(),junction,lead,boundaryKind==null&&processOverview==null?m.phases():null,m.meters(),m.drive(),m.power(),m.suction())
             // The wall and the trim (batch 2026-11-16-fouling-corrosion, WP4); the names are lines under gui.icheme.
-            .withIntegrity(m.wall((key,args)->Component.translatable("gui.icheme."+key,args).getString()),m.trim()).withCarried(m.carried()).withDesalting(m.desalting());
+            .withIntegrity(m.wall(FluidDeviceScreen::assemblyText),m.trim(FluidDeviceScreen::assemblyText)).withCarried(m.carried()).withDesalting(m.desalting());
         return data.controls().fixedMover()?input.withFixedDuty(tr(data.kind()==TopologyCompiler.Kind.PUMP?"inline.pump_rating":"inline.compressor_rating",value(data.controls().volumeFlow()*3600))):input;
     }
     /** The selected sensor among the valve's published choices (the draft), or null: a law whose sensor is not linked shows none selected. */

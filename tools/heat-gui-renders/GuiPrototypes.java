@@ -1714,7 +1714,7 @@ public final class GuiPrototypes {
                 .withIntegrity(new DeviceColumn.Wall("28.0", "0.4", "1.5", "Sulfidation", "Chrome steel"), null);
         var valve = new DeviceColumn.Input(Kind.VALVE, true, false, true, "bar", "°C", "/s", DeviceColumn.Valve.MASS_FLOW, new DeviceColumn.Opening(0.63, "Holding the set point"),
                 false, null, null, List.of(), phases("volume", 1, 0, 0, 0), List.of(meter("temperature", "80.0", "°C"), meter("inlet_pressure", "3.10", "bar"),
-                meter("throughput", "2.5", "kg/s"), meter("pressure_drop", "1.10", "bar"))).withIntegrity(null, new DeviceColumn.Trim("22.0", "10.0"));
+                meter("throughput", "2.5", "kg/s"), meter("pressure_drop", "1.10", "bar"))).withIntegrity(null, new DeviceColumn.Trim("22.0", "10.0", "Cavitation"));
         // A drum V-101 as a reader sees it: a stainless shell weeping by sour water, 93 % used.
         var drum = new DeviceColumn.Input(Kind.RESERVOIR, false, false, true, "bar", "°C", "/h", DeviceColumn.Valve.NONE, null, false, null, null, List.of(),
                 null, List.of(meter("temperature", "45.0", "°C"), meter("pressure", "1.02", "bar")))

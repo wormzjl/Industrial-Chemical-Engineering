@@ -392,11 +392,15 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
     }
     /** A mechanism's line under {@code gui.icheme.}: {@code mechanism.<name in lower case>}. */
     public static String mechanismKey(String mechanism){return "mechanism."+mechanism.toLowerCase(java.util.Locale.ROOT);}
-    /** A control valve's Trim group (WP4): its health and its life in minutes of play; null for a device that is no trimmed control valve. */
-    public DeviceColumn.Trim trim(){
+    /** A control valve's Trim group (WP4): its health, its life in minutes of play and the name of what wears it most, from
+     * {@code names} (lines under {@code gui.icheme.}: {@link #trimWearKey}); null for a device that is no trimmed control valve. */
+    public DeviceColumn.Trim trim(HeatControlColumn.Texts names){
         var v=data.view().trim();if(v==null)return null;
-        return new DeviceColumn.Trim(value(100*Math.clamp(v.health(),0,1)),v.lifePlaySeconds()==null?"—":value(v.lifePlaySeconds()/60));
+        String wear=v.wear()==null||v.wear().isEmpty()?"—":names.get(trimWearKey(v.wear()));
+        return new DeviceColumn.Trim(value(100*Math.clamp(v.health(),0,1)),v.lifePlaySeconds()==null?"—":value(v.lifePlaySeconds()/60),wear);
     }
+    /** What wears a trim most, its line under {@code gui.icheme.}: {@code fluid.trim_wear.<fault name in lower case>}. */
+    public static String trimWearKey(String fault){return "fluid.trim_wear."+fault.toLowerCase(java.util.Locale.ROOT);}
     /**
      * A casing's or a turbine's Drive group (W7, owner decision D31, option A): the driver in one line, its state, Open
      * driver; {@code NO DRIVER} where the casing has none and stands closed. Null for a device with no shaft.

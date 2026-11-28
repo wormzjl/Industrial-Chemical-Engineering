@@ -152,7 +152,7 @@ The devices' controls, valve sources and heat laws are written by the runtime's 
 | Heat laws, curves, relay, controller | `HeatCurveTest`, `HeatSideNetworkTest`, `ExchangerRelayTest`, `HeatControlTest`, `FiredCoilTest`, `FiredCoilOutletTest` (the outlet's pressure and fitting in the step), `ConvectionCoilTest`, `ExhaustCoilTest`; a heating read: `ExchangerRelayTest.aColumnsHeatingSideGivesItsDueDownToTheFloor` |
 | Chimney | `ChimneyTest` |
 | Slurry and solids | `SlurryTransportTest`, `SolidChainTransportTest` |
-| Valve noise regime | `ValveCavitationTest` |
+| Valve noise regime; a trim's σ and outlet flash | `ValveCavitationTest` |
 
 ## Traps
 

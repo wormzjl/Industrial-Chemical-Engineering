@@ -75,11 +75,14 @@ public final class Wear {
      * {@code WET_GAS} from a centrifugal compressor's suction condensed mass share ({@link #wetGas}, N2);
      * {@code WET_EXHAUST} from a steam turbine's exhaust condensed mass share ({@link #wetExhaust}, N4);
      * {@code SOLIDS} from the solid mass share of a pump's stream ({@link ErosionLaw#solidsIntensity}, batch
-     * 2026-11-16-fouling-corrosion, plan section 8: 0 to 0.1 %, one from 5.1 %; no machine lists it before WP2).
+     * 2026-11-16-fouling-corrosion, plan section 8: 0 to 0.1 %, one from 5.1 %; no machine lists it before WP2);
+     * {@code FLASHING} a control valve trim's alone (batch 2026-11-28-engine-equipment-tweaks): no machine lists it, the trim
+     * books it by its own law ({@link ErosionLaw#flashing}), 1 for {@code q > 0}. A trim names its fault SOLIDS, CAVITATION
+     * (also by its own law, {@link ErosionLaw#cavitation}) or FLASHING, the largest of its three wear terms.
      */
     public enum Fault {
         CAVITATION(FaultClass.EROSION), DRY(FaultClass.SEIZURE), LOW_FLOW(FaultClass.EROSION), WET_GAS(FaultClass.EROSION),
-        LIQUID(FaultClass.SEIZURE), WET_EXHAUST(FaultClass.EROSION), SOLIDS(FaultClass.EROSION);
+        LIQUID(FaultClass.SEIZURE), WET_EXHAUST(FaultClass.EROSION), SOLIDS(FaultClass.EROSION), FLASHING(FaultClass.EROSION);
 
         public final FaultClass type;
 
@@ -97,6 +100,7 @@ public final class Wear {
                 case WET_GAS -> wetGas(q);
                 case WET_EXHAUST -> wetExhaust(q);
                 case SOLIDS -> ErosionLaw.solidsIntensity(q);
+                case FLASHING -> q > 0 ? 1 : 0;
             };
         }
     }
