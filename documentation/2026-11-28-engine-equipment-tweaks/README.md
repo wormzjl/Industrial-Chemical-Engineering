@@ -1,6 +1,6 @@
 # Engine and equipment tweaks
 
-Purpose: seven small tweaks and fixes the owner listed on 2026-11-28:
+Purpose: eight small tweaks and fixes the owner listed on 2026-11-28:
 
 - Prime mover efficiency rises with size, from a stated source.
 - The creative motor draws its machine's shaft.
@@ -9,6 +9,7 @@ Purpose: seven small tweaks and fixes the owner listed on 2026-11-28:
 - A built column's valves and drums have no data socket.
 - A flare that burns liquid smokes more, and a thick liquid falls unburnt, by its viscosity (added later the same day).
 - Pipes from 0.8 to 0.95 m, their flanges and valves past the block, machine nozzles still at most 0.8 m (added later the same day).
+- A simulator feed's Paste takes a composition copied as JSON on the system clipboard (added later the same day).
 
 Lane: equipment and rotating machinery. The batch touches these files:
 
@@ -19,6 +20,7 @@ Lane: equipment and rotating machinery. The batch touches these files:
 - The flare: `science/fluid/network/Flare`, `runtime/fluid/Flares`, `Releases` and `EquipmentAlarm`.
 - Large pipes: `PipeSizes`, `LineGeometry`, `ValveGeometry`, `OrificeGeometry`, `PhysicalRegistry.resizeLine`, the pipe tools, `FluidDeviceBlockEntity`, `EquipmentShellBlockEntity`, `EquipmentStructure` and the sizer's `Limit`, `LineSizing` and `SheetSizing`.
 - The client models.
+- Paste JSON: `client/gui/flowsheet/SheetClipboard` and `StreamDoors`, `FlowsheetFile.crude`, `ProcessSimulatorScreen.init` and `FluidDeviceScreen.copyContents`.
 
 Class: tweaks and defect fixes.
 
@@ -31,6 +33,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
 - [PRIME_MOVER_EFFICIENCY_REVIEW.md](PRIME_MOVER_EFFICIENCY_REVIEW.md): the efficiency law of each family, with its data, sources, fit and scatter, and the results that moved (fuel, exhaust, stacks, nozzles, layouts).
 - [EQUIPMENT_TWEAKS_REVIEW.md](EQUIPMENT_TWEAKS_REVIEW.md): the other four fixes, each with the reading taken, what the code did and the change.
 - [LARGE_PIPES_REVIEW.md](LARGE_PIPES_REVIEW.md): pipes from 0.8 to 0.95 m, the owner's four choices (flange A, 0.95 m, step down C, sizer F), what moved and what did not.
+- [PASTE_JSON_REVIEW.md](PASTE_JSON_REVIEW.md): a feed's Paste reads the system clipboard's JSON first (owner's option A), the JSON it reads and refuses, and every copy writing JSON.
 - [FLARE_LIQUID_REVIEW.md](FLARE_LIQUID_REVIEW.md): the flare's liquid law, its sources and anchors, the split of its releases, the new alarm, and a defect found on the way (the flare read an island's amounts against the world's list).
 
 ## Code areas
@@ -62,6 +65,11 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - `LineGeometry.beyond` and `kept`, `ValveGeometry.casting`.
   - `PhysicalRegistry.Resized`; `NOZZLE_TOO_SMALL` removed.
   - `en_us.json`: `line_resized_stepped`, and the bore hint and invalid-entry text.
+- Paste JSON:
+  - `SheetClipboard.Board`, `board`, `copy(held, json)`, `Taken`, `pasting`, `read` and `json`.
+  - `FlowsheetFile.crude(Crude)` and `crude(JsonObject)`, public, moved out of the feed writer unchanged.
+  - `StreamDoors.paste`, `copy` and `order`; Paste and Paste with T and P always active.
+  - `en_us.json`: `door.hint_paste`, `hint_paste_state`, `clipboard_text`, `paste_refused` and `paste_none`.
 - Tests:
   - `PrimeMoverTest`: moved pins, and the new test `efficiencyRisesWithSize`.
   - `ShaftCouplingTest.aCreativeMotorDrawsTheShaftOfTheMachineItDrives`.
@@ -69,6 +77,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - `pipe-reflections.csv`: the two gas turbine rows.
   - `FlareTest`, `ReleasesTest` and `FlareRuntimeTest`: the flare's liquid.
   - `LineGeometryTest`, `PipeLineResizeTest` and `LimitTest`: the large pipes.
+  - `SimulatorBlockTest`: three new tests for the paste of JSON.
 
 ## Open items
 
@@ -82,7 +91,8 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - The code guide: `rotating-machinery.md` for the prime mover law and the creative motor's shaft size; the instruments and control chapters for the click install and the column parts' sockets; `fluid-laws.md`, `runtime-units.md` and `pollution.md` for the flare's liquid; `equipment-geometry.md`, `instrument-accessories.md` and `runtime-registry.md` for the large pipes (they name `MAX_BORE` 0.8 m as every pipe's limit and `nozzle_too_small` for a line).
   - The tutorial.
   - The final lane.
-  - The translation commit: `en_us.json` gains the alarm text `gui.icheme.control.alarm.liquid_carryover`.
+  - The translation commit: `en_us.json` gains the alarm text `gui.icheme.control.alarm.liquid_carryover`, the large pipes' `line_resized_stepped` with the new bore hint and invalid-entry text, and the five paste keys. Until then `SimulatorColumnsTest.everyDoorFitsAtEveryWidthInChinese` fails on the two Paste hovers.
+  - The code guide's `process-simulator.md` for the clipboard: Paste reads the system clipboard's JSON, and every copy writes it.
 - To be seen in game by the owner, at most one check:
   - The two item icons.
   - The install by click on a large vessel.
@@ -90,6 +100,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - The creative motor's stub size.
   - A flare's LIQUID CARRYOVER alarm and the rain at its foot.
   - A 0.95 m line: its flanges and valves past the block, and its reducer at a nozzle.
+  - A tank's copied JSON pasted into a feed, and a feed's Copy pasted into a text editor.
 
 ## History
 
@@ -124,3 +135,5 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - Those four classes run again and pass (63 tests).
   - Committed as `bd17761b4`. A review pass then found that an elbow from 0.81 to 0.94 m kept its torus and squeezed its reducer to a few millimetres. Every elbow above 0.8 m now turns in the ball with its fittings at full length; `aLargeElbowKeepsItsReducersWholeLength` checks every size.
   - `affected.mjs select --since bd17761b4`: 162 `test` classes (1045 tests), 34 `equipmentGates` classes (342 tests) and 9 `holdGates` result classes (57 tests) pass, except the new test, whose start point was wrong for a flanged arm. Corrected, `LineGeometryTest` with its left-out methods passes (21 tests).
+- 2026-11-28: the owner: "Allow pasting copied json to simulator input stream". Two forms were asked; the owner chose A: a feed's Paste reads the system clipboard's JSON first, else the game's last copy, and every copy writes its JSON there. See [PASTE_JSON_REVIEW.md](PASTE_JSON_REVIEW.md).
+  - `affected.mjs select --since ff37f440a`, less `LanguageFilesTest` and `UnitTextTest`: 280 result classes (1801 tests) run; one fails, `SimulatorColumnsTest.everyDoorFitsAtEveryWidthInChinese`, for the two new hovers' missing `zh_cn` lines, which the translation commit adds.

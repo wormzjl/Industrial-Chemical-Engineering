@@ -469,6 +469,105 @@ class SimulatorBlockTest {
         SheetClipboard.copy(null);
     }
 
+    /** Every copy's JSON reads back to the same composition (owner 2026-11-28, option A): a feed's with its crude and tags, and a column's. */
+    @Test
+    void aCopysJsonReadsBackToTheSameComposition() {
+        var parts = new LinkedHashMap<String, Double>();
+        parts.put("Water", 1.0);
+        parts.put("Methane", 3.0);
+        var crude = new Flowsheet.Crude("Arab light", Map.of("salt", 2.0), new JsonObject(), Map.of("salt", .5));
+        var held = new SheetClipboard.Held("Stream FEED", parts, 400, 5e5, crude, Map.of("Water", Map.of("salt", .01)));
+        var read = SheetClipboard.read(SheetClipboard.json(held, Comparator.naturalOrder()), "unnamed");
+        assertFalse(read.refused());
+        assertEquals("Stream FEED", read.held().source());
+        assertEquals(.25, read.held().amounts().get("Water"), 1e-15);
+        assertEquals(.75, read.held().amounts().get("Methane"), 1e-15);
+        assertEquals(400, read.held().temperature());
+        assertEquals(5e5, read.held().pressure());
+        assertEquals(held.tags(), read.held().tags());
+        assertEquals(crude, read.held().crude());
+        var bulk = List.of(new OperationView.Fraction("n_decane", .125, .56), new OperationView.Fraction("methane", .875, .44));
+        var state = new OperationView.StreamState(365.132, Double.NaN, OperationView.ReadingSource.NOZZLE, List.of());
+        var column = SheetClipboard.read(SheetClipboard.columnStreamJson("Feed", new OperationView.Composition(OperationView.CompositionKind.FEED, 0, bulk, state),
+                Comparator.naturalOrder()), "unnamed").held();
+        assertEquals(Map.of("n_decane", .125, "methane", .875), column.amounts(), "a column's bulk mole fractions");
+        assertEquals(365.132, column.temperature());
+        assertTrue(Double.isNaN(column.pressure()), "a column copy with no pressure states none");
+    }
+
+    /** A clipboard text is a composition only where it is a JSON object with components; one that is, but damaged, is refused. */
+    @Test
+    void aClipboardTextIsACompositionOnlyWhereItNamesComponents() {
+        for (var other : List.of("", "Stream FEED", "{\"sheet\": 1}", "[1, 2]", "{not json"))
+            assertEquals(new SheetClipboard.Taken(null, false), SheetClipboard.read(other, "unnamed"), other);
+        var hand = SheetClipboard.read("{\"components\": [{\"id\": \"Water\", \"molar_amount_mol\": 2}, {\"id\": \"Methane\", \"molar_amount_mol\": 6, \"mole_fraction\": .75}]}",
+                "the clipboard").held();
+        assertEquals(Map.of("Water", 2.0, "Methane", 6.0), hand.amounts(), "the one amount every component states");
+        assertEquals("the clipboard", hand.source());
+        assertTrue(Double.isNaN(hand.temperature()) && Double.isNaN(hand.pressure()));
+        assertTrue(SheetClipboard.read("{\"components\": []}", "x").held().amounts().isEmpty(), "an empty copy is a copy of nothing");
+        for (var damaged : List.of("{\"components\": [{\"id\": \"Water\"}]}", "{\"components\": [{\"id\": \"Water\", \"mole_fraction\": -1}]}",
+                "{\"components\": [{\"mole_fraction\": 1}]}", "{\"components\": {\"Water\": 1}}", "{\"components\": [{\"id\": \"Water\", \"mole_fraction\": \"1\"}]}",
+                "{\"components\": [{\"id\": \"Water\", \"mole_fraction\": 1}], \"temperature_kelvin\": 0}",
+                "{\"components\": [{\"id\": \"Water\", \"mole_fraction\": 1}], \"tags\": [{\"tag\": \"salt\"}]}",
+                "{\"components\": [{\"id\": \"Water\", \"mole_fraction\": 1}], \"crude\": {\"factors\": {}}}",
+                "{" + " ".repeat(SheetClipboard.MOST_TEXT) + "}"))
+            assertTrue(SheetClipboard.read(damaged, "x").refused(), damaged.length() > 200 ? "too long" : damaged);
+    }
+
+    /** A feed's Paste takes the system clipboard's JSON first, else the last copy in the game (owner 2026-11-28, option A); its Copy writes JSON there. */
+    @Test
+    void aFeedsPasteTakesTheSystemClipboardsJsonFirst() {
+        var text = new String[]{""};
+        SheetClipboard.board(new SheetClipboard.Board() {
+            @Override
+            public String read() {
+                return text[0];
+            }
+
+            @Override
+            public void write(String value) {
+                text[0] = value;
+            }
+        });
+        try {
+            var editor = SheetFixture.editor(SheetFixture.water());
+            var x = context(editor);
+            var view = new Door.View();
+            view.tab = 1;
+            SheetClipboard.copy(new SheetClipboard.Held("Tank A", Map.of("Water", 1.0), 400, 5e5));
+            text[0] = SheetClipboard.json(new SheetClipboard.Held("Tank B", Map.of("Methane", 1.0), 350, 3e5), Comparator.naturalOrder());
+            StreamDoors.door(x, "FEED", view).actions().button("paste_state");
+            assertEquals(java.util.Set.of("Methane"), editor.stream("FEED").feed().amounts().keySet());
+            assertEquals(350, editor.stream("FEED").feed().temperature());
+            assertTrue(view.said.contains("Tank B"), view.said);
+            assertEquals("Tank B", SheetClipboard.held().source(), "the door names what it took");
+            SheetClipboard.copy(new SheetClipboard.Held("Tank A", Map.of("Water", 1.0), 400, 5e5));
+            text[0] = "a note";
+            StreamDoors.door(x, "FEED", view).actions().button("paste");
+            assertEquals(java.util.Set.of("Water"), editor.stream("FEED").feed().amounts().keySet(), "other text: the last copy in the game");
+            assertEquals(350, editor.stream("FEED").feed().temperature(), "Paste alone keeps the feed's T");
+            text[0] = "{\"components\": [{\"id\": \"Water\", \"molar_amount_mol\": 1}, {\"id\": \"Methane\", \"molar_amount_mol\": 3}]}";
+            StreamDoors.door(x, "FEED", view).actions().button("paste");
+            var feed = editor.stream("FEED").feed();
+            assertEquals(3, feed.amounts().get("Methane") / feed.amounts().get("Water"), 1e-12);
+            assertTrue(view.said.contains(x.text("door.clipboard_text")), view.said);
+            text[0] = "{\"components\": [{\"id\": \"Water\"}]}";
+            StreamDoors.door(x, "FEED", view).actions().button("paste");
+            assertEquals(feed, editor.stream("FEED").feed(), "a composition it cannot read changes nothing");
+            assertEquals(x.text("door.paste_refused"), view.said);
+            StreamDoors.door(x, "FEED", view).actions().button("copy");
+            assertEquals(.75, SheetClipboard.read(text[0], "x").held().amounts().get("Methane"), 1e-12, "Copy writes the feed's JSON");
+            SheetClipboard.copy(null);
+            text[0] = "";
+            StreamDoors.door(x, "FEED", view).actions().button("paste");
+            assertEquals(x.text("door.paste_none"), view.said);
+        } finally {
+            SheetClipboard.board(null);
+            SheetClipboard.copy(null);
+        }
+    }
+
     /** The server stores what it is sent, and a replay is a read: none of its code can reach a solver or the engine. */
     @Test
     void theServersHalfNamesNoSolverAndNoProcessState() throws Exception {

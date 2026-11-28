@@ -873,7 +873,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var pos=menu.position();
         var held=com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.vessel(trFlowsheet("clipboard.tank",pos.getX(),pos.getY(),pos.getZ()),data.components(),state.phaseMoles(),state.temperature(),state.pressure())
                 .withTags(com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.tags(data.view().contents()));
+        // Its JSON goes on the system clipboard too, so a feed's Paste takes the newest copy (owner 2026-11-28, option A).
         com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.copy(held);
+        minecraft.keyboardHandler.setClipboard(com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.json(held,OperationReadouts.componentOrder(MaterialRuntime.active())));
         message=trFlowsheet("door.copied",held.amounts().size(),temperatureValue(state.temperature()),temperatureUnit.symbol(),pressureValue(state.pressure()),pressureUnit.symbol());
     }
     private static String trFlowsheet(String key,Object... args){return Component.translatable("gui.icheme.flowsheet."+key,args).getString();}
