@@ -591,6 +591,20 @@ merge without per-package approval.
   gates, 2,143 tests: no printed reference moves against the lane on `60d5e946a` (timing, allocation counters and one
   object hash only). The chain-100 regression is the lane's.
 
+- 2026-11-28: FILL-1 step 1, design A ("Fill from the flow") stopped by the parent at four stops, not disproven. (1) The
+  CO2 ring masses: the expectation (21 kg) was wrong; the hand-over rule held. (2) A throttled CO2 ring shut without a
+  recompile refused (singular Jacobian, a closed two-phase ring with no vessel); the game's shut recompiles and it
+  circulated at 27.0 kg/s, so not reachable; a dead end of handed-over junctions froze at 14.1 bar beside a 9 MPa
+  source. (3) Rule A (hand over once a taut bag passes on what it takes) held the CO2 loop in slice 1, 927/92 steps
+  over 0.0026 s, where the first rule ran 7.32 circuits. (4) The falling leg: under the bag law the high-point line held
+  in slice 8 (the reopen check read the plain graph) and its empty-vessel twin held in slice 17 (a bag at the ambient
+  vents every fitting: free drain about 70 kg/s against 38 to 43 fed, the top never left 1 atm); under D-F6 the line
+  filled in order and the top reached main's siphon state (3,178 Pa, 42.80 kg/s), then held in started slice 26 as
+  fitting 5 turned taut (line search stalled at residual 8.87, untraced). Decisions D-F1 to D-F6 were tried and are
+  NOT in the tree (only D-F5's vessel half, step 0 above, is). The diffs (`step1-uncommitted*.diff`, `step1-df6.diff`,
+  which applies on `e5a2a3779`), the gate class (`FillFromFlowTest.java.final`), the probes and the reports are in the
+  worktree's `tmp/fill-1/`.
+
 
 ## Open items
 
