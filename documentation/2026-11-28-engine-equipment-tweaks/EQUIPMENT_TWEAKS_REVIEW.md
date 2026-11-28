@@ -91,13 +91,19 @@ Reading taken:
 - `AssemblyService.columnHolds(level, pos)` is true when a complete column entry, other than the master itself, holds the block:
   - as a member (a drum), or
   - in a valve slot (`part` ending in `_valve`).
-- `ControlHosts.bind` drops the port of a column part (`removeHost`, `dataPort(null)`, `syncPort`) when the part has no sensor and its port is absent or unwired.
+- `ControlHosts.bind` drops only the port of a column part (`removePort`, `dataPort(null)`, `syncPort`) when the part has no sensor and its port is absent or unwired. The part's equipment binding and aliases stay: the column's member inputs read the drum through them (`refreshColumnMembers` binds them again at every control cadence in any case). The first build used `removeHost`, which also dropped the binding; corrected before the merge.
 - `AssemblyService.rebindParts` binds the parts of the entry again whenever it changes:
   - when a column completes (`validate`), so its parts lose their sockets at once;
   - when it is removed (`removed`) or reverted (`revert`), so its parts get their sockets back.
 - An unloaded drum is found through its saved equipment.
 
+**Checked by reading.**
+
+- The assembly store is a level's saved data and loads on its first read (`AssemblyStore.of`), so a part binding on world load sees its column's entry.
+- Fitting or removing a sensor binds the host again (`InstrumentService.sync`), so a column part gets its socket back with its first sensor and loses it with its last.
+- The GameTests cable column sockets, consoles and the column review world's surge drum and supply valve. Those two stand upstream of the column and are not column parts. No GameTest cables a drum or a valve that a complete column holds.
+
 **Not verified.**
 
-- No unit test builds a complete column with the control world.
+- No unit test builds a complete column with the control world; the GameTests run in the final lane.
 - The removal and the restore of a socket on a column's completion and removal were not seen in game.

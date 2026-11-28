@@ -145,7 +145,7 @@ final class ControlHosts {
         // sensor fitted on it keeps its connector.
         var old = host.metadata().dataPort();
         if (columnPart(host) && host.metadata().sensors().isEmpty() && (old == null || !facts.wired(old.id()))) {
-            removeHost(host.identity());
+            removePort(host.identity());
             if (old != null || namesChanged) {
                 host.metadata().dataPort(null);
                 syncPort(host);
@@ -458,6 +458,11 @@ final class ControlHosts {
         memberBindings.remove(host);
         monitors.remove(host);
         aliases.entrySet().removeIf(a -> a.getKey() == host || a.getValue() == host);
+        removePort(host);
+    }
+
+    /** Drops {@code host}'s data port alone: its bindings and aliases stay, so a column reads its members through them. */
+    private void removePort(long host) {
         var port = equipmentPorts.remove(host);
         if (port != null) facts.removePort(port.id());
     }

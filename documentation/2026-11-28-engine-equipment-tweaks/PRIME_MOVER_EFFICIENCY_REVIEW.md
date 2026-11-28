@@ -174,13 +174,13 @@ Tests:
 - `PrimeMoverTest`, new test `anEarlierRatingStillNamesItsModel`:
   - An engine placed under the old catalogue saved its net rating, e.g. 19.8396 MW for MS-20000.
   - `ofRating` now takes the nearest model within 5 %. That covers 0.1 % of drift; the models stand a third apart or more.
-- Layouts. Three gas turbine layouts change their shell cell count with the stack diameter:
-  - The 5 m, length 4 body: 564 to 566 cells.
-  - The 8 m, length 4 body: 2,185 to 2,182 cells.
-  - The 8 m, length 5 body: 2,802 to 2,779 cells.
-  - Their boxes and their nozzle pipe blocks are unchanged.
+- Layouts. The golden table holds turbine models 1, 5 and 8 only. A scratch probe compared every prime mover model, every heading and both turbine packages (stack, length 4; heat recovery, length 5) at the base commit `95484a59b` and at the batch. It printed the box, the shell cell count, the nozzle pipe blocks and the shaft end. The probe and its worktree are removed.
+  - Engines: no layout moves, so the engine revision stays 6.
+  - AE-35 (model 5) and HD-300 (model 8): the shell cell count moves with the stack diameter; the box and the pipe blocks do not. Stack package: 564 to 566 (AE-35), 2,185 to 2,182 (HD-300). Recovery package: 2,802 to 2,779 (HD-300).
+  - IND-15 (model 3, stack package), AE-50 (model 6, recovery) and HD-130 (model 7, recovery): the box changes by one block at the stack end. IND-15 goes from 16 to 15, AE-50 from 29 to 30, HD-130 from 38 to 37. The nozzle pipe blocks keep their places relative to the shaft end. In the headings where the stack end is the box's low corner, every box coordinate shifts by one, all the same way.
+  - **IND-5 (model 2), both packages: the nozzle pipe blocks move one block toward the shaft end.** The box goes from 15 to 14 (stack) and from 21 to 20 (recovery). Stack package: the fuel nozzle stands 3 blocks from the shaft end in place of 4. Recovery package: fuel 3 in place of 4, water 11 and 16 in place of 12 and 17. A placed IND-5 that had its pipes and its generator joined refreshes with one of the two off by a block. Owner's decision.
   - `TURBINE_LAYOUT_REVISION` goes from 17 to 18, so that placed turbines refresh. All five gas turbine rows of `compat/layouts/layouts.txt` take the new revision.
-  - The engine layouts do not move, so the engine revision stays 6.
+  - Model 1 (IND-1) does not move.
 - `pipe-reflections.csv`, gas turbine NORMAL:
   - Pipe polygons from 1,909 to 1,908.
   - Fittings from 3,569 to 3,273.
@@ -190,4 +190,4 @@ Tests:
   - Pipe polygons from 1,187 to 1,186.
   - Other from 4,471 to 4,446.
   - Body from 23,551 to 24,614.
-- `pipe-reflections.csv`, cause: the exhaust ducts and the cladding are drawn from the new stack diameters.
+- `pipe-reflections.csv`, cause (candidate, not traced): the counts move with the stack diameters and the exhaust's flows. The body grows by about 1,100 polygons while most stacks shrink, and that was not checked.
