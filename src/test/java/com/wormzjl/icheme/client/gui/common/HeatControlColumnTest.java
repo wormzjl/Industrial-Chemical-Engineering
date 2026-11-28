@@ -118,6 +118,41 @@ class HeatControlColumnTest {
         return out;
     }
 
+    /**
+     * The owner's Control A (batch 2026-11-28-old-gui-removal): a side's controls stand on its Overview under its
+     * readings, before its wall, which stays last; a pane that leads with the side selector keeps the one; at every width
+     * the Overview's readings pane takes, every box and unit in line and one widget per key.
+     */
+    @Test
+    void aSidesControlsStandOnItsOverviewUnderItsReadingsBeforeItsWall() {
+        var texts = new Recording();
+        for (var c : cases()) {
+            // An air cooler and a fired heater place their own controls (CoolingOverview, FurnaceOverview).
+            if (List.of("AIR_COOLER", "FIRED_HEATER").contains(c.in().heat().unit())) continue;
+            var pane = new ArrayList<Column.Row>(HeatControlColumn.sideSelector(c.in(), texts));
+            var readings = new Column.Group(texts.get("device_group.readings"), null, List.of(new Column.Reading("reading:temperature", "Temperature", "35.0", "°C", null)));
+            var wall = new Column.Group(texts.get("device_group.integrity"), null, List.of(new Column.Line("72 % used", Palette.TEXT)));
+            pane.add(readings);
+            pane.add(wall);
+            var rows = HeatControlColumn.overview(pane, c.in(), texts);
+            assertEquals(wall, rows.getLast(), c.name() + ": the wall closes the pane");
+            var controls = HeatControlColumn.rows(c.in(), texts);
+            var side = HeatControlColumn.sideSelector(c.in(), texts);
+            assertEquals(controls.subList(side.size(), controls.size()), rows.subList(rows.indexOf(readings) + 1, rows.size() - 1),
+                    c.name() + ": the controls, less the selector the pane leads with, between the readings and the wall");
+            long selectors = rows.stream().filter(r -> r instanceof Column.Buttons b && b.buttons().stream().anyMatch(x -> x.key().startsWith("side:"))).count();
+            assertTrue(selectors <= 1, c.name() + ": one side selector");
+            for (int w = 300; w <= 790; w += 7) {
+                var area = VesselOverview.layout(w, 254).readings();
+                var column = Column.place(VesselOverview.alignedUnits(rows), area.x(), area.y(), area.w(), M, Column.Metrics.COMPACT);
+                DeviceColumnTest.assertInLine(column, c.name() + " at " + w);
+                var keys = new HashSet<String>();
+                for (var p : column.rows()) for (var key : p.slots().keySet()) assertTrue(keys.add(key), c.name() + " at " + w + ": one widget per key, " + key);
+            }
+        }
+        assertEquals(Set.of(), texts.missing);
+    }
+
     @Test
     void everyTextTheColumnNamesHasItsEnglishLine() {
         var texts = new Recording();

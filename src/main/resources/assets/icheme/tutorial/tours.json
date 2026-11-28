@@ -157,7 +157,7 @@
       { "anchor": "glass" },
       { "anchor": "group:device_group.phases" },
       { "anchor": "group:device_group.readings" },
-      { "anchor": "tab:control" },
+      { "anchor": "group:heat_group.control" },
       { "anchor": "status" }
     ]
   },
@@ -220,17 +220,6 @@
       { "anchor": "glass" },
       { "anchor": "group:heat_group.set_point" },
       { "anchor": "status" }
-    ]
-  },
-  "fluid_device.control": {
-    "stops": [
-      { "anchor": "glass" },
-      { "anchor": "power:on" },
-      { "anchor": "group:heat_group.target" },
-      { "anchor": "group:heat_group.set_point" },
-      { "anchor": "group:heat_group.manual" },
-      { "anchor": "check_lines" },
-      { "anchor": "apply" }
     ]
   },
   "fluid_device.composition": {
@@ -443,7 +432,7 @@
       { "anchor": "title" },
       { "anchor": "figure" },
       { "anchor": "glass" },
-      { "anchor": "tab:control" },
+      { "anchor": "group:heat_group.control" },
       { "anchor": "status" }
     ]
   },
@@ -453,7 +442,7 @@
       { "anchor": "figure" },
       { "anchor": "glass" },
       { "anchor": "group:device_group.readings" },
-      { "anchor": "tab:control" },
+      { "anchor": "side:0" },
       { "anchor": "status" }
     ]
   },

@@ -50,14 +50,14 @@ final class ProcessEquipmentOverviewRender {
     private static List<Example> remaining() {
         return List.of(
                 new Example("kettle-pool", "Kettle reboiler · Shell pool", ProcessEquipmentFigure.Kind.KETTLE,
-                        List.of("Overview", "Control", "Datasheet"), new String[]{"Feed"}, new String[]{"Vapour", "Liquid"}, true),
+                        List.of("Overview", "Datasheet"), new String[]{"Feed"}, new String[]{"Vapour", "Liquid"}, true),
                 new Example("kettle-tubes", "Kettle reboiler · Tubes", ProcessEquipmentFigure.Kind.KETTLE,
-                        List.of("Overview", "Control", "Datasheet"), new String[]{"In"}, new String[]{"Out"}, false),
+                        List.of("Overview", "Datasheet"), new String[]{"In"}, new String[]{"Out"}, false),
                 new Example("still-pot", "Batch still · Pot", ProcessEquipmentFigure.Kind.STILL,
-                        List.of("Overview", "Control", "Datasheet"), new String[]{"Feed", "Fuel"},
+                        List.of("Overview", "Datasheet"), new String[]{"Feed", "Fuel"},
                         new String[]{"Gas", "Drain", "Prod."}, true),
                 new Example("still-water", "Batch still · Condenser", ProcessEquipmentFigure.Kind.STILL,
-                        List.of("Overview", "Control", "Datasheet"), new String[]{"Water"}, new String[]{"Water out"}, false),
+                        List.of("Overview", "Datasheet"), new String[]{"Water"}, new String[]{"Water out"}, false),
                 new Example("ejector", "Steam ejector", ProcessEquipmentFigure.Kind.EJECTOR,
                         List.of("Overview", "Datasheet"), new String[]{"Suction", "Steam"}, new String[]{"Out"}, false),
                 new Example("reservoir", "Fluid Reservoir", ProcessEquipmentFigure.Kind.RESERVOIR,
@@ -155,7 +155,13 @@ final class ProcessEquipmentOverviewRender {
                         GuiPrototypes.meter("throughput", "64.8", "kg/min")));
         // A control valve shows its trim (batch 2026-11-28-engine-equipment-tweaks): eroded to 22 % by cavitation, 10 min of play left.
         if (valve) input = input.withIntegrity(null, new DeviceColumn.Trim("22.0", "10.0", "Cavitation"));
-        var rows = new ArrayList<>(DeviceColumn.rows(input, t));
+        // A heat side's controls under its readings (batch 2026-11-28-old-gui-removal, Control A): a kettle's tubes on duty, a still's condenser water on its outlet.
+        var pane = switch (example.id()) {
+            case "kettle-tubes" -> com.wormzjl.icheme.client.gui.common.HeatControlColumn.overview(DeviceColumn.rows(input, t), DoorRemovalPrototypes.heat("KETTLE", "TUBE"), t);
+            case "still-water" -> com.wormzjl.icheme.client.gui.common.HeatControlColumn.overview(DeviceColumn.rows(input, t), DoorRemovalPrototypes.heat("STILL", "WATER"), t);
+            default -> DeviceColumn.rows(input, t);
+        };
+        var rows = new ArrayList<>(pane);
         rows.addAll(DeviceColumn.closing(input, t));
         return rows;
     }

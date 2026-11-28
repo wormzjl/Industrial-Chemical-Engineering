@@ -23,7 +23,7 @@ public final class DeviceTour {
     }
 
     /** Every tab id the screen shows ({@code FluidDeviceScreen.rebuild}), the Overview first. */
-    public static final List<String> TABS = List.of("overview", "control", "composition", "solids", "connections", "outlets",
+    public static final List<String> TABS = List.of("overview", "composition", "solids", "connections", "outlets",
             "datasheet", "accessory", "safety_valve", "performance");
 
     /**
@@ -90,25 +90,17 @@ public final class DeviceTour {
         return new Rect(side + 15, 72, width - side - 20, height - 50 - 72);
     }
 
-    /** The Control tab's drawing well, above its legend where the drawing has line parts ({@code FluidDeviceScreen.controlWell}). */
-    public static Rect controlWell(int width, int height, boolean legend) {
-        int top = FluidGuiLayout.DOOR_TOP, bottom = height - FluidGuiLayout.DOOR_FOOT;
-        if (legend) bottom = bottom - 12 - 6;
-        return new Rect(5, top - 3, FluidGuiLayout.control(width).drawingRight() - 3, bottom - top + 3);
-    }
-
     /**
      * The anchors the frame sets on a screen {@code width} by {@code height} showing tab {@code tab} of {@code tabs}: the
-     * Control tab's drawing with or without its {@code legend}; the footer's second key where it shows {@code apply} or
+     * page's glass; the footer's second key where it shows {@code apply} or
      * {@code copy}; the Composition page's keys outside its template list ({@code templates}).
      */
-    public static Map<String, Rect> frame(int width, int height, List<String> tabs, String tab, boolean legend, boolean apply, boolean copy, boolean templates) {
+    public static Map<String, Rect> frame(int width, int height, List<String> tabs, String tab, boolean apply, boolean copy, boolean templates) {
         var out = new LinkedHashMap<String, Rect>();
         out.put("status", new Rect(8, 56, width - 16, 14));
         var slots = FluidGuiLayout.tabs(width, tabs.size());
         for (int i = 0; i < tabs.size(); i++) out.put("tab:" + tabs.get(i), new Rect(slots.get(i).x(), 29, slots.get(i).width(), 18));
         out.put("glass", switch (tab) {
-            case "control" -> controlWell(width, height, legend);
             case "performance" -> new Rect(8, 72, width - 13, height - 50 - 72);
             default -> pageWell(width, height);
         });

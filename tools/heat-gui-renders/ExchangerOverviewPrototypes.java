@@ -114,7 +114,7 @@ final class ExchangerOverviewPrototypes {
         d.skin.iconKey(d.c, keys.getFirst(), Skin.Icon.THEME, false);
         d.skin.iconKey(d.c, keys.getLast(), Skin.Icon.HELP, false);
         d.name("E-104", editor);
-        d.tabs(0, texts.get("overview"), texts.get("overview.exchanger.feed_control"), texts.get("datasheet"));
+        d.tabs(0, texts.get("overview"), texts.get("datasheet"));
         d.status(texts.get(state == State.NO_BYPASS ? "overview.no_flow" : "status_base.local_steady"), Palette.MUTED);
         d.skin.hDivider(d.c, 8, d.w - 8, d.h - 49);
         d.skin.softKeys(d.c, FluidGuiLayout.softKeys(d.w, d.h));
@@ -196,7 +196,9 @@ final class ExchangerOverviewPrototypes {
     }
 
     private static void readings(GuiPrototypes.Door d, Rect area, ExchangerOverview.Input input, State state) {
-        var rows = ExchangerOverview.rows(input, GuiPrototypes.TEXTS);
+        // The side's controls under its readings and trim (batch 2026-11-28-old-gui-removal, Control A).
+        var rows = com.wormzjl.icheme.client.gui.common.HeatControlColumn.overview(ExchangerOverview.rows(input, GuiPrototypes.TEXTS),
+                DoorRemovalPrototypes.heat("EXCHANGER", "TUBE"), GuiPrototypes.TEXTS);
         var column = Column.place(rows, area.x(), area.y(), area.w(), d.m, Column.Metrics.COMPACT);
         int width = area.w();
         if (column.bounds().h() > area.h()) {
@@ -220,6 +222,9 @@ final class ExchangerOverviewPrototypes {
                 String target = switch (field.key()) {
                     case "trimTemperature" -> "148.0";
                     case "trimDuty" -> "630.0";
+                    case "heatTemperature" -> "45.0";
+                    case "heatDuty" -> "500.0";
+                    case "lowLimit" -> "";
                     default -> "20.0";
                 };
                 if (scroll.visible(slot)) d.skin.field(d.c, scroll.onScreen(slot), target, "", false);

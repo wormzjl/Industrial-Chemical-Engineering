@@ -40,9 +40,14 @@ Recipe and Solids:
 - B: one Recipe tab: the Load and New keys and the solids' share on the door, both tables on the glass. The Solids tab goes.
 - C: a dialog from an Edit key on the Overview's outlet card; the screen is Overview only.
 
-## Build (after the picks)
+## Picks
 
-1. `fullGlass()` holds for every page but the Overview (and Control in B, Recipe in B, which use the Overview's frame).
+The owner, 2026-11-28: "A A": Control A (the controls on the Overview, no Control tab) and Recipe A (two full-glass tabs).
+
+## Build
+
+0. Control A (package 1, built): `HeatControlColumn.overview` places a side's controls under its readings, before its wall group; the screen's kettle, still, prime mover and exchanger panes use it; the Control tab, its tour and its tour texts are gone; Apply on an exchanger's Overview sends its trim and its side's control, each where drafted. The Control page's code is left for the deletion sweep (step 4).
+1. `fullGlass()` holds for every page but the Overview.
 2. The full-glass pages' tables in Minecraft-free builders, so the gates and the renders draw what ships: the outlets, the connections and the recipe tables.
 3. The Accessory settings in the reservoir's and the cooling tower's Overview rows; `Page.ACCESSORY` deleted with its tab, `accessoryRows` kept only for the safety valve's Overview.
 4. `ProcessOverviewData.of(kind)` total over device kinds; `buildContents`, `renderContents` and the old door's branches deleted.

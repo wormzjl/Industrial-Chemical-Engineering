@@ -337,7 +337,7 @@ public final class GuiPrototypes {
             out.add(devicePage(lit ? "flare-stack-flaring" : "flare-stack-flame-out", WINDOW[0], WINDOW[1], input, (d, s) -> {
                 d.title("Flare stack");
                 d.name("FL-101", true);
-                d.tabs(0, "Overview", "Control", "Datasheet");
+                d.tabs(0, "Overview", "Datasheet");
                 d.status(lit ? "FLARING" : "FLAME OUT", lit ? Palette.ACCENT : Palette.RED);
                 var box = device(d, input, DeviceColumn.rows(input, TEXTS), Map.of());
                 contents(d, box, 1, lit ? List.of(new String[]{"Component", "Mole %", "kg/h"}, new String[]{"Methane", "100.0", "6120"})

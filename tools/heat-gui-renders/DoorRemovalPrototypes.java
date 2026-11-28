@@ -41,7 +41,12 @@ final class DoorRemovalPrototypes {
     // ---- Control: a kettle reboiler's tubes on duty, its bypass trimming ----
 
     private static HeatControlColumn.Input kettle() {
-        var heat = new FluidView.Heat("KETTLE", "TUBE", true, 318, -1e6, null, null, null, null, null, null)
+        return heat("KETTLE", "TUBE");
+    }
+
+    /** A heat side {@code unit}/{@code side} on duty, its bypass trimming, as the Overview renders show its controls. */
+    static HeatControlColumn.Input heat(String unit, String side) {
+        var heat = new FluidView.Heat(unit, side, true, 318, -1e6, null, null, null, null, null, null)
                 .with("bypass", .2, "NONE", List.of(), null).withFouling(1.5e-3).withConductance(30_000.0, 40_000.0);
         return new HeatControlColumn.Input(heat, new HeatUnit.Control(HeatUnit.Mode.DUTY, 318.15, 0, .25), true, true,
                 HeatUnit.Mode.DUTY, true, TemperatureUnit.CELSIUS);

@@ -40,8 +40,8 @@ public class DeviceTourTest {
     /** Image heights: the smallest window's (240 GUI px) and a tall one's. */
     private static final int[] HEIGHTS = {FluidGuiLayout.imageHeight(240), FluidGuiLayout.imageHeight(480)};
 
-    /** A device as one page shows it: the tab, the tabs shown, whether Apply and Copy stand in the footer, the Control tab's legend, and its door columns at an image width. */
-    public record Sample(String name, String tab, DeviceTour.Layout layout, List<String> tabs, boolean apply, boolean copy, boolean legend, IntFunction<List<Column>> door) {
+    /** A device as one page shows it: the tab, the tabs shown, whether Apply and Copy stand in the footer, and its door columns at an image width. */
+    public record Sample(String name, String tab, DeviceTour.Layout layout, List<String> tabs, boolean apply, boolean copy, IntFunction<List<Column>> door) {
         public String page() {
             return DeviceTour.page(tab, layout);
         }
@@ -73,13 +73,20 @@ public class DeviceTourTest {
     }
 
     private static Sample overview(String name, DeviceTour.Layout layout, List<String> tabs, boolean edit, boolean copy, DeviceColumn.Input in) {
-        return new Sample(name, "overview", layout, tabs, edit, copy, false, w -> {
+        return overview(name, layout, tabs, edit, copy, in, null);
+    }
+
+    /** As above, with a heat side's controls ({@code heat}, null for none) under its readings, as its Overview places them. */
+    private static Sample overview(String name, DeviceTour.Layout layout, List<String> tabs, boolean edit, boolean copy, DeviceColumn.Input in,
+                                   HeatControlColumn.Input heat) {
+        return new Sample(name, "overview", layout, tabs, edit, copy, w -> {
             var places = overview(layout, w, 254);
             var rows = switch (layout) {
                 case MOVER, PUMP_CURVE, PRIME_MOVER -> RotatingOverview.rows(in,
                         new FluidView(1, 0, 0, 0, "", null, 0, List.of()), PressureUnit.BAR, 3000, places.compact(), T);
                 default -> DeviceColumn.rows(in, T);
             };
+            if (heat != null) rows = HeatControlColumn.overview(rows, heat, T);
             return places == null ? device(rows, w) : List.of(Column.place(VesselOverview.alignedUnits(rows),
                     places.readings().x(), places.readings().y(), places.readings().w(), M, Column.Metrics.COMPACT));
         });
@@ -100,7 +107,7 @@ public class DeviceTourTest {
             for (var mode : ConverterDoor.Mode.values()) {
                 var rows = ConverterDoor.overview(converter(edit, mode, mode != ConverterDoor.Mode.OFF), meters("temperature"), T);
                 out.add(new Sample("converter " + mode + who, "overview", DeviceTour.Layout.CONVERTER, overview,
-                        edit, false, false, w -> device(rows, w)));
+                        edit, false, w -> device(rows, w)));
             }
             var tankMeters = new DeviceMeters(new DeviceMeters.Data(Kind.RESERVOIR, new FluidView(1, 0, 0, 0,
                     "", null, 0, List.of()), List.of(), List.of(), false, null, true, List.of()), null,
@@ -111,15 +118,18 @@ public class DeviceTourTest {
             var exchangerReadings = new ExchangerOverview.Readings(375.15, 419.95, 630_000.0, 22_000.0, null, null);
             var exchangerRows = ExchangerOverview.rows(new ExchangerOverview.Input(Side.TUBE, exchangerReadings,
                     exchangerTrim, TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE), T);
-            out.add(new Sample("exchanger" + who, "overview", DeviceTour.Layout.EXCHANGER, List.of("overview", "control", "datasheet"),
-                    edit, false, false, w -> device(exchangerRows, w)));
+            var exchangerSide = new HeatControlColumn.Input(HeatControlColumnTest.heat("EXCHANGER", "TUBE", true, "bypass", 0.2, null, List.of()),
+                    new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 330, 0, 0), edit, true, HeatUnit.Mode.OUTLET_TEMPERATURE, true, TemperatureUnit.CELSIUS);
+            var exchangerPane = HeatControlColumn.overview(exchangerRows, exchangerSide, T);
+            out.add(new Sample("exchanger" + who, "overview", DeviceTour.Layout.EXCHANGER, List.of("overview", "datasheet"),
+                    edit, false, w -> device(exchangerPane, w)));
             var natural = CoolingOverview.rows(EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER, tankMeters, null, null, null, T);
-            out.add(new Sample("natural tower" + who, "overview", DeviceTour.Layout.TOWER, coolingTabs, false, false, false,
+            out.add(new Sample("natural tower" + who, "overview", DeviceTour.Layout.TOWER, coolingTabs, false, false,
                     w -> device(natural, w)));
             for (boolean target : new boolean[]{true, false}) {
                 var fanControls = new CoolingOverview.TowerControls(edit, target, "°C");
                 var rows = CoolingOverview.rows(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER, tankMeters, null, fanControls, null, T);
-                out.add(new Sample("induced tower" + who, "overview", DeviceTour.Layout.TOWER, coolingTabs, edit, false, false,
+                out.add(new Sample("induced tower" + who, "overview", DeviceTour.Layout.TOWER, coolingTabs, edit, false,
                         w -> device(rows, w)));
             }
             for (var c : HeatControlColumnTest.cases()) {
@@ -128,7 +138,7 @@ public class DeviceTourTest {
                     var view = new FluidView(1, 0, 0, 0, "", null, 0, List.of()).withHeat(c.in().heat());
                     var furnace = new FurnaceOverview.Controls(edit, c.in().powerOn(), TemperatureUnit.CELSIUS);
                     var rows = FurnaceOverview.rows(view, furnace, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, 0, T);
-                    out.add(new Sample(c.name() + who, "overview", DeviceTour.Layout.FURNACE, coolingTabs, edit, false, false,
+                    out.add(new Sample(c.name() + who, "overview", DeviceTour.Layout.FURNACE, coolingTabs, edit, false,
                             w -> device(rows, w)));
                     continue;
                 }
@@ -139,35 +149,37 @@ public class DeviceTourTest {
                             TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, true, T);
                     var air = new CoolingOverview.AirControls(edit, c.in().powerOn(), c.in().mode(), "°C");
                     var rows = CoolingOverview.rows(EquipmentShape.Kind.AIR_COOLER, airMeters, air, null, null, T);
-                    out.add(new Sample(c.name() + who, "overview", DeviceTour.Layout.COOLER, coolingTabs, edit, false, false,
+                    out.add(new Sample(c.name() + who, "overview", DeviceTour.Layout.COOLER, coolingTabs, edit, false,
                             w -> device(rows, w)));
                     continue;
                 }
-                out.add(overview("heat " + c.name(), DeviceTour.Layout.HEAT, List.of("overview", "control"), edit, false, input(Kind.HEAT_SIDE, edit, false, DeviceColumn.Valve.NONE, null, false,
-                        null, null, HeatControlColumn.sideSelector(c.in(), T), phases(), meters("inlet_temperature", "inlet_pressure", "throughput"), null, null)));
-                out.add(new Sample("control " + c.name(), "control", DeviceTour.Layout.HEAT, List.of("overview", "control"), edit, false, false,
-                        w -> HeatControlColumnTest.place(c.in(), T, FluidGuiLayout.control(w))));
+                out.add(overview("heat " + c.name(), DeviceTour.Layout.HEAT, List.of("overview"), edit, false, input(Kind.HEAT_SIDE, edit, false, DeviceColumn.Valve.NONE, null, false,
+                        null, null, HeatControlColumn.sideSelector(c.in(), T), phases(), meters("inlet_temperature", "inlet_pressure", "throughput"), null, null), c.in()));
             }
-            // An exchanger side with its lines checked: Check lines stands under what acts.
-            var lined = new HeatControlColumn.Input(HeatControlColumnTest.heat("EXCHANGER", "TUBE", true, "bypass", 0.2, new com.wormzjl.icheme.runtime.fluid.FluidView.Lines("CHECKED", 1, List.of()), List.of()),
-                    new com.wormzjl.icheme.runtime.fluid.HeatUnit.Control(com.wormzjl.icheme.runtime.fluid.HeatUnit.Mode.OUTLET_TEMPERATURE, 330, 0, 0), edit, true,
-                    com.wormzjl.icheme.runtime.fluid.HeatUnit.Mode.OUTLET_TEMPERATURE, true, TemperatureUnit.CELSIUS);
-            out.add(new Sample("control lines" + who, "control", DeviceTour.Layout.HEAT, List.of("overview", "control"), edit, false, true, w -> HeatControlColumnTest.place(lined, T, FluidGuiLayout.control(w))));
+            // An exchanger side with its lines checked: Check lines stands under what acts, on the Overview.
+            var lined = new HeatControlColumn.Input(HeatControlColumnTest.heat("EXCHANGER", "TUBE", true, "bypass", 0.2, new FluidView.Lines("CHECKED", 1, List.of()), List.of()),
+                    new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 330, 0, 0), edit, true, HeatUnit.Mode.OUTLET_TEMPERATURE, true, TemperatureUnit.CELSIUS);
+            out.add(overview("lines" + who, DeviceTour.Layout.HEAT, List.of("overview"), edit, false, input(Kind.HEAT_SIDE, edit, false, DeviceColumn.Valve.NONE, null, false,
+                    null, null, HeatControlColumn.sideSelector(lined, T), phases(), meters("inlet_temperature", "inlet_pressure", "throughput"), null, null), lined));
             var drive = new DeviceColumn.Drive("MOTOR 30 kW", "RUNNING · 2950 rpm", true, false);
             var suction = new DeviceColumn.Suction("6.0", "2.0", "0", "100", "—");
             var pumpTabs = List.of("overview", "performance", "datasheet");
             out.add(overview("pump curve" + who, DeviceTour.Layout.PUMP_CURVE, pumpTabs, edit, false, input(Kind.PUMP, edit, true, DeviceColumn.Valve.NONE, null, false,
                     null, null, List.of(), phases(), meters("suction_pressure", "throughput", "head"), drive, suction)));
-            out.add(new Sample("performance" + who, "performance", DeviceTour.Layout.PUMP_CURVE, pumpTabs, false, false, false,
+            out.add(new Sample("performance" + who, "performance", DeviceTour.Layout.PUMP_CURVE, pumpTabs, false, false,
                     w -> List.of()));
             out.add(overview("pump no driver" + who, DeviceTour.Layout.MOVER, List.of("overview", "datasheet"), edit, false, input(Kind.PUMP, edit, true, DeviceColumn.Valve.NONE, null, false,
                     null, null, List.of(), phases(), meters("suction_pressure", "throughput"), new DeviceColumn.Drive("NO DRIVER", null, false, false), suction)));
             out.add(overview("prime mover" + who, DeviceTour.Layout.PRIME_MOVER, List.of("overview", "datasheet"), edit, false,
                     plain(Kind.TURBINE, edit, false)));
-            out.add(overview("kettle" + who, DeviceTour.Layout.KETTLE, List.of("overview", "control", "datasheet"), edit, false,
-                    plain(Kind.HEAT_SIDE, edit, false)));
-            out.add(overview("still condenser" + who, DeviceTour.Layout.STILL_CONDENSER, List.of("overview", "control", "datasheet"), edit, false,
-                    plain(Kind.HEAT_SIDE, edit, false)));
+            var kettle = new HeatControlColumn.Input(HeatControlColumnTest.heat("KETTLE", "TUBE", true, "bypass", 0.2, null, List.of()),
+                    new HeatUnit.Control(HeatUnit.Mode.DUTY, 5e5, 0, .25), edit, true, HeatUnit.Mode.DUTY, true, TemperatureUnit.CELSIUS);
+            out.add(overview("kettle" + who, DeviceTour.Layout.KETTLE, List.of("overview", "datasheet"), edit, false, input(Kind.HEAT_SIDE, edit, false, DeviceColumn.Valve.NONE, null, false,
+                    null, null, HeatControlColumn.sideSelector(kettle, T), null, meters("temperature", "pressure", "throughput"), null, null), kettle));
+            var condenser = new HeatControlColumn.Input(HeatControlColumnTest.heat("STILL", "WATER", true, "bypass", 0.2, null, List.of()),
+                    new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 330, 0, .25), edit, true, HeatUnit.Mode.OUTLET_TEMPERATURE, true, TemperatureUnit.CELSIUS);
+            out.add(overview("still condenser" + who, DeviceTour.Layout.STILL_CONDENSER, List.of("overview", "datasheet"), edit, false, input(Kind.HEAT_SIDE, edit, false, DeviceColumn.Valve.NONE, null, false,
+                    null, null, HeatControlColumn.sideSelector(condenser, T), null, meters("temperature", "pressure", "throughput"), null, null), condenser));
             out.add(overview("ejector" + who, DeviceTour.Layout.EJECTOR, List.of("overview", "datasheet"), edit, false,
                     plain(Kind.EJECTOR, edit, false)));
             out.add(overview("diverter" + who, DeviceTour.Layout.DIVERTER, overview, edit, false, plain(Kind.PIPE, edit, false)));
@@ -184,34 +196,34 @@ public class DeviceTourTest {
                 var pipe = input(Kind.PIPE, edit, false, DeviceColumn.Valve.NONE, null, false, null, junction ? "Junction · 3 connections" : null, List.of(), phases(),
                         meters("temperature", "pressure", "throughput", "velocity", "gradient"), null, null);
                 out.add(overview("pipe" + (junction ? " junction" : "") + who, DeviceTour.Layout.PIPE, tabs, edit, false, pipe));
-                if (junction) out.add(new Sample("pipe connections" + who, "connections", DeviceTour.Layout.PIPE, tabs, edit, false, false, w -> device(DeviceColumn.rows(pipe, T), w)));
+                if (junction) out.add(new Sample("pipe connections" + who, "connections", DeviceTour.Layout.PIPE, tabs, edit, false, w -> device(DeviceColumn.rows(pipe, T), w)));
             }
             var level = new DeviceColumn.Level(0.6, "300", "500");
             var tank = input(Kind.RESERVOIR, edit, false, DeviceColumn.Valve.NONE, null, false, level, null, List.of(), phases(), meters("temperature", "top_pressure", "mass"), null, null);
             var tankTabs = List.of("overview", "outlets", "datasheet", "accessory");
             out.add(overview("tank" + who, DeviceTour.Layout.VESSEL, tankTabs, edit, true, tank));
             for (var tab : List.of("outlets", "datasheet"))
-                out.add(new Sample("tank " + tab + who, tab, DeviceTour.Layout.VESSEL, tankTabs, edit, true, false, w -> device(DeviceColumn.rows(tank, T), w)));
+                out.add(new Sample("tank " + tab + who, tab, DeviceTour.Layout.VESSEL, tankTabs, edit, true, w -> device(DeviceColumn.rows(tank, T), w)));
             var generator = plain(Kind.GENERATOR, edit, true);
             var feedTabs = edit ? List.of("overview", "composition", "solids") : overview;
-            out.add(new Sample("feed" + who, "overview", DeviceTour.Layout.BOUNDARY, feedTabs, edit, false, false,
+            out.add(new Sample("feed" + who, "overview", DeviceTour.Layout.BOUNDARY, feedTabs, edit, false,
                     w -> device(BoundaryOverview.rows(generator, null, T), w)));
             if (edit) for (var tab : List.of("composition", "solids"))
-                out.add(new Sample("feed " + tab, tab, DeviceTour.Layout.VESSEL, feedTabs, true, false, false, w -> device(DeviceColumn.rows(generator, T), w)));
+                out.add(new Sample("feed " + tab, tab, DeviceTour.Layout.VESSEL, feedTabs, true, false, w -> device(DeviceColumn.rows(generator, T), w)));
             out.add(overview("filter" + who, DeviceTour.Layout.FILTER, overview, edit, false, input(Kind.FILTER, edit, false, DeviceColumn.Valve.NONE, null, true, null, null, List.of(), phases(),
                     meters("throughput", "filter_load", "captured"), null, null)));
             var boundary = plain(Kind.VOID, edit, false);
-            out.add(new Sample("void" + who, "overview", DeviceTour.Layout.BOUNDARY, overview, edit, false, false,
+            out.add(new Sample("void" + who, "overview", DeviceTour.Layout.BOUNDARY, overview, edit, false,
                     w -> device(BoundaryOverview.rows(boundary, null, T), w)));
             // The drum's valves (DeviceColumn.accessories): either or both; a pipe's safety valve, the screen's one tab.
             var blanket = DeviceColumn.blanketValve(edit, "bar", "1.1", "1.0", T);
             for (var both : List.of(List.of(true, false), List.of(false, true), List.of(true, true))) {
                 var relief = both.get(1) ? DeviceColumn.reliefValve(edit, "bar", "5.0", both.get(0) ? null : "1.0", "0", "kg/h", true, T) : List.<Column.Row>of();
                 var rows = DeviceColumn.accessories(both.get(0) ? blanket : List.of(), relief);
-                out.add(new Sample("accessory " + both + who, "accessory", DeviceTour.Layout.VESSEL, tankTabs, edit, true, false, w -> device(rows, w)));
+                out.add(new Sample("accessory " + both + who, "accessory", DeviceTour.Layout.VESSEL, tankTabs, edit, true, w -> device(rows, w)));
             }
             var psv = DeviceColumn.accessories(List.of(), DeviceColumn.reliefValve(edit, "bar", "5.0", "1.0", "0", "kg/h", false, T));
-            out.add(new Sample("pipe safety valve" + who, "safety_valve", DeviceTour.Layout.PIPE, List.of("safety_valve"), edit, false, false, w -> device(psv, w)));
+            out.add(new Sample("pipe safety valve" + who, "safety_valve", DeviceTour.Layout.PIPE, List.of("safety_valve"), edit, false, w -> device(psv, w)));
         }
         // The still's two layouts have their own gate (HelpCoverageTest): here only their names.
         return out;
@@ -221,7 +233,7 @@ public class DeviceTourTest {
     public static Rect at(Sample s, String anchor, int w, int h) {
         var overview = panes(s, w, h).get(anchor);
         if (overview != null) return overview;
-        var frame = DeviceTour.frame(w, h, s.tabs(), s.tab(), s.legend(), s.apply(), s.copy(), false);
+        var frame = DeviceTour.frame(w, h, s.tabs(), s.tab(), s.apply(), s.copy(), false);
         if (frame.containsKey(anchor)) return frame.get(anchor);
         if (anchor.equals("title")) return new Rect(6, 6, 40, 16);
         return TourAnchors.find(anchor, s.door().apply(w), k -> T.get(k));
@@ -311,7 +323,7 @@ public class DeviceTourTest {
     @Test
     void copyAndApplyKeepSeparateHitAreasAtEveryDoorWidth() {
         for(int width=300;width<=790;width++){
-            var frame=DeviceTour.frame(width,224,List.of("overview"),"overview",false,true,true,false);
+            var frame=DeviceTour.frame(width,224,List.of("overview"),"overview",true,true,false);
             for(String neighbour:List.of("close","apply","units","glass")){
                 assertFalse(frame.get("copy").overlaps(frame.get(neighbour)),width+": Copy overlaps "+neighbour);
             }
@@ -354,7 +366,7 @@ public class DeviceTourTest {
         assertNull(at(natural, "tower:manual", 464, 238));
         assertNull(at(natural, "towerSpeed", 464, 238));
         assertNotNull(at(natural, "status", 464, 238));
-        Map<String, Rect> frame = DeviceTour.frame(464, 238, List.of("overview"), "overview", false, false, false, false);
+        Map<String, Rect> frame = DeviceTour.frame(464, 238, List.of("overview"), "overview", false, false, false);
         assertFalse(frame.containsKey("apply"), "a reader's footer has no Apply");
     }
 }

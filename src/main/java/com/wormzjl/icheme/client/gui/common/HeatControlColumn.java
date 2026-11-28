@@ -92,6 +92,23 @@ public final class HeatControlColumn {
         return rows;
     }
 
+    /**
+     * A heat side's Overview pane with its controls (batch 2026-11-28-old-gui-removal, the owner's Control A: no Control
+     * tab): the pane's rows, then this column's, ahead of the pane's closing wall groups (Integrity, Trim), which stay last.
+     * A pane that leads with the side selector keeps it there alone.
+     */
+    public static List<Column.Row> overview(List<Column.Row> pane, Input in, Texts t) {
+        var controls = new ArrayList<>(rows(in, t));
+        var side = sideSelector(in, t);
+        if (!side.isEmpty() && pane.containsAll(side) && controls.subList(0, side.size()).equals(side)) controls.subList(0, side.size()).clear();
+        var out = new ArrayList<>(pane);
+        int at = out.size();
+        while (at > 0 && out.get(at - 1) instanceof Column.Group g
+                && (g.title().equals(t.get("device_group.integrity")) || g.title().equals(t.get("device_group.trim")))) at--;
+        out.addAll(at, controls);
+        return out;
+    }
+
     /** The column in two (layout C): what to operate on the left, what to set and what acts on the right. */
     public record Columns(List<Column.Row> left, List<Column.Row> right) {
     }
