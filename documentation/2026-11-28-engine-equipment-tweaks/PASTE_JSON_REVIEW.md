@@ -49,6 +49,7 @@ Two forms were put to the owner: (A) Paste reads the system clipboard's JSON fir
 
 - Mass-basis JSON (`mass_fraction`, `mass_kg`, `mass_flow_kg_s` alone) is refused: turning it into moles needs each component's molar mass. The game's own copies always state mole fractions.
 - Solids in a tank's JSON are not pasted, as before.
+- A JSON object with no `components` (a feed cut from a sheet file, say) is no composition: Paste lays the game's last copy, and only the message's source name shows it.
 - The door's Clipboard group shows the game's copy, not the system clipboard's text, until a paste takes it.
 
 ## Tests
@@ -58,6 +59,8 @@ Two forms were put to the owner: (A) Paste reads the system clipboard's JSON fir
   - `aClipboardTextIsACompositionOnlyWhereItNamesComponents`: other text passes over; hand-written JSON reads; nine damaged forms are refused.
   - `aFeedsPasteTakesTheSystemClipboardsJsonFirst`: the door through a test clipboard, covering JSON first, a note leaving the game's copy, hand-written JSON, a refused composition, Copy writing JSON, and nothing anywhere.
   - The existing `aFeedsDoorCopiesPastesAndSaysWhatItLeftOut` runs with no system clipboard installed, as before.
+  - The said-keys list gains the five new keys, so a missing English line fails.
+- `ContentsTableTest.aCardsJsonReadsBackAsTheCardsCopy`: a tank card's JSON (inventory, stream, and a stream of nothing, which writes no mole fractions) reads back as the card's own copy, with its conditions and tags. `read` is public for it.
 - `affected.mjs select --since ff37f440a`, less `LanguageFilesTest` and `UnitTextTest` (they wait for the translation commit): 280 result classes, 1801 tests, in `test`, `equipmentGates` and `holdGates`. One fails, `SimulatorColumnsTest.everyDoorFitsAtEveryWidthInChinese`: every door fits in Chinese, but the two new Paste hovers (`door.hint_paste`, `hint_paste_state`) have no `zh_cn` line until the translation commit.
 
 ## Not verified

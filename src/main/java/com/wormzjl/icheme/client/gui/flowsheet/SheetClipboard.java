@@ -161,7 +161,7 @@ public final class SheetClipboard {
      * and a feed's {@code crude}. Phases and solids are not read: a copy holds the whole composition. Text that is no such
      * object is no composition; one that is, but damaged, is refused.
      */
-    static Taken read(@Nullable String text, String unnamed) {
+    public static Taken read(@Nullable String text, String unnamed) {
         if (text == null || text.isBlank()) return NOTHING;
         JsonObject json;
         try {

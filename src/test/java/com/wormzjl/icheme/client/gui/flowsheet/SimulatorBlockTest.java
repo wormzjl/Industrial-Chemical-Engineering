@@ -732,7 +732,7 @@ class SimulatorBlockTest {
         assertTrue(rows.get(0).cells()[2].contains(","), "a template's conditions show");
         assertEquals("", rows.get(1).cells()[2], "and none where it has none");
         FileColumns.unsaved(t);
-        for (var key : List.of("store.saved", "store.design_saved", "store.design_refused", "store.too_large", "store.damaged", "store.parts", "store.read_only", "store.kept", "store.unreadable", "store.results_dropped", "store.autosave_failed", "file.on_clipboard", "file.clipboard_refused", "file.save_failed", "file.template_title", "file.column_title", "file.template_saved", "file.column_no_feed", "file.unsaved_title", "file.unsaved_foot", "file.discard", "file.to_clipboard", "door.copied", "door.pasted", "door.pasted_state", "door.paste_left", "door.clipboard_holds", "door.clipboard_stream", "clipboard.tank", "panel.copied"))
+        for (var key : List.of("store.saved", "store.design_saved", "store.design_refused", "store.too_large", "store.damaged", "store.parts", "store.read_only", "store.kept", "store.unreadable", "store.results_dropped", "store.autosave_failed", "file.on_clipboard", "file.clipboard_refused", "file.save_failed", "file.template_title", "file.column_title", "file.template_saved", "file.column_no_feed", "file.unsaved_title", "file.unsaved_foot", "file.discard", "file.to_clipboard", "door.copied", "door.pasted", "door.pasted_state", "door.paste_left", "door.clipboard_holds", "door.clipboard_stream", "clipboard.tank", "panel.copied", "door.clipboard_text", "door.paste_refused", "door.paste_none", "door.hint_paste", "door.hint_paste_state"))
             t.get("flowsheet." + key);
         assertTrue(t.missing.isEmpty(), () -> "missing " + t.missing);
     }
