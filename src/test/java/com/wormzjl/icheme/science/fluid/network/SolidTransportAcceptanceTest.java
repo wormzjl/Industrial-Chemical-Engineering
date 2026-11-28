@@ -26,6 +26,20 @@ class SolidTransportAcceptanceTest {
         return model.flashTP(350,p,n,()->{});
     }
     private PassiveNetwork.Pipe pipe(){return new PassiveNetwork.Pipe(3,0,1,new PipeResistance.Geometry(100,.05,.000045,0));}
+    /** Fines and a dilute solid ride the liquid at any flow, a still line included (owner 2026-11-28); a fines slush still does not flow. */
+    @Test void finesAndADiluteSolidRideTheLiquidAtAnyFlow() {
+        var demo=model.solids.require("icheme:demo_particle");
+        var fines=water(160000).withSolids(new SolidInventory(List.of(new SolidInventory.Population(demo,ParticleSize.micrometres("39"),100))));
+        var still=check(fines,pipe(),0,SolidMobility.Outlet.MIXED);
+        assertEquals(SolidMobility.Reason.MOBILE,still.reason(),"4 % of 39 µm grains");
+        assertEquals(0,still.minimumVelocity());
+        var dilute=water(160000).withSolids(new SolidInventory(List.of(new SolidInventory.Population(demo,ParticleSize.micrometres("100"),.1))));
+        assertEquals(SolidMobility.Reason.MOBILE,check(dilute,pipe(),0,SolidMobility.Outlet.MIXED).reason(),"4e-5 of 100 µm grains");
+        var depositing=water(160000).withSolids(new SolidInventory(List.of(new SolidInventory.Population(demo,ParticleSize.micrometres("100"),1))));
+        assertEquals(SolidMobility.Reason.DEPOSITION,check(depositing,pipe(),0,SolidMobility.Outlet.MIXED).reason(),"4e-4 of them");
+        var slush=water(160000).withSolids(new SolidInventory(List.of(new SolidInventory.Population(demo,ParticleSize.micrometres("39"),3000))));
+        assertEquals(SolidMobility.Reason.PACKED_SLURRY,check(slush,pipe(),1,SolidMobility.Outlet.MIXED).reason(),"fines at 55 % are a slush");
+    }
     @Test void suspensionBoundaryIsStrictAndReversalUsesTheSameLiquidVelocity() {
         var state=water(160000).withSolids(stock(1,100));var pipe=pipe();
         double dep=check(state,pipe,0,SolidMobility.Outlet.MIXED).minimumVelocity();

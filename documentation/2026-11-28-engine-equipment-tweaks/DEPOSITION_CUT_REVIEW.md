@@ -46,17 +46,24 @@ Two cuts were put to the owner with these numbers: a size of 74 µm (SRC) or 40 
 
 ## What moved
 
-- `SolidChainTransportTest`: the ten-vessel chain closed two pipes, now one. What crossed the first pipe before it closed is dilute in the second vessel, under 1e-4, and lays no bed. The interval takes 2 accepted and 1 rejected steps, against 29 and 6 measured before.
+- `SolidChainTransportTest`: the ten-vessel chain closed two pipes, now one. What crossed the first pipe before it closed is dilute in the second vessel, under 1e-4, and lays no bed. The interval takes 2 accepted and 1 rejected steps (measured); the test's comment gave 29 and 6 for two closures (read, not measured in this batch).
 - `SolidTransportAcceptanceTest`: its stock grades ran from 1 µm up, all fines now; they run from 41 µm up. The deposition boundary, the parallel branches' closures and the restart test read the same as before on the larger grades.
 - `SlurryTransportTest.finesAndDiluteSolidsLayNoBed`: the new law, its bounds, and the 0.95 mm/s of coke fines in crude.
+- `SolidTransportAcceptanceTest.finesAndADiluteSolidRideTheLiquidAtAnyFlow`: 39 µm grains at 4 % and 100 µm grains at 4e-5 read MOBILE on a still line, with no suspension velocity; 100 µm at 4e-4 read DEPOSITION; 39 µm grains at 55 % are still a slush.
+- The flowsheet sizer's `LINE_SOLIDS` row reads a limit of 0 m/s for a line of fines or dilute solids, which any flowing line meets.
 
 ## Tests
 
 - From `affected.mjs select --since ee6ff8261` (603 `test`, 9 `holdGates` classes and the solver regression), the changed classes' tests and their direct users ran: 25 `test` classes and the hold gates `HoldClassWorldsTest` and `CrudeUnitSampleTest`, 395 tests. Four failed, the tests above whose solids are now fines or dilute; after their update `SolidTransportAcceptanceTest` (10 tests) and `SolidChainTransportTest` (1) pass.
-- The rest of the selection, `fluidSolverRegression` and the GameTests are left to the final lane.
+- A review pass then ran the classes the code guide names for crystals and closures, which the first pick missed: `CrystalDepositionIslandTest`, `CrystalFlushBudgetTest`, `WaterIntoCryogenicMethaneTest`, `CrystalIslandRuntimeTest`, `LiquidCo2LetDownTest` and `PumpCavitationTest` (21 tests), `SolidTransportAcceptanceTest` with its new `finesAndADiluteSolidRideTheLiquidAtAnyFlow` (11), and the five deposition methods of `HoldClassWorldsTest` the lane leaves out (still pipe, suspension velocity, two closure carries, a crystal melting in a junction). All pass; nothing else moved.
+- `fluidSolverRegression` replays `chain-100.json`, which holds no solids: the cut cannot move it.
+- The rest of the selection and the GameTests are left to the final lane.
 
 ## Not covered
 
+- The game's 50 µm coke fines and NH4Cl stay above the size cut; only the share cut leaves them out, where they are under 1e-4.
+- A grade a player sets under 40 µm never deposits.
+- The two cuts are constants of the law, not server settings.
 - A slow line still deposits a coarse, concentrated solid at once, not after it has filled (the bed's time to fill is not modelled).
 - Fouling by dilute solids in exchangers is the fouling law's (`FoulingLaw`), not this test's.
 
