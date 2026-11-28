@@ -575,6 +575,14 @@ merge without per-package approval.
   INLET_WRONG_PHASE, then CLOSED. Not committed; kept as the worktree's `tmp/closure-1/option-a.patch`. The choice between
   the remaining routes is the owner's.
 
+- 2026-11-28: FILL-0, step 0 of the owner's route "Fill from the flow" (read, probes and a save read; no production
+  change): fittings stood in by empty vessels of V = holdupTau*A*100 fill at the line's free flow and pass nothing until
+  full, a pump primes once its suction floods, gas, flashing and dead-end rigs solve, closure 6e-14 or better (measured, at
+  the game's factor 4). At factor 1 every empty vessel under 0.0255 m3 stops the interval (`stateChange` counts its
+  ambient state's mass). A bag's U and a junction's m h differ by P V exactly. The review world's oil line would fill
+  47.7 t, at most 1,496 ticks. Design A recommended to the parent. Report and probes in the worktree's `tmp/fill-0/`
+  (probe tests uncommitted).
+
 
 ## Open items
 
