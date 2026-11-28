@@ -43,15 +43,29 @@ class SlurryTransportTest {
         assertFalse(SlurryTransport.immobile(1, 100));
     }
 
-    /** Fines under 40 µm and a solid under 1e-4 of a line's liquid and solids lay no bed (owner 2026-11-28); both bounds deposit. */
-    @Test void finesAndDiluteSolidsLayNoBed() {
-        assertFalse(SlurryTransport.deposits(Math.nextDown(40e-6), .3, 1), "a fine, however much");
-        assertTrue(SlurryTransport.deposits(40e-6, .3, 1));
-        assertFalse(SlurryTransport.deposits(1e-3, Math.nextDown(1e-4), 1), "a dilute solid, however large");
-        assertTrue(SlurryTransport.deposits(1e-3, 1e-4, 1));
-        assertFalse(SlurryTransport.deposits(1e-3, 0, 0), "nothing carried");
-        // The 50 µm coke fines of a crude cut stay in the test where they are not dilute: 1 mm/s in a 5 mPa.s crude.
-        assertEquals(9.5e-4, SlurryTransport.depositionVelocity(50e-6, 1200, 850, .005, 10), 1e-5);
+    /** A solid lays a bed where its share of a line's liquid and solids times its deposition velocity reaches 1e-4 m/s
+     * (owner 2026-11-28), the bound included; so a solid that settles slower rides at a higher share. */
+    @Test void aSolidLaysABedWhereItsShareTimesItsDepositionVelocityReachesTheBedFlux() {
+        assertTrue(SlurryTransport.deposits(1e-4, 1, 1));
+        assertFalse(SlurryTransport.deposits(Math.nextDown(1e-4), 1, 1));
+        assertTrue(SlurryTransport.deposits(.01, 1, .01), "1 % at 10 mm/s");
+        assertFalse(SlurryTransport.deposits(.01, 1, Math.nextDown(.01)));
+        assertFalse(SlurryTransport.deposits(.3, 1, 0), "a solid that settles at no speed");
+        assertFalse(SlurryTransport.deposits(0, 0, 1), "nothing carried");
+        // The least share that lays a bed: sand in water 0.7 % at 40 µm and 11 % at 10 µm; 50 µm coke in a 5 mPa.s crude 10 %.
+        assertEquals(.0072, SlurryTransport.BED_FLUX / SlurryTransport.depositionVelocity(40e-6, 2650, 998, .001, 10), .0002);
+        assertEquals(.112, SlurryTransport.BED_FLUX / SlurryTransport.depositionVelocity(10e-6, 2650, 998, .001, 10), .002);
+        assertEquals(.105, SlurryTransport.BED_FLUX / SlurryTransport.depositionVelocity(50e-6, 1200, 850, .005, 10), .002);
+    }
+
+    /** The deposition velocity's limit at no viscosity bounds it at every viscosity and reaches it as the viscosity goes. */
+    @Test void theDepositionVelocitysLimitBoundsItFromAbove() {
+        for (double d : new double[]{5e-6, 50e-6, 500e-6, 5e-3}) for (double mu : new double[]{1e-4, 1e-3, 1e-1}) {
+            assertTrue(SlurryTransport.depositionVelocityLimit(d, 2500, 1000, 10) > SlurryTransport.depositionVelocity(d, 2500, 1000, mu, 10), d + " m, " + mu + " Pa.s");
+        }
+        assertEquals(SlurryTransport.depositionVelocityLimit(5e-3, 2500, 1000, 10), SlurryTransport.depositionVelocity(5e-3, 2500, 1000, 1e-9, 10), 1e-3);
+        assertEquals(0, SlurryTransport.depositionVelocityLimit(1e-4, 1000, 1000, 10));
+        assertEquals(SlurryTransport.depositionVelocityLimit(1e-4, 500, 1000, 10), SlurryTransport.depositionVelocityLimit(1e-4, 1500, 1000, 10));
     }
 
     @Test void TraceCutoffIsStrictAndCanBeDisabledWithoutTreatingZeroAsPresent() {

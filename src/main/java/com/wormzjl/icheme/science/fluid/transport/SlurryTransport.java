@@ -18,19 +18,14 @@ public final class SlurryTransport {
     public static final double SLUSH_FRACTION = 0.5;
     public static final double DEFAULT_TRACE_VOLUME_FRACTION = 1e-8;
     /**
-     * The size below which a solid is part of its carrier liquid and lays no bed in a line (owner 2026-11-28): the
-     * homogeneous fines of Wilson and Sellgren's four-component model (Sellgren and Wilson 2007, about 40 µm). By
-     * {@link #depositionVelocity} a 40 µm solid of 2650 kg/m3 in water needs 14 mm/s, and 50 µm coke in a 5 mPa.s crude
-     * 1 mm/s.
+     * The least solids flux, m/s, at which a solid lays a bed in a line (owner 2026-11-28): its share of the line's carried
+     * volume (liquid and solids) times its {@link #depositionVelocity}. Below that velocity a line lays every particle it
+     * receives, so a bed packed at 0.6 fills a line of length L fastest at the deposition velocity, in 0.6 L / (share V_D):
+     * a 10 m line in 17 process hours at this flux. Derived from that bound, not a published figure. A solid that settles
+     * slower, being small or light or in a viscous liquid, rides at a higher share: sand in water lays a bed from 0.7 % at
+     * 40 µm and 11 % at 10 µm, 50 µm coke in a 5 mPa.s crude from 10 %, 0.25 mm CO2 crystals in LNG from 1e-4.
      */
-    public static final double FINES_DIAMETER = 40e-6;
-    /**
-     * The share of a line's carried volume (its liquid and solids) below which a solid lays no bed in it (owner
-     * 2026-11-28). Below its deposition velocity every particle reaching a line settles, so a bed packed at 0.6 fills a
-     * 10 m line at 1 m/s in 17 process hours at this share, and at 0.1 m/s in ten times that. The deposition correlations
-     * and their experiments start near 0.5 % (Oroskar and Turian 1980; Rice et al. 2015).
-     */
-    public static final double DILUTE_FRACTION = 1e-4;
+    public static final double BED_FLUX = 1e-4;
 
     /** Captured solid transport settings; changing them never changes a material or energy basis. {@link #defaults} is the one
      * statement of their defaults: the server config and an unconfigured filter ({@code InlineFilter.empty}) read it. */
@@ -92,12 +87,25 @@ public final class SlurryTransport {
     }
 
     /**
-     * Whether a solid of {@code diameter} m, {@code solidVolume} of a line's carried {@code carriedVolume} (its liquid and
-     * solids, m3 alike), can lay a bed: it is no fine ({@link #FINES_DIAMETER}) and not dilute ({@link #DILUTE_FRACTION}).
-     * Fines and a dilute solid ride the liquid at any flow. Both bounds count as depositing.
+     * The Newton limit of {@link #depositionVelocity}, its value at no viscosity: an upper bound on it for every carrier
+     * viscosity, which a caller can read before it evaluates one. 0 where the densities are equal.
      */
-    public static boolean deposits(double diameter, double solidVolume, double carriedVolume) {
-        return diameter >= FINES_DIAMETER && carriedVolume > 0 && solidVolume >= DILUTE_FRACTION * carriedVolume;
+    public static double depositionVelocityLimit(double diameter, double particleDensity,
+                                                 double carrierDensity, double suspensionMultiplier) {
+        positive(diameter, "particle diameter");
+        positive(particleDensity, "particle density");
+        positive(carrierDensity, "carrier density");
+        positive(suspensionMultiplier, "suspension multiplier");
+        return suspensionMultiplier * Math.sqrt(Math.abs(particleDensity / carrierDensity - 1) * PassiveStepSolver.GRAVITY * diameter / 0.3);
+    }
+
+    /**
+     * Whether a solid filling {@code solidVolume} of a line's carried {@code carriedVolume} (its liquid and solids, m3
+     * alike) lays a bed there below its deposition velocity {@code depositionVelocity}: its share times that velocity
+     * reaches {@link #BED_FLUX}. The bound counts as depositing. A solid that settles at no speed lays none.
+     */
+    public static boolean deposits(double solidVolume, double carriedVolume, double depositionVelocity) {
+        return carriedVolume > 0 && depositionVelocity > 0 && solidVolume * depositionVelocity >= BED_FLUX * carriedVolume;
     }
 
     /** The agreed cutoff is strict: a phase exactly at the threshold remains mobile. */

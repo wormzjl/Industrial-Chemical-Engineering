@@ -62,16 +62,17 @@ class SolidChainTransportTest {
         // the headroom covers a different event instant, not a different order of work.
         assertTrue(result.acceptedSubsteps()<=50,"accepted="+result.acceptedSubsteps());
         assertTrue(result.rejectedSubsteps()<=16,"rejected="+result.rejectedSubsteps());
-        // The slurry's own pipe closes. What crossed it first is dilute in the second vessel, below
-        // SlurryTransport.DILUTE_FRACTION of its liquid and solids, and lays no bed: the next pipe stays open
+        // The slurry's own pipe closes. What crossed it first is too dilute in the second vessel for how fast it settles
+        // (share times deposition velocity under SlurryTransport.BED_FLUX) and lays no bed: the next pipe stays open
         // (owner 2026-11-28; it closed too before).
         assertEquals(1,result.graph().pipes().stream().filter(p->p.blockedDirections()!=0).count(),"one deposition closure");
         assertNotEquals(0,result.graph().pipes().getFirst().blockedDirections(),"on the slurry's own pipe");
         assertEquals(1,reasons(result,"DEPOSITION"));
         var second=result.graph().reservoirs().get(1).state();
         double solids=second.solidMoments().volume();
-        assertTrue(solids>0&&solids<com.wormzjl.icheme.science.fluid.transport.SlurryTransport.DILUTE_FRACTION*(second.condensedVolume()+solids),
-                "the second vessel's solids are dilute: "+solids+" m3 in "+second.condensedVolume());
+        assertTrue(solids>0,"solids crossed the first pipe");
+        assertEquals(0,com.wormzjl.icheme.science.fluid.transport.SolidMobility.donor(model,second,model.defaultParticles()).requiredVelocity(),
+                "the second vessel's solids ask for no suspension velocity: "+solids+" m3 in "+second.condensedVolume());
         assertSolidMassClosed(result,100);
         assertEquals(5,result.advancedSeconds());
         System.out.printf(Locale.ROOT,"solid chain: 10 nodes 5 s ms=%d accepted=%d rejected=%d reasons=%s%n",

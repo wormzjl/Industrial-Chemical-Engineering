@@ -10,7 +10,7 @@ Purpose: nine small tweaks and fixes the owner listed on 2026-11-28:
 - A flare that burns liquid smokes more, and a thick liquid falls unburnt, by its viscosity (added later the same day).
 - Pipes from 0.8 to 0.95 m, their flanges and valves past the block, machine nozzles still at most 0.8 m (added later the same day).
 - A simulator feed's Paste takes a composition copied as JSON on the system clipboard (added later the same day).
-- Fines under 40 µm and solids under 1e-4 of a line's liquid leave the pipe deposition test (added later the same day).
+- A solid lays a bed in a line only where its share times its deposition velocity reaches 1e-4 m/s, so finer and slower-settling solids ride at a higher share (added later the same day).
 
 Lane: equipment and rotating machinery. The batch touches these files:
 
@@ -35,7 +35,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
 - [PRIME_MOVER_EFFICIENCY_REVIEW.md](PRIME_MOVER_EFFICIENCY_REVIEW.md): the efficiency law of each family, with its data, sources, fit and scatter, and the results that moved (fuel, exhaust, stacks, nozzles, layouts).
 - [EQUIPMENT_TWEAKS_REVIEW.md](EQUIPMENT_TWEAKS_REVIEW.md): the other four fixes, each with the reading taken, what the code did and the change.
 - [LARGE_PIPES_REVIEW.md](LARGE_PIPES_REVIEW.md): pipes from 0.8 to 0.95 m, the owner's four choices (flange A, 0.95 m, step down C, sizer F), what moved and what did not.
-- [DEPOSITION_CUT_REVIEW.md](DEPOSITION_CUT_REVIEW.md): the literature behind a size and a share below which a solid lays no bed, the owner's choice (40 µm, 1e-4), the change and what moved.
+- [DEPOSITION_CUT_REVIEW.md](DEPOSITION_CUT_REVIEW.md): the literature and the fill-time bound behind a share, rising as a solid settles slower, below which it lays no bed; the owner's choices (first 40 µm and 1e-4, then the flux form, share × V_D ≥ 1e-4 m/s, with no size cut and no floor), the change and what moved.
 - [PASTE_JSON_REVIEW.md](PASTE_JSON_REVIEW.md): a feed's Paste reads the system clipboard's JSON first (owner's option A), the JSON it reads and refuses, and every copy writing JSON.
 - [FLARE_LIQUID_REVIEW.md](FLARE_LIQUID_REVIEW.md): the flare's liquid law, its sources and anchors, the split of its releases, the new alarm, and a defect found on the way (the flare read an island's amounts against the world's list).
 
@@ -69,7 +69,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - `PhysicalRegistry.Resized`; `NOZZLE_TOO_SMALL` removed.
   - `en_us.json`: `line_resized_stepped`, and the bore hint and invalid-entry text.
 - Deposition cut:
-  - `SlurryTransport.FINES_DIAMETER`, `DILUTE_FRACTION` and `deposits`.
+  - `SlurryTransport.BED_FLUX`, `deposits` and `depositionVelocityLimit`.
   - `SolidMobility.donor` and `check`: a suspension velocity only from a solid that can lay a bed; DEPOSITION only above 0.
 - Paste JSON:
   - `SheetClipboard.Board`, `board`, `copy(held, json)`, `Taken`, `pasting`, `read` and `json`.
@@ -84,7 +84,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - `FlareTest`, `ReleasesTest` and `FlareRuntimeTest`: the flare's liquid.
   - `LineGeometryTest`, `PipeLineResizeTest` and `LimitTest`: the large pipes.
   - `SimulatorBlockTest`: three new tests for the paste of JSON.
-  - `SlurryTransportTest.finesAndDiluteSolidsLayNoBed`; `SolidChainTransportTest` (one closure, not two) and `SolidTransportAcceptanceTest` (grades from 41 µm): the deposition cut.
+  - `SlurryTransportTest` (the law and the velocity's limit); `SolidChainTransportTest` (one closure, not two) and `SolidTransportAcceptanceTest` (grades from 41 µm, a still-line test of the law): the deposition cut.
 
 ## Open items
 
@@ -148,3 +148,4 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
 - 2026-11-28: the owner: "Remove particles below a reasonable size & fraction from pipe deposition calculations, research first". Literature searched, from abstracts and secondary sources (Sellgren and Wilson 2007, Oroskar and Turian 1980, Rice et al. 2015, PNNL-17639) and the game's law run on its own solids; two cuts asked, the owner chose 40 µm and 1e-4. See [DEPOSITION_CUT_REVIEW.md](DEPOSITION_CUT_REVIEW.md).
   - Of `affected.mjs select --since ee6ff8261` (603 `test` classes, 9 `holdGates`, the solver regression), the changed classes' tests and their direct users ran: 25 `test` classes and two hold gates, 395 tests. Four failed on solids now fines or dilute; updated, `SolidTransportAcceptanceTest` (10) and `SolidChainTransportTest` (1) pass. The rest is left to the final lane.
   - Committed as `d0e1913aa`. A review pass ran the crystal and closure classes the code guide names (six classes, 21 tests), `SolidTransportAcceptanceTest` with a new check-level test (11) and `HoldClassWorldsTest`'s five left-out deposition methods: all pass. `chain-100.json` holds no solids, so `fluidSolverRegression` cannot move.
+- 2026-11-28: the owner asked how the two cuts interact (both must hold, each solid on its own share), then: "a lower particle size can have higher loading". A fill-time bound at the deposition velocity gives a flux form, share × V_D ≥ 1e-4 m/s, the 17 h of the first choice; run on the tests' loadings first. The owner chose the flux form, no 40 µm cut, no 1e-4 floor. Built: `BED_FLUX`, `deposits` on the velocity, `depositionVelocityLimit` as a viscosity-free pre-screen; tests updated. The same classes, each whole with the methods the lane leaves out: 27 `test` classes and two hold gates, 447 tests, all pass.

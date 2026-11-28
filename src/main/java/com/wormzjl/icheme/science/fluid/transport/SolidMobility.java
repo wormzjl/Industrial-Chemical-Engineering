@@ -46,7 +46,8 @@ public final class SolidMobility {
      * Everything {@link #check} decides from the donor alone: the two carrier-viscosity tests,
      * whether any of its solids is large enough to matter for blockage, the largest of their sizes
      * and the largest suspension velocity they ask for: of the solids that can lay a bed
-     * ({@link SlurryTransport#deposits}: no fine and not dilute, owner 2026-11-28), 0 where none can.
+     * ({@link SlurryTransport#deposits}: share times deposition velocity at least {@link SlurryTransport#BED_FLUX},
+     * owner 2026-11-28), 0 where none can.
      *
      * <p>One size per solid (owner decision D23, amended 2026-10-15). A solid's populations are read as one: its total
      * volume decides whether it matters for blockage, and its size is the stock's size of it
@@ -64,12 +65,12 @@ public final class SolidMobility {
      */
     public record Donor(boolean immobileOrganic, boolean immobileWater, boolean active,
                         double liquidVolume, double solidVolume, double largestDiameter, double requiredVelocity) {}
-    /** {@link Donor} for one state. A donor with no solid that can lay a bed costs the two carrier tests and nothing
-     * else: no deposition velocity, no mixture viscosity. */
+    /** {@link Donor} for one state. A donor none of whose solids can lay a bed by {@link SlurryTransport#depositionVelocityLimit}
+     * costs the two carrier tests and its liquid's density: no mixture viscosity, no deposition velocity. */
     public static Donor donor(FluidThermodynamics model, FluidThermodynamics.State state, double[] particles) {
         boolean immobileOrganic=immobile(model,state,FluidThermodynamics.OIL,particles),immobileWater=immobile(model,state,FluidThermodynamics.AQUEOUS,particles);
         double liquidVolume=state.condensedVolume(),carried=liquidVolume+state.solidMoments().volume();
-        boolean active=false,carrier=false;double largest=0,required=0,carrierDensity=0,carrierViscosity=0;
+        boolean active=false;double largest=0,required=0,carrierDensity=Double.NaN,carrierViscosity=Double.NaN,multiplier=model.solidSettings.suspensionMultiplier();
         var solids=state.solids();var populations=solids.populations();
         // A solid's populations are adjacent in key order (material first).
         for(int first=0,next;first<populations.size();first=next) {
@@ -79,18 +80,19 @@ public final class SolidMobility {
             double diameter=(next==first+1?populations.get(first).size():solids.size(material.id())).diameterMetres();
             active=true;
             largest=Math.max(largest,diameter);
-            // Fines and a dilute solid ride the liquid at any flow: they lay no bed (owner 2026-11-28).
-            if(liquidVolume>0&&SlurryTransport.deposits(diameter,volume,carried)) {
-                if(!carrier) {
-                    double liquidMass=model.slotMass(state,FluidThermodynamics.State.LIQUID)+model.slotMass(state,FluidThermodynamics.State.AQUEOUS);
-                    double mu=0;
-                    for(int slot:new int[]{FluidThermodynamics.State.LIQUID,FluidThermodynamics.State.AQUEOUS})
-                        if(state.slotVolume(slot)>0)mu+=state.slotVolume(slot)*model.slotViscosity(state,slot,null,null,particles);
-                    carrierDensity=liquidMass/liquidVolume;carrierViscosity=mu/liquidVolume;carrier=true;
-                }
-                required=Math.max(required,SlurryTransport.depositionVelocity(diameter,
-                        material.density(),carrierDensity,carrierViscosity,model.solidSettings.suspensionMultiplier()));
+            if(liquidVolume<=0)continue;
+            // A solid lays a bed where its share times its deposition velocity reaches the bed flux (owner 2026-11-28). The
+            // velocity's limit at no viscosity bounds it from above: a solid that misses even that asks for no viscosity.
+            if(Double.isNaN(carrierDensity))carrierDensity=(model.slotMass(state,FluidThermodynamics.State.LIQUID)+model.slotMass(state,FluidThermodynamics.State.AQUEOUS))/liquidVolume;
+            if(!SlurryTransport.deposits(volume,carried,SlurryTransport.depositionVelocityLimit(diameter,material.density(),carrierDensity,multiplier)))continue;
+            if(Double.isNaN(carrierViscosity)) {
+                double mu=0;
+                for(int slot:new int[]{FluidThermodynamics.State.LIQUID,FluidThermodynamics.State.AQUEOUS})
+                    if(state.slotVolume(slot)>0)mu+=state.slotVolume(slot)*model.slotViscosity(state,slot,null,null,particles);
+                carrierViscosity=mu/liquidVolume;
             }
+            double velocity=SlurryTransport.depositionVelocity(diameter,material.density(),carrierDensity,carrierViscosity,multiplier);
+            if(SlurryTransport.deposits(volume,carried,velocity))required=Math.max(required,velocity);
         }
         return new Donor(immobileOrganic,immobileWater,active,liquidVolume,state.solidMoments().volume(),largest,required);
     }
@@ -104,8 +106,9 @@ public final class SolidMobility {
      * refused on the first one too wide for the bore, which reports no suspension velocity at all, so taking the largest
      * refuses on exactly the same donors and reports the same velocity everywhere it is read. A slurry whose solids fill
      * {@link SlurryTransport#SLUSH_FRACTION} of its condensed volume is a slush and does not flow (owner decision D23).
-     * Only a solid that can lay a bed asks for a suspension velocity (owner 2026-11-28): a donor whose solids are all fines
-     * or dilute, or settle at no speed, deposits nothing; the bore and the slush still read every solid above the trace.
+     * Only a solid that can lay a bed asks for a suspension velocity (owner 2026-11-28): a donor whose solids are all too
+     * dilute for how fast they settle, or settle at no speed, deposits nothing; the bore and the slush still read every
+     * solid above the trace.
      */
     public static Check check(Donor prepared, FluidThermodynamics.State donor,
                               PassiveNetwork.Pipe pipe, double massFlow, Outlet outlet, double drawnMass) {

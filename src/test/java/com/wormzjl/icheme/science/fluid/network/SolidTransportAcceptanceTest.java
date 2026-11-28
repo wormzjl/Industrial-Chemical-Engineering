@@ -14,7 +14,9 @@ class SolidTransportAcceptanceTest {
     private final FluidThermodynamics model=FluidTestSupport.networkModel();
     /** The mobility check of a bulk withdrawal from {@code donor}, as the solid event integrator makes it. */
     private SolidMobility.Check check(FluidThermodynamics.State donor,PassiveNetwork.Pipe pipe,double massFlow,SolidMobility.Outlet outlet){return SolidMobility.check(SolidMobility.donor(model,donor,model.defaultParticles()),donor,pipe,massFlow,outlet,donor.mass());}
-    /** {@code count} grades of {@code total} kg from 41 µm up: above the fines (owner 2026-11-28), so a slurry of them can lay a bed. */
+    /** {@code count} grades of {@code total} kg from 41 µm up: 100 kg of them in a cubic metre of water lays a bed (their share
+     * times their deposition velocity at least 13 times {@link com.wormzjl.icheme.science.fluid.transport.SlurryTransport#BED_FLUX},
+     * owner 2026-11-28); eight grades from 1 µm, a 4.5 µm stock, would ride the water at a sixth of it. */
     private SolidInventory stock(int count,double total) {
         var entries=new ArrayList<SolidInventory.Population>();
         for(int i=0;i<count;i++)entries.add(new SolidInventory.Population(model.solids.require("icheme:demo_particle"),ParticleSize.micrometres(Integer.toString(41+i)),total/count));
@@ -26,19 +28,22 @@ class SolidTransportAcceptanceTest {
         return model.flashTP(350,p,n,()->{});
     }
     private PassiveNetwork.Pipe pipe(){return new PassiveNetwork.Pipe(3,0,1,new PipeResistance.Geometry(100,.05,.000045,0));}
-    /** Fines and a dilute solid ride the liquid at any flow, a still line included (owner 2026-11-28); a fines slush still does not flow. */
-    @Test void finesAndADiluteSolidRideTheLiquidAtAnyFlow() {
+    /**
+     * A solid too dilute for how fast it settles rides the liquid at any flow, a still line included (owner 2026-11-28): it
+     * lays a bed only where its share times its deposition velocity reaches 1e-4 m/s, so finer grains ride at a higher
+     * share. In water at 350 K: 5 µm grains at 4 % (V_D 0.56 mm/s) ride at a fifth of it, 20 µm grains (8.8 mm/s) lay a bed
+     * at 3 times it, 100 µm grains (0.17 m/s) ride at 4e-5 and lay a bed at 4e-3. A slush of fines still does not flow.
+     */
+    @Test void aSolidTooDiluteForItsSettlingRidesTheLiquidAtAnyFlow() {
         var demo=model.solids.require("icheme:demo_particle");
-        var fines=water(160000).withSolids(new SolidInventory(List.of(new SolidInventory.Population(demo,ParticleSize.micrometres("39"),100))));
-        var still=check(fines,pipe(),0,SolidMobility.Outlet.MIXED);
-        assertEquals(SolidMobility.Reason.MOBILE,still.reason(),"4 % of 39 µm grains");
+        java.util.function.BiFunction<String,Double,FluidThermodynamics.State> slurry=(um,kg)->water(160000).withSolids(new SolidInventory(List.of(new SolidInventory.Population(demo,ParticleSize.micrometres(um),kg))));
+        var still=check(slurry.apply("5",100.),pipe(),0,SolidMobility.Outlet.MIXED);
+        assertEquals(SolidMobility.Reason.MOBILE,still.reason(),"4 % of 5 µm grains");
         assertEquals(0,still.minimumVelocity());
-        var dilute=water(160000).withSolids(new SolidInventory(List.of(new SolidInventory.Population(demo,ParticleSize.micrometres("100"),.1))));
-        assertEquals(SolidMobility.Reason.MOBILE,check(dilute,pipe(),0,SolidMobility.Outlet.MIXED).reason(),"4e-5 of 100 µm grains");
-        var depositing=water(160000).withSolids(new SolidInventory(List.of(new SolidInventory.Population(demo,ParticleSize.micrometres("100"),1))));
-        assertEquals(SolidMobility.Reason.DEPOSITION,check(depositing,pipe(),0,SolidMobility.Outlet.MIXED).reason(),"4e-4 of them");
-        var slush=water(160000).withSolids(new SolidInventory(List.of(new SolidInventory.Population(demo,ParticleSize.micrometres("39"),3000))));
-        assertEquals(SolidMobility.Reason.PACKED_SLURRY,check(slush,pipe(),1,SolidMobility.Outlet.MIXED).reason(),"fines at 55 % are a slush");
+        assertEquals(SolidMobility.Reason.DEPOSITION,check(slurry.apply("20",100.),pipe(),0,SolidMobility.Outlet.MIXED).reason(),"4 % of 20 µm grains");
+        assertEquals(SolidMobility.Reason.MOBILE,check(slurry.apply("100",.1),pipe(),0,SolidMobility.Outlet.MIXED).reason(),"4e-5 of 100 µm grains");
+        assertEquals(SolidMobility.Reason.DEPOSITION,check(slurry.apply("100",10.),pipe(),0,SolidMobility.Outlet.MIXED).reason(),"4e-3 of them");
+        assertEquals(SolidMobility.Reason.PACKED_SLURRY,check(slurry.apply("5",3000.),pipe(),1,SolidMobility.Outlet.MIXED).reason(),"fines at 55 % are a slush");
     }
     @Test void suspensionBoundaryIsStrictAndReversalUsesTheSameLiquidVelocity() {
         var state=water(160000).withSolids(stock(1,100));var pipe=pipe();
