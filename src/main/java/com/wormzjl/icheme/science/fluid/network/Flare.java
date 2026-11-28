@@ -153,6 +153,37 @@ public final class Flare {
         return rich * Math.clamp(load / SOOT_LOAD, 0, 1);
     }
 
+    /**
+     * A hydrocarbon liquid that reaches the tip (batch 2026-11-28-engine-equipment-tweaks, owner option B; a game-level rule
+     * set on the sources of FLARE_LIQUID_REVIEW.md, not a droplet burnout model): the burnt liquid's soot yield, by mass,
+     * {@link #LIQUID_SOOT} plus {@link #LIQUID_SOOT_SLOPE} per decade of its viscosity over {@link #LIQUID_SOOT_VISCOSITY}
+     * Pa·s, from {@link #LIQUID_SOOT_MIN} to {@link #LIQUID_SOOT_MAX}; and the share that falls unburnt, none up to
+     * {@link #UNBURNT_VISCOSITY} Pa·s and all of it a decade above.
+     */
+    public static final double LIQUID_SOOT = .04, LIQUID_SOOT_SLOPE = .04, LIQUID_SOOT_MIN = .02, LIQUID_SOOT_MAX = .12, LIQUID_SOOT_VISCOSITY = .01, UNBURNT_VISCOSITY = .3;
+    /** Viscosities above this, Pa·s, read as this: the laws are flat there. */
+    static final double MAX_VISCOSITY = 1e6;
+
+    /**
+     * The share of a burnt liquid's mass that leaves as soot, of viscosity {@code viscosity} Pa·s (its oil viscosity at the
+     * drum it leaves): clamp(0.04 + 0.04 log10(μ / 0.01 Pa·s), 0.02, 0.12). A light liquid (3.16 mPa·s and below, or no
+     * viscosity) gives 2 %, a light crude (10 mPa·s) 4 %, 100 mPa·s 8 %, a residue (1000 mPa·s and above) 12 %.
+     */
+    public static double liquidSoot(double viscosity) {
+        if (!(viscosity > 0)) return LIQUID_SOOT_MIN;
+        double decades = DeterministicMath.log10(Math.min(viscosity, MAX_VISCOSITY) / LIQUID_SOOT_VISCOSITY);
+        return Math.clamp(LIQUID_SOOT + LIQUID_SOOT_SLOPE * decades, LIQUID_SOOT_MIN, LIQUID_SOOT_MAX);
+    }
+
+    /**
+     * The share of a liquid of viscosity {@code viscosity} Pa·s that the flame does not burn and that falls from the tip:
+     * clamp(log10(μ / 0.3 Pa·s), 0, 1). None below 300 mPa·s (or with no viscosity), 0.52 at 1000, all of it from 3000.
+     */
+    public static double unburnt(double viscosity) {
+        if (!(viscosity > 0)) return 0;
+        return Math.clamp(DeterministicMath.log10(Math.min(viscosity, MAX_VISCOSITY) / UNBURNT_VISCOSITY), 0, 1);
+    }
+
     /** The gas's exit velocity at a tip {@code tip} m across, m/s: {@code massFlow} kg/s at {@code density} kg/m³ over the tip's area. */
     public static double exitVelocity(double massFlow, double density, double tip) {
         return density > 0 && tip > 0 ? Math.max(0, massFlow) / density / tipArea(tip) : 0;

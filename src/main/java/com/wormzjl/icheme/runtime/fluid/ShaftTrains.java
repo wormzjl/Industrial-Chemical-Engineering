@@ -839,7 +839,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         // The prime movers' fuel valves and steam coils' gas.
         if (primeMovers != null) primeMovers.plans(graph, fuelTargets, out, start, fuel -> health != null && health.failed(fuel));
         // The flares' tip limits.
-        if (flares != null) flares.plans(graph, out);
+        if (flares != null) flares.plans(island, graph, coordinator.model(island), out);
         if (!shares.isEmpty() || !governorTargets.isEmpty()) for (var pipe : graph.pipes()) {
             long id = graph.reservoirs().get(pipe.first()).id();
             ShaftPlan plan = null;
@@ -979,7 +979,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             }
         }
         // The flares' flow, heat and status.
-        if (flares != null) flares.booked(start, end, result);
+        if (flares != null) flares.booked(island, start, end, result, coordinator.model(island));
         // The chimneys' release and status.
         if (chimneys != null) {
             chimneys.sync();

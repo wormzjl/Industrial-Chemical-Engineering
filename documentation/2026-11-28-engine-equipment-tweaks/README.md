@@ -1,12 +1,13 @@
 # Engine and equipment tweaks
 
-Purpose: five small tweaks and fixes the owner listed on 2026-11-28:
+Purpose: six small tweaks and fixes the owner listed on 2026-11-28:
 
 - Prime mover efficiency rises with size, from a stated source.
 - The creative motor draws its machine's shaft.
 - Installing on a vessel needs only a click on it.
 - The blanketing valve and the PSV get their own item models.
 - A built column's valves and drums have no data socket.
+- A flare that burns liquid smokes more, and a thick liquid falls unburnt, by its viscosity (added later the same day).
 
 Lane: equipment and rotating machinery. The batch touches these files:
 
@@ -14,18 +15,20 @@ Lane: equipment and rotating machinery. The batch touches these files:
 - `science/equipment` (`PrimeMoverDesign`, `ProcessUnit`, `EquipmentShape`, `ShapeRasterizer`, the valve geometries).
 - `runtime/fluid/ShaftTrains` and `FluidWorldAuthority.ShaftHost`.
 - `runtime/instrument`, `runtime/control/ControlHosts` and `runtime/assembly/AssemblyService`.
+- The flare: `science/fluid/network/Flare`, `runtime/fluid/Flares`, `Releases` and `EquipmentAlarm`.
 - The client models.
 
 Class: tweaks and defect fixes.
 
 Hot files: `FluidWorldAuthority`, `EquipmentShape` and `ShapeRasterizer` are also changed by the port-lines batch (`claude/port-lines-and-desalter-unit-211126`). The two batches change different hunks: this batch adds a record field and the shaft host's size calls. The second batch to merge resolves the overlap.
 
-Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged. The changed classes' tests and the equipment gates pass; the rest of the selection is left to the final lane. The turbine body is snapped to the block grid (owner's option B). No merge preparation yet.
+Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged. The changed classes' tests and the equipment gates pass; the rest of the selection is left to the final lane. The turbine body is snapped to the block grid (owner's option B). The flare's liquid law is the owner's option B. No merge preparation yet.
 
 ## Documents
 
 - [PRIME_MOVER_EFFICIENCY_REVIEW.md](PRIME_MOVER_EFFICIENCY_REVIEW.md): the efficiency law of each family, with its data, sources, fit and scatter, and the results that moved (fuel, exhaust, stacks, nozzles, layouts).
 - [EQUIPMENT_TWEAKS_REVIEW.md](EQUIPMENT_TWEAKS_REVIEW.md): the other four fixes, each with the reading taken, what the code did and the change.
+- [FLARE_LIQUID_REVIEW.md](FLARE_LIQUID_REVIEW.md): the flare's liquid law, its sources and anchors, the split of its releases, the new alarm, and a defect found on the way (the flare read an island's amounts against the world's list).
 
 ## Code areas
 
@@ -46,29 +49,38 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
 - Column sockets:
   - `AssemblyService.columnHolds` and `rebindParts`.
   - `ControlHosts.bind` and `columnPart`.
+- Flare liquid:
+  - `Flare.liquidSoot` and `unburnt`.
+  - `Flares.booked` and `plans` (now with the island and its model), `Flares.Liquid`, `View.liquidFlow`.
+  - `Releases.Flame` and the flare case of `book`, `formulaMass`.
+  - `EquipmentAlarm.LIQUID_CARRYOVER` and its `en_us.json` key.
 - Tests:
   - `PrimeMoverTest`: moved pins, and the new test `efficiencyRisesWithSize`.
   - `ShaftCouplingTest.aCreativeMotorDrawsTheShaftOfTheMachineItDrives`.
   - `compat/layouts/layouts.txt`: five gas turbine rows.
   - `pipe-reflections.csv`: the two gas turbine rows.
+  - `FlareTest`, `ReleasesTest` and `FlareRuntimeTest`: the flare's liquid.
 
 ## Open items
 
 - Against 0.37.2, 3 of the 16 gas turbine packages change a nozzle-to-shaft gap by one block: both IND-5 packages and IND-15's heat-recovery package. A placed unit of these refreshes with one connection off by a block, which only affects test worlds. The efficiency review, "The turbine body on the block grid".
 - Owner's choice: one law per gas turbine family (the fleet fit), or two laws for aeroderivative and frame (keeps the classes, loses a monotone catalogue). The fleet fit is built. AE-50 goes from 41 to 38.8 %, HD-130 from 35 to 40.4 %. The efficiency review, "The scatter the law smooths".
+- Owner's choice: the flare's exit velocity counts a liquid as gas, so a run that is mostly liquid reads FLAME OUT and its liquid falls whole. Keep it, or count only the gas phase. The flare liquid review, "An open point for the owner".
+- `Chimneys` takes the world's molar masses the way `Flares` did before its fix: a candidate defect, not checked.
 - Test coverage: `affected.mjs select` picked 509 `test` classes, 6 `holdGates` and 35 `equipmentGates`. 32 `test` classes (the changed classes' tests and their direct users) and all 35 `equipmentGates` classes ran. The rest, the hold gates and the GameTests are left to the final lane.
 - Merge preparation, when the owner asks for it:
   - `CHANGELOG.md`.
   - The `mod_version` proposal.
-  - The code guide: `rotating-machinery.md` for the prime mover law and the creative motor's shaft size; the instruments and control chapters for the click install and the column parts' sockets.
+  - The code guide: `rotating-machinery.md` for the prime mover law and the creative motor's shaft size; the instruments and control chapters for the click install and the column parts' sockets; `fluid-laws.md`, `runtime-units.md` and `pollution.md` for the flare's liquid.
   - The tutorial.
   - The final lane.
-  - No translation commit: `en_us.json` is unchanged.
+  - The translation commit: `en_us.json` gains the alarm text `gui.icheme.control.alarm.liquid_carryover`.
 - To be seen in game by the owner, at most one check:
   - The two item icons.
   - The install by click on a large vessel.
   - A column's drums and valves losing their sockets on completion and getting them back on removal.
   - The creative motor's stub size.
+  - A flare's LIQUID CARRYOVER alarm and the rain at its foot.
 
 ## History
 
@@ -90,3 +102,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - Of the left-out methods: every shaft end meets a free block. The nozzle check fails on the engine MS-5000, a known failure on `main`, and passes for every gas turbine when run on those alone.
   - A result page was shown to the owner.
 - 2026-11-28: the owner: no old-save matching. `PrimeMover.ofRating` is the exact match of 0.37.2 again, and `anEarlierRatingStillNamesItsModel` is removed. A shaft unit placed before this batch carries an engine rating that no longer matches; it is a test world. The 32 `test` classes (421 tests) and the 35 `equipmentGates` classes (339 tests) pass.
+- 2026-11-28: the owner: "Add some debuff for flare burning liquid (pollution for incomplete combustion) and maybe scale it with viscosity". Three laws were drawn on an option board (scratch); the owner chose B, soot and rain.
+  - `Flare.liquidSoot` and `unburnt` by the oil viscosity at the vessel the run leaves. `Flares` reads the run's liquid and books no heat for its unburnt share. `Releases` books the burnt liquid's soot at the tip and the unburnt liquid at the foot by the spill law. The new alarm LIQUID CARRYOVER, with its `en_us.json` text.
+  - Found on the way: `Flares` read an island's amounts against the world's list. It now maps them first. Nothing moves on an island with the world's list.
+  - 18 test classes (251 tests) pass: the changed classes' tests and their direct users in the selection. A run of liquid toluene into a tip reads FLAME OUT, because the tip's exit velocity counts the liquid as gas; this goes to the owner.

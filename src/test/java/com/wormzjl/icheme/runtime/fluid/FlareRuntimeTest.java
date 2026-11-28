@@ -71,7 +71,7 @@ class FlareRuntimeTest {
             active.put(FLARE, new WorldTopologyLedger.Registration(flare(tip), new FluidDeviceSpec(1, Flare.AMBIENT, 101325, n2), 0));
             var empty = WorldTopologyLedger.Snapshot.empty(catalog);
             ledger = new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0, 1000, active, List.of(), empty.constructed(), empty.destroyed(), empty.basis()));
-            flares = new Flares(ledger, FluidWorldAuthority.heatingValues(catalog, model), model.molecularWeights(), FluidWorldAuthority.formulas(catalog, model));
+            flares = new Flares(ledger, model.components(), FluidWorldAuthority.heatingValues(catalog, model), model.molecularWeights(), FluidWorldAuthority.formulas(catalog, model));
             var compiled = PhysicalFluidTopology.compile(devices(tip), Map.of(GAS, new PassiveNetwork.Reservoir(GAS, 0, supply, PassiveNetwork.NodeKind.GENERATOR),
                     FLARE, new PassiveNetwork.Reservoir(FLARE, 0, gas(Map.of("Nitrogen", 1.), Flare.AMBIENT, 101325), PassiveNetwork.NodeKind.VOID)));
             assertEquals(1, compiled.islands().size());
@@ -89,10 +89,10 @@ class FlareRuntimeTest {
             long tick = 0;
             for (int i = 0; i < slices; i++) {
                 var plans = new HashMap<Long, ShaftPlan>();
-                flares.plans(graph, plans);
+                flares.plans(0, graph, model, plans);
                 var result = solver.solve(ShaftPlan.apply(graph, plans), 20, PassiveIntervalSolver.Settings.defaults(), () -> {
                 });
-                flares.booked(tick, tick + 400, result);
+                flares.booked(0, tick, tick + 400, result, model);
                 graph = result.graph();
                 tick += 400;
             }
@@ -128,6 +128,30 @@ class FlareRuntimeTest {
         // At about 0.65 kg/m3 at the tip, the velocity is the mass flow over that density and the tip's area.
         assertEquals(v.massFlow() / (.65 * Flare.tipArea(.3)), flame.exitVelocity(), .1 * flame.exitVelocity());
         assertNull(rig.flares.flame(12345), "no flare there");
+    }
+
+    /**
+     * Liquid at the tip (batch 2026-11-28-engine-equipment-tweaks, owner option B): liquid toluene through the run raises LIQUID
+     * CARRYOVER, and its laws read the toluene's viscosity at the supply (about 0.55 mPa·s: a light liquid's 2 % soot, none
+     * unburnt). The run passes about 300 kg/s, and the tip's exit velocity counts the liquid as gas, so the flame lifts off
+     * (FLAME OUT) and the liquid falls whole. A gas run carries none.
+     */
+    @Test
+    void aLiquidAtTheTipRaisesLiquidCarryover() {
+        var rig = new Rig(.3, gas(Map.of("Toluene", 1.), 300, 110_000));
+        var v = rig.run(2);
+        print("toluene liquid", v);
+        var liquid = rig.flares.liquid(FLARE);
+        assertNotNull(liquid, "the run carries liquid");
+        assertTrue(v.liquidFlow() > 0 && v.liquidFlow() <= v.massFlow() * (1 + 1e-9), "liquid " + v.liquidFlow() + " of " + v.massFlow());
+        assertTrue(v.alarms().contains(EquipmentAlarm.LIQUID_CARRYOVER), "alarms " + v.alarms());
+        assertTrue(liquid.viscosity() > 2e-4 && liquid.viscosity() < 2e-3, "toluene's viscosity: " + liquid.viscosity());
+        assertEquals(Flare.LIQUID_SOOT_MIN, liquid.soot(), 1e-12);
+        assertEquals(0, liquid.unburnt());
+        assertEquals(1, liquid.share()[model.components().indexOf("Toluene")], 1e-9, "the toluene came as liquid");
+        var gas = new Rig(.3, gas(Map.of("Methane", 1.), 300, 105_000));
+        gas.run(2);
+        assertNull(gas.flares.liquid(FLARE), "methane carries no liquid");
     }
 
     /** Nitrogen flares with methane while the flame holds (owner: as long as the combustion temperature is maintained). */
