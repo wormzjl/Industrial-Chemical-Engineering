@@ -80,7 +80,7 @@ final class ProcessEquipmentOverviewRender {
         boolean readings = layout.compact() && d.end;
         d.title(example.title());
         d.tabs(0, example.tabs().toArray(String[]::new));
-        d.status(t.get("flowing"), Palette.MUTED);
+        d.status(t.get("flowing") + (example.kind() == ProcessEquipmentFigure.Kind.VALVE ? " · ERODED TRIM" : ""), Palette.MUTED);
         if (layout.compact()) {
             EquipmentOverviewPrototypes.tab(d, layout.vesselTab(), t.get("overview.diagram"), !readings);
             EquipmentOverviewPrototypes.tab(d, layout.readingsTab(), t.get("device_group.readings"), readings);
@@ -153,7 +153,11 @@ final class ProcessEquipmentOverviewRender {
                 example.kind() == ProcessEquipmentFigure.Kind.FILTER, null, null, lead, null,
                 List.of(GuiPrototypes.meter("temperature", "35.0", "°C"), GuiPrototypes.meter("pressure", "238.0", "kPa"),
                         GuiPrototypes.meter("throughput", "64.8", "kg/min")));
-        return DeviceColumn.rows(input, t);
+        // A control valve shows its trim (batch 2026-11-28-engine-equipment-tweaks): eroded to 22 % by cavitation, 10 min of play left.
+        if (valve) input = input.withIntegrity(null, new DeviceColumn.Trim("22.0", "10.0", "Cavitation"));
+        var rows = new ArrayList<>(DeviceColumn.rows(input, t));
+        rows.addAll(DeviceColumn.closing(input, t));
+        return rows;
     }
 
     private static List<CompositionCard<String, com.wormzjl.icheme.client.gui.common.CompositionPhase>> equipmentCards(

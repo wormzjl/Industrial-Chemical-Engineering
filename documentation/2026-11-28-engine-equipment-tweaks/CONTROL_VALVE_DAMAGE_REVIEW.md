@@ -39,6 +39,7 @@ The owner, 2026-11-28: "Build it", package 1 of [CONTROL_VALVE_DAMAGE_PLAN.md](C
   - Its fault is the largest term: `SOLIDS`, `CAVITATION` or the new `Wear.Fault.FLASHING`, which is a trim's alone (no machine lists it; intensity 1 for a read above 0).
   - The row is now read on every island, not only one carrying solids.
 - The valve page: `FluidView.Trim` carries the fault's name (`wear`, empty while it does not wear). The Trim group shows "Trim wear: Particles / Cavitation / Flashing" under its two meters (`DeviceMeters.trim(names)`, `trimWearKey`, `DeviceColumn.Trim.wear`).
+- A control valve opens on the process-equipment Overview. Its Trim group now closes that pane, after Readings and the fitted instruments, as a vessel Overview's Corrosion does (`DeviceColumn.closing`; the owner: "valve should use the new gui"). It left `DeviceColumn.rows`, where it stood above the Valve and Readings groups. The old door's prototype page `integrity-valve-trim` is gone.
 - Texts, `en_us.json` only:
   - new: `trim_wear`, its hint, and `trim_wear.solids`, `.cavitation`, `.flashing`;
   - changed: the Trim group's hint names cavitation and flashing.
@@ -68,9 +69,9 @@ The owner, 2026-11-28: "Build it", package 1 of [CONTROL_VALVE_DAMAGE_PLAN.md](C
     - a drum's gas port reads no liquid.
   - `MachineHealthTest.aValveTrimWearsByCavitationAndFlashingAndNamesTheLargest`: each term's booking, the sum with particles, the fault named, no record above σ_id, nothing with erosion off.
   - `WearTest.theFlashingFaultIsATrimsErosion`.
-- Updated: `DeviceMetersTest` (the fault's name, its JSON and every name's line), `DeviceColumnTest` (the width sweep with "Cavitation" against "—": no widget moves), `GuiPrototypes`' valve page.
+- Updated: `DeviceMetersTest` (the fault's name, its JSON and every name's line), `DeviceColumnTest` (the width sweep with "Cavitation" against "—": the Trim last, no widget moves), `ProcessEquipmentOverviewRender`'s valve (its Trim, ERODED TRIM on its status line).
 - Run: see the history line in [README.md](README.md).
-- Render: `GuiPrototypes -Donly=integrity`, page `integrity-valve-trim`, both themes and scrolled to its end. The line stands under the meters.
+- Render: `GuiPrototypes -Donly=process-equipment-overview-remaining-valve`, at 464 × 254 and at the 320 × 240 window, both themes and scrolled to the end. The Trim group closes the pane under Readings.
 
 ## Not covered
 

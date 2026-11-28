@@ -2041,8 +2041,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }
         if (equipmentOverviewPage() && processOverview != null) {
             var rows = new ArrayList<Column.Row>();
+            var in = deviceInput();
             if (valveOnly()) rows.addAll(accessoryRows());
-            else rows.addAll(DeviceColumn.rows(deviceInput(), FluidDeviceScreen::tr));
+            else rows.addAll(DeviceColumn.rows(in, FluidDeviceScreen::tr));
             if (processOverview.isDiverter()) {
                 String route = diverterOutlet();
                 rows.add(new Column.Group(tr("overview.diverter_route"), null,
@@ -2059,6 +2060,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 rows.add(new Column.Group(tr("overview.particle_size"), null, sizes));
             }
             rows.addAll(instrumentRows());
+            // A control valve's Trim closes the pane, as a vessel's Corrosion does.
+            if (!valveOnly()) rows.addAll(DeviceColumn.closing(in, FluidDeviceScreen::tr));
             return VesselOverview.alignedUnits(rows);
         }
         if (equipmentOverviewPage() && exchanger()) return exchangerRows();
@@ -2088,8 +2091,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                     relief() ? data.controls().relief() : null, data.view().relief(), pressureUnit, flowRateUnit, FluidDeviceScreen::tr);
             return VesselOverview.rows(meters, settings, meters.wall(FluidDeviceScreen::assemblyText), FluidDeviceScreen::tr);
         }
-        var rows=new ArrayList<>(page==Page.ACCESSORY?accessoryRows():DeviceColumn.rows(deviceInput(),FluidDeviceScreen::tr));
+        var in=deviceInput();
+        var rows=new ArrayList<>(page==Page.ACCESSORY?accessoryRows():DeviceColumn.rows(in,FluidDeviceScreen::tr));
         rows.addAll(instrumentRows());
+        if(page!=Page.ACCESSORY)rows.addAll(DeviceColumn.closing(in,FluidDeviceScreen::tr));
         return rows;
     }
 

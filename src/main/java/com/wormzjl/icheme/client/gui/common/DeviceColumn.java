@@ -287,9 +287,9 @@ public final class DeviceColumn {
         // fixed height whatever they read, so the Phases' basis key keeps its slot.
         if (in.suction() != null) rows.addAll(suction(in.suction(), t));
         if (in.phases() != null) rows.add(phases(in.phases(), t));
-        // The wall and the trim (WP4): after the Phases' basis key, as the names wrap with what they read at a narrow door.
+        // The wall (WP4): after the Phases' basis key, as the names wrap with what they read at a narrow door. A valve's trim
+        // closes the column instead ({@link #closing}).
         if (in.wall() != null) rows.add(integrity(in.wall(), t));
-        if (in.trim() != null) rows.add(trim(in.trim(), t));
         // From here the texts follow the plant: these groups hold no widget.
         if (in.level() != null) {
             var level = in.level();
@@ -318,6 +318,15 @@ public final class DeviceColumn {
         if (!in.carried().isEmpty()) rows.add(gasLiquidSeparation(in.carried(), t));
         if (in.power() != null) rows.add(power(in.power(), t));
         return rows;
+    }
+
+    /**
+     * The condition groups that close a device's column, after its page's own groups and its fitted accessories: a control
+     * valve's Trim (batch 2026-11-28-engine-equipment-tweaks), as a vessel Overview's Corrosion closes its pane. Meters and
+     * words only, so nothing it reads moves a widget. Empty for a device with none.
+     */
+    public static List<Column.Row> closing(Input in, HeatControlColumn.Texts t) {
+        return in.trim() == null ? List.of() : List.of(trim(in.trim(), t));
     }
 
     static Column.Group runControl(Input in, HeatControlColumn.Texts t) {

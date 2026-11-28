@@ -222,7 +222,8 @@ class DeviceColumnTest {
 
     /**
      * WP4 of batch 2026-11-16-fouling-corrosion: a vessel's Integrity group, a pump's beside its Health and a control valve's
-     * Trim group fit the door at every width, words whole and boxes in line, and other values move no widget.
+     * Trim group fit the door at every width, words whole and boxes in line, and other values move no widget. The Trim closes
+     * the column (batch 2026-11-28-engine-equipment-tweaks: {@link DeviceColumn#closing}, as a vessel Overview's Corrosion).
      */
     @Test
     void theIntegrityAndTrimGroupsFitTheDoor() {
@@ -236,7 +237,8 @@ class DeviceColumnTest {
                 var base = input(kind, edit, false, kind == Kind.VALVE ? DeviceColumn.Valve.PRESSURE : DeviceColumn.Valve.NONE, 4, "", "volume");
                 var withPump = kind == Kind.PUMP ? base.withSuction(suction) : base;
                 var in = withPump.withIntegrity(kind == Kind.VALVE ? null : thin, kind == Kind.VALVE ? trim : null);
-                var rows = DeviceColumn.rows(in, texts);
+                var rows = new ArrayList<>(DeviceColumn.rows(in, texts));
+                rows.addAll(DeviceColumn.closing(in, texts));
                 String what = kind + (edit ? "" : " reader");
                 String title = texts.get(kind == Kind.VALVE ? "device_group.trim" : "device_group.integrity");
                 int at = -1, phases = -1;
@@ -246,7 +248,8 @@ class DeviceColumnTest {
                         if (g.title().equals(texts.get("device_group.phases"))) phases = i;
                     }
                 assertTrue(at >= 0, what + ": its group");
-                assertTrue(phases < 0 || at == phases + 1, what + ": after the Phases' basis key, so its wrapped names move no widget");
+                if (kind == Kind.VALVE) assertEquals(rows.size() - 1, at, what + ": the Trim closes the column, so its words move no widget");
+                else assertTrue(phases < 0 || at == phases + 1, what + ": after the Phases' basis key, so its wrapped names move no widget");
                 for (int width = 300; width <= 790; width += 7) {
                     var column = Column.place(rows, 10, 74, FluidGuiLayout.side(width) - 10, M, Column.Metrics.COMPACT);
                     for (var p : column.rows()) {
@@ -257,7 +260,10 @@ class DeviceColumnTest {
                         if (p.row() instanceof Column.Reading r) assertTrue(p.texts().contains(r.unit()), what + " a unit whole at " + width + ": " + r.unit());
                     }
                     assertInLine(column, what + " at " + width);
-                    var other = Column.place(DeviceColumn.rows(withPump.withIntegrity(kind == Kind.VALVE ? null : sound, kind == Kind.VALVE ? new DeviceColumn.Trim("100.0", "—") : null), texts),
+                    var otherIn = withPump.withIntegrity(kind == Kind.VALVE ? null : sound, kind == Kind.VALVE ? new DeviceColumn.Trim("100.0", "—") : null);
+                    var otherRows = new ArrayList<>(DeviceColumn.rows(otherIn, texts));
+                    otherRows.addAll(DeviceColumn.closing(otherIn, texts));
+                    var other = Column.place(otherRows,
                             10, 74, FluidGuiLayout.side(width) - 10, M, Column.Metrics.COMPACT);
                     assertEquals(widgets(column), widgets(other), what + " at " + width);
                 }
