@@ -1484,6 +1484,19 @@ Their documents are on those branches, not on this one.
   stored reference unmoved to the last digit. For merge prep: AGENTS.md's "conservation stays exact" needs a line the
   owner approves (a take is a mint, booked). Anything other than "the port pays" differs from what the owner was told and
   is reported as such.
+- 2026-11-29 23:04: **the booked take stopped at its first step: on the take as built the ring's pump does not prime**
+  (the thread, one run, scratch `64737e205` on `claude/booked-take-ring-baseline-scratch`; `BOOKED_TAKE_REVIEW.md` on the
+  batch branch, `6d72163b4`; copy in `tmp/booked-take/`). Measured: every slice commits whole; at the pump's start (slice
+  10) the three fittings take 9.7463, 9.7569 and 9.7517 kg (29.25 kg, nothing booked), not the 39.15 kg each expected; each
+  stands at 1 atm and 298.19 K, two-phase, 11 to 14 % vapour by volume; the tank keeps 11.000 kg; the pump is CLOSED from
+  slice 10 to 17, runs one slice at PUMP_SUCTION_LIMIT (20.10 kg/s, slice 18), then CLOSED to the end; the fittings' masses
+  do not change. So K3 fails on the take's own hydraulics, the batch's code since (z4), whatever the closure route; and G3
+  under Route D (primed at 49.43 kg/s) was never evidence about full buffers: its 1.667 kg is half the tank over three.
+  The line of 2026-11-28 that the take as built is what primes such a line (a candidate then) is refuted on this rig.
+  Mechanism not traced. The parent allowed one traced run, prints only, on the scratch branch (the standing mandate; no
+  fix): why a taken fitting is two-phase at 1 atm and 298 K (which component makes the vapour and where it comes from),
+  why the pump stays shut pass by pass, why Route D's fittings primed (liquid-only by `owned`, or their mass); and, by
+  reading only, what `main` would mint on this rig. Steps 2 and 3 of the booked take are not started.
 
 ## Open items
 
