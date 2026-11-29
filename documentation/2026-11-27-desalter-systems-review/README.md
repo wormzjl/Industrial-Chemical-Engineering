@@ -1716,6 +1716,29 @@ Their documents are on those branches, not on this one.
   Brief `tmp/port-lines-briefs/MERGE-AND-RELEASE.md`, sent 00:34 to the same thread (Opus high; it holds the batch's
   worktree and waits on the compile and the lane): the merge, the preparation brought up to date, the lane once, the
   release commit. The parent then merges into `main` locally. No push.
+- 2026-11-30 01:06: **`main` 0.37.3 merged into the batch, the preparation brought up to date, the final lane run once: its
+  tests and GameTests are green; the cold campaign holds one seed `main`'s lane does not** (the thread; merge
+  `bfb1f9b4c`, preparation `408f9152b`, lane on that commit, report `a17e77989`). Checked by the parent:
+  - The merge: 19 conflicts by the plan, no compile fix; protocol `icheme-30`; the merged `layouts.txt` is the union
+    of the two sides' rows (144 shared, 5 `main`'s, 8 the batch's); `EquipmentLayoutGoldenTest` and both codec tests
+    pass on the merged code. The preparation changed documents only; the AGENTS.md line and its rule in
+    `rules/physics.md` are in; no translation gap, no tutorial change.
+  - The lane (the thread's figures): test 675 of 677 classes, holdGates 11, equipmentGates 38; 4,554 tests, 0 failed;
+    chain-100 exact; the 33 junction lines identical; GameTests 141 of 141; refused 0 on every campaign line.
+  - Campaign holds against `main`'s 0.37.3 lane: bundled the same; coking the same (seed 431's island 40); cold: seed
+    65 no longer holds, seed 431 holds on the wall deadline (class F, island 42, tick 2,785), seed 6 holds (E5).
+  - Cold seed 6, read by the parent in the lane's report: island 39, tick 2,023, committed 2,021, the tick the LNG
+    generator (164 K, 5,609 kPa) is placed; junctions 0 and 1 are placeholders, tanks 4 and 7 empty; 'Newton line
+    search stalled at residual 1.00001e-9' (65 stalls). The same seed held at this island at committed 2,021 to 2,024
+    in nine stored lanes of older trees (2026-11-16 to 11-22, as wall deadline, with the junctions minted and tank 4
+    filling) and passes on `main` since. On this tree it is a new hold against `main`, in the batch's own first-fill
+    area. Not traced (candidate: the first step's take beside empty vessels under a flashing feed).
+  - The lane script fails a campaign only on the harness's exit status (closure, refusals, exceptions); holds on the
+    watch seeds are measurements (`compare.mjs`). `rules/measurement.md` 19-21: only a new budget-class hold is
+    replayed alone; a worse seed is listed and diagnosed from the lane's trace, not replayed or traced by a run.
+  **The parent's choice (the owner: 'no need to ask further'):** cold seed 6 is recorded as a new open hold and does
+  not stop the merge; cold seed 431 is replayed once, alone; if it does not hold alone, the release commit follows.
+  The merge into `main` stays local and unpushed, so the owner can still refuse it.
 
 ## Open items
 
