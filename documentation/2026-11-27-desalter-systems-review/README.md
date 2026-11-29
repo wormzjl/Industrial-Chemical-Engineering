@@ -1682,6 +1682,24 @@ Their documents are on those branches, not on this one.
     seed 431's island 40 hold (pre-existing on `main`, not traced); seed 431's mint question (the report shows no
     records); `LiquidHighPointTest`'s digits on the final tree; no gate of its own for the empty-source guard; the CO2
     rig's fourth buffer (+6.6 %); the old take's one-slice unlock.
+- 2026-11-30 00:27: **the parent's checks of the line above, and three corrections.** Read in the thread's worktree
+  (`tmp/two-gates/`): run 1's Gradle output ends BUILD SUCCESSFUL for `test` and `holdGates` with 374 classes listed
+  (the per-class results of `test` were overwritten by the seed's run; 11 holdGates files, no failure); the dense log
+  has the four lines above, 'All 4 required tests passed', no hold; the gate's three added lines assert one MINT record
+  per taken fitting.
+  - 'The final tree' was too much: it is the batch head before `main` 0.37.3 is merged in. Every pass here goes stale
+    at that merge.
+  - The moved GameTest figures are run-to-run variation (read, stored lane logs of older trees in
+    `engine-equipment-tweaks-1a734d`, `solute-t2-ab78eb` and the batch's worktree): the plunger rig ends at 15, 16 or
+    17 intervals from run to run, with energy closure 1.901084402683015e-16 at 15 and 1.9656843581139912e-16 at 16,
+    the digits of tonight's two runs; the loop's energy closure ranges 2.1e-16 to 7.5e-16 at 30 intervals. The letdown
+    and two-nozzles lines are identical to the last digit between tonight's runs.
+  - The salt a default-tag mint over-states on a line after a desalter is not computed in kg: the model's default salt
+    was not read. `main`'s compile mint gives every junction the same defaults (`TagTransport:360`), so the option
+    taken matches `main`'s behaviour.
+  More open items: MINT on a tagged island has no gate of its own (one campaign seed exercises it); no run shows the
+  minted tag amounts (the report prints no records; only the closure is measured, and 0.2791 and 0.2525 kg/kg stay
+  candidates).
 
 ## Open items
 
