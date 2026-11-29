@@ -1517,6 +1517,16 @@ Their documents are on those branches, not on this one.
     each, which washes into the tank when water reaches them; whether its suction then locks is not known.
   - So the take as built draws its composition from a pass point that already moved the placeholders' ambient into the
     vessel: the ambient that "never leaves" (`taken`'s javadoc) partly does, and returns in the take, minted.
+- 2026-11-29 23:15: **the owner: "Yes, fix and rerun"** (asked: "Fix the take's fill and rerun both baselines?"). Told with
+  the trace: the ruling was given on "the take stays as built", which no longer holds; and the CO2 baseline was not a clean
+  control, since donor pays differed from the take by the debit and by `owned` (which kept the line's nitrogen out of the
+  buffers), so "the hold comes with the debit" is confounded and the take's pass on the CO2 rig was on a take that
+  probably carried nitrogen (candidate). The parent's choice of fix, open to the owner's veto: `taken` reads each arrival's
+  stream from the donor as it stood at the step's start, not from the pass point; `owned` is not chosen (it does nothing
+  for a source that legitimately holds the ambient's component, a blanketed tank). Sent: `tmp/port-lines-briefs/TAKE-FILL.md`
+  (the thread, Opus high, reused): three reads first, then one run on `claude/take-fill-baseline-scratch`: the ring must
+  prime, the CO2 rig must run 80 slices with no hold, `LiquidHighPointTest` and `PlaceholderJunctionTest` keep their
+  digits; every buffer's composition printed. A failed check stops with no fix; a pass goes on to the booked take's step 2.
 
 ## Open items
 
