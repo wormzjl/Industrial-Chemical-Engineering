@@ -617,6 +617,10 @@ merge without per-package approval.
   set at 120 slices (the parent's decision). Step 2 (a paying vessel seeded by its closed state, `82b5392d0`) still holds
   at the take in slice 11: Route D's G4 stops for good, no cause assigned. G1 to G3 and LiquidHighPointTest unmoved.
 
+- 2026-11-29: ROUTES-READ-2 (reading only): Route M (back to main's mint) and Route B (the booked take) against K1 to K5;
+  B passes K1 (measured), K4 and K5 (candidates), K3 not known under either; the take on island 1587 mints 0.7 to 3.2 t, not
+  30.5 to 34.5 t. `REMAINING_ROUTES_REVIEW.md`.
+
 
 ## Open items
 
