@@ -605,6 +605,13 @@ merge without per-package approval.
   which applies on `e5a2a3779`), the gate class (`FillFromFlowTest.java.final`), the probes and the reports are in the
   worktree's `tmp/fill-1/`.
 
+- 2026-11-29: DONOR-PAYS stage 1 (Route D, the take's sources pay), stopped at kill gate G4. The term (`StartSeeds.bill`,
+  `PassiveStepSolver.TakeLedger`, `ConservativeTransport.closeVessel`) passes G1, G2 at both pumps and G3 (the ring primes
+  at 49.4 kg/s on a 10 kg tank paying half), each closing at 1e-15 or better. G4 (a CO2 loop) held twice at slice 11: the
+  first a defect fixed once (a 1e-12 trace set the vessel cap to 0); the second after the take, when the tank paid 41.6 kg
+  from a liquid-full 707 kg and the next pass kept its liquid-only seed (Newton went to 1.1 MPa). Not certified: the CO2
+  loop GameTest, coking seed 431; K2 not built. `DONOR_PAYS_REVIEW.md`.
+
 
 ## Open items
 
