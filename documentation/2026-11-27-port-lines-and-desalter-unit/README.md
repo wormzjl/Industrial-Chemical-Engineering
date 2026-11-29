@@ -652,6 +652,10 @@ merge without per-package approval.
   refused 0 on every line; against `main`'s 0.37.3 lane: bundled the same holds; coking the same but 431 F -> E5 (its
   island 40, as predicted); cold: new holds 6 (E5) and 431 (F, wall deadline), fixed 65 (E5). Cold 6 is a held seed
   `main`'s lane does not hold: a stop, nothing fixed or rerun, no release commit.
+- 2026-11-30: the parent's decision on the lane's stop (cold 6 a new open hold; cold 431 replayed once alone): cold seed
+  431 alone on the cold line (`tmp/merge-lane/replay-cold-431/`, 1 seed, 8 threads) holds as in the lane: island 42,
+  committed 2,685, HELD at tick 2,785, "wall deadline", 0 refused, 10 crystal vessels (61.60 kg, the lane's figure). In
+  `main`'s 0.37.3 lane the seed is clean (end 14,158). A stop: no fix, no release commit.
 
 
 ## Open items
