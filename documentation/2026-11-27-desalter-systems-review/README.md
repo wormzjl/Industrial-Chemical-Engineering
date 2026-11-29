@@ -1527,6 +1527,24 @@ Their documents are on those branches, not on this one.
   (the thread, Opus high, reused): three reads first, then one run on `claude/take-fill-baseline-scratch`: the ring must
   prime, the CO2 rig must run 80 slices with no hold, `LiquidHighPointTest` and `PlaceholderJunctionTest` keep their
   digits; every buffer's composition printed. A failed check stops with no fix; a pass goes on to the booked take's step 2.
+- 2026-11-29 23:20: **the take's fill fixed on a scratch branch: both kill checks pass** (the thread, one run, scratch
+  `8f446eb1f` with the change, prints `2067b6c45`; `BOOKED_TAKE_REVIEW.md` on the batch branch, `8985b5841`). Measured:
+  - The ring primes: the tank's start state is 10.000 kg of water with no N2 (its pass state held 7.32e-2 mol); each
+    fitting takes water only, liquid, 39.1538 kg (117.46 kg, the rule's size); the pump runs MOVER_LAW at 49.4309 kg/s from
+    slice 10 to 29; every slice whole.
+  - The CO2 rig does not hold: 80 slices whole, 27.79 kg/s. At the take the tank's start state held no N2 and its pass
+    state 0.8404 mol, which is what the take as built minted into the buffers there (about 0.1 mol over 80 kg, computed):
+    the earlier baseline's take did carry nitrogen, a little. Buffers 27.764, 27.779, 1.000 and 25.088 kg against the
+    baseline's 27.785, 27.786, 1.000 and 23.542; the fourth is +6.6 %, not traced.
+  - The change as built: `taken` reads each arrival from the donor's node in the graph the stage is handed (its state at
+    the step's start); a donor taken earlier in the call at its taken state; a donor vessel that held no fluid at the
+    step's start delivers nothing (a guard, part of the change: without it an empty tank's ambient would be taken).
+  - Fixed roots: `PlaceholderJunctionTest` 5 of 5 and `LiquidHighPointTest` 5 of 5 pass; the four plain lines are identical
+    to the digit; the three placeholder lines moved by at most 3e-14 relative (3177.7857732209404 -> ...208445 Pa and the
+    like), within every bound. The stored lines were the Route D tree's (`82b5392d0`), not the take as built's: the
+    parent's wrong reference in the brief. The parent allowed one base run of `LiquidHighPointTest` on the take as built
+    (no full-digit output of `498fc3963` exists any more) to say which side moved them; with every line identical or
+    within 1e-12 relative the thread goes on to the booked take's step 2, the port root's record against its account.
 
 ## Open items
 
