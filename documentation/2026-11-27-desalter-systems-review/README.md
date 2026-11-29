@@ -1579,7 +1579,7 @@ Their documents are on those branches, not on this one.
   certificate. On the batch branch so far: `217495f7d` (the four production files back to `498fc3963`, Route D's term
   out) and `cbae6c358` (the take's fill, identical to the measured scratch `8f446eb1f`). Every gate now also asserts that a
   fixed node's record over the take's interval is exactly what its pipes carried.
-- 2026-11-29 23:42: **the booked take is built; its five gates and seven pinned classes pass** (the thread;
+- 2026-11-29 23:39: **the booked take is built; its five gates and seven pinned classes pass** (the thread;
   `BOOKED_TAKE_REVIEW.md` on the batch branch, `4b94bb49a`; copies of it and of the gate class in `tmp/booked-take/`).
   - Commits on the batch branch: `217495f7d` (the four production files back to `498fc3963`, Route D's term out),
     `cbae6c358` (the take's fill), `31f6d90e2` (the booking and the gates), `e4b37547a` (a compile fix of the gates),
