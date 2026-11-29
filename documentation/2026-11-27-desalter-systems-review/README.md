@@ -1616,7 +1616,7 @@ Their documents are on those branches, not on this one.
   pinned ones, `ConvertersTest` and 474 more), holdGates 11 of 11, equipmentGates 1 of 38, the gametest and campaign steps
   due. The parent's choice: the dense namespace once (four GameTests, the lane's own invocation), then seed 431 alone on
   the coking line; no build change; a failure stops. The lane's rerun waits for the owner's word.
-- 2026-11-30 00:01: **the two failed gates on the booked take: the CO2 loop passes, coking seed 431 stops in the tag
+- 2026-11-29 23:59: **the two failed gates on the booked take: the CO2 loop passes, coking seed 431 stops in the tag
   pass** (the thread, batch branch `081f1f813`, `BOOKED_TAKE_REVIEW.md`; each run once). Measured:
   - The dense GameTest namespace, 4 of 4 pass. The closed CO2 loop's checked revision: 30 intervals, no hold, closure
     1.83e-16 (components) / 3.22e-16 (energy) against 1e-12 / 1e-10. Its siblings: 4.7e-16 / 1.9e-16, 0 / 1.9e-16,
