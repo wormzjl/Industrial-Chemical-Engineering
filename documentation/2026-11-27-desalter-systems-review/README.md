@@ -1497,6 +1497,26 @@ Their documents are on those branches, not on this one.
   fix): why a taken fitting is two-phase at 1 atm and 298 K (which component makes the vapour and where it comes from),
   why the pump stays shut pass by pass, why Route D's fittings primed (liquid-only by `owned`, or their mass); and, by
   reading only, what `main` would mint on this rig. Steps 2 and 3 of the booked take are not started.
+- 2026-11-29 23:10: **the ring's trace: the take fills the fittings with the placeholders' own nitrogen, and the vapour lock
+  shuts the pump** (the thread, one run, prints only, scratch `72bd01133`; `BOOKED_TAKE_REVIEW.md` on the batch branch,
+  `6b61ce092`; copy in `tmp/booked-take/`). Measured unless marked:
+  - Expected: at the pump's start the ring's fittings fill with the tank's water and the pump primes on water.
+  - What the code did: the tank held no N2 at slice 9's end (10.000 kg of water). In slice 10 the pass before the take ran
+    the pump at 0.0821 kg/s on a suction of placeholder N2 gas; on that pass's point the tank's state held 7.32e-2 mol of
+    N2. `taken` reads the donor's pass state (`current.get(donor)`, read), so every arrival brought 7.142e-3 mol of N2 per
+    kg; the split at the seed's 1 atm leaves 6.36e-4 mol/kg dissolved and puts 91 % into a gas, 14 % by volume. The buffer
+    is then sized at 856.8 kg/m3 and a velocity limit of 28.97 m/s: 9.746 kg, not 39.15 kg.
+  - The pump: D16 A's vapour lock (`MoverSuction.vapourLocks`, `DeviceModes.nextMode`, read). The take's step ran at 49.43
+    then 42.3 kg/s on a two-phase suction at 84 to 89 kPa; two steps later the lock read the suction fitting at 87.9 kPa
+    against a floor of 101.325 kPa (its liquid saturated with N2 at 1 atm): head 0, locked, CLOSED. Slices 11 to 17 the
+    same at every solve. Slice 18: floor 98.29 kPa, unlocked for one slice (44.3, 20.1 kg/s), CLOSED again from 19 (the
+    3 kPa fall of the floor is not traced).
+  - Why Route D's ring primed (read, candidate): `owned` zeroed every component the tank's inventory holds none of, so D's
+    1.667 kg buffers held water only; the difference is the N2 left out, not the buffer's mass.
+  - `main`, by reading (candidate): no placeholder; the fittings are minted on the empty tank's ambient, 0.045 kg of N2
+    each, which washes into the tank when water reaches them; whether its suction then locks is not known.
+  - So the take as built draws its composition from a pass point that already moved the placeholders' ambient into the
+    vessel: the ambient that "never leaves" (`taken`'s javadoc) partly does, and returns in the take, minted.
 
 ## Open items
 
