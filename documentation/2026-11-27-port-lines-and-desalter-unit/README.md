@@ -612,6 +612,11 @@ merge without per-package approval.
   from a liquid-full 707 kg and the next pass kept its liquid-only seed (Newton went to 1.1 MPa). Not certified: the CO2
   loop GameTest, coking seed 431; K2 not built. `DONOR_PAYS_REVIEW.md`.
 
+- 2026-11-29: DONOR-PAYS G4 check (the owner's "baseline first"). The baseline (the take as built, scratch
+  `claude/donor-pays-g4-baseline-scratch`) commits every slice and converges at the take, 2.38 transits in 80 slices; G4
+  set at 120 slices (the parent's decision). Step 2 (a paying vessel seeded by its closed state, `82b5392d0`) still holds
+  at the take in slice 11: Route D's G4 stops for good, no cause assigned. G1 to G3 and LiquidHighPointTest unmoved.
+
 
 ## Open items
 
