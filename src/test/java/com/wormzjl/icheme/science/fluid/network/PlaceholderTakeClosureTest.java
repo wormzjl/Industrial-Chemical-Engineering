@@ -162,7 +162,7 @@ class PlaceholderTakeClosureTest extends PortFixture {
         var top=graph.reservoirs().get(3).state();double end=committed.endpointFlows()[5];
         System.out.println("TAKE_G2 "+name+" minted="+minted+" left="+marked(graph)+" buffersKg="+buffers+" paidKg="+paidTotal+" top="+top.pressure()+"Pa vapour="+top.vaporVolume()
                 +" flow="+end+" worstClosure="+worst+" worstEnergy="+worstEnergy);
-        assertEquals(5,minted,name+": the line's five fittings are minted as placeholders");
+        assertEquals(4,minted,name+": the four fittings past the supply's are minted as placeholders (the supply drives the first at the mint)");
         assertTrue(takes>=1,name+": the take fired in a checked interval");
         assertEquals(0,marked(graph),name+": every fitting took what reached it");
         assertTrue(worst<=1e-12,name+": the components close across every interval: worst "+worst);

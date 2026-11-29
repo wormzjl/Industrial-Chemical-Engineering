@@ -315,7 +315,12 @@ final class StartSeeds {
         var restated=PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(laid,graph.pipes(),graph.scheduledTransfers()),model);
         var bill=bill(graph,payers,restated,order,arrivals,result,flows,draws,checkpoint);
         for(int j:bill.untaken())result.set(j,seeds.get(j));
-        if(bill.untaken().size()==order.size())return flashSeeds(graph,modes,boundaryClosed,seeds,result,checkpoint);
+        if(bill.untaken().size()==order.size()) {
+            // Every take given back: the seeds are what they would have been had none been taken, the same list where nothing
+            // else changed (a pass that reads them as a change would solve its own key again, an active-set cycle).
+            boolean same=true;for(int j=0;j<nodes&&same;j++)same=result.get(j)==seeds.get(j);
+            return same?new Seeded(seeds,null):flashSeeds(graph,modes,boundaryClosed,seeds,result,checkpoint);
+        }
         var seeded=flashSeeds(bill.graph(),modes,boundaryClosed,seeds,result,checkpoint);
         return new Seeded(seeded.states(),seeded.flashRestated(),bill.graph(),bill.payers(),bill.records());
     }
@@ -420,6 +425,14 @@ final class StartSeeds {
         }
         return new Bill(new PassiveNetwork(nodesOut,restated.pipes(),restated.scheduledTransfers()),payersOut,records,out);
     }
+    /** What a vessel root's stream brings per kilogram of the components it holds ({@code perKg} from {@code from}): a seed's
+     * trace of a component the vessel holds none of is no bill on it (D3); a fixed root's as it is. */
+    private static double[] owned(PassiveNetwork payers,int d,double[] perKg,int from,int components) {
+        var node=payers.reservoirs().get(d);double[] own=new double[from+components];System.arraycopy(perKg,0,own,0,from+components);
+        if(node.fixed())return own;
+        var held=node.inventory().moles();for(int c=0;c<components;c++)if(!(held[c]>0))own[from+c]=0;
+        return own;
+    }
     /** Whether node {@code d}, as {@code payers} holds it, pays for a take: a vessel or a fixed node (D2). */
     private static boolean payer(PassiveNetwork payers,int d){var node=payers.reservoirs().get(d);return node.fixed()||node.kind()==PassiveNetwork.NodeKind.RESERVOIR;}
     /** Adds a root's {@code share} and {@code factor} times the amounts per kilogram {@code perKg} (offset by {@code from}). */
@@ -435,7 +448,7 @@ final class StartSeeds {
         for(var a:arrivals) {
             double x=a.delivered()/mass;int d=a.donor();
             if(out.contains(d))return null;
-            if(payer(payers,d))add(found,d,x,a.perKg(),0,x,components);
+            if(payer(payers,d))add(found,d,x,owned(payers,d,a.perKg(),0,components),0,x,components);
             else if(roots.containsKey(d)){for(var e:roots.get(d).entrySet())add(found,e.getKey(),x*e.getValue()[0],e.getValue(),1,x,components);}
             else if(graph.reservoirs().get(d).junction()) {
                 var visited=new HashSet<Integer>();visited.add(j);visited.add(d);
@@ -466,7 +479,7 @@ final class StartSeeds {
             var pipe=graph.pipes().get(edge);double flow=flows[edge];int d=flow>=0?pipe.first():pipe.second();
             double x=Math.abs(transported(graph,pipe,flow))/rates;
             if(out.contains(d))continue;
-            if(payer(payers,d))add(found,d,x,perKg(graph,edge,d,current,flows,draws),0,x,components);
+            if(payer(payers,d))add(found,d,x,owned(payers,d,perKg(graph,edge,d,current,flows,draws),0,components),0,x,components);
             else if(roots.containsKey(d)){for(var e:roots.get(d).entrySet())add(found,e.getKey(),x*e.getValue()[0],e.getValue(),1,x,components);}
             else if(graph.reservoirs().get(d).junction()&&!graph.reservoirs().get(d).inventory().placeholder()&&visited.add(d)) {
                 var walked=walk(graph,payers,d,visited,roots,out,current,flows,draws);
