@@ -35,3 +35,45 @@ supply shut at slice 20, three fittings on 0.1 m) on the take as built: the four
 - Mechanism, not traced (C): a two-phase fitting at the pump's suction keeps the pump shut. With no flow, nothing washes
   the 9.75 kg buffer to the tank's liquid. A 1.667 kg buffer at a 34 ms lag washed in Route D's take step.
   What would verify it: one traced run of slice 10 to 18 printing the suction fitting's phase and the pump's mode reasons.
+
+## Ring trace (the parent's decision (a); one run, prints only, scratch `72bd01133`; 2026-11-29)
+
+**The pump stays shut because the take puts the placeholders' own nitrogen into the fittings: the vapour lock, not the
+buffer's mass.** M = measured in this run, R = read, C = candidate. The expectations were committed with the prints.
+- **Q1, why a fitting is two-phase.** The vapour is N2 (M).
+  - The tank held no N2 at slice 9's end: 10.000 kg of water, aqueous only (M).
+  - In slice 10 the pass before the take ran the pump at 0.0821 kg/s on a suction of placeholder N2 gas (199.9 K, M). On
+    that pass's point the tank's state held 7.32e-2 mol of N2 in 10.25 kg, all aqueous, with no vapour (M).
+  - Every arrival read that state (R: `taken` takes `current.get(donor)`): 7.142e-3 mol of N2 per kg, at h -2.4423e6 J/kg
+    and 298.21 K (M). Fittings 2 and 3 are donors to the next while placeholders, but `current` already holds their taken
+    state, so the stream per kg is the tank's (M). Candidate (A) refuted; (B) confirmed in a form I had not written: the
+    tank's pass state, not its port.
+  - The PH split at the seed's 1 atm leaves 6.36e-4 mol/kg dissolved, N2's solubility at 1 atm. The other 6.51e-3 mol/kg
+    (91 %) goes to a gas of 1.64e-4 m3 per kg, 14 % by volume (M).
+  - Sizing: rho 856.8 kg/m3 (against 997, a factor 1.16) and a velocity limit of 28.97 m/s (against 100, a factor 3.45)
+    give 9.746 kg (M). Mostly the velocity limit, as expected.
+- **Q2, why the pump stays shut: D16 A's vapour lock** (R `MoverSuction.vapourLocks`, `DeviceModes.nextMode`).
+  - In slice 10 the lock read the placeholder (N2 gas): head 9.81e4 Pa over a 3.18 kPa floor, not locked (M). The take's
+    step then ran at 49.43, then 42.3 kg/s, with a two-phase suction at 84 to 89 kPa (M).
+  - Two steps later the lock read the suction fitting at 87.9 kPa against a floor of 101.325 kPa (its liquid saturated
+    with N2 at 1 atm): head 0, locked, CLOSED for the solve (M).
+  - Slices 11 to 17, every solve: the fitting stands at 101.325 kPa holding 6.356e-4 mol/kg, the floor is 101.325 kPa,
+    head 0, locked (M).
+  - Slice 18: the floor was 98.29 kPa, head 3.03 kPa, unlocked; MOVER_LAW, then PUMP_SUCTION_LIMIT at 44.3 and 20.1 kg/s
+    (M). The tank's N2 rose from 1.84e-2 to 2.93e-2 mol (M), and the pump was CLOSED again from slice 19 (M, untraced).
+    Why the floor fell 3 kPa is not traced (C).
+  - So my expectation held except its slice-10 reading: the lock came after the take, not before it.
+- **Q3, why G3 under Route D primed** (R, no stored trace of the passing run; gates-5 traced only G4):
+  - D re-minted each buffer from the root's stream per kg, with `owned` zeroing every component the tank's inventory
+    holds none of (R `StartSeeds.owned`, `bill`). At the take the inventory held no N2 (M tonight: 0 at slice 9; D's
+    slices 0 to 9 are the same code).
+  - So D's 1.667 kg buffers held water only (C: read, not printed). The suction then holds no dissolved gas, its floor is
+    water's 3.2 kPa, and nothing locks.
+  - The difference is the N2 that `owned` dropped, not the buffer's mass (C). D dropped that N2 unbooked; it was within
+    the 1e-12 closure only because the trace was 1e-12 relative (C).
+- **`main` (95484a59b), by reading:** there is no placeholder. `balanceStarts` gives every junction the balance's state,
+  its round 0 the supplier composition (R: the lines `813955557` replaced). Here that is the empty tank's ambient, so
+  1 atm N2 at 0.045 kg a fitting, pinned (C). When water reaches them the 0.135 kg of N2 washes through into the tank.
+  Whether the suction then locks on N2-saturated water is not known (C).
+- **For any route:** the take as built draws its composition from a pass point that already moved the placeholders'
+  ambient into the vessel (M). The ambient that "never leaves" (R `taken`'s javadoc) partly does, and returns in the take.
