@@ -92,7 +92,7 @@ class PlaceholderTakeClosureTest extends PortFixture {
         boolean[] held=new boolean[mw.length];
         for(var node:start.reservoirs()) {
             if(node.kind()==PassiveNetwork.NodeKind.VOID||node.junction()&&node.inventory().placeholder())continue;
-            var n=node.fixed()?PhaseLayout.totalAmounts(node.state()):node.inventory().moles();
+            var n=node.fixed()?com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(node.state()):node.inventory().moles();
             for(int c=0;c<mw.length;c++)if(n[c]>0)held[c]=true;
         }
         return held;
@@ -104,7 +104,7 @@ class PlaceholderTakeClosureTest extends PortFixture {
         assertEquals(take.buffersKg(),take.recordKg()+take.ambientKg(),1e-9*take.buffersKg(),name+": the fittings' records and their ambient sum to their buffers");
         for(int i=0;i<after.reservoirs().size();i++) {
             var node=after.reservoirs().get(i);if(node.junction())continue;
-            double scale=Math.max(1,mass(node.fixed()?PhaseLayout.totalAmounts(node.state()):node.inventory().moles()));
+            double scale=Math.max(1,mass(node.fixed()?com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(node.state()):node.inventory().moles()));
             assertEquals(0,charged(start,after,i,result),1e-9*scale,name+": node "+node.id()+" ("+node.kind()+") is charged nothing by the take");
         }
         var sources=sources(start);
