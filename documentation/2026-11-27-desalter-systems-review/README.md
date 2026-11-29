@@ -1668,6 +1668,20 @@ Their documents are on those branches, not on this one.
     minted with no tags would have been crude without them.
   The parent's choice: the hold is taken as pre-existing; the dense GameTest namespace runs once now (its earlier pass
   was on the EXCHANGE form). No traced replay of island 40 in this batch; it is an open item.
+- 2026-11-30 00:24: **both gates that failed in the first lane pass on their own on the final tree** (the thread, batch branch
+  `967c0ed2e`; code `02e67febf`; documents only after it; the worktree clean). The dense GameTest namespace, run once on
+  the MINT form (run id `booked-mint-1130`): 4 of 4 pass, no hold. The closed CO2 loop: 30 intervals, 1.83e-16
+  (components) / 3.77e-16 (energy). Letdown 4.7e-16 / 1.9e-16; plunger 0 / 2.0e-16; two nozzles 3.4e-16 / 2.4e-16.
+  - Moved against the run on `081f1f813` (bound 1e-12 / 1e-10, met): the loop's energy closure 3.22e-16 -> 3.77e-16, its
+    heat 6.97138e8 -> 6.97096e8 J; the plunger rig 15 -> 16 intervals. These islands hold no tags and no reader treats
+    MINT at a junction differently from EXCHANGE there (read); the thread's candidate is the GameTest's interval timing.
+    Not traced.
+  - Not run: the lane (its first run failed on these two gates; a rerun is the owner's word), chain-100,
+    `ConservativeTransport`'s other loaders, any world. `main` is at 0.37.3 (`abf489f7b`) and is not merged into the batch.
+  - Open, for the owner: the MINT kind and the default tag contents (veto); the AGENTS.md line (a take is a mint, booked);
+    seed 431's island 40 hold (pre-existing on `main`, not traced); seed 431's mint question (the report shows no
+    records); `LiquidHighPointTest`'s digits on the final tree; no gate of its own for the empty-source guard; the CO2
+    rig's fourth buffer (+6.6 %); the old take's one-slice unlock.
 
 ## Open items
 
