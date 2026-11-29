@@ -1545,6 +1545,26 @@ Their documents are on those branches, not on this one.
     parent's wrong reference in the brief. The parent allowed one base run of `LiquidHighPointTest` on the take as built
     (no full-digit output of `498fc3963` exists any more) to say which side moved them; with every line identical or
     within 1e-12 relative the thread goes on to the booked take's step 2, the port root's record against its account.
+- 2026-11-29 23:25: **the port reading, and the parent's choice: a port never pays** (the thread's answers in
+  `BOOKED_TAKE_REVIEW.md`, batch branch `357ee01a6`; copy in `tmp/booked-take/`).
+  - The reference: `LiquidHighPointTest` on the take as built (`cb8445654`), 5 of 5, full digits recorded. The take's fill
+    moves only its three placeholder lines, by at most -3.91e-14 relative, within the bounds; the start-state read moved
+    them, not Route D's tree. The 1e-12 condition is met.
+  - Read: `PortLineFirstOpeningTest` has no account. The small desalter tests credit 88.6 kg of oil in the first cycle
+    against a take of about 6 kg a fitting (candidate; ratio about 0.07). Island 1587 in a world: 0.7 to 3.2 t against
+    about 420 kg in a cycle at 83.5 kg/s (candidates; ratio 1.7 to 7.7): it overdraws, `PortAccounts.take` clamps, the
+    excess is minted unpaid and OVERDRAWN is logged (asserted zero in `DesalterOperationTest:242-243`,
+    `CertifiedReactionsTest:832`, `ColumnTagsTest:222,561`). Energy is debited in full; a taken buffer has no tags, so a
+    tagged account keeps the salt of what left (about +7 % salt per kg for the small unit, candidate). `booked` sums every
+    EXCHANGE at the port into one gift entry, so `rate` and `room` would read the take as flow.
+  - The choice (the parent's test, set before the answers: the account covers the record with margin in every case and
+    energy and tags stay right): not met, so a port-rooted take is declared at the fitting and the account is untouched.
+    No split rule. **This differs from what the owner was told** ("a generator or a port pays"); it rests on the owner's
+    ruling that a take is a mint.
+  - Also the parent's, open to veto: only a GENERATOR pays, and only as the direct donor or through fittings taken in the
+    same call; the walk back through ordinary junctions (never run under a gate) leaves, and such an arrival is declared
+    at the fitting. A gate G5 for a port-rooted take is added. Step 3, the build, is started: the take's fill as its own
+    first commit, then the records, the gates, the pinned classes in one run.
 
 ## Open items
 
