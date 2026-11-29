@@ -1431,6 +1431,28 @@ Their documents are on those branches, not on this one.
   `tmp/port-lines-briefs/ROUTES-READ-2.md`, against K1 to K5 with tonight's rig numbers; its report is committed as
   `REMAINING_ROUTES_REVIEW.md` in the port-lines batch folder. Route D's commits and the red G4 stay on the batch branch until
   the owner chooses.
+- 2026-11-29 22:50: **the two routes left, read** (the thread, reading only; `REMAINING_ROUTES_REVIEW.md` in the port-lines
+  batch folder, batch branch `55069b2c3`; copy in `tmp/routes-read-2/`). Labels as the thread gave them.
+  - Route M as read keeps WP1's mint and removes the mark and the take: unwinding WP1 too brings back the 400 Pa crude-train
+    mint and `HoldClassWorldsTest`'s hold (read, the commits). So it is option (e) of 2026-11-28: an undriven set keeps its
+    ambient N2 (0.045 kg a fitting at 0.1 m; 9 to 51 kg on the port line's 13 fittings, candidate), the owner's "no nitrogen"
+    and P2 (a) are given up, about 600 lines leave, format 56's mark bit needs a ruling. K1 not known (the N2-built line),
+    K2's hold passes (candidate), K3 and K4 not known, K5 passes (candidate). The parent's note: option (a)'s measured ring
+    (a suction fitting that keeps its ambient gas never primes) most likely applies to K3 here too (candidate).
+  - Route B, the booked take: the take as built, no vessel debited; a fixed root pays by its EXCHANGE record (measured in G1,
+    G2), any other take is one positive record at the fitting, the ambient leaves by FLUSH. About 130 lines leave `bill`,
+    about 20 enter. Readers (read): `IslandCertificate` gives the take's interval no certificate and nothing waits on it
+    (candidate); `Releases` turns the FLUSH into a gas release of the ambient N2 and counts an EXCHANGE only at its own
+    kinds of node; the accounts read only their own nodes. The precedent (read): a same-lines recompile re-sizes every
+    junction unbooked, +39.1 kg for a 0.1 m fitting minted on N2 and full of water since (by the rule). K1 passes
+    (measured), K2's hold passes (read) and the port account is not known, K3 not known (the ring was never run on the take
+    as built with full buffers: 117.5 kg against a 10 kg tank), K4 and K5 pass (candidates on measured hydraulics). It needs
+    the owner's ruling that a take is a mint like a compile's: at a vessel root the fill is declared, not paid.
+  - Corrected: island 1587's take is 0.7 to 3.2 t on 15 fittings (164.5 and 167.6 kg at the radiant outlets, 49 to 210 kg
+    elsewhere, read from WP4's gate); the earlier 30.5 to 34.5 t was about ten times too high (candidate). A 1 kg buffer a
+    fitting would mint about 15 kg there; G3 primed on 1.667 kg (measured).
+  - Not read or run: K1 under M, K3 under either route, the port account against a take, seed 431's take, saves, tags.
+    The thread's opinion: B.
 
 ## Open items
 
