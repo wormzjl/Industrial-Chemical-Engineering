@@ -97,8 +97,9 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
      * positive. A junction is sized wherever it is given a state: when its island is minted ({@link #mintJunctions}), when a
      * replacement of one structure carries it ({@link #withJunctionStates}), and at a solve's entry for a graph built
      * directly. Between those its buffer's mass stays exactly m_J (the mass pin of {@code ConservativeTransport.reconstruct};
-     * a later density only changes the mixing lag), and nothing is booked at a sizing (owner decision D46). A graph with no
-     * unsized junction is returned unchanged.
+     * a later density only changes the mixing lag), and nothing is booked at a mint or a carry (owner decision D46). A
+     * placeholder's take is sized here too, and booked: its roots pay for its buffer and its ambient leaves at the junction
+     * (Route D, {@code StartSeeds.bill}). A graph with no unsized junction is returned unchanged.
      */
     public static PassiveNetwork sizeJunctionHoldups(PassiveNetwork graph,FluidThermodynamics model) {
         return sizeJunctionHoldups(graph,model,null);
@@ -111,7 +112,8 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
      * directly keeps the junction states it was given. A junction built on an empty vessel's ambient
      * ({@link #placeholderJunction}) that the balance leaves there (no source drives it, and the balance states it
      * nowhere) stays a placeholder ({@link Inventory#withPlaceholder}): it holds the ambient, a pressure and never a fluid
-     * (owner decision D55), until something first reaches it (owner, 2026-11-25, option (z4) of batch
+     * (owner decision D55), until something first reaches it and it takes that, paid for by where it came from (Route D,
+     * {@code StartSeeds.bill}; owner, 2026-11-25, option (z4) of batch
      * 2026-11-24-test-world-desalter, brought by batch 2026-11-27-port-lines-and-desalter-unit: H-101's passes, minted
      * while V-101 stood empty, held 812 kg of the empty vessel's ambient nitrogen, which the feed's opening had to drive
      * into the column). One built on a fluid the island holds keeps that fluid as its guess, as before.

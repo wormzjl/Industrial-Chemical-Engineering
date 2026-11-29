@@ -146,7 +146,7 @@ final class StartSeeds {
         if(solver.rateOnly||graph.reservoirs().stream().noneMatch(node->node.junction()&&!node.fixed()||holdsNoFluidVessel(node)))return new Seeded(seeds,null);
         int edges=graph.pipes().size();double[] flows=new double[edges];
         startPoint(graph,modes,boundaryClosed,solver.identitiesOf(graph),null,flows,new double[edges],new boolean[edges],PassStart.NONE);
-        return arrivingPhases(graph,seeds,flows,null,false,true,modes,boundaryClosed,dt,checkpoint);
+        return arrivingPhases(graph,graph,seeds,flows,null,false,true,modes,boundaryClosed,dt,checkpoint);
     }
     /**
      * Group L again after a pass changed a device's mode (owner, 2026-11-25, batch 2026-11-24-test-world-desalter, option
@@ -166,10 +166,16 @@ final class StartSeeds {
      */
     Seeded changedArrivals(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,double[] start,int changed,List<FlowControl.Mode> modes,
                            boolean[] boundaryClosed,double dt,Runnable checkpoint) {
+        return changedArrivals(graph,graph,seeds,start,changed,modes,boundaryClosed,dt,checkpoint);
+    }
+    /** {@link #changedArrivals}, a take billed to the roots as {@code payers} holds them (the solve's own nodes,
+     * {@link #bill}). */
+    Seeded changedArrivals(PassiveNetwork graph,PassiveNetwork payers,List<FluidThermodynamics.State> seeds,double[] start,int changed,List<FlowControl.Mode> modes,
+                           boolean[] boundaryClosed,double dt,Runnable checkpoint) {
         if(solver.rateOnly||graph.reservoirs().stream().noneMatch(node->node.junction()&&!node.fixed()||holdsNoFluidVessel(node)))return new Seeded(seeds,null);
         if(changed>=0&&(boundaryClosed[changed]||modes.get(changed)==FlowControl.Mode.CLOSED))return new Seeded(seeds,null);
         var flows=changed<0?start:changedFlows(graph,seeds,start,changed,modes,boundaryClosed);
-        return arrivingPhases(graph,seeds,flows,null,false,false,modes,boundaryClosed,dt,checkpoint);
+        return arrivingPhases(graph,payers,seeds,flows,null,false,false,modes,boundaryClosed,dt,checkpoint);
     }
     /**
      * {@code start} with connection {@code changed}, which the change left open, at the flow its new mode states: a
@@ -216,11 +222,16 @@ final class StartSeeds {
      * with it ({@link Seeded}). */
     Seeded arrivingPhases(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,double[] flows,double[][] draws,boolean vesselsOnly,List<FlowControl.Mode> modes,
                                   boolean[] boundaryClosed,double dt,Runnable checkpoint) {
-        return arrivingPhases(graph,seeds,flows,draws,vesselsOnly,false,modes,boundaryClosed,dt,checkpoint);
+        return arrivingPhases(graph,graph,seeds,flows,draws,vesselsOnly,false,modes,boundaryClosed,dt,checkpoint);
+    }
+    /** {@link #arrivingPhases}, a take billed to the roots as {@code payers} holds them (the solve's own nodes, {@link #bill}). */
+    Seeded arrivingPhases(PassiveNetwork graph,PassiveNetwork payers,List<FluidThermodynamics.State> seeds,double[] flows,double[][] draws,boolean vesselsOnly,List<FlowControl.Mode> modes,
+                                  boolean[] boundaryClosed,double dt,Runnable checkpoint) {
+        return arrivingPhases(graph,payers,seeds,flows,draws,vesselsOnly,false,modes,boundaryClosed,dt,checkpoint);
     }
     /** {@link #arrivingPhases}; {@code solveSeed} where {@code seeds} are the solve's first ({@link #initialPhaseSeeds}), the
      * balance's restatement among them ({@link #stocked}); a later pass's seeds are its own states. */
-    private Seeded arrivingPhases(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,double[] flows,double[][] draws,boolean vesselsOnly,boolean solveSeed,
+    private Seeded arrivingPhases(PassiveNetwork graph,PassiveNetwork payers,List<FluidThermodynamics.State> seeds,double[] flows,double[][] draws,boolean vesselsOnly,boolean solveSeed,
                                   List<FlowControl.Mode> modes,boolean[] boundaryClosed,double dt,Runnable checkpoint) {
         int nodes=graph.reservoirs().size();
         List<FluidThermodynamics.State> result=null;
@@ -228,6 +239,8 @@ final class StartSeeds {
         // reached it (null while none has).
         boolean[] guess=new boolean[nodes];for(int j=0;j<nodes;j++){var node=graph.reservoirs().get(j);guess[j]=node.junction()&&!node.fixed()&&node.inventory().placeholder();}
         List<PassiveNetwork.Reservoir> laid=null;
+        // The takes in the order they were taken, and what each took from which donor (the bill's arrivals, {@link #bill}).
+        List<Integer> order=new ArrayList<>();Map<Integer,List<Arrival>> arrivals=new HashMap<>();
         for(int round=0;round<=nodes;round++) {
             boolean changed=false;
             for(int j=0;j<nodes;j++) {
@@ -237,7 +250,9 @@ final class StartSeeds {
                 // line behind a pump that starts in the step) while the pass's own flows fill it.
                 if(node.inventory().placeholder()) {
                     if(!guess[j])continue;
-                    var taken=taken(graph,j,current.get(j),current,flows,draws,guess,dt,checkpoint);if(taken==null)continue;
+                    var used=new ArrayList<Arrival>();
+                    var taken=taken(graph,j,current.get(j),current,flows,draws,guess,dt,checkpoint,used);if(taken==null)continue;
+                    order.add(j);arrivals.put(j,used);
                     if(laid==null)laid=new ArrayList<>(graph.reservoirs());
                     if(result==null)result=new ArrayList<>(seeds);
                     laid.set(j,taken);result.set(j,taken.state());guess[j]=false;changed=true;continue;
@@ -298,8 +313,177 @@ final class StartSeeds {
         if(result==null)return new Seeded(seeds,null);
         if(laid==null)return flashSeeds(graph,modes,boundaryClosed,seeds,result,checkpoint);
         var restated=PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(laid,graph.pipes(),graph.scheduledTransfers()),model);
-        var seeded=flashSeeds(restated,modes,boundaryClosed,seeds,result,checkpoint);
-        return new Seeded(seeded.states(),seeded.flashRestated(),restated);
+        var bill=bill(graph,payers,restated,order,arrivals,result,flows,draws,checkpoint);
+        for(int j:bill.untaken())result.set(j,seeds.get(j));
+        if(bill.untaken().size()==order.size())return flashSeeds(graph,modes,boundaryClosed,seeds,result,checkpoint);
+        var seeded=flashSeeds(bill.graph(),modes,boundaryClosed,seeds,result,checkpoint);
+        return new Seeded(seeded.states(),seeded.flashRestated(),bill.graph(),bill.payers(),bill.records());
+    }
+    /** What a placeholder took through one connection ({@link #taken}): the connection, its donor, the mass it delivered over
+     * dt and the stream's amounts per kilogram (mol/kg, fluid only). */
+    record Arrival(int edge,int donor,double delivered,double[] perKg){}
+    /** The least buffer a take writes, kg (Route D, D5): an unsized junction (no amounts, no energy) is minted free at the
+     * next solve's entry ({@link PassiveNetwork#sizeJunctionHoldups}), so a placeholder whose root can pay less stays one. */
+    static final double TAKE_FLOOR=1e-3;
+    /** The most of what a vessel holds, per component, that one restatement's takes bill it (Route D, D5). */
+    static final double TAKE_SHARE=.5;
+    /**
+     * What one restatement's takes bill (Route D, the owner's "Build donor pays" of 2026-11-29, batch
+     * 2026-11-27-port-lines-and-desalter-unit, DONOR_PAYS_PLAN.md D2 to D7): {@code graph} with every placeholder it took
+     * holding its buffer, the vessels that pay restated at what they hold after the bill ({@code payers}, by node), and the
+     * take's boundary records: each fixed root's (an {@link ConservativeTransport.BoundaryTransfer.Kind#EXCHANGE}, as its own
+     * outflow is booked), each vessel root's bag work, and each placeholder's ambient leaving at the junction
+     * ({@link ConservativeTransport.BoundaryTransfer.Kind#FLUSH}). {@code untaken}: the placeholders it gave back (no root, a
+     * root that cannot pay {@link #TAKE_FLOOR}, a vessel root that does not close).
+     */
+    record Bill(PassiveNetwork graph,Map<Integer,PassiveNetwork.Reservoir> payers,List<ConservativeTransport.BoundaryTransfer> records,Set<Integer> untaken){}
+    /**
+     * Bills the takes of one restatement ({@code order}, with the arrivals {@link #taken} summed) to their roots (D2): a
+     * donor that is a vessel or a fixed node (as {@code payers} holds it, so a vessel a pass stands as an emptying junction is
+     * still a vessel) is a root at its share of what arrived; a junction taken earlier in this restatement passes on its
+     * roots at that share; an ordinary junction, whose buffer is pinned, is walked back along its inflows at {@code flows}
+     * ({@link #walk}). Each take's buffer is what its roots' streams bring per kilogram (D3), at the mint's mass and energy
+     * field ({@code restated}, the state it took), and its roots pay exactly that (D4). A vessel root pays at most
+     * {@link #TAKE_SHARE} of each component it holds: one factor scales every buffer billed to it, and where its closure at
+     * what it then holds fails the factor halves, at most three times, after which those placeholders are not taken (D5). A
+     * buffer below {@link #TAKE_FLOOR} is not taken, nor is one that took from a placeholder given back.
+     */
+    private Bill bill(PassiveNetwork graph,PassiveNetwork payers,PassiveNetwork restated,List<Integer> order,Map<Integer,List<Arrival>> arrivals,
+                      List<FluidThermodynamics.State> current,double[] flows,double[][] draws,Runnable checkpoint) {
+        int nodes=graph.reservoirs().size(),components=graph.reservoirs().get(0).inventory().moles().length;
+        var out=new HashSet<Integer>();double[] scale=new double[nodes];for(int j:order)scale[j]=1;int[] halvings=new int[nodes];
+        double[] mass=new double[nodes],energy=new double[nodes];
+        for(int j:order){mass[j]=PassiveNetwork.bufferMass(restated.reservoirs().get(j),model);energy[j]=restated.reservoirs().get(j).inventory().internalEnergy();}
+        Map<Integer,Map<Integer,double[]>> roots;Map<Integer,FluidThermodynamics.State> closedStates;Map<Integer,PassiveNetwork.Inventory> closedInventories;Map<Integer,Double> works;
+        while(true) {
+            checkpoint.run();
+            roots=new HashMap<>();boolean gave=false;
+            for(int j:order){if(out.contains(j))continue;var r=rootsOf(graph,payers,j,arrivals.get(j),roots,out,current,flows,draws);if(r==null){out.add(j);gave=true;}else roots.put(j,r);}
+            if(gave)continue;
+            // D5: each vessel root's cap, one factor for every buffer billed to it.
+            for(int r=0;r<nodes;r++) {
+                var payer=payers.reservoirs().get(r);if(payer.fixed()||payer.kind()!=PassiveNetwork.NodeKind.RESERVOIR)continue;
+                double[] full=new double[components];boolean billed=false;
+                for(int j:order)if(!out.contains(j)&&roots.get(j).containsKey(r)){billed=true;var v=roots.get(j).get(r);for(int c=0;c<components;c++)full[c]+=mass[j]*v[1+c];}
+                if(!billed)continue;
+                double cap=1;var held=payer.inventory().moles();for(int c=0;c<components;c++)if(full[c]>0)cap=Math.min(cap,TAKE_SHARE*held[c]/full[c]);
+                for(int j:order)if(!out.contains(j)&&roots.get(j).containsKey(r))scale[j]=Math.min(scale[j],cap);
+            }
+            for(int j:order)if(!out.contains(j)&&!(scale[j]*mass[j]>=TAKE_FLOOR)){out.add(j);gave=true;}
+            if(gave)continue;
+            // D6: each vessel root closed at what it holds after the bill.
+            closedStates=new HashMap<>();closedInventories=new HashMap<>();works=new HashMap<>();Set<Integer> failed=new HashSet<>();
+            for(int r=0;r<nodes;r++) {
+                var payer=payers.reservoirs().get(r);if(payer.fixed()||payer.kind()!=PassiveNetwork.NodeKind.RESERVOIR)continue;
+                double[] moles=payer.inventory().moles();double billEnergy=0;boolean billed=false;
+                for(int j:order)if(!out.contains(j)&&roots.get(j).containsKey(r)){billed=true;var v=roots.get(j).get(r);for(int c=0;c<components;c++)moles[c]-=scale[j]*mass[j]*v[1+c];billEnergy+=scale[j]*energy[j]*v[0];}
+                if(!billed)continue;
+                for(int c=0;c<components;c++)if(moles[c]<0)moles[c]=0;
+                var booked=payer.inventory().with(moles,payer.inventory().internalEnergy()-billEnergy,payer.inventory().solids());
+                try {
+                    var closed=ConservativeTransport.closeVessel(model,payer,payer.state(),booked,null,false,checkpoint);
+                    closedStates.put(r,closed.state());closedInventories.put(r,booked.with(moles,booked.internalEnergy()-closed.work(),booked.solids()));works.put(r,closed.work());
+                } catch(com.wormzjl.icheme.science.fluid.solver.SparseNewton.Nonconvergence|IllegalArgumentException refused){failed.add(r);}
+            }
+            if(failed.isEmpty())break;
+            for(int r:failed) {
+                boolean halve=halvings[r]<3;halvings[r]++;
+                for(int j:order)if(!out.contains(j)&&roots.get(j).containsKey(r)){if(halve)scale[j]/=2;else out.add(j);}
+            }
+        }
+        // The graph: each take's buffer at its scale, each one given back as it stood; the records.
+        var nodesOut=new ArrayList<>(restated.reservoirs());var records=new ArrayList<ConservativeTransport.BoundaryTransfer>();
+        double[][] fixedMoles=new double[nodes][];double[] fixedEnergy=new double[nodes];
+        for(int j:order) {
+            if(out.contains(j)){nodesOut.set(j,graph.reservoirs().get(j));continue;}
+            double[] moles=new double[components];
+            for(var root:roots.get(j).entrySet()) {
+                var v=root.getValue();int r=root.getKey();
+                for(int c=0;c<components;c++)moles[c]+=scale[j]*mass[j]*v[1+c];
+                if(payers.reservoirs().get(r).fixed()) {
+                    if(fixedMoles[r]==null)fixedMoles[r]=new double[components];
+                    for(int c=0;c<components;c++)fixedMoles[r][c]+=scale[j]*mass[j]*v[1+c];fixedEnergy[r]+=scale[j]*energy[j]*v[0];
+                }
+            }
+            var node=restated.reservoirs().get(j);
+            nodesOut.set(j,new PassiveNetwork.Reservoir(node.id(),node.elevation(),node.state(),node.kind(),node.inventory().with(moles,scale[j]*energy[j],SolidInventory.EMPTY)));
+            // D7: what the placeholder held, its ambient, leaves at the junction (a one-time flush of a node's gas).
+            var held=graph.reservoirs().get(j).inventory();var gone=held.moles();for(int c=0;c<components;c++)gone[c]=-gone[c];
+            records.add(new ConservativeTransport.BoundaryTransfer(node.id(),gone,-held.internalEnergy(),held.solids(),held.solids().empty()?0:-1,ConservativeTransport.BoundaryTransfer.Kind.FLUSH));
+        }
+        for(int r=0;r<nodes;r++)if(fixedMoles[r]!=null)records.add(new ConservativeTransport.BoundaryTransfer(payers.reservoirs().get(r).id(),fixedMoles[r],fixedEnergy[r]));
+        var payersOut=new HashMap<Integer,PassiveNetwork.Reservoir>();
+        for(var closed:closedStates.entrySet()) {
+            int r=closed.getKey();var payer=payers.reservoirs().get(r);
+            payersOut.put(r,new PassiveNetwork.Reservoir(payer.id(),payer.elevation(),closed.getValue(),payer.kind(),closedInventories.get(r)));
+            double work=works.get(r);if(work!=0)records.add(new ConservativeTransport.BoundaryTransfer(payer.id(),new double[components],-work));
+        }
+        return new Bill(new PassiveNetwork(nodesOut,restated.pipes(),restated.scheduledTransfers()),payersOut,records,out);
+    }
+    /** Whether node {@code d}, as {@code payers} holds it, pays for a take: a vessel or a fixed node (D2). */
+    private static boolean payer(PassiveNetwork payers,int d){var node=payers.reservoirs().get(d);return node.fixed()||node.kind()==PassiveNetwork.NodeKind.RESERVOIR;}
+    /** Adds a root's {@code share} and {@code factor} times the amounts per kilogram {@code perKg} (offset by {@code from}). */
+    private static void add(Map<Integer,double[]> roots,int root,double share,double[] perKg,int from,double factor,int components) {
+        var v=roots.computeIfAbsent(root,k->new double[1+components]);v[0]+=share;for(int c=0;c<components;c++)v[1+c]+=factor*perKg[from+c];
+    }
+    /** Take {@code j}'s roots (D2): per root, its share of the buffer [0] and what it brings per kilogram of the buffer [1..];
+     * null where none is found or where it took from a placeholder given back. */
+    private Map<Integer,double[]> rootsOf(PassiveNetwork graph,PassiveNetwork payers,int j,List<Arrival> arrivals,Map<Integer,Map<Integer,double[]>> roots,Set<Integer> out,
+                                         List<FluidThermodynamics.State> current,double[] flows,double[][] draws) {
+        int components=graph.reservoirs().get(0).inventory().moles().length;double mass=0;for(var a:arrivals)mass+=a.delivered();
+        var found=new LinkedHashMap<Integer,double[]>();
+        for(var a:arrivals) {
+            double x=a.delivered()/mass;int d=a.donor();
+            if(out.contains(d))return null;
+            if(payer(payers,d))add(found,d,x,a.perKg(),0,x,components);
+            else if(roots.containsKey(d)){for(var e:roots.get(d).entrySet())add(found,e.getKey(),x*e.getValue()[0],e.getValue(),1,x,components);}
+            else if(graph.reservoirs().get(d).junction()) {
+                var visited=new HashSet<Integer>();visited.add(j);visited.add(d);
+                var walked=walk(graph,payers,d,visited,roots,out,current,flows,draws);
+                if(walked!=null)for(var e:walked.entrySet())add(found,e.getKey(),x*e.getValue()[0],e.getValue(),1,x,components);
+            }
+        }
+        double total=0;for(var v:found.values())total+=v[0];
+        if(!(total>0))return null;
+        for(var v:found.values())for(int k=0;k<v.length;k++)v[k]/=total;
+        return found;
+    }
+    /** An ordinary junction {@code k}'s roots (D2): its inflows at {@code flows}, shares by transported rate, a payer's stream
+     * per kilogram as it leaves the payer, recursively through junctions not yet {@code visited}; a placeholder gives nothing.
+     * Null where none is found. */
+    private Map<Integer,double[]> walk(PassiveNetwork graph,PassiveNetwork payers,int k,Set<Integer> visited,Map<Integer,Map<Integer,double[]>> roots,Set<Integer> out,
+                                       List<FluidThermodynamics.State> current,double[] flows,double[][] draws) {
+        int components=graph.reservoirs().get(0).inventory().moles().length;
+        var edges=new ArrayList<Integer>();double rates=0;
+        for(int edge=0;edge<flows.length;edge++) {
+            var pipe=graph.pipes().get(edge);double flow=flows[edge];
+            if(!(Math.abs(flow)>=ARRIVES)||(flow>=0?pipe.second():pipe.first())!=k||!boundaryAllowed(graph,pipe,flow))continue;
+            edges.add(edge);rates+=Math.abs(transported(graph,pipe,flow));
+        }
+        if(!(rates>0))return null;
+        var found=new LinkedHashMap<Integer,double[]>();
+        for(int edge:edges) {
+            var pipe=graph.pipes().get(edge);double flow=flows[edge];int d=flow>=0?pipe.first():pipe.second();
+            double x=Math.abs(transported(graph,pipe,flow))/rates;
+            if(out.contains(d))continue;
+            if(payer(payers,d))add(found,d,x,perKg(graph,edge,d,current,flows,draws),0,x,components);
+            else if(roots.containsKey(d)){for(var e:roots.get(d).entrySet())add(found,e.getKey(),x*e.getValue()[0],e.getValue(),1,x,components);}
+            else if(graph.reservoirs().get(d).junction()&&!graph.reservoirs().get(d).inventory().placeholder()&&visited.add(d)) {
+                var walked=walk(graph,payers,d,visited,roots,out,current,flows,draws);
+                if(walked!=null)for(var e:walked.entrySet())add(found,e.getKey(),x*e.getValue()[0],e.getValue(),1,x,components);
+            }
+        }
+        return found.isEmpty()?null:found;
+    }
+    /** The amounts per kilogram (mol/kg) of the stream connection {@code edge} draws from donor {@code d} at {@code flows},
+     * as {@link #taken} reads it. */
+    private double[] perKg(PassiveNetwork graph,int edge,int d,List<FluidThermodynamics.State> current,double[] flows,double[][] draws) {
+        var pipe=graph.pipes().get(edge);double flow=flows[edge];int components=graph.reservoirs().get(0).inventory().moles().length;
+        var stream=current.get(d);var port=pipe.drawPort(flow);
+        var rates=draws==null?null:draws[edge];var drawn=rates==null?null:PortStreams.drawnStream(model,rates,stream,graph.reservoirs().get(d).state());
+        double streamMass=drawn!=null?1:PortStreams.endMass(model,stream,port,pipe.volume());double[] moles=drawn!=null?drawn:PortStreams.endMoles(model,stream,port,pipe.volume());
+        double[] perKg=new double[components];for(int c=0;c<components;c++)perKg[c]=moles[c]/streamMass;
+        return perKg;
     }
     /** The least flow, kg/s, that brings something to a placeholder ({@link #taken}): a flow below it is still, as a fired
      * coil's ({@code FiredHeaters.STILL}) and a flare's ({@code Flares.NO_FLOW}). A shut line's start flows stand at 1e-33 to
@@ -311,13 +495,13 @@ final class StartSeeds {
      * the mixture of the streams its connections deliver at {@link #ARRIVES} or more from a node that is not a placeholder
      * (in {@code guess}), split at its seed's pressure on what they bring (their composition and enthalpy, a heated
      * connection's heat included), fluid only. Its buffer is then minted on that state, unsized here and sized by the
-     * mint's rule ({@link PassiveNetwork#sizeJunctionHoldups}), no longer a placeholder: nothing is booked (owner decision
-     * D46), so what it held never leaves it. Before, the placeholder's ambient nitrogen washed out into the vessel
-     * downstream (finding (N)): H-101's passes held 812 kg of it at the feed's opening. Null where nothing reaches it or
-     * the split fails.
+     * mint's rule ({@link PassiveNetwork#sizeJunctionHoldups}), no longer a placeholder, and {@link #bill} books it: the
+     * buffer's roots pay for it and what the placeholder held leaves at the junction (Route D). Before, the placeholder's
+     * ambient nitrogen washed out into the vessel downstream (finding (N)): H-101's passes held 812 kg of it at the feed's
+     * opening. {@code used} receives each connection's arrival. Null where nothing reaches it or the split fails.
      */
     private PassiveNetwork.Reservoir taken(PassiveNetwork graph,int j,FluidThermodynamics.State seed,List<FluidThermodynamics.State> current,double[] flows,
-                                           double[][] draws,boolean[] guess,double dt,Runnable checkpoint) {
+                                           double[][] draws,boolean[] guess,double dt,Runnable checkpoint,List<Arrival> used) {
         var node=graph.reservoirs().get(j);double[] n=new double[node.inventory().moles().length];double mass=0,weighted=0,enthalpy=0;
         for(int edge=0;edge<flows.length;edge++) {
             var pipe=graph.pipes().get(edge);double flow=flows[edge];
@@ -329,6 +513,7 @@ final class StartSeeds {
             double[] moles=drawn!=null?drawn:PortStreams.endMoles(model,stream,port,pipe.volume());
             if(!(delivered>0)||!(streamMass>0))continue;
             for(int c=0;c<n.length;c++)n[c]+=delivered*moles[c]/streamMass;
+            double[] perKg=new double[n.length];for(int c=0;c<n.length;c++)perKg[c]=moles[c]/streamMass;used.add(new Arrival(edge,donor,delivered,perKg));
             var through=solver.delivered(graph,pipe,drawn!=null?drawn[n.length]:PortStreams.endSpecificEnthalpy(model,stream,port,pipe.volume()),stream.temperature(),Math.copySign(rate,flow),checkpoint);
             mass+=delivered;weighted+=delivered*through[1];enthalpy+=delivered*through[0];
         }
