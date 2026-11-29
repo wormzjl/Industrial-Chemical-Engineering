@@ -1200,6 +1200,31 @@ Their documents are on those branches, not on this one.
     `LiquidHighPointTest`, `PortLineFirstOpeningTest`, a tee, the 13 unit gates. If either of the first two holds
     under D-F6, the thread stops, design A is stopped, and the cost of "fill from the flow" goes back to the owner
     with the numbers of the four stops.
+- 2026-11-29 19:55 (written a day late; the events are of 2026-11-28 11:41 to 11:47): **design A of "fill from the
+  flow" is stopped by the parent, not disproven.** The build tree is back at step 0 (`e5a2a3779`), closed out in
+  the build batch's `498fc3963`; the last tree is kept as its `tmp/fill-1/step1-df6.diff`. D-F1 to D-F6 were tried
+  and are NOT in the tree: the owner has nothing of them to veto.
+  - D-F6 measured (the thread's `tmp/fill-1/DF6_STOP_REPORT.md`): under "a filling fitting passes nothing on" the
+    high-point line fills in order and the top reaches `main`'s siphon state (3,178 Pa, 42.80 kg/s); it then holds
+    at slice 26, as the fitting below the top turns full (line search stalled at residual 8.87; 21 state-change
+    refusals). Not traced, so the cost to finish design A is not known. `main` passes this case in 5 slices.
+  - The four stops: (1) a throttled gas ring holds 2.39 kg where its volumes hold about 63 kg (the parent's wrong
+    expectation); (2) a vessel-less ring refused at one slice length (frozen by the rest gauge at 14.1 bar; the
+    refusal needs a shut the rig made without a recompile); (3) the through-flow hand-over rule holds a carbon
+    dioxide loop on the frost line; (4) a line over a high point holds, under the bag's law and under D-F6.
+  - A correction of this file's line of 11:10: "every control edit recompiles" is wrong. Read by the thread (its
+    `tmp/rescore/STOP.md`, not run): a device edit recompiles (a hand valve or shutoff toggle, a screen edit of a
+    valve target, a pump's set flow or a generator, a sensor selection, a governor binding) and the mint then
+    sizes the junctions free; a pump started or stopped by its drive, a controller's output, a regulating or check
+    valve moving by its own law are slice inputs: no recompile, no mint. So the line buffers are kept across a
+    drive start and re-minted across a device edit, on every route.
+  - What that does to the routes of 09:40: option (a)'s defect (a shut pump's suction stays gas-bound) was measured
+    on a rig that starts its pump with no recompile, which is the game's path for a drive start; the withdrawal
+    stands for drive starts. The review world starts its pumps with a screen edit in the same tick, which does
+    mint.
+  - Still owed before the routes go back to the owner: where the take fires inside a revision in the two failed
+    gates and the review world; what the two failed ledgers restart on; whether the engine may raise a recompile
+    when a placeholder is first reached (the third route). A reading, sent to a subagent.
 
 ## Open items
 
