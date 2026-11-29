@@ -1755,6 +1755,18 @@ Their documents are on those branches, not on this one.
     step over the 3 s wall budget.
   **The parent's choice:** both are open holds, stated in the batch README; the release commit follows. No trace run
   and no fix in this batch: a held seed's one replay is made, and their diagnosis is a task of its own.
+- 2026-11-30 01:11: **the batch is on `main` as 0.38.0** (`945502f4a`, a local merge by the parent in the main checkout, not
+  pushed; the batch's release commit `94bd9cf35`, its final report `4b73733f0`). Checked before the merge: since the
+  lane's commit `408f9152b` only CHANGELOG, the batch README, the index and `mod_version` changed; no ignored file is
+  tracked; `main` was `abf489f7b` and an ancestor of the batch. After it: `main`'s tree equals the batch head.
+  Left open by the batch, for the owner:
+  - cold seeds 6 and 431 hold on this tree and not in the 0.37.3 lane (the campaign's known flip seeds; not traced);
+  - coking seed 431's island 40 hold (on `main` before this batch; not traced);
+  - the choices made alone: MINT with the default tag contents, `icheme-30`, 0.38.0, the AGENTS.md line;
+  - nothing of the batch has run in a world; the port line and the desalter unit are judged by gates and the lane;
+  - MINT on a tagged island has no gate of its own; the empty-source guard has none; seed 431's mint question;
+  - the scratch branches `claude/donor-pays-g4-baseline-scratch`, `claude/booked-take-ring-baseline-scratch`,
+    `claude/take-fill-baseline-scratch` and Design A on `claude/elastic-mayer-b5688e` are kept, not merged.
 
 ## Open items
 
