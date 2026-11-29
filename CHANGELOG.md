@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.37.3] - 2026-11-29
+
 ### Added
 
 - Control valve trims wear by cavitation (Tullis, NUREG/CR-6031) and flashing as well as particles; the valve's Overview shows its Trim group with the governing mechanism and the life (`ac5d59887`, `3d0e545eb`, `2026-11-28-engine-equipment-tweaks`).

@@ -32,7 +32,7 @@ Class: tweaks and defect fixes.
 
 Hot files: `FluidWorldAuthority`, `EquipmentShape`, `ShapeRasterizer` and `en_us.json` are also changed by the port-lines batch (`claude/port-lines-and-desalter-unit-211126`). The two batches change different hunks: this batch adds a record field, the shaft host's size calls, the flares' constructor argument and one alarm key. The second batch to merge resolves the overlap. `Flares`, `Releases`, `EquipmentAlarm`, `ShaftTrains` and `Flare` are not changed there (checked against that branch on 2026-11-28).
 
-Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged. The changed classes' tests and the equipment gates pass; the rest of the selection is left to the final lane. The turbine body is snapped to the block grid (owner's option B). The flare's liquid law is the owner's option B. No merge preparation yet.
+Status: merged into `main` 2026-11-29 as 0.37.3 (built on `claude/engine-equipment-tweaks-1a734d`; final lane green at `d173f1886`). The changed classes' tests and the equipment gates pass; the rest of the selection is left to the final lane. The turbine body is snapped to the block grid (owner's option B). The flare's liquid law is the owner's option B. No merge preparation yet.
 
 ## Documents
 

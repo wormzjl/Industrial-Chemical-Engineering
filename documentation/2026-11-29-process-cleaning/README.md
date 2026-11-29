@@ -1,6 +1,6 @@
 # 2026-11-29-process-cleaning
 
-Status: the Clean keys removed 2026-11-29 (WP1's removal only); the procedures on hold by the owner, choices open (plan section 6).
+Status: the Clean keys removed, merged into `main` 2026-11-29 as 0.37.3 (WP1's removal only); the procedures on hold by the owner, choices open (plan section 6).
 
 Lane: runtime (`runtime/fluid/Integrity`, `ColumnOperation`), with the client's heat page and column Operation page. `ColumnOperation` is a hot file of the plant lane.
 

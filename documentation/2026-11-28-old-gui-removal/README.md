@@ -1,6 +1,6 @@
 # 2026-11-28-old-gui-removal
 
-Status: Built 2026-11-28 (not merged; not seen in game).
+Status: merged into `main` 2026-11-29 as 0.37.3 (not seen in game).
 
 The device screen's old door (a `DeviceColumn` beside a glass on every page that is not an Overview) removed: every page in the new style.
 
