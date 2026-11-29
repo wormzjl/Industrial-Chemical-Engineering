@@ -621,6 +621,12 @@ merge without per-package approval.
   B passes K1 (measured), K4 and K5 (candidates), K3 not known under either; the take on island 1587 mints 0.7 to 3.2 t, not
   30.5 to 34.5 t. `REMAINING_ROUTES_REVIEW.md`.
 
+- 2026-11-29: BOOKED-TAKE (the owner's "Yes, it is a mint"). The take as built did not prime the ring (its fittings took
+  the placeholders' N2 from the pass point; D16 A's vapour lock); TAKE-FILL reads the donor at the step's start and primes
+  it (49.4309 kg/s). Port records against accounts read; the parent chose that no source pays: a take is booked at its
+  fitting as one EXCHANGE (`StartSeeds.minted`). G1 to G5 and the seven pinned classes pass. Not certified: the CO2
+  GameTest, seed 431, the port line in a world. `BOOKED_TAKE_REVIEW.md`.
+
 
 ## Open items
 

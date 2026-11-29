@@ -208,3 +208,61 @@ nodes with the records merged. Nothing is charged at any fixed node, vessel or p
 - **Pinned classes**, by name, in the same run: all pass. DesalterOperationTest:242-243 (`overdrawn`, `clamped` 0) hold
   untouched, since no port is charged. Risk: PortLineFirstOpeningTest's attempt bounds (6, 2, 14), where the fill changes
   what its fittings take.
+
+## Step 3 report: a take is a mint, booked at its fitting (2026-11-29)
+
+**Built and passing:** G1 to G5 pass, and so do the seven pinned classes. The rule built is the parent's restatement of
+the owner's ruling: every take is a mint, booked at its own fitting, and it charges no source. It replaced "a fixed root
+pays" (amendments 2 and 4), because in the solver a unit's port is a GENERATOR node and a generator would pay only
+through a walk no gate had run. Neither the CO2 loop GameTest nor coking seed 431 is certified, nor the port line in a
+world, nor any lane.
+- **Commits:**
+  - `217495f7d`: the four production files back to `498fc3963`.
+  - `cbae6c358`: TAKE-FILL. Its code is identical to the measured scratch `8f446eb1f`; its javadoc says an empty vessel
+    sends nothing.
+  - `31f6d90e2`: the booking and the gates.
+  - `e4b37547a`: a compile fix of the gates.
+  - `eb7a66997`: G5's one fix. The plan named pipe 10, but `PortPlan.valve` is a node id, so `ports` found no valve.
+- **The record:** one EXCHANGE per taken fitting, at the fitting: the buffer (`sizeJunctionHoldups` on the take-fill
+  state) less the placeholder's ambient (`StartSeeds.minted`). `PassiveStepSolver.TakeLedger` keeps the pre-take
+  nodes, and the step's ledger is read from them with the records merged into the projection and the Result.
+  **Why EXCHANGE:** the codec saves the kind by ordinal (`FluidCheckpointCodec:756`), so a MINT kind would change state
+  format 56. Both failed gates' ledgers sum every kind (DenseFluidGameTests:150-153; the lane's HoldFuzzTest :457), and
+  IslandCertificate:133 refuses a certificate to a material EXCHANGE at a node that is not fixed.
+- **Expected beside measured:** see the table below. Every gate also asserts that no vessel and no fixed node is charged
+  by the take, and that no fitting holds a component its sources did not hold.
+- **The pinned classes** (one run on `e4b37547a`): PlaceholderJunctionTest 5/5, LiquidHighPointTest 5/5,
+  JunctionWaterTraceTest 4/4, PassiveStepSolverTest 10/10, DesalterOperationTest 9/9 (:242-243, `overdrawn` and
+  `clamped` 0, untouched), DesalterFieldWorldTest 4/4, PortLineFirstOpeningTest 3/3 (holdGates). G5 then failed on its
+  rig; after the fix PlaceholderTakeClosureTest ran alone, 5/5.
+- **Unmoved:**
+  - G1's buffers, 19.012276959572855 kg, are identical. G3's three buffers and its ring (49.430894223565986 kg/s) are
+    identical to the TAKE-FILL probe's digits. G4's buffers and its slice-79 tank (9,794,647.2 Pa) match the probe.
+  - G2 rig: top 3185.4908275634 Pa against 3185.4908275633934 on the Route D tree, -1.5e-14 relative, the start-state
+    read, within item 1's -3.91e-14; flow 42.79948267615035, identical. G2 slow: top identical; flow 1 ulp.
+  - **LiquidHighPointTest's printed lines were not kept.** Its pass stands, but the class-only rerun after G5's fix
+    cleared the results folder before I read them. Its digits against TAKE-FILL rest on reading: the records change no
+    node state. Verifying them needs one rerun of that class, which is yours to allow.
+- **Untraced:**
+  - the CO2 rig's fourth buffer, 25.088 against 23.542 kg (+6.6 %). Candidate: its arrival now reads its donor's
+    step-start state, not the heated pass state.
+  - the vapour lock's one-slice opening on the old take (slice 18).
+- **Not run:** G6 and G7; seed 431; the CO2 GameTest; the port line in a world; any lane; the code guide, CHANGELOG and
+  translation steps of a merge.
+
+| Gate | Expected | Measured |
+|---|---|---|
+| G1 | 19.0123 kg taken, 18.990 kg declared, generator 0 | 19.012276959572855 taken, 18.989788004310164 declared (ambient 0.02248895526269116), generator 0.0; closure 0 / 1.4e-18 |
+| G2 rig | 156.66 kg, 3,185.49 Pa, 42.7995 kg/s | 156.6584536057537 taken, 156.47869158311926 declared; 3185.490827563442 Pa; 42.79948267615035 kg/s; closure 1.7e-15 / 2.9e-16 |
+| G2 slow | 156.64 kg, 3,181.89 Pa, 24.9707 kg/s | 156.6387328376051 taken, 156.45897081497066 declared; 3181.8851136796097 Pa; 24.9707018718025 kg/s |
+| G3 | 3 x 39.1538 kg, tank 0, 49.4309 kg/s | 39.15381249478844, 39.15381455216419, 39.15381353314081; recordKg 117.3265; tank charged 1.8e-15 kg; 49.430894223565986 kg/s; closure 3.6e-16 / 5.1e-16 |
+| G4 | 27.764, 27.779, 1.000, 25.088 kg; 27.79 kg/s; about 10.3 MPa at slice 119; about 3.7 transits | 27.76442471493343, 27.77909107315377, 1.0, 25.088202113863506 (81.632 kg); tank charged -2.4e-13 kg; 27.676 kg/s from slice 79; 10,286,670 Pa at slice 119; 109 slices x 0.1 / 2.950 s = 3.70 transits; closure 4.5e-13 / 9.8e-16 |
+| G5 | as G1, port 0 | 19.012276959572855 taken, 18.989788004310164 declared, port charged 0.0; closure 0 / 1.6e-16 |
+
+| File | Against `498fc3963` (+/-) | Against the batch head before step 3, `357ee01a6` (+/-) |
+|---|---|---|
+| `StartSeeds.java` | 36 / 8 | 39 / 211 |
+| `PassiveStepSolver.java` | 49 / 16 | 18 / 25 |
+| `PassiveNetwork.java` | 5 / 3 | 6 / 6 |
+| `ConservativeTransport.java` | 0 | 7 / 25 (back to its `498fc3963` text) |
+| `PlaceholderTakeClosureTest.java` | 314 / 0 | 114 / 89 |
