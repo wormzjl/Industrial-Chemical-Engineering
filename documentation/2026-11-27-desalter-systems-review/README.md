@@ -1407,6 +1407,22 @@ Their documents are on those branches, not on this one.
   parent's choice, open to the owner's veto: G4 runs 120 slices (three transits need the take plus 8.7 s), its criteria and
   bounds unchanged; step 2 goes ahead (the seed change, one run on the committed tree). The baseline covers 80 slices: a hold
   or miss after slice 80 is reported as not covered, with no cause assigned.
+- 2026-11-29 22:36: **donor pays stops at the CO2 loop gate, for good by the owner's rule.** Step 2 (`82b5392d0`: a vessel
+  that pays is seeded by its closed state, two lines in `StartSeeds`; G4 at 120 slices; one run on the committed tree, no
+  prints): G4 holds again at the take in slice 11 ("Substep refinement exhausted: Newton iteration limit at residual 2.64;
+  active-set pass=2", 5 state-change refusals, 20 Newton limits), the same slice and step family as before. G1 unmoved
+  (19.012276959572855 kg, 0 / 1.4e-18), G2 unmoved (3,185.4908 Pa and 42.79948 kg/s after 80 slices; the slow pump's digits),
+  G3 5.0 kg paid, pump primes (49.43 kg/s, last digits moved), `LiquidHighPointTest` unmoved at its references (3,177.79 Pa,
+  42.79968 kg/s at slice 7; with gas 7,583.19 Pa): G2's 3,185.5 Pa was the same rig read 75 slices later. Established by
+  the two runs: on the base the take converges on this rig with no debit (80.1 kg of buffers, not paid); with the debit the
+  step holds whether or not the paid tank seeds the pass. No cause assigned. Candidates: the debit takes the tank, liquid-
+  full for one substep, back into two phases in the step whose pump flow fired the take, and an instant debit does not
+  shrink with the step, so refinement cannot pass it (the parent's reading, not traced); the fittings' 0.90 MPa seeds
+  against the debited tank; the bill's closure refusing the full bill (the share was not printed: the slice never
+  committed). The batch branch is red at G4 (`333786b56`); Route D is `02cf68b55..82b5392d0` on it; the baseline probe is
+  on `claude/donor-pays-g4-baseline-scratch` (`cb8445654`). Evidence copied to `tmp/donor-pays/` here. Not run: G5 to G7,
+  the pinned tests, the GameTest, seed 431, a lane. What stands of Route D: exact closure in every interval on the line,
+  the high-point line and the short-tank ring, with the take's hydraulics unmoved where the root is fixed.
 
 ## Open items
 
