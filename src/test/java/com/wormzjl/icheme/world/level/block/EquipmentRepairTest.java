@@ -27,7 +27,6 @@ class EquipmentRepairTest {
     void everyAnswerHasItsLine() throws Exception {
         var lines = english();
         assertEquals("message.icheme.equipment.repair.not_idle", EquipmentRepair.key(Integrity.Outcome.NOT_IDLE));
-        assertEquals("message.icheme.equipment.repair.repaired", EquipmentRepair.key(Integrity.Outcome.CLEANED), "a repair never cleans; it reads as repaired");
         for (var outcome : Integrity.Outcome.values()) assertTrue(lines.has(EquipmentRepair.key(outcome)), outcome.name());
         for (var refusal : List.of("not_editable", "changed", "unloaded", "protected"))
             assertTrue(lines.has("message.icheme.equipment.repair." + refusal), refusal);

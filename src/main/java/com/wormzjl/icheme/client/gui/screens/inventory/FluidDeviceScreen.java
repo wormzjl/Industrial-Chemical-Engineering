@@ -951,7 +951,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private void overviewAction(String action) {
         if (action.startsWith("trim:")) trimAction(action);
         else if (airCooler() || furnace() || heatControls() && (action.startsWith("power:") || action.startsWith("target:")
-                || action.startsWith("side:") || action.equals("check_lines") || action.equals("clean"))) controlAction(action);
+                || action.startsWith("side:") || action.equals("check_lines"))) controlAction(action);
         else deviceAction(action);
     }
 
@@ -2069,7 +2069,6 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(airCooler()&&action.startsWith("target:")&&!action.equals("target:outlet_temperature")&&!action.equals("target:fan_speed"))return;
         if(action.startsWith("side:"))FluidNetwork.openPartner(menu);
         else if(action.equals("check_lines"))submit("check_lines",null,command->FluidNetwork.checkLines(menu,command));
-        else if(action.equals("clean"))submit("clean",null,command->FluidNetwork.clean(menu,command));
         else{
             generalDraft.change();
             if(action.startsWith("power:")){

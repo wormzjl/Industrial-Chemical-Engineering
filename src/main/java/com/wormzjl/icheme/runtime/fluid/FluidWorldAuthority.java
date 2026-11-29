@@ -1315,27 +1315,12 @@ public final class FluidWorldAuthority implements AutoCloseable {
      * a closed heat side open again. No item. {@code reply} hears the {@link Integrity.Outcome} on the server thread.
      */
     public void queueStructureRepair(List<Long> devices,java.util.function.Consumer<Integrity.Outcome> reply){owned();integrity.queueRepair(devices,reply);}
-    /** Queues the cleaning of heat sides {@code heatSides} under the same idle-and-empty rule: every deposit to 0. */
-    public void queueClean(List<Long> heatSides,java.util.function.Consumer<Integrity.Outcome> reply){owned();integrity.queueClean(heatSides,reply);}
     /**
      * Queues the Equipment Constructor's repair of the column at {@code master} (WP8, plan section 13.1): an engine event at
      * the next tick drain, accepted only while the column is stopped; then its wall is new. A column that never ran has
      * nothing to repair. {@code reply} hears the outcome on the server thread.
      */
     public void queueColumnRepair(PhysicalFluidTopology.Position master,java.util.function.Consumer<Integrity.Outcome> reply){owned();var u=column(master);if(u==null)reply.accept(Integrity.Outcome.NOTHING_TO_REPAIR);else columns.queueRepair(u.id(),reply);}
-    /** Queues the cleaning of the trays of the column at {@code master} under the same rule (WP8): its fouling to 0. */
-    public void queueColumnClean(PhysicalFluidTopology.Position master,java.util.function.Consumer<Integrity.Outcome> reply){owned();var u=column(master);if(u==null)reply.accept(Integrity.Outcome.NOTHING_TO_REPAIR);else columns.queueClean(u.id(),reply);}
-    /**
-     * Queues the cleaning of heat side {@code id}'s unit (WP5, the heat page's Clean key): the side and its partner where that
-     * is a heat side of constructed equipment too ({@link Integrity#kind}; a kettle's shell is a vessel). A device that is no
-     * such heat side answers {@link Integrity.Outcome#NOTHING_TO_REPAIR} through the same queue.
-     */
-    public void queueUnitClean(long id,java.util.function.Consumer<Integrity.Outcome> reply){
-        owned();var r=registrations().get(id);var sides=new ArrayList<Long>();
-        if(Integrity.kind(r)==Integrity.Kind.HEAT_SIDE){sides.add(id);long partner=r.device().heat().partner();
-            if(partner!=0&&Integrity.kind(registrations().get(partner))==Integrity.Kind.HEAT_SIDE)sides.add(partner);}
-        integrity.queueClean(sides,reply);
-    }
     /**
      * Whether a blast can breach registration {@code r}: a vessel (kind {@code RESERVOIR}) built closed, with no heat unit
      * (a still's pot, whose vent goes to its head, and a kettle's shell keep their walls) and held by no running column.

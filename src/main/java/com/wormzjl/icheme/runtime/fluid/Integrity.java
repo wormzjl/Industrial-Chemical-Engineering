@@ -36,10 +36,10 @@ import java.util.function.Supplier;
  * fails ({@link MachineHealth#breach}), a heat side's passage closes and its holdup is released once. A wall lost to an
  * oxygen fire is one of the plant's flames for the next pollution pass ({@link #fires}).</li>
  * <li>A blast wrecks a structure's devices ({@link #wreck}): final, no repair.</li>
- * <li>The repair and the cleaning ({@link #queueRepair}, {@link #queueClean}) are queued engine events applied at the tick
+ * <li>The repair ({@link #queueRepair}) is a queued engine event applied at the tick
  * drain ({@link #apply}), accepted only while every listed device is idle and every vessel among them empty.</li>
  * </ul>
- * Nothing here wakes an island but a failure, a repair, a cleaning or a heat side's deposit stepping a whole
+ * Nothing here wakes an island but a failure, a repair or a heat side's deposit stepping a whole
  * {@link FoulingLaw#STEP} (WP5): wear above 0 changes nothing the solver reads, and a deposit only its whole steps, which the
  * compile reads from the ledger's facts ({@link PhysicalRegistry#fouling}). When a side's step moves, the facts go to the
  * ledger first, then one restate of the side ({@link Host#restate}) recompiles its island.
@@ -72,8 +72,8 @@ public final class Integrity {
     /** What a record stands for. */
     public enum Kind { VESSEL, HEAT_SIDE, MACHINE }
 
-    /** What a structure repair or a cleaning came to. */
-    public enum Outcome { REPAIRED, CLEANED, NOT_IDLE, NOT_EMPTY, WRECKED, NOTHING_TO_REPAIR }
+    /** What a structure repair came to. */
+    public enum Outcome { REPAIRED, NOT_IDLE, NOT_EMPTY, WRECKED, NOTHING_TO_REPAIR }
 
     /**
      * A wall as its page reads it (WP4): its loss and allowance (mm), its stage, its rate (mm/y) and governing mechanism at
@@ -117,8 +117,8 @@ public final class Integrity {
         }
     }
 
-    /** A queued repair or cleaning. */
-    private record Request(List<Long> devices, boolean clean, Consumer<Outcome> reply) {
+    /** A queued repair. */
+    private record Request(List<Long> devices, Consumer<Outcome> reply) {
     }
 
     /** An island's last booked span: its result and the online tick it ended at. */
@@ -1022,7 +1022,7 @@ public final class Integrity {
         if (changed && wallMechanism(walls.get(holder(id)), s) == Mechanism.OXYGEN_FIRE && fires.size() < FIRES) fires.add(r.device().position());
     }
 
-    // ---------------- blast, repair and cleaning ----------------
+    // ---------------- blast and repair ----------------
 
     /**
      * Marks device {@code id} wrecked (a blast, plan section 9): final; its structure is deconstructed and rebuilt, never
@@ -1050,19 +1050,14 @@ public final class Integrity {
      * every closed heat side open again ({@link Outcome#REPAIRED}). No item is consumed.
      */
     public void queueRepair(List<Long> devices, Consumer<Outcome> reply) {
-        events.add(new Request(List.copyOf(devices), false, Objects.requireNonNull(reply)));
-    }
-
-    /** Queues the cleaning of heat sides {@code sides} under the same rule: every deposit and salt to 0 ({@link Outcome#CLEANED}). */
-    public void queueClean(List<Long> sides, Consumer<Outcome> reply) {
-        events.add(new Request(List.copyOf(sides), true, Objects.requireNonNull(reply)));
+        events.add(new Request(List.copyOf(devices), Objects.requireNonNull(reply)));
     }
 
     public boolean hasEvents() {
         return !events.isEmpty();
     }
 
-    /** Applies the queued repairs and cleanings. */
+    /** Applies the queued repairs. */
     public void apply() {
         long now = coordinator.now();
         var s = settings.get();
@@ -1070,7 +1065,7 @@ public final class Integrity {
             var q = events.poll();
             Outcome outcome;
             try {
-                outcome = q.clean() ? clean(q.devices(), now, s) : repair(q.devices(), now, s);
+                outcome = repair(q.devices(), now, s);
             } catch (RuntimeException failure) {
                 com.wormzjl.icheme.IChemE.LOGGER.warn("integrity status=REPAIR_FAILED devices={} detail={}", q.devices(), String.valueOf(failure));
                 outcome = Outcome.NOTHING_TO_REPAIR;
@@ -1117,28 +1112,6 @@ public final class Integrity {
             health.renew(id);
         }
         return Outcome.REPAIRED;
-    }
-
-    private Outcome clean(List<Long> sides, long now, Settings s) {
-        boolean needed = false;
-        for (long id : sides) {
-            var w = walls.get(id);
-            if (w != null && w.wrecked) return Outcome.WRECKED;
-            if (w != null && w.kind == Kind.HEAT_SIDE && (w.fouling > 0 || w.salt > 0 || w.coke > 0)) needed = true;
-        }
-        if (!needed) return Outcome.NOTHING_TO_REPAIR;
-        var refusal = idleAndEmpty(sides);
-        if (refusal != null) return refusal;
-        for (long id : sides) {
-            var w = walls.get(id);
-            if (w == null || w.kind != Kind.HEAT_SIDE) continue;
-            book(w, now, s);
-            w.fouling = 0;
-            // WP4d-3: the cleaned salt leaves the world (the cleaning's waste); WPK-1: so does the coke.
-            w.salt = 0;
-            w.coke = 0;
-        }
-        return Outcome.CLEANED;
     }
 
     /** Null when every device is idle and every vessel among them empty; else what is missing. */

@@ -174,8 +174,8 @@ class HeatControlColumnTest {
 
     /**
      * The Deposit group (WP5; decision D16 of batch 2026-11-16-fouling-corrosion): the side's deposit in m²K/kW and the
-     * unit's UA left, its UA over its clean UA in % (37.5 of 50 kW/K: 75 %); the empty reading without both; Clean for an
-     * editor only.
+     * unit's UA left, its UA over its clean UA in % (37.5 of 50 kW/K: 75 %); the empty reading without both; readings
+     * only, for an editor as for a reader (the Clean key is removed).
      */
     @Test
     void theDepositGroupReadsTheUaLeft() {
@@ -187,7 +187,7 @@ class HeatControlColumnTest {
         var rf = (Column.Reading) group.rows().get(0);var left = (Column.Reading) group.rows().get(1);
         assertEquals(List.of("fouling:rf", "0.5", "m²K/kW"), List.of(rf.key(), rf.value(), rf.unit()));
         assertEquals(List.of("fouling:ua_left", texts.get("ua_left"), "75.0", "%", texts.get("ua_left.hint")), List.of(left.key(), left.label(), left.value(), left.unit(), left.hint()));
-        assertInstanceOf(Column.Buttons.class, group.rows().get(2), "Clean for an editor");
+        assertEquals(2, group.rows().size(), "no Clean for an editor");
         var unknown = HeatControlColumn.deposit(new HeatControlColumn.Input(heat.withConductance(37_500.0, null), control, false, true, HeatUnit.Mode.OUTLET_TEMPERATURE, true, TemperatureUnit.CELSIUS), texts);
         assertEquals("—", ((Column.Reading) unknown.rows().get(1)).value(), "no clean UA: the empty reading");
         assertEquals(2, unknown.rows().size(), "no Clean for a reader");

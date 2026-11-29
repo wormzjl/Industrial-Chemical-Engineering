@@ -15,7 +15,7 @@ Status words:
 | Batch | Purpose | Status |
 |---|---|---|
 | [2026-11-28-engine-equipment-tweaks/](2026-11-28-engine-equipment-tweaks/README.md) | Prime mover efficiency rising with size (sourced law), the creative motor's shaft size, install on a vessel by click, valve item models, no data socket on a built column's parts, a flare's soot and rain from liquid by viscosity, pipes to 0.95 m, pasting copied JSON into a feed, no deposition from a solid too dilute for how fast it settles; control valve trims worn by cavitation and flashing | In progress since 2026-11-28 (built, not merged) |
-| [2026-11-29-process-cleaning/](2026-11-29-process-cleaning/README.md) | Clean keys removed; deposits leave by real procedures (washes, acid, decoke) | Designed 2026-11-29, owner choices open |
+| [2026-11-29-process-cleaning/](2026-11-29-process-cleaning/README.md) | Clean keys removed; deposits leave by real procedures (washes, acid, decoke) | Keys removed 2026-11-29; procedures on hold, owner choices open |
 | [2026-11-28-old-gui-removal/](2026-11-28-old-gui-removal/README.md) | The device screen's old door removed: every page in the new style | Built 2026-11-28, not merged |
 | [2026-11-24-junction-trace-slope/](2026-11-24-junction-trace-slope/README.md) | A singular step where a junction holds a component as a trace and a stream brings it back: exact slopes of the mixing rows | Merged into main as 0.37.2, 2026-11-24 |
 | [2026-11-24-obsolete-compat-review/](2026-11-24-obsolete-compat-review/README.md) | Obsolete compatibility, dead feature branches, orphan assets and translation keys, the tests that keep them | Merged into main as 0.37.2, 2026-11-24 |

@@ -195,18 +195,9 @@ class IntegrityTest {
         }
 
         Integrity.Outcome repair(long... devices) {
-            return apply(false, devices);
-        }
-
-        Integrity.Outcome clean(long... devices) {
-            return apply(true, devices);
-        }
-
-        private Integrity.Outcome apply(boolean clean, long... devices) {
             var list = Arrays.stream(devices).boxed().toList();
             Integrity.Outcome[] out = {null};
-            if (clean) integrity.queueClean(list, o -> out[0] = o);
-            else integrity.queueRepair(list, o -> out[0] = o);
+            integrity.queueRepair(list, o -> out[0] = o);
             assertTrue(integrity.hasEvents());
             integrity.apply();
             assertFalse(integrity.hasEvents());
@@ -437,7 +428,6 @@ class IntegrityTest {
         assertTrue(rig.ledger.integrity().get(VESSEL).wrecked(), "a fact at once");
         assertEquals("WRECKED: deconstruct and rebuild", rig.integrity.status(VESSEL));
         assertEquals(Integrity.Outcome.WRECKED, rig.repair(VESSEL, SIDE));
-        assertEquals(Integrity.Outcome.WRECKED, rig.clean(VESSEL));
         assertEquals(List.of(), rig.host.opened);
         // Clearing the facts (the command) makes it repairable again.
         rig.integrity.set(VESSEL, 0, 0, false);
@@ -480,21 +470,6 @@ class IntegrityTest {
         assertEquals(Integrity.Outcome.NOTHING_TO_REPAIR, ready.repair(SIDE, PUMP));
     }
 
-    @Test
-    void theCleaningClearsTheDepositUnderTheSameRule() {
-        var rig = plant();
-        assertEquals(Integrity.Outcome.NOTHING_TO_REPAIR, rig.clean(SIDE));
-        rig.integrity.set(SIDE, 0, .0005, false);
-        assertEquals(10, rig.integrity.foulingLevel(SIDE), "10 steps of 5e-5 (5 of 1e-4 before D14)");
-        assertEquals(Integrity.Outcome.CLEANED, rig.clean(SIDE));
-        assertEquals(0, rig.integrity.fouling(SIDE));
-        assertNull(rig.ledger.integrity().get(SIDE));
-        var flowing = plant(1, nitrogen(101325), .5, 0, false);
-        flowing.integrity.set(SIDE, 0, .0005, false);
-        assertEquals(Integrity.Outcome.NOT_IDLE, flowing.clean(SIDE));
-        assertEquals(.0005, flowing.integrity.fouling(SIDE));
-    }
-
     /**
      * WP5 (plan section 12): the graph sees a deposit only in whole steps of 0.00005 m²K/W (D14; 0.0001 before). Flowing water at
      * 25 °C grows towards 0.000175 (D14; 0.00035 before) with a 10 h time constant: under the first step for three process hours
@@ -520,15 +495,15 @@ class IntegrityTest {
         rig.cadence(20 * 3600);
         assertEquals(1, rig.integrity.foulingLevel(SIDE));
         assertEquals(1, rig.integrity.restates(), "the same step queues nothing more");
-        // A set deposit (the command, the tests) and a cleaning each move the step once.
+        // A set deposit (the command, the tests) moves the step once.
         rig.integrity.set(SIDE, 0, .0005, false);
         assertEquals(List.of(SIDE, SIDE), rig.host.restated);
         rig.integrity.set(SIDE, 0, .00052, false);
         assertEquals(2, rig.integrity.restates(), "a deposit inside the same step (level 10) changes nothing the solver reads");
         var idle = plant();
         idle.integrity.set(SIDE, 0, .0005, false);
-        assertEquals(Integrity.Outcome.CLEANED, idle.clean(SIDE));
-        assertEquals(List.of(SIDE, SIDE), idle.host.restated, "set to 10 (5 before D14), cleaned to 0");
+        idle.integrity.set(SIDE, 0, 0, false);
+        assertEquals(List.of(SIDE, SIDE), idle.host.restated, "set to 10 (5 before D14), then to 0");
         assertEquals(0, idle.host.ledgerAtRestate.getLast());
     }
 
@@ -715,7 +690,7 @@ class IntegrityTest {
     }
 
     @Test
-    void theSaltJoinsTheLevelAndTheCleaningClearsBoth() {
+    void theSaltJoinsTheLevel() {
         var rig = salted();
         assertEquals(5e-5, FoulingLaw.saltResistance(7.65e-3, SALT_DENSITY), 1e-18, "7.65e-3 kg/m2 is one step");
         rig.integrity.set(SIDE, 0, 0, false, 7.65e-3);
@@ -728,11 +703,6 @@ class IntegrityTest {
         rig.integrity.set(SIDE, 0, 2.5e-5, false, 3.825e-3);
         assertEquals(1, rig.integrity.foulingLevel(SIDE), "half a step of deposit and half of salt");
         assertEquals(.0765 * 0 + 2.5e-5, rig.ledger.integrity().get(SIDE).fouling(), "the deposit's fact stays the deposit alone");
-        assertEquals(Integrity.Outcome.CLEANED, rig.clean(SIDE));
-        assertEquals(0, rig.integrity.saltLoad(SIDE)); assertEquals(0, rig.integrity.fouling(SIDE));
-        rig.integrity.set(SIDE, 0, 0, false, 1e-3);
-        assertEquals(Integrity.Outcome.CLEANED, rig.clean(SIDE), "salt alone needs the cleaning");
-        assertEquals(Integrity.Outcome.NOTHING_TO_REPAIR, rig.clean(SIDE), "neither: nothing to do");
         // Fouling off: the level the graph compiles is 0; the salt stays a fact.
         var off = salted();
         off.settings = new Integrity.Settings(true, 20, true, true, false, 10);
@@ -838,7 +808,7 @@ class IntegrityTest {
     }
 
     @Test
-    void theCokeJoinsTheLevelAndTheCleaningClearsAllThree() {
+    void theCokeJoinsTheLevel() {
         var rig = salted();
         assertEquals(2.5e-5, FoulingLaw.cokeResistance(.03), 1e-18);
         rig.integrity.set(SIDE, 0, 2.5e-5, false, 0, .03);
@@ -847,11 +817,8 @@ class IntegrityTest {
         assertEquals(List.of(SIDE), rig.host.restated, "one restate at the step");
         rig.integrity.set(SIDE, 0, 2.5e-5, false, 3.825e-3, .03);
         assertEquals(7.5e-5, rig.integrity.fouling(SIDE), 1e-15, "with half a step of salt");
-        assertEquals(Integrity.Outcome.CLEANED, rig.clean(SIDE));
+        rig.integrity.set(SIDE, 0, 0, false, 0, 0);
         assertEquals(0, rig.integrity.fouling(SIDE)); assertEquals(0, rig.integrity.saltLoad(SIDE)); assertEquals(0, rig.integrity.cokeLoad(SIDE));
-        rig.integrity.set(SIDE, 0, 0, false, 0, .01);
-        assertEquals(Integrity.Outcome.CLEANED, rig.clean(SIDE), "coke alone needs the cleaning");
-        assertEquals(Integrity.Outcome.NOTHING_TO_REPAIR, rig.clean(SIDE));
         rig.integrity.flush();
         assertNull(rig.ledger.integrity().get(SIDE), "a clean wall carries no entry");
     }

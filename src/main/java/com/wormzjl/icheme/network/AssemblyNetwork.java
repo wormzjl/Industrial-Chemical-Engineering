@@ -507,9 +507,7 @@ public final class AssemblyNetwork {
 
     /** An Operation tab command (C7). */
     public enum Action {
-        START, STOP, APPLY,
-        /** Clean the trays of the stopped column (WP8 of batch 2026-11-16-fouling-corrosion): a queued engine event. */
-        CLEAN
+        START, STOP, APPLY
     }
 
     /**
@@ -807,7 +805,6 @@ public final class AssemblyNetwork {
         var kind = switch (payload.action()) {
             case START -> ColumnOperatorQueue.Action.START;
             case STOP -> ColumnOperatorQueue.Action.STOP;
-            case CLEAN -> ColumnOperatorQueue.Action.CLEAN;
             case APPLY -> ColumnOperatorQueue.Action.APPLY;
         };
         if (kind == ColumnOperatorQueue.Action.START || kind == ColumnOperatorQueue.Action.STOP) {
@@ -820,32 +817,10 @@ public final class AssemblyNetwork {
                             }))));
             return;
         }
-        if (kind == ColumnOperatorQueue.Action.APPLY) {
-            queue(menu, payload.sequence(), (world, target, level, answer) -> AssemblyService.queueSetpoints(world,
-                    target.position(), menu, payload.values(),
-                    () -> target.instance() == world.structureInstance(target.position()) ? null : "The column structure was replaced",
-                    answer));
-            return;
-        }
-        queue(menu, payload.sequence(), kind, (level, answer) -> {
-            var player = Objects.requireNonNull(menu.serverPlayer());
-            var world = FluidWorldAuthority.find(level.getServer()).orElseThrow();
-            var server = player.server;
-            var uuid = player.getUUID();
-            AssemblyService.clean(level, menu.origin(), outcome -> {
-                String key = AssemblyService.cleanKey(outcome);
-                if (outcome != com.wormzjl.icheme.runtime.fluid.Integrity.Outcome.CLEANED) {
-                    answer.accept(key);
-                    return;
-                }
-                answer.accept(null);
-                world.publishOperatorReply(() -> {
-                    var to = server.getPlayerList().getPlayer(uuid);
-                    if (to != null && !to.hasDisconnected())
-                        to.displayClientMessage(Component.translatable(key), false);
-                });
-            });
-        });
+        queue(menu, payload.sequence(), (world, target, level, answer) -> AssemblyService.queueSetpoints(world,
+                target.position(), menu, payload.values(),
+                () -> target.instance() == world.structureInstance(target.position()) ? null : "The column structure was replaced",
+                answer));
     }
 
     private static @Nullable String switchRun(FluidWorldAuthority world, AssemblyTarget target, ServerLevel level,

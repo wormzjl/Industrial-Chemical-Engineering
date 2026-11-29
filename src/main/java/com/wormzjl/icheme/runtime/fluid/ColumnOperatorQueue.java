@@ -12,7 +12,7 @@ import java.util.function.Supplier;
 
 /** Operator requests serialized by physical target until each command's engine effects complete. */
 public final class ColumnOperatorQueue {
-    public enum Action { START, STOP, APPLY, CLEAN, CHECK, REPAIR, REMOVE }
+    public enum Action { START, STOP, APPLY, CHECK, REPAIR, REMOVE }
 
     private static final int MAX_PENDING = 256;
     public static final String SUPERSEDED = "Superseded by a later command";

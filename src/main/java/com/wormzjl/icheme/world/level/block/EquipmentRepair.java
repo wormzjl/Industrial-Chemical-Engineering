@@ -45,7 +45,7 @@ public final class EquipmentRepair {
 
     /** The answer's text key of {@code outcome}: {@code message.icheme.equipment.repair.<outcome>}. */
     public static String key(Integrity.Outcome outcome) {
-        var name = outcome == Integrity.Outcome.CLEANED ? Integrity.Outcome.REPAIRED : outcome;
+        var name = outcome;
         return "message.icheme.equipment.repair." + name.name().toLowerCase(Locale.ROOT);
     }
 
