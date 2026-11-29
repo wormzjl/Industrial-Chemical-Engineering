@@ -1604,7 +1604,7 @@ Their documents are on those branches, not on this one.
     Untraced: the CO2 rig's fourth buffer at +6.6 % on the first baseline (candidate: its arrival now reads the donor's
     step-start state, not the heated pass state); the old take's one-slice unlock. Not run: the CO2 loop GameTest, coking
     seed 431, the port line in a world, any lane; no merge preparation.
-- 2026-11-29 23:50: **the two failed gates on the booked take: the reads, and the run forms** (the thread, batch branch
+- 2026-11-29 23:47: **the two failed gates on the booked take: the reads, and the run forms** (the thread, batch branch
   `ce4468369`). Read: no allowed form runs one GameTest alone (`runFluidGameTestServer` filters by namespace only,
   `build.gradle:119-122`; `icheme_dense_test` holds the loop and its three siblings); seed 431 has a single-seed form
   (lane.sh's coking line, :94, with `-PholdFuzzSeeds=431`). G4's take interval closed at 3.9e-16; its worst, 4.547e-13, is
