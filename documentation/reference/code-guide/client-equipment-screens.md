@@ -117,4 +117,4 @@ The ghost, the blocked-cells line, Enter in a name entry and the Operation page'
 - A focused entry on the assembly screen takes its keys first (`ProcessUi.textKeyPressed`), so a typed E does not close it.
 - The Operation page's glass scrolls: at the design size it does not fit one view once a column has tray data or conditions.
 
-**Snapshot:** `f61e70a6e`, 2026-11-22.
+**Snapshot:** `12fcece02`, 2026-11-29.

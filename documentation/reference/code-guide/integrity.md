@@ -276,4 +276,4 @@ deposit and its mass in the ledger, a fast side's fines, a distillate or cool si
 - `Placement.edit` returns null for an unchanged registration: a recompile for a compile-only input goes through
   `FluidWorldAuthority.restate`, the flowmeter's way.
 
-**Snapshot:** `7a623345f`, 2026-11-22.
+**Snapshot:** `12fcece02`, 2026-11-29.

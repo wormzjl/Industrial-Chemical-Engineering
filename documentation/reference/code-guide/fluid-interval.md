@@ -131,4 +131,4 @@ Shared helpers: `FluidTestSupport`, `ConservationAssertions`, `PortFixture`. Gra
 - **`ScheduledTransfer` has one runtime producer**: a desalter's field, an energy-only `Injection` at dispatch (`Separators`); the commit resolves it out of the committed graph. A transfer's id must meet no node's or pipe's id.
 - **`initialNitrogenCharge` takes a volume (m³) first**, not an amount; it is a placement initializer only.
 
-**Snapshot:** `025a970d0`, 2026-11-24.
+**Snapshot:** `12fcece02`, 2026-11-29.

@@ -5113,7 +5113,7 @@
   "tutorial.icheme.equipment.gearbox.needs": "Nothing but shafts.",
   "tutorial.icheme.equipment.gearbox.place": "Between a driver and a machine that wants another speed.",
   "tutorial.icheme.equipment.flare_stack.serves": "Burns waste and relief gas safely, high above the plant.",
-  "tutorial.icheme.equipment.flare_stack.needs": "Nothing but pipes.",
+  "tutorial.icheme.equipment.flare_stack.needs": "Pipes and a knock-out drum ahead: liquid at the tip smokes or falls.",
   "tutorial.icheme.equipment.flare_stack.place": "At the end of the relief lines from safety valves and drums.",
   "tutorial.icheme.equipment.batch_still.serves": "Boils a batch of liquid and collects what boils off first.",
   "tutorial.icheme.equipment.batch_still.needs": "Fuel or power for the pot, cooling water for the cooler.",

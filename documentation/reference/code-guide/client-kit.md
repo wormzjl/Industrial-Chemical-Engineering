@@ -131,4 +131,4 @@ The look is judged on renders of `tools/heat-gui-renders/` (`GuiPrototypes`, `He
 - `GuiCanvas.release` must run before anything draws past the canvas (as `SkinField` does before the game draws its focused text), or held texts land under it.
 - Translations: only `lang/en_us.json` changes during a batch; the other four files follow in the translation commit (AGENTS.md, `translation-commit` skill). A missing key shows the raw key; the builders' `everyText…HasItsEnglishLine` gates catch it for builder texts, nothing for a screen's own `tr` calls. Status words the server builds (`LIMITED`, `LOW LIMIT`, `DUTY INSUFFICIENT`), data-range notices and hold reasons arrive as English text with no lang key.
 
-**Snapshot:** `82b57ebd8`, 2026-11-22.
+**Snapshot:** `12fcece02`, 2026-11-29.

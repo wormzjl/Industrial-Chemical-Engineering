@@ -410,4 +410,4 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   matching; the running column's solve and duty contract do not depend on them, and a layout or type mismatch is an
   assembly issue.
 
-**Snapshot:** `67fe3eeaf`, 2026-11-24.
+**Snapshot:** `12fcece02`, 2026-11-29.
