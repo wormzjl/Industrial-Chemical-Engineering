@@ -1579,6 +1579,31 @@ Their documents are on those branches, not on this one.
   certificate. On the batch branch so far: `217495f7d` (the four production files back to `498fc3963`, Route D's term
   out) and `cbae6c358` (the take's fill, identical to the measured scratch `8f446eb1f`). Every gate now also asserts that a
   fixed node's record over the take's interval is exactly what its pipes carried.
+- 2026-11-29 23:42: **the booked take is built; its five gates and seven pinned classes pass** (the thread;
+  `BOOKED_TAKE_REVIEW.md` on the batch branch, `4b94bb49a`; copies of it and of the gate class in `tmp/booked-take/`).
+  - Commits on the batch branch: `217495f7d` (the four production files back to `498fc3963`, Route D's term out),
+    `cbae6c358` (the take's fill), `31f6d90e2` (the booking and the gates), `e4b37547a` (a compile fix of the gates),
+    `eb7a66997` (G5's one fix, in the gate's rig: its plan named a pipe where `PortPlan.valve` is a node id).
+  - The production change against `498fc3963`, read by the parent: `StartSeeds` 36/8 (`taken` reads the donor's node in the
+    graph, `minted` writes one EXCHANGE a fitting of the buffer less the placeholder's inventory, amounts and energy),
+    `PassiveStepSolver` 49/16 (`Seeded.takeRecords`, `TakeLedger`, `adopt`, the check from the pre-take graph, the merged
+    `Result`), `PassiveNetwork` 5/3 (javadocs); `ConservativeTransport` back to its text.
+  - Measured (one run on `e4b37547a`, then the gate class alone after G5's fix): G1 19.012276959572855 kg taken,
+    18.989788004310164 kg declared, the generator charged 0, closure 0 / 1.4e-18; G2 156.658 and 156.639 kg, 3185.4908 Pa and
+    42.79948 kg/s, 3181.8851 Pa and 24.97070 kg/s, closure 1.7e-15 / 2.9e-16; G3 three buffers of 39.1538 kg, the tank
+    charged 1.8e-15 kg, 49.430894223565986 kg/s (the probe's digits), closure 3.6e-16 / 5.1e-16; G4, 120 slices, 81.632 kg
+    declared, 27.676 kg/s, 10,286,670 Pa at slice 119 (expected about 10.3 MPa), 3.70 transits, closure 4.5e-13 / 9.8e-16;
+    G5 a port-rooted take, the port charged 0, closure 0 / 1.6e-16. Pinned: `PlaceholderJunctionTest` 5/5,
+    `LiquidHighPointTest` 5/5, `JunctionWaterTraceTest` 4/4, `PassiveStepSolverTest` 10/10, `DesalterOperationTest` 9/9
+    (242-243 untouched), `DesalterFieldWorldTest` 4/4, `PortLineFirstOpeningTest` 3/3.
+  - The gates' code, read by the parent: every node's charge by the take is asserted zero, the fittings' records plus
+    their ambient equal the buffers, no fitting holds a component its sources did not hold, closure from each interval's
+    start graph. G4's component closure, 4.5e-13, is within its 1e-12 bound and the largest of the five.
+  - Open: `LiquidHighPointTest`'s printed lines of that run were not kept (a later run cleared the results folder); its
+    pass stands, its digits against the take-fill run rest on reading. The parent does not rerun it: the lane prints it.
+    Untraced: the CO2 rig's fourth buffer at +6.6 % on the first baseline (candidate: its arrival now reads the donor's
+    step-start state, not the heated pass state); the old take's one-slice unlock. Not run: the CO2 loop GameTest, coking
+    seed 431, the port line in a world, any lane; no merge preparation.
 
 ## Open items
 
