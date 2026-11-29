@@ -659,6 +659,42 @@ merge without per-package approval.
   `main`'s 0.37.3 lane the seed is clean (end 14,158). A stop: no fix, no release commit.
 
 
+## MERGE-AND-RELEASE: the final report (2026-11-30)
+
+**`main` 0.37.3 merged in, the merge preparation brought up to date, the final lane run once, release 0.38.0 committed
+(`94bd9cf35`). Not merged into `main`, not pushed; `main` is `abf489f7b`; `git status` clean.**
+- **Merge** `bfb1f9b4c` (from `967c0ed2e` plus the plan, `31e280ceb`), 19 conflicts by the plan's table:
+  - protocol `icheme-30`: the constant, both codec tests, the FORMATS rows and paragraph; state 56, shape fields 19 stand;
+  - ValveGeometry: this batch's three methods on `main`'s `casting` radius; `pressureOutline`'s literals match `main`'s
+    body and top;
+  - `layouts.txt` row by row: 5 rows `main`'s, 8 this batch's, none on both;
+  - CHANGELOG, INDEX and 11 code guide chapters hold both sides.
+- **Checks:** `PipeObservation` takes `main`'s `ValveWear` with no ambiguous constructor. Nothing `main` removed came back
+  (Clean payload, CLEAN action, old door). `Releases.source` keeps MINT unreleased. The lang files parse, 5,430 keys, no
+  duplicate. One compile, no fix.
+- **Golden:** `EquipmentLayoutGoldenTest` 6, `EquipmentNetworkCodecTest` 19, `FluidPacketCodecTest` 36 pass: the table
+  matches the merged code, nothing re-recorded.
+- **Preparation** `408f9152b`:
+  - CHANGELOG `[Unreleased]`: the take a mint (MINT), `icheme-30`, the merge line.
+  - Code guide: the take in fluid-step, fluid-interval and solutes-reactions; line counts of 24 chapters; snapshots
+    `bfb1f9b4c`.
+  - Tutorial: no change since the preparation; GuideFileTest 11 and GuideCoverageTest 12 pass.
+  - Translations: check.js OK on four, no gap, no translation commit. Tooling: `main-reach` shows the preparation's 6.
+  - `AGENTS.md` and `rules/physics.md`: the take's rule.
+- **Lane** on `408f9152b` (defaults; regression, GameTests and campaign due by changed paths):
+  - test 675 of 677 classes, holdGates 11, equipmentGates 38, columnGates none; 4,554 tests, 0 failed;
+  - chain-100 exact; 33 junction lines identical; `MIXED_GAS_COST` 310 as `main`'s; GameTests 141 of 141;
+  - printed lines: 32 classes differ from `main`'s lane. Not judged: this batch's first lane folder is gone;
+  - campaign, refused 0 everywhere, coking closure 3.415e-15 as `main`'s. Against `main`'s 0.37.3 lane:
+    - bundled: the same holds;
+    - coking: the same, with 431 F -> E5 (island 40, pre-existing);
+    - cold: new holds 6 (E5) and 431 (F; alone, the same hold), and 65 no longer holds.
+- **Release** `94bd9cf35`: `## [0.38.0] - 2026-11-30`, `mod_version=0.38.0`, the batch's status. No code, no test.
+- **Stale:** every pass measured on `967c0ed2e` went stale at the merge. Run on the merged tree: the compile, the three
+  codec and golden classes, the two guide tests, the lane, the one cold 431 replay.
+- **Open:** cold 6 and cold 431 holds (Open items, with their history; not traced); the printed lines' 32 classes;
+  coking 431's island 40 (pre-existing).
+
 ## Open items
 
 - **Cold seed 6** holds on this tree and not in `main`'s 0.37.3 lane: E5, island 39, committed 2,021, held at tick 2,023,
