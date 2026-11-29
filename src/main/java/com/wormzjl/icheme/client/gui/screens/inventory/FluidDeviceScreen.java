@@ -447,7 +447,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     }
     /** The target the switch's On holds: the drafted mode while On (OFF: an air cooler's fixed fan speed); for a side loaded Off, the outlet temperature. */
     private HeatUnit.Mode heatTarget=HeatUnit.Mode.OUTLET_TEMPERATURE;
-    /** The door column's Off and On switch: a generator's or a built mover's. A heat unit's fans and burners are on its Control tab. */
+    /** The door column's Off and On switch: a generator's or a built mover's. A heat unit's fans and burners are with its controls on its Overview. */
     private boolean switchable(){return generator()||constructedMover();}
     /**
      * The screen's pages, in the order of the integers they replace (finding C1, batch 2026-11-13-codebase-review). Client
@@ -492,7 +492,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     // and did not fit below about 323 scaled pixels of height). Page 5 is an equipment datasheet, scrolled the same way.
     private boolean tank(){return menu.clientData()!=null&&menu.clientData().kind()==TopologyCompiler.Kind.RESERVOIR;}
     // A heat unit's Overview has its stream switch and the stream's line above the phase tabs (HEAT_GUI_PLAN.md section 2).
-    private int tableTop(){return page==Page.OVERVIEW?(heat()!=null?164:130):page==Page.COMPOSITION?116:page==Page.CONNECTIONS?116:page==Page.OUTLETS||page==Page.DATASHEET?100:130;}
+    private int tableTop(){return page==Page.OVERVIEW?(heat()!=null?164:130):page==Page.COMPOSITION?(templates?116:DeviceTour.recipe(imageWidth).top()):page==Page.CONNECTIONS?116:page==Page.OUTLETS||page==Page.DATASHEET?100:130;}
     private int rowHeight(){return page==Page.OVERVIEW||page==Page.CONNECTIONS?18:page==Page.OUTLETS?24:page==Page.DATASHEET?com.wormzjl.icheme.client.gui.common.DialogColumns.PITCH:page==Page.COMPOSITION?22:21;}
     private int visibleRows(){return Math.max(1,(imageHeight-52-tableTop())/rowHeight());}
     private void refresh(){
@@ -765,7 +765,6 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             .setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.flow_unit.hint")));
         if(equipmentOverviewPage()) buildOverviewNavigation();
         if(copies()){var copy=FluidGuiLayout.copy(imageWidth,imageHeight,hasApply());doorAction("copy",copy.x(),copy.y(),copy.w(),this::copyContents);}
-        // A heat side applies its control from its Control tab only.
         // Apply sends the controls and the name typed in the title strip.
         if(hasApply()){var apply=footer.get(1);var key=doorAction("apply",apply.x(),by,apply.width(),this::apply).primary(true);if(!controlsApply())key.setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.apply_name.hint")));}
         if(data==null){
@@ -848,24 +847,22 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 var choice=choices.get(i);button(choice.label(),x,tableTop()+(i-scroll.value())*rowHeight(),w-4,choice.select());
             }return;
         }
-        int bw=Math.max(60,(w-12)/3);
-        action("load_mixture",x,80,bw,this::openTemplates);
-        action("new_mixture",x+bw+6,80,bw,()->{composition.clear();generalDraft.change();scroll.reset();message="";rebuild();});
+        var recipe=DeviceTour.recipe(imageWidth);var load=recipe.load();var create=recipe.create();var searchBox=recipe.search();
+        action("load_mixture",load.x(),load.y(),load.w(),this::openTemplates);
+        action("new_mixture",create.x(),create.y(),create.w(),()->{composition.clear();generalDraft.change();scroll.reset();message="";rebuild();});
         var options=new ArrayList<ComponentSearch.Option>();var data=menu.clientData();
         for(int i=0;i<data.components().size();i++)if(!composition.contains(i))
             options.add(new ComponentSearch.Option(i,material(i),data.components().get(i)));
-        int searchX=x+2*(bw+6);
-        componentDropdown=new ComponentDropdown(font,leftPos+searchX,topPos+80,Math.min(360,x+w-4-searchX),imageHeight-130,options,search,
+        componentDropdown=new ComponentDropdown(font,leftPos+searchBox.x(),topPos+searchBox.y(),searchBox.w()+20,imageHeight-50-searchBox.y(),options,search,
             value->search=value,id->{composition.add(id);generalDraft.change();search="";rebuild();});
         editors.put("search",vanilla(componentDropdown));
         var ids=composition.rows();configureScroll(ids.size());
-        int amount=x+w/2,norm=amount+76;
         for(int i=scroll.value();i<Math.min(ids.size(),scroll.value()+visibleRows());i++){
             int id=ids.get(i),y=tableTop()+(i-scroll.value())*rowHeight();
-            var box=new EditBox(font,leftPos+amount,topPos+y,64,18,Component.translatable("gui.icheme.fluid.relative"));
+            var box=new EditBox(font,leftPos+recipe.amount(),topPos+y,64,18,Component.translatable("gui.icheme.fluid.relative"));
             box.setValue(composition.get(id));box.setMaxLength(32);box.setResponder(v->{composition.set(id,v);generalDraft.change();});
             box.setTooltip(Tooltip.create(Component.translatable("gui.icheme.column.relative_amount.hint")));editors.put("comp"+id,vanilla(box));
-            button("×",x+w-26,y,22,()->{composition.remove(id);generalDraft.change();rebuild();}).setTooltip(Tooltip.create(Component.translatable("gui.icheme.column.remove_component.hint")));
+            button("×",recipe.remove(),y,22,()->{composition.remove(id);generalDraft.change();rebuild();}).setTooltip(Tooltip.create(Component.translatable("gui.icheme.column.remove_component.hint")));
         }
     }
     private void buildSolids(){
@@ -1038,7 +1035,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     }
     /** The box inside every other page's glass, as {@link #renderBg} drew it this frame (a pump's curve, W10d). */
     private Rect pageBox;
-    /** Every page but the Control tab: the tables' HMI screen right of the door column, from below the status to the footer's divider. */
+    /** Every page but the Overview: the page's glass across the screen, from below the status to the footer's divider. */
     private Rect pageWell(){return new Rect(8,72,imageWidth-13,imageHeight-50-72);}
     @Override protected void renderBg(GuiGraphics g,float partialTick,int mouseX,int mouseY){
         var skin=skin();var canvas=new GuiCanvas(g,font,leftPos,topPos);
@@ -1607,7 +1604,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         // NO SIGNAL stands on the message display alone, not again under the opening.
         var opening=data.valve()==null?null:new DeviceColumn.Opening(data.valve().opening(),data.valve().noSignal()?"":data.valve().status());
         String junction=pipe()&&view.pipeInfo().junction()?tr("junction",view.pipeInfo().connections().size()):null;
-        // A paired heat side leads with its side selector, as its Control tab does.
+        // A paired heat side leads with its side selector.
         var lead=converter()!=null?hopper()?ConverterDoor.plant(converterInput(),FluidDeviceScreen::tr,false):ConverterDoor.rows(converterInput(),FluidDeviceScreen::tr):still()!=null?StillDoor.rows(stillInput(),FluidDeviceScreen::tr):tower()?DeviceColumn.towerControl(menu.clientData().controls().tower().draft()==com.wormzjl.icheme.science.fluid.network.CoolingTower.Draft.INDUCED,towerAuto,canEdit(),temperatureUnit.symbol(),FluidDeviceScreen::tr):heat()!=null?HeatControlColumn.sideSelector(controlInput(),FluidDeviceScreen::tr)
             :sensors!=null?DeviceColumn.sensors(sensorChoices(sensors),canEdit()&&!fixed(),FluidDeviceScreen::tr):List.<Column.Row>of();
         var m=deviceMeters();var input=new DeviceColumn.Input(data.kind(),canEdit()&&!fixed(),switchable(),powerOn,pressureUnit.symbol(),temperatureUnit.symbol(),flowRateUnit.suffix(),valve,opening,
@@ -1761,7 +1758,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             parts.add(tr("status.ground_water_item",materialName(menu.clientData().materialNames().getOrDefault(name,MaterialName.chemical(name))),item.substring(eq+1)));}
         return tr("status.ground_water",String.join(", ",parts))+extra;
     }
-    /** The island's own state in a few words for the Control tab's status: steady since when, solving, or nothing. */
+    /** The island's own state in a few words for a heat side's status: steady since when, solving, or nothing. */
     private String islandWords(String status){
         String notice=com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.suffix(status);
         String base=status.substring(0,status.length()-notice.length());int cut=base.lastIndexOf(" / ");if(cut>=0)base=base.substring(cut+3);
@@ -1796,25 +1793,20 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private void renderComposition(GuiCanvas canvas,int mx,int my){
         int x=tableX(),w=tableWidth();
         if(templates){text(canvas,tr("mixture_library"),x,102,ACCENT,w);return;}
-        text(canvas,tr("component"),x,102,TEXT,w/2-6);text(canvas,tr("relative"),x+w/2,102,TEXT,70);
-        text(canvas,tr(mass?"mass_percent":"mole_percent"),x+w/2+76,102,TEXT,w/2-108);
+        var recipe=DeviceTour.recipe(imageWidth);int header=recipe.header();
+        text(canvas,tr("component"),x,header,TEXT,recipe.names(x));text(canvas,tr("relative"),recipe.amount(),header,TEXT,64);
+        text(canvas,tr(mass?"mass_percent":"mole_percent"),recipe.share(),header,TEXT,recipe.shareWidth());
         double[] fractions=null;try{fractions=composition.displayFractions();}catch(IllegalArgumentException ignored){}
         var ids=composition.rows();
         for(int i=scroll.value();i<Math.min(ids.size(),scroll.value()+visibleRows());i++){
             int id=ids.get(i),y=tableTop()+(i-scroll.value())*rowHeight();
-            text(canvas,material(id),x+3,y+5,MUTED,w/2-8);text(canvas,fractions==null?"—":number(fractions[id]*100),x+w/2+76,y+5,TEXT,w/2-108);
+            text(canvas,material(id),x+3,y+5,MUTED,recipe.names(x)-3);text(canvas,fractions==null?"—":number(fractions[id]*100),recipe.share(),y+5,TEXT,recipe.shareWidth());
             canvas.hLine(x,x+w,y+rowHeight()-1,LINE);
-            if(mx>=x&&mx<x+w/2&&my>=y&&my<y+23)hovered=material(id)+"\n"+menu.clientData().components().get(id);
+            if(mx>=x&&mx<recipe.amount()&&my>=y&&my<y+23)hovered=material(id)+"\n"+menu.clientData().components().get(id);
         }
         if(ids.isEmpty())text(canvas,tr("empty_mixture"),x,tableTop()+8,MUTED,w);
     }
-    // ---- The Control tab (HEAT_GUI_PLAN.md section 2): the unit's flowsheet on the left, its control column on the right ----
-
-    /**
-     * The door column's view on every page (KitDoor, finding C2): the Control tab's columns, layout C's two
-     * (GUI_TOOLKIT_PLAN.md section 10) or one on a narrow screen, or a device's page's column (DeviceColumn); one view, one
-     * bar, the kept widgets.
-     */
+    /** The Overview's door column's view (KitDoor, finding C2): the family's pane (DeviceColumn); one view, one bar, the kept widgets. */
     private final KitDoor door=new KitDoor();
     /**
      * A device's page's door rows as last built ({@link #shownDeviceRows}) and the four outside inputs they were built

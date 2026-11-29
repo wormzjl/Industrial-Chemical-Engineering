@@ -8,7 +8,7 @@ Built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, from the owner's pi
 - A heat side's controls (side switch, Control, Target, Set point or By hand, low limit, what acts, Check lines) sit on its Overview under Readings, before the Integrity and Trim groups (`HeatControlColumn.overview`, `DeviceColumn.beforeWall`). The Control tab is gone, with its tour and its texts.
 - A one-block reservoir's or a cooling tower basin's blanketing and safety valves sit on its Overview the same way (`VesselOverview.accessories`), as a drum's already did. The Accessory tab is gone.
 - A device with no Overview family of its own (a turbine or a heat side whose structure is not found) takes the fallback family once data arrives (`ProcessOverviewData.any`), so every device has an Overview; the old contents fallback (`buildContents`, `renderContents`) is deleted.
-- Recipe: Load and New mixture and the search on one line at y 80, the component table from y 116. Solids: the solid fraction at y 80 to 110, the grades from y 130.
+- Recipe (`DeviceTour.recipe`, shared by the screen, its tour and the render): Load and New mixture at y 80, the search beside them where its hint ("Add component: type to search") fits whole, else on the line under them (at 320 × 240, where one row shows and the rest scroll); a row's amount, share and × key from the right, so the share no longer runs into the × key. Solids: the solid fraction at y 80 to 110, the grades from y 130.
 
 ## Code
 
@@ -25,9 +25,9 @@ Built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, from the owner's pi
 
 ## Checks
 
-- Gates, all passed, no failures: `HeatControlColumnTest` 10, `DeviceTourTest` 7, `FluidGuiConsistencyTest` 9, `DeviceColumnTest` 16, `KitLayoutTest` 22, `ProcessOverviewDataTest` 4, `ExchangerOverviewDataTest` 3, `TourLayoutTest` 2, `HelpCoverageTest` 6, `GuideCoverageTest` 12, `PhotoCoverageTest` 1, `TutorialTextTest` 6, `DrawCallTest` 8, `HeatDiagramTest` 5.
+- Gates, all passed, no failures: `HeatControlColumnTest` 10, `DeviceTourTest` 7, `FluidGuiConsistencyTest` 9, `DeviceColumnTest` 16, `KitLayoutTest` 22, `ProcessOverviewDataTest` 4, `ExchangerOverviewDataTest` 3, `TourLayoutTest` 2, `HelpCoverageTest` 6, `GuideCoverageTest` 12, `PhotoCoverageTest` 1, `TutorialTextTest` 6, `DrawCallTest` 8, `HeatDiagramTest` 5. After the Recipe fix: `DeviceTourTest` 8 (a new sweep of the Recipe places at every width from 300 to 790) and `HelpCoverageTest` 6 pass.
 - `HeatControlColumnTest` sweeps the Overview placement at every width from 300 to 790 in steps of 7: texts whole, widgets at least 40 px, plates in one line, boxes in line.
-- Renders, both themes, 464 × 254 and 320 × 240: kettle and reservoir Overviews, the built exchanger's Overview, Recipe and Solids (`tmp/old-gui/built/`).
+- Renders, both themes, 464 × 254 and 320 × 240: kettle and reservoir Overviews (the kettle also scrolled to its Control group, `-Dfocus=Control`), the built exchanger's Overview, Recipe and Solids (`tmp/old-gui/built/`).
 - Not run: `LanguageFilesTest` and `UnitTextTest` (they wait for the translation commit). `affected.mjs select` names 237 classes for this change (the `en_us.json` fan-out); those are the final lane's.
 
 ## Departures from the plan

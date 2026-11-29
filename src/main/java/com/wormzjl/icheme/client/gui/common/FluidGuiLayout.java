@@ -50,7 +50,7 @@ public final class FluidGuiLayout {
         return new Rect(first.x()-4,height-31,last.x()+last.width()+4-(first.x()-4),26);
     }
     /**
-     * Every page but the Control tab: the door column's right edge, the column from x 10 (GUI_TOOLKIT_PLAN.md section
+     * The Overview's and the machine pages' door column's right edge, the column from x 10 (GUI_TOOLKIT_PLAN.md section
      * 14); its bar from here + 3, the divider at + 13, the tables' HMI screen from + 15.
      */
     public static int side(int width) {

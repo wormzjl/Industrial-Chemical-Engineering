@@ -11,7 +11,7 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A fluid device's door column on every page but the Control tab (batch 2026-10-28-gui-toolkit, GUI_REVIEW.md order 1,
+ * A fluid device's door column, the Overview's left pane (batch 2026-10-28-gui-toolkit, GUI_REVIEW.md order 1,
  * GUI_TOOLKIT_PLAN.md section 14): function groups of the GUI kit in place of the old rail. First come the groups that
  * hold widgets, whose places do not move with what the plant reads: the side selector, Control (Off and On), the set
  * points (Set point, a valve's with its target first, Limit, a pipe's Size), a filter's Solids, the Phases with their basis key. Then

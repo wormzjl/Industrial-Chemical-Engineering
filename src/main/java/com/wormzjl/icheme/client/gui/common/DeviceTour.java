@@ -12,8 +12,7 @@ import java.util.Map;
  * every device that shows the tab ({@code fluid_device.<tab>}), and on the Overview one for each door layout the device
  * column builds ({@link Layout}): devices whose door rows are the same share a tour, and a stop whose row a device lacks is
  * skipped. The anchors the frame sets, in the screen's own coordinates (its left and top at 0): the message display
- * ({@code status}), the tabs ({@code tab:<id>}), the HMI glass ({@code glass}: the Control tab's drawing, else the table
- * area), the display keys ({@code units}), Close ({@code close}), the footer's second key ({@code apply} or {@code copy}),
+ * ({@code status}), the tabs ({@code tab:<id>}), the HMI glass ({@code glass}: the page's glass), the display keys ({@code units}), Close ({@code close}), the footer's second key ({@code apply} or {@code copy}),
  * and the Composition page's keys ({@code load_mixture}, {@code new_mixture}, {@code search}) and the Solids page's entry
  * ({@code solidFraction}). The door's rows resolve through {@link TourAnchors}. No Minecraft class: the screen resolves
  * the same map, and the gate checks every stop against it.
@@ -68,16 +67,34 @@ public final class DeviceTour {
         return width - tableX(width) - 22;
     }
 
-    /** The Composition page's two keys over its table, Load and New ({@code FluidDeviceScreen.buildComposition}). */
-    public static List<Rect> mixtureKeys(int width) {
-        int x = tableX(width), bw = Math.max(60, (tableWidth(width) - 12) / 3);
-        return List.of(new Rect(x, 80, bw, 18), new Rect(x + bw + 6, 80, bw, 18));
+    /**
+     * The Recipe page's places ({@code FluidDeviceScreen.buildComposition}, {@code renderComposition}): Load and New
+     * ({@code load}, {@code create}); the component search's box ({@code search}, its list's arrow 20 px more), on the
+     * keys' line where its hint fits beside them, else on the line under them; the column heads' line ({@code header});
+     * the first row ({@code top}); a row's amount entry (64 px), its share (to 4 px before the remove key) and its remove
+     * key (22 px) from the right, so the component's name takes what is left.
+     */
+    public record Recipe(Rect load, Rect create, Rect search, int header, int top, int amount, int share, int remove) {
+        /** The component names' width from {@code x}: up to 6 px before the amount entries. */
+        public int names(int x) {
+            return amount - x - 6;
+        }
+
+        /** The share's width: up to 4 px before the remove key. */
+        public int shareWidth() {
+            return remove - 4 - share;
+        }
     }
 
-    /** The Composition page's component search entry, on the keys' line after them. */
-    public static Rect search(int width) {
-        int x = tableX(width), bw = Math.max(60, (tableWidth(width) - 12) / 3), at = x + 2 * (bw + 6);
-        return new Rect(at, 80, Math.min(360, x + tableWidth(width) - 4 - at) - 20, 18);
+    /** The search box's narrowest width beside the keys: its hint ("Add component: type to search") whole. */
+    public static final int SEARCH_BOX = 170;
+
+    public static Recipe recipe(int width) {
+        int x = tableX(width), w = tableWidth(width), bw = Math.clamp((w - 12) / 3, 60, 96);
+        int at = x + 2 * (bw + 6), beside = x + w - 4 - at - 20;
+        var search = beside >= SEARCH_BOX ? new Rect(at, 80, Math.min(340, beside), 18) : new Rect(x, 102, Math.min(340, w - 24), 18);
+        int header = search.y() + 22, remove = x + w - 26, share = remove - 4 - 46;
+        return new Recipe(new Rect(x, 80, bw, 18), new Rect(x + bw + 6, 80, bw, 18), search, header, header + 14, share - 70, share, remove);
     }
 
     /** The Solids page's solid fraction entry (under its label). */
@@ -108,10 +125,10 @@ public final class DeviceTour {
         if (apply) out.put("apply", second);
         if (copy) out.put("copy", FluidGuiLayout.copy(width,height,apply));
         if (tab.equals("composition") && !templates) {
-            var keys = mixtureKeys(width);
-            out.put("load_mixture", keys.get(0));
-            out.put("new_mixture", keys.get(1));
-            out.put("search", search(width));
+            var recipe = recipe(width);
+            out.put("load_mixture", recipe.load());
+            out.put("new_mixture", recipe.create());
+            out.put("search", recipe.search());
         }
         if (tab.equals("solids")) out.put("solidFraction", solidFraction(width));
         return out;

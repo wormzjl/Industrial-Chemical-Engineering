@@ -141,7 +141,7 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
             }
             return List.copyOf(rows);
         }
-        // A heat side's burners and fans switch on its Control tab.
+        // A heat side's burners and fans switch with its controls (HeatControlColumn).
         if(fans()||burners())rows.add(meter(fans()?"fans_state":"burners_state",tr(data.powerOn()?"state_on":"state_off"),""));
         // A plain pipe's line reading (OWNER_TEST_REVIEW.md section 6): the stream it carries, as its gauge reads it.
         if(pipe()&&view.pipeInfo().reading()!=null){
@@ -196,7 +196,7 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
             if (!burners()) rows.add(new DeviceColumn.Meter("duty",value(Math.abs(heat.heatWatt())/1000),"kW",tr(heat.burners()!=null?"duty.fired":heat.heatWatt()<0?"duty.cooled":"duty.heated")));
             // The unit's overall UA (batch 2026-11-16-fouling-corrosion, D16): both sides' films and deposits, its whole surface.
             if(heat.ua()!=null)rows.add(new DeviceColumn.Meter("ua",value(heat.ua()/1000),"kW/K",tr("ua.hint")));
-            // The control itself (mode, set point, low limit) is on the Control tab; this column keeps what the actuator does.
+            // The control itself (mode, set point, low limit) is in HeatControlColumn; these readings keep what the actuator does.
             var control=data.heatControl();
             if(heat.bypass()!=null)rows.add(new DeviceColumn.Meter("bypass",value(heat.bypass()*100),"%",tr("bypass.hint")));
             if(heat.fans()!=null&&control!=null&&control.mode()!=HeatUnit.Mode.OFF)rows.add(new DeviceColumn.Meter("fans_speed",value(heat.fans()*100),"%",tr("fans_speed.hint")));

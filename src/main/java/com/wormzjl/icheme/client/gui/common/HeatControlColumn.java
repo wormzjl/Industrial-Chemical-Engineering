@@ -15,7 +15,7 @@ import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The heat Control tab's column (HEAT_GUI_PLAN.md section 2) as function groups of the GUI kit (batch
+ * A heat side's controls, on its Overview under its readings (HEAT_GUI_PLAN.md section 2; batch 2026-11-28-old-gui-removal), as function groups of the GUI kit (batch
  * 2026-10-28-gui-toolkit, GUI_TOOLKIT_PLAN.md section 11): the side selector; Control, an Off and On switch (owner,
  * 2026-10-28: "a On/off switch plus a target duty mode and target temperature mode"); Target, what the controller holds;
  * Set point, or By hand while Off; and the actuator that acts now, with its effort and its lines. Plates name each group
@@ -167,8 +167,8 @@ public final class HeatControlColumn {
     }
 
     /**
-     * The side selector, this side latched, and a gap under it; none for a one-sided unit (an air cooler). The Control tab
-     * and the side's other pages both lead with it ({@code DeviceColumn}).
+     * The side selector, this side latched, and a gap under it; none for a one-sided unit (an air cooler). The side's
+     * Overview leads with it ({@code DeviceColumn}).
      */
     public static List<Column.Row> sideSelector(Input in, Texts t) {
         if (in.unit() == HeatSides.Unit.PRIME_MOVER) return List.of(recoveryReadings(in, t));

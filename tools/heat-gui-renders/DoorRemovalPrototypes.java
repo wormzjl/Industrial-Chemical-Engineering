@@ -1,3 +1,4 @@
+import com.wormzjl.icheme.client.gui.common.DeviceTour;
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
@@ -63,21 +64,19 @@ final class DoorRemovalPrototypes {
                 d.skin.field(d.c, new Rect(at[2], y, w / 4 - 6, 18), grades[i][2], "", false);
             }
         } else {
-            int bw = Math.max(60, (w - 12) / 3);
-            d.skin.button(d.c, new Rect(x, 80, bw, 18), T.get("load_mixture"), Skin.Press.REST, false);
-            d.skin.button(d.c, new Rect(x + bw + 6, 80, bw, 18), T.get("new_mixture"), Skin.Press.REST, false);
-            int searchX = x + 2 * (bw + 6);
-            d.skin.field(d.c, new Rect(searchX, 80, Math.min(360, x + w - 4 - searchX) - 20, 18), "", T.get("search"), false);
-            int amount = x + w / 2, share = amount + 76;
-            d.c.text(T.get("component"), x, 102, Palette.TEXT);
-            d.c.text(T.get("relative"), amount, 102, Palette.TEXT);
-            d.c.text(T.get("mole_percent"), share, 102, Palette.TEXT);
-            for (int i = 0, y = 116; i < MIXTURE.size() && y + 22 <= d.h - 52; i++, y += 22) {
+            var r = DeviceTour.recipe(d.w);
+            d.skin.button(d.c, r.load(), T.get("load_mixture"), Skin.Press.REST, false);
+            d.skin.button(d.c, r.create(), T.get("new_mixture"), Skin.Press.REST, false);
+            d.skin.field(d.c, r.search(), "", HeatDiagramRender.tr("gui.icheme.common.component_search"), false);
+            d.c.text(T.get("component"), x, r.header(), Palette.TEXT);
+            d.c.text(T.get("relative"), r.amount(), r.header(), Palette.TEXT);
+            d.c.text(T.get("mole_percent"), r.share(), r.header(), Palette.TEXT);
+            for (int i = 0, y = r.top(); i < MIXTURE.size() && y + 22 <= d.h - 52; i++, y += 22) {
                 var row = MIXTURE.get(i);
                 d.c.text(row[0], x + 3, y + 5, Palette.MUTED);
-                d.skin.field(d.c, new Rect(amount, y, 64, 18), row[1], "", false);
-                d.c.text(row[2], share, y + 5, Palette.TEXT);
-                d.skin.button(d.c, new Rect(x + w - 26, y, 22, 18), "×", Skin.Press.REST, false);
+                d.skin.field(d.c, new Rect(r.amount(), y, 64, 18), row[1], "", false);
+                d.c.text(row[2], r.share(), y + 5, Palette.TEXT);
+                d.skin.button(d.c, new Rect(r.remove(), y, 22, 18), "×", Skin.Press.REST, false);
                 d.c.hLine(x, x + w, y + 21, Palette.LINE);
             }
         }

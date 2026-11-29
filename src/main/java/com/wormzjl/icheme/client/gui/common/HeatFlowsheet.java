@@ -16,7 +16,7 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A heat unit's flowsheet on its Control tab (HEAT_GUI_PLAN.md section 2), drawn from its {@link HeatDiagram} scaled to the
+ * A heat unit's flowsheet on the simulator's unit doors (HEAT_GUI_PLAN.md section 2), drawn from its {@link HeatDiagram} scaled to the
  * area it is given, through the kit's {@link FlowsheetPainter} as a column's drawing is (batch 2026-10-28-gui-toolkit): the
  * body neutral, an exchanger's line parts teal, yellow or red by their state, a square in its class colour at each nozzle,
  * this side's pills in the accent colour, and every reading the screen resolves. No Minecraft classes: the screen and the

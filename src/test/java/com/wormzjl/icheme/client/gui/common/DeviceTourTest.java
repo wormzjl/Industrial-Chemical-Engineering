@@ -370,4 +370,27 @@ public class DeviceTourTest {
         Map<String, Rect> frame = DeviceTour.frame(464, 238, List.of("overview"), "overview", false, false, false);
         assertFalse(frame.containsKey("apply"), "a reader's footer has no Apply");
     }
+
+    /**
+     * The Recipe page at every width the screen takes: Load, New and the search inside the glass and apart, the search box
+     * at least {@link DeviceTour#SEARCH_BOX} wide (its hint whole), the column heads above the first row, and a row's
+     * name, amount entry, share and remove key apart, the share wide enough for "100.000".
+     */
+    @Test
+    void theRecipePageKeepsItsSearchHintAndItsColumnsApart() {
+        for (int width = 300; width <= 790; width += 7) {
+            var r = DeviceTour.recipe(width);
+            var glass = DeviceTour.pageWell(width, 224);
+            int x = DeviceTour.tableX(width);
+            for (var box : List.of(r.load(), r.create(), r.search())) assertTrue(box.inside(glass), "inside the glass at " + width + ": " + box);
+            assertTrue(r.load().x() + r.load().w() < r.create().x(), "Load and New apart at " + width);
+            assertTrue(r.search().y() > r.create().y() || r.search().x() > r.create().x() + r.create().w(), "the search after New at " + width);
+            assertTrue(r.search().w() >= DeviceTour.SEARCH_BOX, "the search hint whole at " + width + ": " + r.search().w());
+            assertTrue(r.header() >= r.search().y() + r.search().h() && r.top() >= r.header() + 12, "the heads under the keys at " + width);
+            assertTrue(r.names(x) >= 60, "the names' column at " + width + ": " + r.names(x));
+            assertTrue(r.amount() + 64 < r.share() && r.shareWidth() >= M.width("100.000"), "the share apart at " + width);
+            assertTrue(r.remove() + 22 <= x + DeviceTour.tableWidth(width), "the remove key inside at " + width);
+        }
+        assertEquals(80, DeviceTour.recipe(464).search().y(), "beside the keys at the design width");
+    }
 }

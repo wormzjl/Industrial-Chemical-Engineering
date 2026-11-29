@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The flowsheet on a heat unit's Control tab (batch 2026-10-27-heat-exchanger-design, HEAT_GUI_PLAN.md section 2, the
+ * A heat unit's flowsheet, drawn on the simulator's unit doors (batch 2026-10-27-heat-exchanger-design, HEAT_GUI_PLAN.md section 2, the
  * approved {@code HEAT_GUI_MOCKUP.svg}), on a {@value #WIDTH} by {@value #HEIGHT} design grid: the unit's body, a square at
  * each nozzle, a pill for each stream outside, and an exchanger's control lines (W8) as their parts, coloured by the side's
  * report as a column's are. Every line carries a {@link Value}: a temperature, a flow or both, which the screen reads from

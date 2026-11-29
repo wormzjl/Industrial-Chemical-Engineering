@@ -101,7 +101,8 @@ public final class GuiPrototypes {
             var titles = new ArrayList<>(List.of("Light panel (3a)", "Dark panel (3c)"));
             var pages = new ArrayList<>(List.of(render(p, PanelSkin.LIGHT, false), render(p, PanelSkin.DARK, false)));
             if (p.scrolls()) {
-                titles.addAll(List.of("Light, the column scrolled to its end", "Dark, the column scrolled to its end"));
+                String to = FOCUS.isEmpty() ? "its end" : "its " + FOCUS + " group";
+                titles.addAll(List.of("Light, the column scrolled to " + to, "Dark, the column scrolled to " + to));
                 pages.addAll(List.of(render(p, PanelSkin.LIGHT, true), render(p, PanelSkin.DARK, true)));
             }
             HeatDiagramRender.grid(out.resolve(p.file() + ".png"), titles, pages);
@@ -357,13 +358,20 @@ public final class GuiPrototypes {
      * {@code rows} in a door column's view {@code area} (narrowed for its bar where taller), scrolled to its end where the door
      * asks, with their widgets; fields show {@code drafts}. Prints the column's height against the view as {@code what}.
      */
+    /** {@code -Dfocus=<group title>}: the scrolled frames show the door column from that group instead of its end. */
+    static final String FOCUS = System.getProperty("focus", "");
+
     static void doorColumn(Door d, List<Column.Row> rows, Rect area, Map<String, String> drafts, String what) {
         int tall = Column.place(rows, area.x(), area.y(), area.w(), d.m, Column.Metrics.COMPACT).bounds().h();
         int width = tall > area.h() ? area.w() - ScrollView.BAR - 4 : area.w();
         var column = Column.place(rows, area.x(), area.y(), width, d.m, Column.Metrics.COMPACT);
         var view = new ScrollView();
         view.layout(new Rect(area.x() - 2, area.y(), width + 4, area.h()), area.x() + width + 3, column.bounds().h());
-        while (d.end && view.offset() < view.max()) view.wheel(view.viewport().x() + 2, view.viewport().y() + 2, -1);
+        int stop = view.max();
+        if (d.end && !FOCUS.isEmpty()) for (var p : column.rows())
+            if (p.row() instanceof Column.Group g && g.title().equals(FOCUS)) { stop = Math.min(view.max(), p.rect().y() - area.y() - 12); break; }
+        if (d.end && stop < view.max()) view.scrollTo(Math.max(0, stop));
+        else while (d.end && view.offset() < view.max()) view.wheel(view.viewport().x() + 2, view.viewport().y() + 2, -1);
         d.c.clip(view.viewport());
         column.draw(d.c, -view.offset(), d.skin);
         for (var p : column.rows()) {
