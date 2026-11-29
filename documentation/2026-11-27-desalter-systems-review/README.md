@@ -1399,6 +1399,14 @@ Their documents are on those branches, not on this one.
   only); if it holds, stop: G4 is then no verdict on Route D. Step 2, only if it passes: a vessel that pays is seeded by its
   closed state, then one run on the committed tree without prints, G1 to G4 and `LiquidHighPointTest`; if G4 holds again, stop
   for good. A dated section in `DONOR_PAYS_REVIEW.md` either way.
+- 2026-11-29 22:40: **G4's baseline: the take as built does not hold on the rig** (the thread, one run, scratch `cb8445654`,
+  measured): every slice commits whole; the take fires in slice 11 and converges, buffers 27.78, 27.79, 1.00 and 23.54 kg
+  (80.1 kg), fittings liquid at 8.26 to 8.29 MPa; the charge stops at slice 12 with the tank at 731.06 kg and 9.00 MPa; the pump
+  runs at 27.7 kg/s. It misses the verdict as briefed on the transit count alone: 69 slices after the take are 2.38 transits
+  (2.89 s each), the rig is 80 slices long. So stage 1's second hold comes with the debit (consistent, not proven). The
+  parent's choice, open to the owner's veto: G4 runs 120 slices (three transits need the take plus 8.7 s), its criteria and
+  bounds unchanged; step 2 goes ahead (the seed change, one run on the committed tree). The baseline covers 80 slices: a hold
+  or miss after slice 80 is reported as not covered, with no cause assigned.
 
 ## Open items
 
