@@ -1269,6 +1269,27 @@ Their documents are on those branches, not on this one.
     batch's README).
   - Lesson: a patch kept only in a session worktree's `tmp/` is lost when the session is archived. Work set aside
     goes into a WIP commit.
+- 2026-11-29 20:53: the patch is recovered and the slice-26 hold is traced (the trace thread's report, copied to
+  `tmp/trace-26/REPORT.md` here with its dump; one test run).
+  - Recovery, measured: the replay of the transcript's 84 events gives the three known diff sizes (+151/-170,
+    +185/-170, +213/-172) with the original's per-file counts; it compiles. In git, not pushed, on
+    `claude/elastic-mayer-b5688e`: `5e03b33a1` (the seven production files) and `d7344b5db` (`FillFromFlowTest`,
+    13 gates, compiled, not run). The run reproduces the old digits (slice 25: 35.359 kg; the hold at slice 26,
+    residual 8.8732).
+  - The mechanism, measured: fitting 5 fills as a slack bag to 39.154 kg and turns full. Under D-F6 it is a dead
+    end, so the line starts to stop: in 41 microseconds the top's vapour pocket collapses, the top goes from
+    3.2 kPa to 84.7 kPa, fitting 5 to 196.5 kPa, the flow from 42.80 to 38.93 kg/s. There the hand-over test fires:
+    with a lag of 0.05 s it passes as soon as the inflow is under the fitting's mass per second (39.16 kg/s), 91 %
+    of the running flow. Fitting 5 is then a junction that opens into the next empty fitting, and the top has to
+    flash again from compressed liquid; the vapour-pressure path fails there (the top turns vapour only, the
+    down leg's flow law is off by about 1.74 MPa) at every step down to 6e-12 s.
+  - So: D-F6's full stop at each fitting, cut short by the hand-over test, ending in the high point's
+    vapour-pressure set. Not the vessel's wall law. Computed with the code's pump curve: a real dead head would
+    lift the top by 504 kPa and fitting 5 by 582 kPa at each fitting on a falling leg.
+  - A fix, a candidate, not built (the thread's): hand the fitting over inside the step in which it turns full, as
+    a member of the pass's active set like the emptying set, so the flow never stops; about 40 to 60 lines in
+    `PassiveStepSolver.solve` and `PhaseActiveSet.filledResult`, no new law; it removes the rate test and its
+    fraction. Not known: whether the high point then keeps its vapour pressure through the hand-over.
 
 ## Open items
 
