@@ -27,15 +27,38 @@ public record PrimeMover(Model model) {
         public double idle() {
             return this == ENGINE ? .10 : .28;
         }
+
+        /**
+         * The rated efficiency (gross shaft, LHV, at the rating) of a set of this family rated {@code power} W: it rises with
+         * size, {@code η = (A − B (P / 1 MW)^−n) / 100}. Each family's constants are a least-squares fit to the published
+         * ratings of current production sets (batch 2026-11-28-engine-equipment-tweaks, PRIME_MOVER_EFFICIENCY_REVIEW.md):
+         * gas turbines from 34 simple-cycle ISO ratings of 1.2 to 571 MW (Solar Turbines, GE Vernova, Omterra), A 44.5,
+         * B 21.5, n 0.34, rms 2.4 points; diesel engines from 9 ratings of 0.36 to 19 MW (Cummins, Wärtsilä, Everllence),
+         * A 55.6, B 12.9, n 0.25, rms 0.9 points; electrical figures over the generator's efficiency
+         * ({@link Motor#generatorEfficiency}). For the catalogue's range only: 24.3 % at 1.2 MW to 41.4 % at 300 MW, 40.3 %
+         * at 0.5 MW to 49.5 % at 20 MW.
+         */
+        public double ratedEfficiency(double power) {
+            double a = this == ENGINE ? 55.6 : 44.5, b = this == ENGINE ? 12.9 : 21.5, n = this == ENGINE ? .25 : .34;
+            return (a - b * com.wormzjl.icheme.science.math.DeterministicMath.pow(power / 1e6, -n)) / 100;
+        }
     }
 
     /**
-     * A catalogue line: its name, family, rated gross shaft power W, rated speed rpm, rated efficiency (shaft, LHV), exhaust
-     * temperature K, pressure ratio (1 for an engine) and an engine's cylinder count (0 for a gas turbine).
+     * A catalogue line: its name, family, rated gross shaft power W, rated speed rpm, exhaust temperature K, pressure ratio
+     * (1 for an engine) and an engine's cylinder count (0 for a gas turbine). Its rated efficiency is its family's law at its
+     * power ({@link Family#ratedEfficiency}).
      */
-    public record Model(String name, Family family, double power, double speed, double efficiency, double exhaust, double ratio, int cylinders) {
+    public record Model(String name, Family family, double power, double speed, double exhaust, double ratio, int cylinders) {
         public Model {
-            if (!(power > 0) || !(speed > 0) || !(efficiency > 0 && efficiency < 1) || !(exhaust > AIR) || !(ratio >= 1)) throw new IllegalArgumentException("Invalid prime mover " + name);
+            if (!(power > 0) || !(speed > 0) || !(exhaust > AIR) || !(ratio >= 1)) throw new IllegalArgumentException("Invalid prime mover " + name);
+            double efficiency = family.ratedEfficiency(power);
+            if (!(efficiency > 0 && efficiency < 1)) throw new IllegalArgumentException("Prime mover " + name + " outside its family's efficiency law");
+        }
+
+        /** The rated efficiency (gross shaft, LHV): its family's law at its power. */
+        public double efficiency() {
+            return family.ratedEfficiency(power);
         }
 
         /** The combustor's pressure, Pa absolute: the pressure ratio times the atmosphere (S3: at every load). */
@@ -50,7 +73,7 @@ public record PrimeMover(Model model) {
 
         /** The rated fuel heat, W. */
         public double ratedFuel() {
-            return power / efficiency;
+            return power / efficiency();
         }
 
         /** The model's key in lang lines and saved nowhere: {@code hs_500}, {@code hd_300}. */
@@ -82,21 +105,21 @@ public record PrimeMover(Model model) {
 
     /** The catalogue (owner P2): seven engines and nine gas turbines. */
     public static final List<Model> MODELS = List.of(
-            new Model("HS-500", Family.ENGINE, 5e5, 1500, .41, 753.15, 1, 12),
-            new Model("HS-1000", Family.ENGINE, 1e6, 1500, .42, 753.15, 1, 16),
-            new Model("HS-2000", Family.ENGINE, 2e6, 1500, .435, 743.15, 1, 20),
-            new Model("MS-5000", Family.ENGINE, 5e6, 750, .455, 633.15, 1, 8),
-            new Model("MS-10000", Family.ENGINE, 1e7, 750, .465, 623.15, 1, 18),
-            new Model("MS-15000", Family.ENGINE, 1.5e7, 500, .475, 613.15, 1, 16),
-            new Model("MS-20000", Family.ENGINE, 2e7, 500, .48, 613.15, 1, 20),
-            new Model("IND-1", Family.GAS_TURBINE, 1.2e6, 3000, .25, 773.15, 7, 0),
-            new Model("IND-5", Family.GAS_TURBINE, 5.7e6, 3000, .31, 763.15, 12, 0),
-            new Model("IND-15", Family.GAS_TURBINE, 1.5e7, 3000, .34, 763.15, 17, 0),
-            new Model("IND-30", Family.GAS_TURBINE, 3e7, 3000, .36, 773.15, 20, 0),
-            new Model("AE-35", Family.GAS_TURBINE, 3.5e7, 3000, .39, 823.15, 24, 0),
-            new Model("AE-50", Family.GAS_TURBINE, 5e7, 3000, .41, 723.15, 31, 0),
-            new Model("HD-130", Family.GAS_TURBINE, 1.3e8, 3000, .35, 813.15, 13, 0),
-            new Model("HD-300", Family.GAS_TURBINE, 3e8, 3000, .39, 873.15, 18, 0));
+            new Model("HS-500", Family.ENGINE, 5e5, 1500, 753.15, 1, 12),
+            new Model("HS-1000", Family.ENGINE, 1e6, 1500, 753.15, 1, 16),
+            new Model("HS-2000", Family.ENGINE, 2e6, 1500, 743.15, 1, 20),
+            new Model("MS-5000", Family.ENGINE, 5e6, 750, 633.15, 1, 8),
+            new Model("MS-10000", Family.ENGINE, 1e7, 750, 623.15, 1, 18),
+            new Model("MS-15000", Family.ENGINE, 1.5e7, 500, 613.15, 1, 16),
+            new Model("MS-20000", Family.ENGINE, 2e7, 500, 613.15, 1, 20),
+            new Model("IND-1", Family.GAS_TURBINE, 1.2e6, 3000, 773.15, 7, 0),
+            new Model("IND-5", Family.GAS_TURBINE, 5.7e6, 3000, 763.15, 12, 0),
+            new Model("IND-15", Family.GAS_TURBINE, 1.5e7, 3000, 763.15, 17, 0),
+            new Model("IND-30", Family.GAS_TURBINE, 3e7, 3000, 773.15, 20, 0),
+            new Model("AE-35", Family.GAS_TURBINE, 3.5e7, 3000, 823.15, 24, 0),
+            new Model("AE-50", Family.GAS_TURBINE, 5e7, 3000, 723.15, 31, 0),
+            new Model("HD-130", Family.GAS_TURBINE, 1.3e8, 3000, 813.15, 13, 0),
+            new Model("HD-300", Family.GAS_TURBINE, 3e8, 3000, 873.15, 18, 0));
 
     /** A family's models, in rising power. */
     public static List<Model> models(Family family) {

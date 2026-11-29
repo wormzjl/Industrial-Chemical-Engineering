@@ -110,14 +110,30 @@ public final class LineGeometry {
     public static List<Polygon> polygons(Key key) { return polygons(key, RenderDetail.NORMAL); }
     public static List<Polygon> polygons(Key key, RenderDetail detail) {
         if(key.kind()==Kind.VALVE)return ValveGeometry.pressure(key,false,detail);
-        if(key.kind()==Kind.FILTER)return overhanging(mesh(key,detail));
+        if(key.kind()==Kind.FILTER||beyond(key))return overhanging(mesh(key,detail));
         return mesh(key,detail).cell(0, 0, 0);
+    }
+
+    /**
+     * Whether the block draws a line larger than a nozzle takes, its own or one met at a face: its flanges and fittings
+     * reach past the block (owner 2026-11-28), so they are kept whole, each piece in the cell it lies in.
+     */
+    /** {@code mesh} as the block of {@code key} keeps it: within its cell, or whole where it draws a line past a nozzle's largest ({@link #beyond}). */
+    static List<Polygon> kept(Mesh mesh, Key key) {
+        return beyond(key) ? overhanging(mesh) : mesh.cell(0, 0, 0);
+    }
+
+    static boolean beyond(Key key) {
+        int nozzle = PipeSizes.code(PipeSizes.MAX_OUTSIDE);
+        if (key.outside() > nozzle) return true;
+        for (int face = 0; face < 6; face++) if (key.face(face) > nozzle) return true;
+        return false;
     }
 
     /** The same clipped polygons as a stand-alone device's model, restricted to its actual line connections. */
     public static List<Polygon> connectionPolygons(Key key, RenderDetail detail) {
         var mesh = mesh(key, detail);
-        if (key.kind() == Kind.VALVE || key.kind() == Kind.FILTER) return overhanging(mesh, true);
+        if (key.kind() == Kind.VALVE || key.kind() == Kind.FILTER || beyond(key)) return overhanging(mesh, true);
         return connectionCell(mesh, 0, 0, 0);
     }
 
@@ -343,7 +359,7 @@ public final class LineGeometry {
      */
     static double spoolPair(Mesh m, Frame f, double od, int sides) {
         double t = PipeSizes.flangeThickness(od), hub = PipeSizes.hub(od);
-        double flange = PipeSizes.flange(od) / 2, hubR = PipeSizes.hubOutside(od) / 2;
+        double flange = PipeSizes.lineFlange(od) / 2, hubR = PipeSizes.hubOutside(od) / 2;
         double halfSeam = PipeSizes.FLANGE_SEAM / 2;
         m.prism(f, flange, -t, -halfSeam, sides, Material.FLANGE);
         m.prism(f, flange, -halfSeam, halfSeam, sides, Material.OPENING);
@@ -375,9 +391,19 @@ public final class LineGeometry {
         return new End(end.outside(), end.flange(), reducer, room, end.joined());
     }
 
-    /** A tangent quarter bend between the pipe's fittings. */
+    /**
+     * A tangent quarter bend between the pipe's fittings. A line past a nozzle's largest turns in the ball, as a junction's
+     * corner does, its reducers and flanges at full length: a bend of 1.05 radii leaves them a few millimetres of its
+     * block, or none.
+     */
     private static void elbow(Mesh m, Key key, int a, int b, double od, int sides) {
         End ea = end(key, a, od), eb = end(key, b, od);
+        if (key.outside() > PipeSizes.code(PipeSizes.MAX_OUTSIDE)) {
+            ball(m, od, sides);
+            arm(m, a, 0, od, ea, ref(a), sides, true);
+            arm(m, b, 0, od, eb, ref(b), sides, true);
+            return;
+        }
         double r = od / 2, room = .5 - 1.05 * r;
         ea = fit(ea, room);
         eb = fit(eb, room);
@@ -430,7 +456,7 @@ public final class LineGeometry {
      * (the line starts within the flange) its back is a whole disc.
      */
     private static void flange(Mesh m, Frame f, double od, double z, int sides, boolean joined) {
-        double t = PipeSizes.flangeThickness(od), flange = PipeSizes.flange(od) / 2, hubR = PipeSizes.hubOutside(od) / 2;
+        double t = PipeSizes.flangeThickness(od), flange = PipeSizes.lineFlange(od) / 2, hubR = PipeSizes.hubOutside(od) / 2;
         boolean hub = .5 - t > z + EPS;
         if (hub) m.frustum(f, od / 2, hubR, z, .5 - t, sides, Material.PIPE);
         m.annulus(f, hub ? hubR : 0, flange, .5 - t, sides, -1, Material.FLANGE);

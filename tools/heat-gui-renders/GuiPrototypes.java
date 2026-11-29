@@ -80,11 +80,6 @@ public final class GuiPrototypes {
             ScrollbarRender.sheets(out);
             return;
         }
-        // The valve's Sensor option sheets alone (they need no material catalog).
-        if (System.getProperty("only", "").startsWith("valve-sensor")) {
-            valveSensorSheets(out);
-            return;
-        }
         if (System.getProperty("only", "").startsWith("column-operation-design")) {
             ColumnOperationDesign.render(out);
             return;
@@ -99,13 +94,15 @@ public final class GuiPrototypes {
         else if (only.startsWith("furnace-overview-built")) all = framed(FurnaceOverviewRender.sheets());
         else if (only.startsWith("equipment-constructor-heater-")) all = heaterConstructors();
         else if (only.startsWith("exchanger-overview")) all = exchangerOverviews();
+        else if (only.startsWith("door-removal")) all = framed(DoorRemovalPrototypes.sheets());
         else all = prototypes();
         for (var p : all) {
             if (!p.file().startsWith(only)) continue;
             var titles = new ArrayList<>(List.of("Light panel (3a)", "Dark panel (3c)"));
             var pages = new ArrayList<>(List.of(render(p, PanelSkin.LIGHT, false), render(p, PanelSkin.DARK, false)));
             if (p.scrolls()) {
-                titles.addAll(List.of("Light, the column scrolled to its end", "Dark, the column scrolled to its end"));
+                String to = FOCUS.isEmpty() ? "its end" : "its " + FOCUS + " group";
+                titles.addAll(List.of("Light, the column scrolled to " + to, "Dark, the column scrolled to " + to));
                 pages.addAll(List.of(render(p, PanelSkin.LIGHT, true), render(p, PanelSkin.DARK, true)));
             }
             HeatDiagramRender.grid(out.resolve(p.file() + ".png"), titles, pages);
@@ -114,9 +111,7 @@ public final class GuiPrototypes {
 
     static List<Prototype> prototypes() {
         // The plain device pages draw in one batch, as FluidDeviceScreen draws every page's frame.
-        var out = new ArrayList<>(framed(List.of(pump(), compressor(), generator(), tank(), pipe())));
-        out.addAll(framed(valve()));
-        out.addAll(calculator());
+        var out = new ArrayList<>(calculator());
         out.addAll(assembly());
         out.addAll(constructor());
         out.addAll(List.of(pipelineTool(), gauge(), thermometer(), vessel(), unit()));
@@ -135,20 +130,11 @@ public final class GuiPrototypes {
         out.addAll(machines());
         out.addAll(machinePages());
         out.add(exchangerTypes());
-        out.addAll(pumpReadings());
-        out.addAll(dense());
-        out.addAll(plunger());
         out.addAll(createCoupling());
         out.addAll(controlPanels());
-        out.addAll(separator());
-        out.addAll(separation());
         out.addAll(flareStack());
         out.addAll(heaterConstructors());
         out.addAll(batchStill());
-        out.addAll(fluidConverter());
-        out.addAll(framed(blanketValve()));
-        out.addAll(framed(reliefValve()));
-        out.addAll(integrity());
         out.addAll(DesalterPrototypes.all());
         out.addAll(OperationPrototypes.reactions());
         out.addAll(pollutionMap());
@@ -228,86 +214,9 @@ public final class GuiPrototypes {
         return index < 0.1 ? 0 : com.wormzjl.icheme.science.pollution.MapColumns.quantise(index);
     }
 
-    /**
-     * A batch still (batch 2026-11-09-batch-distiller, W6): its pot's page distilling on a solid fire with a column, its
-     * damper held by a controller; a liquid-fired pot still heating; an electric still boiled dry; and the constructor's
-     * still options.
-     */
-    /**
-     * A fluid converter (batch 2026-11-12-fluid-conversion, W5): its process tank's page idle (Off, no rule, the Forge tank
-     * empty), converting to the Forge tank on a water rule, and a closed gas converter in Balance with an alarm (its Forge
-     * tank over its high level).
-     */
-    static List<Prototype> fluidConverter() {
-        var out = new ArrayList<Prototype>();
-        record Page(String file, String title, ConverterDoor.Input in, String status, int colour, Map<String, String> drafts) {}
-        var none = List.of("—", "—", "—", "—");
-        var water = List.of(new ConverterDoor.Range("Water", "0.998", "at least 0.99", "mol frac", false), new ConverterDoor.Range("Others", "0.002", "at most 0.01", "mol frac", false),
-                new ConverterDoor.Range("Temperature", "25.0", "5.0 to 60.0", "°C", false), new ConverterDoor.Range("Pressure", "1.013", "0.900 to 1.500", "bar", false));
-        var gas = List.of(new ConverterDoor.Range("Methane", "0.951", "gives", "mol frac", false), new ConverterDoor.Range("Ethane", "0.049", "gives", "mol frac", false),
-                new ConverterDoor.Range("Temperature", "25.0", "gives", "°C", false), new ConverterDoor.Range("Pressure", "1.013", "gives", "bar", false));
-        var pages = List.of(
-                new Page("fluid-converter-idle", "Fluid converter", new ConverterDoor.Input(true, ConverterDoor.Mode.OFF, "L/h", "5,655", "5,655", "5", none,
-                        new ConverterDoor.Tank(0, "0.0", "0 of 1,571 mB"), null, new ConverterDoor.Tank(0, "0.0", "0 L"), null, false, List.of(), "0.0", "none"),
-                        "OFF", Palette.MUTED, Map.of("converterRate", "5,655", "converterDeadband", "5")),
-                new Page("fluid-converter-converting", "Fluid converter", new ConverterDoor.Input(true, ConverterDoor.Mode.TO_FORGE, "L/h", "5,655", "2,880", "5", List.of("90", "—", "95", "—"),
-                        new ConverterDoor.Tank(.41, "41.0", "644 of 1,571 mB"), "minecraft:water", new ConverterDoor.Tank(.52, "52.0", "817 L"), "icheme:water_to_forge", true, water, "-2,880", "to_forge"),
-                        "CONVERTING", Palette.ACCENT, Map.of("converterRate", "2,880", "converterIchemeHigh", "90", "converterForgeHigh", "95")),
-                new Page("fluid-converter-gas-alarm", "Gas converter", new ConverterDoor.Input(true, ConverterDoor.Mode.BALANCE, "L/h", "50,894", "50,894", "5", List.of("—", "—", "80", "—"),
-                        new ConverterDoor.Tank(.86, "86.0", "12,159 of 14,137 mB"), "examplemod:natural_gas", new ConverterDoor.Tank(.31, "31.0", "0.41 kmol, 7.0 kg"), "examplemod:natural_gas_in", false, gas, "14,400", "to_icheme"),
-                        "CONVERTING / LEVEL HIGH", Palette.RED, Map.of("converterRate", "50,894", "converterDeadband", "5", "converterForgeHigh", "80")));
-        for (var p : pages) {
-            var door = ConverterDoor.rows(p.in(), TEXTS);
-            var input = new DeviceColumn.Input(Kind.RESERVOIR, true, false, true, "bar", "°C", "/h", DeviceColumn.Valve.NONE, null, false,
-                    null, null, door, phases("volume", p.file().contains("gas") ? 0 : 52, 0, p.file().contains("gas") ? 100 : 48, 0), List.of(meter("temperature", "25.0", "°C"), meter("pressure", "1.013", "bar")), null, null);
-            out.add(devicePage(p.file(), WINDOW[0], WINDOW[1], input, (d, k) -> {
-                d.title(p.title());
-                d.name("FC-1", false);
-                d.tabs(0, "Overview", "Outlets", "Datasheet");
-                d.status(p.status(), p.colour());
-                var box = device(d, input, DeviceColumn.rows(input, TEXTS), p.drafts());
-                contents(d, box, p.file().contains("gas") ? 2 : 0, p.file().contains("gas") ? List.of(new String[]{"Component", "Mole %", "kmol"}, new String[]{"Methane", "95.1", "0.39"}, new String[]{"Ethane", "4.9", "0.02"})
-                        : List.of(new String[]{"Component", "Mole %", "kmol"}, new String[]{"Water", "99.8", "45.3"}));
-                d.footer(2, "Close", "Mole", "°C", "bar", "/h");
-            }));
-        }
-        return out;
-    }
 
     static List<Prototype> batchStill() {
         var out = new ArrayList<Prototype>();
-        record Still(String file, StillDoor.Heater heater, boolean column, String held, StillDoor.Fuel fuel, String status, int colour, List<DeviceColumn.Meter> meters,
-                     DeviceColumn.Power power) {}
-        var flow = "kg/h";
-        var stills = List.of(
-                new Still("batch-still-solid-column", StillDoor.Heater.SOLID, true, "63.0", new StillDoor.Fuel("Coal", "12", "1630", "27.7"), "DISTILLING", Palette.ACCENT,
-                        List.of(meter("still_pot_temperature", "118.4", "°C"), new DeviceColumn.Meter("still_head_temperature", "86.2", "°C", TEXTS.get("still_head_temperature.hint")),
-                                new DeviceColumn.Meter("still_level", "0.52", "m", TEXTS.get("still_level.hint", "61.0")), new DeviceColumn.Meter("still_heat", "20.2", "kW", TEXTS.get("still_heat.hint", "32.0", "63.0")),
-                                new DeviceColumn.Meter("still_distillate", "61.4", flow, TEXTS.get("still_distillate.hint")), new DeviceColumn.Meter("still_vent", "0.0", flow, TEXTS.get("still_vent.hint")),
-                                new DeviceColumn.Meter("still_condensed", "100.0", "%", TEXTS.get("still_condensed.hint")), new DeviceColumn.Meter("still_reflux_run", "2.0", "", TEXTS.get("still_reflux_run.hint"))), null),
-                new Still("batch-still-liquid", StillDoor.Heater.LIQUID, false, null, null, "HEATING", Palette.MUTED,
-                        List.of(meter("still_pot_temperature", "64.9", "°C"), new DeviceColumn.Meter("still_head_temperature", "—", "°C", TEXTS.get("still_head_temperature.hint")),
-                                new DeviceColumn.Meter("still_level", "0.61", "m", TEXTS.get("still_level.hint", "70.0")), new DeviceColumn.Meter("still_heat", "32.0", "kW", TEXTS.get("still_heat.hint", "32.0", "100.0")),
-                                new DeviceColumn.Meter("still_distillate", "0.0", flow, TEXTS.get("still_distillate.hint")), new DeviceColumn.Meter("still_vent", "0.0", flow, TEXTS.get("still_vent.hint")),
-                                new DeviceColumn.Meter("still_condensed", "100.0", "%", TEXTS.get("still_condensed.hint"))), null),
-                new Still("batch-still-electric-dry", StillDoor.Heater.ELECTRIC, false, null, null, "BOIL DRY", Palette.RED,
-                        List.of(meter("still_pot_temperature", "236.0", "°C"), new DeviceColumn.Meter("still_head_temperature", "198.3", "°C", TEXTS.get("still_head_temperature.hint")),
-                                new DeviceColumn.Meter("still_level", "0.03", "m", TEXTS.get("still_level.hint", "4.0")), new DeviceColumn.Meter("still_heat", "0.0", "kW", TEXTS.get("still_heat.hint", "32.0", "100.0"))),
-                        new DeviceColumn.Power("0.0", "0")));
-        for (var s : stills) {
-            var door = StillDoor.rows(new StillDoor.Input(s.heater(), true, true, s.column(), true, s.held(), null, s.fuel()), TEXTS);
-            var input = new DeviceColumn.Input(Kind.RESERVOIR, true, false, true, "bar", "°C", "/h", DeviceColumn.Valve.NONE, null, false,
-                    new DeviceColumn.Level(0.61, "305.0", "500.0"), null, door, phases("volume", 61, 0, 39, 0), s.meters(), null, s.power());
-            out.add(devicePage(s.file(), WINDOW[0], WINDOW[1], input, (d, k) -> {
-                d.title("Batch still");
-                d.name("ST-1", true);
-                d.tabs(0, "Overview", "Outlets", "Datasheet");
-                d.status(s.status(), s.colour());
-                var box = device(d, input, DeviceColumn.rows(input, TEXTS), Map.of("stillFiring", "100", "stillReflux", "2"));
-                contents(d, box, 1, List.of(new String[]{"Component", "Mole %", "kmol"}, new String[]{"n-Hexane", "38.2", "0.71"}, new String[]{"Toluene", "61.8", "1.15"}));
-                d.footer(2, "Close", "Mole", "°C", "bar", "/h");
-            }));
-        }
         var outlet = new ConstructorColumn.Outlet(1, 0, STANDING);
         for (var options : List.of(new com.wormzjl.icheme.science.equipment.BatchStillOptions(com.wormzjl.icheme.science.equipment.BatchStillOptions.Heater.SOLID,
                         com.wormzjl.icheme.science.equipment.BatchStillOptions.Condenser.BUILT_IN, 4),
@@ -326,24 +235,6 @@ public final class GuiPrototypes {
      */
     static List<Prototype> flareStack() {
         var out = new ArrayList<Prototype>();
-        for (boolean lit : new boolean[]{true, false}) {
-            var input = new DeviceColumn.Input(Kind.VOID, false, false, true, "bar", "°C", "/h", DeviceColumn.Valve.NONE, null, false, null, null, List.of(),
-                    phases("volume", 0, 0, 1, 0), List.of(meter("pressure", "1.013", "bar"), new DeviceColumn.Meter("throughput", lit ? "6120.0" : "5040.0", "kg/h", TEXTS.get("throughput.hint")),
-                    new DeviceColumn.Meter("flare_heat", lit ? "75.40" : "0.00", "MW", TEXTS.get("flare_heat.hint", "212.4 MW")),
-                    new DeviceColumn.Meter("flare_heating_value", lit ? "33.4" : "3.7", "MJ/m³", TEXTS.get("flare_heating_value.hint")),
-                    new DeviceColumn.Meter("flare_flame", lit ? "1958.9" : "1352.4", "°C", TEXTS.get("flare_flame.hint", "1426.9 °C")),
-                    new DeviceColumn.Meter("flare_limit", lit ? "15282.0" : "5040.0", "kg/h", TEXTS.get("flare_limit.hint", "0.3 m"))));
-            out.add(devicePage(lit ? "flare-stack-flaring" : "flare-stack-flame-out", WINDOW[0], WINDOW[1], input, (d, s) -> {
-                d.title("Flare stack");
-                d.name("FL-101", true);
-                d.tabs(0, "Overview", "Control", "Datasheet");
-                d.status(lit ? "FLARING" : "FLAME OUT", lit ? Palette.ACCENT : Palette.RED);
-                var box = device(d, input, DeviceColumn.rows(input, TEXTS), Map.of());
-                contents(d, box, 1, lit ? List.of(new String[]{"Component", "Mole %", "kg/h"}, new String[]{"Methane", "100.0", "6120"})
-                        : List.of(new String[]{"Component", "Mole %", "kg/h"}, new String[]{"Methane", "11.1", "254"}, new String[]{"Nitrogen", "88.9", "4786"}));
-                d.footer(2, "Close", "Mass", "°C", "bar", "/h");
-            }));
-        }
         var outlet = new ConstructorColumn.Outlet(1, 0, STANDING);
         var flare = ConstructorColumn.design(new ConstructorColumn.Design(VesselPlacement.Form.FLARE_STACK, .3, 1, 0, 0, 0, 0, new ProcessUnit.Bank(1, 1), null, outlet, 16, com.wormzjl.icheme.science.equipment.TowerBank.ONE), DIALOG);
         out.add(new Prototype("equipment-constructor-flare", 464, 254, (d, s) -> constructorDoor(d, flare, "Flare stack", "change", DIALOG.get(CONSTRUCTOR + "flare_rating", "212.4", "32"), Palette.ACCENT, Map.of()), true));
@@ -425,220 +316,13 @@ public final class GuiPrototypes {
 
     // ---- One dense fluid (batch 2026-11-15-supercritical-fluids, S5) ----
 
-    /**
-     * A closed tank of carbon dioxide at 310 K at reduced density 0.4, 0.8, 1.0005 and 1.6, and a casing pump drawing it at 0.6
-     * and 0.8: the shipped DeviceMeters on a view formed from the network model's own flash, as the screen reads it, with the
-     * client's dense label ({@code DenseLabel}) evaluated on that view. The slot rule moves the fluid between the vapour and the
-     * oil row at 1; the tab and legend of the row that holds it read Dense above 0.5, the level line No interface, the pump's
-     * gas meter its head share.
-     */
-    static List<Prototype> dense() {
-        var catalog = com.wormzjl.icheme.science.material.MaterialCatalog.bundled();
-        var model = com.wormzjl.icheme.client.gui.common.DenseLabel.model(catalog);
-        double[] co2 = new double[model.componentCount()];
-        co2[model.components().indexOf("CarbonDioxide")] = 1;
-        var weights = new ArrayList<Double>();
-        for (int i = 0; i < model.componentCount(); i++) weights.add(model.molecularWeight(i));
-        var out = new ArrayList<Prototype>();
-        for (double delta : new double[]{.4, .8, 1.0005, 1.6, .6}) {
-            double lo = 1e5, hi = 8e7;
-            for (int i = 0; i < 200 && hi - lo > 1e-13 * hi; i++) {
-                double mid = (lo + hi) / 2;
-                if (model.flashTP(310, mid, co2, () -> {
-                }).reducedDensity() < delta) lo = mid;
-                else hi = mid;
-            }
-            var s = model.flashTP(310, (lo + hi) / 2, co2, () -> {
-            });
-            var state = new com.wormzjl.icheme.runtime.fluid.FluidView.State(s.pressure(), s.temperature(), s.volume(), s.mass(),
-                    new double[]{s.labelVolume(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.OIL), s.labelVolume(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.AQUEOUS), s.vaporVolume()},
-                    new double[][]{s.labelAmountsView(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.OIL).clone(), s.labelAmountsView(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.AQUEOUS).clone(), s.vaporAmounts()},
-                    com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, s.volume());
-            String tag = String.valueOf(delta).replace('.', '_');
-            String said = "reduced density " + delta + ", " + (s.oneFluidSlot() == com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State.VAPOR ? "vapour slot" : "liquid slot");
-            boolean pump = delta == .6 || delta == .8;
-            if (delta != .6) {
-                var tank = new com.wormzjl.icheme.runtime.fluid.FluidView.Tank(2, false, 0, 0, s.volume(), s.pressure(), s.pressure());
-                var view = new com.wormzjl.icheme.runtime.fluid.FluidView(2, 1, 0, 0, "FULL", state, 0, List.of(), null, 1, List.of(), null, null, List.of(), tank);
-                var meters = new com.wormzjl.icheme.client.gui.common.DeviceMeters(new com.wormzjl.icheme.client.gui.common.DeviceMeters.Data(Kind.RESERVOIR, view, model.components(), weights, true, null, false, List.of()),
-                        null, com.wormzjl.icheme.client.gui.common.DeviceMeters.PhaseRatioBasis.VOLUME, com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit.CELSIUS,
-                        com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.BAR, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_SECOND, false, TEXTS);
-                var m = meters.withDense(meters.dense(model));
-                var in = new DeviceColumn.Input(Kind.RESERVOIR, true, false, true, "bar", "°C", "/s", DeviceColumn.Valve.NONE, null, false, m.level(), null, List.of(), m.phases(), m.meters());
-                int row = m.dense() >= 0 ? m.dense() : s.oneFluidSlot() == com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State.VAPOR ? 2 : 0;
-                out.add(devicePage("dense-tank-" + tag, WINDOW[0], WINDOW[1], in, (d, k) -> {
-                    d.title("CO2 tank at 310 K, " + said);
-                    d.tabs(0, "Overview", "Outlets", "Datasheet");
-                    d.status(Door.tr("gui.icheme.fluid.flowing"), Palette.MUTED);
-                    var box = device(d, in, Map.of());
-                    denseContents(d, box, row, m.dense(), List.of(new String[]{"Component", "Volume %", "kmol"}, new String[]{"CarbonDioxide", "100.0", com.wormzjl.icheme.client.gui.common.kit.Format.number(s.mass() / .04401 / 1000)}));
-                    d.footer(1, "Close", "Volume", "°C", "bar", "/s");
-                }));
-            }
-            if (pump) {
-                double alpha = 1 - com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.pumpLiquidLikeWeight(s);
-                var view = new com.wormzjl.icheme.runtime.fluid.FluidView(3, 1, 0, 0, "STEADY: flowing", state, 5.0, List.of(), 2e5, 1, List.of(), null, null, List.of(), null, null, null, null, null,
-                        new com.wormzjl.icheme.runtime.fluid.FluidView.Pump(null, null, alpha, 1, null, null), null, null, null, null);
-                var meters = new com.wormzjl.icheme.client.gui.common.DeviceMeters(new com.wormzjl.icheme.client.gui.common.DeviceMeters.Data(Kind.PUMP, view, model.components(), weights, true, null, false, List.of()),
-                        null, com.wormzjl.icheme.client.gui.common.DeviceMeters.PhaseRatioBasis.VOLUME, com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit.CELSIUS,
-                        com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.BAR, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_HOUR, false, TEXTS);
-                var m = meters.withDense(meters.dense(model));
-                var in = casingInput().withSuction(m.suction());
-                // The Suction and Health groups alone, as the page shows them under the drive.
-                List<Column.Row> rows = DeviceColumn.suction(m.suction(), TEXTS);
-                out.add(devicePage("dense-pump-" + tag, WINDOW[0], WINDOW[1], rows, (d, k) -> {
-                    d.title("Centrifugal pump, CO2 at 310 K, " + said);
-                    d.name("P-101", true);
-                    d.tabs(0, "Overview", "Datasheet");
-                    d.status(Door.tr("gui.icheme.fluid.flowing"), Palette.MUTED);
-                    device(d, in, rows, Map.of("volumeFlow", "100.0", "maximumAddedPressure", "10.0"));
-                    d.footer(2, "Close", "Apply", "Volume", "°C", "bar", "/h");
-                }));
-            }
-        }
-        // A centrifugal pump on a two-phase supply (P2 of batch 2026-11-16-supercritical-followups, item 10): water with 3 % of
-        // its suction volume nitrogen at 2 bar, its curve present: the head share beside the gas.
-        double[] wet = new double[model.componentCount()];
-        wet[model.components().indexOf("Nitrogen")] = .02;
-        wet[wet.length - 1] = .98;
-        var s = model.flashTP(300, 2e5, wet, () -> {
-        });
-        var state = new com.wormzjl.icheme.runtime.fluid.FluidView.State(s.pressure(), s.temperature(), s.volume(), s.mass(),
-                new double[]{s.labelVolume(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.OIL), s.labelVolume(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.AQUEOUS), s.vaporVolume()},
-                new double[][]{s.labelAmountsView(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.OIL).clone(), s.labelAmountsView(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.AQUEOUS).clone(), s.vaporAmounts()},
-                com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, s.volume());
-        var view = new com.wormzjl.icheme.runtime.fluid.FluidView(3, 1, 0, 0, "STEADY: flowing", state, 5.0, List.of(), 2e5, 1, List.of(), null, null, List.of(), null, null, null, null, null,
-                new com.wormzjl.icheme.runtime.fluid.FluidView.Pump(6.0, 2.0, .03, 1, new com.wormzjl.icheme.runtime.fluid.FluidView.Curve(100 / 3600.0, 80, .70, 2950), null), null, null, null, null);
-        var meters = new com.wormzjl.icheme.client.gui.common.DeviceMeters(new com.wormzjl.icheme.client.gui.common.DeviceMeters.Data(Kind.PUMP, view, model.components(), weights, true, null, false, List.of()),
-                null, com.wormzjl.icheme.client.gui.common.DeviceMeters.PhaseRatioBasis.VOLUME, com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit.CELSIUS,
-                com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.BAR, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_HOUR, false, TEXTS);
-        var m = meters.withDense(meters.dense(model));
-        var in = casingInput().withSuction(m.suction());
-        List<Column.Row> rows = DeviceColumn.suction(m.suction(), TEXTS);
-        out.add(devicePage("dense-two-phase-pump", WINDOW[0], WINDOW[1], rows, (d, k) -> {
-            d.title("Centrifugal pump, water with 3 % gas at 2 bar");
-            d.name("P-101", true);
-            d.tabs(0, "Overview", "Datasheet");
-            d.status(Door.tr("gui.icheme.fluid.flowing"), Palette.MUTED);
-            device(d, in, rows, Map.of("volumeFlow", "100.0", "maximumAddedPressure", "10.0"));
-            d.footer(2, "Close", "Apply", "Volume", "°C", "bar", "/h");
-        }));
-        return out;
-    }
 
-    /** The contents' phase tabs as the device screen names them ({@code DeviceColumn.phaseKey}, the dense row's "Dense"), then the table. */
-    static void denseContents(Door d, Rect box, int phase, int dense, List<String[]> table) {
-        int n = 4, tw = (box.w() - 3 * (n - 1)) / n;
-        for (int i = 0; i < n; i++) d.skin.button(d.c, new Rect(box.x() + i * (tw + 3), box.y(), tw, 16), DeviceColumn.phaseTab(DeviceColumn.phaseKey(i, dense), tw, d.c.measure(), TEXTS), i == phase ? Skin.Press.CURRENT : Skin.Press.REST, false);
-        d.table(new Rect(box.x(), box.y() + 20, box.w(), box.h() - 20), new int[]{box.w() - 120, 60, 60}, table);
-    }
 
     // ---- The plunger pump (batch 2026-11-15-supercritical-fluids, S8; -Donly=plunger) ----
 
-    /**
-     * A triplex plunger pump PP-30 on carbon dioxide at 310 K, reduced density 0.7, at 20 m³/h and a rise of 10 MPa, on a 4-pole
-     * motor through its gearbox: the shipped DeviceMeters on a view formed from the network model's own flash, as the screen reads
-     * it (its drive's shaft power the plungers' work over 0.88, no NPSH3 of its own, the suction meter the server's share).
-     */
-    static List<Prototype> plunger() {
-        var catalog = com.wormzjl.icheme.science.material.MaterialCatalog.bundled();
-        var model = com.wormzjl.icheme.client.gui.common.DenseLabel.model(catalog);
-        double[] co2 = new double[model.componentCount()];
-        co2[model.components().indexOf("CarbonDioxide")] = 1;
-        var weights = new ArrayList<Double>();
-        for (int i = 0; i < model.componentCount(); i++) weights.add(model.molecularWeight(i));
-        double delta = .7, lo = 1e5, hi = 8e7;
-        for (int i = 0; i < 200 && hi - lo > 1e-13 * hi; i++) {
-            double mid = (lo + hi) / 2;
-            if (model.flashTP(310, mid, co2, () -> {
-            }).reducedDensity() < delta) lo = mid;
-            else hi = mid;
-        }
-        var s = model.flashTP(310, (lo + hi) / 2, co2, () -> {
-        });
-        var state = new com.wormzjl.icheme.runtime.fluid.FluidView.State(s.pressure(), s.temperature(), s.volume(), s.mass(),
-                new double[]{s.labelVolume(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.OIL), s.labelVolume(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.AQUEOUS), s.vaporVolume()},
-                new double[][]{s.labelAmountsView(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.OIL).clone(), s.labelAmountsView(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.AQUEOUS).clone(), s.vaporAmounts()},
-                com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, s.volume());
-        var law = com.wormzjl.icheme.science.machine.PlungerPump.of(com.wormzjl.icheme.science.machine.PlungerPump.model(3));
-        double flow = 20 / 3600.0, rise = 10e6, density = s.mass() / s.volume(), shaft = flow * rise / com.wormzjl.icheme.science.machine.PlungerPump.MECHANICAL_EFFICIENCY;
-        double motor = com.wormzjl.icheme.science.machine.Motor.ratingFor(law.maximumShaftPower());
-        double alpha = 1 - com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.pumpLiquidLikeWeight(s);
-        var view = new com.wormzjl.icheme.runtime.fluid.FluidView(3, 1, 0, 0, "STEADY: flowing", state, flow * density, List.of(), rise, 1, List.of(), null, null, List.of(), null, null, null,
-                new com.wormzjl.icheme.runtime.fluid.FluidView.Drive("MOTOR", motor, 4, "RUNNING", 1500, false, flow / law.displacement(), shaft),
-                null, new com.wormzjl.icheme.runtime.fluid.FluidView.Pump(null, null, alpha, 1, null, null), null, null, null, null);
-        var meters = new com.wormzjl.icheme.client.gui.common.DeviceMeters(new com.wormzjl.icheme.client.gui.common.DeviceMeters.Data(Kind.PUMP, view, model.components(), weights, true, null, false, List.of()),
-                null, com.wormzjl.icheme.client.gui.common.DeviceMeters.PhaseRatioBasis.VOLUME, com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit.CELSIUS,
-                com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.BAR, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_HOUR, false, TEXTS);
-        var m = meters.withDense(meters.dense(model));
-        var in = new DeviceColumn.Input(Kind.PUMP, true, true, true, "bar", "°C", "/h", DeviceColumn.Valve.NONE, null, false, null, null, List.of(),
-                m.phases(), m.meters(), m.drive(), null, m.suction());
-        System.out.printf(java.util.Locale.ROOT, "plunger: %.6g Pa, %.1f kg/m3, shaft %.2f kW on a %.0f kW motor, alpha %.4f%n", s.pressure(), density, shaft / 1000, motor / 1000, alpha);
-        var out = new ArrayList<Prototype>();
-        out.add(devicePage("plunger-pump-0_7", WINDOW[0], WINDOW[1], in, (d, k) -> {
-                d.title("Plunger pump PP-30, CO2 at 310 K, reduced density 0.7");
-                d.name("P-101", true);
-                d.tabs(0, "Overview", "Datasheet");
-                d.status(Door.tr("gui.icheme.fluid.flowing"), Palette.MUTED);
-                device(d, in, DeviceColumn.rows(in, TEXTS), Map.of("volumeFlow", "20.0", "maximumAddedPressure", "100.0"));
-                d.footer(2, "Close", "Apply", "Volume", "°C", "bar", "/h");
-            }));
-        return out;
-    }
 
     // ---- W10d's pump readings and curve (batch 2026-11-03-rotating-machinery, decision D37; W10D_BUILD_PLAN.md) ----
 
-    /**
-     * The constructed pump P-101 (as machine-casing) with the shipped Suction and Health groups (DeviceColumn) and the shipped
-     * curve on the glass (PumpCurve), cavitating: NPSH available 6.8 m between NPSH3 3.3 m and 4 x NPSH3 13.2 m (σ about 2);
-     * the same pump at 70 % speed running quiet; and an in-line pump with the readings only and its composition table.
-     */
-    static List<Prototype> pumpReadings() {
-        double rated = 100 / 3600.0;
-        var pump = new com.wormzjl.icheme.science.machine.CentrifugalPump(rated, 80, 0.70, 2950);
-        String required = com.wormzjl.icheme.client.gui.common.kit.Format.number(pump.npsh(1).required(rated));
-        var casing = casingInput().withSuction(new DeviceColumn.Suction("6.8", required, "0.4", "73.0", "87.6"));
-        var casingRows = DeviceColumn.rows(casing, TEXTS);
-        double slow = .7, flow = .7 * rated, head = pump.head(flow, slow);
-        String slowRequired = com.wormzjl.icheme.client.gui.common.kit.Format.number(pump.npsh(slow).required(flow));
-        var quiet = casingInput().withSuction(new DeviceColumn.Suction("12.0", slowRequired, "0.0", "73.0"));
-        var inline = new DeviceColumn.Input(Kind.PUMP, true, true, true, "bar", "°C", "/h", DeviceColumn.Valve.NONE, null, false, null, null, List.of(),
-                phases("volume", 0, 1, 0, 0), List.of(meter("temperature", "25.0", "°C"), meter("suction_pressure", "1.10", "bar"),
-                meter("throughput", "1995.0", "kmol/h"), meter("pressure_rise", "2.40", "bar"))).withSuction(new DeviceColumn.Suction("9.5", "1.7", "0.0", "100.0"));
-        var inlineRows = DeviceColumn.rows(inline, TEXTS);
-        return List.of(
-                devicePage("pump-readings-casing", WINDOW[0], WINDOW[1], casing, (d, s) -> {
-                    d.title("Centrifugal pump");
-                    d.name("P-101", true);
-                    d.tabs(0, "Overview", "Datasheet");
-                    d.status(Door.tr("gui.icheme.fluid.flowing") + " · CAVITATION", Palette.MUTED);
-                    var box = device(d, casing, casingRows, Map.of("volumeFlow", "100.0", "maximumAddedPressure", "10.0"));
-                    d.c.clip(box);
-                    PumpCurve.draw(d.c, box, new PumpCurve.Input(pump, 1.0, rated, 80, 6.8, 3600, "m³/h"), TEXTS);
-                    d.c.unclip();
-                    d.footer(2, "Close", "Apply", "Mole", "°C", "bar", "/h");
-                }),
-                devicePage("pump-readings-quiet", WINDOW[0], WINDOW[1], quiet, (d, s) -> {
-                    d.title("Centrifugal pump");
-                    d.name("P-101", true);
-                    d.tabs(0, "Overview", "Datasheet");
-                    d.status(Door.tr("gui.icheme.fluid.flowing"), Palette.MUTED);
-                    var box = device(d, quiet, DeviceColumn.rows(quiet, TEXTS), Map.of("volumeFlow", "70.0", "maximumAddedPressure", "10.0"));
-                    d.c.clip(box);
-                    PumpCurve.draw(d.c, box, new PumpCurve.Input(pump, slow, flow, head, 12.0, 3600, "m³/h"), TEXTS);
-                    d.c.unclip();
-                    d.footer(2, "Close", "Apply", "Mole", "°C", "bar", "/h");
-                }),
-                devicePage("pump-readings-inline", WINDOW[0], WINDOW[1], inline, (d, s) -> {
-                    d.title("In-line pump");
-                    d.name("P-102", true);
-                    d.tabs(0, "Overview", "Datasheet");
-                    d.status(Door.tr("gui.icheme.fluid.flowing"), Palette.MUTED);
-                    var box = device(d, inline, inlineRows, Map.of("volumeFlow", "36.0", "maximumAddedPressure", "5.00"));
-                    contents(d, box, 1, List.of(new String[]{"Component", "Mole %", "kmol/h"}, new String[]{"Water", "100.0", "1995"}));
-                    d.footer(2, "Close", "Apply", "Mole", "°C", "bar", "/h");
-                }));
-    }
 
     // ---- W7's machine pages (batch 2026-11-03-rotating-machinery, owner decision D31: option A, each machine its own page) ----
 
@@ -674,13 +358,20 @@ public final class GuiPrototypes {
      * {@code rows} in a door column's view {@code area} (narrowed for its bar where taller), scrolled to its end where the door
      * asks, with their widgets; fields show {@code drafts}. Prints the column's height against the view as {@code what}.
      */
+    /** {@code -Dfocus=<group title>}: the scrolled frames show the door column from that group instead of its end. */
+    static final String FOCUS = System.getProperty("focus", "");
+
     static void doorColumn(Door d, List<Column.Row> rows, Rect area, Map<String, String> drafts, String what) {
         int tall = Column.place(rows, area.x(), area.y(), area.w(), d.m, Column.Metrics.COMPACT).bounds().h();
         int width = tall > area.h() ? area.w() - ScrollView.BAR - 4 : area.w();
         var column = Column.place(rows, area.x(), area.y(), width, d.m, Column.Metrics.COMPACT);
         var view = new ScrollView();
         view.layout(new Rect(area.x() - 2, area.y(), width + 4, area.h()), area.x() + width + 3, column.bounds().h());
-        while (d.end && view.offset() < view.max()) view.wheel(view.viewport().x() + 2, view.viewport().y() + 2, -1);
+        int stop = view.max();
+        if (d.end && !FOCUS.isEmpty()) for (var p : column.rows())
+            if (p.row() instanceof Column.Group g && g.title().equals(FOCUS)) { stop = Math.min(view.max(), p.rect().y() - area.y() - 12); break; }
+        if (d.end && stop < view.max()) view.scrollTo(Math.max(0, stop));
+        else while (d.end && view.offset() < view.max()) view.wheel(view.viewport().x() + 2, view.viewport().y() + 2, -1);
         d.c.clip(view.viewport());
         column.draw(d.c, -view.offset(), d.skin);
         for (var p : column.rows()) {
@@ -1535,98 +1226,7 @@ public final class GuiPrototypes {
         d.table(new Rect(box.x(), box.y() + 20, box.w(), box.h() - 20), new int[]{box.w() - 120, 60, 60}, table);
     }
 
-    /**
-     * A drum's Carry-over group (batch 2026-11-17-three-phase-separator, package 4; owner: "B: own group"), from the
-     * shipped builder: a lying drum small for its water, whose boot's water leaves with oil in it, and a standing drum
-     * whose gas is faster than its vapour space allows (one liquid outlet: the gas's meter alone).
-     */
-    static List<Prototype> separator() {
-        var out = new ArrayList<Prototype>();
-        var base = List.of(meter("temperature", "40.0", "°C"), meter("pressure", "2.50", "bar"), new DeviceColumn.Meter("net_flow", "0.0", "kg/h", TEXTS.get("net_flow.hint")));
-        var lying = List.of(new DeviceColumn.Meter("carried_water", "0.0", "%", TEXTS.get("carried_water.hint")),
-                new DeviceColumn.Meter("carried_oil", "39.5", "%", TEXTS.get("carried_oil.hint")), new DeviceColumn.Meter("carried_liquid", "0.0", "%", TEXTS.get("carried_liquid.hint")));
-        var standing = List.of(new DeviceColumn.Meter("carried_liquid", "26.0", "%", TEXTS.get("carried_liquid.hint")));
-        for (boolean boot : new boolean[]{true, false}) {
-            var input = new DeviceColumn.Input(Kind.RESERVOIR, true, false, true, "bar", "°C", "/h", DeviceColumn.Valve.NONE, null, false,
-                    new DeviceColumn.Level(.5, "885.0", "1770.0", false), null, List.of(), phases("volume", 44, 6, 50, 0), base, null, null).withCarried(boot ? lying : standing);
-            var rows = DeviceColumn.rows(input, TEXTS);
-            out.add(devicePage(boot ? "separator-carry-over-lying-drum" : "separator-carry-over-standing-drum", WINDOW[0], WINDOW[1], rows, (d, k) -> {
-                d.title(boot ? "Lying drum" : "Standing drum");
-                d.name(boot ? "V-101" : "V-102", false);
-                d.tabs(0, "Overview", "Outlets", "Datasheet");
-                d.status("RUNNING", Palette.ACCENT);
-                var box = device(d, input, rows, Map.of());
-                contents(d, box, 0, List.of(new String[]{"Component", "Mole %", "kmol"}, new String[]{"N-pentane", "62.1", "6.76"}, new String[]{"N-hexane", "37.9", "4.12"}));
-                d.footer(2, "Close", "Mole", "°C", "bar", "/h");
-            }));
-        }
-        return out;
-    }
 
-    /**
-     * A drum's level of separation (batch 2026-11-17-dynamic-settling, law L7; owner: "C: bars and section", D6 C), from the
-     * shipped builders: the group Separation between Readings and Carry-over, one gauge a phase the vessel holds
-     * ({@link DeviceColumn.Input#withSeparation}, {@link Column.Gauge}). Three sheets each on a standing drum half settled
-     * and a lying drum without water over its gas limit: A the gauges alone; B an LED meter a phase (the option not
-     * taken, drawn from {@link Column.Reading} rows); C, the one built, the gauges and the vessel's section on the glass
-     * beside the table ({@link VesselSection}).
-     */
-    static List<Prototype> separation() {
-        record Case(String file, String title, String name, boolean lying, Double[] shares, String carried, DeviceColumn.Phases phases, double level, double oil, double turbid, double water) {}
-        var cases = List.of(
-                new Case("standing", "Standing drum", "V-102", false, new Double[]{1.0, .55, .40}, "0.0", phases("volume", 30, 20, 50, 0), .5, .45, .35, .20),
-                new Case("gas-limit", "Lying drum", "V-103", true, new Double[]{.74, 1.0, null}, "26.0", phases("volume", 50, 0, 50, 0), .5, 1, 0, 0));
-        String[] keys = {"separation_gas", "separation_oil", "separation_water"};
-        int[] layers = {VesselSection.GAS_LAYER, VesselSection.OIL_LAYER, VesselSection.WATER_LAYER};
-        var base = List.of(meter("temperature", "40.0", "°C"), meter("pressure", "2.50", "bar"), new DeviceColumn.Meter("net_flow", "0.0", "kg/h", TEXTS.get("net_flow.hint")));
-        var out = new ArrayList<Prototype>();
-        for (String option : new String[]{"a-bars", "b-meters", "c-section"})
-            for (var k : cases) {
-                var separation = new ArrayList<DeviceColumn.Phase>();
-                var labels = new ArrayList<VesselSection.Label>();
-                for (int i = 0; i < 3; i++) {
-                    if (k.shares()[i] == null) continue;
-                    String value = Format.number(100 * k.shares()[i]);
-                    separation.add(new DeviceColumn.Phase(keys[i], k.shares()[i], value, TEXTS.get(keys[i] + ".hint")));
-                    labels.add(new VesselSection.Label(TEXTS.get(keys[i]) + " " + value + " %", layers[i]));
-                }
-                var input = new DeviceColumn.Input(Kind.RESERVOIR, true, false, true, "bar", "°C", "/h", DeviceColumn.Valve.NONE, null, false,
-                        new DeviceColumn.Level(.5, "885.0", "1770.0", false), null, List.of(), k.phases(), base, null, null)
-                        .withCarried(List.of(new DeviceColumn.Meter("carried_liquid", k.carried(), "%", TEXTS.get("carried_liquid.hint"))));
-                var rows = new ArrayList<>(DeviceColumn.rows(input, TEXTS));
-                if (option.startsWith("b")) {
-                    // The option not taken: a meter a phase, in the shipped group's place.
-                    var meters = new ArrayList<Column.Row>();
-                    for (var ph : separation) meters.add(new Column.Reading("separation:" + ph.key(), TEXTS.get(ph.key()), ph.value(), "%", ph.hint()));
-                    String carryOver = TEXTS.get("device_group.carry_over");
-                    int at = 0;
-                    while (at < rows.size() && !(rows.get(at) instanceof Column.Group g && g.title().equals(carryOver))) at++;
-                    rows.add(at, new Column.Group(TEXTS.get("device_group.separation"), TEXTS.get("separation.hint"), meters));
-                } else {
-                    input = input.withSeparation(separation);
-                    rows = new ArrayList<>(DeviceColumn.rows(input, TEXTS));
-                }
-                var shown = input;
-                var section = new VesselSection.Layers(k.lying(), k.level(), k.oil(), k.turbid(), k.water(), k.lying(), labels);
-                var table = List.of(new String[]{"Component", "Mole %", "kmol"}, new String[]{"N-pentane", "62.1", "6.76"}, new String[]{"N-hexane", "37.9", "4.12"});
-                var page = List.copyOf(rows);
-                out.add(devicePage("separation-" + option + "-" + k.file(), WINDOW[0], WINDOW[1], page, (d, s) -> {
-                    d.title(k.title());
-                    d.name(k.name(), false);
-                    d.tabs(0, "Overview", "Outlets", "Datasheet");
-                    d.status("RUNNING", Palette.ACCENT);
-                    var box = device(d, shown, page, Map.of());
-                    if (option.startsWith("c")) {
-                        int sw = Math.max(110, box.w() * 2 / 5), tw = box.w() - sw - 6;
-                        contents(d, new Rect(box.x(), box.y(), tw, box.h()), 0, table);
-                        d.c.vLine(box.x() + tw + 3, box.y(), box.bottom(), Palette.LINE);
-                        VesselSection.draw(d.c, new Rect(box.right() - sw, box.y(), sw, box.h()), section);
-                    } else contents(d, box, 0, table);
-                    d.footer(2, "Close", "Mole", "°C", "bar", "/h");
-                }));
-            }
-        return out;
-    }
 
     static DeviceColumn.Meter meter(String key, String value, String unit) {
         return new DeviceColumn.Meter(key, value, unit, null);
@@ -1649,102 +1249,15 @@ public final class GuiPrototypes {
         return new Prototype(file, FluidGuiLayout.imageWidth(gw), FluidGuiLayout.imageHeight(gh), body, !fit.test(gw, gh));
     }
 
-    static Prototype pump() {
-        var in = new DeviceColumn.Input(Kind.PUMP, true, true, true, "bar", "°C", "/h", DeviceColumn.Valve.NONE, null, false, null, null, List.of(),
-                phases("volume", 0, 1, 0, 0), List.of(meter("temperature", "25.0", "°C"), meter("suction_pressure", "1.20", "bar"),
-                meter("throughput", "554.8", "kmol/h"), meter("pressure_rise", "2.40", "bar")));
-        return devicePage("fluid-pump", WINDOW[0], WINDOW[1], in, (d, s) -> {
-            d.title("Centrifugal pump");
-            d.tabs(0, "Overview", "Datasheet");
-            d.status(Door.tr("gui.icheme.fluid.flowing"), Palette.MUTED);
-            var box = device(d, in, Map.of("volumeFlow", "12.0", "maximumAddedPressure", "5.00"));
-            contents(d, box, 1, List.of(new String[]{"Component", "Mole %", "kmol/h"}, new String[]{"Water", "92.1", "511"}, new String[]{"Ethanol", "7.9", "43.8"}));
-            d.footer(2, "Close", "Apply", "Mole", "°C", "bar", "/h");
-        });
-    }
 
-    /** A compressor's page: its readings as {@code meters} give them. */
-    static Prototype compressor(String file, int fw, int fh, List<DeviceColumn.Meter> meters) {
-        var in = new DeviceColumn.Input(Kind.COMPRESSOR, true, true, true, "bar", "°C", "/h", DeviceColumn.Valve.NONE, null, false, null, null, List.of(),
-                phases("volume", 0, 0, 1, 0), meters);
-        return devicePage(file, fw, fh, in, (d, s) -> {
-            d.title("Centrifugal compressor");
-            d.tabs(0, "Overview", "Datasheet");
-            d.status(Door.tr("gui.icheme.fluid.flowing"), Palette.MUTED);
-            var box = device(d, in, Map.of("volumeFlow", "1200", "maximumPressureRatio", "4.00"));
-            contents(d, box, 2, List.of(new String[]{"Component", "Mole %", "kmol/h"}, new String[]{"Methane", "92.0", "46.0"}, new String[]{"Ethane", "8.0", "4.0"}));
-            d.footer(2, "Close", "Apply", "Mole", "°C", "bar", "/h");
-        });
-    }
 
-    /** A compressor's readings: its pressure ratio, the pressure change on that meter's hover (owner 2026-10-28, option A). */
-    static List<DeviceColumn.Meter> compressorMeters() {
-        return List.of(meter("temperature", "25.0", "°C"), meter("suction_pressure", "1.01", "bar"), meter("throughput", "50.0", "kmol/h"),
-                new DeviceColumn.Meter("pressure_ratio", "4.00", "", HeatDiagramRender.tr("gui.icheme.fluid.pressure_ratio.hint", "3.04 bar")));
-    }
 
-    static Prototype compressor() {
-        return compressor("fluid-compressor", WINDOW[0], WINDOW[1], compressorMeters());
-    }
 
-    static Prototype generator() {
-        var in = new DeviceColumn.Input(Kind.GENERATOR, true, true, true, "bar", "°C", "/s", DeviceColumn.Valve.NONE, null, false, null, null, List.of(),
-                phases("mole", 1, 0, 0.1, 0), List.of(meter("temperature", "25.0", "°C"), meter("pressure", "2.00", "bar"), meter("throughput", "0.2", "kmol/s")));
-        return devicePage("fluid-generator", WINDOW[0], WINDOW[1], in, (d, s) -> {
-            d.title("Fluid source");
-            d.tabs(0, "Overview", "Composition", "Solids");
-            d.status(Door.tr("gui.icheme.fluid.flowing"), Palette.MUTED);
-            var box = device(d, in, Map.of("pressure", "2.00", "temperature", "25.0"));
-            contents(d, box, 0, List.of(new String[]{"Component", "Mole %", "kmol/s"}, new String[]{"n-Hexane", "61.0", "0.1"}, new String[]{"n-Heptane", "39.0", "0.1"}));
-            d.footer(2, "Close", "Apply", "Mole", "°C", "bar", "/s");
-        });
-    }
 
     /** The names the device pages' title strips show (N1), by kind. */
     static final Map<Kind, String> NAMES = Map.of(Kind.PUMP, "P-101", Kind.COMPRESSOR, "K-101", Kind.VALVE, "FV-101", Kind.GENERATOR, "F-101", Kind.RESERVOIR, "TK-101",
             Kind.VOID, "FL-101", Kind.FILTER, "S-101", Kind.HEAT_SIDE, "E-101");
 
-    /**
-     * The walls on the device pages (batch 2026-11-16-fouling-corrosion, WP4): the casing pump P-101 with its Integrity group
-     * beside Health (a chrome steel casing at 72 % used, 0.4 mm/y of sulfidation, 1.5 min of play left), and the control valve
-     * FV-101 with its Trim group (an eroded trim at 22 %, 10 min of play left).
-     */
-    static List<Prototype> integrity() {
-        var casing = casingInput().withSuction(new DeviceColumn.Suction("6.8", "3.3", "0.4", "73.0", "87.6"))
-                .withIntegrity(new DeviceColumn.Wall("28.0", "0.4", "1.5", "Sulfidation", "Chrome steel"), null);
-        var valve = new DeviceColumn.Input(Kind.VALVE, true, false, true, "bar", "°C", "/s", DeviceColumn.Valve.MASS_FLOW, new DeviceColumn.Opening(0.63, "Holding the set point"),
-                false, null, null, List.of(), phases("volume", 1, 0, 0, 0), List.of(meter("temperature", "80.0", "°C"), meter("inlet_pressure", "3.10", "bar"),
-                meter("throughput", "2.5", "kg/s"), meter("pressure_drop", "1.10", "bar"))).withIntegrity(null, new DeviceColumn.Trim("22.0", "10.0"));
-        // A drum V-101 as a reader sees it: a stainless shell weeping by sour water, 93 % used.
-        var drum = new DeviceColumn.Input(Kind.RESERVOIR, false, false, true, "bar", "°C", "/h", DeviceColumn.Valve.NONE, null, false, null, null, List.of(),
-                null, List.of(meter("temperature", "45.0", "°C"), meter("pressure", "1.02", "bar")))
-                .withIntegrity(new DeviceColumn.Wall("7.0", "1.2", "0.4", "Sour water", "Stainless steel"), null);
-        return List.of(
-                devicePage("integrity-vessel", WINDOW[0], WINDOW[1], drum, (d, s) -> {
-                    d.title("Vertical drum");
-                    d.name("V-101", false);
-                    d.tabs(0, "Overview");
-                    d.status("WEEPING · " + Door.tr("gui.icheme.fluid.flowing"), Palette.MUTED);
-                    device(d, drum, DeviceColumn.rows(drum, TEXTS), Map.of());
-                    d.footer(1, "Close", "Mole", "°C", "bar", "/h");
-                }),
-                devicePage("integrity-pump-casing", WINDOW[0], WINDOW[1], casing, (d, s) -> {
-                    d.title("Centrifugal pump");
-                    d.name("P-101", true);
-                    d.tabs(0, "Overview", "Datasheet");
-                    d.status(Door.tr("gui.icheme.fluid.flowing") + " · THIN WALL", Palette.MUTED);
-                    device(d, casing, DeviceColumn.rows(casing, TEXTS), Map.of("volumeFlow", "100.0", "maximumAddedPressure", "10.0"));
-                    d.footer(2, "Close", "Apply", "Mole", "°C", "bar", "/h");
-                }),
-                devicePage("integrity-valve-trim", WINDOW[0], WINDOW[1], valve, (d, s) -> {
-                    d.title("Control valve");
-                    d.tabs(0, "Overview");
-                    d.status(Door.tr("gui.icheme.fluid.flowing") + " · ERODED TRIM", Palette.MUTED);
-                    var box = device(d, valve, Map.of("massFlow", "2.50"));
-                    contents(d, box, 0, List.of(new String[]{"Component", "Mass %", "kg/s"}, new String[]{"Toluene", "100.0", "2.5"}));
-                    d.footer(2, "Close", "Apply", "Mass", "°C", "bar", "/s");
-                }));
-    }
 
     /** The hover as the game draws it: its text at ({@code x}, {@code y}), its frame round it (renderTooltip's look). */
     static void hover(Door d, String text, int x, int y) {
@@ -1757,225 +1270,15 @@ public final class GuiPrototypes {
         for (int i = 0; i < lines.length; i++) d.c.text(lines[i], x, y + i * 10, 0xFFFFFFFF);
     }
 
-    /**
-     * The control valve's Sensor group as shipped (batch 2026-11-16-review-plant-sizing, owner's pick A of
-     * VALVE_SENSOR_REVIEW.md), from {@code DeviceColumn.sensors}: no sensor linked, three linked and none selected (NO
-     * SIGNAL: the valve stands open), FT-0012 selected with its hover beside the door column as FluidDeviceScreen places it,
-     * and PT-0007 selected (the set point an upstream pressure); an editor beside a reader, at 464 by 254. Run with
-     * {@code -Donly=valve-sensor}.
-     */
-    static void valveSensorSheets(Path out) throws Exception {
-        String[] labels = {"FT-0012 / FLOW", "PT-0007 / PRESSURE", "FT-0015 / FLOW"};
-        String[] hints = {"Sensor block: 104, 64, -31", "Sensor block: 98, 66, -31\nEquipment: #0042", "Sensor block: 112, 64, -28"};
-        String[] states = {"no sensor linked", "linked, none selected (NO SIGNAL)", "FT-0012 selected, its hover", "PT-0007 selected"};
-        int[][] state = {{0, -1}, {3, -1}, {3, 0}, {3, 1}};
-        var prototypes = new ArrayList<Prototype>();
-        var titles = new ArrayList<String>();
-        for (int st = 0; st < states.length; st++)
-            for (boolean editor : new boolean[]{true, false}) {
-                var choices = new ArrayList<DeviceColumn.SensorChoice>();
-                for (int i = 0; i < state[st][0]; i++) choices.add(new DeviceColumn.SensorChoice(labels[i], hints[i], i == state[st][1], DeviceColumn.SENSOR_KEY + i));
-                titles.add((editor ? "Editor" : "Reader") + " · " + states[st]);
-                prototypes.add(valveSensorPage(choices, state[st][1], editor, st == 2));
-            }
-        for (var skin : List.of(PanelSkin.LIGHT, PanelSkin.DARK)) {
-            var pages = new ArrayList<BufferedImage>();
-            for (var p : prototypes) pages.add(render(p, skin, false));
-            HeatDiagramRender.grid(out.resolve("valve-sensor-" + (skin == PanelSkin.LIGHT ? "light" : "dark") + ".png"), titles, pages);
-        }
-    }
 
-    /** One valve page of the Sensor sheet: {@code selected} the index into {@code choices} (-1: none), its hover shown where {@code hover}. */
-    static Prototype valveSensorPage(List<DeviceColumn.SensorChoice> choices, int selected, boolean editor, boolean hover) {
-        boolean set = selected >= 0, pressure = set && choices.get(selected).label().startsWith("PT");
-        var meters = set ? List.of(meter("temperature", "80.0", "°C"), meter("inlet_pressure", "3.10", "bar"), meter("throughput", "2.5", "kg/s"), meter("pressure_drop", "1.10", "bar"))
-                : List.of(meter("temperature", "80.0", "°C"), meter("inlet_pressure", "3.10", "bar"), meter("throughput", "4.1", "kg/s"), meter("pressure_drop", "0.35", "bar"));
-        var in = new DeviceColumn.Input(Kind.VALVE, editor, false, true, "bar", "°C", "/s", !set ? DeviceColumn.Valve.UNCONFIGURED : pressure ? DeviceColumn.Valve.PRESSURE : DeviceColumn.Valve.MASS_FLOW,
-                new DeviceColumn.Opening(set ? 0.63 : 1, set ? "Regulating" : ""), false, null, null, DeviceColumn.sensors(choices, editor, TEXTS), phases("volume", 1, 0, 0, 0), meters);
-        var rows = DeviceColumn.rows(in, TEXTS);
-        return new Prototype("valve-sensor", 464, 254, (d, k) -> {
-            d.title("Control valve");
-            d.name("FV-101", editor);
-            d.tabs(0, "Overview");
-            d.status(set ? Door.tr("gui.icheme.fluid.flowing") : TEXTS.get("valve_no_signal"), set ? Palette.MUTED : Palette.WARN);
-            var box = device(d, in, rows, Map.of("massFlow", "2.50", "pressure", "2.00"));
-            contents(d, box, 0, List.of(new String[]{"Component", "Mass %", "kg/s"}, new String[]{"Toluene", "100.0", set ? "2.5" : "4.1"}));
-            if (editor) d.footer(2, "Close", "Apply", "Mass", "°C", "bar", "/s");
-            else d.footer(1, "Close", "Mass", "°C", "bar", "/s");
-            if (!hover) return;
-            // The selected choice's hover beside the door column, level with its row (FluidDeviceScreen: KitDoor.choice).
-            for (var p : Column.place(rows, 10, FluidGuiLayout.DOOR_TOP, FluidGuiLayout.side(d.w) - 10, d.m, Column.Metrics.COMPACT).rows())
-                if (p.row() instanceof Column.Choice c && c.selected()) {
-                    hover(d, c.hint(), p.rect().right() + 6, p.rect().y());
-                    break;
-                }
-        });
-    }
 
-    /** The valve, the tallest page, in a {@link #WINDOW} window; and in a 1366 by 768 one, where scale 2 still leaves it a bar. */
-    static List<Prototype> valve() {
-        return List.of(valve("fluid-valve", WINDOW[0], WINDOW[1]), valve("fluid-valve-1366x768", 1366, 768));
-    }
 
-    static Prototype valve(String file, int fw, int fh) {
-        var in = new DeviceColumn.Input(Kind.VALVE, true, false, true, "bar", "°C", "/s", DeviceColumn.Valve.MASS_FLOW, new DeviceColumn.Opening(0.63, "Holding the set point"),
-                false, null, null, List.of(), phases("volume", 1, 0, 0, 0), List.of(meter("temperature", "80.0", "°C"), meter("inlet_pressure", "3.10", "bar"),
-                meter("throughput", "2.5", "kg/s"), meter("pressure_drop", "1.10", "bar")));
-        return devicePage(file, fw, fh, in, (d, s) -> {
-            d.title("Control valve");
-            d.tabs(0, "Overview");
-            d.status(Door.tr("gui.icheme.fluid.flowing"), Palette.MUTED);
-            var box = device(d, in, Map.of("massFlow", "2.50"));
-            contents(d, box, 0, List.of(new String[]{"Component", "Mass %", "kg/s"}, new String[]{"Toluene", "100.0", "2.5"}));
-            d.footer(2, "Close", "Apply", "Mass", "°C", "bar", "/s");
-        });
-    }
 
-    /**
-     * A drum's accessory page (batch 2026-11-11-gas-blanketing): its gas blanketing valve's set pressure as an editor's
-     * entry and as a reader's meter, the drum's pressure, and on the glass the pressures at which it pads and vents.
-     */
-    static List<Prototype> blanketValve() {
-        var in = new DeviceColumn.Input(Kind.RESERVOIR, true, false, true, "bar", "°C", "/s", DeviceColumn.Valve.NONE, null, false,
-                new DeviceColumn.Level(0.5, "3976.0", "7952.0"), null, List.of(), phases("volume", 0, 4, 4, 0), List.of());
-        var out = new ArrayList<Prototype>();
-        for (boolean editor : new boolean[]{true, false}) {
-            var rows = DeviceColumn.blanketValve(editor, "bar", "1.213", "1.209", TEXTS);
-            out.add(devicePage(editor ? "fluid-drum-accessory" : "fluid-drum-accessory-reader", WINDOW[0], WINDOW[1], rows, (d, s) -> {
-                d.title("Horizontal drum");
-                d.name("V-101", false);
-                d.tabs(3, "Overview", "Outlets", "Datasheet", Door.tr("gui.icheme.fluid.accessory"));
-                d.status(Door.tr("gui.icheme.fluid.flowing"), Palette.MUTED);
-                var box = device(d, in, rows, Map.of("blanket", "1.213"));
-                int x = box.x() + 9, w = box.w() - 16;
-                d.c.text(d.m.cut(Door.tr("gui.icheme.fluid.accessory.blanket"), w), x, 82, Palette.ACCENT);
-                d.c.text(d.m.cut(Door.tr("gui.icheme.fluid.accessory.blanket.pad", "1.213", "bar"), w - 4), x, 100, Palette.TEXT);
-                d.c.hLine(x, x + w, 112, Palette.LINE);
-                d.c.text(d.m.cut(Door.tr("gui.icheme.fluid.accessory.blanket.vent", "1.274", "bar"), w - 4), x, 118, Palette.TEXT);
-                d.c.hLine(x, x + w, 130, Palette.LINE);
-                int y = 136;
-                for (var line : d.m.wrap(Door.tr("gui.icheme.fluid.accessory.blanket.supply"), w - 4)) {
-                    d.c.text(line, x, y, Palette.MUTED);
-                    y += 10;
-                }
-                if (editor) d.footer(2, "Close", "Apply", "Mass", "°C", "bar", "/s");
-                else d.footer(1, "Close", "Mass", "°C", "bar", "/s");
-            }));
-        }
-        return out;
-    }
 
-    /**
-     * A pressure safety valve (same batch): on a drum's accessory page beside its blanketing valve (an editor), alone on a
-     * drum (a reader, relieving to the atmosphere), and on a pipe's own valve screen (an editor, piped).
-     */
-    static List<Prototype> reliefValve() {
-        var drum = new DeviceColumn.Input(Kind.RESERVOIR, true, false, true, "bar", "°C", "/s", DeviceColumn.Valve.NONE, null, false,
-                new DeviceColumn.Level(0.5, "3976.0", "7952.0"), null, List.of(), phases("volume", 0, 4, 4, 0), List.of());
-        var pipe = new DeviceColumn.Input(Kind.PIPE, true, false, true, "bar", "°C", "/s", DeviceColumn.Valve.NONE, null, false,
-                null, null, List.of(), phases("volume", 0, 1, 0, 0), List.of());
-        var out = new ArrayList<Prototype>();
-        // Both valves on one drum, an editor.
-        var both = DeviceColumn.accessories(DeviceColumn.blanketValve(true, "bar", "1.213", "4.012", TEXTS),
-                DeviceColumn.reliefValve(true, "bar", "4.013", null, "1.111", "kg/s", true, TEXTS));
-        out.add(devicePage("fluid-drum-accessory-psv", WINDOW[0], WINDOW[1], both, (d, s) -> {
-            d.title("Horizontal drum");
-            d.name("V-101", false);
-            d.tabs(3, "Overview", "Outlets", "Datasheet", Door.tr("gui.icheme.fluid.accessory"));
-            d.status(Door.tr("gui.icheme.fluid.flowing"), Palette.MUTED);
-            var box = device(d, drum, both, Map.of("blanket", "1.213", "relief", "4.013"));
-            int y = blanketGlass(d, box, 82, "1.213", "1.274");
-            int x = box.x() + 9, w = box.w() - 16;
-            d.c.hLine(x, x + w, y + 5, Palette.ACCENT);
-            d.c.hLine(x, x + w, y + 6, Palette.ACCENT);
-            reliefGlass(d, box, y + 14, "4.013", true);
-            d.footer(2, "Close", "Apply", "Mass", "°C", "bar", "/s");
-        }));
-        // The safety valve alone, a reader.
-        var alone = DeviceColumn.reliefValve(false, "bar", "4.013", "4.013", "1.111", "kg/s", true, TEXTS);
-        out.add(devicePage("fluid-drum-accessory-psv-reader", WINDOW[0], WINDOW[1], alone, (d, s) -> {
-            d.title("Vertical drum");
-            d.name("V-102", false);
-            d.tabs(3, "Overview", "Outlets", "Datasheet", Door.tr("gui.icheme.fluid.accessory"));
-            d.status(Door.tr("gui.icheme.fluid.flowing"), Palette.MUTED);
-            var box = device(d, drum, alone, Map.of());
-            reliefGlass(d, box, 82, "4.013", true);
-            d.footer(1, "Close", "Mass", "°C", "bar", "/s");
-        }));
-        // A pipe's safety valve, its own screen, piped to a flare header.
-        var onPipe = DeviceColumn.reliefValve(true, "bar", "3.000", "2.998", "0.000", "kg/s", false, TEXTS);
-        out.add(devicePage("fluid-pipe-psv", WINDOW[0], WINDOW[1], onPipe, (d, s) -> {
-            d.title("Pipe");
-            d.name("", false);
-            d.tabs(0, Door.tr("gui.icheme.fluid.safety_valve"));
-            d.status(Door.tr("gui.icheme.fluid.flowing"), Palette.MUTED);
-            var box = device(d, pipe, onPipe, Map.of("relief", "3.000"));
-            reliefGlass(d, box, 82, "3.000", false);
-            d.footer(2, "Close", "Apply", "Mass", "°C", "bar", "/s");
-        }));
-        return out;
-    }
 
-    /** The glass of a blanketing valve from {@code y}, as the screen draws it; returns the line below it. */
-    static int blanketGlass(Door d, Rect box, int y, String set, String vent) {
-        int x = box.x() + 9, w = box.w() - 16;
-        d.c.text(d.m.cut(Door.tr("gui.icheme.fluid.accessory.blanket"), w), x, y, Palette.ACCENT);
-        d.c.text(d.m.cut(Door.tr("gui.icheme.fluid.accessory.blanket.pad", set, "bar"), w - 4), x, y + 18, Palette.TEXT);
-        d.c.hLine(x, x + w, y + 30, Palette.LINE);
-        d.c.text(d.m.cut(Door.tr("gui.icheme.fluid.accessory.blanket.vent", vent, "bar"), w - 4), x, y + 36, Palette.TEXT);
-        d.c.hLine(x, x + w, y + 48, Palette.LINE);
-        y += 54;
-        for (var line : d.m.wrap(Door.tr("gui.icheme.fluid.accessory.blanket.supply"), w - 4)) {
-            d.c.text(line, x, y, Palette.MUTED);
-            y += 10;
-        }
-        return y;
-    }
 
-    /** The glass of a pressure safety valve from {@code y}, as the screen draws it. */
-    static void reliefGlass(Door d, Rect box, int y, String set, boolean open) {
-        int x = box.x() + 9, w = box.w() - 16;
-        d.c.text(d.m.cut(Door.tr("gui.icheme.fluid.accessory.relief"), w), x, y, Palette.ACCENT);
-        d.c.text(d.m.cut(Door.tr("gui.icheme.fluid.accessory.relief.opens", set, "bar"), w - 4), x, y + 18, Palette.TEXT);
-        d.c.hLine(x, x + w, y + 30, Palette.LINE);
-        d.c.text(d.m.cut(Door.tr(open ? "gui.icheme.fluid.accessory.relief.open" : "gui.icheme.fluid.accessory.relief.piped"), w - 4), x, y + 36, Palette.TEXT);
-        d.c.hLine(x, x + w, y + 48, Palette.LINE);
-        y += 54;
-        for (var line : d.m.wrap(Door.tr("gui.icheme.fluid.accessory.relief.note"), w - 4)) {
-            d.c.text(line, x, y, Palette.MUTED);
-            y += 10;
-        }
-    }
 
-    static Prototype tank() {
-        var in = new DeviceColumn.Input(Kind.RESERVOIR, true, false, true, "bar", "°C", "/s", DeviceColumn.Valve.NONE, null, false,
-                new DeviceColumn.Level(0.63, "25200.0", "40000.0"), null, List.of(), phases("volume", 0, 25.2, 14.8, 0),
-                List.of(meter("temperature", "20.0", "°C"), meter("top_pressure", "1.01", "bar"), meter("bottom_pressure", "1.25", "bar"), meter("net_flow", "-0.4", "kg/s"),
-                        meter("mass", "25150.0", "kg")));
-        return devicePage("fluid-tank", WINDOW[0], WINDOW[1], in, (d, s) -> {
-            d.title("Atmospheric tank");
-            d.tabs(0, "Overview", "Outlets", "Datasheet");
-            d.status(Door.tr("gui.icheme.fluid.flowing"), Palette.MUTED);
-            var box = device(d, in, Map.of());
-            contents(d, box, 1, List.of(new String[]{"Component", "Mole %", "kmol"}, new String[]{"Water", "99.2", "1390"}, new String[]{"Salt", "0.8", "11.2"}));
-            d.footer(1, "Close", "Mole", "°C", "bar", "/s");
-        });
-    }
 
-    static Prototype pipe() {
-        var in = new DeviceColumn.Input(Kind.PIPE, true, false, true, "kPa", "°C", "/min", DeviceColumn.Valve.NONE, null, false, null,
-                HeatDiagramRender.tr("gui.icheme.fluid.junction", 3), List.of(), phases("volume", 0, 1, 0, 0),
-                List.of(meter("temperature", "35.0", "°C"), meter("pressure", "180.0", "kPa"), meter("throughput", "120.0", "kmol/min"),
-                        meter("velocity_lowest", "0.8", "m/s"), meter("velocity_highest", "1.6", "m/s"), meter("gradient", "0.4", "kPa/m")));
-        return devicePage("fluid-pipe", WINDOW[0], WINDOW[1], in, (d, s) -> {
-            d.title("Pipe");
-            d.tabs(0, "Overview", "Connections");
-            d.status(Door.tr("gui.icheme.fluid.reversed_interval") + " " + Door.tr("gui.icheme.fluid.flowing"), Palette.MUTED);
-            var box = device(d, in, Map.of("diameter", "0.10"));
-            contents(d, box, 1, List.of(new String[]{"Component", "Mole %", "kmol/min"}, new String[]{"Water", "100.0", "120.0"}));
-            d.footer(2, "Close", "Apply", "Mole", "°C", "kPa", "/min");
-        });
-    }
 
     static BufferedImage render(Prototype p, Skin skin, boolean end) {
         var image = new BufferedImage((p.width() + 8) * SCALE, (p.height() + 8) * SCALE, BufferedImage.TYPE_INT_RGB);

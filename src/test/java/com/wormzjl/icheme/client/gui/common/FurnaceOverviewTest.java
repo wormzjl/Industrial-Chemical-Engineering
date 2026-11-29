@@ -75,8 +75,9 @@ class FurnaceOverviewTest {
         assertReading(radiant, "convection:drop", "30.0000", "kPa");
         assertReading(radiant, "radiant:deposit", "0.6", "m²K/kW");
         assertReading(radiant, "convection:deposit", "0.1", "m²K/kW");
-        assertReading(radiant, "radiant:wall:left", "80.0", "%");
-        assertReading(radiant, "convection:wall:left", "90.0", "%");
+        // One wall for the heater (owner, 2026-11-29): one reading, the radiant coil's record, which both coils read.
+        assertReading(radiant, "wall:left", "80.0", "%");
+        assertTrue(contents(radiant).stream().noneMatch(row -> row instanceof Column.Reading reading && reading.key().endsWith(":wall:left")));
         assertTrue(contents(radiant).stream().noneMatch(row -> row instanceof Column.Reading reading
                 && reading.label().equals("overview.furnace.radiant_target")));
     }

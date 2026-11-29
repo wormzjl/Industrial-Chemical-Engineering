@@ -184,7 +184,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         shafts.stressPerFE(IChemE::stressPerFE);if(!net.neoforged.fml.ModList.get().isLoaded("create"))shafts.forget(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATE_COUPLING);
         // The fired heaters' burners (batch 2026-11-09-furnace-fuel-power): the network's heating values in its conserved order.
         burners=new FiredHeaters(topology,runtime.coordinator(),electric,heatingValues(catalog,model),model.molecularWeights(),formulas(catalog,model),model.components());shafts.burners(burners);burners.islands(id->registry.islands(id));electric.moved(burners::powerMoved);
-        flares=new Flares(topology,heatingValues(catalog,model),model.molecularWeights(),formulas(catalog,model));shafts.flares(flares);
+        flares=new Flares(topology,model.components(),heatingValues(catalog,model),model.molecularWeights(),formulas(catalog,model));shafts.flares(flares);
         chimneys=new Chimneys(topology,model.molecularWeights());shafts.chimneys(chimneys);
         contentsAxis=contentsAxis(catalog,model);
         // The pollution releases (batch 2026-11-15-pollution-system, WP4): the hazard standard in the network's conserved order;
@@ -1315,27 +1315,12 @@ public final class FluidWorldAuthority implements AutoCloseable {
      * a closed heat side open again. No item. {@code reply} hears the {@link Integrity.Outcome} on the server thread.
      */
     public void queueStructureRepair(List<Long> devices,java.util.function.Consumer<Integrity.Outcome> reply){owned();integrity.queueRepair(devices,reply);}
-    /** Queues the cleaning of heat sides {@code heatSides} under the same idle-and-empty rule: every deposit to 0. */
-    public void queueClean(List<Long> heatSides,java.util.function.Consumer<Integrity.Outcome> reply){owned();integrity.queueClean(heatSides,reply);}
     /**
      * Queues the Equipment Constructor's repair of the column at {@code master} (WP8, plan section 13.1): an engine event at
      * the next tick drain, accepted only while the column is stopped; then its wall is new. A column that never ran has
      * nothing to repair. {@code reply} hears the outcome on the server thread.
      */
     public void queueColumnRepair(PhysicalFluidTopology.Position master,java.util.function.Consumer<Integrity.Outcome> reply){owned();var u=column(master);if(u==null)reply.accept(Integrity.Outcome.NOTHING_TO_REPAIR);else columns.queueRepair(u.id(),reply);}
-    /** Queues the cleaning of the trays of the column at {@code master} under the same rule (WP8): its fouling to 0. */
-    public void queueColumnClean(PhysicalFluidTopology.Position master,java.util.function.Consumer<Integrity.Outcome> reply){owned();var u=column(master);if(u==null)reply.accept(Integrity.Outcome.NOTHING_TO_REPAIR);else columns.queueClean(u.id(),reply);}
-    /**
-     * Queues the cleaning of heat side {@code id}'s unit (WP5, the heat page's Clean key): the side and its partner where that
-     * is a heat side of constructed equipment too ({@link Integrity#kind}; a kettle's shell is a vessel). A device that is no
-     * such heat side answers {@link Integrity.Outcome#NOTHING_TO_REPAIR} through the same queue.
-     */
-    public void queueUnitClean(long id,java.util.function.Consumer<Integrity.Outcome> reply){
-        owned();var r=registrations().get(id);var sides=new ArrayList<Long>();
-        if(Integrity.kind(r)==Integrity.Kind.HEAT_SIDE){sides.add(id);long partner=r.device().heat().partner();
-            if(partner!=0&&Integrity.kind(registrations().get(partner))==Integrity.Kind.HEAT_SIDE)sides.add(partner);}
-        integrity.queueClean(sides,reply);
-    }
     /**
      * Whether a blast can breach registration {@code r}: a vessel (kind {@code RESERVOIR}) built closed, with no heat unit
      * (a still's pot, whose vent goes to its head, and a kettle's shell keep their walls) and held by no running column.
@@ -1861,11 +1846,11 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public static final int LINE_LIMIT=4096;
     /** Resizes the pipe line through pipe {@code id} as one event: see {@link PhysicalRegistry#resizeLine}. */
     public int resizeLine(long id,double diameter,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest) {
-        return resizeLine(id,diameter,largest,(event,count)->{});
+        return resizeLine(id,diameter,largest,(event,pipes,stepped)->{});
     }
 
     public int resizeLine(long id,double diameter,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest,
-            java.util.function.BiConsumer<WorldTopologyLedger.Event,Integer> queued) {
+            PhysicalRegistry.Resized queued) {
         owned();
         return registry.resizeLine(id,diameter,LINE_LIMIT,largest,queued);
     }
@@ -2673,6 +2658,17 @@ public final class FluidWorldAuthority implements AutoCloseable {
             var state=level.getBlockState(pos);
             if(state.getBlock() instanceof com.wormzjl.icheme.world.level.block.ShaftBlock&&state.getValue(com.wormzjl.icheme.world.level.block.ShaftBlock.SIZE)!=pixels)
                 level.setBlock(pos,state.setValue(com.wormzjl.icheme.world.level.block.ShaftBlock.SIZE,pixels),net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+            // A creative motor's stub draws its train's machines' size (batch 2026-11-28-engine-equipment-tweaks).
+            int stub=Math.max(2,Math.min(8,pixels));
+            if(state.getBlock() instanceof com.wormzjl.icheme.world.level.block.CreativeMotorBlock&&state.getValue(com.wormzjl.icheme.world.level.block.CreativeMotorBlock.SIZE)!=stub)
+                level.setBlock(pos,state.setValue(com.wormzjl.icheme.world.level.block.CreativeMotorBlock.SIZE,stub),net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+        }
+        /** A driven machine's drawn shaft size, px: its built shape's driven shaft end (the first end where it has none). */
+        @Override public int drawnPixels(ShaftUnit unit) {
+            var shape=SavedEquipment.at(FluidWorldAuthority.this,unit.position());if(shape==null)return 0;
+            var ends=com.wormzjl.icheme.science.equipment.ShapeRasterizer.shafts(shape);if(ends.isEmpty())return 0;
+            for(var end:ends)if(end.role()==com.wormzjl.icheme.science.equipment.EquipmentShape.ShaftEnd.Role.DRIVEN_INPUT)return end.pixels();
+            return ends.getFirst().pixels();
         }
     }
     private final class RegistryHost implements PhysicalRegistry.Host {

@@ -103,6 +103,33 @@ public final class InstrumentHosts {
         var mount=host.mounts().stream().filter(m->m.kinds().contains(kind)).max(Comparator.comparingDouble(m->m.normal().dot(toward))).orElse(null);
         return mount==null?null:new Selection(host,mount,hit.getLocation().distanceTo(player.getEyePosition()));
     }
+    /**
+     * The equipment the player's click lands on within reach: the host of the block their pick hits, or null for none, a pipe
+     * or a block of no host. Installing on a vessel needs this click, not the place's overlay in reach (batch
+     * 2026-11-28-engine-equipment-tweaks): a drum's top flange or a tall column's gauge stands out of reach of the ground.
+     */
+    public static Host clicked(net.minecraft.world.entity.player.Player player){
+        var hit=player.pick(player.blockInteractionRange(),0,false);if(!(hit instanceof BlockHitResult b)||hit.getType()!=HitResult.Type.BLOCK)return null;
+        var host=at(player.level(),b.getBlockPos());return host==null||host.pipe()?null:host;
+    }
+    /** Whether the player may install on {@code mount} of {@code host}: the place in reach and sight ({@link #reachable}), or a click on that vessel ({@link #clicked}). */
+    public static boolean installable(net.minecraft.world.entity.player.Player player,Host host,Instrument.Selectable mount){
+        if(reachable(player,host,mount))return true;if(host.pipe())return false;
+        var on=clicked(player);return on!=null&&on.identity()==host.identity();
+    }
+    /** The free place for a gauge of {@code kind} on the vessel the player clicks ({@link #clicked}), the one nearest the click, or null. */
+    public static Selection clickedMount(net.minecraft.world.entity.player.Player player,GaugeSettings.Kind kind){
+        var hit=player.pick(player.blockInteractionRange(),0,false);if(!(hit instanceof BlockHitResult b)||hit.getType()!=HitResult.Type.BLOCK)return null;
+        var host=at(player.level(),b.getBlockPos());if(host==null||host.pipe())return null;var at=hit.getLocation();
+        var mount=host.mounts().stream().filter(m->m.kinds().contains(kind)&&!host.occupied(m)&&clear(player.level(),host,m)).min(Comparator.comparingDouble(m->m.centre().distanceToSqr(at))).orElse(null);
+        return mount==null?null:new Selection(host,mount,at.distanceTo(player.getEyePosition()));
+    }
+    /** The free place for a fitting of {@code type} on the vessel the player clicks ({@link #clicked}): a safety valve's outlet toward them; or null. */
+    public static FittingSelection clickedFitting(net.minecraft.world.entity.player.Player player,Instrument.Type type){
+        var host=clicked(player);if(host==null||type==null)return null;
+        var mount=type==Instrument.Type.SAFETY_VALVE?ReliefValve.of(host,toward(player.getLookAngle())):vesselFitting(host,type);
+        return mount==null?null:new FittingSelection(host,mount,mount.bounds().getCenter().distanceTo(player.getEyePosition()));
+    }
     public static boolean pipeReachable(net.minecraft.world.entity.player.Player player,Host host){var hit=player.pick(player.blockInteractionRange(),0,false);return hit instanceof BlockHitResult b&&hit.getType()==HitResult.Type.BLOCK&&b.getBlockPos().equals(host.entity().getBlockPos());}
     public static List<Instrument.Mount> reservoirMounts(EquipmentShape shape,BlockPos origin){return reservoirMounts(shape,origin,ShapeRasterizer.fluidCell(shape));}
     private static List<Instrument.Mount> reservoirMounts(EquipmentShape shape,BlockPos origin,ShapeRasterizer.Cell node){return EquipmentInstruments.of(shape).probes().stream().filter(p->p.manual()&&(p.quantity()==EquipmentInstruments.Quantity.PRESSURE||p.quantity()==EquipmentInstruments.Quantity.TEMPERATURE)).map(p->equipmentMount(p,origin)).toList();}

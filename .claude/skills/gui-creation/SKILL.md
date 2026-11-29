@@ -111,7 +111,7 @@ mean two things, ask. When a fix changes what the player sees, or rests on an as
 - A group's labels stand all beside their boxes (two lines at most, words whole) or all above them. Never mix.
 - Buttons in a row share its width; where a text does not fit, every button of the row stacks to the full width.
 - Shared frame parts come from one layout class (`client/gui/common/FluidGuiLayout`: `footer`, `softKeys`, `tabs`,
-  `control`, `side`), so every page puts its keys, tabs and columns at the same places.
+  `side`), so every page puts its keys, tabs and columns at the same places.
 - Gate: `DeviceColumnTest.assertInLine(column, what)` on every case at every width the door can take (see the gates
   below).
 

@@ -30,8 +30,10 @@ import java.util.function.Supplier;
  * (batch 2026-11-18-ground-pollution).</li>
  * <li>A chimney's tip (its void's {@code EXCHANGE}): its gas and, as particulate, the solids it carries, above its top cell.</li>
  * <li>A flare's tip: while its flame holds ({@link Flares}), the combustion products only: one SO2 per sulphur atom (corrosive,
- * at SO2's reference) and soot ({@link #SOOT_YIELD} of the carbon burnt, by the flame's soot index); while it is out, its gas
- * unburnt. Above the tip's cell: the registration carries no stack height.</li>
+ * at SO2's reference) and soot ({@link #SOOT_YIELD} of the gas's carbon, by the flame's soot index); while it is out, its gas
+ * unburnt. Above the tip's cell: the registration carries no stack height. Of the hydrocarbon liquid that reached the tip
+ * (batch 2026-11-28-engine-equipment-tweaks, owner option B; {@link Flares.Liquid}): the burnt part's soot is its yield of its
+ * mass, and the unburnt part, or all of it while the flame is out, falls to the flare's foot by the spill law.</li>
  * <li>A fired heater's burners, a liquid-fired still's burners (WP9 P5b: its fuel void, {@code Device.stillBurners}) and a
  * prime mover's fuel void: the fuel burns there and its flue or exhaust is no stream of
  * the network ({@code Burners#flueFlow} and {@code ShaftPlan.Kind#EXHAUST} are presentation and a coil's heat), so its SO2,
@@ -71,9 +73,26 @@ public final class Releases {
         default void deposit(PhysicalFluidTopology.Position position, double[] amounts, List<GroundField.Compound> compounds) {}
     }
 
-    /** A flare tip's flame over the span just booked: whether it holds, and its soot index, 0 to 1 ({@code Flare#soot}). */
-    record Flame(boolean burns, double soot) {
+    /**
+     * A flare tip's flame over the span just booked: whether it holds, and its soot index, 0 to 1 ({@code Flare#soot}); of the
+     * hydrocarbon liquid that reached the tip ({@link Flares.Liquid}), each compound's share of what entered the tip (world
+     * axis; null for no liquid), the burnt liquid's soot yield and its unburnt share.
+     */
+    record Flame(boolean burns, double soot, double[] liquid, double liquidSoot, double unburnt) {
         static final Flame OUT = new Flame(false, 0);
+
+        /** A flame with no liquid. */
+        Flame(boolean burns, double soot) {
+            this(burns, soot, null, 0, 0);
+        }
+
+        /** The liquid part of {@code moles} (world axis): a new array, all 0 for no liquid. */
+        double[] liquidOf(double[] moles) {
+            var out = new double[moles.length];
+            if (liquid != null)
+                for (int c = 0; c < moles.length && c < liquid.length; c++) out[c] = moles[c] * Math.clamp(liquid[c], 0, 1);
+            return out;
+        }
     }
 
     /** The flame of the flare whose tip is {@code id}, as its last booked span left it. */
@@ -154,14 +173,16 @@ public final class Releases {
         this.sink = Objects.requireNonNull(sink);
     }
 
-    /** A flare's flame from {@link Flares}: it holds while its last booked span released heat. */
+    /** A flare's flame from {@link Flares}: it holds while its last booked span released heat; its liquid, either way. */
     private static Flames flames(Flares flares) {
         Objects.requireNonNull(flares);
         return id -> {
             var view = flares.view(id);
-            if (view == null || !(view.heat() > 0)) return Flame.OUT;
-            var flame = flares.flame(id);
-            return new Flame(true, flame == null ? 0 : flame.soot());
+            if (view == null) return Flame.OUT;
+            boolean burns = view.heat() > 0;
+            var flame = burns ? flares.flame(id) : null;
+            var liquid = flares.liquid(id);
+            return new Flame(burns, flame == null ? 0 : flame.soot(), liquid == null ? null : liquid.share(), liquid == null ? 0 : liquid.soot(), liquid == null ? 0 : liquid.unburnt());
         };
     }
 
@@ -281,11 +302,23 @@ public final class Releases {
                     } else if (d.flare()) {
                         var tip = above(at, 1);
                         var flame = flames.flame(key.node());
-                        if (flame != null && flame.burns()) {
-                            var products = flareProducts(world, formulas, flame.soot(), so2Reference);
-                            emit(tip, Channel.CORROSIVE, products[0] + so2 / so2Reference);
-                            emit(tip, Channel.PARTICULATE, products[1]);
-                        } else gas(tip, world);
+                        if (flame == null) flame = Flame.OUT;
+                        // The liquid that reached the tip and the gas: the gas burns or leaves unburnt as before; the liquid burns
+                        // but for its unburnt share, which falls to the foot, as all of it does while the flame is out.
+                        var liquid = flame.liquidOf(world);
+                        var vapour = minus(world, liquid);
+                        if (flame.burns()) {
+                            var rain = times(liquid, Math.clamp(flame.unburnt(), 0, 1));
+                            var burnt = minus(liquid, rain);
+                            // The tags' SO2 burns with what burns: the share of the mass that does not fall.
+                            double whole = formulaMass(world, formulas), fired = whole > 0 ? 1 - formulaMass(rain, formulas) / whole : 1;
+                            emit(tip, Channel.CORROSIVE, (sulfur(plus(vapour, burnt), formulas) + fired * so2) / so2Reference);
+                            emit(tip, Channel.PARTICULATE, HazardStandard.particulate(gasSoot(vapour, formulas, flame.soot()) + liquidSoot(burnt, formulas, flame.liquidSoot())));
+                            spill(above(at, 0), rain, 0);
+                        } else {
+                            gas(tip, vapour);
+                            spill(above(at, 0), liquid, 0);
+                        }
                     } else if (FluidWorldAuthority.outfall(r)) {
                         // A waste outfall (owner: "Ground only"): the spill law at its own cube.
                         spill(above(at, 0), world, solids);
@@ -441,8 +474,50 @@ public final class Releases {
      * (one per sulphur atom) at {@code so2Reference}; its soot, {@code soot * SOOT_YIELD} of the carbon's mass, as particulate.
      */
     static double[] flareProducts(double[] moles, double[][] formulas, double soot, double so2Reference) {
-        double share = Math.clamp(Double.isFinite(soot) ? soot : 0, 0, 1);
-        return new double[]{sulfur(moles, formulas) / so2Reference, HazardStandard.particulate(share * SOOT_YIELD * carbonMass(moles, formulas))};
+        return new double[]{sulfur(moles, formulas) / so2Reference, HazardStandard.particulate(gasSoot(moles, formulas, soot))};
+    }
+
+    /** The soot of a flare's gas {@code moles} at soot index {@code soot}, kg: {@code soot * SOOT_YIELD} of its carbon's mass. */
+    static double gasSoot(double[] moles, double[][] formulas, double soot) {
+        return Math.clamp(Double.isFinite(soot) ? soot : 0, 0, 1) * SOOT_YIELD * carbonMass(moles, formulas);
+    }
+
+    /** The soot of a flare's burnt liquid {@code moles} at yield {@code yield} ({@code Flare#liquidSoot}), kg: that share of its mass. */
+    static double liquidSoot(double[] moles, double[][] formulas, double yield) {
+        return Math.clamp(Double.isFinite(yield) ? yield : 0, 0, 1) * formulaMass(moles, formulas);
+    }
+
+    /** Atomic masses of the formula columns (C, H, N, O, S, Cl), kg/mol. */
+    static final double[] ATOMIC_MASSES = {.012011, .001008, .014007, .015999, .03206, .03545};
+
+    /** The mass of {@code moles} from their formulas, kg. */
+    static double formulaMass(double[] moles, double[][] formulas) {
+        double mass = 0;
+        for (int c = 0; c < moles.length; c++) {
+            double n = Math.abs(moles[c]);
+            if (n == 0) continue;
+            var f = formulas[c];
+            for (int e = 0; e < f.length && e < ATOMIC_MASSES.length; e++) mass += n * f[e] * ATOMIC_MASSES[e];
+        }
+        return mass;
+    }
+
+    private static double[] plus(double[] a, double[] b) {
+        var out = new double[a.length];
+        for (int c = 0; c < a.length; c++) out[c] = a[c] + b[c];
+        return out;
+    }
+
+    private static double[] minus(double[] a, double[] b) {
+        var out = new double[a.length];
+        for (int c = 0; c < a.length; c++) out[c] = Math.max(0, a[c] - b[c]);
+        return out;
+    }
+
+    private static double[] times(double[] a, double factor) {
+        var out = new double[a.length];
+        for (int c = 0; c < a.length; c++) out[c] = a[c] * factor;
+        return out;
     }
 
     /**

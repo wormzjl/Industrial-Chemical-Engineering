@@ -50,7 +50,7 @@ public final class FluidGuiLayout {
         return new Rect(first.x()-4,height-31,last.x()+last.width()+4-(first.x()-4),26);
     }
     /**
-     * Every page but the Control tab: the door column's right edge, the column from x 10 (GUI_TOOLKIT_PLAN.md section
+     * The Overview's and the machine pages' door column's right edge, the column from x 10 (GUI_TOOLKIT_PLAN.md section
      * 14); its bar from here + 3, the divider at + 13, the tables' HMI screen from + 15.
      */
     public static int side(int width) {
@@ -62,23 +62,5 @@ public final class FluidGuiLayout {
         int size=Math.min(130,(width-20-6*(count-1))/count);var slots=new ArrayList<Slot>();
         for(int i=0;i<count;i++)slots.add(new Slot(10+i*(size+6),size));
         return List.copyOf(slots);
-    }
-    /**
-     * The Control tab's columns (HEAT_GUI_PLAN.md section 2; layout C, GUI_TOOLKIT_PLAN.md section 10): the drawing from
-     * x 10 to {@code drawingRight}; the side and the modes from {@code leftX}, {@code leftWidth} wide; the settings, what
-     * acts and the notes from {@code rightX}, {@code rightWidth} wide; one 8 px scrollbar at {@code scrollX}. Where the
-     * right column would be narrower than {@link #SPLIT_MIN}, one column as before: {@code leftWidth} 0, the rows from
-     * {@code rightX}.
-     */
-    public record ControlSlots(int drawingRight,int leftX,int leftWidth,int rightX,int rightWidth,int scrollX){
-        public boolean split(){return leftWidth>0;}
-    }
-    public static final int SPLIT_MIN=120;
-    public static ControlSlots control(int width) {
-        if(width<300)throw new IllegalArgumentException("Fluid GUI width below minimum");
-        int drawingRight=width*38/100,x=drawingRight+10,area=width-20-x,left=Math.clamp((area-12)*2/5,120,170);
-        if(area-left-12>=SPLIT_MIN)return new ControlSlots(drawingRight,x,left,x+left+12,area-left-12,width-16);
-        int panel=Math.clamp(width*9/25,150,240),px=width-panel-20;
-        return new ControlSlots(px-10,px,0,px,panel,px+panel+4);
     }
 }

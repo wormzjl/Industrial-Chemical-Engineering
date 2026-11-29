@@ -106,9 +106,9 @@ public final class FurnaceOverview {
                 new Column.Group(texts.get(KEY + "fouling"), texts.get("fouling_rf.hint"), List.of(
                         fouling(Side.RADIANT, radiant, texts),
                         fouling(Side.CONVECTION, convection, texts))),
+                // One wall for the heater (owner, 2026-11-29): both coils read the same, the faster coil's rate.
                 new Column.Group(texts.get("overview.corrosion"), texts.get("wall_left.hint"), List.of(
-                        wall(Side.RADIANT, wall(view, Side.RADIANT, radiant), texts),
-                        wall(Side.CONVECTION, wall(view, Side.CONVECTION, convection), texts)))));
+                        wall(heaterWall(view, radiant, convection), texts)))));
     }
 
     private static Column.Group burners(Controls controls, HeatControlColumn.Texts texts) {
@@ -185,8 +185,13 @@ public final class FurnaceOverview {
         return coil == null ? null : coil.wall();
     }
 
-    private static Column.Reading wall(Side side, @Nullable FluidView.Integrity wall, HeatControlColumn.Texts texts) {
-        String section = side.name().toLowerCase(Locale.ROOT);
+    /** The heater's one wall, as either coil reads it (Integrity holds it on the radiant coil). */
+    private static @Nullable FluidView.Integrity heaterWall(@Nullable FluidView view, @Nullable FluidView.Coil radiant, @Nullable FluidView.Coil convection) {
+        var wall = wall(view, Side.RADIANT, radiant);
+        return wall != null ? wall : wall(view, Side.CONVECTION, convection);
+    }
+
+    private static Column.Reading wall(@Nullable FluidView.Integrity wall, HeatControlColumn.Texts texts) {
         String left = wall == null ? UNAVAILABLE : DeviceMeters.value(100 * (1 - Math.clamp(wall.usedShare(), 0, 1)));
         String hint = texts.get("wall_left.hint");
         if (wall != null) {
@@ -194,6 +199,6 @@ public final class FurnaceOverview {
             String life = wall.lifePlaySeconds() == null ? UNAVAILABLE : DeviceMeters.value(wall.lifePlaySeconds() / 60);
             hint += "\n" + texts.get(KEY + "wall.hint", rate, life);
         }
-        return new Column.Reading(section + ":wall:left", texts.get("heat_side." + section), left, "%", hint);
+        return new Column.Reading("wall:left", texts.get("wall_left"), left, "%", hint);
     }
 }

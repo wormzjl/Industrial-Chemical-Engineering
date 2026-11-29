@@ -239,6 +239,45 @@ class ReleasesTest {
         for (var b : booked) assertEquals(at(5, 1), b.at());
     }
 
+    /**
+     * Liquid at a burning tip (batch 2026-11-28-engine-equipment-tweaks, owner option B): the methane-like compound comes as
+     * liquid, half of it unburnt. The burnt half's soot is its yield of its mass; the unburnt half falls to the foot, where the
+     * spill law sends it to the air (no critical constants: all of it volatile). The gas's sulphur still burns.
+     */
+    @Test
+    void aBurningFlareBooksItsLiquidsSootAndRainsTheUnburntPart() {
+        var share = new double[n];
+        share[FUEL] = 1;
+        flame = new Releases.Flame(true, .5, share, .08, .5);
+        releases().booked(7, 0, SPAN, flared());
+        double burnt = 1.5 * (Releases.ATOMIC_MASSES[0] + 4 * Releases.ATOMIC_MASSES[1]);
+        assertEquals(2 / Releases.SO2_REFERENCE, sum(Channel.CORROSIVE), 1e-6, "the gas's sulphur burns");
+        assertEquals(HazardStandard.particulate(.08 * burnt), sum(Channel.PARTICULATE), 1e-12, "the gas has no carbon: the burnt liquid's soot only");
+        assertEquals(1.5 / .05, sum(Channel.COMBUSTIBLE), 1e-9, "the unburnt half, at the foot");
+        assertEquals(0, sum(Channel.TOXIC));
+        for (var b : booked) assertEquals(b.channel() == Channel.COMBUSTIBLE ? at(5, 0) : at(5, 1), b.at());
+    }
+
+    /** With its flame out, the liquid falls whole to the foot; the gas leaves unburnt at the tip. */
+    @Test
+    void aFlareWithItsFlameOutRainsItsLiquid() {
+        var share = new double[n];
+        share[FUEL] = 1;
+        flame = new Releases.Flame(false, 0, share, .08, .5);
+        releases().booked(7, 0, SPAN, flared());
+        double tip = 0, foot = 0;
+        for (var b : booked)
+            if (b.channel() == Channel.COMBUSTIBLE) {
+                if (b.at().equals(at(5, 1))) tip += b.amount();
+                else if (b.at().equals(at(5, 0))) foot += b.amount();
+                else fail("booked at " + b.at());
+            }
+        assertEquals(2 / 100e-6, sum(Channel.TOXIC), 1e-6);
+        assertEquals(2 / .04, tip, 1e-9, "the gas at the tip");
+        assertEquals(3 / .05, foot, 1e-9, "all of the liquid at the foot");
+        assertEquals(0, sum(Channel.PARTICULATE));
+    }
+
     @Test
     void aFlareWithItsFlameOutBooksItsGasUnburnt() {
         flame = Releases.Flame.OUT;

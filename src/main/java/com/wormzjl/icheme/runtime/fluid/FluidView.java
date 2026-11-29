@@ -49,8 +49,12 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * for none), its life left in seconds of play (null while it does not thin) and its material of construction by name.
      */
     public record Integrity(double usedShare,double rate,String mechanism,Double lifePlaySeconds,String material) {}
-    /** A control valve's trim (WP4): its health, 0 to 1, and its life left in seconds of play (null while it does not wear). */
-    public record Trim(double health,Double lifePlaySeconds) {}
+    /** A control valve's trim (WP4): its health, 0 to 1, its life left in seconds of play (null while it does not wear) and
+     * the {@link com.wormzjl.icheme.science.machine.Wear.Fault} name of what wears it most (batch 2026-11-28-engine-equipment-tweaks:
+     * SOLIDS, CAVITATION or FLASHING; empty while it does not wear). */
+    public record Trim(double health,Double lifePlaySeconds,String wear) {
+        public Trim(double health,Double lifePlaySeconds){this(health,lifePlaySeconds,"");}
+    }
     public FluidView withConverter(Converter value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,value,integrity,trim,boundaryNozzles,contents);}
     /**
      * A fluid converter (batch 2026-11-12-fluid-conversion, W5), as its page shows it, from its facts and the engine's state:

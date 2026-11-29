@@ -86,6 +86,31 @@ class FlareTest {
         assertEquals(0, Flare.exitVelocity(1, 0, .3), "no density, no velocity");
     }
 
+    /**
+     * A liquid at the tip (batch 2026-11-28-engine-equipment-tweaks, owner option B): its soot yield and its unburnt share by
+     * its viscosity. 0.1 kg/s of a light crude gives 4 g/s of soot; at 1000 mPa·s, 5.7 g/s of soot and 52 g/s of rain.
+     */
+    @Test void aLiquidsSootAndUnburntShareFollowItsViscosity() {
+        assertEquals(.02, Flare.liquidSoot(0), 1e-12, "no viscosity: a light liquid");
+        assertEquals(.02, Flare.liquidSoot(Double.NaN), 1e-12);
+        assertEquals(.02, Flare.liquidSoot(.001), 1e-12, "1 mPa·s");
+        assertEquals(.02, Flare.liquidSoot(.01 / Math.sqrt(10)), 1e-12, "3.16 mPa·s");
+        assertEquals(.04, Flare.liquidSoot(.01), 1e-12, "a light crude, 10 mPa·s");
+        assertEquals(.08, Flare.liquidSoot(.1), 1e-12, "100 mPa·s");
+        assertEquals(.12, Flare.liquidSoot(1), 1e-12, "a residue, 1000 mPa·s");
+        assertEquals(.12, Flare.liquidSoot(Double.POSITIVE_INFINITY), 1e-12);
+        assertEquals(0, Flare.unburnt(0), "no viscosity: it all burns");
+        assertEquals(0, Flare.unburnt(Double.NaN));
+        assertEquals(0, Flare.unburnt(.1), "100 mPa·s");
+        assertEquals(0, Flare.unburnt(.3), 1e-12, "300 mPa·s");
+        assertEquals(.523, Flare.unburnt(1), 1e-3, "1000 mPa·s: about half");
+        assertEquals(1, Flare.unburnt(3), 1e-12, "3000 mPa·s: all of it");
+        assertEquals(1, Flare.unburnt(Double.POSITIVE_INFINITY));
+        assertEquals(.004, .1 * Flare.liquidSoot(.01), 1e-12);
+        assertEquals(.0057, .1 * (1 - Flare.unburnt(1)) * Flare.liquidSoot(1), 1e-4);
+        assertEquals(.052, .1 * Flare.unburnt(1), 1e-3);
+    }
+
     /** WPN-1: the products' enthalpy rises are the records' NASA Glenn blocks at 1700 K, so they cannot drift from them. */
     @Test void theEnthalpyRisesAreTheRecords() {
         var catalog = com.wormzjl.icheme.science.material.MaterialCatalog.bundled();

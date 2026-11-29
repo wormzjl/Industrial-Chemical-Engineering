@@ -101,7 +101,7 @@ public class OperationColumnTest {
     /** A running column's trays and wall (WP8): fouled to 0.35 (86 % of their capacity), 72 % of the wall left at 0.42 mm/y. */
     static final OperationView.Wear WEAR = new OperationView.Wear(.35, .72, .42, com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL);
 
-    /** A column on {@code s} that ran and stands (WP8): its unit's trays fouled whole, a weeping stainless steel wall; Clean acts. */
+    /** A column on {@code s} that ran and stands (WP8): its unit's trays fouled whole, a weeping stainless steel wall. */
     public static OperationView stopped(Setpoints s) {
         return stopped(s, new OperationView.Wear(1, .07, 0, com.wormzjl.icheme.science.integrity.Metallurgy.STAINLESS_STEEL));
     }
@@ -167,7 +167,6 @@ public class OperationColumnTest {
         for (var in : inputs()) {
             OperationColumn.rows(in, t);
             OperationColumn.status(in.view(), t);
-            OperationColumn.clean(in, t);
             for (var page : Page.values()) OperationReadouts.layout(page, in.view(), in.units(), t, 260, M);
         }
         for (var phase : Phase.values()) {
@@ -1092,7 +1091,7 @@ public class OperationColumnTest {
     }
 
     @Test
-    void integritySeparatesTrayCapacityAndCorrosionAndPlacesCleaningWithTheTrays() {
+    void integritySeparatesTrayCapacityAndCorrosion() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
         var u = UNITS.getFirst();
         var s = designs().get(1);
@@ -1113,26 +1112,6 @@ public class OperationColumnTest {
         assertTrue(drawn.y("Trays fouled") < drawn.y("Corrosion"));
         assertTrue(drawn.y("Weeping") > drawn.y("Corrosion"));
         assertFalse(drawn.has("Last solve"));
-        var integrity = OperationReadouts.layout(Page.INTEGRITY, stopped, u, t, 420, M);
-        var box = new Rect(0, 0, 420, integrity.height());
-        var clean = integrity.cleanSlot(box, 0, 54);
-        assertNotNull(clean);
-        assertTrue(clean.inside(box));
-        assertTrue(clean.y() > drawn.y("Tray stack capacity") && clean.bottom() < drawn.y("Corrosion"));
-        assertEquals(clean.moved(0, -30), integrity.cleanSlot(box, 30, 54));
-        for (var page : Page.values()) {
-            var reading = OperationReadouts.layout(page, idle, u, t, 420, M);
-            assertNull(reading.cleanSlot(box, 0, 54), "without a placed unit no readout has Clean");
-            if (page != Page.INTEGRITY) {
-                var other = OperationReadouts.layout(page, stopped, u, t, 420, M);
-                assertNull(other.cleanSlot(box, 0, 54), page + " has no Clean action");
-            }
-        }
-        assertTrue(OperationColumn.clean(new OperationColumn.Input(stopped, false, u), t).active());
-        assertTrue(OperationColumn.clean(new OperationColumn.Input(stopped, true, u), t).active());
-        assertFalse(OperationColumn.clean(new OperationColumn.Input(running, false, u), t).active());
-        assertTrue(OperationColumn.clean(new OperationColumn.Input(running, true, u), false, t).active(), "Stop then Clean can be queued");
-        assertFalse(OperationColumn.clean(new OperationColumn.Input(idle, false, u), t).active());
     }
 
     /**

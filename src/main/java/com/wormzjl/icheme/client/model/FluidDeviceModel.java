@@ -2,6 +2,7 @@ package com.wormzjl.icheme.client.model;
 
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.client.ClientConfig;
+import com.wormzjl.icheme.science.equipment.BlanketValveGeometry;
 import com.wormzjl.icheme.science.equipment.HopperGeometry;
 import com.wormzjl.icheme.science.equipment.InlineMoverGeometry;
 import com.wormzjl.icheme.science.equipment.IntakeGeometry;
@@ -12,6 +13,7 @@ import com.wormzjl.icheme.science.equipment.OutfallGeometry;
 import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.PipeSizes;
 import com.wormzjl.icheme.science.equipment.PortMarkings;
+import com.wormzjl.icheme.science.equipment.ReliefValveGeometry;
 import com.wormzjl.icheme.science.equipment.RenderDetail;
 import com.wormzjl.icheme.science.equipment.SightGlassGeometry;
 import com.wormzjl.icheme.science.equipment.ValveGeometry;
@@ -236,6 +238,9 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
         if (look.body().equals("hopper")) return new Polygons(HopperGeometry.polygons(key, detail));
         if (look.body().equals("water_intake")) return new Polygons(WaterIntakeGeometry.polygons(key, detail));
         if (look.body().equals("outfall")) return new Polygons(OutfallGeometry.polygons(key, detail));
+        // A vessel fitting's own item (batch 2026-11-28-engine-equipment-tweaks): the valve alone, as it stands fitted.
+        if (look.body().equals("blanket_valve")) return new Polygons(BlanketValveGeometry.item(detail));
+        if (look.body().equals("safety_valve")) return new Polygons(ReliefValveGeometry.item(detail));
         if (look.mover() != TopologyCompiler.Kind.PIPE)
             return new Polygons(InlineMoverGeometry.polygons(key, look.mover() == TopologyCompiler.Kind.COMPRESSOR, accessories.mover(), detail));
         if (look.filter()) return new Polygons(LineGeometry.filterPolygons(key, detail));

@@ -6,7 +6,8 @@ Up: [code guide](README.md)
 
 - A wall's corrosion rate, its governing mechanism or its life looks wrong for its material and fluid.
 - A hydrogen or oxygen service limit, or a material factor, needs a number.
-- A valve trim, a heat-side wall or a pump erodes too fast or not at all; the `SOLIDS` wear fault.
+- A valve trim, a heat-side wall or a pump erodes too fast or not at all; the `SOLIDS` wear fault; a trim worn by cavitation
+  or flashing.
 - A heat side's fouling deposit, its asymptote or its level steps; an oil side's surface coking (the threshold law).
 - A crude cut's sulfur, acid number or fouling number (`corrosion` sub-record).
 
@@ -21,10 +22,13 @@ index; `ErosionLaw` gives particle erosion; `FoulingLaw` the Kern–Seaton depos
 
 `runtime/fluid/Integrity` books them on the walls of constructed equipment: a device a structure registers with its
 nozzle ports (never a one-block device, a pipe or a port lane) that is a closed vessel, a heat side or a machine that
-wears. Each has a wall loss (mm), a fouling deposit (m²K/W) and `wrecked` as facts; its rates are state. A wall through
+wears. Each has a wall loss (mm), a fouling deposit (m²K/W) and `wrecked` as facts; its rates are state. A fired heater's
+two coils share one wall: the radiant coil's record holds it (`holder`, `member`) and wears at the faster coil's rate
+(`wallRate`, `wallMechanism`); the convection coil keeps its own deposit and saves no loss. A wall through
 fails by the failure its kind already has; a blast wrecks the structure for good; the Equipment Constructor's repair
-and cleaning are queued engine events, accepted only while every device is idle and every vessel empty. A control
-valve's trim and a mover's `SOLIDS` fault wear the machine health of [shaft-trains.md](shaft-trains.md).
+is a queued engine event, accepted only while every device is idle and every vessel empty. No player key clears a deposit: the Clean keys are removed (owner, 2026-11-29), and cleaning procedures (decoking, washing) are designed in `documentation/2026-11-29-process-cleaning/`, on hold. Only `set` (the `/icheme integrity` command) and the tests set a deposit back. A control
+valve's trim (particles, cavitation and flashing) and a mover's `SOLIDS` fault wear the machine health of
+[shaft-trains.md](shaft-trains.md).
 
 ## Class map
 
@@ -41,7 +45,8 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | `science/plant/column/ColumnPartsInput` | What a column's spots read, from a V3 inspection and tagged products: `inspected` (top, bottom and reflux T and P, reflux and top vapour kg/s), `Tags`, `product`, `top`, `kw`, `dew`; `ColumnOperation.probes`/`spots` and `SheetMetallurgy.spots` both call it |
 | `science/integrity/CorrosionStandard` | Per list: molar masses, sulfur (formula, else the sub-record), acid and fouling numbers, the gases found by exact formula; `digest(...)` |
 | `science/integrity/CorrosionLaw` | M1 to M7 on carbon steel (`rate`), the material's M8, M10, M11, the inside rate (`inside`), M9 (`outside`) |
-| `science/integrity/ErosionLaw` | Wall erosion, trim speed and trim wear, the pump's solids intensity |
+| `science/integrity/ErosionLaw` | Wall erosion, trim speed and trim wear by particles (`trimSolids`), cavitation (`cavitation`, `incipient`) and flashing (`flashing`), each per corrosion year (`perYear`); the pump's solids intensity |
+| `science/fluid/network/StepObservations.valveWear`, `PipeObservation.ValveWear` | A throttling control valve's σ where it cavitates under the highest incipient damage (Pv by `MoverSuction.release`), or its outlet stream where it flashes (α, the liquid mass share, the speed in its first section's bore); observational |
 | `science/integrity/FoulingLaw` | `Rf∞` from the digest (`PLACEHOLDER_SHARE`, half the TEMA anchor; an oil's base 0), the exact exponential step, levels of 5e-5, thickness, `DEPOSIT_DENSITY` |
 | `science/reaction/Reaction.ThresholdDeposit`, `science/fluid/network/SurfaceCoking` | An oil side's coke: the threshold law `dRf/dt = s p max(0, F − R)` of the record `surface_coking` (Re, Pr and wall shear on a 20 mm bore; `s` = 500 h / `fouling.asymptoteProcessHours`; `p` from asphaltenes and cores); the oil liquid's properties and precursors at the hotter end |
 | `runtime/fluid/Reactions.depositRate`, `Integrity.deposits` | The rate each heat side's last evaluation gives (m²K/W per process second); the walls read it at each booking |
@@ -49,12 +54,12 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | `science/integrity/WallState` | `SOUND`, `THIN`, `WEEPING`, `THROUGH` at u = 0.5, 0.9, 1; the life in process seconds |
 | `science/machine/Wear.Fault.SOLIDS` | The pump's erosion-class fault; its intensity is `ErosionLaw.solidsIntensity` |
 | `science/material/MaterialCatalog.Corrosion` | The `corrosion` sub-record; `corrosion(...)`, `sulfurShares`, `acidNumbers`, `foulingNumbers` |
-| `runtime/fluid/Integrity` | The walls: `kind`/`constructed` (which devices), `booked` (keeps an island's last result), `cadence`, `wreck`, `queueRepair`/`queueClean`/`apply`, `Settings`, reads `wall`, `fouling`, `foulingLevel`, `wrecked`, `kindOf`, `status`, `fires`; `set` for the command and the tests |
+| `runtime/fluid/Integrity` | The walls: `kind`/`constructed` (which devices), `booked` (keeps an island's last result), `cadence`, `wreck`, `queueRepair`/`apply`, `Settings`, reads `wall`, `fouling`, `foulingLevel`, `wrecked`, `kindOf`, `status`, `fires`; `set` for the command and the tests |
 | `runtime/fluid/WorldTopologyLedger.IntegrityFacts`, `IntegritySection` | The facts: one entry per device away from new (loss, fouling, wrecked), the last facts section |
 | `runtime/fluid/FluidDeviceSpec.metallurgy` | A device's material, a fact (carbon steel by default) |
-| `runtime/fluid/FluidWorldAuthority` | Builds `Integrity` with its `IntegrityHost` (close = breach, open = repair, release = `releaseContents`, the corrosive air index, `corrosionStandards`); `queueStructureRepair`, `queueClean`, `closable`; drains the events at the tick, runs the cadence after the health's |
+| `runtime/fluid/FluidWorldAuthority` | Builds `Integrity` with its `IntegrityHost` (close = breach, open = repair, release = `releaseContents`, the corrosive air index, `corrosionStandards`); `queueStructureRepair`, `closable`; drains the events at the tick, runs the cadence after the health's |
 | `runtime/fluid/PhysicalRegistry.closedSides` | A breached heat side's passage compiles with fitting mask 3 (closed both ways) |
-| `runtime/fluid/MachineHealth` | `trim`, `tracked`, `solidShare`; trims and `SOLIDS` in `booked`; `ShaftPlan.trim` in `plans`; `trimStatus`; `renew`; a kit only while `idle` |
+| `runtime/fluid/MachineHealth` | `trim`, `tracked`, `solidShare`; trims (the three terms summed, the fault the largest: `SOLIDS`, `CAVITATION`, `FLASHING`) and `SOLIDS` in `booked`; `ShaftPlan.trim` in `plans`; `trimStatus`; `renew`; a kit only while `idle` |
 | `science/fluid/network/ShaftPlan.Kind.TRIM` | A failed trim stands as `ControlValve.unconfigured()`; a repaired one takes its registered control back |
 | `runtime/pollution/Breaches` | Wrecks every device of a blasted structure; heat sides close and release once |
 | `runtime/pollution/IntegrityCommands` | `/icheme integrity get`, `set <loss> <fouling> <wrecked>`, `clear`, by `id <device>` or `at <pos>` |
@@ -64,15 +69,15 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | `world/level/block/EquipmentDeconstruction.checked` | The removal group's shared check (reach, build rights, target origin and stamp, loaded and interactable cells; break events only for a removal) |
 | `network/EquipmentNetwork.Repair`, `RepairAnswer`, `StructureState`, `StructureStateAnswer` | The Repair key's request and its answer from the event's reply (dropped when the player left); the state, a read answered at once |
 | `client/gui/common/ConstructorColumn.Removal`, `EquipmentConstructorScreen` | Repair beside Deconstruct; the state line after the keys; asks the state when the target changes and after a repair's answer |
-| `runtime/fluid/FluidView.Integrity`, `FluidView.Trim`, `ViewBuilder.wall`, `trim` | The page's wall (used share, rate, mechanism, life in play seconds, material) and a trimmed control valve's trim (health, life) |
-| `client/gui/common/DeviceMeters.wall`, `trim`, `DeviceColumn.integrity`, `trim` | The Integrity and Trim groups after the Phases (their names wrap, so they stand below the basis key); names under `gui.icheme.mechanism.*` and `gui.icheme.metallurgy.*` |
+| `runtime/fluid/FluidView.Integrity`, `FluidView.Trim`, `ViewBuilder.wall`, `trim` | The page's wall (used share, rate, mechanism, life in play seconds, material) and a trimmed control valve's trim (health, life, the fault that wears it most) |
+| `client/gui/common/DeviceMeters.wall`, `trim`, `DeviceColumn.integrity`, `trim`, `closing` | The Integrity group after the Phases (its names wrap, so it stands below the basis key); a control valve's Trim closes its Overview's pane (`closing`), after Readings and the instruments; names under `gui.icheme.mechanism.*`, `gui.icheme.metallurgy.*` and `gui.icheme.fluid.trim_wear.*` |
 | `Integrity.weeps`, `Host.weeping`, `EquipmentShellBlockEntity.weeping` | A weeping wall marks its node's shell cell at every cadence (the cell sends its update tag only when its flag changes; never saved) |
 | `client/WallWeeps` | Drips from the structure's lowest shell cells (one per 10 ticks a structure, at most 16 a tick) and the `wall_weep` loop through `FxSounds`, both within 8 blocks |
 | `science/fluid/network/HeatCurve.Films.fouled`, `PipeResistance.Geometry.narrowed` | The deposit's effect: each film `h/(1 + h Rf)`; the passage less twice `FoulingLaw.thickness`, at least half its bore; the same instance at 0 |
 | `science/equipment/HeatSides.heatSide(..., fouling)`, `HeatUnit.heatSide(double)` | The fouled law of a side: an exchanger's, a kettle's tubes', a still's water side's films; an air cooler's `AirCooled.Air.process`; a convection coil's `1/U' = 1/U + Rf`; a radiant or exhaust coil's heat reads no film (passage only) |
 | `runtime/fluid/PhysicalRegistry.fouling`, `PhysicalFluidTopology.compile(..., fouling)` | The levels the compile reads, from the ledger's facts (`FoulingLaw.level`; none with `fouling.enabled` off); a fouled side's pipe carries the fouled law and the narrowed passage |
-| `Integrity.flushAndRestate`, `Host.restate`, `FluidWorldAuthority.restate` | When a side's level moves (cadence, cleaning, `set`): the facts to the ledger, then the side's registration again, unchanged, at revision + 1, which recompiles its island |
-| `FluidWorldAuthority.queueUnitClean`, `network/FluidNetwork.CleanPayload`, `HeatControlColumn.deposit` | The heat page's Deposit group (fouling, UA left: the unit's UA over its clean UA) and Clean: the side and its partner heat side queued; the answer a chat line (`message.icheme.heat.clean.*`); `FluidView.Heat.fouling`, `ua`, `uaClean`; `Integrity.fouled` says `FOULED` from 0.0005 m²K/W |
+| `Integrity.flushAndRestate`, `Host.restate`, `FluidWorldAuthority.restate` | When a side's level moves (cadence, `set`): the facts to the ledger, then the side's registration again, unchanged, at revision + 1, which recompiles its island |
+| `HeatControlColumn.deposit` | The heat page's Deposit group (fouling, UA left: the unit's UA over its clean UA), readings only; `FluidView.Heat.fouling`, `ua`, `uaClean`; `Integrity.fouled` says `FOULED` from 0.0005 m²K/W |
 
 ## Flow
 
@@ -91,10 +96,10 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    or their chunks' presence. Both `corrosion.enabled` and `corrosion.external` must be on to book outside wear. A wall through fails
    once: a vessel's spec is breached, a heat side's spec is breached (its passage compiles closed) and its holdup released,
    a machine's health is breached. The facts go to the ledger.
-3. A repair or cleaning is queued (`queueStructureRepair`, `queueClean`) and applied at the tick drain: `WRECKED`,
+3. A repair is queued (`queueStructureRepair`) and applied at the tick drain: `WRECKED`,
    `NOTHING_TO_REPAIR`, `NOT_IDLE` (a connection at the device's node, or a heat side's passage, moved more than 1e-10
    kg/s over the island's last slice, or a mover of it runs), `NOT_EMPTY` (a vessel with 1 % of its volume liquid or
-   more than 0.2 bar from the ambient), else `REPAIRED` (loss 0, breach closed, machine health 1) or `CLEANED`.
+   more than 0.2 bar from the ambient), else `REPAIRED` (loss 0, breach closed, machine health 1). A repair leaves the deposit, salt and coke.
 
 4. The player side: the constructor's Repair re-checks the structure (`EquipmentDeconstruction.checked`, no break
    events) and queues one event (`EquipmentRepair.repair`); the reply sends `RepairAnswer` and plays the smithing table sound at
@@ -104,7 +109,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    wall; the shell cell carries `Weeping` on its update tag to the clients that track it, and `WallWeeps` drips and plays.
 5. The deposit's effect: the graph sees a side's deposit only in whole steps of 5e-5 m²K/W. Each record keeps the
    level its graph was compiled with (state; on a load, the facts' level, which the restored graph and its pending events
-   carry). After the cadence, a cleaning or a `set`, `flushAndRestate` hands the facts to the ledger, then queues one
+   carry). After the cadence or a `set`, `flushAndRestate` hands the facts to the ledger, then queues one
    `restate` for each side whose level moved; the registry's next compile of that island reads the level from the ledger
    (`PhysicalRegistry.fouling`). Between steps nothing the solver reads changes; a clean side compiles as before.
 6. The wall's salt: `Record.salt`, kg of salt per m² of the side's
@@ -114,7 +119,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    one a deposit narrows), onto the wall where it left the stream and off where a wash entered it; within 1e-9 of 0
    it is 0, further below it is set to 0 and counted (`saltOverdrawn`). Its resistance `10 load / (1530 x 1)`
    (`FoulingLaw.saltResistance`) adds to the deposit in every read of a level (`level`, `fouling`, `fouled`,
-   `foulingLevel`, `PhysicalRegistry.fouling`); the deposit's fact and cap stay the deposit's. The cleaning sets both to 0.
+   `foulingLevel`, `PhysicalRegistry.fouling`); the deposit's fact and cap stay the deposit's.
    A wet side washes it back: `Reactions.plan` adds a `TagPlan.Wash` of `load x area` at the dispatch, the tag pass books what
    the water dissolves as a `DEPOSIT` entered ([solutes-reactions.md](solutes-reactions.md)), and the booking lowers the load before the
    island's next dispatch (one slice at a time).
@@ -124,7 +129,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    `Reactions.booksCoke` says the tag pass carries the coking term, `booked` adds each `DEPOSIT` of the surface coking
    record's used tag (`asphaltenes`, direction -1) at the side's passage over the clean wall, up to what the scale leaves
    below the cap; the kilograms above are counted (`cokeOverCap`, `Integrity.cokeOverCapKg`). `Reactions.coking`'s `X`
-   reads the same clean wall. The cleaning clears scale, salt and coke. A burn ([combustion.md](combustion.md))
+   reads the same clean wall. A burn ([combustion.md](combustion.md))
    lowers the coke: `booked` reads, at a heat side's passage, the `DEPOSIT` boundaries of the account tags whose record's
    compound the combustion mechanism names. It finds them through the axis's account plan, not by name. Entered less
    left, summed and divided by the clean wall's area, comes off the wall's coke. A burn that would take the coke below 0
@@ -166,20 +171,20 @@ them in the cycle's own ledger update, beside the totals (numbers in `ColumnWear
    `wallLoss` for each cycle that ran. Stages by `WallState`, naming no spot: `THIN_WALL`, `WEEPING` (notices); through,
    `LEAKING` (TRIP, "the wall is through", derived from the saved loss at every cycle while corrosion or erosion is on):
    the inlets close and no solve is asked.
-4. Repair (the constructor) and Clean (the Operation page's footer key, `AssemblyNetwork.Action.CLEAN`) are queued on
-   `ColumnOperation` (`queueRepair`, `queueClean`, `apply` at the tick drain): `NOT_IDLE` while the unit runs, else
-   the wall loss 0 (`REPAIRED`) or fouling 0 (`CLEANED`), or `NOTHING_TO_REPAIR`. A stopped unit keeps its record, so
+4. Repair (the constructor) is queued on `ColumnOperation` (`queueRepair`, `apply` at the tick drain): `NOT_IDLE`
+   while the unit runs, else the wall loss 0 (`REPAIRED`), or `NOTHING_TO_REPAIR`. A repair leaves the trays' fouling;
+   no key clears it (the Clean trays key is removed, owner 2026-11-29). A stopped unit keeps its record, so
    the facts survive a Stop. The view (`OperationView.Wear`) carries the wall left, the rate, the material and the
    attack (mechanism, wet, pH; none while stopped), no spot named; `OperationColumn.wear` draws it as a table on the
-   glass, and `OperationColumn.footerButtons` places Clean on the footer.
+   glass.
 
 Tests: `ColumnWearTest` (the numbers), `ColumnPartsTest` (the spots' table on the four materials, the dew point's two
 sides, no probes no top, the bottom as the static digest, the feed dry above saturation and wet below, the rating's
 largest spot and tie order, erosion only where the bottom governs), `ColumnTagsTest` (the one wall's loss per cycle at the
 worst spot's rate, the conditions with no spot named, LEAKING, the repair, the facts, ammonia hands the wall to the feed
 or the bottom), `ColumnCycleTest` (capacity 1 exact, 0.8 floods at 80 %), `ColumnRunTest`
-(solids foul and limit the feed; corrosion alone without solids; LEAKING, repair and clean refused running, accepted
-stopped, the column runs again), `FluidFactsCompatTest` (the facts, older images, an unknown material refused),
+(solids foul and limit the feed; corrosion alone without solids; LEAKING, repair refused running, accepted
+stopped and leaving the trays' fouling, the column runs again), `FluidFactsCompatTest` (the facts, older images, an unknown material refused),
 `OperationColumnTest`, `ConstructorColumnTest`. Not built: a leaking column's release to the air; blasts on columns.
 
 ## Formats
@@ -210,6 +215,9 @@ stopped, the column runs again), `FluidFactsCompatTest` (the facts, older images
   `50 p_O2 / p_limit` above `max(0.3, p_150 2^(−(T − 150 °C)/100))`.
 - Erosion `(φ/0.01) (v/10)^2.6` mm/y; a trim `(φ/0.01) (v/30)^2.6` health per corrosion year, `v = sqrt(2Δp/ρ)`; a pump
   `clamp((φ − 0.001)/0.05, 0, 1)`.
+- A trim's cavitation (Tullis, NUREG/CR-6031): `((V − V_id)/6.30 m/s)^5` per corrosion year for `1.3 ≤ σ < σ_id`, V the
+  water speed of the drop `sqrt(2Δp/1000)`, `σ_id = 1 + 0.8 (min(P1 − Pv, 20.7 bar)/5.97 bar)^0.11`; from σ 1 to 1.3 the
+  value at 1.3 times `(σ − 1)/0.3`. Its flashing `α w_l (v_m/30)^2.6`. The trim books the three summed.
 - Fouling cap 0.002 m²K/W, step 5e-5, `FOULED` from 0.0005, deposit conductivity 1 W/mK; the end value `Rf∞` is half the
   TEMA anchor (`PLACEHOLDER_SHARE`): water 0.000175 (0.00035 above 50 °C), oil 0, plus half of `min(0.0005, 0.02 φ)`
   for solids. An oil's coke is the threshold law's: `F = a Re^-0.66 Pr^-0.33 exp(−4811/T)`, `R = c τ_w`, a 0.001763,
@@ -226,7 +234,7 @@ formula's own value where the plan rounds further), the factor table, monotony a
 `MaterialCorrosionTest` holds the twelve records, the assays, refusals and the no-identity check; `WearTest` the
 `SOLIDS` row; `LayeringTest` keeps `science/integrity` below the machine, network, column, plant, sheet and equipment
 packages. `runtime/fluid/IntegrityTest` holds the runtime (rates at the time factor, the 256 bound and the round-robin,
-failures once by kind, wrecked, idle-and-empty, cleaning, corrosive air, the switches); `MachineHealthTest` the trims;
+failures once by kind, wrecked, idle-and-empty, corrosive air, the switches); `MachineHealthTest` the trims (particles, cavitation, flashing); `ValveCavitationTest` a valve's σ and outlet flash;
 `HeatSideTopologyTest` the closed passage; `IntegrityGameTests` a corroded drum repaired once drained and a failed trim
 standing open, and the constructor's repair path mending a weeping drum (the cell's flag set, then cleared); `PollutionBreachGameTests` a
 wrecked drum; `PumpHealthGameTests` the kit refused on a casing. `IntegrityTest` also holds the weep calls; `EquipmentRepairTest`
@@ -234,7 +242,7 @@ the answers' lines and the words; `EquipmentNetworkCodecTest` the four payloads;
 and their JSON; `DeviceColumnTest` and `ConstructorColumnTest` the groups and the Repair key at every width.
 `FoulingEffectTest` the films, the passage and each law against plan section 3.2's table; `HeatSideTopologyTest` the fouled
 compile and the levels from the facts; `IntegrityTest` one restate per step after the facts, none on a restore, the switch;
-`SheetSizingTest` a dirty service's design deposit; `IntegrityGameTests` a fouled air cooler moving less heat until cleaned.
+`SheetSizingTest` a dirty service's design deposit; `IntegrityGameTests` a fouled air cooler moving less heat until its deposit is set back.
 `SurfaceCokingTest` the threshold law's benchmark, its calibration and factor; `HeatSideCokingTest` a hot crude side's
 deposit and its mass in the ledger, a fast side's fines, a distillate or cool side, the deposit never shrinking, the switch.
 
@@ -268,4 +276,4 @@ deposit and its mass in the ledger, a fast side's fines, a distillate or cool si
 - `Placement.edit` returns null for an unchanged registration: a recompile for a compile-only input goes through
   `FluidWorldAuthority.restate`, the flowmeter's way.
 
-**Snapshot:** `7a623345f`, 2026-11-22.
+**Snapshot:** `12fcece02`, 2026-11-29.

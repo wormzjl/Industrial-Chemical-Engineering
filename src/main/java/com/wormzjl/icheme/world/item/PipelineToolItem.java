@@ -67,12 +67,11 @@ public final class PipelineToolItem extends Item {
                         && record.device().kind() == TopologyCompiler.Kind.PIPE).ifPresent(record -> {
                     var device = record.device();
                     if (line) {
-                        // A pipe beside a nozzle takes at most what the nozzle takes (NozzleBore); a rack lane meets no nozzle.
-                        int pipes = world.resizeLine(device.id(), settings.diameter(), d -> d.position().lane() > 0 ? PipeSizes.MAX_BORE
+                        // A pipe beside a nozzle takes at most what the nozzle takes (NozzleBore), the rest the bore asked; a rack lane meets no nozzle.
+                        int pipes = world.resizeLine(device.id(), settings.diameter(), d -> d.position().lane() > 0 ? PipeSizes.MAX_LINE_BORE
                                 : EquipmentShellBlockEntity.largestBoreBeside(level, new BlockPos(d.position().x(), d.position().y(), d.position().z()), d.joints()),
-                                (event, count) -> reportResize(serverPlayer, world, event, count, settings.diameter()));
+                                (event, count, stepped) -> reportResize(serverPlayer, world, event, count, stepped, settings.diameter()));
                         if (pipes < 0) player.displayClientMessage(pipes == PhysicalRegistry.LANE_TOO_NARROW ? Component.translatable("item.icheme.pipeline_tool.lane_too_narrow", Double.toString(settings.diameter()))
-                                : pipes == PhysicalRegistry.NOZZLE_TOO_SMALL ? Component.translatable("item.icheme.pipeline_tool.nozzle_too_small", Double.toString(settings.diameter()))
                                 : Component.translatable("item.icheme.pipeline_tool.line_too_long", FluidWorldAuthority.LINE_LIMIT), true);
                         return;
                     }
@@ -84,7 +83,7 @@ public final class PipelineToolItem extends Item {
                     }
                     var resized = new PipeResistance.Geometry(geometry.length(), settings.diameter(), geometry.roughness(), geometry.minorLoss(), geometry.channels());
                     var event = world.edit(device.id(), record.revision(), device.withGeometry(resized), record.spec());
-                    if (event != null) reportResize(serverPlayer, world, event, 1, settings.diameter());
+                    if (event != null) reportResize(serverPlayer, world, event, 1, 0, settings.diameter());
                 });
             });
         }
@@ -92,10 +91,12 @@ public final class PipelineToolItem extends Item {
     }
 
     private static void reportResize(ServerPlayer player, FluidWorldAuthority world,
-            com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Event event, int count, double bore) {
+            com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Event event, int count, int stepped, double bore) {
         player.displayClientMessage(Component.translatable("item.icheme.pipeline_tool.line_resize_queued", count, Double.toString(bore)), true);
         world.afterDeviceEvent(event, () -> world.publishOperatorReply(() -> {
-            if (!player.hasDisconnected()) player.sendSystemMessage(Component.translatable("item.icheme.pipeline_tool.line_resized", count, Double.toString(bore)));
+            if (player.hasDisconnected()) return;
+            player.sendSystemMessage(stepped > 0 ? Component.translatable("item.icheme.pipeline_tool.line_resized_stepped", count, Double.toString(bore), stepped)
+                    : Component.translatable("item.icheme.pipeline_tool.line_resized", count, Double.toString(bore)));
         }));
     }
 
@@ -119,7 +120,7 @@ public final class PipelineToolItem extends Item {
     /** The tool's internal diameter in metres; the same bounds govern storage, wire and editor input. */
     public record Settings(double diameter) {
         public static final double MIN_DIAMETER = .001;
-        public static final double MAX_DIAMETER = PipeSizes.MAX_BORE;
+        public static final double MAX_DIAMETER = PipeSizes.MAX_LINE_BORE;
         public static final Settings DEFAULT = new Settings(.05);
         public static final Codec<Settings> CODEC = Codec.DOUBLE.comapFlatMap(
                 value -> valid(value) ? DataResult.success(new Settings(value))

@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.flowsheet.sizing;
 
+import com.wormzjl.icheme.science.equipment.PipeSizes;
 import com.wormzjl.icheme.science.fluid.network.PipeResistance;
 import org.junit.jupiter.api.Test;
 
@@ -205,9 +206,14 @@ final class LineSizingTest {
 
     @Test void aFixedLineRatesAnyBoreAndAnyCount() {
         var line = line(Service.LIQUID, 200, 800, LIQUID, 5 * BAR);
-        var wide = LineSizing.rate(line, new LineSizing.Size(1, 1));
+        // Past the largest line, on a line with no unit at its ends: the line limit, not a nozzle's.
+        var open = new LineSizing.Line(Service.LIQUID, 200, 200 / 800.0, 800, LIQUID, 5 * BAR, LENGTH, PipeSizes.MAX_LINE_BORE, SPEED, null);
+        var wide = LineSizing.rate(open, new LineSizing.Size(1, 1));
         assertEquals(Lamp.RED, wide.lamp());
         assertSame(Limit.LINE_BORE, wide.closest().limit());
+        var nozzle = LineSizing.rate(line, new LineSizing.Size(.9, 1));
+        assertEquals(Lamp.RED, nozzle.lamp(), "a 0.9 m line on a 0.8 m nozzle");
+        assertSame(Limit.LINE_NOZZLE, nozzle.closest().limit());
         var odd = LineSizing.rate(line, new LineSizing.Size(.33, 6));
         assertEquals(Lamp.YELLOW, odd.lamp());
         assertSame(Limit.LINE_RUNS, odd.closest().limit());

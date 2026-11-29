@@ -57,7 +57,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | `RespiratorGear` | `worn(Player)`: the helmet slot's respirator, else a Curios slot's; `protect`: the levels a pass uses for effects and damage, and the filter load, booked by the cube the player stands in. |
 | `PollutionMaps` | The map overlay's server side: subscriptions by player, one answer on request and one per pass, access by `pollution.mapOverlay`. |
 | **Hooks elsewhere** | |
-| `runtime/fluid/Releases` | On `ShaftTrains.booked`: turns what an island let out into releases. |
+| `runtime/fluid/Releases` | On `ShaftTrains.booked`: turns what an island let out into releases. At a flare's tip the liquid's burnt share books its soot (`Flare.liquidSoot`) and the unburnt share falls at the foot by the spill law (all of it with the flame out); a liquid's mass from its formula (`formulaMass`). |
 | `FluidWorldAuthority` | `releasePollution` (the sink), `flames` (the plant's own ignition sources), `releaseContents` (a burst device), `breach`, `repair`. |
 | `ProcessSolveJobs.PollutionCommand` | The pass as the fourth job family ([runtime-engine.md](runtime-engine.md)). |
 | `world/item/PollutionMeterItem`, `world/level/block/PollutionMonitorBlock` | The meter; the monitor, a data host `AT-nnnn` ([wired-control-power.md](wired-control-power.md)). |
@@ -171,4 +171,4 @@ Not sources: the blanketing vent, a still pot and a still's outlet, a relief run
 - No class outside `compat/curios/` may name a Curios type (`RespiratorDataTest`). Curios is compile-only; no test loads it, and only a dev client with Curios proves the Curios slot and its look.
 - `LargeMapScreen` and `refreshIconsIfOpen` are FTB internals, not its API. A new FTB version that moves them turns the overlay off, not the game.
 
-**Snapshot:** `4e494b7c9`, 2026-11-24.
+**Snapshot:** `12fcece02`, 2026-11-29.

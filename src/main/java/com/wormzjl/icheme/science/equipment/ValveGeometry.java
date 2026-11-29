@@ -17,13 +17,21 @@ public final class ValveGeometry {
     private static final double[] CENTRE={.5,.5,.5};
     private ValveGeometry(){}
 
+    /**
+     * A casting's radius on a line of outside {@code od}: {@code k} od plus {@code offset}, at least {@code least}; within the
+     * block ({@code most}) up to a nozzle's largest line, uncut above it (owner 2026-11-28: accessories may pass the block).
+     */
+    private static double casting(double od,double least,double k,double offset,double most){
+        double r=Math.max(least,k*od+offset);return od>PipeSizes.MAX_OUTSIDE+1e-9?r:Math.min(most,r);
+    }
+
     /** The check valve; its arrows paint the casting's axial facets. */
     public static List<Polygon> check(LineGeometry.Key key,boolean accessory) { return check(key,accessory,RenderDetail.NORMAL); }
     public static List<Polygon> check(LineGeometry.Key key,boolean accessory,RenderDetail detail) {
         var mesh=new Mesh(detail);double od=PipeSizes.outsideOf(key.outside());
         if(accessory)od=Math.max(.40,od);
         int axis=key.facing()&~1,sides=Math.max(16,PipeSizes.sides(od));
-        double radius=Math.min(.485,Math.max(.065,.64*od)),half=Math.min(.27,Math.max(.085,.48*od));
+        double radius=casting(od,.065,.64,0,.485),half=Math.min(.27,Math.max(.085,.48*od));
         double[] run=LineGeometry.step(axis|1),up=axis==0?new double[]{0,0,-1}:new double[]{0,1,0};
         var body=new Frame(CENTRE,run,up);
         mesh.prism(body,radius,-.72*half,.72*half,sides,Material.FLANGE);
@@ -37,7 +45,7 @@ public final class ValveGeometry {
         for(int sign:new int[]{-1,1})for(int i=0;i<4;i++)
             mesh.nut(new Frame(body.at(Math.PI/4+i*Math.PI/2,.90*radius,sign*half),new double[]{sign*run[0],sign*run[1],sign*run[2]},up),bolt,0,bolt,6,Material.BOLT);
         if(!accessory)arms(mesh,key,half,od,sides);
-        var out=new ArrayList<>(mesh.cell(0,0,0));
+        var out=new ArrayList<>(LineGeometry.kept(mesh,key));
         boolean positive=(key.facing()&1)!=0;
         out.addAll(PortMarkings.fitting(out,key.facing(),(positive?-.45:-.62)*half,(positive?.62:.45)*half));
         return List.copyOf(out);
@@ -53,7 +61,7 @@ public final class ValveGeometry {
     public static List<Polygon> shutoff(LineGeometry.Key key,boolean open,boolean accessory,RenderDetail detail,boolean lever) {
         var mesh=new Mesh(detail);double od=PipeSizes.outsideOf(key.outside());
         int axis=key.facing()&~1,sides=Math.max(16,PipeSizes.sides(od));
-        double radius=Math.min(.495,Math.max(.065,.64*od)),half=Math.min(.31,Math.max(.085,.55*od));
+        double radius=shutoffRadius(od),half=Math.min(.31,Math.max(.085,.55*od));
         double[] run=LineGeometry.step(axis|1),stem=axis==0?new double[]{0,0,-1}:new double[]{0,1,0};
         var body=new Frame(CENTRE,run,stem);
         mesh.prism(body,radius,-.78*half,.78*half,sides,Material.FLANGE);
@@ -84,7 +92,7 @@ public final class ValveGeometry {
     public static double[] shutoffStem(LineGeometry.Key key){return (key.facing()&~1)==0?new double[]{0,0,-1}:new double[]{0,1,0};}
     /** The point the lever turns about, block-local: the stem's top, where the lever's hub sits. */
     public static double[] shutoffPivot(LineGeometry.Key key){double[] stem=shutoffStem(key);double reach=shutoffRadius(PipeSizes.outsideOf(key.outside()))+shutoffRise(PipeSizes.outsideOf(key.outside()));return plus(CENTRE,scale(stem,reach));}
-    private static double shutoffRadius(double od){return Math.min(.495,Math.max(.065,.64*od));}
+    private static double shutoffRadius(double od){return casting(od,.065,.64,0,.495);}
     private static double shutoffRise(double od){return Math.max(.055,.17*od);}
 
     /**
@@ -158,13 +166,13 @@ public final class ValveGeometry {
     public static List<Polygon> pressure(LineGeometry.Key key,boolean accessory,RenderDetail detail) {
         var mesh=new Mesh(detail);pressureBody(mesh,key,accessory);
         double half=pressureHalf(PipeSizes.outsideOf(key.outside()));
-        var arrows=PortMarkings.fitting(mesh.cell(0,0,0),key.facing(),-.42*half,.42*half,Math.PI/4);
+        var arrows=PortMarkings.fitting(LineGeometry.kept(mesh,key),key.facing(),-.42*half,.42*half,Math.PI/4);
         pressureTop(mesh,key,accessory);var out=new ArrayList<>(LineGeometry.overhanging(mesh));out.addAll(arrows);
         return List.copyOf(out);
     }
     /** A placed pressure-control valve block's casting, into the line's mesh. */
     static void pressure(Mesh mesh,LineGeometry.Key key){pressureBody(mesh,key,false);pressureTop(mesh,key,false);}
-    private static double pressureRadius(double od){return Math.min(.495,Math.max(.105,.62*od+.06));}
+    private static double pressureRadius(double od){return casting(od,.105,.62,.06,.495);}
     private static double pressureHalf(double od){return Math.min(.31,Math.max(.105,.20+.12*od));}
     private static double[] stem(int facing){return (facing&~1)==0?new double[]{0,0,-1}:new double[]{0,1,0};}
     private static double positionerSeat(LineGeometry.Key key){double od=PipeSizes.outsideOf(key.outside());return pressureRadius(od)+Math.max(.075,.19*od);}

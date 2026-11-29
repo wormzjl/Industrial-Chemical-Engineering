@@ -379,7 +379,17 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
     }
 
     @Override protected void init() {
+        // A feed's Copy and Paste reach the system clipboard (owner 2026-11-28, option A).
+        var keyboard = minecraft.keyboardHandler;
+        com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.board(new com.wormzjl.icheme.client.gui.flowsheet.SheetClipboard.Board() {
+            @Override public String read() {
+                return keyboard.getClipboard();
+            }
 
+            @Override public void write(String text) {
+                keyboard.setClipboard(text);
+            }
+        });
         frame = new SimulatorFrame(width, height, font.width(title));
         entries.clear();
         var x = context();

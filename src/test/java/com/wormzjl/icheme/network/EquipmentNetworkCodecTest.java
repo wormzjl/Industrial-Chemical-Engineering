@@ -65,7 +65,8 @@ class EquipmentNetworkCodecTest {
         // icheme-5: the constructor's design carries its material of construction (batch 2026-11-16-fouling-corrosion, WP3).
         // icheme-7: a vessel's view carries its carry-over (batch 2026-11-17-three-phase-separator); icheme-6 is another batch's;
         // icheme-27: icheme-26 with the solute readings (batch 2026-11-16-solute-reaction-system).
-        assertEquals("icheme-27", NetworkProtocol.VERSION);
+        // icheme-29: without the heat page's Clean and the column's CLEAN action (batch 2026-11-28-engine-equipment-tweaks).
+        assertEquals("icheme-29", NetworkProtocol.VERSION);
         var request = new EquipmentNetwork.Deconstruct(AT, AT.north(5), 12345, 99, new VesselPlacement(4, -3, 2));
         assertEquals(request, roundTrip(EquipmentNetwork.Deconstruct.STREAM_CODEC, request));
 
@@ -73,7 +74,7 @@ class EquipmentNetworkCodecTest {
 
     /** The removal group's Repair and its structure state (batch 2026-11-16-fouling-corrosion, WP4, still icheme-5). */
     @Test void repairAndStructureStateRoundTrip() {
-        assertEquals("icheme-27", NetworkProtocol.VERSION);
+        assertEquals("icheme-29", NetworkProtocol.VERSION);
         var repair = new EquipmentNetwork.Repair(AT, AT.north(5), -778, 12, new VesselPlacement(4, 2, -1));
         assertEquals(repair, roundTrip(EquipmentNetwork.Repair.STREAM_CODEC, repair));
         // RepairAnswer carries a Component, as DeconstructAnswer does: its codec needs the game's bootstrap, so it is not round-tripped here.

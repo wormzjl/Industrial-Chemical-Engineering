@@ -246,15 +246,6 @@ public final class OperationColumn {
                 new Column.Button("apply", t.get(KEY + "apply"), applies, t.get(KEY + "apply.hint")));
     }
 
-    public static Column.Button clean(Input in, HeatControlColumn.Texts t) {
-        return clean(in, in.view().running(), t);
-    }
-
-    public static Column.Button clean(Input in, boolean requestedRunning, HeatControlColumn.Texts t) {
-        boolean active = in.view().wear() != null && !requestedRunning;
-        return new Column.Button("clean", t.get(KEY + "clean"), active, t.get(KEY + (active ? "clean.hint" : "clean.stopped")));
-    }
-
     private static String kind(String key) {
         return key.contains(":") ? key.substring(0, key.indexOf(':')) : key;
     }

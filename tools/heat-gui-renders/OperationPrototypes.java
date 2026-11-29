@@ -365,9 +365,6 @@ final class OperationPrototypes {
         reading.draw(d.c, lines, glassView.offset(), d.m, d.skin, null);
         d.c.unclip();
         glassView.drawBar(d.c, d.skin);
-        var spec = OperationColumn.clean(in, on, t);
-        var clean = reading.cleanSlot(lines, glassView.offset(), d.m.width(spec.text()) + 18);
-        if (clean != null && clean.inside(lines)) d.skin.button(d.c, clean, spec.text(), spec.active() ? Skin.Press.REST : Skin.Press.OFF, false);
     }
 
     private static void drawSettings(GuiPrototypes.Door d, OperationColumn.Input in, Rect area) {

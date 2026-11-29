@@ -157,7 +157,7 @@
       { "anchor": "glass" },
       { "anchor": "group:device_group.phases" },
       { "anchor": "group:device_group.readings" },
-      { "anchor": "tab:control" },
+      { "anchor": "group:heat_group.control" },
       { "anchor": "status" }
     ]
   },
@@ -222,17 +222,6 @@
       { "anchor": "status" }
     ]
   },
-  "fluid_device.control": {
-    "stops": [
-      { "anchor": "glass" },
-      { "anchor": "power:on" },
-      { "anchor": "group:heat_group.target" },
-      { "anchor": "group:heat_group.set_point" },
-      { "anchor": "group:heat_group.manual" },
-      { "anchor": "check_lines" },
-      { "anchor": "apply" }
-    ]
-  },
   "fluid_device.composition": {
     "stops": [
       { "anchor": "load_mixture" },
@@ -267,16 +256,6 @@
     "stops": [
       { "anchor": "glass" },
       { "anchor": "tab:overview" }
-    ]
-  },
-  "fluid_device.accessory": {
-    "stops": [
-      { "anchor": "glass" },
-      { "anchor": "group:accessory.blanket.group" },
-      { "anchor": "blanket" },
-      { "anchor": "group:accessory.relief.group" },
-      { "anchor": "relief" },
-      { "anchor": "apply" }
     ]
   },
   "fluid_device.safety_valve": {
@@ -443,7 +422,7 @@
       { "anchor": "title" },
       { "anchor": "figure" },
       { "anchor": "glass" },
-      { "anchor": "tab:control" },
+      { "anchor": "group:heat_group.control" },
       { "anchor": "status" }
     ]
   },
@@ -453,7 +432,7 @@
       { "anchor": "figure" },
       { "anchor": "glass" },
       { "anchor": "group:device_group.readings" },
-      { "anchor": "tab:control" },
+      { "anchor": "side:0" },
       { "anchor": "status" }
     ]
   },

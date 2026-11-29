@@ -250,8 +250,8 @@ public final class StreamDoors {
             rows.add(Door.group(x.text("door.group.mixture"), new Column.Buttons(List.of(Door.key("templates", x.text("door.templates"), true, null), Door.key("save", x.text("file.save_as"), total(feed) > 0, x.text("hint.clipboard"))))));
             var held = SheetClipboard.held();
             boolean full = held != null;
-            rows.add(Door.group(x.text("door.group.clipboard"), new Column.Line(full ? held.source() : x.text("door.clipboard_empty"), full ? Palette.ACCENT : Palette.MUTED), new Column.Line(full ? x.text("door.clipboard_holds", u.t(held.temperature()), u.temperature().symbol(), u.p(held.pressure()), u.pressure().symbol(), held.amounts().size()) : "", Palette.MUTED), new Column.Buttons(List.of(Door.key("copy", x.text("door.copy"), total(feed) > 0, null), Door.key("paste", x.text("door.paste"), full, x.text("hint.clipboard")))),
-                    new Column.Buttons(List.of(Door.key("paste_state", x.text("door.paste_state"), full, x.text("hint.clipboard"))))));
+            rows.add(Door.group(x.text("door.group.clipboard"), new Column.Line(full ? held.source() : x.text("door.clipboard_empty"), full ? Palette.ACCENT : Palette.MUTED), new Column.Line(full ? x.text("door.clipboard_holds", u.t(held.temperature()), u.temperature().symbol(), u.p(held.pressure()), u.pressure().symbol(), held.amounts().size()) : "", Palette.MUTED), new Column.Buttons(List.of(Door.key("copy", x.text("door.copy"), total(feed) > 0, null), Door.key("paste", x.text("door.paste"), true, x.text("door.hint_paste")))),
+                    new Column.Buttons(List.of(Door.key("paste_state", x.text("door.paste_state"), true, x.text("door.hint_paste_state"))))));
             rows.add(Door.group(x.text("door.group.total"), Door.meter(x.text("door.parts"), Integer.toString(feed.amounts().size()), ""), Door.meter(x.text("door.share"), feed.amounts().isEmpty() ? "" : "100.0", "%")));
             glass = table(x, stream);
         } else {
@@ -465,7 +465,7 @@ public final class StreamDoors {
         x.editor().setFeed(id, pasted.feed(), null);
     }
 
-    /** Puts a stream on the clipboard, and says what went: a feed as set, any other as solved. */
+    /** Puts a stream on the clipboard, and its JSON on the system clipboard, and says what went: a feed as set, any other as solved. */
     public static @Nullable String copy(SheetContext x, Flowsheet.Stream stream) {
         var u = x.units();
         var solved = x.solved(stream);
@@ -473,14 +473,25 @@ public final class StreamDoors {
         if (!set && solved == null) return null;
         var held = set ? SheetClipboard.feed(x.text("door.clipboard_stream", stream.name()), stream.feed()) : SheetClipboard.stream(x.text("door.clipboard_stream", stream.name()), solved, x.fluids().axis())
                 .withTags(SheetClipboard.tags(StreamContents.contents(x.fluids().model(), solved)));
-        SheetClipboard.copy(held);
+        SheetClipboard.copy(held, SheetClipboard.json(held, order(x.fluids().axis())));
         return x.text("door.copied", held.amounts().size(), u.t(held.temperature()), u.temperature().symbol(), u.p(held.pressure()), u.pressure().symbol());
     }
 
-    /** Lays the clipboard on a feed, and says what happened: what it placed, where it came from, and what it could not place, by name. */
+    /** The sheet's component order: its axis, then any other id by name. */
+    static java.util.Comparator<String> order(List<String> axis) {
+        return java.util.Comparator.<String>comparingInt(id -> axis.contains(id) ? axis.indexOf(id) : Integer.MAX_VALUE).thenComparing(java.util.Comparator.naturalOrder());
+    }
+
+    /**
+     * Lays the clipboard on a feed ({@link SheetClipboard#pasting}: the system clipboard's JSON, else the last copy in the
+     * game), and says what happened: what it placed, where it came from, and what it could not place, by name; or that the
+     * clipboard holds no composition, or JSON it cannot read.
+     */
     private static @Nullable String paste(SheetContext x, String id, boolean conditions) {
-        var held = SheetClipboard.held();
-        if (held == null) return null;
+        var taken = SheetClipboard.pasting(x.text("door.clipboard_text"));
+        if (taken.refused()) return x.text("door.paste_refused");
+        var held = taken.held();
+        if (held == null) return x.text("door.paste_none");
         var pasted = SheetClipboard.paste(held, x.editor().stream(id).feed(), x.fluids().axis(), conditions);
         if (!x.editor().setFeed(id, pasted.feed(), null)) return null;
         String said = x.text(conditions ? "door.pasted_state" : "door.pasted", pasted.placed(), held.source());

@@ -528,6 +528,69 @@ class ShaftCouplingTest {
     }
 
     /**
+     * A creative motor draws the shaft of the machine it drives (batch 2026-11-28-engine-equipment-tweaks): its power limit (1 MW
+     * by default, 4 px at 2950 rpm) is a test setting, so its shaft block and its own stub take the pump's drawn 3 px; through a
+     * 3:1 gearbox the pump's side keeps 3 px and the motor's slow side three times the torque, 4 px. With no pump on its train
+     * the motor draws the default size.
+     */
+    @Test
+    void aCreativeMotorDrawsTheShaftOfTheMachineItDrives() {
+        var direct = creativeSizes(false, true);
+        assertEquals(3, direct.get(cell(1)), "the shaft block: " + direct);
+        assertEquals(3, direct.get(cell(0)), "the motor's stub: " + direct);
+        var geared = creativeSizes(true, true);
+        assertEquals(3, geared.get(cell(3)), "the pump's side of the gearbox: " + geared);
+        assertEquals(com.wormzjl.icheme.science.equipment.ProcessUnit.shaftPixels(3 * com.wormzjl.icheme.science.equipment.ProcessUnit.drawnTorque(3)), geared.get(cell(1)), "the motor's side: " + geared);
+        assertEquals(geared.get(cell(1)), geared.get(cell(0)), "the stub as its shaft: " + geared);
+        var alone = creativeSizes(false, false);
+        assertEquals(com.wormzjl.icheme.science.equipment.ProcessUnit.SHAFT_DEFAULT_SIZE, alone.get(cell(0)), "no machine, the default: " + alone);
+    }
+
+    /** The drawn sizes a creative motor's train sets, by position: the motor, a shaft, a 3:1 gearbox and a shaft where {@code geared}, and a pump drawn 3 px where {@code pump}. */
+    private Map<PhysicalFluidTopology.Position, Integer> creativeSizes(boolean geared, boolean pump) {
+        var rig = new Rig();
+        var ledger = new WorldTopologyLedger(WorldTopologyLedger.Snapshot.empty(EventPathWorld.CATALOG));
+        long first = ledger.reserve(5);
+        var trip = com.wormzjl.icheme.science.machine.ShaftTrain.Trip.NONE;
+        var fixed = com.wormzjl.icheme.science.equipment.MachineDuty.Drive.FIXED;
+        ledger.shaft(new ShaftUnit(first, com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR, cell(0), 0, List.of(new ShaftUnit.End(cell(0), 1, 0, 0, true)), 0,
+                0, com.wormzjl.icheme.science.machine.ShaftTrain.CREATIVE_SPEED, 0, fixed, ShaftUnit.Settings.DEFAULT, trip, null));
+        ledger.shaft(ShaftUnit.shaft(first + 1, cell(1), 0));
+        int casing = 2;
+        if (geared) {
+            var gearbox = com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.GEARBOX;
+            ledger.shaft(new ShaftUnit(first + 2, gearbox, cell(2), 0, List.of(new ShaftUnit.End(cell(2), -1, 0, 0, false), new ShaftUnit.End(cell(2), 1, 0, 0, true)),
+                    0, 0, 0, 0, fixed, new ShaftUnit.Settings(true, com.wormzjl.icheme.science.machine.ShaftTrain.Mode.SPEED, 0, 0, 3), trip, null));
+            ledger.shaft(ShaftUnit.shaft(first + 3, cell(3), 0));
+            casing = 4;
+        }
+        long pumpId = first + casing;
+        if (pump)
+            ledger.shaft(new ShaftUnit(pumpId, com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CASING, cell(casing), 0, List.of(new ShaftUnit.End(cell(casing), -1, 0, 0, false)), 1,
+                    0, 2950, 0, fixed, ShaftUnit.Settings.DEFAULT, trip, null));
+        var trains = new ShaftTrains(ledger, device -> device == 1 ? 1L : null, rig.coordinator);
+        var drawn = new HashMap<PhysicalFluidTopology.Position, Integer>();
+        trains.host(new ShaftTrains.Host() {
+            public void edit(long device, FlowControl.ControlValve control) {
+            }
+
+            public UUID speedSensor(long turbine) {
+                return null;
+            }
+
+            public void resize(PhysicalFluidTopology.Position shaft, int pixels) {
+                drawn.put(shaft, pixels);
+            }
+
+            @Override
+            public int drawnPixels(ShaftUnit unit) {
+                return unit.id() == pumpId ? 3 : 0;
+            }
+        });
+        return drawn;
+    }
+
+    /**
      * A creative motor with no set speed turns at its train's design speed (reading A19 after PUMP_SPEED_SHUT_VALVE_REVIEW.md): a
      * pump built at 1000 rpm runs at share 1.0 in SPEED, and in REGULATE_FLOW, asked twice its rated flow, at most 1.0.
      */

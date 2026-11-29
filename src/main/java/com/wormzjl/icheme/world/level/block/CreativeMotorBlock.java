@@ -22,13 +22,18 @@ import java.util.Map;
  */
 public final class CreativeMotorBlock extends HorizontalDirectionalBlock implements net.minecraft.world.level.block.EntityBlock {
     public static final MapCodec<CreativeMotorBlock> CODEC = simpleCodec(CreativeMotorBlock::new);
+    /**
+     * The shaft stub's drawn diameter, px, as a shaft block's {@link ShaftBlock#SIZE}: its train sets it to the size of the
+     * machines it drives (batch 2026-11-28-engine-equipment-tweaks); a placed motor starts at {@link ShaftBlock#DEFAULT_SIZE}.
+     */
+    public static final net.minecraft.world.level.block.state.properties.IntegerProperty SIZE = ShaftBlock.SIZE;
     /** Facing north, as the model of tools/pump-sprites/CreativeMotorAssets: the base, the frame and its cowl, the terminal box, the shaft's stub. */
     private static final Map<Direction, VoxelShape> SHAPES = HorizontalShapes.byFacing(java.util.List.of(
             new double[]{2, 0, 3, 14, 1, 15}, new double[]{2.5, 1, 4, 13.5, 13.5, 15}, new double[]{5, 12.5, 6, 11, 16, 11}, new double[]{6.5, 6.5, 0, 9.5, 9.5, 4}));
 
     public CreativeMotorBlock(Properties properties) {
         super(properties);
-        registerDefaultState(defaultBlockState().setValue(FACING, Direction.NORTH));
+        registerDefaultState(defaultBlockState().setValue(FACING, Direction.NORTH).setValue(SIZE, ShaftBlock.DEFAULT_SIZE));
     }
 
     @Override
@@ -38,7 +43,7 @@ public final class CreativeMotorBlock extends HorizontalDirectionalBlock impleme
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING);
+        builder.add(FACING, SIZE);
     }
 
     /** Its data socket's copy (part C of PUMP_SPEED_SHUT_VALVE_REVIEW.md): the laying tool and the client read it. */

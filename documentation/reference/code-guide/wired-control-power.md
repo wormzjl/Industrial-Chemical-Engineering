@@ -27,7 +27,7 @@
 5. Missing links/signals and conflicting outputs report explicit status. A controller cannot reserve an output already owned by another loop or a column. Limits and conservation remain enforced by native process laws.
 6. DCS/controller screens replay cached requested state and subscribe to scheduled publication. Closing ends the subscription. Sensor selection is ID-based, with paged choices; location is explanatory only.
 
-Saved data sockets and built shapes let `ControlHosts` restore the column's member inputs and motor telemetry before the first decision. A saved beacon evaluates its signal at the cadence while unloaded and displays that result when its block loads.
+Saved data sockets and built shapes let `ControlHosts` restore the column's member inputs and motor telemetry before the first decision. A drum or valve that a complete column holds (`AssemblyService.columnHolds`) has no data port: `ControlHosts.bind` drops the port of such a part without a sensor or a wired port and keeps its binding, which the member inputs read; `AssemblyService.rebindParts` binds the parts again when the column completes, is removed or reverts. A saved beacon evaluates its signal at the cadence while unloaded and displays that result when its block loads.
 
 This is ideal game-level regulation with feed-forward, not a tuned PID or a promise to remove hydraulic/thermal response time. Sensor applicability is listed in [instrument-accessories.md](instrument-accessories.md).
 
@@ -106,4 +106,4 @@ The form calls the direction selector Valve location, shows it only for level/pr
 
 The DCS is a two-block console (`DcsBlock`, `DcsGeometry`), one lower-half panel identity/menu/socket. Placement and removal treat both halves together; a legacy one-block console waits for room without moving saved identity or endpoints. The controller's, the shared line commands' and the tool settings' packets are on `NetworkProtocol.VERSION` ([FORMATS.md](../FORMATS.md#wire-protocols)). Screens preserve the player's GUI scale and scroll/page within their viewport. Hover shows sensor block coordinates and attached EQ identity, with no dimension identifier.
 
-**Snapshot:** `66fa1ae9a`, 2026-11-24.
+**Snapshot:** `12fcece02`, 2026-11-29.

@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PassiveStepSolver;
 import com.wormzjl.icheme.science.fluid.network.PipeTransfer;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
+import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.integrity.*;
 import java.util.*;
 import java.util.function.Consumer;
@@ -17,7 +18,9 @@ import java.util.function.Supplier;
  * 12): corrosion, erosion and fouling booked over process time, the failure of a wall that is through, blast damage, and
  * the structure repair and cleaning events. One record per device, keyed by its device identity: its wall loss (mm), its
  * fouling deposit (m²K/W) and {@code wrecked} are facts ({@link WorldTopologyLedger.IntegrityFacts}); its rate, governing
- * mechanism and fouling asymptote are state. Server thread only, beside {@link MachineHealth}.
+ * mechanism and fouling asymptote are state. Server thread only, beside {@link MachineHealth}. A fired heater has one wall
+ * (owner, 2026-11-29: "Single corrosion entity for furnace"): its radiant coil's record holds it ({@link #holder}) and wears
+ * at the faster of its two coils' rates; its convection coil's record keeps its own fouling, salt and coke and no wall loss.
  * <ul>
  * <li>Which devices ({@link #kind}): a device a structure registers (with ports; one-block devices, pipes and port lanes are
  * not) that is a closed vessel (a kettle's shell is one; not built open, not a cooling tower's basin, not a still's pot), a
@@ -33,10 +36,10 @@ import java.util.function.Supplier;
  * fails ({@link MachineHealth#breach}), a heat side's passage closes and its holdup is released once. A wall lost to an
  * oxygen fire is one of the plant's flames for the next pollution pass ({@link #fires}).</li>
  * <li>A blast wrecks a structure's devices ({@link #wreck}): final, no repair.</li>
- * <li>The repair and the cleaning ({@link #queueRepair}, {@link #queueClean}) are queued engine events applied at the tick
+ * <li>The repair ({@link #queueRepair}) is a queued engine event applied at the tick
  * drain ({@link #apply}), accepted only while every listed device is idle and every vessel among them empty.</li>
  * </ul>
- * Nothing here wakes an island but a failure, a repair, a cleaning or a heat side's deposit stepping a whole
+ * Nothing here wakes an island but a failure, a repair or a heat side's deposit stepping a whole
  * {@link FoulingLaw#STEP} (WP5): wear above 0 changes nothing the solver reads, and a deposit only its whole steps, which the
  * compile reads from the ledger's facts ({@link PhysicalRegistry#fouling}). When a side's step moves, the facts go to the
  * ledger first, then one restate of the side ({@link Host#restate}) recompiles its island.
@@ -69,8 +72,8 @@ public final class Integrity {
     /** What a record stands for. */
     public enum Kind { VESSEL, HEAT_SIDE, MACHINE }
 
-    /** What a structure repair or a cleaning came to. */
-    public enum Outcome { REPAIRED, CLEANED, NOT_IDLE, NOT_EMPTY, WRECKED, NOTHING_TO_REPAIR }
+    /** What a structure repair came to. */
+    public enum Outcome { REPAIRED, NOT_IDLE, NOT_EMPTY, WRECKED, NOTHING_TO_REPAIR }
 
     /**
      * A wall as its page reads it (WP4): its loss and allowance (mm), its stage, its rate (mm/y) and governing mechanism at
@@ -114,8 +117,8 @@ public final class Integrity {
         }
     }
 
-    /** A queued repair or cleaning. */
-    private record Request(List<Long> devices, boolean clean, Consumer<Outcome> reply) {
+    /** A queued repair. */
+    private record Request(List<Long> devices, Consumer<Outcome> reply) {
     }
 
     /** An island's last booked span: its result and the online tick it ended at. */
@@ -237,6 +240,15 @@ public final class Integrity {
         });
         // One whole discovery at the start; later ones sweep SWEEP registrations per cadence.
         discover(Integer.MAX_VALUE, now);
+        // A fired heater's one wall: a convection coil's own loss (a world saved before the coils shared it) joins its
+        // radiant coil's, the larger of the two; the convection coil holds none.
+        for (var w : walls.values()) {
+            long h = holder(w.id);
+            if (h == w.id || !(w.loss > 0)) continue;
+            var held = walls.get(h);
+            held.loss = Math.max(held.loss, w.loss);
+            w.loss = 0;
+        }
         // The restored graph was compiled from these facts (PhysicalRegistry#fouling), and so are its pending events.
         var s = settings.get();
         for (var w : walls.values()) w.compiled = level(w, s);
@@ -465,6 +477,42 @@ public final class Integrity {
         if (d.kind() == TopologyCompiler.Kind.RESERVOIR) return r.spec().open() || r.spec().tower() != null || d.stillPot() || d.burner() ? null : Kind.VESSEL;
         if (d.kind() == TopologyCompiler.Kind.HEAT_SIDE && d.heat() != null) return Kind.HEAT_SIDE;
         return MachineHealth.pump(r) ? Kind.MACHINE : null;
+    }
+
+    /**
+     * The record that holds device {@code id}'s wall: a fired heater's convection coil's is its radiant coil's, where that
+     * partner is registered and booked; every other device's is its own.
+     */
+    private long holder(long id) {
+        long partner = coil(id, HeatSides.Side.CONVECTION);
+        return partner != 0 && walls.containsKey(partner) && coil(partner, HeatSides.Side.RADIANT) == id ? partner : id;
+    }
+
+    /** The convection coil whose wall radiant coil {@code id} holds, or null. */
+    private Record member(long id) {
+        long partner = coil(id, HeatSides.Side.RADIANT);
+        if (partner == 0 || coil(partner, HeatSides.Side.CONVECTION) != id) return null;
+        var m = walls.get(partner);
+        return m != null && m.kind != null ? m : null;
+    }
+
+    /** Device {@code id}'s partner where {@code id} is a fired heater's coil of side {@code side}; else 0. */
+    private long coil(long id, HeatSides.Side side) {
+        var r = topology.active().get(id);
+        var heat = r == null ? null : r.device().heat();
+        return heat != null && heat.unit() == HeatSides.Unit.FIRED_HEATER && heat.side() == side ? heat.partner() : 0;
+    }
+
+    /** The rate {@code w}'s wall wears at under {@code s}, mm/y: a fired heater's, the faster of its two coils'. */
+    private double wallRate(Record w, Settings s) {
+        var m = member(w.id);
+        return m == null ? w.rate(s) : Math.max(w.rate(s), m.rate(s));
+    }
+
+    /** The governing mechanism of {@code w}'s wall under {@code s}: a fired heater's, the faster coil's. */
+    private Mechanism wallMechanism(Record w, Settings s) {
+        var m = member(w.id);
+        return m != null && m.rate(s) > w.rate(s) ? m.mechanism(s) : w.mechanism(s);
     }
 
     /**
@@ -718,13 +766,22 @@ public final class Integrity {
         // With both switches off nothing fails from a wall (plan section 12); a wall already through stays so, its failure waits.
         if (s.corrosion() || s.erosion()) for (var e : walls.entrySet()) {
             var w = e.getValue();
-            if (w.kind == null) continue;
+            // A fired heater's convection coil fails with its radiant coil's wall, below.
+            if (w.kind == null || holder(e.getKey()) != e.getKey()) continue;
             var r = topology.active().get(e.getKey());
             if (r == null) continue;
-            if (WallState.stage(w.loss, r.spec().metallurgy().allowance()) != WallState.Stage.THROUGH) w.failed = false;
-            else if (!w.failed) {
+            var m = member(e.getKey());
+            if (WallState.stage(w.loss, r.spec().metallurgy().allowance()) != WallState.Stage.THROUGH) {
+                w.failed = false;
+                if (m != null) m.failed = false;
+            } else if (!w.failed) {
                 fail(e.getKey(), w, r, s);
                 w.failed = true;
+                var mr = m == null ? null : topology.active().get(m.id);
+                if (mr != null && !m.failed) {
+                    fail(m.id, m, mr, s);
+                    m.failed = true;
+                }
             }
         }
         weeps();
@@ -759,7 +816,8 @@ public final class Integrity {
             var w = e.getValue();
             if (w.kind == null || w.wrecked) continue;
             var r = active.get(e.getKey());
-            if (r != null && WallState.stage(w.loss, r.spec().metallurgy().allowance()) == WallState.Stage.WEEPING) now.add(e.getKey());
+            var held = walls.get(holder(e.getKey()));
+            if (r != null && WallState.stage(held.loss, r.spec().metallurgy().allowance()) == WallState.Stage.WEEPING) now.add(e.getKey());
         }
         for (long id : weeping) if (!now.contains(id)) host.weeping(id, false);
         for (long id : now) host.weeping(id, true);
@@ -795,7 +853,8 @@ public final class Integrity {
         long ticks = now - w.bookedTick;
         if (ticks <= 0) return;
         double dt = coordinator.time().seconds(ticks);
-        double rate = w.rate(s);
+        // A fired heater's convection coil books no loss: its wall is the radiant coil's, which books the faster rate.
+        double rate = holder(w.id) == w.id ? wallRate(w, s) : 0;
         if (rate > 0 && dt > 0) w.loss = Math.min(WorldTopologyLedger.IntegrityFacts.MAX_LOSS, w.loss + rate * dt / (s.yearProcessHours() * 3600));
         if (s.fouling() && w.kind == Kind.HEAT_SIDE && w.flowing) {
             double coking = deposits.applyAsDouble(w.id), coke = FoulingLaw.cokeResistance(w.coke), total = w.fouling + coke;
@@ -960,10 +1019,10 @@ public final class Integrity {
                 yield true;
             }
         };
-        if (changed && w.mechanism(s) == Mechanism.OXYGEN_FIRE && fires.size() < FIRES) fires.add(r.device().position());
+        if (changed && wallMechanism(walls.get(holder(id)), s) == Mechanism.OXYGEN_FIRE && fires.size() < FIRES) fires.add(r.device().position());
     }
 
-    // ---------------- blast, repair and cleaning ----------------
+    // ---------------- blast and repair ----------------
 
     /**
      * Marks device {@code id} wrecked (a blast, plan section 9): final; its structure is deconstructed and rebuilt, never
@@ -991,19 +1050,14 @@ public final class Integrity {
      * every closed heat side open again ({@link Outcome#REPAIRED}). No item is consumed.
      */
     public void queueRepair(List<Long> devices, Consumer<Outcome> reply) {
-        events.add(new Request(List.copyOf(devices), false, Objects.requireNonNull(reply)));
-    }
-
-    /** Queues the cleaning of heat sides {@code sides} under the same rule: every deposit and salt to 0 ({@link Outcome#CLEANED}). */
-    public void queueClean(List<Long> sides, Consumer<Outcome> reply) {
-        events.add(new Request(List.copyOf(sides), true, Objects.requireNonNull(reply)));
+        events.add(new Request(List.copyOf(devices), Objects.requireNonNull(reply)));
     }
 
     public boolean hasEvents() {
         return !events.isEmpty();
     }
 
-    /** Applies the queued repairs and cleanings. */
+    /** Applies the queued repairs. */
     public void apply() {
         long now = coordinator.now();
         var s = settings.get();
@@ -1011,7 +1065,7 @@ public final class Integrity {
             var q = events.poll();
             Outcome outcome;
             try {
-                outcome = q.clean() ? clean(q.devices(), now, s) : repair(q.devices(), now, s);
+                outcome = repair(q.devices(), now, s);
             } catch (RuntimeException failure) {
                 com.wormzjl.icheme.IChemE.LOGGER.warn("integrity status=REPAIR_FAILED devices={} detail={}", q.devices(), String.valueOf(failure));
                 outcome = Outcome.NOTHING_TO_REPAIR;
@@ -1032,7 +1086,8 @@ public final class Integrity {
             var r = active.get(id);
             if (r == null) continue;
             Double h = health.health(id);
-            if (w != null && w.loss > 0 || r.spec().breached() || h != null && h < 1) needed = true;
+            var held = walls.get(holder(id));
+            if (held != null && held.loss > 0 || r.spec().breached() || h != null && h < 1) needed = true;
         }
         if (!needed) return Outcome.NOTHING_TO_REPAIR;
         var refusal = idleAndEmpty(devices);
@@ -1046,32 +1101,17 @@ public final class Integrity {
                 w.loss = 0;
                 w.failed = false;
             }
+            // A fired heater's coil renews the heater's one wall, whichever coil the list names.
+            var held = walls.get(holder(id));
+            if (held != null && held != w) {
+                book(held, now, s);
+                held.loss = 0;
+                held.failed = false;
+            }
             if (r.spec().breached()) host.open(id);
             health.renew(id);
         }
         return Outcome.REPAIRED;
-    }
-
-    private Outcome clean(List<Long> sides, long now, Settings s) {
-        boolean needed = false;
-        for (long id : sides) {
-            var w = walls.get(id);
-            if (w != null && w.wrecked) return Outcome.WRECKED;
-            if (w != null && w.kind == Kind.HEAT_SIDE && (w.fouling > 0 || w.salt > 0 || w.coke > 0)) needed = true;
-        }
-        if (!needed) return Outcome.NOTHING_TO_REPAIR;
-        var refusal = idleAndEmpty(sides);
-        if (refusal != null) return refusal;
-        for (long id : sides) {
-            var w = walls.get(id);
-            if (w == null || w.kind != Kind.HEAT_SIDE) continue;
-            book(w, now, s);
-            w.fouling = 0;
-            // WP4d-3: the cleaned salt leaves the world (the cleaning's waste); WPK-1: so does the coke.
-            w.salt = 0;
-            w.coke = 0;
-        }
-        return Outcome.CLEANED;
     }
 
     /** Null when every device is idle and every vessel among them empty; else what is missing. */
@@ -1136,15 +1176,18 @@ public final class Integrity {
         return out;
     }
 
-    /** Device {@code id}'s wall (WP4's Integrity group), or null for a device whose wall is not booked. */
+    /** Device {@code id}'s wall (WP4's Integrity group), or null for a device whose wall is not booked; a fired heater's coil reads the heater's one wall. */
     public Wall wall(long id) {
-        var w = walls.get(id);
-        var r = topology.active().get(id);
-        if (w == null || w.kind == null || r == null) return null;
+        var own = walls.get(id);
+        if (own == null || own.kind == null) return null;
+        long h = holder(id);
+        var w = walls.get(h);
+        var r = topology.active().get(h);
+        if (r == null) return null;
         double allowance = r.spec().metallurgy().allowance();
         var s = settings.get();
-        double rate = w.rate(s);
-        return new Wall(w.loss, allowance, WallState.stage(w.loss, allowance), rate, w.mechanism(s),
+        double rate = wallRate(w, s);
+        return new Wall(w.loss, allowance, WallState.stage(w.loss, allowance), rate, wallMechanism(w, s),
                 WallState.lifeProcessSeconds(w.loss, allowance, rate, s.yearProcessHours()));
     }
 
@@ -1213,7 +1256,8 @@ public final class Integrity {
         if (w.wrecked) return "WRECKED: deconstruct and rebuild";
         var r = topology.active().get(id);
         if (w.kind == null || r == null) return "";
-        return switch (WallState.stage(w.loss, r.spec().metallurgy().allowance())) {
+        var held = walls.get(holder(id));
+        return switch (WallState.stage(held.loss, r.spec().metallurgy().allowance())) {
             case SOUND -> "";
             case THIN -> "THIN WALL";
             case WEEPING -> "WEEPING";
@@ -1244,7 +1288,10 @@ public final class Integrity {
             w.kind = kind(r);
             walls.put(id, w);
         }
-        w.loss = facts.wallLoss();
+        // A fired heater's convection coil: the loss is the heater's one wall's, its radiant coil's.
+        long h = holder(id);
+        if (h != id) walls.get(h).loss = facts.wallLoss();
+        else w.loss = facts.wallLoss();
         w.fouling = facts.fouling();
         w.wrecked = facts.wrecked();
         w.salt = facts.saltLoad();
