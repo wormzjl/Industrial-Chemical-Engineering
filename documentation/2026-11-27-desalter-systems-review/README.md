@@ -1369,6 +1369,26 @@ Their documents are on those branches, not on this one.
   loop on the GameTest's numbers), each with per-interval closure from the dispatched graph; the owner's stop rule: a kill
   gate that holds stops the build, no further rule. Stage 1 certifies neither the CO2 loop GameTest nor seed 431, and does
   not build the port line.
+- 2026-11-29 22:25: **donor pays, stage 1: three kill gates pass, the fourth held twice; the build stopped by the owner's
+  rule** (the thread's report: `DONOR_PAYS_REVIEW.md` in the port-lines batch folder, branch
+  `claude/port-lines-and-desalter-unit-211126` at `e41eaa820`; copies of it, of the expectations and of G4's trace in
+  `tmp/donor-pays/`). Measured: G1 the line, the generator pays 19.0123 kg by one EXCHANGE record, 0.80279 mol N2 leaves by
+  one FLUSH record, closure 0 / 1.4e-18 (1055.3 / 47.5 before); G2 the high-point line at both pumps, 4 fittings (the first
+  is driven at the mint), 156.66 and 156.64 kg from the generator, the slow pump's top 3,181.9 Pa and 24.970701871802497 kg/s,
+  the control's digits, closure 1.7e-15 / 3.3e-16; G3 the ring, the tank held 10 kg against 117.5 kg of full buffers, each
+  fitting took 1.6667 kg, the tank paid 5.000 kg, the pump primes (49.43 kg/s), closure 4.1e-16 / 5.1e-16. G4 (a CO2 loop
+  on the GameTest's numbers; bore, pump and tube sides assumed) holds at slice 11: the first hold was a defect of the new
+  code (a seed's trace set the cap to 0), fixed once; the second: the tank, liquid-full at 707.10 kg, is restated at
+  665.49 kg (two-phase by expectation) while the pass's seed for it stays the earlier pass's 710.53 kg liquid-only state,
+  and the Newton ends on a liquid-full tank at 1.10 MPa, not a CO2 state. The parent's check of the diff (read): `adopt`
+  writes a payer's closed state into `inputStates` only, never into the pass's seeds (the brief's D6 did not ask for it:
+  the brief's omission); candidates not separated: that stale seed, and the fittings' seeds at 0.90 MPa and 230 K, which are
+  the take's own arithmetic. Also read: `bill` clamps a payer's negative amount to zero silently (a conservation hazard if
+  it ever fires) and its closure catch does not name `ThermoHold`. Disclosed by the thread: the passes ran with trace prints
+  in the tree; the committed tree was not run as committed; the branch is red at G4. Not run: G5 to G7, the pinned tests,
+  the GameTest, seed 431, a lane. The term is 290 lines in four files. Put to the owner: one bounded attempt at G4 (the
+  payer's closed state as its seed, one rerun on the committed tree, one baseline run of the rig on the take as built if
+  it holds again), or stop Route D.
 
 ## Open items
 
