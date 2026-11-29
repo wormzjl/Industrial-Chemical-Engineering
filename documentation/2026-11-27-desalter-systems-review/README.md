@@ -1290,6 +1290,26 @@ Their documents are on those branches, not on this one.
     a member of the pass's active set like the emptying set, so the flow never stops; about 40 to 60 lines in
     `PassiveStepSolver.solve` and `PhaseActiveSet.filledResult`, no new law; it removes the rate test and its
     fraction. Not known: whether the high point then keeps its vapour pressure through the hand-over.
+- 2026-11-29 21:03: the fix idea tested without building it (the trace thread's run 2, section 2 of
+  `tmp/trace-26/REPORT.md`; tree clean at `d7344b5db`). It fails its test.
+  - Read: the hand-over test is a flow test, `rho * A * 5 m/s` on the rule's volume (39.15 kg/s for this rig's
+    fittings; lower where half the built volume is the lesser).
+  - Measured, with the pump sized for a 25 kg/s siphon (under the threshold): fitting 3 and the top hand over at
+    the end of the step in which they turn full, as predicted, but each still climbs towards the dead head inside
+    that one step (fitting 3 to 450 kPa, its flow from 34.76 to 3.39 kg/s; the top to 215 kPa, 18.07 to 3.30 kg/s).
+    The run holds at slice 33, at the top's hand-over: the down leg opens into the next fitting, an empty bag at
+    1 atm 18 m below, the top is driven to the 1 Pa floor and the vapour-pressure branch does not fire (no root on
+    the down leg's flow law; 41 kPa off at every step size). Fittings 5 and 6 were never reached. So a prompt
+    hand-over alone does not carry a line over a high point.
+  - Read: a hand-over inside the step needs a term for the mass delivered into the fitting in that step (a
+    junction's mass is pinned), a mirror of the emptying set's drain term in the continuity row, the pinned
+    flows and the energy booking: about 120 to 180 lines (candidate), not 40 to 60. That is the filling term the
+    build plan ruled out as design B.
+  - Not run on the D-F6 tree at all: the 13 unit gates (the CO2 loop and the throttled ring among them),
+    `PortLineFirstOpeningTest`, the tee, the pinned tests.
+  - Where design A stands: five stops; to finish it needs the filling term and a high point that keeps its vapour
+    pressure beside a filling fitting, which fails at 25 kg/s and held at 42.8 kg/s only until the next fitting
+    turned full. The cost is not bounded. The route goes back to the owner.
 
 ## Open items
 
