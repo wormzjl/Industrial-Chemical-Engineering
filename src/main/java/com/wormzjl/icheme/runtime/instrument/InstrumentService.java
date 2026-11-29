@@ -46,7 +46,10 @@ public final class InstrumentService {
         double reach=player.blockInteractionRange();var hosts=InstrumentHosts.nearby(player.level(),player.getEyePosition(),8);
         var selected=levelGauge?null:InstrumentHosts.select(hosts,player.getEyePosition(),player.getLookAngle(),reach,kind,remove);
         if(!remove&&kind!=null){var pipeHit=InstrumentHosts.pipeSelection(player,kind);if(pipeHit!=null)selected=pipeHit;}
+        // A click on a vessel installs at its place out of reach too: its gauge place nearest the click, its fitting's place.
+        if(!remove&&kind!=null&&selected==null)selected=InstrumentHosts.clickedMount(player,kind);
         var fitting=levelGauge||remove?InstrumentHosts.selectFitting(hosts,player.getEyePosition(),player.getLookAngle(),reach,remove,vessel):null;
+        if(!remove&&levelGauge&&fitting==null)fitting=InstrumentHosts.clickedFitting(player,vessel);
         if(selected!=null&&fitting!=null&&fitting.distance()<selected.distance())selected=null;
         InstrumentHosts.Host host;String mount;UUID instance;Instrument.Type type;GaugeSettings settings=null;
         if(selected!=null){
@@ -55,7 +58,7 @@ public final class InstrumentService {
             else{if(host.occupied(selected.mount())||!InstrumentHosts.clear(player.level(),host,selected.mount())||host.pipe()&&occupied(host.identity()))return;settings=held.get(ModItems.GAUGE_SETTINGS.get());if(settings==null||settings.kind()!=kind)return;instance=UUID.randomUUID();type=kind==GaugeSettings.Kind.PRESSURE?Instrument.Type.PRESSURE:Instrument.Type.TEMPERATURE;}
         }else if(fitting!=null){
             host=fitting.host();mount=fitting.mount().id();
-            if(!InstrumentHosts.reachable(player,host,fitting.mount()))return;
+            if(!(remove?InstrumentHosts.reachable(player,host,fitting.mount()):InstrumentHosts.installable(player,host,fitting.mount())))return;
             boolean relief=fitting.mount() instanceof InstrumentHosts.ReliefValve;
             if(remove){var old=relief?store.relief(host.identity()):store.legacy(host.identity());if(old==null)return;instance=old.instance();type=old.type();}
             else{
@@ -74,7 +77,7 @@ public final class InstrumentService {
         if(p.type().vessel()){
             // A safety valve to fit has its outlet toward the player (owner: "outlet should face the user when placed").
             var mount=p.type()==Instrument.Type.SAFETY_VALVE&&p.install()?InstrumentHosts.ReliefValve.of(host,InstrumentHosts.toward(player.getLookAngle())):InstrumentHosts.vesselFitting(host,p.type());
-            if(mount==null||!mount.id().equals(p.key().mount())||!InstrumentHosts.reachable(player,host,mount))return;
+            if(mount==null||!mount.id().equals(p.key().mount())||!(p.install()?InstrumentHosts.installable(player,host,mount):InstrumentHosts.reachable(player,host,mount)))return;
             boolean relief=p.type()==Instrument.Type.SAFETY_VALVE;
             if(p.install()){
                 if(!held.is(item(p.type()).getItem())||!InstrumentHosts.clear(level,host,mount)||relief&&host.pipe()&&(InstrumentHosts.legacy(host.entity().getBlockState())!=null||!store.host(host.identity()).isEmpty()||!store.sensors(host.identity()).isEmpty())||store.installFitting(p)==null)return;
@@ -93,7 +96,7 @@ public final class InstrumentService {
             }
         }else{
             var mount=host.mount(p.key().mount());
-            if(p.install()){if((!(held.getItem() instanceof GaugeItem gauge)||gauge.kind()!=p.settings().kind())||!p.settings().equals(held.get(ModItems.GAUGE_SETTINGS.get()))||mount==null||host.occupied(mount)||!InstrumentHosts.clear(level,host,mount)||!mount.kinds().contains(p.settings().kind())||host.pipe()&&!store.host(host.identity()).isEmpty()||!(host.pipe()?InstrumentHosts.pipeReachable(player,host):InstrumentHosts.reachable(player,host,mount)))return;if(store.install(p)==null)return;if(!player.isCreative())held.shrink(1);}
+            if(p.install()){if((!(held.getItem() instanceof GaugeItem gauge)||gauge.kind()!=p.settings().kind())||!p.settings().equals(held.get(ModItems.GAUGE_SETTINGS.get()))||mount==null||host.occupied(mount)||!InstrumentHosts.clear(level,host,mount)||!mount.kinds().contains(p.settings().kind())||host.pipe()&&!store.host(host.identity()).isEmpty()||!(host.pipe()?InstrumentHosts.pipeReachable(player,host):InstrumentHosts.installable(player,host,mount)))return;if(store.install(p)==null)return;if(!player.isCreative())held.shrink(1);}
             else {if(!held.is(ModItems.ACCESSORY_WRENCH.get()))return;if(p.type()==Instrument.Type.PRESSURE||p.type()==Instrument.Type.TEMPERATURE){if(mount==null||!InstrumentHosts.reachable(player,host,mount))return;var removed=store.remove(p.key(),p.instance());if(removed==null)return;refund(player,level,host.entity().getBlockPos(),item(removed));samples.remove(removed.instance());}else{if(InstrumentHosts.legacy(host.entity().getBlockState())!=p.type()||!(host.entity() instanceof com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity pipe)||InstrumentHosts.PipeAccessory.of(pipe)==null||!InstrumentHosts.reachable(player,host,InstrumentHosts.PipeAccessory.of(pipe))||store.legacy(host.identity())==null||!store.legacy(host.identity()).instance().equals(p.instance())||!world.removePipeAccessory(host.identity(),plateLoss(store.legacy(host.identity()))))return;var recovered=store.removeLegacy(host.identity(),p.instance());if(recovered==null)return;recoverSensors(host.identity(),player,level,host.entity().getBlockPos(),true);clearLegacy(host);refund(player,level,host.entity().getBlockPos(),item(recovered));}}
         }
         sync(host);world.markViewDirty(host.identity());player.inventoryMenu.broadcastChanges();
@@ -118,7 +121,7 @@ public final class InstrumentService {
         if(chosen==null||mount==null){sensorNotice(player,"unsupported");return;}
         if(!permission(player,chosen,player.getItemInHand(hand)))return;
         boolean pipeTap=chosen.pipe()&&mount.id().startsWith("pipe_");
-        if(!InstrumentHosts.reachable(player,chosen,mount)&&!(pipeTap&&InstrumentHosts.pipeReachable(player,chosen))){sensorNotice(player,"reach");return;}
+        if(!InstrumentHosts.installable(player,chosen,mount)&&!(pipeTap&&InstrumentHosts.pipeReachable(player,chosen))){sensorNotice(player,"reach");return;}
         var key=new Instrument.Key(chosen.identity(),mount.id());
         if(store.sensor(key)!=null||store.get(key)!=null||pipeTap&&occupied(chosen.identity())){sensorNotice(player,"occupied");return;}
         if(!InstrumentHosts.clear(player.level(),chosen,mount)){sensorNotice(player,"blocked");return;}

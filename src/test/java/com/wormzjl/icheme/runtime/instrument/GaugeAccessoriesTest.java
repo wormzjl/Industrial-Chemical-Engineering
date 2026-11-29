@@ -61,7 +61,7 @@ class GaugeAccessoriesTest {
                 buffer.release();
             }
         }
-        for (double diameter : new double[]{Double.NaN, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, 0, -.1, .0009, .8001, 1}) {
+        for (double diameter : new double[]{Double.NaN, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, 0, -.1, .0009, .9501, 1}) {
             assertThrows(IllegalArgumentException.class, () -> new PipelineToolItem.Settings(diameter));
             assertTrue(PipelineToolItem.Settings.CODEC.parse(NbtOps.INSTANCE, DoubleTag.valueOf(diameter)).error().isPresent());
             var buffer = Unpooled.buffer();

@@ -50,14 +50,14 @@ final class ProcessEquipmentOverviewRender {
     private static List<Example> remaining() {
         return List.of(
                 new Example("kettle-pool", "Kettle reboiler · Shell pool", ProcessEquipmentFigure.Kind.KETTLE,
-                        List.of("Overview", "Control", "Datasheet"), new String[]{"Feed"}, new String[]{"Vapour", "Liquid"}, true),
+                        List.of("Overview", "Datasheet"), new String[]{"Feed"}, new String[]{"Vapour", "Liquid"}, true),
                 new Example("kettle-tubes", "Kettle reboiler · Tubes", ProcessEquipmentFigure.Kind.KETTLE,
-                        List.of("Overview", "Control", "Datasheet"), new String[]{"In"}, new String[]{"Out"}, false),
+                        List.of("Overview", "Datasheet"), new String[]{"In"}, new String[]{"Out"}, false),
                 new Example("still-pot", "Batch still · Pot", ProcessEquipmentFigure.Kind.STILL,
-                        List.of("Overview", "Control", "Datasheet"), new String[]{"Feed", "Fuel"},
+                        List.of("Overview", "Datasheet"), new String[]{"Feed", "Fuel"},
                         new String[]{"Gas", "Drain", "Prod."}, true),
                 new Example("still-water", "Batch still · Condenser", ProcessEquipmentFigure.Kind.STILL,
-                        List.of("Overview", "Control", "Datasheet"), new String[]{"Water"}, new String[]{"Water out"}, false),
+                        List.of("Overview", "Datasheet"), new String[]{"Water"}, new String[]{"Water out"}, false),
                 new Example("ejector", "Steam ejector", ProcessEquipmentFigure.Kind.EJECTOR,
                         List.of("Overview", "Datasheet"), new String[]{"Suction", "Steam"}, new String[]{"Out"}, false),
                 new Example("reservoir", "Fluid Reservoir", ProcessEquipmentFigure.Kind.RESERVOIR,
@@ -80,7 +80,7 @@ final class ProcessEquipmentOverviewRender {
         boolean readings = layout.compact() && d.end;
         d.title(example.title());
         d.tabs(0, example.tabs().toArray(String[]::new));
-        d.status(t.get("flowing"), Palette.MUTED);
+        d.status(t.get("flowing") + (example.kind() == ProcessEquipmentFigure.Kind.VALVE ? " · ERODED TRIM" : ""), Palette.MUTED);
         if (layout.compact()) {
             EquipmentOverviewPrototypes.tab(d, layout.vesselTab(), t.get("overview.diagram"), !readings);
             EquipmentOverviewPrototypes.tab(d, layout.readingsTab(), t.get("device_group.readings"), readings);
@@ -153,7 +153,20 @@ final class ProcessEquipmentOverviewRender {
                 example.kind() == ProcessEquipmentFigure.Kind.FILTER, null, null, lead, null,
                 List.of(GuiPrototypes.meter("temperature", "35.0", "°C"), GuiPrototypes.meter("pressure", "238.0", "kPa"),
                         GuiPrototypes.meter("throughput", "64.8", "kg/min")));
-        return DeviceColumn.rows(input, t);
+        // A control valve shows its trim (batch 2026-11-28-engine-equipment-tweaks): eroded to 22 % by cavitation, 10 min of play left.
+        if (valve) input = input.withIntegrity(null, new DeviceColumn.Trim("22.0", "10.0", "Cavitation"));
+        // A heat side's controls under its readings (batch 2026-11-28-old-gui-removal, Control A): a kettle's tubes on duty, a still's condenser water on its outlet.
+        var pane = switch (example.id()) {
+            case "kettle-tubes" -> com.wormzjl.icheme.client.gui.common.HeatControlColumn.overview(DeviceColumn.rows(input, t), DoorRemovalPrototypes.heat("KETTLE", "TUBE"), t);
+            case "still-water" -> com.wormzjl.icheme.client.gui.common.HeatControlColumn.overview(DeviceColumn.rows(input, t), DoorRemovalPrototypes.heat("STILL", "WATER"), t);
+            // A one-block tank's valves on its Overview, under its readings (the Accessory page's settings).
+            case "reservoir" -> DeviceColumn.beforeWall(DeviceColumn.rows(input, t), DeviceColumn.accessories(DeviceColumn.blanketValve(true, "kPa", "110.0", "101.3", t),
+                    DeviceColumn.reliefValve(true, "kPa", "320.0", null, "0", "kg/min", true, t)), t);
+            default -> DeviceColumn.rows(input, t);
+        };
+        var rows = new ArrayList<>(pane);
+        rows.addAll(DeviceColumn.closing(input, t));
+        return rows;
     }
 
     private static List<CompositionCard<String, com.wormzjl.icheme.client.gui.common.CompositionPhase>> equipmentCards(

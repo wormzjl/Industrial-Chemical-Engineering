@@ -55,7 +55,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 | `MotorDesign`, `GearboxDesign` | Motor and generator (terminal box = FE port); a parallel-shaft gearbox | 223, 161 |
 | `VacuumPumpDesign`, `EjectorDesign` | Liquid ring and dry screw vacuum pumps (models from `VacuumPump`); a steam ejector | 287, 119 |
 | `PlungerPumpDesign` | A triplex plunger pump (models from `PlungerPump`, size the model's number): a monoblock on its base with its power end, cradle, cover, dampener and riser | 224 |
-| `PrimeMoverDesign` | V-bank combustion engines with end radiators and guarded animated fans. Exposed gas turbine packages have an integral stack and optional steam heat recovery. Both exhaust layouts use the same stack geometry for a given duty. | |
+| `PrimeMoverDesign` | V-bank combustion engines with end radiators and guarded animated fans. Exposed gas turbine packages have an integral stack and optional steam heat recovery. Both exhaust layouts use the same stack geometry for a given duty. A gas turbine's body starts `TURBINE_SLEEVE` (1.45 m) behind the exhaust duct's neck, so its nozzles keep their blocks; `TURBINE_LAYOUT_REVISION` 18. | |
 | **Other units** | | |
 | `BatchStillDesign`, `BatchStillOptions` | A batch still (`StillPlan`, `FUEL_BORE`) and its options, a fact of its shape | 475, 107 |
 | `FlareStackDesign`, `ChimneyDesign` | An elevated flare by its tip; a steel stack or a brick chimney | 81, 159 |
@@ -133,4 +133,4 @@ Offline: `tools/new-units/` (sweeps every size through the walk, climb and pipe 
 - `withTrays` and `withFeed` drop a column's components; `withComponents(null)` drops its operating point.
 - New kinds join the simulator (`FlowsheetCatalog`), the reference items and pages (`EquipmentInfoCoverageTest`, `GuideCoverageTest`, [tutorial.md](tutorial.md)); a renamed kind needs a `ShapeRepair` alias and an item alias.
 
-**Snapshot:** `ab6327a21`, 2026-11-28.
+**Snapshot:** `ab6327a21`, 2026-11-28 (this batch), with `main`'s `12fcece02`, 2026-11-29, merged.

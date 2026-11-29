@@ -344,8 +344,9 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
                 } else if(pipe&&neighbour instanceof EquipmentShellBlockEntity shell) {
                     var nozzle=shell.nozzleFacing(direction.getOpposite());
                     // The vessel's flange is the pipe's size, its neck too (owner decision 2026-10-21: a 1 m pipe has a 1 m root): the pipe's flange matches it.
+                    // A nozzle takes at most PipeSizes.MAX_BORE (owner 2026-11-28): a larger line reduces to it at the face.
                     if(nozzle!=null){
-                        code=PipeSizes.code(PipeSizes.outside(bore));flanged=true;
+                        code=PipeSizes.code(PipeSizes.outside(Math.min(bore,PipeSizes.MAX_BORE)));flanged=true;
                     }
                 }
             }
@@ -415,7 +416,7 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
         super.loadAdditional(tag,registries);instruments.read(tag);identity=tag.getLong("FluidIdentity");lastView=null;
         serverExchangerConnection = Integer.MIN_VALUE;
         joints=readJoints(tag);paint=readPaint(tag);secondary=readSecondary(tag,paint);name=DeviceNames.read(tag,"pipe_compat at="+worldPosition.toShortString());
-        if(tag.contains("Bore")){double read=tag.getDouble("Bore");if(read>0&&read<=com.wormzjl.icheme.science.equipment.PipeSizes.MAX_BORE)bore=read;}
+        if(tag.contains("Bore")){double read=tag.getDouble("Bore");if(read>0&&read<=com.wormzjl.icheme.science.equipment.PipeSizes.MAX_LINE_BORE)bore=read;}
         if(tag.contains("Faces")){var read=tag.getByteArray("Faces");if(read.length==6)for(int i=0;i<6;i++){int v=read[i]&255;faces[i]=(byte)(Math.min(64,v&127)|v&FLANGED);}}
         // Drawn state from the update tag only: ten bits a face, the bits past the six faces cleared.
         offsets=tag.getLong("Offsets")&(1L<<60)-1;

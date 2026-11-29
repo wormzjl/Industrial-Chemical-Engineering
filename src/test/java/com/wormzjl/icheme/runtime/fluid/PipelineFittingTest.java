@@ -379,10 +379,12 @@ class PipelineFittingTest {
             if(mask!=0)expected=SightGlassGeometry.supports(mask)&&(mask&3)==0;
             assertEquals(expected,InlineMoverGeometry.supports(mask,face));
         }
-        for(int face:new int[]{2,3,4,5})for(double bore:new double[]{.001,.05,.2,.21,.4,1})for(boolean compressor:List.of(false,true)){
+        for(int face:new int[]{2,3,4,5})for(double bore:new double[]{.001,.05,.2,.21,.4,.8,1})for(boolean compressor:List.of(false,true)){
             var key=new LineGeometry.Key(Kind.PIPE,face,3<<(face&~1),PipeSizes.code(PipeSizes.outside(bore)),0,0,false);var polygons=InlineMoverGeometry.polygons(key,compressor,false);
             assertFalse(polygons.isEmpty());double top=0;for(var p:polygons)for(int i=0;i<p.positions().length;i++){assertTrue(Double.isFinite(p.positions()[i]));if(i%3==1)top=Math.max(top,p.positions()[i]);}assertTrue(top>1,"upright motor can exceed one block");assertTrue(polygons.stream().anyMatch(p->p.material()==Mesh.Material.GUARD),"body-owned flow arrow");
-            boolean foot=false;for(var p:polygons){boolean base=p.material()==Mesh.Material.MACHINE&&p.normals()[1]<-.9;for(int i=1;i<p.positions().length;i+=3){assertTrue(p.positions()[i]>=-1e-9,"supporting block stays clear");base&=Math.abs(p.positions()[i])<1e-9;}foot|=base;}assertTrue(foot,"a support foot rests on the block below");
+            // Above a nozzle's largest the line's own flanges pass the block below (owner 2026-11-28); the mover stays clear.
+            double od=PipeSizes.outsideOf(key.outside()),rim=od>PipeSizes.MAX_OUTSIDE?.5-PipeSizes.lineFlange(od)/2:0;
+            boolean foot=false;for(var p:polygons){boolean base=p.material()==Mesh.Material.MACHINE&&p.normals()[1]<-.9;boolean line=p.material()==Mesh.Material.FLANGE||p.material()==Mesh.Material.BOLT||p.material()==Mesh.Material.OPENING||p.material()==Mesh.Material.PIPE;for(int i=1;i<p.positions().length;i+=3){assertTrue(p.positions()[i]>=(line?rim:0)-1e-9,"supporting block stays clear");base&=Math.abs(p.positions()[i])<1e-9;}foot|=base;}assertTrue(foot,"a support foot rests on the block below");
             int axis=face<4?2:0;for(int end=0;end<=1;end++){
                 boolean flange=false;for(var p:polygons){boolean at=p.material()==Mesh.Material.FLANGE&&p.normals()[axis]*(end==0?-1:1)>.9;for(int i=axis;i<p.positions().length;i+=3)at&=Math.abs(p.positions()[i]-end)<1e-9;flange|=at;}
                 assertEquals(bore>.2,flange,"large-bore connection flange is on the block face");

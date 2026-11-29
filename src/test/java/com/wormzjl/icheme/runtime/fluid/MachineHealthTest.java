@@ -679,6 +679,11 @@ class MachineHealthTest {
 
         /** {@code saved}: the health facts; {@code flow}: the valve's mass flow, kg/s; {@code sand}: the solid kilograms of 10 kg moved. */
         Trim(Map<Long, Double> saved, FlowControl.ControlValve control, double flow, double sand) {
+            this(saved, control, flow, sand, PassiveStepSolver.PipeObservation.ValveWear.NONE);
+        }
+
+        /** {@code valve}: its row's cavitation or flashing read (batch 2026-11-28-engine-equipment-tweaks). */
+        Trim(Map<Long, Double> saved, FlowControl.ControlValve control, double flow, double sand, PassiveStepSolver.PipeObservation.ValveWear valve) {
             coordinator = new IslandCoordinator(new IslandCoordinator.Dispatcher() {
                 public int availableWorkers() {
                     return 0;
@@ -711,7 +716,9 @@ class MachineHealthTest {
                     : com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY;
             var moved = new PipeTransfer(VALVE_PIPE, new PipeTransfer.Stream(10, new double[3][n], new double[3], solids), new PipeTransfer.Stream(0, new double[3][n], new double[3]));
             var row = new PassiveStepSolver.PipeObservation(VALVE_PIPE, 3e5 - DROP, 101325, 0, 0, DENSITY, 298.15, flow != 0, List.of(1.0), List.of(0.0), flow, DENSITY, List.of(),
-                    Double.NaN, false, Double.NaN, Double.NaN, Double.NaN, DROP, PassiveStepSolver.PipeObservation.Cavitation.NONE, Double.NaN);
+                    Double.NaN, false, Double.NaN, Double.NaN, Double.NaN, DROP, PassiveStepSolver.PipeObservation.Cavitation.NONE, Double.NaN)
+                    .withValve(DROP, valve == PassiveStepSolver.PipeObservation.ValveWear.NONE ? PassiveStepSolver.PipeObservation.Cavitation.NONE
+                            : valve.sigma() >= 1 ? PassiveStepSolver.PipeObservation.Cavitation.CAVITATING : PassiveStepSolver.PipeObservation.Cavitation.FLASHING, valve);
             result = new PassiveIntervalSolver.Result(graph, 5, new double[]{flow}, 1, 0, 0, List.of(), Map.of(), List.of(FlowControl.Mode.PASSIVE), new double[1], new double[]{flow},
                     List.of(moved), List.of(row), Map.of());
             coordinator.register(new IslandCoordinator.Snapshot(1, 0, graph, new IslandClock.Snapshot(0, 0, 0, 100), Optional.of(result), "READY"), model);
@@ -768,6 +775,48 @@ class MachineHealthTest {
         fast.integrity = new Integrity.Settings(true, 10, true, true, true, 10);
         fast.health.booked(1, 0, 100, fast.result);
         assertEquals(50 * rate, fast.health.rate(VALVE), 1e-15 + 1e-12 * rate);
+    }
+
+    /**
+     * Batch 2026-11-28-engine-equipment-tweaks, CONTROL_VALVE_DAMAGE_PLAN.md: cavitation by its σ and flashing by its outlet's
+     * droplets wear a trim as particles do, each in health per corrosion year, summed; its fault is the largest term.
+     */
+    @Test
+    void aValveTrimWearsByCavitationAndFlashingAndNamesTheLargest() {
+        // Cavitation at σ 1.3 over its 4 bar drop: P1 − Pv 5.2 bar.
+        var cavitating = new PassiveStepSolver.PipeObservation.ValveWear(1.3, 0, 0, 0);
+        var c = new Trim(Map.of(), OWN, 1, 0, cavitating);
+        c.health.booked(1, 0, 100, c.result);
+        double ic = com.wormzjl.icheme.science.integrity.ErosionLaw.cavitation(1.3, DROP);
+        assertTrue(ic > 0, "σ 1.3 is under incipient damage at 5.2 bar");
+        double rate = com.wormzjl.icheme.science.integrity.ErosionLaw.perYear(ic, 500);
+        assertEquals(rate, c.health.rate(VALVE), 1e-15);
+        assertEquals(1 - rate * 100 / 20.0, c.health.health(VALVE), 1e-12);
+        assertEquals(Wear.Fault.CAVITATION, c.health.fault(VALVE));
+        // Flashing: 90 % vapour by volume, 90 % liquid by mass, at 50 m/s in the outlet.
+        var flashing = new PassiveStepSolver.PipeObservation.ValveWear(Double.NaN, .9, .9, 50);
+        var fl = new Trim(Map.of(), OWN, 1, 0, flashing);
+        fl.health.booked(1, 0, 100, fl.result);
+        double ifl = com.wormzjl.icheme.science.integrity.ErosionLaw.flashing(.9, .9, 50);
+        assertEquals(com.wormzjl.icheme.science.integrity.ErosionLaw.perYear(ifl, 500), fl.health.rate(VALVE), 1e-15);
+        assertEquals(Wear.Fault.FLASHING, fl.health.fault(VALVE));
+        // Particles and cavitation together: the sum, named by the larger.
+        var both = new Trim(Map.of(), OWN, 1, 1, cavitating);
+        both.health.booked(1, 0, 100, both.result);
+        double ip = com.wormzjl.icheme.science.integrity.ErosionLaw.trimSolids(.1, com.wormzjl.icheme.science.integrity.ErosionLaw.trimSpeed(DROP, DENSITY));
+        assertEquals(com.wormzjl.icheme.science.integrity.ErosionLaw.perYear(ip + ic, 500), both.health.rate(VALVE), 1e-15);
+        assertEquals(ip >= ic ? Wear.Fault.SOLIDS : Wear.Fault.CAVITATION, both.health.fault(VALVE));
+        // Above incipient damage, or with erosion off: no wear and no record.
+        var plain = new Trim(Map.of(), OWN, 1, 0, new PassiveStepSolver.PipeObservation.ValveWear(2.0, 0, 0, 0));
+        plain.health.booked(1, 0, 100, plain.result);
+        assertEquals(0, plain.health.rate(VALVE));
+        plain.health.flush();
+        assertTrue(plain.ledger.health().isEmpty(), "a trim that never wore keeps no record");
+        var off = new Trim(Map.of(), OWN, 1, 0, cavitating);
+        off.integrity = new Integrity.Settings(true, 20, true, false, true, 10);
+        off.health.booked(1, 0, 100, off.result);
+        assertEquals(0, off.health.rate(VALVE));
+        assertNull(off.health.fault(VALVE));
     }
 
     @Test

@@ -99,6 +99,14 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
 
         void resize(PhysicalFluidTopology.Position shaft, int pixels);
 
+        /**
+         * The drawn diameter, px, of driven unit {@code unit}'s shaft end, where its train joins it (its built shape's
+         * {@code ShapeRasterizer.Shaft#pixels}); 0 where it has no shape (a Create coupling) or none is known.
+         */
+        default int drawnPixels(ShaftUnit unit) {
+            return 0;
+        }
+
         /** The Create coupling at {@code coupling} draws {@code impact} su per rpm on its Create network from now (W6b). */
         default void stress(PhysicalFluidTopology.Position coupling, double impact) {
         }
@@ -753,22 +761,58 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         return 0;
     }
 
-    /** Sets each shaft block's drawn size from its train's rated torque there (reading A35): the driver's rating at the shaft's speed. */
+    /**
+     * Sets each shaft block's drawn size from its train's rated torque there (reading A35): the driver's rating at the shaft's
+     * speed. A creative motor has no rating of its own (its power limit is a test setting), so its train, its own shaft stub
+     * included, draws the torque of the machines it drives at their drawn sizes ({@link #usersTorque}); a creative motor that
+     * drives none draws the default size.
+     */
     private void resize() {
         var units = topology.shafts();
         sizes.keySet().retainAll(units.keySet());
+        var drawn = new HashSet<Long>();
         for (var run : runs.values()) {
             var d = run.train.driver() == 0 ? null : units.get(run.train.driver());
             double rated = d == null ? 0 : driver(d).limit(), rpm = d == null ? 0 : d.designSpeed();
-            if (d != null && d.kind() == ShaftNetwork.Kind.CREATIVE_MOTOR || d != null && (d.kind() == ShaftNetwork.Kind.CREATE_COUPLING||createDrivers.contains(d.id()))) rpm = driver(d).setSpeed();
+            boolean creative = d != null && d.kind() == ShaftNetwork.Kind.CREATIVE_MOTOR;
+            if (creative || d != null && (d.kind() == ShaftNetwork.Kind.CREATE_COUPLING||createDrivers.contains(d.id()))) rpm = driver(d).setSpeed();
+            double users = creative ? usersTorque(run.train, units) : 0;
             for (var e : run.train.shafts().entrySet()) {
                 double speed = rpm * e.getValue();
-                int pixels = d == null || speed <= 0 ? com.wormzjl.icheme.science.equipment.ProcessUnit.SHAFT_DEFAULT_SIZE
+                int pixels = d == null || speed <= 0 || creative && !(users > 0) ? com.wormzjl.icheme.science.equipment.ProcessUnit.SHAFT_DEFAULT_SIZE
+                        : creative ? com.wormzjl.icheme.science.equipment.ProcessUnit.shaftPixels(users / e.getValue())
                         : com.wormzjl.icheme.science.equipment.ProcessUnit.shaftPixels(com.wormzjl.icheme.science.equipment.ProcessUnit.torque(rated / 1000, speed));
                 var u = units.get(e.getKey());
                 if (u != null && !Objects.equals(sizes.put(u.id(), pixels), pixels)) host.resize(u.position(), pixels);
             }
+            if (creative) {
+                int pixels = users > 0 ? com.wormzjl.icheme.science.equipment.ProcessUnit.shaftPixels(users) : com.wormzjl.icheme.science.equipment.ProcessUnit.SHAFT_DEFAULT_SIZE;
+                drawn.add(d.id());
+                if (!Objects.equals(sizes.put(d.id(), pixels), pixels)) host.resize(d.position(), pixels);
+            }
         }
+        // A creative motor that drives no train (alone, or beside a second driver) draws the default stub.
+        for (var u : units.values()) {
+            if (u.kind() != ShaftNetwork.Kind.CREATIVE_MOTOR || drawn.contains(u.id())) continue;
+            int pixels = com.wormzjl.icheme.science.equipment.ProcessUnit.SHAFT_DEFAULT_SIZE;
+            if (!Objects.equals(sizes.put(u.id(), pixels), pixels)) host.resize(u.position(), pixels);
+        }
+    }
+
+    /**
+     * The torque at the driver, N·m, of the machines {@code train} drives, each at its drawn shaft size: a member's drawn
+     * torque {@code T_m} ({@link com.wormzjl.icheme.science.equipment.ProcessUnit#drawnTorque}) over its speed share
+     * {@code r_m}, {@code Σ T_m r_m}; a shaft at share {@code s} carries {@code Σ T_m r_m / s}. With one machine on a
+     * direct line every shaft draws that machine's own size. 0 where no member has a drawn size.
+     */
+    private double usersTorque(ShaftNetwork.Train train, Map<Long, ShaftUnit> units) {
+        double torque = 0;
+        for (var m : train.driven()) {
+            var u = units.get(m.id());
+            int pixels = u == null ? 0 : host.drawnPixels(u);
+            if (pixels > 0 && m.ratio() > 0) torque += com.wormzjl.icheme.science.equipment.ProcessUnit.drawnTorque(pixels) * m.ratio();
+        }
+        return torque;
     }
 
     /** Process time against online time: the coordinator's ({@link IslandCoordinator#time}). */
@@ -795,7 +839,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         // The prime movers' fuel valves and steam coils' gas.
         if (primeMovers != null) primeMovers.plans(graph, fuelTargets, out, start, fuel -> health != null && health.failed(fuel));
         // The flares' tip limits.
-        if (flares != null) flares.plans(graph, out);
+        if (flares != null) flares.plans(island, graph, coordinator.model(island), out);
         if (!shares.isEmpty() || !governorTargets.isEmpty()) for (var pipe : graph.pipes()) {
             long id = graph.reservoirs().get(pipe.first()).id();
             ShaftPlan plan = null;
@@ -935,7 +979,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             }
         }
         // The flares' flow, heat and status.
-        if (flares != null) flares.booked(start, end, result);
+        if (flares != null) flares.booked(island, start, end, result, coordinator.model(island));
         // The chimneys' release and status.
         if (chimneys != null) {
             chimneys.sync();

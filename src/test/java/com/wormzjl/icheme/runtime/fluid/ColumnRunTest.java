@@ -2361,19 +2361,19 @@ class ColumnRunTest {
         world.runTo(3800);
         assertEquals(Condition.LEAKING,Condition.binding(ops.conditions(unit)).condition(),ops.status(unit));
         var answers=new ArrayList<Integrity.Outcome>();
-        ops.queueRepair(unit,answers::add);ops.queueClean(unit,answers::add);ops.apply();
-        assertEquals(List.of(Integrity.Outcome.NOT_IDLE,Integrity.Outcome.NOT_IDLE),answers,"refused while it runs");
+        ops.queueRepair(unit,answers::add);ops.apply();
+        assertEquals(List.of(Integrity.Outcome.NOT_IDLE),answers,"refused while it runs");
         var table=ops.run(unit).table;var enthalpy=ops.run(unit).enthalpy;
         ops.stop(unit,false,edits->world.registry.submit(edits,world.ledger.nextIdentity(),null));
         world.runTo(4200);
         assertFalse(world.ledger.column(unit).running(),ops.status(unit));
         answers.clear();
-        ops.queueRepair(unit,answers::add);ops.queueRepair(unit,answers::add);ops.queueClean(unit,answers::add);ops.queueClean(unit,answers::add);
+        ops.queueRepair(unit,answers::add);ops.queueRepair(unit,answers::add);double fouled=world.ledger.column(unit).trayFouling();
         assertEquals(List.of(),answers,"answered at the engine's drain");
         ops.apply();
-        assertEquals(List.of(Integrity.Outcome.REPAIRED,Integrity.Outcome.NOTHING_TO_REPAIR,Integrity.Outcome.CLEANED,Integrity.Outcome.NOTHING_TO_REPAIR),answers);
+        assertEquals(List.of(Integrity.Outcome.REPAIRED,Integrity.Outcome.NOTHING_TO_REPAIR),answers);
         u=world.ledger.column(unit);
-        assertEquals(0,u.wallLoss(),0);assertEquals(0,u.trayFouling(),0);assertFalse(u.running());
+        assertEquals(0,u.wallLoss(),0);assertEquals(fouled,u.trayFouling(),0,"a repair leaves the trays' deposit");assertFalse(u.running());
         answers.clear();ops.queueRepair(Long.MAX_VALUE,answers::add);ops.apply();
         assertEquals(List.of(Integrity.Outcome.NOTHING_TO_REPAIR),answers,"no such unit");
         // A Start again: its ports in their places, its table installed; the repaired column takes its feed.

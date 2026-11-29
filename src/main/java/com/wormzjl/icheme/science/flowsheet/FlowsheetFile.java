@@ -260,31 +260,39 @@ public final class FlowsheetFile {
             }
             json.add("solids", solids);
         }
-        if (feed.crude() != null) {
-            var crude = new JsonObject();
-            crude.addProperty("label", feed.crude().label());
-            if (!feed.crude().factors().isEmpty()) {
-                var factors = new JsonObject();
-                feed.crude().factors().forEach(factors::addProperty);
-                crude.add("factors", factors);
-            }
-            if (!feed.crude().targets().isEmpty()) {
-                var targets = new JsonObject();
-                feed.crude().targets().forEach(targets::addProperty);
-                crude.add("targets", targets);
-            }
-            if (!feed.crude().carriers().isEmpty()) {
-                var carriers = new JsonObject();
-                feed.crude().carriers().forEach((tag, row) -> {
-                    var on = new JsonObject();
-                    row.forEach(on::addProperty);
-                    carriers.add(tag, on);
-                });
-                crude.add("carriers", carriers);
-            }
-            json.add("crude", JsonFields.beside(crude, feed.crude().unknown()));
-        }
+        if (feed.crude() != null) json.add("crude", crude(feed.crude()));
         return JsonFields.beside(json, feed.unknown());
+    }
+
+    /** A feed's crude as the file writes it; a composition on the clipboard carries it the same way (batch 2026-11-28-engine-equipment-tweaks). */
+    public static JsonObject crude(Flowsheet.Crude given) {
+        var crude = new JsonObject();
+        crude.addProperty("label", given.label());
+        if (!given.factors().isEmpty()) {
+            var factors = new JsonObject();
+            given.factors().forEach(factors::addProperty);
+            crude.add("factors", factors);
+        }
+        if (!given.targets().isEmpty()) {
+            var targets = new JsonObject();
+            given.targets().forEach(targets::addProperty);
+            crude.add("targets", targets);
+        }
+        if (!given.carriers().isEmpty()) {
+            var carriers = new JsonObject();
+            given.carriers().forEach((tag, row) -> {
+                var on = new JsonObject();
+                row.forEach(on::addProperty);
+                carriers.add(tag, on);
+            });
+            crude.add("carriers", carriers);
+        }
+        return JsonFields.beside(crude, given.unknown());
+    }
+
+    /** A crude as {@link #crude(Flowsheet.Crude)} writes it, refused by a {@link FlowsheetFailure} where it is damaged. */
+    public static Flowsheet.Crude crude(JsonObject json) {
+        return crude(new JsonFields(json, "crude"));
     }
 
     private static JsonObject settings(FlowsheetSolver.Settings settings) {

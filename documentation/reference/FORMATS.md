@@ -52,24 +52,24 @@ Every payload registrar of the mod carries one version, [`network/NetworkProtoco
 
 | Registrar | Value | Declared at | Read by |
 |---|---|---|---|
-| Fluid menu, edits, tank watch, converter view, conversion rules sync | `icheme-28` (was `fluid-24`) | `NetworkProtocol#VERSION` | `FluidNetwork.register` |
-| Sight glass watch and display | `icheme-28` (was `sight-glass-3`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
-| Mover and driver watches | `icheme-28` (was `mover-4`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
-| Flare display | `icheme-28` (was `flare-2`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
-| Still display | `icheme-28` (was `still-1`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
-| Gauge watch, display and save | `icheme-28` (was `instruments-1`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
-| Pipe tool settings | `icheme-28` (was `pipeline-tool-5`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
-| Equipment constructor, rename, far silhouettes, repair and structure state | `icheme-28` (was `equipment-23`) | `NetworkProtocol#VERSION` | `EquipmentNetwork.register` |
-| Machine assemblies | `icheme-28` (was `assembly-6`) | `NetworkProtocol#VERSION` | `AssemblyNetwork.register` |
-| Machine pages | `icheme-28` (was `machine-4`) | `NetworkProtocol#VERSION` | `MachineNetwork.register` |
-| Controllers, DCS and alarm beacons | `icheme-28` (was `control-5`) | `NetworkProtocol#VERSION` | `ControlNetwork.register` |
-| Shared line commands | `icheme-28` (was `lines-1`) | `NetworkProtocol#VERSION` | `LineNetwork.register` |
-| Shaft speeds | `icheme-28` (was `rotation-1`) | `NetworkProtocol#VERSION` | `RotationNetwork.register` (called from `FluidNetwork.registerDisplays`) |
-| Tutorial | `icheme-28` (was `tutorial-1`) | `NetworkProtocol#VERSION` | `TutorialNetwork.register` |
-| Process simulator | `icheme-28` (was `3`) | `NetworkProtocol#VERSION` | `ProcessSimulatorNetwork.register` |
-| Pollution map request and answer | `icheme-28` (joined at `icheme-2`, batch 2026-11-15-pollution-system WP9) | `NetworkProtocol#VERSION` | `PollutionMapNetwork.register` |
+| Fluid menu, edits, tank watch, converter view, conversion rules sync | `icheme-30` (was `fluid-24`) | `NetworkProtocol#VERSION` | `FluidNetwork.register` |
+| Sight glass watch and display | `icheme-30` (was `sight-glass-3`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
+| Mover and driver watches | `icheme-30` (was `mover-4`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
+| Flare display | `icheme-30` (was `flare-2`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
+| Still display | `icheme-30` (was `still-1`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
+| Gauge watch, display and save | `icheme-30` (was `instruments-1`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
+| Pipe tool settings | `icheme-30` (was `pipeline-tool-5`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
+| Equipment constructor, rename, far silhouettes, repair and structure state | `icheme-30` (was `equipment-23`) | `NetworkProtocol#VERSION` | `EquipmentNetwork.register` |
+| Machine assemblies | `icheme-30` (was `assembly-6`) | `NetworkProtocol#VERSION` | `AssemblyNetwork.register` |
+| Machine pages | `icheme-30` (was `machine-4`) | `NetworkProtocol#VERSION` | `MachineNetwork.register` |
+| Controllers, DCS and alarm beacons | `icheme-30` (was `control-5`) | `NetworkProtocol#VERSION` | `ControlNetwork.register` |
+| Shared line commands | `icheme-30` (was `lines-1`) | `NetworkProtocol#VERSION` | `LineNetwork.register` |
+| Shaft speeds | `icheme-30` (was `rotation-1`) | `NetworkProtocol#VERSION` | `RotationNetwork.register` (called from `FluidNetwork.registerDisplays`) |
+| Tutorial | `icheme-30` (was `tutorial-1`) | `NetworkProtocol#VERSION` | `TutorialNetwork.register` |
+| Process simulator | `icheme-30` (was `3`) | `NetworkProtocol#VERSION` | `ProcessSimulatorNetwork.register` |
+| Pollution map request and answer | `icheme-30` (joined at `icheme-2`, batch 2026-11-15-pollution-system WP9) | `NetworkProtocol#VERSION` | `PollutionMapNetwork.register` |
 
-Protocol version `icheme-27` is batch `2026-11-16-solute-reaction-system`'s, on `main` since release 0.37.0 (it used `icheme-6`, `icheme-8` and `icheme-10` on its branch before release 0.36.0 took up to `icheme-26`). Protocol version `icheme-28` is batch `2026-11-27-port-lines-and-desalter-unit`'s (WP5, the form of batch 2026-11-24-test-world-desalter): the constructor's payload appends a desalter's operating pressure, a double, Pa absolute (0: none). The next batch takes `icheme-29`.
+Protocol version `icheme-27` is batch `2026-11-16-solute-reaction-system`'s, on `main` since release 0.37.0 (it used `icheme-6`, `icheme-8` and `icheme-10` on its branch before release 0.36.0 took up to `icheme-26`). Protocol version `icheme-28` is batch `2026-11-27-port-lines-and-desalter-unit`'s (WP5, the form of batch 2026-11-24-test-world-desalter), on its branch only: the constructor's payload appends a desalter's operating pressure, a double, Pa absolute (0: none). `icheme-29` is batch `2026-11-28-engine-equipment-tweaks`'s (`icheme-28` is batch `2026-11-27-port-lines-and-desalter-unit`'s, on its branch): `icheme-27`'s payloads without the heat page's Clean (`FluidNetwork.CleanPayload`, `fluid_clean`) and the Operation page's `AssemblyNetwork.Action.CLEAN` (the action enum is now START, STOP, APPLY). `icheme-30` is the merge of `main` 0.37.3 into batch `2026-11-27-port-lines-and-desalter-unit`: `icheme-29`'s payloads with `icheme-28`'s desalter operating pressure. The next batch takes `icheme-31`.
 
 `icheme-9` (release 0.35.3) adds the partner coil duty, radiant duty limit, fouling resistance and wall condition to the furnace snapshot; the release before it uses `icheme-7`. `icheme-8` and then `icheme-10` were values of batch `2026-11-16-solute-reaction-system` on its branch only (a preset's contents, WP3b; `icheme-10` there is not the release's). `icheme-27` is the batch's: `icheme-26`'s payloads with a fluid edit's `contentsOf`, a preset's contents and the views' solute readings (a vessel's and a generator's contents, the desalter's readings, the column's reactions and wall attack). The fluid live JSON's `FluidView.Contents` also carries `carriers` (each component's own tags, kg per kg of it, at most 512 carriers of 64 tags each; a missing field reads none), for a vessel, a generator and a pipe's junction: display data, so no number of its own. A carrier states whether it is the water. A vessel nozzle's leaving `Port` carries `contents` too (what the stream takes of the stock's tags by the donor rule; missing: none). The Assembly Operation snapshot appends, after the reactions, the streams' contents (`OperationView.contents`: a count of at most 32 streams, each its kind, index, the eleven readings and the stated flag, then its carriers with id, water flag and tags); `icheme-27` is this batch's own unreleased number, so it takes no new one.
 

@@ -302,19 +302,18 @@ public final class IntegrityGameTests {
     /**
      * A heat side's fouling deposit takes effect (batch 2026-11-16-fouling-corrosion, WP5): hot water through an air cooler at
      * natural draught (no power). The deposit set at its cap (0.002 m²K/W) recompiles the side's passage 4 mm narrower with
-     * its process films behind the deposit, its status line says FOULED and it moves less heat. Its page's Clean, refused while
-     * water flows, is accepted once the supply and the drain are gone; refed, the clean passage moves its old heat again. Its
-     * page reads the bank's UA (decision D16): all of its clean UA while clean, less behind the deposit.
+     * its process films behind the deposit, its status line says FOULED and it moves less heat. With the deposit set back to
+     * none (the integrity command), the clean passage moves its old heat again. Its page reads the bank's UA (decision D16):
+     * all of its clean UA while clean, less behind the deposit.
      */
     @GameTest(template = "empty", timeoutTicks = 6000, batch = "integrity_fouling")
-    public static void aFouledCoolerMovesLessHeatUntilItIsCleaned(GameTestHelper helper) {
+    public static void aFouledCoolerMovesLessHeatUntilTheDepositIsGone(GameTestHelper helper) {
         var plant = AssemblyGameTests.plant(helper, helper.absolutePos(new BlockPos(8, 2, 8)), new BlockPos(-8, -2, -8), new BlockPos(16, 10, 16));
         var level = plant.level;
         var world = plant.world;
         String[] failure = {null};
         long[] side = {0};
         double[] duty = {0, 0, 0}, bore = {0};
-        Integrity.Outcome[] outcome = {null, null};
         BlockPos[] ends = new BlockPos[2];
         var water = FluidDeviceSpec.water(com.wormzjl.icheme.science.material.MaterialRuntime.active()).composition();
         Runnable feed = () -> {
@@ -375,25 +374,9 @@ public final class IntegrityGameTests {
                     var air = ((com.wormzjl.icheme.science.fluid.network.AirCooled) passage(world, side[0]).heat()).air();
                     // 2000 W/m²K behind the cap's 0.002 is 400; behind 0.001 (FOULED's threshold before D14, now 0.0005), 667.
                     if (failure[0] == null && !(air.process().liquid() >= 400 - 1e-9 && air.process().liquid() < 2000 / 3.0)) failure[0] = "the fouled liquid film is " + air.process().liquid();
-                    world.queueUnitClean(side[0], o -> outcome[0] = o);
-                })
-                .thenWaitUntil(() -> helper.assertTrue(outcome[0] != null, "Waiting for the first cleaning's answer"))
-                .thenExecute(() -> {
-                    if (failure[0] == null && outcome[0] != Integrity.Outcome.NOT_IDLE) failure[0] = "a cooler cleaned while water flows: " + outcome[0];
-                    level.removeBlock(ends[0], false);
-                    level.removeBlock(ends[1], false);
-                })
-                .thenWaitUntil(() -> {
-                    // Asked again at each wait until the passage stands idle; each ask is one queued event.
-                    if (outcome[1] == null) world.queueUnitClean(side[0], o -> outcome[1] = o);
-                    else if (outcome[1] == Integrity.Outcome.NOT_IDLE) outcome[1] = null;
-                    helper.assertTrue(outcome[1] == Integrity.Outcome.CLEANED || outcome[1] != null && outcome[1] != Integrity.Outcome.NOT_IDLE,
-                            "Waiting for the idle cooler to be cleaned: " + outcome[1]);
-                })
-                .thenExecute(() -> {
-                    if (failure[0] == null && outcome[1] != Integrity.Outcome.CLEANED) failure[0] = "the idle cooler was not cleaned: " + outcome[1];
+                    // No player key clears a deposit (the Clean keys are gone; cleaning procedures are a later batch): the command sets it back.
+                    if (failure[0] == null && !world.integrity().set(side[0], 0, 0, false)) failure[0] = "the deposit was not cleared";
                     if (failure[0] == null && !(world.integrity().fouling(side[0]) < com.wormzjl.icheme.science.integrity.FoulingLaw.STEP)) failure[0] = "a deposit is left: " + world.integrity().fouling(side[0]);
-                    feed.run();
                 })
                 .thenWaitUntil(() -> {
                     var p = passage(world, side[0]);

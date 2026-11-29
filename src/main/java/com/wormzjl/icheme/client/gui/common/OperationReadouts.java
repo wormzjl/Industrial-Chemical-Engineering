@@ -176,14 +176,12 @@ public final class OperationReadouts {
         private final List<PlacedTable> tables;
         private final @Nullable CompositionCard.Layout<StreamKey, CompositionPhase> composition;
         private final int height;
-        private final int cleanY;
         private final String hint;
 
-        private Reading(List<PlacedTable> tables, int height, int cleanY, String hint) {
+        private Reading(List<PlacedTable> tables, int height, String hint) {
             this.tables = List.copyOf(tables);
             this.composition = null;
             this.height = height;
-            this.cleanY = cleanY;
             this.hint = hint;
         }
 
@@ -191,17 +189,11 @@ public final class OperationReadouts {
             this.tables = List.of();
             this.composition = composition;
             this.height = composition.height();
-            this.cleanY = -1;
             this.hint = hint;
         }
 
         public int height() {
             return height;
-        }
-
-        public @Nullable Rect cleanSlot(Rect box, int offset, int buttonWidth) {
-            if (cleanY < 0) return null;
-            return new Rect(box.x() + 4, box.y() + cleanY - offset, buttonWidth, 18);
         }
 
         public String hint() {
@@ -348,13 +340,11 @@ public final class OperationReadouts {
                 if (!differences.isEmpty()) tables.add(new Table(differences));
             }
         }
-        return placeTables(tables, hint, width, m, page == Page.COMPOSITIONS ? 1 : 3,
-                page == Page.INTEGRITY && v.wear() != null);
+        return placeTables(tables, hint, width, m, page == Page.COMPOSITIONS ? 1 : 3);
     }
 
-    private static Reading placeTables(List<Table> tables, String hint, int width, Measure m, int y, boolean clean) {
+    private static Reading placeTables(List<Table> tables, String hint, int width, Measure m, int y) {
         var placed = new ArrayList<PlacedTable>();
-        int cleanY = -1;
         for (int i = 0; i < tables.size(); i++) {
             var table = tables.get(i);
             var rows = table.rows();
@@ -368,12 +358,8 @@ public final class OperationReadouts {
             var placedTable = CompositionTable.place(rows, width, m, false, table.colours(), notes);
             placed.add(new PlacedTable(y, placedTable));
             y += placedTable.height() + TABLE_GAP;
-            if (clean && i == 0) {
-                cleanY = y - 4;
-                y += 19;
-            }
         }
-        return new Reading(placed, y - TABLE_GAP + 2, cleanY, hint);
+        return new Reading(placed, y - TABLE_GAP + 2, hint);
     }
 
     /** The vessel Overview's one selected source, with a quantity for inventory or a rate for nozzle transport. */

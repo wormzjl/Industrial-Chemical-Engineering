@@ -319,8 +319,8 @@ public final class EquipmentStructure {
 
     /**
      * Server: each nozzle drawn at the size of the pipe connected to it (owner decisions 2026-10-16: its flange always the
-     * pipe's; 2026-10-21: its neck too, a 1 m pipe has a 1 m root); an unconnected nozzle shows its default size under a
-     * blind flange. Only the cells the nozzles reach change, each keeping the sizes of the nozzles reaching it.
+     * pipe's; 2026-10-21: its neck too, a 1 m pipe has a 1 m root), at most {@code PipeSizes.MAX_BORE} (owner 2026-11-28: a
+     * larger line reduces to it in its own block); an unconnected nozzle shows its default size under a blind flange. Only the cells the nozzles reach change, each keeping the sizes of the nozzles reaching it.
      */
     public static void refreshNozzles(Level level, Vessel vessel) {
         if (level.isClientSide()) return;
@@ -334,7 +334,7 @@ public final class EquipmentStructure {
             var state = level.getBlockState(at);
             if (state.getBlock() instanceof FluidDeviceBlock block && block.kind() == TopologyCompiler.Kind.PIPE && state.getValue(FluidDeviceBlock.connection(towards))
                     && level.getBlockEntity(at) instanceof FluidDeviceBlockEntity pipe)
-                outside[port.nozzle()] = PipeSizes.outside(pipe.bore());
+                outside[port.nozzle()] = PipeSizes.outside(Math.min(pipe.bore(), PipeSizes.MAX_BORE));
         }
         var cells = new java.util.HashSet<ShapeRasterizer.Cell>();
         for (int k = 0; k < nozzles.size(); k++) cells.addAll(ShapeRasterizer.nozzleCells(shape, k));

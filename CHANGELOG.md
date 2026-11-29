@@ -36,6 +36,31 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 - A port line's first opening no longer holds: an undriven junction set rests at its lowest receiver's pressure, a junction built on an empty vessel takes what first reaches it (state format 55), a junction a failed step drives to the pressure floor flashes at its own balance, and a pure fluid's search halves toward 0 K (`19a1aff98`, `813955557`, `2b9e90162`, `543670aee`, `f01b9e698`, `bc1216728`, `d6b5d8cc7`, `eee0b6fcf`, `d9ea39117`, `2026-11-27-port-lines-and-desalter-unit`).
 - A column keeps each port's log back to its island's committed tick, and every run end books onto its own device's junction (`a41968264`, `65dc1a601`, `2026-11-27-port-lines-and-desalter-unit`).
 
+## [0.37.3] - 2026-11-29
+
+### Added
+
+- Control valve trims wear by cavitation (Tullis, NUREG/CR-6031) and flashing as well as particles; the valve's Overview shows its Trim group with the governing mechanism and the life (`ac5d59887`, `3d0e545eb`, `2026-11-28-engine-equipment-tweaks`).
+- Pipe lines from 0.8 to 0.95 m: their flanges and valves pass the block, a machine's nozzle stays at most 0.8 m and a line resize steps down beside it; the sizer takes lines to 0.95 m (`bd17761b4`, `ff37f440a`, `2026-11-28-engine-equipment-tweaks`).
+- A flare burning liquid smokes by the liquid's viscosity and thick oil falls unburnt at its foot; the LIQUID CARRYOVER alarm (`45d63af2e`, `14db2e229`, `2026-11-28-engine-equipment-tweaks`).
+- A simulator feed's Paste takes a composition copied as JSON on the system clipboard, and every Copy writes it (`4726ae537`, `ee6ff8261`, `2026-11-28-engine-equipment-tweaks`).
+
+### Changed
+
+- A prime mover's rated efficiency rises with its size, one sourced law per family (gas turbines 24 % at 1.2 MW to 41 % at 300 MW, engines 40 % at 0.5 MW to 50 % at 20 MW); a gas turbine's body stands on the block grid, so both IND-5 packages and IND-15's heat-recovery package move one nozzle by a block (`953aa2d99`, `21745ab68`, `57987ca28`, `2026-11-28-engine-equipment-tweaks`).
+- The creative motor draws the shaft of the machine it drives; installing on a vessel needs only a click on it; the blanketing valve and the PSV have item models; a complete column's drums and valves have no data socket (`953aa2d99`, `6cf353e82`, `2026-11-28-engine-equipment-tweaks`).
+- A solid lays a bed in a line only where its share times its deposition velocity reaches 1e-4 m/s, so finer and slower-settling solids ride at higher shares (`675f04e2e`, `2026-11-28-engine-equipment-tweaks`).
+- A fired heater has one wall: both coils wear at the faster coil's rate, fail and are repaired together; its Overview shows one Corrosion reading (`2339ae2a2`, `2026-11-28-engine-equipment-tweaks`).
+- The device screen's old door is gone: every page but the Overview is one glass, a heat side's controls and a reservoir's valves sit on its Overview, and the Control and Accessory tabs are removed (`af360985f`, `8d56c7654`, `06b24cd8b`, `2026-11-28-old-gui-removal`).
+
+### Removed
+
+- The manual Clean keys (the heat page's Clean, a fired heater's Clean both coils, a column's Clean trays): a deposit, salt or coke stays until a procedure removes it (the coil decoke, a water wash). Cleaning procedures are designed and on hold. Protocol `icheme-29` (`12fcece02`, `a403772cd`, `2026-11-29-process-cleaning`).
+
+### Fixed
+
+- A flare read an island's amounts against the world's component list (`45d63af2e`, `2026-11-28-engine-equipment-tweaks`).
+
 ## [0.37.2] - 2026-11-24
 
 ### Changed

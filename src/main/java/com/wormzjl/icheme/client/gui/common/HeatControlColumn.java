@@ -15,7 +15,7 @@ import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The heat Control tab's column (HEAT_GUI_PLAN.md section 2) as function groups of the GUI kit (batch
+ * A heat side's controls, on its Overview under its readings (HEAT_GUI_PLAN.md section 2; batch 2026-11-28-old-gui-removal), as function groups of the GUI kit (batch
  * 2026-10-28-gui-toolkit, GUI_TOOLKIT_PLAN.md section 11): the side selector; Control, an Off and On switch (owner,
  * 2026-10-28: "a On/off switch plus a target duty mode and target temperature mode"); Target, what the controller holds;
  * Set point, or By hand while Off; and the actuator that acts now, with its effort and its lines. Plates name each group
@@ -92,23 +92,20 @@ public final class HeatControlColumn {
         return rows;
     }
 
-    /** The column in two (layout C): what to operate on the left, what to set and what acts on the right. */
-    public record Columns(List<Column.Row> left, List<Column.Row> right) {
+    /**
+     * A heat side's Overview pane with its controls (batch 2026-11-28-old-gui-removal, the owner's Control A: no Control
+     * tab): the pane's rows, then this column's, ahead of the pane's closing wall groups (Integrity, Trim), which stay last.
+     * A pane that leads with the side selector keeps it there alone.
+     */
+    public static List<Column.Row> overview(List<Column.Row> pane, Input in, Texts t) {
+        var controls = new ArrayList<>(rows(in, t));
+        var side = sideSelector(in, t);
+        if (!side.isEmpty() && pane.containsAll(side) && controls.subList(0, side.size()).equals(side)) controls.subList(0, side.size()).clear();
+        return DeviceColumn.beforeWall(pane, controls, t);
     }
 
-    /**
-     * Layout C (owner: "C looks better", GUI_TOOLKIT_PLAN.md sections 7, 10 and 11): the side selector, Control and
-     * Target (or the pool's note) on the left; Set point or By hand, the actuator's group and the reader's note on the
-     * right.
-     */
-    public static Columns columns(Input in, Texts t) {
-        var two = controls(in, t);
-        if (in.burners()) {
-            var coils = furnaceCoils(in, t);
-            two.left().add(coils.getFirst());
-            two.right().add(coils.getLast());
-        }
-        return two;
+    /** The column's two halves: what to operate (the side selector, Control and Target), then what to set and what acts. */
+    private record Columns(List<Column.Row> left, List<Column.Row> right) {
     }
 
     private static Columns controls(Input in, Texts t) {
@@ -132,12 +129,8 @@ public final class HeatControlColumn {
             var settings = settings(in, t);
             if (!settings.isEmpty()) right.add(new Column.Group(t.get(on ? "heat_group.set_point" : "heat_group.manual"), null, settings));
         }
-        // The side's fouling deposit (batch 2026-11-16-fouling-corrosion, WP5): before the rows that follow the plant's state, so
-        // its Clean key keeps its slot.
-        if (in.burners()) {
-            if (in.canEdit() && in.heat().fouling() != null)
-                right.add(new Column.Buttons(List.of(new Column.Button("clean", t.get("clean_coils"), true, t.get("clean.hint")))));
-        } else if (in.unit() != HeatSides.Unit.EXCHANGER && in.heat().fouling() != null) right.add(deposit(in, t));
+        // The side's fouling deposit (batch 2026-11-16-fouling-corrosion, WP5); a fired heater shows its coils' deposits on its Overview.
+        if (!in.burners() && in.unit() != HeatSides.Unit.EXCHANGER && in.heat().fouling() != null) right.add(deposit(in, t));
         // What acts now, named by the server, how hard it works, and the lines it works through.
         var acting = new ArrayList<Column.Row>();
         String now = in.heat().actuator();
@@ -170,8 +163,8 @@ public final class HeatControlColumn {
     }
 
     /**
-     * The side selector, this side latched, and a gap under it; none for a one-sided unit (an air cooler). The Control tab
-     * and the side's other pages both lead with it ({@code DeviceColumn}).
+     * The side selector, this side latched, and a gap under it; none for a one-sided unit (an air cooler). The side's
+     * Overview leads with it ({@code DeviceColumn}).
      */
     public static List<Column.Row> sideSelector(Input in, Texts t) {
         if (in.unit() == HeatSides.Unit.PRIME_MOVER) return List.of(recoveryReadings(in, t));
@@ -329,8 +322,7 @@ public final class HeatControlColumn {
 
     /**
      * The Deposit group (WP5): the side's fouling resistance, m²K/kW, and the unit's UA left behind the deposits on both
-     * sides, its UA over its clean UA in % (decision D16; the empty reading where either is not known), LED meters; then, for
-     * an editor, Clean, which removes the deposit from both sides while nothing flows through the unit.
+     * sides, its UA over its clean UA in % (decision D16; the empty reading where either is not known), LED meters.
      */
     static Column.Group deposit(Input in, Texts t) {
         var rows = new ArrayList<Column.Row>();
@@ -338,7 +330,6 @@ public final class HeatControlColumn {
         var heat = in.heat();
         String left = heat.ua() != null && heat.uaClean() != null ? Format.number(100 * heat.ua() / heat.uaClean()) : "—";
         rows.add(new Column.Reading("fouling:ua_left", t.get("ua_left"), left, "%", t.get("ua_left.hint")));
-        if (in.canEdit()) rows.add(new Column.Buttons(List.of(new Column.Button("clean", t.get("clean"), true, t.get("clean.hint")))));
         return new Column.Group(t.get("heat_group.deposit"), t.get("heat_group.deposit.hint"), rows);
     }
 

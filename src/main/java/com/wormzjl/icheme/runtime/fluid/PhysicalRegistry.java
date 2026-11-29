@@ -253,35 +253,40 @@ public final class PhysicalRegistry {
     }
     /** {@link #resizeLine}: a rack lane on the line is too narrow for the new bore; nothing is queued. */
     public static final int LANE_TOO_NARROW=-2;
-    /** {@link #resizeLine}: a nozzle on the line takes no pipe that large; nothing is queued. */
-    public static final int NOZZLE_TOO_SMALL=-3;
+    /** What a line resize queued: its event, the line's pipes, and how many of them took less than the bore asked, beside a smaller nozzle. */
+    @FunctionalInterface
+    public interface Resized {
+        void queued(WorldTopologyLedger.Event event,int pipes,int stepped);
+    }
+
     /**
      * Resizes the pipe line through pipe {@code id} ({@link PhysicalFluidTopology#line}) to bore {@code diameter} as one
-     * event, each pipe keeping its length, roughness, fittings and spec. Returns the line's length in pipes (those already
-     * at that bore included), 0 when {@code id} is not a pipe, and, with nothing queued, -1 when it is longer than
-     * {@code limit} or {@link #LANE_TOO_NARROW} when a rack lane on it is narrower than the bore's pipe (a lane's width
-     * follows the drawn outside diameter it was laid for, {@code RackGeometry.width}), or {@link #NOZZLE_TOO_SMALL} when
-     * {@code largest} (the largest bore the world lets a pipe take: the nozzles beside it, {@code NozzleBore}) is under it.
+     * event, each pipe keeping its length, roughness, fittings and spec. A pipe that {@code largest} (the largest bore the
+     * world lets it take: the nozzles beside it, {@code NozzleBore}) holds under the bore takes that largest instead, and
+     * the reducer to it is drawn in the larger pipe (owner 2026-11-28, option C; it was refused whole before). Returns the
+     * line's length in pipes (those already at their bore included), 0 when {@code id} is not a pipe, and, with nothing
+     * queued, -1 when it is longer than {@code limit} or {@link #LANE_TOO_NARROW} when a rack lane on it is narrower than
+     * the bore's pipe (a lane's width follows the drawn outside diameter it was laid for, {@code RackGeometry.width}).
      */
     public int resizeLine(long id,double diameter,int limit,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest) {
-        return resizeLine(id,diameter,limit,largest,(event,count)->{});
+        return resizeLine(id,diameter,limit,largest,(event,pipes,stepped)->{});
     }
 
     public int resizeLine(long id,double diameter,int limit,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest,
-            java.util.function.BiConsumer<WorldTopologyLedger.Event,Integer> queued) {
+            Resized queued) {
         var start=registrations().get(id);if(start==null||start.device().kind()!=TopologyCompiler.Kind.PIPE)return 0;
         var line=PhysicalFluidTopology.line(p->{var r=topology.latestAt(p);return r==null?null:r.device();},start.device(),limit);
         if(line==null)return -1;
         int width=com.wormzjl.icheme.science.equipment.RackGeometry.width(com.wormzjl.icheme.science.equipment.PipeSizes.drawn(diameter));
         for(var pipe:line)if(pipe.slots()>0&&pipe.slots()<width)return LANE_TOO_NARROW;
-        for(var pipe:line)if(diameter>largest.applyAsDouble(pipe)+1e-9)return NOZZLE_TOO_SMALL;
-        var edits=new ArrayList<WorldTopologyLedger.Edit>();
+        var edits=new ArrayList<WorldTopologyLedger.Edit>();int stepped=0;
         for(var pipe:line) {
-            var g=pipe.geometry();if(g.diameter()==diameter)continue;
-            var r=registrations().get(pipe.id());var resized=pipe.withGeometry(new PipeResistance.Geometry(g.length(),diameter,g.roughness(),g.minorLoss(),g.channels()));
+            double bore=Math.min(diameter,largest.applyAsDouble(pipe));if(bore<diameter-1e-9)stepped++;
+            var g=pipe.geometry();if(g.diameter()==bore)continue;
+            var r=registrations().get(pipe.id());var resized=pipe.withGeometry(new PipeResistance.Geometry(g.length(),bore,g.roughness(),g.minorLoss(),g.channels()));
             edits.add(new WorldTopologyLedger.Edit(pipe.id(),new WorldTopologyLedger.Registration(resized,r.spec(),Math.addExact(r.revision(),1))));
         }
-        if(!edits.isEmpty())queued.accept(submit(edits,topology.nextIdentity(),null),line.size());
+        if(!edits.isEmpty())queued.queued(submit(edits,topology.nextIdentity(),null),line.size(),stepped);
         return line.size();
     }
     /**

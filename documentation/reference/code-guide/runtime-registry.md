@@ -91,7 +91,7 @@ A block is placed, to replacement islands:
 |---|---|---|
 | `LINE_LIMIT` | a resized line's pipes | `FluidWorldAuthority` |
 | `ALL_FACES`, `RACK_PLACES`, `RACK_WIDTH`, `PORT_LANE`, `MAXIMUM_PORTS`, `RELIEF_STUB` | joints, lanes, ports, the relief stub | `PhysicalFluidTopology` |
-| `LANE_TOO_NARROW`, `NOZZLE_TOO_SMALL` | a resize's refusals | `PhysicalRegistry` |
+| `LANE_TOO_NARROW` | a line resize's refusal; a pipe beside a nozzle that takes less steps down to it (`Resized` counts them) | `PhysicalRegistry` |
 | `MAX_VOLUME`, `MAX_LEVEL_HEIGHT`, `MIN_BLANKET`, `MAX_BLANKET`, `DEFAULT_BLANKET`, `MIN_RELIEF`, `MAX_RELIEF`, `DEFAULT_RELIEF` | a spec's bounds | `FluidDeviceSpec` |
 
 ## Formats
@@ -126,4 +126,4 @@ The registrations, specs, joints, lanes, heat units, held identities and build f
 - **`UNBOUND: saved inventory retained`** is a live consistency status, not compatibility: the registry holds a device where the world now has another block.
 - **The pump, compressor and filter blocks have no block item**: their item ids belong to the pipe fittings.
 
-**Snapshot:** `ab6327a21`, 2026-11-28.
+**Snapshot:** `ab6327a21`, 2026-11-28 (this batch), with `main`'s `12fcece02`, 2026-11-29, merged.

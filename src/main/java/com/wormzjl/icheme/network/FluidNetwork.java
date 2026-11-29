@@ -337,15 +337,6 @@ public final class FluidNetwork {
         };
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
-    /** Client to server: clean the deposit of the heat unit whose side the menu shows (batch 2026-11-16-fouling-corrosion, WP5). */
-    public record CleanPayload(int menuId,BlockPos position,long identity,long command) implements CustomPacketPayload {
-        public static final Type<CleanPayload> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,"fluid_clean"));
-        public static final StreamCodec<RegistryFriendlyByteBuf,CleanPayload> STREAM_CODEC=new StreamCodec<>() {
-            public CleanPayload decode(RegistryFriendlyByteBuf b){return new CleanPayload(b.readVarInt(),b.readBlockPos(),b.readLong(),b.readVarLong());}
-            public void encode(RegistryFriendlyByteBuf b,CleanPayload p){b.writeVarInt(p.menuId);b.writeBlockPos(p.position);b.writeLong(p.identity);b.writeVarLong(p.command);}
-        };
-        @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
-    }
     public record PartnerPayload(int menuId,BlockPos position,long identity) implements CustomPacketPayload {
         public static final Type<PartnerPayload> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,"fluid_open_partner"));
         public static final StreamCodec<RegistryFriendlyByteBuf,PartnerPayload> STREAM_CODEC=new StreamCodec<>() {
@@ -419,7 +410,6 @@ public final class FluidNetwork {
         registrar.playToServer(ConverterEditPayload.TYPE,ConverterEditPayload.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)converterEdit(payload,player);});
         registrar.playToServer(PartnerPayload.TYPE,PartnerPayload.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)openPartner(payload,player);});
         registrar.playToServer(LinesPayload.TYPE,LinesPayload.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)checkLines(payload,player);});
-        registrar.playToServer(CleanPayload.TYPE,CleanPayload.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)clean(payload,player);});
         registerDisplays(event,registrar);
         registrar.playToClient(StaticPayload.TYPE,StaticPayload.STREAM_CODEC,(payload,context)->{
             if(context.player().containerMenu instanceof FluidDeviceMenu menu&&menu.containerId==payload.menuId&&menu.identity()==payload.identity)menu.acceptStatic(decodeStatic(payload.json));
@@ -577,32 +567,7 @@ public final class FluidNetwork {
 
     public static void openPartner(FluidDeviceMenu menu){PacketDistributor.sendToServer(new PartnerPayload(menu.containerId,menu.position(),menu.identity()));}
     public static void checkLines(FluidDeviceMenu menu,long command){PacketDistributor.sendToServer(new LinesPayload(menu.containerId,menu.position(),menu.identity(),command));}
-    public static void clean(FluidDeviceMenu menu,long command){PacketDistributor.sendToServer(new CleanPayload(menu.containerId,menu.position(),menu.identity(),command));}
 
-    /** Queue the unit's cleaning after earlier commands and report the completed maintenance outcome. */
-    public static void clean(CleanPayload payload,ServerPlayer player) {
-        var menu=menu(player,payload.menuId,payload.position,payload.identity,payload.command);
-        if(menu==null)return;
-        FluidWorldAuthority.find(player.server).ifPresent(world->{
-            if(!allowed(world,player,menu,payload.command))return;
-            queue(world,menu,payload.command,done->world.queueUnitClean(payload.identity,outcome->{
-                String key=cleanKey(outcome);
-                boolean cleaned=outcome==Integrity.Outcome.CLEANED;
-                if(player.containerMenu==menu)world.input(menu,payload.command,null,cleaned?null:key,cleaned?key:null);
-                else if(player.connection!=null&&!player.hasDisconnected())player.displayClientMessage(net.minecraft.network.chat.Component.translatable(key),false);
-                done.run();
-            }));
-        });
-    }
-    /** The answer's text key of a cleaning's {@code outcome}: {@code message.icheme.heat.clean.<outcome>}. */
-    public static String cleanKey(com.wormzjl.icheme.runtime.fluid.Integrity.Outcome outcome) {
-        return "message.icheme.heat.clean."+switch(outcome){
-            case CLEANED->"cleaned";
-            case NOT_IDLE,NOT_EMPTY->"not_idle";
-            case WRECKED->"wrecked";
-            case REPAIRED,NOTHING_TO_REPAIR->"nothing_to_repair";
-        };
-    }
     /** Walk the lines at the request's turn, after earlier edits to either side have committed. */
     public static void checkLines(LinesPayload payload,ServerPlayer player) {
         var menu=menu(player,payload.menuId,payload.position,payload.identity,payload.command);

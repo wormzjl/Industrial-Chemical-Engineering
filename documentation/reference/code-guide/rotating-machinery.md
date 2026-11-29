@@ -46,7 +46,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/science/machine/`.
 | [`SteamTurbine`](../../../src/main/java/com/wormzjl/icheme/science/machine/SteamTurbine.java) | `isentropicDrop` from the inlet's real `P/ρ`; `work`; `typicalEfficiency` (single stage to multistage, a log blend by power) | 56 |
 | [`Motor`](../../../src/main/java/com/wormzjl/icheme/science/machine/Motor.java) | IEC ratings (`standardRating`, `ratingFor` with `SPARE`), `ratedSpeed(poles)`, IE3 `efficiency`, `electricPower` (`DRIVE_EFFICIENCY`), `availablePower(ratedPower, baseRpm, rpm)`, `MAXIMUM_RPM`, `LOWEST_SPEED`; generator ratings | 119 |
 | [`InlineMachines`](../../../src/main/java/com/wormzjl/icheme/science/machine/InlineMachines.java) | An in-line pump's or compressor's FE demand (`electricPower`), line-size design values (`inletFlow`, `law`), `SET_FLOW_PUMP_EFFICIENCY` | 47 |
-| [`PrimeMover`](../../../src/main/java/com/wormzjl/icheme/science/machine/PrimeMover.java) | Combustion engines and gas turbines: `MODELS`; fuel on a Willans line, exhaust (`EXHAUST_CP` from `AIR`), an engine's radiator fans (`FAN_PER_COOLING`), `LOSS`; `supplyShare` under the required fuel pressure | 214 |
+| [`PrimeMover`](../../../src/main/java/com/wormzjl/icheme/science/machine/PrimeMover.java) | Combustion engines and gas turbines: `MODELS`; `Family.ratedEfficiency(power)`, the rated efficiency rising with size (`Model.efficiency()`; `ofRating` an exact match); fuel on a Willans line, exhaust (`EXHAUST_CP` from `AIR`), an engine's radiator fans (`FAN_PER_COOLING`), `LOSS`; `supplyShare` under the required fuel pressure | 214 |
 | [`SpeedControl`](../../../src/main/java/com/wormzjl/icheme/science/machine/SpeedControl.java) | Once per slice, never in a Newton: `regulate` (secant or affinity guess, `LARGEST_STEP`), `powerLimited`, `balance` | 79 |
 | [`ShaftNetwork`](../../../src/main/java/com/wormzjl/icheme/science/machine/ShaftNetwork.java) | `Kind` (SHAFT, MOTOR, GENERATOR, GEARBOX, STEAM_TURBINE, CASING, CREATIVE_MOTOR, CREATE_COUPLING, COMBUSTION_ENGINE, GAS_TURBINE; `driver()`, `primeMover()`); `Part`, `End`, `Cell`; `compile(parts)` → `Train` (key, driver, `Driven` ratio and efficiency, `Fault` NONE, NO_DRIVER, TWO_DRIVERS, GEAR_LOOP, speed shares, ratios, `Gear`s); `gearLimit(train, rating, power)`; `GEAR_EFFICIENCY`, `MAXIMUM_RATIO`, `CREATE_RATIO` | 360 |
 | [`ShaftTrain`](../../../src/main/java/com/wormzjl/icheme/science/machine/ShaftTrain.java) | `Drive` VARIABLE_MOTOR, TURBINE, CREATIVE, CREATE, FUEL (never saved); `Mode` SPEED, REGULATE_FLOW, REGULATE_PRESSURE; `Trip` NONE, OVERLOAD, OVERSPEED, NO_POWER (`latched`); `Driver`, `Measure` (with `gearLimit`), `step` → `Step` (speed, trip, status, governor feed-forward, electric draw); `CREATIVE_SPEED`, `CREATIVE_LIMIT`, `SPEED_DEADBAND` | 248 |
@@ -115,7 +115,7 @@ The relief rise is `MAXIMUM_DISCHARGE` less the suction (`reliefRise`). The ejec
   motors and generators alike), the drive's `DRIVE_EFFICIENCY` in `electricPower`. Every motor runs on its variable-speed
   drive: constant torque below its base speed and constant power above it (`availablePower`), at most `MAXIMUM_RPM`;
   over its power limit it slows (`powerLimited`) and never trips on a load.
-- Prime mover: fuel heat `Q_f = Q_r (c₀ + (1 − c₀) x)` on the load share `x`; heat out as shaft work, exhaust from `AIR`
+- Prime mover: the rated efficiency (gross shaft, LHV) is its family's law at its power, `η = (A − B (P / 1 MW)^−n) / 100`, a fit to current production ratings: gas turbines A 44.5, B 21.5, n 0.34 (24.3 % at 1.2 MW to 41.4 % at 300 MW), engines A 55.6, B 12.9, n 0.25 (40.3 % at 0.5 MW to 49.5 % at 20 MW). Fuel heat `Q_f = Q_r (c₀ + (1 − c₀) x)` on the load share `x`; heat out as shaft work, exhaust from `AIR`
   to the model's exhaust temperature at `EXHAUST_CP`, an engine's radiator (fans `FAN_PER_COOLING` off its own shaft) and
   `LOSS`. Under the required supply pressure the most fuel falls as `√((P_s − P_c)/(P_req − P_c))` (`supplyShare`). An
   engine burns liquid fuel. A gas turbine develops power from the gas in the admitted stream. Its inlet admits liquid and
@@ -219,4 +219,4 @@ All under `test`: `--tests 'com.wormzjl.icheme.science.machine.*'`.
 - `science/machine` may not import the equipment or the network: a law that needs a shape's number takes it as an
   argument (`science/plant/machine/MachineRatings` maps a shape to the law's inputs).
 
-**Snapshot:** `ab6327a21`, 2026-11-28.
+**Snapshot:** `ab6327a21`, 2026-11-28 (this batch), with `main`'s `12fcece02`, 2026-11-29, merged.

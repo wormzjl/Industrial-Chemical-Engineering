@@ -646,9 +646,12 @@ public final class SheetSizing {
             return new SizedLine(line, choice.size(), choice.rating());
         }
 
-        /** The largest bore {@code end}'s nozzle takes, as its unit stands sized: a column's by its port, a boot drum's oil outlet. */
+        /**
+         * The largest bore {@code end}'s nozzle takes, as its unit stands sized: a column's by its port, a boot drum's oil
+         * outlet, any other unit's a nozzle's largest; with no unit at the end, the largest line (owner 2026-11-28, option F).
+         */
         double nozzle(Flowsheet.@Nullable End end) {
-            if (end == null) return PipeSizes.MAX_BORE;
+            if (end == null) return PipeSizes.MAX_LINE_BORE;
             var block = blocks.get(end.unit());
             if (block != null) return block.nozzle(end.port());
             if (!end.port().equals(OIL)) return PipeSizes.MAX_BORE;

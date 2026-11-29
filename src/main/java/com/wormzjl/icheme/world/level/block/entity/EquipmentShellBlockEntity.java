@@ -535,18 +535,18 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         return port == null ? null : shape.nozzles().get(port.nozzle());
     }
 
-    /** The largest bore of a pipe on the nozzle facing {@code outward} ({@link NozzleBore}); a pipe's largest where there is none. */
+    /** The largest bore of a pipe on the nozzle facing {@code outward} ({@link NozzleBore}); a line's largest where there is none. */
     public double largestBore(Direction outward) {
         var port = port(outward);
-        return port == null ? PipeSizes.MAX_BORE : NozzleBore.largest(shape, port.nozzle());
+        return port == null ? PipeSizes.MAX_LINE_BORE : NozzleBore.largest(shape, port.nozzle());
     }
 
     /**
      * The largest bore a pipe at {@code pipe} may take: the least {@link #largestBore} of the nozzles beside it that it
-     * joins (a bit per {@link Direction} in {@code joints}); a pipe's largest beside none.
+     * joins (a bit per {@link Direction} in {@code joints}); a line's largest beside none.
      */
     public static double largestBoreBeside(Level level, BlockPos pipe, int joints) {
-        double largest = PipeSizes.MAX_BORE;
+        double largest = PipeSizes.MAX_LINE_BORE;
         for (var direction : Direction.values()) {
             var next = pipe.relative(direction);
             if ((joints >> direction.ordinal() & 1) != 0 && level.isLoaded(next) && level.getBlockEntity(next) instanceof EquipmentShellBlockEntity shell)

@@ -10,12 +10,12 @@ Up: [code guide](README.md) · the heat laws, the curve, the relay and the contr
   not regulate.
 - A heat unit registers, refreshes or removes wrongly, or its heat in transit is lost or doubled across a save.
 - An air cooler reads ` / NO POWER` or ` / UNMETERED`, or a control mode is refused.
-- The Control tab or the stream switch shows the wrong actuator, effort, limit, port or line.
+- A side's controls on its Overview or the stream switch show the wrong actuator, effort, limit, port or line.
 - You rebuild the heat review world (`HeatExchangerReviewWorld`).
 
 Islands, certificates, checkpoints and packets in general: [runtime-engine.md](runtime-engine.md), [runtime-saves.md](runtime-saves.md), [runtime-presentation.md](runtime-presentation.md). The walk and the matcher
 that check an exchanger's lines: [machine-assemblies.md](machine-assemblies.md). A running column's condenser and
-utilities: [column-run.md](column-run.md). The Control tab's layout: [client-screens.md](client-screens.md).
+utilities: [column-run.md](column-run.md). The controls' place on the Overview: [client-screens.md](client-screens.md).
 
 ## What it does
 
@@ -44,7 +44,7 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 | `runtime/fluid/IslandCoordinator` | Holds the relay states and the side index; calls `ExchangerCoupling` from its steps (`sameControl` accepts a planned valve target) ([runtime-engine.md](runtime-engine.md)) | |
 | [`science/assembly/ExchangerBlueprint`](../../../src/main/java/com/wormzjl/icheme/science/assembly/ExchangerBlueprint.java) | `Lines` NONE, BYPASS, RATIO, FEED; `Design(tube, shell)`; slots `<side>_inlet_tee`, `_bypass_valve`, `_outlet_tee`, `_feed_valve`, `_meter`, `_feed_meter`; `operated(side, lines)`; `of(design)` | 148 |
 | [`runtime/assembly/ExchangerLines`](../../../src/main/java/com/wormzjl/icheme/runtime/assembly/ExchangerLines.java) | Resolves the sides from the saved shape and registry. Derives each side's lines and valve from the validation report and the valve's selected signal. | |
-| [`client/gui/common/HeatControlColumn`](../../../src/main/java/com/wormzjl/icheme/client/gui/common/HeatControlColumn.java), [`HeatDiagram`](../../../src/main/java/com/wormzjl/icheme/client/gui/common/HeatDiagram.java), [`HeatFlowsheet`](../../../src/main/java/com/wormzjl/icheme/client/gui/common/HeatFlowsheet.java) | The Control tab (`targets`, `columnTexts`, `deposit`: the Deposit group with its fouling, UA left and Clean), the unit's flowsheet on a design grid with its lines' slots, the stream switch ([client-screens.md](client-screens.md)) | 277, 380, 358 |
+| [`client/gui/common/HeatControlColumn`](../../../src/main/java/com/wormzjl/icheme/client/gui/common/HeatControlColumn.java), [`HeatDiagram`](../../../src/main/java/com/wormzjl/icheme/client/gui/common/HeatDiagram.java), [`HeatFlowsheet`](../../../src/main/java/com/wormzjl/icheme/client/gui/common/HeatFlowsheet.java) | A side's controls on its Overview (`targets`, `columnTexts`, `deposit`: the Deposit group with its fouling, UA left and Clean), the unit's flowsheet on a design grid with its lines' slots, the stream switch ([client-screens.md](client-screens.md)) | 277, 380, 358 |
 
 ## Main flow
 
@@ -221,4 +221,4 @@ studies: `tools/heat-exchanger-design/`.
 - Not built: the split-range pass valve, a LIMITED status for a saturated real valve, operating a valve outside the
   side's own island.
 
-**Snapshot:** `ab6327a21`, 2026-11-28.
+**Snapshot:** `ab6327a21`, 2026-11-28 (this batch), with `main`'s `12fcece02`, 2026-11-29, merged.

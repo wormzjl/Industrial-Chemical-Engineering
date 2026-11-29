@@ -11,7 +11,7 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A fluid device's door column on every page but the Control tab (batch 2026-10-28-gui-toolkit, GUI_REVIEW.md order 1,
+ * A fluid device's door column, the Overview's left pane (batch 2026-10-28-gui-toolkit, GUI_REVIEW.md order 1,
  * GUI_TOOLKIT_PLAN.md section 14): function groups of the GUI kit in place of the old rail. First come the groups that
  * hold widgets, whose places do not move with what the plant reads: the side selector, Control (Off and On), the set
  * points (Set point, a valve's with its target first, Limit, a pipe's Size), a filter's Solids, the Phases with their basis key. Then
@@ -226,8 +226,12 @@ public final class DeviceColumn {
     public record Wall(String left, String rate, String life, String mechanism, String material) {
     }
 
-    /** A control valve's trim (WP4), as shown: its health (%) and its life (minutes of play; — while it does not wear). */
-    public record Trim(String health, String life) {
+    /** A control valve's trim (WP4), as shown: its health (%), its life (minutes of play; — while it does not wear) and the
+     * name of what wears it most (— while it does not wear). */
+    public record Trim(String health, String life, String wear) {
+        public Trim(String health, String life) {
+            this(health, life, "—");
+        }
     }
 
     /** The Integrity group: the wall left, its rate and life, LED meters, then the governing mechanism and the material. */
@@ -244,11 +248,12 @@ public final class DeviceColumn {
                 new Column.Paragraph(t.get("wall_material", w.material()), Palette.TEXT, t.get("wall_material.hint"))));
     }
 
-    /** The Trim group: the trim's health and its life, LED meters. */
+    /** The Trim group: the trim's health and its life, LED meters, then what wears it most. */
     public static Column.Group trim(Trim v, HeatControlColumn.Texts t) {
         return new Column.Group(t.get("device_group.trim"), t.get("device_group.trim.hint"), List.of(
                 new Column.Reading("trim:health", t.get("trim_health"), v.health(), "%", t.get("trim_health.hint")),
-                new Column.Reading("trim:life", t.get("trim_life"), v.life(), "min", t.get("trim_life.hint"))));
+                new Column.Reading("trim:life", t.get("trim_life"), v.life(), "min", t.get("trim_life.hint")),
+                new Column.Paragraph(t.get("trim_wear", v.wear()), Palette.TEXT, t.get("trim_wear.hint"))));
     }
 
     /** The Drive group: the driver's line and state, then Open driver, a push button (it opens a page; A100). */
@@ -282,9 +287,9 @@ public final class DeviceColumn {
         // fixed height whatever they read, so the Phases' basis key keeps its slot.
         if (in.suction() != null) rows.addAll(suction(in.suction(), t));
         if (in.phases() != null) rows.add(phases(in.phases(), t));
-        // The wall and the trim (WP4): after the Phases' basis key, as the names wrap with what they read at a narrow door.
+        // The wall (WP4): after the Phases' basis key, as the names wrap with what they read at a narrow door. A valve's trim
+        // closes the column instead ({@link #closing}).
         if (in.wall() != null) rows.add(integrity(in.wall(), t));
-        if (in.trim() != null) rows.add(trim(in.trim(), t));
         // From here the texts follow the plant: these groups hold no widget.
         if (in.level() != null) {
             var level = in.level();
@@ -313,6 +318,28 @@ public final class DeviceColumn {
         if (!in.carried().isEmpty()) rows.add(gasLiquidSeparation(in.carried(), t));
         if (in.power() != null) rows.add(power(in.power(), t));
         return rows;
+    }
+
+    /**
+     * The condition groups that close a device's column, after its page's own groups and its fitted accessories: a control
+     * valve's Trim (batch 2026-11-28-engine-equipment-tweaks), as a vessel Overview's Corrosion closes its pane. Meters and
+     * words only, so nothing it reads moves a widget. Empty for a device with none.
+     */
+    /**
+     * {@code rows} placed in an Overview's {@code pane} ahead of its closing wall groups (Integrity, Trim), which stay last
+     * (batch 2026-11-28-old-gui-removal: a heat side's controls, a tank's valves).
+     */
+    public static List<Column.Row> beforeWall(List<Column.Row> pane, List<? extends Column.Row> rows, HeatControlColumn.Texts t) {
+        var out = new java.util.ArrayList<>(pane);
+        int at = out.size();
+        while (at > 0 && out.get(at - 1) instanceof Column.Group g
+                && (g.title().equals(t.get("device_group.integrity")) || g.title().equals(t.get("device_group.trim")))) at--;
+        out.addAll(at, rows);
+        return out;
+    }
+
+    public static List<Column.Row> closing(Input in, HeatControlColumn.Texts t) {
+        return in.trim() == null ? List.of() : List.of(trim(in.trim(), t));
     }
 
     static Column.Group runControl(Input in, HeatControlColumn.Texts t) {

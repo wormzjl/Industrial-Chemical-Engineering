@@ -600,7 +600,8 @@ final class ViewBuilder {
         if(!MachineHealth.trim(registration))return null;
         Double recorded=authority.health.health(id);double h=recorded==null?1:Math.clamp(recorded,0,1);
         double rate=authority.health.rate(id),life=h>0&&rate>0?h/rate/authority.model.time().factor():Double.NaN;
-        return new FluidView.Trim(h,finite(life));
+        var fault=authority.health.fault(id);
+        return new FluidView.Trim(h,finite(life),fault==null||!(rate>0)?"":fault.name());
     }
     /**
      * Why a mover is refused (decision D6), as the solver's inlet check states it on the committed state the next slice

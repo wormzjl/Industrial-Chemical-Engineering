@@ -387,6 +387,9 @@ public sealed interface FlowControl permits FlowControl.Passive,FlowControl.Move
         public static ControlValve onOff(){return new ControlValve(ValveSource.ON_OFF,200000,1,.01,ON_OFF_SENSOR,0);}
         /** Whether this is an automated shutoff valve (W7). */
         public boolean onOffValve(){return source==ValveSource.ON_OFF;}
+        /** Whether this valve's trim wears (batch 2026-11-16-fouling-corrosion, plan section 8): a valve that throttles, not one
+         * built into a sink (a fired heater's, a flare's, a prime mover's), not a gas blanketing valve, not an automated shutoff valve. */
+        public boolean trimWears(){return !source.sink()&&!onOffValve()&&source!=ValveSource.BLANKET;}
         @Override public boolean pressureControl(){return source==ValveSource.PRESSURE;}
         @Override public boolean massControl(){return source.mass();}
         /** No sensor, or an open flare tip (owner D6) or automated shutoff valve (W7): the line's own law, no regulation. */

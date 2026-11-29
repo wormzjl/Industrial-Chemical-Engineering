@@ -131,4 +131,4 @@ Shared helpers: `FluidTestSupport`, `ConservationAssertions`, `PortFixture`. Gra
 - **`ScheduledTransfer` has no runtime producer**: its one producer, a desalter's field, left the islands with the desalter unit (its heat is the unit cycle's, [runtime-units.md](runtime-units.md)). The step still reads a transfer a test builds; the commit resolves it out of the committed graph. A transfer's id must meet no node's or pipe's id.
 - **`initialNitrogenCharge` takes a volume (m³) first**, not an amount; it is a placement initializer only.
 
-**Snapshot:** `ab6327a21`, 2026-11-28.
+**Snapshot:** `ab6327a21`, 2026-11-28 (this batch), with `main`'s `12fcece02`, 2026-11-29, merged.

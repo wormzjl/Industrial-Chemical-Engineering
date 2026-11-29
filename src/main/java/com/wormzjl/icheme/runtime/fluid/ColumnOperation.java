@@ -406,7 +406,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(!standing(u))stopped(u);
     }
     /** A queued repair or cleaning of a column unit (WP8). */
-    private record Request(long unit,boolean clean,java.util.function.Consumer<Integrity.Outcome> reply) {}
+    private record Request(long unit,java.util.function.Consumer<Integrity.Outcome> reply) {}
     private final ArrayDeque<Request> requests=new ArrayDeque<>();
     /**
      * Queues the Equipment Constructor's repair of column unit {@code unit} (WP8, plan sections 10 and 13.1): an engine event
@@ -414,20 +414,17 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * {@link Integrity.Outcome#NOTHING_TO_REPAIR} with no wall lost (or no such unit), else its wall is new
      * ({@link Integrity.Outcome#REPAIRED}). No item.
      */
-    public void queueRepair(long unit,java.util.function.Consumer<Integrity.Outcome> reply){requests.add(new Request(unit,false,Objects.requireNonNull(reply)));}
-    /** Queues the cleaning of column unit {@code unit}'s trays under the same rule: its fouling to 0 ({@link Integrity.Outcome#CLEANED}). */
-    public void queueClean(long unit,java.util.function.Consumer<Integrity.Outcome> reply){requests.add(new Request(unit,true,Objects.requireNonNull(reply)));}
+    public void queueRepair(long unit,java.util.function.Consumer<Integrity.Outcome> reply){requests.add(new Request(unit,Objects.requireNonNull(reply)));}
     public boolean hasEvents(){return !requests.isEmpty();}
-    /** Applies the queued repairs and cleanings, each answered once. A stopped unit has no run: nothing else changes. */
+    /** Applies the queued repairs, each answered once. A stopped unit has no run: nothing else changes. */
     public void apply() {
         while(!requests.isEmpty()) {
             var q=requests.poll();var u=topology.column(q.unit());Integrity.Outcome outcome;
             if(u==null)outcome=Integrity.Outcome.NOTHING_TO_REPAIR;
             else if(u.running())outcome=Integrity.Outcome.NOT_IDLE;
-            else if(q.clean()){if(u.trayFouling()>0){topology.column(u.withWear(0,u.wallLoss()));outcome=Integrity.Outcome.CLEANED;}else outcome=Integrity.Outcome.NOTHING_TO_REPAIR;}
             else if(u.wallLoss()>0){topology.column(u.withWear(u.trayFouling(),0));outcome=Integrity.Outcome.REPAIRED;}
             else outcome=Integrity.Outcome.NOTHING_TO_REPAIR;
-            if(u!=null&&(outcome==Integrity.Outcome.CLEANED||outcome==Integrity.Outcome.REPAIRED))
+            if(u!=null&&outcome==Integrity.Outcome.REPAIRED)
                 com.wormzjl.icheme.IChemE.LOGGER.info("column status={} master={},{},{} unit={}",outcome,u.master().x(),u.master().y(),u.master().z(),u.id());
             q.reply().accept(outcome);
         }

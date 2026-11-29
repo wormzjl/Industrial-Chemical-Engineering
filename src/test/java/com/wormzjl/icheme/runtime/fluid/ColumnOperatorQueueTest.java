@@ -15,11 +15,11 @@ class ColumnOperatorQueueTest {
     private static final Position OTHER = new Position("minecraft:the_nether", 0, 64, 0);
 
     @Test
-    void stopCleanAndStartAreAcceptedTogetherAndRunInOrderAcrossPanels() {
+    void stopRepairAndStartAreAcceptedTogetherAndRunInOrderAcrossPanels() {
         var queue = new ColumnOperatorQueue();
         var ran = new ArrayList<String>();
         assertTrue(queue.offer(COLUMN, Action.STOP, () -> ran.add("Assembly Stop")));
-        assertTrue(queue.offer(COLUMN, Action.CLEAN, () -> ran.add("Assembly Clean")));
+        assertTrue(queue.offer(COLUMN, Action.REPAIR, () -> ran.add("Assembly Repair")));
         assertTrue(queue.offer(COLUMN, Action.START, () -> ran.add("DCS Start")));
         assertTrue(queue.offer(OTHER, Action.APPLY, () -> ran.add("Other Apply")));
         queue.tick(BUCKET - 1, false);
@@ -29,9 +29,9 @@ class ColumnOperatorQueueTest {
         queue.tick(BUCKET + 1, false);
         assertEquals(2, ran.size());
         queue.tick(2 * BUCKET, false);
-        assertEquals(List.of("Assembly Stop", "Other Apply", "Assembly Clean"), ran);
+        assertEquals(List.of("Assembly Stop", "Other Apply", "Assembly Repair"), ran);
         queue.tick(3 * BUCKET, false);
-        assertEquals(List.of("Assembly Stop", "Other Apply", "Assembly Clean", "DCS Start"), ran);
+        assertEquals(List.of("Assembly Stop", "Other Apply", "Assembly Repair", "DCS Start"), ran);
     }
 
     @Test
@@ -66,13 +66,13 @@ class ColumnOperatorQueueTest {
         var queue = new ColumnOperatorQueue();
         var ran = new ArrayList<Action>();
         assertTrue(queue.offer(COLUMN, Action.STOP, () -> ran.add(Action.STOP)));
-        assertTrue(queue.offer(COLUMN, Action.CLEAN, () -> ran.add(Action.CLEAN)));
+        assertTrue(queue.offer(COLUMN, Action.REPAIR, () -> ran.add(Action.REPAIR)));
         assertTrue(queue.offer(OTHER, Action.CHECK, () -> ran.add(Action.CHECK)));
         queue.tick(BUCKET, true);
         assertEquals(List.of(Action.CHECK), ran);
         queue.tick(2 * BUCKET, false);
         queue.tick(3 * BUCKET, false);
-        assertEquals(List.of(Action.CHECK, Action.STOP, Action.CLEAN), ran);
+        assertEquals(List.of(Action.CHECK, Action.STOP, Action.REPAIR), ran);
     }
 
     @Test
@@ -88,10 +88,10 @@ class ColumnOperatorQueueTest {
                 reason -> ran.add("Stop: " + reason), complete::add));
         queue.offerRunSwitch(COLUMN, Action.START, new ColumnOperatorQueue.RunSwitch(
                 () -> "No data link", reason -> ran.add("latest: " + reason), Runnable::run));
-        queue.offer(COLUMN, Action.CLEAN, () -> ran.add("Clean"));
+        queue.offer(COLUMN, Action.REPAIR, () -> ran.add("Repair"));
         queue.offerRunSwitch(COLUMN, Action.START, new ColumnOperatorQueue.RunSwitch(
-                () -> { ran.add("Start after Clean"); return null; },
-                reason -> ran.add("after Clean: " + reason), Runnable::run));
+                () -> { ran.add("Start after Repair"); return null; },
+                reason -> ran.add("after Repair: " + reason), Runnable::run));
 
         queue.tick(BUCKET - 1, false);
         assertTrue(ran.isEmpty());
@@ -104,7 +104,7 @@ class ColumnOperatorQueueTest {
         queue.tick(3 * BUCKET, false);
         queue.tick(4 * BUCKET, false);
         assertEquals(List.of("latest: No data link", "Stop", "earlier: " + ColumnOperatorQueue.SUPERSEDED,
-                "Clean", "Start after Clean"), ran);
+                "Repair", "Start after Repair"), ran);
     }
 
     @Test
@@ -118,7 +118,7 @@ class ColumnOperatorQueueTest {
         queue.offer(COLUMN, Action.APPLY, batch, 1);
         queue.offer(COLUMN, Action.APPLY, batch, 2);
         queue.offer(OTHER, Action.APPLY, batch, 3);
-        queue.offer(COLUMN, Action.CLEAN, () -> applied.add(List.of()));
+        queue.offer(COLUMN, Action.REPAIR, () -> applied.add(List.of()));
         queue.offer(COLUMN, Action.APPLY, batch, 4);
         queue.tick(BUCKET, true);
         assertTrue(applied.isEmpty());

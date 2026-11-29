@@ -125,16 +125,22 @@ class PipeLineResizeTest {
 
     /**
      * A nozzle beside a pipe of the line takes a pipe up to the largest its place clears (owner decision 2026-10-27,
-     * {@code NozzleBore}): a larger bore refuses the whole line and queues nothing; up to it, the line takes it.
+     * {@code NozzleBore}): that pipe takes its nozzle's largest and the rest of the line the bore asked, in one event (owner
+     * 2026-11-28, option C: it was refused whole before). A line goes on to 0.95 m, past a nozzle's 0.8 m.
      */
-    @Test void aNozzleThatTakesASmallerPipeRefusesTheLine() {
+    @Test void aNozzleThatTakesASmallerPipeStepsItsPipeDown() {
         for(int x=0;x<4;x++)pipe(x,64,0);
-        java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> nozzleBesideTheEnd=d->d.position().x()==3?.3:com.wormzjl.icheme.science.equipment.PipeSizes.MAX_BORE;
+        java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> nozzleBesideTheEnd=d->d.position().x()==3?.3:com.wormzjl.icheme.science.equipment.PipeSizes.MAX_LINE_BORE;
         int events=world.registry.unapplied();
-        assertEquals(PhysicalRegistry.NOZZLE_TOO_SMALL,world.registry.resizeLine(at("0,64,0"),.4,FluidWorldAuthority.LINE_LIMIT,nozzleBesideTheEnd));
-        assertEquals(events,world.registry.unapplied(),"nothing queued");
-        assertEquals(4,world.registry.resizeLine(at("0,64,0"),.3,FluidWorldAuthority.LINE_LIMIT,nozzleBesideTheEnd));
+        int[] stepped={-1};
+        assertEquals(4,world.registry.resizeLine(at("0,64,0"),.4,FluidWorldAuthority.LINE_LIMIT,nozzleBesideTheEnd,(event,pipes,down)->stepped[0]=down));
         assertEquals(events+1,world.registry.unapplied(),"one event");
+        assertEquals(1,stepped[0],"the pipe beside the nozzle");
+        assertEquals(.4,world.registry.registrations().get(at("0,64,0")).device().geometry().diameter());
+        assertEquals(.3,world.registry.registrations().get(at("3,64,0")).device().geometry().diameter(),"its nozzle's largest");
+        assertEquals(4,world.registry.resizeLine(at("0,64,0"),com.wormzjl.icheme.science.equipment.PipeSizes.MAX_LINE_BORE,FluidWorldAuthority.LINE_LIMIT,nozzleBesideTheEnd));
+        assertEquals(.95,world.registry.registrations().get(at("1,64,0")).device().geometry().diameter(),"a line past a nozzle's largest");
+        assertEquals(.3,world.registry.registrations().get(at("3,64,0")).device().geometry().diameter());
     }
 
     @Test void aLineAlreadyAtTheBoreQueuesNothingAndATankIsNoLine() {

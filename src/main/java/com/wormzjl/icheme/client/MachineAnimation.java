@@ -154,7 +154,7 @@ public final class MachineAnimation {
                 } else if (state.getBlock() instanceof CreativeMotorBlock) {
                     var facing = state.getValue(CreativeMotorBlock.FACING);
                     int sign = facing.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : -1;
-                    look = new ShaftLook(facing.getAxis().ordinal(), 0, sign);
+                    look = new ShaftLook(facing.getAxis().ordinal(), state.getValue(CreativeMotorBlock.SIZE), sign);
                 } else continue;
                 int axis = look.axis();
                 var polygons = SHAFT_POLYGONS.computeIfAbsent(look, MachineAnimation::shaftPolygons);
@@ -182,7 +182,7 @@ public final class MachineAnimation {
 
     private static List<Mesh.Polygon> shaftPolygons(ShaftLook look) {
         var mesh = look.outputSign() == 0 ? ShaftGeometry.polygons(look.axis(), look.pixels())
-                : CreativeMotorGeometry.shaft(look.axis(), look.outputSign());
+                : CreativeMotorGeometry.shaft(look.axis(), look.outputSign(), look.pixels());
         return mesh.stream().map(polygon -> {
             var positions = polygon.positions().clone();
             for (int i = 0; i < positions.length; i++) positions[i] -= .5;
