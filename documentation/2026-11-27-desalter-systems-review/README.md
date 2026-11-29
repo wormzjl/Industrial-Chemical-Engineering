@@ -1245,6 +1245,13 @@ Their documents are on those branches, not on this one.
     junctions. It moves where the mass appears; it does not remove it. Not designed.
   - Not known: why seed 431's mint left its buffers on the ambient; whether run 4 took at all and on which
     islands; the cost of a compile in counters.
+- 2026-11-29 20:23: the routes put to the owner again, with what the re-score read: every device edit already
+  re-sizes all line buffers free, so the choice is whether a line's first fill must still create nothing. The
+  owner's choice: "Trace the fill once": stay on fill from the flow, one bounded trace of the slice-26 hold, then a
+  report before anything more is built. Not chosen: donor pays; option (a); a refill at a recompile.
+  - The trace brief: `tmp/port-lines-briefs/TRACE-26.md` (a fresh thread in its own scratch worktree at
+    `498fc3963`, the patch applied, at most three test runs, no fix; Opus high). The app refused to start it on
+    this turn, so it stands as a card for the owner to start.
 
 ## Open items
 
