@@ -1225,6 +1225,26 @@ Their documents are on those branches, not on this one.
   - Still owed before the routes go back to the owner: where the take fires inside a revision in the two failed
     gates and the review world; what the two failed ledgers restart on; whether the engine may raise a recompile
     when a placeholder is first reached (the third route). A reading, sent to a subagent.
+- 2026-11-29 20:14: the re-score's reading, by a read-only subagent (`tmp/rescore/REPORT-CDE.md` in the review worktree;
+  nothing run). All of it is read, with the candidates named.
+  - Where the take fires: inside a solve in all three cases. A compile marks every junction of an island whose
+    lowest-id boundary is an empty vessel or a desalter's port; the mint clears the mark only where the balance
+    drives the junction's set, and it sees the compiled graph only (drive speeds and port plans arrive as slice
+    inputs). The loop GameTest: its ring touches only the empty tank, so the take is that test's common path. Seed
+    431: one of 34 coking seeds; the take fired right after a generator's add, whose mint by the rule should have
+    stated the line on crude (not explained). The review world: the lines behind V-101's ports, by a port's plan or
+    a valve's own law (candidate; run 4 printed no marks).
+  - What the two failed ledgers restart on: the GameTest's restarts on a new island id or revision and does not
+    check the first interval of a revision; the campaign's checks each interval alone and never spans a recompile.
+    So neither sees the free re-sizing of every junction buffer that a device edit or a grow-style revision bump
+    makes today, on `main` as here.
+  - A recompile raised when a placeholder is reached: there are precedents for engine-raised recompiles (the
+    grow hooks, `Reactions` from committed results), but it comes after the reaching interval has committed, and no
+    partial interval may commit. Only a take moved into the mint, between two intervals, would pass both gates as
+    they are; that needs the arrival held back for the interval that finds it and a mint that sizes the reached
+    junctions. It moves where the mass appears; it does not remove it. Not designed.
+  - Not known: why seed 431's mint left its buffers on the ambient; whether run 4 took at all and on which
+    islands; the cost of a compile in counters.
 
 ## Open items
 
