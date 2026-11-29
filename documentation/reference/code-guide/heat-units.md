@@ -221,4 +221,4 @@ studies: `tools/heat-exchanger-design/`.
 - Not built: the split-range pass valve, a LIMITED status for a saturated real valve, operating a valve outside the
   side's own island.
 
-**Snapshot:** `ab6327a21`, 2026-11-28 (this batch), with `main`'s `12fcece02`, 2026-11-29, merged.
+**Snapshot:** `bfb1f9b4c`, 2026-11-30.

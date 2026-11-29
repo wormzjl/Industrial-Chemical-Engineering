@@ -35,7 +35,7 @@ at the snapshot. "pp" = package-private.
 | Class | Role | Lines |
 |---|---|---|
 | [`Flowsheet`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/Flowsheet.java) | The sheet's facts: basis, units, streams, settings, sizing facts, unknown fields kept; a feed's optional `Crude` (a label, one factor per tag id, a target per `HOLDUP` tag in kg per kg of oil: salt, hydrolysable chloride; `carriers`, per tag id its kg per kg of each carrier: a pasted stream's own tags) | 243 |
-| [`FlowsheetFile`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/FlowsheetFile.java) | The JSON format: `read`, `save`, `FORMAT`; keeps unknown fields, refuses a newer (`file.newer`) and an older format (`file.older`) | 299 |
+| [`FlowsheetFile`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/FlowsheetFile.java) | The JSON format: `read`, `save`, `FORMAT`; keeps unknown fields, refuses a newer (`file.newer`) and an older format (`file.older`) | 307 |
 | `SizingFactsFile` (pp), `JsonFields` (pp) | Sizing's facts in the file (absent on a sheet never sized: every item on Auto; a unit's `material`, the Materials tab's choice by name); one object's checked fields, `damaged`, `beside` | 260, 167 |
 | [`Params`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/Params.java) | A door's settings as the file holds them: SI values under stable keys, the JSON kept whole | 67 |
 | [`FlowsheetCompiler`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/FlowsheetCompiler.java) | A sheet into `Calculation`s and warm-start estimates (`compile`, `estimates`, `typed`); reads the sheet's ends as roles (`Wiring.roles`); a unit that cannot run is a failing calculation; routes a utility port's water feed to its unit (`waterAlone`, `livePorts`) | 199 |
@@ -192,4 +192,4 @@ nothing solved) and `design_sent` after Send to block ([tutorial.md](tutorial.md
 - `SheetCompounds` is derived, never stored: a sheet holds compound ids, and its view is rebuilt per run. It moves a stream's tags between the axes with its moles.
 - A stream's tags are state: never saved in the file and not on the block's results wire (`SimulatorResults` FORMAT 4). A unit's free-water pH is its report's reading `ph` (NaN where nothing was solved), which the wire carries as any reading. A null is never replaced by a computed default set (the default profile is not the static standard); a tear closes on its tags with its moles (`FlowsheetSolver.tagsClosed`).
 
-**Snapshot:** `896288fd2`, 2026-11-24.
+**Snapshot:** `bfb1f9b4c`, 2026-11-30.

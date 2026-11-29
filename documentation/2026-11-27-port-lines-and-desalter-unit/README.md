@@ -5,13 +5,16 @@ fixes that stand alone, the port line's start modes, the burners, then the desal
 
 Lanes: fluid step, fluid laws, thermo, plant, runtime (WP1); equipment, client and flowsheet join with WP5. Class: DEFECT.
 
-Status: Ready to merge, 2026-11-28 (WP1 to WP8 and F1 to F3 built; merge prep steps 1 to 6 done, the final lane next).
+Status: In progress since 2026-11-27; 2026-11-30: `main` 0.37.3 merged in (`bfb1f9b4c`), the merge preparation brought up
+to date, the final lane next (MERGE_AND_RELEASE_PLAN.md).
 Branch `claude/port-lines-and-desalter-unit-211126`, cut from `main` `95484a59b`; worktree
 `.claude/worktrees/port-lines-and-desalter-unit-211126`. The owner's standing approval (2026-11-28): finish the fixes and
 merge without per-package approval.
 
 ## Documents
 
+- [MERGE_AND_RELEASE_PLAN.md](MERGE_AND_RELEASE_PLAN.md): the merge of `main` 0.37.3, the merge preparation brought up to
+  date, the final lane and the release commit (the owner, 2026-11-30).
 - [PORT_LINE_AND_DESALTER_PLAN.md](PORT_LINE_AND_DESALTER_PLAN.md): the plan, copied byte for byte from the review
   branch (`4338ad4fe`): what is established, the owner's decisions P1 to P6, step 0's measurements, the branch's
   lanes and numbers, the six work packages, the guard, what is ruled out.
@@ -632,16 +635,28 @@ merge without per-package approval.
   removed whole by the tag pass and added at the default contents (`02e67febf`). Run 1 passes (2,327 + 89 tests). Seed 431
   closes mass and tags (3.3e-16, 3.5e-16) and holds island 40 at 2,010, as its baselines (92009e62c, main's 0.37.3 lane) did: the
   seed's own (the parent's (c)). The dense GameTests pass 4 of 4. `BOOKED_TAKE_REVIEW.md`.
+- 2026-11-30: MERGE-AND-RELEASE phase 1 (the owner: "Yes, merge main in"): `main` 0.37.3 merged (`bfb1f9b4c`), 19
+  conflicts by the plan's table: protocol `icheme-30`; ValveGeometry's outline on `main`'s casting radius (its literals
+  match `main`'s body and top); layouts.txt row by row (5 rows `main`'s, 8 this batch's, none on both); CHANGELOG, INDEX,
+  11 code guide chapters with both sides. No compile fix. `EquipmentLayoutGoldenTest` (6), `EquipmentNetworkCodecTest`
+  (19), `FluidPacketCodecTest` (36) pass: the golden table matches the merged code.
+- 2026-11-30: MERGE-AND-RELEASE phase 2, the merge preparation brought up to date: CHANGELOG `[Unreleased]` (the take is a
+  mint, MINT, `icheme-30`, the merge line); code guide: the take in fluid-step, fluid-interval and solutes-reactions, the
+  row counts of the files changed since `95484a59b` in 24 chapters, their snapshots `bfb1f9b4c`; tutorial: no change
+  since the preparation (both sides' guide inputs merged: GuideFileTest 11 and GuideCoverageTest 12 tests pass); translations: no
+  gap (check.js OK on all four; the stale flags and ja's status words are `main`'s too), no translation commit; tooling:
+  `main-reach` 6 unreachable, the preparation's, none this batch's; `AGENTS.md` and `rules/physics.md` gain the take's rule.
 
 
 ## Open items
 
-- The merge is blocked on the placeholder take's closure: the final lane on `60d5e946a` failed the CO2 loop GameTest and
-  coking seed 431 (a reached placeholder's buffer minted again with nothing booked); option (a) alone leaves a gas-bound
-  pump suction that never primes (CLOSURE-1). For the owner.
+- The final lane on the merged tree (MERGE_AND_RELEASE_PLAN.md phase 3), then the release commit.
+- Coking seed 431's hold at island 40 (committed 2,010): pre-existing (`main`'s 0.37.3 lane holds it), not traced.
 
 ### Closed by this batch
 
+- The placeholder take's closure that failed the first lane (the CO2 loop GameTest and coking seed 431): a take is a
+  mint, booked as one MINT record at the fitting (`31f6d90e2`, `02e67febf`; BOOKED_TAKE_REVIEW.md).
 - The code guide lines of WP4, WP5, WP8, (c1) and (z4) (merge prep, step 4); `LanguageFilesTest` and `UnitTextTest` with
   the translation commit (step 3).
 - The charge pump against the built line (WP6 C, step 4): settled by WP7 step 1. P-101 at 1,950 kPa (head 212.3 m, rated

@@ -22,9 +22,9 @@ Under `src/main/java/com/wormzjl/icheme/runtime/fluid/`. Lines at `79b8f16e1`.
 | Class | Role | Lines |
 |---|---|---|
 | [`FluidSavedData`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/FluidSavedData.java) | `SavedData` `icheme_fluid_core`: capture, `SaveTiming`, `open(server, models, catalog)` (refusals), `load`, `route()`, `reason()`; `Capture` | 164 |
-| [`FluidCheckpointCodec`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/FluidCheckpointCodec.java) | The envelope (`ENVELOPE`, `UNIT_MAGIC`, `UNIT_ENVELOPE`), the state format `VERSION`, the core record and the binary island and topology units; `PackageKey`, `PackageRecord`, `IslandEntry`, `MAXIMUM_COMPOUNDS`; `Unreadable`; `Writer`, `Reader` | 1217 |
+| [`FluidCheckpointCodec`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/FluidCheckpointCodec.java) | The envelope (`ENVELOPE`, `UNIT_MAGIC`, `UNIT_ENVELOPE`), the state format `VERSION`, the core record and the binary island and topology units; `PackageKey`, `PackageRecord`, `IslandEntry`, `MAXIMUM_COMPOUNDS`; `Unreadable`; `Writer`, `Reader` | 1230 |
 | [`FluidCheckpointStore`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/FluidCheckpointStore.java) | Packs, the SHA-256 index, dirty tracking, atomic commit, orphan cleanup; `load(core, models, catalog)` → `Loaded(checkpoint, world, route, reason)`, `Route` EXACT or FACTS | 503 |
-| [`FluidFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/FluidFacts.java) | Package-private: facts `SCHEMA` (the baseline, `readsSchema`), `ALIASES`; `world` and `island` (the units' facts), `events` (the topology unit's state), `topologyState`, `disagreement`, `rebuild` (`Placed.restate`), `REBUILT_CADENCE`; the records the sections share (registration, account, set points, solids); `World` with its builder, `Vessel`, `Drift` | 1020 |
+| [`FluidFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/FluidFacts.java) | Package-private: facts `SCHEMA` (the baseline, `readsSchema`), `ALIASES`; `world` and `island` (the units' facts), `events` (the topology unit's state), `topologyState`, `disagreement`, `rebuild` (`Placed.restate`), `REBUILT_CADENCE`; the records the sections share (registration, account, set points, solids); `World` with its builder, `Vessel`, `Drift` | 1115 |
 | [`FactsSection`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/FactsSection.java) | Package-private: one subsystem's run of fields in the topology unit's facts record; `ALL` in stream order | 28 |
 | [`RegistryFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/RegistryFacts.java) | The identity counter, basis, registrations, the two totals, recoveries, `Restated` | 64 |
 | [`ColumnFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnFacts.java) | The column units (each unit's tray fouling, wall loss and material by name; each station's tags by id, `AccountTags`) | 88 |
@@ -106,4 +106,4 @@ Tests edit images with `CheckpointImages`.
 - **The state format is not compatibility**: a mismatch drops the state and the engine rebuilds it; never write a migration for it.
 - **Do not test against player worlds**: the corpus images are the gates.
 
-**Snapshot:** `ab6327a21`, 2026-11-28.
+**Snapshot:** `bfb1f9b4c`, 2026-11-30.

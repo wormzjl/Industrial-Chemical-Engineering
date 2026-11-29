@@ -26,7 +26,8 @@ A *transformation* is a `reactions` record (`Reaction`): what it uses and makes,
 sites (`VESSEL`, `HEAT_SIDE`, `COLUMN_BOTTOM`). The server reads each site's last committed state at the walls' cadence
 (`runtime/fluid/Reactions`) and stores a coefficient per record; the island's next slice applies them in the tag pass
 through a `TagPlan`. The tag pass (`TagTransport`) runs once per interval after the solve: it moves every stock's tags by
-what the pipes moved, books what crossed the island's boundary, strands a dissolved tag whose carrier lost its liquid and
+what the pipes moved, books what crossed the island's boundary (a take's `MINT` record removes the placeholder's
+ambient whole and adds the buffer at the model's default contents, as every boundary's addition), strands a dissolved tag whose carrier lost its liquid and
 applies the plan. A vessel's speciation, salt and accounts settle at the next interval's start (`SoluteExchange`).
 
 The readings a player sees (`StockContents`, `TagUnits`) are pure functions of a stock's amounts: a vessel's page, a sheet's
@@ -48,7 +49,7 @@ stream and a column's products read the same numbers.
 | [`Speciation`](../../../src/main/java/com/wormzjl/icheme/science/solute/Speciation.java), [`SpeciationPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SpeciationPlan.java) | The ionisation of volatile acids and bases on one holdup's free water and its pH (`solve`, `acidSidePh`); a model's acids, bases, ions and caustic | 134, 65 |
 | [`SolidPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SolidPlan.java), [`SaltPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SaltPlan.java), [`AccountPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/AccountPlan.java) | A model's tags that become solids, its salt records with their two gases, its `account` records with their compounds | 47, 73, 47 |
 | [`CrackingPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/CrackingPlan.java), [`LightCrackingPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/LightCrackingPlan.java) | The cracking table mapped on a model's list (`ready`, `apply`, `spent`, `due`); the light compounds' kinetic steps (`light`) | 232, 118 |
-| [`Desalting`](../../../src/main/java/com/wormzjl/icheme/science/solute/Desalting.java) | The salt law at entry: `removal`, `meeting`, `land` (a removal's landing on a table's oil carriers: the sheet's desalter and the desalter unit's cycle call it); `WASH_SCALE`, `HYDROLYSABLE` | 77 |
+| [`Desalting`](../../../src/main/java/com/wormzjl/icheme/science/solute/Desalting.java) | The salt law at entry: `removal`, `meeting`, `land` (a removal's landing on a table's oil carriers: the sheet's desalter and the desalter unit's cycle call it); `WASH_SCALE`, `HYDROLYSABLE` | 107 |
 
 **`science/reaction/`** ([source](../../../src/main/java/com/wormzjl/icheme/science/reaction/)), pure.
 
@@ -64,12 +65,12 @@ stream and a column's products read the same numbers.
 
 | Class | Role | Lines |
 |---|---|---|
-| [`science/fluid/network/TagTransport`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/TagTransport.java) | The tag pass of a solved interval: scopes `ALL`, `LIQUID`, `GAS`, `FREE`; `strand`; `Planned` (`settleWashes`, `settleBurns`, `settleSalts`, `entry`); `salt` | 1496 |
+| [`science/fluid/network/TagTransport`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/TagTransport.java) | The tag pass of a solved interval: scopes `ALL`, `LIQUID`, `GAS`, `FREE`; `strand`; `Planned` (`settleWashes`, `settleBurns`, `settleSalts`, `entry`); `salt` | 1499 |
 | [`science/fluid/network/SoluteExchange`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SoluteExchange.java) | At an interval's start: `account`, `salt`, the speciation exchange (`exchange`, `speciate`, `fugacityPerMole`), `pending()`; `THRESHOLD`, `SALT_STEADY`, `SECOND_SOLVE` | 670 |
 | [`science/fluid/network/SaltEntry`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SaltEntry.java) | The salt law's inputs at a vessel (`plan`) and what the pass did with it (`reading`) | 135 |
 | [`science/fluid/network/DesalterField`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/DesalterField.java) | A desalter's field: its power and the drops it leaves (`drops`); [process-control.md](process-control.md) | 112 |
 | [`science/fluid/network/CrackingCoil`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/CrackingCoil.java), [`SurfaceCoking`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/SurfaceCoking.java) | The hot coil in the engine's job (`apply`, `accounts`); what the threshold coking law reads from a fluid | 278, 99 |
-| [`runtime/fluid/Reactions`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/Reactions.java) | The sites and their coefficients at the walls' cadence: `plan(island)`, `side`, `passage`, `gasPassage`, `volumeFlow`, `depositRate`, the decoking screen; `EVALUATIONS`, `MOVE`, `HOT`, `WARM`, `CRACK_SCREEN` | 1048 |
+| [`runtime/fluid/Reactions`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/Reactions.java) | The sites and their coefficients at the walls' cadence: `plan(island)`, `side`, `passage`, `gasPassage`, `volumeFlow`, `depositRate`, the decoking screen; `EVALUATIONS`, `MOVE`, `HOT`, `WARM`, `CRACK_SCREEN` | 1034 |
 | [`runtime/fluid/AccountTags`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/AccountTags.java) | A column station's or a still's account tags by tag id, saved in the facts (`onAxis`, `of`) | 65 |
 
 ## Main flow
@@ -238,7 +239,7 @@ stream and a column's products read the same numbers.
 - Facts: a device spec's stated `contents`, a vessel's tags, the ledger totals' tag masses, a column station's and a still's
   account tags (`AccountTags`), the walls' salt and coke loads: facts schema `FluidFacts.SCHEMA`.
 - State: every node's tags, the interval's tag bookings, a certificate's plan entries (kinds 0 to 7), the boundary kinds
-  `SOLUTE` and `REACTION`, heat law tag 6: state format `FluidCheckpointCodec.VERSION`.
+  `SOLUTE`, `REACTION` and `MINT`, heat law tag 6: state format `FluidCheckpointCodec.VERSION`.
 - Wire: `FluidView.Contents` (with `carriers`), a nozzle's leaving `contents`, `OperationView.contents`: `NetworkProtocol.VERSION`.
 - The sheet file's `crude` (`factors`, `targets`, `carriers`): `FlowsheetFile.FORMAT`.
 
@@ -264,4 +265,4 @@ Numbers and their notes: [FORMATS.md](../FORMATS.md).
 - A record whose law uses or makes no tag (`Ionisation`, `Equilibrium`, `Cracking`) is skipped by the tag pass's record
   loop and by `Reactions`' first-order sites; its own path applies it.
 
-**Snapshot:** `ab6327a21`, 2026-11-28.
+**Snapshot:** `bfb1f9b4c`, 2026-11-30.

@@ -21,7 +21,7 @@ Under `src/main/java/com/wormzjl/icheme/runtime/fluid/`. Lines at `d6f721b94`.
 
 | Class | Role | Lines |
 |---|---|---|
-| [`ColumnOperation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnOperation.java) | A running column on the `Ports` hook: refresh, cycles, conditions, utilities' debts, members' power, feed plans, the trays' and wall's wear with its repair and clean ([integrity.md](integrity.md)); `fence()` (0), `APPLY_TICKS`, `KEEP_TICKS` ([column-run.md](column-run.md)) | 1960 |
+| [`ColumnOperation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnOperation.java) | A running column on the `Ports` hook: refresh, cycles, conditions, utilities' debts, members' power, feed plans, the trays' and wall's wear with its repair and clean ([integrity.md](integrity.md)); `fence()` (0), `APPLY_TICKS`, `KEEP_TICKS` ([column-run.md](column-run.md)) | 2150 |
 | [`ColumnUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnUnit.java) | A column unit's facts: stations, set points, condensers (`MAXIMUM_CONDENSERS`), `airSurface`, utilities, members; `State`, `Probes` | 224 |
 | [`ColumnPower`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnPower.java) | The members' power through the topology, the electric stores and the shafts | 68 |
 | [`Stills`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/Stills.java) | The batch stills on the `Ports` hook: the pot, outlets, water side and burners, their fenced logs (`Run`), the column jobs, the wakes, `statusLine`; `FENCE_TICKS`, `APPLY_TICKS`, `KEEP_TICKS`, `RESPONSE_TICKS`, `HOLD_CYCLES`, `REFILL_CYCLES` | 895 |
@@ -34,7 +34,7 @@ Under `src/main/java/com/wormzjl/icheme/runtime/fluid/`. Lines at `d6f721b94`.
 | [`Chimneys`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/Chimneys.java) | A chimney's span readings (flow, solids, gas temperature, exit velocity, opacity, status) from each committed or replayed span | 96 |
 | [`PrimeMovers`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/PrimeMovers.java) | Couples delivered fuel, shaft work and exhaust. The gas turbine package has a direct stack or an installed steam coil. Accepted gas drives the turbine and admitted liquid or solids contribute to inlet damage. | |
 | [`ExhaustRecovery`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ExhaustRecovery.java) | Accounts for offered and accepted exhaust heat across the fuel and water/steam islands. | |
-| [`ShaftTrains`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ShaftTrains.java) | The `Shafts` hook: shaft trains and their drivers (`plans`, `booked`, `decide`, `held`), `Event`, `Hold` ([shaft-trains.md](shaft-trains.md)) | 1595 |
+| [`ShaftTrains`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ShaftTrains.java) | The `Shafts` hook: shaft trains and their drivers (`plans`, `booked`, `decide`, `held`), `Event`, `Hold` ([shaft-trains.md](shaft-trains.md)) | 1639 |
 | [`ShaftUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ShaftUnit.java) | A shaft unit's facts and `Settings`; its driver's `State` | 90 |
 | [`ElectricStores`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ElectricStores.java) | Motors', generators', fans' and desalters' electric stores and FE ports: `draw`, `member`, `plans`; a desalter's field (`fieldJoules`, `bookedField`) | 672 |
 | [`Separators`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/Separators.java) | The `Ports` hook that plans each closed vessel's separation at dispatch (`Separation.plan`). A desalter is no island node: its field, drops and heat are its unit's (`DesalterOperation`) | 41 |
@@ -43,9 +43,9 @@ Under `src/main/java/com/wormzjl/icheme/runtime/fluid/`. Lines at `d6f721b94`.
 | [`DesalterUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/DesalterUnit.java) | A unit's facts by the desalter's identity: one account per nozzle, the vessel's contents (moles, internal energy, inert solids, tags by id); `State` (the cycle's engine state, saved apart) | 76 |
 | [`DesalterFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/DesalterFacts.java) | The units' facts section, appended inside facts schema 37 | 46 |
 | [`science/fluid/network/DesalterTable`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/DesalterTable.java) | A unit cycle's one property call, on a worker: per phase and component the share, price and volume per mole at the unit's pressure and the contents' own energy; the field's power and drops; the carry-over (`Separation.of`); the salt at entry (`Desalting.removal`) | 180 |
-| [`MachineHealth`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/MachineHealth.java) | Pump and machine wear in process time (`book`, `worn`, `status`) and repair; a control valve's trim (`trim`, `trimStatus`) and the `SOLIDS` fault ([shaft-trains.md](shaft-trains.md), [integrity.md](integrity.md)) | 650 |
+| [`MachineHealth`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/MachineHealth.java) | Pump and machine wear in process time (`book`, `worn`, `status`) and repair; a control valve's trim (`trim`, `trimStatus`) and the `SOLIDS` fault ([shaft-trains.md](shaft-trains.md), [integrity.md](integrity.md)) | 663 |
 | [`HeatUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/HeatUnit.java) | A heat side's facts on its registration: unit, side, area, partner, `Control`, `transitJoule`, `Mode`; `heatSide()`, `controller()`, `lines()` | 173 |
-| [`EquipmentAlarm`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/EquipmentAlarm.java) | The units' alarms with their texts (power, fuel, flare, still, draught, column, converter); `of(Condition)`, `column(conditions)` | 79 |
+| [`EquipmentAlarm`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/EquipmentAlarm.java) | The units' alarms with their texts (power, fuel, flare, still, draught, column, converter); `of(Condition)`, `column(conditions)` | 81 |
 
 ## Main flow
 
@@ -123,4 +123,4 @@ A fired heater's fuel receiver is a closed reservoir at the burner registration.
 - **The running column and the coupling date theirs as the still does**: `IslandCoordinator.through` materialises a certified island to the cycle's tick, `ExchangerCoupling.reads` to the slice start; the column's wakes and the coupling's (`ExchangerCoupling.dated`) act as of their ticks through `movedAt`; a refused column solve is held and asked again (`Run.heldJob`) ([column-run.md](column-run.md), [heat-units.md](heat-units.md)). A reader that needs no replay uses `reached`.
 - **`NO_DRIVER`**: `startColumn` refuses a column whose machines have no driver while `energy.machinesNeedPower` is on.
 
-**Snapshot:** `ab6327a21`, 2026-11-28 (this batch), with `main`'s `12fcece02`, 2026-11-29, merged.
+**Snapshot:** `bfb1f9b4c`, 2026-11-30.
