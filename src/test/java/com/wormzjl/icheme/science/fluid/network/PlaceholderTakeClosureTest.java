@@ -234,7 +234,9 @@ class PlaceholderTakeClosureTest extends PortFixture {
      * and charged from a 9 MPa, 295 K CO2 generator through a 1 m line throughout, and a ring tank, fitting, pump, fitting,
      * heater tube (wall 365 K), fitting, cooler tube (wall 285 K), fitting, tank, its fittings built on the tank's ambient.
      * The bore (0.1 m), the in-line pump's design and the tubes' 1 m2 are this rig's, not the GameTest's (not read). The
-     * tank pays for the ring's buffers, a heated buffer's whole energy field included (D4); every interval closes.
+     * tank pays for the ring's buffers, a heated buffer's whole energy field included (D4); every interval closes. 120
+     * slices: on the take as built the ring runs 27.7 kg/s against 80.1 kg of buffers, a 2.89 s transit, so three transits
+     * need the take (slice 11) plus 8.7 s (the baseline, DONOR_PAYS_REVIEW.md, 2026-11-29).
      */
     @Test void g4ACarbonDioxideLoopIsPaidForByItsTank() {
         int co2=index("CarbonDioxide");
@@ -251,7 +253,7 @@ class PlaceholderTakeClosureTest extends PortFixture {
         int minted=marked(graph);
         var solver=new PassiveIntervalSolver(model);PassiveIntervalSolver.Result committed=null;
         double worst=0,worstEnergy=0;int takes=0,afterTake=0;double transit=Double.NaN;
-        for(int slice=0;slice<80;slice++) {
+        for(int slice=0;slice<120;slice++) {
             var start=graph;var before=held(graph);
             solver.replayStart(graph,committed);
             var result=solver.solve(graph,.1,PassiveIntervalSolver.Settings.defaults(),NOOP);committed=result;graph=result.graph();
@@ -263,6 +265,10 @@ class PlaceholderTakeClosureTest extends PortFixture {
                 var tankBefore=start.reservoirs().get(1);var tankAfter=graph.reservoirs().get(1);
                 System.out.println("TAKE_G4 slice="+slice+" taken="+take.taken()+" buffersKg="+take.buffers()+" tankPaidKg="+paid+" tankBeforeKg="+mass(tankBefore.inventory().moles())
                         +" tankAfterKg="+mass(tankAfter.inventory().moles())+" tankT="+tankBefore.state().temperature()+"->"+tankAfter.state().temperature()+"K closure="+c[0]+" energyClosure="+c[1]);
+                // The share: each buffer against the take as built (the baseline's 27.78, 27.79, 1.00, 23.54 kg), and D5's cap.
+                double[] base={27.7846,27.7857,1.0,23.5423};var share=new StringBuilder();
+                for(int node=2;node<=5;node++)share.append(String.format(Locale.ROOT," n%d=%.4fkg/%.4f",node,mass(graph.reservoirs().get(node).inventory().moles()),mass(graph.reservoirs().get(node).inventory().moles())/base[node-2]));
+                System.out.println("TAKE_G4 share"+share+" cap="+Math.min(1,.5*mass(tankBefore.inventory().moles())/80.1126)+" tankAfter="+tankAfter.state().pressure()+"Pa vapour="+tankAfter.state().vaporVolume()+" liquid="+tankAfter.state().condensedVolume());
                 checkTake("G4 slice "+slice,take,paid);
             }
             if(takes>0&&marked(graph)==0) {
@@ -270,7 +276,7 @@ class PlaceholderTakeClosureTest extends PortFixture {
                 for(int node=2;node<=5;node++)buffers+=mass(graph.reservoirs().get(node).inventory().moles());
                 transit=flow>0?buffers/flow:Double.NaN;
             }
-            if(slice%10==9)System.out.println("TAKE_G4 slice="+slice+" tank="+graph.reservoirs().get(1).state().pressure()+"Pa/"+graph.reservoirs().get(1).state().temperature()+"K flows="+Arrays.toString(result.endpointFlows())+" left="+marked(graph));
+            if(slice>=9&&slice<=14||slice%10==9)System.out.println("TAKE_G4 slice="+slice+" steps="+result.acceptedSubsteps()+"/"+result.rejectedSubsteps()+" reasons="+result.rejectionReasons()+" pump="+result.endpointModes().get(2)+" tankKg="+mass(graph.reservoirs().get(1).inventory().moles())+" vapour="+graph.reservoirs().get(1).state().vaporVolume()+" tank="+graph.reservoirs().get(1).state().pressure()+"Pa/"+graph.reservoirs().get(1).state().temperature()+"K flows="+Arrays.toString(result.endpointFlows())+" left="+marked(graph));
         }
         System.out.println("TAKE_G4 minted="+minted+" left="+marked(graph)+" afterTakeSlices="+afterTake+" transitS="+transit+" worstClosure="+worst+" worstEnergy="+worstEnergy);
         assertEquals(4,minted,"the ring's fittings are minted as placeholders: no source drives the ring of an empty tank");

@@ -321,6 +321,8 @@ final class StartSeeds {
             boolean same=true;for(int j=0;j<nodes&&same;j++)same=result.get(j)==seeds.get(j);
             return same?new Seeded(seeds,null):flashSeeds(graph,modes,boundaryClosed,seeds,result,checkpoint);
         }
+        // A vessel that paid starts the pass from its closed state, so its phases follow what it holds after the bill.
+        for(var payer:bill.payers().entrySet())result.set(payer.getKey(),payer.getValue().state());
         var seeded=flashSeeds(bill.graph(),modes,boundaryClosed,seeds,result,checkpoint);
         return new Seeded(seeded.states(),seeded.flashRestated(),bill.graph(),bill.payers(),bill.records());
     }
