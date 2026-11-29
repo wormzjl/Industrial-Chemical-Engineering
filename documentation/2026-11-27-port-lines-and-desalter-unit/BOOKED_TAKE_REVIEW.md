@@ -77,3 +77,24 @@ buffer's mass.** M = measured in this run, R = read, C = candidate. The expectat
   Whether the suction then locks on N2-saturated water is not known (C).
 - **For any route:** the take as built draws its composition from a pass point that already moved the placeholders'
   ambient into the vessel (M). The ambient that "never leaves" (R `taken`'s javadoc) partly does, and returns in the take.
+
+## TAKE-FILL: expectations, written before the run (2026-11-29)
+
+The change, in `taken` only: each arrival's stream is read from the donor's node in the graph the stage is handed (its
+state at the step's start), not from the pass point. A donor taken earlier in the same call is read at its taken state.
+A donor vessel that held no fluid at the step's start delivers nothing.
+- **Ring.** The tank's start state at the take (slice 10, the step from t = 0) is slice 9's end: 10.000 kg of water, no N2
+  (M, the trace). So each fitting takes water only, liquid at 1 atm and 298.19 K, sized 0.05 x 997 x 7.854e-3 x 100 =
+  39.15 kg (117.5 kg, no vapour). The suction's floor is water's 3.2 kPa, nothing locks, and the ring runs near 49 kg/s
+  to the end. The tank keeps 10 kg plus 1 kg a slice.
+  Refuted by: a fitting with N2, a floor above 10 kPa, or a pump CLOSED after slice 10.
+- **CO2 rig, 80 slices.** The take comes in slice 11, at the step from t = 0.06875 s.
+  - Tank: start state 707.10 kg, liquid-full at 5.84 MPa; pass state 710.53 kg at 6.27 MPa (M, stage 1).
+  - N2: I expect none in the start state (C: the tank's inventory never received the placeholders' N2 before the pump
+    ran), and some in the pass state. That amount is what the take as built minted.
+  - Buffers within 2 % of the baseline's 27.78, 27.79, 1.00 and 23.54 kg (liquid CO2 at about 707 against 710 kg/m3).
+  - No hold; the baseline's hydraulics, 27.7 kg/s.
+  - Refuted by: a hold, or buffers off by more than 2 %.
+- **Fixed roots** (LiquidHighPointTest, PlaceholderJunctionTest): the generator's node state is the object the seeds hold
+  (R `StartSeeds.java:59-61` at `498fc3963`), so every digit is unmoved: 3177.7857732209404 Pa and 42.79968254439787 kg/s
+  into the vessel, the void and gas lines as stored.
