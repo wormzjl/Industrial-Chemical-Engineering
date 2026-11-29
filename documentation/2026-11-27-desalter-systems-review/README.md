@@ -1322,6 +1322,14 @@ Their documents are on those branches, not on this one.
     this tree. The cost is not bounded. Option (a) is not a route on its own: its pump never primes on a drive
     start (measured), and a drive start is the ordinary start (read). Donor pays is not read; the take between
     two intervals is read as feasible, not designed, and not exact.
+- 2026-11-29 21:12: the owner's choice: "Stop and read". Design A of "fill from the flow" is set aside at five
+  stops (its code stays in `5e03b33a1` and `d7344b5db` on `claude/elastic-mayer-b5688e`, not pushed, not for merge).
+  Sent to the trace thread (`tmp/port-lines-briefs/ROUTES-READ.md`; a reading, no code, no run, no commit; Opus
+  high): two routes against the take as built at `498fc3963`: the donor pays (the take stays, and what it puts
+  into the reached fittings is taken out of where the stream comes from), and the take between two intervals (the
+  re-sizing outside any interval, as a device edit's mint; not exact). Each against five cases: the high-point
+  line, the port line's first opening, a drive-started pump behind a tank that was empty when built, the CO2 loop
+  GameTest, coking seed 431 and its unexplained mint. The reading names its own gaps.
 
 ## Open items
 
