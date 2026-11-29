@@ -69,8 +69,8 @@ buffer's mass.** M = measured in this run, R = read, C = candidate. The expectat
     slices 0 to 9 are the same code).
   - So D's 1.667 kg buffers held water only (C: read, not printed). The suction then holds no dissolved gas, its floor is
     water's 3.2 kPa, and nothing locks.
-  - The difference is the N2 that `owned` dropped, not the buffer's mass (C). D dropped that N2 unbooked; it was within
-    the 1e-12 closure only because the trace was 1e-12 relative (C).
+  - The difference is the N2 that `owned` left out, not the buffer's mass (C). Nothing was lost by it: that N2 stood on
+    the pass point, never in the tank's inventory (R: the bill debits the inventory).
 - **`main` (95484a59b), by reading:** there is no placeholder. `balanceStarts` gives every junction the balance's state,
   its round 0 the supplier composition (R: the lines `813955557` replaced). Here that is the empty tank's ambient, so
   1 atm N2 at 0.045 kg a fitting, pinned (C). When water reaches them the 0.135 kg of N2 washes through into the tank.
