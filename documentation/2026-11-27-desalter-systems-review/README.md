@@ -1604,6 +1604,18 @@ Their documents are on those branches, not on this one.
     Untraced: the CO2 rig's fourth buffer at +6.6 % on the first baseline (candidate: its arrival now reads the donor's
     step-start state, not the heated pass state); the old take's one-slice unlock. Not run: the CO2 loop GameTest, coking
     seed 431, the port line in a world, any lane; no merge preparation.
+- 2026-11-29 23:50: **the two failed gates on the booked take: the reads, and the run forms** (the thread, batch branch
+  `ce4468369`). Read: no allowed form runs one GameTest alone (`runFluidGameTestServer` filters by namespace only,
+  `build.gradle:119-122`; `icheme_dense_test` holds the loop and its three siblings); seed 431 has a single-seed form
+  (lane.sh's coking line, :94, with `-PholdFuzzSeeds=431`). G4's take interval closed at 3.9e-16; its worst, 4.547e-13, is
+  exactly 2^-41 in a later interval (a rounding signature; the slice and component are not in the stored output). The
+  GameTest's ledger counts the fittings' records (every node, every kind); expected cumulative closure 1e-15 to 1e-13 at
+  "the charge", where the take falls inside the revision. Seed 431: fittings fed by the generator are taken at 1,374, those
+  behind an empty tank at 1,375 or later; the replay prints no records and no marks, so its mint question stays open. The
+  `affected.mjs` selection since the first lane's `60d5e946a`, listed and not run: `test` 484 of 677 classes (the seven
+  pinned ones, `ConvertersTest` and 474 more), holdGates 11 of 11, equipmentGates 1 of 38, the gametest and campaign steps
+  due. The parent's choice: the dense namespace once (four GameTests, the lane's own invocation), then seed 431 alone on
+  the coking line; no build change; a failure stops. The lane's rerun waits for the owner's word.
 
 ## Open items
 
