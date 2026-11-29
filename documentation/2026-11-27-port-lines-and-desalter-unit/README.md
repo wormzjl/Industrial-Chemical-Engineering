@@ -646,6 +646,12 @@ merge without per-package approval.
   since the preparation (both sides' guide inputs merged: GuideFileTest 11 and GuideCoverageTest 12 tests pass); translations: no
   gap (check.js OK on all four; the stale flags and ja's status words are `main`'s too), no translation commit; tooling:
   `main-reach` 6 unreachable, the preparation's, none this batch's; `AGENTS.md` and `rules/physics.md` gain the take's rule.
+- 2026-11-30: MERGE-AND-RELEASE phase 3, the final lane on `408f9152b` (`lane.sh head`, defaults; `tmp/merge-lane/head/`):
+  stopped. Tests green: test 675 of 677, holdGates 11, equipmentGates 38, columnGates none; 4,554 tests, 0 failed.
+  chain-100 exact; the 33 junction lines identical; `MIXED_GAS_COST` 310 as `main`'s; GameTests 141 of 141. Campaign,
+  refused 0 on every line; against `main`'s 0.37.3 lane: bundled the same holds; coking the same but 431 F -> E5 (its
+  island 40, as predicted); cold: new holds 6 (E5) and 431 (F, wall deadline), fixed 65 (E5). Cold 6 is a held seed
+  `main`'s lane does not hold: a stop, nothing fixed or rerun, no release commit.
 
 
 ## Open items
