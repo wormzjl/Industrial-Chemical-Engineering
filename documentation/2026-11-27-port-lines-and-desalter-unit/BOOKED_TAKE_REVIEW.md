@@ -326,3 +326,32 @@ world, nor any lane.
   - The tag ledger and a minted buffer (above).
   - The selection: 484 of 677 in `test`, holdGates 11 of 11, gametest and campaign due. Not run; the lane waits for the
     owner's word.
+
+## TAKE-KIND: expectations, written before the runs (2026-11-30; the change at `02e67febf`)
+
+- **Run 1:** PlaceholderTakeClosureTest, plus the classes `affected.mjs select` names that load `StartSeeds` or
+  `TagTransport`: 374 test classes and 7 holdGates classes (the selection of `HEAD~1` crossed with the load map's
+  loaders of those two files). The chain-100 regression and ConservativeTransport's other loaders wait for the lane.
+  - All pass. The gates print the same digits as step 3 (G1 record 18.989788004310164 kg, G3 49.430894223565986 kg/s,
+    G4 81.632 kg taken), now with each record a MINT.
+  - No other printed number moves. An island without a take adds a zero to `REMOVALS`. An island with a take but no
+    tags skips the tag pass (R `TagTransport.java:332-337`). A tagged island with a take threw before, and no pinned
+    class did.
+- **Run 2, seed 431:**
+  - Fittings fed by the crude generator are taken at 1,374, as before. Those behind the tanks placed empty at 1,332 and
+    1,353 are taken after a step that starts with fluid in their tank (1,375 or later).
+  - Minted: at most the old 325.68 kg. Tags minted at the defaults x minted kg, booked as MINT tag boundaries. If the
+    defaults are the campaign's stated contents (C), that is resins 0.2791 kg/kg and asphaltenes 0.2525 kg/kg: about
+    90.9 and 82.2 kg on 325.68 kg.
+  - The tag ledger exact; every interval within the campaign's bound. The end: tick 2,110 with no hold, as the baseline,
+    unless the later takes behind the empty tanks change its course. Any difference is reported, not explained away.
+- **Run 3, the dense namespace:** 4 of 4 pass, the loop at about 1e-16, as on `081f1f813`. These islands hold no tags, so
+  MINT reaches no reader there other than the ledgers, which sum every kind.
+- **The tag effect, three options** (C):
+  - **None** (the buffer holds only what arrived): it under-states the source. On seed 431, by the minted kg x the
+    contents: about 90.9 kg of resins and 82.2 kg of asphaltenes.
+  - **The default** (built): equal to the source where the source stands at the defaults (431's generator, if its
+    stated contents are the defaults). After a desalter it over-states salt by the minted kg x (default - actual): on
+    island 1587, 0.7 to 3.2 t x (S0 - S1), where S0 is the model's default salt and S1 is V-101's outlet. That is about
+    0.9 S0 x 0.7 to 3.2 t at a typical 90 % removal.
+  - **The source's own** (the physics; not built): exact at every fitting.
