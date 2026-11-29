@@ -1252,6 +1252,23 @@ Their documents are on those branches, not on this one.
   - The trace brief: `tmp/port-lines-briefs/TRACE-26.md` (a fresh thread in its own scratch worktree at
     `498fc3963`, the patch applied, at most three test runs, no fix; Opus high). The app refused to start it on
     this turn, so it stands as a card for the owner to start.
+- 2026-11-29 20:29: the trace thread was started by the owner and stopped before its first run: the build
+  batch's worktree is gone. Measured: the build session ("Port lines build") and the island 1587 replay session are
+  archived, the app removed their worktrees, and with the build worktree went everything in its git-ignored
+  `tmp/`: the fill patch (`tmp/fill-1/step1-df6.diff`) and its gate class, the option (a) patch
+  (`tmp/closure-1/option-a.patch`), the reports of FILL-0, CLOSURE-0/1 and the four stops, the first lane's output
+  and the logs of world runs 3 and 4. Not in the Recycle Bin. The branch `claude/port-lines-and-desalter-unit-211126`
+  and its commits are intact (`498fc3963`). Auto-archive is off; the parent did not archive them.
+  - Recoverable: the archived session's transcript holds every edit script and shell edit that made the patch.
+    The parent extracted the 84 file-changing events of 2026-11-28 10:20 to 11:42 (`tmp/recover-fill/`, read
+    only). Sent to the trace thread (`tmp/port-lines-briefs/TRACE-26-RECOVER.md`): replay them in its own worktree,
+    three checks against the known diff sizes (+151/-170, +185/-170, +213/-172), then ONE WIP commit on its own
+    branch so the patch is in git, then the trace. The reports written with the Write tool are in the same
+    extract. Not recovered yet: the option (a) patch (its events are earlier, 2026-11-28 01:00 to 02:49). Not
+    recoverable: the lane's output and the world runs' logs (their figures stand in this file and in the build
+    batch's README).
+  - Lesson: a patch kept only in a session worktree's `tmp/` is lost when the session is archived. Work set aside
+    goes into a WIP commit.
 
 ## Open items
 
