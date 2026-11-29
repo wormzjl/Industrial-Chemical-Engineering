@@ -355,3 +355,45 @@ world, nor any lane.
     island 1587, 0.7 to 3.2 t x (S0 - S1), where S0 is the model's default salt and S1 is V-101's outlet. That is about
     0.9 S0 x 0.7 to 3.2 t at a typical 90 % removal.
   - **The source's own** (the physics; not built): exact at every fitting.
+
+## TAKE-KIND measured (2026-11-30; code `02e67febf`; one run each; run 2 failed, a stop before run 3)
+
+**The MINT kind closes the tag ledger on seed 431, but island 40 holds at the seed's end. A stop: no fix, run 3 not run.**
+- **Reads** (R):
+  - The only exhaustive switch on `BoundaryTransfer.Kind` is TagTransport's removal switch, now `case FLUSH, MINT`.
+    `Releases`' switch has a default, so MINT is not released.
+  - IslandCertificate (`rate`, `cracks`: SOLUTE only; :133 counts MINT at a junction as a flush), Integrity (DEPOSIT
+    only), DesalterCut, ColumnOperation and Stills (EXCHANGE only) ignore MINT. IslandSets copies kinds and ids unchanged.
+  - PIS keeps boundaries as a list (:306, 399, 449). `TakeLedger.merged` prepends the records with their kind.
+  - A placeholder's tags are null, read as the defaults (TT:360). An untagged island skips the pass (TT:332-337).
+  - Both GameTest ledgers sum every kind.
+- **Diff** (17+/7-): ConservativeTransport +4/-1 (MINT appended, ordinal 10); StartSeeds +3/-2 (records of kind MINT);
+  TagTransport +6/-3 (`REMOVALS` + MINT, `case FLUSH, MINT`); PlaceholderTakeClosureTest +3 (one MINT per fitting);
+  FORMATS state 56 row.
+- **Run 1** (374 test classes, 7 holdGates classes; expected all pass, step 3's digits): test 2,327 tests, holdGates
+  89, 0 failed. G1 18.989788004310164 kg, G3 49.430894223565986 kg/s, G4's buffers and G2's digits as step 3: met.
+  Limit: chain-100 and ConservativeTransport's other loaders wait for the lane.
+- **Run 2, seed 431** (coking line, `-PholdFuzzSeeds=431`; report `tmp/two-gates/coking-431-mint-report.txt`):
+  - Expected: no exception, every interval within the bound, end 2,110 with no hold (the brief's baseline; its source
+    is not on file here). Takes and minted kg: the report cannot show them (TWO-GATES (d)).
+  - Measured (M): no exception; mass closure 3.3e-16, tags 3.5e-16 (worst ticks 1,504-1,508, island 33, -3.6e-13 kg of
+    1,065 kg); refused 0. End 2,110, **holds 1, class e:new**: island 40, committed 2,010, HELD to 2,110 (5 s of play).
+    Status: "Substep refinement exhausted: Newton line search stalled at residual 155.6", active-set pass 1 (stalls 15,
+    Newton limit 4, one BE state change). Island 28 is STEADY.
+  - Island 40 at the hold (M): 14 nodes, no placeholder (every junction 0.91-2.08 kg). Flows: the crude generator (id 30,
+    134.7 kPa, 753 K) -> junction 3: 76.1 kg/s (0.1 m pipe, about 10.9 m/s). Junction 3 -> tank 26: 47.1 kg/s, and ->
+    junction 39: 29.0 kg/s. Tank 26 -> junction 39: 26.7 kg/s. Junction 39 -> the void (101.3 kPa): 57.6 kg/s. Tank 26
+    (518.9 kg) fills at 19.4 kg/s. Tanks 10, 15 and 24 are 95-99 % vapour by volume at 714-718 K. Six junctions are
+    two-phase (4-6 % vapour, 716-736 K).
+  - Where (R/C): the hold is 636 ticks after the first take (1,374) and 227 after the last placement (1,783), not in a
+    take's interval. Its cause is not traced (C). Candidates: the empty-source guard changed the course after 1,374; or
+    the hold was always there and the earlier ends hid it (the first lane's bundled 431 ended at 1,377).
+  - Not a plain defect in the new code: no fix.
+- **Run 3** (the dense namespace): not run.
+- **For the parent** (a decision):
+  - (a) Replay the baseline commit once, to confirm its end and island 40's state.
+  - (b) One traced replay on a scratch branch (prints only) of island 40's stalled step at 2,010.
+  - (c) Take the hold as the seed's own (e:new, not a take) and run run 3.
+- **Open:** the 431 mint question (no record in the report); LiquidHighPointTest's digits on the final tree; the
+  empty-source guard has no gate of its own; the three-option tag effect is the owner's; the CO2 rig's fourth buffer
+  (+6.6 %); the lock's one-slice opening.
