@@ -1284,7 +1284,7 @@ Their documents are on those branches, not on this one.
     flash again from compressed liquid; the vapour-pressure path fails there (the top turns vapour only, the
     down leg's flow law is off by about 1.74 MPa) at every step down to 6e-12 s.
   - So: D-F6's full stop at each fitting, cut short by the hand-over test, ending in the high point's
-    vapour-pressure set. Not the vessel's wall law. Computed with the code's pump curve: a real dead head would
+    vapour-pressure set. Not the vessel's wall law as far as this dump shows (the twin with a real vessel was not run). Computed with the code's pump curve: a real dead head would
     lift the top by 504 kPa and fitting 5 by 582 kPa at each fitting on a falling leg.
   - A fix, a candidate, not built (the thread's): hand the fitting over inside the step in which it turns full, as
     a member of the pass's active set like the emptying set, so the flow never stops; about 40 to 60 lines in
