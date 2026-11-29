@@ -1423,7 +1423,7 @@ Their documents are on those branches, not on this one.
   on `claude/donor-pays-g4-baseline-scratch` (`cb8445654`). Evidence copied to `tmp/donor-pays/` here. Not run: G5 to G7,
   the pinned tests, the GameTest, seed 431, a lane. What stands of Route D: exact closure in every interval on the line,
   the high-point line and the short-tank ring, with the take's hydraulics unmoved where the root is fixed.
-- 2026-11-29 22:44: **the owner: "Yes, read both".** The routes left from the table of 2026-11-28, put to the owner after
+- 2026-11-29 22:40: **the owner: "Yes, read both".** The routes left from the table of 2026-11-28, put to the owner after
   donor pays stopped: back to `main`'s mint (the only exact route not read: no placeholder, no take, the mint at the compile;
   it unwinds WP1's mint, the batch's first-opening hold fix, and P2 (a)), and the booked take (the take as built, a fixed
   root's record as measured in G1 and G2, any other take a record at the fitting; not exact, it needs the owner's ruling that
