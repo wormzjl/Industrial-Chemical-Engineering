@@ -388,8 +388,7 @@ world, nor any lane.
   - Where (R/C): the hold is 636 ticks after the first take (1,374) and 227 after the last placement (1,783), not in a
     take's interval. Its cause is not traced (C). Candidates: the empty-source guard changed the course after 1,374; or
     the hold was always there and the earlier ends hid it (the first lane's bundled 431 ended at 1,377).
-  - Not a plain defect in the new code: no fix.
-- **Run 3** (the dense namespace): not run.
+- **Run 3** (the dense namespace): not run. No fix: the hold is not a plain defect in the new code.
 - **For the parent** (a decision):
   - (a) Replay the baseline commit once, to confirm its end and island 40's state.
   - (b) One traced replay on a scratch branch (prints only) of island 40's stalled step at 2,010.
