@@ -181,3 +181,45 @@ tank's phases follow it. The bill's own closure is unchanged, so its share is un
   refused steps (2) and the ring flow (49.43 kg/s) may move in the last digits.
 - **LiquidHighPointTest** takes from a generator (a fixed root): the seed change does nothing there. Its placeholder
   cases print as on the stage-1 tree, within the bounds (3,170 +- 60 Pa).
+
+## 2026-11-29 G4 check: report (baseline, then step 2; stopped for good)
+
+**G4 holds again at the take in slice 11 with the seed change in. By the brief, Route D's G4 stops for good.** The branch
+`claude/port-lines-and-desalter-unit-211126` is red at G4 (code `82b5392d0`); G1 to G3 and LiquidHighPointTest pass.
+Neither the CO2 loop GameTest nor coking seed 431 is certified. The port line (K2, `DesalterCut.java:339-342`) is not built.
+
+**Baseline** (one run, scratch `cb8445654` on `claude/donor-pays-g4-baseline-scratch`, kept, the four production files as at
+`498fc3963`):
+- Every slice committed whole. The take converged in slice 11 (15/8 substeps). Its buffers were 27.78, 27.79, 1.00 and
+  23.54 kg, **80.1 kg in all, not paid** (the tank stayed at 725.8 kg, then 731.1 kg at 9.00 MPa).
+- The pump then ran 27.7 kg/s: a 2.89 s transit, 2.38 transits in the 69 slices left. The parent counted this as "the base
+  does not hold on this rig" and set G4 at 120 slices (decision (b)), for the owner's veto. Only the slice count changed.
+
+**Step 2** (`82b5392d0`: a paying vessel is seeded by its closed state; one run on the committed tree):
+
+| Gate | Expected | Measured |
+|---|---|---|
+| G4 | the tank pays about 41.6 kg (s = 0.5), two-phase near 5.4 MPa; the pump stops, then restarts; three transits in 120 slices | **holds in slice 11** at the take: "Substep refinement exhausted: Newton iteration limit at residual 2.638764033430897; active-set pass=2"; 5 state-change refusals, 20 Newton limits |
+| G1 | 19.012276959572855 kg | 19.012276959572855 kg, closure 0 / 1.4e-18 (unmoved) |
+| G2 rig | 3,185.49 Pa, 42.79948 kg/s | 3,185.4908 Pa, 42.79948267615035 kg/s (unmoved) |
+| G2 slow | 3,181.885 Pa, 24.970701871802497 kg/s | the same digits (unmoved) |
+| G3 | 5.0 kg paid, 2 refused, 49.43 kg/s | 5.0 kg, 2 refused, 49.43018909573415 kg/s (last digits only: ...435 before) |
+| LiquidHighPointTest | as before, 3,170 +- 60 Pa | placeholders into vessel and void: 3,177.79 Pa, 42.79968 kg/s; plain line: 3,179.14 Pa, 42.79959 kg/s; with N2: 7,583.19 Pa (placeholders 12,036.3 Pa) |
+
+- **Same hold as stage 1's second?** Same slice, same step family and the same reasons: 5 state-change refusals and
+  19 or 20 Newton limits (stage 1's last residual 1.31; here 2.64). The seed change did not free it.
+- **The share s and its reason were not printed.** The slice held before it committed, so the gate's take print never ran.
+  Stage 1's s was about 0.5 (41.62 kg paid against about 83 kg). D5's cap was 1, so the closure refused the full bill
+  once (inferred). Under Route D the tank pays about half of the base's 80.1 kg of buffers.
+- **Mechanism: no cause assigned, nothing more run.** What the runs establish: on the base, the same `taken` seeds
+  converge without a debit; with the debit, the hold stays whether or not the paid tank seeds the pass. Open candidates:
+  - the fittings' `taken` seeds (0.90 MPa) against a debited, two-phase tank;
+  - the pump on a two-phase suction in the take's step;
+  - the closure's refusal of the full bill.
+- **LiquidHighPointTest against the references** (3,177.8 Pa, 42.7997 kg/s): 3,177.79 Pa and 42.79968 kg/s, unmoved at
+  the printed digits. Run 1's 42.7997012966472 differs by 1.9e-5 kg/s; it is another run of the rig, not this test's
+  stored value. With N2 the plain line gives 7,583.19 Pa, as the README records (7583 Pa).
+- **Why G2's rig pump printed 3,185.5 Pa and 42.7995 kg/s:** G2 reads its end after 80 started slices (slice 82).
+  LiquidHighPointTest reads after 5 started slices (slice 7). The same rig 75 slices later stands 7.7 Pa higher at the top
+  and 2.0e-4 kg/s lower in flow; both are inside the gate's bounds (3,170 +- 60 Pa, 42.8 +- 0.2 kg/s). No cause is assigned.
+- Not run: G5 to G7, the pinned tests, the CO2 GameTest, seed 431, any lane.
