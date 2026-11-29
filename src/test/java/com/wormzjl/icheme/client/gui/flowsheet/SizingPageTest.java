@@ -50,11 +50,14 @@ class SizingPageTest {
     private static final Flowsheet SHEET = sheet();
     private static final FlowsheetRun STEADY = new FlowsheetRun(FlowsheetRun.Status.STEADY, Map.of(), Map.of(), Map.of(), List.of(), List.of(), 0, 0, 0, 0, 0, List.of(), List.of());
 
-    /** The design sheets' crude unit, with a drum, a tank and a compressor beside it, so every kind of size has a row. */
+    /**
+     * The design sheets' crude unit, with a drum, a tank, a compressor, a kettle, a valve and an air cooler beside it, so every kind
+     * of size has a row (the valve and the air cooler were the old sample's V-101 and E-102 before batch 2026-11-24-test-world-desalter).
+     */
     private static Flowsheet sheet() {
         var sample = SheetFixture.sample();
         var units = new ArrayList<>(sample.units());
-        for (var type : List.of("drum", "storage_tank", "compressor", "kettle"))
+        for (var type : List.of("drum", "storage_tank", "compressor", "kettle", "valve", "cooler"))
             units.add(new Flowsheet.Unit("u-" + type, type, type.toUpperCase(java.util.Locale.ROOT), 0, 300, SheetEditor.defaults(type, SheetFixture::column)));
         return new Flowsheet(sample.basis(), units, sample.streams(), FlowsheetSolver.Settings.DEFAULT);
     }
@@ -76,8 +79,8 @@ class SizingPageTest {
         units.put("T-101/pa 1 pump", new SheetSizing.SizedUnit(new PumpSizing.Size(.25), rating(Limit.PUMP_RATED, 110, 120)));
         units.put("E-101", new SheetSizing.SizedUnit(new ExchangerSizing.Size(false, 1, .75, 6), rating(Limit.EXCHANGER_SURFACE, 253, 444)));
         units.put("H-101", new SheetSizing.SizedUnit(new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11), rating(Limit.HEATER_DUTY, 87.6e6, 86.2e6)));
-        units.put("V-101", new SheetSizing.SizedUnit(new ValveSizing.Size(.7), rating(Limit.VALVE_DROP, 2.28, 1.19)));
-        units.put("E-102", new SheetSizing.SizedUnit(new AirCoolerSizing.Size(2.5, new ProcessUnit.Bank(5, 3), 2), rating(Limit.AIR_COOLER_SURFACE, 752, 741)));
+        units.put("u-valve", new SheetSizing.SizedUnit(new ValveSizing.Size(.7), rating(Limit.VALVE_DROP, 2.28, 1.19)));
+        units.put("u-cooler", new SheetSizing.SizedUnit(new AirCoolerSizing.Size(2.5, new ProcessUnit.Bank(5, 3), 2), rating(Limit.AIR_COOLER_SURFACE, 752, 741)));
         units.put("P-102", new SheetSizing.SizedUnit(new PumpSizing.Size(.15), rating(Limit.PUMP_RATED, 71, 120)));
         units.put("u-drum", new SheetSizing.SizedUnit(new DrumSizing.Size(UnitType.STANDING_DRUM, 1.6, 5, false), rating(Limit.DRUM_HOLD, 6, 5)));
         units.put("u-storage_tank", new SheetSizing.SizedUnit(new TankSizing.Size(UnitType.SPHERE, 2, 12, 12), rating(Limit.TANK_HOLD, 30, 24)));
@@ -89,9 +92,9 @@ class SizingPageTest {
             lines.put(stream.id(), new SheetSizing.SizedLine(line, new LineSizing.Size(.3, 1), new Rating(List.of(Limit.LIQUID_SPEED.against(1.1, 3), Limit.LIQUID_DROP.against(.2, .5)))));
         }
         lines.put("T-101/overhead", new SheetSizing.SizedLine(new LineSizing.Line(Service.GAS, 30, 3, 10, 1e-5, 2e5, 50, .8, 60, null), new LineSizing.Size(.8, 2), new Rating(List.of(Limit.GAS_MOMENTUM.against(4000, 3700)))));
-        var steps = List.of(new PressurePath.Step("S-5", PressurePath.Step.LINE, .02, 0), new PressurePath.Step("H-101", "coils", 2.11, 7.6), new PressurePath.Step("S-6", PressurePath.Step.LINE, .03, 0),
+        var steps = List.of(new PressurePath.Step("crude 5", PressurePath.Step.LINE, .02, 0), new PressurePath.Step("H-101", "coils", 2.11, 7.6), new PressurePath.Step("charge", PressurePath.Step.LINE, .03, 0),
                 new PressurePath.Step("T-101", "pa/1/drop", .3, .3));
-        var paths = List.of(new PressurePath("P-101", 14, 0, "V-101", 2.72, true, "V-101", steps), new PressurePath("CRUDE", 8, 0, "P-101", 7.9, false, null, steps.subList(0, 1)));
+        var paths = List.of(new PressurePath("P-101", 14, 0, "u-valve", 2.72, true, "u-valve", steps), new PressurePath("CRUDE", 8, 0, "P-101", 7.9, false, null, steps.subList(0, 1)));
         return new SheetSizing.Sized(lines, units, paths);
     }
 
@@ -117,8 +120,12 @@ class SizingPageTest {
     }
 
     private static SheetContext context(SheetFixture.Texts texts, SheetEditor editor, FlowsheetRun run, boolean reader) {
+        return context(texts, editor, run, reader, sized());
+    }
+
+    private static SheetContext context(SheetFixture.Texts texts, SheetEditor editor, FlowsheetRun run, boolean reader, SheetSizing.Sized sized) {
         var last = new SimulatorHost.Finished(editor.sheet(), run, 1);
-        var host = host(last, new SimulatorRunner.Rated(editor.sheet(), last, sized(), false), reader);
+        var host = host(last, new SimulatorRunner.Rated(editor.sheet(), last, sized, false), reader);
         if (reader) editor.lock(true, SheetEditor.LOCKED);
         return new SheetContext(editor, SheetState.of(editor.sheet(), last), SheetUnits.DEFAULT, texts, texts.measure, SheetFixture.FLUIDS, host, List.of());
     }
@@ -150,7 +157,7 @@ class SizingPageTest {
                 state.view = view;
                 for (var id : sized.units().keySet()) {
                     state.unit = id;
-                    for (var line : List.of("S-1", "T-101/overhead"))
+                    for (var line : List.of("crude 1", "T-101/overhead"))
                         for (int path = 0; path < 2; path++) {
                             state.line = line;
                             state.path = path;
@@ -215,10 +222,10 @@ class SizingPageTest {
         var texts = new SheetFixture.Texts();
         var x = context(texts, SheetFixture.editor(SHEET), STEADY, false);
         var units = new LinkedHashMap<>(sized().units());
-        units.put("E-102", new SheetSizing.SizedUnit(units.get("E-102").size(), units.get("E-102").rating().with(Rating.FANS, .72).with(Rating.FAN_POWER, 67.8e3)));
+        units.put("u-cooler", new SheetSizing.SizedUnit(units.get("u-cooler").size(), units.get("u-cooler").rating().with(Rating.FANS, .72).with(Rating.FAN_POWER, 67.8e3)));
         units.put("E-101", new SheetSizing.SizedUnit(units.get("E-101").size(), units.get("E-101").rating().with(Rating.WATER, 938.8).with(Rating.WATER_VOLUME, 3390)));
         var sized = new SheetSizing.Sized(sized().lines(), units, sized().paths(), Map.of("T-101", ColumnComponents.Condenser.AIR_THEN_WATER));
-        assertEquals(List.of(x.text("sizing.value.fans", "72 %", "67.8"), x.text("sizing.value.fan_total", "67.8")), SizingGlass.beside(x, sized, "E-102"));
+        assertEquals(List.of(x.text("sizing.value.fans", "72 %", "67.8"), x.text("sizing.value.fan_total", "67.8")), SizingGlass.beside(x, sized, "u-cooler"));
         assertEquals(x.text("sizing.value.water", "939", "3390"), SizingGlass.beside(x, sized, "E-101").getFirst());
         assertEquals(x.text("sizing.value.condenser", x.text("sizing.condenser.air_then_water")), SizingGlass.beside(x, sized, "T-101").getFirst());
         assertEquals(List.of(x.text("sizing.value.fan_total", "67.8")), SizingGlass.beside(x, sized, null), "the sheet's fans with nothing picked");
@@ -308,11 +315,11 @@ class SizingPageTest {
         SizingPage.entry(x, state, "sizing/design_flow", "-5");
         assertEquals(1.2, editor.sheet().sizing().basis().designFlow(), 1e-12, "a basis the record refuses changes nothing");
         state.view = SizingPage.View.LINES;
-        state.line = "S-1";
+        state.line = "crude 1";
         SizingPage.press(x, state, "sizing/service");
-        assertEquals(Service.values()[0], editor.sheet().sizing().line("S-1").service());
+        assertEquals(Service.values()[0], editor.sheet().sizing().line("crude 1").service());
         SizingPage.press(x, state, "sizing/line/runs+");
-        assertEquals(new LineSizing.Size(.3, 2), editor.sheet().sizing().line("S-1").size());
+        assertEquals(new LineSizing.Size(.3, 2), editor.sheet().sizing().line("crude 1").size());
     }
 
     /** The settings of {@code rows}, groups opened, by key. */
@@ -478,6 +485,38 @@ class SizingPageTest {
         for (var line : requirements) assertTrue(canvas.texts.stream().anyMatch(text -> text.text().equals(line)), line);
     }
 
+    /**
+     * The Build list names a pump's stages where it is built as a barrel (WP7 step 3 of batch 2026-11-27-port-lines-and-desalter-unit):
+     * the hydrotreater's charge, 300 m³/h at 2,719.2 m in the 0.25 m bore, is rated 530 m³/h at 2,411 m, 9 stages at 2 poles; the
+     * test world's P-101, 730 m³/h at 212.3 m in the 0.35 m bore (rated 1,039 m³/h at 194.05 m, 900 rpm in its sizing log), one stage, reads
+     * as before. The longer line stands whole in
+     * a 400 px glass.
+     */
+    @Test
+    void aBarrelPumpsBuildLineNamesItsStages() {
+        var x = context(new SheetFixture.Texts(), SheetFixture.editor(SHEET), STEADY, false);
+        var barrel = PumpSizing.rate(new PumpSizing.Load(300, 2719.2, 204.5, 15., 750.7), new PumpSizing.Size(.25));
+        assertEquals("530 m³/h at 2411 m, discharge 0.25 m, 2950 rpm, 9 stages", SizingPage.buildText(x, new PumpSizing.Size(.25), barrel));
+        var single = PumpSizing.rate(new PumpSizing.Load(730, 212.3, 204.5, 11.03), new PumpSizing.Size(.35));
+        assertEquals("1039 m³/h at 194 m, discharge 0.35 m, 900 rpm", SizingPage.buildText(x, new PumpSizing.Size(.35), single));
+        // The barrel in P-101's row of the Build list. Measured: on a 400 px glass every cell is inside; on 320 px the barrel's line
+        // (336 px at x 32) crosses by 44 px, and on 270 px today's one-stage line crosses too (270 px at x 32): the table does not
+        // wrap a long cell (reported to the batch, WP7 step 3).
+        var sized = sized();
+        var units = new LinkedHashMap<>(sized.units());
+        units.put("P-101", new SheetSizing.SizedUnit(new PumpSizing.Size(.25), barrel));
+        var texts = new SheetFixture.Texts();
+        var y = context(texts, SheetFixture.editor(SHEET), STEADY, false, new SheetSizing.Sized(sized.lines(), units, sized.paths()));
+        var state = new SizingPage.State();
+        state.unit = "P-101";
+        state.view = SizingPage.View.BUILD;
+        var canvas = new Recording(texts.measure);
+        SizingGlass.draw(canvas, y, state, new Rect(189, 77, 400, 300));
+        String line = SizingPage.buildText(y, new PumpSizing.Size(.25), barrel);
+        assertTrue(canvas.texts.stream().anyMatch(text -> text.text().equals(line)), "the Build list draws the barrel's line");
+        for (var text : canvas.texts) assertTrue(text.x() + texts.measure.width(text.text()) <= 189 + 400 + 4 || text.x() >= 189 + 400, "a cell inside the glass: " + text.text());
+    }
+
     @Test
     void aReadingStandsInItsOwnUnitAndAYesOrNoLimitSaysSo() {
         var texts = new SheetFixture.Texts();
@@ -602,7 +641,7 @@ class SizingPageTest {
         // What it stores: every green unit the constructor builds (a valve it does not; a size off its grid it refuses), a member under its
         // block's tag with its own key and its count.
         var expected = ok.units().entrySet().stream().filter(e -> com.wormzjl.icheme.science.flowsheet.sizing.UnitSize.built(e.getValue().size()) != null).map(java.util.Map.Entry::getKey).toList();
-        assertTrue(expected.contains("T-101/condenser") && !expected.contains("V-101"));
+        assertTrue(expected.contains("T-101/condenser") && !expected.contains("u-valve"));
         assertEquals(expected.size(), designs.size());
         for (int i = 0; i < designs.size(); i++) {
             var design = designs.get(i);

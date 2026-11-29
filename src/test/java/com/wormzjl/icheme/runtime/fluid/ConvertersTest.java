@@ -194,6 +194,9 @@ class ConvertersTest {
         var rig=rig(2000);var world=rig.world;var c=rig.converters;long id=rig.vessel;
         rig.tank().fill(WATER,1000,false);
         set(c,id,ConverterUnit.Mode.TO_ICHEME,2,ConverterUnit.DEFAULT_DEADBAND);rig.slices(20,false);
+        // Past the reverse plan's heel (1 % of the vessel, 10 L): the lines start as their placed gas (the mint's undriven
+        // junctions, batch 2026-11-24-test-world-desalter), and 20 fill slices leave 9.54 kg in the vessel.
+        while(rig.water()<20)rig.slices(1,false);
         set(c,id,ConverterUnit.Mode.TO_FORGE,4,ConverterUnit.DEFAULT_DEADBAND);
         // Plans outside the engine, as a slice dispatched and never booked (a rejected job, a held island): the second
         // plan supersedes the first's reservation, not adds to it.

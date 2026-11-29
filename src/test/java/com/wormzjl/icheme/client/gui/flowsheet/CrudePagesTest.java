@@ -51,7 +51,7 @@ final class CrudePagesTest {
 
     private static final class Samples {
         static final Solved CRUDE = solve(crudeSample());
-        static final Solved PLAIN = solve(SheetFixture.sample());
+        static final Solved PLAIN = solve(SheetFixture.plainSample());
 
         private static Solved solve(Flowsheet sheet) {
             var run = FlowsheetRuns.run(sheet, SheetFixture.CATALOG, () -> {

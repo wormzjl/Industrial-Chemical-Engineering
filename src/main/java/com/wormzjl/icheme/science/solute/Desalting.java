@@ -46,6 +46,36 @@ public final class Desalting {
         }
     }
 
+    /** What a landing took ({@link #land}): the kg of the two tags on the oil carriers before, the kg taken in all, and the kg taken of each tag, by tag index. */
+    public record Landing(double in, double removed, double[] moved) {
+    }
+
+    /**
+     * A removal's landing: the share {@code salt} of tag {@code saltTag} and the share {@code hydrolysable} of tag
+     * {@code hydrolysableTag} (an index below 0: no such tag) leave every oil carrier, the carriers below {@code water}
+     * (the water carrier, last), of each of {@code tables} (kg by tag and carrier, changed in place). The caller lands each
+     * tag's taken kg on the brine's water carrier, kg for kg. The tag pass's entry terms do this arithmetic in the world
+     * ({@code TagTransport}); the sheet's desalter ({@code DesalterUnit.land}) and the desalter unit's cycle (batch
+     * 2026-11-26-desalter-unit) call it.
+     */
+    public static Landing land(int saltTag, int hydrolysableTag, int water, double salt, double hydrolysable, double[][]... tables) {
+        double in = 0, removed = 0;
+        double[] moved = new double[tables.length == 0 ? 0 : tables[0].length];
+        for (int t : new int[]{saltTag, hydrolysableTag}) {
+            if (t < 0) continue;
+            double share = t == saltTag ? salt : hydrolysable;
+            for (var rows : tables)
+                for (int c = 0; c < water; c++) {
+                    in += rows[t][c];
+                    double gone = share * rows[t][c];
+                    rows[t][c] -= gone;
+                    moved[t] += gone;
+                }
+            removed += moved[t];
+        }
+        return new Landing(in, removed, moved);
+    }
+
     /** {@code E = 1 - exp(-W / 0.0125)}, 0 for {@code W} at or below 0. */
     public static double meeting(double wash) {
         if (!(wash > 0)) return 0;

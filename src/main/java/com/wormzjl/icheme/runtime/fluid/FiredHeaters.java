@@ -20,24 +20,31 @@ import java.util.*;
  * <ul>
  * <li>at each commit or replay of a radiant coil, its <em>demand</em>: the heat it would take to hold its set point at its
  * design duty, W, read from the slice it solved (its heat where it reached the set point, its available heat over its
- * firing share where it fell short, its design duty where it had no fuel or air to try, and its design duty for still tubes
- * whose contents stand below the set point, so the next stream finds the burners lit; 0 for an inlet or still contents at the
- * set point). It never reads the capped heat as the demand, so a short slice cannot ratchet the fuel down. Beside it, the
- * coil's heat in the span (0 for still tubes);</li>
+ * firing share where it fell short, its design duty where its stream flowed below the set point with no fuel or air to try;
+ * 0 for an inlet at the set point). It never reads the capped heat as the demand, so a short slice cannot ratchet the fuel
+ * down. Fire follows flow (owner's decisions O6 and P5, batch 2026-11-27-port-lines-and-desalter-unit): a coil whose
+ * contents stand still asks for nothing and puts its burners out, as a real heater's are cut back on low pass flow, so the
+ * first stream after it finds them out and relights them. Beside it, the coil's heat in the span (0 while still);</li>
  * <li>at each commit or replay of the fuel's island, the heat the burners fired, W: the lower heating value of the
  * components delivered to the firebox over the span (the material records' {@code combustion} sub-records), and the
  * combustion-air fans' draw at that firing, booked on the burners' electric store. A slice whose valve asked for fuel sets
  * whether the burners deliver: the valve passed at least {@link Burners#SHORT} of its target in mass and it burns
- * ({@code delivering}), or it passed less ({@code fuelShort}). The debt, J, grows by the fuel of the coil's last heat over the
+ * ({@code delivering}), or it passed less, nothing included ({@code fuelShort}); a slice booked while the coil stands still
+ * sets neither, and the still coil's booking clears both. The debt, J, grows by the fuel of the coil's last heat over the
  * span and falls by what burnt, never below 0: fuel burnt with no heat taken is lost up the stack, not credited;</li>
  * <li>at each dispatch, the slice inputs: the fuel valve's mass target, the demand's fuel plus the debt over
- * {@link Burners#RESERVE_SECONDS}, over the fuel's heating value, 0 with the burners out or unpowered
- * ({@link ShaftPlan.Kind#FUEL}); the radiant coil's limit ({@link ShaftPlan.Kind#BURNERS}), 0 unpowered, 1 while the burners
- * deliver (the receiver lends the slice's fuel and the debt repays it, so the coil fires to its set point at once), else the
- * share of its duty the fired heat allows ({@link Burners#limit});</li>
+ * {@link Burners#RESERVE_SECONDS}, over the fuel's heating value, 0 with the burners out, unpowered or on a still coil (a
+ * debt stands until the stream returns) ({@link ShaftPlan.Kind#FUEL}); the radiant coil's limit
+ * ({@link ShaftPlan.Kind#BURNERS}), 0 unpowered, 1 while the burners deliver (the receiver lends the slice's fuel and the debt
+ * repays it, so the coil fires to its set point at once), else the share of its duty the fired heat allows
+ * ({@link Burners#limit}): 0 for burners put out by a still coil, so a stream's first slice takes no heat, its booking asks
+ * the duty's fuel, and the coil fires from the slice after that fuel was delivered;</li>
  * <li>a heater whose demand, fired heat or delivery moved wakes the other island, and a fuel island whose next target leaves
  * its valve's deadband wakes itself ({@link IslandCoordinator#shaftsMoved});</li>
- * <li>its alarms ({@link #alarms}): {@code NO POWER}, {@code NO FUEL}, {@code LOW FUEL}, {@code FUEL NOT COMBUSTIBLE}.</li>
+ * <li>its alarms ({@link #alarms}): {@code NO POWER}, {@code NO FUEL}, {@code LOW FUEL}, {@code FUEL NOT COMBUSTIBLE}. No fuel
+ * means fuel was asked and did not come: a fuel slice that asked passed nothing, or no fuel island books for the burners
+ * at all (no fuel line). Fuel first asked is on its way until the fuel island's slice that asks for it is booked, so a
+ * relighting stream's unfired slices raise none.</li>
  * </ul>
  * All of it is state: a load starts every heater at no demand, no fuel, no debt and not delivering, and the first slices
  * light it again.
@@ -70,8 +77,12 @@ public final class FiredHeaters {
         double water=Burners.METHANE_WATER;
         Burners.Fuel fuel=Burners.Fuel.GAS;
         boolean demandSeen;
-        /** The last fuel slice whose valve had a positive target: it delivered it ({@code delivering}), or less than {@link Burners#SHORT} of it in mass ({@code fuelShort}). */
+        /** The last fuel slice whose valve had a positive target: it delivered it ({@code delivering}), or less than {@link Burners#SHORT} of it in mass, nothing included ({@code fuelShort}). */
         boolean delivering,fuelShort;
+        /** A fuel island has booked a span for these burners since the load: a burner with no fuel line has none. */
+        boolean fuelBooked;
+        /** The radiant coil's last booked span stood still: the burners are out and ask no fuel. */
+        boolean still;
         Long radiantIsland;
         Heater(long burners){this.burners=burners;}
     }
@@ -133,10 +144,11 @@ public final class FiredHeaters {
 
     /**
      * The fuel the heater asks for, kg/s: its demand's fuel and its debt paid over {@link Burners#RESERVE_SECONDS}, over the
-     * fuel's heat; 0 with its burners out or unpowered, or with neither a demand nor a debt.
+     * fuel's heat; 0 with its burners out or unpowered, on a still coil (its debt waits for the stream), or with neither a
+     * demand nor a debt.
      */
     private double target(Heater h) {
-        if(!lit(h)||!electric.powered(h.burners))return 0;
+        if(!lit(h)||!electric.powered(h.burners)||h.still)return 0;
         double fired=Burners.fired(h.demand)+h.owed/Burners.RESERVE_SECONDS;
         if(!(fired>0))return 0;
         // Until fuel has arrived, its heat is unknown: the valve asks for the demand's fuel on methane's heat (50 MJ/kg).
@@ -207,9 +219,11 @@ public final class FiredHeaters {
                 }
                 double fired=joules/seconds,before=h.fired,asked=valve.massTarget();
                 h.flow=mass/seconds;h.fired=fired;
-                // A shut valve is no evidence of the supply: only a slice that asked for fuel sets whether it delivered.
+                // A shut valve is no evidence of the supply: only a slice that asked for fuel sets whether it delivered. Fuel
+                // planned while the stream flowed and booked after the coil stood still does not relight burners out on no flow.
                 boolean wasDelivering=h.delivering;
-                if(asked>0){h.fuelShort=joules>0&&h.flow<Burners.SHORT*asked;h.delivering=joules>0&&!h.fuelShort;}
+                h.fuelBooked=true;
+                if(asked>0&&!h.still){h.fuelShort=h.flow<Burners.SHORT*asked;h.delivering=joules>0&&!h.fuelShort;}
                 // The coil's firing over this island's own span at its last heat rate, less what burnt: no credit for fuel burnt with no heat taken.
                 h.owed=Math.max(0,h.owed+Burners.fired(h.heat)*seconds-joules);
                 electric.bookedBurners(h.burners,ElectricStores.burnerDraw(topology.active().get(h.burners),fired),start,end);
@@ -223,17 +237,16 @@ public final class FiredHeaters {
                 h.heat=flow<STILL?0:Math.max(0,rate);
                 var inlet=solved.reservoirs().get(average[e]>=0?pipe.first():pipe.second()).state();
                 double demand;
-                // Still tubes (owner, 2026-11-17: "if it is set to a temperature it should output at given temperature unless
-                // duty is not satisfied"): a lit coil whose contents stand below the set point keeps its design duty's fuel
-                // burning, so the stream that comes next, the first fill included, leaves at the set point.
-                if(flow<STILL){var stock=solved.reservoirs().get(pipe.first()).state();
-                    demand=coil.duty()>0&&!(stock.temperature()>=coil.setTemperature()-.05)?coil.duty():0;}
+                // Fire follows flow (WP4): still contents ask for nothing and put the burners out.
+                boolean wasDelivering=h.delivering;h.still=flow<STILL;
+                // A stop clears the delivery's verdict: a restart is judged on its own fuel slices.
+                if(h.still){demand=0;h.delivering=false;h.fuelShort=false;}
                 else if(coil.firing()>0&&coil.firing()<1)demand=coil.available()/coil.firing();
                 else if(coil.firing()==1)demand=Math.max(0,rate);
                 else demand=inlet.temperature()<coil.setTemperature()-.05&&coil.duty()>0?coil.duty():0;
                 demand=Math.min(coil.duty(),demand);
                 double before=h.demand;h.demand=demand;h.radiantIsland=island;h.demandSeen=true;
-                if(moved(Burners.fired(before),Burners.fired(demand)))wake.addAll(fuelIslands(h));
+                if(moved(Burners.fired(before),Burners.fired(demand))||wasDelivering!=h.delivering)wake.addAll(fuelIslands(h));
             }
         }
         wake.remove(island);
@@ -273,7 +286,8 @@ public final class FiredHeaters {
         double asked=Burners.fired(h.demand);
         if(!(asked>0)||!h.demandSeen)return out;
         if(h.flow>0&&h.perKilogram==0)out.add(EquipmentAlarm.NOT_COMBUSTIBLE);
-        else if(!(h.fired>0))out.add(EquipmentAlarm.NO_FUEL);
+        // No fuel: a slice that asked passed nothing, or no fuel island books for the burners; fuel first asked is on its way.
+        else if(!(h.fired>0)){if(h.fuelShort||!h.fuelBooked)out.add(EquipmentAlarm.NO_FUEL);}
         else if(h.fuelShort)out.add(EquipmentAlarm.LOW_FUEL);
         return out;
     }
@@ -284,6 +298,9 @@ public final class FiredHeaters {
         for(long id:heaters.keySet()){var a=alarms(id);if(!a.isEmpty())out.put(id,a);}
         return out;
     }
+
+    /** Heater {@code burners}' debt, J: the fuel heat its coil's firing needed and its burners have not fired; 0 for none. */
+    double debt(long burners){var h=ofBurners(burners);return h==null?0:h.owed;}
 
     /** The burners of radiant coil {@code radiant}, or 0. */
     public long burnersOf(long radiant){var h=ofRadiant(radiant);return h==null?0:h.burners;}

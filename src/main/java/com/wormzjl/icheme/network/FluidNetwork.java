@@ -102,25 +102,29 @@ public final class FluidNetwork {
      * from the server's own presets; null keeps the spec's contents, the empty string clears them. The client never sends the
      * numbers; no other kind reads it.
      */
-    public record Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover,StillControls still,double blanket,double relief,java.util.UUID sensor,String contentsOf) {
+    public record Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover,StillControls still,double blanket,double relief,java.util.UUID sensor,String contentsOf,DesalterSets desalter) {
+        /** Controls of a device with no desalter's controls ({@code desalter} null). */
+        public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover,StillControls still,double blanket,double relief,java.util.UUID sensor,String contentsOf){this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,relief,sensor,contentsOf,null);}
+        /** These controls with a desalter's set points {@code value} (batch 2026-11-24-test-world-desalter, D3), null for none. */
+        public Controls withDesalter(DesalterSets value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,relief,sensor,contentsOf,value);}
         /** Controls with a selected sensor that keep the spec's contents ({@code contentsOf} null). */
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover,StillControls still,double blanket,double relief,java.util.UUID sensor){this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,relief,sensor,null);}
         /** Controls with no selected sensor. */
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover,StillControls still,double blanket,double relief){this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,relief,null);}
         /** These controls with control valve sensor {@code value} selected, null for none. */
-        public Controls withSensor(java.util.UUID value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,relief,value,contentsOf);}
+        public Controls withSensor(java.util.UUID value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,relief,value,contentsOf,desalter);}
         /** These controls naming the preset {@code value} whose contents a generator takes (null keeps, empty clears). */
-        public Controls withContentsOf(String value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,relief,sensor,value);}
+        public Controls withContentsOf(String value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,relief,sensor,value,desalter);}
         /** Controls of a device without a pressure safety valve ({@code relief} 0). */
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover,StillControls still,double blanket){this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,0);}
         /** These controls with a pressure safety valve set to {@code value} Pa absolute (batch 2026-11-11-gas-blanketing); 0 without a valve. */
-        public Controls withRelief(double value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,value,sensor,contentsOf);}
+        public Controls withRelief(double value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,value,sensor,contentsOf,desalter);}
         /** Controls of a device without a gas blanketing valve ({@code blanket} 0). */
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover,StillControls still){this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,0);}
         /** These controls with a drum's gas blanketing valve set to {@code value} Pa absolute (batch 2026-11-11-gas-blanketing); 0 without a valve. */
-        public Controls withBlanket(double value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,value,relief,sensor,contentsOf);}
+        public Controls withBlanket(double value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,value,relief,sensor,contentsOf,desalter);}
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover){this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,null);}
-        public Controls withStill(StillControls value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,value,blanket,relief,sensor,contentsOf);}
+        public Controls withStill(StillControls value){return new Controls(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,value,blanket,relief,sensor,contentsOf,desalter);}
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower){this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,false);}
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow){this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,null,null);}
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power){this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,FlowControl.ValveSource.NONE,1);}
@@ -141,7 +145,7 @@ public final class FluidNetwork {
         /** The furnace form edits only the shared burner enable and radiant setpoint. */
         public Controls withBurnerSettings(double target, Power enabled) {
             return new Controls(target, pressure, diameter, roughness, volumeFlow, maximumAddedPressure, composition,
-                    solids, maximumPressureRatio, enabled, valveSource, massFlow, heat, tower, fixedMover, still, blanket, relief, sensor, contentsOf);
+                    solids, maximumPressureRatio, enabled, valveSource, massFlow, heat, tower, fixedMover, still, blanket, relief, sensor, contentsOf,desalter);
         }
         public static Controls from(WorldTopologyLedger.Registration record) {
             var d=record.device();
@@ -167,8 +171,22 @@ public final class FluidNetwork {
             var power=!d.generatorEnabled()||d.control() instanceof FlowControl.Mover m&&!m.enabled()||heat!=null&&(heat.fans()||heat.burners())&&heat.control().share()==0?Power.OFF:Power.ON;
             double temperature=heat!=null&&heat.burners()?heat.control().target():record.spec().temperature();
             return new Controls(temperature,pressure,d.geometry().diameter(),d.geometry().roughness(),flow,head,record.spec().composition(),record.spec().solids(),ratio,power,valve==null?(d.control() instanceof FlowControl.PressureValve?FlowControl.ValveSource.PRESSURE:FlowControl.ValveSource.NONE):valve.source(),valve==null?1:valve.massTarget(),
-                    heat!=null&&heat.controllable()?heat.control():null,record.spec().tower(),fixedMover).withBlanket(record.spec().blanket()).withRelief(record.spec().relief()).withSensor(valve==null||com.wormzjl.icheme.runtime.control.ValveSignal.exempt(valve)?null:valve.sensor());
+                    heat!=null&&heat.controllable()?heat.control():null,record.spec().tower(),fixedMover).withBlanket(record.spec().blanket()).withRelief(record.spec().relief()).withSensor(valve==null||com.wormzjl.icheme.runtime.control.ValveSignal.exempt(valve)?null:valve.sensor())
+                    .withDesalter(DesalterSets.of(record.spec()));
         }
+    }
+    /**
+     * A desalter's two built-in valves' set points (batch 2026-11-24-test-world-desalter, D3), on its menu's edit form: the
+     * set pressure its pressure valve holds, Pa absolute, and the interface height its brine valve holds, m over the body
+     * bottom: the player's, else the default (the shape's operating pressure, the laid-out interface); and (D7) the crude
+     * feed rate its crude valve holds, kg/s, and the wash ratio its wash valve holds, a share of the crude by mass.
+     */
+    public record DesalterSets(double pressure,double interfaceHeight,double feedRate,double washRatio) {
+        public DesalterSets {
+            for(double v:new double[]{pressure,interfaceHeight,feedRate,washRatio})if(!(v>0)||!Double.isFinite(v))throw new IllegalArgumentException("Invalid desalter set points");
+        }
+        /** The set points {@code spec}'s valves hold, or null for a device without a desalter's controls. */
+        public static DesalterSets of(FluidDeviceSpec spec){return spec.desalterControls()?new DesalterSets(spec.controlPressure(),spec.interfaceSet(),spec.feedSet(),spec.ratioSet()):null;}
     }
     /**
      * What a menu shows: a static part and a live part as one validated record. The server builds it at a bucket
@@ -794,7 +812,14 @@ public final class FluidNetwork {
                 mergeTower(current.tower, baseline.tower, asked.tower), current.fixedMover,
                 mergeStill(current.still, baseline.still, asked.still), edited(current.blanket, baseline.blanket, asked.blanket),
                 edited(current.relief, baseline.relief, asked.relief), edited(current.sensor, baseline.sensor, asked.sensor),
-                edited(current.contentsOf, baseline.contentsOf, asked.contentsOf));
+                edited(current.contentsOf, baseline.contentsOf, asked.contentsOf), mergeDesalter(current.desalter, baseline.desalter, asked.desalter));
+    }
+
+    /** A desalter's set points, each left alone where the form did not change it (D3). */
+    private static DesalterSets mergeDesalter(DesalterSets current, DesalterSets baseline, DesalterSets asked) {
+        if (asked == null || baseline == null || current == null) return edited(current, baseline, asked);
+        return new DesalterSets(edited(current.pressure(), baseline.pressure(), asked.pressure()), edited(current.interfaceHeight(), baseline.interfaceHeight(), asked.interfaceHeight()),
+                edited(current.feedRate(), baseline.feedRate(), asked.feedRate()), edited(current.washRatio(), baseline.washRatio(), asked.washRatio()));
     }
 
     private static HeatUnit.Control mergeHeat(HeatUnit.Control current, HeatUnit.Control baseline, HeatUnit.Control asked) {
@@ -886,6 +911,21 @@ public final class FluidNetwork {
             // A waste outfall is open to the air (batch 2026-11-18-water-intake-outfall): it discharges at the ambient pressure, nothing to set.
             case VOID->{if(spec.ambient())throw new IllegalArgumentException("A waste outfall discharges to the open air; it has no settings.");spec=new FluidDeviceSpec(spec.volume(),spec.temperature(),controls.pressure,spec.composition()).withContents(spec.contents());}
             case RESERVOIR->{
+                // A desalter's built-in valves' set points (batch 2026-11-24-test-world-desalter, D3): the pressure in the
+                // valve's range and below a fitted safety valve's, the interface in its range. A set the valve already holds
+                // stays as it is stored, so one that follows its default keeps following it.
+                if(spec.desalterControls()&&controls.desalter!=null){
+                    double set=controls.desalter.pressure(),height=controls.desalter.interfaceHeight();
+                    if(!(set>=FluidDeviceSpec.MIN_RELIEF&&set<=FluidDeviceSpec.MAX_RELIEF))throw new IllegalArgumentException("Set pressure outside the valve's range");
+                    if(!spec.interfaceTakes(height))throw new IllegalArgumentException("Interface height outside the vessel's range");
+                    double feed=controls.desalter.feedRate(),ratio=controls.desalter.washRatio();
+                    if(!(feed<=com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_FEED_RATE))throw new IllegalArgumentException("Feed rate outside the crude valve's range");
+                    if(!(ratio<=com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_WASH_RATIO))throw new IllegalArgumentException("Wash ratio outside the wash valve's range");
+                    spec=spec.withDesalter(spec.operatingPressure(),set==spec.controlPressure()?spec.desalterPressure():set,height==spec.interfaceSet()?spec.interfaceHeight():height)
+                            .withDesalterFeed(spec.designFeed(),spec.designRatio(),feed==spec.feedSet()?spec.feedRate():feed,ratio==spec.ratioSet()?spec.washRatio():ratio);
+                    if(spec.relief()>0&&!(spec.relief()>spec.controlPressure()))throw new IllegalArgumentException("The pressure control set must lie below the safety valve's set pressure");
+                    if(!(spec.blanket()>0||spec.relief()>0))break;
+                }
                 // A batch still's pot (W6): its firing and reflux valve, a fact its islands read at their next slice.
                 // A drum's gas blanketing valve and pressure safety valve (batch 2026-11-11-gas-blanketing): their set
                 // pressures, each inside its valve's range, the safety valve's above the blanketing valve's vent pressure.
@@ -893,6 +933,8 @@ public final class FluidNetwork {
                     double blanket=spec.blanket()>0?controls.blanket:0,relief=spec.relief()>0?controls.relief:0;
                     if(spec.blanket()>0&&(!(blanket>=FluidDeviceSpec.MIN_BLANKET)||!(blanket<=FluidDeviceSpec.MAX_BLANKET)))throw new IllegalArgumentException("Set pressure outside the valve's range");
                     if(spec.relief()>0&&!FluidDeviceSpec.reliefTakes(relief,blanket))throw new IllegalArgumentException(blanket>0&&FluidDeviceSpec.reliefTakes(relief,0)?"The safety valve's set pressure must lie above the blanketing valve's vent pressure":"Set pressure outside the safety valve's range");
+                    // A desalter's safety valve stands above its pressure control's set (batch 2026-11-24-test-world-desalter, D1).
+                    if(spec.relief()>0&&spec.controlPressure()>0&&!(relief>spec.controlPressure()))throw new IllegalArgumentException("The safety valve's set pressure must lie above the desalter's pressure control set");
                     spec=spec.withValves(blanket,relief);break;
                 }
                 if(still!=null)break;

@@ -16,6 +16,8 @@ import com.wormzjl.icheme.runtime.ProcessSolveJobs.ProcessSolveCommand;
 import com.wormzjl.icheme.runtime.ProcessSolveJobs.ProcessSolveResult;
 import com.wormzjl.icheme.runtime.ProcessSolveJobs.StillCommand;
 import com.wormzjl.icheme.runtime.ProcessSolveJobs.StillSolveResult;
+import com.wormzjl.icheme.runtime.ProcessSolveJobs.DesalterCommand;
+import com.wormzjl.icheme.runtime.ProcessSolveJobs.DesalterSolveResult;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -99,6 +101,12 @@ public final class ProcessSolveServices {
 
     /** A batch still's column solve (batch 2026-11-09-batch-distiller, W3): {@link com.wormzjl.icheme.science.plant.still.StillHead#run} under the solve deadline. */
     public static AdmissionResult submitStill(MinecraftServer server,StillRequest request,StillCommand command) {
+        requireServerThread(server);Objects.requireNonNull(request);Objects.requireNonNull(command);
+        return submit(server,request,command,command.model().hydrocarbon.revision());
+    }
+
+    /** A desalter unit's table (batch 2026-11-26-desalter-unit): {@link com.wormzjl.icheme.science.fluid.network.DesalterTable#solve} under the solve deadline. */
+    public static AdmissionResult submitDesalter(MinecraftServer server,DesalterRequest request,DesalterCommand command) {
         requireServerThread(server);Objects.requireNonNull(request);Objects.requireNonNull(command);
         return submit(server,request,command,command.model().hydrocarbon.revision());
     }
@@ -333,6 +341,10 @@ public final class ProcessSolveServices {
                 var outcome=completion.result().map(value->{if(!(value instanceof StillSolveResult still))throw new IllegalStateException("Still request completed with a different result family");return still.outcome();})
                         .orElseGet(()->new com.wormzjl.icheme.science.plant.still.StillHead.Failed(completion.status().name()+(completion.detail()==null?"":": "+completion.detail())));
                 result.add(new StillCompletion(stillRequest,outcome));
+            } else if(context.request() instanceof DesalterRequest desalterRequest) {
+                // A worker failure, a cancellation or the deadline: no outcome (null), the worker did not finish it.
+                var outcome=completion.result().map(value->{if(!(value instanceof DesalterSolveResult desalter))throw new IllegalStateException("Desalter request completed with a different result family");return desalter.outcome();}).orElse(null);
+                result.add(new DesalterCompletion(desalterRequest,outcome));
             } else if(context.request() instanceof PollutionRequest pollutionRequest) {
                 var outcome=completion.result().map(value->{if(!(value instanceof PollutionSolveResult pollution))throw new IllegalStateException("Pollution request completed with a different result family");return pollution;})
                         .orElseGet(()->new PollutionSolveResult(java.util.Optional.empty(),completion.status().name()+(completion.detail()==null?"":": "+completion.detail())));
@@ -379,7 +391,7 @@ public final class ProcessSolveServices {
     }
 
     /** Stable block identity; no loaded level or block entity is retained. */
-    public sealed interface SolveTarget permits FluidIslandTarget,ColumnUnitTarget,StillTarget,PollutionTarget {}
+    public sealed interface SolveTarget permits FluidIslandTarget,ColumnUnitTarget,StillTarget,DesalterTarget,PollutionTarget {}
 
     /** A running column unit, by its identity (batch 2026-10-28-column-operation). */
     public record ColumnUnitTarget(ResourceKey<Level> dimension,long unit) implements SolveTarget {
@@ -405,6 +417,19 @@ public final class ProcessSolveServices {
         public StillCompletion {Objects.requireNonNull(request);Objects.requireNonNull(outcome);}
     }
 
+    /** A desalter unit, by its vessel's identity (batch 2026-11-26-desalter-unit). */
+    public record DesalterTarget(ResourceKey<Level> dimension,long unit) implements SolveTarget {
+        public DesalterTarget {Objects.requireNonNull(dimension);if(unit<=0)throw new IllegalArgumentException("Invalid desalter identity");}
+    }
+    /** Server-only delivery context of a desalter's table; the handler gets the outcome, null for a worker failure or a shutdown. */
+    public record DesalterRequest(long requestId,DesalterTarget target,long inputRevision,java.util.function.Consumer<com.wormzjl.icheme.science.fluid.network.DesalterTable.Outcome> handler) implements ProcessSolveRequest {
+        public DesalterRequest {Objects.requireNonNull(target);Objects.requireNonNull(handler);if(requestId<=0||inputRevision<0)throw new IllegalArgumentException("Invalid desalter request stamp");}
+    }
+    /** {@code outcome}: null where the worker did not finish the table. */
+    public record DesalterCompletion(DesalterRequest request,com.wormzjl.icheme.science.fluid.network.DesalterTable.Outcome outcome) implements ProcessSolveCompletion {
+        public DesalterCompletion {Objects.requireNonNull(request);}
+    }
+
     /** A dimension's pollution field (batch 2026-11-15-pollution-system, WP3): one pass at a time per dimension. */
     public record PollutionTarget(ResourceKey<Level> dimension) implements SolveTarget {
         public PollutionTarget {Objects.requireNonNull(dimension);}
@@ -422,7 +447,7 @@ public final class ProcessSolveServices {
     }
 
     /** Immutable server-thread request context retained until exactly one terminal completion is drained. */
-    public sealed interface ProcessSolveRequest permits FluidIslandRequest,ColumnUnitRequest,StillRequest,PollutionRequest {
+    public sealed interface ProcessSolveRequest permits FluidIslandRequest,ColumnUnitRequest,StillRequest,DesalterRequest,PollutionRequest {
         long requestId();
 
         SolveTarget target();
@@ -447,7 +472,7 @@ public final class ProcessSolveServices {
     }
 
     /** Marker for the central router; only it may drain the shared completion queue. */
-    public sealed interface ProcessSolveCompletion permits FluidIslandCompletion,ColumnUnitCompletion,StillCompletion,PollutionCompletion {}
+    public sealed interface ProcessSolveCompletion permits FluidIslandCompletion,ColumnUnitCompletion,StillCompletion,DesalterCompletion,PollutionCompletion {}
 
     public record AdmissionResult(Admission admission, Diagnostics diagnostics) {
         public AdmissionResult {

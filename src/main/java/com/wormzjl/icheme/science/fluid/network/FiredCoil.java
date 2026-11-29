@@ -56,7 +56,8 @@ public record FiredCoil(double setTemperature,double duty,double firing,long par
     @Override public double heat(HeatCurve curve,double inlet,double massFlow) {
         double mass=Math.abs(massFlow);
         if(mass==0||firing==0)return 0;
-        return firing*mass*(curve.enthalpyAt(setTemperature)-inlet-reaction);
+        // Burners never cool a stream: one that arrives above the set point takes none (WP4).
+        return firing*Math.max(0,mass*(curve.enthalpyAt(setTemperature)-inlet-reaction));
     }
     /**
      * The heat in the step's own state (batch 2026-11-23-drum-island-hold, P2): the set enthalpy read at the outlet's
@@ -76,8 +77,8 @@ public record FiredCoil(double setTemperature,double duty,double firing,long par
         double mass=Math.abs(massFlow);
         if(mass==0||firing==0)return 0;
         double set=setEnthalpy(curve,slope,curvature,pressureMove,ramp),rise=set-inlet-reaction;
-        if(holdRate==0)return firing*mass*rise;
         double bound=Math.max(0,mass*rise);
+        if(holdRate==0)return firing*bound;
         return firing*Math.max(0,mass*rise+Math.clamp(holdRate*(set-held),-bound,Math.min(bound,Math.max(0,headroom))));
     }
     /** The set enthalpy, J/kg, {@code pressureMove} Pa off the curve's pressure on the parabola {@code slope}, {@code curvature}. */
@@ -110,6 +111,9 @@ public record FiredCoil(double setTemperature,double duty,double firing,long par
         double demand=Math.abs(massFlow)*rise;
         return withFiring(demand<=cap?1:cap/demand);
     }
+    /** This coil with the firing share for a step whose stream's curve is not known: full firing where its burners allow any
+     * heat, none at limit 0 (batch 2026-11-27-port-lines-and-desalter-unit, WP4). */
+    public FiredCoil unplanned(){return withFiring(available()>0?1:0);}
     /**
      * What the duty leaves over the stream's own demand for a step that starts drawing {@code massFlow} at {@code inlet} on
      * {@code curve}, W (P2): {@code max(0, available − |ṁ0| rise0)}, at the step's start flow and pressure; 0 for a coil the

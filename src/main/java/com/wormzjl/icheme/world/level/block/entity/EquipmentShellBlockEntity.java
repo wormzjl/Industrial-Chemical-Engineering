@@ -695,6 +695,12 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         // A drum's demister (shape fields 14, batch 2026-11-17-three-phase-separator), only when it has one: absent reads
         // none, so a drum without a pad keeps the image it had before the field.
         if (shape.demister()) tag.putBoolean("Demister", true);
+        // A desalter's operating pressure (shape fields 19, batch 2026-11-24-test-world-desalter, D0), Pa absolute, only
+        // when it has one: absent reads none, so a desalter without keeps the image it had before the field.
+        if (shape.operatingPressure() > 0) tag.putDouble("OperatingPressure", shape.operatingPressure());
+        // Its design feed rate, kg/s, and wash ratio (D7), each only when it has one.
+        if (shape.feedRate() > 0) tag.putDouble("FeedRate", shape.feedRate());
+        if (shape.washRatio() > 0) tag.putDouble("WashRatio", shape.washRatio());
     }
 
     /**
@@ -730,6 +736,29 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
             else {
                 var repairs = new java.util.ArrayList<>(read.repairs());
                 repairs.add("demister on a " + read.shape().kind().name().toLowerCase(Locale.ROOT) + " -> none");
+                read = new ShapeRepair.Read(read.shape(), read.retired(), repairs);
+            }
+        }
+        if (read.shape() != null && tag.contains("OperatingPressure")) {
+            // Shape fields 19: absent is none with no repair; one out of range, or on a structure that is no desalter, is
+            // dropped, a repair.
+            double pressure = tag.getDouble("OperatingPressure");
+            if (read.shape().kind() == EquipmentShape.Kind.DESALTER && pressure >= EquipmentShape.MIN_OPERATING_PRESSURE && pressure <= EquipmentShape.MAX_OPERATING_PRESSURE)
+                read = new ShapeRepair.Read(read.shape().withOperatingPressure(pressure), read.retired(), read.repairs());
+            else {
+                var repairs = new java.util.ArrayList<>(read.repairs());
+                repairs.add("operating pressure " + pressure + " Pa on a " + read.shape().kind().name().toLowerCase(Locale.ROOT) + " -> none");
+                read = new ShapeRepair.Read(read.shape(), read.retired(), repairs);
+            }
+        }
+        if (read.shape() != null && (tag.contains("FeedRate") || tag.contains("WashRatio"))) {
+            // Shape fields 19 (D7): as the operating pressure, absent is none; out of range or on no desalter, dropped, a repair.
+            double feed = tag.getDouble("FeedRate"), ratio = tag.getDouble("WashRatio");
+            if (read.shape().kind() == EquipmentShape.Kind.DESALTER && feed >= 0 && feed <= EquipmentShape.MAX_FEED_RATE && ratio >= 0 && ratio <= EquipmentShape.MAX_WASH_RATIO)
+                read = new ShapeRepair.Read(read.shape().withOperatingPoint(feed, ratio), read.retired(), read.repairs());
+            else {
+                var repairs = new java.util.ArrayList<>(read.repairs());
+                repairs.add("feed rate " + feed + " kg/s and wash ratio " + ratio + " on a " + read.shape().kind().name().toLowerCase(Locale.ROOT) + " -> none");
                 read = new ShapeRepair.Read(read.shape(), read.retired(), repairs);
             }
         }

@@ -47,7 +47,7 @@ public class EngineeringExport {
      emit(ids.get(i)+"_LOW",engine,0,RenderDetail.LOW);
     }
    }
-   else if(kind==EquipmentShape.Kind.PUMP){emit("PUMP_OH2",EquipmentShape.unit(kind,.1,1,heading,0));emit("PUMP_BB2",EquipmentShape.unit(kind,.4,1,heading,0));}
+   else if(kind==EquipmentShape.Kind.PUMP){emit("PUMP_OH2",EquipmentShape.unit(kind,.1,1,heading,0));emit("PUMP_BB2",EquipmentShape.unit(kind,.4,1,heading,0));for(double[] at:new double[][]{{.05,600},{.25,2411},{.6,3000}})emit(at[0]==.05?"PUMP_BB5_SMALLEST":at[0]==.25?"PUMP_BB5_HYDROTREATER":"PUMP_BB5_LARGEST",EquipmentShape.unit(kind,at[0],1,heading,0).withDuty(MachineDuty.pump(com.wormzjl.icheme.science.equipment.design.UnitRatings.pumpFlow(at[0]),at[1],2)));}
    else if(kind==EquipmentShape.Kind.BATCH_STILL){emit("BATCH_STILL",s);emit("BATCH_STILL_SMALL",EquipmentShape.unit(kind,100,1,heading,0));emit("BATCH_STILL_LIQUID_COLUMN",s.withStill(new BatchStillOptions(BatchStillOptions.Heater.LIQUID,BatchStillOptions.Condenser.BUILT_IN,5)));emit("BATCH_STILL_ELECTRIC_VAPOUR",s.withStill(new BatchStillOptions(BatchStillOptions.Heater.ELECTRIC,BatchStillOptions.Condenser.NONE,0)));emit("BATCH_STILL_LARGE_COLUMN",EquipmentShape.unit(kind,2000,1,heading,0).withStill(new BatchStillOptions(BatchStillOptions.Heater.SOLID,BatchStillOptions.Condenser.BUILT_IN,8)));}
    else if(kind==EquipmentShape.Kind.AIR_COOLER){
     var design=UnitDesign.of(kind);
@@ -95,7 +95,7 @@ public class EngineeringExport {
    else {emit(form.name(),s);if(kind==EquipmentShape.Kind.TANK){emit("TANK_COMPACT",new EquipmentShape(kind,4,4,s.orientation(),s.front(),0,null,List.of(),ProcessUnit.Bank.ONE,false,0,TowerBank.ONE,MachineDuty.NONE));emit("TANK_SLENDER",new EquipmentShape(kind,4,8,s.orientation(),s.front(),0,null,List.of(),ProcessUnit.Bank.ONE,false,0,TowerBank.ONE,MachineDuty.NONE));}if(kind==EquipmentShape.Kind.SPHERE)emit("SPHERE_SMALL",new EquipmentShape(kind,6,1,s.orientation(),s.front(),2,null,List.of(),ProcessUnit.Bank.ONE,false,0,TowerBank.ONE,MachineDuty.NONE));}
   }
   // The electric desalter (batch 2026-11-16-solute-reaction-system, WP6): its smallest, one with two transformers, its largest.
-  emit("DESALTER_SMALLEST",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,2,6,heading,0));emit("DESALTER_LONG",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,3.5,24,heading,0));emit("DESALTER_LARGEST",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,5,32,heading,0));
+  emit("DESALTER_SMALLEST",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,2,6,heading,0));emit("DESALTER_LONG",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,3.5,24,heading,0));emit("DESALTER_LARGEST",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,5,32,heading,0));emit("DESALTER_V101",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,4.5,11,heading,0));emit("DESALTER_3M",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,3,10,heading,0));emit("DESALTER_2_5M",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,2.5,8,heading,0));
   var horizontal=ConstructorDefaults.sizes(VesselPlacement.Form.LENGTHWISE);double bd=horizontal.diameter(),bl=horizontal.length();int bs=EquipmentShape.minimumBootSupport(bd,bl);
   emit("LENGTHWISE_BOOT",EquipmentShape.drum(bd,bl,EquipmentShape.Orientation.HORIZONTAL,heading,bs,EquipmentShape.defaultConnections(bd,bl,EquipmentShape.Orientation.HORIZONTAL,bs,true),true));
   // A standing and a lying drum with the gas blanketing valve on its first top flange (batch 2026-11-11-gas-blanketing).

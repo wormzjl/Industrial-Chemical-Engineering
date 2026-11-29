@@ -6,6 +6,7 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.client.model.FluidDeviceModel;
 import com.wormzjl.icheme.network.FluidNetwork;
 import com.wormzjl.icheme.registry.ModItems;
+import com.wormzjl.icheme.science.equipment.DesalterPlantPorts;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ExchangerPlantPorts;
 import com.wormzjl.icheme.science.equipment.LineGeometry;
@@ -88,7 +89,7 @@ public final class PipeLayingClient {
     private static @Nullable Plan plan;
     private static @Nullable Slot slot;
     private static final LineToolMarkers markers=new LineToolMarkers();
-    private static List<ExchangerConnectionMarkers.Mark> exchangerMarks = List.of();
+    private static List<ConnectionMarkers.Mark> exchangerMarks = List.of();
     private static final LineToolSession<PipeAnchor.Click,Start,Plan> SESSION=new LineToolSession<>(new LineToolSession.Adapter<>(){
         public PipeAnchor.Click aimed(){return PipeLayingClient.aimed(Minecraft.getInstance());}
         public BlockPos cell(PipeAnchor.Click click){return click.clicked();}
@@ -141,7 +142,7 @@ public final class PipeLayingClient {
             var mark = exchangerMark(mc.level, hit);
             if (mark != null) {
                 var resolved = PipeAnchor.resolve(mc.level, hit, outside);
-                int colour = resolved.anchor() == null ? REFUSED_COLOUR : mark.id().rgb();
+                int colour = resolved.anchor() == null ? REFUSED_COLOUR : mark.rgb();
                 markers.box("icheme:exchanger_first_pipe", new AABB(mark.firstPipe()).deflate(.04), colour);
             }
         }
@@ -233,7 +234,7 @@ public final class PipeLayingClient {
             return LineLaying.message("exchanger_port", exchanger.label(), LineLaying.message(state), formatBore(bore));
         }
         if (!(entity instanceof EquipmentShellBlockEntity shell)
-                || shell.shape() != null && shell.shape().exchangerBypass().fitted()) return null;
+                || marked(shell.shape())) return null;
         var port = shell.port(hit.face());
         var nozzle = shell.nozzleFacing(hit.face());
         if (port == null || nozzle == null) return null;
@@ -252,26 +253,35 @@ public final class PipeLayingClient {
         return java.math.BigDecimal.valueOf(Math.floor(bore * 100 + 1e-9) / 100).stripTrailingZeros().toPlainString();
     }
 
-    private static @Nullable ExchangerConnectionMarkers.Mark exchangerMark(Level level, PipeAnchor.Click click) {
+    private static @Nullable ConnectionMarkers.Mark exchangerMark(Level level, PipeAnchor.Click click) {
         var entity = level.getBlockEntity(click.clicked());
         if (entity instanceof FluidDeviceBlockEntity pipe) {
             int code = pipe.exchangerConnection();
             var id = ExchangerPipeConnection.id(code);
             if (id != null && ExchangerPipeConnection.face(code) == click.face())
-                return new ExchangerConnectionMarkers.Mark(click.clicked(), click.face(), id);
+                return ConnectionMarkers.Mark.exchanger(click.clicked(), click.face(), id);
         } else if (entity instanceof EquipmentShellBlockEntity shell) {
             return exchangerNozzle(shell, click.face());
         }
         return null;
     }
 
-    private static @Nullable ExchangerConnectionMarkers.Mark exchangerNozzle(EquipmentShellBlockEntity shell, Direction face) {
+    /** The marked connection on {@code face} of a shell cell: an exchanger's with a bypass fitted, or a desalter's. */
+    private static @Nullable ConnectionMarkers.Mark exchangerNozzle(EquipmentShellBlockEntity shell, Direction face) {
         var shape = shell.shape();
-        if (shape == null || !shape.exchangerBypass().fitted()) return null;
+        if (!marked(shape)) return null;
         var nozzle = shell.nozzleFacing(face);
-        var id = nozzle == null ? null : ExchangerPlantPorts.Id.of(nozzle.role());
+        if (nozzle == null) return null;
+        var desalter = DesalterPlantPorts.of(shape, nozzle.role());
+        if (desalter != null) return ConnectionMarkers.Mark.desalter(shell.getBlockPos(), face, desalter);
+        var id = ExchangerPlantPorts.Id.of(nozzle.role());
         return id == null || ExchangerPlantPorts.fitted(shape, id) ? null
-                : new ExchangerConnectionMarkers.Mark(shell.getBlockPos(), face, id);
+                : ConnectionMarkers.Mark.exchanger(shell.getBlockPos(), face, id);
+    }
+
+    /** Whether a shape's connections carry the shared marks ({@link ConnectionMarkers}) instead of the class squares. */
+    private static boolean marked(@Nullable EquipmentShape shape) {
+        return shape != null && (shape.exchangerBypass().fitted() || shape.kind() == EquipmentShape.Kind.DESALTER);
     }
 
     private static String humanize(String name) {
@@ -298,7 +308,7 @@ public final class PipeLayingClient {
             double distance = at.getCenter().distanceToSqr(player.position());
             if (distance > PORT_RANGE * PORT_RANGE) continue;
             for (var face : Direction.values()) {
-                if (shell.shape().exchangerBypass().fitted()) {
+                if (marked(shell.shape())) {
                     var mark = exchangerNozzle(shell, face);
                     if (mark != null) marks.add(new Mark(at, face, null, distance, mark));
                 } else {
@@ -315,12 +325,12 @@ public final class PipeLayingClient {
             if (id == null || face == null) continue;
             var at = pipe.getBlockPos();
             marks.add(new Mark(at, face, null, at.getCenter().distanceToSqr(player.position()),
-                    new ExchangerConnectionMarkers.Mark(at, face, id)));
+                    ConnectionMarkers.Mark.exchanger(at, face, id)));
         }
-        var labels = new ArrayList<ExchangerConnectionMarkers.Mark>();
+        var labels = new ArrayList<ConnectionMarkers.Mark>();
         for (var mark : LineToolMarkers.nearest(marks,Mark::distance)) {
             if (mark.exchanger() != null) {
-                ExchangerConnectionMarkers.draw(markers, "icheme:exchanger_port:", mark.exchanger());
+                ConnectionMarkers.draw(markers, "icheme:exchanger_port:", mark.exchanger());
                 labels.add(mark.exchanger());
                 continue;
             }
@@ -341,7 +351,7 @@ public final class PipeLayingClient {
     }
 
     private record Mark(BlockPos cell, Direction face, @Nullable EquipmentShape.PortClass port,
-                        double distance, @Nullable ExchangerConnectionMarkers.Mark exchanger) {
+                        double distance, @Nullable ConnectionMarkers.Mark exchanger) {
     }
 
     /**
@@ -404,7 +414,7 @@ public final class PipeLayingClient {
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
-        ExchangerConnectionMarkers.labels(event, exchangerMarks);
+        ConnectionMarkers.labels(event, exchangerMarks);
         var shown = start != null && plan != null && plan.refusal == null ? plan : null;
         var aimed = slot;
         var mc = Minecraft.getInstance();

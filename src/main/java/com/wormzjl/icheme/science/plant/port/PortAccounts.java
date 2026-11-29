@@ -20,6 +20,12 @@ public final class PortAccounts {
     public static final int CYCLE_TICKS=100;
     /** The outlet fence, ticks: an outlet's slice plans from what its account held this many ticks before the slice's start. */
     public static final long FENCE_TICKS=440;
+    /**
+     * The share of its account an outlet asks at most over a slice: its valve regulates to its target to the solver's
+     * tolerance, so what the slice takes stays within the account. A standing valve target above the account does not stand
+     * ({@code PortPlan.most}). A running column's and a desalter unit's (batch 2026-11-26-desalter-unit).
+     */
+    public static final double TAKE_MARGIN=1-1e-6;
 
     private PortAccounts(){}
 
@@ -91,19 +97,51 @@ public final class PortAccounts {
     @FunctionalInterface
     public interface Overdrawn {void component(int component,double held,double given);}
 
-    /** An outlet's account after a debit, the moles it gave and the energy debited from it, J. */
-    public record Debit(Account account,double moles,double energy) {}
+    /**
+     * An outlet's account after a debit, the moles it gave, the energy debited from it, J, and the moles its clamp made
+     * ({@link #take}): 0 unless the island took more than the account held.
+     */
+    public record Debit(Account account,double moles,double energy,double clamped) {}
+
+    /**
+     * Takes {@code given} (mol by component; a negative entry takes nothing) from {@code held}, in place, each component never
+     * below 0, and returns the moles that clamp made: what was given beyond what was held, summed. A booking is what the
+     * island moved, so a clamp makes moles from nothing; the units count them and their gates assert 0. A component given
+     * beyond {@code held·(1+1e-9)+1e-12} is reported to {@code overdrawn}.
+     */
+    /** What {@code taken} (mol by component; a negative entry takes nothing) holds beyond {@code held}, summed: the moles a clamp at 0 makes. */
+    public static double beyond(double[] held,double[] taken){double over=0;for(int i=0;i<held.length;i++){double g=Math.max(0,taken[i]);if(g>held[i])over+=g-held[i];}return over;}
+
+    public static double take(double[] held,double[] given,Overdrawn overdrawn) {
+        double clamped=0;
+        for(int i=0;i<held.length;i++){double g=Math.max(0,given[i]);if(g>held[i]*(1+1e-9)+1e-12)overdrawn.component(i,held[i],g);if(g>held[i])clamped+=g-held[i];held[i]=Math.max(0,held[i]-g);}
+        return clamped;
+    }
 
     /**
      * Debits {@code account} by {@code given} (mol by component on the account's list; a negative entry gives nothing):
      * exactly what the island booked, component by component, never below 0, and the account's energy by the same share of
-     * its moles, at most all. A component given beyond {@code held·(1+1e-9)+1e-12} is reported to {@code overdrawn}.
+     * its moles, at most all, by {@link #take}: the moles its clamp made are the debit's {@code clamped}.
      */
     public static Debit debit(Account account,double[] given,Overdrawn overdrawn) {
         var held=account.moles();double before=account.total(),moles=0;
-        for(int i=0;i<held.length;i++){double g=Math.max(0,given[i]);if(g>held[i]*(1+1e-9)+1e-12)overdrawn.component(i,held[i],g);held[i]=Math.max(0,held[i]-g);moles+=g;}
+        for(double g:given)moles+=Math.max(0,g);
+        double clamped=take(held,given,overdrawn);
         double share=before>0?Math.min(1,moles/before):0,debited=share*account.energy();
-        return new Debit(new Account(held,account.energy()-debited),moles,debited);
+        return new Debit(new Account(held,account.energy()-debited),moles,debited,clamped);
+    }
+
+    /**
+     * An outlet's give rate, kg/s: what the last cycle produced, {@code produced} kg/s, times the account's fill against its
+     * aim, clamp({@code held}/{@code aim}, 0, 2) with {@code held} and {@code aim} in kg, and never more than {@code cap}
+     * kg/s (what the account holds over the slice). {@code cap} where there is no aim. A column's outlet aims at half its
+     * buffer ({@code ColumnOperation.outletPlan}); a desalter unit's at one cycle, read as of its credit (batch
+     * 2026-11-26-desalter-unit, plan section 3.5).
+     */
+    public static double outletRate(double produced,double held,double aim,double cap) {
+        double rate=cap;
+        if(aim>0)rate=produced*Math.max(0,Math.min(2,held/aim));
+        return Math.min(cap,rate);
     }
 
     /** Drops the oldest entries of a dated {@code log} whose tick is before {@code from}, always keeping the newest one. */

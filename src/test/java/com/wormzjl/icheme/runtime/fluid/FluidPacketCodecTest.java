@@ -366,7 +366,7 @@ class FluidPacketCodecTest {
     @Test void theProtocolIsFluidTwentyWithDistinctStaticAndLivePayloads() {
         // One protocol for every registrar since icheme-1 (codebase review P3-22); the fluid menu payloads were fluid-24.
         // icheme-2: the pollution map's payloads joined (WP9).
-        assertEquals("icheme-29",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
+        assertEquals("icheme-30",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
         var ids=java.util.Set.of(FluidNetwork.EditPayload.TYPE.id(),FluidNetwork.RecoverPayload.TYPE.id(),FluidNetwork.StaticPayload.TYPE.id(),FluidNetwork.LivePayload.TYPE.id());
         assertEquals(4,ids.size());
         var base=generatorMenu("");int count=base.components().size();
@@ -455,8 +455,8 @@ class FluidPacketCodecTest {
     }
     /** W7: the machine page's view, edit and driver payloads round-trip; a view with a bad number is refused on read. */
     @Test void theMachinePayloadsRoundTripOnTheirOwnRegistrar() {
-        // The machine payloads ride on the one protocol since icheme-1 (P3-22); they were machine-4. icheme-2 since WP9, icheme-3 since the fluid interfaces batch, icheme-5 since the material of construction (batch 2026-11-16-fouling-corrosion), icheme-27 since the solute readings (batch 2026-11-16-solute-reaction-system), icheme-29 since the Clean keys left (batch 2026-11-28-engine-equipment-tweaks).
-        assertEquals("icheme-29",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
+        // The machine payloads ride on the one protocol since icheme-1 (P3-22); they were machine-4. icheme-2 since WP9, icheme-3 since the fluid interfaces batch, icheme-5 since the material of construction (batch 2026-11-16-fouling-corrosion), icheme-27 since the solute readings (batch 2026-11-16-solute-reaction-system), icheme-29 since the Clean keys left (batch 2026-11-28-engine-equipment-tweaks), icheme-28 the port-lines batch's on its branch (a desalter's design and commands), icheme-30 the two together (main 0.37.3 merged into batch 2026-11-27-port-lines-and-desalter-unit).
+        assertEquals("icheme-30",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
         var settings=new ShaftUnit.Settings(true,com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_FLOW,.8,0,0);
         var view=new MachineView(7,com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR,"RUNNING",2950,24900,26700,534,settings,
                 com.wormzjl.icheme.science.machine.ShaftTrain.Trip.NONE,30000,2950,2,true,.72,370,"FV-101",0,2.9,40e5,4e5,null);

@@ -109,8 +109,6 @@ public final class Reactions {
     private record Booked(PassiveIntervalSolver.Result result, long end) {}
 
     private final WorldTopologyLedger topology;
-    /** WP6 P3b: whether a desalter's store powers its field (the authority's electric stores); every one is powered by default. */
-    private java.util.function.LongPredicate powered = id -> true;
     private final LongFunction<Long> owner;
     private final IslandCoordinator coordinator;
     private final List<Reaction> records;
@@ -122,19 +120,6 @@ public final class Reactions {
     private int sweepAt;
     private long cursor = Long.MIN_VALUE;
 
-    /** WP6 P3b: the desalters' power, read when a vessel's brine drop is chosen ({@link DesalterField#drops}). */
-    public void powered(java.util.function.LongPredicate powered) { this.powered = java.util.Objects.requireNonNull(powered); }
-
-    /**
-     * Vessel {@code id}'s drops for the salt law, by its committed oil's carrier viscosity: a desalter's by its field
-     * (gridArea above 0), any other vessel's 0.1 mm brine drop.
-     */
-    private java.util.function.DoubleFunction<com.wormzjl.icheme.science.fluid.network.Separation.Drops> drops(long id, PassiveNetwork.Reservoir node) {
-        var registration = topology.active().get(id);
-        boolean desalter = registration != null && registration.spec().gridArea() > 0, powered = desalter && this.powered.test(id);
-        var state = node.state();
-        return viscosity -> com.wormzjl.icheme.science.fluid.network.DesalterField.drops(desalter, powered, state, viscosity);
-    }
 
     /** {@code records}: the catalog's transformation records ({@code MaterialCatalog.reactions}), in its order. */
     public Reactions(WorldTopologyLedger topology, LongFunction<Long> owner, IslandCoordinator coordinator, List<Reaction> records) {
@@ -697,8 +682,9 @@ public final class Reactions {
                 if (node != null && !node.fixed() && !node.empty()) {
                     vessel(node.state(), view, next, listed);
                     cracking(node, view, crack);
-                    // WP6 P3b: the salt law at entry, on the last committed state and the last interval's links into the vessel.
-                    var removal = com.wormzjl.icheme.science.fluid.network.SaltEntry.plan(view.model, view.result, n, drops(id, node));
+                    // WP6 P3b: the salt law at entry, on the last committed state and the last interval's links into the vessel, at
+                    // a vessel's 0.1 mm brine drop (a desalter is no island node: its unit lands its salt, batch 2026-11-26-desalter-unit).
+                    var removal = com.wormzjl.icheme.science.fluid.network.SaltEntry.plan(view.model, view.result, n, viscosity -> com.wormzjl.icheme.science.fluid.network.Separation.DROPS);
                     if (removal != null && (removal.salt() > 0 || removal.hydrolysable() > 0))
                         entry = new TagPlan.Entry(removal.salt(), removal.hydrolysable(), removal.number(), removal.wash());
                 }

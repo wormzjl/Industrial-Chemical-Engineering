@@ -172,6 +172,23 @@ public final class ValveGeometry {
     }
     /** A placed pressure-control valve block's casting, into the line's mesh. */
     static void pressure(Mesh mesh,LineGeometry.Key key){pressureBody(mesh,key,false);pressureTop(mesh,key,false);}
+    /**
+     * The casting on a host pipe, its bore open, into {@code mesh} at the mesh's transform, which places the unit cell
+     * (batch 2026-11-24-test-world-desalter, D5: an equipment's built-in control valve, {@code DesalterDesign}).
+     */
+    static void pressureOnPipe(Mesh mesh,LineGeometry.Key key){pressureBody(mesh,key,true);pressureTop(mesh,key,true);}
+    /**
+     * The casting's outline seen across its line, m from the line's axis: pairs of a height along the stem (the body's
+     * underside negative) and the half extent along the line there, from the body's underside to the actuator's cap.
+     * Between two pairs the outline runs straight; it holds every part of the casting at full size.
+     */
+    static double[][] pressureOutline(double od){
+        double r=pressureRadius(od),h=pressureHalf(od),bonnet=Math.max(.075,.19*od),yoke=Math.max(.22,.42*od)+.14,casing=Math.min(.96,Math.max(.34,.30+.75*od)),rc=casing/2;
+        double seat=r+bonnet,top=seat+yoke,rim=top+.15*casing,edge=rim+.035,cap=edge+.23*casing,ring=Math.max(rc,.96*rc+.025);
+        return new double[][]{{-r,.5*h},{-.67*r,h},{.67*r,h},{r,.5*h},{seat,.54*r},{top,Math.max(.28*r,.3*rc)},{rim,ring},{edge,ring},{edge,rc},{cap,.34*rc}};
+    }
+    /** The casting's radius about its line and its half length along it, m. */
+    static double[] pressureBodySize(double od){return new double[]{pressureRadius(od),pressureHalf(od)};}
     private static double pressureRadius(double od){return casting(od,.105,.62,.06,.495);}
     private static double pressureHalf(double od){return Math.min(.31,Math.max(.105,.20+.12*od));}
     private static double[] stem(int facing){return (facing&~1)==0?new double[]{0,0,-1}:new double[]{0,1,0};}
@@ -185,6 +202,19 @@ public final class ValveGeometry {
     private static double positionerShift(LineGeometry.Key key){return plateAt(key)+PLATE+STANDOFF-.03;}
     /** Cable entry on the positioner's outward side, perpendicular to its process pipe. */
     public static SocketGeometry.Socket socket(LineGeometry.Key key){var up=stem(key.facing());var run=LineGeometry.step(key.facing()|1);var n=cross(run,up);var q=plus(CENTRE,plus(scale(up,positionerSeat(key)+.18),scale(n,.215+positionerShift(key))));return new SocketGeometry.Socket(q[0],q[1],q[2],EquipmentServices.face(n),false);}
+    /** A compact cable gland's length, m: its hex 0.4 of it, then its body. */
+    static final double GLAND=.045;
+    /**
+     * A built-in valve's data gland (batch 2026-11-24-test-world-desalter, D6, owner "(a) Glands, one port"): a compact cable
+     * gland screwed into the positioner's cable entry ({@link #socket}), pointing out along the entry's normal. Model only: the
+     * valve's channels cross its equipment's one data port.
+     */
+    public static void gland(Mesh mesh,LineGeometry.Key key){
+        var up=stem(key.facing());var run=LineGeometry.step(key.facing()|1);var n=cross(run,up);
+        var frame=new Frame(plus(CENTRE,plus(scale(up,positionerSeat(key)+.18),scale(n,.215+positionerShift(key)))),n,run);
+        mesh.cylinder(frame,.0185,-.003,.4*GLAND,6,Material.INSTRUMENT_STEEL);
+        mesh.cylinder(frame,.0125,.4*GLAND,GLAND,10,Material.INSTRUMENT_STEEL);
+    }
 
     private static void pressureBody(Mesh mesh,LineGeometry.Key key,boolean accessory) {
         double od=PipeSizes.outsideOf(key.outside()),r=pressureRadius(od),h=pressureHalf(od);int sides=Math.max(16,PipeSizes.sides(2*r));
@@ -284,7 +314,7 @@ public final class ValveGeometry {
 
     private static void bar(Mesh mesh,double[] origin,double[] direction,double[] up,double width,double height,double from,double to,int ends,Material material) {
         double[] side=cross(up,direction);var previous=mesh.transform();
-        mesh.transform(new Transform(new int[]{(int)side[0],(int)up[0],(int)direction[0],(int)side[1],(int)up[1],(int)direction[1],(int)side[2],(int)up[2],(int)direction[2]},origin));
+        mesh.transform(previous.after(new Transform(new int[]{(int)side[0],(int)up[0],(int)direction[0],(int)side[1],(int)up[1],(int)direction[1],(int)side[2],(int)up[2],(int)direction[2]},origin)));
         int faces=(ALL_FACES&~48)|((ends&START)!=0?16:0)|((ends&END)!=0?32:0);
         mesh.box(new double[]{-width/2,-height/2,from},new double[]{width/2,height/2,to},faces,material);
         mesh.transform(previous);

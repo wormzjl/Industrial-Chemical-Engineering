@@ -377,7 +377,7 @@ public final class PassiveIntervalSolver {
                 SolidEventIntegrator.Transition settled=null;
                 try{guard.checkFilters(result.filters(),result.states(),result.modes(),result.massFlows());}
                 catch(SolidEventIntegrator.Transition found){if(!settlesWithin(accepted,found,step))throw found;settled=found;}
-                double change=stateChange(accepted,result.states());
+                double change=stateChange(accepted,result.states(),result.inventories());
                 boolean jump=change>STATE_CAP&&previousStateChange>0&&step<=.51*previousStateStep&&change>=.9*previousStateChange;
                 boolean ok=step<=transitionFloor||change<=STATE_CAP||jump;
                 SolverDiagnostics.attempt(attempt,step,ok,ok&&jump&&step>transitionFloor?"be-jump":ok&&step<=transitionFloor&&change>STATE_CAP?"be-floor":"be-state",change);
@@ -596,18 +596,24 @@ public final class PassiveIntervalSolver {
     /** The largest relative pressure or mass change of a vessel (a RESERVOIR node); the mass change is relative to the
      * larger of the vessel's mass and {@link #STATE_MASS_REFERENCE_DENSITY} times its volume: the state's while the wall
      * carries it, the capacity while it is slack or empty (decision D54: a slack bag's own volume is its contents', which
-     * would make a nearly empty bag with a through-flow the step controller's lock again). An empty vessel holds no mass. */
-    private static double stateChange(PassiveNetwork before,List<FluidThermodynamics.State> after) {
+     * would make a nearly empty bag with a through-flow the step controller's lock again). An empty vessel holds no mass,
+     * before the step and after it: its mass is its inventory's, never its state's, which is the ambient's (a 1 m3 state,
+     * 1.1454 kg of nitrogen; batch 2026-11-27-port-lines-and-desalter-unit, FILL-0: read as the vessel's mass it made
+     * 1.1454/(900 V) the change of every vessel that stays empty, whatever the step, above the cap under 0.0255 m3). */
+    private static double stateChange(PassiveNetwork before,List<FluidThermodynamics.State> after,List<PassiveNetwork.Inventory> inventories) {
         double change=0;
         for(int i=0;i<after.size();i++) {
             var node=before.reservoirs().get(i);if(node.kind()!=PassiveNetwork.NodeKind.RESERVOIR)continue;
             var a=node.state();var b=after.get(i);double capacity=node.inventory().volume();
             double mass=node.empty()?0:a.mass(),volume=!node.empty()&&PhaseLayout.taut(a,node.inventory().wallCapacity())?a.volume():capacity;
             change=Math.max(change,Math.abs(b.pressure()-a.pressure())/Math.max(100,a.pressure()));
-            change=Math.max(change,Math.abs(b.mass()-mass)/Math.max(1e-12,Math.max(mass,STATE_MASS_REFERENCE_DENSITY*volume)));
+            double afterMass=holdsNothing(inventories.get(i))?0:b.mass();
+            change=Math.max(change,Math.abs(afterMass-mass)/Math.max(1e-12,Math.max(mass,STATE_MASS_REFERENCE_DENSITY*volume)));
         }
         return change;
     }
+    /** Whether {@code inventory} holds nothing: no amounts and no solids ({@link PassiveNetwork.Reservoir#empty}'s test on its inventory). */
+    private static boolean holdsNothing(PassiveNetwork.Inventory inventory){return inventory.solids().empty()&&inventory.holdsNoAmounts();}
     /** The cake each filter edge of this graph carries right now, for the start-of-step guard. */
     private static Map<Long,InlineFilter> liveFilters(PassiveNetwork graph) {
         Map<Long,InlineFilter> filters=null;

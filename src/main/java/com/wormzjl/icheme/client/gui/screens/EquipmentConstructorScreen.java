@@ -113,6 +113,10 @@ public final class EquipmentConstructorScreen extends Screen {
     private MachineDuty duty;
     private com.wormzjl.icheme.science.equipment.ExchangerType exchangerType;
     private ExchangerBypass exchangerBypass;
+    /** A desalter's operating pressure's step, Pa. */
+    private static final double PRESSURE_STEP = 5e4;
+    /** A desalter's operating pressure, Pa absolute (D0); 0: the start value, {@link EquipmentShape#DEFAULT_OPERATING_PRESSURE}. */
+    private double operatingPressure;
     /** A batch still's heater, condenser and stages (W6); the default for another form. */
     private com.wormzjl.icheme.science.equipment.BatchStillOptions still=com.wormzjl.icheme.science.equipment.BatchStillOptions.DEFAULT;
     /** The material of construction (shape fields 13): kept across pages and form switches; a form without a fluid device builds carbon steel. */
@@ -227,6 +231,7 @@ public final class EquipmentConstructorScreen extends Screen {
         duty = design.duty();
         exchangerType=design.exchangerType();
         exchangerBypass = design.exchangerBypass();
+        operatingPressure = design.operatingPressure();
         still=design.still();
         material = design.material();
         boot = design.boot();
@@ -257,7 +262,7 @@ public final class EquipmentConstructorScreen extends Screen {
     /** The draft; always valid, because every stepper is clamped to the bounds of its parameter. */
     public Design design() {
         return new Design(diameter, tangentLength, form, support, new VesselPlacement(forward, right, up), trays, List.copyOf(connections), paint, bank, hasBoot(), outlet(),
-                column, List.copyOf(turns), towerBank, name, duty,exchangerType,still,material,demister,exchangerBypass);
+                column, List.copyOf(turns), towerBank, name, duty,exchangerType,still,material,demister,exchangerBypass,operatingPressure);
     }
 
     private static Skin skin() {
@@ -341,7 +346,8 @@ public final class EquipmentConstructorScreen extends Screen {
             case CHOOSE -> ConstructorColumn.choose(category != null ? category : Equipment.of(form).category, Equipment.of(form), EquipmentNetwork.IMPORT_REACH, EquipmentConstructorScreen::tr);
             case DESIGN -> ConstructorColumn.design(new ConstructorColumn.Design(form, diameter, tangentLength, support, forward, right, up, bank,
                     form.column() ? new ConstructorColumn.Imported(column != null ? column.diameter() : diameter, shownTrays().trays() + 2, shownTrays().feed() + 1) : null,
-                    new ConstructorColumn.Outlet(outlets(), outlet(), words()), EquipmentNetwork.IMPORT_REACH,towerBank,duty,exchangerType,still,material,exchangerBypass),
+                    new ConstructorColumn.Outlet(outlets(), outlet(), words()), EquipmentNetwork.IMPORT_REACH,towerBank,duty,exchangerType,still,material,exchangerBypass,
+                    form.kind() == EquipmentShape.Kind.DESALTER ? design().desalterPressure() : 0),
                     !form.designed()&&!form.column()?connectionInput():null,form.column()?nozzleInput():null,EquipmentConstructorScreen::tr);
             case PAINT -> ConstructorColumn.paint(channel, EquipmentConstructorScreen::tr);
             case TEMPLATES -> ConstructorColumn.templates(templateKeys(), templates.unreadable(), EquipmentConstructorScreen::tr);
@@ -594,6 +600,9 @@ public final class EquipmentConstructorScreen extends Screen {
                 } else tangentLength = clamp(tangentLength + step, 1, (int) EquipmentShape.MAX_TANGENT_LENGTH);
             }
             case "support" -> support = clamp(support + step, minimumSupport(), form.designed() ? UnitDesign.of(kind).maxSupport() : EquipmentShape.MAX_SUPPORT);
+            // A desalter's operating pressure in 50 kPa steps (Shift: 250 kPa), within the shape's range.
+            case "pressure" -> operatingPressure = Math.max(EquipmentShape.MIN_OPERATING_PRESSURE, Math.min(EquipmentShape.MAX_OPERATING_PRESSURE,
+                    Math.round((design().desalterPressure() + step * PRESSURE_STEP) / 1e3) * 1e3));
             case "tower_columns" -> towerBank=new com.wormzjl.icheme.science.equipment.TowerBank(clamp(towerBank.columns()+step,1,com.wormzjl.icheme.science.equipment.TowerBank.MAX_COLUMNS),towerBank.rows());
             case "tower_rows" -> towerBank=new com.wormzjl.icheme.science.equipment.TowerBank(towerBank.columns(),clamp(towerBank.rows()+step,1,com.wormzjl.icheme.science.equipment.TowerBank.MAX_ROWS));
             case "parallel" -> bank = new ProcessUnit.Bank(clamp(bank.parallel() + step, 1, ProcessUnit.Bank.MAX_PARALLEL), bank.series());

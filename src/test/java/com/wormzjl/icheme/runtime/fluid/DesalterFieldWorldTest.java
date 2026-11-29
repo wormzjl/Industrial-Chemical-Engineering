@@ -2,14 +2,7 @@ package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
-import com.wormzjl.icheme.science.fluid.network.ConservativeTransport;
 import com.wormzjl.icheme.science.fluid.network.DesalterField;
-import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
-import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
-import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
-import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
-import com.wormzjl.icheme.world.level.block.VesselPorts;
-import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
@@ -18,141 +11,87 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * A desalter's field in the engine (batch 2026-11-16-solute-reaction-system, WP6 P2): a 2 by 6 m desalter (12 m² of grids)
- * fed hot crude (pentane with a quarter of water by moles, 393.15 K, 20 bar) through its feed, its oil and brine outlets on
- * 0.05 m lines to 12 bar. Its liquid fills it and its nitrogen dissolves; a powered store then gives the field its law's
- * power at the committed temperature (about 5.1 kW at 120 °C), the liquid gains what the store loses, to one rounding of
- * the store's content, also in the slice its store runs short, and its oil leaves without water. With its store empty, or
- * gas in it, it draws nothing, heats nothing and its oil carries the fine drops' water; in a world whose machines need no
- * power the field stands with no store.
+ * A desalter's field and its store in the engine (batch 2026-11-16-solute-reaction-system, WP6 P2; on the unit since batch
+ * 2026-11-26-desalter-unit): the small desalter of {@link DesalterOperationTest}, fed pentane with 5 % water and its wash.
+ * Each cycle a powered store gives the field its law's power at the table's temperature ({@link DesalterField#power}), and
+ * the contents gain what the store loses, to one rounding of the store's content, also in the cycle the store runs short;
+ * an empty store gives none; in a world whose machines need no power the field runs with no store. Gas in the contents
+ * shorts the grids: {@link DesalterOperationTest}'s gate 8.
  */
 class DesalterFieldWorldTest {
-    static final EquipmentShape SMALL = EquipmentShape.unit(EquipmentShape.Kind.DESALTER, 2, 6, EquipmentShape.Heading.NORTH, 0);
+    static final EquipmentShape SMALL = DesalterOperationTest.SMALL;
 
-    static PhysicalFluidTopology.Position at(int x, int y, int z) {
-        return new PhysicalFluidTopology.Position(EventPathWorld.DIM, x, y, z);
-    }
-
-    /** The desalter placed, fed and drained in {@code w}; its identity. With {@code fed} false no crude comes: it holds its nitrogen. */
-    static long desalter(EventPathWorld w, boolean fed) {
-        var ports = VesselPorts.of(SMALL, BlockPos.ZERO, p -> at(p.getX(), p.getY(), p.getZ()));
-        var cell = ShapeRasterizer.fluidCell(SMALL);
-        long id = w.placeDesalter(at(cell.x(), cell.y(), cell.z()), ports, SMALL.fluidGeometry(), SMALL.gridArea());
-        double[] crude = new double[w.model.components().size()];
-        crude[w.model.components().indexOf("N-pentane")] = .75;
-        crude[w.model.components().indexOf("Water")] = .25;
-        double[] nitrogen = FluidDeviceSpec.nitrogen(EventPathWorld.CATALOG).composition();
-        for (var port : ports) {
-            var c = port.cell();
-            var f = port.face();
-            boolean feed = port.port() == PassiveNetwork.PhasePort.BULK, source = feed && fed;
-            w.place(c.x() + f.x, c.y() + f.y, c.z() + f.z, Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, feed ? .1 : .05);
-            w.place(c.x() + 2 * f.x, c.y() + 2 * f.y, c.z() + 2 * f.z, source ? Kind.GENERATOR : Kind.VOID, PhysicalFluidTopology.Direction.NORTH,
-                    source ? new FluidDeviceSpec(1, 393.15, 2e6, crude) : new FluidDeviceSpec(1, 298.15, 1.2e6, nitrogen), feed ? .1 : .05);
-        }
+    /** The small desalter placed, fed and drained in {@code w}, filled; its identity. */
+    static long filled(EventPathWorld w) {
+        w.runTo(100);
+        long id = DesalterOperationTest.desalter(w, .05, 14e5, 20, .05, 14e5);
+        w.runTo(20000);
         return id;
     }
 
-    static PassiveNetwork.Reservoir node(EventPathWorld w, long id) {
-        for (var n : w.coordinator.observe(w.registry.owner(id)).graph().reservoirs()) if (n.id() == id) return n;
-        throw new AssertionError("no desalter " + id);
-    }
-
-    static PassiveIntervalSolver.Result last(EventPathWorld w, long id) {
-        return w.coordinator.lastResult(w.registry.owner(id)).orElseThrow();
-    }
-
-    /** The field's heat in a committed slice, J: its energy-only injection's boundary. */
-    static double heat(PassiveIntervalSolver.Result result, long id) {
-        double joules = 0;
-        for (var b : result.boundaries())
-            if (b.nodeId() == Separators.fieldKey(id) && b.kind() == ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE) {
-                for (double n : b.moles()) assertEquals(0, n, "the field moves no material");
-                joules += b.totalEnergyJoule();
-            }
-        return joules;
-    }
-
     @Test
-    void aPoweredFieldDrawsItsLawsPowerAndTheLiquidGainsWhatTheStoreLoses() {
+    void aPoweredStoreHeatsTheContentsByWhatItLoses() {
         var w = new EventPathWorld();
         var stores = w.separators(ElectricStores.Settings.DEFAULT);
         w.runTo(100);
-        long id = desalter(w, true);
+        long id = DesalterOperationTest.desalter(w, .05, 14e5, 20, .05, 14e5);
         w.beforeSolves = () -> stores.receive(id, 1_000_000, false);
-        w.runTo(3000);
-        var held = node(w, id);
-        assertFalse(FluidThermodynamics.holdsPhase(held.state(), FluidThermodynamics.GAS), "its nitrogen dissolved");
-        assertEquals(0, held.inventory().carried().waterInOil(), "the field's 2.2 mm drops settle the water");
+        w.runTo(20000);
         assertTrue(stores.powered(id));
         assertEquals(ElectricStores.Kind.DESALTER, stores.view(id).kind());
-        // The refill off: each slice the store's loss is the liquid's gain, until the store runs short and stops.
+        // The refill off: each cycle the store's loss is the contents' gain, until the store runs short and stops.
         w.beforeSolves = () -> {};
-        int slices = 0, short_ = 0;
-        while (stores.powered(id)) {
-            var before = last(w, id);
-            double temperature = node(w, id).state().temperature(), joules = stores.fieldJoules(id);
-            while (last(w, id) == before) w.tick();
-            var slice = last(w, id);
-            assertTrue(slice.graph().scheduledTransfers().isEmpty(), "the slice's input is resolved into its committed state");
-            double gained = heat(slice, id), lost = joules - stores.fieldJoules(id), law = DesalterField.power(SMALL.gridArea(), temperature);
+        var operation = w.cut.operation();
+        long cycle = operation.nextCycle(id);
+        double joules = stores.fieldJoules(id), heat = operation.heated(id);
+        int cycles = 0, short_ = 0;
+        while (stores.powered(id) && cycles < 5000) {
+            w.tick();
+            long next = operation.nextCycle(id);
+            if (next == cycle) continue;
+            cycle = next;
+            double now = stores.fieldJoules(id), heated = operation.heated(id), lost = joules - now, gained = heated - heat;
+            var reading = operation.reading(id);
+            double law = DesalterField.power(SMALL.gridArea(), reading.temperature()), power = reading.field();
             if (gained == 0) break;
-            assertEquals(gained, lost, Math.ulp(joules), "slice " + slices + ": the store's loss and the liquid's gain");
-            double power = gained / slice.advancedSeconds();
+            // To one rounding of the store's content and one of the unit's heat counter, which sums every cycle's heat (about
+            // 1.2 MJ here, so its rounding is 2.3e-10 J).
+            assertEquals(gained, lost, 4 * Math.ulp(joules) + 2 * Math.ulp(heated), "cycle " + cycles + ": the store's loss and the contents' gain");
             if (power < law * (1 - 1e-9)) short_++;
-            else {
-                assertEquals(law, power, 1e-9 * law, "the law at the committed temperature");
-                assertEquals(5.09, power / 1e3, .05);
-            }
-            assertEquals(power, stores.view(id).power(), 1e-6 * power);
-            slices++;
+            else assertEquals(law, power, 1e-12 * law, "the law at the table's temperature");
+            joules = now;
+            heat = heated;
+            cycles++;
         }
-        assertTrue(slices > 5, "slices on the store: " + slices);
-        assertEquals(1, short_, "the slice the store ran short");
+        System.out.println("FIELD_STORE cycles=" + cycles + " short=" + short_ + " power=" + operation.reading(id).field() + " T=" + operation.reading(id).temperature());
+        assertTrue(cycles > 5, "cycles on the store: " + cycles);
+        assertEquals(1, short_, "the cycle the store ran short");
         w.runTo(w.ledger.onlineTick() + 400);
         assertFalse(stores.powered(id));
         assertEquals("NO POWER", stores.view(id).status());
-        assertEquals(0, heat(last(w, id), id));
-        assertTrue(node(w, id).inventory().carried().waterInOil() > .005, "the fine drops' water leaves with the oil: " + node(w, id).inventory().carried());
+        assertEquals(0, operation.reading(id).field(), "no field on an empty store");
         w.assertKeptUp("a powered desalter");
     }
 
     @Test
-    void anEmptyStoreOrGasGivesNoFieldAndNoHeat() {
-        // No FE: its store stays empty, its unit unpowered.
+    void anEmptyStoreGivesNoField() {
         var w = new EventPathWorld();
         var stores = w.separators(ElectricStores.Settings.DEFAULT);
-        w.runTo(100);
-        long id = desalter(w, true);
-        w.runTo(3000);
+        long id = filled(w);
         assertFalse(stores.powered(id));
         assertEquals(0, stores.view(id).power());
-        assertEquals(0, heat(last(w, id), id));
-        assertTrue(node(w, id).inventory().carried().waterInOil() > .005, "the fine drops' water leaves with the oil: " + node(w, id).inventory().carried());
-        // Gas: a full store, but no crude comes and the vessel holds its nitrogen.
-        var g = new EventPathWorld();
-        var full = g.separators(ElectricStores.Settings.DEFAULT);
-        g.runTo(100);
-        long gassing = desalter(g, false);
-        g.beforeSolves = () -> full.receive(gassing, 1_000_000, false);
-        g.runTo(1500);
-        assertTrue(full.powered(gassing));
-        assertTrue(FluidThermodynamics.holdsPhase(node(g, gassing).state(), FluidThermodynamics.GAS));
-        assertEquals(0, full.view(gassing).power(), "gas shorts the grids");
-        assertEquals(0, heat(last(g, gassing), gassing));
+        assertEquals(0, w.cut.operation().reading(id).field());
+        assertEquals(0, w.cut.operation().heated(id), "no heat on an empty store");
     }
 
     @Test
     void aWorldWhoseMachinesNeedNoPowerHoldsTheFieldWithNoStore() {
         var w = new EventPathWorld();
         var stores = w.separators(new ElectricStores.Settings(ElectricStores.Settings.DEFAULT.joulesPerFE(), false));
-        w.runTo(100);
-        long id = desalter(w, true);
-        w.runTo(3000);
-        var slice = last(w, id);
-        double power = heat(slice, id) / slice.advancedSeconds();
-        assertEquals(DesalterField.power(SMALL.gridArea(), node(w, id).state().temperature()), power, .01 * power);
-        assertEquals(0, node(w, id).inventory().carried().waterInOil());
+        long id = filled(w);
+        var reading = w.cut.operation().reading(id);
+        double law = DesalterField.power(SMALL.gridArea(), reading.temperature());
+        assertEquals(law, reading.field(), 1e-12 * law);
         assertEquals(Double.POSITIVE_INFINITY, stores.fieldJoules(id), "it runs free");
     }
 
@@ -179,7 +118,7 @@ class DesalterFieldWorldTest {
         var w = new EventPathWorld();
         var stores = w.separators(ElectricStores.Settings.DEFAULT);
         w.runTo(100);
-        long id = desalter(w, true);
+        long id = DesalterOperationTest.desalter(w, .05, 14e5, 20, .05, 14e5);
         w.runTo(200);
         assertTrue(stores.receive(id, 1000, false) > 0, "the field's store takes FE");
         assertEquals(ElectricStores.Kind.DESALTER, stores.view(id).kind());

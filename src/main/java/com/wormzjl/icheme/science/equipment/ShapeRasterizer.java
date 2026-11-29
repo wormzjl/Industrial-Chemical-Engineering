@@ -1524,9 +1524,10 @@ public final class ShapeRasterizer {
         /**
          * Nozzle {@code k} drawn at size {@code code} (0: unconnected, at its default size): a neck from under the vessel's
          * surface and a flange at the pipe's size whose face lies on the block face. The neck is the pipe's, whatever its
-         * size, and meets the flange in a weld-neck hub (owner decision 2026-10-21: a 1 m pipe has a 1 m root). A bottom
-         * outlet's line also has its riser from the head and its elbow into the neck, and its skirt port round it, all at
-         * the neck's size (owner request 2026-10-16). Built once per size.
+         * size, and meets the flange in a weld-neck hub (owner decision 2026-10-21: a 1 m pipe has a 1 m root). A neck on a
+         * riser also has the riser and its elbow into the neck, all at the neck's size: a bottom outlet's from the head
+         * above, with its skirt port round it (owner request 2026-10-16), or a desalter's oil outlet's from the crown below.
+         * Built once per size.
          */
         Mesh nozzle(int k, int code) {
             return nozzleMeshes.computeIfAbsent(k * 128 + code, key -> {
@@ -1569,19 +1570,21 @@ public final class ShapeRasterizer {
                 } else {
                     m.annulus(f, 0, flange, length, sides, 1, flangeFinish);
                 }
-                if (nozzle.riser() > 0) {
+                if (nozzle.hasRiser()) {
                     // Back from the neck's start: a straight run, the elbow (bend radius 1 D of the line drawn) and the riser
-                    // up into the head at its pole, a pipe's largest behind the neck's start (owner request 2026-10-16: the
-                    // line from the drum's bottom to its port follows the pipe; owner decision 2026-10-21: a 1 m pipe has a 1 m root).
-                    double bend = od, run = PipeSizes.MAX_OUTSIDE - bend, lift = nozzle.base()[1] + bend;
-                    var down = new double[]{0, -1, 0};
+                    // into the vessel, a pipe's largest behind the neck's start: up into a head at its pole, or down into a
+                    // crown (owner request 2026-10-16: the line from the drum's bottom to its port follows the pipe; owner
+                    // decision 2026-10-21: a 1 m pipe has a 1 m root).
+                    int side = nozzle.riserSide();
+                    double bend = od, run = PipeSizes.MAX_OUTSIDE - bend, lift = nozzle.base()[1] + side * bend;
+                    var away = new double[]{0, -side, 0};
                     pipework.prism(f, r, -run, 0, sides, Material.PIPE);
                     var corner = new double[]{nozzle.base()[0] - dir[0] * run, lift, nozzle.base()[2] - dir[2] * run};
-                    pipework.torus(new Frame(corner, cross(down, neg(dir)), down), bend, r, 0, Math.PI / 2, 6, sides, Material.PIPE);
+                    pipework.torus(new Frame(corner, cross(away, neg(dir)), away), bend, r, 0, Math.PI / 2, 6, sides, Material.PIPE);
                     var foot = new double[]{corner[0] - dir[0] * bend, lift, corner[2] - dir[2] * bend};
-                    pipework.prism(new Frame(foot, new double[]{0, 1, 0}, dir), r, 0, nozzle.riser() - lift, sides, Material.PIPE);
+                    pipework.prism(new Frame(foot, new double[]{0, side, 0}, dir), r, 0, side * (nozzle.riser() - lift), sides, Material.PIPE);
                 }
-                if (nozzle.riser() > 0 && hollow && openingRadius > 0) skirtPort(m, r);
+                if (nozzle.hasRiser() && nozzle.riserSide() > 0 && hollow && openingRadius > 0) skirtPort(m, r);
                 var sleeve = unit != null ? unit.sleeves.get(k) : null;
                 if (sleeve != null) sleeve(m, f, sleeve, r);
                 return m;
@@ -1605,8 +1608,37 @@ public final class ShapeRasterizer {
             m.annulus(f, line, port, face, sides, 1, Material.OPENING);
         }
 
-        /** Whether a frame point lies in nozzle {@code k} at size {@code code}: its neck, or its flange. */
+        /**
+         * Whether a frame point lies in nozzle {@code k} at size {@code code}: its neck, its flange, or a riser's line rising
+         * from a vessel below with its elbow. A bottom outlet's riser stands inside its skirt, which holds its collision.
+         */
         private boolean inNozzle(double[] p, int k, int code) {
+            if (inNeck(p, k, code)) return true;
+            var nozzle = nozzles.get(k);
+            if (!nozzle.hasRiser() || nozzle.riserSide() > 0) return false;
+            double od = code == 0 ? nozzle.defaultOd() : PipeSizes.outsideOf(code), radius = od / 2, bend = od, run = PipeSizes.MAX_OUTSIDE - bend;
+            var base = nozzle.base();
+            var dir = nozzle.direction();
+            int side = nozzle.riserSide();
+            // The straight run back from the neck's start to the elbow.
+            double s = (p[nozzle.axis()] - base[nozzle.axis()]) * nozzle.sign(), rho2 = 0;
+            for (int a = 0; a < 3; a++) if (a != nozzle.axis()) rho2 += (p[a] - base[a]) * (p[a] - base[a]);
+            if (s >= -run && s < 0 && rho2 <= radius * radius) return true;
+            // The elbow: within the line's radius of its centre line, the quarter circle of radius bend about its corner.
+            double cx = base[0] - dir[0] * run, cy = base[1] + side * bend, cz = base[2] - dir[2] * run;
+            double qx = p[0] - cx, qy = p[1] - cy, qz = p[2] - cz;
+            double along = qx * dir[0] + qz * dir[2], vertical = side * qy, across = qx * dir[2] - qz * dir[0];
+            if (along <= 0 && vertical <= 0) {
+                double rho = Math.sqrt(along * along + vertical * vertical) - bend;
+                if (rho * rho + across * across <= radius * radius) return true;
+            }
+            // The riser, from the elbow's foot to its end in the vessel.
+            double fx = cx - dir[0] * bend, fz = cz - dir[2] * bend, dx = p[0] - fx, dz = p[2] - fz;
+            return dx * dx + dz * dz <= radius * radius && p[1] >= Math.min(cy, nozzle.riser()) && p[1] <= Math.max(cy, nozzle.riser());
+        }
+
+        /** Whether a frame point lies in nozzle {@code k}'s neck or flange at size {@code code}. */
+        private boolean inNeck(double[] p, int k, int code) {
             var nozzle = nozzles.get(k);
             double od = code == 0 ? nozzle.defaultOd() : PipeSizes.outsideOf(code);
             var base = nozzle.base();
@@ -1931,7 +1963,11 @@ public final class ShapeRasterizer {
                     y1 = Math.max(nozzle.base()[1], nozzle.face()[1]);
                 } else {
                     y0 = nozzle.base()[1] - reach;
-                    y1 = Math.max(nozzle.base()[1] + reach, nozzle.riser());
+                    y1 = nozzle.base()[1] + reach;
+                    if (nozzle.hasRiser()) {
+                        y0 = Math.min(y0, nozzle.riser());
+                        y1 = Math.max(y1, nozzle.riser());
+                    }
                 }
                 if (low < y1 + EPS && high > y0 - EPS) return false;
             }

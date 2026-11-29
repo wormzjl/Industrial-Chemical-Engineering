@@ -27,6 +27,7 @@
     "hydrolysable_chloride": "crude/contents",
     "acid_number": "simulator/materials",
     "wash_water": "unit/desalter",
+    "interface": "unit/desalter",
     "sour_water_ph": "unit/wear",
     "coke_fines": "unit/wear"
   },

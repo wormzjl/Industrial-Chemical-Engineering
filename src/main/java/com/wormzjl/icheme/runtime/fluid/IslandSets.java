@@ -118,7 +118,7 @@ public final class IslandSets {
         var i=n.inventory();int[] map=map(from,to);
         // The tags move by the moles' own map (WP2 decision D-a).
         var inventory=new PassiveNetwork.Inventory(i.volume(),amounts(i.moles(),map,to.componentCount(),"amounts"),i.internalEnergy(),i.solids(),i.levelHeight(),i.open(),i.geometry(),onList(i.pool(),to),i.tower(),i.rigid()).withBlanket(i.blanket())
-                .withTags(i.tags()==null?null:i.tags().mapped(map,to.componentCount()));
+                .withTags(i.tags()==null?null:i.tags().mapped(map,to.componentCount())).withPlaceholder(i.placeholder());
         return new PassiveNetwork.Reservoir(n.id(),n.elevation(),state(n.state(),from,to),n.kind(),inventory);
     }
     /** A graph on {@code to}: every node ({@link #node}); its connections carry no amounts. */
@@ -188,7 +188,7 @@ public final class IslandSets {
         var i=n.inventory();
         return new PassiveNetwork.Reservoir(n.id(),n.elevation(),cut(n.state(),map,world.compounds().size()),n.kind(),
                 new PassiveNetwork.Inventory(i.volume(),amounts(i.moles(),map,world.componentCount(),"amounts"),i.internalEnergy(),i.solids(),i.levelHeight(),i.open(),i.geometry(),onList(i.pool(),world),i.tower(),i.rigid()).withBlanket(i.blanket())
-                        .withTags(i.tags()==null?null:i.tags().mapped(map,world.componentCount())));
+                        .withTags(i.tags()==null?null:i.tags().mapped(map,world.componentCount())).withPlaceholder(i.placeholder()));
     }
     private static PassiveNetwork paddedGraph(PassiveNetwork g,int[] map,FluidThermodynamics world) {
         var nodes=new ArrayList<PassiveNetwork.Reservoir>(g.reservoirs().size());

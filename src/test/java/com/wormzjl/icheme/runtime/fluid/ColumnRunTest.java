@@ -50,12 +50,17 @@ class ColumnRunTest {
         public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice){return inner.plans(island,graph,slice);}
         public com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read heatRead(long side,long partner,long start,double seconds,double transit) {
             var read=inner.heatRead(side,partner,start,seconds,transit);
+            if(read!=null)reads.computeIfAbsent(side,k->new ArrayList<>()).add(new double[]{start,seconds,transit,read.transitDue(),read.heatRate()});
             return before&&read!=null&&read.ceiling()>0?com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read.column(read.transitDue(),read.partnerSeconds(),read.ceiling()):read;
         }
+        /** Each side's reads: start tick, seconds, the transit given, the heat due handed over, the heat rate asked (F2). */
+        final Map<Long,List<double[]>> reads=new HashMap<>();
+        /** Each HEAT node's bookings by commit: start tick, end tick, J (F2). */
+        final Map<Long,List<double[]>> slices=new HashMap<>();
         /** Each side's heat as it stood after each commit, by the commit's end tick (batch 2026-11-23-column-fence-lag). */
         final Map<Long,TreeMap<Long,Double>> heatAt=new HashMap<>();
         public void booked(long island,PassiveNetwork graph,long start,long end,PassiveIntervalSolver.Result result) {
-            for(var b:result.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.HEAT){heat.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);heatAt.computeIfAbsent(b.nodeId(),k->new TreeMap<>()).put(end,heat.get(b.nodeId()));}
+            for(var b:result.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.HEAT){slices.computeIfAbsent(b.nodeId(),k->new ArrayList<>()).add(new double[]{start,end,b.totalEnergyJoule()});heat.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);heatAt.computeIfAbsent(b.nodeId(),k->new TreeMap<>()).put(end,heat.get(b.nodeId()));}
             for(var b:result.boundaries())if(b.kind()==ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE){var sum=moles.computeIfAbsent(b.nodeId(),id->new double[world.componentCount()]);var n=IslandSets.amounts(b.moles(),islands.model(island),world);for(int i=0;i<n.length;i++)sum[i]+=n[i];solids.merge(b.nodeId(),b.solids().massKg(),Double::sum);energy.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);}
             inner.booked(island,graph,start,end,result);
         }
@@ -264,6 +269,7 @@ class ColumnRunTest {
         assertTrue(sum(given)>15&&stock>sum(given)*.5,"the product reached the tank, the outlet filling its buffer toward 60 s of production first: given "+sum(given)+", tank "+stock);
         assertTrue(totals.condenser()<0,"the condenser removed heat: "+totals.condenser());
         assertTrue(world.held.isEmpty(),"no island held: "+world.held);
+        assertEquals(0,ops.clamped(),"no account's clamp made moles");
     }
     /**
      * A booking records; the column acts at the decision point after it (batch 2026-11-11-drum-operation-holds, defect 5). A
@@ -451,6 +457,34 @@ class ColumnRunTest {
         assertFalse(world.held.isEmpty(),"the islands held");
         assertTrue(r.ops().status(unit).startsWith("LIMITED: feed"),r.ops().status(unit));
     }
+    /**
+     * (n1) of batch 2026-11-24-test-world-desalter: a feed island held while the column's cycles run on past it by more than
+     * {@link ColumnOperation#KEEP_TICKS} still reads the level of its slice start. Its plan for that slice is the one it read
+     * before the cycles ran on, so a late job plans what a prompt one would have (the review world's feed valve read 0 kg/s
+     * once the column pruned its level, run 58).
+     */
+    @Test void aHeldInletIslandStillReadsTheLevelOfItsSliceStart() {
+        var r=rig(0);var world=r.world();
+        world.runTo(2000);
+        long owner=world.registry.owner(r.feed());
+        world.failing.add(owner);
+        world.runTo(2200);
+        long start=world.coordinator.observe(owner).clock().committedTick();
+        var slice=new IslandClock.Slice(start,start+20,1);
+        double before=feedTarget(r,owner,slice);
+        long cycle=r.ops().run(r.unit()).nextCycle;
+        world.runTo(2200+ColumnOperation.KEEP_TICKS+1000);
+        assertEquals(start,world.coordinator.observe(owner).clock().committedTick(),"the feed island is still held");
+        assertTrue(r.ops().run(r.unit()).nextCycle>cycle+ColumnOperation.KEEP_TICKS,"the cycles ran on past it by more than the kept window");
+        assertTrue(before>0,"the feed's plan before: "+before);
+        assertEquals(before,feedTarget(r,owner,slice),"the late plan reads the level of its slice start");
+    }
+    private static double feedTarget(Rig r,long owner,IslandClock.Slice slice) {
+        var plans=r.ops().plans(owner,r.world().coordinator.observe(owner).graph(),slice);
+        var plan=plans.get(r.feed());
+        assertNotNull(plan,"a plan for the feed port: "+plans.keySet());
+        return plan.massTarget();
+    }
     /** A product line too narrow for the column's rate fills the outlet's buffer: the cut does not depend on when the jobs complete (merge review, finding 9). */
     @Test void aFullBufferDoesNotDependOnWhenItsIslandsJobsComplete() {
         for(double bore:new double[]{.003,.005}) {
@@ -492,6 +526,7 @@ class ColumnRunTest {
         secondValve=1;var r=rig(0);var world=r.world();world.runTo(4000);int m=world.model.componentCount();
         assertTrue(world.held.isEmpty(),"no island held: "+world.held);
         closes(r.counting(),world.ledger.column(r.unit()),r.feed(),r.product(),m);
+        assertEquals(0,r.ops().clamped(),"no account's clamp made moles");
         var line=valves(world,r.product());
         System.out.println("FENCE_W2_SECOND fence="+r.ops().fence()+" "+line);
         assertTrue(line.get(0).startsWith("VALVE_REGULATING")&&line.get(1).startsWith("VALVE_OPEN"),line.toString());
@@ -502,6 +537,7 @@ class ColumnRunTest {
         secondValve=.002;productBore=.01;var r=rig(0);var world=r.world();world.runTo(8000);int m=world.model.componentCount();
         assertTrue(world.held.isEmpty(),"no island held: "+world.held);
         closes(r.counting(),world.ledger.column(r.unit()),r.feed(),r.product(),m);
+        assertEquals(0,r.ops().clamped(),"no account's clamp made moles");
         var line=valves(world,r.product());
         assertTrue(line.get(0).startsWith("VALVE_OPEN")&&line.get(1).startsWith("VALVE_REGULATING"),line.toString());
         assertTrue(r.ops().status(r.unit()).startsWith("LIMITED: outlet"),r.ops().status(r.unit()));
@@ -560,6 +596,7 @@ class ColumnRunTest {
             assertTrue(world.held.isEmpty(),"no island held, shared "+shared+": "+world.held);
             closes(c.counting(),world.ledger.column(c.first()),c.feed(),c.outlet(),m);
             closes(c.counting(),world.ledger.column(c.second()),c.inlet(),c.product(),m);
+            assertEquals(0,c.ops().clamped(),"no account's clamp made moles, shared "+shared);
             double given=sum(c.counting().moles.getOrDefault(c.outlet(),new double[m])),taken=-sum(c.counting().moles.getOrDefault(c.inlet(),new double[m]));
             assertTrue(given>100,"the line carried: "+given+" mol, "+c.ops().status(c.first())+" / "+c.ops().status(c.second()));
             assertEquals(given,taken,5,"what one gave the other took, but for the line's own holdup");
@@ -984,6 +1021,35 @@ class ColumnRunTest {
         assertFalse(r.ops().status(r.unit()).contains("failed"),r.ops().status(r.unit()));
     }
     /**
+     * A start's feed island that carries none of the design's feed (F and (r3) of batch 2026-11-27-port-lines-and-desalter-unit):
+     * the 3 bar nitrogen line here, the bundled design's crude. The start solves the design's feed on that island's list, so a
+     * refused start is not asked again while the island stays as it is. The feed port names the design's compounds for its
+     * island and the column queues one growth of it; once the island carries them, the start is asked again and its table applies.
+     */
+    @Test void aRefusedStartIsAskedAgainOnceItsFeedIslandCarriesTheDesignsFeed() {
+        var f=new Fake(0);f.fail=j->j.trigger()==DriftBands.Trigger.START;
+        var r=rig(0,f);f.world=r.world();var world=r.world();
+        var ids=world.model.components();var design=new TreeSet<String>();var flows=Fake.DESIGN.feedComponentMolarFlowsMolPerSecond();
+        for(int c=0;c<flows.length;c++){String id=Fake.DESIGN.componentBasis().componentId(c);if(flows[c]>0&&ids.contains(id))design.add(id);}
+        java.util.function.Supplier<List<String>> island=()->world.coordinator.model(world.registry.owner(r.feed())).components();
+        f.runTo(1500);
+        assertFalse(island.get().containsAll(design),"the nitrogen line's island lacks the design's feed: "+island.get());
+        assertEquals(1,f.asked(DriftBands.Trigger.START).size(),"one start, refused, not asked again: "+f.asked(DriftBands.Trigger.START));
+        assertNull(r.ops().run(r.unit()).table);
+        assertTrue(r.ops().compounds(r.feed()).containsAll(design),"the feed port names the design's feed: "+r.ops().compounds(r.feed()));
+        var edits=new ArrayList<WorldTopologyLedger.Edit>();r.ops().grow(edits::addAll);
+        assertEquals(1,edits.size(),"one growth: "+edits);assertEquals(r.feed(),edits.getFirst().id());
+        f.fail=j->false;long grown=world.ledger.onlineTick();
+        world.registry.submit(edits,world.ledger.nextIdentity(),null);
+        f.runTo(grown+1500);
+        assertTrue(island.get().containsAll(design),"the island carries the design's feed: "+island.get());
+        var starts=f.asked(DriftBands.Trigger.START);
+        System.out.printf(Locale.ROOT,"refused start gate: design %d compounds, island %d, starts at %s, grown at %d%n",design.size(),island.get().size(),starts,grown);
+        assertEquals(2,starts.size(),"asked again once: "+starts);
+        assertTrue(starts.get(1)>grown,"after the island grew: "+starts);
+        assertNotNull(r.ops().run(r.unit()).table,"its table applies");
+    }
+    /**
      * A solve the worker did not finish (a deadline) is not a refusal (W2): it is asked once more 30 s after it applied; a
      * second such failure refuses the state.
      */
@@ -1215,6 +1281,114 @@ class ColumnRunTest {
         assertNull(equipment.at(master, ignored -> null, tags::get));
     }
 
+    /**
+     * WP8 of batch 2026-11-27-port-lines-and-desalter-unit: the run's first table with hydraulics moves each port to its stage
+     * pressure once, the table's drop at its own feed shared over the trays. The Fake's design is the default crude column
+     * (40 trays, top 250 kPa); a drop of 1,000 + 3,000 Pa gives 102.56 Pa an interval, so the feed on tray 37 (a void) goes
+     * from the rig's 150 kPa to 253.69 kPa and the bottoms (a generator) from 250 kPa to 254.00 kPa. A port with an event
+     * queued keeps its move until the event applies; a second table moves nothing; a run restored with its table, and its
+     * rebuildProbes solve, move nothing.
+     */
+    @Test void theRunsFirstTableMovesEachPortToItsStageOnce() {
+        productPort=Port.BOTTOMS;
+        var f=new Fake(0);f.port=Port.BOTTOMS;f.flood=j->new SplitTable.Flood(1,12,true,1000,3000);var r=rig(0,f);f.world=r.world();var world=r.world();var ops=r.ops();long unit=r.unit();
+        f.runTo(1500);
+        var run=ops.run(unit);assertNotNull(run.table,ops.status(unit));
+        var design=Fake.DESIGN;double interval=4000.0/(design.stageCount()-1),target=design.topPressurePascal()+(design.feedStageNumber()-1)*interval,bottoms=design.topPressurePascal()+(design.stageCount()-1)*interval;
+        assertEquals(250_000,design.topPressurePascal());
+        assertEquals(253_692.3,target,.1);
+        assertEquals(254_000,bottoms,1e-6);
+        assertEquals(Map.of(r.feed(),target,r.product(),bottoms),run.moves,"the feed and the bottoms move");
+        // A port with an event queued keeps its move until the event applies; the other goes at once.
+        var queued=world.ledger.latest().get(r.feed());var outlet=world.ledger.latest().get(r.product());
+        world.registry.submit(List.of(new WorldTopologyLedger.Edit(r.feed(),new WorldTopologyLedger.Registration(queued.device(),queued.spec(),queued.revision()+1))),world.ledger.nextIdentity(),null);
+        long submitted=world.ledger.onlineTick();
+        var edits=new ArrayList<WorldTopologyLedger.Edit>();ops.move(edits::addAll);
+        assertEquals(1,edits.size(),"the bottoms only, the feed waits for its queued event: "+edits);
+        assertEquals(r.product(),edits.getFirst().id());
+        assertEquals(outlet.spec().withPressure(bottoms),edits.getFirst().replacement().spec(),"the spec the same but for its pressure");
+        assertEquals(Map.of(r.feed(),target),run.moves);
+        world.registry.submit(edits,world.ledger.nextIdentity(),null);edits.clear();
+        // The event applies once the islands fenced for it are aligned at its tick.
+        for(long cap=world.ledger.onlineTick()+2000;world.ledger.pending(r.feed())&&world.ledger.onlineTick()<cap;)f.runTo(world.ledger.onlineTick()+1);
+        assertFalse(world.ledger.pending(r.feed()),"the queued event applied");
+        long applied=world.ledger.onlineTick();
+        ops.move(edits::addAll);
+        assertEquals(1,edits.size(),edits::toString);
+        var moved=edits.getFirst();
+        assertEquals(r.feed(),moved.id());
+        assertEquals(target,moved.replacement().spec().pressure(),0);
+        assertEquals(queued.revision()+2,moved.replacement().revision());
+        assertEquals(queued.spec().withPressure(target),moved.replacement().spec(),"the spec the same but for its pressure");
+        assertTrue(run.moves.isEmpty());
+        world.registry.submit(edits,world.ledger.nextIdentity(),null);
+        f.runTo(world.ledger.onlineTick()+300);
+        double node=Double.NaN,outletNode=Double.NaN;
+        for(var island:world.coordinator.snapshots())for(var n:island.graph().reservoirs()){if(n.id()==r.feed())node=n.state().pressure();if(n.id()==r.product())outletNode=n.state().pressure();}
+        System.out.printf(Locale.ROOT,"port move gate: feed %.1f Pa to %.1f Pa, node %.1f Pa; bottoms %.1f Pa to %.1f Pa, node %.1f Pa; queued event applied %d ticks after its submission; status %s%n",
+                queued.spec().pressure(),target,node,outlet.spec().pressure(),bottoms,outletNode,applied-submitted,ops.status(unit));
+        assertEquals(target,node,1e-6,"the feed's node at its stage");
+        assertEquals(bottoms,outletNode,1e-6,"the bottoms' node at its stage");
+        assertTrue(ops.status(unit).startsWith("RUNNING"),ops.status(unit));
+        // A second table moves nothing.
+        ops.table(unit,run.table.withFlood(new SplitTable.Flood(1,12,true,2000,6000)),run.enthalpy);
+        assertTrue(run.moves.isEmpty(),"a later table: "+run.moves);
+        // A run restored with its table moves nothing, nor does the solve that rebuilds its probes.
+        var bytes=FluidCheckpointCodec.encodeTopology(world.ledger.snapshot());
+        var saved=FluidCheckpointCodec.decodeTopology(bytes,world.ledger.onlineTick(),k->world.model);
+        var again=new EventPathWorld(1,saved,world.entries());
+        var g=new Fake(0);g.world=again;g.model=again.model;g.flood=f.flood;
+        var restored=new ColumnOperation(again.ledger,again.registry,again.coordinator,again.model);
+        restored.solves(g);again.coordinator.ports(restored);restored.refresh();
+        var back=restored.run(unit);
+        assertNotNull(back.table,"restored with its table");
+        assertTrue(back.moves.isEmpty(),"a restored run: "+back.moves);
+        g.runTo(again.ledger.onlineTick()+1000);
+        assertFalse(g.jobs.isEmpty(),"its probes are rebuilt by a solve");
+        assertTrue(back.moves.isEmpty(),"after the rebuildProbes solve: "+back.moves);
+        assertEquals(target,again.ledger.latest().get(r.feed()).spec().pressure(),0,"the feed keeps its stage pressure");
+    }
+    /**
+     * WP8: a port with an event already queued when the run's first table is installed (the save window's one path: its move
+     * waits in memory) keeps its move through every call while the event waits, and a later call moves it once the event
+     * applied. The start is refused so the table is installed by hand, behind the queued event.
+     */
+    @Test void aPortWithAnEventQueuedAtTheFirstTableIsMovedByALaterCall() {
+        var f=new Fake(0);f.fail=j->true;var r=rig(0,f);f.world=r.world();var world=r.world();var ops=r.ops();long unit=r.unit();
+        f.runTo(1500);
+        var run=ops.run(unit);assertNull(run.table,ops.status(unit));
+        var queued=world.ledger.latest().get(r.feed());
+        world.registry.submit(List.of(new WorldTopologyLedger.Edit(r.feed(),new WorldTopologyLedger.Registration(queued.device(),queued.spec(),queued.revision()+1))),world.ledger.nextIdentity(),null);
+        assertTrue(world.ledger.pending(r.feed()),"queued before the table");
+        var u=world.ledger.column(unit);var s=table(world.model,u.setpoints());
+        ops.table(unit,s.table().withFlood(new SplitTable.Flood(1,12,true,1000,3000)),s.enthalpy());
+        var design=Fake.DESIGN;double target=design.topPressurePascal()+(design.feedStageNumber()-1)*4000.0/(design.stageCount()-1);
+        assertEquals(Map.of(r.feed(),target),run.moves,"the feed's move, taken at the install");
+        var edits=new ArrayList<WorldTopologyLedger.Edit>();ops.move(edits::addAll);
+        assertTrue(edits.isEmpty(),"waits for the queued event: "+edits);
+        assertEquals(Map.of(r.feed(),target),run.moves,"kept");
+        int calls=0;
+        for(long cap=world.ledger.onlineTick()+2000;world.ledger.pending(r.feed())&&world.ledger.onlineTick()<cap;calls++){f.runTo(world.ledger.onlineTick()+1);if(world.ledger.pending(r.feed())){ops.move(edits::addAll);assertTrue(edits.isEmpty(),edits::toString);}}
+        assertFalse(world.ledger.pending(r.feed()),"the queued event applied");
+        assertEquals(Map.of(r.feed(),target),run.moves,"still kept until a call");
+        ops.move(edits::addAll);
+        System.out.printf(Locale.ROOT,"queued port gate: kept through %d ticks, then %s%n",calls,edits);
+        assertEquals(1,edits.size(),edits::toString);
+        assertEquals(r.feed(),edits.getFirst().id());
+        assertEquals(queued.spec().withPressure(target),edits.getFirst().replacement().spec());
+        assertEquals(queued.revision()+2,edits.getFirst().replacement().revision());
+        assertTrue(run.moves.isEmpty());
+        edits.clear();ops.move(edits::addAll);
+        assertTrue(edits.isEmpty(),"moved once: "+edits);
+    }
+    /** A first table without hydraulics (the Fake's default, a prescribed drop) moves no port (WP8). */
+    @Test void aFirstTableWithoutHydraulicsMovesNoPort() {
+        var f=new Fake(0);var r=rig(0,f);f.world=r.world();
+        f.runTo(1500);
+        var run=r.ops().run(r.unit());
+        assertNotNull(run.table,r.ops().status(r.unit()));
+        assertTrue(run.moves.isEmpty(),run.moves::toString);
+    }
     /** A solver's hydraulics where the worst tray stands at 0.6 of flood per unit of reflux ratio at the design feed (0.5 mol/s): tray 12, vapour limited. */
     private static SplitTable.Flood floodByReflux(ColumnSolve.Job job){return new SplitTable.Flood(.6*job.setpoints().refluxRatio()/.5,12,true,1000,3000);}
     private void reflux(Rig r,double ratio){var u=r.world().ledger.column(r.unit());var s=u.setpoints();
@@ -1916,6 +2090,71 @@ class ColumnRunTest {
             closesWithDuties(r);
         }
         assertTrue(taken[1]>taken[0],"the short surface takes less: "+Arrays.toString(taken));
+    }
+    /**
+     * F2 of batch 2026-11-27-port-lines-and-desalter-unit: a pumparound's cooler is owed its heat at the duty's rate. On the
+     * rig's whole surface (L5: it takes the set 200 W, 400 J/mol at 0.5 mol/s) with the condenser's cooling water beside it,
+     * over ten cycles once steady: every read of the cooler's side hands over no more than the rate asked times the slice;
+     * the heat its island books in each slice is the duty within 1 %; its store never passes one cycle and one slice of the
+     * duty. The condenser's water still reads all it is owed: a cycle's lump at its first slice, above its rate's slice.
+     */
+    @Test void aPumparoundCoolerIsOwedItsHeatAtTheDutysRate() {
+        utility=Utility.PUMPAROUND;utilityTemperature=300;openOutlet=true;utilityArea=1;
+        var f=new Fake(0);
+        f.atDuties=(job,t)->{double[] d=job.pumparounds();var ref=t.reference();
+            var reference=new SplitTable.Reference(ref.feedFractions(),ref.feedEnthalpy(),ref.enthalpySlope(),ref.steamRatios(),ref.alpha(),ref.setpoints(),ref.feedTemperature(),ref.steamTemperatures(),d);
+            return new SplitTable(t.axis(),t.products(),0,d,t.condenserPerFeed()-(d.length>0?d[0]:0),reference,t.held()).withPumparoundDraw(new double[]{400});};
+        var oil=com.wormzjl.icheme.science.fluid.network.HeatCurve.of(List.of(new double[]{0,280,.4},new double[]{2000*140,420,.4}));
+        f.curves=job->List.of(oil);
+        var r=rig(0,f,false,false,true);f.world=r.world();
+        f.runTo(30000);
+        long from=r.world().ledger.onlineTick();
+        f.runTo(from+10*ColumnOperation.CYCLE_TICKS);
+        assertTrue(r.world().held.isEmpty(),"no island held: "+r.world().held);
+        double duty=pumparoundPerFeed*.5;
+        long tube=PhysicalFluidTopology.sideIdentity(r.utilityTube()),pair=PhysicalFluidTopology.sideIdentity(Math.min(r.utilityTube(),r.utilityShell()));
+        double cycle=duty*r.world().coordinator.time().seconds(ColumnOperation.CYCLE_TICKS);
+        int n=0;double most=0;
+        for(var read:r.counting().reads.getOrDefault(tube,List.of())) {
+            if(read[0]<from)continue;n++;
+            double seconds=read[1],transit=read[2],due=read[3],asked=read[4];
+            assertEquals(duty,asked,.01*duty,"the rate asked is the duty");
+            assertTrue(due<=asked*seconds*(1+1e-9),"the cooler is handed at most its rate over the slice: "+due+" J against "+asked*seconds);
+            assertTrue(transit<=cycle+duty*seconds*(1+1e-9),"the store holds at most a cycle and a slice: "+transit+" J against "+(cycle+duty*seconds));
+            most=Math.max(most,transit);
+        }
+        assertTrue(n>=2,"the cooler was read: "+n);
+        // Each slice's seconds as the read at its start gave them.
+        var secondsAt=new HashMap<Long,Double>();for(var read:r.counting().reads.getOrDefault(tube,List.of()))secondsAt.put((long)read[0],read[1]);
+        // Each slice's bookings (an island books a slice in its own steps), summed: the duty within 1 % over the slice. On this
+        // rig a slice is one cycle (100 ticks, 5 s), so the cut does not bind here; aPumparoundCoolersCutHandsALumpOutAtTheRate
+        // covers the cut, and the world's 4 s slices on 20 s cycles are world run 3's.
+        var bySlice=new TreeMap<Long,Double>();
+        for(var slice:r.counting().slices.getOrDefault(pair,List.of()))if(slice[0]>=from)bySlice.merge((long)slice[0],slice[2],Double::sum);
+        for(var e:bySlice.entrySet()) {
+            Double length=secondsAt.get(e.getKey());
+            assertNotNull(length,"a read at the slice's start "+e.getKey());
+            assertEquals(duty,e.getValue()/length,.01*duty,"each slice books the duty: "+e.getValue()+" J over "+length+" s");
+        }
+        assertTrue(bySlice.size()>=3,"the cooler's island booked: "+bySlice.size());
+        // The condenser's water still reads all that is owed: each read hands over the whole transit it was given (nothing is
+        // owed after a slice's start at a fence of 0), where a cut would leave the rest.
+        int water=0;double apart=0;
+        for(var read:r.counting().reads.getOrDefault(PhysicalFluidTopology.sideIdentity(r.tube()),List.of()))if(read[0]>=from){water++;apart=Math.max(apart,Math.abs(read[3]-read[2])/Math.max(1,Math.abs(read[2])));}
+        System.out.printf(Locale.ROOT,"F2_RATE reads=%d slices=%d duty=%.2f W cycle=%.1f J store_most=%.2f J condenser_reads=%d apart=%.3g%n",n,bySlice.size(),duty,cycle,most,water,apart);
+        assertTrue(water>=2,"the condenser's water was read: "+water);
+        assertEquals(0,apart,1e-9,"the condenser's water is handed all its transit");
+        closesWithDuties(r);
+    }
+    @Test void aPumparoundCoolersCutHandsALumpOutAtTheRate() {
+        // A lump of five slices handed out in five equal parts, the store at 0 after the fifth.
+        double asked=100,seconds=4,store=5*asked*seconds;
+        for(int k=0;k<5;k++){double part=ColumnOperation.owedOverSlice(store,asked,seconds);assertEquals(asked*seconds,part,1e-9);store-=part;}
+        assertEquals(0,store,1e-9,"empty after the fifth slice");
+        // A backlog raises the part by its share over the hold; a due under the rate's slice and a negative due pass whole.
+        assertEquals((asked+3*asked*20/240.)*seconds,ColumnOperation.owedOverSlice(1e9,asked+3*asked*20/240.,seconds),1e-9);
+        assertEquals(150,ColumnOperation.owedOverSlice(150,asked,seconds),0);
+        assertEquals(-50,ColumnOperation.owedOverSlice(-50,asked,seconds),0);
     }
     /**
      * W0 of batch 2026-11-23-column-fence-lag: a feed step from 0.25 to 0.5 mol/s (a feed loop's plan lifted) on a running

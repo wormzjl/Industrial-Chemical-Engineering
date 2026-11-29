@@ -134,10 +134,18 @@ import java.util.function.Function;
  * ordinal, appended). T3 stage 2, the same number: heat law tag 6, a fired coil with a reaction heat (its five fields as
  * tag 2, then its reaction heat, J/kg, f64, a slice input), written only for a heat other than 0; a coil without one is
  * tag 2 as before.</p>
+ * <p>55 (batch 2026-11-27-port-lines-and-desalter-unit, WP2, option (z4) of batch 2026-11-24-test-world-desalter): a
+ * node's tag flag byte carries bit 1, a junction's placeholder mark (its buffer still the mint's guess on an empty
+ * vessel's ambient, {@code PassiveNetwork.Inventory#placeholder}); bit 0 still says tags follow, and a byte above 3 is
+ * refused.</p>
+ * <p>56 (batch 2026-11-27-port-lines-and-desalter-unit, WP5, the unit of batch 2026-11-26-desalter-unit): the topology's
+ * state ends with each desalter unit's cycle state ({@code DesalterUnit.State}: its next cycle, the jobs of its tables in
+ * force and in flight, its interface sample and its accounts' logs); a unit's vessel is no island node, so no island state
+ * holds it. The node layout is 55's. A state below 56 is refused whole, as every state below the format.</p>
  */
 public final class FluidCheckpointCodec {
     /** The state format: the core record's {@code StateFormat} and every unit's state section. */
-    public static final int VERSION=54;
+    public static final int VERSION=56;
     /** The most wall cells a saved heat side holds (crossflow 64, Standard 8, an air cooler's flat wall 1). */
     private static final int MAXIMUM_WALL_CELLS=64;
     /** The envelope: the core record's frame, the unit header and the section layout. Frozen. */
@@ -246,7 +254,7 @@ public final class FluidCheckpointCodec {
      * totals, recoveries and identity counter) and its state (the queued events, the running columns' engine state), as a unit's two sections. It changes
      * only when the ledger commits, so a save keeps the unit of an unchanged ledger.
      */
-    public static byte[] encodeTopology(WorldTopologyLedger.Snapshot world){return sections(FluidFacts.world(world),FluidFacts.topologyState(world.events(),world.columns(),world.shafts(),world.active()));}
+    public static byte[] encodeTopology(WorldTopologyLedger.Snapshot world){return sections(FluidFacts.world(world),FluidFacts.topologyState(world.events(),world.columns(),world.shafts(),world.active(),world.desalters()));}
     /**
      * A topology {@link #encodeTopology} wrote, at {@code onlineTick}, validated as the ledger itself validates it. Its
      * pending recoveries' solids are read as records of its basis package, whose model {@code models} gives (asked only
@@ -266,11 +274,14 @@ public final class FluidCheckpointCodec {
         });
         // A running unit takes its engine state back; a state for a unit that is gone or stopped is dropped. A driver takes its
         // speed back (W3); one for a unit that is gone is dropped.
-        if(state.columns().isEmpty()&&state.shafts().isEmpty()&&state.held().isEmpty())return snapshot;
+        if(state.columns().isEmpty()&&state.shafts().isEmpty()&&state.held().isEmpty()&&state.desalters().isEmpty())return snapshot;
         var columns=new HashMap<>(snapshot.columns());
         state.columns().forEach((id,saved)->{var u=columns.get(id);if(u!=null&&u.running())columns.put(id,u.withState(saved));});
         var shafts=new HashMap<>(snapshot.shafts());
         state.shafts().forEach((id,saved)->{var u=shafts.get(id);if(u!=null)shafts.put(id,u.withState(saved));});
+        // A desalter unit takes its cycle state back (state format 56); one for a unit that is gone is dropped.
+        var desalters=new HashMap<>(snapshot.desalters());
+        state.desalters().forEach((id,saved)->{var u=desalters.get(id);if(u!=null)desalters.put(id,u.withState(saved));});
         // A held device or shaft part is held again (decision S11, W5c C1): the islands and trains were compiled with it apart.
         var active=snapshot.active();
         if(!state.held().isEmpty()) {
@@ -283,7 +294,7 @@ public final class FluidCheckpointCodec {
             active=Map.copyOf(holding);
         }
         return new WorldTopologyLedger.Snapshot(snapshot.onlineTick(),snapshot.nextIdentity(),active,snapshot.events(),snapshot.constructed(),snapshot.destroyed(),snapshot.basis(),
-                snapshot.recoveries(),snapshot.restated(),Map.copyOf(columns),Map.copyOf(shafts),snapshot.stores(),snapshot.health(),snapshot.builds(),snapshot.stills(),snapshot.converters(),snapshot.integrity());
+                snapshot.recoveries(),snapshot.restated(),Map.copyOf(columns),Map.copyOf(shafts),snapshot.stores(),snapshot.health(),snapshot.builds(),snapshot.stills(),snapshot.converters(),snapshot.integrity(),Map.copyOf(desalters));
     }
     /** The facts of a topology unit; facts this build cannot read refuse the world. */
     static FluidFacts.World worldFacts(byte[] data,Sections s) {
@@ -602,8 +613,9 @@ public final class FluidCheckpointCodec {
             var inventory=n.inventory();var s=n.state();
             w.sparse(inventory.moles());w.f64(inventory.internalEnergy());solids(w,inventory.solids());w.bool(inventory.rigid());
             w.f64(s.temperature());w.f64(s.pressure());w.sparse(s.vaporAmountsView());w.sparse(s.liquidAmountsView());w.sparse(s.aqueousAmountsView());
-            // Format 53: the node's tags, a flag for none (its default contents).
-            w.bool(inventory.tags()!=null);if(inventory.tags()!=null)tags(w,inventory.tags());
+            // Format 53: the node's tags, a flag for none (its default contents). Format 55, option (z4): the flag byte's
+            // bit 1 marks a junction's placeholder (bit 0 still says tags follow).
+            w.u8((inventory.tags()!=null?1:0)|(inventory.placeholder()?2:0));if(inventory.tags()!=null)tags(w,inventory.tags());
         }
         for(var p:graph.pipes()) {
             w.varint(p.blockedDirections());var filter=p.filter();
@@ -827,8 +839,9 @@ public final class FluidCheckpointCodec {
         for(int n=0;n<t.ids.length;n++) {
             var moles=r.sparse(MAXIMUM_ARRAY);double energy=r.f64();var solids=solids(r,model);boolean rigid=r.bool();
             double temperature=r.f64(),pressure=r.f64();var vapor=r.sparse(MAXIMUM_ARRAY);var liquid=r.sparse(MAXIMUM_ARRAY);var aqueous=r.sparse(MAXIMUM_ARRAY);
-            var tags=r.bool()?tags(r,model,moles.length):null;
-            var inventory=new PassiveNetwork.Inventory(t.volumes[n],moles,energy,solids,t.heights[n],t.opens[n],t.geometries[n],t.pools[n],t.towers[n],rigid).withBlanket(t.blankets[n]).withTags(tags);
+            int flag=r.u8();if(flag>3)throw r.invalid("node flag "+flag);
+            var tags=(flag&1)!=0?tags(r,model,moles.length):null;
+            var inventory=new PassiveNetwork.Inventory(t.volumes[n],moles,energy,solids,t.heights[n],t.opens[n],t.geometries[n],t.pools[n],t.towers[n],rigid).withBlanket(t.blankets[n]).withTags(tags).withPlaceholder((flag&2)!=0);
             var state=Arrays.stream(moles).sum()==0&&!solids.empty()?model.solidState(temperature,pressure,solids):model.state(temperature,pressure,vapor,liquid,aqueous).withSolids(solids);
             var node=new PassiveNetwork.Reservoir(t.ids[n],t.elevations[n],state,t.kinds[n],inventory);
             // An empty vessel's state is only the pressure outside its wall, which the engine computes again: a row saved

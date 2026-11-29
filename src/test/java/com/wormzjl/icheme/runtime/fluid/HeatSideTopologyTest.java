@@ -88,6 +88,54 @@ class HeatSideTopologyTest {
         assertEquals(Set.of(10L),PhysicalRegistry.closedSides(List.of(breached,whole)));
     }
     /**
+     * e1 (batch 2026-11-24-test-world-desalter, run 55): a side's outlet run into a vessel's built-in valve leaves the side's
+     * outlet junction, as a plain run does. Nitrogen from a 1.5 bar generator through the side, out of its outlet through a
+     * pipe into a vessel at 1 atm, (a) at the vessel's first BULK port with a desalter's crude valve into it (D7: the run
+     * splits at a middle junction), (b) at its blanket port, whose run carries the blanketing valve (its lines only). Before e1 the run's far
+     * half ended at the side's inlet node: the passage was a dead end and carried nothing (H-102's radiant coil, run 55).
+     * With the island cut, (a)'s vessel is cut at its crude valve: the run ends at the crude nozzle's port void, in the side's
+     * island, and carries what the cut plans on the port valve (batch 2026-11-26-desalter-unit: the port node alone; the
+     * vessel's side of the nozzle has no node).
+     */
+    @Test void aSidesOutletRunIntoAVesselsValveLeavesTheOutletJunction() {
+        var passage=HeatSides.tubePassage(.5,2);
+        var ports=List.of(port(at(10,0,10),WEST,PhysicalFluidTopology.ConnectionRole.INLET),port(at(0,2,0),EAST,PhysicalFluidTopology.ConnectionRole.OUTLET));
+        // The island cut (DESALTER_ISLAND_CUT_PLAN.md): a vessel with a desalter's crude port valve is cut at it. The side's line ends
+        // at the crude nozzle's port void, on the port valve the cut plans.
+        long far=DesalterCut.identity(3,DesalterCut.Nozzle.CRUDE,true);
+        var states=Map.of(1L,nitrogenAt(1,0,PassiveNetwork.NodeKind.GENERATOR,150000),3L,nitrogenAt(3,2,PassiveNetwork.NodeKind.RESERVOIR,101325),
+                far,nitrogenAt(far,2,PassiveNetwork.NodeKind.VOID,101325));
+        for(var role:List.of(PhysicalFluidTopology.ConnectionRole.VESSEL,PhysicalFluidTopology.ConnectionRole.BLANKET)) {
+            boolean inlet=role==PhysicalFluidTopology.ConnectionRole.VESSEL;
+            var vessel=PhysicalFluidTopology.Device.builder(3,at(2,2,0),Kind.RESERVOIR,EAST,STUB,new FlowControl.Passive()).ports(List.of(new PhysicalFluidTopology.Port(at(2,2,0),WEST,inlet?PassiveNetwork.PhasePort.BULK:PassiveNetwork.PhasePort.VAPOR,role))).build();
+            var devices=List.of(plain(1,8,0,10,Kind.GENERATOR),plain(20,9,0,10,Kind.PIPE),side(10,ports,passage,TUBE),plain(30,1,2,0,Kind.PIPE),vessel);
+            var valves=inlet?Map.of(3L,List.of(new PhysicalFluidTopology.OutletValve(PassiveNetwork.PhasePort.BULK,0,FlowControl.ControlValve.port(),true))):Map.<Long,List<PhysicalFluidTopology.OutletValve>>of();
+            var compiled=PhysicalFluidTopology.compile(devices,states,Map.of(),states.get(1L).state(),Set.of(),Map.of(),Set.of(),Map.of(),valves);
+            var graph=compiled.islands().stream().map(i->i.graph()).filter(g->g.pipes().stream().anyMatch(p->p.id()==PhysicalFluidTopology.sideIdentity(10))).findFirst().orElseThrow();
+            if(inlet)assertTrue(graph.reservoirs().stream().anyMatch(n->n.id()==far)&&graph.reservoirs().stream().noneMatch(n->n.id()==3),"the side's line ends at the crude nozzle's far void, the vessel in its own island");
+            var own=graph.pipes().stream().filter(p->p.id()==PhysicalFluidTopology.sideIdentity(10)).findFirst().orElseThrow();
+            var runs=graph.pipes().stream().filter(p->p!=own).toList();
+            // The inlet run alone ends at the side's node; the outlet run leaves its outlet junction.
+            assertEquals(1,runs.stream().filter(p->p.first()==own.first()||p.second()==own.first()).count(),role+": only the inlet run at the side's node: "+graph.pipes());
+            var out=runs.stream().filter(p->p.first()==own.second()||p.second()==own.second()).toList();
+            assertEquals(1,out.size(),role+": one run leaves the outlet junction: "+graph.pipes());
+            var valve=runs.stream().filter(p->p.control() instanceof FlowControl.ControlValve).findFirst().orElseThrow();
+            assertTrue(valve.actuatorArea()>0,role+": the valve keeps its actuator area");
+            if(inlet)assertNotSame(valve,out.getFirst(),"the crude valve's half runs from the middle junction into the vessel");
+            else assertSame(valve,out.getFirst(),"the blanket valve's run leaves the outlet junction, moved with its law and area");
+            // The passage carries what the crude valve passes into the vessel. A blanket valve passes only the gas its vessel lacks
+            // against its set (GasBlanket); this vessel has none, so its case checks the compiled lines alone.
+            if(!inlet)continue;
+            // The cut's plan for the crude valve, 1 kg/s into the far void.
+            var settings=PassiveIntervalSolver.Settings.defaults();
+            var result=new PassiveIntervalSolver(model).solve(graph,.05,settings,()->{},settings.initialStep(),Map.of(),Map.of(far,new PortPlan(far,far,1,0,null)));
+            var q=result.averageMassFlows();
+            double through=q[graph.pipes().indexOf(own)],in=q[graph.pipes().indexOf(valve)];
+            assertTrue(through>0,role+": the passage carries flow: "+through);
+            assertEquals(in,through,1e-6*through,role+": the passage carries the valve's flow");
+        }
+    }
+    /**
      * A fouled side (batch 2026-11-16-fouling-corrosion, WP5): at level 0 its passage compiles as before, the same geometry
      * and an equal law; at level 10 (0.0005 m²K/W in steps of 5e-5, D14; level 5 of 1e-4 before) its films are the plan's 1429, 1429 and 95 W/m²K (the liquid 1000 on the 2000 W/m²K film before D15) and its passage 1 mm
      * narrower, and the same line carries less flow. The levels the compile reads come from the walls' facts in the ledger.

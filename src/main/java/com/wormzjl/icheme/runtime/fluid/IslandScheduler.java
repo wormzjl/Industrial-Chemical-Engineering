@@ -29,6 +29,8 @@ public final class IslandScheduler {
         RECOVERY_RETRY,
         /** The running columns' next cycle (batch 2026-10-28-column-operation, plan section 5). */
         COLUMN_CYCLE,
+        /** The desalter units' next cycle (batch 2026-11-26-desalter-unit, plan section 6). */
+        DESALTER_CYCLE,
         /** A certified island's horizon (rest and steady-flow certificates). */
         CERTIFICATE_HORIZON
         // Presentation buckets are not entries here: FluidPresentation keeps its one next-bucket tick, checked in

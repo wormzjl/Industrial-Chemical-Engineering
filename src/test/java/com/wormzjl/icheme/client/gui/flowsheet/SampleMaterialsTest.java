@@ -71,7 +71,7 @@ final class SampleMaterialsTest {
 
     private static final class Sample {
         static final Rated BASE = rated(sample(Map.of(), Map.of()));
-        static final Rated PLAIN = rated(SheetFixture.sample());
+        static final Rated PLAIN = rated(SheetFixture.plainSample());
     }
 
     private static String table(Rated r) {
@@ -106,7 +106,7 @@ final class SampleMaterialsTest {
 
     /** Test 1: a stream without tags is read on the standard's static contents, to the bit. */
     @Test void aStreamWithoutTagsKeepsTheStaticDigest() {
-        var plain = FlowsheetRuns.run(SheetFixture.sample(), SheetFixture.CATALOG, () -> {
+        var plain = FlowsheetRuns.run(SheetFixture.plainSample(), SheetFixture.CATALOG, () -> {
         });
         assertEquals(FlowsheetRun.Status.STEADY, plain.status());
         MaterialRuntime.with(SheetFixture.CATALOG, SheetFixture.NETWORK, () -> {
@@ -131,9 +131,13 @@ final class SampleMaterialsTest {
         assertEquals(ColumnParts.Kind.FEED, r.spots().getFirst().part().kind(), "the feed first");
         oneWall(r);
         assertEquals(ColumnParts.Kind.TOP, ColumnParts.rating(r.spots(), Metallurgy.CARBON_STEEL).part().kind(), "the top governs");
-        rates(row, 14.3564, 14.3564, 4.3069, .2871);
+        // 14.3564, 14.3564, 4.3069, 0.2871 and a pH of 0.941 before the test world's crude unit became the sample (batch 2026-11-24-test-world-desalter): the desalter's brine takes
+        // part of the chloride before the heater makes it acid.
+        // 8.6219, 8.6219, 2.5866, 0.1724 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit).
+        // 8.6202 and 8.6202 before(water: V-101 0.040 K warmer keeps 0.0017 mol/s more water in the oil, which reaches the overhead; WP7 step 1 of batch 2026-11-27-port-lines-and-desalter-unit)
+        rates(row, 8.6200, 8.6200, 2.5861, .1724);
         assertTrue(row.rated(Metallurgy.CARBON_STEEL).wet());
-        assertEquals(.941, row.rated(Metallurgy.CARBON_STEEL).ph(), 5e-4);
+        assertEquals(1.574, row.rated(Metallurgy.CARBON_STEEL).ph(), 5e-4);
         assertEquals(Mechanism.ACID_CHLORIDE, row.rated(Metallurgy.CARBON_STEEL).mechanism());
         assertEquals(Metallurgy.NICKEL_ALLOY, row.auto());
         var top = r.part(ColumnParts.Kind.TOP);
@@ -147,7 +151,7 @@ final class SampleMaterialsTest {
         System.out.printf(Locale.ROOT, "WP8d sample top: %.2f K at %.1f kPa, reflux %.4f kg/s; wet %s%n", read.topTemperature(), read.topPressure() / 1e3, read.refluxMass(), top.digest().wet());
         assertTrue(top.digest().wet(), "the top is wet");
         double cs = rated(top, Metallurgy.CARBON_STEEL).rate();
-        System.out.printf(Locale.ROOT, "WP8d top carbon steel %.3f mm/y against the world's 14.36 (%.1f %%)%n", cs, 100 * (cs / 14.36 - 1));
+        System.out.printf(Locale.ROOT, "WP8d top carbon steel %.3f mm/y against the world's 8.62 (%.1f %%)%n", cs, 100 * (cs / 8.62 - 1));
         double ph = r.run().reports().get("T-101").readings().get(SheetTags.PH);
         assertEquals(ph, condenser.digest().ph(), .01, "the condenser's pH is the unit's");
         assertTrue(rated(bottom, Metallurgy.CARBON_STEEL).rate() > 0, "the bottom sulfides");
@@ -175,7 +179,9 @@ final class SampleMaterialsTest {
         });
         // Moved with the cuts' sulfur and acid forms (tag spread B): 1.6747, 0.2798, 0.0167, 0.0167 on corrosion-fit-r1; 1.8500,
         // 0.1110, 0.0185, 0.0185 on corrosion-form-r2 (r3, the sulfur form fitted to assay sheets: 1.8034, 0.1082, 0.0180, 0.0180).
-        rates(row, 1.8034, .1082, .0180, .0180);
+        // 1.8034, 0.1082, 0.0180, 0.0180 before the test world's crude unit became the sample (batch 2026-11-24-test-world-desalter).
+        // 1.9369, 0.1162, 0.0194, 0.0194 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit).
+        rates(row, 1.9632, .1178, .0196, .0196);
         assertEquals(Metallurgy.STAINLESS_STEEL, row.auto());
     }
 
@@ -199,7 +205,12 @@ final class SampleMaterialsTest {
         assertEquals(r1, rated(now, Metallurgy.CARBON_STEEL).rate(), 1e-12, "sulfidation governs the bottom");
     }
 
-    /** Test 4: ammonia typed at 2:1 over the acid stops the acid water's attack at the top and the condenser. */
+    /**
+     * Test 4: ammonia at 2:1 over the acid at the top stops the acid water's attack at the top and the condenser. Typed on the
+     * crude, the desalter's brine takes all of it (batch 2026-11-24-test-world-desalter), and the column takes only water as its
+     * stripping steam, so it is injected after the desalter, through a tee on the desalted crude: a first run measures what share
+     * of it reaches the overhead and the second injects enough for 2:1 there.
+     */
     @Test void ammoniaOverTheAcidStopsTheAcidWater() {
         var base = Sample.BASE;
         int hcl = THERMO.axis().indexOf("HydrogenChloride");
@@ -212,11 +223,21 @@ final class SampleMaterialsTest {
             if (s.tags() != null) acid += TAGS.mol(s.tags().kg(), at.acidIon());
         }
         assertTrue(acid > 0, "the crude's acid reaches the top");
-        var dosed = rated(sample(Map.of(), Map.of("Ammonia", 2 * acid)));
+        int nh3 = THERMO.axis().indexOf("Ammonia");
+        var trial = FlowsheetRuns.run(dosed(2 * acid), SheetFixture.CATALOG, () -> {
+        });
+        assertEquals(FlowsheetRun.Status.STEADY, trial.status(), () -> "log " + trial.log());
+        double reached = 0;
+        for (var id : OVERHEAD) if (!trial.streams().get(id).empty()) reached += trial.streams().get(id).amountsView()[nh3];
+        double share = reached / (2 * acid);
+        System.out.printf(Locale.ROOT, "WP8d ammonia injected after the desalter: %.4f of it reaches the overhead%n", share);
+        assertTrue(share > 0 && share <= 1, "it rises to the top");
+        double dose = 2 * acid / share;
+        var dosed = rated(dosed(dose));
         for (var kind : List.of(ColumnParts.Kind.TOP, ColumnParts.Kind.CONDENSER)) {
             var was = base.part(kind);
             var now = dosed.part(kind);
-            System.out.printf(Locale.ROOT, "WP8d %s with ammonia %.6g mol/s (2:1 over %.6g): pH %.3f -> %.3f, carbon steel %.4f (%s) -> %.4f (%s) mm/y%n", kind, 2 * acid, acid, was.digest().ph(), now.digest().ph(),
+            System.out.printf(Locale.ROOT, "WP8d %s with ammonia %.6g mol/s typed (2:1 over %.6g at the top): pH %.3f -> %.3f, carbon steel %.4f (%s) -> %.4f (%s) mm/y%n", kind, dose, acid, was.digest().ph(), now.digest().ph(),
                     rated(was, Metallurgy.CARBON_STEEL).rate(), rated(was, Metallurgy.CARBON_STEEL).mechanism(), rated(now, Metallurgy.CARBON_STEEL).rate(), rated(now, Metallurgy.CARBON_STEEL).mechanism());
             assertEquals(Mechanism.ACID_CHLORIDE, rated(was, Metallurgy.CARBON_STEEL).mechanism(), kind + ": the acid water governs without ammonia");
             assertEquals(0, CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, now.digest()), 0, kind + ": no acid water attack");
@@ -226,6 +247,25 @@ final class SampleMaterialsTest {
         var governs = ColumnParts.rating(dosed.spots(), Metallurgy.CARBON_STEEL);
         System.out.printf(Locale.ROOT, "WP7g dosed column: %s governs at %.4f mm/y (%s); Auto %s%n", governs.part().label(), governs.rate(), governs.mechanism(), dosed.row("T-101").auto());
         oneWall(dosed);
+    }
+
+    /** The base sample with {@code mol} mol/s of ammonia injected into its desalted crude through a tee, M-201. */
+    private static Flowsheet dosed(double mol) {
+        var sheet = sample(Map.of(), Map.of());
+        var streams = new java.util.ArrayList<Flowsheet.Stream>();
+        Flowsheet.Stream desalted = sheet.streams().stream().filter(s -> s.id().equals("desalted crude")).findFirst().orElseThrow();
+        for (var s : sheet.streams()) {
+            if (s == desalted) {
+                streams.add(new Flowsheet.Stream(s.id(), s.name(), s.from(), new Flowsheet.End("M-201", "in/1"), null));
+                streams.add(new Flowsheet.Stream("dosed crude", "dosed crude", new Flowsheet.End("M-201", "out"), s.to(), null));
+            } else streams.add(s);
+        }
+        var amounts = new java.util.LinkedHashMap<String, Double>();
+        amounts.put("Ammonia", mol);
+        streams.add(new Flowsheet.Stream("AMMONIA", "AMMONIA", null, new Flowsheet.End("M-201", "in/2"), new Flowsheet.Feed(298.15, 16e5, amounts, List.of())));
+        var units = new java.util.ArrayList<>(sheet.units());
+        units.add(new Flowsheet.Unit("M-201", "mixer", "M-201", 0, 0, new com.wormzjl.icheme.science.flowsheet.Params(new com.google.gson.JsonObject())));
+        return new Flowsheet(sheet.basis(), units, streams, sheet.settings(), sheet.sizing(), sheet.unknown());
     }
 
     /** Test 5: a drum fed the sour water reads its pH from the stream's tags. */

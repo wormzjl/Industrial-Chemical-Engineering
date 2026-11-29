@@ -187,8 +187,8 @@ final class FluidFacts {
     record World(long nextIdentity,WorldTopologyLedger.FluidBasis basis,List<WorldTopologyLedger.Registration> registrations,
                  WorldTopologyLedger.MaterialTotal constructed,WorldTopologyLedger.MaterialTotal destroyed,List<Recovery> recoveries,WorldTopologyLedger.Restated restated,
                  List<ColumnUnit> columns,List<ShaftUnit> shafts,Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores,Map<Long,Double> health,WorldTopologyLedger.Builds builds,List<StillUnit> stills,List<ConverterUnit> converters,
-                 Map<Long,WorldTopologyLedger.IntegrityFacts> integrity) {
-        World {stores=Map.copyOf(stores);health=Map.copyOf(health);stills=List.copyOf(stills);converters=List.copyOf(converters);integrity=Map.copyOf(integrity);}
+                 Map<Long,WorldTopologyLedger.IntegrityFacts> integrity,List<DesalterUnit> desalters) {
+        World {stores=Map.copyOf(stores);health=Map.copyOf(health);stills=List.copyOf(stills);converters=List.copyOf(converters);integrity=Map.copyOf(integrity);desalters=List.copyOf(desalters);}
         /** The ledger these facts and {@code events} make at {@code onlineTick}, its recoveries' solids named by {@code record}. */
         WorldTopologyLedger.Snapshot snapshot(long onlineTick,List<WorldTopologyLedger.Event> events,Function<Solid,SolidMaterial> record) {            var active=new HashMap<Long,WorldTopologyLedger.Registration>();
             for(var r:registrations)if(active.put(r.device().id(),r)!=null)throw new IllegalArgumentException("Invalid saved topology: duplicate device "+r.device().id());
@@ -198,7 +198,8 @@ final class FluidFacts {
             var parts=new HashMap<Long,ShaftUnit>();for(var u:shafts)if(parts.put(u.id(),u)!=null)throw new IllegalArgumentException("Invalid saved topology: duplicate shaft unit "+u.id());
             var batch=new HashMap<Long,StillUnit>();for(var u:stills)if(batch.put(u.id(),u)!=null)throw new IllegalArgumentException("Invalid saved topology: duplicate batch still "+u.id());
             var converting=new HashMap<Long,ConverterUnit>();for(var u:converters)if(converting.put(u.id(),u)!=null)throw new IllegalArgumentException("Invalid saved topology: duplicate fluid converter "+u.id());
-            var snapshot=new WorldTopologyLedger.Snapshot(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,pending,restated,units,parts,stores,health,builds,batch,converting,integrity);
+            var cut=new HashMap<Long,DesalterUnit>();for(var u:desalters)if(cut.put(u.id(),u)!=null)throw new IllegalArgumentException("Invalid saved topology: duplicate desalter "+u.id());
+            var snapshot=new WorldTopologyLedger.Snapshot(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,pending,restated,units,parts,stores,health,builds,batch,converting,integrity,cut);
             new WorldTopologyLedger(snapshot);return snapshot;
         }
         /**
@@ -214,6 +215,7 @@ final class FluidFacts {
             private Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores=Map.of();private Map<Long,Double> health=Map.of();
             private WorldTopologyLedger.Builds builds=WorldTopologyLedger.Builds.NONE;private List<StillUnit> stills=List.of();private List<ConverterUnit> converters=List.of();
             private Map<Long,WorldTopologyLedger.IntegrityFacts> integrity=Map.of();
+            private List<DesalterUnit> desalters=List.of();
             private Builder(){}
             Builder nextIdentity(long value){nextIdentity=value;return this;}
             Builder basis(WorldTopologyLedger.FluidBasis value){basis=value;return this;}
@@ -234,7 +236,9 @@ final class FluidFacts {
             Builder converters(List<ConverterUnit> value){converters=value;return this;}
             /** The walls' facts: an entry only for a wall away from new and clean. */
             Builder integrity(Map<Long,WorldTopologyLedger.IntegrityFacts> value){integrity=value;return this;}
-            World build(){return new World(nextIdentity,basis,registrations,constructed,destroyed,recoveries,restated,columns,shafts,stores,health,builds,stills,converters,integrity);}
+            /** The cut desalters' accounts (batch 2026-11-24-test-world-desalter). */
+            Builder desalters(List<DesalterUnit> value){desalters=value;return this;}
+            World build(){return new World(nextIdentity,basis,registrations,constructed,destroyed,recoveries,restated,columns,shafts,stores,health,builds,stills,converters,integrity,desalters);}
         }
     }
     /**
@@ -270,10 +274,13 @@ final class FluidFacts {
                 .record(q->q.f64(g.length()).f64(g.diameter()).f64(g.roughness()).f64(g.minorLoss()).count(g.channels()))
                 .record(q->control(q,d.control())).bool(d.generatorEnabled()).name(d.cutoff()).bool(d.inlineFilter())
                 .list(d.ports(),(q,p)->{position(q,p.cell());q.name(p.face()).name(p.port()).name(p.role());})
-                .record(q->q.f64(s.volume()).f64(s.temperature()).f64(s.pressure()).doubles(s.composition())
+                .record(q->{q.f64(s.volume()).f64(s.temperature()).f64(s.pressure()).doubles(s.composition())
                         .record(feed->feed.f64(s.solids().volumeFraction()).list(s.solids().grades(),(e,grade)->e.text(grade.material()).text(grade.size().metres()).f64(grade.massShare())))
                         .f64(s.levelHeight()).bool(s.open()).record(shape->geometry(shape,s.geometry())).list(s.tower()==null?List.<com.wormzjl.icheme.science.fluid.network.CoolingTower>of():List.of(s.tower()),FluidFacts::tower).f64(s.blanket()).f64(s.relief()).list(s.reliefFace()==null?List.<PhysicalFluidTopology.Direction>of():List.of(s.reliefFace()),(e,face)->e.name(face)).bool(s.breached()).bool(s.ambient()).name(s.metallurgy())
-                        .list(s.contents().entrySet(),(e,tag)->e.text(tag.getKey()).list(tag.getValue().entrySet(),(row,c)->row.text(c.getKey()).f64(c.getValue()))).f64(s.gridArea()))
+                        .list(s.contents().entrySet(),(e,tag)->e.text(tag.getKey()).list(tag.getValue().entrySet(),(row,c)->row.text(c.getKey()).f64(c.getValue()))).f64(s.gridArea());
+                    // A desalter's controls (batch 2026-11-24-test-world-desalter, D0 to D2), after the optional mark: written
+                    // only when one is set, all three then.
+                    if(s.operatingPressure()>0||s.desalterPressure()>0||s.interfaceHeight()>0||s.designFeed()>0||s.designRatio()>0||s.feedRate()>0||s.washRatio()>0)q.f64(s.operatingPressure()).f64(s.desalterPressure()).f64(s.interfaceHeight()).f64(s.designFeed()).f64(s.designRatio()).f64(s.feedRate()).f64(s.washRatio());})
                 .count(r.revision()).count(d.joints()).count(d.slots()).count(d.points())
                 .list(d.heat()==null?List.<HeatUnit>of():List.of(d.heat()),FluidFacts::heatUnit).count(d.suspendedBy());
     }
@@ -308,7 +315,8 @@ final class FluidFacts {
                 return Map.entry(stated,(Map<String,Double>)row);}))
                 if(contents.put(tag.getKey(),tag.getValue())!=null)throw q.invalid("duplicate stated tag "+tag.getKey());
             double gridArea=q.f64(0);
-            required(composition,q,"composition");return valid(q,"device spec",()->new FluidDeviceSpec(volume,temperature,pressure,composition,feed,levelHeight,open,shape,towers.isEmpty()?null:towers.getFirst(),blanket,relief,faces.isEmpty()?null:faces.getFirst(),breached,ambient,metallurgy,contents,gridArea));});
+            double operating=q.optional().f64(0),set=q.f64(0),height=q.f64(0),designFeed=q.f64(0),designRatio=q.f64(0),feedRate=q.f64(0),washRatio=q.f64(0);
+            required(composition,q,"composition");return valid(q,"device spec",()->new FluidDeviceSpec(volume,temperature,pressure,composition,feed,levelHeight,open,shape,towers.isEmpty()?null:towers.getFirst(),blanket,relief,faces.isEmpty()?null:faces.getFirst(),breached,ambient,metallurgy,contents,gridArea,operating,set,height,designFeed,designRatio,feedRate,washRatio));});
         long revision=f.count(0);
         long joints=f.count(PhysicalFluidTopology.ALL_FACES);if(joints>PhysicalFluidTopology.ALL_FACES)throw f.invalid("joints "+joints);
         long slots=f.count(0);if(slots>PhysicalFluidTopology.RACK_WIDTH)throw f.invalid("lane width "+slots);
@@ -426,6 +434,11 @@ final class FluidFacts {
     static byte[] topologyState(List<WorldTopologyLedger.Event> events,Map<Long,ColumnUnit> columns,Map<Long,ShaftUnit> shafts){return topologyState(events,columns,shafts,Map.of());}
     /** {@code active}: the registrations whose hold (registry first, decision S11) is kept, after the shaft states. */
     static byte[] topologyState(List<WorldTopologyLedger.Event> events,Map<Long,ColumnUnit> columns,Map<Long,ShaftUnit> shafts,Map<Long,WorldTopologyLedger.Registration> active) {
+        return topologyState(events,columns,shafts,active,Map.of());
+    }
+    /** {@code desalters}: the desalter units whose cycle state ({@link DesalterUnit.State}) is kept, after the held devices (state format 56). */
+    static byte[] topologyState(List<WorldTopologyLedger.Event> events,Map<Long,ColumnUnit> columns,Map<Long,ShaftUnit> shafts,Map<Long,WorldTopologyLedger.Registration> active,Map<Long,DesalterUnit> desalters) {
+        var cycles=new ArrayList<DesalterUnit>();for(var u:desalters.values())if(u.state()!=null)cycles.add(u);cycles.sort(Comparator.comparingLong(DesalterUnit::id));
         var states=new ArrayList<ColumnUnit>();for(var u:columns.values())if(u.state()!=null)states.add(u);states.sort(Comparator.comparingLong(ColumnUnit::id));
         var speeds=new ArrayList<ShaftUnit>();for(var u:shafts.values())if(u.state()!=null)speeds.add(u);speeds.sort(Comparator.comparingLong(ShaftUnit::id));
         var held=new ArrayList<Long>();for(var r:active.values())if(r.device().held())held.add(r.device().id());for(var u:shafts.values())if(u.held())held.add(u.id());Collections.sort(held);
@@ -439,14 +452,15 @@ final class FluidFacts {
             q.list(recovery==null?List.<WorldTopologyLedger.Recovery>of():List.of(recovery),(r,v)->r.count(v.filterId()).list(v.player()==null?List.<UUID>of():List.of(v.player()),FluidFacts::uuid));
             q.list(event.edits().stream().filter(edit->edit.replacement()!=null&&edit.replacement().device().held()).map(WorldTopologyLedger.Edit::id).toList(),(h,id)->h.count(id));
         }).list(states,(q,u)->columnState(q.count(u.id()),u.state()))
-          .list(speeds,(q,u)->shaftState(q.count(u.id()),u.state())).list(held,(q,id)->q.count(id)));
+          .list(speeds,(q,u)->shaftState(q.count(u.id()),u.state())).list(held,(q,id)->q.count(id))
+          .list(cycles,(q,u)->desalterState(q.count(u.id()),u.state())));
     }
     static byte[] events(List<WorldTopologyLedger.Event> events){return topologyState(events,Map.of());}
     /**
      * A topology unit's state: its events, the column states that validate (one that does not is dropped: that unit solves
      * again), the shaft drivers' speeds (W3), and the identities of its held devices and shaft parts.
      */
-    record TopologyState(List<WorldTopologyLedger.Event> events,Map<Long,ColumnUnit.State> columns,Map<Long,ShaftUnit.State> shafts,Set<Long> held) {}
+    record TopologyState(List<WorldTopologyLedger.Event> events,Map<Long,ColumnUnit.State> columns,Map<Long,ShaftUnit.State> shafts,Set<Long> held,Map<Long,DesalterUnit.State> desalters) {}
     static TopologyState topologyState(byte[] data,int offset,int length) {
         return readState(data,offset,length,"state of the topology unit",f->{
             var events=f.list(List.<WorldTopologyLedger.Event>of(),q->{
@@ -474,10 +488,48 @@ final class FluidFacts {
                     ShaftUnit.State state;try{state=new ShaftUnit.State(speed,previous,measured);}catch(IllegalArgumentException invalid){state=null;}return new AbstractMap.SimpleEntry<>(id,state);}))
                 if(entry.getValue()!=null&&shafts.put(entry.getKey(),entry.getValue())!=null)throw new IllegalArgumentException("Invalid saved topology state: duplicate shaft unit "+entry.getKey());
             var held=new HashSet<Long>();for(long id:f.list(List.<Long>of(),q->q.count(0)))if(!held.add(id))throw f.invalid("duplicate held device "+id);
-            return new TopologyState(events,columns,shafts,Set.copyOf(held));
+            // State format 56 (batch 2026-11-26-desalter-unit): each desalter unit's cycle state; one that does not validate is
+            // dropped, and that unit starts its cycles again (its accounts and contents are facts).
+            var desalters=new HashMap<Long,DesalterUnit.State>();
+            for(var entry:f.list(List.<Map.Entry<Long,DesalterUnit.State>>of(),q->{long id=q.count(0);return new AbstractMap.SimpleEntry<>(id,desalterState(q));}))
+                if(entry.getValue()!=null&&desalters.put(entry.getKey(),entry.getValue())!=null)throw new IllegalArgumentException("Invalid saved topology state: duplicate desalter unit "+entry.getKey());
+            return new TopologyState(events,columns,shafts,Set.copyOf(held),Map.copyOf(desalters));
         });
     }
     static List<WorldTopologyLedger.Event> events(byte[] data,int offset,int length){return topologyState(data,offset,length).events();}
+    /**
+     * A desalter unit's cycle state (batch 2026-11-26-desalter-unit, state format 56): its next cycle's tick; the job of the
+     * table in force (a list of none or one) and of each table in flight; the interface's last sample (a list of none or one);
+     * the accounts' logs. A job is its tick and the tick it applies at, its contents' compound list, moles, internal energy,
+     * inert solids and tags by id, then its pressure, temperature guess, power and the five flows.
+     */
+    private static void desalterState(Fields f,DesalterUnit.State s) {
+        f.i64(s.nextCycle()).list(s.inForce()==null?List.<DesalterUnit.Saved>of():List.of(s.inForce()),FluidFacts::desalterJob).list(s.pending(),FluidFacts::desalterJob)
+         .list(s.sample()==null?List.<DesalterUnit.Sample>of():List.of(s.sample()),(q,x)->q.i64(x.tick()).f64(x.volume()).f64(x.decision()).f64(x.drawn()))
+         .list(s.logs(),(q,e)->{q.name(e.nozzle()).i64(e.start()).i64(e.end()).bool(e.arrival()).doubles(e.moles()).f64(e.energy());solids(q,Solid.of(e.solids()));tags(q,e.tags()==null?null:e.tags().byId());q.f64(e.mass());});
+    }
+    private static void desalterJob(Fields q,DesalterUnit.Saved j) {
+        q.i64(j.tick()).i64(j.applyAt()).list(j.compounds(),(c,id)->c.text(id)).doubles(j.moles()).f64(j.energy());solids(q,Solid.of(j.solids()));tags(q,j.tags()==null?null:j.tags().byId());
+        q.f64(j.pressure()).f64(j.temperatureGuess()).bool(j.powered()).f64(j.oilIn()).f64(j.oilOut()).f64(j.waterIn()).f64(j.waterOut()).f64(j.wash());
+    }
+    private static com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial plain(Solid s){return new com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial(s.id(),s.revision(),s.density(),s.heatCapacity(),null);}
+    /** A desalter unit's cycle state, or null where it does not validate (dropped: the unit starts its cycles again). */
+    private static DesalterUnit.State desalterState(Record f) {
+        long next=f.i64(0);
+        var inForce=f.list(List.<DesalterUnit.Saved>of(),FluidFacts::desalterJob);var pending=f.list(List.<DesalterUnit.Saved>of(),FluidFacts::desalterJob);
+        var sample=f.list(List.<DesalterUnit.Sample>of(),q->new DesalterUnit.Sample(q.i64(0),q.f64(Double.NaN),q.f64(Double.NaN),q.f64(Double.NaN)));
+        var logs=f.list(List.<DesalterUnit.Entry>of(),q->{var nozzle=q.name(DesalterCut.Nozzle.class,null);long start=q.i64(0),end=q.i64(0);boolean arrival=q.bool(false);var moles=q.doubles(new double[0]);double energy=q.f64(0);
+            var solids=inventory(solids(q),FluidFacts::plain);var tags=tags(q);double mass=q.f64(0);
+            try{return new DesalterUnit.Entry(nozzle,start,end,arrival,moles,energy,solids,tags==null?null:new AccountTags(new TreeMap<>(tags)),mass);}catch(RuntimeException invalid){return null;}});
+        if(inForce.size()>1||sample.size()>1||inForce.contains(null)||pending.contains(null)||logs.contains(null))return null;
+        try{return new DesalterUnit.State(next,inForce.isEmpty()?null:inForce.getFirst(),pending,sample.isEmpty()?null:sample.getFirst(),logs);}catch(RuntimeException invalid){return null;}
+    }
+    private static DesalterUnit.Saved desalterJob(Record q) {
+        long tick=q.i64(0),applyAt=q.i64(0);var compounds=q.list(List.<String>of(),c->c.text(""));var moles=q.doubles(new double[0]);double energy=q.f64(0);
+        var solids=inventory(solids(q),FluidFacts::plain);var tags=tags(q);
+        double pressure=q.f64(0),guess=q.f64(0);boolean powered=q.bool(true);double oilIn=q.f64(0),oilOut=q.f64(0),waterIn=q.f64(0),waterOut=q.f64(0),wash=q.f64(0);
+        try{return new DesalterUnit.Saved(tick,applyAt,compounds,moles,energy,solids,tags==null?null:new AccountTags(new TreeMap<>(tags)),pressure,guess,powered,oilIn,oilOut,waterIn,waterOut,wash);}catch(RuntimeException invalid){return null;}
+    }
     /** A driver's state: its speed, then the slice before's speed and measure while each is known; an absent one reads as NaN (none yet). */
     private static void shaftState(Fields f,ShaftUnit.State s) {
         f.f64(s.speed());
@@ -826,6 +878,23 @@ final class FluidFacts {
             }
             stills.put(u.id(),u);
         }
+        // The cut desalters' accounts (batch 2026-11-24-test-world-desalter), on the current axis as a column's are.
+        var desalters=new HashMap<Long,DesalterUnit>();
+        for(var saved:world.desalters) {
+            var u=saved;
+            if(!axis.identity()) {
+                // The accounts and the contents (batch 2026-11-26-desalter-unit) alike; the unit's state is the engine's (dropped).
+                var kept=new ArrayList<DesalterUnit.Held>();
+                for(var h:u.holdings()) {
+                    var held=h.account();var moles=axis.map(held.moles(),removed);
+                    double left=held.total()>0?held.energy()*Arrays.stream(moles).sum()/held.total():held.energy();
+                    energy+=left-held.energy();
+                    kept.add(new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(moles,left),restate?inventory(Solid.of(h.solids()),solid):h.solids(),axis.tagsById(h.tags(),removed)));
+                }
+                u=new DesalterUnit(u.id(),kept.subList(0,DesalterCut.Nozzle.values().length),kept.getLast(),null);
+            }
+            desalters.put(u.id(),u);
+        }
         var ports=new HashSet<Long>();
         for(var u:columns.values())for(var s:u.stations())if(s.device()!=0)ports.add(s.device());
         // A fluid converter's ports stay with it (schema 24).
@@ -843,6 +912,21 @@ final class FluidFacts {
             for(var v:island.at(placed.committed)) {
                 var r=registrations.get(v.id);
                 if(r==null||r.device().kind()!=TopologyCompiler.Kind.RESERVOIR){warn("vessel "+v.id+" is not a registered reservoir; its contents are dropped");removed.add(v,from);continue;}
+                // A desalter unit's vessel saved in an island (before batch 2026-11-26-desalter-unit, option O-f (f-a)): its
+                // contents become the unit's where the unit holds none, never discarded (a fact).
+                if(DesalterCut.cut(r)) {
+                    var u=desalters.get(v.id);
+                    if(u==null||u.contents().empty()) {
+                        var moles=from.map(v.moles,removed);double left=Arrays.stream(v.moles).sum()>0?v.energy*Arrays.stream(moles).sum()/Arrays.stream(v.moles).sum():v.energy;energy+=left-v.energy;
+                        var tags=from.tags(v.tags,model.tagModel(),removed);var inert=inventory(v.solids,solid);
+                        // The unit holds inert solids only: a crystal melts into its compound, its stored energy made true (as an account's arrival).
+                        double[] weights=model.molecularWeights();
+                        for(var c:inert.crystals()){var crystal=c.material().crystal();int i=basis.components().indexOf(crystal.component());if(i<0)continue;moles[i]+=c.massKg()/weights[i];left+=c.massKg()*crystal.energyOffset();}
+                        var contents=new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(moles,left),inert.withoutCrystals(),tags==null?null:AccountTags.of(tags,null,model.tagModel()));
+                        desalters.put(v.id,(u==null?DesalterUnit.empty(v.id,basis.components().size()):u).withContents(contents));
+                    } else {warn("vessel "+v.id+" is a desalter unit that holds its contents; its saved vessel row is dropped");removed.add(v,from);}
+                    continue;
+                }
                 double y=r.device().position().y();var solids=inventory(v.solids,solid);
                 PassiveNetwork.Reservoir node;
                 if(held!=null) {
@@ -875,7 +959,8 @@ final class FluidFacts {
         for(var r:registrations.values()) {
             var d=r.device();devices.add(d);
             if(d.filter())cakes.putIfAbsent(d.id(),FluidCheckpointCodec.currentFilter(model.solidSettings.filterCapacity(),SolidInventory.EMPTY,0,false,model));
-            if(!d.boundary()||stock.containsKey(d.id()))continue;
+            // A desalter unit's vessel is no node: its contents are the unit's (batch 2026-11-26-desalter-unit).
+            if(!d.boundary()||stock.containsKey(d.id())||DesalterCut.cut(r))continue;
             if(d.kind()==TopologyCompiler.Kind.RESERVOIR)warn("vessel "+d.id()+" has no saved contents; it starts empty");
             stock.put(d.id(),initialised(r,model,catalog));
         }
@@ -887,12 +972,20 @@ final class FluidFacts {
             var outlet=delivers.computeIfAbsent(st.device(),ignored->new HashSet<>());outlet.add("Water");
             for(int i=0;i<n.length;i++)if(n[i]>0)outlet.add(basis.components().get(i));
         }
+        // A desalter unit's outlet generators deliver what the unit holds anywhere, and water (DesalterCut.compounds).
+        for(var u:desalters.values())for(var n:DesalterCut.Nozzle.values()) {
+            var p=new DesalterCut.Port(u.id(),n,true);if(!p.generator())continue;
+            var outlet=delivers.computeIfAbsent(p.id(),ignored->new HashSet<>());outlet.add("Water");
+            for(var h:u.holdings()){var held=h.account().moles();for(int i=0;i<held.length;i++)if(held[i]>0)outlet.add(basis.components().get(i));}
+        }
         PhysicalRegistry.addBurnerSinks(registrations.values(),stock,model);
-        var compiled=PhysicalFluidTopology.compile(devices,stock,cakes,NetworkReduction.ambient(model),Set.of(),PhysicalRegistry.reliefs(registrations.values()));
+        DesalterCut.boundaries(registrations.values(),stock,model);
+        var compiled=PhysicalFluidTopology.compile(devices,stock,cakes,NetworkReduction.ambient(model),Set.of(),PhysicalRegistry.reliefs(registrations.values()),Set.of(),Map.of(),PhysicalRegistry.outlets(registrations.values()));
         long next=world.nextIdentity;var entries=new ArrayList<FluidCheckpointCodec.IslandEntry>();
         String status="WAITING: rebuilt from saved facts ("+reason+")"+(removed.empty()?"":"; removed by the property data: "+removed.summary());
         for(var island:compiled.islands()) {
             var set=IslandSets.held(island.graph(),model,origins);for(long device:island.physicalIds())set.addAll(delivers.getOrDefault(device,Set.of()));
+            for(var node:island.graph().reservoirs())if(DesalterCut.port(node.id())!=null)set.addAll(delivers.getOrDefault(node.id(),Set.of()));
             var own=model.island(set);
             var graph=PassiveNetwork.mintJunctions(IslandSets.onto(island.graph(),model,own,origins),own);long id=next++;
             var dimension=registrations.get(island.physicalIds().iterator().next()).device().position().dimension();
@@ -909,8 +1002,10 @@ final class FluidFacts {
         // The build facts are kept whole: a paint of a device this rebuild left out goes with it.
         var shafts=new HashMap<Long,ShaftUnit>();for(var u:world.shafts)shafts.put(u.id(),u);
         var snapshot=new WorldTopologyLedger.Snapshot(epoch,next,registrations,List.of(),axis.total(world.constructed),axis.total(world.destroyed),basis,recoveries,restatedTotal,columns,shafts,world.stores(),world.health(),
-                world.builds.keeping(registrations.keySet()),stills,converters,world.integrity());
+                world.builds.keeping(registrations.keySet()),stills,converters,world.integrity(),desalters);
         var ledger=new WorldTopologyLedger(snapshot);
+        // A desalter this rebuild left out, or no longer cut, leaves with its accounts, booked as destroyed.
+        for(long id:desalters.keySet())if(!DesalterCut.cut(registrations.get(id)))ledger.removeDesalter(id);
         // A dismantled column whose release was still queued leaves now, its accounts booked as destroyed.
         for(var u:columns.values())if(u.leaving()){ledger.column(ColumnOperation.explicit(u,model.tagModel()));ledger.removeColumn(u.id());}
         snapshot=ledger.snapshot();

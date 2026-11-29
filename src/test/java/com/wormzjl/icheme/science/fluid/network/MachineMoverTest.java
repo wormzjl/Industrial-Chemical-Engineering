@@ -126,6 +126,68 @@ class MachineMoverTest extends PortFixture {
         }
     }
 
+    /**
+     * WP7 step 2 of batch 2026-11-27-port-lines-and-desalter-unit, step A: a casing's law bounds no rise but its curve's.
+     * A multistage charge pump rated 530.1 m³/h at 2,410.6 m (the 0.25 m bore, 9 stages of 268 m) at 2-pole speed draws a
+     * hydrocarbon liquid near 750 kg/m³ from 5 bar into a boundary 20 MPa above it through 1 m of 0.2 m line. On the curve
+     * {@code h(q) = 1.21 - 0.06 q - 0.15 q²} it settles where its head is 20 MPa over ρ g: near 0.566 of its rated flow,
+     * 300 m³/h, 1.128 of its rated head, 2,719 m, about 2.1 MW of shaft. The row is the law's own (MOVER_LAW), not a cap;
+     * the interval solver carries it slice by slice with the component and energy ledgers closed (no hold). The bare
+     * in-line pump's 2 MPa does not enter.
+     */
+    @Test void aMultistageCasingRatedTwentyFourHundredMetresRaisesTwentyMegapascal() {
+        // The network's liquid nearest 750 kg/m³ at 298.15 K and 5 bar, as a pure compound.
+        int pick=-1;double best=Double.POSITIVE_INFINITY;
+        for(int c=0;c<mw.length;c++){
+            var n=new double[mw.length];n[c]=1;FluidThermodynamics.State st;
+            try{st=model.flashTP(298.15,5e5,n,NOOP);}catch(RuntimeException e){continue;}
+            double rho=density(st);if(rho>600&&rho<900&&Math.abs(rho-750)<best){best=Math.abs(rho-750);pick=c;}
+        }
+        assertTrue(pick>=0,"a liquid near 750 kg/m3");
+        var n=new double[mw.length];n[pick]=1;
+        var supply=model.flashTP(298.15,5e5,n,NOOP);double rho=density(supply);
+        var discharge=model.flashTP(298.15,5e5+20e6,n.clone(),NOOP);
+        var law=CentrifugalPump.rated(530.1/3600,2410.6);
+        assertEquals(2950,law.ratedSpeed(),0,"2-pole speed");
+        var fat=new PipeResistance.Geometry(1,.2,PipeResistance.DEFAULT_ROUGHNESS_METRES,0);
+        var graph=new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,0,supply,PassiveNetwork.NodeKind.GENERATOR),new PassiveNetwork.Reservoir(2,0,discharge,PassiveNetwork.NodeKind.VOID)),
+                List.of(new PassiveNetwork.Pipe(10,0,1,fat,new FlowControl.Machine(law,1,true))));
+        var result=new PassiveStepSolver(model).solve(graph,1,NOOP);
+        double q=result.massFlows()[0]/rho,rise=result.devicePressureChanges()[0],share=q/law.ratedFlow();
+        double shaft=law.shaftPower(q,1,rho);
+        System.out.printf(Locale.ROOT,"MULTISTAGE_GATE liquid %s %.1f kg/m3: flow %.2f m3/h (%.4f of rated), head %.1f m (%.4f of rated), rise %.4f MPa, shaft %.1f kW, efficiency %.4f, mode %s%n",
+                model.components().get(pick),rho,q*3600,share,rise/(rho*CentrifugalPump.GRAVITY),law.head(q,1)/law.ratedHead(),rise/1e6,shaft/1e3,law.efficiency(),result.modes().getFirst());
+        assertEquals(FlowControl.Mode.MOVER_LAW,result.modes().getFirst(),"on its law, not capped");
+        assertEquals(20e6,rise,.01*20e6,"the rise within 1 % of 20 MPa");
+        assertEquals(law.rise(q,1,rho,supply.pressure(),1.4),rise,1e-6*rise,"the curve's rise at the solved flow");
+        // Where the curve meets 20 MPa: 1.21 - 0.06 q - 0.15 q² = 20e6 / (ρ g H_r).
+        double h=20e6/(rho*CentrifugalPump.GRAVITY*law.ratedHead()),expected=(-.06+Math.sqrt(.06*.06+4*.15*(1.21-h)))/(2*.15);
+        assertEquals(expected,share,.01,"the flow where the curve gives the rise");
+        assertEquals(.566,share,.05,"near 0.566 of the rated flow for a liquid near 750 kg/m3");
+        // Slice by slice on the interval solver: each slice advanced whole (no hold), what the generator gives the void takes,
+        // and the energy the void takes is the generator's plus the pump's work (the line owns no inventory).
+        var stepped=PassiveNetwork.sizeJunctionHoldups(graph,model);
+        var solver=new PassiveIntervalSolver(model);PassiveIntervalSolver.Result last=null;
+        for(int slice=0;slice<3;slice++){
+            solver.replayStart(stepped,last);
+            last=solver.solve(stepped,5,PassiveIntervalSolver.Settings.defaults(),NOOP);stepped=last.graph();
+            assertEquals(5,last.advancedSeconds(),0,"slice "+slice);
+            double[] net=new double[mw.length];double energy=last.pumpWorkJoule(),through=0;
+            for(var transfer:last.boundaries()){var m=transfer.moles();for(int c=0;c<m.length;c++)net[c]+=m[c];energy+=transfer.totalEnergyJoule();through+=Math.abs(transfer.moles()[pick]);}
+            for(int c=0;c<net.length;c++)assertEquals(0,net[c],1e-9*through,"slice "+slice+": component "+c);
+            assertEquals(0,energy,1e-9*Math.abs(last.pumpWorkJoule()),"slice "+slice+": energy");
+        }
+        System.out.printf(Locale.ROOT,"MULTISTAGE_GATE intervals: flow %.2f m3/h, rise %.4f MPa, mode %s, work %.1f MJ a slice%n",last.averageMassFlows()[0]/rho*3600,last.endpointHeads()[0]/1e6,last.endpointModes().getFirst(),last.pumpWorkJoule()/1e6);
+        assertEquals(FlowControl.Mode.MOVER_LAW,last.endpointModes().getFirst());
+        assertEquals(q*rho,last.averageMassFlows()[0],.01*q*rho,"the same flow over the slices");
+        // For the report, computed: each bore's NPSH3 at its rated flow, at 2-pole speed and at today's built speed.
+        for(int k=1;k<=12;k++){
+            double d=.05*k,rated=com.wormzjl.icheme.science.equipment.design.UnitRatings.pumpFlow(d)/3600,built=com.wormzjl.icheme.science.flowsheet.sizing.PumpSizing.builtSpeed(rated);
+            System.out.printf(Locale.ROOT,"MULTISTAGE_NPSH bore %.2f m rated %.1f m3/h: NPSH3 %.2f m at 2950 rpm, %.2f m at %.0f rpm%n",d,rated*3600,
+                    com.wormzjl.icheme.science.machine.Npsh.rated(rated,2950,1).ratedNpsh3(),com.wormzjl.icheme.science.machine.Npsh.rated(rated,built,1).ratedNpsh3(),built);
+        }
+    }
+
     /** {@code count} slices of {@code interval}, each a job from the committed interval, the component and energy ledgers
      * checked every slice with the mover's work as the energy it adds; the last slice. */
     private PassiveIntervalSolver.Result drive(String label,PassiveNetwork graph,double interval,int count) {

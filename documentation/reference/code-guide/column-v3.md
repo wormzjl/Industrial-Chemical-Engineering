@@ -41,9 +41,9 @@ snapshot. The solver core's classes are mapped in [column-v3-solver.md](column-v
 | **Game glue** | | |
 | [`network/ColumnWire`](../../../src/main/java/com/wormzjl/icheme/network/ColumnWire.java) | A column's input, component choices, saved design and display result on the wire, for Save design, a constructor's template and a run's stored results; every decoder bounds what it reads (`readInput`, `readChoices`) | 377 |
 | [`network/V3InspectionCodec`](../../../src/main/java/com/wormzjl/icheme/network/V3InspectionCodec.java) | Bounded byte form of the per-node inspection and audit (`encode`, `decode`) | 88 |
-| [`runtime/ProcessSolveCoordinator`](../../../src/main/java/com/wormzjl/icheme/runtime/ProcessSolveCoordinator.java) | The one server-thread router of worker completions (`drainCompletedCalculations`, `stopCalculations`) | 83 |
-| [`runtime/ProcessSolveServices`](../../../src/main/java/com/wormzjl/icheme/runtime/ProcessSolveServices.java) | Lifecycle adapter of the bounded service; three job families: a fluid island's slice, a running column unit's solve, a still's column solve (`submitFluidIsland`, `submitColumnUnit`, `submitStill`) | 545 |
-| [`runtime/ProcessSolveJobs`](../../../src/main/java/com/wormzjl/icheme/runtime/ProcessSolveJobs.java) | The worker side: the command each family runs and its result (`ColumnUnitCommand` among them); no Minecraft type | 133 |
+| [`runtime/ProcessSolveCoordinator`](../../../src/main/java/com/wormzjl/icheme/runtime/ProcessSolveCoordinator.java) | The one server-thread router of worker completions (`drainCompletedCalculations`, `stopCalculations`) | 87 |
+| [`runtime/ProcessSolveServices`](../../../src/main/java/com/wormzjl/icheme/runtime/ProcessSolveServices.java) | Lifecycle adapter of the bounded service; three job families: a fluid island's slice, a running column unit's solve, a still's column solve (`submitFluidIsland`, `submitColumnUnit`, `submitStill`) | 609 |
+| [`runtime/ProcessSolveJobs`](../../../src/main/java/com/wormzjl/icheme/runtime/ProcessSolveJobs.java) | The worker side: the command each family runs and its result (`ColumnUnitCommand` among them); no Minecraft type | 179 |
 | [`runtime/BoundedCpuSolveService`](../../../src/main/java/com/wormzjl/icheme/runtime/BoundedCpuSolveService.java) | Generic bounded worker pool: one job per owner, a ready queue, deadlines, cooperative cancellation (`trySubmit`, `Admission`, `TerminalStatus`, `CancellationToken`) | 870 |
 | **Contract** | | |
 | [`V3ColumnInput`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3ColumnInput.java) | Immutable SI request (`SCHEMA_VERSION`); limits `MIN_STAGE_COUNT`, `MAX_STAGE_COUNT`, `MAX_SIDE_DRAWS`; `usesTrayHydraulics` | 216 |
@@ -266,4 +266,4 @@ references: `IndependentIdealMeshOracleTest`, `V3StructuralMatchingOracleTest`, 
 - Save design checks structure only (`ColumnDesign.of`); it never runs the solver. Import reads the saved design, not
   the input.
 
-**Snapshot:** `9195b5161`, 2026-11-16.
+**Snapshot:** `bfb1f9b4c`, 2026-11-30.

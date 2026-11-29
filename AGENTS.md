@@ -27,6 +27,7 @@ This file holds the core of each subject. The full rules are in `documentation/r
 - Every fix improves the existing structure: it goes in the stage it belongs to and removes the special cases it makes unnecessary. No isolated patches.
 - A fix that rests on an assumption the physics does not force goes to the owner as options.
 - Conservation of mass, energy and components stays exact in every change.
+- A junction built on an empty line is filled when flow first reaches it. That fill is a mint: it is booked as one `MINT` boundary record at the fitting, and no source, vessel or port is charged.
 - Thermo validity: a freezing point is never a lower validity bound. Leaving a data range never holds an island; properties extrapolate, with a notice. A numerical guard is a rejected trial step, never a hold. Holds are only for capability limits.
 - Small physics simplifications: propose each to the owner with its effect in numbers; implement it only after approval.
 - Results that move: a change that only moves code keeps every reference exact. A moved reference is stated in the review with its old and new values and its bound.

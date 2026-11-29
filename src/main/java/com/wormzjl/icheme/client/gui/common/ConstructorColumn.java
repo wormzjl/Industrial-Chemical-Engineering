@@ -396,7 +396,15 @@ public final class ConstructorColumn {
      */
     public record Design(VesselPlacement.Form form, double diameter, int length, int support, int forward, int right, int up, ProcessUnit.Bank bank,
                          @Nullable Imported column, Outlet outlet, int reach,com.wormzjl.icheme.science.equipment.TowerBank towerBank, MachineDuty duty,com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,com.wormzjl.icheme.science.equipment.BatchStillOptions still,
-                         com.wormzjl.icheme.science.integrity.Metallurgy material, ExchangerBypass exchangerBypass) {
+                         com.wormzjl.icheme.science.integrity.Metallurgy material, ExchangerBypass exchangerBypass, double operatingPressure) {
+        /** The draft of a form with no operating pressure (none but a desalter has one, D0). */
+        public Design(VesselPlacement.Form form, double diameter, int length, int support, int forward, int right, int up, ProcessUnit.Bank bank,
+                      @Nullable Imported column, Outlet outlet, int reach, com.wormzjl.icheme.science.equipment.TowerBank towerBank,
+                      MachineDuty duty, com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,
+                      com.wormzjl.icheme.science.equipment.BatchStillOptions still, com.wormzjl.icheme.science.integrity.Metallurgy material, ExchangerBypass exchangerBypass) {
+            this(form, diameter, length, support, forward, right, up, bank, column, outlet, reach, towerBank, duty, exchangerType, still, material, exchangerBypass, 0);
+        }
+
         public Design(VesselPlacement.Form form, double diameter, int length, int support, int forward, int right, int up, ProcessUnit.Bank bank,
                       @Nullable Imported column, Outlet outlet, int reach, com.wormzjl.icheme.science.equipment.TowerBank towerBank,
                       MachineDuty duty, com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,
@@ -478,6 +486,9 @@ public final class ConstructorColumn {
                 if (design.hasDuty()) break;
                 size.add(step("size", design.sizeRow(), design.sizeText(in.diameter()), design.sizeUnit(), t));
                 if (design.lengthRow() != null) size.add(step("length", design.lengthRow(), length, design.lengthInMetres() ? "m" : "", t));
+                // A desalter's operating pressure, absolute (batch 2026-11-24-test-world-desalter, D0): its pressure control's default.
+                if (form.kind() == EquipmentShape.Kind.DESALTER)
+                    size.add(step("pressure", "desalter.pressure", Long.toString(Math.round(in.operatingPressure() / 1e3)), "kPa", t));
                 if (design.supportRow() != null && !design.fixedProportions())
                     size.add(step("support", design.supportRow(), support, "m", t));
             }

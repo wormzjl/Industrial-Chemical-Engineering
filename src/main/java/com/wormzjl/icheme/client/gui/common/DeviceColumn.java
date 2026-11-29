@@ -393,6 +393,33 @@ public final class DeviceColumn {
         return new Column.Group(t.get("device_group.desalting"), t.get("desalting.hint"), rows);
     }
 
+    /**
+     * A desalter's built-in valves as its page shows them (batch 2026-11-24-test-world-desalter, D3): each set point it
+     * holds (the player's, else its default), and the interface's height the state reads, m.
+     */
+    public record DesalterControls(String pressureSet, String interfaceSet, String interfaceReading, String feedSet, String ratioSet) {
+    }
+
+    /**
+     * A desalter's Controls group (D3): its pressure control's set point, its interface valve's set point and the
+     * interface it reads. Entries for an editor, prefilled with the set point the valve holds (its default until the
+     * player sets another); meters for a reader. The set points lead, so no widget moves while the readings change.
+     */
+    public static List<Column.Row> desalterControls(DesalterControls c, boolean canEdit, String pressureUnit, HeatControlColumn.Texts t) {
+        var rows = new ArrayList<Column.Row>();
+        rows.add(canEdit ? field("desalter_pressure", t, "desalter_pressure", pressureUnit)
+                : new Column.Reading("meter:desalter_pressure_set", t.get("device_field.desalter_pressure"), c.pressureSet(), pressureUnit, t.get("device_field.desalter_pressure.hint")));
+        rows.add(canEdit ? field("interface_height", t, "interface_height", "m")
+                : new Column.Reading("meter:interface_set", t.get("device_field.interface_height"), c.interfaceSet(), "m", t.get("device_field.interface_height.hint")));
+        rows.add(new Column.Reading("meter:interface", t.get("interface_reading"), c.interfaceReading(), "m", t.get("interface_reading.hint")));
+        // D7: its crude valve's feed rate and its wash valve's ratio.
+        rows.add(canEdit ? field("feed_rate", t, "feed_rate", "kg/s")
+                : new Column.Reading("meter:feed_rate", t.get("device_field.feed_rate"), c.feedSet(), "kg/s", t.get("device_field.feed_rate.hint")));
+        rows.add(canEdit ? field("wash_ratio", t, "wash_ratio", "%")
+                : new Column.Reading("meter:wash_ratio", t.get("device_field.wash_ratio"), c.ratioSet(), "%", t.get("device_field.wash_ratio.hint")));
+        return List.of(new Column.Group(t.get("device_group.desalter_controls"), t.get("desalter_controls.hint"), rows));
+    }
+
     /** One percentage reading per measured outlet, with a visible warning for each carry-over issue. */
     static Column.Group gasLiquidSeparation(List<Meter> carried, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();

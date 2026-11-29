@@ -690,4 +690,42 @@ class DeviceColumnTest {
         }
         assertEquals(Set.of(), texts.missing);
     }
+
+    /** A desalter's page led by its Controls group (batch 2026-11-24-test-world-desalter, D3), as FluidDeviceScreen builds it. */
+    private static DeviceColumn.Input desalter(boolean edit, int readings, HeatControlColumn.Texts t) {
+        var controls = new DeviceColumn.DesalterControls("1421", "0.455", readings > 4 ? "0.452" : "—", "167", "5");
+        return new DeviceColumn.Input(Kind.RESERVOIR, edit, false, true, "kPa", "°C", "/min", DeviceColumn.Valve.NONE, null,
+                false, null, null, DeviceColumn.desalterControls(controls, edit, "kPa", t), phases("volume", false), meters(readings));
+    }
+
+    /**
+     * A desalter's Controls group (D3): for an editor both set points as entries (prefilled with the set each valve holds)
+     * and the interface it reads; for a reader meters alone. It leads the page; it fits the door at every width, its words whole
+     * and its boxes in line; and the readings move no widget.
+     */
+    @Test
+    void aDesalterLeadsWithItsControls() {
+        var texts = new HeatControlColumnTest.Recording();
+        for (boolean edit : new boolean[]{true, false}) {
+            String what = edit ? "editor" : "reader";
+            var group = (Column.Group) DeviceColumn.rows(desalter(edit, 6, texts), texts).getFirst();
+            assertEquals("Controls", group.title(), what + ": the Controls group leads");
+            if (edit) {
+                assertEquals(List.of("desalter_pressure", "interface_height", "feed_rate", "wash_ratio"), group.rows().stream().filter(r -> r instanceof Column.Field).map(r -> ((Column.Field) r).key()).toList());
+                assertEquals(5, group.rows().size(), what + ": four entries and the interface, no default or reset rows");
+            } else assertTrue(group.rows().stream().allMatch(r -> r instanceof Column.Reading), what + ": meters alone");
+            for (int width = 300; width <= 790; width += 7) {
+                var column = place(desalter(edit, 6, texts), texts, width);
+                for (var p : column.rows()) {
+                    for (var t : p.texts()) assertTrue(M.width(t) <= p.rect().w(), what + " a text cut at " + width + ": " + t);
+                    for (var slot : p.slots().values()) assertTrue(slot.inside(p.rect()) && slot.w() >= 40, what + " a box at " + width + ": " + slot);
+                    if (p.row() instanceof Column.Group g) assertEquals(1, p.texts().size(), what + " a plate in one line at " + width + ": " + g.title());
+                }
+                assertInLine(column, what + " at " + width);
+            }
+            for (int width : new int[]{300, 464, 790})
+                assertEquals(widgets(place(desalter(edit, 2, texts), texts, width)), widgets(place(desalter(edit, 14, texts), texts, width)), what + ": the readings move no widget at " + width);
+        }
+        assertEquals(Set.of(), texts.missing);
+    }
 }

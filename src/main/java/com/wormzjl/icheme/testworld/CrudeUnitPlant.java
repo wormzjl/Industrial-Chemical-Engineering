@@ -245,7 +245,7 @@ public final class CrudeUnitPlant {
     }
 
     /** The column's tag on the review plant's sheet. */
-    private static final String TOWER = "T-1";
+    private static final String TOWER = "T-101";
 
     /**
      * The review plant as the process simulator sizes it (batch 2026-11-16-review-plant-sizing): the column's diameter, the
@@ -256,6 +256,7 @@ public final class CrudeUnitPlant {
     public record SizedPlant(V3ColumnInput input, double diameter, EquipmentShape condenser, int condensers, EquipmentShape receiver, EquipmentShape refluxPump,
                       List<EquipmentShape> coolers, List<EquipmentShape> pumps, Map<String, Double> bores, Map<String, Double> lines,
                       EquipmentShape chargePump, EquipmentShape exchanger, EquipmentShape heater, int heaters, double fuelBore, double chargeSetFlow,
+                      EquipmentShape desalter, EquipmentShape washPump, double washSetFlow, EquipmentShape startupHeater, double startupFuelBore, byte[] sheetFile,
                       ColumnDesignSpecs designSpecs, byte[] simulatorCase) {
         /** Read-only: one plant's sizes serve every build of the game's run ({@link SizingCache}). */
         public SizedPlant {
@@ -263,7 +264,14 @@ public final class CrudeUnitPlant {
             pumps = List.copyOf(pumps);
             bores = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(bores));
             lines = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(lines));
+            sheetFile = sheetFile.clone();
             simulatorCase = simulatorCase.clone();
+        }
+
+        /** The case before Size all as a sheet file ({@code FlowsheetFile.write}, stamped on the catalog's data): the bundled example "Crude unit (CDU)" is this file. */
+        @Override
+        public byte[] sheetFile() {
+            return sheetFile.clone();
         }
 
         @Override
@@ -279,11 +287,40 @@ public final class CrudeUnitPlant {
      * cooling water), the bottoms runs through the exchanger's shell to the residue's void, and the heaters' outlets are the tower's feed line.
      */
     public record Preheat(EquipmentShape chargePump, BlockPos chargePumpAt, EquipmentShape exchanger, BlockPos exchangerAt, EquipmentShape heater, List<BlockPos> heatersAt,
-                   double crudeBore, double fuelBore, double chargeSetFlow) {
+                   double crudeBore, double fuelBore, double chargeSetFlow, @Nullable Desalting desalting) {
         public Preheat {
             heatersAt = List.copyOf(heatersAt);
         }
+
+        public Preheat(EquipmentShape chargePump, BlockPos chargePumpAt, EquipmentShape exchanger, BlockPos exchangerAt, EquipmentShape heater, List<BlockPos> heatersAt,
+                double crudeBore, double fuelBore, double chargeSetFlow) {
+            this(chargePump, chargePumpAt, exchanger, exchangerAt, heater, heatersAt, crudeBore, fuelBore, chargeSetFlow, null);
+        }
     }
+
+    /**
+     * The desalter on the preheat line (batch 2026-11-24-test-world-desalter): the crude leaves the crude side of the
+     * pumparound cooler {@link #DESALTER_AFTER} through a tee where the wash water joins, into the desalter's feed; its oil
+     * goes on to the next cooler, its brine to a void. The wash pump draws fresh water from a generator at {@link #WATER},
+     * its drive holding {@code washSetFlow} (m3/s at suction) as the charge pump's holds its own. Each shape and where it
+     * stands (offsets from the column's origin); the wash water's supply bore, m.
+     */
+    public record Desalting(EquipmentShape desalter, BlockPos desalterAt, EquipmentShape washPump, BlockPos washPumpAt, double washBore, double washSetFlow,
+                            EquipmentShape startupHeater, BlockPos startupHeaterAt, double startupFuelBore) {
+    }
+
+    /** The desalter's tag, the wash pump, and the streams round them on the sheet (and the rig's laid lines). */
+    public static final String DESALTER = "V-101", WASH_PUMP = "P-102", WASH_WATER = "WASH WATER", WASH = "wash", DESALTER_FEED = "desalter feed",
+            DESALTED = "desalted crude", BRINE = "BRINE", STARTUP_HEATER = "H-102";
+    /** The startup heater's set outlet, K (130 °C, the desalter's band's middle): it fires only while the crude comes colder. */
+    public static final double STARTUP_OUTLET = 403.15;
+    /**
+     * The wash water, a share of the crude's oil by mass (the desalter's sizing limits, 3 to 8 %); the pumparound cooler (from
+     * the top, 0 the first) after whose crude side the desalter stands; the desalter's temperature band, K (its sizing limits,
+     * 110 to 150 °C), which the sized run must put it in.
+     */
+    public static final double WASH_SHARE = .05, DESALTER_COLD = 383.15, DESALTER_HOT = 423.15;
+    public static final int DESALTER_AFTER = 1;
 
     /**
      * The review plant sized by the process simulator's rules: the network's default column template at
@@ -310,32 +347,60 @@ public final class CrudeUnitPlant {
         double[] flows = input.feedComponentMolarFlowsMolPerSecond();
         for (int c = 0; c < flows.length; c++) amounts.merge(input.componentBasis().componentId(c), flows[c], Double::sum);
         var streams = new ArrayList<Flowsheet.Stream>();
+        var thermo = new FlowThermo(model, catalog, network, () -> {
+        });
+        if (door.pumparounds().size() < DESALTER_AFTER + 2)
+            throw new IllegalStateException("The desalter stands between pumparound coolers " + (DESALTER_AFTER + 1) + " and " + (DESALTER_AFTER + 2) + ": the column has " + door.pumparounds().size());
         // The crude unit (owner, 2026-11-17): the crude from storage through the charge pump, the pumparound coolers' cold sides
         // from the coolest (the top) down, the residue exchanger's tubes and the fired heater into the tower's feed; the bottoms
-        // through the exchanger's shell to the residue's rundown.
-        streams.add(new Flowsheet.Stream(CRUDE, CRUDE, null, new Flowsheet.End(CHARGE_PUMP, "in"), new Flowsheet.Feed(CRUDE_TEMPERATURE, CRUDE_SUPPLY, amounts, List.of())));
+        // through the exchanger's shell to the residue's rundown. The crude carries its assay's stated contents (its salt).
+        var assay = new Flowsheet.Crude(input.assayId(), Map.of(), new com.google.gson.JsonObject(), salt(catalog, input.assayId()));
+        IChemE.LOGGER.info("review_operation sizing crude assay={} targets={}", assay.label(), assay.targets());
+        streams.add(new Flowsheet.Stream(CRUDE, CRUDE, null, new Flowsheet.End(CHARGE_PUMP, "in"),
+                new Flowsheet.Feed(CRUDE_TEMPERATURE, CRUDE_SUPPLY, amounts, List.of(), new com.google.gson.JsonObject(), assay)));
         var from = new Flowsheet.End(CHARGE_PUMP, "out");
         for (int j = 0; j < door.pumparounds().size(); j++) {
             var pa = door.pumparounds().get(j);
+            var into = new Flowsheet.End(TOWER, ColumnUnit.PUMPAROUND + pa.id() + "/a");
+            if (j == DESALTER_AFTER + 1) {
+                // The desalter (batch 2026-11-24-test-world-desalter): the crude through the startup heater (fired to the
+                // desalter's temperature while the pumparounds are cold, out once they bring the crude past it), then into the
+                // desalter's crude inlet (its wash water into its own inlet, D7), its desalted oil on to this cooler.
+                streams.add(new Flowsheet.Stream(preheat(j), preheat(j), from, new Flowsheet.End(STARTUP_HEATER, "a"), null));
+                streams.add(new Flowsheet.Stream(DESALTER_FEED, DESALTER_FEED, new Flowsheet.End(STARTUP_HEATER, "b"), new Flowsheet.End(DESALTER, com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit.IN), null));
+                streams.add(new Flowsheet.Stream(DESALTED, DESALTED, new Flowsheet.End(DESALTER, "oil"), into, null));
+            } else streams.add(new Flowsheet.Stream(preheat(j), preheat(j), from, into, null));
             // A pumparound cooler's cold side by its passage's ends (ColumnUnit.passages): a in, b out.
-            streams.add(new Flowsheet.Stream(preheat(j), preheat(j), from, new Flowsheet.End(TOWER, ColumnUnit.PUMPAROUND + pa.id() + "/a"), null));
             from = new Flowsheet.End(TOWER, ColumnUnit.PUMPAROUND + pa.id() + "/b");
         }
+        // The wash water: fresh water at the cooling water's supply, WASH_SHARE of the crude's oil by mass, through its pump
+        // into the desalter's wash water inlet (owner "S1 two ports"); the brine to its rundown.
+        double oil = 0;
+        for (var amount : amounts.entrySet())
+            if (!amount.getKey().equals("Water")) oil += amount.getValue() * thermo.molarMass(model.components().indexOf(amount.getKey()));
+        streams.add(new Flowsheet.Stream(WASH_WATER, WASH_WATER, null, new Flowsheet.End(WASH_PUMP, "in"),
+                new Flowsheet.Feed(WATER_TEMPERATURE, WATER, Map.of("Water", WASH_SHARE * oil / thermo.waterMass()), List.of())));
+        streams.add(new Flowsheet.Stream(WASH, WASH, new Flowsheet.End(WASH_PUMP, "out"), new Flowsheet.End(DESALTER, com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit.WASH), null));
+        streams.add(new Flowsheet.Stream(BRINE, BRINE, new Flowsheet.End(DESALTER, "brine"), null, null));
         int n = door.pumparounds().size();
         streams.add(new Flowsheet.Stream(preheat(n), preheat(n), from, new Flowsheet.End(RESIDUE_EXCHANGER, "tube_a"), null));
         streams.add(new Flowsheet.Stream(preheat(n + 1), preheat(n + 1), new Flowsheet.End(RESIDUE_EXCHANGER, "tube_b"), new Flowsheet.End(HEATER, "a"), null));
         streams.add(new Flowsheet.Stream(CHARGE, CHARGE, new Flowsheet.End(HEATER, "b"), new Flowsheet.End(TOWER, ColumnUnit.FEED), null));
         streams.add(new Flowsheet.Stream(BOTTOMS, BOTTOMS, new Flowsheet.End(TOWER, ColumnUnit.BOTTOMS), new Flowsheet.End(RESIDUE_EXCHANGER, "shell_a"), null));
         streams.add(new Flowsheet.Stream(RESIDUE, RESIDUE, new Flowsheet.End(RESIDUE_EXCHANGER, "shell_b"), null, null));
-        var units = List.of(new Flowsheet.Unit(TOWER, "column", TOWER, 340, 20, params),
-                new Flowsheet.Unit(CHARGE_PUMP, "pump", CHARGE_PUMP, 105, 110, json("{\"target\":\"outlet\",\"pressure\":" + CHARGE_PRESSURE + "}")),
-                new Flowsheet.Unit(RESIDUE_EXCHANGER, "exchanger", RESIDUE_EXCHANGER, 130, 320, json("{\"target\":\"outlet\",\"side\":\"shell\",\"temperature\":" + RESIDUE_TEMPERATURE
+        var units = List.of(new Flowsheet.Unit(TOWER, "column", TOWER, 372, 20, params),
+                new Flowsheet.Unit(CHARGE_PUMP, "pump", CHARGE_PUMP, 60, 60, json("{\"target\":\"outlet\",\"pressure\":" + CHARGE_PRESSURE + "}")),
+                new Flowsheet.Unit(RESIDUE_EXCHANGER, "exchanger", RESIDUE_EXCHANGER, 130, 330, json("{\"target\":\"outlet\",\"side\":\"shell\",\"temperature\":" + RESIDUE_TEMPERATURE
                         + ",\"tube_drop\":0.5e5,\"shell_drop\":0.3e5}")),
-                new Flowsheet.Unit(HEATER, "fired_heater", HEATER, 235, 275, json("{\"coils\":\"series\",\"target\":\"outlet\",\"temperature\":" + input.feedTemperatureKelvin()
-                        + ",\"radiant_drop\":5.1e5,\"convection_drop\":2.5e5}")));
+                new Flowsheet.Unit(HEATER, "fired_heater", HEATER, 230, 290, json("{\"coils\":\"series\",\"target\":\"outlet\",\"temperature\":" + input.feedTemperatureKelvin()
+                        + ",\"radiant_drop\":5.1e5,\"convection_drop\":2.5e5}")),
+                new Flowsheet.Unit(WASH_PUMP, "pump", WASH_PUMP, 130, 250, json("{\"target\":\"outlet\",\"pressure\":" + WASH_PRESSURE + "}")),
+                new Flowsheet.Unit(STARTUP_HEATER, "fired_heater", STARTUP_HEATER, 110, 130, json("{\"coils\":\"series\",\"target\":\"outlet\",\"temperature\":" + STARTUP_OUTLET
+                        + ",\"radiant_drop\":" + STARTUP_RADIANT_DROP + ",\"convection_drop\":" + STARTUP_CONVECTION_DROP + "}")),
+                new Flowsheet.Unit(DESALTER, "desalter", DESALTER, 250, 189, json("{\"pressure_mode\":\"set\",\"pressure\":" + DESALTER_PRESSURE + "}")));
         for (int s = 0; s < door.steam().size(); s++) {
             var row = door.steam().get(s);
-            streams.add(new Flowsheet.Stream("steam" + (s + 1), "steam" + (s + 1), null, new Flowsheet.End(TOWER, ColumnUnit.steamPort(row)),
+            streams.add(new Flowsheet.Stream(sheetName("steam" + (s + 1)), sheetName("steam" + (s + 1)), null, new Flowsheet.End(TOWER, ColumnUnit.steamPort(row)),
                     new Flowsheet.Feed(row.temperature(), SUPPLY, Map.of("Water", row.flow()), List.of())));
         }
         streams.add(product("offgas", ColumnUnit.OVERHEAD));
@@ -345,8 +410,6 @@ public final class CrudeUnitPlant {
         var sheet = new Flowsheet(new Flowsheet.Basis(network, catalog.requirePackage(network).revision(), model.components()), units, streams, FlowsheetSolver.Settings.DEFAULT);
         var run = steady(FlowsheetEngine.run(sheet, catalog, () -> {
         }, null, FlowsheetSolver.Progress.NONE), "run");
-        var thermo = new FlowThermo(model, catalog, network, () -> {
-        });
         var all = Proposal.sizeAll(sheet, run, thermo, FlowsheetSolver.Progress.NONE);
         steady(all.run(), "sized re-run");
         var sized = all.sized();
@@ -398,13 +461,28 @@ public final class CrudeUnitPlant {
         for (var stream : streams) {
             var line = sized.lines().get(stream.id());
             if (line == null || line.size() == null) throw new IllegalStateException("The " + stream.id() + " line has no size");
-            bores.put(stream.id(), bore(line.size()));
+            // By the rig's name of the line (the boundary products' sheet names are a player's, sheetName).
+            String rig = stream.id();
+            for (var name : List.of("offgas", "distillate", "water")) if (sheetName(name).equals(rig)) rig = name;
+            for (int k = 1; k <= Math.max(door.draws().size(), door.steam().size()); k++) {
+                if (sheetName("draw" + k).equals(stream.id())) rig = "draw" + k;
+                if (sheetName("steam" + k).equals(stream.id())) rig = "steam" + k;
+            }
+            bores.put(rig, bore(line.size()));
         }
         // The crude unit's lines between units are laid by the rig under their stream's name.
-        for (int k = 0; k < door.pumparounds().size() + 2; k++) lines.put(preheat(k), bores.remove(preheat(k)));
+        // The startup heater's outlet to the desalter's crude inlet is one laid line.
+        for (int k = 0; k < door.pumparounds().size() + 2; k++) {
+            lines.put(preheat(k), bores.remove(preheat(k)));
+        }
+        lines.put(DESALTER_FEED, bores.remove(DESALTER_FEED));
+        lines.put(DESALTED, bores.remove(DESALTED));
+        lines.put(WASH, bores.remove(WASH));
         lines.put(CHARGE, bores.remove(CHARGE));
         lines.put(BOTTOMS, bores.remove(BOTTOMS));
-        for (var unit : List.of(CHARGE_PUMP, RESIDUE_EXCHANGER, HEATER))
+        var desalter = desalter(sized, all.run());
+        var washPump = pump(require(sized, WASH_PUMP));
+        for (var unit : List.of(CHARGE_PUMP, RESIDUE_EXCHANGER, HEATER, WASH_PUMP, DESALTER))
             IChemE.LOGGER.info("review_operation sizing readings unit=\"{}\" {} rating={}", unit, all.run().reports().containsKey(unit) ? all.run().reports().get(unit).readings() : all.run().reports().keySet(),
                     require(sized, unit).rating().readings().stream().map(r -> r.limit().name() + "=" + String.format(Locale.ROOT, "%.4g[%.4g,%.4g]", r.value(), r.low(), r.high())).toList());
         var chargePump = pump(require(sized, CHARGE_PUMP));
@@ -431,6 +509,20 @@ public final class CrudeUnitPlant {
                 String.format(Locale.ROOT, "%.5f", chargeSetFlow), String.format(Locale.ROOT, "%.2f", chargeMass), String.format(Locale.ROOT, "%.1f", suctionDensity),
                 String.format(Locale.ROOT, "%.1f", coldAtCharge), String.format(Locale.ROOT, "%.1f", held), String.format(Locale.ROOT, "%.1f", 100 * (held / coldAtCharge - 1)));
         if (held < 1.05 * coldAtCharge) throw new IllegalStateException("The heaters hold " + held + " MW, under 105 % of the cold start at the charge pump's flow, " + coldAtCharge + " MW");
+        // The startup heater for the cold start: the pumped crude from 25 °C to its set outlet with no pumparound heat, at the
+        // charge pump's flow with 5 % spare, on Auto. On the running sheet the crude may come hotter: then it is out.
+        var pumped = streamsRun.get(preheat(0));
+        double startupCold = (thermo.atTemperature(pumped, STARTUP_OUTLET, pumped.pressure()).enthalpy() - pumped.enthalpy()) * DesignBasis.DEFAULT.designFlow() / 1e6;
+        var startup = com.wormzjl.icheme.science.flowsheet.sizing.HeaterSizing.auto(new com.wormzjl.icheme.science.flowsheet.sizing.HeaterSizing.Load(startupCold * CHARGE_SHARE * 1.05, null), null).size();
+        if (startup == null || startup.count() != 1)
+            throw new IllegalStateException("The startup heater's cold start, " + startupCold + " MW, takes " + startup + ": the rig places one heater");
+        IChemE.LOGGER.info("review_operation sizing startup_heater cold_start_MW={} size={} running_inlet_C={}", String.format(Locale.ROOT, "%.1f", startupCold), startup,
+                String.format(Locale.ROOT, "%.1f", streamsRun.get(preheat(DESALTER_AFTER + 1)).temperature() - 273.15));
+        // The wash pump's set flow: the same share of its design flow at its suction as the charge pump's.
+        var wash = java.util.Objects.requireNonNull(streamsRun.get(WASH_WATER).state(), "the wash water's suction state");
+        double washSetFlow = CHARGE_SHARE * streamsRun.get(WASH_WATER).mass() / (wash.mass() / wash.volume());
+        IChemE.LOGGER.info("review_operation sizing wash_pump set_m3_s={} kg_s={}", String.format(Locale.ROOT, "%.5f", washSetFlow),
+                String.format(Locale.ROOT, "%.2f", CHARGE_SHARE * streamsRun.get(WASH_WATER).mass()));
         // Each of Auto's heaters in parallel fires its share; its fuel line is sized for that share of the cold start.
         double heaterDuty = cold * 1e6 / DesignBasis.DEFAULT.designFlow() / heater.count();
         IChemE.LOGGER.info("review_operation sizing column diameter_m={} trays={} flood_pct={} condenser_shells={} condenser_MW={} bores={}", columnSize.diameter(),
@@ -447,7 +539,70 @@ public final class CrudeUnitPlant {
                 .findFirst().orElseThrow(() -> new IllegalStateException("The review plant's column has no sized design"))
                 .column().trays().designSpecs();
         return new SizedPlant(withDiameter(input, diameter), diameter, condenser.shape(), condenser.shells(), receiver.shape(), refluxPump, coolers, pumps, bores, lines,
-                chargePump, exchanger.shape(), heater.shape(), heater.count(), fuel(heaterDuty), chargeSetFlow, designSpecs, simulatorCase);
+                chargePump, exchanger.shape(), heater.shape(), heater.count(), fuel(heaterDuty), chargeSetFlow, desalter, washPump, washSetFlow,
+                startup.shape(), fuel(startupCold * 1e6 / DesignBasis.DEFAULT.designFlow()), FlowsheetFile.write(RevisionNotice.stamped(sheet, catalog)), designSpecs, simulatorCase);
+    }
+
+    /**
+     * The sized desalter's shape, after the sized run's checks: liquid full with its field drawing power (gas shorts the
+     * grids: the line's pressure at the desalter is under the crude's bubble point there) and within {@link #DESALTER_COLD} to
+     * {@link #DESALTER_HOT}. A rating off green (its settling number under the target, say) is logged, not refused.
+     */
+    private static EquipmentShape desalter(SheetSizing.Sized sized, FlowsheetRun run) {
+        var unit = require(sized, DESALTER);
+        if (!(unit.size() instanceof com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size size))
+            throw new IllegalStateException("The desalter's size is " + unit.size() + ": the rig builds an electric desalter");
+        var report = run.reports().get(DESALTER);
+        if (report == null) throw new IllegalStateException("The sized run has no desalter report: " + run.reports().keySet());
+        var readings = report.readings();
+        double temperature = readings.getOrDefault("temperature", Double.NaN), power = readings.getOrDefault("power", 0.0);
+        IChemE.LOGGER.info("review_operation sizing desalter size={}x{} T_C={} P_kPa={} power_kW={} wash_pct={} settling={} chloride_removed={} water_in_oil={} lamp={}",
+                size.diameter(), size.length(), String.format(Locale.ROOT, "%.1f", temperature - 273.15), String.format(Locale.ROOT, "%.0f", readings.getOrDefault("pressure", Double.NaN) / 1000),
+                String.format(Locale.ROOT, "%.1f", power / 1000), String.format(Locale.ROOT, "%.2f", readings.getOrDefault("wash", Double.NaN)),
+                String.format(Locale.ROOT, "%.2f", readings.getOrDefault("settling_water", Double.NaN)), String.format(Locale.ROOT, "%.3f", readings.getOrDefault("salt_removed", Double.NaN)),
+                String.format(Locale.ROOT, "%.5f", readings.getOrDefault("water_in_oil", Double.NaN)), unit.rating().lamp());
+        if (!(power > 0)) throw new IllegalStateException("The desalter's field draws no power on the sized run: a gas phase at " + readings.getOrDefault("pressure", Double.NaN) + " Pa shorts its grids");
+        if (!(temperature >= DESALTER_COLD && temperature <= DESALTER_HOT))
+            throw new IllegalStateException("The desalter stands at " + (temperature - 273.15) + " °C on the sized run, outside 110 to 150 °C: move it along the preheat train (DESALTER_AFTER)");
+        var shape = com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.built(size, unit.rating());
+        // D0, D4: V-101 runs at the sheet's pressure, its built-in pressure control's default; the rig sets nothing.
+        IChemE.LOGGER.info("review_operation sizing desalter operating_kPa={}", String.format(Locale.ROOT, "%.0f", shape.operatingPressure() / 1000));
+        return shape;
+    }
+
+    /**
+     * The stated contents of assay {@code assayId} (its salt and the other tags, per kg of each compound), from the network's
+     * fluid preset of that assay ({@link com.wormzjl.icheme.runtime.fluid.FluidPresetCatalog}): the world's crude generator
+     * and the sheet's crude feed carry the same.
+     */
+    /**
+     * The salt of assay {@code assayId} as a sheet's crude states it (the Crude group's targets, kg of chloride per kg of oil):
+     * its {@code salt} and {@code hydrolysable_chloride}, the whole crude's values its stated contents reach
+     * ({@link MaterialCatalog.AssayContent#reached}). The medium crude's: 91 mg/kg of chloride, 0.1667 of it hydrolysable.
+     */
+    public static Map<String, Double> salt(MaterialCatalog catalog, String assayId) {
+        String network = FluidMaterialCatalog.networkPackage(catalog);
+        var content = catalog.assayContent(network, assayId).orElseThrow(() -> new IllegalStateException("The assay " + assayId + " states no contents: its crude has no salt"));
+        var tags = catalog.tags();
+        var out = new LinkedHashMap<String, Double>();
+        for (var tag : List.of("salt", "hydrolysable_chloride")) {
+            int t = -1;
+            for (int k = 0; k < tags.size(); k++) if (tags.get(k).id().equals(tag)) t = k;
+            if (t < 0 || !(content.reached()[t] > 0)) throw new IllegalStateException("The assay " + assayId + " states no " + tag);
+            out.put(tag, content.reached()[t]);
+        }
+        return out;
+    }
+
+    public static Map<String, Map<String, Double>> contents(MaterialCatalog catalog, String assayId) {
+        for (var id : catalog.presets().network().fluidPresets())
+            if (assayId.equals(catalog.presets().fluid(id).assayId()))
+                for (var preset : com.wormzjl.icheme.runtime.fluid.FluidPresetCatalog.resolve(catalog))
+                    if (preset.id().equals(id)) {
+                        if (preset.contents().isEmpty()) throw new IllegalStateException("The assay " + assayId + " states no contents: its crude has no salt");
+                        return preset.contents();
+                    }
+        throw new IllegalStateException("No fluid preset of the network has the assay " + assayId);
     }
 
     /**
@@ -467,13 +622,46 @@ public final class CrudeUnitPlant {
     }
 
     /** The crude unit's sheet names (owner, 2026-11-17): its feed, units and the streams between them. */
-    public static final String CRUDE = "crude", CHARGE_PUMP = "P-101", RESIDUE_EXCHANGER = "E-101", HEATER = "H-101", CHARGE = "charge", BOTTOMS = "bottoms", RESIDUE = "residue";
+    public static final String CRUDE = "CRUDE", CHARGE_PUMP = "P-101", RESIDUE_EXCHANGER = "E-101", HEATER = "H-101", CHARGE = "charge", BOTTOMS = "bottoms", RESIDUE = "RESIDUE";
+
+    /**
+     * The sheet's id of the boundary stream the rig names {@code rig} ({@code offgas}, {@code distillate}, {@code water},
+     * {@code drawN}, {@code steamN}): the product names a player reads on the bundled example (batch
+     * 2026-11-24-test-world-desalter); any other name is the sheet's as it is.
+     */
+    public static String sheetName(String rig) {
+        return switch (rig) {
+            case "offgas" -> "OFFGAS";
+            case "distillate" -> "NAPHTHA";
+            case "water" -> "WATER";
+            case "draw1" -> "KERO";
+            case "draw2" -> "DIESEL";
+            case "draw3" -> "AGO";
+            case "steam1" -> "STEAM";
+            default -> rig.startsWith("draw") || rig.startsWith("steam") ? rig.toUpperCase(Locale.ROOT) : rig;
+        };
+    }
     /**
      * The crude from storage, K and Pa: 25 °C, at a storage tank's 1.5 bar, so the charge pump makes the line's head and its drive holds the flow (PUMP_DRIVE_FLOW_REVIEW.md); the charge pump's outlet, Pa
-     * (16 bar: the coolers' and the exchanger's tube drops, the heater's coils, 7.6 bar, and the feed valve above the tower's
-     * 2.5 bar); the residue's outlet from the residue exchanger, K (200 °C, as the sheet example's E-101).
+     * (19.5 bar; batch 2026-11-27-port-lines-and-desalter-unit, WP7 step 1): a rise of 1,800 kPa, head 212.3 m, rated 194.0 m, one
+     * casing within its 300 m. Through the world's line into V-101 at its set it gives 1.207 of the run's flow at its top speed, the
+     * least 0.1 bar over the 20 % spare (computed on its law; 19.4 bar gives 1.198; 18.8 bar 1.143 and 16 bar 0.818 before);
+     * the wash pump's outlet, Pa (16 bar, over V-101's set); the residue's outlet from the residue
+     * exchanger, K (200 °C, as the sheet example's E-101).
      */
-    public static final double CRUDE_TEMPERATURE = 298.15, CRUDE_SUPPLY = 1.5e5, CHARGE_PRESSURE = 16e5, RESIDUE_TEMPERATURE = 473.15;
+    public static final double CRUDE_TEMPERATURE = 298.15, CRUDE_SUPPLY = 1.5e5, CHARGE_PRESSURE = 19.5e5, WASH_PRESSURE = 16e5, RESIDUE_TEMPERATURE = 473.15;
+    /**
+     * The startup heater's typed coil drops, Pa: its built coils (two of 316 m at a 0.146 m bore) at the charge pump's design
+     * flow, 730 m3/h, by flow squared from what they took in the test world (WP6 W2's read-back: convection 75.3 and radiant
+     * 59.9 kPa of friction at 131.7 kg/s, 0.152 m3/s). The crude passes them in the steady run with no fire, so the sheet
+     * counts them: 0.3 and 0.5 bar typed before.
+     */
+    public static final double STARTUP_RADIANT_DROP = 1.06e5, STARTUP_CONVECTION_DROP = 1.34e5;
+    /**
+     * V-101's set pressure, Pa: what the run left at its inlet before it had a set (WP6), so no stream after it moves. It
+     * stands 689 kPa over its crude and wash's highest bubble pressure, 732 kPa at the startup heater's 130 °C set.
+     */
+    public static final double DESALTER_PRESSURE = 1421019.656463519;
     /** The heater's fuel gas supply, Pa: methane at 3 bar. */
     public static final double FUEL_SUPPLY = 3e5;
 
@@ -511,8 +699,8 @@ public final class CrudeUnitPlant {
         return bore(size);
     }
 
-    private static Flowsheet.Stream product(String id, String port) {
-        return new Flowsheet.Stream(id, id, new Flowsheet.End(TOWER, port), null, null);
+    private static Flowsheet.Stream product(String rig, String port) {
+        return new Flowsheet.Stream(sheetName(rig), sheetName(rig), new Flowsheet.End(TOWER, port), null, null);
     }
 
     private static com.wormzjl.icheme.science.flowsheet.FlowsheetRun steady(com.wormzjl.icheme.science.flowsheet.FlowsheetRun run, String what) {
@@ -614,21 +802,36 @@ public final class CrudeUnitPlant {
         var exchangerAt = new BlockPos(coolers.getLast().getX() + cl[1] - ex[1], 0, z - ex[4]);
         west = Math.min(west, exchangerAt.getX() + ex[0]);
         south = Math.max(south, z + ex[5] - ex[4]);
+        // The desalter lying north to south west of the coolers' row from the cooler it follows on, its north end level with
+        // that cooler's; the wash pump west of its north end, where the line from the cooler to the desalter's feed passes.
+        var dx = extent(s.desalter());
+        int rowWest = exchangerAt.getX() + ex[0];
+        for (int j = DESALTER_AFTER; j < coolers.size(); j++) rowWest = Math.min(rowWest, coolers.get(j).getX() + extent(s.coolers().get(j))[0]);
+        var after = coolers.get(DESALTER_AFTER);
+        var desalterAt = new BlockPos(rowWest - gap - dx[1], 0, after.getZ() + extent(s.coolers().get(DESALTER_AFTER))[4] - dx[4]);
+        var wp = extent(s.washPump());
+        var washAt = new BlockPos(desalterAt.getX() + dx[0] - gap - wp[1], 0, desalterAt.getZ() + dx[4] - wp[4]);
+        // The startup heater west of them, its north end level with the desalter's.
+        var sh = extent(s.startupHeater());
+        var startupAt = new BlockPos(Math.min(desalterAt.getX() + dx[0], washAt.getX() + wp[0]) - 2 * gap - sh[1], 0, desalterAt.getZ() + dx[4] - sh[4]);
+        west = Math.min(west, startupAt.getX() + sh[0]);
+        south = Math.max(south, Math.max(desalterAt.getZ() + dx[5], startupAt.getZ() + sh[5]));
         var hx = extent(s.heater());
         var heatersAt = new ArrayList<BlockPos>();
         for (int k = 0; k < s.heaters(); k++) heatersAt.add(new BlockPos(column[1] + 2 * gap - hx[0] + k * (hx[1] - hx[0] + 1 + 2 * gap), 0, column[5] + gap - hx[4]));
         var heaterAt = heatersAt.getLast();
         south = Math.max(south, heaterAt.getZ() + hx[5]);
-        int east = Math.max(column[1] + 24, heaterAt.getX() + hx[1] + 12), top = Math.max(Math.max(column[3] + 8, 44), hx[3] + 8);
+        int east = Math.max(column[1] + 24, heaterAt.getX() + hx[1] + 12), top = Math.max(Math.max(column[3] + 8, 44), Math.max(hx[3], sh[3]) + 8);
         var layout = new Layout(condensers, List.of(), drumAt, dd, dl, support, refluxAt, pumps, coolers, null, Layout.REVIEW.corner(),
                 new BlockPos(west - 12, 0, north - Math.max(depth, r[5] - r[4]) - 16), new BlockPos(east, top, south + 16));
         var bores = new LinkedHashMap<>(s.bores());
-        double crude = bores.remove(CRUDE), steam = bores.remove("steam1");
+        double crude = bores.remove(CRUDE), steam = bores.remove("steam1"), washBore = bores.remove(WASH_WATER);
         bores.keySet().removeIf(k -> k.startsWith("steam"));
-        var preheat = new Preheat(s.chargePump(), chargeAt, exchanger, exchangerAt, s.heater(), heatersAt, crude, s.fuelBore(), s.chargeSetFlow());
-        IChemE.LOGGER.info("review_operation sizing layout condensers={} drum={} support={} reflux_pump={} pumps={} coolers={} charge_pump={} exchanger={} heater={} below={} above={}",
+        var desalting = new Desalting(s.desalter(), desalterAt, s.washPump(), washAt, washBore, s.washSetFlow(), s.startupHeater(), startupAt, s.startupFuelBore());
+        var preheat = new Preheat(s.chargePump(), chargeAt, exchanger, exchangerAt, s.heater(), heatersAt, crude, s.fuelBore(), s.chargeSetFlow(), desalting);
+        IChemE.LOGGER.info("review_operation sizing layout condensers={} drum={} support={} reflux_pump={} pumps={} coolers={} charge_pump={} exchanger={} heater={} desalter={} wash_pump={} startup_heater={} below={} above={}",
                 condensers, drumAt.toShortString(), support, refluxAt.toShortString(), pumps, coolers, chargeAt.toShortString(), exchangerAt.toShortString(), heatersAt,
-                layout.below().toShortString(), layout.above().toShortString());
+                desalterAt.toShortString(), washAt.toShortString(), startupAt.toShortString(), layout.below().toShortString(), layout.above().toShortString());
         // The tower's feed line is the charge line out of the heater.
         return new Options(SIZED_SCALE, null, ColumnComponents.Condenser.EXCHANGER, s.condenser(), null, s.coolers().getFirst(), null, s.lines().get(CHARGE), steam, 0, 0, false, false, layout,
                 s.diameter(), s.refluxPump(), s.pumps(), s.coolers(), bores, s.lines(), BEND_COST, preheat, s.designSpecs());
@@ -653,6 +856,13 @@ public final class CrudeUnitPlant {
         public BlockPos chargeEnd;
         /** The charge pump ({@link Options#preheat}), or null; its drive regulates its flow ({@link #holdCharge}). */
         public Vessel chargePump;
+        /** The desalter and the wash pump ({@link Preheat#desalting}), or null; the wash pump's drive regulates its flow as the charge pump's. */
+        public Vessel desalter, washPump;
+        /** The wash water's generator, or null. */
+        public BlockPos wash;
+        /** The startup heater ahead of the desalter (fired to {@link #STARTUP_OUTLET}, out once the crude comes hotter) and its fuel gas generator (one of {@link #fuels}), or null. */
+        public Vessel startupHeater;
+        public BlockPos startupFuel;
         /** The charge pump's flow check ({@link #chargeCheck}), or null while it holds. */
         public String chargeFault;
         /** The online tick of the first report at which the charge pump's mass flow is above zero, or -1 before it. */
@@ -752,13 +962,19 @@ public final class CrudeUnitPlant {
                 for (var at : preheat.heatersAt()) heaters.add(plant.place(preheat.heater(), at.getX(), 0, at.getZ()));
                 heater = heaters.getFirst();
                 pumps.add(chargePump);
+                var d = preheat.desalting();
+                if (d != null) {
+                    desalter = plant.place(d.desalter(), d.desalterAt().getX(), 0, d.desalterAt().getZ());
+                    washPump = plant.place(d.washPump(), d.washPumpAt().getX(), 0, d.washPumpAt().getZ());
+                    startupHeater = plant.place(d.startupHeater(), d.startupHeaterAt().getX(), 0, d.startupHeaterAt().getZ());
+                }
             }
             if (design.components().kettle()) {
                 var k = java.util.Objects.requireNonNull(layout.kettle(), "the design has a kettle: the layout places it");
                 kettle = plant.place(java.util.Objects.requireNonNull(options.kettleUnit()), k.getX(), k.getY(), k.getZ());
             }
             // A motor on FE beyond each pump's coupling (stage 5), before the lines, which go round it.
-            if (options.motors()) for (var pump : pumps) motors.add(plant.motor(pump));
+            if (options.motors()) for (var pump : driven()) motors.add(plant.motor(pump));
 
             // Boundary lines: the feed and steam valves point at the column, the products' away from it.
             var generator = ModBlocks.FLUID_GENERATOR.get().defaultBlockState();
@@ -775,6 +991,18 @@ public final class CrudeUnitPlant {
                 bottomsLine = line(column, Role.BOTTOMS, 0, true, null, BOTTOMS);
                 sinks.add(line(exchanger, Role.SHELL_OUTLET, 0, true, sink, RESIDUE));
                 for (var h : heaters) power(h);
+                // The desalter: fresh water into the wash pump, the brine out to its void, FE at its transformer's terminal box
+                // (every terminal feeds the one store, the field's).
+                if (desalter != null) {
+                    wash = supplyLine(washPump, Role.SUCTION, generator, WASH_WATER);
+                    // The brine line runs straight to its void: V-101's own interface valve works it (batch
+                    // 2026-11-24-test-world-desalter, D4), as its own pressure valve works the desalted crude's outlet.
+                    sinks.add(line(desalter, Role.BOOT_DRAIN, 0, true, sink, BRINE, false));
+                    power(desalter);
+                    startupFuel = supplyLine(startupHeater, Role.FUEL, generator, "fuel startup");
+                    fuels.add(startupFuel);
+                    power(startupHeater);
+                }
             }
             for (int s = 0; s < input.steamFeeds().size(); s++) {
                 var at = line(column, Role.STEAM, s, false, generator, "steam" + (s + 1));
@@ -849,7 +1077,26 @@ public final class CrudeUnitPlant {
         public void layPreheat(Vessel chargePump, Vessel exchanger, BlockPos bottomsLine) {
             var from = PlantBuilder.front(chargePump, Role.DISCHARGE);
             for (int j = 0; j < coolers.size(); j++) {
-                laid(preheat(j), plant.route(from, PlantBuilder.front(coolers.get(j), Role.TUBE_INLET)));
+                if (desalter != null && j == DESALTER_AFTER + 1) {
+                    // The cooler's crude through the startup heater's coils (convection, then the radiant passes in parallel),
+                    // its outlets into the desalter's crude inlet, the wash pump's discharge to its wash water inlet (D7), the
+                    // desalted oil on to this cooler.
+                    laid(preheat(j), plant.route(from, PlantBuilder.front(startupHeater, Role.CONVECTION_INLET)));
+                    var crossover = new ArrayList<List<BlockPos>>();
+                    var radiant = laid(DESALTER_FEED, plant.route(PlantBuilder.front(startupHeater, Role.CONVECTION_OUTLET), front(startupHeater, Role.RADIANT_INLET, 0)));
+                    crossover.add(radiant);
+                    for (int k = 1; k < count(startupHeater, Role.RADIANT_INLET); k++) crossover.add(laid(DESALTER_FEED, plant.join(radiant, front(startupHeater, Role.RADIANT_INLET, k))));
+                    var outlet = new ArrayList<List<BlockPos>>();
+                    var feedLine = laid(DESALTER_FEED, plant.route(front(startupHeater, Role.RADIANT_OUTLET, 0), PlantBuilder.front(desalter, Role.FEED)));
+                    outlet.add(feedLine);
+                    for (int k = 1; k < count(startupHeater, Role.RADIANT_OUTLET); k++) outlet.add(laid(DESALTER_FEED, plant.join(feedLine, front(startupHeater, Role.RADIANT_OUTLET, k))));
+                    var joined = joined(crossover, outlet);
+                    if (joined != null) throw new IllegalStateException("H-102's crossover joins its outlet line: " + joined);
+                    // D7: the wash water runs to the desalter's own wash water inlet (its valve, tee and static mixer built in).
+                    laid(WASH, plant.route(PlantBuilder.front(washPump, Role.DISCHARGE), PlantBuilder.front(desalter, Role.WATER)));
+                    from = PlantBuilder.front(desalter, Role.LIQUID_OUTLET);
+                    laid(DESALTED, plant.route(from, PlantBuilder.front(coolers.get(j), Role.TUBE_INLET)));
+                } else laid(preheat(j), plant.route(from, PlantBuilder.front(coolers.get(j), Role.TUBE_INLET)));
                 from = PlantBuilder.front(coolers.get(j), Role.TUBE_OUTLET);
             }
             int n = coolers.size();
@@ -865,6 +1112,24 @@ public final class CrudeUnitPlant {
                 for (int k = h == heater ? 1 : 0; k < count(h, Role.RADIANT_OUTLET); k++) laid(CHARGE, plant.join(out, front(h, Role.RADIANT_OUTLET, k)));
             }
             laid(BOTTOMS, toOpen(PlantBuilder.front(exchanger, Role.SHELL_INLET), bottomsLine, out(plant.column, Role.BOTTOMS, 0)));
+        }
+
+        /**
+         * Where the pipes of {@code a} and of {@code b} stand in one run: a cell both hold, or two cells side by side (pipe blocks
+         * beside each other join), else null. A fired heater's crossover (convection outlet to radiant inlets) and its outlet line
+         * (radiant outlets onward) must be two runs, or the stream passes from the convection coil straight to the outlet and the
+         * radiant coil stands still (batch 2026-11-24-test-world-desalter, (i2): H-102's two lines were one junction, its radiant
+         * coil carried nothing, and V-101 stood at 299 K).
+         */
+        static @Nullable String joined(List<List<BlockPos>> a, List<List<BlockPos>> b) {
+            var in = new HashSet<BlockPos>();
+            for (var path : b) in.addAll(path);
+            for (var path : a)
+                for (var at : path) {
+                    if (in.contains(at)) return at.toShortString() + " in both";
+                    for (var d : Direction.values()) if (in.contains(at.relative(d))) return at.toShortString() + " beside " + at.relative(d).toShortString();
+                }
+            return null;
         }
 
         /**
@@ -902,16 +1167,18 @@ public final class CrudeUnitPlant {
 
         /** Every heater's coils fire to the tower's feed temperature (FIRING), once their registrations have applied. */
         public void fire() {
-            for (var h : heaters) fire(h);
+            for (var h : heaters) fire(h, input.feedTemperatureKelvin());
+            // The startup heater to the desalter's temperature: its burners fire only the shortfall, none once the crude comes hotter.
+            if (startupHeater != null) fire(startupHeater, STARTUP_OUTLET);
         }
 
-        private void fire(Vessel heater) {
+        private void fire(Vessel heater, double outlet) {
             var ids = com.wormzjl.icheme.world.level.block.EquipmentStructure.sideIdentities(plant.level, heater);
             var sides = com.wormzjl.icheme.science.equipment.HeatSides.of(heater.shape());
             for (int i = 0; i < Math.min(ids.length, sides.size()); i++) {
                 var r = plant.world.registrations().get(ids[i]);
                 if (r == null || r.device().heat() == null) throw new IllegalStateException("No registered " + sides.get(i).side() + " side on the heater");
-                var control = new com.wormzjl.icheme.runtime.fluid.HeatUnit.Control(com.wormzjl.icheme.runtime.fluid.HeatUnit.Mode.FIRING, input.feedTemperatureKelvin(), 0, 1);
+                var control = new com.wormzjl.icheme.runtime.fluid.HeatUnit.Control(com.wormzjl.icheme.runtime.fluid.HeatUnit.Mode.FIRING, outlet, 0, 1);
                 plant.world.edit(ids[i], r.revision(), r.device().withHeat(r.device().heat().withControl(control)), r.spec());
             }
         }
@@ -965,7 +1232,7 @@ public final class CrudeUnitPlant {
             for (var valve : plant.valves.entrySet()) plant.install(valve.getKey(), valve.getValue());
             for (var valve : shutoffs.entrySet()) shutoff(valve.getKey(), valve.getValue());
             // The casings turn only with their shaft trains (W3): a creative motor drives each pump, or a motor on FE (stage 5).
-            if (!options.motors()) for (var pump : pumps) plant.drive(pump);
+            if (!options.motors()) for (var pump : driven()) plant.drive(pump);
 
             // The supplies and the sinks.
             var preheat = options.preheat();
@@ -973,10 +1240,20 @@ public final class CrudeUnitPlant {
                 // The crude from storage into the charge pump; the fuel gas into the heater's burners.
                 // Shut until the heaters are lit ({@link #openCrude}): the crude fills the train through lit burners.
                 resize(feed, preheat.crudeBore());
-                supply(feed, preheat.crudeBore(), new FluidDeviceSpec(1, CRUDE_TEMPERATURE, CRUDE_SUPPLY, crude(catalog)), false);
+                // The crude carries its assay's stated contents, its salt with them (the sheet's crude feed carries the same).
+                var crudeSpec = new FluidDeviceSpec(1, CRUDE_TEMPERATURE, CRUDE_SUPPLY, crude(catalog));
+                if (preheat.desalting() != null) crudeSpec = crudeSpec.withContents(contents(catalog, input.assayId()));
+                supply(feed, preheat.crudeBore(), crudeSpec, false);
                 for (var fuel : fuels) {
-                    resize(fuel, preheat.fuelBore());
-                    supply(fuel, preheat.fuelBore(), new FluidDeviceSpec(1, 298.15, FUEL_SUPPLY, only(catalog, "Methane")));
+                    double bore = fuel.equals(startupFuel) ? java.util.Objects.requireNonNull(preheat.desalting()).startupFuelBore() : preheat.fuelBore();
+                    resize(fuel, bore);
+                    supply(fuel, bore, new FluidDeviceSpec(1, 298.15, FUEL_SUPPLY, only(catalog, "Methane")));
+                }
+                // The wash water, fresh, shut with the crude until the heaters are lit.
+                if (wash != null) {
+                    double bore = java.util.Objects.requireNonNull(preheat.desalting()).washBore();
+                    resize(wash, bore);
+                    supply(wash, bore, new FluidDeviceSpec(1, WATER_TEMPERATURE, WATER, FluidDeviceSpec.water(catalog).composition()), false);
                 }
             } else if (feed != null) supply(feed, options.feedBore(), new FluidDeviceSpec(1, input.feedTemperatureKelvin(), SUPPLY, crude(catalog)));
             var waterFluid = FluidDeviceSpec.water(catalog).composition();
@@ -1105,19 +1382,35 @@ public final class CrudeUnitPlant {
 
         /** The charge pump's fluid identity. */
         public long chargeId() {
-            var cell = ShapeRasterizer.fluidCell(chargePump.shape());
-            var at = chargePump.origin().offset(cell.x(), cell.y(), cell.z());
+            return fluidId(chargePump);
+        }
+
+        /** {@code vessel}'s fluid identity: its fluid cell's. */
+        public long fluidId(Vessel pump) {
+            var cell = ShapeRasterizer.fluidCell(pump.shape());
+            var at = pump.origin().offset(cell.x(), cell.y(), cell.z());
             if (!(plant.level.getBlockEntity(at) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity shell))
-                throw new IllegalStateException("No charge pump cell at " + at.toShortString());
+                throw new IllegalStateException("No pump cell at " + at.toShortString());
             return shell.fluidIdentity();
         }
 
-        /** Whether the charge pump's train has compiled with its driver and the driver's data socket is bound (always true without a
-         * charge pump). */
+        /** Every pump a drive turns: {@link #pumps} and the wash pump. */
+        public List<Vessel> driven() {
+            if (washPump == null) return pumps;
+            var all = new ArrayList<>(pumps);
+            all.add(washPump);
+            return all;
+        }
+
+        /** Whether the charge pump's train (and the wash pump's) has compiled with its driver and the driver's data socket is bound
+         * (always true without a charge pump). */
         public boolean chargeDriven() {
-            if (chargePump == null) return true;
-            var driver = plant.world.shafts().driverOf(chargeId());
-            return driver != null && drivePort(driver.id()) != null;
+            for (var pump : java.util.Arrays.asList(chargePump, washPump)) {
+                if (pump == null) continue;
+                var driver = plant.world.shafts().driverOf(fluidId(pump));
+                if (driver == null || drivePort(driver.id()) == null) return false;
+            }
+            return true;
         }
 
         /** The data socket of drive {@code unit} (a motor's or a creative motor's, its shaft unit the host), or null before its bind. */
@@ -1135,28 +1428,39 @@ public final class CrudeUnitPlant {
          */
         public void holdCharge(String[] failure) {
             if (chargePump == null) return;
-            long pump = chargeId();
+            // With a desalter its crude and wash valves hold the flows (D7): both pumps run on their curves, a flow loop on
+            // either would fight the valve in series with it.
+            if (washPump != null) {
+                IChemE.LOGGER.info("review_operation charge_pump wash_pump on their curves: the desalter's crude valve holds {} kg/s",
+                        String.format(Locale.ROOT, "%.2f", java.util.Objects.requireNonNull(options.preheat().desalting()).desalter().feedRate()));
+                return;
+            }
+            hold(chargePump, options.preheat().chargeSetFlow(), "charge_pump", failure);
+        }
+
+        /** {@code vessel}'s set flow {@code set}, m3/s at suction, held by its drive in REGULATE_FLOW, stopped until {@link #openCrude}. */
+        private void hold(Vessel vessel, double set, String what, String[] failure) {
+            long pump = fluidId(vessel);
             var old = plant.world.registrations().get(pump);
             var d = old.device();
             if (!(d.control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.Machine m)) {
-                failure[0] = "the charge pump's control is " + d.control();
+                failure[0] = "the " + what + "'s control is " + d.control();
                 return;
             }
-            double set = options.preheat().chargeSetFlow();
             plant.world.edit(pump, old.revision(), d.withControl(new com.wormzjl.icheme.science.fluid.network.FlowControl.Machine(m.law(), m.speed(), m.enabled(), set, m.setPressure())), old.spec());
             var driver = plant.world.shafts().driverOf(pump);
             // The drive regulates the pump over a data cable, a motor's or a creative motor's (part C of PUMP_SPEED_SHUT_VALVE_REVIEW.md).
             var from = drivePort(driver.id());
-            var to = PlantBuilder.port(plant, chargePump.origin(), com.wormzjl.icheme.science.equipment.CableMedium.DATA);
+            var to = PlantBuilder.port(plant, vessel.origin(), com.wormzjl.icheme.science.equipment.CableMedium.DATA);
             if (from == null || to == null) {
-                failure[0] = "no data port on the charge pump's " + (from == null ? "drive" : "casing");
+                failure[0] = "no data port on the " + what + "'s " + (from == null ? "drive" : "casing");
                 return;
             }
             PlantBuilder.lay(plant, List.of(from, to), com.wormzjl.icheme.science.equipment.CableMedium.DATA);
             var s = driver.settings();
             plant.world.shafts().queue(new com.wormzjl.icheme.runtime.fluid.ShaftTrains.Configure(driver.id(),
                     new com.wormzjl.icheme.runtime.fluid.ShaftUnit.Settings(false, com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_FLOW, s.setPoint(), s.powerLimit(), s.ratio())));
-            IChemE.LOGGER.info("review_operation charge_pump hold pump={} driver={} kind={} set_m3_s={} rated_m3_s={} rated_head_m={} shutoff_head_m={} design_speed_rpm={} wired={}", pump, driver.id(), driver.kind(),
+            IChemE.LOGGER.info("review_operation {} hold pump={} driver={} kind={} set_m3_s={} rated_m3_s={} rated_head_m={} shutoff_head_m={} design_speed_rpm={} wired={}", what, pump, driver.id(), driver.kind(),
                     String.format(Locale.ROOT, "%.5f", set), String.format(Locale.ROOT, "%.5f", m.law().ratedFlow()), String.format(Locale.ROOT, "%.2f", m.law().ratedHead()),
                     m.law() instanceof com.wormzjl.icheme.science.machine.CentrifugalPump c ? String.format(Locale.ROOT, "%.2f", c.head(0, 1)) : "-",
                     plant.world.shafts().unitOfDevice(pump) == null ? "-" : plant.world.shafts().unitOfDevice(pump).designSpeed(), options.motors());
@@ -1164,25 +1468,47 @@ public final class CrudeUnitPlant {
 
         /**
          * Starts the charge pump's drive (REGULATE_FLOW, {@link #holdCharge}) and opens the crude's supply (shut by {@link
-         * #finish} while the heaters light: the supply's 10 bar would push the crude through a standing pump).
+         * #finish} until the drive holds the charge: the supply's pressure would push the crude through a standing pump). The
+         * start calls it after the column's {@link #start}, so the charge line runs to the tower's feed from the crude's first
+         * tick (owner, 2026-11-26: the column's inlet is never closed); a desalter's pressure valve holds its outlet shut until
+         * the desalter stands at its set (D1).
          */
         public void openCrude() {
-            if (chargePump != null) {
-                var driver = plant.world.shafts().driverOf(chargeId());
+            for (var pump : java.util.Arrays.asList(chargePump, washPump)) {
+                if (pump == null) continue;
+                var driver = plant.world.shafts().driverOf(fluidId(pump));
                 var s = driver.settings();
+                // REGULATE_FLOW by name: the start opens the crude on the tick it holds the charge, before the drive's queued
+                // configure (holdCharge's) applies, and the drive's settings still read its default SPEED.
+                // With a desalter both run at speed on their curves (D7, holdCharge).
+                var mode = washPump != null ? com.wormzjl.icheme.science.machine.ShaftTrain.Mode.SPEED : com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_FLOW;
                 plant.world.shafts().queue(new com.wormzjl.icheme.runtime.fluid.ShaftTrains.Configure(driver.id(),
-                        new com.wormzjl.icheme.runtime.fluid.ShaftUnit.Settings(true, s.mode(), s.setPoint(), s.powerLimit(), s.ratio())));
-                IChemE.LOGGER.info("review_operation charge_pump start driver={} mode={}", driver.id(), s.mode());
+                        new com.wormzjl.icheme.runtime.fluid.ShaftUnit.Settings(true, mode, s.setPoint(), s.powerLimit(), s.ratio())));
+                IChemE.LOGGER.info("review_operation {} start driver={} mode={}", pump == chargePump ? "charge_pump" : "wash_pump", driver.id(), mode);
             }
-            long id = id(feed);
-            var r = plant.world.registrations().get(id);
-            if (!r.device().generatorEnabled()) plant.world.edit(id, r.revision(), r.device().withGeneratorEnabled(true), r.spec());
+            // The crude and the wash water together.
+            for (var at : java.util.Arrays.asList(feed, wash)) {
+                if (at == null) continue;
+                long id = id(at);
+                var r = plant.world.registrations().get(id);
+                if (!r.device().generatorEnabled()) plant.world.edit(id, r.revision(), r.device().withGeneratorEnabled(true), r.spec());
+            }
         }
 
-        /** The crude's temperature at the charge line's end, K (NaN before it holds any). */
+        /**
+         * The crude's temperature at the charge line's end, K: its node's state where it is one, else its line gauge (a pipe
+         * that is no node of its island has no state; F1 of batch 2026-11-27-port-lines-and-desalter-unit), else NaN.
+         */
         public double chargeTemperature() {
-            var state = plant.world.view(id(chargeEnd)).state();
-            return state == null ? Double.NaN : state.temperature();
+            var view = plant.world.view(id(chargeEnd));
+            if (view.state() != null) return view.state().temperature();
+            var gauge = gauge(view);
+            return gauge == null ? Double.NaN : gauge.temperature();
+        }
+
+        /** A view's line gauge, or null where it has none. */
+        private static com.wormzjl.icheme.runtime.fluid.FluidView.Reading gauge(com.wormzjl.icheme.runtime.fluid.FluidView view) {
+            return view.pipeInfo() == null ? null : view.pipeInfo().reading();
         }
 
         /** Whether the charge line is full to the tower's feed line and at the feed temperature, within {@link #HOT_BAND} K. */
@@ -1190,33 +1516,196 @@ public final class CrudeUnitPlant {
             return plant.world.view(id(chargeEnd)).status().startsWith("FULL") && chargeTemperature() >= input.feedTemperatureKelvin() - HOT_BAND;
         }
 
+        /**
+         * The share of V-101's capacity by which its contents rise above their last high for {@link #fillAdvanced}, and within
+         * which of its capacity they stand full ({@link #filled}).
+         */
+        public static final double FILL_PROGRESS = .01;
+        private double mostVolume = Double.NEGATIVE_INFINITY;
+        private boolean fillAdvanced;
+        private int filling;
+
+        /**
+         * Whether V-101 stands full (always true without a desalter): its contents fill its capacity to within
+         * {@link #FILL_PROGRESS} of it and hold no gas. V-101 is a desalter unit (batch 2026-11-26-desalter-unit): its contents
+         * are the unit's, read through its view by volume ({@code levelRead}). The unit states them at its set from the first
+         * gram and a gas-free fill holds no gas (option (f1)), so neither its pressure nor its gas tells how far it filled. The
+         * unit draws no oil until its contents reach its capacity, and the column no longer waits on it (owner, 2026-11-26:
+         * its inlet is never closed). The start waits on it before it reads the feed ({@link #fed}), and its end needs it.
+         * Logs every 600 calls, and at every call while full.
+         */
+        public boolean filled() {
+            fillAdvanced = false;
+            if (desalter == null) return true;
+            var read = plant.world.levelRead(fluidId(desalter));
+            var s = read == null ? null : read.state();
+            if (s == null) return false;
+            double[] v = s.phaseVolumes();
+            if (s.volume() >= mostVolume + FILL_PROGRESS * s.capacity()) {
+                mostVolume = s.volume();
+                fillAdvanced = true;
+            }
+            boolean full = !(v[2] > 0) && s.volume() >= (1 - FILL_PROGRESS) * s.capacity();
+            if (full || filling++ % 600 == 0)
+                IChemE.LOGGER.info("review_operation filling t={} full={} gas_m3={} oil_m3={} water_m3={} capacity_m3={} P_kPa={} T_K={} status=\"{}\"", plant.world.onlineTick(), full,
+                        String.format(Locale.ROOT, "%.2f", v[2]), String.format(Locale.ROOT, "%.2f", v[0]), String.format(Locale.ROOT, "%.3f", v[1]),
+                        String.format(Locale.ROOT, "%.1f", s.capacity()), String.format(Locale.ROOT, "%.1f", s.pressure() / 1000),
+                        String.format(Locale.ROOT, "%.1f", s.temperature()), plant.world.view(fluidId(desalter)).status());
+            return full;
+        }
+
+        /** How far V-101 may stand below its mixed inlet temperature ({@link #mixedInlet}) and count as warm, K. */
+        public static final double WARM_BAND = 10;
+        /** V-101's mixed inlet temperature, K, from its first read's pressure ({@link #cold}); NaN before it. */
+        private double mixed = Double.NaN;
+
+        /**
+         * Why V-101 is too cold to desalt, or null where it is warm (always without a desalter): its temperature at least its
+         * mixed inlet temperature ({@link #mixedInlet}, at its pressure as first read) less {@link #WARM_BAND} (the owner's
+         * (k2), 2026-11-27: in place of the startup heater's set outlet less the band, which the cold wash keeps V-101 8 to 9 K
+         * under). Cold crude settles badly: at 299 K the crude stands at 11.6 mPa s, the field's drop is the 0.1 mm floor and
+         * the carry-over law sends 98.9 % of the wash out with the oil (batch 2026-11-24-test-world-desalter, (i2), run 55; at
+         * 393 K and 1.39 mPa s none).
+         */
+        public @Nullable String cold() {
+            if (desalter == null) return null;
+            var read = plant.world.levelRead(fluidId(desalter));
+            var s = read == null ? null : read.state();
+            if (s != null && Double.isNaN(mixed)) mixed = mixedInlet(plant.world.model(), input, s.pressure());
+            if (s != null && s.temperature() >= mixed - WARM_BAND) return null;
+            return String.format(Locale.ROOT, "the desalter is cold: %s K against its mixed inlet's %.2f K", s == null ? "no state" : String.format(Locale.ROOT, "%.1f", s.temperature()), mixed);
+        }
+
+        /**
+         * V-101's mixed inlet temperature, K (the owner's (k2), 2026-11-27): the crude, the design's feed {@code design} at
+         * the startup heater's set outlet ({@link #STARTUP_OUTLET}), mixed with its wash, {@link #WASH_SHARE} of the crude's
+         * oil by mass of water at {@link #WATER_TEMPERATURE} (the streams the plant sets: the crude supply carries the design's
+         * feed, the wash line {@link #WASH_SHARE} of its oil), at {@code pressure}, Pa: their fluid enthalpies summed and
+         * that sum's equilibrium (an adiabatic mix). The heater's set outlet, not its reading: a cold heater would make a cold
+         * mix and pass a cold desalter. NaN where the mix has no equilibrium.
+         */
+        public static double mixedInlet(FluidThermodynamics model, V3ColumnInput design, double pressure) {
+            var ids = model.components();
+            double[] crude = new double[ids.size()], flows = design.feedComponentMolarFlowsMolPerSecond();
+            for (int c = 0; c < flows.length; c++) {
+                int i = ids.indexOf(design.componentBasis().componentId(c));
+                if (i >= 0) crude[i] += flows[c];
+            }
+            int water = ids.indexOf("Water");
+            double[] mw = model.molecularWeights();
+            double oil = 0;
+            for (int i = 0; i < crude.length; i++) if (i != water) oil += crude[i] * mw[i];
+            double[] wash = new double[crude.length], both = crude.clone();
+            wash[water] = WASH_SHARE * oil / mw[water];
+            both[water] += wash[water];
+            double h = model.flashTP(STARTUP_OUTLET, pressure, crude.clone(), () -> {}).fluidEnthalpy() + model.flashTP(WATER_TEMPERATURE, pressure, wash.clone(), () -> {}).fluidEnthalpy();
+            var mix = model.equilibriumPH(STARTUP_OUTLET, pressure, h, both, () -> {});
+            return mix == null ? Double.NaN : mix.temperature();
+        }
+
+        /** Whether the last {@link #filled} read V-101's contents {@link #FILL_PROGRESS} of its capacity above their earlier high. */
+        public boolean fillAdvanced() {
+            return fillAdvanced;
+        }
+
         /** The start waits for the charge line within this many K of the feed temperature, at most this many ticks. */
         public static final double HOT_BAND = 10;
         public static final int HOT_TICKS = 200;
         private int warming;
 
-        /** Whether the column may start: no heaters, the charge line hot, or {@link #HOT_TICKS} gone; logs every 600 ticks. */
+        /**
+         * Whether the start reads the feed ({@link #fed}): no heaters, the charge line hot, or {@link #HOT_TICKS} gone; logs
+         * every 600 ticks. The column started before the crude opened, so it no longer waits on this.
+         */
         public boolean warmed() {
             if (chargeEnd == null) return true;
             boolean hot = hot();
             if (hot || ++warming % 600 == 0 || warming <= 200 && warming % 20 == 0 || warming >= HOT_TICKS) {
-                var outlets = new ArrayList<String>();
-                for (var h : heaters) {
-                    var ids = com.wormzjl.icheme.world.level.block.EquipmentStructure.sideIdentities(plant.level, h);
-                    for (long id : ids) {
-                        var heat = plant.world.view(id).heat();
-                        outlets.add(heat == null ? "-" : String.format(Locale.ROOT, "%.1f/%.0fkW", heat.outletTemperature(), heat.heatWatt() / 1000));
-                        long burners = plant.world.burners().burnersOf(id);
-                        if (burners != 0) {
-                            var b = plant.world.burners().view(burners);
-                            outlets.add(b == null ? "burners -" : String.format(Locale.ROOT, "burners demand=%.0fkW fired=%.0fkW fuel=%.3fkg/s %s", b.demand() / 1000, b.fired() / 1000, b.fuelFlow(), b.alarms()));
-                        }
-                    }
-                }
+                var outlets = heaterReadings();
                 IChemE.LOGGER.info("review_operation warming ticks={} hot={} charge_K={} charge=\"{}\" heaters={} crude=\"{}\"", warming, hot,
                         String.format(Locale.ROOT, "%.1f", chargeTemperature()), plant.world.view(id(chargeEnd)).status(), outlets, plant.world.view(id(feed)).status());
             }
             return hot || warming >= HOT_TICKS;
+        }
+
+        /** Each fired heater's sides, outlet K and duty kW, with their burners' demand, firing, fuel and alarms. */
+        private List<String> heaterReadings() {
+            var outlets = new ArrayList<String>();
+            for (var h : heaters) {
+                var ids = com.wormzjl.icheme.world.level.block.EquipmentStructure.sideIdentities(plant.level, h);
+                for (long id : ids) {
+                    var heat = plant.world.view(id).heat();
+                    outlets.add(heat == null ? "-" : String.format(Locale.ROOT, "%.1f/%.0fkW", heat.outletTemperature(), heat.heatWatt() / 1000));
+                    long burners = plant.world.burners().burnersOf(id);
+                    if (burners != 0) {
+                        var b = plant.world.burners().view(burners);
+                        outlets.add(b == null ? "burners -" : String.format(Locale.ROOT, "burners demand=%.0fkW fired=%.0fkW fuel=%.3fkg/s %s", b.demand() / 1000, b.fired() / 1000, b.fuelFlow(), b.alarms()));
+                    }
+                }
+            }
+            return outlets;
+        }
+
+        /**
+         * The share of the design feed's moles the column's feed carries, at least, for {@link #fed} and at the review's end.
+         * The charge pump holds 1.05 times the design flow, and V-101, full, passes on what it takes in less its brine, so a
+         * running start reads near the design (the column's feed valve regulates on its feed account, up to twice its aim). A
+         * feed valve that stays shut, or a trickle at its crossing, reads near zero (batch 2026-11-24-test-world-desalter, run
+         * 33: the review passed with nothing through V-101).
+         */
+        public static final double FEED_SHARE = .5;
+        /**
+         * The least molar mass of a feed that carries the charge, kg/mol: the crude reads 0.224, the line's placeholder
+         * nitrogen 0.028 and water 0.018 (batch 2026-11-24-test-world-desalter, finding (N)).
+         */
+        public static final double CHARGE_MOLAR_MASS = .05;
+        /**
+         * How long the feed carries the charge before {@link #fed} holds, online ticks: past the line's placeholder gas (run 45:
+         * 812 kg in H-101's line, a few seconds of half the design feed) and a first slug at the valve's opening.
+         */
+        public static final int FED_TICKS = 300;
+        /** {@link #fed} reads the column's feed every this many calls, and logs every {@code FED_LOG} reads. */
+        static final int FED_READ = 20, FED_LOG = 15;
+        private long fedSince = -1;
+        private int fedCalls;
+
+        /**
+         * Whether the column's feed carries the charge: its accepted nozzle reading at least {@link #FEED_SHARE} of the design
+         * feed's moles, at a molar mass of at least {@link #CHARGE_MOLAR_MASS}, with the feed valve's island not held, at every
+         * read for {@link #FED_TICKS} online ticks (owner, 2026-11-26: the start ends only on a column that the charge feeds;
+         * run 54: a held island's last reading carried the charge for 300 ticks while nothing moved). Logs the reading, the feed valve's
+         * status and flow and V-101's pressure every {@link #FED_LOG} reads and when the reading starts or stops carrying.
+         */
+        public boolean fed() {
+            if (fedCalls++ % FED_READ != 0) return false;
+            long now = plant.world.onlineTick();
+            var view = AssemblyService.operation(plant.level, plant.column.origin(), null);
+            var feed = view == null ? null : view.compositions().stream().filter(c -> c.kind() == OperationView.CompositionKind.FEED).findFirst()
+                    .map(OperationView.Composition::state).orElse(null);
+            double design = java.util.Arrays.stream(input.feedComponentMolarFlowsMolPerSecond()).sum();
+            String valve = "-";
+            boolean advancing = false;
+            var unit = plant.world.column(plant.position(plant.column.origin()));
+            if (unit != null) for (var s : unit.stations())
+                if (s.port() == com.wormzjl.icheme.science.plant.column.Port.FEED) {
+                    var v = plant.world.view(s.valve());
+                    valve = String.format(Locale.ROOT, "%s %.3f kg/s", v.status(), v.massFlow());
+                    advancing = !v.status().startsWith("HELD");
+                }
+            // A held island keeps its last accepted reading and advances no time: it carries nothing (run 54).
+            boolean carries = advancing && feed != null && feed.source() == OperationView.ReadingSource.NOZZLE && feed.molarFlow() >= FEED_SHARE * design
+                    && feed.massFlow() >= CHARGE_MOLAR_MASS * feed.molarFlow();
+            boolean changed = carries != fedSince >= 0;
+            if (!carries) fedSince = -1;
+            else if (fedSince < 0) fedSince = now;
+            if (changed || fedCalls / FED_READ % FED_LOG == 0) {
+                var held = desalter == null ? null : plant.world.view(fluidId(desalter)).state();
+                IChemE.LOGGER.info("review_operation fed t={} carries={} since={} source={} mol_s={} kg_s={} design_mol_s={} feed_valve=\"{}\" desalter_kPa={}", now, carries, fedSince,
+                        feed == null ? "-" : feed.source(), feed == null ? "-" : String.format(Locale.ROOT, "%.2f", feed.molarFlow()),
+                        feed == null ? "-" : String.format(Locale.ROOT, "%.2f", feed.massFlow()), String.format(Locale.ROOT, "%.2f", design), valve,
+                        held == null ? "-" : String.format(Locale.ROOT, "%.1f", held.pressure() / 1000));
+            }
+            return fedSince >= 0 && now - fedSince >= FED_TICKS;
         }
 
         /** The pure component {@code id} on the network's axis, as mole fractions. */
@@ -1242,7 +1731,11 @@ public final class CrudeUnitPlant {
             return z;
         }
 
-        /** Lights the heaters (FIRING), when the plant has any. */
+        /**
+         * Puts the heaters on their design set points (FIRING), when the plant has any: H-101's coils at the tower's feed
+         * temperature, H-102's at {@link #STARTUP_OUTLET}. A built fired heater fires at {@code HeatUnit.FIRING}'s 300 °C until
+         * then, so the start calls this before any crude moves (owner, 2026-11-25: "the setpoint is wrong from the beginning").
+         */
         public void light(String[] failure) {
             if (heater != null) try {
                 fire();
@@ -1263,7 +1756,9 @@ public final class CrudeUnitPlant {
             // And every heater's burners powered (builds 5b read NO POWER for 10 to 30 s after the crude opened). Not their firing:
             // an empty coil's island has nothing to solve, so its burners get no demand until the crude arrives (build 5c waited
             // on it for ten minutes).
-            for (var h : heaters)
+            var fired = new ArrayList<>(heaters);
+            if (startupHeater != null) fired.add(startupHeater);
+            for (var h : fired)
                 for (long id : com.wormzjl.icheme.world.level.block.EquipmentStructure.sideIdentities(plant.level, h)) {
                     long burners = plant.world.burners().burnersOf(id);
                     if (burners == 0) continue;
@@ -1366,6 +1861,7 @@ public final class CrudeUnitPlant {
             if (heater != null) {
                 var units = new ArrayList<>(coolers);
                 units.addAll(heaters);
+                if (startupHeater != null) units.add(startupHeater);
                 for (var v : plant.structures)
                     if (v.shape().kind() == Kind.EXCHANGER && !coolers.contains(v) && !condensers.contains(v)) units.add(v);
                 for (var v : units) {
@@ -1385,6 +1881,27 @@ public final class CrudeUnitPlant {
                 IChemE.LOGGER.info("review_operation t={} charge_pump status=\"{}\" fuel=\"{}\"", ticks, plant.world.view(id(PlantBuilder.front(pump, Role.DISCHARGE))).status(),
                         fuels.stream().map(f -> plant.world.view(id(f)).status()).toList());
                 if (chargePump != null) chargeCheck(ticks, n);
+                if (desalter != null) {
+                    var held = plant.world.view(fluidId(desalter));
+                    // Its built-in controls (D1, D2): its pressure, its interface over its body bottom and its water layer.
+                    var state = held.state();
+                    var geometry = held.tank() == null ? null : held.tank().geometry();
+                    double water = state == null ? Double.NaN : state.phaseVolumes()[1];
+                    IChemE.LOGGER.info("review_operation t={} desalter status=\"{}\" T_K={} P_kPa={} interface_m={} water_m3={} wash=\"{}\" brine=\"{}\"", ticks, held.status(),
+                            state == null ? "-" : String.format(Locale.ROOT, "%.1f", state.temperature()), state == null ? "-" : String.format(Locale.ROOT, "%.1f", state.pressure() / 1000),
+                            geometry == null || state == null ? "-" : String.format(Locale.ROOT, "%.3f", geometry.heightAt(Math.min(water, geometry.capacity()))),
+                            state == null ? "-" : String.format(Locale.ROOT, "%.3f", water), plant.world.view(id(wash)).status(), plant.world.view(id(ends.get(BRINE))).status());
+                    // Its salt over the last slice, mg of sodium chloride per kg of oil, and each nozzle's line flow (F3).
+                    var salt = held.tank() == null ? null : held.tank().desalter();
+                    IChemE.LOGGER.info("review_operation t={} desalter salt_in_mg_kg={} salt_out_mg_kg={} removed={} wash_kg_kg={}", ticks,
+                            salt == null || salt.saltIn() == null ? "-" : String.format(Locale.ROOT, "%.3f", salt.saltIn()),
+                            salt == null || salt.saltOut() == null ? "-" : String.format(Locale.ROOT, "%.3f", salt.saltOut()),
+                            salt == null || salt.removed() == null ? "-" : String.format(Locale.ROOT, "%.4f", salt.removed()),
+                            salt == null || salt.wash() == null ? "-" : String.format(Locale.ROOT, "%.4f", salt.wash()));
+                    for (var o : held.outlets())
+                        IChemE.LOGGER.info("review_operation t={} desalter nozzle face={} port={} kg_s={}", ticks, o.face(), o.port(), String.format(Locale.ROOT, "%.3f", o.massFlow()));
+                }
+                IChemE.LOGGER.info("review_operation t={} burners heaters={}", ticks, heaterReadings());
             }
             if (view.solve() != null)
                 IChemE.LOGGER.info("review_operation t={} solve trigger={} route={} age_s={}", ticks, view.solve().trigger(), view.solve().route(),
@@ -1401,6 +1918,11 @@ public final class CrudeUnitPlant {
          * the end's position (the last pipe's).
          */
         public BlockPos line(Vessel vessel, Role role, int n, boolean outward, @Nullable BlockState end, String name) {
+            return line(vessel, role, n, outward, end, name, true);
+        }
+
+        /** {@link #line(Vessel, Role, int, boolean, BlockState, String)}, its valve left out where {@code valve} is false (a line the equipment's own valve works). */
+        public BlockPos line(Vessel vessel, Role role, int n, boolean outward, @Nullable BlockState end, String name, boolean valve) {
             var from = front(vessel, role, n);
             var d = out(vessel, role, n);
             int pipes = options.shutoffs() ? 5 : 3;
@@ -1411,7 +1933,7 @@ public final class CrudeUnitPlant {
                     throw new IllegalStateException(role + " line blocked at " + at.toShortString());
             }
             for (int k = 0; k < (end == null ? pipes - 1 : pipes); k++) plant.pipe(from.relative(d, k));
-            plant.valves.put(from.relative(d), outward ? d : d.getOpposite());
+            if (valve) plant.valves.put(from.relative(d), outward ? d : d.getOpposite());
             if (options.shutoffs()) {
                 shutoffs.put(from.relative(d, 3), d);
                 lines.put(name, from.relative(d, 3));
@@ -1430,8 +1952,9 @@ public final class CrudeUnitPlant {
 
         /**
          * The charge pump's flow against its set flow, both at suction (its live suction density), its drive's speed against its
-         * top and its status, logged at every report. The pump stands dead-headed until the column's start opens its feed valve,
-         * and its drive regulates only on a flow: the check waits for the first report at least {@link #CHARGE_TICKS} online
+         * top and its status, logged at every report. The column starts before the crude opens, so the pump's line runs to the
+         * tower's feed valve from its first flow (with a desalter, through the desalter's pressure valve, shut until the desalter
+         * stands at its set), and its drive regulates only on a flow: the check waits for the first report at least {@link #CHARGE_TICKS} online
          * ticks (at least 6 of the drive's decisions) after the first report that saw the pump's flow ({@link #chargeFlowing}).
          * There, once, the flow lies within 2 % of the set flow and the drive below its top speed (a creative motor's set speed, with
          * none its pump's design speed; a
@@ -1450,7 +1973,8 @@ public final class CrudeUnitPlant {
                     : plant.world.shafts().setSpeed(driver.id());
             var discharge = plant.world.view(id(PlantBuilder.front(chargePump, Role.DISCHARGE)));
             IChemE.LOGGER.info("review_operation t={} charge_pump suction_kPa={} discharge_kPa={} rise_kPa={}", ticks, state == null ? "-" : String.format(Locale.ROOT, "%.1f", state.pressure() / 1000),
-                    discharge.state() == null ? "-" : String.format(Locale.ROOT, "%.1f", discharge.state().pressure() / 1000),
+                    discharge.state() != null ? String.format(Locale.ROOT, "%.1f", discharge.state().pressure() / 1000)
+                            : gauge(discharge) != null ? String.format(Locale.ROOT, "%.1f", gauge(discharge).pressure() / 1000) : "-",
                     view.devicePressureChange() == null ? "-" : String.format(Locale.ROOT, "%.1f", view.devicePressureChange() / 1000));
             IChemE.LOGGER.info("review_operation t={} charge_pump set_m3_s={} flow_m3_s={} kg_s={} suction_kg_m3={} speed_rpm={} top_rpm={} speed_share={} mode={} status=\"{}\"", ticks,
                     String.format(Locale.ROOT, "%.5f", set), String.format(Locale.ROOT, "%.5f", flow), String.format(Locale.ROOT, "%.2f", view.massFlow()),

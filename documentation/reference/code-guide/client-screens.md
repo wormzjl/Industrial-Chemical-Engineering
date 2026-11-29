@@ -84,6 +84,7 @@ A machine page: the server opens it (`MachineNetwork.hasPage`; a casing's Drive 
 - **A choice's hover** (`KitDoor.choice`): a choice row's hover stands beside the door column, level with its row, so it covers none of the list; other hovers stand at the pointer.
 - **A control valve with no signal** (`FluidNetwork.ValveData.noSignal`): the message display reads NO SIGNAL in place of the engine's words, not again under the opening; the Set point shows for the selected sensor's kind only. The screen rebuilds when the published choices or the selection change.
 - **A desalter's status** (`runtime/fluid/DesalterStatus`): one clause in the owner's order NO FIELD (its store unpowered; it replaces the store's NO POWER), GASSING, NO WASH WATER (the wash share known and under 0.5 %), else none; `FluidDeviceScreen.clauseText` says its word in the client's words (`status.no_field`, `status.gassing`, `status.no_wash_water`), the clause's reason and remedy in the status line's hover. The field's draw and store stay in the Power group.
+- **A desalter's Controls** (`DeviceColumn.desalterControls`): its pressure set, interface set, feed rate and wash ratio, entries for an editor prefilled with the set each built-in valve holds (`FluidNetwork.DesalterSets`: the player's, else the shape's default), meters for a reader, then the Interface reading; the sets lead so no widget moves as readings change. Apply sends them on the device's edit form (`Controls.desalter`), a queued edit.
 - **Converters and stills** lead the device column with their groups (`DeviceColumn.Input.lead`); a converter's Apply sends `ConverterEditPayload`, admitted as a queued edit.
 - **Accessories**: `Controls` carries `blanket` and `relief` (Pa absolute, 0 none); drafts start at the fitted value or `DEFAULT_BLANKET`, `DEFAULT_RELIEF`; the server keeps each in its valve's range.
 - **Controllers**: the screen keeps drafts through publications and refuses to apply an enabled loop with a disconnected input or output; sensor hovers show coordinates and the attached id. The DCS column page has no glass.
@@ -128,4 +129,4 @@ The status words, the overview table, the Solids rows and a heat side's status w
 - `MachineScreen` keeps its own name entry (no follow, no Enter), unlike the screens on `NameEntry`.
 - `EquipmentConstructorScreen` and `PipelineToolScreen` do not draw their frame in one batch: their `PaintSwatch` widgets fill straight on `GuiGraphics`. `GaugeScreen`, `MachineScreen`, `ControlPanelScreen`, `FluidDeviceScreen` (and the assembly and datasheet screens) do.
 
-**Snapshot:** `12fcece02`, 2026-11-29.
+**Snapshot:** `bfb1f9b4c`, 2026-11-30.

@@ -125,6 +125,21 @@ public final class Integrity {
     private record Booked(PassiveIntervalSolver.Result result, long end) {
     }
 
+    /**
+     * A desalter unit's contents at its last cycle (batch 2026-11-26-desalter-unit, option O-j (j1)): its vessel is no node of
+     * any island, so each cycle hands its table's state as a node value, on the table's own compound list, read as a
+     * vessel's island node is.
+     */
+    private record Unit(PassiveNetwork.Reservoir node, List<String> compounds, com.wormzjl.icheme.science.solute.TagModel tags, long end) {
+    }
+
+    private final Map<Long, Unit> units = new HashMap<>();
+
+    /** Desalter unit {@code id}'s contents as {@code node}, on {@code model}'s list, at its cycle of online tick {@code end}. */
+    void unitBooked(long id, PassiveNetwork.Reservoir node, com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model, long end) {
+        units.put(id, new Unit(node, model.components(), model.tagModel(), end));
+    }
+
     private static final class Record {
         /**
          * Wall loss (mm), the scale (m²K/W), (WP4d-3) the salt load, kg of salt per m² of the side's wetted wall, and (WPK-1)
@@ -533,6 +548,7 @@ public final class Integrity {
             var latest = topology.latest();
             walls.keySet().removeIf(id -> !latest.containsKey(id));
             islands.keySet().removeIf(island -> !live(island));
+            units.keySet().removeIf(id -> !walls.containsKey(id));
         }
         var active = topology.active();
         for (int k = 0; k < limit && sweepAt < sweep.size(); k++) {
@@ -660,8 +676,20 @@ public final class Integrity {
         final boolean solids;
         Map<Long, PassiveStepSolver.PipeObservation> rows;
         Map<Long, PipeTransfer> transfers;
+        /** A desalter unit's contents, where this view is of one (no island result). */
+        final PassiveNetwork.Reservoir unit;
+
+        View(Unit u) {
+            result = null;
+            compounds = u.compounds();
+            tags = u.tags();
+            flows = new double[0];
+            solids = false;
+            unit = u.node();
+        }
 
         View(PassiveIntervalSolver.Result result, List<String> compounds, com.wormzjl.icheme.science.solute.TagModel tags) {
+            this.unit = null;
             this.result = result;
             this.compounds = compounds;
             this.tags = tags;
@@ -749,6 +777,16 @@ public final class Integrity {
             long id = e.getKey();
             Long island = owner.apply(id);
             var b = island == null ? null : islands.get(island);
+            if (b == null && w.kind == Kind.VESSEL && units.containsKey(id)) {
+                // A desalter unit's vessel: its last cycle's contents (O-j (j1)).
+                var u = units.get(id);
+                if (u.end <= w.evaluated) continue;
+                evaluate(id, w, new View(u));
+                w.evaluated = u.end;
+                last = id;
+                done++;
+                continue;
+            }
             if (b == null || b.end <= w.evaluated) continue;
             var view = views.get(island);
             if (view == null || view.result != b.result) {
@@ -877,14 +915,15 @@ public final class Integrity {
         var r = topology.active().get(id);
         if (r == null) return;
         var metal = r.spec().metallurgy();
-        var g = view.result.graph();
+        var g = view.result == null ? null : view.result.graph();
         PassiveNetwork.Reservoir node = null, cold = null;
         long pipe = 0;
         int edge = -1;
         switch (w.kind) {
             case VESSEL -> {
                 Integer n = view.nodes.get(id);
-                if (n != null && !g.reservoirs().get(n).empty()) node = g.reservoirs().get(n);
+                if (view.unit != null) node = view.unit.empty() ? null : view.unit;
+                else if (n != null && !g.reservoirs().get(n).empty()) node = g.reservoirs().get(n);
             }
             case HEAT_SIDE -> {
                 pipe = PhysicalFluidTopology.sideIdentity(id);

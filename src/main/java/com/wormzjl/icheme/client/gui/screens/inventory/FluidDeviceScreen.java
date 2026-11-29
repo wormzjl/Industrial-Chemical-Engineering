@@ -587,6 +587,14 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         fields.put("pressure",new NumericDraft(c.pressure(),pressureUnit));fields.put("diameter",new NumericDraft(c.diameter()));
         fields.put("blanket",new NumericDraft(c.blanket()>0?c.blanket():com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.DEFAULT_BLANKET,pressureUnit));
         fields.put("relief",new NumericDraft(c.relief()>0?c.relief():com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.DEFAULT_RELIEF,pressureUnit));
+        // A desalter's set points (batch 2026-11-24-test-world-desalter, D3): each entry prefilled with the set its valve holds.
+        if(c.desalter()!=null){
+            fields.put("desalter_pressure",new NumericDraft(c.desalter().pressure(),pressureUnit));
+            fields.put("interface_height",new NumericDraft(c.desalter().interfaceHeight()));
+            // D7: the crude feed rate, kg/s, and the wash ratio, % of the crude by mass.
+            fields.put("feed_rate",new NumericDraft(c.desalter().feedRate()));
+            fields.put("wash_ratio",new NumericDraft(100*c.desalter().washRatio()));
+        }
         fields.put("volumeFlow",new NumericDraft(c.volumeFlow(),flowRateUnit));fields.put("maximumAddedPressure",new NumericDraft(c.maximumAddedPressure(),pressureUnit));
         if(c.tower()!=null){
             towerAuto=c.tower().mode()==com.wormzjl.icheme.science.fluid.network.CoolingTower.Mode.TARGET_TEMPERATURE;
@@ -699,7 +707,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var next=flowRateUnit.next();if(convertUnit(next,"volumeFlow","massFlow","converterRate")){flowRateUnit=next;ClientConfig.flowTime(next);rebuild();}
     }
     private void togglePressure(){
-        var next=pressureUnit.next();if(convertUnit(next,"pressure","maximumAddedPressure","blanket","relief")){pressureUnit=next;ClientConfig.pressure(next);rebuild();}
+        var next=pressureUnit.next();if(convertUnit(next,"pressure","maximumAddedPressure","blanket","relief","desalter_pressure")){pressureUnit=next;ClientConfig.pressure(next);rebuild();}
     }
     private void rebuild(){
         rebuildNext=false;String focused=editors.entrySet().stream().filter(e->e.getValue()==getFocused()).map(Map.Entry::getKey).findFirst().orElse(null);
@@ -918,7 +926,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var controls=new FluidNetwork.Controls(fields.get("temperature").si(),fields.get("pressure").si(),
                 fields.get("diameter").value(),PipeResistance.DEFAULT_ROUGHNESS_METRES,fields.get("volumeFlow").si(),
                 fields.get("maximumAddedPressure").si(),composition.moleFractions(),solids(),fields.get("maximumPressureRatio").value(),powerOn?FluidNetwork.Power.ON:FluidNetwork.Power.OFF,valveSource,fields.get("massFlow").si(),
-                heatControl(),towerControl()).withBlanket(blanket()?fields.get("blanket").si():0).withRelief(relief()?fields.get("relief").si():0).withSensor(valveSensor).withContentsOf(contentsOf);
+                heatControl(),towerControl()).withBlanket(blanket()?fields.get("blanket").si():0).withRelief(relief()?fields.get("relief").si():0).withSensor(valveSensor).withContentsOf(contentsOf).withDesalter(desalterForm());
             var form=still()!=null?controls.withStill(stillDrafts.controls(fields)):controls;
             submit("apply",generalDraft,command->FluidNetwork.sendEdit(menu,revision,command,form));
             saveName();
@@ -1564,6 +1572,21 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     }
     private String quantity(double value,String unit){return DeviceMeters.quantity(value,unit);}
     private String value(double v){return DeviceMeters.value(v);}
+    /** A desalter's set points as published (D3), or null for a device without its controls. */
+    private @Nullable FluidNetwork.DesalterSets desalterSets(){var data=menu.clientData();return data==null?null:data.controls().desalter();}
+    /** The desalter's Controls group's texts: each set point its valve holds, and the interface the published state reads. */
+    private DeviceColumn.DesalterControls desalterControls(){
+        var s=desalterSets();var view=menu.clientData().view();var state=view.state();var tank=view.tank();
+        String reading=state==null||tank==null?"—":value(tank.geometry().heightAt(Math.min(state.phaseVolumes()[1],tank.geometry().capacity())));
+        return new DeviceColumn.DesalterControls(pressureUnit.number(s.pressure()),value(s.interfaceHeight()),reading,value(s.feedRate()),value(100*s.washRatio()));
+    }
+    /** The desalter's set points to send (D3): the entries as they stand. */
+    private @Nullable FluidNetwork.DesalterSets desalterForm(){
+        var s=desalterSets();if(s==null)return null;
+        // A ratio entry left alone sends the set it showed, exactly.
+        double ratio=fields.get("wash_ratio").value()/100;if(Math.abs(ratio-s.washRatio())<=1e-12)ratio=s.washRatio();
+        return new FluidNetwork.DesalterSets(fields.get("desalter_pressure").si(),fields.get("interface_height").value(),fields.get("feed_rate").value(),ratio);
+    }
     private String temperatureValue(double kelvin){return value(temperatureUnit.display(kelvin));}
     private String pressureValue(Double pascals){return pascals==null?"—":pressureUnit.number(pascals);}
     /** What the door column's meters read (DeviceMeters): this device's data, the Overview's stream, the Phases' basis, the player's units, the dense label. */
@@ -1606,7 +1629,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         String junction=pipe()&&view.pipeInfo().junction()?tr("junction",view.pipeInfo().connections().size()):null;
         // A paired heat side leads with its side selector.
         var lead=converter()!=null?hopper()?ConverterDoor.plant(converterInput(),FluidDeviceScreen::tr,false):ConverterDoor.rows(converterInput(),FluidDeviceScreen::tr):still()!=null?StillDoor.rows(stillInput(),FluidDeviceScreen::tr):tower()?DeviceColumn.towerControl(menu.clientData().controls().tower().draft()==com.wormzjl.icheme.science.fluid.network.CoolingTower.Draft.INDUCED,towerAuto,canEdit(),temperatureUnit.symbol(),FluidDeviceScreen::tr):heat()!=null?HeatControlColumn.sideSelector(controlInput(),FluidDeviceScreen::tr)
-            :sensors!=null?DeviceColumn.sensors(sensorChoices(sensors),canEdit()&&!fixed(),FluidDeviceScreen::tr):List.<Column.Row>of();
+            :sensors!=null?DeviceColumn.sensors(sensorChoices(sensors),canEdit()&&!fixed(),FluidDeviceScreen::tr)
+            :desalterSets()!=null?DeviceColumn.desalterControls(desalterControls(),canEdit(),pressureUnit.symbol(),FluidDeviceScreen::tr):List.<Column.Row>of();
         var m=deviceMeters();var input=new DeviceColumn.Input(data.kind(),canEdit()&&!fixed(),switchable(),powerOn,pressureUnit.symbol(),temperatureUnit.symbol(),flowRateUnit.suffix(),valve,opening,
             view.filter()!=null&&!view.filter().captured().empty(),m.level(),junction,lead,boundaryKind==null&&processOverview==null?m.phases():null,m.meters(),m.drive(),m.power(),m.suction())
             // The wall and the trim (batch 2026-11-16-fouling-corrosion, WP4); the names are lines under gui.icheme.

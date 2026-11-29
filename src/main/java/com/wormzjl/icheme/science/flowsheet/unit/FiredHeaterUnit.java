@@ -95,6 +95,9 @@ public final class FiredHeaterUnit implements UnitModel {
             report.note(heat < 0 ? Note.warning(u.id(), "heater.cools") : Note.warning(u.id(), "heater.limit", String.valueOf(heat), String.valueOf(limit)));
             heat = heat < 0 ? 0 : limit;
             out = u.thermo().heated(in, heat, pressure);
+            // The coils give what was fired, no more: the outlet carries the inlet's enthalpy and that heat exactly, not the
+            // flash's closure across the coils' drop (a heater that is out gives no heat; WP6 of batch 2026-11-27).
+            out = new FlowStream(out.temperature(), out.pressure(), out.amountsView(), in.enthalpy() + heat, out.mass(), out.state(), out.tags());
         }
         report.duty(heat);
         return out;

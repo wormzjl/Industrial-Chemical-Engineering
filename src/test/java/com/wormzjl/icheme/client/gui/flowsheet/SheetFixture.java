@@ -98,6 +98,23 @@ final class SheetFixture {
     }
 
     /**
+     * The sample with its crude feed stating no crude (no Crude block: no salt, the cuts' default contents), as the sample stood
+     * before the test world's crude unit, with the medium crude's chloride on its feed, became it (batch 2026-11-24-test-world-desalter).
+     */
+    static Flowsheet plainSample() {
+        var sheet = sample();
+        var streams = new java.util.ArrayList<Flowsheet.Stream>();
+        for (var s : sheet.streams()) {
+            if (s.feed() != null && s.feed().crude() != null) {
+                var f = s.feed();
+                s = new Flowsheet.Stream(s.id(), s.name(), s.from(), s.to(), new Flowsheet.Feed(f.temperature(), f.pressure(), f.amounts(), f.solids(), f.unknown(), null), s.route(), s.unknown());
+            }
+            streams.add(s);
+        }
+        return new Flowsheet(sheet.basis(), sheet.units(), streams, sheet.settings(), sheet.sizing(), sheet.unknown());
+    }
+
+    /**
      * The sample as it stood on the Tia Juana assay before batch 2026-11-04-open-thermo-data (O3), read as the game reads a bundled
      * example: the utility gates pin the simulator's regulation on it, since the classical start does not close the medium grade at
      * every feed they try (CRUDE_GRADES_APPLY_REVIEW.md).
