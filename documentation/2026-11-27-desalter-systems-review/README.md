@@ -1453,6 +1453,23 @@ Their documents are on those branches, not on this one.
     fitting would mint about 15 kg there; G3 primed on 1.667 kg (measured).
   - Not read or run: K1 under M, K3 under either route, the port account against a take, seed 431's take, saves, tags.
     The thread's opinion: B.
+- 2026-11-29 22:55: **the parent's check of the reading, before the owner is asked.**
+  - "Back to `main`'s mint" as listed on 2026-11-28 (exact and floods) was not read against K1 to K5 in that form: with WP1
+    unwound two holds return (read from the commits, not run); with WP1 kept it is option (e), exact, does not flood. So the
+    "exact and floods" cell of that table is now empty: fill from the flow stopped at five stops, donor pays at its kill gate.
+  - Island 1587's take: 0.7 to 3.2 t is 15 fittings times the 49 to 210 kg a fitting of WP4's gate rig, a bound and not a
+    sum; the world's own island was never measured and the mint goes with the bore squared. Both figures (that and the
+    earlier 30.5 to 34.5 t) are candidates.
+  - Under Route B island 1587's take is not minted: its root is V-101's outlet port, so it is an EXCHANGE record at a port.
+    Read by the parent (`DesalterCut.java` at the batch head): `booked` (402 to 428) sums every EXCHANGE record at a port
+    node and `credit` (432 to 454) takes a generator port's from the account by `PortAccounts.take`, each component clamped
+    at zero, an overdraw counted and logged (`desalter status=OVERDRAWN`), never held; the plan's bound (`give`, 327 to 343:
+    the account over the slice times `TAKE_MARGIN`) limits the flow, not a take's record. So a take larger than the account
+    at the first opening is paid as far as the account goes and the rest is clamped: minted, with an error logged. How much
+    the account holds at the first opening is not read. The fixed-root record has only run with a generator (G1, G2). K2 is
+    the batch's target and Route B's main risk.
+  - Still candidates in the reading: "nothing waits on the certificate" of a take's interval, and what a FLUSH release of
+    the ambient N2 at a fitting does in game (`Releases`).
 
 ## Open items
 
