@@ -1352,6 +1352,23 @@ Their documents are on those branches, not on this one.
     passes the port line, the ring and the loop at all (only the high-point line is measured).
   - The thread's opinion: read or build the donor pays; it keeps conservation exact and leaves the take's
     hydraulics as they are.
+- 2026-11-29 21:47: **the owner's choice: "Build donor pays"** (Route D, in stages with kill gates). Stage 1's brief is
+  `tmp/port-lines-briefs/DONOR-PAYS.md` (the thread commits it as `DONOR_PAYS_PLAN.md` in the port-lines batch folder), sent to
+  the trace thread (Opus high, reused inside its hour) on `claude/port-lines-and-desalter-unit-211126` from `498fc3963`, a
+  commit at every stop. The parent's design choices, each open to the owner's veto: (D1) the take stays an instant
+  restatement of the step's start in `adopt` and becomes exact, no Newton row changes; (D2) the payers are the roots of each
+  arrival: a vessel or fixed node, through just-taken junctions, walked back through ordinary junctions by flow share;
+  (D3) the root pays exactly the buffer's moles and energy field, and behind an ordinary junction the buffer is its roots'
+  streams; (D4) the root pays the buffer's whole energy field, a heat side's heat included (read: `delivered` adds only that
+  heat, PSS:1502-1530; pump work is not in the arriving enthalpy), option not taken a `HEAT` record at the passage; (D5) a
+  vessel root pays at most half of what it holds, its buffers scaled together, never a hold; (D7) one EXCHANGE record at a
+  fixed root and one record for the placeholder's ambient; (D8) the solver's own check runs from the pre-take graph with the
+  take's records merged; (D10) a rate solve bills nothing. Read while planning: CLOSURE-1's ring holds about 10 kg in its tank
+  at the pump's start against 3 x 39.15 kg of fittings, so the short-donor rule decides the ring gate (the reading's "K3
+  passes" assumed the tank was not short). Kill gates G1 to G4 (the line, the high-point line at both pumps, the ring, a CO2
+  loop on the GameTest's numbers), each with per-interval closure from the dispatched graph; the owner's stop rule: a kill
+  gate that holds stops the build, no further rule. Stage 1 certifies neither the CO2 loop GameTest nor seed 431, and does
+  not build the port line.
 
 ## Open items
 
