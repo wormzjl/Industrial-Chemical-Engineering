@@ -1399,7 +1399,7 @@ Their documents are on those branches, not on this one.
   only); if it holds, stop: G4 is then no verdict on Route D. Step 2, only if it passes: a vessel that pays is seeded by its
   closed state, then one run on the committed tree without prints, G1 to G4 and `LiquidHighPointTest`; if G4 holds again, stop
   for good. A dated section in `DONOR_PAYS_REVIEW.md` either way.
-- 2026-11-29 22:40: **G4's baseline: the take as built does not hold on the rig** (the thread, one run, scratch `cb8445654`,
+- 2026-11-29 22:30: **G4's baseline: the take as built does not hold on the rig** (the thread, one run, scratch `cb8445654`,
   measured): every slice commits whole; the take fires in slice 11 and converges, buffers 27.78, 27.79, 1.00 and 23.54 kg
   (80.1 kg), fittings liquid at 8.26 to 8.29 MPa; the charge stops at slice 12 with the tank at 731.06 kg and 9.00 MPa; the pump
   runs at 27.7 kg/s. It misses the verdict as briefed on the transit count alone: 69 slices after the take are 2.38 transits
