@@ -294,3 +294,35 @@ world, nor any lane.
   - holdGates 11/11: PortLineFirstOpeningTest, plus HoldClassWorldsTest, JunctionSeedingGateTest,
     ExtremeTopologyIslandTest, IslandSchedulerTest and the flowsheet gates.
   - equipmentGates 1/38: EquipmentShapeCompatTest. fluidSolverRegression 1/1 (chain-100). gametest and campaign due.
+
+## TWO-GATES measured (the parent's decision (a); one run each, the tree at `ce4468369`, code `eb7a66997`)
+
+**The dense GameTests pass, 4 of 4. Seed 431 fails with an exception in the tag pass: a stop, no fix.**
+- **Dense namespace** (`runFluidGameTestServer -PfluidGameTestNamespaces=icheme_dense_test`, run id `booked-dense-1129`;
+  only idle Gradle workers on the machine): "All 4 required tests passed".
+  - **The loop:** closed-loop revision, 30 intervals, component closure 1.83e-16, energy 3.22e-16, no hold, slot changes 0,
+    amount drift 1.83e-16. Expected about 1e-15: met. The charge wait passed its own 1e-12 / 1e-10 (its figure is not
+    printed). The first lane had 0.9965 / 0.063.
+  - **Siblings:** the letdown 4.7e-16 / 1.9e-16 (3 intervals); the plunger 0 / 1.9e-16 (15); the two nozzles 3.4e-16 /
+    2.4e-16 (7). No holds.
+- **Seed 431** (lane.sh's coking line run directly, `-PholdFuzzSeeds=431`, coking only): it ends at tick 1,377, class
+  `x:exception`, 0 holds, 0 refused. The baseline ended at 2,110 with no hold.
+  - **What the code did** (M): `IllegalStateException: Tag transport: an exchange of amounts at 1, neither a scheduled
+    transfer nor a fixed node`, at `TagTransport.run` (`TagTransport.java:426`), from `PassiveIntervalSolver.solve:117`.
+  - **Why** (R `TagTransport.java:414-426`): the tag pass reads an EXCHANGE carrying amounts as either a scheduled
+    transfer or a pipe's flow at a fixed node. The take's record is an EXCHANGE at a junction (node id 1), so the pass
+    throws. It runs only on an island that holds tags, as the coking crude does. G1 to G5 and the dense GameTests carry no
+    tags, so none reached it.
+  - **Expected:** the take at 1,374 or later, each interval closing at about 1e-15. The record's kind meets the tag pass's
+    rule first.
+  - This is the open item "a minted buffer and the tag ledger", met in a run.
+  - Options for the parent, not chosen: (1) the tag pass books a take's record at a junction as a mint of amounts with no
+    tags (a taken buffer carries none, R `mintedJunction`); (2) the record takes another kind the pass places at a node
+    (read REMOVALS first); (3) a MINT kind, at the cost of a format row (the codec saves kinds by ordinal).
+- **Still open:**
+  - 431's mint question: the replay's report shows no record or mark, and the seed now ends before it.
+  - LiquidHighPointTest's digits on the final tree (no run has printed them).
+  - The empty-source guard, which has no gate of its own.
+  - The tag ledger and a minted buffer (above).
+  - The selection: 484 of 677 in `test`, holdGates 11 of 11, gametest and campaign due. Not run; the lane waits for the
+    owner's word.
