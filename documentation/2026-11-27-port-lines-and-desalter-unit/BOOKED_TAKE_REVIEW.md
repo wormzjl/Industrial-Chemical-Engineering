@@ -266,3 +266,31 @@ world, nor any lane.
 | `PassiveNetwork.java` | 5 / 3 | 6 / 6 |
 | `ConservativeTransport.java` | 0 | 7 / 25 (back to its `498fc3963` text) |
 | `PlaceholderTakeClosureTest.java` | 314 / 0 | 114 / 89 |
+
+## TWO-GATES: the reads, and a stop before the runs (2026-11-29)
+
+**Stopped before any run: no allowed form runs the CO2 loop GameTest alone.** `runFluidGameTestServer` takes only
+`-PfluidGameTestNamespaces` (R build.gradle:119-122). The loop's namespace, `icheme_dense_test`, holds four GameTests
+(R DenseFluidGameTests :230, 374, 466, 539). A single seed can be replayed: lane.sh's coking line (R lane.sh:94) with
+`-PholdFuzzSeeds=431`. `LANE_SEEDS=431 lane.sh head campaign` would also replay 431 on the cold and bundled lines (R :88-94).
+- **(a) G4's 4.5e-13** (R the stored output of `eb7a66997`): the take's interval closed at 3.9e-16, so the worst is a later
+  interval. The worst is exactly 4.547473508864641e-13 = 2^-41, a rounding signature. The gate prints no per-slice
+  closure, so its slice and component are not known (C).
+- **(b) The GameTest's ledger** (R :125-158) sums every node, fixed ones included, and every boundary of any kind, so the
+  fitting records count. It is cumulative from the revision's first accepted interval (that one skipped), normalised by
+  max(1, origin) and by max(1, |energyOrigin|, through). Expected: at "the charge", the take falls inside the revision
+  (the tank must hold fluid at a step's start, so not its first interval), and the closure is 1e-15 to 1e-13 against the
+  first lane's 0.9965 / 0.063. Risk: origin is the early, small charge (C). At "the closed loop", a new revision with no
+  take: about 1e-15 (C).
+- **(c) Seed 431:** junctions fed straight from the crude generator are taken at 1,374, as before. A fitting fed through a
+  tank placed empty is taken only after a step that started with fluid in that tank, 1,375 or later. Every interval
+  closes at the campaign's level (about 1e-15; C). The baseline's end: tick 2,110, no hold.
+- **(d) The replay's report** prints only the worst interval's totals (vessels, junctions and fluid in, `closureAt`), no
+  record and no mark (R harness :455-470). The 431 mint question stays open; the harness is not edited.
+- **(e) The selection since `60d5e946a`** (`affected.mjs select`, listed only):
+  - test 484/677. The seven pinned classes are among them, plus PlaceholderTakeClosureTest, EmptyVesselStepTest,
+    **ConvertersTest** (two methods left out by left-out.txt) and 474 others. 255 of the 484 are in `fluid.network` or
+    `runtime.fluid`.
+  - holdGates 11/11: PortLineFirstOpeningTest, plus HoldClassWorldsTest, JunctionSeedingGateTest,
+    ExtremeTopologyIslandTest, IslandSchedulerTest and the flowsheet gates.
+  - equipmentGates 1/38: EquipmentShapeCompatTest. fluidSolverRegression 1/1 (chain-100). gametest and campaign due.
