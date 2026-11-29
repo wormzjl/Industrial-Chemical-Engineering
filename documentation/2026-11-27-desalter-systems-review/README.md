@@ -1470,6 +1470,20 @@ Their documents are on those branches, not on this one.
     the batch's target and Route B's main risk.
   - Still candidates in the reading: "nothing waits on the certificate" of a take's interval, and what a FLUSH release of
     the ambient N2 at a fitting does in game (`Releases`).
+- 2026-11-29 23:00: **the owner's ruling: "Yes, it is a mint"** (asked: "Do you rule that a take is a mint like a
+  compile's?"). What the owner was told: the take stays as built and no vessel is ever debited; where the line's source is
+  a generator or a port the source pays by one boundary record; where it is a vessel the fill is a declared record at the
+  fitting, not paid for; the numbers the ruling rests on (the ring 117.5 kg declared against a 10 kg tank, the CO2 rig
+  80.1 kg, a recompile's +39.1 kg a fitting by the rule); the port line as the main risk (a charge above the account is
+  clamped and logged). Sent to the thread (Opus high, reused): `tmp/port-lines-briefs/BOOKED-TAKE.md`, three steps: (1) the
+  ring's baseline on the take as built with full buffers, one run on a scratch branch; (2) a reading of a port root's
+  record against its account, then a stop for the parent's choice (a port pays, or a port-rooted take is declared at the
+  fitting; no split rule); (3) the build: the take's arithmetic and buffer exactly as at `498fc3963`, no vessel restated,
+  one EXCHANGE per fixed root that pays, one net record per taken fitting (no separate FLUSH), its kind chosen after reading
+  the two failed gates' ledgers and the certificate; the vessel payer, the cap, the halving and `closeVessel` leave; every
+  stored reference unmoved to the last digit. For merge prep: AGENTS.md's "conservation stays exact" needs a line the
+  owner approves (a take is a mint, booked). Anything other than "the port pays" differs from what the owner was told and
+  is reported as such.
 
 ## Open items
 
