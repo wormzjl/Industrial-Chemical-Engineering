@@ -136,3 +136,56 @@ Neither the CO2 loop GameTest, seed 431 nor the port line in a world is certifie
      taken in that pass (R). **This guard is part of the one change.**
   3. A fixed node's seed is its node state (SS:59-61), the same object at the first site. At the converged-pass site the
      point's object may differ (C). The plain lines are identical (M).
+
+## TAKE-FILL: the reference of the take as built, and step 2 (2026-11-29)
+
+**The reference** (one run of LiquidHighPointTest on `cb8445654`, the four production files at `498fc3963`; 5 of 5 pass).
+Its printed lines at full digits:
+```
+LIQUID_HIGH_POINT_PLACEHOLDERS into=vessel top=3177.7857732209404Pa/298.18638852484526K vapour=8.738140200622843E-5 liquid=0.00100300558141762 column=917.1055920531712kg/m3 flow=42.79968254439787 accepted=12 refused=7 fittingN2=0.0 placeholders=0
+LIQUID_HIGH_POINT_PLACEHOLDERS into=void top=3177.7857726779635Pa/298.1863885219813K vapour=8.738140199359928E-5 liquid=0.0010030055814168818 column=917.1055920644143kg/m3 flow=42.79968254442563 accepted=12 refused=7 fittingN2=0.0 placeholders=0
+LIQUID_HIGH_POINT into=vessel top=3179.144947582641Pa/298.193555786171K vapour=8.741304135007592E-5 liquid=0.001003007428076265 column=917.0774284217994kg/m3 flow=42.79958504002429 accepted=19 refused=14 fittingN2=0.0 placeholders=0
+LIQUID_HIGH_POINT into=void top=3179.144947678828Pa/298.19355578667836K vapour=8.741304135230904E-5 liquid=0.001003007428076396 column=917.077428419811kg/m3 flow=42.799585040022635 accepted=19 refused=14 fittingN2=0.0 placeholders=0
+LIQUID_HIGH_POINT_PLACEHOLDERS_GAS top=12036.28873281007Pa/298.1816903736696K vapour=1.9411021636664934E-4 liquid=0.0010029783849793837 column=835.360055116704kg/m3 flow=42.39424390360951 accepted=12 refused=7 fittingN2=0.135863045817879 placeholders=0
+LIQUID_HIGH_POINT_GAS top=7583.185281303893Pa/298.1912397551046K vapour=1.5845885670392622E-4 liquid=0.001002992338974969 column=860.9893184765283kg/m3 flow=42.59836313078032 accepted=18 refused=13 fittingN2=0.04182422129237485 placeholders=0
+LIQUID_HIGH_POINT_LOW top=0.0 top=210181.28066651337Pa/298.1318685780879K vapour=0.0 liquid=1.806752081713946E-5 column=997.1085785555093kg/m3 flow=44.043944898193885 accepted=5 refused=0 fittingN2=0.0 placeholders=0
+LIQUID_HIGH_POINT_LOW top=6.0 top=151514.30557798047Pa/298.1372368351991K vapour=0.0 liquid=1.806802431100799E-5 column=997.0807925592698kg/m3 flow=44.04372316743388 accepted=5 refused=0 fittingN2=0.0 placeholders=0
+LIQUID_HIGH_POINT_LOW top=12.0 top=92848.3535542517Pa/298.1731939128153K vapour=0.0 liquid=0.0010029635898844503 column=997.0451670286535kg/m3 flow=44.04345651965705 accepted=20 refused=15 fittingN2=0.0 placeholders=0
+```
+- **Take-fill against it:** the six lines without placeholders are identical. The three placeholder lines move, the
+  largest by -3.91e-14 relative:
+  - into the vessel: top -3.02e-14, liquid -2.16e-16, flow identical;
+  - into the void: top -3.91e-14, flow +3.32e-16;
+  - with N2: top -4.38e-15, fittingN2 -8.17e-16.
+  The bounds are the test's own, 3,170 +- 60 Pa and 42.8 +- 0.2 kg/s; the parent's condition was 1e-12.
+- **Which change moved them:** the start-state read. Route D's tree (`82b5392d0`) printed the vessel and void lines identical
+  to the take as built, and only the gas line's top in its last digit (12036.28873281008 against ...81007) (M).
+- Kept untraced:
+  - The CO2 rig's fourth buffer: 25.088 kg against the baseline's 23.542 kg (+6.6 %). Candidate: it is fed through the
+    heater and cooler from the third fitting. Its arrival now reads that donor's step-start state, not its heated pass
+    state, so its density moves (C).
+  - The pass point's 0.8404 mol of N2 at the tank is what the take as built minted into the CO2 buffers.
+
+**Step 2, a port root's record against its account (reading; R = read at the batch head, C = candidate):**
+1. **The account at the first opening, against the take's record.**
+   - `PortLineFirstOpeningTest` drives the solver directly: no DesalterCut, no account, so the record goes nowhere (R).
+   - DesalterOperationTest and DesalterFieldWorldTest use the small desalter: 20 kg/s, 0.05 m outlet lines (R :47-77). The
+     outlet's first plan is the account over one cycle (R `outletRate`), and a cycle is 100 ticks (R `PortAccounts:20`).
+     The first full cycle credited 88.6 kg of oil (R, the comment at `DesalterCut.java:355-358`). One 0.05 m fitting of
+     that oil mints about 6 kg (C, by the rule), a ratio of about 0.07.
+   - Island 1587 in a world: the take mints 0.7 to 3.2 t (R README WP4) against a first cycle's credit of about 420 kg at
+     83.5 kg/s (C). That is a ratio of 1.7 to 7.7: **it overdraws.**
+2. **When the record exceeds the account**, `PortAccounts.take` clamps each component at 0, counts the moles made
+   (`clamped`) and logs `OVERDRAWN` (R `PortAccounts:115-118`, `DesalterCut.credit`). The island keeps the whole take, so
+   the excess is minted unpaid. These assert zero: DesalterOperationTest:242-243 (`overdrawn`, `clamped`),
+   CertifiedReactionsTest:832 (salt) and ColumnTagsTest:222,561 (tags) (R).
+3. **Energy and tags.**
+   - The account is debited the record's energy in full (`energy-=joule`, R). Unclamped, the take's energy per mole is the
+     stream's, which is the account's own plan h, so the temperature stays right (C). Clamped, the account keeps
+     -(record - held) x h: on 1587 that is 0.3 to 2.8 t worth of enthalpy, with no moles to carry it (C).
+   - A taken buffer carries no tags (R `mintedJunction`). An untagged island's record debits default-profile tags (R
+     `DesalterCut.java:425-426`). In a tagged island the account keeps the salt of what left: +7 % salt per kg for the small
+     unit's 6 of 89 kg; on 1587 the account is emptied, so its salt has no carrier (C).
+4. **No reader can tell the two apart.** `booked` sums every EXCHANGE at the port node into one entry per interval (R
+   `:410-416`), logged as a gift. `rate(key,t,false)` and `room` read those gifts, so for RATE_TICKS the take reads as flow
+   and raises the outlet's gift rate (R `:182-208`; the effect on the unit's cycle is C).
