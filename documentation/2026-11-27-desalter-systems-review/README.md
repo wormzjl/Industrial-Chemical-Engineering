@@ -1330,6 +1330,28 @@ Their documents are on those branches, not on this one.
   re-sizing outside any interval, as a device edit's mint; not exact). Each against five cases: the high-point
   line, the port line's first opening, a drive-started pump behind a tank that was empty when built, the CO2 loop
   GameTest, coking seed 431 and its unexplained mint. The reading names its own gaps.
+- 2026-11-29 21:25: the two routes read (the trace thread's report, copied to `tmp/routes-read/REPORT.md` here; a
+  reading of `498fc3963`, nothing run; its verdicts on the cases are candidates unless marked).
+  - The donor pays. Read: the take's donor is any node that is not a placeholder; behind a chain of taken fittings
+    the debit walks back to the line's source, a vessel or a fixed node (a generator, a port's plan). A fixed donor
+    pays by one boundary record; a vessel donor must be debited in its balance and its booking; the existing
+    scheduled transfers will not do (they book as matter leaving the island), so it is a term of its own. A donor
+    that holds less than the rule's mass gives a smaller buffer (legal: the buffer only sets the mixing lag); the
+    take must not wait, since a waiting placeholder is option (a). Energy closes only if the pump's work and a
+    heated passage's heat along the chain are booked (candidate). Cases: the high-point line passes (candidate;
+    the take's hydraulics are measured at both pumps); the CO2 loop and seed 431 pass (candidates; 431's donor is
+    its generator); the drive-started pump passes (candidate); the port line is not known (V-101's port account
+    was not read). Size (candidate): 150 to 300 lines in 4 to 6 files, a new term, no saved field.
+  - The take between two intervals. Read: no solve can finish today with a reached placeholder untaken; it needs
+    a closure of the placeholder's pipes for one interval, a result field, and an engine-raised recompile handed
+    the reached set; the GameTest passes only with a revision bump and a cold restart at every arrival. It breaks
+    "conservation stays exact in every change" by design. Size (candidate): 100 to 200 lines plus test harnesses.
+  - The reading's own gaps: the compile and the driven-set rule (seed 431's mint stays unexplained); the desalter
+    port accounts; takes in a refused step and in the changed-arrivals pass; a donor that is running dry in the
+    same step; tags and solids; gas at the velocity limit; saves and certificates; whether the take as built
+    passes the port line, the ring and the loop at all (only the high-point line is measured).
+  - The thread's opinion: read or build the donor pays; it keeps conservation exact and leaves the take's
+    hydraulics as they are.
 
 ## Open items
 
