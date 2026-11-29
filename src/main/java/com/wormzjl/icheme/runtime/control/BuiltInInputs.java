@@ -144,6 +144,14 @@ final class BuiltInInputs {
             out.add(ControlInput.builtIn(host, vessel, "level_forge", Sensor.Kind.LEVEL, "CONVERTER:LEVEL_FORGE"));
             out.add(ControlInput.builtIn(host, vessel, "rate", Sensor.Kind.FLOW, "CONVERTER:RATE"));
             out.add(ControlInput.builtIn(host, vessel, "direction", Sensor.Kind.ALARM, "CONVERTER:DIRECTION"));
+        } else if (kind == EquipmentShape.Kind.DESALTER) {
+            // A desalter's own measurements, which its built-in valves hold (batch 2026-11-24-test-world-desalter, D2): its
+            // pressure, and its interface's height over its body bottom (m; % of its height second), read from its vessel's
+            // published state as the interface valve reads its state (its free water's volume, no emulsion band); and its
+            // contents' temperature (owner, 2026-11-27: "built-in P, T, level"), the three probes it is built with.
+            out.add(ControlInput.builtIn(host, binding.node(0), "pressure", Sensor.Kind.PRESSURE, "DESALTER:PRESSURE"));
+            out.add(ControlInput.builtIn(host, binding.node(0), "interface", Sensor.Kind.LEVEL, "DESALTER:INTERFACE"));
+            out.add(ControlInput.builtIn(host, binding.node(0), "temperature", Sensor.Kind.TEMPERATURE, "DESALTER:TEMPERATURE"));
         }
         if (kind.mover()
                 || kind == EquipmentShape.Kind.STEAM_TURBINE
@@ -320,7 +328,8 @@ final class BuiltInInputs {
             FluidWorldAuthority world,
             Binding binding,
             Map<Long, FluidView> views) {
-        var view = input.source() > 0 ? views.computeIfAbsent(input.source(), world::view) : null;
+        // A view this read already holds needs no world (the method reference would bind the world first).
+        var view = input.source() > 0 ? views.computeIfAbsent(input.source(), source -> world.view(source)) : null;
         long tick = view == null ? world.onlineTick() : view.committedTick();
         double value = 0, secondary = 0, span = 0;
         var quality = Instrument.Availability.UNAVAILABLE;
@@ -403,6 +412,28 @@ final class BuiltInInputs {
                 value = state.speed();
                 tick = world.onlineTick();
                 quality = Instrument.Availability.AVAILABLE;
+            }
+        } else if (input.role().startsWith("DESALTER:")) {
+            if (view != null && view.tank() != null && view.state() != null && tick > 0) {
+                // Its three built-in channels; a role it does not publish gives no reading, as a port's unknown kind.
+                switch (input.role()) {
+                    case "DESALTER:PRESSURE" -> {
+                        value = view.state().pressure();
+                        quality = Instrument.Availability.AVAILABLE;
+                    }
+                    case "DESALTER:TEMPERATURE" -> {
+                        value = view.state().temperature();
+                        quality = Instrument.Availability.AVAILABLE;
+                    }
+                    case "DESALTER:INTERFACE" -> {
+                        var geometry = view.tank().geometry();
+                        span = geometry.height();
+                        value = geometry.heightAt(Math.min(view.state().phaseVolumes()[1], geometry.capacity()));
+                        secondary = span > 0 ? 100 * value / span : 0;
+                        quality = Instrument.Availability.AVAILABLE;
+                    }
+                    default -> {}
+                }
             }
         } else if (input.role().equals("LEVEL")) {
             if (view != null && view.tank() != null && tick > 0) {

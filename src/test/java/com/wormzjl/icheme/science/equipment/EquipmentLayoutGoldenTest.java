@@ -249,6 +249,9 @@ class EquipmentLayoutGoldenTest {
         for (double model : new double[]{1, 3}) shapes.add(EquipmentShape.unit(Kind.LIQUID_RING_PUMP, model, 2, Heading.NORTH, 0));
         // A plunger pump's second model (batch 2026-11-15-supercritical-fluids, S8): the loop above takes 1, 3 and 4.
         shapes.add(EquipmentShape.unit(Kind.PLUNGER_PUMP, 2, 1, Heading.NORTH, 0));
+        // A multistage pump's BB5 barrel (WP7 step 2 of batch 2026-11-27-port-lines-and-desalter-unit): the smallest bore at two
+        // stages, the hydrotreater's charge at nine, the largest at ten.
+        shapes.addAll(ProcessUnitTest.barrels(2));
         // A desalter's default size and one long enough for its second transformer (batch 2026-11-16-solute-reaction-system, WP6).
         for (int length : new int[]{16, 24}) shapes.add(EquipmentShape.unit(Kind.DESALTER, 3.5, length, Heading.NORTH, 0));
         var turbineDesign = UnitDesign.of(Kind.GAS_TURBINE);
@@ -278,7 +281,8 @@ class EquipmentLayoutGoldenTest {
         var layout = ShapeRasterizer.layout(shape);
         // Shape fields 13: a carbon steel shape prints as it did before the material (which places no cell).
         // Shape fields 14: a shape without a demister prints as it did before the field (a pad places no cell).
-        var printed = shape.toString().replace(", exchangerBypass=LEGACY]", "]").replace(", demister=false]", "]")
+        // Shape fields 19: a shape without an operating pressure prints as it did before the field (it places no cell).
+        var printed = shape.toString().replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]").replace(", exchangerBypass=LEGACY]", "]").replace(", demister=false]", "]")
                 .replace(", material=CARBON_STEEL]", "]").replace(", baseSpeed=0.0]","]");
         // Shape fields 11: a shape with the default still options prints as it did before they existed.
         if (shape.still().equals(BatchStillOptions.DEFAULT)) printed = printed.replace(", still=" + BatchStillOptions.DEFAULT + "]", "]");

@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.equipment.MachineDuty;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.FlowThermo;
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.PassiveStepSolver;
 import com.wormzjl.icheme.science.fluid.network.ReleasePressure;
 import com.wormzjl.icheme.science.machine.CentrifugalPump;
@@ -69,7 +70,9 @@ public final class PumpSizing {
      *
      * @param flow     m³/h
      * @param head     m of what it pumps
-     * @param mostHead what the world's 2 MPa of its reference fluid gives, m
+     * @param mostHead what the bare in-line pump's 2 MPa of its reference fluid gives, m ({@code FlowControl.Pump.MAXIMUM_ADDED_PRESSURE}):
+     *                 only Auto's {@link #type} reads it, the single casing's head above which a small flow takes a plunger pump;
+     *                 the PUMP_HEAD row reads the casing's own top ({@link #limits})
      * @param npsh     what it has available (m), null until the height it draws from is known: then neither NPSH row reads.
      *                 Its suction pressure over its liquid's p_v ({@link FlowThermo#vapourPressure}), or over zero pressure
      *                 where the liquid has none ({@code boils} false)
@@ -135,12 +138,12 @@ public final class PumpSizing {
             // A plunger pump's clearance and work read the suction's pressure and exponent (P1); the world's row reads the same.
             double exponent = liquid.state() != null ? thermo.model().isentropicExponent(liquid.state()) : Double.NaN;
             double pressure = Double.isNaN(exponent) ? Double.NaN : liquid.pressure();
-            if (height == null) return new Load(suction.volume() * 3600, rise / weight, Limit.PUMP_HEAD.value() / reference, null, suction.density(), Double.POSITIVE_INFINITY, true, dense,
+            if (height == null) return new Load(suction.volume() * 3600, rise / weight, FlowControl.Pump.MAXIMUM_ADDED_PRESSURE / reference, null, suction.density(), Double.POSITIVE_INFINITY, true, dense,
                     pressure, exponent);
             double vapour = thermo.vapourPressure(liquid.temperature(), liquid.pressure(), liquid.amountsView()), edge = thermo.zoneEdge(liquid.temperature(), liquid.pressure(), liquid.amountsView());
             boolean boils = vapour < Double.POSITIVE_INFINITY;
             double from = boils ? vapour : 0, at = liquid.pressure() + weight * height - 1e5 * LineSizing.drop(suction, size, suction.length());
-            return new Load(suction.volume() * 3600, rise / weight, Limit.PUMP_HEAD.value() / reference, (at - from) / weight, suction.density(),
+            return new Load(suction.volume() * 3600, rise / weight, FlowControl.Pump.MAXIMUM_ADDED_PRESSURE / reference, (at - from) / weight, suction.density(),
                     edge < Double.POSITIVE_INFINITY ? (edge - from) / weight : Double.POSITIVE_INFINITY, boils, dense, pressure, exponent);
         }
 
@@ -183,7 +186,7 @@ public final class PumpSizing {
      */
     public static Duty duty(Load load, Size size) {
         double volume = load.flow() / 3600, shaft = load.density() * PassiveStepSolver.GRAVITY * volume * load.head() / CentrifugalPump.bestEfficiency(volume);
-        return new Duty(load.flow(), load.head(), shaft, requiredNpsh(size, load.flow()), Double.isNaN(shaft) ? Double.NaN : Motor.ratingFor(shaft));
+        return new Duty(load.flow(), load.head(), shaft, requiredNpsh(size, load.flow(), load.head()), Double.isNaN(shaft) ? Double.NaN : Motor.ratingFor(shaft));
     }
 
     /** Every limit of {@code load} read at {@code size}, with its {@link Duty} beside them. */
@@ -255,7 +258,8 @@ public final class PumpSizing {
      * {@code size}'s shape as it is built for {@code duty} (owner, 2026-11-17: a sized pump is built with its duty): the pump
      * design rated at its bore's flow ({@link UnitRatings#pumpFlow}), at the rated head for which its own curve ({@link
      * CentrifugalPump}, the law the world builds from it) gives the design head at the design flow, at the poles the pump design
-     * gives the bore, at its design speed ({@link #builtSpeed}: a base speed only where that is below the 2-pole speed). The curve
+     * gives the bore, at its design speed ({@link #builtSpeed(Size, double, double)}: a base speed only where that is below the
+     * 2-pole speed; a pump of more than one stage at 2 poles with none, owner 2026-11-27). The curve
      * is in shares of the rated flow, head and speed, so the speed moves no point of it at the rated speed. The bore-only shape
      * where there is no duty, or where that design point is outside the pump design's ranges (the PUMP_HEAD and PUMP_FLOW rows
      * say why). Null where the constructor refuses the bore itself.
@@ -263,12 +267,10 @@ public final class PumpSizing {
     public static @Nullable EquipmentShape built(Size size, @Nullable Duty duty) {
         var shape = UnitSize.built(size);
         if (shape == null || duty == null || !(duty.flow() > 0) || !(duty.head() > 0)) return shape;
-        double rated = UnitRatings.pumpFlow(size.discharge()) / 3600, design = duty.flow() / 3600;
-        var unit = new CentrifugalPump(rated, 1, CentrifugalPump.bestEfficiency(rated), 1);
-        double share = unit.head(design, 1);
+        double share = share(size, duty.flow());
         if (!(share > 0)) return shape;
         try {
-            double speed = builtSpeed(rated);
+            double speed = builtSpeed(size, duty.flow(), duty.head());
             return shape.withDuty(MachineDuty.pump(UnitRatings.pumpFlow(size.discharge()), duty.head() / share, shape.duty().poles())
                     .withBaseSpeed(speed < Motor.ratedSpeed(2) ? speed : 0));
         } catch (IllegalArgumentException outside) {
@@ -281,13 +283,25 @@ public final class PumpSizing {
         return unit.size() instanceof Size size ? built(size, Duty.of(unit.rating())) : null;
     }
 
+    /**
+     * The share of its rated head a casing of {@code size} gives at a design flow of {@code flow} m³/h at its rated speed: its
+     * curve's {@code h(q)} at {@code q = flow / pumpFlow(bore)} ({@link CentrifugalPump}, the law the world builds), 1.0945 at
+     * q = 0.70, 1.0938 at 730 over 1,039 m³/h, 0.922 at q = 1.2; 0 or less past the curve's end. {@link #built} rates at the design head over it, and the
+     * PUMP_HEAD row bounds the design head by the casing's top times it.
+     */
+    static double share(Size size, double flow) {
+        double rated = UnitRatings.pumpFlow(size.discharge()) / 3600;
+        return new CentrifugalPump(rated, 1, CentrifugalPump.bestEfficiency(rated), 1).head(flow / 3600, 1);
+    }
+
     private static Rating limits(Load load, Size size) {
         var readings = UnitSize.readings(UnitSize.built(size));
         readings.add(Limit.PUMP_FLOW.read(load.flow()));
-        readings.add(Limit.PUMP_HEAD.against(load.head(), load.mostHead()));
+        // The most design head a casing of this bore can be rated for: red exactly where built falls back for the head.
+        readings.add(Limit.PUMP_HEAD.against(load.head(), Math.max(0, Limit.PUMP_HEAD.value() * share(size, load.flow()))));
         var npsh = load.npsh();
         if (npsh != null) {
-            double required = requiredNpsh(size, load.flow());
+            double required = requiredNpsh(size, load.flow(), load.head());
             // The world's suction limit as heads over the pressure the NPSH counts from: p_v stands at 0 there, or nowhere.
             double floor = ReleasePressure.limit(load.boils() ? 0 : Double.POSITIVE_INFINITY, load.edge(), Npsh.BREAKDOWN * required);
             if (floor < Double.POSITIVE_INFINITY) readings.add(Limit.PUMP_NPSH_WORLD.against(npsh, floor));
@@ -305,7 +319,8 @@ public final class PumpSizing {
      * The design speed (rpm) a sized pump rated {@code ratedFlow} (m³/s) is built at: its duty speed ({@link Npsh#dutySpeed},
      * owner decision D21: a designer turns a large pump slower so that its rated NPSH3 is at most {@link Npsh#DUTY_NPSH3}) on the
      * 2-pole speed, which a pump up to 0.0275 m³/s keeps; below it, rounded down to the constructor's 100 rpm grid (at least 300
-     * rpm), which keeps the NPSH3 at most the duty's. 1000 rpm for 0.2 m³/s.
+     * rpm), which keeps the NPSH3 at most the duty's. 1000 rpm for 0.2 m³/s. D21 stands for a pump of one stage; one of more
+     * stages runs at 2 poles (the owner's exception of 2026-11-27, "2-pole speed": {@link #builtSpeed(Size, double, double)}).
      */
     public static double builtSpeed(double ratedFlow) {
         double top = Motor.ratedSpeed(2), duty = Npsh.dutySpeed(ratedFlow, top);
@@ -313,13 +328,24 @@ public final class PumpSizing {
     }
 
     /**
-     * The NPSH3 (m) at {@code flow} (m³/h) of the pump built at {@code size} ({@link #built(Size, Duty)}): rated at its bore's flow
-     * at its design speed ({@link #builtSpeed}), so at most 3.3 m at its rated flow (owner decision D21). The law the world builds
-     * from the built shape ({@code CentrifugalPump.npsh}), at its rated speed.
+     * The design speed (rpm) of the pump built at {@code size} for {@code head} m at {@code flow} m³/h ({@link #built(Size, Duty)}):
+     * the 2-pole speed where its rated head, the design head over its curve's share ({@link #share}), is more than one stage
+     * ({@link UnitRatings#stages}; owner, 2026-11-27: "2-pole speed"), else {@link #builtSpeed(double)} of its bore's flow.
      */
-    public static double requiredNpsh(Size size, double flow) {
+    static double builtSpeed(Size size, double flow, double head) {
+        double share = share(size, flow);
+        return share > 0 && UnitRatings.stages(head / share) > 1 ? Motor.ratedSpeed(2) : builtSpeed(UnitRatings.pumpFlow(size.discharge()) / 3600);
+    }
+
+    /**
+     * The NPSH3 (m) at {@code flow} (m³/h) of the pump built at {@code size} for {@code head} m ({@link #built(Size, Duty)}): rated
+     * at its bore's flow at its design speed ({@link #builtSpeed(Size, double, double)}), so at most 3.3 m at its rated flow for
+     * one stage (owner decision D21), and what its law gives at 2 poles for more. The law the world builds from the built shape
+     * ({@code CentrifugalPump.npsh}), at its rated speed.
+     */
+    public static double requiredNpsh(Size size, double flow, double head) {
         double rated = UnitRatings.pumpFlow(size.discharge()) / 3600;
-        return Npsh.rated(rated, builtSpeed(rated), 1).required(flow / 3600);
+        return Npsh.rated(rated, builtSpeed(size, flow, head), 1).required(flow / 3600);
     }
 
     /** The smallest discharge that meets every limit, those whose rated flow holds the design flow with {@link Limit#AUTO_SPARE} first. No flow, no size. */

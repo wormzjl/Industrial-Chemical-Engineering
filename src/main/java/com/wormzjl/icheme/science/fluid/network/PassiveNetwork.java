@@ -60,6 +60,13 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
     static Inventory unsizedJunction(FluidThermodynamics.State state) {
         return new Inventory(state.volume(),new double[state.componentCount()],0,SolidInventory.EMPTY);
     }
+    /**
+     * A junction built on {@code state}, an empty vessel's ambient (the island's first boundary holds nothing): unsized,
+     * marked as a placeholder, which the mint keeps where no source drives it ({@link #mintJunctions}).
+     */
+    public static Reservoir placeholderJunction(long id,double elevation,FluidThermodynamics.State state) {
+        return new Reservoir(id,elevation,state,NodeKind.JUNCTION,unsizedJunction(state).withPlaceholder(true));
+    }
     /** Whether a junction still carries the empty inventory of {@link #unsizedJunction}. */
     static boolean unsized(Reservoir node) {
         if(!node.junction()||!node.inventory().solids().empty()||node.inventory().internalEnergy()!=0)return false;
@@ -90,8 +97,9 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
      * positive. A junction is sized wherever it is given a state: when its island is minted ({@link #mintJunctions}), when a
      * replacement of one structure carries it ({@link #withJunctionStates}), and at a solve's entry for a graph built
      * directly. Between those its buffer's mass stays exactly m_J (the mass pin of {@code ConservativeTransport.reconstruct};
-     * a later density only changes the mixing lag), and nothing is booked at a sizing (owner decision D46). A graph with no
-     * unsized junction is returned unchanged.
+     * a later density only changes the mixing lag), and nothing is booked at a sizing (owner decision D46). A placeholder's
+     * take is sized here too: a take is a mint (owner, 2026-11-29), booked at the fitting and charged to no source
+     * ({@code StartSeeds.minted}). A graph with no unsized junction is returned unchanged.
      */
     public static PassiveNetwork sizeJunctionHoldups(PassiveNetwork graph,FluidThermodynamics model) {
         return sizeJunctionHoldups(graph,model,null);
@@ -101,11 +109,26 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
      * nothing a placement put there, so its buffer, the state of its relaxation row (D46), starts from a guess, which its
      * 0.05 s relaxation washes out: the island's quasi-steady balance on its own states ({@link PassiveStepSolver#balanceStarts},
      * owner decision of 2026-10-19), from which every junction is sized ({@link #sizeJunctionHoldups}), so on a fluid a source supplies. A graph built
-     * directly keeps the junction states it was given.
+     * directly keeps the junction states it was given. A junction built on an empty vessel's ambient
+     * ({@link #placeholderJunction}) that the balance leaves there (no source drives it, and the balance states it
+     * nowhere) stays a placeholder ({@link Inventory#withPlaceholder}): it holds the ambient, a pressure and never a fluid
+     * (owner decision D55), until something first reaches it (owner, 2026-11-25, option (z4) of batch
+     * 2026-11-24-test-world-desalter, brought by batch 2026-11-27-port-lines-and-desalter-unit: H-101's passes, minted
+     * while V-101 stood empty, held 812 kg of the empty vessel's ambient nitrogen, which the feed's opening had to drive
+     * into the column). One built on a fluid the island holds keeps that fluid as its guess, as before. Its take, when
+     * something first reaches it, is a mint booked at the fitting ({@code StartSeeds.minted}).
      */
     public static PassiveNetwork mintJunctions(PassiveNetwork graph,FluidThermodynamics model) {
-        for(var node:graph.reservoirs)if(unsized(node))
-            return sizeJunctionHoldups(graph,model,new PassiveStepSolver(model).balanceStarts(graph));
+        for(var node:graph.reservoirs)if(unsized(node)) {
+            var mint=new PassiveStepSolver(model).balanceStarts(graph);
+            var sized=sizeJunctionHoldups(graph,model,mint.states());List<Reservoir> marked=null;
+            for(int i=0;i<sized.reservoirs.size();i++) {
+                var built=graph.reservoirs.get(i);if(!mint.placeholders()[i]||!unsized(built)||!built.inventory().placeholder())continue;
+                if(marked==null)marked=new ArrayList<>(sized.reservoirs);
+                var n=sized.reservoirs.get(i);marked.set(i,new Reservoir(n.id(),n.elevation(),n.state(),n.kind(),n.inventory().withPlaceholder(true)));
+            }
+            return marked==null?sized:new PassiveNetwork(marked,sized.pipes,sized.scheduledTransfers);
+        }
         return graph;
     }
     /** Whether {@code a} and {@code b} are one structure: the same pipe identities and node ids, in order. */
@@ -132,14 +155,15 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
         if(nodes==null)return graph;
         var sized=sizeJunctionHoldups(new PassiveNetwork(nodes,graph.pipes,graph.scheduledTransfers),model);
         // A carried junction keeps its contents per kg of each carrier (WP2 decision D-d): its tags rescaled from the old
-        // buffer's moles to the new one's. A junction without tags stays without; nothing is booked at a sizing.
+        // buffer's moles to the new one's. A junction without tags stays without; nothing is booked at a sizing. A carried
+        // placeholder keeps its mark ((z4)).
         List<Reservoir> tagged=null;
         for(int i=0;i<sized.reservoirs.size();i++) {
             var node=sized.reservoirs.get(i);if(!node.junction())continue;var old=from.reservoirs.get(i).inventory();
-            if(old.tags()==null)continue;
+            if(old.tags()==null&&!old.placeholder())continue;
             if(tagged==null)tagged=new ArrayList<>(sized.reservoirs);
             var inventory=node.inventory();
-            tagged.set(i,new Reservoir(node.id(),node.elevation(),node.state(),node.kind(),inventory.withTags(old.tags().rescaled(old.moles(),inventory.moles()))));
+            tagged.set(i,new Reservoir(node.id(),node.elevation(),node.state(),node.kind(),inventory.withTags(old.tags()==null?null:old.tags().rescaled(old.moles(),inventory.moles())).withPlaceholder(old.placeholder())));
         }
         return tagged==null?sized:new PassiveNetwork(tagged,sized.pipes,sized.scheduledTransfers);
     }
@@ -231,7 +255,9 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
      * its default contents (D8). A fixed node's are its contents relative to its moles. A stock may hold tags with no moles
      * (dry residue, plan 5.4). Every {@code with...} keeps them; only {@link #withTags} changes them.</p>
      */
-    public record Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open,VesselGeometry geometry,@org.jetbrains.annotations.Nullable Pool pool, @org.jetbrains.annotations.Nullable CoolingTower tower,boolean rigid,double ambient,double blanket,Separation.Carried carried,@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.TagSet tags) {
+    public record Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open,VesselGeometry geometry,@org.jetbrains.annotations.Nullable Pool pool, @org.jetbrains.annotations.Nullable CoolingTower tower,boolean rigid,double ambient,double blanket,Separation.Carried carried,@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.TagSet tags,boolean placeholder) {
+        /** Not a junction's placeholder ({@code placeholder} false). */
+        public Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open,VesselGeometry geometry,@org.jetbrains.annotations.Nullable Pool pool,@org.jetbrains.annotations.Nullable CoolingTower tower,boolean rigid,double ambient,double blanket,Separation.Carried carried,@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.TagSet tags){this(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,blanket,carried,tags,false);}
         /** A vessel that keeps its phases apart ({@code carried} {@link Separation.Carried#NONE}): what its outlets carry
          * beside their own phase is a slice input, set at dispatch ({@link Separation#plan}) and never saved. */
         public Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open,VesselGeometry geometry,@org.jetbrains.annotations.Nullable Pool pool,@org.jetbrains.annotations.Nullable CoolingTower tower,boolean rigid,double ambient,double blanket,@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.TagSet tags){this(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,blanket,Separation.Carried.NONE,tags);}
@@ -240,20 +266,20 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
         /** A vessel that keeps its phases apart, holding its default contents. */
         public Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open,VesselGeometry geometry,@org.jetbrains.annotations.Nullable Pool pool,@org.jetbrains.annotations.Nullable CoolingTower tower,boolean rigid,double ambient,double blanket){this(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,blanket,(com.wormzjl.icheme.science.solute.TagSet)null);}
         /** The same vessel and contents carrying {@code value} for a slice ({@link Separation}). */
-        public Inventory withCarried(Separation.Carried value){return value.equals(carried)?this:new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,blanket,value,tags);}
+        public Inventory withCarried(Separation.Carried value){return value.equals(carried)?this:new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,blanket,value,tags,placeholder);}
         /** A vessel without a gas blanketing valve ({@code blanket} 0). */
         public Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open,VesselGeometry geometry,@org.jetbrains.annotations.Nullable Pool pool,@org.jetbrains.annotations.Nullable CoolingTower tower,boolean rigid,double ambient){this(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,0);}
         /** A vessel whose wall the game's ambient works on ({@code ambient} {@link PhaseLayout#AMBIENT_PRESSURE}); its node restates an open vessel's ({@link Reservoir}). */
         public Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open,VesselGeometry geometry,@org.jetbrains.annotations.Nullable Pool pool,@org.jetbrains.annotations.Nullable CoolingTower tower,boolean rigid){this(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE);}
         /** A bag (decision D54): {@code rigid} false. */
         public Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open,VesselGeometry geometry,@org.jetbrains.annotations.Nullable Pool pool,@org.jetbrains.annotations.Nullable CoolingTower tower){this(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,false);}
-        public Inventory withTower(CoolingTower value) {return new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,value,rigid,ambient,blanket,carried,tags);}
+        public Inventory withTower(CoolingTower value) {return new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,value,rigid,ambient,blanket,carried,tags,placeholder);}
         /**
          * The same vessel, rigid from now on when {@code value} (batch 2026-11-10-rigid-reservoir, owner: "Resevoir should be
          * rigid when it's filled once (except the floating roof tank)"): a closed vessel whose wall has once carried its
          * contents keeps its volume. Never cleared; an open vessel never becomes rigid.
          */
-        public Inventory withRigid(boolean value){return value==rigid||open&&value?this:new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,value,ambient,blanket,carried,tags);}
+        public Inventory withRigid(boolean value){return value==rigid||open&&value?this:new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,value,ambient,blanket,carried,tags,placeholder);}
         public Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open,VesselGeometry geometry){this(volume,moles,internalEnergy,solids,levelHeight,open,geometry,null,null);}
         public Inventory(double volume,double[] moles,double internalEnergy,SolidInventory solids,double levelHeight,boolean open){this(volume,moles,internalEnergy,solids,levelHeight,open,VesselGeometry.prism(volume,levelHeight));}
         public Inventory(double volume,double[] moles,double internalEnergy){this(volume,moles,internalEnergy,SolidInventory.EMPTY);}
@@ -271,15 +297,23 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
             if(tags!=null&&tags.carriers()!=moles.length)throw new IllegalArgumentException("Inventory tags on "+tags.carriers()+" carriers, moles on "+moles.length);
         }
         /** The same vessel (volume, level height, opening and pool) holding these contents. */
-        public Inventory with(double[] moles,double internalEnergy,SolidInventory solids){return new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,blanket,carried,tags);}
+        public Inventory with(double[] moles,double internalEnergy,SolidInventory solids){return new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,blanket,carried,tags,placeholder);}
         /** The same vessel and contents with {@code value} as its pool (W7: a kettle's, planned or compiled). */
-        public Inventory withPool(@org.jetbrains.annotations.Nullable Pool value){return new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,value,tower,rigid,ambient,blanket,carried,tags);}
+        public Inventory withPool(@org.jetbrains.annotations.Nullable Pool value){return new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,value,tower,rigid,ambient,blanket,carried,tags,placeholder);}
         /** The same vessel and contents under {@code value}, the pressure outside its wall (batch 2026-11-10-chimney, C1 B). */
-        public Inventory withAmbient(double value){return new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,value,blanket,carried,tags);}
+        public Inventory withAmbient(double value){return new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,value,blanket,carried,tags,placeholder);}
         /** The same vessel and contents with a gas blanketing valve set to {@code value} Pa absolute, or without one (0): {@link GasBlanket}. */
-        public Inventory withBlanket(double value){return value==blanket?this:new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,value,carried,tags);}
+        public Inventory withBlanket(double value){return value==blanket?this:new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,value,carried,tags,placeholder);}
         /** The same vessel and contents holding {@code value} as its solute amounts, null for its default contents; itself where they are equal. */
-        public Inventory withTags(@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.TagSet value){return Objects.equals(value,tags)?this:new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,blanket,carried,value);}
+        public Inventory withTags(@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.TagSet value){return Objects.equals(value,tags)?this:new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,blanket,carried,value,placeholder);}
+        /**
+         * The same vessel and contents, marked as a junction's placeholder or not (owner, 2026-11-25, option (z4) of batch
+         * 2026-11-24-test-world-desalter): {@code value} true for a junction buffer still on the state its island was built
+         * with, an empty vessel's ambient ({@link #placeholderJunction}), which no flow has reached since its mint
+         * ({@link #mintJunctions}). Such a buffer takes what first reaches it ({@code StartSeeds.arrivingPhases}). Never a
+         * vessel's.
+         */
+        public Inventory withPlaceholder(boolean value){return value==placeholder?this:new Inventory(volume,moles,internalEnergy,solids,levelHeight,open,geometry,pool,tower,rigid,ambient,blanket,carried,tags,value);}
         /** Whether {@code other} holds the same contents, bit for bit: its moles, energy and solids, whatever the vessel's
          * geometry. A topology event conserves these; a layout refresh may rebuild the vessel around them (batch
          * 2026-10-26-backward-compat). The solute amounts are contents too. */
@@ -300,8 +334,8 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
         @Override public double[] moles(){return moles.clone();}
         /** Whether every amount is zero, read on the field without the copy {@link #moles()} makes (finding P-12, batch 2026-11-13-codebase-review). */
         public boolean holdsNoAmounts(){for(double n:moles)if(n!=0)return false;return true;}
-        @Override public boolean equals(Object other){return other instanceof Inventory value&&geometry.equals(value.geometry)&&open==value.open&&rigid==value.rigid&&Objects.equals(pool,value.pool)&&Objects.equals(tower,value.tower)&&Double.doubleToLongBits(volume)==Double.doubleToLongBits(value.volume)&&Double.doubleToLongBits(levelHeight)==Double.doubleToLongBits(value.levelHeight)&&Double.doubleToLongBits(ambient)==Double.doubleToLongBits(value.ambient)&&blanket==value.blanket&&Double.doubleToLongBits(internalEnergy)==Double.doubleToLongBits(value.internalEnergy)&&Arrays.equals(moles,value.moles)&&solids.equals(value.solids)&&carried.equals(value.carried)&&Objects.equals(tags,value.tags);}
-        @Override public int hashCode(){return 31*Objects.hash(volume,levelHeight,internalEnergy,solids,open,rigid,geometry,pool,tower,ambient,blanket,carried,tags)+Arrays.hashCode(moles);}
+        @Override public boolean equals(Object other){return other instanceof Inventory value&&geometry.equals(value.geometry)&&open==value.open&&rigid==value.rigid&&Objects.equals(pool,value.pool)&&Objects.equals(tower,value.tower)&&Double.doubleToLongBits(volume)==Double.doubleToLongBits(value.volume)&&Double.doubleToLongBits(levelHeight)==Double.doubleToLongBits(value.levelHeight)&&Double.doubleToLongBits(ambient)==Double.doubleToLongBits(value.ambient)&&blanket==value.blanket&&Double.doubleToLongBits(internalEnergy)==Double.doubleToLongBits(value.internalEnergy)&&Arrays.equals(moles,value.moles)&&solids.equals(value.solids)&&carried.equals(value.carried)&&Objects.equals(tags,value.tags)&&placeholder==value.placeholder;}
+        @Override public int hashCode(){return 31*Objects.hash(volume,levelHeight,internalEnergy,solids,open,rigid,geometry,pool,tower,ambient,blanket,carried,tags,placeholder)+Arrays.hashCode(moles);}
     }
     /**
      * {@code blockedDirections} is a two-bit mask (1 forbids flow from {@link #first} to {@link #second}, 2 the reverse),

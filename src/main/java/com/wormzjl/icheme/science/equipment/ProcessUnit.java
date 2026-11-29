@@ -1448,6 +1448,15 @@ public final class ProcessUnit {
         return (int) Math.max(2, Math.min(8, Math.round(3 * d * 16)));
     }
 
+    /**
+     * The torque, N·m, a shaft drawn {@code pixels} across carries ({@link #shaftPixels} back): the torque diameter a third of
+     * the drawn one, {@code T = π 40 MPa (px/48 m)³ / 16}, so {@code shaftPixels(drawnTorque(px)) == px}.
+     */
+    public static double drawnTorque(int pixels) {
+        double d = pixels / 48.0;
+        return Math.PI * SHAFT_SHEAR * d * d * d / 16;
+    }
+
     /** A shaft's drawn radius, m, for {@code kw} at {@code rpm}. */
     static double shaftRadius(double kw, double rpm) {
         return shaftPixels(torque(kw, rpm)) / 32.0;
@@ -1498,7 +1507,7 @@ public final class ProcessUnit {
             guard(x, y, floor, g, g0, g1, rs);
             solids.add(Solid.box(new double[]{x - g, floor, g0}, new double[]{x + g, y + g, g1}));
         } else solids.add(Solid.rod(new double[]{x, y, 0}, 2, Math.min(h0, h1), Math.max(h0, h1), hub, 0));
-        shaftEnds.add(new EquipmentShape.ShaftEnd(role, new double[]{x, y, face}, 2, sign));
+        shaftEnds.add(new EquipmentShape.ShaftEnd(role, new double[]{x, y, face}, 2, sign, rs));
     }
 
     /**

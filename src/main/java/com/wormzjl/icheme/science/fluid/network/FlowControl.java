@@ -379,12 +379,17 @@ public sealed interface FlowControl permits FlowControl.Passive,FlowControl.Move
         public static final java.util.UUID BLANKET_SENSOR=new java.util.UUID(0x626c616e6b657400L,1);
         /** A vessel's gas blanketing valve, shut until its first slice plan; its set pressure is its vessel's ({@link PassiveNetwork.Inventory#blanket}). */
         public static ControlValve blanket(){return new ControlValve(ValveSource.BLANKET,200000,0,.01,BLANKET_SENSOR,0);}
+        /** A desalter unit's port valve (the island cut): shut until its first plan, then the mass its unit plans for each slice, measured by it. */
+        public static ControlValve port(){return new ControlValve(ValveSource.MASS_FLOW,200000,0,.01,PortPlan.COLUMN_SENSOR,0);}
         /** An automated shutoff valve's source identity (W7). */
         public static final java.util.UUID ON_OFF_SENSOR=new java.util.UUID(0x6f6e5f6f66660000L,1);
         /** An automated shutoff valve, open as installed. */
         public static ControlValve onOff(){return new ControlValve(ValveSource.ON_OFF,200000,1,.01,ON_OFF_SENSOR,0);}
         /** Whether this is an automated shutoff valve (W7). */
         public boolean onOffValve(){return source==ValveSource.ON_OFF;}
+        /** Whether this valve's trim wears (batch 2026-11-16-fouling-corrosion, plan section 8): a valve that throttles, not one
+         * built into a sink (a fired heater's, a flare's, a prime mover's), not a gas blanketing valve, not an automated shutoff valve. */
+        public boolean trimWears(){return !source.sink()&&!onOffValve()&&source!=ValveSource.BLANKET;}
         @Override public boolean pressureControl(){return source==ValveSource.PRESSURE;}
         @Override public boolean massControl(){return source.mass();}
         /** No sensor, or an open flare tip (owner D6) or automated shutoff valve (W7): the line's own law, no regulation. */

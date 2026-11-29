@@ -125,7 +125,9 @@ final class DesalterPrototypes {
                 DisplayUnit.PressureUnit.BAR, DisplayUnit.FlowRateUnit.PER_HOUR, true, t);
         var power = new DeviceColumn.Power(n(s.drawKw(), 1), n(s.drawKw() * 50, 0));
         var input = new DeviceColumn.Input(Kind.RESERVOIR, true, false, true, "bar", "°C", "/h", DeviceColumn.Valve.NONE, null, false,
-                new DeviceColumn.Level(filled / 100, String.valueOf((int) (1540 * filled / 100)), "154000.0", false), null, List.of(),
+                new DeviceColumn.Level(filled / 100, String.valueOf((int) (1540 * filled / 100)), "154000.0", false), null,
+                // Its built-in valves' set points lead (batch 2026-11-24-test-world-desalter, D3), as FluidDeviceScreen builds them.
+                DeviceColumn.desalterControls(new DeviceColumn.DesalterControls("14.21", "0.455", "0.452", "167", "5"), true, "bar", t),
                 GuiPrototypes.phases("volume", s.oil(), s.water(), 100 - filled, 0), base, null, power, null)
                 .withCarried(meters.carried(s.waterInOil() / 100, 0.0, 0.0)).withDesalting(meters.desalting());
         var rows = DeviceColumn.rows(input, t);
@@ -139,7 +141,7 @@ final class DesalterPrototypes {
             d.tabs(0, "Overview", "Outlets", "Datasheet");
             d.status(status, word == null ? Palette.ACCENT : Palette.WARN);
             if (group) desaltingInView(d, rows, t.get("device_group.desalting"));
-            else GuiPrototypes.device(d, input, rows, Map.of());
+            else GuiPrototypes.device(d, input, rows, Map.of("desalter_pressure", "14.21", "interface_height", "0.455", "feed_rate", "167", "wash_ratio", "5"));
             // The glass: the vessel's composition with the whole stream's Contents under it (CONTENTS_DISPLAY_REVIEW.md); the
             // cut carries the oil's sulfur and metals, the water the salt the wash took.
             int x = FluidGuiLayout.side(w) + 24, tw = w - x - 22;

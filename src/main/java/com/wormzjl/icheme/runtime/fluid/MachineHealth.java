@@ -154,18 +154,19 @@ public final class MachineHealth {
     }
 
     /**
-     * Whether registration {@code r} is a control valve whose trim wears by particles (batch 2026-11-16-fouling-corrosion,
-     * plan section 8): a pipe fitting (no ports) whose control is a {@link FlowControl.ControlValve} that throttles: not a
-     * valve built into a sink (a fired heater's, a flare's, a prime mover's), not a gas blanketing valve, not an automated
-     * shutoff valve. Its health record is created at its first wear above 0.
+     * Whether registration {@code r} is a control valve whose trim wears (batch 2026-11-16-fouling-corrosion, plan section 8:
+     * by particles; batch 2026-11-28-engine-equipment-tweaks: by cavitation and flashing too): a pipe fitting (no ports) whose
+     * control is a {@link FlowControl.ControlValve} that throttles ({@link FlowControl.ControlValve#trimWears}): not a valve
+     * built into a sink (a fired heater's, a flare's, a prime mover's), not a gas blanketing valve, not an automated shutoff
+     * valve. Its health record is created at its first wear above 0.
      */
     public static boolean trim(WorldTopologyLedger.Registration r) {
         return r != null && r.device().ports().isEmpty() && r.device().control() instanceof FlowControl.ControlValve v && trims(v);
     }
 
-    /** Whether control valve {@code v}'s trim wears ({@link #trim}). */
+    /** Whether control valve {@code v}'s trim wears ({@link FlowControl.ControlValve#trimWears}). */
     static boolean trims(FlowControl.ControlValve v) {
-        return !v.source().sink() && !v.onOffValve() && v.source() != FlowControl.ValveSource.BLANKET;
+        return v.trimWears();
     }
 
     /** Whether registration {@code r} has a health record: a machine that wears ({@link #pump}) or a valve trim ({@link #trim}). */
@@ -267,32 +268,42 @@ public final class MachineHealth {
         for (int e = 0; e < solved.pipes().size(); e++) {
             var pipe = solved.pipes().get(e);
             var control = pipe.control();
-            // A control valve's trim (batch 2026-11-16-fouling-corrosion, plan section 8): particles wear it at its own drop's speed.
+            // A control valve's trim: particles wear it at its own drop's speed (batch 2026-11-16-fouling-corrosion, plan
+            // section 8), cavitation by its σ and flashing by its outlet's droplets (batch 2026-11-28-engine-equipment-tweaks,
+            // CONTROL_VALVE_DAMAGE_PLAN.md laws A and B), each in health per corrosion year, summed.
             if (control instanceof FlowControl.ControlValve valve && trims(valve)) {
                 long id = solved.reservoirs().get(pipe.first()).id();
-                double rate = 0;
+                double particles = 0, cavitation = 0, flashing = 0;
                 var is = integrity.get();
-                if (solids && s.enabled() && is.erosion()) {
-                    if (moved == null) {
-                        moved = new HashMap<>();
-                        for (var t : result.pipeTransfers()) moved.put(t.pipeId(), t);
+                if (s.enabled() && is.erosion()) {
+                    if (rows == null) {
+                        rows = new HashMap<>();
+                        for (var row : result.observations()) rows.put(row.pipe(), row);
                     }
-                    double share = solidShare(moved.get(pipe.id()));
-                    if (share > 0) {
-                        if (rows == null) {
-                            rows = new HashMap<>();
-                            for (var row : result.observations()) rows.put(row.pipe(), row);
+                    var row = rows.get(pipe.id());
+                    if (row != null) {
+                        if (solids) {
+                            if (moved == null) {
+                                moved = new HashMap<>();
+                                for (var t : result.pipeTransfers()) moved.put(t.pipeId(), t);
+                            }
+                            double share = solidShare(moved.get(pipe.id()));
+                            if (share > 0) particles = com.wormzjl.icheme.science.integrity.ErosionLaw.trimSolids(share,
+                                    com.wormzjl.icheme.science.integrity.ErosionLaw.trimSpeed(row.valveDrop(), row.density()));
                         }
-                        var row = rows.get(pipe.id());
-                        if (row != null) rate = com.wormzjl.icheme.science.integrity.ErosionLaw.trim(share,
-                                com.wormzjl.icheme.science.integrity.ErosionLaw.trimSpeed(row.valveDrop(), row.density()), is.yearProcessHours());
+                        var wear = row.valveWear();
+                        cavitation = com.wormzjl.icheme.science.integrity.ErosionLaw.cavitation(wear.sigma(), row.valveDrop());
+                        flashing = com.wormzjl.icheme.science.integrity.ErosionLaw.flashing(wear.vapourShare(), wear.liquidShare(), wear.mixtureSpeed());
                     }
                 }
+                double rate = com.wormzjl.icheme.science.integrity.ErosionLaw.perYear(particles + cavitation + flashing, is.yearProcessHours());
                 // Its record is made at its first wear above 0 (a valve that never wears keeps none).
                 var p = rate > 0 ? pump(id) : pumps.get(id);
                 if (p != null) {
                     book(p, rate, start, end);
-                    p.fault = rate > 0 ? Wear.Fault.SOLIDS : null;
+                    // Its fault: the largest of the three terms.
+                    p.fault = !(rate > 0) ? null : particles >= cavitation && particles >= flashing ? Wear.Fault.SOLIDS
+                            : cavitation >= flashing ? Wear.Fault.CAVITATION : Wear.Fault.FLASHING;
                     p.intensity = rate > 0 ? 1 : 0;
                 }
                 continue;
@@ -352,6 +363,8 @@ public final class MachineHealth {
                     case WET_EXHAUST -> exhaust;
                     // The inert solid mass share of the stream (batch 2026-11-16-fouling-corrosion, WP2).
                     case SOLIDS -> carried;
+                    // A valve trim's alone: no machine lists it.
+                    case FLASHING -> 0;
                 };
                 double i = fault.intensity(q);
                 if (fault.type == Wear.FaultClass.EROSION) {

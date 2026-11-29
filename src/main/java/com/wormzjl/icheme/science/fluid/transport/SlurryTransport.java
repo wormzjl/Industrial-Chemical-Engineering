@@ -17,6 +17,15 @@ public final class SlurryTransport {
      */
     public static final double SLUSH_FRACTION = 0.5;
     public static final double DEFAULT_TRACE_VOLUME_FRACTION = 1e-8;
+    /**
+     * The least solids flux, m/s, at which a solid lays a bed in a line (owner 2026-11-28): its share of the line's carried
+     * volume (liquid and solids) times its {@link #depositionVelocity}. Below that velocity a line lays every particle it
+     * receives, so a bed packed at 0.6 fills a line of length L fastest at the deposition velocity, in 0.6 L / (share V_D):
+     * a 10 m line in 17 process hours at this flux. Derived from that bound, not a published figure. A solid that settles
+     * slower, being small or light or in a viscous liquid, rides at a higher share: sand in water lays a bed from 0.7 % at
+     * 40 µm and 11 % at 10 µm, 50 µm coke in a 5 mPa.s crude from 10 %, 0.25 mm CO2 crystals in LNG from 1e-4.
+     */
+    public static final double BED_FLUX = 1e-4;
 
     /** Captured solid transport settings; changing them never changes a material or energy basis. {@link #defaults} is the one
      * statement of their defaults: the server config and an unconfigured filter ({@code InlineFilter.empty}) read it. */
@@ -75,6 +84,28 @@ public final class SlurryTransport {
         double result = suspensionMultiplier * settlingSpeed(diameter, particleDensity, carrierDensity, carrierViscosity);
         if (!Double.isFinite(result)) throw new IllegalArgumentException("Nonfinite deposition velocity");
         return result;
+    }
+
+    /**
+     * The Newton limit of {@link #depositionVelocity}, its value at no viscosity: an upper bound on it for every carrier
+     * viscosity, which a caller can read before it evaluates one. 0 where the densities are equal.
+     */
+    public static double depositionVelocityLimit(double diameter, double particleDensity,
+                                                 double carrierDensity, double suspensionMultiplier) {
+        positive(diameter, "particle diameter");
+        positive(particleDensity, "particle density");
+        positive(carrierDensity, "carrier density");
+        positive(suspensionMultiplier, "suspension multiplier");
+        return suspensionMultiplier * Math.sqrt(Math.abs(particleDensity / carrierDensity - 1) * PassiveStepSolver.GRAVITY * diameter / 0.3);
+    }
+
+    /**
+     * Whether a solid filling {@code solidVolume} of a line's carried {@code carriedVolume} (its liquid and solids, m3
+     * alike) lays a bed there below its deposition velocity {@code depositionVelocity}: its share times that velocity
+     * reaches {@link #BED_FLUX}. The bound counts as depositing. A solid that settles at no speed lays none.
+     */
+    public static boolean deposits(double solidVolume, double carriedVolume, double depositionVelocity) {
+        return carriedVolume > 0 && depositionVelocity > 0 && solidVolume * depositionVelocity >= BED_FLUX * carriedVolume;
     }
 
     /** The agreed cutoff is strict: a phase exactly at the threshold remains mobile. */

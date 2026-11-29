@@ -23,30 +23,39 @@ public final class TankOutlets {
     public static List<FluidView.Outlet> of(FluidThermodynamics model,PassiveNetwork graph,int node,PassiveIntervalSolver.Result result,
                                             Map<Long,PhysicalFluidTopology.Direction> faces) {
         var tank=graph.reservoirs().get(node);var outlets=new ArrayList<FluidView.Outlet>();
-        double[] weights=model.molecularWeights();double seconds=result==null?0:result.advancedSeconds();
+        double[] weights=model.molecularWeights();double head=bottomHead(model,tank);
         for(var pipe:graph.pipes()) {
             // The buffered receiver's valve to its internal firebox has no physical nozzle.
             if(pipe.first()==node&&pipe.control() instanceof FlowControl.ControlValve valve&&valve.source()==FlowControl.ValveSource.BURNER
                     &&graph.reservoirs().get(pipe.second()).id()==PhysicalFluidTopology.burnerSinkIdentity(tank.id()))continue;
             for(int end=0;end<2;end++) {
                 if((end==0?pipe.first():pipe.second())!=node)continue;
-                var port=end==0?pipe.firstPort():pipe.secondPort();
-                PipeTransfer transfer=null;
-                if(result!=null&&seconds>0)for(var t:result.pipeTransfers())if(t.pipeId()==pipe.id()){transfer=t;break;}
-                double massFlow=0,moleFlow=0;int drawn=FluidView.Outlet.NONE;
-                if(transfer!=null) {
-                    // Forward is first to second: out of the tank when the tank is the first end.
-                    var out=end==0?transfer.forward():transfer.reverse();var in=end==0?transfer.reverse():transfer.forward();
-                    massFlow=(out.massKg()-in.massKg())/seconds;moleFlow=(total(out)-total(in))/seconds;
-                    if(massFlow>0)drawn=leading(out,weights);
-                }
-                double head=port==PassiveNetwork.PhasePort.LIQUID||port==PassiveNetwork.PhasePort.OVERFLOW?bottomHead(model,tank):0;
                 var face=faces.get(pipe.id());
                 if(face==null)throw new IllegalStateException("No compiled face for tank connection "+pipe.id());
-                outlets.add(new FluidView.Outlet(pipe.id(),face,port,massFlow,moleFlow,drawn,head));
+                outlets.add(outlet(pipe,end,result,weights,head,face));
             }
         }
         return List.copyOf(outlets);
+    }
+    /**
+     * The outlet of line {@code pipe} at its end {@code end} (0 its first, 1 its second) on the tank's face {@code face}: the
+     * mass and moles it took out of the tank over {@code result}'s interval (null: none, no flow), the phase it drew most of,
+     * and at a bottom or overflow port the tank's condensed head {@code liquidHead}.
+     */
+    static FluidView.Outlet outlet(PassiveNetwork.Pipe pipe,int end,PassiveIntervalSolver.Result result,double[] weights,double liquidHead,PhysicalFluidTopology.Direction face) {
+        var port=end==0?pipe.firstPort():pipe.secondPort();
+        double seconds=result==null?0:result.advancedSeconds();
+        PipeTransfer transfer=null;
+        if(result!=null&&seconds>0)for(var t:result.pipeTransfers())if(t.pipeId()==pipe.id()){transfer=t;break;}
+        double massFlow=0,moleFlow=0;int drawn=FluidView.Outlet.NONE;
+        if(transfer!=null) {
+            // Forward is first to second: out of the tank when the tank is the first end.
+            var out=end==0?transfer.forward():transfer.reverse();var in=end==0?transfer.reverse():transfer.forward();
+            massFlow=(out.massKg()-in.massKg())/seconds;moleFlow=(total(out)-total(in))/seconds;
+            if(massFlow>0)drawn=leading(out,weights);
+        }
+        double head=port==PassiveNetwork.PhasePort.LIQUID||port==PassiveNetwork.PhasePort.OVERFLOW?liquidHead:0;
+        return new FluidView.Outlet(pipe.id(),face,port,massFlow,moleFlow,drawn,head);
     }
     /** Each registered nozzle, paired to the accepted stream only where the compiled pipe ends at its exact contact. */
     static List<FluidView.VesselNozzle> nozzles(PhysicalFluidTopology.Device tank,int node,FluidWorldAuthority.ViewIndex index,
@@ -202,8 +211,27 @@ public final class TankOutlets {
         for(double n:state.liquidAmountsView())oil+=n;
         var a=state.aqueousAmountsView();for(double n:a)aqueous+=n;
         int water=axis.tags().water();
-        var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(inventory.tags(),inventory.moles(),oil,
-                aqueous,Math.max(0,a[water])*axis.tags().molarMassAt(water),axis.kw(state.temperature()));
+        return contents(axis,new com.wormzjl.icheme.science.solute.StockContents.Stock(inventory.tags(),inventory.moles(),oil,
+                aqueous,Math.max(0,a[water])*axis.tags().molarMassAt(water),axis.kw(state.temperature())),components);
+    }
+    /**
+     * What a desalter unit's contents hold, as {@link #contents(com.wormzjl.icheme.science.solute.StockContents.Axis,PassiveNetwork.Reservoir,List)}
+     * reads a vessel's stock: its view state {@code s}'s rows (oil, aqueous, gas) on the world list and its tags {@code tags}
+     * (null: its default contents). Null without an axis, a state, or for a state on another list.
+     */
+    static FluidView.@org.jetbrains.annotations.Nullable Contents contents(@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.StockContents.Axis axis,
+            @org.jetbrains.annotations.Nullable FluidView.State s,@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.TagSet tags,@org.jetbrains.annotations.Nullable List<String> components) {
+        if(axis==null||s==null)return null;
+        var rows=s.phaseMoles();int count=axis.tags().carrierCount();
+        if(rows[0].length!=count)return null;
+        double[] moles=new double[count];double oil=0,aqueous=0;
+        for(int w=0;w<count;w++){moles[w]=rows[0][w]+rows[1][w]+rows[2][w];oil+=rows[0][w];aqueous+=rows[1][w];}
+        int water=axis.tags().water();
+        return contents(axis,new com.wormzjl.icheme.science.solute.StockContents.Stock(tags,moles,oil,aqueous,
+                Math.max(0,rows[1][water])*axis.tags().molarMassAt(water),axis.kw(s.temperature())),components);
+    }
+    private static FluidView.@org.jetbrains.annotations.Nullable Contents contents(com.wormzjl.icheme.science.solute.StockContents.Axis axis,
+            com.wormzjl.icheme.science.solute.StockContents.Stock stock,@org.jetbrains.annotations.Nullable List<String> components) {
         var view=FluidView.Contents.of(com.wormzjl.icheme.science.solute.StockContents.of(axis,stock));
         if(view==null||components==null)return view;
         return view.withCarriers(FluidView.Contents.carriers(axis,com.wormzjl.icheme.science.solute.StockContents.carriers(axis,stock),components));
@@ -211,6 +239,22 @@ public final class TankOutlets {
     /** The same condensed head used by bottom/overflow hydraulic ports; no flash or process advancement. */
     private static double bottomHead(FluidThermodynamics model,PassiveNetwork.Reservoir tank){
         return tank.empty()?0:PortStreams.portHead(model,tank,PassiveNetwork.PhasePort.LIQUID,tank.state());
+    }
+    /**
+     * The condensed head at the bottom of a vessel of {@code geometry} and level height {@code levelHeight} holding {@code s}
+     * (a desalter unit's view, whose vessel is no node): {@link PortStreams#portHead}'s law on the view's rows, by the molar
+     * masses {@code weights}. Its two liquids stand the denser below, each with the solids by its share of the liquid volume
+     * (where {@code portHead} takes each phase's own share of them); a prism's head is its condensed mass times g H / V.
+     */
+    static double head(FluidView.State s,VesselGeometry geometry,double levelHeight,double[] weights) {
+        double[] mass=new double[2];var moles=s.phaseMoles();var volumes=s.phaseVolumes();
+        for(int k=0;k<2;k++)for(int w=0;w<weights.length&&w<moles[k].length;w++)mass[k]+=moles[k][w]*weights[w];
+        double liquid=volumes[0]+volumes[1],solids=s.solids().massKg();
+        if(liquid<=0)return geometry.head(s.solids().volume(),solids,0,0);
+        double oil=mass[0]+solids*volumes[0]/liquid,aqueous=mass[1]+solids*volumes[1]/liquid;
+        if(geometry.form()==VesselGeometry.Form.PRISM)return PassiveStepSolver.GRAVITY*(oil+aqueous)*levelHeight/s.capacity();
+        boolean waterBelow=volumes[0]<=0||volumes[1]>0&&aqueous/volumes[1]>=oil/volumes[0];
+        return waterBelow?geometry.head(volumes[1],aqueous,volumes[0],oil):geometry.head(volumes[0],oil,volumes[1],aqueous);
     }
     /** The mass rates (kg/s) the VENT and SPILL boundary transfers of {@code result} took to the atmosphere at node
      * {@code nodeId} (at every node when null), over the interval's seconds: {@code [vent, spill]}; zeros without an

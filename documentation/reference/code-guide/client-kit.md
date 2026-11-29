@@ -5,7 +5,7 @@ Up: [code guide](README.md). The screens built on the kit: [client-screens.md](c
 ## Read this when
 
 - You change the GUI kit (`client/gui/common/kit`): rows, alignment, groups, scrolling, the light or dark panel, a widget's look, draw-call batching, the shared input order of the kit screens.
-- You change a part of the frame every device or machine page shares (`FluidGuiLayout`: the title keys, tabs, door view, footer, display keys, the Control tab's slots) or the title strip and its name entry.
+- You change a part of the frame every device or machine page shares (`FluidGuiLayout`: the title keys, tabs, door view, footer, display keys) or the title strip and its name entry.
 - You change a display unit (temperature, pressure, flow time basis), the composition basis, the panel theme or another client setting (`ClientConfig`, `icheme-client.toml`).
 - You change number formatting, the component search, the composition editor, the paint swatch or the column schematic two screens share.
 - A screen loses typed text on a rebuild, a typed E closes it, a hover or a click lands on the wrong row, or a door scrolls wrong.
@@ -43,10 +43,10 @@ Paths under [`src/main/java/com/wormzjl/icheme/client/`](../../../src/main/java/
 | `SkinButton` | The game's button drawn by a skin: `of(spec, slot, action, skin)`, `latched`, `primary`, `due`, `soft`, `icon`, `sign` | 90 |
 | `RotarySwitch`, `RotarySwitchWidget` | Panel-mounted two-position selector. A `Column.Selector` gives `KitDoor` one centred widget slot. Its position and action come from the form. The amber pilot follows the associated pending request. | |
 | `SkinField` | The game's `EditBox` drawn by a skin (box and resting value; the game's text and cursor while focused): `onEnter`, `onCommit`, static `clickOutside` | 107 |
-| `FlowsheetPainter` | Flowsheet drawing on a design grid (the assembly block, the heat Control tab, the simulator's sheet): `fit`, lines with arrows, `head`, vessels, shells, valves, labels in a scaled font (`MIN_FONT`) drawn only where they fit (`tag`, `place`); `Look` | 365 |
+| `FlowsheetPainter` | Flowsheet drawing on a design grid (the assembly block, the simulator's sheet and its heat units): `fit`, lines with arrows, `head`, vessels, shells, valves, labels in a scaled font (`MIN_FONT`) drawn only where they fit (`tag`, `place`); `Look` | 365 |
 | **Shared frame and widgets (`gui/common`; `DisplayUnit` in `science/display`)** | | |
 | `CompositionCard`, `CompositionTable` | Composition headers, phase controls, banded component rows and their click and scroll positions. Supply the sample title, conditions, quantities and fractions from the screen's published data. The same layout serves column streams and vessel inventory and nozzle samples. A stock's contents table stands under a card's rows (`withContents`), and `Layout.rowHint` gives a component row's or a contents row's hover. | |
-| `FluidGuiLayout` | The device and machine pages' frame, Minecraft-free: `imageWidth`, `imageHeight`, `titleKeys`, `DOOR_TOP`, `DOOR_FOOT`, `doorView`, `fits`, `footer`, `softKeys`, `side`, `tabs`, `control` (`ControlSlots`, `SPLIT_MIN`) | 78 |
+| `FluidGuiLayout` | The device and machine pages' frame, Minecraft-free: `imageWidth`, `imageHeight`, `titleKeys`, `DOOR_TOP`, `DOOR_FOOT`, `doorView`, `fits`, `footer`, `softKeys`, `side`, `tabs` | 66 |
 | `TitleStrip` | A screen's title row, Minecraft-free: the kind's plate, the name's place (`NAME`, `NAME_MIN`), `text`, `textAt`, the theme and help keys (`keys`, `keysWidth`, `placeKeys`) | 78 |
 | `NameEntry` | The name's entry of the device, assembly and datasheet screens: `seed`, `follow`, `renames`, `box` (Enter saves), `forget`, `draw` | 107 |
 | `ProcessUi` | `number`, `pressure`, `materialName`, `Label`, `button`, `restoreCursor`, `textKeyPressed`, `tableRow`; `NumericDraft` (short text over an exact SI value in a display unit), `ProcessScroll` (a draggable row scroll bar) | 135 |
@@ -59,7 +59,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/client/`](../../../src/main/java/
 | **Client root** | | |
 | `ClientConfig` | `icheme-client.toml` (sections `gui`, `units`, `equipment`, `effects`): `theme`, `skin`, `toggleTheme`, the units and `basis`, `streamConditions`, `guideHud`, `renderDetail`, `lodScale`, `lodView`, `operationUnits`, the effects switches, `equipmentPaint`, `rememberEquipmentPaint` | 213 |
 | `IChemEClient` | Registers the menu screens, the guide's reload listener, key and HUD layer; clears client caches on logout | 71 |
-| `TourAnchors`, `DeviceTour`, `ScreenTours`, `AssemblyTour` | Where the help tours' stops stand on each screen's doors ([tutorial.md](tutorial.md)) | 60, 112, 129, 49 |
+| `TourAnchors`, `DeviceTour`, `ScreenTours`, `AssemblyTour` | Where the help tours' stops stand on each screen's doors ([tutorial.md](tutorial.md)) | 60, 119, 129, 49 |
 
 The dev-client bridge mod is [`src/mcpCompat`](../../../src/mcpCompat/java/com/wormzjl/icheme/mcpcompat/) (not shipped): `McpCompatibilityMod`, and the mixins `ScreenInputMixin` (the bridge's click, type and paste to the focused widget), `HotkeyMixin` (Ctrl+A in the focused `EditBox`), `WindowHandleMixin` (the window's own GLFW handle), `BackgroundCursorMixin` (no cursor grab while the window is in the background), `UseItemMixin`, `MinecraftInputInvoker`; its `neoforge.mods.toml` requires `mcpmod` `[0.4.28,0.5.0)` (the mixin targets kept their v0.4.18 signatures).
 
@@ -92,7 +92,7 @@ A kit screen, from open to close:
 ## Laws and constants
 
 - Layout: `Column.BOX` (an entry's or meter's box) and `Column.UNIT` (the unit after it) align the boxes and units within a column. Equipment Overview groups use a narrow suffix column and split long ratio units across two lines; `Column.STEP` (a stepper); `Column.INSET` (a group's inset); `ScrollView` takes a 30 px wheel step.
-- The device frame (`FluidGuiLayout`): `imageWidth` clamps the window to its range, `side(width)` is the door column's right edge, `DOOR_TOP` and `DOOR_FOOT` bound the door's view, `footer` shrinks Close and Apply before the four display keys (`softKeys`), `control` splits the Control tab into two columns where the right keeps `SPLIT_MIN`.
+- The device frame (`FluidGuiLayout`): `imageWidth` clamps the window to its range, `side(width)` is the door column's right edge, `DOOR_TOP` and `DOOR_FOOT` bound the door's view, `footer` shrinks Close and Apply before the four display keys (`softKeys`).
 - The title strip: the plate at the left, the name's place `TitleStrip.NAME` wide (less where the keys need room; none below `NAME_MIN`), the name cut to `DeviceName.MAX` letters ([equipment-geometry.md](equipment-geometry.md)).
 - `ProcessUi.pressure` rounds to 0.1 Pa and prints kPa through `PressureUnit.KILOPASCAL`; every `PressureUnit` keeps the 0.1 Pa resolution. The wire carries kelvin.
 - `ComponentSearch`: NFKD, lower case, punctuation dropped; bands exact, prefix, substring, typo (Damerau distance 1 for 3 to 5 letters, 2 from 6), subsequence; an empty query keeps catalogue order.
@@ -112,7 +112,7 @@ All in `test` (`src/test/java/com/wormzjl/icheme/client/`); run with `--tests`:
 | `FlowsheetPainterTest` | The grid fitted and centred, a label only where it fits, marks inside their box |
 | `HeldDrawsTest` | A batch lays every pixel as the call order would and counts its draws by kind |
 | `EditFocusTest` | A press outside the focused entry ends its edit; one on it keeps it |
-| `FluidGuiConsistencyTest` | Unit switches keep untouched SI values; every pressure unit's resolution and label; the phase bases; footer, key tray, tabs and the Control tab's columns at every width |
+| `FluidGuiConsistencyTest` | Unit switches keep untouched SI values; every pressure unit's resolution and label; the phase bases; footer, key tray and tabs at every width |
 | `TitleStripTest`, `NameEntryTest` | The plate, the name's place and the keys apart at every window; a reader's name cut to its place; the entry's follow and rename |
 | `ProcessPresentationTest` | The basis switch, the Celsius default, untouched values kept exact |
 | `LanguageFilesTest` | Every lang file holds en_us's keys, no key twice, the same arguments Minecraft fills (run after the translation commit, AGENTS.md "Translations") |
@@ -131,4 +131,4 @@ The look is judged on renders of `tools/heat-gui-renders/` (`GuiPrototypes`, `He
 - `GuiCanvas.release` must run before anything draws past the canvas (as `SkinField` does before the game draws its focused text), or held texts land under it.
 - Translations: only `lang/en_us.json` changes during a batch; the other four files follow in the translation commit (AGENTS.md, `translation-commit` skill). A missing key shows the raw key; the builders' `everyText…HasItsEnglishLine` gates catch it for builder texts, nothing for a screen's own `tr` calls. Status words the server builds (`LIMITED`, `LOW LIMIT`, `DUTY INSUFFICIENT`), data-range notices and hold reasons arrive as English text with no lang key.
 
-**Snapshot:** `82b57ebd8`, 2026-11-22.
+**Snapshot:** `12fcece02`, 2026-11-29.

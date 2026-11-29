@@ -240,14 +240,23 @@ public final class ColumnTestWorld {
     /**
      * The rig's start in its GameTest's order ({@code ColumnOperationReviewWorld.aCrudeColumnRuns}), one step a tick at most:
      * the valves installed; 20 ticks; every nozzle joined; the charge pump's train compiled, then its set flow and drive held
-     * ({@link CrudeUnitPlant.Rig#holdCharge}) and the heaters lit ({@link CrudeUnitPlant.Rig#light});
-     * the heaters' fuel and power, then the charge drive started and the crude opened ({@link CrudeUnitPlant.Rig#openCrude});
-     * the charge line hot (or the rig's {@code HOT_TICKS}), then the plant validated complete and the column started
-     * ({@link CrudeUnitPlant.Rig#start}); the column past its first solve. A step whose condition does not hold
-     * within {@link #PATIENCE} ticks logs {@code column_test_world step=<name> not reached} and ends the start.
+     * ({@link CrudeUnitPlant.Rig#holdCharge}), the heaters at their design set points ({@link CrudeUnitPlant.Rig#light}: a
+     * built fired heater fires at 300 °C until then, owner 2026-11-25), the plant validated complete and the column started
+     * ({@link CrudeUnitPlant.Rig#start}), then the charge drive started and the crude opened ({@link CrudeUnitPlant.Rig#openCrude}):
+     * the column's inlet is never closed (owner, 2026-11-26), so the line behind the desalter runs to the tower from the
+     * crude's first tick, not to a dead end. The desalter's own valves hold its pressure and its interface (batch
+     * 2026-11-24-test-world-desalter, D1, D4: the rig sets nothing): its pressure valve keeps its outlet shut until it stands at
+     * its set. Then the heaters' fuel and power; the desalter full, holding no gas under a taut wall ({@link
+     * CrudeUnitPlant.Rig#filled}); the charge line hot (or the rig's {@code HOT_TICKS}); the column past its first solve, the
+     * desalter full and warm ({@link CrudeUnitPlant.Rig#cold}: within 10 K of the startup heater's set outlet, owner
+     * 2026-11-26) and the column's feed carrying the charge ({@link CrudeUnitPlant.Rig#fed}). A step whose condition does
+     * not hold within {@link #PATIENCE} ticks logs {@code column_test_world step=<name> not reached} (with the cold desalter
+     * named where it is the cause) and ends the start. The
+     * FILL step counts them from the last tick its gas fell to a new low ({@link CrudeUnitPlant.Rig#fillAdvanced}): the fill
+     * takes about 4 300 ticks in the paced review (run 34), and in a game the ticks do not wait for the solves.
      */
     public static final class Start {
-        public enum Step { VALVES, SETTLE, DRIVE, FUEL, WARM, FIRST_SOLVE, DONE, STOPPED }
+        public enum Step { VALVES, SETTLE, DRIVE, FUEL, FILL, WARM, FED, DONE, STOPPED }
 
         final CrudeUnitPlant.Rig rig;
         private final Consumer<Boolean> end;
@@ -256,7 +265,7 @@ public final class ColumnTestWorld {
         private int waited;
         private final String[] failure = {null};
 
-        /** {@code end} is told, once, whether the column started and passed its first solve. */
+        /** {@code end} is told, once, whether the column started, passed its first solve and took the charge. */
         public Start(CrudeUnitPlant.Rig rig, Consumer<Boolean> end) {
             this(rig, end, false);
         }
@@ -296,23 +305,24 @@ public final class ColumnTestWorld {
                         if (rig.chargeDriven()) {
                             rig.holdCharge(failure);
                             if (failure[0] == null) rig.light(failure);
+                            // The column before the crude: its feed line stands open to the tower from the first tick.
+                            if (failure[0] == null) rig.start(failure);
+                            if (failure[0] == null && rig.chargeEnd != null) rig.openCrude();
                             if (failure[0] == null) next(Step.FUEL);
                         }
                     }
                     case FUEL -> {
-                        if (rig.fueled()) {
-                            if (rig.chargeEnd != null) rig.openCrude();
-                            next(Step.WARM);
-                        }
+                        if (rig.fueled()) next(Step.FILL);
+                    }
+                    case FILL -> {
+                        if (rig.filled()) next(Step.WARM);
+                        else if (rig.fillAdvanced()) waited = 0;
                     }
                     case WARM -> {
-                        if (rig.warmed()) {
-                            rig.start(failure);
-                            if (failure[0] == null) next(Step.FIRST_SOLVE);
-                        }
+                        if (rig.warmed()) next(Step.FED);
                     }
-                    case FIRST_SOLVE -> {
-                        if (rig.past()) {
+                    case FED -> {
+                        if (rig.past() && rig.fed() && rig.filled() && rig.cold() == null) {
                             IChemE.LOGGER.info("column_test_world done t={} column={}", rig.plant.world.onlineTick(), rig.plant.column.origin().toShortString());
                             tell(Component.translatable("message.icheme.column_test.started"));
                             finish(Step.DONE);
@@ -332,7 +342,9 @@ public final class ColumnTestWorld {
                 return true;
             }
             if (++waited > PATIENCE) {
-                IChemE.LOGGER.info("column_test_world step={} not reached", name(step));
+                var cold = step == Step.FED ? rig.cold() : null;
+                if (cold != null) IChemE.LOGGER.info("column_test_world step={} not reached: {}", name(step), cold);
+                else IChemE.LOGGER.info("column_test_world step={} not reached", name(step));
                 tell(Component.translatable("message.icheme.column_test.stopped", name(step)));
                 finish(Step.STOPPED);
                 return true;
@@ -364,7 +376,8 @@ public final class ColumnTestWorld {
     /**
      * The column test world's flag on the overworld, a saved format of the mod ({@link #DATA}, documentation/reference/FORMATS.md;
      * facts: the build happened once and is never repeated): whether the plant was built (never
-     * again), whether its start ended with the column past its first solve, and the chunks the build holds loaded until the
+     * again), whether its start ended with the column past its first solve and its feed carrying the charge ({@link
+     * Start}), and the chunks the build holds loaded until the
      * start ends (released at the next server start if the world closed before).
      */
     static final class Flag extends SavedData {

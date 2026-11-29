@@ -1,0 +1,160 @@
+package com.wormzjl.icheme.runtime.fluid;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * A desalter's controls on its unit (batch 2026-11-24-test-world-desalter, D2 and D7, DESALTER_CONTROLS_PLAN.md "Gates";
+ * on the unit since batch 2026-11-26-desalter-unit): the small desalter of {@link DesalterOperationTest}.
+ *
+ * <ul>
+ * <li>The interface does not oscillate (owner: "the level control should not be actual PID controlling system, try
+ * something cheaper and do not oscillate"): from an empty layer through the fill, and after a step in the wash water, the
+ * layer overshoots its set volume by at most 1 % and its error keeps its sign once it reaches it ({@link Track}).
+ * <li>The crude valve holds its feed rate and the wash valve its ratio of the crude, before and after the step.
+ * </ul>
+ * The vessel at its set and the layer at its set volume at steady state are {@link DesalterOperationTest}'s gate 2.
+ */
+class DesalterControlsTest {
+    /**
+     * The layer's error at each cycle, {@code (V_w - V_set) / V_set}, and what the gate reads of it: the first cycle it
+     * reaches its set ({@link #BAND} below it or above), the most it stands above its set after that, the error's sign
+     * changes after that outside the band, and the cycle from which it stays within 1 %.
+     */
+    record Track(List<Double> errors) {
+        /** The band around the set inside which the error has no sign, a share of the set volume (0.01 %). */
+        static final double BAND = 1e-4;
+
+        int reached() {
+            for (int k = 0; k < errors.size(); k++) if (errors.get(k) >= -BAND) return k;
+            return -1;
+        }
+
+        double overshoot() {
+            double most = Double.NEGATIVE_INFINITY;
+            for (int k = Math.max(0, reached()); k < errors.size(); k++) most = Math.max(most, errors.get(k));
+            return most;
+        }
+
+        int signChanges() {
+            int changes = 0, sign = 0;
+            for (int k = Math.max(0, reached()); k < errors.size(); k++) {
+                double e = errors.get(k);
+                if (Math.abs(e) <= BAND) continue;
+                int now = e > 0 ? 1 : -1;
+                if (sign != 0 && now != sign) changes++;
+                sign = now;
+            }
+            return changes;
+        }
+
+        int settled() {
+            int k = errors.size();
+            while (k > 0 && Math.abs(errors.get(k - 1)) <= .01) k--;
+            return k;
+        }
+
+        @Override
+        public String toString() {
+            return "cycles=" + errors.size() + " reached=" + reached() + " overshoot=" + overshoot() + " signChanges=" + signChanges() + " settled=" + settled();
+        }
+    }
+
+    /** The free water's error at each cycle of unit {@code id} with a table, until online tick {@code until}. */
+    static Track track(EventPathWorld w, long id, long until) {
+        var errors = new ArrayList<Double>();
+        var spec = w.registry.registrations().get(id).spec();
+        double set = spec.geometry().volumeAt(spec.interfaceSet());
+        long cycle = w.cut.operation().nextCycle(id);
+        while (w.ledger.onlineTick() < until) {
+            w.tick();
+            long next = w.cut.operation().nextCycle(id);
+            if (next == cycle) continue;
+            cycle = next;
+            var reading = w.cut.operation().reading(id);
+            if (reading != null && reading.volumes() != null) errors.add((reading.volumes()[2] - set) / set);
+        }
+        return new Track(errors);
+    }
+
+    /** The mass flows of unit {@code id}'s crude and wash port valves, kg/s, over their islands' last slices. */
+    static double[] feeds(EventPathWorld w, long id) {
+        return new double[]{DesalterOperationTest.flow(w, id, DesalterCut.Nozzle.CRUDE), DesalterOperationTest.flow(w, id, DesalterCut.Nozzle.WASH)};
+    }
+
+    /**
+     * From an empty layer the brine fills it to its set volume without overshoot or oscillation: the unit fills on crude with
+     * 5 % water by moles and 5 % wash water, its free water building from the first table.
+     */
+    @Test
+    void theLayerFillsFromEmptyWithoutOvershootOrOscillation() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        long id = DesalterOperationTest.desalter(w, .05, 14e5, 20, .05, 14e5);
+        var track = track(w, id, 20000);
+        System.out.println("DESALTER_FILL " + track + " first=" + (track.errors().isEmpty() ? null : track.errors().getFirst()));
+        assertTrue(track.errors().getFirst() < -.5, "the layer starts empty: " + track.errors().getFirst());
+        assertTrue(track.reached() >= 0, "the layer reaches its set: " + track);
+        assertTrue(track.overshoot() <= .01, "at most 1 % over its set: " + track);
+        assertEquals(0, track.signChanges(), "its error keeps its sign once it reaches its set: " + track);
+        assertTrue(track.settled() < track.errors().size(), "it settles within 1 %: " + track);
+        assertTrue(w.held.isEmpty(), "no hold: " + w.held);
+    }
+
+    /**
+     * D7: the crude valve holds its feed rate and the wash valve its ratio of it (owner "S1 two ports", "Crude flow + wash
+     * ratio"): fed pentane at 14 bar through a crude valve set to 20 kg/s and water at 14 bar through a wash valve at 5 %.
+     * Then the wash ratio steps to 10 %: the layer takes the doubled water without overshooting its set by more than 1 % or
+     * oscillating ({@link Track}).
+     */
+    @Test
+    void theCrudeValveHoldsItsFeedRateAndTheWashValveItsRatio() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        long id = DesalterOperationTest.desalter(w, 0, 14e5, 20, .05, 14e5);
+        w.runTo(20000);
+        var fed = feeds(w, id);
+        System.out.println("DESALTER_FEED crude=" + fed[0] + " wash=" + fed[1] + " ratio=" + fed[1] / fed[0]);
+        assertEquals(20, fed[0], 20 * 1e-3, "the crude valve holds its feed rate");
+        assertEquals(.05, fed[1] / fed[0], .05 * 1e-2, "the wash valve holds its ratio of the crude");
+        // The step: the player sets the wash ratio to 10 % (the set crosses as a registry edit, as the screen's does).
+        var record = w.registry.registrations().get(id);
+        var spec = record.spec();
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(id, new WorldTopologyLedger.Registration(record.device(),
+                spec.withDesalterFeed(spec.designFeed(), spec.designRatio(), spec.feedRate(), .10), record.revision() + 1))), w.ledger.nextIdentity(), null);
+        var track = track(w, id, w.ledger.onlineTick() + 8000);
+        var after = feeds(w, id);
+        System.out.println("DESALTER_WASH_STEP " + track + " ratio=" + after[1] / after[0] + " errors=" + track.errors().subList(0, Math.min(12, track.errors().size())));
+        assertEquals(.10, after[1] / after[0], .10 * 1e-2, "the wash valve holds its new ratio");
+        assertTrue(track.overshoot() <= .01, "at most 1 % over its set: " + track);
+        assertEquals(0, track.signChanges(), "its error keeps its sign: " + track);
+        DesalterCutTest.keptUp(w, "a desalter after a step in wash water");
+    }
+
+    /**
+     * D1: a desalter's pressure safety valve stands above its pressure control's set, so it never lifts in normal running.
+     * A valve fitted on the unit starts at 1.1 times the control pressure, rounded up to 1 kPa, where that is above
+     * {@link FluidDeviceSpec#DEFAULT_RELIEF}; a set at or below the control pressure is refused, one above it taken.
+     */
+    @Test
+    void aFittedSafetyValveStandsAboveThePressureControlsSet() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        long id = DesalterOperationTest.desalter(w, 0, 14e5, 20, .05, 14e5);
+        var spec = w.registry.registrations().get(id).spec();
+        double control = spec.controlPressure();
+        assertEquals(DesalterOperationTest.SET, control, "the control stands at the unit's operating pressure");
+        double fitted = Placement.fittedRelief(spec);
+        assertEquals(Math.ceil(control * 1.1 / 1000) * 1000, fitted, "a fitted valve starts at 1.1 times the control, rounded up to 1 kPa");
+        assertTrue(fitted > FluidDeviceSpec.DEFAULT_RELIEF, "above the default here: " + fitted);
+        var fit = spec.withRelief(fitted, null);
+        assertTrue(fit.reliefTakes(fitted), "the fitted set is one the valve takes");
+        assertFalse(fit.reliefTakes(control), "an edit down to the control set is refused");
+        assertFalse(fit.reliefTakes(control - 1000), "and one below it");
+        assertTrue(fit.reliefTakes(control + 1000), "an edit above it is taken");
+    }
+}

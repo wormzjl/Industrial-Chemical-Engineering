@@ -222,21 +222,23 @@ class DeviceColumnTest {
 
     /**
      * WP4 of batch 2026-11-16-fouling-corrosion: a vessel's Integrity group, a pump's beside its Health and a control valve's
-     * Trim group fit the door at every width, words whole and boxes in line, and other values move no widget.
+     * Trim group fit the door at every width, words whole and boxes in line, and other values move no widget. The Trim closes
+     * the column (batch 2026-11-28-engine-equipment-tweaks: {@link DeviceColumn#closing}, as a vessel Overview's Corrosion).
      */
     @Test
     void theIntegrityAndTrimGroupsFitTheDoor() {
         var texts = new HeatControlColumnTest.Recording();
         var thin = new DeviceColumn.Wall("28.0", "0.4", "1.5", "Ammonium bisulfide", "Stainless steel");
         var sound = new DeviceColumn.Wall("100.0", "0.0", "—", "—", "Carbon steel");
-        var trim = new DeviceColumn.Trim("30.0", "10.0");
+        var trim = new DeviceColumn.Trim("30.0", "10.0", "Cavitation");
         var suction = new DeviceColumn.Suction("6.8", "3.3", "0.4", "73.0", "87.6");
         for (var kind : List.of(Kind.RESERVOIR, Kind.PUMP, Kind.VALVE))
             for (boolean edit : new boolean[]{true, false}) {
                 var base = input(kind, edit, false, kind == Kind.VALVE ? DeviceColumn.Valve.PRESSURE : DeviceColumn.Valve.NONE, 4, "", "volume");
                 var withPump = kind == Kind.PUMP ? base.withSuction(suction) : base;
                 var in = withPump.withIntegrity(kind == Kind.VALVE ? null : thin, kind == Kind.VALVE ? trim : null);
-                var rows = DeviceColumn.rows(in, texts);
+                var rows = new ArrayList<>(DeviceColumn.rows(in, texts));
+                rows.addAll(DeviceColumn.closing(in, texts));
                 String what = kind + (edit ? "" : " reader");
                 String title = texts.get(kind == Kind.VALVE ? "device_group.trim" : "device_group.integrity");
                 int at = -1, phases = -1;
@@ -246,7 +248,8 @@ class DeviceColumnTest {
                         if (g.title().equals(texts.get("device_group.phases"))) phases = i;
                     }
                 assertTrue(at >= 0, what + ": its group");
-                assertTrue(phases < 0 || at == phases + 1, what + ": after the Phases' basis key, so its wrapped names move no widget");
+                if (kind == Kind.VALVE) assertEquals(rows.size() - 1, at, what + ": the Trim closes the column, so its words move no widget");
+                else assertTrue(phases < 0 || at == phases + 1, what + ": after the Phases' basis key, so its wrapped names move no widget");
                 for (int width = 300; width <= 790; width += 7) {
                     var column = Column.place(rows, 10, 74, FluidGuiLayout.side(width) - 10, M, Column.Metrics.COMPACT);
                     for (var p : column.rows()) {
@@ -257,7 +260,10 @@ class DeviceColumnTest {
                         if (p.row() instanceof Column.Reading r) assertTrue(p.texts().contains(r.unit()), what + " a unit whole at " + width + ": " + r.unit());
                     }
                     assertInLine(column, what + " at " + width);
-                    var other = Column.place(DeviceColumn.rows(withPump.withIntegrity(kind == Kind.VALVE ? null : sound, kind == Kind.VALVE ? new DeviceColumn.Trim("100.0", "—") : null), texts),
+                    var otherIn = withPump.withIntegrity(kind == Kind.VALVE ? null : sound, kind == Kind.VALVE ? new DeviceColumn.Trim("100.0", "—") : null);
+                    var otherRows = new ArrayList<>(DeviceColumn.rows(otherIn, texts));
+                    otherRows.addAll(DeviceColumn.closing(otherIn, texts));
+                    var other = Column.place(otherRows,
                             10, 74, FluidGuiLayout.side(width) - 10, M, Column.Metrics.COMPACT);
                     assertEquals(widgets(column), widgets(other), what + " at " + width);
                 }
@@ -681,6 +687,44 @@ class DeviceColumnTest {
             var column = place(sensorValve(true, sensors(3, 0), DeviceColumn.Valve.MASS_FLOW, 4, texts), texts, width);
             var setPoint = column.rows().stream().filter(p -> p.row() instanceof Column.Group g && g.title().equals("Set point")).findFirst().orElseThrow();
             assertTrue(setPoint.rect().bottom() - 74 <= view, "a flow valve's Sensor group and Set point with three sensors at " + width + ": " + (setPoint.rect().bottom() - 74) + " px in a " + view + " px view");
+        }
+        assertEquals(Set.of(), texts.missing);
+    }
+
+    /** A desalter's page led by its Controls group (batch 2026-11-24-test-world-desalter, D3), as FluidDeviceScreen builds it. */
+    private static DeviceColumn.Input desalter(boolean edit, int readings, HeatControlColumn.Texts t) {
+        var controls = new DeviceColumn.DesalterControls("1421", "0.455", readings > 4 ? "0.452" : "—", "167", "5");
+        return new DeviceColumn.Input(Kind.RESERVOIR, edit, false, true, "kPa", "°C", "/min", DeviceColumn.Valve.NONE, null,
+                false, null, null, DeviceColumn.desalterControls(controls, edit, "kPa", t), phases("volume", false), meters(readings));
+    }
+
+    /**
+     * A desalter's Controls group (D3): for an editor both set points as entries (prefilled with the set each valve holds)
+     * and the interface it reads; for a reader meters alone. It leads the page; it fits the door at every width, its words whole
+     * and its boxes in line; and the readings move no widget.
+     */
+    @Test
+    void aDesalterLeadsWithItsControls() {
+        var texts = new HeatControlColumnTest.Recording();
+        for (boolean edit : new boolean[]{true, false}) {
+            String what = edit ? "editor" : "reader";
+            var group = (Column.Group) DeviceColumn.rows(desalter(edit, 6, texts), texts).getFirst();
+            assertEquals("Controls", group.title(), what + ": the Controls group leads");
+            if (edit) {
+                assertEquals(List.of("desalter_pressure", "interface_height", "feed_rate", "wash_ratio"), group.rows().stream().filter(r -> r instanceof Column.Field).map(r -> ((Column.Field) r).key()).toList());
+                assertEquals(5, group.rows().size(), what + ": four entries and the interface, no default or reset rows");
+            } else assertTrue(group.rows().stream().allMatch(r -> r instanceof Column.Reading), what + ": meters alone");
+            for (int width = 300; width <= 790; width += 7) {
+                var column = place(desalter(edit, 6, texts), texts, width);
+                for (var p : column.rows()) {
+                    for (var t : p.texts()) assertTrue(M.width(t) <= p.rect().w(), what + " a text cut at " + width + ": " + t);
+                    for (var slot : p.slots().values()) assertTrue(slot.inside(p.rect()) && slot.w() >= 40, what + " a box at " + width + ": " + slot);
+                    if (p.row() instanceof Column.Group g) assertEquals(1, p.texts().size(), what + " a plate in one line at " + width + ": " + g.title());
+                }
+                assertInLine(column, what + " at " + width);
+            }
+            for (int width : new int[]{300, 464, 790})
+                assertEquals(widgets(place(desalter(edit, 2, texts), texts, width)), widgets(place(desalter(edit, 14, texts), texts, width)), what + ": the readings move no widget at " + width);
         }
         assertEquals(Set.of(), texts.missing);
     }

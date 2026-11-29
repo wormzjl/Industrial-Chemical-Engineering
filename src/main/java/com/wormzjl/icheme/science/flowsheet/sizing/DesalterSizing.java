@@ -24,6 +24,31 @@ public final class DesalterSizing {
     private DesalterSizing() {
     }
 
+    /**
+     * The rating's value of the pressure the desalter runs at on the sheet, Pa absolute (batch 2026-11-24-test-world-desalter,
+     * D0): a result of the run, so it rides on the rating, not the size (as a pump's duty, {@link PumpSizing.Duty#of}).
+     */
+    public static final String PRESSURE = "operating_pressure";
+    /**
+     * The rating's values of the crude feed rate into the desalter on the sheet, kg/s, and its wash water ratio, a share of
+     * the crude by mass (D7): the run's, as {@link #PRESSURE}.
+     */
+    public static final String FEED_RATE = "feed_rate", WASH_RATIO = "wash_ratio";
+
+    /**
+     * The desalter {@code size} builds at the operating point {@code rating} holds (D0, D7): its shape with the sheet's
+     * pressure where that lies in the shape's range ({@link EquipmentShape#MIN_OPERATING_PRESSURE} to
+     * {@link EquipmentShape#MAX_OPERATING_PRESSURE}), its crude feed rate and wash ratio where each lies in its range; none
+     * otherwise.
+     */
+    public static EquipmentShape built(Size size, Rating rating) {
+        var shape = size.shape();
+        var v = rating.values();
+        double pressure = v.getOrDefault(PRESSURE, 0.0), feed = v.getOrDefault(FEED_RATE, 0.0), ratio = v.getOrDefault(WASH_RATIO, 0.0);
+        if (pressure >= EquipmentShape.MIN_OPERATING_PRESSURE && pressure <= EquipmentShape.MAX_OPERATING_PRESSURE) shape = shape.withOperatingPressure(pressure);
+        return shape.withOperatingPoint(feed > 0 && feed <= EquipmentShape.MAX_FEED_RATE ? feed : 0, ratio > 0 && ratio <= EquipmentShape.MAX_WASH_RATIO ? ratio : 0);
+    }
+
     /** @param diameter m; {@code length} the tangent length, m */
     public record Size(double diameter, int length) implements UnitSize {
         public Size {
@@ -34,6 +59,7 @@ public final class DesalterSizing {
             return diameter * length;
         }
 
+        /** The desalter with no operating point; {@link DesalterSizing#built} gives it the sheet's. */
         @Override public EquipmentShape shape() {
             return UnitSize.unit(EquipmentShape.Kind.DESALTER, diameter, length, ProcessUnit.Bank.ONE);
         }

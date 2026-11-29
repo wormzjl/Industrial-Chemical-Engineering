@@ -15,6 +15,55 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-11-30
+
+### Added
+
+- The desalter is a unit of its own: crude and wash water come in at their own inlets, the static mixer and the electric field wash the salt out, the brine settles below the oil at the interface, and the unit's built-in pressure, interface and feed valves hold the sets on its Controls. Its readings show the salt in and out and the interface; the pipe tool marks its four connections (crude and wash water in, desalted crude and brine out). State format 56, shape fields 19, protocol icheme-30 (`35a248b75`, `887368c2d`, `5aae4455f`, `fde4404e2`, `49d2e9d47`, `2233f5086`, `4abf69019`, `5ca5f9244`, `2026-11-27-port-lines-and-desalter-unit`).
+- A centrifugal pump casing reaches 3,000 m of head in stages of 300 m, built as a BB5 barrel at 2 poles above one stage; the constructor's head field goes to 3,000 m, and the sizer's Build list names the stages. The simulator's hydrotreater charge is sized to a 9-stage barrel (`fc0ec8a2e`, `d7f12cdc1`, `717cb2e50`, `ab6327a21`, `2026-11-27-port-lines-and-desalter-unit`).
+- The review world's crude unit with its desalter unit, and the crude unit sample on it (`6cec1f8a1`, `7ad82933c`, `2026-11-27-port-lines-and-desalter-unit`).
+
+### Changed
+
+- A fired heater's fire follows its flow: a coil with no stream asks no fuel and its burners go out, and the first stream that comes back relights them. A heater that is out reports 0 heat given, and NO FUEL shows only when the fuel asked was not delivered (`0b0b56e89`, `0fccd83cc`, `53bc0bc2d`, `2026-11-27-port-lines-and-desalter-unit`).
+- A column's ports stand at their stage's pressure, from the start's own solve, and move once with the run's first table; the solve reads each port's own pressure (`d3216e372`, `4e8137b7b`, `4b355b385`, `2026-11-27-port-lines-and-desalter-unit`).
+- A column start whose feed island does not carry the design's feed compounds is refused, naming them, and is asked again when the island changes (`792755c10`, `2026-11-27-port-lines-and-desalter-unit`).
+- A standing valve set CLOSED starts open where its line has a target and nothing drives it backward, and after a device change the next pass is laid out for what its flows deliver (`0cb74fbd9`, `18cff3cdc`, `2026-11-27-port-lines-and-desalter-unit`).
+- The sizer's pump head limit reads the casing's own range (300 m rated times the curve's share at the design flow); the crude unit's charge pump P-101 runs at 19.5 bar with its 20 % spare (`f778ecf92`, `0f18f6342`, `0c6ce7afb`, `2026-11-27-port-lines-and-desalter-unit`).
+- Tooling cleanup: the review world's two readback tests are kept in `tools/load-hold/`, not in a source path (`bffa3c9ac`, `2026-11-27-port-lines-and-desalter-unit`).
+- `main` 0.37.3 merged into the batch: protocol `icheme-30` (the desalter's design and commands without the Clean payload and action), the pressure-control valve's outline on the casting's radius, both sides' equipment layouts (`bfb1f9b4c`, `2026-11-27-port-lines-and-desalter-unit`).
+
+### Fixed
+
+- A pumparound's cooler gives its duty evenly: 13.1, 21.0 and 13.2 MW in the test world, where one slice in five read 4.0, 5.9 and 0 MW. The review world's warm step reads the charge line, and the review prints the desalter's salt and flows (`c69506cad`, `009ebb418`, `6fc0b7610`, `2026-11-27-port-lines-and-desalter-unit`).
+- A port line's first opening no longer holds: an undriven junction set rests at its lowest receiver's pressure, a junction built on an empty vessel takes what first reaches it, read from its source as it stood at the step's start, and that fill is a mint, booked as one MINT record at the fitting with no source charged (owner's ruling, 2026-11-29; state format 55, MINT in state format 56), a junction a failed step drives to the pressure floor flashes at its own balance, and a pure fluid's search halves toward 0 K (`19a1aff98`, `813955557`, `2b9e90162`, `543670aee`, `f01b9e698`, `bc1216728`, `d6b5d8cc7`, `eee0b6fcf`, `d9ea39117`, `e5a2a3779`, `cbae6c358`, `31f6d90e2`, `02e67febf`, `2026-11-27-port-lines-and-desalter-unit`).
+- A column keeps each port's log back to its island's committed tick, and every run end books onto its own device's junction (`a41968264`, `65dc1a601`, `2026-11-27-port-lines-and-desalter-unit`).
+
+## [0.37.3] - 2026-11-29
+
+### Added
+
+- Control valve trims wear by cavitation (Tullis, NUREG/CR-6031) and flashing as well as particles; the valve's Overview shows its Trim group with the governing mechanism and the life (`ac5d59887`, `3d0e545eb`, `2026-11-28-engine-equipment-tweaks`).
+- Pipe lines from 0.8 to 0.95 m: their flanges and valves pass the block, a machine's nozzle stays at most 0.8 m and a line resize steps down beside it; the sizer takes lines to 0.95 m (`bd17761b4`, `ff37f440a`, `2026-11-28-engine-equipment-tweaks`).
+- A flare burning liquid smokes by the liquid's viscosity and thick oil falls unburnt at its foot; the LIQUID CARRYOVER alarm (`45d63af2e`, `14db2e229`, `2026-11-28-engine-equipment-tweaks`).
+- A simulator feed's Paste takes a composition copied as JSON on the system clipboard, and every Copy writes it (`4726ae537`, `ee6ff8261`, `2026-11-28-engine-equipment-tweaks`).
+
+### Changed
+
+- A prime mover's rated efficiency rises with its size, one sourced law per family (gas turbines 24 % at 1.2 MW to 41 % at 300 MW, engines 40 % at 0.5 MW to 50 % at 20 MW); a gas turbine's body stands on the block grid, so both IND-5 packages and IND-15's heat-recovery package move one nozzle by a block (`953aa2d99`, `21745ab68`, `57987ca28`, `2026-11-28-engine-equipment-tweaks`).
+- The creative motor draws the shaft of the machine it drives; installing on a vessel needs only a click on it; the blanketing valve and the PSV have item models; a complete column's drums and valves have no data socket (`953aa2d99`, `6cf353e82`, `2026-11-28-engine-equipment-tweaks`).
+- A solid lays a bed in a line only where its share times its deposition velocity reaches 1e-4 m/s, so finer and slower-settling solids ride at higher shares (`675f04e2e`, `2026-11-28-engine-equipment-tweaks`).
+- A fired heater has one wall: both coils wear at the faster coil's rate, fail and are repaired together; its Overview shows one Corrosion reading (`2339ae2a2`, `2026-11-28-engine-equipment-tweaks`).
+- The device screen's old door is gone: every page but the Overview is one glass, a heat side's controls and a reservoir's valves sit on its Overview, and the Control and Accessory tabs are removed (`af360985f`, `8d56c7654`, `06b24cd8b`, `2026-11-28-old-gui-removal`).
+
+### Removed
+
+- The manual Clean keys (the heat page's Clean, a fired heater's Clean both coils, a column's Clean trays): a deposit, salt or coke stays until a procedure removes it (the coil decoke, a water wash). Cleaning procedures are designed and on hold. Protocol `icheme-29` (`12fcece02`, `a403772cd`, `2026-11-29-process-cleaning`).
+
+### Fixed
+
+- A flare read an island's amounts against the world's component list (`45d63af2e`, `2026-11-28-engine-equipment-tweaks`).
+
 ## [0.37.2] - 2026-11-24
 
 ### Changed

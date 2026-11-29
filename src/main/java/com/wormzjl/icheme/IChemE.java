@@ -212,7 +212,7 @@ public final class IChemE {
                 .define("external", true);
         builder.pop();
         builder.push("erosion");
-        EROSION_ENABLED = builder.comment("Whether particles in a stream erode heat-side walls, control valve trims and pumps.")
+        EROSION_ENABLED = builder.comment("Whether particles in a stream erode heat-side walls, control valve trims and pumps, and whether cavitation and flashing wear control valve trims.")
                 .define("enabled", true);
         builder.pop();
         builder.push("fouling");

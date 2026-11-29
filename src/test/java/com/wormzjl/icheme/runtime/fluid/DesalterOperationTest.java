@@ -1,0 +1,656 @@
+package com.wormzjl.icheme.runtime.fluid;
+
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.ReliefValveGeometry;
+import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
+import com.wormzjl.icheme.world.level.block.VesselPorts;
+import net.minecraft.core.BlockPos;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * The desalter as a simulated boundary unit (batch 2026-11-26-desalter-unit, {@code DESALTER_UNIT_PLAN.md} section 10): a
+ * 2 by 6 m desalter whose shape runs at 1000 kPa (a test value), fed pentane with water from a generator through its crude
+ * inlet and water through its wash inlet, its oil and brine outlets drained to voids at the ambient, each on one 0.05 m pipe
+ * block.
+ */
+class DesalterOperationTest {
+    static final EquipmentShape SMALL = EquipmentShape.unit(EquipmentShape.Kind.DESALTER, 2, 6, EquipmentShape.Heading.NORTH, 0);
+    static final double SET = 1e6;
+
+    static PhysicalFluidTopology.Position at(int x, int y, int z) {
+        return new PhysicalFluidTopology.Position(EventPathWorld.DIM, x, y, z);
+    }
+
+    /**
+     * The desalter, fed crude of water mole fraction {@code water} (the rest pentane) at {@code pressure} Pa through its crude
+     * inlet, its crude valve set to {@code feed} kg/s; with {@code ratio} above 0 its wash inlet piped to water at
+     * {@code washPressure} Pa and its wash valve at that ratio; its outlets to voids at 1 atm, each on one pipe block.
+     */
+    static long desalter(EventPathWorld w, double water, double pressure, double feed, double ratio, double washPressure) {
+        return desalter(w, water, pressure, feed, ratio, washPressure, false);
+    }
+
+    /**
+     * As the overload before; with {@code stopped} each outlet's line runs a pipe block into a pump set to no flow and its
+     * void past it, so the junction between the port and the pump is one no source drives.
+     */
+    static long desalter(EventPathWorld w, double water, double pressure, double feed, double ratio, double washPressure, boolean stopped) {
+        double[] crude = new double[w.model.components().size()];
+        crude[w.model.components().indexOf("N-pentane")] = 1 - water;
+        crude[w.model.components().indexOf("Water")] = water;
+        return desalter(w, crude, Map.of(), pressure, feed, ratio, washPressure, stopped);
+    }
+
+    /** As the overload before, fed crude of mole fractions {@code crude} on the world list with the stated contents {@code contents} (kg per kg by tag and compound). */
+    static long desalter(EventPathWorld w, double[] crude, Map<String, Map<String, Double>> contents, double pressure, double feed, double ratio, double washPressure, boolean stopped) {
+        var ports = VesselPorts.of(SMALL, BlockPos.ZERO, p -> at(p.getX(), p.getY(), p.getZ()));
+        var cell = ShapeRasterizer.fluidCell(SMALL);
+        long id = w.placeDesalter(at(cell.x(), cell.y(), cell.z()), ports, SMALL.fluidGeometry(), SMALL.gridArea(), SET, feed, ratio);
+        double[] wash = new double[w.model.components().size()];
+        wash[w.model.components().indexOf("Water")] = 1;
+        double[] nitrogen = FluidDeviceSpec.nitrogen(EventPathWorld.CATALOG).composition();
+        int inlets = 0;
+        for (var port : ports) {
+            var c = port.cell();
+            var f = port.face();
+            boolean inlet = port.port() == PassiveNetwork.PhasePort.BULK, washing = inlet && inlets++ == 1;
+            if (washing && !(ratio > 0)) continue;
+            var source = washing ? new FluidDeviceSpec(1, 298.15, washPressure, wash) : new FluidDeviceSpec(1, 298.15, pressure, crude).withContents(contents);
+            w.place(c.x() + f.x, c.y() + f.y, c.z() + f.z, Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, .05);
+            int k = 2;
+            if (!inlet && stopped) {
+                w.place(c.x() + k * f.x, c.y() + k * f.y, c.z() + k * f.z, Kind.PUMP, f, new FlowControl.Pump(0, 5e5), null, .05);
+                k++;
+            }
+            w.place(c.x() + k * f.x, c.y() + k * f.y, c.z() + k * f.z, inlet ? Kind.GENERATOR : Kind.VOID, PhysicalFluidTopology.Direction.NORTH,
+                    inlet ? source : new FluidDeviceSpec(1, 298.15, 101325, nitrogen), .05);
+        }
+        return id;
+    }
+
+    /**
+     * Step 5 (plan section 4.3): each port node stands at the ambient and is its island's first boundary, so every junction of a
+     * port island is built as a placeholder and none is built on the port's nitrogen. An inlet's junctions are driven by the
+     * feed and hold no nitrogen. The outlets' lines run into a stopped pump, so a junction no source drives stands before it:
+     * it stays a placeholder (its buffer the mint's guess, which it discards for what first reaches it), never a fluid.
+     */
+    @Test
+    void thePortIslandsAreBuiltOnTheAmbient() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        long id = desalter(w, .05, 14e5, 20, .05, 14e5, true);
+        w.runTo(400);
+        for (var n : DesalterCut.Nozzle.values()) {
+            Long island = w.registry.portOwner(DesalterCut.identity(id, n, true));
+            assertNotNull(island, n + ": its port node is in an island");
+            // On the island's own compound list: one that does not list nitrogen holds none.
+            int nitrogen = w.coordinator.model(island).components().indexOf("Nitrogen"), junctions = 0, placeholders = 0;
+            for (var node : w.coordinator.observe(island).graph().reservoirs()) {
+                if (node.kind() != PassiveNetwork.NodeKind.JUNCTION) continue;
+                junctions++;
+                if (node.inventory().placeholder()) placeholders++;
+                else if (nitrogen >= 0) assertEquals(0, node.inventory().moles()[nitrogen], 0, n + ": junction " + node.id() + " holds no nitrogen");
+            }
+            System.out.println("PORT_ISLAND nozzle=" + n + " compounds=" + w.coordinator.model(island).components() + " junctions=" + junctions + " placeholders=" + placeholders);
+            if (!n.inlet) {
+                assertTrue(junctions > 0, n + ": the outlet's line has a junction");
+                assertEquals(junctions, placeholders, n + ": nothing has reached the outlet's line, its junctions placeholders");
+            }
+        }
+    }
+
+    /** The unit's holdings summed: its moles on the world list, then its energy, J. */
+    static double[] held(EventPathWorld w, long id) {
+        var u = w.ledger.desalter(id);
+        double[] out = new double[w.model.components().size() + 1];
+        if (u == null) return out;
+        for (var h : u.holdings()) {
+            var m = h.account().moles();
+            for (int i = 0; i < m.length; i++) out[i] += m[i];
+            out[m.length] += h.account().energy();
+        }
+        return out;
+    }
+
+    /**
+     * What the port islands booked on a unit's accounts, each booking once (its logs, read each tick before they are pruned):
+     * the moles and energy that entered the inlet accounts and left the outlet accounts. A cycle's take and credit are
+     * one-tick moves inside the unit (an account to the contents and back) and cancel.
+     */
+    static final class Bookings {
+        final Set<String> seen = new HashSet<>();
+        final double[] in, out;
+        /** The same by nozzle, in {@link DesalterCut.Nozzle}'s order. */
+        final double[][] by;
+
+        Bookings(int components) {
+            in = new double[components + 1];
+            out = new double[components + 1];
+            by = new double[DesalterCut.Nozzle.values().length][components + 1];
+        }
+
+        void read(EventPathWorld w, long id) {
+            for (var e : w.cut.logs(id)) {
+                if (e.start() == e.end()) continue;
+                if (!seen.add(e.nozzle() + ":" + e.start() + ":" + e.end() + ":" + e.arrival() + ":" + Double.doubleToLongBits(e.mass()))) continue;
+                assertEquals(e.nozzle().inlet, e.arrival(), "an island's booking enters an inlet account or leaves an outlet account");
+                double[] into = e.arrival() ? in : out, nozzle = by[e.nozzle().ordinal()];
+                var m = e.moles();
+                for (int i = 0; i < m.length; i++) { into[i] += m[i]; nozzle[i] += m[i]; }
+                into[m.length] += e.energy();
+                nozzle[m.length] += e.energy();
+            }
+        }
+
+        void reset() {
+            java.util.Arrays.fill(in, 0);
+            java.util.Arrays.fill(out, 0);
+            for (var row : by) java.util.Arrays.fill(row, 0);
+        }
+    }
+
+    /** The unit's contents' volume by its table in force, m³; NaN without one. */
+    static double volume(EventPathWorld w, long id) {
+        var r = w.cut.operation().reading(id);
+        if (r == null || r.volumes() == null) return Double.NaN;
+        return r.volumes()[0] + r.volumes()[1] + r.volumes()[2];
+    }
+
+    /** The mass flow, kg/s, of the port valve of {@code nozzle} over its island's last slice. */
+    static double flow(EventPathWorld w, long id, DesalterCut.Nozzle nozzle) {
+        long node = DesalterCut.identity(id, nozzle, true);
+        Long island = w.registry.portOwner(node);
+        return island == null || w.coordinator.lastResult(island).isEmpty() ? Double.NaN : DesalterCutTest.planned(w, island, node);
+    }
+
+    static double mass(EventPathWorld w, long id, DesalterCut.Nozzle nozzle) {
+        var u = w.ledger.desalter(id);
+        if (u == null) return 0;
+        double kg = 0;
+        var m = u.held(nozzle).account().moles();
+        var weights = w.model.molecularWeights();
+        for (int i = 0; i < m.length; i++) kg += m[i] * weights[i];
+        return kg;
+    }
+
+    /**
+     * Gate 2: steady state at 20 kg/s of crude with 5 % wash, over 200 cycles. The vessel stands full at its set (the volume
+     * within 0.5 m³ of its capacity, the table at the set), the free water at its set volume, and the accounts and the
+     * contents close on what the port islands booked, by component and energy (the field's heat counted in): the cycle
+     * moves material and energy only between its holdings.
+     */
+    @Test
+    void theUnitHoldsItsSetAndItsLayerAndClosesOnItsBookings() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        long id = desalter(w, .05, 14e5, 20, .05, 14e5);
+        w.runTo(20000);
+        var geometry = SMALL.fluidGeometry();
+        var spec = w.registry.registrations().get(id).spec();
+        double capacity = geometry.capacity(), layer = geometry.volumeAt(spec.interfaceSet());
+        int n = w.model.components().size();
+        var bookings = new Bookings(n);
+        bookings.read(w, id);
+        bookings.reset();
+        double[] start = held(w, id);
+        double heat = w.cut.operation().heated(id);
+        long from = w.ledger.onlineTick();
+        double lowest = Double.POSITIVE_INFINITY, highest = Double.NEGATIVE_INFINITY, water = 0;
+        int samples = 0;
+        while (w.ledger.onlineTick() < from + 200L * DesalterOperation.CYCLE_TICKS) {
+            w.tick();
+            bookings.read(w, id);
+            double v = volume(w, id);
+            lowest = Math.min(lowest, v);
+            highest = Math.max(highest, v);
+            var r = w.cut.operation().reading(id);
+            if (r != null && r.volumes() != null) {
+                water += r.volumes()[2];
+                samples++;
+            }
+        }
+        double[] end = held(w, id);
+        double given = w.cut.operation().heated(id) - heat;
+        var reading = w.cut.operation().reading(id);
+        double through = 0, worst = 0;
+        for (int i = 0; i < n; i++) through = Math.max(through, bookings.in[i]);
+        for (int i = 0; i < n; i++) worst = Math.max(worst, Math.abs(end[i] - start[i] - bookings.in[i] + bookings.out[i]) / through);
+        double energy = Math.abs(end[n] - start[n] - bookings.in[n] + bookings.out[n] - given) / Math.max(Math.abs(bookings.in[n]), Math.abs(given));
+        System.out.println("UNIT_STEADY volume=[" + lowest + "," + highest + "] capacity=" + capacity + " water=" + water / samples + " layer=" + layer
+                + " moles=" + worst + " energy=" + energy + " heat=" + given + " T=" + reading.temperature() + " oil=" + flow(w, id, DesalterCut.Nozzle.OIL)
+                + " brine=" + flow(w, id, DesalterCut.Nozzle.BRINE) + " crude=" + flow(w, id, DesalterCut.Nozzle.CRUDE) + " wash=" + flow(w, id, DesalterCut.Nozzle.WASH)
+                + " notices=" + reading.notices());
+        assertTrue(w.held.isEmpty(), "no hold: " + w.held);
+        assertEquals(SET, reading.pressure(), 0, "the table at the set");
+        assertEquals(capacity, lowest, .5, "the vessel full");
+        assertEquals(capacity, highest, .5, "the vessel full");
+        assertEquals(layer, water / samples, 1e-3 * layer, "the free water at its set volume");
+        assertTrue(worst <= 1e-9, "the moles close: " + worst);
+        assertTrue(energy <= 1e-9, "the energy closes: " + energy);
+        assertEquals(0, w.cut.overdrawn(), "no account overdrawn");
+        assertEquals(0, w.cut.clamped(), "no account's clamp made moles");
+        w.assertKeptUp("a desalter unit at steady state");
+    }
+
+    /**
+     * WP6 E, option (a) (2026-11-27): a safety valve fitted on a unit desalter's reserved flange stays an optional fitting
+     * that never lifts. The unit vessel is no island node (only its four cut nozzles join an island), so no relief stub is
+     * built for it, and the unit's cycle holds its set, which the edits keep below the valve's. The unit runs its cycle with
+     * no hold, no relief connection is compiled, and a pipe on the valve's outlet to a void at the ambient carries nothing.
+     */
+    @Test
+    void aSafetyValveOnTheUnitStaysFittedAndNeverLifts() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        long id = desalter(w, .05, 14e5, 20, .05, 14e5);
+        var place = ReliefValveGeometry.of(SMALL);
+        assertNotNull(place, "the desalter's flange takes a safety valve");
+        int[] c = place.cell(), f = place.face();
+        var face = Arrays.stream(PhysicalFluidTopology.Direction.values()).filter(d -> d.x == f[0] && d.y == f[1] && d.z == f[2]).findFirst().orElseThrow();
+        // Fitted as Placement.reliefValve fits it: a relief port on the vapour space, at the set it starts at.
+        var record = w.registry.registrations().get(id);
+        var ports = new ArrayList<>(record.device().ports());
+        ports.add(new PhysicalFluidTopology.Port(at(c[0], c[1], c[2]), face, PassiveNetwork.PhasePort.VAPOR, PhysicalFluidTopology.ConnectionRole.RELIEF));
+        double set = Placement.fittedRelief(record.spec());
+        assertTrue(set > SET, "the valve's set stands above the unit's: " + set);
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(id, new WorldTopologyLedger.Registration(
+                record.device().withPlacement(record.device().position(), ports), record.spec().withRelief(set, null), record.revision() + 1))), w.ledger.nextIdentity(), null);
+        // Its outlet piped to a void at the ambient.
+        long pipe = w.place(c[0] + f[0], c[1] + f[1], c[2] + f[2], Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, .05);
+        w.place(c[0] + 2 * f[0], c[1] + 2 * f[1], c[2] + 2 * f[2], Kind.VOID, PhysicalFluidTopology.Direction.NORTH,
+                new FluidDeviceSpec(1, 298.15, 101325, FluidDeviceSpec.nitrogen(EventPathWorld.CATALOG).composition()), .05);
+        w.runTo(20000);
+        var reading = w.cut.operation().reading(id);
+        assertTrue(w.held.isEmpty(), "no hold: " + w.held);
+        assertEquals(set, w.registry.registrations().get(id).spec().relief(), 0, "the valve stays fitted");
+        assertEquals(SET, reading.pressure(), 0, "the unit's table at its set, below the valve's");
+        long stub = PhysicalFluidTopology.reliefIdentity(id);
+        for (var s : w.coordinator.snapshots())
+            assertTrue(s.graph().pipes().stream().noneMatch(p -> p.id() == stub), "no relief connection in island " + s.id());
+        Long line = w.registry.owner(pipe);
+        String status = "-";
+        double carried = 0;
+        if (line != null) {
+            var s = w.coordinator.snapshots().stream().filter(x -> x.id() == line).findFirst().orElseThrow();
+            status = s.status();
+            assertTrue(s.lastResult().isPresent(), "the outlet line's island solves: " + status);
+            for (double m : s.lastResult().get().averageMassFlows()) carried = Math.max(carried, Math.abs(m));
+            assertEquals(0, carried, 1e-9, "nothing passes the valve's outlet line");
+        }
+        System.out.println("UNIT_PSV set=" + set + " P=" + reading.pressure() + " outletIsland=" + line + " status=" + status + " carried=" + carried
+                + " oil=" + flow(w, id, DesalterCut.Nozzle.OIL) + " crude=" + flow(w, id, DesalterCut.Nozzle.CRUDE));
+        assertEquals(0, w.cut.overdrawn(), "no account overdrawn");
+        w.assertKeptUp("a desalter unit with a safety valve fitted");
+    }
+
+    /**
+     * Gate 3: the fill from empty. Nothing reaches the oil outlet until the contents reach the vessel's capacity; then the
+     * vessel stands full, and holds no gas on a gas-free feed. The fill's flow work (restated at the build): what enters is
+     * booked at its enthalpy, so over the fill the holdings' energy is what the inlets booked less what the outlets booked
+     * plus the field's heat, 1e-9 relative, and their moles likewise; that the table's enthalpy stands P_set × V above that
+     * energy is the PH flash's own identity, {@code DesalterTableTest}'s.
+     */
+    @Test
+    void theFillDrawsNoOilUntilTheVesselIsFull() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        long id = desalter(w, .05, 14e5, 20, .05, 14e5);
+        double capacity = SMALL.fluidGeometry().capacity();
+        int n = w.model.components().size();
+        var bookings = new Bookings(n);
+        double[] start = held(w, id);
+        double heat = w.cut.operation().heated(id);
+        long first = -1;
+        double before = Double.NaN;
+        while (w.ledger.onlineTick() < 20000) {
+            double v = volume(w, id);
+            w.tick();
+            bookings.read(w, id);
+            if (first < 0) for (var e : w.cut.logs(id))
+                if (e.nozzle() == DesalterCut.Nozzle.OIL && e.arrival() && e.start() == e.end()) {
+                    first = e.start();
+                    before = v;
+                    break;
+                }
+        }
+        double[] end = held(w, id);
+        double given = w.cut.operation().heated(id) - heat, through = 0, worst = 0;
+        for (int i = 0; i < n; i++) through = Math.max(through, bookings.in[i]);
+        for (int i = 0; i < n; i++) worst = Math.max(worst, Math.abs(end[i] - start[i] - bookings.in[i] + bookings.out[i]) / through);
+        double energy = Math.abs(end[n] - start[n] - bookings.in[n] + bookings.out[n] - given) / Math.max(Math.abs(bookings.in[n]), Math.abs(given));
+        var reading = w.cut.operation().reading(id);
+        System.out.println("UNIT_FILL firstOilCredit=" + first + " volumeBefore=" + before + " capacity=" + capacity + " volume=" + volume(w, id) + " gas=" + reading.gas() + " T=" + reading.temperature()
+                + " moles=" + worst + " energy=" + energy + " heat=" + given);
+        assertTrue(first > 0, "the oil outlet is credited once the vessel is full");
+        assertTrue(before >= capacity - .5, "no oil credit before the vessel is full: " + before + " of " + capacity);
+        assertEquals(capacity, volume(w, id), .5, "the vessel full");
+        assertFalse(reading.gas(), "no gas on a gas-free feed");
+        assertTrue(worst <= 1e-9, "the fill's moles close: " + worst);
+        assertTrue(energy <= 1e-9, "the fill's energy closes: " + energy);
+        assertEquals(0, w.cut.overdrawn(), "no account overdrawn");
+        assertEquals(0, w.cut.clamped(), "no account's clamp made moles");
+        assertTrue(w.held.isEmpty(), "no hold: " + w.held);
+    }
+
+    /**
+     * Gate 4: both outlets' lines end at a stopped pump. The outlet accounts fill, their room closes the take, the crude
+     * account fills and its room shuts the crude valve; every port island keeps up and the contents stay within the capacity.
+     */
+    @Test
+    void aDeadEndPastTheOutletsShutsTheCrudeValve() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        long id = desalter(w, .05, 14e5, 20, .05, 14e5, true);
+        for (long t = 4000; t <= 40000; t += 4000) {
+            w.runTo(t);
+            System.out.println("UNIT_DEAD_END t=" + t + " volume=" + volume(w, id) + " crude=" + flow(w, id, DesalterCut.Nozzle.CRUDE) + " oilAccount=" + mass(w, id, DesalterCut.Nozzle.OIL)
+                    + " crudeAccount=" + mass(w, id, DesalterCut.Nozzle.CRUDE) + " held=" + w.held.size());
+        }
+        assertTrue(w.held.isEmpty(), "no hold: " + w.held);
+        assertEquals(0, flow(w, id, DesalterCut.Nozzle.CRUDE), 1e-6, "the crude valve shut by the room");
+        assertTrue(volume(w, id) <= SMALL.fluidGeometry().capacity() + .5, "the contents within the capacity");
+        assertEquals(0, w.cut.overdrawn(), "no account overdrawn");
+        assertEquals(0, w.cut.clamped(), "no account's clamp made moles");
+        DesalterCutTest.keptUp(w, "a desalter unit into a dead end");
+    }
+
+    /**
+     * Gate 5 (restated at the build: a set step moves the flow by volume, so the vessel's M/ṁ is the lag of a composition
+     * step, not of a flow step): a step of the crude set from 20 to 30 kg/s. The oil outlet's flow reaches 63 % of its
+     * step within three cycles of the crude valve taking the new set, never stands more than 5 % above where it settles,
+     * and never more than 5 % below where it stood. The bound, from the schedule: the first cycle after the step takes the
+     * crude of a share f of a cycle at the new flow and credits it; the oil outlet gives each credit over the slice after
+     * its cycle, read at that slice's end. So 63 % is read one slice after the first cycle where f is 0.63 or more, else one
+     * after the second: 2.63 cycles at most. Both ticks are reads of the slice that carries the flow, at its end.
+     */
+    @Test
+    void aStepInTheCrudeSetReachesTheOilOutletWithinCycles() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        long id = desalter(w, .05, 14e5, 20, .05, 14e5);
+        w.runTo(20000);
+        double before = flow(w, id, DesalterCut.Nozzle.OIL);
+        var record = w.registry.registrations().get(id);
+        var spec = record.spec();
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(id, new WorldTopologyLedger.Registration(record.device(),
+                spec.withDesalterFeed(spec.designFeed(), spec.designRatio(), 30, spec.washRatio()), record.revision() + 1))), w.ledger.nextIdentity(), null);
+        var series = new ArrayList<double[]>();
+        long stepped = -1;
+        while (w.ledger.onlineTick() < 32000) {
+            w.tick();
+            if (stepped < 0 && flow(w, id, DesalterCut.Nozzle.CRUDE) > 25) stepped = w.ledger.onlineTick();
+            series.add(new double[]{w.ledger.onlineTick(), flow(w, id, DesalterCut.Nozzle.OIL)});
+        }
+        assertTrue(stepped > 0, "the crude valve took the new set");
+        double after = 0;
+        int tail = 0;
+        for (var p : series)
+            if (p[0] > 29000) {
+                after += p[1];
+                tail++;
+            }
+        after /= tail;
+        double target = before + .63 * (after - before), highest = Double.NEGATIVE_INFINITY, lowest = Double.POSITIVE_INFINITY;
+        long reached = -1;
+        for (var p : series) {
+            if (p[0] < stepped) continue;
+            if (reached < 0 && p[1] >= target) reached = (long) p[0];
+            highest = Math.max(highest, p[1]);
+            lowest = Math.min(lowest, p[1]);
+        }
+        // The oil outlet's slices from the step on, each where its read first moved: tick and kg/s (the review's evidence).
+        var slices = new StringBuilder();
+        double shown = Double.NaN;
+        for (var p : series)
+            if (p[0] >= stepped - 200 && p[0] <= stepped + 600 && p[1] != shown) {
+                slices.append(' ').append((long) p[0]).append(':').append(String.format(java.util.Locale.ROOT, "%.3f", p[1]));
+                shown = p[1];
+            }
+        System.out.println("UNIT_STEP before=" + before + " after=" + after + " stepped=" + stepped + " reached=" + reached + " lag=" + (reached - stepped) + " highest=" + highest + " lowest=" + lowest);
+        System.out.println("UNIT_STEP_SLICES" + slices);
+        assertTrue(after > before + 9, "the oil follows the crude's step: " + before + " to " + after);
+        assertTrue(reached > 0 && reached - stepped <= 3L * DesalterOperation.CYCLE_TICKS, "63 % of the step within three cycles: " + (reached - stepped) + " ticks");
+        assertTrue(highest <= 1.05 * after, "no pulse above 5 %: " + highest + " against " + after);
+        assertTrue(lowest >= .95 * before, "no dip below 5 %: " + lowest + " against " + before);
+        w.assertKeptUp("a desalter unit after a step in its crude");
+    }
+
+    /** Tag {@code salt} in all of unit {@code id}'s holdings, kg: on the oil carriers (every compound but water), then on the water carrier. */
+    static double[] salt(EventPathWorld w, long id, int salt, int water) {
+        double[] out = new double[2];
+        for (var h : saltBy(w, id, salt, water)) {
+            out[0] += h[0];
+            out[1] += h[1];
+        }
+        return out;
+    }
+
+    /** {@link #salt} by holding: each account in {@link DesalterCut.Nozzle}'s order, then the contents. */
+    static double[][] saltBy(EventPathWorld w, long id, int salt, int water) {
+        var u = w.ledger.desalter(id);
+        if (u == null) return new double[0][];
+        var holdings = u.holdings();
+        double[][] out = new double[holdings.size()][2];
+        for (int k = 0; k < holdings.size(); k++) {
+            var kg = w.cut.tagsOf(holdings.get(k)).kg()[salt];
+            for (int i = 0; i < kg.length; i++) out[k][i == water ? 1 : 0] += kg[i];
+        }
+        return out;
+    }
+
+    /**
+     * Gate 7: the salt at entry. The crude carries 1e-4 kg of salt per kg of pentane. Over 50 cycles at steady state the salt
+     * moves kg for kg: the holdings' salt on the water carrier gains what each cycle's field took off the oil that entered,
+     * plus what entered on water, less what left on water; on the oil carriers, what entered less what the field took and
+     * what left. Each closes on what the port islands booked, 1e-12 relative to the salt that entered, and the field took
+     * a share of it above 0 and below 1.
+     */
+    @Test
+    void theSaltAtEntryMovesKgForKg() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        var list = w.model.components();
+        double[] crude = new double[list.size()];
+        crude[list.indexOf("N-pentane")] = .95;
+        crude[list.indexOf("Water")] = .05;
+        long id = desalter(w, crude, Map.of("salt", Map.of("N-pentane", 1e-4)), 14e5, 20, .05, 14e5, false);
+        w.runTo(20000);
+        var tags = w.model.tagModel();
+        int salt = tags.indexOf("salt"), water = list.indexOf("Water");
+        assertTrue(salt >= 0, "the world carries salt");
+        double[] start = salt(w, id, salt, water);
+        double[][] startBy = saltBy(w, id, salt, water), booked = new double[DesalterCut.Nozzle.values().length][2];
+        // The bookings already in the logs are before the window: seen, not counted.
+        var seen = new HashSet<String>();
+        for (var e : w.cut.logs(id)) seen.add(e.nozzle() + ":" + e.start() + ":" + e.end() + ":" + e.arrival() + ":" + Double.doubleToLongBits(e.mass()));
+        double inOil = 0, inWater = 0, outOil = 0, outWater = 0, removed = 0, entered = 0;
+        int untagged = 0;
+        long cycle = w.cut.operation().nextCycle(id), from = w.ledger.onlineTick();
+        int cycles = 0, readings = 0;
+        while (w.ledger.onlineTick() < from + 50L * DesalterOperation.CYCLE_TICKS) {
+            w.tick();
+            for (var e : w.cut.logs(id)) {
+                if (!seen.add(e.nozzle() + ":" + e.start() + ":" + e.end() + ":" + e.arrival() + ":" + Double.doubleToLongBits(e.mass()))) continue;
+                if (e.tags() == null) {
+                    if (e.mass() > 0) untagged++;
+                    continue;
+                }
+                var kg = AccountTags.onAxis(e.tags(), tags).kg()[salt];
+                double oil = 0;
+                for (int i = 0; i < kg.length; i++) if (i != water) oil += kg[i];
+                // Every booking by nozzle, the cycle's one-tick moves with it: arrivals in, gifts and takes out.
+                var row = booked[e.nozzle().ordinal()];
+                double sign = e.arrival() ? 1 : -1;
+                row[0] += sign * oil;
+                row[1] += sign * kg[water];
+                if (e.start() == e.end()) continue;
+                if (e.arrival()) {
+                    inOil += oil;
+                    inWater += kg[water];
+                } else {
+                    outOil += oil;
+                    outWater += kg[water];
+                }
+            }
+            long next = w.cut.operation().nextCycle(id);
+            if (next != cycle) {
+                cycles += (int) ((next - cycle) / DesalterOperation.CYCLE_TICKS);
+                cycle = next;
+                var r = w.cut.operation().reading(id).salt();
+                if (r != null) {
+                    removed += r.saltRemoved();
+                    entered += r.saltIn();
+                }
+                readings++;
+            }
+        }
+        double[] end = salt(w, id, salt, water);
+        double[][] endBy = saltBy(w, id, salt, water);
+        // Each account against its own bookings, the cycle's moves counted: oil carriers, then water.
+        double accounts = 0;
+        for (int k = 0; k < booked.length; k++)
+            for (int j = 0; j < 2; j++) accounts = Math.max(accounts, Math.abs(endBy[k][j] - startBy[k][j] - booked[k][j]));
+        double onWater =Math.abs(end[1] - start[1] - removed - inWater + outWater) / inOil, onOil = Math.abs(end[0] - start[0] - inOil + removed + outOil) / inOil;
+        System.out.println("UNIT_SALT in=" + inOil + " entered=" + entered + " removed=" + removed + " share=" + removed / entered + " outOil=" + outOil + " outWater=" + outWater + " inWater=" + inWater
+                + " heldOil=" + start[0] + "->" + end[0] + " heldWater=" + start[1] + "->" + end[1] + " water=" + onWater + " oil=" + onOil + " accounts=" + accounts / inOil
+                + " untagged=" + untagged + " cycles=" + cycles + " readings=" + readings);
+        assertEquals(cycles, readings, "each cycle's reading read once");
+        assertEquals(0, untagged, "every booking carries its tags");
+        assertTrue(accounts <= 1e-12 * inOil, "each account's salt follows its bookings: " + accounts / inOil);
+        assertTrue(removed > 0 && removed < entered, "the field took a share of the salt that entered: " + removed + " of " + entered);
+        assertTrue(onWater <= 1e-12, "the water's salt moves kg for kg: " + onWater);
+        assertTrue(onOil <= 1e-12, "the oil's salt moves kg for kg: " + onOil);
+        assertEquals(0, w.cut.overdrawn(), "no account overdrawn");
+        assertEquals(0, w.cut.clamped(), "no account's clamp made moles");
+        assertTrue(w.held.isEmpty(), "no hold: " + w.held);
+    }
+
+    /**
+     * Gate 8: a feed with gas at the set. The crude carries 5 % nitrogen by mole, of which about 3.6 % stands as gas at the
+     * set (computed: nitrogen dissolves in an alkane at about 1.4e-3 mole fraction per atm at 298 K, so 1 % dissolved whole
+     * at 10 bar, measured at the build). Each cycle
+     * the table holds a gas phase (the status's GASSING) and the field gives no power (its drops NO_FIELD). The gas leaves
+     * with the oil: after each cycle's draw the contents hold less gas than two cycles of the nitrogen that entered would make
+     * as an ideal gas at the set; at least 99 % of the nitrogen that leaves leaves by the oil outlet (computed from Henry's
+     * law: about 0.3 % dissolves in the brine's water at 10 bar); and the nitrogen closes on the bookings, 1e-9 relative.
+     */
+    @Test
+    void aFeedWithGasAtTheSetLeavesWithTheOil() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        var list = w.model.components();
+        double[] crude = new double[list.size()];
+        crude[list.indexOf("N-pentane")] = .90;
+        crude[list.indexOf("Water")] = .05;
+        crude[list.indexOf("Nitrogen")] = .05;
+        long id = desalter(w, crude, Map.of(), 14e5, 20, .05, 14e5, false);
+        w.runTo(20000);
+        int nitrogen = list.indexOf("Nitrogen");
+        var bookings = new Bookings(list.size());
+        bookings.read(w, id);
+        bookings.reset();
+        double start = held(w, id)[nitrogen], gas = 0, field = 0, temperature = 0;
+        boolean gassing = true;
+        long cycle = w.cut.operation().nextCycle(id), from = w.ledger.onlineTick();
+        int cycles = 0;
+        while (w.ledger.onlineTick() < from + 20L * DesalterOperation.CYCLE_TICKS) {
+            w.tick();
+            bookings.read(w, id);
+            long next = w.cut.operation().nextCycle(id);
+            if (next != cycle) {
+                cycle = next;
+                cycles++;
+                var r = w.cut.operation().reading(id);
+                gas = Math.max(gas, r.volumes()[0]);
+                gassing &= r.gas();
+                field = Math.max(field, r.field());
+                temperature = r.temperature();
+            }
+        }
+        double in = bookings.in[nitrogen], oil = bookings.by[DesalterCut.Nozzle.OIL.ordinal()][nitrogen], brine = bookings.by[DesalterCut.Nozzle.BRINE.ordinal()][nitrogen];
+        double closes = Math.abs(held(w, id)[nitrogen] - start - in + oil + brine) / in;
+        double bound = 2 * in / cycles * 8.314462618 * temperature / SET;
+        System.out.println("UNIT_GAS cycles=" + cycles + " gas=" + gas + " bound=" + bound + " gassing=" + gassing + " field=" + field + " in=" + in + " oil=" + oil + " brine=" + brine
+                + " oilShare=" + oil / (oil + brine) + " closes=" + closes + " T=" + temperature + " notices=" + w.cut.operation().reading(id).notices());
+        assertTrue(cycles >= 19, "the cycles ran: " + cycles);
+        assertTrue(gassing, "the table holds gas at every cycle (GASSING)");
+        assertEquals(0, field, 0, "no field power while the contents hold gas (NO_FIELD)");
+        assertTrue(gas < bound, "the gas leaves with the oil: " + gas + " m³ against " + bound);
+        assertTrue(oil >= .99 * (oil + brine), "the nitrogen leaves by the oil outlet: " + oil + " of " + (oil + brine));
+        assertTrue(closes <= 1e-9, "the nitrogen closes: " + closes);
+        assertEquals(0, w.cut.overdrawn(), "no account overdrawn");
+        assertEquals(0, w.cut.clamped(), "no account's clamp made moles");
+        assertTrue(w.held.isEmpty(), "no hold: " + w.held);
+    }
+
+    /**
+     * Step 8: what the view shows of the unit ({@link DesalterOperation#shown}), whose vessel is no island node. Its contents
+     * stand in the view's rows (oil, aqueous, gas) as the table states them: each component's moles over the three rows are
+     * the contents', each row's volume the reading's, the volume their sum and the capacity the vessel's. So the built-in
+     * inputs (BuiltInInputs: DESALTER:PRESSURE reads the state's pressure, DESALTER:INTERFACE the height of row 1) read the
+     * set and the layer's height. The tank's condensed head ({@link TankOutlets#head}) is the two layers' weight, the water
+     * below, and the contents (the Contents table) state the salt the unit holds.
+     */
+    @Test
+    void theViewStatesTheContentsByTheTable() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        var list = w.model.components();
+        double[] crude = new double[list.size()];
+        crude[list.indexOf("N-pentane")] = .95;
+        crude[list.indexOf("Water")] = .05;
+        long id = desalter(w, crude, Map.of("salt", Map.of("N-pentane", 1e-4)), 14e5, 20, .05, 14e5, false);
+        w.runTo(20000);
+        var geometry = SMALL.fluidGeometry();
+        var spec = w.registry.registrations().get(id).spec();
+        var operation = w.cut.operation();
+        var shown = operation.shown(id, geometry.capacity());
+        var reading = operation.reading(id);
+        var state = shown.state();
+        assertNotNull(state, "a table in force");
+        assertTrue(shown.tick() > 0 && shown.tick() <= w.ledger.onlineTick() && (shown.tick() - DesalterOperation.cycleAfter(id, 0)) % DesalterOperation.CYCLE_TICKS == 0,
+                "the tick of a cycle on the unit's grid: " + shown.tick());
+        assertEquals(SET, state.pressure(), 0, "the state at the set");
+        assertEquals(reading.temperature(), state.temperature(), 0, "at the table's temperature");
+        double[] v = state.phaseVolumes(), r = reading.volumes();
+        assertArrayEquals(new double[]{r[1], r[2], r[0]}, v, 0, "the rows oil, aqueous, gas: the reading's volumes");
+        assertEquals(v[0] + v[1] + v[2], state.volume(), 0, "the volume the phases' sum");
+        assertEquals(geometry.capacity(), state.capacity(), 0, "the vessel's capacity");
+        assertEquals(geometry.capacity(), state.volume(), .5, "the vessel full");
+        // Each component's moles over the three rows are the contents'.
+        var rows = state.phaseMoles();
+        double[] held = w.ledger.desalter(id).contents().account().moles();
+        double most = 0, worst = 0;
+        for (double x : held) most = Math.max(most, x);
+        for (int i = 0; i < held.length; i++) worst = Math.max(worst, Math.abs(rows[0][i] + rows[1][i] + rows[2][i] - held[i]) / most);
+        assertTrue(worst <= 1e-12, "the rows hold the contents: " + worst);
+        // DESALTER:INTERFACE: the height of the free water, at its set within the layer's 0.1 % (gate 2).
+        double layer = geometry.volumeAt(spec.interfaceSet()), height = geometry.heightAt(Math.min(v[1], geometry.capacity()));
+        assertEquals(spec.interfaceSet(), height, geometry.heightAt(layer * 1.001) - spec.interfaceSet(), "the interface at its set height");
+        // The head: the water below, the oil over it, each at its own density.
+        double[] weights = w.model.molecularWeights(), mass = new double[2];
+        for (int k = 0; k < 2; k++) for (int i = 0; i < weights.length; i++) mass[k] += rows[k][i] * weights[i];
+        double hw = geometry.heightAt(v[1]), top = geometry.heightAt(v[0] + v[1]);
+        double law = 9.80665 * (mass[1] / v[1] * hw + mass[0] / v[0] * (top - hw)), head = TankOutlets.head(state, geometry, spec.levelHeight(), weights);
+        assertEquals(law, head, 1e-12 * law, "the two layers' weight");
+        var contents = TankOutlets.contents(FluidWorldAuthority.contentsAxis(w.catalog, w.model), state, shown.tags(), list);
+        System.out.println("UNIT_VIEW tick=" + shown.tick() + " P=" + state.pressure() + " T=" + state.temperature() + " rows=" + java.util.Arrays.toString(v)
+                + " moles=" + worst + " interface=" + height + " set=" + spec.interfaceSet() + " head=" + head + " carried=" + shown.carried()
+                + " salt=" + (contents == null ? null : contents.salt()));
+        assertNotNull(shown.carried(), "the outlets' carry-over by the table");
+        assertNotNull(contents, "the contents read");
+        assertTrue(contents.salt() != null && contents.salt() > 0, "the contents state the salt: " + contents.salt());
+    }
+}

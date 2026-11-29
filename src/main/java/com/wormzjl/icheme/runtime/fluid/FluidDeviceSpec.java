@@ -27,23 +27,68 @@ import java.util.*;
  * named tag's compound not in its map carries none. Read only by {@link #initialize} for a generator; an id the model does
  * not have is ignored.
  */
-public record FluidDeviceSpec(double volume,double temperature,double pressure,double[] composition,SlurryFeed solids,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry, com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double blanket,double relief,PhysicalFluidTopology.Direction reliefFace,boolean breached,boolean ambient,com.wormzjl.icheme.science.integrity.Metallurgy metallurgy,Map<String,Map<String,Double>> contents,double gridArea) {
+public record FluidDeviceSpec(double volume,double temperature,double pressure,double[] composition,SlurryFeed solids,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry, com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double blanket,double relief,PhysicalFluidTopology.Direction reliefFace,boolean breached,boolean ambient,com.wormzjl.icheme.science.integrity.Metallurgy metallurgy,Map<String,Map<String,Double>> contents,double gridArea,double operatingPressure,double desalterPressure,double interfaceHeight,double designFeed,double designRatio,double feedRate,double washRatio) {
+    /**
+     * A device without a desalter's controls (all three 0), as every device was before the fields existed (facts schema 37,
+     * after the record's optional mark). {@code operatingPressure} (batch 2026-11-24-test-world-desalter, D0/D1): a
+     * desalter's shape's operating pressure, Pa absolute, copied from its shape where it is placed and refreshed, as
+     * {@code gridArea} is; 0 for none. {@code desalterPressure} (D1): the player's set pressure of its built-in pressure
+     * control valve, Pa absolute; 0 reads {@code operatingPressure}. {@code interfaceHeight} (D2): the player's set height of
+     * its interface over the body bottom, m; 0 reads the layer the sizing lays out ({@link #interfaceSet}).
+     */
+    public FluidDeviceSpec(double volume,double temperature,double pressure,double[] composition,SlurryFeed solids,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double blanket,double relief,PhysicalFluidTopology.Direction reliefFace,boolean breached,boolean ambient,com.wormzjl.icheme.science.integrity.Metallurgy metallurgy,Map<String,Map<String,Double>> contents,double gridArea){this(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,contents,gridArea,0,0,0,0,0,0,0);}
+    /** These settings with a desalter's controls: its shape's operating pressure, and the player's set pressure and interface height (each 0: none, or the default). */
+    public FluidDeviceSpec withDesalter(double operating,double set,double height){return operating==operatingPressure&&set==desalterPressure&&height==interfaceHeight?this:new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,contents,gridArea,operating,set,height,designFeed,designRatio,feedRate,washRatio);}
+    /**
+     * The pressure a desalter's built-in pressure control valve holds, Pa absolute (D1): the player's set, else its shape's
+     * operating pressure; 0 for a device that is no desalter or whose shape has none (no built-in valves: the behaviour
+     * before the field).
+     */
+    public double controlPressure(){return gridArea>0?desalterPressure>0?desalterPressure:operatingPressure:0;}
+    /** Whether this device is a desalter with its built-in control valves (D1, D2): {@link #controlPressure} above 0. */
+    public boolean desalterControls(){return controlPressure()>0;}
+    /**
+     * The height a desalter's interface valve holds its interface at, m over the body bottom (D2): the player's set, else
+     * the interface of the layer the sizing's settling law is laid out at ({@code DesalterField.WATER_LAYER} of the
+     * capacity, owner decision O2: V-101 0.455 m); 0 without the valves ({@link #desalterControls}).
+     */
+    public double interfaceSet(){return !desalterControls()?0:interfaceHeight>0?interfaceHeight:geometry.heightAt(com.wormzjl.icheme.science.fluid.network.DesalterField.WATER_LAYER*geometry.capacity());}
+    /**
+     * A desalter's feed valves (D7, owner "S1 two ports", "Crude flow + wash ratio"). {@code designFeed}, kg/s, and
+     * {@code designRatio}, a share of the crude by mass: its shape's operating point, copied as {@code operatingPressure} is;
+     * 0 for none. {@code feedRate} and {@code washRatio}: the player's sets of its crude valve and wash valve; 0 reads the
+     * design's, else the start values ({@link #FEED_LOADING}, {@link #DEFAULT_WASH_RATIO}).
+     */
+    public FluidDeviceSpec withDesalterFeed(double designFeed,double designRatio,double feed,double ratio){return designFeed==this.designFeed&&designRatio==this.designRatio&&feed==feedRate&&ratio==washRatio?this:new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,contents,gridArea,operatingPressure,desalterPressure,interfaceHeight,designFeed,designRatio,feed,ratio);}
+    /**
+     * A hand-built desalter's crude feed rate per m² of its grids' plan area, kg/s (D7; computed from the test world's
+     * sizing, V-101: 167 kg/s over 4.5 by 11 m; a candidate, not checked against a source).
+     */
+    public static final double FEED_LOADING=3.4;
+    /** A hand-built desalter's wash water ratio, a share of the crude by mass (D7; practice 3 to 8 %, the test world's 5 %). */
+    public static final double DEFAULT_WASH_RATIO=.05;
+    /** The crude feed rate a desalter's crude valve holds, kg/s (D7): the player's, else its design's, else {@link #FEED_LOADING} times its plan area; 0 without its controls. */
+    public double feedSet(){return !desalterControls()?0:feedRate>0?feedRate:designFeed>0?designFeed:FEED_LOADING*gridArea;}
+    /** The wash ratio a desalter's wash valve holds (D7): the player's, else its design's, else {@link #DEFAULT_WASH_RATIO}; 0 without its controls. */
+    public double ratioSet(){return !desalterControls()?0:washRatio>0?washRatio:designRatio>0?designRatio:DEFAULT_WASH_RATIO;}
+    /** Whether {@code value} m is an interface height a desalter of this geometry takes: above 0, below its height less 10 % of it. */
+    public boolean interfaceTakes(double value){return value>0&&value<.9*geometry.height();}
     /** A device without a desalter's electric grids ({@code gridArea} 0), as every device was before the field existed (inside facts schema 37). */
     public FluidDeviceSpec(double volume,double temperature,double pressure,double[] composition,SlurryFeed solids,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double blanket,double relief,PhysicalFluidTopology.Direction reliefFace,boolean breached,boolean ambient,com.wormzjl.icheme.science.integrity.Metallurgy metallurgy,Map<String,Map<String,Double>> contents){this(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,contents,0);}
     /** These settings with a desalter's grid plan area {@code value}, m² (batch 2026-11-16-solute-reaction-system, WP6 P2; 0: none). */
-    public FluidDeviceSpec withGridArea(double value){return value==gridArea?this:new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,contents,value);}
+    public FluidDeviceSpec withGridArea(double value){return value==gridArea?this:new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,contents,value,operatingPressure,desalterPressure,interfaceHeight,designFeed,designRatio,feedRate,washRatio);}
     /** A device whose fluid states no contents (an empty map), as every device was before the field existed (facts schema 37). */
     public FluidDeviceSpec(double volume,double temperature,double pressure,double[] composition,SlurryFeed solids,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double blanket,double relief,PhysicalFluidTopology.Direction reliefFace,boolean breached,boolean ambient,com.wormzjl.icheme.science.integrity.Metallurgy metallurgy){this(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,Map.of());}
     /** These settings with the stated contents {@code value} (D-o; empty: none). */
-    public FluidDeviceSpec withContents(Map<String,Map<String,Double>> value){return value.equals(contents)?this:new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,value,gridArea);}
+    public FluidDeviceSpec withContents(Map<String,Map<String,Double>> value){return value.equals(contents)?this:new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,value,gridArea,operatingPressure,desalterPressure,interfaceHeight,designFeed,designRatio,feedRate,washRatio);}
     /** A device of carbon steel, as every device was before the field existed (facts schema 29). */
     public FluidDeviceSpec(double volume,double temperature,double pressure,double[] composition,SlurryFeed solids,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double blanket,double relief,PhysicalFluidTopology.Direction reliefFace,boolean breached,boolean ambient){this(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL);}
     /** These settings built of {@code value} (batch 2026-11-16-fouling-corrosion: a structure's material of construction). */
-    public FluidDeviceSpec withMetallurgy(com.wormzjl.icheme.science.integrity.Metallurgy value){return value==metallurgy?this:new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,value,contents,gridArea);}
+    public FluidDeviceSpec withMetallurgy(com.wormzjl.icheme.science.integrity.Metallurgy value){return value==metallurgy?this:new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,value,contents,gridArea,operatingPressure,desalterPressure,interfaceHeight,designFeed,designRatio,feedRate,washRatio);}
     /** A device no blast has breached and that is not the atmosphere (both false), as every device was before the fields existed. */
     public FluidDeviceSpec(double volume,double temperature,double pressure,double[] composition,SlurryFeed solids,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double blanket,double relief,PhysicalFluidTopology.Direction reliefFace){this(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,false,false);}
     /** These settings with the wall breached ({@code value} true) or whole again. */
-    public FluidDeviceSpec withBreached(boolean value){return value==breached?this:new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,value,ambient,metallurgy,contents,gridArea);}
+    public FluidDeviceSpec withBreached(boolean value){return value==breached?this:new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,value,ambient,metallurgy,contents,gridArea,operatingPressure,desalterPressure,interfaceHeight,designFeed,designRatio,feedRate,washRatio);}
     /**
      * Whether the vessel's inventory stands open to the atmosphere ({@code PassiveNetwork.Inventory#open}): built open, or
      * breached. Every place a registration's settings become a graph inventory reads this; a breached vessel carries no
@@ -56,24 +101,29 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
     public FluidDeviceSpec(double volume,double temperature,double pressure,double[] composition,SlurryFeed solids,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower){this(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,0);}
     /** A device without a pressure safety valve ({@code relief} 0), as every device was before the field existed. */
     public FluidDeviceSpec(double volume,double temperature,double pressure,double[] composition,SlurryFeed solids,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double blanket){this(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,0,null);}
-    public FluidDeviceSpec withTower(com.wormzjl.icheme.science.fluid.network.CoolingTower value) {return new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,value,blanket,relief,reliefFace,breached,ambient,metallurgy,contents,gridArea);}
+    public FluidDeviceSpec withTower(com.wormzjl.icheme.science.fluid.network.CoolingTower value) {return new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,value,blanket,relief,reliefFace,breached,ambient,metallurgy,contents,gridArea,operatingPressure,desalterPressure,interfaceHeight,designFeed,designRatio,feedRate,washRatio);}
+    /** These settings at pressure {@code value}, Pa (a column port moved to its stage, WP8 of batch 2026-11-27-port-lines-and-desalter-unit). */
+    public FluidDeviceSpec withPressure(double value){return value==pressure?this:new FluidDeviceSpec(volume,temperature,value,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,contents,gridArea,operatingPressure,desalterPressure,interfaceHeight,designFeed,designRatio,feedRate,washRatio);}
     /** These settings with a gas blanketing valve set to {@code value} Pa absolute, or without one (0). */
-    public FluidDeviceSpec withBlanket(double value){return value==blanket?this:new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,value,relief,reliefFace,breached,ambient,metallurgy,contents,gridArea);}
+    public FluidDeviceSpec withBlanket(double value){return value==blanket?this:new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,value,relief,reliefFace,breached,ambient,metallurgy,contents,gridArea,operatingPressure,desalterPressure,interfaceHeight,designFeed,designRatio,feedRate,washRatio);}
     /** These settings with a pressure safety valve set to {@code value} Pa absolute, its outlet at {@code face} (a pipe's; null on a vessel), or without one (0, null). */
     /** These settings with both valves' set pressures at once (either 0 without that valve), the safety valve's outlet kept. */
-    public FluidDeviceSpec withValves(double blanket,double relief){return blanket==this.blanket&&relief==this.relief?this:new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,relief>0?reliefFace:null,breached,ambient,metallurgy,contents,gridArea);}
-    public FluidDeviceSpec withRelief(double value,PhysicalFluidTopology.Direction face){return value==relief&&face==reliefFace?this:new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,value,face,breached,ambient,metallurgy,contents,gridArea);}
+    public FluidDeviceSpec withValves(double blanket,double relief){return blanket==this.blanket&&relief==this.relief?this:new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,relief>0?reliefFace:null,breached,ambient,metallurgy,contents,gridArea,operatingPressure,desalterPressure,interfaceHeight,designFeed,designRatio,feedRate,washRatio);}
+    public FluidDeviceSpec withRelief(double value,PhysicalFluidTopology.Direction face){return value==relief&&face==reliefFace?this:new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,value,face,breached,ambient,metallurgy,contents,gridArea,operatingPressure,desalterPressure,interfaceHeight,designFeed,designRatio,feedRate,washRatio);}
     public FluidDeviceSpec(double volume,double temperature,double pressure,double[] composition,SlurryFeed solids,double levelHeight,boolean open){this(volume,temperature,pressure,composition,solids,levelHeight,open,com.wormzjl.icheme.science.fluid.network.VesselGeometry.prism(volume,levelHeight),null);}
-    public FluidDeviceSpec withGeometry(com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry){return new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,contents,gridArea);}
+    public FluidDeviceSpec withGeometry(com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry){return new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,contents,gridArea,operatingPressure,desalterPressure,interfaceHeight,designFeed,designRatio,feedRate,washRatio);}
     /** These settings with the charge (temperature, pressure, composition) of a restate, every valve kept. */
-    public FluidDeviceSpec withCharge(double temperature,double pressure,double[] composition){return new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,contents,gridArea);}
+    public FluidDeviceSpec withCharge(double temperature,double pressure,double[] composition){return new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,contents,gridArea,operatingPressure,desalterPressure,interfaceHeight,designFeed,designRatio,feedRate,washRatio);}
     /**
      * A pressure safety valve's set pressure, Pa absolute (decision D3 of the plan): from 10 kPa over the game's ambient to
      * 10 MPa over it; 300 kPa over it when fitted.
      */
     public static final double MIN_RELIEF=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE+1e4,MAX_RELIEF=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE+1e7,DEFAULT_RELIEF=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE+3e5;
-    /** Whether {@code value} Pa absolute is a set pressure a pressure safety valve on a device with these settings takes. */
-    public boolean reliefTakes(double value){return reliefTakes(value,blanket);}
+    /**
+     * Whether {@code value} Pa absolute is a set pressure a pressure safety valve on a device with these settings takes: in
+     * range, above its blanketing valve's vent pressure, and above a desalter's control pressure (D1).
+     */
+    public boolean reliefTakes(double value){return reliefTakes(value,blanket)&&!(controlPressure()>0&&value<=controlPressure());}
     /** Whether a safety valve takes the set pressure {@code value} beside a blanketing valve set to {@code blanket} (0: none). */
     public static boolean reliefTakes(double value,double blanket){return value>=MIN_RELIEF&&value<=MAX_RELIEF&&(!(blanket>0)||value>com.wormzjl.icheme.science.fluid.network.GasBlanket.ventPressure(blanket));}
     /** The largest vessel volume, m³ (a floating-roof tank 40 m across with 23 m of fill holds about 28,900 m³, owner
@@ -102,6 +152,10 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
         if(!(blanket>=0)||!Double.isFinite(blanket)||blanket>0&&(open||blanket<MIN_BLANKET||blanket>MAX_BLANKET))throw new IllegalArgumentException("Invalid gas blanket pressure");
         if(!(relief>=0)||!Double.isFinite(relief)||relief>0&&(open||!reliefTakes(relief,blanket))||relief==0&&reliefFace!=null)throw new IllegalArgumentException("Invalid relief set pressure");
         if(ambient&&(open||tower!=null||blanket>0||relief>0||solids.volumeFraction()>0))throw new IllegalArgumentException("The atmosphere is a plain gas boundary");
+        if(!(operatingPressure==0||operatingPressure>=com.wormzjl.icheme.science.equipment.EquipmentShape.MIN_OPERATING_PRESSURE&&operatingPressure<=com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE)
+                ||!(desalterPressure==0||desalterPressure>=MIN_RELIEF&&desalterPressure<=MAX_RELIEF)||!(interfaceHeight==0||interfaceHeight>0&&interfaceHeight<.9*levelHeight)
+                ||!(designFeed>=0&&designFeed<=com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_FEED_RATE&&feedRate>=0&&feedRate<=com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_FEED_RATE)
+                ||!(designRatio>=0&&designRatio<=com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_WASH_RATIO&&washRatio>=0&&washRatio<=com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_WASH_RATIO))throw new IllegalArgumentException("Invalid desalter control settings");
         Objects.requireNonNull(solids);Objects.requireNonNull(geometry);if(Math.abs(geometry.capacity()-volume)>volume*1e-8||Math.abs(geometry.height()-levelHeight)>levelHeight*1e-8)throw new IllegalArgumentException("Geometry differs from vessel capacity");composition=composition.clone();
         // Structural bounds only. The input box a setting must lie in is the property package's envelope, so it is checked
         // against the model (validate, initialize), not against constants here.
@@ -178,6 +232,6 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
         }
         return com.wormzjl.icheme.science.solute.TagSet.of(kg,moles.length);
     }
-    @Override public boolean equals(Object value){return value instanceof FluidDeviceSpec other&&Objects.equals(tower,other.tower)&&blanket==other.blanket&&relief==other.relief&&reliefFace==other.reliefFace&&breached==other.breached&&ambient==other.ambient&&metallurgy==other.metallurgy&&gridArea==other.gridArea&&geometry.equals(other.geometry)&&volume==other.volume&&levelHeight==other.levelHeight&&open==other.open&&temperature==other.temperature&&pressure==other.pressure&&Arrays.equals(composition,other.composition)&&solids.equals(other.solids);}
-    @Override public int hashCode(){return 31*Objects.hash(volume,levelHeight,open,temperature,pressure,solids,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,gridArea)+Arrays.hashCode(composition);}
+    @Override public boolean equals(Object value){return value instanceof FluidDeviceSpec other&&Objects.equals(tower,other.tower)&&blanket==other.blanket&&relief==other.relief&&reliefFace==other.reliefFace&&breached==other.breached&&ambient==other.ambient&&metallurgy==other.metallurgy&&gridArea==other.gridArea&&operatingPressure==other.operatingPressure&&desalterPressure==other.desalterPressure&&interfaceHeight==other.interfaceHeight&&designFeed==other.designFeed&&designRatio==other.designRatio&&feedRate==other.feedRate&&washRatio==other.washRatio&&geometry.equals(other.geometry)&&volume==other.volume&&levelHeight==other.levelHeight&&open==other.open&&temperature==other.temperature&&pressure==other.pressure&&Arrays.equals(composition,other.composition)&&solids.equals(other.solids);}
+    @Override public int hashCode(){return 31*Objects.hash(volume,levelHeight,open,temperature,pressure,solids,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,gridArea,operatingPressure,desalterPressure,interfaceHeight,designFeed,designRatio,feedRate,washRatio)+Arrays.hashCode(composition);}
 }

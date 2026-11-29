@@ -20,7 +20,9 @@ public enum EquipmentAlarm {
     // A running column's (batch 2026-11-10-column-failure-modes, W6.1).
     LOW_FEED("LOW FEED"), LOW_STEAM("LOW STEAM"), HEATING_LIMITED("HEATING LIMITED"), OFF_TABLE("OFF TABLE"), UPSET("UPSET"),
     // A fluid converter's (batch 2026-11-12-fluid-conversion, W4): its status's four, and its tanks' level thresholds.
-    NO_RULE("NO RULE"), OFF_SPEC("OFF SPEC"), SOURCE_EMPTY("SOURCE EMPTY"), DESTINATION_FULL("DESTINATION FULL"), LEVEL_HIGH("LEVEL HIGH"), LEVEL_LOW("LEVEL LOW");
+    NO_RULE("NO RULE"), OFF_SPEC("OFF SPEC"), SOURCE_EMPTY("SOURCE EMPTY"), DESTINATION_FULL("DESTINATION FULL"), LEVEL_HIGH("LEVEL HIGH"), LEVEL_LOW("LEVEL LOW"),
+    // A flare's (batch 2026-11-28-engine-equipment-tweaks): hydrocarbon liquid reaches its tip.
+    LIQUID_CARRYOVER("LIQUID CARRYOVER");
 
     public final String text;
 
@@ -29,7 +31,7 @@ public enum EquipmentAlarm {
     }
 
     /** A fired heater's alarms, and a flare's. */
-    public static final List<EquipmentAlarm> HEATER = List.of(NO_POWER, NO_FUEL, LOW_FUEL, NOT_COMBUSTIBLE), FLARE = List.of(FLAME_OUT, OVER_CAPACITY, BLOCKED);
+    public static final List<EquipmentAlarm> HEATER = List.of(NO_POWER, NO_FUEL, LOW_FUEL, NOT_COMBUSTIBLE), FLARE = List.of(FLAME_OUT, OVER_CAPACITY, BLOCKED, LIQUID_CARRYOVER);
     /** A batch still's alarms (batch 2026-11-09-batch-distiller): NO POWER for an electric one, NO FUEL for a fired one. */
     public static final List<EquipmentAlarm> STILL = List.of(NO_POWER, NO_FUEL, OVERHEAT, BOIL_DRY, FLOODING, COOLING_LIMITED);
     /** A chimney's alarms (batch 2026-11-10-chimney): ABOVE RATING reads as OVER CAPACITY. */

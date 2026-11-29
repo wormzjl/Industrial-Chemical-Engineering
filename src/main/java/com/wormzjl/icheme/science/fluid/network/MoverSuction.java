@@ -265,7 +265,7 @@ final class MoverSuction {
      * evaluation for a whole solve, so its rows and mode tests all read the same value; the width only places it against
      * the true pressure (0.1 Pa at 100 kPa), and it costs about 24 PH equilibria from the box's floor, once per supplier
      * state ({@link #RELEASE_CACHE}). */
-    private static final double BUBBLE_WIDTH=1e-6;
+    static final double BUBBLE_WIDTH=1e-6;
     /**
      * W3B_NETWORK_PLAN.md section 17, after owner decisions D14 (reading A13) and D16 C's first half: the lowest pressure,
      * between the numerical box's floor and supplier {@code s}'s pressure, at which the liquid {@code x} drawn from it, at

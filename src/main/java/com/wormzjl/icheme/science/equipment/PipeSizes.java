@@ -2,8 +2,10 @@ package com.wormzjl.icheme.science.equipment;
 
 /**
  * Drawn proportions of a line and its flanges from its bore, shared by pipes, vessel nozzles and pipeline devices
- * (photo survey 2026-10-16, section 0: ASME B36.10 pipe and B16.5 / B16.47 Class 150 flanges). A pipe is at most 0.8 m
- * across, so that its flange stays within one block (owner decision 2026-10-25).
+ * (photo survey 2026-10-16, section 0: ASME B36.10 pipe and B16.5 / B16.47 Class 150 flanges). A machine's nozzle takes
+ * at most 0.8 m, so that its flange stays within one block (owner decision 2026-10-25). A line goes on to
+ * {@link #MAX_LINE_BORE}, its body inside its block and its flange past it (batch 2026-11-28-engine-equipment-tweaks,
+ * owner 2026-11-28: largest 0.95 m, flange A).
  */
 public final class PipeSizes {
     /** The smallest drawn outside diameter: one texel. */
@@ -15,6 +17,11 @@ public final class PipeSizes {
      * standard: 812.8 mm on a 793.7 mm bore), so a bore from 0.727 m draws at {@link #MAX_OUTSIDE} ({@link #outside}).
      */
     public static final double MAX_BORE = MAX_OUTSIDE;
+    /**
+     * The largest line (owner 2026-11-28: "1 m &gt; D &gt; 0.8 m", largest 0.95 m): its body 2.5 cm inside each block
+     * edge. Above {@link #MAX_BORE} the wall is drawn thin, as at 0.8 m: its outside is its bore ({@link #outside}).
+     */
+    public static final double MAX_LINE_BORE = .95, MAX_LINE_OUTSIDE = MAX_LINE_BORE;
 
     private PipeSizes() {
     }
@@ -29,10 +36,11 @@ public final class PipeSizes {
 
     /**
      * Outside diameter of a pipe of bore {@code bore}: the wall adds about a tenth (2" 52.5/60.3 mm, 12" 303/324 mm), at
-     * most {@link #MAX_OUTSIDE}.
+     * most {@link #MAX_OUTSIDE} up to {@link #MAX_BORE}; a larger line's wall is thin, its outside its bore, to
+     * {@link #MAX_LINE_OUTSIDE}.
      */
     public static double outside(double bore) {
-        return Math.max(MIN_OUTSIDE, Math.min(MAX_OUTSIDE, 1.1 * bore));
+        return Math.max(MIN_OUTSIDE, Math.max(Math.min(MAX_OUTSIDE, 1.1 * bore), Math.min(MAX_LINE_OUTSIDE, bore)));
     }
 
     /**
@@ -41,6 +49,15 @@ public final class PipeSizes {
      */
     public static double flange(double outside) {
         return Math.min(1, 1.25 * outside + .085);
+    }
+
+    /**
+     * A line's flange outside diameter: {@link #flange} up to {@link #MAX_OUTSIDE}; above it the same 1.25 OD + 85 mm,
+     * uncut, past its block (owner 2026-11-28, option A: a 0.95 m line's flange is 1.27 m). A machine's nozzle never
+     * reaches it.
+     */
+    public static double lineFlange(double outside) {
+        return outside > MAX_OUTSIDE + 1e-9 ? 1.25 * outside + .085 : flange(outside);
     }
 
     /** One flange of a pair: a pair is one texel thick up to 24", two above. */

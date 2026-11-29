@@ -25,7 +25,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 | `ShapeRasterizer` | Shape to `Layout` (shell and interior `Cell`s), `CellKey`, `surface`/`fixedSurface`, `solid` (`Box`es), `ports` (`Port`), `nozzleCells`, `fluidCell`, `fluidCells`, `outline`, `climbable`, `hides`, `moving`, `floating` (`Floating`), `skylight`, `marks`, `stillParts`, `forgePort`, `tankGauge`, `blanketValve`, `reliefValve`, `reliefValveOnPipe`, `layoutRevision`, `legacyStamp` (the layouts' FNV digest, which the layout golden and tests compare); the bounded `Geometry` cache; `serverOnly` | 2055 |
 | `Mesh` | Planar convex facets with a `Material` and a part index; primitives (prisms, frustums, rings, discs, boxes, elbows, spheres, hoops, tori); quarter-turn `Transform`; the cut into one cell's polygons; `headHeight` | 1245 |
 | `Part` | Blender OBJ parts from `assets/icheme/parts/`, flat triangle pairs merged into quads | 195 |
-| `PipeSizes` | Drawn OD from bore, flanges, Class 150 bolting, `code` (the nozzle code), `drawn`, `MIN_OUTSIDE`, `MAX_OUTSIDE`, `MAX_BORE` | 110 |
+| `PipeSizes` | Drawn OD from bore, flanges, Class 150 bolting, `code` (the nozzle code), `drawn`, `MIN_OUTSIDE`, `MAX_OUTSIDE`, `MAX_BORE` (0.8 m, a machine's nozzle), `MAX_LINE_BORE` and `MAX_LINE_OUTSIDE` (0.95 m, a line), `lineFlange` (uncut above 0.8 m) | 127 |
 | `NozzlePorts` | The one rule for a pipe meeting a nozzle: `at(shape, x, y, z, dx, dy, dz)`, the port at that flange cell and outward step, and `front(port)`, the pipe block in front; used by the shell cell, the assembly walk, the column start and the fluid world's `StructureNozzles` | 30 |
 | `NozzleBore` | The largest pipe a nozzle takes: `largest`, `fits`, `proposed`, `clear`; `STEP`, `SURFACE`; cached, never saved | 149 |
 | `Paint` | Body and structure colours, the RAL swatches, `DEFAULT`, `tint`, a laid line's single colours or `BARE`, `line` | 104 |
@@ -38,8 +38,8 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 | `PlantTag` | A built structure's default name: `prefix(kind)` (an exhaustive switch, ISA / PFD letters), `next(prefix, taken)` (the lowest free number from `FIRST` = 101), `tag` | 59 |
 | `Nameplate` | Where a named structure's plate sits (`of`) and a one-block device's tag (`tag`); `EYE`, `SIZES`, `STAND_OFF`, `CLEAR`, `LIFT` | 141 |
 | **Pipes, fittings, instruments** | | |
-| `LineGeometry` | One fluid-device block's drawn shape: runs, elbows, tees (off-centre with fitted sweeps), reducers, flanges with a seam, valve, strainer (`filterPolygons`), `fittingEnd`, `overhanging`, `SPOOL`; transition pipes (`Key.offsets`, `OFFSET`, `transition`) | 846 |
-| `ValveGeometry` | Check, shutoff (with `shutoffLever`, `shutoffStem`, `shutoffPivot`), pressure valve castings; the diverter's actuator apart (`diverterActuator`, `diverterAxis`) | 235 |
+| `LineGeometry` | One fluid-device block's drawn shape: runs, elbows, tees (off-centre with fitted sweeps), reducers, flanges with a seam, valve, strainer (`filterPolygons`), `fittingEnd`, `overhanging`, `beyond` (a line above 0.8 m keeps its whole mesh, each piece in its cell; an elbow there turns in the ball), `SPOOL`; transition pipes (`Key.offsets`, `OFFSET`, `transition`) | 953 |
+| `ValveGeometry` | Check, shutoff (with `shutoffLever`, `shutoffStem`, `shutoffPivot`), pressure valve castings (scaling on with the line above 0.8 m); the diverter's actuator apart (`diverterActuator`, `diverterAxis`) | 292 |
 | `InlineMoverGeometry` | In-line pump and geared compressor; `supports`, `boundaryJoints` | 249 |
 | `WaterIntakeGeometry`, `OutfallGeometry` | A water intake's strainer (`BASKET` drawn; `BELL`, `TEE` for the option sheets); a waste outfall's open end (`GOOSENECK` drawn; `APRON`, `HEADWALL`); placeholders until the owner picks (batch 2026-11-18-water-intake-outfall) | 103, 92 |
 | `IntakeGeometry`, `HopperGeometry` | A gas intake's louvred filter house under a rain hood; a liquid hopper's square funnel on a short body; each with flanged stubs to its joined faces (`FluidDeviceModel`, `"body"`) | 55, 75 |
@@ -83,12 +83,14 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 - **Server only.** `serverOnly()` (dedicated server) drops facets once laid out; layout, keys, ports, solids and revisions stay; `surface`, `fixedSurface` and `moving` throw.
 - **Low detail** (`RenderDetail.LOW`) changes drawing only: facts, collision, layout, nozzle and shaft positions are those of Normal.
 - **Names.** `DeviceName.clean` drops formatting codes and control characters, trims and cuts to `MAX` code points; empty is no name; two devices may share one. `PlantTag` gives a new whole structure a default name (`V-101`, `P-102`): only names exactly `prefix-n` count as taken. A nameplate fits where its corners stand within `STAND_OFF` of the surface and `CLEAR` before it holds no solid or climb zone; drawn, never a cell.
+- **Risers.** A horizontal neck may start from a riser (`Nozzle.riser`): a vertical line from a vessel above (a skirted drum's bottom outlet) or from one below (a desalter's oil outlet over its crown), turning into the neck through a 1 D elbow, all at the neck's size; its cells are the neck's.
+- **Nozzle faces** (`NozzleFaces`): where a shape's nozzle of a role meets its plant pipe, its port cell and exposed face on the rotated layout; the pipe tool's connection markers and the constructor's ghost read it ([pipe-laying.md](pipe-laying.md)).
 - **Valves on drums** have no cells: they are drawn, and the host's registration takes their inlet and outlet as its `BLANKET` and `RELIEF` ports ([instrument-accessories.md](instrument-accessories.md)).
 
 ## Laws and constants
 
 - Shell facets: `max(12, 4⌈k π D⌉)`, k = 0.75 for a drum, 1 for a column; heads facets/4 bands; a unit `ShapeRasterizer.MIN_UNIT_FACETS` and 3 bands (`ShapeRasterizer`).
-- Pipe OD = 1.1 × bore within `PipeSizes.MIN_OUTSIDE` and `MAX_OUTSIDE`, so a flange stays in one block; codes in 1/64 m steps (`PipeSizes`).
+- Pipe OD = 1.1 × bore within `PipeSizes.MIN_OUTSIDE` and `MAX_OUTSIDE`, so a flange stays in one block; above a 0.8 m bore the wall is drawn thin (OD = bore, at most `MAX_LINE_OUTSIDE` 0.95 m) and its flanges and valves pass the block; codes in 1/64 m steps (`PipeSizes`). A nozzle is drawn at most 0.8 m; a larger pipe beside it draws the reducer in its own block.
 - A flange face stands at least `STAND_OUT` beyond the surface (`EquipmentShape`).
 - `Paint.tint` scales a neutral sprite by 255/`SPRITE_VALUE` (`Paint`).
 - Caches (`BoundedCache`): the geometry caches of `ShapeRasterizer`, `ProcessUnit`, `NozzleBore`, `ColumnStructure`, the world's collision and roof caches and the client renderers' caches all use it; a bound of N holds N entries; a null is not kept.
@@ -125,4 +127,4 @@ In `equipmentGates` (`src/test/java/com/wormzjl/icheme/science/equipment/`; run 
 - Fittings, dials and a tank's roof are not baked from a cell key alone: fittings from the pipe's state and drawn geometry, the roof, ladder, level bands, sight-glass liquid and needles per frame ([client-rendering.md](client-rendering.md)).
 - `NozzleBore.proposed` keeps no geometry in the cache: proposed sizes are shapes no world places.
 
-**Snapshot:** `093d4ff96`, 2026-11-24.
+**Snapshot:** `bfb1f9b4c`, 2026-11-30.

@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.plant.column;
 
+import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 
@@ -30,6 +31,32 @@ public final class PortConditions {
 
     /** The pressure at stage {@code j}, Pa: stage {@code trays + 1} is the sump. */
     private static double stage(ColumnOperatingPoint point, ColumnTrays trays, int j) {
-        return point.topPressure() + (Math.min(j, trays.trays()) - 1) * point.stageDrop();
+        return stage(point.topPressure(), point.stageDrop(), trays.trays(), j);
+    }
+
+    /**
+     * The pressure at stage {@code j} of a column of {@code trays} trays, Pa, with {@code interval} Pa between trays (V3's
+     * {@code V3ColumnProblemResolver.pressureProfile}): tray 1 at the top, stage {@code trays + 1} (the sump) at the bottom tray's.
+     */
+    public static double stage(double top, double interval, int trays, int j) {
+        return top + (Math.min(Math.max(j, 1), trays) - 1) * interval;
+    }
+
+    /**
+     * The pressure of port {@code port} number {@code index} of a column solved on {@code design} with {@code interval} Pa
+     * between trays, Pa ({@link #stage}): the feed at its feed tray, a steam at its stage, a draw at its tray, the bottoms at
+     * the bottom tray, the condenser's ports at the top (WP8 of batch 2026-11-27-port-lines-and-desalter-unit). NaN for a
+     * draw or a steam the design does not have.
+     */
+    public static double pressure(V3ColumnInput design, double interval, Port port, int index) {
+        double top = design.topPressurePascal();
+        int trays = design.stageCount();
+        return switch (port) {
+            case FEED -> stage(top, interval, trays, design.feedStageNumber());
+            case STEAM -> index >= 0 && index < design.steamFeeds().size() ? stage(top, interval, trays, design.steamFeeds().get(index).stageNumber()) : Double.NaN;
+            case DRAW -> index >= 0 && index < design.sideDraws().size() ? stage(top, interval, trays, design.sideDraws().get(index).trayNumber()) : Double.NaN;
+            case BOTTOMS -> stage(top, interval, trays, trays);
+            case OFF_GAS, SOUR_WATER, DISTILLATE -> top;
+        };
     }
 }

@@ -90,6 +90,18 @@ class ProcessUnitTest {
      * too where the kind has at most nine sizes, else at its smallest and largest (2026-10-18: every kind's design is
      * gated, the new ones as soon as they exist); odd and turned ones.
      */
+    /**
+     * A multistage pump's BB5 barrels at {@code poles} (WP7 step 2 of batch 2026-11-27-port-lines-and-desalter-unit): the
+     * smallest bore at 600 m (2 stages), the hydrotreater's charge in the 0.25 m bore at 2,411 m (9 stages), the largest bore at
+     * 3,000 m (10 stages), each at its bore's rated flow.
+     */
+    static List<EquipmentShape> barrels(int poles) {
+        var out = new ArrayList<EquipmentShape>();
+        for (double[] at : new double[][]{{.05, 600}, {.25, 2411}, {.6, 3000}})
+            out.add(EquipmentShape.unit(Kind.PUMP, at[0], 1, Heading.NORTH, 0).withDuty(MachineDuty.pump(UnitRatings.pumpFlow(at[0]), at[1], poles)));
+        return out;
+    }
+
     static List<EquipmentShape> everySize() {
         var shapes = new ArrayList<EquipmentShape>();
         for (var kind : Kind.values()) {
@@ -105,6 +117,9 @@ class ProcessUnitTest {
         }
         shapes.add(EquipmentShape.unit(Kind.PUMP, .25, 1, Heading.EAST, 0));
         shapes.add(EquipmentShape.unit(Kind.PUMP, .45, 1, Heading.SOUTH, 0));
+        // The multistage barrels (WP7 step 2), which the default duties cannot reach: at 2 and at 4 poles.
+        shapes.addAll(barrels(2));
+        shapes.addAll(barrels(4));
         shapes.add(EquipmentShape.unit(Kind.COMPRESSOR, .15, 6, Heading.SOUTH, 3));
         shapes.add(EquipmentShape.unit(Kind.COMPRESSOR, .45, 4, Heading.WEST, ProcessUnit.minSupport(Kind.COMPRESSOR, .45, 4)));
         shapes.add(EquipmentShape.unit(Kind.VERTICAL_HEATER, 4.5, 9, Heading.EAST, 5));
@@ -397,8 +412,9 @@ class ProcessUnitTest {
                 Map.entry(Kind.LIQUID_RING_PUMP, Map.of(Role.SUCTION, "1+", Role.DISCHARGE, "1+")), Map.entry(Kind.DRY_SCREW_PUMP, Map.of(Role.SUCTION, "1+", Role.DISCHARGE, "1+")),
                 // A plunger pump's suction riser at the front of its liquid end and its discharge from the back end, both up (batch 2026-11-15-supercritical-fluids, S8).
                 Map.entry(Kind.PLUNGER_PUMP, Map.of(Role.SUCTION, "1+", Role.DISCHARGE, "1+")),
-                // A desalter's oil out on top, its brine out of the front head, its feed into the far head (batch 2026-11-16-solute-reaction-system, WP6).
-                Map.entry(Kind.DESALTER, Map.of(Role.LIQUID_OUTLET, "1+", Role.BOOT_DRAIN, "2-", Role.FEED, "2+")),
+                // A desalter's oil out over the top, on a run across the crown to the east (batch 2026-11-24-test-world-desalter, D5 H2),
+                // its brine out of the front head, its feed into the far head (batch 2026-11-16-solute-reaction-system, WP6).
+                Map.entry(Kind.DESALTER, Map.of(Role.LIQUID_OUTLET, "0+", Role.BOOT_DRAIN, "2-", Role.FEED, "2+", Role.WATER, "0+")),
                 Map.entry(Kind.STEAM_TURBINE, Map.of(Role.STEAM, "0+", Role.EXHAUST, "1+")),
                 // A prime mover's fuel out of its +x side; a gas turbine's coil steam and feed water on top (batch 2026-11-10-prime-movers).
                 Map.entry(Kind.COMBUSTION_ENGINE, Map.of(Role.FUEL, "0+", Role.EXHAUST, "1+")),
@@ -427,7 +443,7 @@ class ProcessUnitTest {
                         Role.SOLIDS_OUTLET, "1-", Role.QUENCH, "1+", Role.LIQUID_OUTLET, "1-", Role.SYNGAS, "0+")));
         for (var kind : Kind.values()) assertEquals(kind.unit(), expected.containsKey(kind), kind + " has its nozzles' faces listed");
         for (var shape : everySize()) {
-            var sides = shape.kind() == Kind.PUMP && shape.diameter() > ProcessUnit.OH2_MAX ? Map.of(Role.SUCTION, "1+", Role.DISCHARGE, "1+")
+            var sides = shape.kind() == Kind.PUMP && (shape.diameter() > ProcessUnit.OH2_MAX || UnitRatings.stages(shape.duty().head()) > 1) ? Map.of(Role.SUCTION, "1+", Role.DISCHARGE, "1+")
                     : shape.kind() == Kind.BATCH_STILL ? stillSides(shape.still())
                     : shape.kind() == Kind.GAS_TURBINE && !PrimeMoverDesign.coil(shape) ? Map.of(Role.FUEL, "0+") : expected.get(shape.kind());
             var nozzles = shape.nozzles();
@@ -494,6 +510,43 @@ class ProcessUnitTest {
         var accepted = new HashSet<String>();
         for (var t : TOUCHES) for (double d : t.diameters()) accepted.add(t.kind() + " " + t.role() + " " + d);
         assertEquals(accepted, met, "accepted touches that no longer touch");
+    }
+
+    /**
+     * The own-line rule of {@link NozzleRoom} (owner decision 2026-11-27, "Keep 0.8 m") frees a neck from its own line
+     * only: on the smallest desalter a point in the crude valve's actuator lies only in the feed's own line but counts
+     * against the wash water's neck, and a point in the wash valve's actuator the other way round. Another kind's nozzle
+     * has no own line.
+     */
+    @Test
+    void aNecksOwnLineIsNotCountedButAnotherNozzlesValveIs() {
+        var shape = EquipmentShape.unit(Kind.DESALTER, 2, 6, Heading.NORTH, 0);
+        int feed = -1, water = -1;
+        for (int k = 0; k < shape.nozzles().size(); k++) {
+            if (shape.nozzles().get(k).role() == Role.FEED) feed = k;
+            if (shape.nozzles().get(k).role() == Role.WATER) water = k;
+        }
+        var feedLine = NozzleRoom.ownLine(shape, feed);
+        var waterLine = NozzleRoom.ownLine(shape, water);
+        assertEquals(List.of(shape.nozzles().get(water)), feedLine.branches(), "the wash water joins the feed at its tee");
+        assertEquals(4, feedLine.parts().size(), "the feed's line: its valve's two solids, the mixer's one and the tee's");
+        assertEquals(2, waterLine.parts().size(), "the wash water's line: its valve's two solids");
+        var crude = centre(feedLine.parts().get(1));
+        var wash = centre(waterLine.parts().get(1));
+        for (var point : List.of(crude, wash)) {
+            var box = shape.transform().point(point);
+            assertTrue(ShapeRasterizer.inside(shape, box[0], box[1], box[2]), "a valve's actuator is solid");
+        }
+        assertTrue(NozzleRoom.onlyOwnLine(shape, shape.nozzles().get(feed), feedLine, crude), "the crude valve is the feed's own");
+        assertFalse(NozzleRoom.onlyOwnLine(shape, shape.nozzles().get(water), waterLine, crude), "but counts against the wash water's neck");
+        assertTrue(NozzleRoom.onlyOwnLine(shape, shape.nozzles().get(water), waterLine, wash), "the wash valve is the wash water's own");
+        assertFalse(NozzleRoom.onlyOwnLine(shape, shape.nozzles().get(feed), feedLine, wash), "but counts against the feed's neck");
+        var exchanger = EquipmentShape.unit(Kind.EXCHANGER, 1.5, 9, Heading.NORTH, 2);
+        assertSame(NozzleRoom.OwnLine.NONE, NozzleRoom.ownLine(exchanger, 0), "another kind has no own line");
+    }
+
+    private static double[] centre(ProcessUnit.Solid solid) {
+        return new double[]{(solid.min()[0] + solid.max()[0]) / 2, (solid.min()[1] + solid.max()[1]) / 2, (solid.min()[2] + solid.max()[2]) / 2};
     }
 
     /**
@@ -1358,6 +1411,14 @@ class ProcessUnitTest {
      * A nozzle's neck as the world sees it (owner decision 2026-10-21: a 1 m pipe has a 1 m root, other components give way):
      * whether a neck of a given outside diameter, from where it has left the vessel to its flange's hub, stands clear of the
      * rest of the solid (the vessel, its supports, the unit's parts, the other nozzles).
+     *
+     * <p>A nozzle's own built-in line is not counted against its neck (owner decision 2026-11-27, "Keep 0.8 m": a desalter's
+     * nozzles take pipes up to 0.8 m, and a larger pipe's neck is drawn over the nozzle's own built-in parts). Those are parts
+     * of the nozzle's own line, not a neighbour it must clear: its own control valve and, on a desalter's feed, the tee and
+     * the static mixer on that line and the neck of the wash water nozzle that joins it at the tee. Every other solid is
+     * counted along the whole neck, another nozzle's valve included; the scan does not stop at a part. The parts are the
+     * design's own, rebuilt as {@link DesalterDesign} places them and found among the unit's solids by value
+     * ({@link #ownLine}).
      */
     static final class NozzleRoom {
         /** How far beyond where it leaves the vessel a neck may still meet the vessel's own rings (girth flanges, pads, a channel's cover), m. */
@@ -1381,28 +1442,120 @@ class ProcessUnitTest {
             // The mesh shortens its flange hub where the cast reducer needs the available neck.
             var root = ShapeRasterizer.nozzleRoot(shape, k);
             if (root != null) to = Math.max(to, root.end(nozzle.length(), od));
-            double near = Math.max(0, leaves(shape, nozzle, nozzle.defaultOd() / 2 + .01, 0, to));
-            double out = leaves(shape, nozzle, radius, near, Math.min(to, near + PipeSizes.MAX_OUTSIDE / 2)), from = out + SURFACE;
+            var own = ownLine(shape, k);
+            double near = Math.max(0, leaves(shape, nozzle, own, nozzle.defaultOd() / 2 + .01, 0, to));
+            double out = leaves(shape, nozzle, own, radius, near, Math.min(to, near + PipeSizes.MAX_OUTSIDE / 2)), from = out + SURFACE;
             if (out < 0) return false;
             int rings = Math.max(1, (int) Math.ceil((to - from) / .05));
             for (int i = 0; i <= rings && to > from; i++)
-                if (!ringClear(shape, nozzle, radius, from + (to - from) * i / rings)) return false;
+                if (!ringClear(shape, nozzle, own, radius, from + (to - from) * i / rings)) return false;
             return true;
         }
 
+        /** A nozzle's own built-in line: the unit's solids that are its parts, and the branch nozzles that join it. */
+        record OwnLine(List<ProcessUnit.Solid> parts, List<EquipmentShape.Nozzle> branches) {
+            static final OwnLine NONE = new OwnLine(List.of(), List.of());
+
+            boolean part(ProcessUnit.Solid solid) {
+                for (var p : parts) if (java.util.Arrays.equals(p.min(), solid.min()) && java.util.Arrays.equals(p.max(), solid.max())) return true;
+                return false;
+            }
+        }
+
+        /**
+         * Nozzle {@code k}'s own built-in line on {@code shape}: on a desalter, the control valve on each of its four lines,
+         * and on its feed the static mixer, the tee and the wash water nozzle's neck that joins at the tee; none on another
+         * kind. Each part is rebuilt as {@link DesalterDesign#build} places it and must be one of the unit's solids.
+         */
+        static OwnLine ownLine(EquipmentShape shape, int k) {
+            if (shape.kind() != Kind.DESALTER) return OwnLine.NONE;
+            double d = shape.diameter(), r = d / 2, depth = d / 4, y = DesalterDesign.SADDLE + r, a = ProcessUnit.centre(r);
+            EquipmentShape.Nozzle oil = null, brine = null, feed = null, water = null;
+            for (var n : shape.nozzles())
+                switch (n.role()) {
+                    case LIQUID_OUTLET -> oil = n;
+                    case BOOT_DRAIN -> brine = n;
+                    case FEED -> feed = n;
+                    case WATER -> water = n;
+                    default -> {
+                    }
+                }
+            var nozzle = shape.nozzles().get(k);
+            double zTee = water.base()[2], at = feed.base()[1];
+            var parts = new ArrayList<ProcessUnit.Solid>();
+            var branches = new ArrayList<EquipmentShape.Nozzle>();
+            switch (nozzle.role()) {
+                case LIQUID_OUTLET -> {
+                    double od = oil.defaultOd(), face = oil.face()[0] - PipeSizes.hub(od) - PipeSizes.flangeThickness(od);
+                    parts.addAll(drawn(shape, new DesalterDesign.Valve(new double[]{(a + od + face) / 2, oil.base()[1], oil.base()[2]}, od, 5)::draw));
+                }
+                case BOOT_DRAIN -> parts.addAll(drawn(shape, java.util.Objects.requireNonNull(DesalterDesign.brineValve(brine, y, r, depth, 1e9))::draw));
+                case FEED -> {
+                    double od = feed.defaultOd(), ball = .6 * od;
+                    parts.addAll(drawn(shape, new DesalterDesign.Valve(new double[]{a, at, zTee + 1}, od, 3)::draw));
+                    parts.addAll(drawn(shape, u -> DesalterDesign.staticMixer(u, a, at, zTee - 1, od)));
+                    parts.add(ProcessUnit.span(new double[]{a - ball, at - ball, zTee - ball}, new double[]{a + ball, at + ball, zTee + ball}));
+                    branches.add(water);
+                }
+                case WATER -> parts.addAll(drawn(shape, new DesalterDesign.Valve(new double[]{a + 1, at, zTee}, water.defaultOd(), 5)::draw));
+                default -> {
+                    return OwnLine.NONE;
+                }
+            }
+            var own = new OwnLine(List.copyOf(parts), List.copyOf(branches));
+            var unit = ProcessUnit.of(shape);
+            for (var part : own.parts()) {
+                boolean found = false;
+                for (var solid : unit.solids) if (java.util.Arrays.equals(part.min(), solid.min()) && java.util.Arrays.equals(part.max(), solid.max())) found = true;
+                if (!found) throw new IllegalStateException(shape + " " + nozzle.role() + ": a part of its line is not among the unit's solids");
+            }
+            return own;
+        }
+
+        /** The solids {@code design} draws into a scratch unit of {@code shape}. */
+        private static List<ProcessUnit.Solid> drawn(EquipmentShape shape, Consumer<ProcessUnit> design) {
+            return List.copyOf(ProcessUnit.of(shape, design).solids);
+        }
+
+        /**
+         * Whether frame point {@code p}, inside the shape's solid, lies only in nozzle {@code nozzle}'s own line: in no unit
+         * solid but its parts and in no nozzle's neck but its branches'. A point in nothing this can name counts.
+         */
+        static boolean onlyOwnLine(EquipmentShape shape, EquipmentShape.Nozzle nozzle, OwnLine own, double[] p) {
+            boolean named = false;
+            for (var solid : ProcessUnit.of(shape).solids)
+                if (solid.contains(p)) {
+                    if (!own.part(solid)) return false;
+                    named = true;
+                }
+            for (var other : shape.nozzles())
+                if (other != nozzle && inNeck(other, p)) {
+                    if (!own.branches().contains(other)) return false;
+                    named = true;
+                }
+            return named;
+        }
+
+        /** Whether frame point {@code p} lies in nozzle {@code n}'s unconnected neck: within its design radius of its axis, from its base to its face. */
+        private static boolean inNeck(EquipmentShape.Nozzle n, double[] p) {
+            double along = (p[n.axis()] - n.base()[n.axis()]) * n.sign(), rho2 = 0;
+            for (int a = 0; a < 3; a++) if (a != n.axis()) rho2 += (p[a] - n.base()[a]) * (p[a] - n.base()[a]);
+            return along >= 0 && along <= n.length() && rho2 <= n.defaultOd() * n.defaultOd() / 4;
+        }
+
         /** The first distance from {@code from} to {@code to} along the neck, in {@link #STEP}s, where a ring of {@code radius} is wholly out of the solid; -1 where there is none. */
-        private static double leaves(EquipmentShape shape, EquipmentShape.Nozzle nozzle, double radius, double from, double to) {
+        private static double leaves(EquipmentShape shape, EquipmentShape.Nozzle nozzle, OwnLine own, double radius, double from, double to) {
             if (to < from) return -1;
             int steps = Math.max(1, (int) Math.ceil((to - from) / STEP));
             for (int i = 0; i <= steps; i++) {
                 double s = from + (to - from) * i / steps;
-                if (ringClear(shape, nozzle, radius, s)) return s;
+                if (ringClear(shape, nozzle, own, radius, s)) return s;
             }
             return -1;
         }
 
         /** Whether the ring of {@code radius} round the nozzle's axis, {@code s} from its base, lies wholly out of the shape's solid. */
-        private static boolean ringClear(EquipmentShape shape, EquipmentShape.Nozzle nozzle, double radius, double s) {
+        private static boolean ringClear(EquipmentShape shape, EquipmentShape.Nozzle nozzle, OwnLine own, double radius, double s) {
             var transform = shape.transform();
             int axis = nozzle.axis(), u = (axis + 1) % 3, v = (axis + 2) % 3, around = 24;
             for (int j = 0; j < around; j++) {
@@ -1412,7 +1565,7 @@ class ProcessUnitTest {
                 p[u] += radius * Math.cos(angle);
                 p[v] += radius * Math.sin(angle);
                 var box = transform.point(p);
-                if (ShapeRasterizer.inside(shape, box[0], box[1], box[2])) return false;
+                if (ShapeRasterizer.inside(shape, box[0], box[1], box[2]) && (own == OwnLine.NONE || !onlyOwnLine(shape, nozzle, own, p))) return false;
             }
             return true;
         }

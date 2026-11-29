@@ -85,6 +85,16 @@ final class ProcessOverviewData {
         return new ProcessOverviewData(kind, connections, rotating(kind) ? UnitDesign.designSpeed(shape) : 0, passage);
     }
 
+    /**
+     * The Overview of a device no other family claimed once its data came (batch 2026-11-28-old-gui-removal): its kind's
+     * family, else a passage's (a heat side of no other family, a source or sink no boundary names), so every device
+     * opens on an Overview.
+     */
+    static ProcessOverviewData any(TopologyCompiler.Kind topology) {
+        var family = of(topology);
+        return family != null ? family : nominal(Kind.PIPE);
+    }
+
     static @Nullable ProcessOverviewData of(TopologyCompiler.Kind topology) {
         var kind = switch (topology) {
             case PUMP -> Kind.PUMP;
@@ -95,6 +105,8 @@ final class ProcessOverviewData {
             case PIPE -> Kind.PIPE;
             case DIVERTER_VALVE -> Kind.DIVERTER;
             case EJECTOR -> Kind.EJECTOR;
+            // A turbine found without its structure reads as an expander.
+            case TURBINE -> Kind.EXPANDER;
             default -> null;
         };
         if (kind == null) return null;

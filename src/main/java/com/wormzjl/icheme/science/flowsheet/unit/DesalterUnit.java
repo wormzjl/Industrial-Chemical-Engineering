@@ -22,8 +22,11 @@ import com.wormzjl.icheme.science.solute.Desalting;
 import java.util.List;
 
 /**
- * An electric desalter on a sheet (batch 2026-11-16-solute-reaction-system, WP6 P5a): crude with its wash water in, desalted
- * oil and brine out. A liquid-full lying vessel ({@code diameter} by {@code length}, the constructor's 3.5 by 16 m by
+ * An electric desalter on a sheet (batch 2026-11-16-solute-reaction-system, WP6 P5a): crude in through {@link #IN} and its
+ * wash water through {@link #WASH} (batch 2026-11-24-test-world-desalter, owner "S1 two ports": the world's desalter has
+ * the two inlets, each through its valve; a crude that already carries its wash water leaves the second unwired), desalted
+ * oil and brine out. The two inlets join at the vessel's pressure, each valve throttling its own stream to it; a wash water
+ * below that pressure is noted, as its valve cannot pass it. A liquid-full lying vessel ({@code diameter} by {@code length}, the constructor's 3.5 by 16 m by
  * default) at its inlet's pressure less a drop, or at a set pressure. Its field ({@code field} "on", the default) draws
  * {@link DesalterField#power} over its plan area at the vessel's temperature, and that power enters the liquid; the drops
  * settle as {@link DesalterField#field} gives them at the oil's carrier viscosity. With the field off, or a gas phase in the vessel (gas shorts the grids, the world's
@@ -32,7 +35,7 @@ import java.util.List;
  * {@link DesalterField#numbers}); a gas leaves with the oil. The water's ions leave with the brine.
  */
 public final class DesalterUnit implements UnitModel {
-    public static final String IN = "in", OIL = "oil", BRINE = "brine";
+    public static final String IN = "in", WASH = "wash", OIL = "oil", BRINE = "brine";
     /** The design's defaults: the constructor's desalter, m. */
     public static final double DIAMETER = 3.5, LENGTH = 16;
     /** The field's power is settled at the vessel's temperature to this share, in at most {@link #PASSES} flashes. */
@@ -40,7 +43,17 @@ public final class DesalterUnit implements UnitModel {
     private static final int PASSES = 6;
 
     @Override public List<Port> ports(Params params) {
-        return List.of(Port.in(IN), Port.out(OIL), Port.out(BRINE));
+        return List.of(Port.in(IN), Port.optionalIn(WASH), Port.out(OIL), Port.out(BRINE));
+    }
+
+    /**
+     * What enters the vessel: the crude {@code crude} and the wash water {@code wash} (empty when unwired), their amounts,
+     * enthalpies, solids and tags added, at the crude's pressure (the vessel flashes it at its own).
+     */
+    public static FlowStream feed(FlowThermo thermo, FlowStream crude, FlowStream wash) {
+        if (wash.empty()) return crude;
+        if (crude.empty()) return wash;
+        return sum(thermo, crude.pressure(), crude, wash);
     }
 
     /** The desalter a sheet unit's door describes; a size the constructor cannot build is refused. */
@@ -67,9 +80,12 @@ public final class DesalterUnit implements UnitModel {
     }
 
     @Override public List<Calculation> calculations(WiredUnit u) {
-        return List.of(u.calculation(List.of(u.wire(IN)), List.of(u.out(OIL), u.out(BRINE)), (board, report) -> {
-            var in = board.stream(u.wire(IN));
+        String washed = u.wire(WASH);
+        return List.of(u.calculation(washed == null ? List.of(u.wire(IN)) : List.of(u.wire(IN), washed), List.of(u.out(OIL), u.out(BRINE)), (board, report) -> {
+            var crude = board.stream(u.wire(IN));
+            var wash = washed == null ? FlowStream.empty(crude.amountsView().length) : board.stream(washed);
             var thermo = u.thermo();
+            var in = feed(thermo, crude, wash);
             if (in.empty()) {
                 u.write(board, report, OIL, in);
                 u.write(board, report, BRINE, in);
@@ -77,8 +93,9 @@ public final class DesalterUnit implements UnitModel {
             }
             var shape = shape(u.params());
             boolean on = field(u.params());
-            double pressure = pressure(u.params(), in);
+            double pressure = pressure(u.params(), crude.empty() ? in : crude);
             if (!(pressure > 0)) throw new FlowsheetFailure("unit.pressure");
+            if (!wash.empty() && !crude.empty() && wash.pressure() < pressure) report.note(Note.warning(u.id(), "desalter.wash"));
             double area = shape.gridArea(), power = 0;
             var held = thermo.heated(in, 0, pressure);
             if (on && DesalterField.holds(held.state())) {
@@ -169,20 +186,9 @@ public final class DesalterUnit implements UnitModel {
         if (oil.empty() || oil.tags() == null) return new Landed(oil, brine, 0, 0);
         double[][] kg = oil.tags().kg();
         double[][] gained = brine.empty() || brine.tags() == null ? null : brine.tags().kg();
-        double in = 0, removed = 0;
-        double[] moved = new double[kg.length];
-        for (int t : new int[]{salt, hydrolysable}) {
-            if (t < 0) continue;
-            double share = t == salt ? removal.salt() : removal.hydrolysable();
-            for (var rows : gained == null ? new double[][][]{kg} : new double[][][]{kg, gained})
-                for (int c = 0; c < water; c++) {
-                    in += rows[t][c];
-                    double gone = share * rows[t][c];
-                    rows[t][c] -= gone;
-                    moved[t] += gone;
-                }
-            removed += moved[t];
-        }
+        var landing = Desalting.land(salt, hydrolysable, water, removal.salt(), removal.hydrolysable(), gained == null ? new double[][][]{kg} : new double[][][]{kg, gained});
+        double in = landing.in(), removed = landing.removed();
+        double[] moved = landing.moved();
         if (!(removed > 0) || brine.empty()) return new Landed(oil, brine, in, 0);
         if (gained == null) gained = new double[kg.length][axis.carrierCount()];
         for (int t = 0; t < kg.length; t++) gained[t][water] += moved[t];

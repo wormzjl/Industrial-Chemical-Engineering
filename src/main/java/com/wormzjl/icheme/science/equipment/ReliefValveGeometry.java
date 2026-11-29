@@ -125,6 +125,17 @@ public record ReliefValveGeometry(double[] foot, int up, int upSign, int side, i
         return new ReliefValveGeometry(foot, up, 1, face, faceSign, 1, faceSign > 0 ? 1 : 0, new int[3], Math.min(1, (1 - foot[up]) / HEIGHT));
     }
 
+    /**
+     * The valve alone as its item shows it (batch 2026-11-28-engine-equipment-tweaks: it drew as a control valve), in a block
+     * (0 to 1): standing on its inlet flange, spring up, the outlet to +x, at full size; cut to the block.
+     */
+    public static List<Mesh.Polygon> item(RenderDetail detail) {
+        var place = new ReliefValveGeometry(new double[] {.36, .16, .5}, 1, 1, 0, 1, 1, .92, new int[3], 1);
+        var mesh = new Mesh(detail);
+        place.build(mesh, .16);
+        return List.copyOf(mesh.cell(0, 0, 0));
+    }
+
     /** The direction out of {@link #cell} the outlet faces, as a unit step. */
     public int[] face() {
         var f = new int[3];

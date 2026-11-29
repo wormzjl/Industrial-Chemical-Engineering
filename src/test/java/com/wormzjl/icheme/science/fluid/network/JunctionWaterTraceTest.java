@@ -127,4 +127,52 @@ class JunctionWaterTraceTest extends PortFixture {
         assertTrue(share>.99,"the fitting holds water: liquid water share "+share);
         assertTrue(toVoid/2>1,"the water passes into the void at more than 1 kg/s: "+toVoid/2+" kg/s");
     }
+
+    /*
+     * Group L after a device change (owner, 2026-11-25, batch 2026-11-24-test-world-desalter, option (v1)). The review world's
+     * brine line: 358.7 K water at 1.8 bar 1 m above a fitting that holds air, a flow valve set to no flow between the
+     * fitting and a void. The fitting stands as compressed air while the valve is shut. The player then sets the valve to
+     * 2 kg/s; the edit is the same lines (here at the same revision: this branch has no (u1)), so the job continues with the valve carried CLOSED, its first pass
+     * converges shut and opens it, and a later pass sets it regulating. In real life the water pushes the air out at once and the fitting passes
+     * 2 kg/s of water. Before the rule the regulating pass kept the fitting laid out as its air: no unknown for the water,
+     * and the Newton stalled on the fitting's enthalpy row (run 40 of that batch: 1.15 kg of placeholder nitrogen, 8.37 kg/s,
+     * 111.7 K). Here the edit took 12 solves, each from the shut valve, under a form of the rule that gave an opened valve
+     * no flow; one with it.
+     */
+    @Test void aFlowValveOpenedOntoAnAirFilledJunctionPassesItsWater() {
+        double[] n=new double[model.molecularWeights().length];n[water]=1;
+        var generator=model.flashTP(358.7,180000,n,NOOP);
+        var air=model.initialNitrogenCharge(1,298.15,101325,NOOP);
+        var sensor=new UUID(0x76316272696e65L,1);
+        var graph=PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,1,generator,PassiveNetwork.NodeKind.GENERATOR),
+                new PassiveNetwork.Reservoir(2,0,air,PassiveNetwork.NodeKind.JUNCTION),new PassiveNetwork.Reservoir(3,0,air,PassiveNetwork.NodeKind.VOID)),
+                List.of(new PassiveNetwork.Pipe(10,0,1,PIPE),new PassiveNetwork.Pipe(11,1,2,List.of(PIPE),new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,0,sensor,1)))),model);
+        var solver=new PassiveIntervalSolver(model);PassiveIntervalSolver.Result committed=null;
+        for(int slice=0;slice<5;slice++) {
+            solver.replayStart(graph,committed);
+            var result=solver.solve(graph,.1,PassiveIntervalSolver.Settings.defaults(),NOOP);committed=result;graph=result.graph();
+            assertEquals(.1,result.advancedSeconds(),0,"shut slice "+slice+": the whole slice commits");
+        }
+        assertEquals(FlowControl.Mode.CLOSED,committed.endpointModes().get(1),"the shut valve stands closed");
+        assertEquals(0,TestPhases.waterLiquid(graph.reservoirs().get(1).state()),"the fitting stands as air behind the shut valve");
+        // The new target at the same revision: this branch has no (u1), so a set-point edit is the same lines only where the
+        // revision stays (Pipe.Identity.line drops the target, not the revision; a column's planned valve is one such).
+        var shut=graph;var edited=new PassiveNetwork(shut.reservoirs(),List.of(shut.pipes().get(0),
+                shut.pipes().get(1).withControl(new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,2,sensor,1))),shut.scheduledTransfers());
+        assertTrue(PassiveNetwork.sameLines(edited,committed.graph()),"a set-point edit is the same lines");
+        graph=edited;double toVoid=0;
+        for(int slice=0;slice<20;slice++) {
+            solver.replayStart(graph,committed);
+            var result=solver.solve(graph,.1,PassiveIntervalSolver.Settings.defaults(),NOOP);committed=result;graph=result.graph();
+            assertEquals(.1,result.advancedSeconds(),0,"open slice "+slice+": the whole slice commits");
+            assertEquals(0,result.rejectedSubsteps(),"open slice "+slice+": no step is refused");
+            for(var transfer:result.boundaries())if(transfer.nodeId()==3)toVoid-=transfer.moles()[water]*model.molecularWeights()[water];
+        }
+        var junction=graph.reservoirs().get(1).state();
+        double share=TestPhases.waterLiquid(junction)*model.molecularWeights()[water]/junction.mass();
+        System.out.println("JUNCTION_OPENED_VALVE waterToVoidKg="+toVoid+" junctionLiquidWaterMassShare="+share+" junctionT="+junction.temperature()+" mode="+committed.endpointModes().get(1));
+        assertTrue(share>.99,"the fitting holds water: liquid water share "+share);
+        assertEquals(2,toVoid/2,.1,"the valve passes its 2 kg/s of water");
+        assertTrue(junction.temperature()>350&&junction.temperature()<359,"the fitting stands near the water's 358.7 K: "+junction.temperature());
+    }
 }

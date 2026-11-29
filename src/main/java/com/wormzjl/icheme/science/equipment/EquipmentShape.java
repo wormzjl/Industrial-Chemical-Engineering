@@ -54,7 +54,8 @@ import java.util.Objects;
  */
 public record EquipmentShape(Kind kind, double diameter, double tangentLength, Orientation orientation, Heading front, int support,
                              @Nullable ColumnTrays trays, List<Connection> connections, ProcessUnit.Bank bank, boolean boot, int outlet, TowerBank towerBank, MachineDuty duty, ExchangerType exchangerType,
-                             BatchStillOptions still, Metallurgy material, boolean demister, ExchangerBypass exchangerBypass) {
+                             BatchStillOptions still, Metallurgy material, boolean demister, ExchangerBypass exchangerBypass,
+                             double operatingPressure, double feedRate, double washRatio) {
     /** Legacy shells predate construction-time bypass piping. New designs make an explicit selection. */
     public enum ExchangerBypass {
         NONE, TUBE_PAIRED, SHELL_PAIRED;
@@ -68,6 +69,42 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         }
     }
 
+    /** A shape with no operating pressure (none but a desalter has one). */
+    public EquipmentShape(Kind kind, double diameter, double tangentLength, Orientation orientation, Heading front, int support,
+                          @Nullable ColumnTrays trays, List<Connection> connections, ProcessUnit.Bank bank, boolean boot, int outlet, TowerBank towerBank, MachineDuty duty,
+                          ExchangerType exchangerType, BatchStillOptions still, Metallurgy material, boolean demister, ExchangerBypass exchangerBypass) {
+        this(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot, outlet, towerBank, duty, exchangerType, still, material,
+                demister, exchangerBypass, 0,0, 0);
+    }
+
+    /** The least and the most a desalter's operating pressure may be, Pa absolute: 10 kPa to 10 MPa over the ambient. */
+    public static final double MIN_OPERATING_PRESSURE = com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE + 1e4,
+            MAX_OPERATING_PRESSURE = com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE + 1e7;
+    /** A desalter drafted by hand starts at this operating pressure, Pa absolute (owner decision O1: 12 bar). */
+    public static final double DEFAULT_OPERATING_PRESSURE = 1.2e6;
+    /** The most a desalter's design feed rate may be, kg/s, and its wash water ratio, a share of the crude by mass (D7). */
+    public static final double MAX_FEED_RATE = 1e4, MAX_WASH_RATIO = .2;
+
+    /**
+     * This desalter at the design crude feed rate {@code feed}, kg/s, and wash water ratio {@code ratio}, a share of the
+     * crude by mass (shape fields 19, batch 2026-11-24-test-world-desalter, D7; 0: none): the set points its built-in feed
+     * and wash valves hold by default, from its sizing. Not part of the layout. A desalter only.
+     */
+    public EquipmentShape withOperatingPoint(double feed, double ratio) {
+        return feed == feedRate && ratio == washRatio ? this : new EquipmentShape(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot,
+                outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, feed, ratio);
+    }
+
+    /**
+     * This desalter at operating pressure {@code value}, Pa absolute (shape fields 19, batch 2026-11-24-test-world-desalter,
+     * D0; 0: none): the pressure its built-in pressure control holds by default, from its sizing or its constructor. Not
+     * part of the layout: it changes no cell, nozzle or stamp. A desalter only.
+     */
+    public EquipmentShape withOperatingPressure(double value) {
+        return value == operatingPressure ? this : new EquipmentShape(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot,
+                outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, value,feedRate, washRatio);
+    }
+
     public EquipmentShape(Kind kind, double diameter, double tangentLength, Orientation orientation, Heading front, int support,
                           @Nullable ColumnTrays trays, List<Connection> connections, ProcessUnit.Bank bank, boolean boot, int outlet, TowerBank towerBank, MachineDuty duty,
                           ExchangerType exchangerType, BatchStillOptions still, Metallurgy material, boolean demister) {
@@ -77,7 +114,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
 
     public EquipmentShape withExchangerBypass(ExchangerBypass value) {
         return value == exchangerBypass ? this : new EquipmentShape(kind, diameter, tangentLength, orientation, front,
-                support, trays, connections, bank, boot, outlet, towerBank, duty, exchangerType, still, material, demister, value);
+                support, trays, connections, bank, boot, outlet, towerBank, duty, exchangerType, still, material, demister, value,operatingPressure,feedRate, washRatio);
     }
     /** A shape with no demister. */
     public EquipmentShape(Kind kind, double diameter, double tangentLength, Orientation orientation, Heading front, int support,
@@ -91,7 +128,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
      * ({@code Separation.DEMISTER}). Not part of the layout: it changes no cell, nozzle or stamp. A drum only.
      */
     public EquipmentShape withDemister(boolean value) {
-        return value==demister?this:new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,still,material,value,exchangerBypass);
+        return value==demister?this:new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,still,material,value,exchangerBypass,operatingPressure,feedRate, washRatio);
     }
     public EquipmentShape(Kind kind, double diameter, double tangentLength, Orientation orientation, Heading front, int support,
                           @Nullable ColumnTrays trays, List<Connection> connections, ProcessUnit.Bank bank, boolean boot, int outlet, TowerBank towerBank, MachineDuty duty) {
@@ -114,21 +151,21 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
      * material per structure). The material is not part of the layout: it changes no cell, nozzle or stamp.
      */
     public EquipmentShape withMaterial(Metallurgy value) {
-        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,still,value,demister,exchangerBypass);
+        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,still,value,demister,exchangerBypass,operatingPressure,feedRate, washRatio);
     }
     public EquipmentShape withExchangerType(ExchangerType value) {
-        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,value,still,material,demister,exchangerBypass);
+        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,value,still,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio);
     }
     public EquipmentShape withTowerBank(TowerBank value) {
-        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,value,duty,exchangerType,still,material,demister,exchangerBypass);
+        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,value,duty,exchangerType,still,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio);
     }
     /** This batch still with options {@code value} (shape fields 11, batch 2026-11-09-batch-distiller). */
     public EquipmentShape withStill(BatchStillOptions value) {
-        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,value,material,demister,exchangerBypass);
+        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,value,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio);
     }
     /** This shape facing {@code value}, every other field kept. */
     public EquipmentShape withFront(Heading value) {
-        return new EquipmentShape(kind,diameter,tangentLength,orientation,value,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,still,material,demister,exchangerBypass);
+        return new EquipmentShape(kind,diameter,tangentLength,orientation,value,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,still,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio);
     }
     public com.wormzjl.icheme.science.fluid.network.CoolingTower coolingTower() {
         return kind==Kind.INDUCED_DRAFT_COOLING_TOWER
@@ -369,11 +406,24 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
      * decision 2026-10-16: resizing starts at the port-to-vessel connection); unconnected it shows {@code defaultOd} under
      * a blind flange. The neck takes the connected pipe's size too, whatever it is, from {@code base} to the flange face
      * (owner decision 2026-10-21: a 1 m pipe has a 1 m root): {@code base} lies under the vessel's surface deep enough for
-     * a neck of a pipe's largest ({@link PipeSizes#MAX_OUTSIDE}). A line coming down from the vessel ({@code riser} > 0, a
-     * skirted drum's bottom outlet) rises to frame height {@code riser} a pipe's largest behind {@code base}, turning into
-     * the neck through an elbow of bend radius 1 D of the line drawn and a straight run.
+     * a neck of a pipe's largest ({@link PipeSizes#MAX_OUTSIDE}). A horizontal neck may start from a riser
+     * ({@code riser} > 0): a vertical line a pipe's largest behind {@code base}, from frame height {@code riser}, under the
+     * vessel's surface, to the neck's height, turning into the neck through an elbow of bend radius 1 D of the line drawn
+     * and a straight run, all at the line's size. The riser comes down from a vessel above (a skirted drum's bottom
+     * outlet: {@code riser} above {@code base}) or rises from a vessel below (a desalter's oil outlet over its crown,
+     * batch 2026-11-24-test-world-desalter: {@code riser} below {@code base}).
      */
     public record Nozzle(Role role, double[] base, int axis, int sign, double length, double defaultOd, double riser) {
+        /** Whether the neck starts from a riser. */
+        public boolean hasRiser() {
+            return riser > 0;
+        }
+
+        /** The way the riser runs from the elbow to its end: +1 up into a vessel above, -1 down into one below. */
+        public int riserSide() {
+            return riser > base[1] ? 1 : -1;
+        }
+
         public double[] direction() {
             var d = new double[3];
             d[axis] = sign;
@@ -498,10 +548,11 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
     /**
      * A machine's shaft end (batch 2026-11-03-rotating-machinery, W4), in the vessel frame: its coupling face's centre
      * {@code face}, on a block face, with the shaft running out of the machine along frame axis {@code axis} towards
-     * {@code sign}; a driver's output or a driven machine's input. The shaft block that joins it stands in
-     * {@link #shaftBlock()}, as a pipe stands in a nozzle's {@link Nozzle#pipeBlock()}.
+     * {@code sign}; a driver's output or a driven machine's input; {@code radius} the drawn shaft's, m (its design torque,
+     * {@code ProcessUnit.shaftRadius}). The shaft block that joins it stands in {@link #shaftBlock()}, as a pipe stands in a
+     * nozzle's {@link Nozzle#pipeBlock()}.
      */
-    public record ShaftEnd(ShaftEnd.Role role, double[] face, int axis, int sign) {
+    public record ShaftEnd(ShaftEnd.Role role, double[] face, int axis, int sign, double radius) {
         /** Which way power passes the coupling. */
         public enum Role {
             DRIVER_OUTPUT, DRIVEN_INPUT
@@ -659,6 +710,10 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         Objects.requireNonNull(still, "still");
         if (kind != Kind.BATCH_STILL && !still.equals(BatchStillOptions.DEFAULT)) throw new IllegalArgumentException("Only a batch still has still options");
         if (demister && kind != Kind.DRUM) throw new IllegalArgumentException("Only a drum has a demister");
+        if (operatingPressure != 0 && (kind != Kind.DESALTER || !(operatingPressure >= MIN_OPERATING_PRESSURE && operatingPressure <= MAX_OPERATING_PRESSURE)))
+            throw new IllegalArgumentException("Only a desalter has an operating pressure, " + MIN_OPERATING_PRESSURE + " to " + MAX_OPERATING_PRESSURE + " Pa: " + operatingPressure);
+        if ((feedRate != 0 || washRatio != 0) && (kind != Kind.DESALTER || !(feedRate >= 0 && feedRate <= MAX_FEED_RATE) || !(washRatio >= 0 && washRatio <= MAX_WASH_RATIO)))
+            throw new IllegalArgumentException("Only a desalter has a feed rate (0 to " + MAX_FEED_RATE + " kg/s) and a wash ratio (0 to " + MAX_WASH_RATIO + "): " + feedRate + ", " + washRatio);
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(orientation, "orientation");
         Objects.requireNonNull(front, "front");
@@ -1310,7 +1365,10 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         double face = n.face()[n.axis()], from = leaves(n);
         box[n.axis()] = Math.min(from, face);
         box[n.axis() + 3] = Math.max(from, face);
-        if (n.riser() > 0) box[4] = Math.max(box[4], n.riser());
+        if (n.hasRiser()) {
+            box[1] = Math.min(box[1], n.riser());
+            box[4] = Math.max(box[4], n.riser());
+        }
         return box;
     }
 
@@ -1323,7 +1381,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         double[] b = n.base();
         int ax = n.axis();
         double a = axis(), at = b[ax], out;
-        if (n.riser() > 0) return at;
+        if (n.hasRiser()) return at;
         if (ax == 1) {
             double dip = headSurface(Math.sqrt((b[0] - a) * (b[0] - a) + (b[2] - a) * (b[2] - a))) - topTangent();
             out = n.sign() > 0 ? topTangent() + dip : bottomTangent() - dip;

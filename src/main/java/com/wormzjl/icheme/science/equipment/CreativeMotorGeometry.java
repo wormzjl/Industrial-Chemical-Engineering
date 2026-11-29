@@ -8,11 +8,14 @@ import java.util.List;
 public final class CreativeMotorGeometry {
     private CreativeMotorGeometry() {}
 
-    /** The shared shaft profile between the bearing shield and the output block face. */
-    public static List<Mesh.Polygon> shaft(int axis, int sign) {
+    /**
+     * The shared shaft profile between the bearing shield and the output block face, {@code pixels} across: the size its
+     * train draws, the machines' it drives ({@code CreativeMotorBlock.SIZE}).
+     */
+    public static List<Mesh.Polygon> shaft(int axis, int sign, int pixels) {
         double length = 4 / 16.0;
         double start = sign < 0 ? 0 : 1 - length;
-        return ShaftGeometry.polygons(axis, 3).stream().map(polygon -> {
+        return ShaftGeometry.polygons(axis, pixels).stream().map(polygon -> {
             var positions = polygon.positions().clone();
             for (int i = axis; i < positions.length; i += 3)
                 positions[i] = start + length * positions[i];

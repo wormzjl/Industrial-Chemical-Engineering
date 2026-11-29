@@ -95,7 +95,6 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     private @Nullable OperationReadouts.Reading reading;
     private @Nullable OperationView readoutSnapshot;
     private @Nullable InformationDetail readoutDetail;
-    private @Nullable SkinButton clean;
     private @Nullable Slot selected;
     private boolean selectPending = true, structureTab;
     private @Nullable AssemblyView seen;
@@ -357,7 +356,6 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         entryUnits.clear();
         settingsRevision++;
         placedSettings = null;
-        clean = null;
         reading = null;
         if (operating != null) {
             var layout = operationLayout();
@@ -383,11 +381,6 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
                 placedSettings = rows;
                 door.keep(this::entry, (spec, slot) -> addRenderableWidget(SkinButton.of(spec, slot, this::act, AssemblyScreen::skin)));
                 door.place(leftPos, topPos);
-            }
-            if (!settingsOnly() && readout == OperationReadouts.Page.INTEGRITY && operating.wear() != null) {
-                var spec = OperationColumn.clean(operationInput(operating), switchState().on(), AssemblyScreen::lang);
-                clean = addRenderableWidget(SkinButton.of(spec, new Rect(0, 0, font.width(spec.text()) + 18, 18), this::act, AssemblyScreen::skin));
-                clean.visible = false;
             }
         }
         built = signature();
@@ -520,11 +513,6 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
             case "tab:structure" -> structureTab = true;
             case "tab:operation" -> structureTab = false;
             case "settings" -> settingsOnly = true;
-            case "clean" -> {
-                var operating = operationView();
-                if (operating != null && OperationColumn.clean(operationInput(operating), switchState().on(), AssemblyScreen::lang).active())
-                    command(AssemblyNetwork.Action.CLEAN, List.of());
-            }
             case "apply" -> {
                 // Apply sends the name typed in the title strip (N1), and on the Operation page the set points.
                 saveName();
@@ -713,20 +701,6 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         if (revealComposition != null && readout == OperationReadouts.Page.COMPOSITIONS) {
             scroll.scrollTo(reading.revealOffset(revealComposition, scroll.offset(), box.h()));
             revealComposition = null;
-        }
-        if (clean != null) {
-            var slot = reading.cleanSlot(lines, scroll.offset(), clean.getWidth());
-            clean.visible = slot != null && slot.inside(lines);
-            if (clean.visible) {
-                clean.setX(leftPos + slot.x());
-                clean.setY(topPos + slot.y());
-            }
-            var spec = OperationColumn.clean(operationInput(operating), switchState().on(), AssemblyScreen::lang);
-            boolean active = spec.active() && canQueue();
-            if (clean.active != active) {
-                clean.active = active;
-                clean.setTooltip(Tooltip.create(Component.literal(spec.hint())));
-            }
         }
         canvas.clip(box);
         reading.draw(canvas, lines, scroll.offset(), measure, skin, compositionAction(mouseX, mouseY));

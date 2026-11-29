@@ -53,7 +53,7 @@ public enum Limit {
     AUTO_SPARE(RULE, least(20), "%", "This plan"),
 
     // ---- Every line, section 3.3 ----
-    LINE_BORE(MUST, most(PipeSizes.MAX_BORE), "m", "World: `PipeSizes.MAX_BORE`", QUIET),
+    LINE_BORE(MUST, most(PipeSizes.MAX_LINE_BORE), "m", "World: `PipeSizes.MAX_LINE_BORE`", QUIET),
     /** The line's state gives this one: the lesser of 100 m/s and the isothermal acoustic bound. */
     LINE_SPEED(MUST, given(Sense.MOST), "m/s", "World: `velocityLimit`", QUIET),
     LINE_NOZZLE(MUST, given(Sense.MOST), "m", "World: `NozzleBore.largest`", QUIET),
@@ -112,9 +112,12 @@ public enum Limit {
 
     // ---- Pumps, section 3.4 ----
     PUMP_FLOW(MUST, most(FlowControl.Mover.MAXIMUM_VOLUME_FLOW * 3600), "m³/h", "World: `FluidNetwork.Controls`", QUIET),
-    /** A rise for the world's reference fluid, so a head in metres takes that fluid's density. */
-    // Its bound is the world's added pressure, Pa; a pump reads it as head, m of its own liquid, against that pressure as head of the reference liquid.
-    PUMP_HEAD(MUST, most(FlowControl.Pump.MAXIMUM_ADDED_PRESSURE), "m", "World: 2 MPa at water reference", QUIET),
+    /**
+     * The casing's top rated head, m of its liquid ({@code PumpDesign.MAX_HEAD}): a pump reads its design head against that top
+     * times its curve's share at the design flow ({@link PumpSizing#share}), the most design head a casing of its bore can be
+     * rated for (WP7 of batch 2026-11-27-port-lines-and-desalter-unit; before it, the bare in-line pump's 2 MPa as head of water).
+     */
+    PUMP_HEAD(MUST, most(com.wormzjl.icheme.science.equipment.design.UnitRatings.PUMP_MAX_HEAD), "m", "World: `PumpDesign.MAX_HEAD`, the casing's rated head", QUIET),
     /** The world starves a pump whose suction falls to the greater of its liquid's clean zone's edge and its vapour
      * pressure plus {@code 0.85 NPSH3} at its flow (batch 2026-11-03-rotating-machinery, owner decisions D20 Q11 A and D21;
      * W3B_NETWORK_PLAN.md sections 17 and 44, {@code ReleasePressure.limit}): the rating gives that floor as a head over

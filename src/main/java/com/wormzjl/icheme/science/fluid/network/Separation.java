@@ -87,6 +87,16 @@ public final class Separation {
                 throw new IllegalArgumentException("Invalid carry-over");
         }
         public boolean none(){return waterInOil==0&&oilInWater==0&&liquidInGas==0;}
+        /**
+         * The mass share of the other liquid in what a liquid outlet draws, where it draws {@code ratio} m³ of the other
+         * liquid per m³ of its own ({@link #waterInOil} at an oil outlet, {@link #oilInWater} at a water outlet), the own
+         * liquid at {@code ownDensity} and the other at {@code otherDensity}, kg/m³: the step equations' carried draw and a
+         * desalter unit's (batch 2026-11-26-desalter-unit, one law for both).
+         */
+        public static double massShare(double ratio,double ownDensity,double otherDensity) {
+            double mass=ratio*otherDensity;
+            return mass/(ownDensity+mass);
+        }
     }
 
     /**
@@ -319,7 +329,12 @@ public final class Separation {
         }
         return planned==null?graph:new PassiveNetwork(planned,graph.pipes(),graph.scheduledTransfers());
     }
-    private static Layer layer(FluidThermodynamics model,FluidThermodynamics.State state,int phase,double outflow,double inflow,com.wormzjl.icheme.science.fluid.transport.MixtureViscosity.Workspace scratch,double[] particles) {
+    /**
+     * Phase {@code phase}'s layer of {@code state}: its volume, density and carrier viscosity (with {@code particles}),
+     * and the flows given; an empty layer where the state does not hold the phase. {@link #plan}'s and the desalter unit's
+     * table's ({@code DesalterTable}, batch 2026-11-26-desalter-unit).
+     */
+    static Layer layer(FluidThermodynamics model,FluidThermodynamics.State state,int phase,double outflow,double inflow,com.wormzjl.icheme.science.fluid.transport.MixtureViscosity.Workspace scratch,double[] particles) {
         if(!FluidThermodynamics.holdsPhase(state,phase))return new Layer(0,0,0,outflow,inflow);
         return new Layer(FluidThermodynamics.phaseVolume(state,phase),PortStreams.phaseDensity(model,state,phase),model.phaseCarrierViscosity(state,phase,scratch,particles),outflow,inflow);
     }

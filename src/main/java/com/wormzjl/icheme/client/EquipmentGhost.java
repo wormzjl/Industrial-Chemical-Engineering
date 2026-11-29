@@ -29,7 +29,6 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.phys.AABB;
@@ -96,7 +95,7 @@ public final class EquipmentGhost {
 
     private static final Batch BATCH = new Batch();
     private static final LineToolMarkers PORT_MARKERS = new LineToolMarkers();
-    private static List<ExchangerConnectionMarkers.Mark> ports = List.of();
+    private static List<ConnectionMarkers.Mark> ports = List.of();
     private static TextureAtlasSprite plate;
     private static TextureAtlasSprite guard;
     private static TextureAtlasSprite opening;
@@ -179,17 +178,15 @@ public final class EquipmentGhost {
         if (outlined.isEmpty()) Outlines.remove(BLOCKED_SLOT);
         else Outlines.keep(BLOCKED_SLOT);
 
-        var marks = new ArrayList<ExchangerConnectionMarkers.Mark>();
+        var marks = new ArrayList<ConnectionMarkers.Mark>();
         PORT_MARKERS.begin();
         for (var vessel : visible) {
-            for (var port : layout(vessel.shape()).plantPorts()) {
-                var cell = port.cell();
-                var mark = new ExchangerConnectionMarkers.Mark(vessel.origin().offset(cell.x(), cell.y(), cell.z()),
-                        Direction.values()[port.face().ordinal()], port.id());
+            for (var local : layout(vessel.shape()).marks()) {
+                var mark = local.at(vessel.origin());
                 marks.add(mark);
-                ExchangerConnectionMarkers.draw(PORT_MARKERS, "icheme:exchanger_ghost:", mark);
+                ConnectionMarkers.draw(PORT_MARKERS, "icheme:exchanger_ghost:", mark);
                 PORT_MARKERS.box("icheme:exchanger_ghost:first:" + mark.cell().asLong() + ":" + mark.face().ordinal(),
-                        new AABB(mark.firstPipe()).deflate(.04), port.id().rgb());
+                        new AABB(mark.firstPipe()).deflate(.04), mark.rgb());
             }
         }
         PORT_MARKERS.end();
@@ -244,7 +241,7 @@ public final class EquipmentGhost {
             if (event.getFrustum().isVisible(ghost.bounds())) visible.add(ghost);
         }
         if (!visible.isEmpty()) BATCH.draw(visible, event);
-        ExchangerConnectionMarkers.labels(event, ports);
+        ConnectionMarkers.labels(event, ports);
     }
 
     /** One sorted batch across all visible ghosts, including previews that overlap. Keep vertices camera-relative
@@ -337,7 +334,8 @@ public final class EquipmentGhost {
     }
 
     private record Footprint(ShapeRasterizer.Layout cells, ShapeRasterizer.Cell controller, AABB bounds,
-                             @Nullable ExchangerBypassRoute bypass, List<ExchangerPlantPorts.Port> plantPorts) {}
+                             @Nullable ExchangerBypassRoute bypass, List<ExchangerPlantPorts.Port> plantPorts,
+                             List<ConnectionMarkers.Local> marks) {}
 
     private static Footprint layout(EquipmentShape shape) {
         return LAYOUTS.computeIfAbsent(shape, key -> {
@@ -347,7 +345,7 @@ public final class EquipmentGhost {
             if (bypass != null) for (var cell : bypass.reservedCells())
                 bounds = bounds.minmax(new AABB(cell.x(), cell.y(), cell.z(), cell.x() + 1, cell.y() + 1, cell.z() + 1));
             var ports = key.exchangerBypass().fitted() ? ExchangerPlantPorts.of(key, bypass) : List.<ExchangerPlantPorts.Port>of();
-            return new Footprint(cells, cells.controller(), bounds, bypass, ports);
+            return new Footprint(cells, cells.controller(), bounds, bypass, ports, ConnectionMarkers.of(key, bypass));
         });
     }
 

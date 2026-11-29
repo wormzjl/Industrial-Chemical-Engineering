@@ -308,6 +308,13 @@ public final class IslandCoordinator {
          * plans (batch 2026-11-09-batch-distiller, W3: a still's fired pot and its head, its burners' fuel valve): a read, no solve.
          */
         default PassiveNetwork dispatch(long island,PassiveNetwork graph,IslandClock.Slice slice){return graph;}
+        /**
+         * The tick through which the island's port inputs hold from its committed tick {@code committed}: its next slice
+         * ends there (batch 2026-11-26-desalter-unit: a desalter outlet's at its unit's next cycle tick, so each slice plans
+         * on that cycle's credit). After {@code committed}, a function of it and the island's graph alone;
+         * {@link Long#MAX_VALUE} for no bound.
+         */
+        default long inputThrough(long island,PassiveNetwork graph,long committed){return Long.MAX_VALUE;}
         /** Both {@code a} and {@code b}: ready when both are, their plans together, both booked; a side read by the first that answers. */
         static Ports both(Ports a,Ports b) {
             return new Ports() {
@@ -323,6 +330,7 @@ public final class IslandCoordinator {
                     var read=a.heatRead(side,partner,start,seconds,transit);return read!=null?read:b.heatRead(side,partner,start,seconds,transit);
                 }
                 public PassiveNetwork dispatch(long island,PassiveNetwork graph,IslandClock.Slice slice){return b.dispatch(island,a.dispatch(island,graph,slice),slice);}
+                public long inputThrough(long island,PassiveNetwork graph,long committed){return Math.min(a.inputThrough(island,graph,committed),b.inputThrough(island,graph,committed));}
             };
         }
         Ports NONE=new Ports(){
@@ -359,7 +367,7 @@ public final class IslandCoordinator {
     long committedTick(long id){return require(id).clock.committedTick();}
     long admittedThrough(long id){var island=islands.get(id);return island==null?-1:island.clock.admittedThrough();}
     private long shaftFence(Island island){return shafts.inputThrough(island.id,island.clock.committedTick());}
-    private long sliceFence(Island island){return Math.min(island.fence(),shaftFence(island));}
+    private long sliceFence(Island island){return Math.min(Math.min(island.fence(),shaftFence(island)),ports.inputThrough(island.id,island.graph,island.clock.committedTick()));}
     void reconsiderShaftInput(long id) {
         var island=islands.get(id);
         if(island!=null)reconsider(island);
@@ -406,8 +414,6 @@ public final class IslandCoordinator {
      * point, materialised with the plan it was certified with, and its next slice reads the new plan (as {@link #portsMoved}).
      * A plan equal to the one the island runs with (a restored certificate's, WP4r-2) wakes nothing.
      */
-    /** The tag plan island {@code island}'s last committed slice ran on (its {@code lastResult}'s): a read of stored state, {@link com.wormzjl.icheme.science.reaction.TagPlan#EMPTY} for none. */
-    public com.wormzjl.icheme.science.reaction.TagPlan ranPlan(long island){owned();var i=islands.get(island);return i==null?com.wormzjl.icheme.science.reaction.TagPlan.EMPTY:i.plan;}
     public void plansMoved(long island){owned();var i=islands.get(island);if(i!=null&&!i.plan.equals(tagPlans.plan(island)))toWake.add(island);}
     /**
      * Island {@code island}'s booked span left its nodes' contents at {@code booked} (WP5v): where a node's particle vector
@@ -696,7 +702,7 @@ public final class IslandCoordinator {
      */
     public void schedule(IslandScheduler.Kind kind,long epochTick,Runnable action) {
         owned();Objects.requireNonNull(action);
-        if(kind!=IslandScheduler.Kind.RECOVERY_RETRY&&kind!=IslandScheduler.Kind.COLUMN_CYCLE)throw new IllegalArgumentException("Not an external deadline kind: "+kind);
+        if(kind!=IslandScheduler.Kind.RECOVERY_RETRY&&kind!=IslandScheduler.Kind.COLUMN_CYCLE&&kind!=IslandScheduler.Kind.DESALTER_CYCLE)throw new IllegalArgumentException("Not an external deadline kind: "+kind);
         if(stopped)return;
         externalActions.put(kind,action);
         if(Objects.equals(externalTicks.get(kind),epochTick))return;
@@ -776,7 +782,7 @@ public final class IslandCoordinator {
                     if(shrinkTick!=due.tick())continue;
                     FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.deadlinesFired);shrinkTick=Long.MAX_VALUE;shrinkDue=true;
                 }
-                case RECOVERY_RETRY,COLUMN_CYCLE->{
+                case RECOVERY_RETRY,COLUMN_CYCLE,DESALTER_CYCLE->{
                     var tick=externalTicks.get(due.kind());if(tick==null||tick!=due.tick())continue;
                     FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.deadlinesFired);externalTicks.remove(due.kind());externalActions.get(due.kind()).run();
                 }
@@ -1170,7 +1176,7 @@ public final class IslandCoordinator {
             case SLICE_DUE,RETRY,CERTIFICATE_HORIZON->{var island=islands.get(entry.id());yield island!=null&&island.generation==entry.generation();}
             case ROUND_TIMEOUT->rounds.stream().anyMatch(round->round.id==entry.id());
             case ALLOCATOR_SHRINK->shrinkTick==entry.tick();
-            case RECOVERY_RETRY,COLUMN_CYCLE->Objects.equals(externalTicks.get(entry.kind()),entry.tick());
+            case RECOVERY_RETRY,COLUMN_CYCLE,DESALTER_CYCLE->Objects.equals(externalTicks.get(entry.kind()),entry.tick());
             default->false;
         };
     }

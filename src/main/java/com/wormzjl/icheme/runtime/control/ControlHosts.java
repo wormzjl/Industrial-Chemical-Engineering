@@ -140,6 +140,18 @@ final class ControlHosts {
             ids.put(sensor.instance(), facts.identify(sensor).label());
         boolean namesChanged = !ids.equals(host.metadata().sensorIds());
         host.metadata().sensorIds(ids);
+        // A valve or a drum a built column holds has no socket of its own (batch 2026-11-28-engine-equipment-tweaks): the
+        // column's socket carries its readings and the column works it. A cable laid to it before stays as built, and a
+        // sensor fitted on it keeps its connector.
+        var old = host.metadata().dataPort();
+        if (columnPart(host) && host.metadata().sensors().isEmpty() && (old == null || !facts.wired(old.id()))) {
+            removePort(host.identity());
+            if (old != null || namesChanged) {
+                host.metadata().dataPort(null);
+                syncPort(host);
+            }
+            return;
+        }
         // A pipe sensor carries its connector. Removing the last sensor removes that connector too;
         // the cable's built geometry and endpoint ID remain as a disconnected terminal.
         // So does a socketless equipment's actuator port, one an earlier layout gave it.
@@ -179,6 +191,20 @@ final class ControlHosts {
             host.metadata().dataPort(port);
             syncPort(host);
         }
+    }
+
+    /** Whether {@code host} is a valve or a drum that a complete column holds ({@code AssemblyService.columnHolds}). */
+    private static boolean columnPart(InstrumentHosts.Host host) {
+        if (!(host.entity().getLevel() instanceof net.minecraft.server.level.ServerLevel level)) return false;
+        BlockPos at;
+        if (host.entity() instanceof EquipmentShellBlockEntity shell && shell.shape() != null && shell.shape().kind() == EquipmentShape.Kind.DRUM)
+            at = shell.origin();
+        else if (host.pipe() && host.entity() instanceof FluidDeviceBlockEntity valve
+                && (com.wormzjl.icheme.world.level.block.FluidDeviceBlock.hasPressureValve(valve.getBlockState())
+                        || com.wormzjl.icheme.world.level.block.FluidDeviceBlock.hasActuatedValve(valve.getBlockState())))
+            at = valve.getBlockPos();
+        else return false;
+        return com.wormzjl.icheme.runtime.assembly.AssemblyService.columnHolds(level, at);
     }
 
     private static void syncPort(InstrumentHosts.Host host) {
@@ -432,6 +458,11 @@ final class ControlHosts {
         memberBindings.remove(host);
         monitors.remove(host);
         aliases.entrySet().removeIf(a -> a.getKey() == host || a.getValue() == host);
+        removePort(host);
+    }
+
+    /** Drops {@code host}'s data port alone: its bindings and aliases stay, so a column reads its members through them. */
+    private void removePort(long host) {
         var port = equipmentPorts.remove(host);
         if (port != null) facts.removePort(port.id());
     }

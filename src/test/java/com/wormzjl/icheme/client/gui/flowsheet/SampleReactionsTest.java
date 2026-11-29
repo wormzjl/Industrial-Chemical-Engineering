@@ -103,11 +103,12 @@ final class SampleReactionsTest {
         assertTrue(x >= 1 - 1e-6, "complete in the heater");
         assertTrue(water.tags().get(acid, w) > 0, "the chloride on the sour water");
         assertTrue(ph < 7, "an acid sour water");
-        // Chlorine (kg of Cl): the feed's hydrolysable chloride against what the products hold, as tags and as the compound.
+        // Chlorine (kg of Cl): the feed's hydrolysable chloride against what the products and the desalter's brine hold, as tags
+        // and as the compound.
         double fed = tagTotal(run.streams().get("CRUDE"), hydrolysable) + tagTotal(run.streams().get("CRUDE"), acid);
         int hcl = THERMO.axis().indexOf("HydrogenChloride");
         double left = 0;
-        for (var id : List.of("OFFGAS", "NAPHTHA", "WATER", "KERO", "DIESEL", "AGO", "RESIDUE")) {
+        for (var id : List.of("OFFGAS", "NAPHTHA", "WATER", "KERO", "DIESEL", "AGO", "RESIDUE", "BRINE")) {
             var s = run.streams().get(id);
             left += tagTotal(s, hydrolysable) + tagTotal(s, acid) + (hcl >= 0 && !s.empty() ? s.amountsView()[hcl] * TAGS.tags().get(acid).molarMass() : 0);
         }
@@ -128,17 +129,18 @@ final class SampleReactionsTest {
     }
 
     /**
-     * Sized against unsized: H-101's stored Auto size (a cabin 11 by 45 m, one heater) in the facts gives the volume the Auto
+     * Sized against unsized: H-101's stored Auto size (a cabin 12 by 48 m, one heater; 11 by 45 m before the test world's crude
+     * unit became the sample, batch 2026-11-24-test-world-desalter) in the facts gives the volume the Auto
      * rule gives at solve time, and so the same conversion; a coil a quarter of it leaves its share unconverted, which the sump
      * finishes (both printed).
      */
     @Test void theStoredSizeIsTheAutoSizeAndAQuarterCoilLeavesTheSumpItsShare() {
         var run = steady(Sample.RUN);
-        var in = run.streams().get("S-5");
-        var reacted = run.streams().get("S-6");
+        var in = run.streams().get("crude 5");
+        var reacted = run.streams().get("charge");
         var out = reacted.withTags(in.tags());
         double duty = out.enthalpy() - in.enthalpy();
-        var stored = new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 11.0, 45);
+        var stored = new HeaterSizing.Size(UnitType.CABIN_HEATER, 1, 12.0, 48);
         var facts = SizingFacts.NONE.with("H-101", new SizingFacts.UnitFacts(SizingFacts.Mode.FIXED, UnitType.CABIN_HEATER, stored, null, new com.google.gson.JsonObject(), new com.google.gson.JsonObject()));
         var unit = Sample.SHEET.units().stream().filter(u -> u.id().equals("H-101")).findFirst().orElseThrow();
         double sized = SizedPassages.of(facts, unit, THERMO).volume(FiredHeaterUnit.COILS);
@@ -154,7 +156,7 @@ final class SampleReactionsTest {
         int h = tag("hydrolysable_chloride");
         double left = q.tags().total(h) / in.tags().total(h);
         // The sump finishes the rest at the bottoms' temperature for its residence time.
-        var bottoms = run.streams().get("S-9");
+        var bottoms = run.streams().get("bottoms");
         double tau = run.reports().get("T-101").readings().get(SheetReactions.RESIDENCE);
         var first = (Reaction.FirstOrder) record("chloride_hydrolysis").law();
         double sump = Reaction.passage(first.k(bottoms.temperature()), tau);
@@ -171,8 +173,8 @@ final class SampleReactionsTest {
      */
     @Test void aHeatersConversionIsTheRecordsLawOnSimpsonsMean() {
         var run = steady(Sample.RUN);
-        var in = run.streams().get("S-5");
-        var out = run.streams().get("S-6");
+        var in = run.streams().get("crude 5");
+        var out = run.streams().get("charge");
         var r = run.reports().get("H-101").readings();
         double duty = out.enthalpy() - in.enthalpy();
         double volume = SheetReactions.autoCoils(duty, DesignBasis.DEFAULT.designFlow(), FiredHeaterUnit.COILS);
@@ -208,8 +210,8 @@ final class SampleReactionsTest {
         // The cost by the run's checkpoint: once per flash and once per equation-of-state evaluation.
         var short_ = new java.util.concurrent.atomic.AtomicLong();
         var long_ = new java.util.concurrent.atomic.AtomicLong();
-        var plain = steady(FlowsheetRuns.run(SheetFixture.sample(), SheetFixture.CATALOG, short_::incrementAndGet));
-        var longer = steady(FlowsheetRuns.run(sample(SheetFixture.sample(), Map.of()), SheetFixture.CATALOG, long_::incrementAndGet));
+        var plain = steady(FlowsheetRuns.run(SheetFixture.plainSample(), SheetFixture.CATALOG, short_::incrementAndGet));
+        var longer = steady(FlowsheetRuns.run(sample(SheetFixture.plainSample(), Map.of()), SheetFixture.CATALOG, long_::incrementAndGet));
         System.out.printf(Locale.ROOT, "WP8c longer list: passes %d without a crude, %d with; checkpoint calls %d and %d (%.3f)%n", passes(plain), passes(longer), short_.get(), long_.get(), (double) long_.get() / short_.get());
         double worst = 0;
         for (var id : plain.streams().keySet()) {
@@ -232,7 +234,7 @@ final class SampleReactionsTest {
      */
     @Test void theColumnsBottomIsTheWorldsSump() {
         var run = steady(Sample.RUN);
-        var bottoms = run.streams().get("S-9");
+        var bottoms = run.streams().get("bottoms");
         double diameter = com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor.of(Sample.SHEET.units().stream().filter(u -> u.id().equals("T-101")).findFirst().orElseThrow().params()).diameter();
         double held = bottoms.total(), liquid = FluidThermodynamics.liquidStreamVolume(bottoms.state());
         double tau = new SplitTable.Sump(ColumnTrays.sumpVolume(diameter), liquid / held).residence(held, 1);
@@ -242,8 +244,8 @@ final class SampleReactionsTest {
         assertEquals(tau, readings.get(SheetReactions.RESIDENCE), 0, "the world's residence");
         // BottomSite on the same arrays: the pooled inlets (feed and steam) and the products in the column's order.
         var products = new ArrayList<FlowStream>();
-        for (var id : List.of("OFFGAS", "NAPHTHA", "WATER", "S-9", "KERO", "S-8", "AGO")) products.add(run.streams().get(id));
-        var pooled = SheetTags.mix(THERMO, List.of(run.streams().get("S-7"), run.streams().get("STEAM")));
+        for (var id : List.of("OFFGAS", "NAPHTHA", "WATER", "bottoms", "KERO", "DIESEL", "AGO")) products.add(run.streams().get(id));
+        var pooled = SheetTags.mix(THERMO, List.of(run.streams().get("charge"), run.streams().get("STEAM")));
         var pooledMoles = new double[TAGS.carrierCount()];
         for (var p : products) for (int c = 0; c < pooledMoles.length; c++) pooledMoles[c] += p.amountsView()[c];
         var records = SheetReactions.records(THERMO, Reaction.Site.COLUMN_BOTTOM);
@@ -264,8 +266,8 @@ final class SampleReactionsTest {
         var e = readings(run, "E-101");
         System.out.println("WP8c E-101 readings: " + e);
         boolean said = e.entrySet().stream().anyMatch(x -> x.getKey().endsWith("tube/" + SheetReactions.NO_RESIDENCE) && x.getValue() == 1);
-        var in = run.streams().get("S-4");
-        var out = run.streams().get("S-5");
+        var in = run.streams().get("crude 4");
+        var out = run.streams().get("crude 5");
         int h = tag("hydrolysable_chloride");
         if (said) assertEquals(tagTotal(in, h), tagTotal(out, h), 0, "no record applied on the tube side");
         else assertTrue(sheet.units().stream().noneMatch(u -> u.id().equals("E-101") && !u.params().text("target", "outlet").equals("area")), "E-101 steps its sides apart unless it is on area");

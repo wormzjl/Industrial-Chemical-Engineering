@@ -42,7 +42,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 | **Storage and converters** | | |
 | `TankDesign` | Floating-roof tank on a ringwall: fill height = shell less `FREEBOARD`, wind girder, walkway, stair (`STAIR_SIZE`), the gauge's place, fixed nozzles; `Plan` | 431 |
 | `SphereDesign` | Storage sphere on legs: wound stair (`STAIR_SIZE`), fixed VAPOUR and LIQUID ports | 310 |
-| `DesalterDesign` | Electric desalter: a lying vessel on 1 m saddles (2 to 5 m by 6 to 32 m), feed low through the far head, oil outlet on the crown at the front, brine low on the front head, one transformer at the middle (two at the quarter points over `SECOND_TRANSFORMER` 20 m), each drawn in proportion to its rating (`transformerScale`, the cube root of its plan area over 56 m²), an FE terminal at the centre of each transformer's terminal box (`terminal`, `moreTerminals`); `planArea` D L, `probeStations` | 168 |
+| `DesalterDesign` | Electric desalter: a lying vessel on 1 m saddles (2 to 5 m by 6 to 32 m), the crude and the wash water each through its own inlet and control valve behind the far head into a tee and a static mixer before the feed neck (drawn only), the oil outlet on a riser over the crown near the front with its pressure control valve on a horizontal run, the brine low on the front head with its interface valve on the neck, one transformer at the middle (two at the quarter points over `SECOND_TRANSFORMER` 20 m), each drawn in proportion to its rating (`transformerScale`, the cube root of its plan area over 56 m²), an FE terminal at the centre of each transformer's terminal box (`terminal`, `moreTerminals`); `planArea` D L, `probeStations`; its operating pressure, design feed rate and wash ratio are shape fields (`EquipmentShape.withOperatingPressure`, `withOperatingPoint`: not part of the layout) | 327 |
 | `TankPlacement` | The fixed placement frames of the supported tank grid | 75 |
 | `ConverterDesign` | Fluid and gas converters: two tanks, the transfer line and cabinet; `rated` (`TURNOVER`), `serviceHousing`, `reliefFoot`, `blanketFoot`, `gaugePlace` | 315 |
 | `TowerBank`, `CoolingTowerDesign` | A tower's cell bank and both cooling towers ([cooling-towers.md](cooling-towers.md)) | 17, 210 |
@@ -50,12 +50,12 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 | `ExchangerDesign`, `KettleDesign`, `AirCoolerDesign` | TEMA AES exchanger, kettle reboiler, air cooler bank of bays (1.5 to 6 m by 2 to 12 m; two bundles above 3 m) | 92, 94, 311 |
 | `VerticalHeaterDesign`, `CabinHeaterDesign` | API 560 fired heaters | 216, 278 |
 | **Machines** | | |
-| `PumpDesign`, `CompressorDesign`, `CentrifugalCompressorDesign` | Casings by design point: an OH2 or BB2 pump, an API 618 frame, an API 617 barrel | 320, 297, 228 |
+| `PumpDesign`, `CompressorDesign`, `CentrifugalCompressorDesign` | Casings by design point: an OH2 or BB2 pump of one stage, a BB5 barrel of more (`variant` `.barrel`, `barrelPump`; `HEADS`, the R10 steps to 3,000 m with 300 m kept; the datasheet's stages line), an API 618 frame, an API 617 barrel | 528, 297, 228 |
 | `SteamTurbineDesign`, `SteamTurbineTrain` | The one steam turbine kind (`front`, `sections`, `drops`, `DEFAULT_STEAM`, `CONDENSING_EXHAUST`, `DRAFT_STEAM`, `DRAFT_EXHAUST`) and its drawing (stepped barrels, `hood`, `pedestal`, the LP casing) | 406, 579 |
 | `MotorDesign`, `GearboxDesign` | Motor and generator (terminal box = FE port); a parallel-shaft gearbox | 223, 161 |
 | `VacuumPumpDesign`, `EjectorDesign` | Liquid ring and dry screw vacuum pumps (models from `VacuumPump`); a steam ejector | 287, 119 |
 | `PlungerPumpDesign` | A triplex plunger pump (models from `PlungerPump`, size the model's number): a monoblock on its base with its power end, cradle, cover, dampener and riser | 224 |
-| `PrimeMoverDesign` | V-bank combustion engines with end radiators and guarded animated fans. Exposed gas turbine packages have an integral stack and optional steam heat recovery. Both exhaust layouts use the same stack geometry for a given duty. | |
+| `PrimeMoverDesign` | V-bank combustion engines with end radiators and guarded animated fans. Exposed gas turbine packages have an integral stack and optional steam heat recovery. Both exhaust layouts use the same stack geometry for a given duty. A gas turbine's body starts `TURBINE_SLEEVE` (1.45 m) behind the exhaust duct's neck, so its nozzles keep their blocks; `TURBINE_LAYOUT_REVISION` 18. | |
 | **Other units** | | |
 | `BatchStillDesign`, `BatchStillOptions` | A batch still (`StillPlan`, `FUEL_BORE`) and its options, a fact of its shape | 475, 107 |
 | `FlareStackDesign`, `ChimneyDesign` | An elevated flare by its tip; a steel stack or a brick chimney | 81, 159 |
@@ -92,7 +92,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 ## Laws and constants
 
 - Column height: top space, the trays at the solver's spacing, and the sump (`ColumnTrays.bottomSpace`: the level stack and the vapour return to the next whole metre, or D/2 where more), in whole metres (`tangentLength`).
-- Ratings (`UnitRatings`): tube surface 75 D² L; a pump's flow at 3 m/s in the discharge and its power at `PUMP_HEAD` and `PUMP_EFFICIENCY` or its duty; a frame's speed at `PISTON_SPEED`; a fired heater's duty from `RADIANT_FLUX` and `RADIANT_SHARE`.
+- Ratings (`UnitRatings`): tube surface 75 D² L; a pump's flow at 3 m/s in the discharge and its power at `PUMP_HEAD` and `PUMP_EFFICIENCY` or its duty; a centrifugal casing's top rated head `PUMP_MAX_HEAD` (3,000 m), one stage's `PUMP_STAGE_HEAD` (300 m), and its stages `stages(head)` = max(1, ⌈head/300⌉); a pump of more than one stage is a BB5 barrel at every bore, its impeller one stage's, D = 60/(π n) √(2 g H / stages); a frame's speed at `PISTON_SPEED`; a fired heater's duty from `RADIANT_FLUX` and `RADIANT_SHARE`.
 - Sound (`UnitDesign.soundGain`): a running loop's gain over the size range times the speed share to `SPEED_EXPONENT`; `soundPitch` from the rpm over the loop's (`PUMP_LOOP_RPM`, `MOTOR_LOOP_RPM`).
 - Air cooler bays (`AirCoolerDesign`, `UnitRatings`): face = `finWidth` (bay - 0.22 m, - 0.12 m more with two bundles above `ONE_BUNDLE` 3 m) × (length - 1 - header); 1 to 3 fans (`fans`); a width's lengths run from `minLength` to `maxLength`, every one with fans over `FAN_COVERAGE` (1.5 m to 6 m long, 2 m to 9, 2.5 m to 10, 3 m and wider to `MAX_BAY_LENGTH` 12); least support max(3, ceil(0.6 D + 0.2 + 0.4 D + 0.35 min(D, 0.9))), default max(4, least); a bay longer than `POST_SPAN` 6 m has a post line at its middle; a two-bundle bay's posts and beams are `WIDE_POST` 0.3 m; fans above `SPEED_FAN` 2.35 m turn at its tip speed (`fanSpeed`).
 - Motion (`ProcessUnit`): `FAN_SPEED`, `PUMP_SPEED`, `CRANK_SPEED`; `MOTION_PERIOD` holds whole turns of every speed. Kinds whose `moves` is true have parts the client turns ([client-rendering.md](client-rendering.md)).
@@ -133,4 +133,4 @@ Offline: `tools/new-units/` (sweeps every size through the walk, climb and pipe 
 - `withTrays` and `withFeed` drop a column's components; `withComponents(null)` drops its operating point.
 - New kinds join the simulator (`FlowsheetCatalog`), the reference items and pages (`EquipmentInfoCoverageTest`, `GuideCoverageTest`, [tutorial.md](tutorial.md)); a renamed kind needs a `ShapeRepair` alias and an item alias.
 
-**Snapshot:** `ed057125b`, 2026-11-22.
+**Snapshot:** `bfb1f9b4c`, 2026-11-30.

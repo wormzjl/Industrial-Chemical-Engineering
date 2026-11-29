@@ -69,6 +69,11 @@ class ValveSignalTest {
         }
         // Every source but the four a sensor works is the equipment's own.
         assertEquals(EnumSet.complementOf(EnumSet.of(ValveSource.NONE, ValveSource.PRESSURE, ValveSource.MASS_FLOW, ValveSource.VOLUME_FLOW)), sources);
+        // A desalter unit's port valve (batch 2026-11-26-desalter-unit): a source a sensor works, which the unit works
+        // itself, as a running column works its port valves.
+        var desalter = FlowControl.ControlValve.port();
+        assertTrue(ValveSignal.exempt(desalter));
+        assertTrue(ValveSignal.linked(desalter, Set.of()));
     }
 
     @Test

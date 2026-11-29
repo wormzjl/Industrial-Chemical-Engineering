@@ -202,7 +202,11 @@ final class ViewBuilder {
      */
     @org.jetbrains.annotations.Nullable LevelRead levelRead(long id) {
         var registration=authority.registrations().get(id);if(registration==null||registration.device().kind()!=TopologyCompiler.Kind.RESERVOIR||registration.device().filter())return null;
-        Long owner=authority.registry.owner(id);if(owner==null)return null;
+        Long owner=authority.registry.owner(id);
+        // A desalter unit's vessel is no node: its contents as its last cycle's table states them (DesalterOperation.shown).
+        if(owner==null&&authority.topology.desalter(id)!=null){var shown=authority.desalters.operation().shown(id,registration.spec().geometry().capacity());
+            return shown==null||shown.state()==null?null:new LevelRead(shown.state(),registration.spec().geometry());}
+        if(owner==null)return null;
         var reservoirs=authority.presentation(owner).graph().reservoirs();
         int at=-1;for(int i=reservoirs.size()-1;i>=0;i--)if(reservoirs.get(i).id()==id){at=i;break;}
         if(at<0)return null;var node=reservoirs.get(at);if(node.empty())return null;
@@ -262,6 +266,7 @@ final class ViewBuilder {
     FluidView view(long id,Map<Long,IslandCoordinator.Snapshot> islands) {
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.viewBuilds);var registration=authority.registrations().get(id);if(registration==null)return new FluidView(id,0,0,authority.topology.onlineTick(),"REMOVED",null,0,List.of());
         Long owner=authority.registry.owner(id);
+        if(owner==null&&authority.topology.desalter(id)!=null)return unitView(id,registration,islands);
         if (owner == null) {
             var view = new FluidView(id,registration.revision(),0,authority.topology.onlineTick(),heldClause(id)+islandless(registration.device(),id),null,0,List.of());
             var drive=drive(id);
@@ -349,36 +354,9 @@ final class ViewBuilder {
         if(filter!=null&&filter.clogged())status="filter clogged / "+status;
         var closures=snapshot.lastResult().map(PassiveIntervalSolver.Result::rejectionReasons).orElse(Map.of());
         for(var mapping:mappings){Integer p=ix.pipes.get(mapping.pipeId());if(p==null)continue;var pipe=snapshot.graph().pipes().get(p);if(pipe.blockedDirections()!=0&&pipe.filter()==null)status=FluidWorldAuthority.solidClosure(mapping.pipeId(),closures)+" / "+status;}
-        // A vessel a blast or corrosion breached (batch 2026-11-15-pollution-system, WP6b) stands open until the Equipment
-        // Constructor repairs it; a heat side so failed stands closed (batch 2026-11-16-fouling-corrosion, WP2). The wall's own
-        // words (THIN WALL, WEEPING, LEAKING, WRECKED, and a heat side's FOULED, WP5) come first.
-        String wall=authority.integrity.status(id);
-        boolean heatSide=registration.device().kind()==TopologyCompiler.Kind.HEAT_SIDE;
-        // A water intake with no water body (batch 2026-11-18-water-intake-outfall): its switch is off, its boundary closed.
-        if(FluidWorldAuthority.waterIntake(registration)&&!registration.device().generatorEnabled())status=FluidWorldAuthority.NO_WATER_BODY+": the strainer touches no water body of "+WaterBody.WATER_BODY+" blocks / "+status;
-        // Its column's ground water (batch 2026-11-18-ground-pollution, G5): named, never delivered.
-        else{String ground=authority.groundWater(registration);if(!ground.isEmpty())status=ground+" / "+status;}
-        if(registration.spec().breached()&&!heatSide)status="BREACHED: open to the air, repair with the Equipment Constructor / "+status;
-        else if(registration.spec().breached()&&wall.isEmpty())status="LEAKING: tube leak / "+status;
-        if(authority.integrity.fouled(id))status="FOULED / "+status;
-        // A desalter (WP6 P4): its field's store, the gas between its grids, and the salt law's reading of the last slice on the
-        // plan that slice ran on (P4b). Its clause is said once: NO FIELD replaces the store's NO POWER below.
-        FluidView.Desalter desalter=null;
-        if(registration.device().kind()==TopologyCompiler.Kind.RESERVOIR&&nodeIndex>=0&&registration.spec().gridArea()>0){
-            var committed=snapshot.graph().reservoirs().get(nodeIndex).state();
-            boolean gas=committed!=null&&committed.volume()>0&&com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.holdsPhase(committed,com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.GAS);
-            var salt=com.wormzjl.icheme.science.fluid.network.SaltEntry.reading(authority.model,snapshot.lastResult().orElse(null),authority.runtime.coordinator().ranPlan(owner),snapshot.graph().reservoirs().get(nodeIndex).id());
-            desalter=DesalterStatus.readings(authority.electric.powered(id),gas,salt,authority.contentsAxis);
-            String clause=DesalterStatus.clause(desalter);if(!clause.isEmpty())status=clause+" / "+status;
-        }
-        if(!wall.isEmpty())status=wall+" / "+status;
-        // CK-2b: a coked side that burns says so, with the coke left and the burn's notices.
-        String decoking=authority.reactions.decokeStatus(id);
-        if(!decoking.isEmpty())status=decoking+" / "+status;
-        if(authority.registry.diagnostic(id)!=null)status=authority.registry.diagnostic(id)+" / "+status;
-        var active=authority.topology.active().get(id);if(active==null||active.revision()!=registration.revision())status="WAITING: configuration event / "+status;
-        if(authority.unboundBindings.contains(id))status="UNBOUND: saved inventory retained / "+status;
-        status=heldClause(id)+status;
+        // The vessel's and the device's clauses ({@link #clauses}).
+        status=clauses(id,registration,status,"");
+        var active=authority.topology.active().get(id);
         var routes=new ArrayList<FluidView.PipeRoute>();
         for(var historyEntry:history){Integer p=ix.pipes.get(historyEntry.pipeId());if(p==null)continue;var pipe=snapshot.graph().pipes().get(p);
             routes.add(new FluidView.PipeRoute(pipe.id(),nodeLabel(snapshot.graph().reservoirs().get(pipe.first()).id()),nodeLabel(snapshot.graph().reservoirs().get(pipe.second()).id())));
@@ -399,7 +377,6 @@ final class ViewBuilder {
             view=view.withOutlets(TankOutlets.of(authority.model,snapshot.graph(),nodeIndex,result,PhysicalFluidTopology.faces(contacts)))
                     .withTank(tank).withStatus(withVesselReleases(status,tank));
         }
-        if(desalter!=null&&view.tank()!=null)view=view.withTank(view.tank().withDesalter(desalter));
         // What the stock holds (WP9 P1, P4): a vessel's committed stock; a generator's fixed node, its contents per mole on the
         // state its spec was flashed to at its set temperature and pressure (what it sends out). The node's own state: no flash here.
         // A pipe's, a filter's or a heat side's junction too: the tags pass a junction at its own stock's share per carrier, so its
@@ -417,7 +394,7 @@ final class ViewBuilder {
         }
         // A fan unit's power (W5, reading A68): NO POWER, the notice UNMETERED, or its electric draw and store.
         // W7 (reading A86): the draw and the store go to the Power group; NO POWER or UNMETERED stay on the display.
-        var power=authority.electric.power(id);if(power!=null){view=view.withPower(power);if(!power.status().isEmpty()&&!(desalter!=null&&power.status().equals("NO POWER")))view=view.withStatus(view.status()+" / "+power.status());}
+        var power=authority.electric.power(id);if(power!=null){view=view.withPower(power);if(!power.status().isEmpty())view=view.withStatus(view.status()+" / "+power.status());}
         // A casing's or turbine's driver (W7, option A's Drive group; it replaces W3's SHAFT clause, reading A43).
         var drive=drive(id);if(drive!=null)view=view.withDrive(drive);
         var pump=pump(id,registration);if(pump!=null)view=view.withPump(pump);
@@ -505,6 +482,87 @@ final class ViewBuilder {
         return withBoundaryNozzles(view, active == null ? registration.device() : active.device(), islands);
     }
 
+    /**
+     * Device {@code id}'s status clauses around {@code status}, in their order on the line: its water body or ground water, a
+     * breach, a fouled wall, {@code unit} (a desalter unit's clause, {@link DesalterStatus#clause}; empty for none), the
+     * wall's own words, a burning coke's, the compiler's, a configuration event's, an unbound inventory's and a held
+     * device's.
+     */
+    private String clauses(long id,WorldTopologyLedger.Registration registration,String status,String unit) {
+        // A vessel a blast or corrosion breached (batch 2026-11-15-pollution-system, WP6b) stands open until the Equipment
+        // Constructor repairs it; a heat side so failed stands closed (batch 2026-11-16-fouling-corrosion, WP2). The wall's own
+        // words (THIN WALL, WEEPING, LEAKING, WRECKED, and a heat side's FOULED, WP5) come first.
+        String wall=authority.integrity.status(id);
+        boolean heatSide=registration.device().kind()==TopologyCompiler.Kind.HEAT_SIDE;
+        // A water intake with no water body (batch 2026-11-18-water-intake-outfall): its switch is off, its boundary closed.
+        if(FluidWorldAuthority.waterIntake(registration)&&!registration.device().generatorEnabled())status=FluidWorldAuthority.NO_WATER_BODY+": the strainer touches no water body of "+WaterBody.WATER_BODY+" blocks / "+status;
+        // Its column's ground water (batch 2026-11-18-ground-pollution, G5): named, never delivered.
+        else{String ground=authority.groundWater(registration);if(!ground.isEmpty())status=ground+" / "+status;}
+        if(registration.spec().breached()&&!heatSide)status="BREACHED: open to the air, repair with the Equipment Constructor / "+status;
+        else if(registration.spec().breached()&&wall.isEmpty())status="LEAKING: tube leak / "+status;
+        if(authority.integrity.fouled(id))status="FOULED / "+status;
+        // A desalter's clause is said once: NO FIELD replaces the store's NO POWER (unitView).
+        if(!unit.isEmpty())status=unit+" / "+status;
+        if(!wall.isEmpty())status=wall+" / "+status;
+        // CK-2b: a coked side that burns says so, with the coke left and the burn's notices.
+        String decoking=authority.reactions.decokeStatus(id);
+        if(!decoking.isEmpty())status=decoking+" / "+status;
+        if(authority.registry.diagnostic(id)!=null)status=authority.registry.diagnostic(id)+" / "+status;
+        var active=authority.topology.active().get(id);if(active==null||active.revision()!=registration.revision())status="WAITING: configuration event / "+status;
+        if(authority.unboundBindings.contains(id))status="UNBOUND: saved inventory retained / "+status;
+        return heldClause(id)+status;
+    }
+
+    /**
+     * Desalter unit {@code id}'s view (batch 2026-11-26-desalter-unit, step 8). Its vessel is no island node, so the view
+     * reads what the unit's last cycle left ({@link DesalterOperation#shown}, arithmetic on its table in force) and what its
+     * port islands' last slices carried through each nozzle; cached data only, nothing solved. Its tick is its last cycle's,
+     * its seconds a cycle's. The status is the unit's notices on RUNNING (WAITING before its first table), with the desalter's
+     * clause (WP6 P4) and the vessel's; the store's NO POWER is said as NO FIELD.
+     */
+    private FluidView unitView(long id,WorldTopologyLedger.Registration registration,Map<Long,IslandCoordinator.Snapshot> islands) {
+        var operation=authority.desalters.operation();
+        var spec=registration.spec();var geometry=spec.geometry();double capacity=geometry.capacity();
+        var shown=operation.shown(id,capacity);var reading=operation.reading(id);
+        var state=shown==null?null:shown.state();
+        String status=state==null?"WAITING: the unit's first table":"RUNNING";
+        if(reading!=null)for(var notice:reading.notices())status=notice+" / "+status;
+        var desalter=reading==null?null:DesalterStatus.readings(authority.electric.powered(id),reading.gas(),reading.salt(),authority.contentsAxis);
+        status=clauses(id,registration,status,DesalterStatus.clause(desalter));
+        // Its nozzles and their lines: each nozzle's line ends at its port node, in its port island ({@link DesalterCut}).
+        var device=registration.device();
+        var nozzles=new ArrayList<FluidView.VesselNozzle>();var outlets=new ArrayList<FluidView.Outlet>();
+        double[] weights=authority.model.molecularWeights();
+        double head=state==null?0:TankOutlets.head(state,geometry,spec.levelHeight(),weights),flow=0;
+        var seen=new HashMap<PassiveNetwork.PhasePort,Integer>();
+        for(var port:device.ports()) {
+            int index=seen.merge(port.port(),1,Integer::sum)-1;
+            var contact=new PhysicalFluidTopology.Contact(port.cell(),port.face());
+            var nozzle=DesalterCut.Nozzle.of(port.port(),index);
+            long node=nozzle==null?0:new DesalterCut.Port(id,nozzle,true).id();
+            Long island=nozzle==null?null:authority.registry.portOwner(node);
+            FluidWorldAuthority.ViewIndex ix=island==null?null:index(island,islands);
+            Integer at=ix==null?null:ix.nodes.get(node);
+            PassiveNetwork.Pipe line=null;int end=-1;
+            if(at!=null)for(int i:ix.incident(at)){line=ix.snapshot.graph().pipes().get(i);end=line.first()==at?0:1;break;}
+            if(line==null){nozzles.add(TankOutlets.unavailable(contact,authority.registry.nozzleAttached(device,contact)));continue;}
+            nozzles.add(TankOutlets.nozzleSample(contact,true,end==0?line.firstPort():line.secondPort(),at,ix,line,true));
+            var outlet=TankOutlets.outlet(line,end,ix.snapshot.lastResult().orElse(null),weights,head,port.face());
+            outlets.add(outlet);flow+=outlet.massFlow();
+        }
+        double seconds=authority.model.time().seconds(DesalterOperation.CYCLE_TICKS);
+        var view=new FluidView(id,registration.revision(),shown==null?0:shown.tick(),authority.topology.onlineTick(),status,state,flow,List.of(),null,seconds,List.of(),null);
+        Double top=state==null?null:state.pressure();
+        var tank=new FluidView.Tank(spec.levelHeight(),spec.vented(),0,0,capacity,top,top==null?null:top+head,geometry,shown==null?null:shown.carried(),List.copyOf(nozzles),desalter);
+        view=view.withOutlets(List.copyOf(outlets)).withTank(tank).withStatus(withVesselReleases(status,tank));
+        if(state!=null)view=view.withContents(TankOutlets.contents(authority.contentsAxis,state,shown.tags(),authority.componentNames));
+        var power=authority.electric.power(id);
+        if(power!=null){view=view.withPower(power);if(!power.status().isEmpty()&&!(desalter!=null&&power.status().equals("NO POWER")))view=view.withStatus(view.status()+" / "+power.status());}
+        var integrity=wall(id,registration);
+        if(integrity!=null)view=view.withIntegrity(integrity,null);
+        return view;
+    }
+
     private FluidView withBoundaryNozzles(FluidView view, PhysicalFluidTopology.Device device,
                                           Map<Long, IslandCoordinator.Snapshot> islands) {
         if (!device.boundaryOverview()) return view;
@@ -542,7 +600,8 @@ final class ViewBuilder {
         if(!MachineHealth.trim(registration))return null;
         Double recorded=authority.health.health(id);double h=recorded==null?1:Math.clamp(recorded,0,1);
         double rate=authority.health.rate(id),life=h>0&&rate>0?h/rate/authority.model.time().factor():Double.NaN;
-        return new FluidView.Trim(h,finite(life));
+        var fault=authority.health.fault(id);
+        return new FluidView.Trim(h,finite(life),fault==null||!(rate>0)?"":fault.name());
     }
     /**
      * Why a mover is refused (decision D6), as the solver's inlet check states it on the committed state the next slice

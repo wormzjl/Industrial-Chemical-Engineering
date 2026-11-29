@@ -95,6 +95,175 @@ public final class SheetClipboard {
         held = next;
     }
 
+    /**
+     * The system clipboard, as the game reads and writes it (owner 2026-11-28, option A: a feed's Paste reads the JSON a copy
+     * leaves there). The simulator screen installs it; until then, and in a test that installs none, it reads nothing and
+     * writes nowhere.
+     */
+    public interface Board {
+        String read();
+
+        void write(String text);
+    }
+
+    private static final Board NO_BOARD = new Board() {
+        @Override
+        public String read() {
+            return "";
+        }
+
+        @Override
+        public void write(String text) {
+        }
+    };
+    private static Board board = NO_BOARD;
+
+    /** Installs the system clipboard; null takes it away. */
+    public static void board(@Nullable Board next) {
+        board = next == null ? NO_BOARD : next;
+    }
+
+    /** A copy: kept here, and as {@code json} on the system clipboard, so the newest copy, made in the game or out of it, is the one a paste takes. */
+    public static void copy(Held next, String json) {
+        held = next;
+        board.write(json);
+    }
+
+    /** What a paste takes: {@code held} the copy (null for none), {@code refused} where the clipboard's JSON names components it cannot read. */
+    public record Taken(@Nullable Held held, boolean refused) {
+    }
+
+    private static final Taken NOTHING = new Taken(null, false), REFUSED = new Taken(null, true);
+
+    /** The most text a paste reads, in characters: a copy of a few hundred components is a few tens of kB. */
+    static final int MOST_TEXT = 1 << 20;
+
+    /** The amounts a component may state, in the order a paste prefers them; every component must state the one taken. */
+    private static final List<String> BASES = List.of("mole_fraction", "molar_amount_mol", "molar_flow_mol_s");
+
+    /**
+     * What a feed's Paste takes (owner 2026-11-28, option A): the composition the system clipboard holds as JSON ({@link #read}),
+     * named {@code unnamed} where it names no source, which this clipboard then holds; else the last copy in the game. JSON that
+     * names components but cannot be read is refused, not passed over for an older copy.
+     */
+    public static Taken pasting(String unnamed) {
+        var read = read(board.read(), unnamed);
+        if (read.refused()) return read;
+        // What the system clipboard gave is now the one clipboard's: the feed's door names it.
+        if (read.held() != null) held = read.held();
+        return new Taken(held, false);
+    }
+
+    /**
+     * A clipboard text as a composition: a JSON object with a {@code components} array, as every copy writes (a tank's, a
+     * column's, a feed's) or a player writes by hand. Each component has an {@code id} and one amount every component states, by
+     * {@link #BASES}; then, each where present, {@code source}, {@code temperature_kelvin}, {@code pressure_pascal}, {@code tags}
+     * and a feed's {@code crude}. Phases and solids are not read: a copy holds the whole composition. Text that is no such
+     * object is no composition; one that is, but damaged, is refused.
+     */
+    public static Taken read(@Nullable String text, String unnamed) {
+        if (text == null || text.isBlank()) return NOTHING;
+        JsonObject json;
+        try {
+            if (text.length() > MOST_TEXT) return text.stripLeading().startsWith("{") ? REFUSED : NOTHING;
+            var element = com.google.gson.JsonParser.parseString(text);
+            if (!element.isJsonObject() || !element.getAsJsonObject().has("components")) return NOTHING;
+            json = element.getAsJsonObject();
+        } catch (com.google.gson.JsonParseException notJson) {
+            return NOTHING;
+        }
+        try {
+            return new Taken(composition(json, unnamed), false);
+        } catch (IllegalArgumentException | com.wormzjl.icheme.science.flowsheet.FlowsheetFailure damaged) {
+            return REFUSED;
+        }
+    }
+
+    private static Held composition(JsonObject json, String unnamed) {
+        var rows = new ArrayList<JsonObject>();
+        if (!json.get("components").isJsonArray()) throw new IllegalArgumentException("components");
+        for (var row : json.getAsJsonArray("components")) {
+            if (!row.isJsonObject()) throw new IllegalArgumentException("components");
+            rows.add(row.getAsJsonObject());
+        }
+        var amounts = new LinkedHashMap<String, Double>();
+        if (!rows.isEmpty()) {
+            String basis = BASES.stream().filter(b -> rows.stream().allMatch(row -> row.has(b))).findFirst().orElseThrow(() -> new IllegalArgumentException("amounts"));
+            for (var row : rows) amounts.merge(text(row, "id"), amount(row, basis), Double::sum);
+        }
+        var tags = new LinkedHashMap<String, Map<String, Double>>();
+        if (json.has("tags")) {
+            if (!json.get("tags").isJsonArray()) throw new IllegalArgumentException("tags");
+            for (var row : json.getAsJsonArray("tags")) {
+                if (!row.isJsonObject()) throw new IllegalArgumentException("tags");
+                var tag = row.getAsJsonObject();
+                tags.computeIfAbsent(text(tag, "compound"), k -> new LinkedHashMap<>()).put(text(tag, "tag"), amount(tag, "kg_per_kg"));
+            }
+        }
+        Flowsheet.Crude crude = null;
+        if (json.has("crude")) {
+            if (!json.get("crude").isJsonObject()) throw new IllegalArgumentException("crude");
+            crude = com.wormzjl.icheme.science.flowsheet.FlowsheetFile.crude(json.getAsJsonObject("crude").deepCopy());
+        }
+        String source = json.has("source") ? text(json, "source") : unnamed;
+        return new Held(source, amounts, condition(json, "temperature_kelvin"), condition(json, "pressure_pascal"), crude, tags);
+    }
+
+    /** A text field, not blank. */
+    private static String text(JsonObject json, String key) {
+        var value = json.get(key);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString() || value.getAsString().isBlank()) throw new IllegalArgumentException(key);
+        return value.getAsString();
+    }
+
+    /** An amount: a number, finite and not negative. */
+    private static double amount(JsonObject json, String key) {
+        double value = number(json, key);
+        if (!(value >= 0)) throw new IllegalArgumentException(key);
+        return value;
+    }
+
+    /** A temperature or a pressure: absent, none (NaN); else a number above zero. */
+    private static double condition(JsonObject json, String key) {
+        if (!json.has(key)) return Double.NaN;
+        double value = number(json, key);
+        if (!(value > 0)) throw new IllegalArgumentException(key);
+        return value;
+    }
+
+    private static double number(JsonObject json, String key) {
+        var value = json.get(key);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) throw new IllegalArgumentException(key);
+        double number = value.getAsDouble();
+        if (!Double.isFinite(number)) throw new IllegalArgumentException(key);
+        return number;
+    }
+
+    /**
+     * A held copy as clipboard JSON, in {@code componentOrder}: its source, its conditions where they are numbers, each part's
+     * mole fraction, its carriers' tags and a feed's crude. {@link #read} reads it back to the same composition.
+     */
+    public static String json(Held held, Comparator<String> componentOrder) {
+        var json = new JsonObject();
+        json.addProperty("source", held.source());
+        addConditions(json, held.temperature(), held.pressure());
+        double total = 0;
+        for (double part : held.amounts().values()) if (part > 0) total += part;
+        var components = new JsonArray();
+        for (var id : held.amounts().keySet().stream().sorted(componentOrder).toList()) {
+            double part = held.amounts().get(id);
+            if (!(part > 0)) continue;
+            var component = new JsonObject();
+            component.addProperty("id", id);
+            component.addProperty("mole_fraction", part / total);
+            components.add(component);
+        }
+        json.add("components", components);
+        if (!held.tags().isEmpty()) json.add("tags", tagsJson(held.tags(), componentOrder));
+        if (held.crude() != null) json.add("crude", com.wormzjl.icheme.science.flowsheet.FlowsheetFile.crude(held.crude()));
+        return JSON.toJson(json);
+    }
+
     /** What a vessel's snapshot shows, its phases summed: {@code phases} are mol by phase and component, in {@code components}' order. */
     public static Held vessel(String source, List<String> components, double[][] phases, double temperature, double pressure) {
         var amounts = new LinkedHashMap<String, Double>();

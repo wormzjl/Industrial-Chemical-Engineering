@@ -53,7 +53,7 @@ class ColumnSolveTest {
         for (int j = 0; j < steam.size(); j++) {
             double[] n = new double[axis.size()];
             n[water] = steam.get(j).rate();
-            double p = design.topPressurePascal() + design.steamFeeds().get(j).stageNumber() * design.stagePressureDropPascal();
+            double p = ColumnSolve.Job.stagePressure(design, design.steamFeeds().get(j).stageNumber());
             steamAccounts.add(new Account(scale(n, SECONDS), model.whole().flashTP(steam.get(j).temperature(), p, n.clone(), () -> {}).enthalpy() * SECONDS));
         }
         double[] room = new double[table.products().size()];
@@ -262,7 +262,7 @@ class ColumnSolveTest {
         for (int j = 0; j < steam.size(); j++) {
             double[] n = new double[axis.size()];
             n[water] = steam.get(j).rate();
-            double p = design.topPressurePascal() + design.steamFeeds().get(j).stageNumber() * design.stagePressureDropPascal();
+            double p = ColumnSolve.Job.stagePressure(design, design.steamFeeds().get(j).stageNumber());
             steamAccounts.add(new Account(scale(n, SECONDS), model.whole().flashTP(steam.get(j).temperature(), p, n.clone(), () -> {}).enthalpy() * SECONDS));
         }
         double[] room = new double[b.products().size()];
@@ -289,7 +289,7 @@ class ColumnSolveTest {
         double[] feed = feedOnTheNetwork(model, design);
         var setpoints = Setpoints.of(ColumnOperatingPoint.of(design));
         var steam = design.steamFeeds().stream().map(s -> new ColumnSolve.Steam(s.molarFlowMolPerSecond(), s.temperatureKelvin(), Double.NaN)).toList();
-        double rate = Arrays.stream(feed).sum(), p = design.topPressurePascal() + design.feedStageNumber() * design.stagePressureDropPascal();
+        double rate = Arrays.stream(feed).sum(), p = ColumnSolve.Job.stagePressure(design, design.feedStageNumber());
         double cold = model.whole().flashTP(510, p, feed.clone(), () -> {}).enthalpy() / rate;
         var outcome = ColumnSolve.run(new ColumnSolve.Job(DriftBands.Trigger.START, design, setpoints, new ColumnSolve.Taken(feed, cold, steam), null),
                 model, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
@@ -300,6 +300,54 @@ class ColumnSolveTest {
         for (int j = 0; j < set.length; j++) assertEquals(set[j] * share, at[j], 1e-9 * Math.abs(set[j]), "pumparound " + j + " at the share");
         assertTrue(solved.note().contains("pumparounds at"), solved.note());
         assertEquals(510, solved.table().reference().feedTemperature(), .5, "the cold feed's own table");
+    }
+
+    /**
+     * WP8 of batch 2026-11-27-port-lines-and-desalter-unit: the solve turns the feed's taken enthalpy into a temperature at
+     * the pressure the job names. By default that is the design's stage pressure on V3's rule, {@code top + (j - 1) * drop}
+     * (tray 37 of 40 at an authored drop of 547.4 Pa, the default column's start interval of step A: 269.71 kPa; the rule
+     * before, {@code top + j * drop}, gave 270.25 kPa, about 0.02 K off on this feed); a job that names its feed pressure (a
+     * taken state's, at its port's registration) at that pressure, 300 kPa here (about 1.1 K from the default). Each
+     * feed is taken at the design's temperature at the pressure it should be solved at, so the table's reference stands at
+     * that temperature, and its enthalpy is the one taken.
+     */
+    @Test void theFeedsTakenEnthalpyIsATemperatureAtTheJobsFeedPressure() {
+        final double DROP = 21_349.3 / 39;
+        var catalog = com.wormzjl.icheme.science.material.TiaJuanaTestCatalog.catalog();
+        V3ColumnInput preset = V3ColumnPresets.input(catalog.presets().column("tia_juana_nitrogen"), catalog);
+        V3ColumnInput design = new V3ColumnInput(preset.schemaVersion(), preset.packageId(), preset.assayId(), preset.componentBasis(), preset.feedComponentMolarFlowsMolPerSecond(),
+                preset.feedTemperatureKelvin(), preset.stageCount(), preset.feedStageNumber(), preset.topPressurePascal(), DROP, preset.specifications(), preset.sideDraws(),
+                preset.steamFeeds(), preset.pumparounds(), preset.columnDiameterMetres());
+        var model = column(catalog, design);
+        double[] feed = feedOnTheNetwork(model, design);
+        var setpoints = Setpoints.of(ColumnOperatingPoint.of(design));
+        var steam = design.steamFeeds().stream().map(s -> new ColumnSolve.Steam(s.molarFlowMolPerSecond(), s.temperatureKelvin(), Double.NaN)).toList();
+        double rate = Arrays.stream(feed).sum(), t0 = design.feedTemperatureKelvin();
+        double stage = ColumnSolve.Job.stagePressure(design, design.feedStageNumber());
+        assertEquals(250_000 + 36 * DROP, stage, 0, "tray 37 on V3's rule");
+        double[] steamPressures = ColumnSolve.Job.steamPressures(design);
+        assertEquals(250_000 + 39 * DROP, steamPressures[0], 0, "steam into the sump at the bottom tray's pressure");
+
+        double h = model.whole().flashTP(t0, stage, feed.clone(), () -> {}).enthalpy() / rate;
+        var byDefault = new ColumnSolve.Job(DriftBands.Trigger.THROUGHPUT, design, setpoints, new ColumnSolve.Taken(feed, h, steam), null);
+        assertEquals(stage, byDefault.feedPressure(), 0);
+        var first = ColumnSolve.run(byDefault, model, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
+        var solved = assertInstanceOf(ColumnSolve.Solved.class, first, first::toString);
+        System.out.printf(java.util.Locale.ROOT, "FEED_PRESSURE default %.1f Pa: %.6f K (taken at %.2f K)%n", stage, solved.table().reference().feedTemperature(), t0);
+        assertEquals(t0, solved.table().reference().feedTemperature(), .005, "at the stage pressure, the temperature it was taken at");
+        assertEquals(h, solved.table().reference().feedEnthalpy(), 0, "the enthalpy taken");
+
+        double named = 300_000, hn = model.whole().flashTP(t0, named, feed.clone(), () -> {}).enthalpy() / rate;
+        var job = new ColumnSolve.Job(DriftBands.Trigger.THROUGHPUT, design, setpoints, new ColumnSolve.Taken(feed, hn, steam), null, ColumnComponents.Condenser.EXCHANGER,
+                setpoints.pumparoundsPerFeed(), named, steamPressures);
+        var second = ColumnSolve.run(job, model, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
+        var atNamed = assertInstanceOf(ColumnSolve.Solved.class, second, second::toString);
+        System.out.printf(java.util.Locale.ROOT, "FEED_PRESSURE named %.1f Pa: %.6f K%n", named, atNamed.table().reference().feedTemperature());
+        assertEquals(t0, atNamed.table().reference().feedTemperature(), .005, "at the named pressure, the temperature it was taken at");
+        assertThrows(IllegalArgumentException.class, () -> new ColumnSolve.Job(DriftBands.Trigger.THROUGHPUT, design, setpoints, new ColumnSolve.Taken(feed, hn, steam), null,
+                ColumnComponents.Condenser.EXCHANGER, setpoints.pumparoundsPerFeed(), named, new double[0]), "one pressure per design steam");
+        assertThrows(IllegalArgumentException.class, () -> new ColumnSolve.Job(DriftBands.Trigger.THROUGHPUT, design, setpoints, new ColumnSolve.Taken(feed, hn, steam), null,
+                ColumnComponents.Condenser.EXCHANGER, setpoints.pumparoundsPerFeed(), Double.NaN, steamPressures), "a feed pressure");
     }
 
     /** The design's feed on the network's compound list. */
@@ -369,6 +417,49 @@ class ColumnSolveTest {
         return new V3ColumnInput(d.schemaVersion(), d.packageId(), d.assayId(), d.componentBasis(), d.feedComponentMolarFlowsMolPerSecond(), d.feedTemperatureKelvin(),
                 d.stageCount(), d.feedStageNumber(), d.topPressurePascal(), d.stagePressureDropPascal(), d.specifications(), d.sideDraws(), steam, d.pumparounds(),
                 d.columnDiameterMetres());
+    }
+
+    /**
+     * F of batch 2026-11-27-port-lines-and-desalter-unit: a START solves the design's feed on its feed island's list, so a
+     * START whose island lacks compounds of the design's feed that have a rate is refused, naming them (their count, the
+     * first three in world-list order, ", ..." past three), not solved on the cut feed. Two islands: one without four of
+     * the feed's compounds, so its rate stays above 0, and a nitrogen line that carries none of them (before F, an empty
+     * feed). The refusal is of a START only (a later solve takes the island's own feed). The same job on the full list
+     * solves: {@link #aStartSolvesTheDesignAndItsTableClosesACycleOnTheNetworksBasis}.
+     */
+    @Test void aStartWhoseFeedIslandLacksADesignCompoundIsRefusedNamingIt() {
+        var catalog = com.wormzjl.icheme.science.material.TiaJuanaTestCatalog.catalog();
+        V3ColumnInput design = V3ColumnPresets.input(catalog.presets().column("tia_juana_nitrogen"), catalog);
+        var full = column(catalog, design);
+        var world = full.whole().components();
+        double[] feed = feedOnTheNetwork(full, design);
+        var setpoints = Setpoints.of(ColumnOperatingPoint.of(design));
+        var steam = design.steamFeeds().stream().map(s -> new ColumnSolve.Steam(s.molarFlowMolPerSecond(), s.temperatureKelvin(), Double.NaN)).toList();
+        double screen = V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO;
+        var fed = new ArrayList<String>();
+        for (int i = 0; i < world.size(); i++) if (feed[i] > 0 && !world.get(i).equals(SplitTable.WATER)) fed.add(world.get(i));
+        assertTrue(fed.size() > 5, "the design feeds more than five compounds: " + fed);
+        var removed = List.copyOf(fed.subList(1, 5));
+        var kept = new ArrayList<>(full.compounds());
+        kept.removeAll(removed);
+        var nitrogen = com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.NITROGEN;
+        var partial = full.whole().on(kept, true);
+        for (var island : List.of(partial, full.whole().on(List.of(nitrogen), true))) {
+            var axis = island.components();
+            var lacking = new ArrayList<String>();
+            for (int i = 0; i < world.size(); i++) if (feed[i] > 0 && !axis.contains(world.get(i))) lacking.add(world.get(i));
+            if (island == partial) assertEquals(removed, lacking, "the island without four lacks exactly those four");
+            else assertTrue(lacking.containsAll(fed.stream().filter(id -> !id.equals(nitrogen)).toList()), "the nitrogen line lacks the whole feed: " + lacking);
+            var outcome = ColumnSolve.run(new ColumnSolve.Job(DriftBands.Trigger.START, design, setpoints, new ColumnSolve.Taken(feed, Double.NaN, steam), null),
+                    island, screen, () -> {});
+            var failed = assertInstanceOf(ColumnSolve.Failed.class, outcome, outcome::toString);
+            assertEquals(ColumnSolve.lacking(lacking), failed.reason());
+            assertFalse(failed.transientFailure(), "a refusal, not a deadline");
+            assertTrue(failed.reason().contains(lacking.size() + " of the design's compounds"), failed.reason());
+            assertTrue(failed.reason().contains(String.join(", ", lacking.subList(0, 3)) + ", ..."), "the first three, then more: " + failed.reason());
+            if (island == partial) assertTrue(failed.reason().startsWith("the feed line does not carry 4 of the design's compounds yet ("), failed.reason());
+            System.out.printf(java.util.Locale.ROOT, "lacking start gate: island %d compounds, %s%n", axis.size(), failed.reason());
+        }
     }
 
     private static FluidThermodynamics column(MaterialCatalog catalog, V3ColumnInput design) {

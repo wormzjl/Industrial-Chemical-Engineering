@@ -97,6 +97,45 @@ final class DesalterUnitTest {
         }
     }
 
+    /**
+     * Batch 2026-11-24-test-world-desalter (owner "S1 two ports"): the wash water through its own inlet gives what the same
+     * water premixed into the crude gives, the two joined at the vessel's pressure; a wash water below it is noted.
+     */
+    @Test void theWashWaterThroughItsOwnInletIsThePremixedFeed() {
+        var mixed = crude(.05, .07);
+        var premixed = run("{}", mixed);
+        var dry = crude(0, .07);
+        // The wash water: the premixed feed's water less the dry crude's own.
+        double water = mixed.amounts().get("Water") - dry.amounts().getOrDefault("Water", 0.);
+        for (double pressure : new double[]{PRESSURE, .5 * PRESSURE}) {
+            var units = List.of(new Flowsheet.Unit("V", "desalter", "V-101", 0, 0, new Params(new com.google.gson.JsonObject())));
+            var streams = new ArrayList<Flowsheet.Stream>();
+            streams.add(new Flowsheet.Stream("feed", "feed", null, new Flowsheet.End("V", com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit.IN), dry));
+            streams.add(new Flowsheet.Stream("wash", "wash", null, new Flowsheet.End("V", com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit.WASH),
+                    new Flowsheet.Feed(HOT, pressure, Map.of("Water", water), List.of())));
+            for (var port : OUT) streams.add(new Flowsheet.Stream(port, port, new Flowsheet.End("V", port), null, null));
+            var run = FlowsheetRuns.run(new Flowsheet(new Flowsheet.Basis(NETWORK, "test", AXIS), units, streams, FlowsheetSolver.Settings.DEFAULT), CATALOG, () -> {
+            });
+            assertEquals(FlowsheetRun.Status.STEADY, run.status(), () -> "log " + run.log());
+            double total = 0, totalPremixed = 0;
+            for (var port : OUT) {
+                var a = premixed.streams().get(port);
+                var b = run.streams().get(port);
+                total += b.mass();
+                totalPremixed += a.mass();
+                // The temperatures differ by what the premixed feed's flash at its feed temperature already holds of the
+                // water's mixing with the oil (measured 0.13 K; the cause a candidate): the two inlets enter as dry crude and
+                // pure water, each at it. The split follows the temperature (measured: 3e-5 of the brine's mass).
+                assertEquals(a.mass(), b.mass(), 1e-4 * a.mass(), port + ": the same mass within the temperature's");
+                assertEquals(a.temperature(), b.temperature(), .3, port + ": the same temperature within the mixing's");
+            }
+            assertEquals(totalPremixed, total, 1e-9 * total, "the same mass in all");
+            assertEquals(premixed.reports().get("V").readings().get("wash"), run.reports().get("V").readings().get("wash"), 1e-4, "the same wash ratio");
+            boolean noted = run.reports().get("V").notes().stream().anyMatch(n -> n.key().equals("desalter.wash"));
+            assertEquals(pressure < PRESSURE, noted, "a wash water below the vessel's pressure is noted");
+        }
+    }
+
     @Test void aPoweredDesalterHeatsItsLiquidAndItsOilLeavesWithoutWater() {
         var run = run("{}", crude(.05, .07));
         var readings = run.reports().get("V").readings();
@@ -164,6 +203,18 @@ final class DesalterUnitTest {
         assertNotNull(size);
         assertTrue(auto.rating().reading(com.wormzjl.icheme.science.flowsheet.sizing.Limit.DESALTER_SETTLE).value() >= 15);
         assertTrue(size.area() <= fixed.area(), "Auto's plan area is no larger than the default's, which settles 15");
+        // D0 (batch 2026-11-24-test-world-desalter): either rating carries the run's pressure at the desalter (its inlet's,
+        // no drop), a result of the run beside the size, and the shape it builds holds it: the pressure control's default.
+        double at = run.streams().get("feed").pressure();
+        assertEquals(at, PRESSURE, 1e-6);
+        for (var u : List.of(sized, auto)) {
+            assertEquals(at, u.rating().values().get(com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.PRESSURE), 0);
+            var s = (com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size) u.size();
+            assertEquals(at, com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.built(s, u.rating()).operatingPressure(), 0);
+            assertEquals(0, s.shape().operatingPressure(), "the size alone has no operating point");
+        }
+        // A pressure outside the shape's range builds a desalter with none.
+        assertEquals(0, com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.built(fixed, sized.rating().with(com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.PRESSURE, 1e5)).operatingPressure());
     }
 
     /** Chlorine (kg/s) of {@code salt} and {@code hydrolysable_chloride} on a stream's oil carriers (every carrier but the water), and on all. */

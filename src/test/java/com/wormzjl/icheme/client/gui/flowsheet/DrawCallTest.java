@@ -85,8 +85,11 @@ class DrawCallTest {
      * loops were batched (2026-11-03), each fill a draw call before; 10 % above that.
      */
     private static final int SAMPLE_BUDGET = 360;
-    /** The same drawing in a frame batch: 8 fill runs and 7 text runs (2026-11-04), its 45 sprites apart; 10 % above that. */
-    private static final int FRAME_RUNS = 17;
+    /**
+     * The same drawing in a frame batch: 10 fill runs and 10 text runs on the test world's crude unit (batch
+     * 2026-11-24-test-world-desalter; 8 and 7 on the old sample, 2026-11-04), its sprites apart; 10 % above that.
+     */
+    private static final int FRAME_RUNS = 22;
 
     @Test
     void theGridIsOneDrawAtAnyBoxSizeAndZoom() {

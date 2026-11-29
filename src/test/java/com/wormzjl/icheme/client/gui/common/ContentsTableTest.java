@@ -161,6 +161,34 @@ class ContentsTableTest {
         assertFalse(com.google.gson.JsonParser.parseString(SheetClipboard.vesselCompositionJson("V-101", sample, Comparator.comparing(IDS::indexOf), null)).getAsJsonObject().has("tags"));
     }
 
+    /**
+     * A card's JSON reads back as the card's own copy (owner 2026-11-28, option A: a feed's Paste reads it): in proportion, with
+     * its conditions and tags, for a tank's inventory, a stream and a stream with nothing in it (no mole fractions written).
+     */
+    @Test
+    void aCardsJsonReadsBackAsTheCardsCopy() {
+        var stock = new FluidView.State(200_000, 330, 2, .028, new double[]{0, 1, 1}, new double[][]{{0, 4}, {1, 0}, {0, 0}}, SolidInventory.EMPTY, 3);
+        var samples = List.of(VesselComposition.inventory(stock, IDS, WEIGHTS), VesselComposition.stream(new double[][]{{0, 4}, {1, 0}, {0, 0}}, 330.0, 2e5, IDS, WEIGHTS),
+                VesselComposition.stream(new double[][]{{0, 0}, {0, 0}, {0, 0}}, 330.0, 2e5, IDS, WEIGHTS));
+        for (var sample : samples) {
+            var held = SheetClipboard.vesselComposition("V-101", sample, crude());
+            var read = SheetClipboard.read(SheetClipboard.vesselCompositionJson("V-101", sample, Comparator.comparing(IDS::indexOf), crude()), "x");
+            String what = sample.kind() + " of " + sample.whole().moles() + " mol";
+            assertFalse(read.refused(), what);
+            assertEquals("V-101", read.held().source(), what);
+            double total = held == null ? 0 : held.amounts().values().stream().mapToDouble(Double::doubleValue).sum();
+            double readTotal = read.held().amounts().values().stream().mapToDouble(Double::doubleValue).sum();
+            for (var id : IDS) {
+                double expected = total == 0 ? 0 : held.amounts().getOrDefault(id, 0.0) / total;
+                double got = readTotal == 0 ? 0 : read.held().amounts().getOrDefault(id, 0.0) / readTotal;
+                assertEquals(expected, got, 1e-12, what + ": " + id);
+            }
+            assertEquals(sample.temperature(), read.held().temperature(), what);
+            assertEquals(sample.pressure(), read.held().pressure(), what);
+            assertEquals(SheetClipboard.tags(crude()), read.held().tags(), what);
+        }
+    }
+
     @Test
     void theTableNamesNoMinecraftClass() throws Exception {
         var source = Files.readString(Path.of("src/main/java/com/wormzjl/icheme/client/gui/common/ContentsTable.java"));

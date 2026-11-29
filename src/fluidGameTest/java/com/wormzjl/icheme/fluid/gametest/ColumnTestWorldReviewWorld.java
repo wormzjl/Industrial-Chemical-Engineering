@@ -33,7 +33,8 @@ import java.util.LinkedHashMap;
  * data and listed in the {@code minecraft:normal} tag (the Create World screen's list), its overworld is recognised and the
  * GameTest world's own flat world is not; then the plant is built through the preset's entry ({@link ColumnTestWorld#build})
  * on clear ground of this world and started by the preset's tick-driven start ({@link ColumnTestWorld.Start}), which must
- * reach its end with the column past its first solve.
+ * reach its end with the column past its first solve, the desalter full and warm and the column's feed carrying the charge
+ * ({@link CrudeUnitPlant.Rig#fed}). After 1600 online ticks more the column's feed still carries it ({@link #FEED_SHARE}).
  *
  * <p>Runs only when named: {@code ./gradlew runReviewWorldServer -PreviewBatch=review-column-test-world}.
  */
@@ -44,7 +45,7 @@ public final class ColumnTestWorldReviewWorld {
 
     static final String BATCH = "review-column-test-world";
 
-    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = BATCH)
+    @GameTest(template = "empty", timeoutTicks = 20000, batch = BATCH)
     public static void theColumnTestWorldStartsItsPlant(GameTestHelper helper) {
         AssemblyGameTests.clearStartControls(helper);
         if (!BATCH.equals(System.getProperty(ReviewBatch.PROPERTY, ""))) {
@@ -77,7 +78,8 @@ public final class ColumnTestWorldReviewWorld {
             ended[1] = ok;
         }, true);
         ColumnTestWorld.begin(start);
-        long[] deadline = {0}, nextSample = {0};
+        long[] deadline = {0}, nextSample = {0}, nextReport = {0};
+        int[] reports = {0};
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(ended[0], "Waiting for the column test world's start: " + start.state()))
                 .thenExecute(() -> {
@@ -90,14 +92,23 @@ public final class ColumnTestWorldReviewWorld {
                 .thenWaitUntil(() -> {
                     rig.paced();
                     long now = rig.plant.world.onlineTick();
+                    if (now >= nextReport[0]) {
+                        nextReport[0] = now + 400;
+                        rig.report(++reports[0]);
+                        logInlets(rig);
+                    }
                     if (now >= deadline[0]) return;
                     helper.assertTrue(now >= nextSample[0], "Waiting for the next accepted stream samples");
                     nextSample[0] = now + 20;
                     assertStreamReadings(helper, rig);
+                    // A wait ends at its first call that throws nothing: it holds until the review's end.
+                    helper.assertTrue(now >= deadline[0], "Waiting for the review's end at t=" + deadline[0]);
                 })
                 .thenExecute(() -> {
                     try {
                         assertStreamReadings(helper, rig);
+                        logInlets(rig);
+                        assertFeedCarriesCharge(helper, rig);
                     } finally {
                         rig.plant.release();
                     }
@@ -136,6 +147,36 @@ public final class ColumnTestWorldReviewWorld {
         helper.assertTrue(outlet.molarFlow() > 0 && outlet.massFlow() > 0
                         && outlet.molarFlow() == draw.state().molarFlow() && outlet.massFlow() == draw.state().massFlow(),
                 "The modeled cooler draw and return should have matching circulation rates in both bases");
+    }
+
+    /** The share of the design feed's moles the column's feed carries at the review's end, at least: the start's own. */
+    static final double FEED_SHARE = CrudeUnitPlant.Rig.FEED_SHARE;
+
+    /** The column's feed, its accepted nozzle reading, at least {@link #FEED_SHARE} of the design feed's moles. */
+    private static void assertFeedCarriesCharge(GameTestHelper helper, CrudeUnitPlant.Rig rig) {
+        var view = AssemblyService.operation(helper.getLevel(), rig.plant.column.origin(), null);
+        if (view == null) throw new IllegalStateException("The running plant has no Operation readings");
+        var feed = sample(view, CompositionKind.FEED).state();
+        double design = java.util.Arrays.stream(rig.input.feedComponentMolarFlowsMolPerSecond()).sum();
+        com.wormzjl.icheme.IChemE.LOGGER.info("column_test_world review t={} feed_mol_s={} feed_kg_s={} design_mol_s={}", rig.plant.world.onlineTick(),
+                feed == null ? "-" : String.format(java.util.Locale.ROOT, "%.2f", feed.molarFlow()), feed == null ? "-" : String.format(java.util.Locale.ROOT, "%.2f", feed.massFlow()),
+                String.format(java.util.Locale.ROOT, "%.2f", design));
+        helper.assertTrue(feed != null && feed.molarFlow() >= FEED_SHARE * design, String.format(java.util.Locale.ROOT,
+                "The column's feed does not carry the charge: %s mol/s against the design's %.2f", feed == null ? "no reading" : String.format(java.util.Locale.ROOT, "%.2f", feed.molarFlow()), design));
+    }
+
+    /** Each of the column's inlet valves: its status, its flow, its control and its station's feed account. */
+    private static void logInlets(CrudeUnitPlant.Rig rig) {
+        var world = rig.plant.world;
+        var unit = world.column(rig.plant.position(rig.plant.column.origin()));
+        if (unit == null) return;
+        for (var s : unit.stations()) {
+            if (!s.port().inlet()) continue;
+            var r = world.registrations().get(s.valve());
+            com.wormzjl.icheme.IChemE.LOGGER.info("column_test_world review t={} inlet={}{} valve={} status=\"{}\" kg_s={} control={} account={}", world.onlineTick(), s.port(), s.index(),
+                    s.valve(), world.view(s.valve()).status(), String.format(java.util.Locale.ROOT, "%.3f", world.view(s.valve()).massFlow()),
+                    r == null ? "-" : r.device().control(), s.account());
+        }
     }
 
     private static OperationView.Composition sample(OperationView view, CompositionKind kind) {

@@ -40,7 +40,7 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 
 | Class | Role | Lines |
 |---|---|---|
-| [`runtime/fluid/ColumnOperation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnOperation.java) | The runs, on the server thread, without Minecraft (`implements IslandCoordinator.Ports`): cycles, solves, plans, booking; one `Debt` per `Utility` (`CONDENSER`, `REBOILER`, `PUMPAROUND` j); `view`, `status`, `conditions`, `drop`, `feedRate`, `instrument`; the interfaces `Solves`, `Power`, `FeedPlans`; `compounds(device)`, `grow(submit)`; the trays' and wall's wear (`wear(settings, standards)`, `queueRepair`, `queueClean`, `apply`, `hasEvents`: [integrity.md](integrity.md)); the fence `fence()` (0) and the counts of its waits `readyWaits`, `throughWaits` (test-visible, not saved); the constants `CYCLE_TICKS`, `INLET_AIM_CYCLES`, `BUFFER_CYCLES`, `CONDENSER_HOLD_CYCLES`, `SOLVE_SPACING`, `TRANSIENT_WAIT`, `APPLY_TICKS`, `KEEP_TICKS`, `APPROACH_KELVIN`, `TAKE_MARGIN`, `TRACE_KG`, `DIFFERENTIAL` | 1960 |
+| [`runtime/fluid/ColumnOperation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnOperation.java) | The runs, on the server thread, without Minecraft (`implements IslandCoordinator.Ports`): cycles, solves, plans, booking; one `Debt` per `Utility` (`CONDENSER`, `REBOILER`, `PUMPAROUND` j); `view`, `status`, `conditions`, `drop`, `feedRate`, `instrument`; the interfaces `Solves`, `Power`, `FeedPlans`; `compounds(device)`, `grow(submit)`, `move(submit)`; `clamped()` (the moles the accounts' clamps at 0 made: 0 in a sound run, the gates assert it); the trays' and wall's wear (`wear(settings, standards)`, `queueRepair`, `apply`, `hasEvents`: [integrity.md](integrity.md)); the fence `fence()` (0) and the counts of its waits `readyWaits`, `throughWaits` (test-visible, not saved); the constants `CYCLE_TICKS`, `INLET_AIM_CYCLES`, `BUFFER_CYCLES`, `CONDENSER_HOLD_CYCLES`, `SOLVE_SPACING`, `TRANSIENT_WAIT`, `APPLY_TICKS`, `KEEP_TICKS`, `APPROACH_KELVIN`, `TAKE_MARGIN` (`PortAccounts.TAKE_MARGIN`, shared with the desalter unit), `TRACE_KG`, `DIFFERENTIAL`, `MOVE_PASCAL` | 2150 |
 | [`runtime/fluid/ColumnUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnUnit.java) | The facts of one column in the topology ledger: `Station`, `Totals`, `condensers`, `airSurface`, `Utilities`, `Members` (`NONE`, `CONDENSER`, `REFLUX_PUMP`, `pumparoundPump(j)`), `Probes`, `State`; the wear facts `trayFouling`, `wallLoss`, `material`; `MAXIMUM_STATIONS`, `MAXIMUM_CONDENSERS`, `lost` | 224 |
 | [`runtime/fluid/ColumnFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnFacts.java) | The running columns' facts section (a `FactsSection`): the column units by identity, each unit's wear and each station's tags (`AccountTags`) | 91 |
 | [`runtime/fluid/ColumnPower`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnPower.java) | `ColumnOperation.Power` over `ElectricStores` and `ShaftTrains`: fan sides on their store (`ElectricStores.member`), a casing's rated shaft power on its train (`ShaftTrains.held`), an in-line pump on its own store; `undriven` | 68 |
@@ -49,7 +49,7 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 | [`runtime/fluid/SavedEquipment`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/SavedEquipment.java) | Reads the built shape by origin for a solve and for assembly member inputs. Uses the registry's build facts and caches the saved-shell search for older worlds. | |
 | [`science/fluid/network/PortPlan`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/PortPlan.java), `PassiveStepSolver.ports` | One slice's mass target on a port's valve; an outlet's generator stated at its product | 47 |
 | [`science/equipment/ColumnOperatingPoint`](../../../src/main/java/com/wormzjl/icheme/science/equipment/ColumnOperatingPoint.java) | The design's solved input, a shape field of `ColumnTrays` (`operating`): package, assay, components, feed, pressures, condenser, reflux, reboiler, steam, draws, pumparounds; `of(input)`, `fits`, `input(trays, diameter)` | 167 |
-| [`client/gui/common/OperationColumn`](../../../src/main/java/com/wormzjl/icheme/client/gui/common/OperationColumn.java) | The Operation page ([client-equipment-screens.md](client-equipment-screens.md)) | 600 |
+| [`client/gui/common/OperationColumn`](../../../src/main/java/com/wormzjl/icheme/client/gui/common/OperationColumn.java) | The Operation page ([client-equipment-screens.md](client-equipment-screens.md)) | 591 |
 
 ## Main flow
 
@@ -100,8 +100,22 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
   x, y, z, running`; a held vessel stands alone in a one-node island and keeps its contents.
 - `ColumnStarts.port` maps the blueprint's `*_valve` slots to ports; a slot's index counts from 1 where a part repeats.
 - Plans and bookings map the accounts (world list) to each island's own list by id (`PortAccounts.onIsland`,
-  `onWorld`); `compounds(device)` is what an outlet port may deliver, and `grow(submit)` queues one registration edit
-  per port whose account holds a compound its island lacks, so the island recompiles with it on the engine's schedule.
+  `onWorld`); `compounds(device)` is what a port names for its island's list: an outlet what its account holds (and
+  Water), the feed inlet the compounds of its design's feed as the last start read them (`Run.designCompounds`, memory
+  only). `grow(submit)` queues one registration edit per port whose island lacks one of them (an outlet's account, or a
+  start's feed island that does not carry the design's feed), so the island recompiles with it on the engine's schedule.
+- Ports at their stage pressure: a run's first table (`firstTable`) gives each port its stage pressure on the table's
+  drop shared over the trays, interval = `flood.drop(1)` / (stages − 1) (`PortConditions.pressure`); a port more than
+  `MOVE_PASCAL` (1 Pa) off its registered pressure waits in `Run.moves` (memory only: a run restored with its table
+  moves nothing; no move without hydraulics, a design or two trays). `move(submit)`, called by `FluidWorldAuthority`
+  after the cycles in the tick the table is installed, queues each one's registration at its next revision with that
+  pressure, which initialises its boundary again and recompiles its island on the engine's schedule; a port with an
+  event already queued waits for a later call, and a port also waiting to grow gets one edit. Until then a port stands
+  at `PortConditions.estimate`.
+- A solve's pressures: a start (no state) solves the design's feed and steams at the design's stage pressures, a
+  taken state at its ports' registered pressures (`registered`). A start's state holds only the compounds the feed
+  island carries (`feedIsland`, `on`); short of them the feed port grows and the start is refused until it carries them
+  ([column-operation.md](column-operation.md)).
   Tags map the same way (`PortAccounts.tagsOnIsland`, `tagsOnWorld`); a station's record and the catalog's tag axis
   meet in one pair, `AccountTags.onAxis` and `AccountTags.of`.
 - A null station becomes explicit (its moles' defaults, `ColumnOperation.explicit`) at the unit's first cycle and
@@ -161,7 +175,8 @@ finds no crystal; a set-point solve that finds one is refused as `SETPOINT_REFUS
   closes instead of regulating a vanishing target (at a fence of 0 the gain only approaches 0). An empty account meters at
   the design feed's molar mass (water for steam); with none the rate is 0 and the status says so.
 - Outlet (`outletPlan`): `available` less credits after the fence; rate = produced × clamp(mass/aim, 0, 2), capped by
-  mass/seconds × `TAKE_MARGIN`. An account holding `TRACE_KG` or less plans 0, and so does one under
+  mass/seconds × `TAKE_MARGIN` (`PortAccounts.outletRate`; the plan carries that bound as `PortPlan.most`, and a standing
+  valve target within the deadband stands only where it is not above it). An account holding `TRACE_KG` or less plans 0, and so does one under
   `LEAST_CYCLES` (a thousandth) of one cycle's design production, which is what the margin leaves of a take. Composition is the account's, and so is
   the enthalpy per mole: its energy less the credits after the fence (`PortPlan.enthalpy`), the table's temperature a
   fallback, so a product leaves at its account's energy and the condenser's totals carry no difference.
@@ -262,7 +277,10 @@ sour water's): the largest spot's rate is `Run.wallRate`, lost on `wallLoss`; th
   owed after start − fence, `ceiling` the accepted condenser temperature less `APPROACH_KELVIN` (at least 1 K),
   `heatRate` the shell's share of the last cycle's water duty at or before start − fence (`waterRate`) plus
   excess/`condenserHoldSeconds()`. `ExchangerRelay.plan` gives the transit back over the slice, no more than keeps the
-  outlet at the ceiling; the rest stays owed.
+  outlet at the ceiling; the rest stays owed. The condenser's water and the reboiler read all that is owed them; a
+  pumparound's cooler reads at most its duty's rate over the slice, `owedOverSlice(due, asked, seconds)` =
+  min(due, asked × seconds), asked = heatRate + excess/`condenserHoldSeconds()`, so a cooler gives its duty evenly and a
+  lump owed over many cycles is handed out at the rate, the rest staying owed.
 - The water valve: where the water side's control is `HeatUnit.Mode.COLUMN` and its flow station is complete, the
   coordinator adds `Operation.column(valve, WATER_RANGE)` to the read, and `PassiveStepSolver.couple` sets the feed
   valve's mass flow to heatRate/(h(T_out) − h(T_in)), T_out = min(T_in + 10 K, ceiling). Without a complete station
@@ -340,6 +358,8 @@ view after the event commits. [Wired control and FE power](wired-control-power.m
   a field's default is the behaviour before it (no utilities: the duties stay free until the next Start; no members:
   nothing draws). Corpora: `src/test/resources/compat/fluid/schema-6/`, `schema-8/`, `schema-9/`, `schema-21/`.
   Facts schema 37: each station's tags after its solids, absent = null (`schema-37/`).
+- Each port's levels and credits are kept back to its island's committed tick less the fence (`readFrom`), not only to
+  the cycle's: a held island's late job reads its port's log as a prompt one would have.
 - **State** (`FluidFacts.topologyState`, `columnState`, on the world list): each running unit's `ColumnUnit.State` after
   the queued events (table, enthalpies, `tableTick`, `applied`, `solvedCondenser`, levels and credits, the water and air
   fields, the probes, the `Flood` record, `pumparoundDraw`, the reference's pumparound duties; from format 54 each
@@ -410,4 +430,4 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   matching; the running column's solve and duty contract do not depend on them, and a layout or type mismatch is an
   assembly issue.
 
-**Snapshot:** `67fe3eeaf`, 2026-11-24.
+**Snapshot:** `bfb1f9b4c`, 2026-11-30.

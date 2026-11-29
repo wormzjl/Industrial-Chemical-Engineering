@@ -63,6 +63,7 @@ class PortAccountsTest {
         assertEquals(15, d.account().energy());
         assertEquals(1.5, d.moles());
         assertEquals(15, d.energy());
+        assertEquals(0, d.clamped(), "nothing was given beyond what was held");
         assertTrue(overdrawn.isEmpty());
     }
 
@@ -77,6 +78,7 @@ class PortAccountsTest {
         assertEquals(2.5, d.moles());
         assertEquals(25, d.energy(), 1e-12);
         assertEquals(5, d.account().energy(), 1e-12);
+        assertEquals(0.5, d.clamped(), "the clamp made the 0.5 mol given beyond the 2 held");
     }
 
     @Test
@@ -86,6 +88,7 @@ class PortAccountsTest {
         var d = PortAccounts.debit(new Account(new double[] {1}, 10), new double[] {1 + 1e-10}, (i, h, g) -> overdrawn.add(new double[] {i, h, g}));
         assertTrue(overdrawn.isEmpty());
         assertArrayEquals(new double[] {0}, d.account().moles());
+        assertEquals(1e-10, d.clamped(), 1e-16, "a clamp inside the tolerance is not reported, but it is counted");
         assertEquals(10, d.energy());
         assertEquals(0, d.account().energy());
         // An empty account gives no energy.

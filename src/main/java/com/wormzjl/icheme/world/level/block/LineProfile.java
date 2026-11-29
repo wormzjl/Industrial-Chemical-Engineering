@@ -54,7 +54,7 @@ public enum LineProfile {
                     || bore <= 0
                     || !Double.isFinite(outside)
                     || outside <= 0
-                    || outside > PipeSizes.MAX_OUTSIDE
+                    || outside > PipeSizes.MAX_LINE_OUTSIDE
                     || !Paint.line(paint)
                     || !Paint.line(secondary))
                 throw new IllegalArgumentException("Invalid line settings");

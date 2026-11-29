@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.PipeSizes;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.solver.PhaseLayout;
+import com.wormzjl.icheme.science.equipment.design.UnitRatings;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -30,9 +31,11 @@ final class LimitTest {
     }
 
     @Test void aWorldRowIsTheWorldsOwnNumber() {
-        assertEquals(PipeSizes.MAX_BORE, Limit.LINE_BORE.value(), EXACT);
+        assertEquals(PipeSizes.MAX_LINE_BORE, Limit.LINE_BORE.value(), EXACT);
         assertEquals(36000, Limit.PUMP_FLOW.value(), EXACT);
-        assertEquals(2e6, Limit.PUMP_HEAD.value(), EXACT);
+        // The casing's top rated head, m; 2e6 Pa, the bare in-line pump's rise, before WP7 of batch 2026-11-27-port-lines-and-desalter-unit.
+        assertEquals(UnitRatings.PUMP_MAX_HEAD, Limit.PUMP_HEAD.value(), EXACT);
+        assertEquals(3000, Limit.PUMP_HEAD.value(), EXACT);
         assertEquals(FluidNetwork.MAXIMUM_PRESSURE_RATIO, Limit.COMPRESSOR_RATIO.value(), EXACT);
         assertEquals(FluidDeviceSpec.MAX_VOLUME, Limit.TANK_VOLUME.value(), EXACT);
         assertEquals(EquipmentShape.MAX_COLUMN_DIAMETER, Limit.COLUMN_DIAMETER.value(), EXACT);
@@ -77,8 +80,8 @@ final class LimitTest {
     }
 
     @Test void aRowReadsBySense() {
-        assertEquals(Lamp.GREEN, Limit.LINE_BORE.read(.8).lamp());
-        assertEquals(Lamp.RED, Limit.LINE_BORE.read(.81).lamp());
+        assertEquals(Lamp.GREEN, Limit.LINE_BORE.read(.95).lamp());
+        assertEquals(Lamp.RED, Limit.LINE_BORE.read(.96).lamp());
         assertEquals(Lamp.GREEN, Limit.PUMP_NPSH.read(1).lamp(), "at least: on it meets it");
         assertEquals(Lamp.YELLOW, Limit.PUMP_NPSH.read(.9).lamp());
         assertEquals(Lamp.RED, Limit.PUMP_NPSH_WORLD.against(2, 2).lamp(), "above: on it misses it");
@@ -103,7 +106,7 @@ final class LimitTest {
         var met = new Rating(List.of(Limit.LINE_BORE.read(.8), Limit.LIQUID_SPEED.read(2.4), Limit.LIQUID_DROP.read(.4)));
         assertEquals(Lamp.GREEN, met.lamp());
         assertSame(Limit.LIQUID_DROP, met.closest().limit(), "a quiet row at its limit is not what limits a size that meets it");
-        var both = new Rating(List.of(Limit.LIQUID_SPEED.read(30), Limit.LINE_BORE.read(.9)));
+        var both = new Rating(List.of(Limit.LIQUID_SPEED.read(30), Limit.LINE_BORE.read(1.05)));
         assertEquals(Lamp.RED, both.lamp());
         assertSame(Limit.LINE_BORE, both.closest().limit(), "a Must missed by little outranks a Should missed by more");
     }

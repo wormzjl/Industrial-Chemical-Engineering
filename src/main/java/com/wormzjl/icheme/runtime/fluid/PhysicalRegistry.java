@@ -55,6 +55,8 @@ public final class PhysicalRegistry {
     private final Map<Long, Map<PhysicalFluidTopology.BoundaryEnd, PhysicalFluidTopology.Contact>> boundaryContacts = new HashMap<>();
     /** Each owned device's island; for a fixed boundary (a generator or a void), the lowest of its islands. */
     private final Map<Long,Long> owners=new HashMap<>();
+    /** Each cut desalter's port node, the island that holds it (batch 2026-11-24-test-world-desalter). */
+    private final Map<Long,Long> portOwners=new HashMap<>();
     /**
      * Every island of each owned fixed boundary. A generator or a void belongs to every island that reaches it (owner
      * decision D17): islands that meet only at one are separate, and an edit near one changes only the islands its walk
@@ -125,6 +127,21 @@ public final class PhysicalRegistry {
         for(var r:records)if(r.spec().relief()>0)reliefs.put(r.device().id(),new PhysicalFluidTopology.Relief(r.spec().relief(),r.spec().reliefFace()));
         return reliefs;
     }
+    /**
+     * Every vessel's built-in valves among {@code records}: each desalter unit's ({@link DesalterCut#cut}; batch
+     * 2026-11-26-desalter-unit) four nozzles, its desalted-crude outlet ({@code BOOT_HC}), its brine outlet
+     * ({@code BOOT_WATER}), its crude inlet (its first {@code BULK} port) and its wash water inlet (its second). Each line ends
+     * at its nozzle's port node, on the port valve the unit plans ({@link FlowControl.ControlValve#port}).
+     */
+    static Map<Long,List<PhysicalFluidTopology.OutletValve>> outlets(Collection<WorldTopologyLedger.Registration> records) {
+        var outlets=new HashMap<Long,List<PhysicalFluidTopology.OutletValve>>();
+        for(var r:records)if(DesalterCut.cut(r))
+            outlets.put(r.device().id(),List.of(new PhysicalFluidTopology.OutletValve(PassiveNetwork.PhasePort.BOOT_HC,FlowControl.ControlValve.port()),
+                    new PhysicalFluidTopology.OutletValve(PassiveNetwork.PhasePort.BOOT_WATER,FlowControl.ControlValve.port()),
+                    new PhysicalFluidTopology.OutletValve(PassiveNetwork.PhasePort.BULK,0,FlowControl.ControlValve.port(),true),
+                    new PhysicalFluidTopology.OutletValve(PassiveNetwork.PhasePort.BULK,1,FlowControl.ControlValve.port(),true)));
+        return outlets;
+    }
     /** Every heat side among {@code records} whose wall failed (batch 2026-11-16-fouling-corrosion, WP2: its spec breached): its passage compiles closed. */
     static Set<Long> closedSides(Collection<WorldTopologyLedger.Registration> records) {
         var closed=new HashSet<Long>();
@@ -169,10 +186,10 @@ public final class PhysicalRegistry {
         for(var r:topology.latest().values())if(r.device().filter())cakes.putIfAbsent(r.device().id(),emptyFilter);
         var active=topology.active();
         for(var entry:stock.entrySet()){var r=active.get(entry.getKey());if(r!=null&&r.device().fixed()){fixedStates.put(entry.getKey(),entry.getValue());fixedModels.put(entry.getKey(),stockModels.get(entry.getKey()));}}
-        addBurnerSinks(active.values(),stock,model);
+        addBurnerSinks(active.values(),stock,model);DesalterCut.boundaries(active.values(),stock,model);
         // A disconnected filter's ports stand at the ambient (NetworkReduction.ambient), as an empty vessel does.
         var compiled=PhysicalFluidTopology.compile(active.values().stream().map(WorldTopologyLedger.Registration::device).toList(),stock,cakes,
-                com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model),flowmeters,reliefs(active.values()),closedSides(active.values()),fouling(active.values()));
+                com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model),flowmeters,reliefs(active.values()),closedSides(active.values()),fouling(active.values()),outlets(active.values()));
         diagnostics.putAll(compiled.diagnostics());pipeViews.putAll(compiled.pipeViews());tankContacts.putAll(compiled.tankContacts());
         for(var island:compiled.islands()) {
             var graph=island.graph();
@@ -184,6 +201,7 @@ public final class PhysicalRegistry {
             long saved=ids.getFirst();if(members.containsKey(saved))throw new IllegalStateException("Saved topology and hydraulic ownership disagree");
             if (!island.boundaryContacts().isEmpty()) boundaryContacts.put(saved, island.boundaryContacts());
             var devices=island.physicalIds().stream().sorted().toList();members.put(saved,devices);for(long id:devices)bind(id,saved);
+            for(var node:graph.reservoirs())if(DesalterCut.port(node.id())!=null)portOwners.put(node.id(),saved);
             // A checkpoint does not carry the flowmeter taps: the restored island takes the ones compiled here.
             var taps=new HashMap<Long,List<PassiveNetwork.Pipe.ObservationPoint>>();
             for(var pipe:graph.pipes())if(!pipe.observationPoints().isEmpty())taps.put(pipe.id(),pipe.observationPoints());
@@ -192,7 +210,7 @@ public final class PhysicalRegistry {
         // Every island the checkpoint restored holds a device: one that compiles to none would be saved again with nothing
         // to name it by (D32, the island of one a join left behind).
         for(var island:islands)if(!members.containsKey(island.id()))throw new IllegalStateException("Saved island "+island.id()+" holds no device");
-        var registered=new HashSet<Long>();for(var r:active.values())if(r.device().kind()==TopologyCompiler.Kind.RESERVOIR)registered.add(r.device().id());
+        var registered=new HashSet<Long>();for(var r:active.values())if(r.device().kind()==TopologyCompiler.Kind.RESERVOIR&&!DesalterCut.cut(r))registered.add(r.device().id());
         var owned=new HashSet<Long>();for(var s:islands)for(var n:s.graph().reservoirs())if(n.kind()==PassiveNetwork.NodeKind.RESERVOIR)owned.add(n.id());
         if(!registered.equals(owned))throw new IllegalStateException("Physical registry would lose or duplicate saved reservoir ownership");
         for(var r:active.values())chunkAdd(r);
@@ -235,35 +253,40 @@ public final class PhysicalRegistry {
     }
     /** {@link #resizeLine}: a rack lane on the line is too narrow for the new bore; nothing is queued. */
     public static final int LANE_TOO_NARROW=-2;
-    /** {@link #resizeLine}: a nozzle on the line takes no pipe that large; nothing is queued. */
-    public static final int NOZZLE_TOO_SMALL=-3;
+    /** What a line resize queued: its event, the line's pipes, and how many of them took less than the bore asked, beside a smaller nozzle. */
+    @FunctionalInterface
+    public interface Resized {
+        void queued(WorldTopologyLedger.Event event,int pipes,int stepped);
+    }
+
     /**
      * Resizes the pipe line through pipe {@code id} ({@link PhysicalFluidTopology#line}) to bore {@code diameter} as one
-     * event, each pipe keeping its length, roughness, fittings and spec. Returns the line's length in pipes (those already
-     * at that bore included), 0 when {@code id} is not a pipe, and, with nothing queued, -1 when it is longer than
-     * {@code limit} or {@link #LANE_TOO_NARROW} when a rack lane on it is narrower than the bore's pipe (a lane's width
-     * follows the drawn outside diameter it was laid for, {@code RackGeometry.width}), or {@link #NOZZLE_TOO_SMALL} when
-     * {@code largest} (the largest bore the world lets a pipe take: the nozzles beside it, {@code NozzleBore}) is under it.
+     * event, each pipe keeping its length, roughness, fittings and spec. A pipe that {@code largest} (the largest bore the
+     * world lets it take: the nozzles beside it, {@code NozzleBore}) holds under the bore takes that largest instead, and
+     * the reducer to it is drawn in the larger pipe (owner 2026-11-28, option C; it was refused whole before). Returns the
+     * line's length in pipes (those already at their bore included), 0 when {@code id} is not a pipe, and, with nothing
+     * queued, -1 when it is longer than {@code limit} or {@link #LANE_TOO_NARROW} when a rack lane on it is narrower than
+     * the bore's pipe (a lane's width follows the drawn outside diameter it was laid for, {@code RackGeometry.width}).
      */
     public int resizeLine(long id,double diameter,int limit,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest) {
-        return resizeLine(id,diameter,limit,largest,(event,count)->{});
+        return resizeLine(id,diameter,limit,largest,(event,pipes,stepped)->{});
     }
 
     public int resizeLine(long id,double diameter,int limit,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest,
-            java.util.function.BiConsumer<WorldTopologyLedger.Event,Integer> queued) {
+            Resized queued) {
         var start=registrations().get(id);if(start==null||start.device().kind()!=TopologyCompiler.Kind.PIPE)return 0;
         var line=PhysicalFluidTopology.line(p->{var r=topology.latestAt(p);return r==null?null:r.device();},start.device(),limit);
         if(line==null)return -1;
         int width=com.wormzjl.icheme.science.equipment.RackGeometry.width(com.wormzjl.icheme.science.equipment.PipeSizes.drawn(diameter));
         for(var pipe:line)if(pipe.slots()>0&&pipe.slots()<width)return LANE_TOO_NARROW;
-        for(var pipe:line)if(diameter>largest.applyAsDouble(pipe)+1e-9)return NOZZLE_TOO_SMALL;
-        var edits=new ArrayList<WorldTopologyLedger.Edit>();
+        var edits=new ArrayList<WorldTopologyLedger.Edit>();int stepped=0;
         for(var pipe:line) {
-            var g=pipe.geometry();if(g.diameter()==diameter)continue;
-            var r=registrations().get(pipe.id());var resized=pipe.withGeometry(new PipeResistance.Geometry(g.length(),diameter,g.roughness(),g.minorLoss(),g.channels()));
+            double bore=Math.min(diameter,largest.applyAsDouble(pipe));if(bore<diameter-1e-9)stepped++;
+            var g=pipe.geometry();if(g.diameter()==bore)continue;
+            var r=registrations().get(pipe.id());var resized=pipe.withGeometry(new PipeResistance.Geometry(g.length(),bore,g.roughness(),g.minorLoss(),g.channels()));
             edits.add(new WorldTopologyLedger.Edit(pipe.id(),new WorldTopologyLedger.Registration(resized,r.spec(),Math.addExact(r.revision(),1))));
         }
-        if(!edits.isEmpty())queued.accept(submit(edits,topology.nextIdentity(),null),line.size());
+        if(!edits.isEmpty())queued.queued(submit(edits,topology.nextIdentity(),null),line.size(),stepped);
         return line.size();
     }
     /**
@@ -337,6 +360,21 @@ public final class PhysicalRegistry {
     public Optional<WorldTopologyLedger.Registration> at(PhysicalFluidTopology.Position position){return Optional.ofNullable(topology.latestAt(position));}
     /** The island that owns a device, or null; for a generator or a void in several islands, the lowest of them. */
     public Long owner(long device){return owners.get(device);}
+    /** The island that holds a cut desalter's port node ({@link DesalterCut#port}), or null. */
+    public Long portOwner(long node){return portOwners.get(node);}
+    /**
+     * {@code islands} with every island of each desalter unit one of them holds a port node of: the unit's vessel is no
+     * node, so its four port islands are one connected component of the registry through it, and an event that changes one
+     * of them recompiles all four (batch 2026-11-24-test-world-desalter, the island cut; batch 2026-11-26-desalter-unit).
+     */
+    private Set<Long> withCutGroups(Set<Long> islands) {
+        if(portOwners.isEmpty())return islands;
+        var groups=new HashMap<Long,Set<Long>>();
+        for(var e:portOwners.entrySet()){long d=DesalterCut.port(e.getKey()).desalter();groups.computeIfAbsent(d,x->new HashSet<>()).add(e.getValue());}
+        var out=new HashSet<>(islands);
+        for(boolean grew=true;grew;){grew=false;for(var group:groups.values())if(!out.containsAll(group)&&group.stream().anyMatch(out::contains)){out.addAll(group);grew=true;}}
+        return out;
+    }
     /** Every island a device belongs to (several only for a generator or a void, owner decision D17), in identity order. */
     public Set<Long> islands(long device){return Collections.unmodifiableSet(new TreeSet<>(islandsOf(device)));}
     /** The devices an island owns, in identity order. */
@@ -436,7 +474,7 @@ public final class PhysicalRegistry {
             }
         }
         var edited=new HashSet<Long>();for(var edit:edits)edited.add(edit.id());
-        var prepared=topology.queue(edits,touched,nextId,recovery);var affected=new HashSet<Long>();for(long id:touched)affected.addAll(standsFor(id,edited));
+        var prepared=topology.queue(edits,touched,nextId,recovery);var standing=new HashSet<Long>();for(long id:touched)standing.addAll(standsFor(id,edited));var affected=withCutGroups(standing);
         host.coordinator().fence(prepared.event().id(),prepared.event().tick(),affected);topology.commit(prepared);unapplied++;
         if(!built.isEmpty())validatedStock.put(prepared.event().id(),built);
         return prepared.event();
@@ -474,6 +512,7 @@ public final class PhysicalRegistry {
     private Set<Long> owners(WorldTopologyLedger.Event event) {
         var coordinator=host.coordinator();var affected=new HashSet<Long>(coordinator.fencedIslands(event.id()));
         var edited=edited(event);for(long id:event.touched())affected.addAll(standsFor(id,edited));
+        affected=new HashSet<>(withCutGroups(affected));
         for(long id:affected)if(!coordinator.hasFence(id,event.id()))coordinator.fence(event.id(),event.tick(),List.of(id));
         return affected;
     }
@@ -517,6 +556,8 @@ public final class PhysicalRegistry {
                 if(previous!=null&&previous.kind()==PassiveNetwork.NodeKind.RESERVOIR){destroyed.add(IslandSets.paddedNode(previous,models.get(edit.id()),model));if(additions.remove(edit.id())==null)removed.put(edit.id(),previous);}
             } else {
                 changed.put(edit.id(),Optional.of(replacement));
+                // A desalter unit's vessel is no node: its contents are the unit's (DesalterUnit), whatever its edit.
+                if(DesalterCut.cut(replacement)||DesalterCut.cut(old))continue;
                 boolean moved=old!=null&&!old.device().position().equals(replacement.device().position()),respecified=old==null||!old.spec().equals(replacement.spec());
                 if(old!=null&&old.device().kind()==com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.RESERVOIR) {
                     // A vessel rebuilt where it now stands or to another size (a layout refresh, batch
@@ -566,7 +607,7 @@ public final class PhysicalRegistry {
         var componentStock=new HashMap<Long,PassiveNetwork.Reservoir>();var componentCakes=new HashMap<Long,InlineFilter>();var origins=new HashMap<Long,IslandSets.Origin>();
         for(var record:component.values()) {
             long id=record.device().id();
-            if(record.device().boundary()) {
+            if(record.device().boundary()&&!DesalterCut.cut(record)) {
                 // A fixed boundary's state is the same in every island that holds it and nothing changes it: one met at the
                 // edge of the walk, whose islands the batch does not replace, is read from the registry's copy.
                 var state=stock.get(id);var on=models.get(id);if(state==null&&record.device().fixed()){state=fixedStates.get(id);on=fixedModels.get(id);}
@@ -583,9 +624,9 @@ public final class PhysicalRegistry {
                 componentCakes.put(id,cake);
             }
         }
-        addBurnerSinks(component.values(),componentStock,model);
+        addBurnerSinks(component.values(),componentStock,model);DesalterCut.boundaries(component.values(),componentStock,model);
         var compiled=PhysicalFluidTopology.compile(component.values().stream().map(WorldTopologyLedger.Registration::device).toList(),componentStock,componentCakes,
-                com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model),flowmeters,reliefs(component.values()),closedSides(component.values()),fouling(component.values()));
+                com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model),flowmeters,reliefs(component.values()),closedSides(component.values()),fouling(component.values()),outlets(component.values()));
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.topologyBatches);FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.topologyEvents,events.size());
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.compiledDevices,component.size());
         // The islands this batch splits: an original whose devices land in two or more of the new islands (owner decision
@@ -598,6 +639,7 @@ public final class PhysicalRegistry {
         var split=new HashSet<Long>();partsOf.forEach((holder,parts)->{if(parts.size()>1)split.add(holder);});
         var replacements=new ArrayList<IslandCoordinator.Replacement>();var replacementMembers=new LinkedHashMap<Long,List<Long>>();long nextId=topology.nextIdentity();
         var replacementContacts = new HashMap<Long, Map<PhysicalFluidTopology.BoundaryEnd, PhysicalFluidTopology.Contact>>();
+        var replacementPorts=new HashMap<Long,Long>();
         for(var island:compiled.islands())if(island.physicalIds().stream().anyMatch(selected::contains)) {
             // A fixed boundary the compile left alone (no connection in the part it compiled) keeps any island of it the
             // batch does not replace, and gets no island of its own; one with no such island is an island of one, as ever.
@@ -615,6 +657,7 @@ public final class PhysicalRegistry {
                     +": separate its parts to run it":null;
             var own=model.island(compounds);
             long id=nextId++;replacements.add(new IslandCoordinator.Replacement(id,PassiveNetwork.mintJunctions(IslandSets.onto(island.graph(),model,own,origins),own),own,held));replacementMembers.put(id,island.physicalIds().stream().sorted().toList());
+            for(var node:island.graph().reservoirs())if(DesalterCut.port(node.id())!=null)replacementPorts.put(node.id(),id);
             if (!island.boundaryContacts().isEmpty()) replacementContacts.put(id, island.boundaryContacts());
         }
         var eventIds=new LinkedHashSet<UUID>();for(var event:events)eventIds.add(event.id());
@@ -631,6 +674,7 @@ public final class PhysicalRegistry {
             for(var entry:origins.entrySet())if(fixedDevice(entry.getKey())){fixedStates.put(entry.getKey(),entry.getValue().node());fixedModels.put(entry.getKey(),entry.getValue().model());}
             for(long island:affected){var devices=members.remove(island);if(devices!=null)for(long device:devices)unbind(device,island);}
             replacementMembers.forEach((island,devices)->{members.put(island,devices);for(long device:devices)bind(device,island);});
+            portOwners.values().removeIf(affected::contains);portOwners.putAll(replacementPorts);
             affected.forEach(boundaryContacts::remove);
             boundaryContacts.putAll(replacementContacts);
             for(var record:removedRecords)chunkRemove(record);for(var record:addedRecords)chunkAdd(record);
@@ -658,6 +702,8 @@ public final class PhysicalRegistry {
      */
     private List<String> compounds(PhysicalFluidTopology.Island island,Set<Long> affected,Set<Long> split,Map<Long,IslandSets.Origin> origins) {
         var set=IslandSets.held(island.graph(),model,origins);
+        // A cut desalter's generator delivers what its accounts hold (DesalterCut.compounds), as a column outlet does.
+        for(var node:island.graph().reservoirs())if(DesalterCut.port(node.id())!=null)set.addAll(host.portCompounds(node.id()));
         for(long device:island.physicalIds()) {
             // W3b option A: a column or still outlet names Water whatever its account holds now, so its island is wet.
             if(fixedDevice(device)){set.addAll(host.portCompounds(device));continue;}
@@ -686,7 +732,7 @@ public final class PhysicalRegistry {
                 if(neighbor!=null&&record.device().joins(neighbor.device(),contact.cell(),contact.direction())&&seen.add(neighbor.device().id()))queue.add(neighbor);
             }
         }
-        return found;
+        return withCutGroups(found);
     }
     /**
      * Whether a device's island stands for everything connected to it, so a walk may stop there: it is owned, and not a

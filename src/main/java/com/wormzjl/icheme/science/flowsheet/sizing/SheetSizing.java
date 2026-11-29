@@ -241,8 +241,9 @@ public final class SheetSizing {
 
     static @Nullable EquipmentShape exportShape(@Nullable UnitSize size, Rating rating) {
         // A pump goes with its duty and its design speed, as the Build list shows it.
+        // A desalter goes at its operating point (batch 2026-11-24-test-world-desalter, D0).
         return size == null ? null : size instanceof PumpSizing.Size pump
-                ? PumpSizing.built(pump, PumpSizing.Duty.of(rating)) : UnitSize.built(size);
+                ? PumpSizing.built(pump, PumpSizing.Duty.of(rating)) : size instanceof DesalterSizing.Size desalter ? DesalterSizing.built(desalter, rating) : UnitSize.built(size);
     }
 
     /**
@@ -518,15 +519,30 @@ public final class SheetSizing {
             double pressure;
             try {
                 on = com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit.field(params);
-                pressure = com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit.pressure(params, stream(id, "in"));
+                var crude = stream(id, com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit.IN);
+                pressure = com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit.pressure(params, crude.empty() ? stream(id, com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit.WASH) : crude);
             } catch (com.wormzjl.icheme.science.flowsheet.FlowsheetFailure refused) {
                 return null;
             }
-            var in = stream(id, "in");
+            var crude = stream(id, com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit.IN);
+            var wash = stream(id, com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit.WASH);
+            var in = com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit.feed(thermo, crude, wash);
             var r = readings(id);
             var held = in.empty() || !(pressure > 0) ? in : thermo.heated(in, r.getOrDefault("power", 0.), pressure);
             var load = DesalterSizing.Load.of(held, stream(id, OIL), stream(id, "brine"), on, r.getOrDefault("wash", 0.), basis, thermo);
-            return sized(entry, DesalterSizing.Size.class, size -> DesalterSizing.rate(load, size), () -> DesalterSizing.auto(load));
+            var sized = sized(entry, DesalterSizing.Size.class, size -> DesalterSizing.rate(load, size), () -> DesalterSizing.auto(load));
+            // Its operating point is the run's at the desalter (batch 2026-11-24-test-world-desalter, D0, D7), whichever size it
+            // has: its pressure, its crude feed rate (kg/s) and its wash ratio, as its two inlet valves hold them: the crude
+            // inlet's mass and the wash water inlet's over it. A crude that carries its wash water (no wash inlet) gives what
+            // entered less its free water, and the free water over the oil by mass (the salt law's W).
+            var rating = sized.rating();
+            if (pressure > 0) rating = rating.with(DesalterSizing.PRESSURE, pressure);
+            if (!wash.empty() && crude.mass() > 0) rating = rating.with(DesalterSizing.FEED_RATE, crude.mass()).with(DesalterSizing.WASH_RATIO, wash.mass() / crude.mass());
+            else {
+                double ratio = r.getOrDefault("wash", 0.) / 100;
+                if (!in.empty() && in.mass() > 0) rating = rating.with(DesalterSizing.FEED_RATE, in.mass() / (1 + ratio)).with(DesalterSizing.WASH_RATIO, ratio);
+            }
+            return rating == sized.rating() ? sized : new SizedUnit(sized.size(), rating);
         }
 
         SizedUnit tank(String id, UnitEntry entry) {
@@ -630,9 +646,12 @@ public final class SheetSizing {
             return new SizedLine(line, choice.size(), choice.rating());
         }
 
-        /** The largest bore {@code end}'s nozzle takes, as its unit stands sized: a column's by its port, a boot drum's oil outlet. */
+        /**
+         * The largest bore {@code end}'s nozzle takes, as its unit stands sized: a column's by its port, a boot drum's oil
+         * outlet, any other unit's a nozzle's largest; with no unit at the end, the largest line (owner 2026-11-28, option F).
+         */
         double nozzle(Flowsheet.@Nullable End end) {
-            if (end == null) return PipeSizes.MAX_BORE;
+            if (end == null) return PipeSizes.MAX_LINE_BORE;
             var block = blocks.get(end.unit());
             if (block != null) return block.nozzle(end.port());
             if (!end.port().equals(OIL)) return PipeSizes.MAX_BORE;
