@@ -1739,6 +1739,22 @@ Their documents are on those branches, not on this one.
   **The parent's choice (the owner: 'no need to ask further'):** cold seed 6 is recorded as a new open hold and does
   not stop the merge; cold seed 431 is replayed once, alone; if it does not hold alone, the release commit follows.
   The merge into `main` stays local and unpushed, so the owner can still refuse it.
+- 2026-11-30 01:09: **cold seed 431 holds alone too; both cold holds are the campaign's two known flip seeds at their old
+  ticks** (the thread's replay, batch `81b468182`: island 42, committed 2,685, held at 2,785, wall deadline, as in the
+  lane). Read by the parent in the stored cold reports of older lanes (23 with seed 431, 22 with seed 6, under
+  `.claude/worktrees/*/tmp/`):
+  - Cold seed 431 held on the wall deadline at island 42 in 17 of 23, 2026-11-16 to 11-24, four at exactly end 2,785 /
+    committed 2,685. The final lanes of 0.36.0 (held at 3,485) and of the solute batch (held at 6,885) had it held, and
+    both merged. Clean in `main`'s last two lanes. At tonight's hold the island has no placeholder.
+  - Cold seed 6 held at island 39, committed 2,021 to 2,024, in 9 of 22 (as wall deadline; twice at exactly end 2,023 /
+    committed 2,021), on trees with no placeholder. Clean on `main` since 2026-11-24. The line above called it 'in the
+    batch's own first-fill area'; with these lanes that is too strong: older trees with minted junctions held at the
+    same tick. What holds is: this seed's first interval after the LNG generator's placement flips with how the
+    junctions start.
+  - Both are regressions against `main`'s 0.37.3 lane and neither is traced. Candidates: seed 6 as above; seed 431 a
+    step over the 3 s wall budget.
+  **The parent's choice:** both are open holds, stated in the batch README; the release commit follows. No trace run
+  and no fix in this batch: a held seed's one replay is made, and their diagnosis is a task of its own.
 
 ## Open items
 
