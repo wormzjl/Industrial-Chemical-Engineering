@@ -299,7 +299,25 @@ final class StartSeeds {
         if(laid==null)return flashSeeds(graph,modes,boundaryClosed,seeds,result,checkpoint);
         var restated=PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(laid,graph.pipes(),graph.scheduledTransfers()),model);
         var seeded=flashSeeds(restated,modes,boundaryClosed,seeds,result,checkpoint);
-        return new Seeded(seeded.states(),seeded.flashRestated(),restated);
+        return new Seeded(seeded.states(),seeded.flashRestated(),restated,minted(graph,restated));
+    }
+    /**
+     * The take's booking (owner, 2026-11-29: a take is a mint, like a compile's, booked at the fitting, and it charges no
+     * source): for each junction {@code restated} holds in place of {@code graph}'s placeholder, one boundary record at that
+     * junction of what its buffer holds ({@link PassiveNetwork#sizeJunctionHoldups} on what it took) less what the
+     * placeholder held, its ambient: amounts and energy, net. Nothing is booked at a fixed node, a vessel or a port; the
+     * records are what the step's ledger adds to the nodes as they stood before the take ({@code PassiveStepSolver.TakeLedger}).
+     */
+    static List<ConservativeTransport.BoundaryTransfer> minted(PassiveNetwork graph,PassiveNetwork restated) {
+        var records=new ArrayList<ConservativeTransport.BoundaryTransfer>();
+        for(int j=0;j<graph.reservoirs().size();j++) {
+            var before=graph.reservoirs().get(j);var after=restated.reservoirs().get(j);
+            if(after==before||!before.junction()||!before.inventory().placeholder()||after.inventory().placeholder())continue;
+            double[] held=before.inventory().moles(),buffer=after.inventory().moles(),net=new double[buffer.length];
+            for(int c=0;c<net.length;c++)net[c]=buffer[c]-held[c];
+            records.add(new ConservativeTransport.BoundaryTransfer(after.id(),net,after.inventory().internalEnergy()-before.inventory().internalEnergy()));
+        }
+        return records;
     }
     /** The least flow, kg/s, that brings something to a placeholder ({@link #taken}): a flow below it is still, as a fired
      * coil's ({@code FiredHeaters.STILL}) and a flare's ({@code Flares.NO_FLOW}). A shut line's start flows stand at 1e-33 to
@@ -315,8 +333,9 @@ final class StartSeeds {
      * pass before had moved from the placeholders into the tank, and D16 A's vapour lock shut its pump). A vessel that held
      * no fluid at the step's start sends nothing: an empty vessel's state is its ambient, not what it holds. Split at its seed's pressure on what they bring (their composition and enthalpy, a heated
      * connection's heat included), fluid only. Its buffer is then minted on that state, unsized here and sized by the
-     * mint's rule ({@link PassiveNetwork#sizeJunctionHoldups}), no longer a placeholder: nothing is booked (owner decision
-     * D46), so what it held never leaves it. Before, the placeholder's ambient nitrogen washed out into the vessel
+     * mint's rule ({@link PassiveNetwork#sizeJunctionHoldups}), no longer a placeholder. A take is a mint (owner, 2026-11-29):
+     * it charges no source and is booked at the fitting, what the buffer holds less the ambient it replaces ({@link #minted}).
+     * Before, the placeholder's ambient nitrogen washed out into the vessel
      * downstream (finding (N)): H-101's passes held 812 kg of it at the feed's opening. Null where nothing reaches it or
      * the split fails.
      */

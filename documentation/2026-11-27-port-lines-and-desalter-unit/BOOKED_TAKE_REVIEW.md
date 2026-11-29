@@ -189,3 +189,22 @@ LIQUID_HIGH_POINT_LOW top=12.0 top=92848.3535542517Pa/298.1731939128153K vapour=
 4. **No reader can tell the two apart.** `booked` sums every EXCHANGE at the port node into one entry per interval (R
    `:410-416`), logged as a gift. `rate(key,t,false)` and `room` read those gifts, so for RATE_TICKS the take reads as flow
    and raises the outlet's gift rate (R `:182-208`; the effect on the unit's cycle is C).
+
+## Step 3 expectations, written before the run (the parent's rule: a take is a mint, booked at its fitting, 2026-11-29)
+
+The build: `217495f7d` (the four files back to `498fc3963`), `cbae6c358` (TAKE-FILL), then the booking. The booking is one
+EXCHANGE per taken fitting, at the fitting: the buffer less the placeholder's ambient. The step's ledger reads the pre-take
+nodes with the records merged. Nothing is charged at any fixed node, vessel or port.
+- **G1:** two fittings take 19.0123 kg (the take's arithmetic is unchanged and the generator's start state is the pass
+  state's object). Records 19.0123 - 0.0225 kg (0.8028 mol of N2) = 18.990 kg. The generator is charged 0. Closure at
+  most 1e-12 / 1e-10. No N2 is left in the fittings.
+- **G5** (G1's line behind a port's valve, planned at 2 kg/s): the same buffers, the port charged 0. Risk: the planned
+  valve regulates into placeholders that send nothing before the opening. A hold there would be this rig's.
+- **G2:** four fittings, about 156.66 kg (rig) and 156.64 kg (slow), all declared. Top 3,185.49 Pa and 42.7995 kg/s, and
+  3,181.89 Pa and 24.9707 kg/s, as the take as built (the records move no state).
+- **G3:** 3 x 39.1538 kg declared, the tank charged 0, ring 49.4309 kg/s (the probe's 49.430894223565986).
+- **G4, 120 slices:** buffers 27.764, 27.779, 1.000 and 25.088 kg; the pump at about 27.79 kg/s; the tank about 10.3 MPa
+  at slice 119 (+0.49 MPa over the probe's 9.795 MPa at slice 79, at its 12 kPa a slice); about 3.7 transits.
+- **Pinned classes**, by name, in the same run: all pass. DesalterOperationTest:242-243 (`overdrawn`, `clamped` 0) hold
+  untouched, since no port is charged. Risk: PortLineFirstOpeningTest's attempt bounds (6, 2, 14), where the fill changes
+  what its fittings take.

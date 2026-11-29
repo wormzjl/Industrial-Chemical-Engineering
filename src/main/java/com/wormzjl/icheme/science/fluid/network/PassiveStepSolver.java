@@ -220,10 +220,35 @@ public final class PassiveStepSolver {
         /** Nothing handed on: every start point outside the pass loop's, and a pass's after its equations are built. */
         static final PassStart NONE=new PassStart(null,false,null);
     }
-    /** Seeds and the junctions {@link StartSeeds#flashSeeds} restated in them ({@link PassStart#flashRestated}; null for none). */
-    record Seeded(List<FluidThermodynamics.State> states,boolean[] flashRestated,PassiveNetwork graph) {
+    /** Seeds and the junctions {@link StartSeeds#flashSeeds} restated in them ({@link PassStart#flashRestated}; null for none);
+     * where placeholders were taken, the graph that holds their buffers and the take's records at the fittings
+     * ({@code StartSeeds.minted}: a take is a mint, booked at the fitting). */
+    record Seeded(List<FluidThermodynamics.State> states,boolean[] flashRestated,PassiveNetwork graph,List<ConservativeTransport.BoundaryTransfer> takeRecords) {
         /** Seeds on the graph they were formed on ({@code graph} null). */
-        Seeded(List<FluidThermodynamics.State> states,boolean[] flashRestated){this(states,flashRestated,null);}
+        Seeded(List<FluidThermodynamics.State> states,boolean[] flashRestated){this(states,flashRestated,null,List.of());}
+    }
+    /**
+     * What one solve's takes moved (owner, 2026-11-29: a take is a mint, booked at the fitting): the nodes as they stood
+     * before the first restatement that changed them, and the take's records. A take restates the step's start; the step's
+     * own ledger is read from these nodes with these records merged, so it covers the take. Solve-local: a refused step's
+     * retry starts from the unadvanced graph and takes afresh.
+     */
+    static final class TakeLedger {
+        final PassiveNetwork.Reservoir[] before;final List<ConservativeTransport.BoundaryTransfer> records=new ArrayList<>();
+        TakeLedger(int nodes){before=new PassiveNetwork.Reservoir[nodes];}
+        boolean empty(){return records.isEmpty();}
+        /** {@code graph} with every node a take changed as it stood before. */
+        PassiveNetwork beforeTake(PassiveNetwork graph) {
+            var nodes=new ArrayList<>(graph.reservoirs());for(int i=0;i<before.length;i++)if(before[i]!=null)nodes.set(i,before[i]);
+            return new PassiveNetwork(nodes,graph.pipes(),graph.scheduledTransfers());
+        }
+        /** {@code projection} with the take's records among its boundaries and its external amounts and energy. */
+        ConservativeTransport.Projection merged(ConservativeTransport.Projection projection) {
+            var boundaries=new ArrayList<>(records);boundaries.addAll(projection.boundaries());
+            var external=projection.externalMoles();double energy=projection.externalEnergy();
+            for(var record:records){var n=record.moles();for(int c=0;c<external.length;c++)external[c]+=n[c];energy+=record.totalEnergyJoule();}
+            return new ConservativeTransport.Projection(projection.inventories(),projection.states(),boundaries,external,energy,projection.pumpWork(),projection.filters(),projection.held(),projection.melted());
+        }
     }
     /**
      * What a solve fixes at its start and its equations, mode tests and balance read while a row is evaluated (S-02, batch
@@ -570,7 +595,8 @@ public final class PassiveStepSolver {
         var seeded=seeding.initialPhaseSeeds(graph,dt,checkpoint,reachable,modes,boundaryClosed);var seeds=seeded.states();
         // The placeholders this solve has taken (null while none): the carried points it writes stand on them (CarriedPoint#taken).
         boolean[] taken=seeded.graph()==null?null:new boolean[graph.reservoirs().size()];
-        graph=adopt(graph,graph,seeded.graph(),inputStates,taken);
+        var takes=new TakeLedger(graph.reservoirs().size());
+        graph=adopt(graph,graph,seeded,inputStates,taken,takes);
         var seen=new HashMap<PassKey,PassRecord>();
         // Constant for this solve: every pass keys on the same graph identity and component support.
         var pipeIdentities=identitiesOf(graph);int pipesHash=pipeIdentities.hashCode();
@@ -805,14 +831,14 @@ public final class PassiveStepSolver {
                 if(regulated.converged()){
                     balanceLawFlows=regulated.lawFlows();var laid=seeding.changedArrivals(graph,states,balanceLawFlows,-1,modes,boundaryClosed,dt,checkpoint);
                     seeds=laid.states();passStart=new PassStart(null,true,laid.flashRestated());
-                    if(laid.graph()!=null){if(taken==null)taken=new boolean[original.reservoirs().size()];original=adopt(original,graph,laid.graph(),inputStates,taken);}
+                    if(laid.graph()!=null){if(taken==null)taken=new boolean[original.reservoirs().size()];original=adopt(original,graph,laid,inputStates,taken,takes);}
                     carry=carry.withModes(List.copyOf(modes));continue;
                 }
             }
             if(changed){
                 seeds=states;
                 if(deviceChange>=0){var laid=seeding.changedArrivals(graph,states,lawFlows,deviceChange,modes,boundaryClosed,dt,checkpoint);seeds=laid.states();if(laid.flashRestated()!=null)passStart=new PassStart(null,false,laid.flashRestated());
-                    if(laid.graph()!=null){if(taken==null)taken=new boolean[original.reservoirs().size()];original=adopt(original,graph,laid.graph(),inputStates,taken);}}
+                    if(laid.graph()!=null){if(taken==null)taken=new boolean[original.reservoirs().size()];original=adopt(original,graph,laid,inputStates,taken,takes);}}
                 carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
             }
             // Decision D11: the phase-port segments this pass froze must be the ones its own converged flows land in
@@ -844,7 +870,7 @@ public final class PassiveStepSolver {
                         // (the nitrogen compressed to 500 to 730 kPa): the line is laid out afresh, and its next pass starts from
                         // the balance on what they took, as a solve with no carried point does (BalanceStart#balanceStart).
                         if(taken==null)taken=new boolean[original.reservoirs().size()];
-                        original=adopt(original,graph,arrived.graph(),inputStates,taken);
+                        original=adopt(original,graph,arrived,inputStates,taken,takes);
                         var adopted=emptying==null?original:PhaseActiveSet.emptyingGraph(original,emptying);
                         var start=balance.balanceStart(adopted,new ArrayList<>(modes),boundaryClosed,keep,checkpoint);
                         if(start.converged()) {
@@ -895,7 +921,10 @@ public final class PassiveStepSolver {
             if(maximumResidual>gate){SolverDiagnostics.count(SolverDiagnostics.equationGateRejections);throw new SparseNewton.Nonconvergence("Conservative reconstruction fails equation gate: "+maximumResidual);}
             // The ledger reads the island as it is: an emptying vessel is a vessel that ends empty, not the junction it stood
             // as in this pass.
-            observations.checkConservation(original,projection);
+            // A take is a mint booked at the fitting (owner, 2026-11-29): where this solve took placeholders, the ledger reads
+            // the nodes as they stood before the take, its records merged.
+            if(!takes.empty())projection=takes.merged(projection);
+            observations.checkConservation(takes.empty()?original:takes.beforeTake(original),projection);
             carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);
             acceptedPipes=pipeIdentities;acceptedNodeIds=nodeIds;
             var acceptedModes=new ArrayList<>(modes);
@@ -2373,21 +2402,25 @@ public final class PassiveStepSolver {
         return true;
     }
     /**
-     * {@code into} with each junction that the arrivals stage restated in {@code laid} from {@code from} (a placeholder that
+     * {@code into} with each junction that the arrivals stage restated in {@code seeded}'s graph from {@code from} (a placeholder that
      * took what reached it, {@code StartSeeds.taken}), and that junction's input state in {@code inputStates}: the step starts
-     * from that buffer, so its rows, its booking and the conservation check read it, and nothing is booked for it (owner
-     * decision D46). {@code into} itself where {@code laid} is null or restates nothing; {@code from} is the graph the
-     * stage read, the pass's own where a vessel empties ({@link PhaseActiveSet#emptyingGraph}). Each junction it restates is
-     * marked in {@code taken} (non-null where {@code laid} is).
+     * from that buffer, so its rows, its booking and its targets read it. A take is a mint (owner, 2026-11-29), booked at
+     * the fitting and charged to no source: its records ({@code StartSeeds.minted}) go into {@code takes}, and each junction
+     * it restates is kept there as it stood before, from which the step's ledger is read. {@code into} itself where
+     * {@code seeded} restates nothing; {@code from} is the graph the stage read, the pass's own where a vessel empties
+     * ({@link PhaseActiveSet#emptyingGraph}). Each junction it restates is marked in {@code taken} (non-null where the
+     * graph is).
      */
-    private static PassiveNetwork adopt(PassiveNetwork into,PassiveNetwork from,PassiveNetwork laid,List<FluidThermodynamics.State> inputStates,boolean[] taken) {
-        if(laid==null)return into;
+    private static PassiveNetwork adopt(PassiveNetwork into,PassiveNetwork from,Seeded seeded,List<FluidThermodynamics.State> inputStates,boolean[] taken,TakeLedger takes) {
+        var laid=seeded.graph();if(laid==null)return into;
         List<PassiveNetwork.Reservoir> nodes=null;
         for(int i=0;i<laid.reservoirs().size();i++) {
             var node=laid.reservoirs().get(i);if(node==from.reservoirs().get(i)||!node.junction())continue;
             if(nodes==null)nodes=new ArrayList<>(into.reservoirs());
+            if(takes.before[i]==null)takes.before[i]=into.reservoirs().get(i);
             nodes.set(i,node);inputStates.set(i,node.state());taken[i]=true;
         }
+        takes.records.addAll(seeded.takeRecords());
         return nodes==null?into:new PassiveNetwork(nodes,into.pipes(),into.scheduledTransfers());
     }
     /** The mint's junction states ({@link #balanceStarts}, null at a node that is not a junction) and which of them it left on
