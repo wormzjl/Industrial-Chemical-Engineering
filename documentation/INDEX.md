@@ -14,7 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
-| [2026-11-27-desalter-systems-review/](2026-11-27-desalter-systems-review/README.md) | Review of the three desalter attempts (in-island vessel, island cut, unit); cause by class; proposal for port lines, segregation and later units | Concluded 2026-11-27 |
+| [2026-11-27-desalter-systems-review/](2026-11-27-desalter-systems-review/README.md) | Review of the three desalter attempts (in-island vessel, island cut, unit); cause by class; proposal for port lines, segregation and later units | Concluded 2026-11-30; its batch `2026-11-27-port-lines-and-desalter-unit` merged as 0.38.0 |
 | [2026-11-27-port-lines-and-desalter-unit/](2026-11-27-port-lines-and-desalter-unit/README.md) | The desalter work restarted from `main`: standalone defect fixes, port-line start modes, burners, the desalter unit, the test world | Merged 2026-11-30 as 0.38.0 (final lane at `408f9152b`: 4,554 tests, 0 failed; cold seeds 6 and 431 open holds) |
 | [2026-11-28-engine-equipment-tweaks/](2026-11-28-engine-equipment-tweaks/README.md) | Prime mover efficiency rising with size (sourced law), the creative motor's shaft size, install on a vessel by click, valve item models, no data socket on a built column's parts, a flare's soot and rain from liquid by viscosity, pipes to 0.95 m, pasting copied JSON into a feed, no deposition from a solid too dilute for how fast it settles; control valve trims worn by cavitation and flashing | Merged 2026-11-29 as 0.37.3 |
 | [2026-11-29-process-cleaning/](2026-11-29-process-cleaning/README.md) | Clean keys removed; deposits leave by real procedures (washes, acid, decoke) | Keys removed, merged 2026-11-29 as 0.37.3; procedures on hold, owner choices open |
