@@ -1061,4 +1061,68 @@ class IntegrityTest {
         none.cadence(MachineHealth.CADENCE);
         assertEquals(0, none.integrity.wall(SIDE).rate(), "no fines: no erosion");
     }
+
+    private static final long RADIANT = 5, CONVECTION = 6;
+
+    /** A fired heater's coil {@code id} of side {@code side}, partnered with {@code partner} as placeUnit pairs them. */
+    private static WorldTopologyLedger.Registration coil(long id, HeatSides.Side side, long partner) {
+        int x = -60 - 10 * (int) (id - RADIANT);
+        var device = PhysicalFluidTopology.Device.builder(id, at(x), TopologyCompiler.Kind.HEAT_SIDE, PhysicalFluidTopology.Direction.NORTH, HeatSides.tubePassage(1, 6), new FlowControl.Passive())
+                .ports(List.of(port(x, PhysicalFluidTopology.ConnectionRole.INLET), port(x + 2, PhysicalFluidTopology.ConnectionRole.OUTLET)))
+                .heat(new HeatUnit(HeatSides.Unit.FIRED_HEATER, side, 100, partner)).build();
+        return new WorldTopologyLedger.Registration(device, FluidDeviceSpec.water(EventPathWorld.CATALOG), 0);
+    }
+
+    /** A fired heater's two coils and nothing that solves. */
+    private static Rig heater() {
+        var graph = new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(SUPPLY, 0, water(2e5), PassiveNetwork.NodeKind.GENERATOR)), List.of());
+        return new Rig(1, List.of(coil(RADIANT, HeatSides.Side.RADIANT, CONVECTION), coil(CONVECTION, HeatSides.Side.CONVECTION, RADIANT)), graph, new double[0]);
+    }
+
+    /**
+     * A fired heater has one wall (owner, 2026-11-29: "Single corrosion entity for furnace"): its radiant coil's record holds
+     * it and wears at the faster coil's rate, with that coil's mechanism; both coils read it, say its words, fail together
+     * when it is through and are renewed by a repair that names either; the convection coil keeps its own deposit and saves
+     * no loss, and a world saved with a convection coil's own loss loads with the larger of the two as the heater's.
+     */
+    @Test
+    void aFiredHeatersTwoCoilsShareOneWall() {
+        var rig = heater();
+        rig.integrity.rate(RADIANT, 1, Mechanism.SALT_DEPOSIT);
+        rig.integrity.rate(CONVECTION, 3, Mechanism.AERATED_WATER);
+        rig.cadence(100);
+        double loss = 3 * 5.0 / (500 * 3600);
+        for (long id : new long[]{RADIANT, CONVECTION}) {
+            var wall = rig.integrity.wall(id);
+            assertEquals(loss, wall.loss(), 1e-15, "the faster coil's rate, read from " + id);
+            assertEquals(3, wall.rate(), 1e-12);
+            assertEquals(Mechanism.AERATED_WATER, wall.mechanism());
+        }
+        assertEquals(loss, rig.ledger.integrity().get(RADIANT).wallLoss(), 1e-18, "the radiant coil's record holds the wall");
+        assertNull(rig.ledger.integrity().get(CONVECTION), "the convection coil saves no loss of its own");
+
+        double through = Metallurgy.CARBON_STEEL.allowance();
+        rig.integrity.set(CONVECTION, through, 2e-4, false);
+        assertEquals(through, rig.integrity.wall(RADIANT).loss(), 1e-12, "a loss set on either coil is the heater's");
+        assertEquals(2e-4, rig.ledger.integrity().get(CONVECTION).fouling(), 1e-12, "the convection coil keeps its own deposit");
+        assertEquals(0, rig.ledger.integrity().get(CONVECTION).wallLoss());
+        assertEquals("LEAKING: tube leak", rig.integrity.status(RADIANT));
+        assertEquals("LEAKING: tube leak", rig.integrity.status(CONVECTION));
+        rig.cadence(MachineHealth.CADENCE);
+        assertEquals(List.of(RADIANT, CONVECTION), rig.host.closed, "both coils close with the one wall");
+        assertEquals(List.of(RADIANT, CONVECTION), rig.host.released);
+        rig.cadence(MachineHealth.CADENCE);
+        assertEquals(List.of(RADIANT, CONVECTION), rig.host.closed, "once");
+
+        assertEquals(Integrity.Outcome.REPAIRED, rig.repair(CONVECTION));
+        assertEquals(0, rig.integrity.wall(RADIANT).loss(), "a repair naming the convection coil renews the heater's wall");
+
+        rig.ledger.integrity(Map.of(RADIANT, new WorldTopologyLedger.IntegrityFacts(.2, 0, false, 0, 0),
+                CONVECTION, new WorldTopologyLedger.IntegrityFacts(.5, 1e-4, false, 0, 0)));
+        var again = rig.reload(new Host());
+        assertEquals(.5, again.wall(RADIANT).loss(), 1e-12, "the larger loss is the heater's");
+        assertEquals(.5, again.wall(CONVECTION).loss(), 1e-12);
+        assertEquals(0, again.facts().get(CONVECTION).wallLoss());
+        assertEquals(1e-4, again.facts().get(CONVECTION).fouling(), 1e-12);
+    }
 }

@@ -12,6 +12,7 @@ Purpose: nine small tweaks and fixes and one design study and fixes the owner li
 - A simulator feed's Paste takes a composition copied as JSON on the system clipboard (added later the same day).
 - A solid lays a bed in a line only where its share times its deposition velocity reaches 1e-4 m/s, so finer and slower-settling solids ride at a higher share (added later the same day).
 - Control valve trims worn by cavitation and flashing: a design study, then its package 1 built (added later the same day).
+- A fired heater has one wall for corrosion, not one a coil (owner, 2026-11-29).
 
 Lane: equipment and rotating machinery. The batch touches these files:
 
@@ -24,6 +25,7 @@ Lane: equipment and rotating machinery. The batch touches these files:
 - The client models.
 - Deposition cut: `science/fluid/transport/SlurryTransport` and `SolidMobility`.
 - Paste JSON: `client/gui/flowsheet/SheetClipboard` and `StreamDoors`, `FlowsheetFile.crude`, `ProcessSimulatorScreen.init` and `FluidDeviceScreen.copyContents`.
+- Furnace wall: `runtime/fluid/Integrity` and `client/gui/common/FurnaceOverview`.
 - Valve trim wear: `science/integrity/ErosionLaw`, `science/machine/Wear`, `StepObservations`, `PassiveStepSolver.PipeObservation`, `FlowControl.ControlValve`, `runtime/fluid/MachineHealth`, `FluidView`, `ViewBuilder`, `DeviceMeters`, `DeviceColumn` and `FluidDeviceScreen`.
 
 Class: tweaks and defect fixes.
@@ -41,6 +43,7 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
 - [CONTROL_VALVE_DAMAGE_PLAN.md](CONTROL_VALVE_DAMAGE_PLAN.md): the damage mechanisms with a verdict each, what the game has (a regime read for sound, a trim worn by particles), candidate laws for cavitation and flashing run on the game's services, two packages and the owner's questions.
 - [CONTROL_VALVE_DAMAGE_REVIEW.md](CONTROL_VALVE_DAMAGE_REVIEW.md): package 1 as built: the two laws in `ErosionLaw`, σ and the outlet flash read on the solver's rows, the trim booking the three terms, the fault on the valve page, the tests and what is not covered.
 - [PASTE_JSON_REVIEW.md](PASTE_JSON_REVIEW.md): a feed's Paste reads the system clipboard's JSON first (owner's option A), the JSON it reads and refuses, and every copy writing JSON.
+- [FURNACE_WALL_REVIEW.md](FURNACE_WALL_REVIEW.md): one wall per fired heater: the faster coil's rate, one failure and repair, the convection coil's own deposit, the load-time fold, the one Overview reading.
 - [FLARE_LIQUID_REVIEW.md](FLARE_LIQUID_REVIEW.md): the flare's liquid law, its sources and anchors, the split of its releases, the new alarm, and a defect found on the way (the flare read an island's amounts against the world's list).
 
 ## Code areas
@@ -162,3 +165,4 @@ Status: built 2026-11-28 on `claude/engine-equipment-tweaks-1a734d`, not merged.
   - Of `affected.mjs select --since a9ddb18d3` (544 `test` classes, 9 `holdGates`, 10 `equipmentGates`, the solver regression), the changed classes' tests and their direct users ran: 34 `test` classes and the hold gates `HoldClassWorldsTest` and `CrudeUnitSampleTest` whole, 367 tests, all pass. `LanguageFilesTest` and `UnitTextTest` wait for the translation commit. The rest is left to the final lane.
   - The valve page rendered (`GuiPrototypes -Donly=integrity`, both themes, `tmp/gui-prototypes/`): the Trim group's new line stands under its meters.
 - 2026-11-28: the owner: "valve should use the new gui" (the render shown was the old door's prototype page). A control valve already opens on the process-equipment Overview; its Trim group now closes that pane after Readings and the instruments, as a vessel's Corrosion (`DeviceColumn.closing`), and the old page is gone. Rendered at both sizes and themes (`process-equipment-overview-remaining-valve`). `DeviceColumnTest`, `DeviceMetersTest`, `HelpCoverageTest`, `DeviceTourTest`, `StillDoorTest`, `FluidGuiConsistencyTest` and `KitLayoutTest`, 79 tests, pass.
+- 2026-11-29: the owner: "Single corrosion entity for furnace", then "Engine: one wall record". The radiant coil's record holds the heater's wall at the faster coil's rate; both coils fail and are repaired together; the convection coil keeps its deposit; a saved convection loss folds into the wall on load; the furnace Overview shows one Corrosion reading. `IntegrityTest` (a new case), `FurnaceOverviewTest`, `DeterministicMathSourceTest`, `EquipmentRepairTest`, `HeatSideCokingTest`, `DecokeEngineTest` and `FurnaceOverviewDataTest` pass; the rest of `Integrity`'s fan-out is the final lane's ([FURNACE_WALL_REVIEW.md](FURNACE_WALL_REVIEW.md)).

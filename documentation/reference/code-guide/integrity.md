@@ -22,7 +22,9 @@ index; `ErosionLaw` gives particle erosion; `FoulingLaw` the Kern–Seaton depos
 
 `runtime/fluid/Integrity` books them on the walls of constructed equipment: a device a structure registers with its
 nozzle ports (never a one-block device, a pipe or a port lane) that is a closed vessel, a heat side or a machine that
-wears. Each has a wall loss (mm), a fouling deposit (m²K/W) and `wrecked` as facts; its rates are state. A wall through
+wears. Each has a wall loss (mm), a fouling deposit (m²K/W) and `wrecked` as facts; its rates are state. A fired heater's
+two coils share one wall: the radiant coil's record holds it (`holder`, `member`) and wears at the faster coil's rate
+(`wallRate`, `wallMechanism`); the convection coil keeps its own deposit and saves no loss. A wall through
 fails by the failure its kind already has; a blast wrecks the structure for good; the Equipment Constructor's repair
 and cleaning are queued engine events, accepted only while every device is idle and every vessel empty. A control
 valve's trim (particles, cavitation and flashing) and a mover's `SOLIDS` fault wear the machine health of
