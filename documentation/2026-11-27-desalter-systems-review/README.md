@@ -1394,6 +1394,11 @@ Their documents are on those branches, not on this one.
   in this order: (1) a baseline, G4's rig on the take as built, hydraulics only, one run (a new rig's baseline, not a proof
   run with a fix off); (2) only if that passes, the payer's closed state as its seed and one rerun on the committed tree
   without prints, G1 to G3 and `LiquidHighPointTest` in the same run; (3) stop and report either way. Or stop Route D.
+- 2026-11-29 22:27: **the owner: "Yes, baseline first".** Sent to the build thread (`tmp/port-lines-briefs/DONOR-PAYS-G4.md`):
+  step 1, one baseline run of G4's rig on the take as built (a scratch branch, `claude/donor-pays-g4-baseline-scratch`, hydraulics
+  only); if it holds, stop: G4 is then no verdict on Route D. Step 2, only if it passes: a vessel that pays is seeded by its
+  closed state, then one run on the committed tree without prints, G1 to G4 and `LiquidHighPointTest`; if G4 holds again, stop
+  for good. A dated section in `DONOR_PAYS_REVIEW.md` either way.
 
 ## Open items
 
