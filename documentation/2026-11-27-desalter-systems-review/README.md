@@ -1565,6 +1565,20 @@ Their documents are on those branches, not on this one.
     same call; the walk back through ordinary junctions (never run under a gate) leaves, and such an arrival is declared
     at the fitting. A gate G5 for a port-rooted take is added. Step 3, the build, is started: the take's fill as its own
     first commit, then the records, the gates, the pinned classes in one run.
+- 2026-11-29 23:30: **the parent's final choice of the record: nobody pays; every take is booked at its own fitting.** The
+  thread reported two facts while building (read): in the solver a unit's port is a GENERATOR node, told apart only by the
+  interval's PortPlan map; and the high-point line is generator, a minted fitting, the pump, four placeholders, so with no
+  walk back through an ordinary junction its generator pays nothing, as on most real lines. So "a generator pays" needs a
+  walk no gate has run and a lookup that keeps every kind of unit port out. The choice, open to the owner's veto: one
+  EXCHANGE record per taken fitting, at the fitting, net (the buffer less the placeholder's ambient); no source is ever
+  charged, as at a compile's mint, which is the owner's ruling. This replaces "a generator or a port pays" (told to the
+  owner at 22:55) and "only a generator, directly" (told at 23:26): **the owner is told again.** Read by the thread: the
+  kind is EXCHANGE (`FluidCheckpointCodec` saves the kind by ordinal, :756, so an appended kind would change state format
+  56); both failed gates' ledgers sum every kind (`DenseFluidGameTests` 150-153; the lane's `HoldFuzzTest`, :457);
+  `IslandCertificate:133` flags a material EXCHANGE at a node that is not fixed, so the take's interval gets no
+  certificate. On the batch branch so far: `217495f7d` (the four production files back to `498fc3963`, Route D's term
+  out) and `cbae6c358` (the take's fill, identical to the measured scratch `8f446eb1f`). Every gate now also asserts that a
+  fixed node's record over the take's interval is exactly what its pipes carried.
 
 ## Open items
 
