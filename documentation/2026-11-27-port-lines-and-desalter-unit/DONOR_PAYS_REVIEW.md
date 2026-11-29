@@ -156,3 +156,28 @@ None of the answers broke D1 to D10.
 - Transit 80.1 kg / 27.67 kg/s = 2.89 s; 69 slices after the take = 6.9 s = **2.38 transits, short of 3**.
 - Against the expectations: the take converged (expected yes); the flow (27.7 kg/s) is below the 37 kg/s three transits need
   in 80 slices. The verdict as written fails on the transit count alone, not on a hold.
+
+### Step 2 expectations, written before the run (the parent's decision (b): G4 at 120 slices, 2026-11-29)
+
+The change: a vessel that pays is seeded by its closed state (`StartSeeds`, before `flashSeeds`, the one return every
+adopting site reads). The pass derives each node's phases from its seed (`PassiveStepSolver.java:644`), so the paid
+tank's phases follow it. The bill's own closure is unchanged, so its share is unchanged.
+- **G4's share:** s = 0.5 again (most likely; the inputs of the bill's closure do not change). The tank pays about 41.6 kg
+  (half of about 83 kg; the base's buffers were 80.1 kg in all): 707.1 -> about 665.5 kg. That is two-phase near
+  5.4 MPa and 291 K with about 0.095 m3 of vapour (slice 10's state at 665.51 kg). At s = 1 it would be about 627 kg and
+  0.17 m3 of vapour. The test prints each buffer against the base's and D5's cap (0.5 x 707 / 80.1 = 4.4, so 1): a share
+  below the cap means the closure refused the full bill, since a halving comes only from a refused closure.
+- **The pump on that suction:** in slices 0 to 10 a two-phase tank kept it CLOSED or INLET_WRONG_PHASE. So I expect it to
+  stop in the take's step or the next one. The charge (605 kg/s) refills the 41.6 kg in about 0.07 s, the tank is
+  liquid-full again, and the pump restarts within slice 11 or 12. From there it runs like the base: about 27.7 kg/s and
+  9.0 MPa, rising with the heater.
+- **The tank's temperature (D4):** the buffers are sized at the arriving state, about the tank's own, so the bill takes
+  about the tank's specific energy. The vapour that opens cools the liquid slightly: below 1 K.
+- **G4's verdict:** every slice whole; about 108 slices after the take at 2.9 s a transit gives about 3.7 transits;
+  closure 1e-12 / 1e-10.
+- **G1 and G2** have fixed roots, no payer: the same digits as stage 1 (G1 19.012276959572855 kg; G2 3,185.49 Pa,
+  42.79948 kg/s and 3,181.885 Pa, 24.970701871802497 kg/s).
+- **G3's tank** is a vessel root: its seed is now its closed state (6 kg after paying 5 kg). The buffers stay 5.0 kg; the
+  refused steps (2) and the ring flow (49.43 kg/s) may move in the last digits.
+- **LiquidHighPointTest** takes from a generator (a fixed root): the seed change does nothing there. Its placeholder
+  cases print as on the stage-1 tree, within the bounds (3,170 +- 60 Pa).
