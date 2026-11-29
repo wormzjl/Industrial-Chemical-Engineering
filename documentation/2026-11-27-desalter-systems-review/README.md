@@ -1310,6 +1310,18 @@ Their documents are on those branches, not on this one.
   - Where design A stands: five stops; to finish it needs the filling term and a high point that keeps its vapour
     pressure beside a filling fitting, which fails at 25 kg/s and held at 42.8 kg/s only until the next fitting
     turned full. The cost is not bounded. The route goes back to the owner.
+- 2026-11-29 21:08: the control of run 2 (the trace thread's run 3, its last; section 3 of
+  `tmp/trace-26/REPORT.md`; its tree clean at `d7344b5db`). Measured: the same 25 kg/s rig on `498fc3963`, the take
+  as built with no patch, passes: a steady siphon from the first slice, the top at 3,182 Pa, 24.97 kg/s in every
+  pipe, no hold in 150 slices, no placeholder left. So run 2's hold is the fill's own: under the take the high
+  point's vapour-pressure path stands at this pump; under the fill the hand-over at a state near the dead head
+  leaves it no root.
+  - Where that leaves design A, for the owner: five stops; to finish it needs the filling term (about 120 to 180
+    lines, a candidate) and a high point that keeps its vapour pressure beside a filling fitting; the 13 unit
+    gates, the port-line test, the build plan's steps 2 and 3, the second lane and a world run have not run on
+    this tree. The cost is not bounded. Option (a) is not a route on its own: its pump never primes on a drive
+    start (measured), and a drive start is the ordinary start (read). Donor pays is not read; the take between
+    two intervals is read as feasible, not designed, and not exact.
 
 ## Open items
 
