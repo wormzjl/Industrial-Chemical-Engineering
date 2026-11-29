@@ -118,7 +118,7 @@ class PlaceholderTakeClosureTest extends PortFixture {
     private void lineGate(String name,boolean port) {
         var graph=line(port);
         Map<Long,PortPlan> plans=new HashMap<>();
-        if(port){double[] n=new double[mw.length];n[water]=1;plans.put(1L,new PortPlan(1,10,2,358.7,n));}
+        if(port){double[] n=new double[mw.length];n[water]=1;plans.put(1L,new PortPlan(1,1,2,358.7,n));}
         var settings=PassiveIntervalSolver.Settings.defaults();
         var solver=new PassiveIntervalSolver(model);PassiveIntervalSolver.Result committed=null;
         for(int slice=0;slice<5;slice++) {
