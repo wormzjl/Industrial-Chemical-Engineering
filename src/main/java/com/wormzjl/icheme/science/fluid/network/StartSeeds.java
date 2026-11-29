@@ -303,7 +303,7 @@ final class StartSeeds {
     }
     /**
      * The take's booking (owner, 2026-11-29: a take is a mint, like a compile's, booked at the fitting, and it charges no
-     * source): for each junction {@code restated} holds in place of {@code graph}'s placeholder, one boundary record at that
+     * source): for each junction {@code restated} holds in place of {@code graph}'s placeholder, one {@code MINT} record at that
      * junction of what its buffer holds ({@link PassiveNetwork#sizeJunctionHoldups} on what it took) less what the
      * placeholder held, its ambient: amounts and energy, net. Nothing is booked at a fixed node, a vessel or a port; the
      * records are what the step's ledger adds to the nodes as they stood before the take ({@code PassiveStepSolver.TakeLedger}).
@@ -315,7 +315,8 @@ final class StartSeeds {
             if(after==before||!before.junction()||!before.inventory().placeholder()||after.inventory().placeholder())continue;
             double[] held=before.inventory().moles(),buffer=after.inventory().moles(),net=new double[buffer.length];
             for(int c=0;c<net.length;c++)net[c]=buffer[c]-held[c];
-            records.add(new ConservativeTransport.BoundaryTransfer(after.id(),net,after.inventory().internalEnergy()-before.inventory().internalEnergy()));
+            records.add(new ConservativeTransport.BoundaryTransfer(after.id(),net,after.inventory().internalEnergy()-before.inventory().internalEnergy(),SolidInventory.EMPTY,0,
+                    ConservativeTransport.BoundaryTransfer.Kind.MINT));
         }
         return records;
     }

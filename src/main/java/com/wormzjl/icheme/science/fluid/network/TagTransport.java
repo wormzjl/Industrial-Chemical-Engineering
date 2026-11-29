@@ -67,9 +67,12 @@ public final class TagTransport {
      * liquid). An ion is dissolved in free water: the water dissolved in the oil is single molecules and carries none.
      */
     static final int ALL = 0, LIQUID = 1, GAS = 2, FREE = 3;
-    /** The removal kinds a boundary can book against a vessel or junction, in this order in {@link Rows#removed}. */
+    /** The removal kinds a boundary can book against a vessel or junction, in this order in {@link Rows#removed}. A take's
+     * {@code MINT} record (owner, 2026-11-29) removes the placeholder's ambient whole, in every scope, as a flush does, and
+     * what it adds is booked at the model's default contents, as every boundary's positive amounts are: a compile's mint
+     * holds the defaults. */
     static final List<BoundaryTransfer.Kind> REMOVALS = List.of(BoundaryTransfer.Kind.EXCHANGE, BoundaryTransfer.Kind.FLUSH,
-            BoundaryTransfer.Kind.VENT, BoundaryTransfer.Kind.SPILL, BoundaryTransfer.Kind.ATMOSPHERE);
+            BoundaryTransfer.Kind.VENT, BoundaryTransfer.Kind.SPILL, BoundaryTransfer.Kind.ATMOSPHERE, BoundaryTransfer.Kind.MINT);
 
     // ---------------------------------------------------------------------------------------------------------------
     // The core, on plain arrays.
@@ -445,7 +448,7 @@ public final class TagTransport {
                         double liquid = held[LIQUID][i][c];
                         removed[k][FREE][i][c] += liquid > 0 ? out * (held[FREE][i][c] / liquid) : out;
                     }
-                    case FLUSH -> { removed[k][ALL][i][c] += out; removed[k][LIQUID][i][c] += out; removed[k][GAS][i][c] += out; removed[k][FREE][i][c] += out; }
+                    case FLUSH, MINT -> { removed[k][ALL][i][c] += out; removed[k][LIQUID][i][c] += out; removed[k][GAS][i][c] += out; removed[k][FREE][i][c] += out; }
                     case EXCHANGE -> {
                         double all = held[ALL][i][c];
                         removed[k][ALL][i][c] += out;

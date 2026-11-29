@@ -101,6 +101,9 @@ class PlaceholderTakeClosureTest extends PortFixture {
      * fixed node is charged by it; no taken fitting holds a component its sources did not hold. */
     private void checkTake(String name,PassiveNetwork start,PassiveNetwork after,PassiveIntervalSolver.Result result,Take take) {
         assertTrue(take.buffersKg()>0,name+": the take wrote buffers");
+        for(int j:take.fittings()){long id=start.reservoirs().get(j).id();int records=0;
+            for(var b:result.boundaries())if(b.nodeId()==id){records++;assertEquals(ConservativeTransport.BoundaryTransfer.Kind.MINT,b.kind(),name+": fitting "+id+"'s record is a MINT");}
+            assertEquals(1,records,name+": fitting "+id+" holds one take record");}
         assertEquals(take.buffersKg(),take.recordKg()+take.ambientKg(),1e-9*take.buffersKg(),name+": the fittings' records and their ambient sum to their buffers");
         for(int i=0;i<after.reservoirs().size();i++) {
             var node=after.reservoirs().get(i);if(node.junction())continue;
