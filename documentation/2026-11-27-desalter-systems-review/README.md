@@ -1700,6 +1700,22 @@ Their documents are on those branches, not on this one.
   More open items: MINT on a tagged island has no gate of its own (one campaign seed exercises it); no run shows the
   minted tag amounts (the report prints no records; only the closure is measured, and 0.2791 and 0.2525 kg/kg stay
   candidates).
+- 2026-11-30 00:34: **the owner: 'Yes, merge main in', then 'do merge prep and merge to main when done, no need to ask
+  further'.** The parent's preview of the merge of `main` (`abf489f7b`, 0.37.3) into the batch (`967c0ed2e`), by
+  `git merge-tree` with no worktree touched: 47 files changed on both sides, 19 conflict (`NetworkProtocol`,
+  `ValveGeometry`, two codec tests, `layouts.txt`, CHANGELOG, INDEX, FORMATS, 11 code guide chapters). Read:
+  - FORMATS: `main` changed only the protocol rows (27 to 29); the batch has state 56, shape fields 19, protocol 28.
+    No number was taken twice for different content.
+  - `layouts.txt`: 157 rows, 5 changed only on `main`, 8 only on the batch, none on both.
+  - `main` added no reader of boundary kinds; its solver change is observational (`PipeObservation.ValveWear`).
+  The parent's choices (the owner's word covers them; each can be changed before a push): protocol `icheme-30` for
+  the two together; version 0.38.0 (a new unit and a solver change); the final lane as part of the merge preparation
+  (the skill: it has run once on the final code; the first lane failed on code that is gone); the AGENTS.md line: 'A
+  junction built on an empty line is filled when flow first reaches it. That fill is a mint: it is booked as one MINT
+  boundary record at the fitting, and no source, vessel or port is charged.'
+  Brief `tmp/port-lines-briefs/MERGE-AND-RELEASE.md`, sent 00:34 to the same thread (Opus high; it holds the batch's
+  worktree and waits on the compile and the lane): the merge, the preparation brought up to date, the lane once, the
+  release commit. The parent then merges into `main` locally. No push.
 
 ## Open items
 
