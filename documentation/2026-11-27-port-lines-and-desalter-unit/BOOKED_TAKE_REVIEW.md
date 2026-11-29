@@ -98,3 +98,41 @@ A donor vessel that held no fluid at the step's start delivers nothing.
 - **Fixed roots** (LiquidHighPointTest, PlaceholderJunctionTest): the generator's node state is the object the seeds hold
   (R `StartSeeds.java:59-61` at `498fc3963`), so every digit is unmoved: 3177.7857732209404 Pa and 42.79968254439787 kg/s
   into the vessel, the void and gas lines as stored.
+
+## TAKE-FILL measured (one run, scratch `8f446eb1f` with the change, prints `2067b6c45`; stopped on a digit)
+
+**Both kill checks pass. A fixed-root digit moved in the last place, so by the stop rule this is a stop for the parent.**
+Neither the CO2 loop GameTest, seed 431 nor the port line in a world is certified.
+- **The ring primes.** The tank's start state is 10.000 kg of water with no N2. Its pass state held 7.32e-2 mol of N2
+  (M). Each fitting takes water only, liquid, vapour fraction 0, at rho 997.04 kg/m3 and 100 m/s: 39.1538 kg each, 117.46 kg
+  in all (M, as expected). The pump runs MOVER_LAW from slice 10, 49.4309 kg/s to slice 29. Every slice is whole (slice 10:
+  3/2 substeps). The tank holds water only (M).
+- **The CO2 rig does not hold.** 80 slices whole; the take in slice 11 (13/6 substeps); 27.79 kg/s at the pump (M).
+  - At the take the tank's start state is 707.10 kg of CO2 at 5.84 MPa, no N2. Its pass state is 710.53 kg at 6.27 MPa
+    with **0.8404 mol of N2** (M). That N2 is what the take as built minted into the buffers, about 0.1 mol over 80 kg (C,
+    computed).
+  - Buffers 27.764, 27.779, 1.000 and **25.088 kg**, against the baseline's 27.785, 27.786, 1.000 and 23.542 (M). The
+    fourth is +6.6 %, outside my 2 % expectation; it is fed through the heater and cooler from the third fitting, and the
+    cause is not traced (C).
+  - Transits 2.34 in 80 slices (baseline 2.38): the rig's length, as before, not a hold.
+- **Fixed roots.** PlaceholderJunctionTest: 5 of 5 pass. LiquidHighPointTest: 5 of 5 pass. Its four plain lines and their
+  digits are identical to the stored output. **Its three placeholder lines moved in the last one or two digits:**
+  - into the vessel: top 3177.7857732209404 -> 3177.7857732208445 Pa; flow 42.79968254439787 unchanged;
+  - into the void: 3177.7857726779635 -> 3177.7857726778393 Pa; flow +1 ulp;
+  - with N2: 12036.28873281008 -> 12036.288732810017 Pa; flow 42.39424390360953 -> ...951.
+  - Every change is 3e-14 relative or less, within every bound (3,170 +- 60 Pa, 42.8 +- 0.2 kg/s).
+  - **Confound:** the stored lines are from the Route D tree (`82b5392d0`), whose bill re-mints a fixed root's buffer from
+    the root's per-kg stream. No full-digit output of the take as built exists. So the move may be D against `498fc3963`,
+    or the change (a fitting fed by a fitting taken in an earlier call reads that donor's start state, not its pass state).
+- **The three reads (R at `498fc3963`):**
+  1. The stage reads `graph`. At the solve's first seeds that is balanceStart's graph (PSS:557, 570), which restates
+     junction states only and keeps inventories (BalanceStart:710-721). Later sites read `original` or its emptying graph
+     (PSS:596, 606): the takes adopted (808, 815, 847), and an emptying vessel kept at its state as a JUNCTION
+     (PhaseActiveSet:193). So a vessel donor is read at its input state everywhere. That also drops the 1e-12 entry traces
+     the vessel seeds carry (SS:63-66). An ordinary junction donor is read at the balance's or the step's start state; its
+     inventory is the truer composition (C). After a cold rate seed: not read (C).
+  2. An empty source: without a guard the ambient's state would be read. The change therefore skips a donor vessel that
+     holds no fluid at the step's start (`holdsNoFluidVessel`). Then `mass` is 0, `taken` returns null, and nothing is
+     taken in that pass (R). **This guard is part of the one change.**
+  3. A fixed node's seed is its node state (SS:59-61), the same object at the first site. At the converged-pass site the
+     point's object may differ (C). The plain lines are identical (M).
