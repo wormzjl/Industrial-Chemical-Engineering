@@ -630,8 +630,8 @@ merge without per-package approval.
   junction (`TagTransport.java:426`). `BOOKED_TAKE_REVIEW.md`.
 - 2026-11-30: TAKE-KIND (BOOKED-TAKE step 4): the take's record is its own kind, MINT (ordinal 10, FORMATS state 56),
   removed whole by the tag pass and added at the default contents (`02e67febf`). Run 1 passes (2,327 + 89 tests). Seed 431
-  closes mass and tags (3.3e-16, 3.5e-16) and holds island 40 at 2,010, as its baseline (92009e62c) did. Run 3 waits for
-  the parent. `BOOKED_TAKE_REVIEW.md`.
+  closes mass and tags (3.3e-16, 3.5e-16) and holds island 40 at 2,010, as its baselines (92009e62c, main's 0.37.3 lane) did: the
+  seed's own (the parent's (c)). The dense GameTests pass 4 of 4. `BOOKED_TAKE_REVIEW.md`.
 
 
 ## Open items

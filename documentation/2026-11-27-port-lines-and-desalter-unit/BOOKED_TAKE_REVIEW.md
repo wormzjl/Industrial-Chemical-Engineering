@@ -356,17 +356,15 @@ world, nor any lane.
     0.9 S0 x 0.7 to 3.2 t at a typical 90 % removal.
   - **The source's own** (the physics; not built): exact at every fitting.
 
-## TAKE-KIND measured (2026-11-30; code `02e67febf`; one run each; a stop before run 3)
+## TAKE-KIND measured (2026-11-30; code `02e67febf`; one run each)
 
-**MINT closes the tag ledger on seed 431. Island 40 holds at the end, as it did in the baseline. Run 3 not run.**
-- **Reads** (R):
-  - The only exhaustive switch on `BoundaryTransfer.Kind` is TagTransport's removal switch, now `case FLUSH, MINT`.
-    `Releases`' switch has a default, so MINT is not released.
-  - IslandCertificate (`rate`, `cracks`: SOLUTE only; :133 counts MINT at a junction as a flush), Integrity (DEPOSIT
-    only), DesalterCut, ColumnOperation and Stills (EXCHANGE only) ignore MINT. IslandSets copies kinds and ids unchanged.
-  - PIS keeps boundaries as a list (:306, 399, 449). `TakeLedger.merged` prepends the records with their kind.
-  - A placeholder's tags are null, read as the defaults (TT:360). An untagged island skips the pass (TT:332-337).
-  - Both GameTest ledgers sum every kind.
+**All three runs pass. MINT closes seed 431's mass and tags. Island 40's hold is the seed's own (the parent's (c)).**
+- **Reads** (R): the only exhaustive switch on `BoundaryTransfer.Kind` is TagTransport's removal switch, now
+  `case FLUSH, MINT`; `Releases`' has a default (MINT not released). IslandCertificate (`rate`, `cracks`: SOLUTE only;
+  :133 counts MINT at a junction as a flush), Integrity (DEPOSIT only), DesalterCut, ColumnOperation, Stills (EXCHANGE
+  only) ignore MINT. IslandSets copies kinds and ids. PIS keeps boundaries as a list (:306, 399, 449); `TakeLedger.merged`
+  prepends the records with their kind. A placeholder's tags are null, read as the defaults (TT:360); an untagged island
+  skips the pass (TT:332-337). Both GameTest ledgers sum every kind.
 - **Diff** (17+/7-): ConservativeTransport +4/-1 (MINT appended, ordinal 10); StartSeeds +3/-2 (records of kind MINT);
   TagTransport +6/-3 (`REMOVALS` + MINT, `case FLUSH, MINT`); PlaceholderTakeClosureTest +3 (one MINT per fitting);
   FORMATS state 56 row.
@@ -374,25 +372,27 @@ world, nor any lane.
   CrudeUnitSampleTest's 5 nested), 89 tests; 0 failed. G1 18.989788004310164 kg, G3 49.430894223565986 kg/s, G2's and
   G4's digits as step 3: met. Limit: chain-100 and ConservativeTransport's other loaders wait for the lane.
 - **Run 2, seed 431** (coking line, `-PholdFuzzSeeds=431`, 240 slices; `tmp/two-gates/coking-431-mint-report.txt`):
-  - Expected (the brief): no exception, each interval within the bound, end 2,110 with no hold. Takes and minted kg: the
-    report cannot show them (TWO-GATES (d)).
-  - Measured (M): no exception. Mass closure 3.3e-16, tags 3.5e-16 (worst ticks 1,504-1,508, island 33, -3.6e-13 kg of
-    1,065 kg). Refused 0. End 2,110, **holds 1, e:new**: island 40, committed 2,010, held to 2,110. Status: "Newton line
-    search stalled at residual 155.6" (stalls 15, Newton limit 4, one BE state change). Island 28 STEADY.
-  - **The baseline held too** (R `solute-t2-ab78eb/tmp/final-lane/hold-trace/head/campaign-coking-random-report.txt:190`,
-    commit 92009e62c, the same line and slices). Seed 431 ended at 2,110 with holds 1, e:new: island 40, committed
-    2,010, status "wall deadline" (34 seeds on 8 threads). Closure 3.7e-16 and tags 3.6e-16, worst ticks 1,508-1,516.
-    "No hold" in TWO-GATES:37 and in my expectations was a misreading of that report.
-  - Island 40 now beside the baseline (M): the same 14 nodes, no placeholder. Crude generator -> junction 3: 76.1 against
-    77.9 kg/s. Tank 26: 518.9 against 528.3 kg. Tank 10: 45.2 against 42.6 kg (377.0 against 355.6 kPa). The course
-    moved after the take (the empty-source guard; C) by 1-6 %.
-  - Where (C): the same hold, at the same island and the same committed tick. Alone, the Newton stall is reached before
-    the wall deadline is. It is 636 ticks after the first take and 227 after the last placement. It is not traced, and it
-    is not a defect in the new code: no fix.
-- **Run 3** (the dense namespace): not run. Its pass criterion is not changed by this.
-- **For the parent:** run 2 matches the real baseline, but not the brief's pass line. (c), recommended: take 431's hold
-  as the seed's own (pre-existing, e:new) and run run 3. (a) A traced replay of island 40 at 2,010, prints only, on a
-  scratch branch, for the hold itself.
-- **Open:** the 431 mint question (no record in the report); LiquidHighPointTest's digits on the final tree; the
-  empty-source guard has no gate of its own; the three-option tag effect is the owner's; the CO2 rig's fourth buffer
-  (+6.6 %); the lock's one-slice opening; island 40's pre-existing hold.
+  - Expected: no exception, each interval within the campaign's bound. The report cannot show takes or minted kg.
+  - Measured (M): no exception, refused 0. Mass closure 3.3e-16, tags 3.5e-16 (worst ticks 1,504-1,508, island 33,
+    -3.6e-13 kg of 1,065 kg). End 2,110, holds 1, e:new: island 40, committed 2,010, alone "Newton line search stalled
+    at residual 155.6" (stalls 15, Newton limit 4, one BE state change). Island 28 STEADY.
+  - **Two baselines, both with the same hold** (R): commit 92009e62c
+    (`solute-t2-ab78eb/tmp/final-lane/hold-trace/head/campaign-coking-random-report.txt:190`) and main's last lane, the
+    0.37.3 tree (`engine-equipment-tweaks-1a734d/tmp/merge-lane/head/campaign-coking-random-report.txt:191-193`, 34
+    seeds on 8 threads): end 2,110, holds 1, e:new, island 40 committed 2,010, "wall deadline"; closure 3.737e-16, tags
+    3.587e-16, worst ticks 1,508-1,516. That lane merged with it. The brief's "no hold" was a misreading.
+  - **Moved result** (M; bound: the campaign's closure, met): island 40 at 2,010 against the baselines. Generator ->
+    junction 3: 76.1 against 77.9 kg/s. Tank 26: 518.9 against 528.3 kg. Tank 10: 45.2 against 42.6 kg. The course
+    moved after the take (the empty-source guard; C).
+- **Run 3, the dense namespace** (run id `booked-mint-1130`; expected 4 of 4, the loop about 1e-16): "All 4 required
+  tests passed", no HELD. Loop: 30 intervals, components 1.83e-16, energy 3.77e-16, slot changes 0. Letdown 4.7e-16 /
+  1.9e-16; plunger 0 / 2.0e-16; two nozzles 3.4e-16 / 2.4e-16. Met.
+  - Moved against `081f1f813` (M; bound 1e-12 / 1e-10, met): loop energy 3.22e-16 -> 3.77e-16 and heat 6.97138e8 ->
+    6.97096e8 J; plunger 15 -> 16 intervals, energy 1.90e-16 -> 1.97e-16. These islands hold no tags. Cause not traced
+    (C: the GameTest's interval timing).
+- **Open:**
+  - island 40's hold, pre-existing and not traced: alone "Newton line search stalled at residual 155.6", in the lanes
+    "wall deadline"; no traced replay in this batch;
+  - the 431 mint question (no record in the report); LiquidHighPointTest's digits on the final tree; the empty-source
+    guard has no gate of its own; the three-option tag effect is the owner's; the CO2 rig's fourth buffer (+6.6 %); the
+    lock's one-slice opening; chain-100 and the lane.
