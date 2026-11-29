@@ -122,3 +122,26 @@ None of the answers broke D1 to D10.
 - The step controller's 5 % state cap is tripped once by a vessel debit (G3) and the jump rule accepts it; not studied.
 - D4's tank cooling and the wall-work record were not measured in a passing interval.
 - The port line (K2, `DesalterCut.java:339-342`) is not built.
+
+## 2026-11-29 G4 check: expectations, written before the runs
+
+## Step 1, the baseline (G4's rig, the four production files at 498fc3963, take with no bill)
+
+- Slices 0 to 10 run as in stage 1: no take happens before slice 11 (stage 1 printed 4 placeholders left at slice 9 and at
+  slice 11's start), and before the take the base and Route D run the same code. Slice 11 starts at 665.51 kg, 5.44 MPa,
+  290.9 K, two-phase (0.0955 m3 of vapour), pump CLOSED (its suction is not liquid), the charge at 605 kg/s.
+- The tank goes liquid-full at about t = 0.0625 s of slice 11 (707.1 kg, 5.84 MPa); the pump starts (MOVER_LAW).
+- The take, at the same point (t = 0.06875 s, pass 1): four fittings with full buffers (about 27.9, 27.9, 1.0 and 26.4 kg),
+  not paid for. The tank stays at its inventory, 707.1 kg liquid-full, so its seed (pass 0's 710.5 kg at 6.27 MPa) and its
+  inventory agree. The fittings' seeds come from `taken`, as in stage 1: 1.0 kg at about 0.90 MPa and 230 K.
+- **Do the 0.90 MPa seeds let the pass converge? Expected yes, with low confidence (about 60/40).** In stage 1, Newton
+  drove the tank to 1.1 MPa: the tank's liquid-only layout was given 665 kg in 1 m3. Here the tank holds what its seed
+  says, so the tank's rows start near their root. The fittings' rows still start 5 MPa low: that is the risk.
+- After the take: the liquid-full tank, charged at 605 kg/s, rises to about 9 MPa within the slice (slice 11 showed
+  +17 kg for +2.2 MPa), then the charge stops. The pump circulates liquid CO2; the heater (365 K wall) takes it past the
+  critical temperature (304 K), the cooler (285 K) brings it back.
+- **Three transits are at risk even without a hold.** The buffers hold about 83 kg. Slices 12 to 79 are 6.8 s, so three
+  transits need at least 3 x 83 / 6.8 = 37 kg/s round the ring. Stage 1's pass 0 had 4.16 kg/s at the pump's start (a
+  transit of 20 s). I expect the flow to rise once the tank is liquid at 9 MPa, but I have not read the in-line pump's
+  curve: I cannot say if it reaches 37 kg/s.
+- Verdict: passes if every slice commits whole and at least three transits run after the take.
