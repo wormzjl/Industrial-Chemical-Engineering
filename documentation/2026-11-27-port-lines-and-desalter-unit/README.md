@@ -5,8 +5,9 @@ fixes that stand alone, the port line's start modes, the burners, then the desal
 
 Lanes: fluid step, fluid laws, thermo, plant, runtime (WP1); equipment, client and flowsheet join with WP5. Class: DEFECT.
 
-Status: In progress since 2026-11-27; 2026-11-30: `main` 0.37.3 merged in (`bfb1f9b4c`), the merge preparation brought up
-to date, the final lane next (MERGE_AND_RELEASE_PLAN.md).
+Status: merged into `main` 2026-11-30 as 0.38.0 (`main` 0.37.3 merged in at `bfb1f9b4c`; final lane on `408f9152b`: test
+675, holdGates 11, equipmentGates 38 classes, 4,554 tests, 0 failed; chain-100 exact; GameTests 141 of 141; campaign
+refused 0). Open holds against `main`'s 0.37.3 lane: cold seeds 6 and 431 (Open items).
 Branch `claude/port-lines-and-desalter-unit-211126`, cut from `main` `95484a59b`; worktree
 `.claude/worktrees/port-lines-and-desalter-unit-211126`. The owner's standing approval (2026-11-28): finish the fixes and
 merge without per-package approval.
@@ -660,8 +661,20 @@ merge without per-package approval.
 
 ## Open items
 
-- The final lane on the merged tree (MERGE_AND_RELEASE_PLAN.md phase 3), then the release commit.
-- Coking seed 431's hold at island 40 (committed 2,010): pre-existing (`main`'s 0.37.3 lane holds it), not traced.
+- **Cold seed 6** holds on this tree and not in `main`'s 0.37.3 lane: E5, island 39, committed 2,021, held at tick 2,023,
+  "Newton line search stalled at residual 1.00001e-9" (`tmp/merge-lane/head/`). It held at island 39, committed 2,021 to
+  2,024, in 9 of 22 stored older lanes (as "wall deadline"; at end 2,023 in
+  `fouling-corrosion-wp6-materials-tab-439886/tmp/junction-lag/hold-followup/lane/head` and
+  `.../junction-lag/perf-prepost/recovery-lane/head`), and is clean on `main` since 2026-11-24. Not traced. Candidate (C):
+  the first interval after the LNG generator's placement, beside empty tanks, with two placeholders on the ambient.
+- **Cold seed 431** holds on this tree and not in `main`'s 0.37.3 lane: class F, island 42, committed 2,685, held at tick
+  2,785 on the wall deadline, in the lane and alone (`tmp/merge-lane/replay-cold-431/`). It held at island 42 in 17 of 23
+  stored older lanes, 2026-11-16 to 2026-11-24, at end 2,785 in `fouling-corrosion-wp6-materials-tab-439886/tmp/merge-lane/head`,
+  `.../separator-tests/head` and `.../unloaded-chunks/final-lane/head`; the 0.36.0 and solute batch final lanes merged
+  with it held. Clean in `main`'s last two lanes. No placeholder at the hold. Not traced. Candidate (C): a step over the
+  3 s wall budget.
+- Cold seed 65 no longer holds (E5 in `main`'s 0.37.3 lane). Coking seed 431's hold at island 40 (committed 2,010) is
+  pre-existing (`main`'s 0.37.3 lane holds it), not traced.
 
 ### Closed by this batch
 

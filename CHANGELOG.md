@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-11-30
+
 ### Added
 
 - The desalter is a unit of its own: crude and wash water come in at their own inlets, the static mixer and the electric field wash the salt out, the brine settles below the oil at the interface, and the unit's built-in pressure, interface and feed valves hold the sets on its Controls. Its readings show the salt in and out and the interface; the pipe tool marks its four connections (crude and wash water in, desalted crude and brine out). State format 56, shape fields 19, protocol icheme-30 (`35a248b75`, `887368c2d`, `5aae4455f`, `fde4404e2`, `49d2e9d47`, `2233f5086`, `4abf69019`, `5ca5f9244`, `2026-11-27-port-lines-and-desalter-unit`).
