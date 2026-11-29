@@ -1646,6 +1646,28 @@ Their documents are on those branches, not on this one.
   (Opus high): reads of every tagged-only reader first, one commit with the FORMATS row, then
   `PlaceholderTakeClosureTest` with the selection for `StartSeeds` and `TagTransport`, seed 431 alone, the dense
   namespace again (its pass above was on the EXCHANGE form and no longer stands once the kind changes). No lane.
+- 2026-11-30 00:22: **the take's record as MINT: seed 431 closes its mass and its tags; its one hold is on `main` too** (the
+  thread, batch branch `02e67febf` code, `343282e2c` report; each run once). The parent read the diff: the kind appended
+  last (ordinal 10), the take's records of that kind, `REMOVALS` plus MINT and `case FLUSH, MINT` in the tag pass, the
+  FORMATS row; 17 lines added, 7 removed. Read by the thread: the removal switch is the only exhaustive switch on the
+  kind; `Releases`, `Integrity`, `DesalterCut`, `ColumnOperation`, `Stills` ignore MINT; the certificate counts it as a
+  flush; both ledgers sum every kind. Measured:
+  - Run 1: 374 test classes (2,327 tests) and 7 holdGates classes (89 tests), 0 failed; the gates' digits as before
+    (G1 18.989788004310164 kg, G3 49.430894223565986 kg/s). `ConservativeTransport`'s other loaders wait for the lane.
+  - Run 2, coking seed 431 alone: no exception; mass closure 3.3e-16, tags 3.5e-16 (worst: island 33, -3.6e-13 kg of
+    1,065 kg); refused 0; end 2,110 with one hold, class e:new: island 40, committed 2,010, 'Newton line search stalled
+    at residual 155.6'.
+  - The parent's brief said 'no hold'; that was wrong. Read by the parent: `main`'s last lane (the 0.37.3 tree,
+    `engine-equipment-tweaks-1a734d/tmp/merge-lane/head/campaign-coking-random-report.txt:191-193`, 34 seeds on 8
+    threads) has seed 431 with holds 1, e:new, island 40, committed 2,010, 'wall deadline'; the solute batch's lane
+    (`92009e62c`) the same. The hold is the seed's own, at the same island and tick. Its status alone differs from the
+    lane's; it is not traced.
+  - A moved result: island 40 at 2,010 against the baseline: 76.1 against 77.9 kg/s from the crude generator, tank 26
+    518.9 against 528.3 kg, tank 10 45.2 against 42.6 kg (the take's course; candidate). Bound: the campaign's closure.
+  - Seed 431's tags are resins and asphaltenes (0.2791 and 0.2525 kg/kg, the thread's candidate figures): a buffer
+    minted with no tags would have been crude without them.
+  The parent's choice: the hold is taken as pre-existing; the dense GameTest namespace runs once now (its earlier pass
+  was on the EXCHANGE form). No traced replay of island 40 in this batch; it is an open item.
 
 ## Open items
 
