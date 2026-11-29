@@ -237,7 +237,7 @@ final class StartSeeds {
                 // line behind a pump that starts in the step) while the pass's own flows fill it.
                 if(node.inventory().placeholder()) {
                     if(!guess[j])continue;
-                    var taken=taken(graph,j,current.get(j),current,flows,draws,guess,dt,checkpoint);if(taken==null)continue;
+                    var taken=taken(graph,j,current.get(j),current,laid,flows,draws,guess,dt,checkpoint);if(taken==null)continue;
                     if(laid==null)laid=new ArrayList<>(graph.reservoirs());
                     if(result==null)result=new ArrayList<>(seeds);
                     laid.set(j,taken);result.set(j,taken.state());guess[j]=false;changed=true;continue;
@@ -309,21 +309,30 @@ final class StartSeeds {
      * Junction {@code j}, a placeholder ({@link PassiveNetwork.Inventory#withPlaceholder}), as what reaches it at
      * {@code flows} (owner, 2026-11-25, option (z4) of batch 2026-11-24-test-world-desalter, the owner's "no nitrogen"):
      * the mixture of the streams its connections deliver at {@link #ARRIVES} or more from a node that is not a placeholder
-     * (in {@code guess}), split at its seed's pressure on what they bring (their composition and enthalpy, a heated
+     * (in {@code guess}), each read from its donor as the donor stood at the step's start (its node in {@code graph}), a donor
+     * taken earlier in the same call ({@code laid}) at what it took (owner, 2026-11-29, TAKE-FILL: a line that first fills
+     * from a source fills with what the source holds; read from the pass point, the ring's fittings took the nitrogen the
+     * pass before had moved from the placeholders into the tank, and D16 A's vapour lock shut its pump). A vessel that held
+     * no fluid at the step's start sends nothing: an empty vessel's state is its ambient, not what it holds. Split at its seed's pressure on what they bring (their composition and enthalpy, a heated
      * connection's heat included), fluid only. Its buffer is then minted on that state, unsized here and sized by the
      * mint's rule ({@link PassiveNetwork#sizeJunctionHoldups}), no longer a placeholder: nothing is booked (owner decision
      * D46), so what it held never leaves it. Before, the placeholder's ambient nitrogen washed out into the vessel
      * downstream (finding (N)): H-101's passes held 812 kg of it at the feed's opening. Null where nothing reaches it or
      * the split fails.
      */
-    private PassiveNetwork.Reservoir taken(PassiveNetwork graph,int j,FluidThermodynamics.State seed,List<FluidThermodynamics.State> current,double[] flows,
-                                           double[][] draws,boolean[] guess,double dt,Runnable checkpoint) {
+    private PassiveNetwork.Reservoir taken(PassiveNetwork graph,int j,FluidThermodynamics.State seed,List<FluidThermodynamics.State> current,List<PassiveNetwork.Reservoir> laid,
+                                           double[] flows,double[][] draws,boolean[] guess,double dt,Runnable checkpoint) {
         var node=graph.reservoirs().get(j);double[] n=new double[node.inventory().moles().length];double mass=0,weighted=0,enthalpy=0;
         for(int edge=0;edge<flows.length;edge++) {
             var pipe=graph.pipes().get(edge);double flow=flows[edge];
             if(!(Math.abs(flow)>=ARRIVES)||(flow>=0?pipe.second():pipe.first())!=j||!boundaryAllowed(graph,pipe,flow))continue;
             int donor=flow>=0?pipe.first():pipe.second();if(guess[donor])continue;
-            var stream=current.get(donor);var port=pipe.drawPort(flow);
+            // What the donor held at the step's start (TAKE-FILL): its node in the graph this stage is handed, not the pass
+            // point, which may already carry the placeholders' ambient into it; a donor taken earlier in this call at what it
+            // took; a vessel that held no fluid at the step's start sends nothing.
+            var start=graph.reservoirs().get(donor);boolean takenHere=laid!=null&&laid.get(donor)!=start;
+            if(!takenHere&&holdsNoFluidVessel(start))continue;
+            var stream=takenHere?current.get(donor):start.state();var port=pipe.drawPort(flow);
             var rates=draws==null?null:draws[edge];var drawn=rates==null?null:PortStreams.drawnStream(model,rates,stream,graph.reservoirs().get(donor).state());
             double rate=Math.abs(transported(graph,pipe,flow)),delivered=dt*rate,streamMass=drawn!=null?1:PortStreams.endMass(model,stream,port,pipe.volume());
             double[] moles=drawn!=null?drawn:PortStreams.endMoles(model,stream,port,pipe.volume());
