@@ -145,3 +145,14 @@ None of the answers broke D1 to D10.
   transit of 20 s). I expect the flow to rise once the tank is liquid at 9 MPa, but I have not read the in-line pump's
   curve: I cannot say if it reaches 37 kg/s.
 - Verdict: passes if every slice commits whole and at least three transits run after the take.
+
+### Baseline measured (one run, scratch commit `cb8445654` on `claude/donor-pays-g4-baseline-scratch`)
+
+- Every slice commits whole; no hold. Slices 0 to 10 as in stage 1 (slice 10 ends at 665.51 kg, 5.44 MPa, 0.0955 m3 vapour).
+- The take fires in slice 11 (15/8 substeps; reasons: state change 5, line search stalled 2, Newton limit 1): buffers
+  27.78, 27.79, 1.00 and 23.54 kg, the fittings at 8.26-8.29 MPa and 296-300 K, liquid. The tank ends 725.84 kg at 8.27 MPa.
+- After it: the charge stops at slice 12 (tank 731.06 kg, 9.00 MPa); the pump runs 27.7 kg/s; the tank's pressure rises
+  9.00 -> 9.85 MPa by slice 79 at constant mass (the heater warms a liquid-full closed ring, 298.5 -> 300.5 K).
+- Transit 80.1 kg / 27.67 kg/s = 2.89 s; 69 slices after the take = 6.9 s = **2.38 transits, short of 3**.
+- Against the expectations: the take converged (expected yes); the flow (27.7 kg/s) is below the 37 kg/s three transits need
+  in 80 slices. The verdict as written fails on the transit count alone, not on a hold.
