@@ -682,17 +682,18 @@ public final class ConservativeTransport {
         // P_ambient (V_bag,end - V_bag,start), which leaves the island as the ambient boundary's energy, booked at the vessel.
         for(int node=0;node<nodes;node++) {
             var reservoir=graph.reservoirs().get(node);if(index[node]<0||reservoir.junction())continue;
-            checkpoint.run();var state=states.get(node);
+            checkpoint.run();var state=states.get(node);double capacity=reservoir.inventory().wallCapacity();
+            double workFrom=reservoir.empty()?reservoir.inventory().emptyBag():PhaseLayout.bagVolume(reservoir.state(),capacity);
             var booked=reservoir.inventory().with(moles[node],energy[node],state.solids());
-            ClosedVessel closed;
-            try{closed=closeVessel(model,reservoir,state,booked,supports==null?null:supports[node],dryVessel(reservoir,supports,node),checkpoint);}
+            try{states.set(node,dryVessel(reservoir,supports,node)?InventoryEquilibrium.solve(model,state,booked,workFrom,checkpoint)
+                    :InventoryEquilibrium.close(model,state,booked,supports==null?null:supports[node],workFrom,checkpoint));}
             // A phase hold the closure meets names the vessel, directly or through the failed solve it stopped (a phase set
             // the network cannot carry refused the closure's line search).
             catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold hold){throw hold.at(reservoir.id());}
             catch(SparseNewton.Nonconvergence failure){throw failure.at(reservoir.id());}
-            states.set(node,closed.state());
-            if(closed.work()!=0) {
-                double work=closed.work();energy[node]-=work;externalEnergy-=work;
+            double moved=PhaseLayout.bagVolume(states.get(node),capacity)-workFrom;
+            if(moved!=0) {
+                double work=reservoir.inventory().ambient()*moved;energy[node]-=work;externalEnergy-=work;
                 boundaries.add(new BoundaryTransfer(reservoir.id(),new double[components],-work));
             }
         }
@@ -884,25 +885,6 @@ public final class ConservativeTransport {
     }
     /** A vessel that held no fluid at the step start and that the step solved with no phase support: no unknowns, its state
      * the ambient or its solids' (decision D54, {@code PassiveStepSolver.dry}). One the step laid out holds its own phases. */
-    /** A vessel closed at what it holds ({@link #closeVessel}): its state, and the work {@code P_ambient (V_bag,end - V_bag,start)}
-     * its wall did on the ambient (zero for a rigid vessel or a bag that did not move). */
-    record ClosedVessel(FluidThermodynamics.State state,double work){}
-    /**
-     * Decision D36, G2 and D54 for one vessel: {@code reservoir} stated at {@code booked} (its amounts, energy and solids),
-     * from {@code candidate}, in the phase {@code support} it was solved with ({@link InventoryEquilibrium#close}; a vessel
-     * laid out dry by {@link InventoryEquilibrium#solve}), its bag's work counted from the bag volume of the state it
-     * starts from. The booking closes every vessel of a step with it, and a take's vessel payer (Route D,
-     * {@code StartSeeds}) is closed with it at what it holds after the bill, so both read one closure. The caller takes the
-     * work out of the energy and books it as the ambient's boundary at the vessel.
-     */
-    static ClosedVessel closeVessel(FluidThermodynamics model,PassiveNetwork.Reservoir reservoir,FluidThermodynamics.State candidate,PassiveNetwork.Inventory booked,
-                                    byte[] support,boolean dry,Runnable checkpoint) {
-        double capacity=reservoir.inventory().wallCapacity();
-        double workFrom=reservoir.empty()?reservoir.inventory().emptyBag():PhaseLayout.bagVolume(reservoir.state(),capacity);
-        var closed=dry?InventoryEquilibrium.solve(model,candidate,booked,workFrom,checkpoint):InventoryEquilibrium.close(model,candidate,booked,support,workFrom,checkpoint);
-        double moved=PhaseLayout.bagVolume(closed,capacity)-workFrom;
-        return new ClosedVessel(closed,moved!=0?reservoir.inventory().ambient()*moved:0);
-    }
     private static boolean dryVessel(PassiveNetwork.Reservoir reservoir,byte[][] supports,int node) {
         return PassiveStepSolver.holdsNoFluidVessel(reservoir)&&(supports==null||supports[node]==null);
     }
