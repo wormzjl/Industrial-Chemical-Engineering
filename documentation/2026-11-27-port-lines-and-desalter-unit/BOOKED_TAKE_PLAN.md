@@ -104,3 +104,90 @@ Step 1's verdict and numbers; step 2's answers and the parent's choice; step 3: 
 that no reference moved (or which, with old, new and bound), the record's kind and why, the diff by file against
 `498fc3963` and against the batch head. State plainly what is not certified: the CO2 loop GameTest, coking seed 431, the
 port line in a world, any lane. Then the gaps. Then stop. No progress messages; a decision required comes at once.
+
+## Step 4: TAKE-KIND (the parent's brief, 2026-11-29)
+
+# TAKE-KIND: the take's record is its own kind, MINT; the tag pass books it as any boundary's addition (reads, one change, three runs)
+
+Your stop at `081f1f813` is the ground: `TagTransport.java:426` refuses a material EXCHANGE at a junction. The parent's
+choice (standing mandate; recorded for the owner's veto): **option 3, an appended kind `MINT`**, and the minted buffer
+carries the **model's default contents**, through the pass's existing `added` path. Not a skip, not another existing kind.
+
+Rules as before: read `rules/saves.md` and `rules/physics.md` first; one Gradle run at a time, `--tests`,
+`--max-workers 4`, no `--rerun-tasks`, no lane, no gate or bound change outside this batch's own gates, no push,
+expectations written before each run, a commit at every stop. Commit this brief as "Step 4" of `BOOKED_TAKE_PLAN.md`.
+
+## Why (read by the parent, R)
+
+- `TagTransport.java:360`: `start[i] = (first.tags() != null ? first.tags() : model.defaults(first.moles())).kg()`. A node
+  with no stored tags starts at the default contents. `mintedJunction` (PN:80) writes no tags, so **a compile's mint
+  carries the default contents**, not none ("carries none" in your step 0 was `tags == null`, which the pass reads as
+  defaults). The owner's ruling (a take is a mint like a compile's) therefore gives a taken buffer the default contents.
+  That is what the pass already does with any boundary's positive amounts: `:438` into `added[kind]`, `rhs` `:620-625`
+  ("what a boundary added at the default contents"), booked as a tag boundary of that kind at the node.
+- Option 2 is out: `Releases.source` is true for FLUSH (`Releases.java:309`), so a take would be released as gas at the fitting.
+- Option 1 (a clause in the EXCHANGE branch) is out: it would leave the buffer with only the tags that arrived (diluted),
+  unlike a compile's mint, and it keys the take by elimination.
+- `IslandCertificate:133`: any material record at a node that is not fixed and whose kind is not in `rate` is a flush, so
+  no certificate. A new kind needs no line there. Confirm.
+- Codec: kinds by ordinal (`FluidCheckpointCodec` 396/408 write, 756/770 read, `BOUNDARY_KINDS`). Appended last, every
+  existing ordinal stands. `main` is now `abf489f7b` (0.37.3); its FORMATS state row says 54, so 55 and 56 are still this
+  batch's alone. No merge of `main` now.
+
+## Reads before code (answers in the report, R with file:line)
+
+Line 426 is only the first tagged-only reader reached; no test has carried a junction's record through the others.
+1. Every reader of a boundary's kind or of a tag boundary's kind that a record at a junction id reaches on a tagged
+   island: `SoluteExchange` (all uses, `cracks` above all), `Integrity` 340 / 398 / 583, `IslandCertificate`'s `cracks`
+   call and its span difference, `ConservativeTransport`'s own checks, `IslandSets` 166 / 323 (does a junction id map?),
+   `Releases`' tag loop, the `defaults = tagBoundaries().isEmpty()` readers (`DesalterCut:424`, `ColumnOperation:1876`:
+   a MINT tag boundary makes that false; what follows?), any display or packet that lists kinds.
+2. Whether `PassiveIntervalSolver`'s aggregation and `TakeLedger.merged` keep a record's kind (merged by node and kind?).
+3. Every `switch` on `BoundaryTransfer.Kind` (this enum only; other `Kind` enums are noise). One with no `default` is a
+   compile error: decide each and say so. Add no `default` to silence one.
+4. `TagTransport` with the record on the `added` path at a junction: the junction rule ("a junction whose scope holds and
+   moved nothing passes it with its total flow"), any check of carrier balance in the pass, what the placeholder's tags
+   are before the take (null?) and what the rebuilt node stores after.
+5. The two failed gates' ledgers again: do they sum a kind they do not name?
+
+## The change (one commit; FORMATS row in the same commit)
+
+1. `ConservativeTransport.BoundaryTransfer.Kind`: `MINT` appended last. Javadoc: a take's record (owner, 2026-11-29): what
+   a placeholder junction's buffer holds at its take less the ambient it held, booked at the fitting; no node pays.
+2. `StartSeeds.minted`: the records are of kind MINT. Javadocs that say EXCHANGE for the take (`StartSeeds`,
+   `PassiveStepSolver`'s `TakeLedger` and `adopt`, PN's mint) restated. The gates assert the kind.
+3. `TagTransport`: `REMOVALS` gets MINT appended last; in the removal switch `case FLUSH, MINT ->` (the ambient leaves
+   whole, in every scope). Positive amounts take the `added` path untouched. The EXCHANGE branch and its throw are
+   untouched. One clause in the law's javadoc.
+4. What reads 1 and 3 force, each stated. Nothing else.
+5. `documentation/reference/FORMATS.md`, state format 56's row: a result's boundary kinds gain MINT (ordinal 10).
+
+**Results that move:** none expected on an island with no take (a zero term appended to `REMOVALS` adds 0.0 to each sum).
+If a pinned digit of an island without a take moves, stop.
+
+## Expectations first (in the review, before any run)
+
+- Seed 431: which fittings are taken when (your earlier read with the empty-source guard), the kg minted, the tags minted
+  (default content x minted kg, per tag, booked as MINT tag boundaries), the tag ledger exact, every interval closing by
+  the campaign's own bound, the end (tick 2,110, no hold) or why it now differs.
+- The tag effect for the owner's record, in numbers, for three options: **none** (the buffer holds only what arrived:
+  under-states), **the default** (taken: equal to the source where the source is a generator at default contents;
+  over-states salt on a line after a desalter by minted kg x (default - actual)), **the source's own** (the physics; not
+  built). Give kg of salt per fitting on seed 431's line and on the port line (candidates are fine, labelled).
+
+## Runs (each once, in this order; a failure stops)
+
+1. `PlaceholderTakeClosureTest` and the classes `affected.mjs select` names for `StartSeeds.java` and `TagTransport.java`
+   alone. `ConservativeTransport`'s change is one appended constant; its other loaders wait for the lane. Say that limit.
+2. Coking seed 431 alone (the lane's coking line, `-PholdFuzzSeeds=431`).
+3. The dense GameTest namespace (the record's kind changed, so the pass on `081f1f813` no longer stands).
+
+**Stop rules.** A failure: report the mechanism in numbers (expected; what the code did; where). One fix of a plain defect
+in the new code, then stop. A reader in reads 1 to 4 that makes the default contents wrong or unbookable: stop before code
+and send the parent the finding with options.
+
+## Report
+
+Appended to `BOOKED_TAKE_REVIEW.md` (at most 40 lines, the same text as your final message), committed: the reads'
+answers, the diff by file, expectations beside measured for the three runs, what stays open. No progress messages; a
+decision required comes at once. Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
