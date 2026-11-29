@@ -1616,6 +1616,36 @@ Their documents are on those branches, not on this one.
   pinned ones, `ConvertersTest` and 474 more), holdGates 11 of 11, equipmentGates 1 of 38, the gametest and campaign steps
   due. The parent's choice: the dense namespace once (four GameTests, the lane's own invocation), then seed 431 alone on
   the coking line; no build change; a failure stops. The lane's rerun waits for the owner's word.
+- 2026-11-30 00:01: **the two failed gates on the booked take: the CO2 loop passes, coking seed 431 stops in the tag
+  pass** (the thread, batch branch `081f1f813`, `BOOKED_TAKE_REVIEW.md`; each run once). Measured:
+  - The dense GameTest namespace, 4 of 4 pass. The closed CO2 loop's checked revision: 30 intervals, no hold, closure
+    1.83e-16 (components) / 3.22e-16 (energy) against 1e-12 / 1e-10. Its siblings: 4.7e-16 / 1.9e-16, 0 / 1.9e-16,
+    3.4e-16 / 2.4e-16.
+  - Coking seed 431 ends at tick 1,377 with an exception, not a hold: `Tag transport: an exchange of amounts at 1,
+    neither a scheduled transfer nor a fixed node` (`TagTransport.java:426`, from `PassiveIntervalSolver.solve:117`).
+    The take's record is an EXCHANGE with amounts at a junction; the tag pass accepts an EXCHANGE only at a scheduled
+    transfer or a fixed node. The unit gates and the GameTests hold no tagged island, so none reached it.
+  Read by the parent (the batch head's `TagTransport`, `Releases`, `IslandCertificate`, `FluidCheckpointCodec`):
+  - `TagTransport:360`: a node with no stored tags starts at `model.defaults(moles)`. `mintedJunction` writes no tags,
+    so a compile's mint carries the default contents, not none (the thread's 'carries none' was `tags == null`).
+  - A kind other than EXCHANGE at a node that is not fixed is accepted: positive amounts enter `added[kind]` and are
+    booked at the default contents (`:438`, `rhs` `:620-625`); negative ones leave by the `REMOVALS` switch.
+  - `Releases.source` is true for FLUSH (a gas release at the node) and false by default; `IslandCertificate:133`
+    refuses a certificate for any material record at a node that is not fixed, whatever its kind, unless it is a rate.
+  - The codec writes kinds by ordinal (396/408, 756/770). `main` is `abf489f7b` (0.37.3) and its state row says 54:
+    formats 55 and 56 are still this batch's alone. `main` has moved since the batch's base `95484a59b`.
+  **The parent's choice (standing mandate; open to the owner's veto):** the take's record gets its own kind, `MINT`,
+  appended last, and the tag pass books it as any boundary's addition: the minted buffer carries the default contents,
+  as a compile's mint does; the ambient leaves whole (`case FLUSH, MINT`). The three tag options, for the record:
+  - none: the buffer holds only the tags that arrived (under-states a line's salt for its first transit);
+  - the default (taken): right where the source is at the default contents; over-states salt on a line after a
+    desalter by the minted kg times (default less actual), once per first fill;
+  - the source's own: the physics; not built (the take would have to carry the tag stream).
+  Not taken: a clause in the EXCHANGE branch (keys the take by elimination and leaves the buffer diluted, unlike a
+  compile's mint); FLUSH (released as gas). Brief `tmp/port-lines-briefs/TAKE-KIND.md`, sent 23:59 to the same thread
+  (Opus high): reads of every tagged-only reader first, one commit with the FORMATS row, then
+  `PlaceholderTakeClosureTest` with the selection for `StartSeeds` and `TagTransport`, seed 431 alone, the dense
+  namespace again (its pass above was on the EXCHANGE form and no longer stands once the kind changes). No lane.
 
 ## Open items
 
