@@ -1115,7 +1115,7 @@ Their documents are on those branches, not on this one.
     slice); step independence on the throttled fill; a marked junction that is carried still empty is never minted
     where a source now drives it (read in the diff: it would be); the readers not yet checked, solute tags first,
     with a tag closure gate through a fill. Then steps 2 and 3, the second lane and world run 5 without another
-    stop.
+    stop.
 - 2026-11-28 11:09: the fill's step 1 stopped a second time (the build thread's `tmp/fill-1/STEP1_ANSWER_REPORT.md`;
   step 1 still not committed, 7 files, +185 / -170).
   - Measured, passing: a loop like the failed GameTest's (an empty 20 L tank, a pump, a heater, a cooler, four
@@ -1139,7 +1139,7 @@ Their documents are on those branches, not on this one.
     ring as the rig has it. Then one of two, without a stop: (A) if a dead-end set of handed-over fittings froze,
     a fitting hands over only when it passes on what it takes, so a fitting with no outflow stays a vessel, gated
     with a liquid chain of 15; (B) if the refusal is the state or the case cannot be reached in the game, no rule
-    change and the ring an open item. No set rule and no buffer floor in this batch.
+    change and the ring an open item. No set rule and no buffer floor in this batch.
 - 2026-11-28 11:17: the fill's step 1 stopped a third time (the build thread's `tmp/fill-1/STEP1_ANSWER2_REPORT.md`).
   - The ring's cause, measured: not the buffers. Once the last fitting has handed over, the interval solver's rest
     gauge reads a dead end of junctions behind a source as at rest, so the ring keeps the pressure of its last
@@ -1161,7 +1161,7 @@ Their documents are on those branches, not on this one.
     fixes (the rest gauge; rule A once its frost stall is traced), rule A's stall, a closed two-phase junction ring
     with no vessel as a candidate capability limit, the junction buffers' sizing.
   - Sent (`tmp/port-lines-briefs/FILL-1-STEP1-ANSWER-3.md`): back to the first rule, the gates restated, then the
-    step 1 commit, steps 2 and 3, the second lane and world run 5.
+    step 1 commit, steps 2 and 3, the second lane and world run 5.
 - 2026-11-28 11:27: the fill's step 1 stopped a fourth time, on a liquid (the build thread's
   `tmp/fill-1/STEP1_POINT5_REPORT.md`; all 13 unit gates pass on the first rule; step 1 not committed).
   - Measured: `LiquidHighPointTest`'s line (a pump lifting 1.5 bar water over a 24 m high point, a 30 m down leg,
@@ -1179,7 +1179,7 @@ Their documents are on those branches, not on this one.
     real empty vessels at the fittings; which node and pipe reopen; computed, whether a falling leg can ever fill;
     the count of fittings on falling legs in the review world's oil and charge lines. Then a stop. If the bag's
     law itself fails on a falling leg and a rule on top of it fails too, design A is stopped and the cost of
-    "fill from the flow" goes back to the owner with the numbers.
+    "fill from the flow" goes back to the owner with the numbers.
 - 2026-11-28 11:38: the trace of the high-point hold (the build thread's `tmp/fill-1/POINT5_TRACE_REPORT.md`, no
   production change).
   - Measured: the same rig with real empty vessels at the fittings holds too (slice 17: 845 accepted and 179
@@ -1199,7 +1199,7 @@ Their documents are on those branches, not on this one.
     such reads; D-F6 by the closure the solver already has for a vessel that sends nothing; gates in order:
     `LiquidHighPointTest`, `PortLineFirstOpeningTest`, a tee, the 13 unit gates. If either of the first two holds
     under D-F6, the thread stops, design A is stopped, and the cost of "fill from the flow" goes back to the owner
-    with the numbers of the four stops.
+    with the numbers of the four stops.
 - 2026-11-29 19:55 (written a day late; the events are of 2026-11-28 11:41 to 11:47): **design A of "fill from the
   flow" is stopped by the parent, not disproven.** The build tree is back at step 0 (`e5a2a3779`), closed out in
   the build batch's `498fc3963`; the last tree is kept as its `tmp/fill-1/step1-df6.diff`. D-F1 to D-F6 were tried
@@ -1224,7 +1224,7 @@ Their documents are on those branches, not on this one.
     mint.
   - Still owed before the routes go back to the owner: where the take fires inside a revision in the two failed
     gates and the review world; what the two failed ledgers restart on; whether the engine may raise a recompile
-    when a placeholder is first reached (the third route). A reading, sent to a subagent.
+    when a placeholder is first reached (the third route). A reading, sent to a subagent.
 - 2026-11-29 20:14: the re-score's reading, by a read-only subagent (`tmp/rescore/REPORT-CDE.md` in the review worktree;
   nothing run). All of it is read, with the candidates named.
   - Where the take fires: inside a solve in all three cases. A compile marks every junction of an island whose
@@ -1244,7 +1244,7 @@ Their documents are on those branches, not on this one.
     they are; that needs the arrival held back for the interval that finds it and a mint that sizes the reached
     junctions. It moves where the mass appears; it does not remove it. Not designed.
   - Not known: why seed 431's mint left its buffers on the ambient; whether run 4 took at all and on which
-    islands; the cost of a compile in counters.
+    islands; the cost of a compile in counters.
 - 2026-11-29 20:23: the routes put to the owner again, with what the re-score read: every device edit already
   re-sizes all line buffers free, so the choice is whether a line's first fill must still create nothing. The
   owner's choice: "Trace the fill once": stay on fill from the flow, one bounded trace of the slice-26 hold, then a
@@ -1386,9 +1386,14 @@ Their documents are on those branches, not on this one.
   the take's own arithmetic. Also read: `bill` clamps a payer's negative amount to zero silently (a conservation hazard if
   it ever fires) and its closure catch does not name `ThermoHold`. Disclosed by the thread: the passes ran with trace prints
   in the tree; the committed tree was not run as committed; the branch is red at G4. Not run: G5 to G7, the pinned tests,
-  the GameTest, seed 431, a lane. The term is 290 lines in four files. Put to the owner: one bounded attempt at G4 (the
-  payer's closed state as its seed, one rerun on the committed tree, one baseline run of the rig on the take as built if
-  it holds again), or stop Route D.
+  the GameTest, seed 431, a lane. The term is 290 lines in four files. The gates' own code, read: each asserts its
+  placeholders at the mint (2, 4, 3, 4), a take with buffers above zero that the roots paid, and closure from the
+  interval's start graph against `result.graph()` with the boundaries and the pump work. G2 at the rig's pump printed
+  3,185.5 Pa and 42.7995 kg/s against the reference 3,177.8 Pa and 42.7997 kg/s (the gate's bound is 3,170 +- 60 Pa): not
+  shown unchanged, only the slow pump reproduces the control; `LiquidHighPointTest` itself was not run. Put to the owner,
+  in this order: (1) a baseline, G4's rig on the take as built, hydraulics only, one run (a new rig's baseline, not a proof
+  run with a fix off); (2) only if that passes, the payer's closed state as its seed and one rerun on the committed tree
+  without prints, G1 to G3 and `LiquidHighPointTest` in the same run; (3) stop and report either way. Or stop Route D.
 
 ## Open items
 
