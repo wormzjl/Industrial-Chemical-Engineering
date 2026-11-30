@@ -2,7 +2,7 @@ package com.wormzjl.icheme.science.fluid.network;
 
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.GRAVITY;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.SOLID_CLAMP_FRACTION;
-import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.TRACE_CLAMP_FRACTION;
+import static com.wormzjl.icheme.science.fluid.solver.PhaseLayout.TRACE_CLAMP_FRACTION;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.TRACE_RETENTION;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.FILTER_CAPACITY_MARGIN;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.CHORD_CONTRACTION;
@@ -142,7 +142,7 @@ final class StepEquations implements SparseNewton.Equations {
     /** Below this value an amount unknown's nonnegativity is not a live constraint on the step
      * length: a solid moment at or below it is dust (see {@link PassiveStepSolver#SOLID_CLAMP_FRACTION}), and a
      * fluid amount at or below it is a trace that {@link #project} keeps positive instead (see
-     * {@link PassiveStepSolver#TRACE_CLAMP_FRACTION}). */
+     * {@link PhaseLayout#TRACE_CLAMP_FRACTION}). */
     final double[] clampFloors;
     /**
      * Per column, for a slot ratio ({@link PhaseLayout#ratioComponent}): its component, its slot, its node and the
@@ -1104,7 +1104,7 @@ final class StepEquations implements SparseNewton.Equations {
      * The other half of the trace rule in {@link #maximumStep}: a fluid amount at or below its floor does not bound the
      * step, so a trial that would take it below {@value #TRACE_RETENTION} of its value keeps that fraction instead, the
      * share the {@code .99} rule would have left it; the rest of the step is taken as the Newton direction says
-     * ({@link PassiveStepSolver#TRACE_CLAMP_FRACTION}). Solid moments keep their own projection in {@link PhaseLayout#decode}.
+     * ({@link PhaseLayout#TRACE_CLAMP_FRACTION}). Solid moments keep their own projection in {@link PhaseLayout#decode}.
      */
     @Override public void project(double[] variables,double[] candidate) {
         for(int c=0;c<edgeOffset;c++)

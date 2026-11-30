@@ -128,7 +128,9 @@ public final class PhaseLayout {
         if(conservedReference!=null&&conservedReference.length!=n)throw new IllegalArgumentException("Balance reference basis mismatch");
         boolean resolveTraces=seed.vaporVolume()/seed.volume()<.01;
         componentScales=new double[n];
-        for(int c=0;c<n;c++)componentScales[c]=!resolveTraces||conservedReference!=null&&conservedReference[c]==0?amountScale:Math.max(1e-30,totals[c]);
+        // A balance row is stated no finer than the step resolves an amount: its own component's amount, but not below
+        // TRACE_RESOLUTION of the node's (amountScale is at least 1e-12, so the floor is at least 1e-22).
+        for(int c=0;c<n;c++)componentScales[c]=!resolveTraces||conservedReference!=null&&conservedReference[c]==0?amountScale:Math.max(TRACE_RESOLUTION*amountScale,totals[c]);
         differenceScales=encode(seed);seedValues=differenceScales.clone();
         if(solidIndex>=0)for(int i=0;i<3;i++)differenceScales[solidIndex+i]=Math.max(1e-6,differenceScales[solidIndex+i]);
         if(!resolveTraces)for(int local=0;local<size;local++)if(totalAmountVariable(local))differenceScales[local]=Math.max(BULK_DIFFERENCE_FLOOR,differenceScales[local]);
@@ -163,6 +165,28 @@ public final class PhaseLayout {
      * floors) is read against it in every layout.
      */
     public static final double BULK_DIFFERENCE_FLOOR=1e-4;
+    /**
+     * How far below its difference floor, never finer than {@link #BULK_DIFFERENCE_FLOOR} of its node's amount scale, a
+     * fluid amount unknown stops bounding the Newton step length; {@code StepEquations#project} then holds such a trace at
+     * {@code PassiveStepSolver.TRACE_RETENTION} of its value rather than let the whole step shrink to the trace's size. The
+     * case: a connection the step reverses predicts that the far vessel loses the near side's composition, drives a
+     * {@code 1e-12} entry trace negative by orders of magnitude, and the {@code .99*x/-d} rule of
+     * {@code StepEquations#maximumStep} cut every step of the island to 2e-10 and then 2e-12 until the line search stalled
+     * (73 of the 76 Newton failures of a three-tank pumped fill). Safe because such a trace moves every row it enters by
+     * less than 1e-10, and inventories are rebuilt from the converged flows by {@code ConservativeTransport#reconstruct}.
+     * The floor is the node's, not the trace's own: a layout that resolves traces (a liquid-full node) differences each
+     * trace against its own value, and a floor of 1e-6 of that left every trace above it (batch
+     * 2026-11-16-solute-reaction-system, WPD-2: 6.9e-24 mol of hydrogen chloride in a junction of 5.9 mol bounded a step at
+     * 2e-21, and the island held). Moved here from {@code PassiveStepSolver} (batch 2026-11-30-trace-floor).
+     */
+    public static final double TRACE_CLAMP_FRACTION=1e-6;
+    /**
+     * {@link #TRACE_CLAMP_FRACTION} x {@link #BULK_DIFFERENCE_FLOOR} (1e-10): the share of a node's amount below which the
+     * step holds a trace instead of solving it, and so the finest scale of a balance row (owner, 2026-11-30, batch
+     * 2026-11-30-trace-floor: bundled random seed 241's liquid-full tank held 6.6e-15 mol of a component in about 4,040 mol,
+     * and its balance row, scaled by the trace itself, never settled under the tolerance).
+     */
+    public static final double TRACE_RESOLUTION=TRACE_CLAMP_FRACTION*BULK_DIFFERENCE_FLOOR;
     /** {@link #differenceStepScale} of amount column {@code local} where a row reads it through a logarithm: the floor
      * capped at {@link #LOG_READ_SPAN} of the seed's own amount. */
     public double logReadScale(int local,double value) {

@@ -28,21 +28,13 @@ public final class PassiveStepSolver {
      */
     static final double SOLID_CLAMP_FRACTION=1e-6;
     /**
-     * How far below its difference floor, never finer than {@link PhaseLayout#BULK_DIFFERENCE_FLOOR} of its node's amount
-     * scale, a fluid amount unknown stops bounding the Newton step length, and what a trial keeps of it instead: {@link StepEquations#project} holds such a trace at {@value #TRACE_RETENTION} of its value
-     * rather than let the whole step shrink to the trace's size. The case: a connection the step reverses predicts that
-     * the far vessel loses the near side's composition, drives a {@code 1e-12} entry trace negative by orders of magnitude,
-     * and the {@code .99*x/-d} rule of {@link StepEquations#maximumStep} cut every step of the island to 2e-10 and then 2e-12
-     * until the line search stalled (73 of the 76 Newton failures of a three-tank pumped fill). Safe because such a trace
-     * moves every row it enters by less than 1e-10, and inventories are rebuilt from the converged flows by
-     * {@link ConservativeTransport#reconstruct}. The floor is the node's, not the trace's own: a layout that resolves
-     * traces (a liquid-full node) differences each trace against its own value, and a floor of 1e-6 of that left every
-     * trace above it (batch 2026-11-16-solute-reaction-system, WPD-2: 6.9e-24 mol of hydrogen chloride in a junction of
-     * 5.9 mol bounded a step at 2e-21, and the island held).
+     * What a trial keeps of a fluid amount unknown below its trace floor ({@link PhaseLayout#TRACE_CLAMP_FRACTION}, which
+     * says why): {@link StepEquations#project} holds such a trace at {@value #TRACE_RETENTION} of its value rather than let
+     * the whole step shrink to the trace's size.
      * {@value #TRACE_RETENTION} is also the share of itself a held amount keeps at least in one Newton step through its split:
      * {@link StepEquations#maximumStep} bounds a slot ratio's move at {@code ln(1/TRACE_RETENTION)} ({@link StepEquations#LOG_RETENTION}).
      */
-    static final double TRACE_CLAMP_FRACTION=1e-6,TRACE_RETENTION=.01;
+    static final double TRACE_RETENTION=.01;
     /**
      * How far below its stated capacity the saturated filter inlet aims: the committed cake is reconstructed by another
      * summation than the loading row solves, so a law aimed exactly at capacity lands one ULP over it on either side;
