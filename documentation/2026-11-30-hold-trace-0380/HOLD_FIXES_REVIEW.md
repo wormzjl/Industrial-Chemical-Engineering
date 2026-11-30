@@ -65,3 +65,66 @@ At the last failed solve (ordinal 68, dt 2.4e-17 s), the trace's linear test say
 4. **A stall tolerance** (trace review, B option 2): accept a line-search stall within k×1e-9. With k = 2, cold 6, 101 and 803 pass. No reference moves, but it hides real stalls up to 2e-9.
 
 Cold 101 and 803: whether their stalls lie on the same path (forward-difference entries on a near-singular direction) is a candidate only. No run.
+
+## Step 3 (C): run C2, written before it ran
+
+Cold 431 on `4e03164b4` (the fix of step 2), alone on one thread, the probe on island 42 from tick 9,785. It decides whether the hold at 9,785 (line search stalled at residual 1.72, pass 1, 0 of 23 attempts accepted) remains. If it does, it decides the failed solves' history, the largest row with its node and kind, the direction, the pivots, what the interval holds, and the largest row's Jacobian against central differences. The trajectory before 9,785 follows the fix's Newton paths and the wall-time cadence, so the hold may also move.
+
+### Step 3: result (run C2, M)
+
+- With step 2's fix, cold 431 alone on one thread runs to its end, tick 14,158, with no hold (`tmp/hold-trace/c-run2-head-report.txt`).
+- After 9,785, 301 Newton solves failed and their steps recovered.
+- Island 42's intervals from 9,785 are light: 18 Newton solves and 3 of 3 attempts accepted each. In run C1 the interval at 9,785 held, 0 of 23 attempts accepted.
+- The run's heaviest interval is 2,385–2,485 (262 Newton solves, 84 attempts, 52 accepted), against 629 at 4,985–5,085 in C1.
+- The trajectory differs from C1 (the fix's Newton paths and the wall-time cadence), so this is the cleared hold of one run. The final lane is the seed's next run.
+- Item stopped as briefed; run 3 was not needed.
+- The wall-deadline holds at 2,685 and 4,985 are not traced further: with the slice cadence on wall time they follow the machine's load (`IslandClock.performanceSample`, listed for the owner).
+
+## Step 2c: what was built (`4e03164b4`), the option the parent chose (option 1, the closed form)
+
+**Verification of the law before the build (C, no Gradle):** `tmp/hold-trace/verify-law.mjs`.
+- From run B3's central differences of junction 1's four rows, the layout part of the closed form gives, per pair of columns (N_j, ρ_j), two equations in the two thermo sums.
+- The sums solved from them satisfy Gibbs–Duhem (Σ_j n_jm ∂ln φ_i/∂n_jm = 0) in both slots of all four rows, to 1e-8 to 2e-5 relative, the precision of the 7-digit print.
+- Without the slot-total terms the same check fails at order 1 (the negative control).
+- Not computed from the trace: the directional slope along the stall's Newton direction. The trace printed only the direction's ten largest components; the amount columns left out, each under 8.3e-9, can add up to 3e-7. The test measures it on the rebuilt state instead.
+
+**The code:**
+- `PhaseLayout.equilibriumEntries`, beside `equilibriumResidual`: the closed form for the node's own columns, with its derivation and the exact and inexact cases in the javadoc.
+- `HydrocarbonModel.Tangent.componentCount`.
+- `StepEquations.exactEquilibriumEntries`, written in the block sweep (after the junction slopes, from the node's tangents) and in the coloured fallback (`exactEntries`: one residual and the node's tangents).
+- Vessels and junctions alike.
+
+**Where the code differs from the parent's sketch:**
+- The decode's largest slot takes the remainder (the same split), so the shares are read through `slotShare`.
+- A component on one slot has no row, but its amount column moves its slot's total.
+- The step's composition shift does not enter a slope taken at the base point.
+- Water's share adds to a phase's volume and enthalpy only (`Tangent.at`), so neither of these makes a row inexact.
+- Inexact, keeping the sweep's difference: a phase without a tangent, a component past the tangent's list, and solid-moment columns.
+
+**Not removed:** `PhaseLayout.differenceStepScale`'s trace rule. The vessel closure's own Newton systems (`PhaseLayout.java:729` and `778`) still difference the same equilibrium rows, and `VesselCrystals` (line 391) reads a fluid total through a logarithm.
+
+**Test `EquilibriumRowSlopeTest` (4 of 4, M):**
+- 146 entries in closed form at cold 6's junction 1 and tank 4 (rebuilt from run B3's unknowns) and at a three-slot water, n-pentane and nitrogen state. The largest gap is 0.20 to 0.25 of its bound (4 times the two-step error, plus the rows' rounding over h, plus 1e-9 relative).
+- The oracle's step is cbrt(ε)·max(|x|, 1). At cbrt(ε) of the junction's small ethane amount (1.5e-7), both differences stood 2.2e-8 off the value that steps from 3e-7 to 2.4e-6 agree on, which is also the closed form's. That is a rounding step of the residual, not a slope.
+- Junction 1's `equilibrium#2` along the stall's direction: closed form −9.909e-10, central −9.95e-10 and −9.77e-10 (two steps), forward differences −5.04e-11. Forward differences miss by 9.4e-10, the size of the stall.
+- The step from the junction (tank 4, junction 1, tank 7) converges in 6 Newton iterations at 1e-14 s (residual 2.4e-11) and at 3.4 ms (7.6e-11).
+- None of the 146 entries needed the difference path, so the inexact cases are not exercised by this test.
+
+**Selected classes (once, `affected.mjs select` at `4e03164b4`, 4 workers, recorded; load sets saved):**
+- 566 of 678 `test` classes and 11 of 11 hold gates: 581 result files, 3,662 tests, 0 failed. No pinned assertion moved.
+- chain-100 was selected and left to the final lane, as briefed.
+- The 33 junction lines are identical to this morning's lane, floats included.
+
+**Printed lines that moved** (`tmp/hold-trace/printed-moves.mjs`): this morning's lane against this run, less the 48 classes whose lines already differ between two runs of the same code (the 0.38.0 lane and this morning's lane). 29 classes, 275 line pairs, listed in `tmp/hold-trace/step2-run/printed-moved.txt`.
+- All are last-digit moves (1e-16 to 1e-10 relative) of the same roots, except:
+
+  | Test | Line | Old | New |
+  |---|---|---|---|
+  | `LiquidHighPointTest` | `LIQUID_HIGH_POINT_GAS` | top 7,583.1853 Pa, 18 steps accepted, 13 refused | 7,583.1646 Pa, 19 accepted, 14 refused (2.7e-6 relative) |
+  | `PortLineFirstOpeningTest` | first opening | 28 passes, 54 Newton solves, 573 iterations, 1,587 backtracks | 23, 34, 318, 310 |
+  | `PortLineFirstOpeningTest` | roles first opening | 120 iterations, 133 backtracks | 88, 156 |
+  | `CrystalFlushBudgetTest` | row E intervals 2 and 3 | 28,137 and 58,302 checkpoints | 32,840 and 60,136, same substeps and states |
+  | `CrystalFlushBudgetTest` | vessel UV | kernel evaluations 49,363 cold, 8,135 warm | 49,536 cold, 8,035 warm |
+  | `BlockJacobianEquivalenceTest` | polar chain | reference spread 6.412e-7 | 3.372e-7 |
+
+- The closed form adds no residual evaluation to a Jacobian. Where the Newton path changed, the iteration counts moved both ways, as listed.

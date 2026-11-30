@@ -15,6 +15,15 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Fixed
+
+- A two-phase node's equilibrium rows carry their exact slopes in its own columns: the Newton step descends where a small phase's entries cancel (cold random seed 6 held a junction holding LNG beside the ambient's nitrogen at a residual of 1.00001e-9 for every step size; cold 431's later hold at tick 9,785 clears with it in its run alone) (`4e03164b4`, `2026-11-30-hold-trace-0380`).
+- The pump-request qualification test reads an emptied bag as holding nothing and showing its ambient, and leaves the lane's list of tests left out; a new case keeps a rigid source above its compressor's ratio limit (`c8073187e`, `2026-11-30-hold-trace-0380`).
+
+### Changed
+
+- The owner's full lane on 0.38.0 (5,404 tests; the campaign on 4 x 1000 seeds) and its trace: six seeds that held there join the campaign's watch list (cold 72, 226, 473, 514; coking 397, 707); the hold trace probes are kept in `tools/drum-hold-replay/trace/` (`ab587ef43`, `3ed123a58`, `fcbae37ac`, `2026-11-30-hold-trace-0380`).
+
 ## [0.38.0] - 2026-11-30
 
 ### Added

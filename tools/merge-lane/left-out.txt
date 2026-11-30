@@ -25,14 +25,14 @@ com.wormzjl.icheme.science.equipment.ShapeRasterizerTest.everyStorageSizeIsWalke
 com.wormzjl.icheme.client.gui.flowsheet.CrudeUnitSampleTest$ColumnSizingSampleTest.aNewDiameterMovesTheProcessOnlyThroughTheColumn  # 41 s, no failure in 11 lanes
 com.wormzjl.icheme.client.gui.flowsheet.UtilityRegulationTest.steamLeavesAsSaturatedCondensate  # 39 s, no failure in 21 lanes
 com.wormzjl.icheme.science.column.v3.thermo.RegroupedCrudeTest.gameplayDrawsRetainTheCapturedPhysicalVolumeTargets  # 39 s, no failure in 15 lanes
-com.wormzjl.icheme.science.equipment.ProcessUnitTest.everyUnitsDecksAreWalkedAndLaddersClimbed  # 36 s, no failure in 18 lanes
+com.wormzjl.icheme.science.equipment.ProcessUnitTest.everyUnitsDecksAreWalkedAndLaddersClimbed  # 36 s, fails since 2026-11-23, known own task (OBSOLETE_COMPAT_REVIEW K1, K2)
 com.wormzjl.icheme.science.equipment.ProcessUnitTest.movingPartsAreTheStillOnesSetGoing  # 34 s, no failure in 17 lanes
 com.wormzjl.icheme.science.equipment.ProcessUnitTest.everyShaftEndMeetsAFreeBlockForItsShaft  # 32 s, no failure in 16 lanes
 com.wormzjl.icheme.science.plant.column.ColumnSolveTest.theCondensersUtilitiesOnTheDefaultColumn  # 32 s, no failure in 10 lanes
 com.wormzjl.icheme.client.gui.flowsheet.CrudeUnitSampleTest$SimulatorRunTest.theDigitsAreTheSameBesideAnotherRunAndProgressRunsInOrderAndTheLogFollowsTheLoop  # 32 s, no failure in 11 lanes
 com.wormzjl.icheme.science.column.v3.V3AqueousColumnTest.e1ARectifierFollowsMcCabeThieleOnTheKernelsOwnKValues  # 31 s, no failure in 7 lanes
 com.wormzjl.icheme.science.equipment.ProcessUnitTest.aPlayerClimbsEveryLadderAndGetsOffAtItsLanding  # 31 s, no failure in 17 lanes
-com.wormzjl.icheme.science.equipment.ProcessUnitTest.everyNozzleLeavesAFreeBlockForItsPipe  # 29 s, no failure in 17 lanes
+com.wormzjl.icheme.science.equipment.ProcessUnitTest.everyNozzleLeavesAFreeBlockForItsPipe  # 29 s, fails since 2026-11-23, known own task (OBSOLETE_COMPAT_REVIEW K1, K2)
 com.wormzjl.icheme.science.plant.column.ColumnSolveTest.anAirThenWaterCondensersWaterTakesTheTrimsShare  # 28 s, no failure in 10 lanes
 com.wormzjl.icheme.science.flowsheet.FlowsheetAqueousColumnTest.aCrudeWithATraceOfEthanolKeepsItsSteamAndFreeWater  # 28 s, no failure in 11 lanes
 com.wormzjl.icheme.runtime.fluid.HoldClassWorldsTest.aClosureNothingMovesCarriesAcrossTheIntervalStartInATankDrainingToAVoid  # 28 s, no failure in 20 lanes
@@ -355,7 +355,7 @@ com.wormzjl.icheme.network.EquipmentNetworkCodecTest.aColumnTemplateCrossesWithI
 com.wormzjl.icheme.runtime.fluid.HoldClassWorldsTest.aLowCrudeGeneratorInAValveIslandDoesNotHoldTheSteps  # 1.1 s, no failure in 20 lanes
 com.wormzjl.icheme.science.fluid.network.LevelHeadTest.cushionsHeldApartStandAtALevelDifferenceOfDpOverRhoG  # 1.1 s, no failure in 19 lanes
 com.wormzjl.icheme.science.fluid.network.LevelHeadTest.aPumpIntoABottomPortClosesTheLevelHeadEarlier  # 1.1 s, no failure in 19 lanes
-com.wormzjl.icheme.science.equipment.CrossflowEquipmentTest.constructorCorpusKeepsBuiltAndDormantConfigurations  # 1.1 s, no failure in 17 lanes
+com.wormzjl.icheme.science.equipment.CrossflowEquipmentTest.constructorCorpusKeepsBuiltAndDormantConfigurations  # 1.1 s, fails since 2026-11-23, known own task (OBSOLETE_COMPAT_REVIEW K1, K2)
 com.wormzjl.icheme.science.equipment.LineGeometryTest.aViewerOutsideTheBlockSeesOnlyOuterFaces  # 1.1 s, no failure in 11 lanes
 com.wormzjl.icheme.runtime.fluid.LiquidCo2LetDownTest.liquidCo2LetDownThroughFourMillimetresMakesDryIceAtOneBar  # 1.1 s, no failure in 19 lanes
 com.wormzjl.icheme.science.column.v3.V3ExactWarmStartSweepTest.physicallyAcceptedLiquidOnlyStatePassesFreshExactInputHotStart  # 1.1 s, no failure in 14 lanes
