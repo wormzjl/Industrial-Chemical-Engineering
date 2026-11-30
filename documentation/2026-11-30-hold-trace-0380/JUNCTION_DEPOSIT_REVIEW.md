@@ -165,3 +165,52 @@ Candidates (not traced, not confirmed; the brief allows no trace of a held seed)
 - (c) The hold is not the settle's: the interval runs on a trajectory that the earlier settles changed, and this island hits a reconstruction gate case of its own.
 
 The first final lane ran this seed clean, and the only solver change since is the junction settle, so (a) to (c) all point to the settle's consequences.
+
+## The narrowed trigger (JUNCTION_DEPOSIT_PLAN_2.md) and the third lane
+
+**Built (`357f3bc6a` code and test, `c7a522fea` documents; brief `299b05b9c`):**
+- `PassiveIntervalSolver.run`'s rejection block is back to its form before `1c82ba1a4`.
+- At the exhaustion exit (20 rejections in a row, or a step below the clock's resolution), the junction buffers settle once per start time. The step loop then starts again from the settled graph:
+  - at the size the refinement began at (`beforeRejects`, set when `consecutiveRejects` becomes 1);
+  - with a new `GrowthHold` and `previousStateChange = 0`.
+- If the settle returns null, or the refinement is exhausted a second time at the same start time, the interval holds as before.
+- `JunctionCrystals.settle` is unchanged. The class docs, CHANGELOG and code guide say "where the step refinement is exhausted".
+- The transition catch is a block of its own and cannot reach the settle.
+
+**Test 6** (the stalled rig, junction 1 unsettled, one interval, M): 20 line-search stalls, the refinement exhausted, 1 settle (0.0411425 kg). The interval completes, the ledger closes, and the solid events then close both pipes for deposition. The rig reproduces the fold.
+
+**Selected run** (`tmp/step1b-run/`, `affected.mjs select --since 299b05b9c`: test 390 classes, holdGates 7): 2,604 tests, 0 failed. No result moved against step 1d's run: the 6 classes that differ do so only by line order and timings, plus test 6's new lines.
+
+**Before the lane, from the first final lane's reports** (`tmp/step1b-run/third-lane-table.txt`, R):
+- 11 watch seeds held on "Substep refinement exhausted" and may move: cold 6, 101, 226, 473, 803; bundled 241; coking 279, 431, 441, 621, 678.
+- The other 57 must not move, wall-deadline holds aside. Of these, 50 ran clean; 7 held: bundled 579 and 678, coking 6, 118, 157, 246 (wall deadline), and cold 514 (interval substep limit).
+
+**The third lane** (`LANE_SINCE=d2d7a269e LANE_OUT=tmp/third-lane bash tools/merge-lane/lane.sh head`, on `c7a522fea`, M):
+- Selection: test 390 of 679 classes and holdGates 7 of 11, because `PassiveIntervalSolver` and the class docs changed since `d2d7a269e`. chain-100, the GameTests and the campaign are due.
+
+| Step | Result |
+|---|---|
+| test + holdGates | **2,604 tests, 1 failed**: `BlanketDrainWorldTest.aBlanketedDrumOverfilledOnItsFeedDrainsWideOpenWithoutAHold`, "the wide-open drain: holds [Held[tick=454, island=18, committed=390, status=HELD: wall deadline]]" (`EventPathWorld.assertKeptUp:253`) |
+| chain-100 | exact (every deviation 0; the fixture settles nothing) |
+| GameTests | 141 of 141 |
+| Campaign | 68 watch seeds; harness exit 0 on every line; refused 0; no closure breach |
+
+**The campaign against the construction (M):**
+- Every seed of the 57 ends at the first final lane's tick with its hold line.
+- Cold 118 and 431 are clean, as in the first final lane.
+- Of the 11 that may move:
+  - cold 6 is clean (end 14,021);
+  - cold 101 holds later, at tick 1,294 ("Substep refinement exhausted: Newton iteration limit at residual 3.06e-8");
+  - cold 803 holds at its first-lane tick, 2,448, with a new residual (line search stalled at 0.183);
+  - the other 8 hold exactly as in the first final lane.
+- So the trigger now changes only seeds that reach the exhaustion exit.
+
+**The stop:** a failed test (the brief's first stop rule). Nothing fixed or rerun, and no release commit.
+- The test is a runtime world whose drain holds on its **wall deadline** (island 18, tick 454). The fill went as before: tick 327, peak 309.8 kPa, the same pad band 121.4 to 123.2 kPa. The run took 8.0 s.
+- The same test passed on this code in step 1b's run (4.5 s, 4 workers). It also passed in four earlier runs today: the morning lane (7.9 s), step 2's run (6.1 s), step 1's run (5.8 s), and the second lane (16.3 s).
+- A wall-deadline hold reads wall time, and the lane runs 8 forks beside the campaign's harness compile. Candidate: the machine's load, not the code (C).
+
+Options for the parent:
+1. Replay that test class once, alone (`--tests com.wormzjl.icheme.runtime.fluid.BlanketDrainWorldTest`). If clean, the lane has no other stop and step 5 goes ahead. Proposed.
+2. Treat it as a wall-deadline flake, the class the campaign forgives, and go to step 5 without a replay.
+3. Look at the world test's wall-deadline budget as a task of its own (it reads wall time inside a unit test).
