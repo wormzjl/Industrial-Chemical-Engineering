@@ -1,0 +1,171 @@
+package com.wormzjl.icheme.science.fluid.network;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
+import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.fluid.thermo.HydrocarbonModel;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.material.MaterialRuntime;
+import com.wormzjl.icheme.science.material.PilotCryogenicTestCatalog;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import org.junit.jupiter.api.Test;
+
+/**
+ * SCRATCH (batch 2026-11-30-hold-trace-0380, step 7; kept as tools/drum-hold-replay/trace/ScratchColdFoldCheckTest.java.txt,
+ * never in src/): the stability of cold 6's junction 1 at run B4's stall (118.902688 K, 133,077.9 Pa, B4_NODE's slot amounts).
+ * 1. the liquid's scaled Gibbs Hessian over the non-trivial directions, and the TP flash Hessian (F_L + F_V);
+ * 2. a tangent-plane test of the liquid (Michelsen's tm = 1 - sum W, successive substitution) from several trial phases;
+ * 3. the CO2 drive to CO2-I in the liquid and the vapour;
+ * 4. a vessel holding the same contents, closed and refreshed by InventoryEquilibrium (VesselCrystals).
+ * Prints only; asserts nothing about the physics.
+ */
+class ScratchColdFoldCheckTest {
+    private static final MaterialCatalog CATALOG=PilotCryogenicTestCatalog.catalog();
+    private static final String PACKAGE=FluidMaterialCatalog.networkPackage(CATALOG);
+    private static final String[] NAME={"N2","CH4","C2H6","CO2","H2O"};
+    private static final double T=118.902688,P=1.330779e5;
+    private static final double[] VAPOUR={19.884534668364097,19.025222335573265,0.9508238650385065,0.039035875555783854,0.0};
+    private static final double[] LIQUID={9.60652488944154E-4,0.015360255301153924,0.059879980380920156,0.9109934088424045,0.0};
+    private static final Runnable NOOP=()->{};
+    private static final int V=FluidThermodynamics.State.VAPOR,L=FluidThermodynamics.State.LIQUID;
+
+    static double sum(double[] v){double s=0;for(double d:v)s+=d;return s;}
+    static String vec(double[] v){var b=new StringBuilder("[");for(int i=0;i<v.length;i++){if(i>0)b.append(", ");b.append(NAME[i]).append(' ').append(String.format(Locale.ROOT,"%.6g",v[i]));}return b.append(']').toString();}
+    static String fractions(double[] n){double s=sum(n);double[] x=new double[n.length];for(int i=0;i<n.length;i++)x[i]=n[i]/s;return vec(x);}
+
+    /** Symmetric Jacobi: eigenvalues ascending in vals, eigenvectors in columns of vecs. */
+    static void eigen(double[][] a0,double[] vals,double[][] vecs) {
+        int n=a0.length;double[][] a=new double[n][];for(int i=0;i<n;i++)a[i]=a0[i].clone();
+        for(int i=0;i<n;i++){Arrays.fill(vecs[i],0);vecs[i][i]=1;}
+        for(int sweep=0;sweep<100;sweep++){double off=0;for(int p=0;p<n;p++)for(int q=p+1;q<n;q++)off+=a[p][q]*a[p][q];if(off<1e-30)break;
+            for(int p=0;p<n;p++)for(int q=p+1;q<n;q++){if(Math.abs(a[p][q])<1e-300)continue;double th=(a[q][q]-a[p][p])/(2*a[p][q]);double t=Math.signum(th)/(Math.abs(th)+Math.sqrt(th*th+1));if(th==0)t=1;double c=1/Math.sqrt(t*t+1),s=t*c;
+                for(int k=0;k<n;k++){double akp=a[k][p],akq=a[k][q];a[k][p]=c*akp-s*akq;a[k][q]=s*akp+c*akq;}
+                for(int k=0;k<n;k++){double apk=a[p][k],aqk=a[q][k];a[p][k]=c*apk-s*aqk;a[q][k]=s*apk+c*aqk;}
+                for(int k=0;k<n;k++){double vkp=vecs[k][p],vkq=vecs[k][q];vecs[k][p]=c*vkp-s*vkq;vecs[k][q]=s*vkp+c*vkq;}}}
+        Integer[] o=new Integer[n];for(int i=0;i<n;i++)o[i]=i;Arrays.sort(o,(x,y)->Double.compare(a[x][x],a[y][y]));
+        double[][] v=new double[n][n];for(int j=0;j<n;j++){vals[j]=a[o[j]][o[j]];for(int k=0;k<n;k++)v[k][j]=vecs[k][o[j]];}
+        for(int k=0;k<n;k++)vecs[k]=v[k];
+    }
+    /** d ln f_i / d n_j of a phase holding {@code n} (present compounds {@code idx}): delta/n_i - 1/N + d ln phi_i/d n_j. */
+    static double[][] lnF(HydrocarbonModel.Tangent t,double[] n,int[] idx) {
+        double total=0;for(int i:idx)total+=n[i];int m=idx.length;double[][] f=new double[m][m];
+        for(int a=0;a<m;a++)for(int b=0;b<m;b++)f[a][b]=(a==b?1/n[idx[a]]:0)-1/total+t.logFugacityAmountDerivative(idx[a],idx[b]);
+        return f;
+    }
+    /** Item 1: lambda_min of sqrt(n_i n_j) dlnf_i/dn_j with sqrt(n) projected out, and its eigenvector (as a change of n). */
+    static String liquidStability(String label,FluidThermodynamics model,FluidThermodynamics.State state) {
+        var tangents=model.tangents(state,null);var t=tangents[L];if(t==null)return label+": no liquid tangent";
+        double[] n=state.liquidAmountsView();int[] idx=present(n,t.componentCount());int m=idx.length;double[][] f=lnF(t,n,idx);
+        double[] s=new double[m];double norm=0;for(int a=0;a<m;a++){s[a]=Math.sqrt(n[idx[a]]);norm+=n[idx[a]];}norm=Math.sqrt(norm);
+        double[][] a=new double[m][m];for(int i=0;i<m;i++)for(int j=0;j<m;j++)a[i][j]=s[i]*s[j]*.5*(f[i][j]+f[j][i]);
+        double asym=0;for(int i=0;i<m;i++)for(int j=0;j<m;j++)asym=Math.max(asym,Math.abs(s[i]*s[j]*(f[i][j]-f[j][i])));
+        // Project out u = sqrt(n)/|sqrt(n)| (A u = 0 by homogeneity), shift it to a large eigenvalue so it sorts last.
+        double[] u=new double[m];for(int i=0;i<m;i++)u[i]=s[i]/norm;double au=0;for(int i=0;i<m;i++)for(int j=0;j<m;j++)au+=u[i]*a[i][j]*u[j];
+        double[][] b=new double[m][m];for(int i=0;i<m;i++)for(int j=0;j<m;j++){double pij=0;for(int k=0;k<m;k++)for(int l=0;l<m;l++)pij+=((i==k?1:0)-u[i]*u[k])*a[k][l]*((l==j?1:0)-u[l]*u[j]);b[i][j]=pij+1e6*u[i]*u[j];}
+        double[] vals=new double[m];double[][] vecs=new double[m][m];eigen(b,vals,vecs);
+        double[] dn=new double[n.length];for(int i=0;i<m;i++)dn[idx[i]]=vecs[i][0]*s[i];double mx=0;for(double d:dn)mx=Math.max(mx,Math.abs(d));for(int i=0;i<dn.length;i++)dn[i]/=mx;
+        return String.format(Locale.ROOT,"%s: liquid %s (%.6g mol); u'Au=%.2e asym=%.2e; eigenvalues %s; lambda_min=%.6g, its dn %s",label,fractions(n),sum(n),au,asym,
+                Arrays.toString(Arrays.stream(Arrays.copyOf(vals,m-1)).mapToObj(v->String.format(Locale.ROOT,"%.6g",v)).toArray()),vals[0],vec(dn));
+    }
+    /** The TP flash Hessian at fixed totals: (F_L + F_V) over the liquid's amounts, scaled by sqrt(n_L,i n_L,j); its lambda_min. */
+    static String flashStability(String label,FluidThermodynamics model,FluidThermodynamics.State state) {
+        var tangents=model.tangents(state,null);var tl=tangents[L];var tv=tangents[V];if(tl==null||tv==null)return label+": a tangent is missing";
+        double[] nl=state.liquidAmountsView(),nv=state.vaporAmountsView();int[] idx=present(nl,tl.componentCount());int m=idx.length;
+        double[][] fl=lnF(tl,nl,idx),fv=lnF(tv,nv,idx);double[][] h=new double[m][m];
+        for(int i=0;i<m;i++)for(int j=0;j<m;j++)h[i][j]=Math.sqrt(nl[idx[i]]*nl[idx[j]])*.5*(fl[i][j]+fl[j][i]+fv[i][j]+fv[j][i]);
+        double[] vals=new double[m];double[][] vecs=new double[m][m];eigen(h,vals,vecs);
+        double[] dn=new double[nl.length];for(int i=0;i<m;i++)dn[idx[i]]=vecs[i][0]*Math.sqrt(nl[idx[i]]);double mx=0;for(double d:dn)mx=Math.max(mx,Math.abs(d));for(int i=0;i<dn.length;i++)dn[i]/=mx;
+        return String.format(Locale.ROOT,"%s: TP flash Hessian eigenvalues %s; lambda_min=%.6g, liquid-to-vapour move %s",label,
+                Arrays.toString(Arrays.stream(vals).mapToObj(v->String.format(Locale.ROOT,"%.6g",v)).toArray()),vals[0],vec(dn));
+    }
+    static int[] present(double[] n,int limit){return java.util.stream.IntStream.range(0,Math.min(limit,n.length)).filter(i->n[i]>0).toArray();}
+
+    /** ln phi of composition {@code w} (moles) at T, P as a liquid, else (no liquid root) as a vapour; the slot used is returned in slot[0]. */
+    static double[] lnPhi(FluidThermodynamics model,double[] w,int[] slot) {
+        double[] zero=new double[w.length];
+        try{var s=model.state(T,P,zero,w,zero);slot[0]=L;return s.phase(L).logFugacityView().clone();}
+        catch(IllegalArgumentException noLiquid){var s=model.state(T,P,w,zero,zero);slot[0]=V;return s.phase(V).logFugacityView().clone();}
+    }
+    /** Item 2: Michelsen's tm from trial {@code w0} against the liquid {@code z}; successive substitution. */
+    static String tangentPlane(FluidThermodynamics model,String trial,double[] w0,double[] z,double[] lnPhiZ) {
+        int n=4;double zs=sum(z);double[] d=new double[n];for(int i=0;i<n;i++)d[i]=z[i]>0?Math.log(z[i]/zs)+lnPhiZ[i]:Double.NEGATIVE_INFINITY;
+        double[] w=w0.clone();double[] W=new double[w.length];int[] slot={-1};double tm=Double.NaN;int it;
+        for(it=0;it<500;it++){double[] lp=lnPhi(model,w,slot);double s=0;for(int i=0;i<n;i++){W[i]=Math.exp(d[i]-lp[i]);s+=W[i];}
+            double change=0;double[] next=new double[w.length];for(int i=0;i<n;i++){next[i]=W[i]/s;change=Math.max(change,Math.abs(next[i]-w[i]/sum(w)));}
+            tm=1-s;w=next;if(change<1e-12)break;}
+        // The trivial solution: the trial converged onto z itself.
+        double dist=0;for(int i=0;i<n;i++)dist=Math.max(dist,Math.abs(w[i]-z[i]/zs));
+        return String.format(Locale.ROOT,"  TPD trial %-12s -> tm=% .6e after %d iterations, %s root, composition %s%s",trial,tm,it,slot[0]==L?"liquid":"vapour",fractions(Arrays.copyOf(w,5)),dist<1e-6?" (trivial: the liquid itself)":"");
+    }
+
+    @Test void theFoldAtColdSixsJunction() {
+        MaterialRuntime.with(CATALOG,PACKAGE,()->{run();return null;});
+    }
+    void run() {
+        var model=FluidThermodynamics.forNetwork(CATALOG,PACKAGE);
+        assertEquals(List.of("Nitrogen","Methane","Ethane","Carbon dioxide","Water").size(),model.componentCount());
+        System.out.println("CHECK components "+model.components());
+        double[] none=new double[5];
+        var b4=model.state(T,P,VAPOUR,LIQUID,none);
+        double[] totals=new double[5];for(int i=0;i<5;i++)totals[i]=VAPOUR[i]+LIQUID[i];
+        System.out.printf(Locale.ROOT,"CHECK B4 state: T %.6f K, P %.1f Pa, U %.6e J, V %.6e m3 (liquid %.4e, vapour %.4e); totals %s%n",b4.temperature(),b4.pressure(),b4.internalEnergy(),b4.volume(),b4.liquidSlotVolume(),b4.vaporVolume(),vec(totals));
+        // Equilibrium check of the B4 state: ln f_i(V) - ln f_i(L).
+        double[] lv=b4.phase(V).logFugacityView(),ll=b4.phase(L).logFugacityView();var eq=new StringBuilder("CHECK B4 ln f(V) - ln f(L):");
+        for(int i=0;i<4;i++)eq.append(String.format(Locale.ROOT," %s % .4e",NAME[i],Math.log(VAPOUR[i]/sum(VAPOUR))+lv[i]-Math.log(LIQUID[i]/sum(LIQUID))-ll[i]));
+        System.out.println(eq);
+        // Activity coefficient of ethane in the liquid, against its pure liquid at T, P (the engine's own pure liquid).
+        System.out.println("CHECK1 "+liquidStability("B4 stall",model,b4));
+        System.out.println("CHECK1 "+flashStability("B4 stall",model,b4));
+        var tp=model.flashTP(T,P,totals,NOOP);
+        System.out.printf(Locale.ROOT,"CHECK1 engine TP flash of the same totals: phases liquid %s vapour %s; liquid %s, vapour %s%n",tp.phase(L)!=null,tp.phase(V)!=null,
+                tp.phase(L)==null?"-":fractions(tp.liquidAmountsView())+" "+String.format(Locale.ROOT,"%.6g mol",sum(tp.liquidAmountsView())),tp.phase(V)==null?"-":fractions(tp.vaporAmountsView()));
+        if(tp.phase(L)!=null&&tp.phase(V)!=null){System.out.println("CHECK1 "+liquidStability("TP flash",model,tp));System.out.println("CHECK1 "+flashStability("TP flash",model,tp));}
+        // 2. Tangent-plane test of the B4 liquid.
+        double[] z=LIQUID.clone();
+        System.out.println("CHECK2 reference liquid "+fractions(z));
+        double[][] trials={{.02,.08,.85,.05,0},{.05,.85,.08,.02,0},{.002,.01,.03,.958,0},{.9,.08,.01,.01,0},{.01,.3,.6,.09,0},{.05,.45,.45,.05,0},
+                {VAPOUR[0],VAPOUR[1],VAPOUR[2],VAPOUR[3],0},{1e-3,1e-2,.989,1e-6,0}};
+        String[] labels={"ethane-rich","methane-rich","CO2-rich","N2-rich","C2-C1 mix","C1=C2","the vapour","pure ethane"};
+        for(int k=0;k<trials.length;k++)try{System.out.println(tangentPlane(model,labels[k],trials[k],z,ll));}catch(RuntimeException ex){System.out.println("  TPD trial "+labels[k]+" failed: "+ex);}
+        // Pure ethane's liquid fugacity at T, P against ethane's in the junction: the activity coefficient in the liquid.
+        try{double[] pure={0,0,1,0,0};int[] slot={-1};double[] lp=lnPhi(model,pure,slot);
+            System.out.printf(Locale.ROOT,"CHECK2 pure ethane at T, P: %s root, f/P %.6e (f %.4e Pa); ethane in the junction: f %.4e Pa (x_L %.5f), gamma_L %.4g; partial pressure %.4e Pa%n",
+                    slot[0]==L?"liquid":"vapour",Math.exp(lp[2]),P*Math.exp(lp[2]),P*LIQUID[2]/sum(LIQUID)*Math.exp(ll[2]),LIQUID[2]/sum(LIQUID),LIQUID[2]/sum(LIQUID)*Math.exp(ll[2])/(LIQUID[2]/sum(LIQUID))/Math.exp(lp[2]),P*VAPOUR[2]/sum(VAPOUR));}
+        catch(RuntimeException ex){System.out.println("CHECK2 pure ethane failed: "+ex);}
+        // 3. Dry ice.
+        var crystals=model.crystalSolids().all();System.out.println("CHECK3 crystals "+crystals.stream().map(c->c.material().id()+"(c"+c.component()+")").toList());
+        for(var crystal:crystals){int c=crystal.component();if(c>3)continue;double lnS=crystal.logFugacityCoefficient(T,P);
+            double fv=Math.log(VAPOUR[c]/sum(VAPOUR))+lv[c],fl=Math.log(LIQUID[c]/sum(LIQUID))+ll[c];
+            System.out.printf(Locale.ROOT,"CHECK3 %s at %.3f K: f_solid %.6e Pa (melting point %.3f K at P); f in the vapour %.6e Pa, in the liquid %.6e Pa; supersaturation vapour %.6g, liquid %.6g; VesselCrystals.drive %.6f%n",
+                    crystal.material().id(),T,P*Math.exp(lnS),crystal.meltingTemperature(P),P*Math.exp(fv),P*Math.exp(fl),Math.exp(fv-lnS),Math.exp(fl-lnS),VesselCrystals.drive(model,b4,crystal,T,P));}
+        // 4. A vessel with the same contents.
+        double volume=b4.volume();
+        var inventory=new PassiveNetwork.Inventory(volume,totals.clone(),b4.internalEnergy());
+        var tank=new PassiveNetwork.Reservoir(1,0,b4,PassiveNetwork.NodeKind.RESERVOIR,inventory);
+        boolean was=SolverDiagnostics.ENABLED;SolverDiagnostics.ENABLED=true;
+        long s0=SolverDiagnostics.newtonSolves.sum(),i0=SolverDiagnostics.newtonIterations.sum();
+        try{var closed=InventoryEquilibrium.solve(model,b4,inventory,Double.NaN,NOOP);
+            long s1=SolverDiagnostics.newtonSolves.sum(),i1=SolverDiagnostics.newtonIterations.sum();
+            System.out.printf(Locale.ROOT,"CHECK4 vessel closure, crystals inert: %d Newton solves, %d iterations; T %.6f K, P %.1f Pa, liquid %s (%s mol), vapour %s, aqueous %s%n",s1-s0,i1-i0,closed.temperature(),closed.pressure(),
+                    closed.phase(L)==null?"-":fractions(closed.liquidAmountsView()),closed.phase(L)==null?"0":String.format(Locale.ROOT,"%.6g",sum(closed.liquidAmountsView())),closed.phase(V)==null?"-":fractions(closed.vaporAmountsView()),closed.phase(FluidThermodynamics.State.AQUEOUS)!=null);
+            if(closed.phase(L)!=null)System.out.println("CHECK4 "+liquidStability("vessel closure (crystals inert)",model,closed));
+            if(closed.phase(L)!=null&&closed.phase(V)!=null)System.out.println("CHECK4 "+flashStability("vessel closure (crystals inert)",model,closed));}
+        catch(RuntimeException ex){System.out.println("CHECK4 vessel closure failed: "+ex);}
+        long s2=SolverDiagnostics.newtonSolves.sum(),i2=SolverDiagnostics.newtonIterations.sum();
+        try{var refreshed=InventoryEquilibrium.refresh(new PassiveNetwork(List.of(tank),List.of()),model,NOOP).graph().reservoirs().getFirst();
+            long s3=SolverDiagnostics.newtonSolves.sum(),i3=SolverDiagnostics.newtonIterations.sum();var st=refreshed.state();double kg=0;var pops=new StringBuilder();
+            for(var p:refreshed.inventory().solids().crystals()){kg+=p.massKg();pops.append(' ').append(p.material().id()).append(' ').append(String.format(Locale.ROOT,"%.6g kg at %s m",p.massKg(),p.size().metres()));}
+            System.out.printf(Locale.ROOT,"CHECK4 vessel refresh (crystals allowed): %d Newton solves, %d iterations; T %.6f K, P %.1f Pa; crystals %.6g kg:%s; liquid %s (%s mol, %.4e m3); vapour %s (%s mol); aqueous %s; inventory moles %s%n",
+                    s3-s2,i3-i2,st.temperature(),st.pressure(),kg,pops,st.phase(L)==null?"-":fractions(st.liquidAmountsView()),st.phase(L)==null?"0":String.format(Locale.ROOT,"%.6g",sum(st.liquidAmountsView())),st.liquidSlotVolume(),
+                    st.phase(V)==null?"-":fractions(st.vaporAmountsView()),st.phase(V)==null?"0":String.format(Locale.ROOT,"%.6g",sum(st.vaporAmountsView())),st.phase(FluidThermodynamics.State.AQUEOUS)!=null,vec(refreshed.inventory().moles()));
+            if(st.phase(L)!=null)System.out.println("CHECK4 "+liquidStability("vessel refresh",model,st));
+            if(st.phase(L)!=null&&st.phase(V)!=null)System.out.println("CHECK4 "+flashStability("vessel refresh",model,st));
+            for(var crystal:model.crystalSolids().all())if(crystal.component()<=3)System.out.printf(Locale.ROOT,"CHECK4 after the refresh, drive to %s %.6e%n",crystal.material().id(),VesselCrystals.drive(model,st,crystal,st.temperature(),st.pressure()));}
+        catch(RuntimeException ex){System.out.println("CHECK4 vessel refresh failed: "+ex);ex.printStackTrace(System.out);}
+        finally{SolverDiagnostics.ENABLED=was;}
+    }
+}

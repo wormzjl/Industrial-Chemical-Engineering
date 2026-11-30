@@ -2,7 +2,7 @@
 
 Plan: [HOLD_FIXES_PLAN.md](HOLD_FIXES_PLAN.md). Trace: [HOLD_TRACE_REVIEW.md](HOLD_TRACE_REVIEW.md). Branch `claude/hold-trace-0380-ed35dd`. Labels: measured (M), read (R), computed (C), candidate.
 
-Status 2026-11-30: steps 1 to 4 are built and committed (step 2 in the parent's option 1). The final lane on `0ccf06f06` (step 5) stopped the batch. The owner chose "trace cold 6 first": run B4 (step 6) finds a fold of junction 1's two-phase equations (no root; exact, nearly singular Jacobian) and stops with options. chain-100 is not re-captured; there is no release commit.
+Status 2026-11-30: steps 1 to 4 are built and committed (step 2 in the parent's option 1). The final lane on `0ccf06f06` (step 5) stopped the batch. Run B4 (step 6) found a fold of cold 6 junction 1's two-phase equations. The check (step 7) finds that junction's 92 % CO2 liquid past its spinodal, dry ice 36 times supersaturated, and a vessel with the same contents depositing 41 g of dry ice to a stable root. It stops with options for the owner (junction buffers that deposit crystals, proposed). chain-100 is not re-captured; there is no release commit.
 
 ## Step 1 (A): expectations, written before the class ran
 
@@ -242,3 +242,94 @@ These are read at two solves: the first failed solve after the last accepted att
    It decides between "the liquid is unstable" (two liquids) and "dry ice should deposit", and gives the fold in numbers. Proposed first.
 2. **The fold as a phase-set event.** A step solve that stalls on an equilibrium row of a two-phase node, with an exact Jacobian whose smallest pivot is under a threshold, hands the node to the phase active set (a stability test, then deposition or a phase change) instead of halving dt to 1e-17. This is structural and covers cold 101 and 803 and coking 678 if they are the same class (not read). Its form depends on option 1.
 3. **Accept a stall within k·1e-9** (option 2 of the trace review). It would pass cold 6, but the junction would carry a two-phase state with no root, and the fold would be hidden. Not proposed.
+
+## Step 7 (the parent's option 1, the check): written before it ran
+
+The scratch class is `ScratchColdFoldCheckTest`, kept as `tools/drum-hold-replay/trace/ScratchColdFoldCheckTest.java.txt`. It uses the cold harness's own model (`FluidThermodynamics.forNetwork` on `PilotCryogenicTestCatalog`, CO2-I its crystal) and B4's stall state as literals: junction 1 at 118.902688 K and 133,077.9 Pa, its vapour and liquid slot amounts as `B4_NODE` printed them. Run alone, once.
+
+Attempt 13's accepted state (the last true root) is not in B4's trace: the probe printed rows, not states, for converged solves. As a stand-in for a root, the check reads the engine's own TP flash of the same totals at the same T and P.
+
+Expected (the parent's figures, C):
+- CO2's sublimation pressure at 118.9 K is a few Pa, against a CO2 partial pressure near 3 kPa in the junction, so the junction is supersaturated in dry ice by a factor of order 1e3.
+- Ethane's partial pressure, 3.2 kPa, is about ten times its vapour pressure, so an ethane-rich second liquid is wanted.
+- The 91 % CO2 liquid holds ethane at an activity coefficient near 170, at the edge of a liquid-liquid split.
+
+What each print decides:
+1. **The liquid's stability.** A = √(n_i n_j)·∂ln f_i/∂n_j, with the trivial direction √n projected out. λ_min near 0 means the liquid is at its spinodal: the fold is the liquid's stability limit. λ_min of order 1 refutes it, and the fold then lies in the V–L split, read by the second print: λ_min of the TP flash's Hessian, (F_L + F_V) scaled by √(n_L,i n_L,j), near 0.
+2. **The tangent-plane test of the liquid.** A negative least tm (Michelsen's modified distance, 1 − ΣW) means the liquid is unstable, and its trial composition names the second phase.
+3. **Dry ice.** f_CO2 in the liquid and in the vapour over f of CO2-I (`NetworkCrystals.Crystal.logFugacityCoefficient`). A ratio above 1 is the supersaturation factor.
+4. **A vessel with the same contents** (amounts, internal energy, volume 0.2885 m³), closed and refreshed by `InventoryEquilibrium` (`VesselCrystals.settle`): its phases, the kg of dry ice, the liquid left, and its closure's Newton counts. The closure returns only below `CLOSURE` = 1e-11, so it returning is the root. Then item 1's λ_min for the liquid left.
+
+## Step 7: result (`ScratchColdFoldCheckTest`, run alone once, 1 of 1; its oracle needed no correction)
+
+Inputs: B4's printed literals (T and P to 7 significant digits, so the state's equilibrium rows stand at 2.8e-7 instead of 1e-9; the same in every component). Labels: M measured by the class, R read, C computed by hand from M.
+
+| Item | Quantity | Value | Reading |
+|---|---|---|---|
+| 1 | Liquid's scaled Gibbs Hessian, λ_min (√n projected out; others 0.99, 1.00) | **−0.0782** (M) | the 92 % CO2 liquid is past its spinodal: locally unstable |
+| 1 | its direction (dn) | CO2 −1, C2H6 +0.856, CH4 +0.137, N2 +0.007 | CO2 traded for ethane: the liquid wants to split into a CO2 liquid and an ethane liquid |
+| 1 | TP split Hessian (F_L + F_V), λ_min | **−0.0180** (M) | the junction's V–L split is a saddle of G, not a minimum; its direction moves ethane from the liquid to the vapour |
+| 1 | the engine's TP flash of the same totals at the same T, P | another V–L split: liquid 2.352 mol (C2H6 39.6 %, CO2 36.3 %, CH4 23.1 %), vapour CO2 0.25 %; split Hessian **+0.565**, its liquid alone −0.813 (M) | a second, stable V–L family exists, but its liquid is itself unstable (it wants a third phase) |
+| 1 | attempt 13's state (the last true root) | not in B4's trace (R) | — |
+| 2 | Tangent-plane test of the B4 liquid, least tm | **−7.98** (M), from 7 of 8 trials (ethane-, methane-, N2-rich, the vapour, mixes, pure ethane) | a second liquid is strongly wanted |
+| 2 | its composition | C2H6 96.97 %, CH4 2.77 %, CO2 0.19 %, N2 0.07 % (liquid root) | an ethane liquid |
+| 2 | CO2-rich trial | tm −3.1e-5, converged onto the liquid itself (258 iterations) | the local instability of item 1 |
+| 2 | ethane: f of pure liquid ethane at T, P / f in the junction / partial pressure | 335 Pa / 2,920 Pa / 3,171 Pa (M); ratio **9.5** (C) | the parent's "ten times over its vapour pressure" confirmed |
+| 2 | ethane's activity coefficient in the B4 liquid | **144** (M) | the parent's "near 170" confirmed to 15 % |
+| 3 | CO2-I fugacity at 118.903 K, 133 kPa (melting point at P 216.5 K) | 3.39 Pa (M) | the parent's "a few Pa" confirmed |
+| 3 | CO2 fugacity in the vapour and in the liquid | 122.6 Pa in both (M) | the phases agree to the row's 1e-9 |
+| 3 | supersaturation f_fluid / f_solid | **36.2** (M; `VesselCrystals.drive` 3.589) | the parent's ~1e3 is refuted: CO2's partial pressure in the gas is 130 Pa (C, 0.039 mol in 39.9 mol), not 3 kPa; most of the 0.95 mol is in the liquid |
+| 4 | vessel closure, crystals inert (amounts, U −2.9226e5 J, V 0.28850 m³) | 1 Newton solve, 3 iterations, returns (below `CLOSURE` 1e-11) at 118.9028 K, 133.078 kPa: the B4 liquid and vapour, λ_min −0.0784, split Hessian −0.0182 (M) | the B4 point is a root of the vessel's own UV closure: a closure without crystals accepts the saddle too |
+| 4 | vessel refresh, crystals allowed (`VesselCrystals.settle`) | 2 solves, 9 iterations; **0.0409 kg of dry ice** (0.929 of 0.950 mol CO2, 97.8 %) at 1.01 mm; 133.97 K (+15.1 K, the latent heat at fixed U), 148.93 kPa (M) | the vessel's answer is a root, and freezes nearly all of the CO2 |
+| 4 | the liquid left | 0.548 mol, 2.6e-5 m³: C2H6 86.9 %, CH4 12.2 %, N2 0.58 %, CO2 0.26 %; vapour 39.41 mol (M) | the ethane liquid of item 2 |
+| 4 | its stability | liquid λ_min **+0.932**, split Hessian **+0.575**, drive to CO2-I after −6.9e-13 (M) | stable, at the crystal's equilibrium |
+
+**Expected against did:**
+- Confirmed: dry ice should be there; ethane stands about ten times over its vapour pressure with an activity coefficient of order 150; the B4 liquid is at the edge of a liquid–liquid split.
+- Sharpened: the liquid is past that edge, not at it (λ_min −0.078), and the junction's V–L split is a saddle (−0.018).
+- Refuted: the supersaturation is 36, not of order 1e3. The gas holds 130 Pa of CO2.
+- With crystals allowed, the vessel's own closure takes the same contents to a stable state (dry ice, an ethane liquid, the gas) in 9 iterations. Without crystals, the same closure accepts the unstable B4 point.
+
+**What it means for the fold (C):**
+- The junction's two-phase layout follows a V–L family whose liquid is the CO2 stand-in of `CarriedCrystals` ("below the triple point… the stand-in is held out and the rest split alone", `FluidTpEquilibrium.java:100-108`), with ethane dissolved in it.
+- That family is a saddle of G here, and it turns (B4's fold) as the inflow moves the junction.
+- The physical state, which the network can carry, is dry ice plus an ethane liquid plus the gas. Without crystals the fluid wants V + L + L (item 2, and the engine's TP flash), and the layout has no second hydrocarbon liquid slot.
+
+## Step 7, item 5: where crystals can form today (R)
+
+- **Only in a vessel, at its refresh.**
+  - `InventoryEquilibrium.refresh(node…)` (`InventoryEquilibrium.java:94-124`) calls `VesselCrystals.settle` (`VesselCrystals.java:100-159`, D23: "the one place crystal mass moves"). It runs at each interval and solid-event segment start.
+  - A junction takes the branch at `InventoryEquilibrium.java:99-105`: its buffer's solids are rescaled to its state, and nothing settles.
+  - `mayConvert` (`InventoryEquilibrium.java:59-63`) excludes a junction holding no solids (`!node.junction()&&VesselCrystals.competes(...)`).
+- **In a junction** (`JunctionCrystals.java`, D61): a crystal above its melting point melts on arrival. Below it, a crystal stays an inert population. Nothing freezes.
+- **A junction's solid rows** (`PhaseLayout.java:536`, `solidRows` at `:591-597`): three aggregate moment rows that hold moments per kg at the seed's (`solidReference` from `seed.solidMoments()`, `:124`). The junction carries what arrives, at its seed's ratio, with no exchange with its fluid.
+- **In a step's fluid** (`FluidTpEquilibrium.java:100-108`, `CarriedCrystals.carriedSplit`, `CarriedCrystals.java:122-140`): under `FLUID_CARRYING_CRYSTALS` no crystal competes. A crystal-rich product is restated as a stand-in liquid of the crystal's species beside the vapour, or the two products as two liquids when both are dense. The step's `PhaseLayout` has three slots (vapour, liquid, aqueous), so its junction carries the stand-in as its one liquid, which then dissolves ethane in the Newton (B4: 6 %).
+- **What a junction buffer that deposits needs:**
+  - (i) The junction branch of the refresh (`InventoryEquilibrium.java:99`) settles its buffer as `VesselCrystals.settle` does a vessel's: its moles, energy and holdup volume, taut at its pressure. Item 4 is that call, on cold 6's numbers.
+  - (ii) The deposited population rides on the buffer's solid rows, already the junction's form.
+  - (iii) `mayConvert`'s junction gate.
+  - (iv) D23 and D61 amended (owner decisions).
+  - (v) A trigger inside an interval. Cold 6's family ended about 0.05 s into the 2,021 interval (attempt 15), so a settle only at interval starts would not reach it: either the drive test at each solid-event segment start, or a stall like B4's (an exact, nearly singular equilibrium block of a supersaturated node) ending the segment at the last accepted step so that the refresh runs there.
+
+## Step 7: bundled 241 and coking 678 at the hold (R, `tmp/final-lane/head/campaign-*-random-report.txt` STATE lines; this morning's lane: both clean, no STATE lines)
+
+The STATE lines print no placeholder flag.
+
+| Seed | Node (id, kind) | T K, P kPa | Phases (m³) | Solids kg | Note |
+|---|---|---|---|---|---|
+| bundled 241, island 26, residual 2.2559e-4 (20 iteration limits) | 3 JUNCTION | 304.5, 199.7 | liquid 0.00117 | 0 | 1 kg of crude; pipe 2 to the VOID carries 57.96 kg/s |
+| | 7 RESERVOIR | 304.5, 294.5 | liquid 1.0000 | 0 | full |
+| | 9 RESERVOIR | 304.3, 294.5 | oil 0.9949, free water 0.0051 | 0 | the one two-phase node; pipe 6 to the water generator closed |
+| | 11 JUNCTION | 304.5, 294.5 | liquid 0.00117 | 0 | 1 kg |
+| coking 678, island 40, residual 1.7018e-9 (49 stalls, 11 solid transitions in a step, 1 reopen) | 3 JUNCTION | 747.2, 331.5 | liquid 6.9e-4, vapour 0.0077 | 0.0224 | |
+| | 4 RESERVOIR | 685.9, 343.9 | liquid 0.0117, vapour 0.988 | 1.123 | |
+| | 11 JUNCTION | 305.6, 344.0 | **liquid 5.2e-6**, vapour 0.0294 | 0.0050 | nearly vanished liquid (1.8e-4 of its volume), beside the 267.6 K gas generator id 37 |
+| | 24 RESERVOIR | 512.8, 331.6 | liquid 0.0012, vapour 0.9988 | 0.0515 | |
+| | 29 JUNCTION | 711.3, 324.0 | liquid 2.1e-4, vapour 0.0220 | 2.3e-4 | |
+| | 35 RESERVOIR | 684.7, 331.6 | liquid 0.0092, vapour 0.9908 | 0.551 | |
+| | 39 JUNCTION | 691.4, 331.6 | liquid 1.2e-4, vapour 0.0172 | 0.147 | |
+
+**The stop (brief, step 7):** nothing is built, and there is no seed run and no lane. Options for the parent and the owner (a physics choice):
+1. **Junction buffers deposit crystals as vessels do** (item 5's (i) to (v)), with a trigger inside the interval. On cold 6's numbers (item 4): 41 g of dry ice, +15 K, and an ethane liquid that is stable; the equations have a root (9 iterations). It amends D23 and D61. Proposed.
+2. **A second hydrocarbon liquid slot** for V + L + L without crystals. Large, and not the physical answer below CO2's triple point (dry ice is 36 times supersaturated). Not proposed.
+3. **Fold detection alone** (B4's option 2), handing the node to the phase active set. It needs option 1's deposition to have somewhere to go, so it is the trigger form of option 1, not a fix by itself.
