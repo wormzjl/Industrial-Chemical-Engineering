@@ -26,6 +26,7 @@ Three gaps between the solver's trace rules, found by the trace of the holds tha
   shouldn't they been dealt with truncation?", then "Plan it". Code read on `main` `014f97ad3` (0.38.1); the rules
   checked on the traced numbers of bundled 241 and coking 441. No test run (documents only).
 - 2026-11-30, the build (owner: "Approve and build"; all three rules, gap 2 at 1e-24, version 0.38.2 proposed): WP2 `304e72bdd` (the rounding zero; ReconstructionRoundingZeroTest 4 of 4; selected run 2,625 tests, 0 failed), WP3 `f3efd7031` (the flush covers solids, and a node holding a solid trace is not at rest; TraceFlushSolidsTest 2 of 2; selected run 2,774 tests, the one failure the new test's first form), WP1 `b0541656e` (the balance-row floor; TraceBalanceScaleTest 2 of 2; selected run 2,650 tests, the two failures the new test's first form; one printed line moved at 2.6e-15). Merge preparation: CHANGELOG, code guide `fluid-solver.md` and `fluid-interval.md`; FORMATS, tutorial and translations unchanged.
+- 2026-11-30, the final lane on 9876fb827: tests 2,892 of 2,892, chain-100 exact, GameTests 141 of 141, campaign exit 0 and refused 0; cold 13 of 18 clean, bundled 11 of 14, coking 28 of 36; against the third lane of 0.38.1 only the targets moved: bundled 241 past tick 3,224 (wall deadline at 3,424), coking 441 clean to its end. Review: TRACE_FLOOR_REVIEW.md.
 
 ## Open
 
