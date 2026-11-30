@@ -319,6 +319,8 @@ public final class PassiveIntervalSolver {
         double previousStateChange=0,previousStateStep=0;
         // Runs already reopened for the attempted step (same t0 and step).
         var reopened=new HashSet<PassiveNetwork.Pipe.Identity>();double reopenElapsed=-1,reopenStep=-1;
+        // The start time whose junction buffers were last settled ({@link JunctionCrystals#settle}): once per start time.
+        double settledAt=Double.NaN;
         // Rejections a phase hold decided: the last one, how many, and whether the latest rejection was one.
         com.wormzjl.icheme.science.fluid.thermo.ThermoHold lastHold=null;int holdRejections=0;boolean lastWasHold=false;
         // The t0 flows of one rate solve, for a segment that starts with none known and plans heat actuators (below).
@@ -423,7 +425,11 @@ public final class PassiveIntervalSolver {
                 h=step*.5;
             }catch(SparseNewton.Nonconvergence|IllegalArgumentException|StateChangeRejection rejected) {
                 lastRejection=String.valueOf(rejected.getMessage());
-                if(!(rejected instanceof StateChangeRejection)){SolverDiagnostics.attempt(attempt,step,false,diagnosticReason(rejected),Double.NaN);growth.refused(step);}
+                // A step whose equations failed starts again, once per start time, with every junction buffer at its crystal
+                // equilibrium (JunctionCrystals#settle; owner, 2026-11-30, amending D23 and D61): the same step, not halved.
+                PassiveNetwork deposited=null;
+                if(!(rejected instanceof StateChangeRejection)&&elapsed!=settledAt){settledAt=elapsed;deposited=JunctionCrystals.settle(accepted,model,checkpoint);}
+                if(!(rejected instanceof StateChangeRejection)){SolverDiagnostics.attempt(attempt,step,false,diagnosticReason(rejected),Double.NaN);if(deposited==null)growth.refused(step);}
                 // A trial a phase hold refused - directly, or a Newton pass whose failing line search it stopped - is
                 // counted under its own key (one per phase set; never folded into "Other"), so a checkpoint, a view and the
                 // certificate's transition check all see it.
@@ -431,7 +437,14 @@ public final class PassiveIntervalSolver {
                 if(hold!=null){rejectionReasons.merge(hold.reasonKey(),1,Integer::sum);lastHold=hold;holdRejections++;}
                 else count(rejectionReasons,String.valueOf(rejected.getMessage()).replaceAll("[-+]?[0-9]+(?:\\.[0-9]+)?(?:[Ee][-+]?[0-9]+)?","#"));
                 lastWasHold=hold!=null;
-                rejectedCount++;consecutiveRejects++;h=step*.5;
+                rejectedCount++;
+                if(deposited!=null) {
+                    // The settled buffers' particle vectors (WP5v) are read from their own contents again.
+                    accepted=deposited;implicit.particles(NetworkReduction.particles(model,accepted));
+                    SolverDiagnostics.count(SolverDiagnostics.junctionCrystalSettles);
+                    continue;
+                }
+                consecutiveRejects++;h=step*.5;
                 if(consecutiveRejects>=20||elapsed+h==elapsed)throw new SparseNewton.Nonconvergence("Substep refinement exhausted: "+rejected.getMessage()+"; reasons="+rejectionReasons,null,phaseHoldCause(lastWasHold,lastHold,holdRejections,rejectedCount));
             }
         }

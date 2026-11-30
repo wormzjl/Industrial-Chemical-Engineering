@@ -343,7 +343,7 @@ class HoldFuzzTest {
         if(counters) {
             com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED=false;
             var sample=com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.sample();report.append("COUNTERS");
-            for(var name:List.of("implicitSolves","activeSetPasses","newtonSolves","newtonIterations","jacobianBuilds","residualEvaluations","stepAttempts","stepAttemptsAccepted","equationGateRejections","reconstructCalls","restIntervals","restStops","phaseSeeds","phaseRefusals"))
+            for(var name:List.of("implicitSolves","activeSetPasses","newtonSolves","newtonIterations","jacobianBuilds","residualEvaluations","stepAttempts","stepAttemptsAccepted","equationGateRejections","reconstructCalls","restIntervals","restStops","junctionCrystalSettles","phaseSeeds","phaseRefusals"))
                 // restIntervals and restStops exist from t16 (2026-10-13) on; older code under test has no such counter.
                 try{report.append(' ').append(name).append('=').append(sample.value(name));}catch(IllegalArgumentException absent){}
             report.append('\n');

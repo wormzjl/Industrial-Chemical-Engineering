@@ -21,6 +21,8 @@ import org.junit.jupiter.api.Test;
  * 2. a tangent-plane test of the liquid (Michelsen's tm = 1 - sum W, successive substitution) from several trial phases;
  * 3. the CO2 drive to CO2-I in the liquid and the vapour;
  * 4. a vessel holding the same contents, closed and refreshed by InventoryEquilibrium (VesselCrystals).
+ * 5. (step 0 of JUNCTION_DEPOSIT_PLAN.md) the buffer settled at constant pressure as JunctionCrystals.settle presents it;
+ * 6. the march: the LNG feed mixed in at constant pressure and enthalpy, settling after each increment that fails.
  * Prints only; asserts nothing about the physics.
  */
 class ScratchColdFoldCheckTest {
@@ -167,5 +169,105 @@ class ScratchColdFoldCheckTest {
             for(var crystal:model.crystalSolids().all())if(crystal.component()<=3)System.out.printf(Locale.ROOT,"CHECK4 after the refresh, drive to %s %.6e%n",crystal.material().id(),VesselCrystals.drive(model,st,crystal,st.temperature(),st.pressure()));}
         catch(RuntimeException ex){System.out.println("CHECK4 vessel refresh failed: "+ex);ex.printStackTrace(System.out);}
         finally{SolverDiagnostics.ENABLED=was;}
+    }
+
+    // ---- Step 0 of JUNCTION_DEPOSIT_PLAN.md: CHECK 5 (the constant-pressure settle) and CHECK 6 (the march) ----
+    /** lambda_min of the liquid's scaled Gibbs Hessian (sqrt n projected out); +infinity where the state holds no liquid. */
+    static double liquidLambda(FluidThermodynamics model,FluidThermodynamics.State state) {
+        if(state.phase(L)==null)return Double.POSITIVE_INFINITY;
+        var t=model.tangents(state,null)[L];if(t==null)return Double.NaN;
+        double[] n=state.liquidAmountsView();int[] idx=present(n,t.componentCount());int m=idx.length;if(m<2)return Double.POSITIVE_INFINITY;double[][] f=lnF(t,n,idx);
+        double[] s=new double[m];double norm=0;for(int a=0;a<m;a++){s[a]=Math.sqrt(n[idx[a]]);norm+=n[idx[a]];}norm=Math.sqrt(norm);
+        double[] u=new double[m];for(int i=0;i<m;i++)u[i]=s[i]/norm;
+        double[][] a=new double[m][m];for(int i=0;i<m;i++)for(int j=0;j<m;j++)a[i][j]=s[i]*s[j]*.5*(f[i][j]+f[j][i]);
+        double[][] b=new double[m][m];for(int i=0;i<m;i++)for(int j=0;j<m;j++){double pij=0;for(int k=0;k<m;k++)for(int l=0;l<m;l++)pij+=((i==k?1:0)-u[i]*u[k])*a[k][l]*((l==j?1:0)-u[l]*u[j]);b[i][j]=pij+1e6*u[i]*u[j];}
+        double[] vals=new double[m];double[][] vecs=new double[m][m];eigen(b,vals,vecs);return vals[0];
+    }
+    /** A junction buffer presented as JunctionCrystals.settle presents it: moles, enthalpy H (m_J h), solids, its state. */
+    record Buffer(double[] moles,double enthalpy,com.wormzjl.icheme.science.fluid.state.SolidInventory solids,FluidThermodynamics.State state) {
+        double mass(FluidThermodynamics model){double m=solids.massKg();for(int c=0;c<moles.length;c++)m+=moles[c]*model.molecularWeight(c);return m;}
+        PassiveNetwork.Inventory open(double pressure){double v=state.volume();return new PassiveNetwork.Inventory(v,moles.clone(),enthalpy-pressure*v,solids,PassiveStepSolver.LEVEL_HEAD_HEIGHT,true).withAmbient(pressure);}
+    }
+    /** VesselCrystals.settle on the buffer as an open vessel at P; null where it is at its equilibrium. */
+    static Buffer settleBuffer(FluidThermodynamics model,Buffer b,boolean isClosed) {
+        var s=VesselCrystals.settle(model,b.open(P),b.state(),isClosed,NOOP);
+        if(s==null)return null;
+        return new Buffer(s.inventory().moles(),s.inventory().internalEnergy()+P*s.state().volume(),s.inventory().solids(),s.state());
+    }
+    /** The buffer with {@code kg} of the feed mixed in at constant P and H, closed fluid-only (crystals inert); throws where it does not close. */
+    static Buffer mix(FluidThermodynamics model,Buffer b,double kg,double[] feedPerKg,double hFeed) {
+        double[] n=b.moles().clone();for(int c=0;c<n.length;c++)n[c]+=kg*feedPerKg[c];double h=b.enthalpy()+kg*hFeed;
+        var prev=ConservativeTransport.repartition(model,b.state(),n);double v=b.state().volume();
+        var inv=new PassiveNetwork.Inventory(v,n.clone(),h-P*v,b.solids(),PassiveStepSolver.LEVEL_HEAD_HEIGHT,true).withAmbient(P);
+        var state=InventoryEquilibrium.solve(model,prev,inv,v,NOOP);
+        return new Buffer(n,h,b.solids(),state);
+    }
+    static double crystalKg(Buffer b){double m=0;for(var p:b.solids().crystals())m+=p.massKg();return m;}
+    static String describe(FluidThermodynamics model,Buffer b) {
+        var st=b.state();
+        return String.format(Locale.ROOT,"T %.4f K, P %.1f Pa, crystals %.6g kg, liquid %s (%.5g mol), vapour %s (%.5g mol), lambda_min %.5g",st.temperature(),st.pressure(),crystalKg(b),
+                st.phase(L)==null?"-":fractions(st.liquidAmountsView()),st.phase(L)==null?0:sum(st.liquidAmountsView()),st.phase(V)==null?"-":fractions(st.vaporAmountsView()),st.phase(V)==null?0:sum(st.vaporAmountsView()),liquidLambda(model,st));
+    }
+    @Test void stepZeroTheConstantPressureSettleAndTheMarch() {
+        MaterialRuntime.with(CATALOG,PACKAGE,()->{stepZero();return null;});
+    }
+    void stepZero() {
+        var model=FluidThermodynamics.forNetwork(CATALOG,PACKAGE);
+        double[] none=new double[5];var b4=model.state(T,P,VAPOUR,LIQUID,none);
+        double[] totals=new double[5];for(int i=0;i<5;i++)totals[i]=VAPOUR[i]+LIQUID[i];
+        var crystal=model.crystalSolids().all().getFirst();double offset=crystal.material().crystal().energyOffset();
+        // CHECK 5.
+        var start=new Buffer(totals,b4.enthalpy(),com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,b4);
+        double h0=start.enthalpy();
+        var s=VesselCrystals.settle(model,start.open(P),b4,NOOP);
+        assertNotNull(s,"B4's junction is supersaturated");
+        double kg=0;for(var p:s.inventory().solids().crystals())kg+=p.massKg();
+        double hNew=s.inventory().internalEnergy()+P*s.state().volume(),hExpected=h0-kg*offset;
+        var settled=new Buffer(s.inventory().moles(),hNew,s.inventory().solids(),s.state());
+        System.out.printf(Locale.ROOT,"CHECK5 buffer: %.6g kg, H %.9e J (U %.9e, V %.6e); settled: %s; CO2 frozen %.4f of %.6f mol; drive after %.3e; wallWork %.6e J; H' %.9e, H - m offset %.9e, residual %.3e J (%.2e relative); offset %.6e J/kg%n",
+                start.mass(model),h0,start.open(P).internalEnergy(),b4.volume(),describe(model,settled),kg/crystal.molarMass(),totals[3],
+                VesselCrystals.drive(model,s.state(),crystal,s.state().temperature(),s.state().pressure()),s.wallWork(),hNew,hExpected,hNew-hExpected,(hNew-hExpected)/Math.abs(h0),offset);
+        // CHECK 6: the arriving stream (the LNG generator's: 163.86 K, 5,608.6 kPa, tank 4's feed fractions).
+        double[] z={1.672364e-03,9.051214e-01,4.804526e-02,4.516100e-02,0};
+        var feed=model.flashTP(163.86,5608.6e3,z,NOOP);double hFeed=feed.enthalpy()/feed.mass();
+        double[] perKg=new double[5];double mz=0;for(int c=0;c<5;c++)mz+=z[c]*model.molecularWeight(c);for(int c=0;c<5;c++)perKg[c]=z[c]/mz;
+        System.out.printf(Locale.ROOT,"CHECK6 feed: %.2f K, %.1f kPa, phases liquid %s vapour %s, h %.6e J/kg%n",feed.temperature(),feed.pressure()/1e3,feed.phase(L)!=null,feed.phase(V)!=null,hFeed);
+        double m0=settled.mass(model);
+        int largest=0;
+        for(double frac:new double[]{.02,.05,.1,.2,.5}) {
+            try{var b=mix(model,settled,frac*m0,perKg,hFeed);double lam=liquidLambda(model,b.state());boolean stable=!(lam<0);if(stable)largest=Math.max(largest,(int)Math.round(frac*100));
+                System.out.printf(Locale.ROOT,"CHECK6 increment %2.0f %%: closes; %s; %s%n",frac*100,stable?"stable":"UNSTABLE",describe(model,b));}
+            catch(RuntimeException ex){System.out.printf(Locale.ROOT,"CHECK6 increment %2.0f %%: does not close: %s%n",frac*100,ex.getMessage());}
+        }
+        System.out.println("CHECK6 largest increment from the settled contents that closes with a stable liquid: "+largest+" %");
+        // The march to 95 % feed in 2 % increments, settling after each that fails (no closure, or an unstable liquid).
+        var b=settled;double share=0;int steps=0,settles=0,failsNoClose=0,failsUnstable=0,afterSettleFails=0;boolean everyIncrementSettled=true;
+        while(share<.95&&steps<2000) {
+            double m=b.mass(model),dm=.02*m;Buffer next=null;String why=null;
+            try{next=mix(model,b,dm,perKg,hFeed);if(liquidLambda(model,next.state())<0)why="unstable";}catch(RuntimeException ex){why="no closure: "+ex.getMessage();}
+            share=(share*m+dm)/(m+dm);steps++;
+            if(why==null){b=next;everyIncrementSettled=false;continue;}
+            if(why.startsWith("no"))failsNoClose++;else failsUnstable++;
+            // Settle the contents of the failed increment (the vessel's unclosed path where it did not close).
+            double[] n=b.moles().clone();for(int c=0;c<n.length;c++)n[c]+=dm*perKg[c];
+            var trial=next!=null?next:new Buffer(n,b.enthalpy()+dm*hFeed,b.solids(),ConservativeTransport.repartition(model,b.state(),n));
+            Buffer after;
+            try{after=settleBuffer(model,trial,next!=null);}catch(RuntimeException ex){System.out.printf(Locale.ROOT,"CHECK6 march step %d (feed share %.4f): %s; the settle failed: %s%n",steps,share,why,ex.getMessage());break;}
+            if(after==null){System.out.printf(Locale.ROOT,"CHECK6 march step %d (feed share %.4f): %s; the settle returns null%n",steps,share,why);if(next==null)break;b=next;continue;}
+            settles++;b=after;
+            // Right after a settle, a 2 % increment must close with a stable liquid.
+            String check;try{var probe=mix(model,b,.02*b.mass(model),perKg,hFeed);double lam=liquidLambda(model,probe.state());check=lam<0?"closes, UNSTABLE ("+lam+")":"closes, stable";if(lam<0)afterSettleFails++;}
+            catch(RuntimeException ex){check="does not close: "+ex.getMessage();afterSettleFails++;}
+            System.out.printf(Locale.ROOT,"CHECK6 march step %d (feed share %.4f): %s -> settle %d: %s; the next 2 %%: %s%n",steps,share,why,settles,describe(model,b),check);
+        }
+        System.out.printf(Locale.ROOT,"CHECK6 march: %d increments of 2 %% to feed share %.4f; %d settles (%d after no closure, %d after an unstable liquid); %d settles followed by a 2 %% increment that fails; settle at every increment: %s; end: %s%n",
+                steps,share,settles,failsNoClose,failsUnstable,afterSettleFails,everyIncrementSettled,describe(model,b));
+        // The pure feed at P and its enthalpy, fluid-only.
+        try{var guess=model.flashTP(Math.max(100,b.state().temperature()),P,perKg,NOOP);var pure=new Buffer(perKg.clone(),hFeed,com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,guess);
+            var closed=mix(model,pure,0,perKg,hFeed);
+            System.out.printf(Locale.ROOT,"CHECK6 pure feed (1 kg) at %.1f Pa and h %.6e J/kg, fluid-only: closes; %s; split Hessian %s%n",P,hFeed,describe(model,closed),closed.state().phase(L)!=null&&closed.state().phase(V)!=null?flashStability("pure feed",model,closed.state()):"-");
+            var drive=VesselCrystals.drive(model,closed.state(),crystal,closed.state().temperature(),closed.state().pressure());
+            System.out.printf(Locale.ROOT,"CHECK6 pure feed: drive to CO2-I %.4f (supersaturation %.4g)%n",drive,Math.exp(drive));}
+        catch(RuntimeException ex){System.out.println("CHECK6 pure feed does not close fluid-only: "+ex);}
     }
 }

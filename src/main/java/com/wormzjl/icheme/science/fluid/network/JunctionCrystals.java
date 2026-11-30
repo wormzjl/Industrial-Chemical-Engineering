@@ -1,9 +1,12 @@
 package com.wormzjl.icheme.science.fluid.network;
 
+import com.wormzjl.icheme.science.fluid.solver.SparseNewton;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.fluid.thermo.NetworkCrystals;
+import com.wormzjl.icheme.science.fluid.thermo.ThermoHold;
 import com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
 
@@ -26,6 +29,17 @@ import java.util.TreeMap;
  * nothing. The melted mass leaves the solid ledger and enters the component and energy ledgers as an internal
  * conversion ({@link ConservativeTransport.Melted}); the world's ledger counts a crystal as its component with its offset
  * already, so nothing changes there.</p>
+ *
+ * <p>Deposition ({@link #settle}; owner, 2026-11-30, batch {@code 2026-11-30-hold-trace-0380}, amending D23 and D61). A
+ * junction carries a supersaturated fluid while a step can be solved from it. A step whose equations fail starts again with
+ * every junction buffer at its crystal equilibrium, at the junction's pressure and enthalpy (the vessel's own closure,
+ * {@link VesselCrystals#settle}, slack at that pressure). Nothing else changes: no deposit at an interval's or a segment's
+ * refresh, none while steps solve. Cold random seed 6: LNG let down to 133 kPa displaces junction 1's nitrogen and leaves it
+ * 0.95 mol of CO2 in 41 mol at 118.9 K, carried as a 92 % CO2 liquid past its spinodal, with no root for any step size; its
+ * settle freezes 0.041 kg of dry ice (98 % of the CO2) at 131.5 K and leaves a stable ethane liquid. The crystals it leaves are
+ * carried by the junction's solid rows at its new seed's share. On the plain integrate path ({@code StageGuard.NONE}) they
+ * are carried with no deposition check until the next interval's start decides whether the solid events run; that lag is
+ * accepted. What stays simplified: the stream's steady supersaturation still freezes at the next vessel.</p>
  */
 final class JunctionCrystals {
     /** Per node, the crystals that melt there by material id; null for a node where none does. */
@@ -39,6 +53,48 @@ final class JunctionCrystals {
     private final List<SolidInventory.Population> island;
     private JunctionCrystals(TreeMap<String,NetworkCrystals.Crystal>[] melting,List<SolidInventory.Population> island){this.melting=melting;this.island=island;}
 
+    /**
+     * {@code graph} with every junction buffer that may hold a crystal settled at its crystal equilibrium (see the class
+     * comment); null where no junction changes, the graph then untouched. A junction that is fixed, empty or unsized, or
+     * whose species are above their crystals' ceilings ({@link VesselCrystals#competes}), is skipped. A junction whose
+     * settle does not converge ({@link SparseNewton.Nonconvergence}, {@link ThermoHold}) is left as it was.
+     */
+    static PassiveNetwork settle(PassiveNetwork graph,FluidThermodynamics model,Runnable checkpoint) {
+        List<PassiveNetwork.Reservoir> nodes=null;
+        for(int i=0;i<graph.reservoirs().size();i++) {
+            var node=graph.reservoirs().get(i);
+            if(!node.junction()||node.fixed()||node.empty()||PassiveNetwork.unsized(node)||!VesselCrystals.competes(model,node.inventory(),node.state()))continue;
+            PassiveNetwork.Reservoir settled;
+            try{settled=settle(node,model,checkpoint);}
+            catch(SparseNewton.Nonconvergence|ThermoHold failed){continue;}
+            if(settled==null)continue;
+            if(nodes==null)nodes=new ArrayList<>(graph.reservoirs());
+            nodes.set(i,settled);
+        }
+        return nodes==null?null:new PassiveNetwork(nodes,graph.pipes(),graph.scheduledTransfers());
+    }
+    /**
+     * One junction's settle, null at its crystal equilibrium. The buffer (moles, energy field {@code m_J h} in enthalpy form,
+     * {@link PassiveNetwork#mintedJunction}, solids one size per solid) is presented as an open vessel whose ambient is the
+     * junction's pressure {@code P}: its state the junction's restated at the buffer's amounts and solids, its volume
+     * {@code V} that state's, its internal energy {@code H - P V}. The vessel's closure then holds {@code P} and {@code H}
+     * (its open wall's work is {@code -P (V' - V)}). The buffer after it holds {@code H' = U' + P V'}; with the closure's
+     * {@code U' = U - P (V' - V) - sum dm offset} that is {@code H - sum dm offset}: the wall work cancels in enthalpy form,
+     * so it is not booked and no boundary record is made, and the ledger, which counts a crystal as its component with its
+     * offset, is unchanged.
+     */
+    private static PassiveNetwork.Reservoir settle(PassiveNetwork.Reservoir node,FluidThermodynamics model,Runnable checkpoint) {
+        double p=node.state().pressure();var inventory=node.inventory();
+        var solids=inventory.solids().oneSizePerSolid();double[] moles=inventory.moles();
+        var closed=ConservativeTransport.repartition(model,node.state(),moles,false).withSolids(solids);
+        double v=closed.volume();
+        var vessel=new PassiveNetwork.Inventory(v,moles,inventory.internalEnergy()-p*v,solids,PassiveStepSolver.LEVEL_HEAD_HEIGHT,true).withAmbient(p);
+        var settled=VesselCrystals.settle(model,vessel,closed,checkpoint);
+        if(settled==null)return null;
+        double enthalpy=settled.inventory().internalEnergy()+p*settled.state().volume();
+        var buffer=inventory.with(settled.inventory().moles(),enthalpy,settled.inventory().solids()).withPlaceholder(false);
+        return new PassiveNetwork.Reservoir(node.id(),node.elevation(),settled.state(),node.kind(),buffer);
+    }
     /** The junctions of {@code graph} above the melting point of a crystal the island holds; null where none is. */
     @SuppressWarnings("unchecked")
     static JunctionCrystals of(PassiveNetwork graph,FluidThermodynamics model) {

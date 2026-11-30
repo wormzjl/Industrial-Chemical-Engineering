@@ -124,6 +124,9 @@ public final class SolverDiagnostics {
     /** Intervals the rest step answered at their start ({@code NetworkReduction.atRest}), and intervals it ended at an
      * accepted step because the gauge read the island at rest there (decision D42). */
     public static final LongAdder restIntervals=new LongAdder(),restStops=new LongAdder();
+    /** Junction buffers settled at their crystal equilibrium after a failed step ({@code JunctionCrystals.settle}, called from
+     * {@code PassiveIntervalSolver}; owner, 2026-11-30): one per settle that changed the graph. */
+    public static final LongAdder junctionCrystalSettles=new LongAdder();
     /** The tag pass ({@code TagTransport}, batch 2026-11-16-solute-reaction-system): intervals it ran on (not skipped), its
      * factorizations (one per carrier and scope that holds a tag and moved), and the tags it back-substituted on them. */
     public static final LongAdder tagPasses=new LongAdder(),tagFactorizations=new LongAdder(),tagSolves=new LongAdder();
@@ -285,7 +288,7 @@ public final class SolverDiagnostics {
         map.put("verificationResiduals",verificationResiduals);
         map.put("equationGateRejections",equationGateRejections);map.put("equationGatePolishes",equationGatePolishes);
         map.put("equationGatePolishesAccepted",equationGatePolishesAccepted);map.put("traceFlushes",traceFlushes);
-        map.put("restIntervals",restIntervals);map.put("restStops",restStops);
+        map.put("restIntervals",restIntervals);map.put("restStops",restStops);map.put("junctionCrystalSettles",junctionCrystalSettles);
         map.put("traceFolds",traceFolds);map.put("traceFoldPasses",traceFoldPasses);
         map.put("phaseSeeds",phaseSeeds);map.put("phaseRefusals",phaseRefusals);
         map.put("luFactorizations",luFactorizations);map.put("luFactorNanos",luFactorNanos);map.put("luFactorEntries",luFactorEntries);
