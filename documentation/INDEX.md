@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-11-30-trace-floor/](2026-11-30-trace-floor/README.md) | Three gaps between the solver's trace rules: a trace's balance row, a rounding negative, solids never flushed | Planned 2026-11-30 |
 | [2026-11-30-hold-trace-0380/](2026-11-30-hold-trace-0380/README.md) | The owner's full lane on main 0.38.0, then the trace of the campaign holds it leaves | Merged into `main` 2026-11-30 as 0.38.1, `3c1c22c98`, not pushed (junction crystal deposition where the refinement is exhausted; third lane on `c7a522fea`: 2,604 tests, one wall-deadline failure clean alone, chain-100 exact, GameTests 141 of 141, cold 6 clean) |
 | [2026-11-27-desalter-systems-review/](2026-11-27-desalter-systems-review/README.md) | Review of the three desalter attempts (in-island vessel, island cut, unit); cause by class; proposal for port lines, segregation and later units | Concluded 2026-11-30; its batch `2026-11-27-port-lines-and-desalter-unit` merged as 0.38.0 |
 | [2026-11-27-port-lines-and-desalter-unit/](2026-11-27-port-lines-and-desalter-unit/README.md) | The desalter work restarted from `main`: standalone defect fixes, port-line start modes, burners, the desalter unit, the test world | Merged 2026-11-30 as 0.38.0 (final lane at `408f9152b`: 4,554 tests, 0 failed; cold seeds 6 and 431 open holds) |
