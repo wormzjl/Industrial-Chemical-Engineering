@@ -27,14 +27,14 @@ Plan: [HOLD_TRACE_PLAN.md](HOLD_TRACE_PLAN.md). Trace only; nothing is fixed, an
   - Along the fresh Newton direction the Jacobian predicts +1.0e-9; the residual moves −2.1e-11 at a = 1e-2 and −2.5e-14 at a = 1e-4 (true slope about −2.3e-10, C).
   - The direction is junction 1's phase-ratio unknowns; smallest pivot 3.6e-8 against about 3e-3.
   - The stall is a Jacobian row disagreeing with the residual along a near-singular direction.
-- What 0.38.0 changed (M, start of 2,021):
-  - 0.37.3: junctions 0 and 1 hold minted LNG gas (1.0 kg each), and tank 4 holds 3.48 kg. Its first interval completes (10 accepted, 7 refused).
-  - Head: both junctions are at the ambient (1.1454 kg of N2, 298 K), and tank 4 is empty. Why tank 4 is empty lies before this island; it was not traced.
+- What 0.38.0 changed (M; corrected 2026-11-30, see HOLD_FIXES_REVIEW.md step 2a):
+  - Both codes accept the same first 0.1 s step (state change 0.0038714513657918 on both), which fills tank 4 with 3.484 kg. Tank 4 is then the same on both codes to 12 digits.
+  - What differs after that step is junctions 0 and 1: minted LNG gas (1.0 kg each) on 0.37.3, still the ambient N2 (1.1454 kg, 298 K) on head. 0.37.3 completes the interval (10 accepted, 7 refused).
 - Same form: cold 101 and 803 (pass 0, 1.598e-9 and 1.530e-9). Their rows are not known, so one mechanism is not stated.
 - Options:
   - **(1), proposed:** make junction 1's equilibrium rows' Jacobian agree with the residual. One locating run (per-column central difference at the stall) first.
   - **(2):** accept a stall within k·1e-9 (k = 2 passes cold 6, 101 and 803; it hides real stalls up to 2e-9).
-  - **(3):** trace tank 4's fill before 2,021 (candidates `eee0b6fcf`, `cbae6c358`, `31f6d90e2`).
+  - **(3):** trace why junctions 0 and 1 stay at the ambient while flow passes them (candidates `eee0b6fcf`, `cbae6c358`, `31f6d90e2`).
 
 **C. Cold 431** (run C1 head; no baseline run)
 - Did (M):
@@ -45,7 +45,7 @@ Plan: [HOLD_TRACE_PLAN.md](HOLD_TRACE_PLAN.md). Trace only; nothing is fixed, an
 - Why the tick moves (R): the slice cadence follows wall time (`IslandClock.java:116`, from `IslandCoordinator.java:918`): ×1.25 after three intervals at or over the 2.25 s soft budget, ×0.9 after ten under 0.56 s. The trajectory, and the interval that meets 3 s, follow the machine's load.
 - Options: (1) adapt the cadence on counters, not wall time; (2) trace the 2,685 interval per attempt; (3) trace the 9,785 hold.
 
-**Not known:** the wrong Jacobian term (B); tank 4's history (B); the rows of cold 101 and 803; the wall times of C's intervals (not measured).
+**Not known:** the wrong Jacobian term (B; located in HOLD_FIXES_REVIEW.md step 2b); the rows of cold 101 and 803; the wall times of C's intervals (not measured).
 **Listed only (lane review):** cold 72, 226, 473, 514; coking 397, 707.
 
 ## Item A: the pump-request test
@@ -71,7 +71,7 @@ On 0.37.3 (A2, M): attempts 0 and 1 are the same, with change 1.269 (the mass te
 |---|---|---|---|
 | Cold 6 (E5, 1; also 101 and 803 in the same form) | LNG from the generator (163.9 K, 5.56 MPa) reaches tank 4 at about 1.05 MPa through junction 5. Junction 1 takes what reaches it; tanks 4 and 7 fill. Every step from 0.2 s down has a root | B1 (head, M): junction 1's `equilibrium#2` stays at −1.000e-9 for dt from 1e-14 s to 2.4e-17 s. Rounding floor about 2e-15; the Jacobian predicts +1.0e-9 along its direction, the residual moves −2.1e-11 at a = 1e-2; smallest pivot 3.6e-8. 100 attempts, 31 accepted, 65 stalls, then held. B2 (0.37.3, M): junctions 0 and 1 minted with LNG gas at 2,021, tank 4 holding 3.48 kg; the interval completes with 10 accepted and 7 refused | Not chosen (owner): (1) the row's Jacobian, proposed, one locating run first; (2) a stall tolerance k·1e-9; (3) trace tank 4's earlier fill |
 
-Island 39 at the first step of tick 2,021 (start states, M):
+Island 39 at the start of the first failed solve (M). Correction of 2026-11-30: these are not the same point. On 0.37.3 that solve is attempt 3, after an accepted 0.1 s step; on head it is attempt 0, the interval's start. At the same point (the start of attempt 3, after the same accepted 0.1 s step), head's tank 4 holds the same 3.4843062292126 kg and 193.57545830378 mol, while its junctions 0 and 1 are still at the ambient. The table as first written:
 
 | Node | 0.37.3 | 0.38.0 head |
 |---|---|---|

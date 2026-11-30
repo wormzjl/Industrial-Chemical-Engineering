@@ -10,6 +10,7 @@ Status: In progress since 2026-11-30. Branch `claude/hold-trace-0380-ed35dd`, cu
 
 - [HOLD_TRACE_PLAN.md](HOLD_TRACE_PLAN.md): the main thread's brief for the trace (items A, B, C).
 - [HOLD_TRACE_REVIEW.md](HOLD_TRACE_REVIEW.md): the trace: per item the expected behaviour, what the code did with file:line, the options; the step and interval tables.
+- [HOLD_FIXES_PLAN.md](HOLD_FIXES_PLAN.md) and [HOLD_FIXES_REVIEW.md](HOLD_FIXES_REVIEW.md): the fixes after the trace, the merge preparation and the final lane: the brief and its review.
 - [FULL_LANE_REVIEW.md](FULL_LANE_REVIEW.md): the full lane on `30494c5ef`: expectations, command, summary, the held seeds per line against three earlier lanes, the hold classes, the failed tests.
 
 ## History
@@ -19,6 +20,7 @@ Status: In progress since 2026-11-30. Branch `claude/hold-trace-0380-ed35dd`, cu
 - 2026-11-30, trace item A (2 runs, head and 0.37.3; probe `hold-trace-0380-probe.diff`, `b7969e9a8`): the pump-request test's source is a bag that the compressor empties at 0.5 s on both codes; 0.37.3 then refused the interval on the empty vessel's ambient mass and the test passed through its refusal branch; `e5a2a3779` lets the interval complete, and the test's ledger check fails on the empty vessel. Proposed: the check skips an empty vessel.
 - 2026-11-30, trace item B (2 runs): cold 6 stalls on junction 1's `equilibrium#2` at 1.000e-9, whose rounding floor is about 2e-15: the Jacobian row disagrees with the residual along a near-singular direction (pivot 3.6e-8). On 0.37.3 the island starts with junctions minted with LNG and tank 4 holding 3.48 kg; on head with ambient junctions and an empty tank 4.
 - 2026-11-30, trace item C (1 run): cold 431 alone on one thread does not hold on the wall deadline; it holds at 9,785 on a line-search stall instead. The lane's hold ticks start the run's two heaviest intervals (493 and 629 Newton solves, solid deposition); the slice cadence follows wall time. The baseline worktree `.claude/worktrees/hold-trace-0373-scratch` (0.37.3) is kept.
+- 2026-11-30, fixes step 1 (c8073187e, the class alone: 3 of 3): the pump-request test asserts an emptied bag as empty with its ambient state, and leaves left-out.txt; a rigid source keeps the compressor ratio limit (33.9 kPa, 15.5 % left). Step 2: 2a read (tank 4 fills from the flow on both codes; the trace review corrected); 2b run B3 (cold 6, third and last run): the stall is the block sweep forward-difference truncation error (1e-7 to 1.2e-5 relative) on junction 1 equilibrium rows along a near-singular direction; no undeclared column, colour conflict or kink. Stop at 2c: options to the parent (exact tangents, a smaller step, central differences, a stall tolerance).
 
 ## Open
 
