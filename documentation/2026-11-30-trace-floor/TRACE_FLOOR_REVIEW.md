@@ -125,3 +125,14 @@ Order as the plan's section 4: WP2, WP3, WP1, one commit and one test class each
 ## The final lane (M)
 
 Output in the worktree's `tmp/trace-floor-lane/head/` (console `tmp/trace-floor-lane-console.log`), not tracked. The selection, from `main`: 427 of 682 test classes, 9 of 11 hold gates, 1 of 38 equipment gates; chain-100, the GameTests and the campaign due (`ConservativeTransport`, `PhaseLayout` changed). Per line against the third lane of 0.38.1, seed by seed (end tick and hold line; `tmp/trace-floor-wp1/cmp.cjs`): cold identical (held 101, 226, 473, 514, 803); bundled identical but 241 (now wall deadline at 3,424; held 241, 579, 678); coking identical but 441 (now clean; held 6, 118, 157, 246, 279, 431, 621, 678).
+
+## Bundled 241 replayed alone (the parent's request, M)
+
+Once, alone, one thread, on the head `adc8887e6`, the bundled hold-fuzz harness as the lane runs it, no probe (`tmp/trace-floor-241-replay/`, not tracked):
+
+| Run | End | Hold |
+|---|---|---|
+| Final lane, 8 threads | 3,424 | island 26, committed 3,324: wall deadline |
+| Alone, 1 thread | 3,424 | island 26, committed 3,324: wall deadline |
+
+The seed holds on its wall deadline alone too, at the same tick and island, refused 0. Under the wall-deadline rule a hold alone only on the wall deadline is not a stop. Not traced and not run again; it stays under "Open" as a budget-class hold of its own.
