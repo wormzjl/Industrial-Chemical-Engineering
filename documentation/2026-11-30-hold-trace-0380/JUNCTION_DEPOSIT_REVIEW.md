@@ -4,7 +4,7 @@ Plan: [JUNCTION_DEPOSIT_PLAN.md](JUNCTION_DEPOSIT_PLAN.md) (the parent's brief, 
 
 ## Summary
 
-**The stop (step 4): one GameTest failed in the second lane.** Nothing was fixed or rerun, and there is no release commit (step 5 not done).
+**The stop (after the parent's option 1): cold 118, replayed alone, holds on the reconstruction's equation gate where the first final lane ran it clean.** The GameTest step failed once in the lane and passed on its replay alone (141 of 141); cold 431 alone holds only on the wall deadline. No release commit (step 5 not done). The replays and the candidates are in the last section. Before them, the second lane stopped on one GameTest:
 - `FluidCompletionBudgetGameTests.sixtyFifthTerminalWaitsForTheNextTickWithoutAZeroBudgetDrain` failed: "Terminal ownership leaked" (`outstandingJobs() != 0` once all 70 idle jobs had completed). 140 of 141 GameTests passed. It passed in the morning lane and in the first final lane.
 - Its island is one nitrogen tank at rest (R, `FluidCompletionBudgetGameTests.java:28-31`): no junction and no failed step, so the new settle cannot run in it. The batch changed none of the solve-job service code it tests (R: `git diff 30494c5ef` touches only `science/fluid`).
 - It failed once before on its wall-clock budget and passed on the next run (R, `documentation/2026-11-16-fouling-corrosion/README.md`, the "halfdeposits" run).
@@ -140,3 +140,28 @@ Cold seeds against the first final lane (M):
 - 118 and 431 are wall-deadline holds (class F). Cold 431 already flipped between these classes across lanes, with the wall-time cadence (HOLD_TRACE_REVIEW.md, C).
 
 Coking was compared by hand from the seed lines; `compare.mjs` prints no coking line.
+
+## The parent's option 1: the replays (M)
+
+**GameTest step, replayed once alone** (`tmp/second-lane-gametest-replay/`, the lane's own command for the step, not stamped): **141 of 141 passed.** So the GameTest step failed once in the lane (140 of 141, `sixtyFifthTerminalWaitsForTheNextTickWithoutAZeroBudgetDrain`, "Terminal ownership leaked") and passed on its replay. The test goes under "Open" as a candidate timing race in its own check: `outstandingJobs()` is read in the same tick that the 70th callback ran (`FluidCompletionBudgetGameTests.java:85`). Not traced; a task of its own.
+
+**Cold 118 and 431, each replayed once alone** (`tmp/second-lane-seed-replays/`, the cold harness, one seed, one thread):
+
+| Seed | First final lane | Second lane (8 threads) | Alone (1 thread) | Junction settles alone |
+|---|---|---|---|---|
+| cold 118 | clean, end 14,651 | island 36, tick 2,630 (committed 2,598): wall deadline | **island 36, tick 2,630 (committed 2,598): "Interval substep limit; no partial interval may commit": advanced 0.0188 of 2.446 s, 984 steps accepted, 40 rejected, every rejection "Conservative reconstruction fails equation gate" (last 1.81e-8)** | 21 |
+| cold 431 | clean, end 14,158 | island 37, tick 2,093: wall deadline | island 37, tick 2,093 (committed 2,091): wall deadline | 18 |
+
+**The stop (the parent's rule for step 2):** cold 118, held alone, holds in another class (an E-class substep limit on the reconstruction's equation gate) at a place where the first final lane ran clean. Cold 431 holds alone only on the wall deadline, which the rule lets pass. No release commit; step 5 not done.
+
+What the hold's state shows (R, `cold-118-report.txt`, STATE island 36):
+- Island 36 holds a tank (id 1: 131.5 K, 377 kPa, 1.98 kg of solids), an LNG generator (154 K, 2.9 MPa), a void, and six junctions.
+- Two of the junctions hold crystals: id 26 holds 0.0693 kg and id 35 holds 0.1190 kg. The other four hold none, at 121 to 131 K and 101 to 328 kPa.
+- The seed counted 21 junction settles. Whether those two junctions' crystals came from a settle, or were carried from the tank, is not read.
+
+Candidates (not traced, not confirmed; the brief allows no trace of a held seed):
+- (a) The reconstruction's equation gate refuses steps out of a junction whose crystals the settle put there: its booking against the Newton point's solid rows, at the junction's new seed share.
+- (b) The interval's start values kept across a settle (`last`'s states read by the start-of-step guard) disagree with the settled junction.
+- (c) The hold is not the settle's: the interval runs on a trajectory that the earlier settles changed, and this island hits a reconstruction gate case of its own.
+
+The first final lane ran this seed clean, and the only solver change since is the junction settle, so (a) to (c) all point to the settle's consequences.
