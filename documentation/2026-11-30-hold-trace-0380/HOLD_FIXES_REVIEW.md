@@ -2,7 +2,7 @@
 
 Plan: [HOLD_FIXES_PLAN.md](HOLD_FIXES_PLAN.md). Trace: [HOLD_TRACE_REVIEW.md](HOLD_TRACE_REVIEW.md). Branch `claude/hold-trace-0380-ed35dd`. Labels: measured (M), read (R), computed (C), candidate.
 
-Status 2026-11-30: steps 1 to 4 are built and committed (step 2 in the parent's option 1). Step 5, the final lane on `0ccf06f06`, stopped the batch: cold 6 still holds, and bundled 241 and coking 678 newly hold outside class F. chain-100 is not re-captured and there is no release commit; steps 5 and 6 wait for the parent's decision.
+Status 2026-11-30: steps 1 to 4 are built and committed (step 2 in the parent's option 1). The final lane on `0ccf06f06` (step 5) stopped the batch. The owner chose "trace cold 6 first": run B4 (step 6) finds a fold of junction 1's two-phase equations (no root; exact, nearly singular Jacobian) and stops with options. chain-100 is not re-captured; there is no release commit.
 
 ## Step 1 (A): expectations, written before the class ran
 
@@ -156,3 +156,89 @@ Coking was compared by hand from the watch tables (`compare.mjs` prints no cokin
   - The rebuilt junction of `EquilibriumRowSlopeTest` converges and the island does not. What still blocks it is not known, and cold 6 has had its three runs.
 - **Bundled 241** (clean this morning): island 26, committed 3,224, "Newton iteration limit at residual 2.2559e-4; active-set pass=0", 20 iteration limits.
 - **Coking 678** (clean this morning): island 40, committed 5,282, "Newton line search stalled at residual 1.7018e-9; active-set pass=0". Reasons: 49 stalls, 11 solid transitions inside a step, 1 boundary reopen.
+
+## Step 5b: the oracle extension (`1af8828e6`, M)
+
+`EquilibriumRowSlopeTest` was run alone, twice. The first run's coking case failed in the test's oracle: its central step (6e-6 in X) took a trace amount below zero. After capping that step at a quarter of the unknown, 7 of 7 pass. Every entry the routine declares exact is within its bound, so the test finds no defect in `4e03164b4`.
+
+| State | Closed form | Differenced | Largest gap / bound |
+|---|---|---|---|
+| cold 6 tank 4 with 2 kg of dry ice (solid moments) | 40 | 12 (solid columns) | 0.242 |
+| coking seed 4's stock at 753 K with 1.123 kg of coke | 760 | 57 (solid columns) | 0.493 |
+| cold 6 junction 1, vapour tangent left out | 0 | 40 | within the forward difference's 1e-4 |
+
+In all six layouts `balanceRows` and `junctionRows` both end at `conservationRows()`.
+
+## Step 6 (the owner's choice "trace cold 6 first"): run B4, written before it ran
+
+Run B4: cold 6 alone on one thread, head code (the source of `0ccf06f06`), island 39 from 2,021, watched node 1 (junction 1, id 5). The probe is `hold-trace-0380-probe.diff` plus the B4 prints (`trace/hold-trace-0380-b4-probe.diff`). The final lane ended at "Newton iteration limit at residual 1.0012247e-9", so the last failed solve may be an iteration limit, not a stall. At every failed step solve the probe rebuilds a fresh Jacobian at the failed point, with the solver's own `differentiate` and factorization, before it prints.
+
+What each print decides:
+1. **Inherited or not.** `CONVERGED` (the last solve of the last accepted attempt: its norm and five largest rows, with junction 1's equilibrium rows) and `B4_START` (the failed solve's iteration 0).
+   - If the stuck row stands at about 1e-9 at iteration 0, and between 5e-10 and 1e-9 at the acceptance, the residual is inherited: an accepted step left the row just under the tolerance, and the next step starts from there.
+   - If the row starts larger and the solve brings it down to 1e-9, the level is the solve's own.
+2. **Per iteration** (`IT` lines): norm before, chord or fresh, `maximumStep` and the unknown that bounds it, each trial's step, projection and norm (with the natural merit when the norm does not fall), the step taken, and the smallest pivot.
+   - A bound below 1 on every iteration, set by one unknown, points to (c), the step bound.
+   - Steps accepted by the merit test while the norm stays at 1.00e-9 explain an iteration limit: the merit falls and the residual does not.
+   - Full steps (a = 1) whose norm does not fall point to the linear model: (a) or (b).
+3. **At the stall point, with the fresh Jacobian:**
+   - **3a** `B4_LINEAR`: the largest |J d + f|. The LU (`UpLookingLu`: row partial pivoting, no threshold, no pivot floor and no replacement; it refuses only a zero pivot; `SparseLuSolver` refines up to 4 times against a 1e-10 backward error) should give |J d + f| ≤ about 1e-15 relative. If it does not, (c) holds in its pivot form.
+   - **3b** `ALONG`: the rows where J d differs from the central difference along d by more than that difference's own error plus 1e-12. Equilibrium rows of junction 1 listed here would mean `4e03164b4` missed them. Other rows listed (vessel or junction balances, the energy, the wall, the pipe laws) are candidate (a), named by node and kind.
+   - **3c** `SCAN`: the norm along d from a = 1e-8 to 1. If no a gives a norm under 1e-9, and the stuck row falls while another row rises to about 1e-9, the system has no nearby point under the tolerance along d: (b), when 3b lists no row. If some a gives a norm under 1e-9 that the line search's trials missed, the search's step sequence or its projection (c) is the cause.
+   - **3d** `B4_STUCK_ROW`, `B4_D`: the stuck row's five largest entries and d's ten largest components, which show what d moves.
+4. `B4_IDENTITY`, `B4_NODE`, `B4_BOUNDS`: the stuck row (node, kind, component, slot), junction 1's T, P, slot amounts and liquid share, and any amount at or within 10 times its clamp floor (projected when at it), a negative solid unknown, or a control value.
+
+These are read at two solves: the first failed solve after the last accepted attempt, and the last failed solve.
+
+## Step 6: result (run B4, M; probe `trace/hold-trace-0380-b4-probe.diff`, output `tmp/hold-trace/b-run4-head-*`)
+
+**The run repeats the lane to the bit:** tick 2,023, "Newton iteration limit at residual 1.0012247142476838e-9; active-set pass=0". 102 attempts, 32 accepted, 71 failed solves. The probe's extra Jacobian at each failed point adds to `jacobianBuilds` and to nothing else.
+
+**Expected:** a residual that an accepted step left just under 1e-9, and that the next solve cannot lower. The question was why it cannot.
+
+**What the run shows, in order:**
+1. **Inherited, yes.**
+   - Junction 1's `equilibrium#2` was a true root (|row| ≤ 1.5e-14) in every accepted solve through attempt 13 (dt 7.5e-3 s).
+   - From attempt 15 on, every accepted solve ends with that row negative and largest: −3.8e-13, −3.6e-12, −1.4e-11, −1.1e-10, …, −9.06e-10 (attempt 51), then −9.9986e-10, −9.9885e-10, −9.9998e-10, −9.9916e-10, −9.9939e-10 and −9.9976e-10 (attempts 80 to 92), after 12 to 21 iterations each.
+   - The last accepted attempt is 92 (dt 3.08e-15 s), whose solve ended at a norm of 9.997583e-10. Its five largest rows are all junction 1's: `equilibrium#2` −9.9976e-10, `#1` −6.52e-10, `#0` −5.44e-10, `#3` 8.89e-11, `netFlow` −5.7e-12.
+   - All nine later failed solves (attempts 93 to 101) restart from that state. At iteration 0 the norm is 0.881, all of it `pipe0.law` (the step's restarted flow), with junction 1's four rows exactly as accepted (−9.9976e-10 …).
+   - Each solve clears the pipe in 17 iterations. The row then settles at −1.0012e-9 to −1.0022e-9 and stays there.
+   - In the last run of halvings (attempts 72 to 79), the failed norms fit 1.0e-9 + 168 dt: 2.06e-9 at 6.3e-12 s, then 1.53, 1.26, 1.127, 1.060, 1.026, 1.0095 and 1.0010e-9.
+2. **Per iteration** (failed solves 93 and 101, the same):
+   - `maximumStep` is 1, with no bounding unknown, on all 30 iterations. No trial is projected.
+   - Iterations 0 to 17 take full steps (chord or fresh), down to 1.016e-9.
+   - From iteration 18 on (fresh every time), the full Newton step raises the norm to 1.8e-8 at first, and later to 2e-6 or even 1.1e-3.
+   - The search halves to a = 3.1e-2, 4.9e-4, 1.2e-4 or less, and is accepted on a norm change of 1e-13 or so. The merit test never accepts; it only rejects.
+   - The smallest pivot (complete pivoting, row-equilibrated) falls from 1.2e-7 at iteration 18 to 5e-10 to 3e-9 at iterations 19 to 29.
+   - The solve ends on the iteration limit, 30.
+3. **At the stall point, fresh Jacobian and its step d:**
+   - **3a.** max|J d + f| = 7.9e-19 (solve 93) and 6.8e-19 (solve 101), against |f| = 1.0e-9: the LU's answer is exact. `UpLookingLu` has no pivot threshold, floor or replacement; it refuses only a zero pivot. **(c) is refuted:** no step bound, no projection and no pivot rule acts.
+   - **3b.** Along d, J d equals the central difference on every row except 3 (solve 93) or 5 (solve 101): junction 1's `enthalpy` (2.8e-12 against 2.8e-11 to 5.0e-11), its `netFlow` (5.8e-12 against 2.9e-11 to 5.1e-11), `pipe3.law` (−5.5e-13 against −7.4e-12 to −1.4e-11), and at solve 101 its `equilibrium#3` (−8.90e-11 against −8.72e-11) and `#0` (5.445e-10 against 5.461e-10). All are under 5e-11 absolute. On the stuck row, J d = 1.00224e-9 against a central difference of 1.0018e-9 (a = 1e-3). **(a) is refuted:** the linear model is right in every row to better than 5 % of the tolerance.
+   - **3c.** The scan along d (solve 93): the norm is 1.002240e-9 ± 1e-14 for a ≤ 1e-5, then 1.0029e-9 (1e-4), 1.074e-9 (1e-3), 8.26e-9 (1e-2), 7.28e-7 (0.1) and 7.27e-5 (1). The stuck row carries the norm at every a, and no other row takes over. Fit: R(a) = −1.0022e-9 + 1.0022e-9·a − 7.27e-5·a². The best reduction along d is (1.0022e-9)²/(4 × 7.27e-5) = 3.5e-15, at a = 6.9e-6. Solve 101 gives the same, with curvature 2.14e-5 and a best reduction of 1.2e-14.
+   - **3d.** The stuck row's largest entries are `n[c2,s1]` −37.99, `T` 7.17, `n[c3,s1]` 5.71, `n[c0,s1]` 0.99 and `lnP` −0.91. d is a phase-split move with the amounts unchanged (each |d| < 1e-17): `ratio[c2]` +1.57e-2, `ratio[c1]` +1.03e-2, `ratio[c0]` +8.8e-3, `ratio[c3]` −8.5e-4, `T` −3.9e-5, pipe 3 and 2 flows ±5e-5, `lnP` −1.6e-7. On the stuck row, the ratio terms of order 1e-3 cancel to 1e-9.
+4. **Identity and state.**
+   - The stuck row is junction 1's (node 1, id 5) `equilibrium#2`: component c2 (ethane), vapour over the reference slot, the liquid.
+   - Junction 1: 118.9027 K, 133.078 kPa. Vapour holds N2 19.885, CH4 19.025, C2H6 0.951 and CO2 0.039 mol. Liquid holds N2 0.00096, CH4 0.0154, C2H6 0.0599 and CO2 0.911 mol: a liquid that is 91 % CO2, with 2.41 % of the moles liquid (3.1e-5 m³ in 0.288 m³).
+   - No unknown of junction 1 is at a bound. The only amounts at their floor are junction 0's CH4, C2H6 and CO2 (it holds N2 alone; projected, and not in d).
+
+**The mechanism (M, and C where marked):**
+- Since attempt 15, junction 1's two-phase equations have had no root near the accepted path.
+- Over the other rows' solution set, the least |`equilibrium#2`| crept up from about 0 to 1.0e-9, and every accepted step was accepted at that floor while it was under the tolerance.
+- At the stall, the Jacobian is nearly singular (smallest pivot 5e-10 to 1e-8) and exact. Its Newton step d, of 1.6e-2 in the ratios, is the move that would cancel the row's 1e-9 linearly. Along d the row's curvature (7.3e-5 per unit step squared) is 7e4 times its slope, so no step lowers the row by more than 4e-15.
+- This is a fold (turning point) of the junction's V–L equations: **candidate (b) holds**, in that form. It is not two rows that conflict: one row's minimum over the others' solutions stands at 1.0e-9.
+- Halving dt cannot help. The junction's rows hold no dt, and each restart from the accepted state lands at a floor of 1.0e-9 + 168 dt.
+- **Which fold (C, candidate, not measured):**
+  - d moves the light components between the phases at fixed totals, T and P, and the liquid holds 1/40 of the moles. So the near-singular block is dominated by the liquid's composition Hessian over its amount.
+  - The fold is then the liquid at its stability limit: a CO2-rich liquid 98 K below CO2's triple point, near or past its spinodal in the cubic equation of state.
+  - A real mixture there would deposit dry ice, or split into two liquids. The layout has no second hydrocarbon liquid slot.
+- The early failed solves (attempts 14 to 24, dt 3.4e-3 to 1.06e-4 s) stall on the same row at 1.2e-2 to 1.8e-2, with the same near-singular structure (3b lists 19 to 27 rows there, all small beside 1e-2). Why their floor is 1e-2 while the half step converges is not read.
+
+**The stop (brief, step 6):** nothing is built. Options for the parent:
+1. **A check first (one scratch test, no seed run).** At B4's junction state (T, P and the slot amounts above), compute:
+   - the smallest eigenvalue of the liquid's Gibbs Hessian (∂lnφ/∂n + δ/n − 1/N);
+   - a tangent-plane stability test of the liquid;
+   - CO2-I's saturation against the liquid (the solid's fugacity against the liquid's).
+
+   It decides between "the liquid is unstable" (two liquids) and "dry ice should deposit", and gives the fold in numbers. Proposed first.
+2. **The fold as a phase-set event.** A step solve that stalls on an equilibrium row of a two-phase node, with an exact Jacobian whose smallest pivot is under a threshold, hands the node to the phase active set (a stability test, then deposition or a phase change) instead of halving dt to 1e-17. This is structural and covers cold 101 and 803 and coking 678 if they are the same class (not read). Its form depends on option 1.
+3. **Accept a stall within k·1e-9** (option 2 of the trace review). It would pass cold 6, but the junction would carry a two-phase state with no root, and the fold would be hidden. Not proposed.

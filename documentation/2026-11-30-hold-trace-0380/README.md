@@ -24,6 +24,8 @@ Status: In progress since 2026-11-30. Branch `claude/hold-trace-0380-ed35dd`, cu
 
 - 2026-11-30, fixes step 2c, the parent's option 1 (4e03164b4): the equilibrium rows' entries in a node's own columns in closed form (PhaseLayout.equilibriumEntries, both sweeps); EquilibriumRowSlopeTest 4 of 4; the selected classes once (566 test classes and 11 hold gates, 3,662 tests, 0 failed; 29 classes print moved last digits, listed in HOLD_FIXES_REVIEW.md). Step 3, run C2: cold 431 alone runs to its end with the fix, no hold at 9,785.
 - 2026-11-30, merge preparation: CHANGELOG [Unreleased] (two Fixed lines, one Changed); code guide fluid-solver.md (the equilibrium rows' closed form, the block sweep trap; snapshot 4e03164b4); tutorial: no change; translations: none (en_us.json untouched); tooling: the probes and scratch tests in tools/drum-hold-replay/trace/ with their README lines, the tools/INDEX.md row; main-reach.pl lists nothing this batch added; left-out.txt: the pump-request method removed, the three equipment records say they fail since 2026-11-23 (OBSOLETE_COMPAT_REVIEW K1, K2); FORMATS.md: no change.
+- 2026-11-30, step 5 (final lane on 0ccf06f06): cold 6 still held, bundled 241 and coking 678 newly held; the stop. Oracle extension (1af8828e6): EquilibriumRowSlopeTest at crystals, a coked cracking stock and a phase without a tangent, 7 of 7.
+- 2026-11-30, step 6 (the owner's choice "trace cold 6 first"), run B4: junction 1's two-phase equations have a fold (no root, exact Jacobian with smallest pivot 5e-10 to 1e-8; best reduction along the Newton step 4e-15); (a) and (c) refuted, (b) holds as a fold; the stop with options (a stability check first). Probe trace/hold-trace-0380-b4-probe.diff.
 
 ## Open
 
