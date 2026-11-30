@@ -31,7 +31,8 @@ import java.util.TreeMap;
  * already, so nothing changes there.</p>
  *
  * <p>Deposition ({@link #settle}; owner, 2026-11-30, batch {@code 2026-11-30-hold-trace-0380}, amending D23 and D61). A
- * junction carries a supersaturated fluid while a step can be solved from it. A step whose equations fail starts again with
+ * junction carries a supersaturated fluid while a step can be solved from it. Where the step refinement is exhausted (the
+ * interval controller would hold on "Substep refinement exhausted"), the step loop starts again, once per start time, with
  * every junction buffer at its crystal equilibrium, at the junction's pressure and enthalpy (the vessel's own closure,
  * {@link VesselCrystals#settle}, slack at that pressure). Nothing else changes: no deposit at an interval's or a segment's
  * refresh, none while steps solve. Cold random seed 6: LNG let down to 133 kPa displaces junction 1's nitrogen and leaves it
@@ -39,7 +40,8 @@ import java.util.TreeMap;
  * settle freezes 0.041 kg of dry ice (98 % of the CO2) at 131.5 K and leaves a stable ethane liquid. The crystals it leaves are
  * carried by the junction's solid rows at its new seed's share. On the plain integrate path ({@code StageGuard.NONE}) they
  * are carried with no deposition check until the next interval's start decides whether the solid events run; that lag is
- * accepted. What stays simplified: the stream's steady supersaturation still freezes at the next vessel.</p>
+ * accepted. What stays simplified: the stream's steady supersaturation still freezes at the next vessel. Settling on any
+ * rejected step was tried and made cold random seed 118 hold (21 settles, in a seed that needs none).</p>
  */
 final class JunctionCrystals {
     /** Per node, the crystals that melt there by material id; null for a node where none does. */

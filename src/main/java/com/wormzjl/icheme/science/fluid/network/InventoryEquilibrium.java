@@ -55,7 +55,7 @@ public final class InventoryEquilibrium {
      * grow, a solid's sizes merge), or a vessel in which a crystal may be present ({@link VesselCrystals#competes}). A
      * vessel holding no solids converts only by a crystal forming in it: none where water is above its melting line and
      * the package's crystals above their ceiling. A fixed node never converts. A junction holding no solids does not convert
-     * here: its buffer freezes only in the settle after a failed step ({@link JunctionCrystals#settle}).
+     * here: its buffer freezes only in the settle where the step refinement is exhausted ({@link JunctionCrystals#settle}).
      */
     static boolean mayConvert(PassiveNetwork.Reservoir node,FluidThermodynamics model) {
         if(node.fixed()||node.empty())return false;

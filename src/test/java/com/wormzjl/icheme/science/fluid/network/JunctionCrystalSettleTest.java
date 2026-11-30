@@ -149,6 +149,17 @@ class JunctionCrystalSettleTest {
         } finally {SolverDiagnostics.ENABLED=was;}
     }
 
+    /** Cold 6's tank 4 (run B3's state), junction 1 at run B4's stall, unsettled, and tank 7 (run B3's), as EquilibriumRowSlopeTest builds them. */
+    private static PassiveNetwork stalledRig(FluidThermodynamics model) {
+        double[] tank4=new double[5],tank7=new double[5];double[] x4={1.672364e-03,9.051214e-01,4.804526e-02,4.516100e-02},y7={6.669003e-01,3.020007e-01,1.603067e-02,1.506831e-02};
+        for(int c=0;c<4;c++){tank4[c]=381.6485*x4[c];tank7[c]=3.904458*y7[c];}
+        var s4=model.flashTP(350*Math.exp(-1.097081),1e5*Math.exp(.2904793),tank4,NOOP);var s7=model.flashTP(350*Math.exp(-.7293456),1e5*Math.exp(.01316299),tank7,NOOP);
+        var line=new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0);
+        return new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(23,0,s4,PassiveNetwork.NodeKind.RESERVOIR,new PassiveNetwork.Inventory(s4.volume(),PhaseLayout.totalAmounts(s4),s4.internalEnergy())),junction(5,stall(model)),
+                new PassiveNetwork.Reservoir(30,0,s7,PassiveNetwork.NodeKind.RESERVOIR,new PassiveNetwork.Inventory(s7.volume(),PhaseLayout.totalAmounts(s7),s7.internalEnergy()))),
+                List.of(new PassiveNetwork.Pipe(40,0,1,line),new PassiveNetwork.Pipe(41,1,2,line)));
+    }
+
     /**
      * The step-level rig on the stalled state (no small line reaches cold 6's fold: the line below keeps its junction
      * supersaturated, drive 4.85, and every step solves). Cold 6's tank 4 (run B3's state), junction 1 at run B4's stall and
@@ -162,13 +173,7 @@ class JunctionCrystalSettleTest {
     @Test void theSettledJunctionStepsAndItsCrystalsAreConserved() {
         inCold(()->{
             var model=cold();
-            double[] tank4=new double[5],tank7=new double[5];double[] x4={1.672364e-03,9.051214e-01,4.804526e-02,4.516100e-02},y7={6.669003e-01,3.020007e-01,1.603067e-02,1.506831e-02};
-            for(int c=0;c<4;c++){tank4[c]=381.6485*x4[c];tank7[c]=3.904458*y7[c];}
-            var s4=model.flashTP(350*Math.exp(-1.097081),1e5*Math.exp(.2904793),tank4,NOOP);var s7=model.flashTP(350*Math.exp(-.7293456),1e5*Math.exp(.01316299),tank7,NOOP);
-            var line=new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0);
-            var graph=new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(23,0,s4,PassiveNetwork.NodeKind.RESERVOIR,new PassiveNetwork.Inventory(s4.volume(),PhaseLayout.totalAmounts(s4),s4.internalEnergy())),junction(5,stall(model)),
-                    new PassiveNetwork.Reservoir(30,0,s7,PassiveNetwork.NodeKind.RESERVOIR,new PassiveNetwork.Inventory(s7.volume(),PhaseLayout.totalAmounts(s7),s7.internalEnergy()))),
-                    List.of(new PassiveNetwork.Pipe(40,0,1,line),new PassiveNetwork.Pipe(41,1,2,line)));
+            var graph=stalledRig(model);
             var settled=JunctionCrystals.settle(graph,model,NOOP);
             assertNotNull(settled,"the stalled junction settles");
             assertSame(graph.reservoirs().get(0),settled.reservoirs().get(0),"a vessel is not touched");
@@ -178,6 +183,18 @@ class JunctionCrystalSettleTest {
             double kg=0;for(var node:end.reservoirs())kg+=crystalKg(node);
             System.out.printf(Locale.ROOT,"JUNCTION_RIG settled %.7f kg; in the island after 0.3 s: %.7f kg (junction %.7f, tank 7 %.7f)%n",frozen,kg,crystalKg(end.reservoirs().get(1)),crystalKg(end.reservoirs().get(2)));
             assertTrue(kg>0,"the dry ice is in the island");
+        });
+    }
+
+    /**
+     * Test 6: the stalled rig with junction 1 unsettled, one interval of 0.1 s through the interval solver. Expected (C): the
+     * rig exhausts the step refinement at the fold and the settle rescues it: the interval completes, at least one junction
+     * settle is counted, and the ledger closes with the crystals counted as their component.
+     */
+    @Test void theUnsettledStalledRigIsRescuedWhereTheRefinementIsExhausted() {
+        inCold(()->{
+            var model=cold();long settles=audited(model,stalledRig(model),1,"stalled state unsettled").settles();
+            assertTrue(settles>=1,"the refinement is exhausted at the fold and the junction settles: "+settles);
         });
     }
 
