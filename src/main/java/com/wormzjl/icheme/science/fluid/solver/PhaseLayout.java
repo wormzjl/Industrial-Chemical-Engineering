@@ -129,8 +129,8 @@ public final class PhaseLayout {
         boolean resolveTraces=seed.vaporVolume()/seed.volume()<.01;
         componentScales=new double[n];
         // A balance row is stated no finer than the step resolves an amount: its own component's amount, but not below
-        // TRACE_RESOLUTION of the node's (amountScale is at least 1e-12, so the floor is at least 1e-22).
-        for(int c=0;c<n;c++)componentScales[c]=!resolveTraces||conservedReference!=null&&conservedReference[c]==0?amountScale:Math.max(TRACE_RESOLUTION*amountScale,totals[c]);
+        // BALANCE_RESOLUTION of the node's (amountScale is at least 1e-12, so the floor is at least 1e-17).
+        for(int c=0;c<n;c++)componentScales[c]=!resolveTraces||conservedReference!=null&&conservedReference[c]==0?amountScale:Math.max(BALANCE_RESOLUTION*amountScale,totals[c]);
         differenceScales=encode(seed);seedValues=differenceScales.clone();
         if(solidIndex>=0)for(int i=0;i<3;i++)differenceScales[solidIndex+i]=Math.max(1e-6,differenceScales[solidIndex+i]);
         if(!resolveTraces)for(int local=0;local<size;local++)if(totalAmountVariable(local))differenceScales[local]=Math.max(BULK_DIFFERENCE_FLOOR,differenceScales[local]);
@@ -181,12 +181,16 @@ public final class PhaseLayout {
      */
     public static final double TRACE_CLAMP_FRACTION=1e-6;
     /**
-     * {@link #TRACE_CLAMP_FRACTION} x {@link #BULK_DIFFERENCE_FLOOR} (1e-10): the share of a node's amount below which the
-     * step holds a trace instead of solving it, and so the finest scale of a balance row (owner, 2026-11-30, batch
-     * 2026-11-30-trace-floor: bundled random seed 241's liquid-full tank held 6.6e-15 mol of a component in about 4,040 mol,
-     * and its balance row, scaled by the trace itself, never settled under the tolerance).
+     * The finest a balance row is stated, as a share of the node's summed amounts: in a layout that resolves traces a row is
+     * scaled by its component's own amount, but not below this share of the node's (owner, 2026-11-30, batch
+     * 2026-11-30-trace-floor). A liquid-full node's mass is pinned by its volume, and what a solve leaves undetermined in it
+     * moves through its pipes at every Newton iteration, carrying the donor's composition into the node. Measured on bundled
+     * hold-fuzz seed 241 (island 26 after tick 3,224, BUNDLED_241_CRAWL_REVIEW.md): at most 25 units in the last place of
+     * the node's total per iteration, 2.8e-15 of the node, the same from an 8 s step to 2.4e-4 s. A row scaled finer than
+     * 2.8e-15 over the Newton tolerance (1e-9), 2.8e-6 of the node, cannot be met: at 1e-10 that tank's water row stood at
+     * 1.1e-9 to 1.9e-6 over 288 refused solves and the interval took 861 step attempts. 2.8e-6 rounded up.
      */
-    public static final double TRACE_RESOLUTION=TRACE_CLAMP_FRACTION*BULK_DIFFERENCE_FLOOR;
+    public static final double BALANCE_RESOLUTION=1e-5;
     /** {@link #differenceStepScale} of amount column {@code local} where a row reads it through a logarithm: the floor
      * capped at {@link #LOG_READ_SPAN} of the seed's own amount. */
     public double logReadScale(int local,double value) {

@@ -9,9 +9,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * A balance row is stated no finer than the step resolves an amount (batch 2026-11-30-trace-floor, WP1;
- * {@link PhaseLayout#TRACE_RESOLUTION}): in a layout that resolves traces (a liquid-full seed), a component's row is scaled by
- * its own amount, but not below 1e-10 of the node's amount. Bundled random seed 241 held at island 26 from tick 3,224 on an
- * iteration limit at 2.26e-4 in tank id 7's water balance row, scaled by 6.6e-15 mol of water in about 4,040 mol of liquid
+ * {@link PhaseLayout#BALANCE_RESOLUTION}): in a layout that resolves traces (a liquid-full seed), a component's row is scaled by
+ * its own amount, but not below 1e-5 of the node's amount (1e-10 in the package's first form; BUNDLED_241_CRAWL_REVIEW.md). Bundled random seed 241 held at island 26 from tick 3,224 on an
+ * iteration limit at 2.26e-4 in tank id 7's water balance row, scaled by its water, 6.6e-15 of the tank's amount (2.7e-11 mol in about 4,040 mol of liquid)
  * (REMAINING_HOLDS_REVIEW.md). The lane's island ran on its own 21-compound axis, which the report does not name, so the
  * rigs below are of the trace's shape on the network model's crude pseudo-components: a 1 m3 tank full of oil and a 1 m3
  * tank of the same oil with 290.8 mol of free water (tank id 9's), at the committed temperature and pressure of tick 3,224.
@@ -41,14 +41,14 @@ class TraceBalanceScaleTest {
     }
 
     @Test void aTraceRowIsFlooredAtTheResolutionAndABulkRowKeepsItsOwnAmount() {
-        assertEquals(1e-10,PhaseLayout.TRACE_RESOLUTION,1e-25);
+        assertEquals(1e-5,PhaseLayout.BALANCE_RESOLUTION,1e-20);
         double[] n=oil();double total=sum(n);
-        n[methane]=1e-6*total;n[water]=1e-18*total;
+        n[methane]=1e-4*total;n[water]=1e-18*total;
         var liquid=model.flashTP(T,P,n,NOOP);
         assertEquals(0,liquid.vaporVolume(),"the seed is liquid-full");
         var layout=new PhaseLayout(model,liquid);
-        assertEquals(1e-6*total,layout.componentScale(methane),1e-15*total,"a component at 1e-6 of the node keeps its own amount");
-        assertEquals(PhaseLayout.TRACE_RESOLUTION*layout.amountScale(),layout.componentScale(water),1e-25*total,"a trace at 1e-18 is floored at 1e-10 of the node");
+        assertEquals(1e-4*total,layout.componentScale(methane),1e-15*total,"a component at 1e-4 of the node keeps its own amount");
+        assertEquals(PhaseLayout.BALANCE_RESOLUTION*layout.amountScale(),layout.componentScale(water),1e-20*total,"a trace at 1e-18 is floored at 1e-5 of the node");
         // A seed with a gas space does not resolve traces: both rows at the node's amount, as before.
         double[] g=n.clone();g[nitrogen]=200;
         var gas=model.flashTP(T,101325,g,NOOP);
