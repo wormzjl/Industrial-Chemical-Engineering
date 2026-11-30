@@ -15,6 +15,12 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Fixed
+
+- A liquid-full vessel's balance row of a trace is stated no finer than the step resolves an amount: its scale is the component's own amount but not below 1e-10 of the node's (`PhaseLayout.TRACE_RESOLUTION`, the trace clamp's own number; `TRACE_CLAMP_FRACTION` moves to `PhaseLayout`): bundled random seed 241 held a tank's row scaled by 6.6e-15 mol of water in about 4,040 mol, which never settled under the tolerance (owner, 2026-11-30; `b0541656e`, `2026-11-30-trace-floor`).
+- The transport reconstruction reads a solved fraction within 1e-24 below zero (the flush fraction) as zero, the solve's rounding of a zero whose exact value is never negative: coking random seed 441 refused every step on a component a junction did not hold, solved as -3.5e-150 (owner, 2026-11-30; `304e72bdd`, `2026-11-30-trace-floor`).
+- The trace flush covers solids: a population under 1e-24 of its node's mass (fluid and solids) is removed at an accepted step and booked on the node's `FLUSH` boundary, leaving the node, and a node holding one is not at rest; populations decayed geometrically in fittings and were never removed (coking 441's junctions carried 1.5e-74 to 2.5e-28 kg) (owner, 2026-11-30; `f3efd7031`, `2026-11-30-trace-floor`).
+
 ## [0.38.1] - 2026-11-30
 
 ### Fixed
