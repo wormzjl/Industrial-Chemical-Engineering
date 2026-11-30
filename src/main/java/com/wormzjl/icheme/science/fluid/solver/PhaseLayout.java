@@ -173,6 +173,8 @@ public final class PhaseLayout {
     public int pressureVariable(){return pressureIndex;}
     /** The number of component balance rows: one per present component, water among them. */
     public int componentBalanceCount(){return components.length;}
+    /** How many phases this layout holds ({@code active}'s bits); its equilibrium rows exist from two on. */
+    public int activePhaseCount(){return Integer.bitCount(active);}
     /** The balance row of conserved component {@code component} among {@link #balanceRows}' (from their offset), or -1
      * where the layout does not carry it. */
     public int balanceRow(int component) {
@@ -620,6 +622,83 @@ public final class PhaseLayout {
             }
         }
         if(row!=offset+size)throw new IllegalStateException("Phase equation/unknown count mismatch");
+    }
+    /**
+     * The equilibrium rows' entries in this node's own column {@code local}, in closed form at {@code state}, the state
+     * {@code variables} decode to ({@link #decode}); the rows read the decoded state alone, so no other column moves them.
+     * Row {@code R_ik = -rho_ik + ln(S_k/S_ref) + ln phi_i,ref - ln phi_ik} ({@link #equilibriumResidual}) with
+     * {@code rho_ik} the ratio unknown and {@code S} the slot totals has the slope
+     * {@code dR/du = -[u is rho_ik] + (dS_k/du)/S_k - (dS_ref/du)/S_ref + d ln phi_i,ref/du - d ln phi_ik/du}, where the decode
+     * gives a component's slot amounts {@code n_jm = N_j w_jm} ({@code w} its {@link #slotShare}, {@code N_j} the amount
+     * unknown times {@link #amountScale}), so
+     * <ul>
+     * <li>the amount unknown of component j: {@code dn_jm = amountScale w_jm} in every slot of j (the reference too);</li>
+     * <li>its ratio {@code rho_jl}: {@code dn_jm = n_jm ([m is l] - n_jl/N_j)}, the reference slot {@code -n_j,ref n_jl/N_j};</li>
+     * <li>the temperature {@code ln(T/350)} and the pressure {@code ln(P/1e5)}: no amount moves, {@code dT = T}, {@code dP = P};</li>
+     * <li>{@code dS_m} is the moved component's {@code dn_jm}; {@code d ln phi_im} is
+     * {@code sum_j d ln phi_i/dn_j dn_jm + d ln phi_i/dT dT + d ln phi_i/dP dP} from the phase's tangent
+     * ({@link com.wormzjl.icheme.science.fluid.thermo.HydrocarbonModel.Tangent}, its three derivative blocks at the base point:
+     * the equation of state's own analytic slopes there).</li>
+     * </ul>
+     * A difference of these rows does not keep their cancellation: along a direction that scales a nearly vanishing slot,
+     * entries of order 1 cancel to that slot's share, and a forward difference's error of 1e-7 to 1e-5 of each entry is
+     * larger than the sum (cold random seed 6, batch 2026-11-30-hold-trace-0380: the step's Newton stalled at 1.00001e-9).
+     *
+     * <p>Exact for every row whose two phases have a tangent ({@code tangents[slot]} not null) covering the row's component
+     * and the moved one. Water's share does not enter {@code ln phi} (it adds to the phase's volume and enthalpy only,
+     * {@code Tangent.at}), so a phase holding water is exact too; the tangent's slope is the base point's, so the size of the
+     * column's step does not enter it. Not exact, and left as the caller's difference: a row with a phase that has no
+     * tangent, or whose tangent does not cover the row's component or the moved one (a component past the tangent's
+     * list, {@code Tangent.componentCount}), and every row of a solid moment's column. Writes {@code slopes[r]} and sets
+     * {@code exact[r]} for each local row r it states; returns whether it stated any.</p>
+     */
+    public boolean equilibriumEntries(FluidThermodynamics.State state,com.wormzjl.icheme.science.fluid.thermo.HydrocarbonModel.Tangent[] tangents,
+                                      double[] variables,int offset,int local,double[] slopes,boolean[] exact) {
+        if(Integer.bitCount(active)<2||components.length==0||tangents==null||solidVariable(local))return false;
+        int moved=-1,ratioSlot=-1;boolean amount=false;
+        for(int i:components){if(amountIndex[i]==local){moved=i;amount=true;break;}}
+        if(moved<0){moved=ratioComponent(local);ratioSlot=ratioSlot(local);}
+        boolean temperature=local==temperatureIndex,pressure=local==pressureIndex;
+        if(moved<0&&!temperature&&!pressure)return false;
+        double dT=temperature?state.temperature():0,dP=pressure?state.pressure():0;
+        // The moved component's slot amounts' slopes, slot by slot (zero for T and P).
+        double[] dn=equilibriumScratch;Arrays.fill(dn,0);
+        if(moved>=0) {
+            double total=0;for(int slot=0;slot<3;slot++)if(slotIndex[moved][slot]>=0)total+=state.amountsView(slot)[moved];
+            for(int slot=0;slot<3;slot++) {
+                if(slotIndex[moved][slot]<0)continue;
+                if(amount)dn[slot]=amountScale*slotShare(variables,offset,moved,slot);
+                else{double n=state.amountsView(slot)[moved];dn[slot]=total>0?n*((slot==ratioSlot?1:0)-state.amountsView(ratioSlot)[moved]/total):0;}
+            }
+        }
+        double[] slotTotal=equilibriumTotals;Arrays.fill(slotTotal,0);
+        for(int slot=0;slot<3;slot++)if((active&bit(slot))!=0)slotTotal[slot]=sum(state.amountsView(slot));
+        int row=conservationRows();boolean any=false;
+        for(int i:components) {
+            int ref=referenceSlot[i];
+            for(int slot=0;slot<3;slot++) {
+                int at=slotIndex[i][slot];if(at<0||slot==ref)continue;
+                double refTerm=logFugacitySlope(tangents[ref],i,moved,dn[ref],dT,dP),slotTerm=logFugacitySlope(tangents[slot],i,moved,dn[slot],dT,dP);
+                if(!Double.isNaN(refTerm)&&!Double.isNaN(slotTerm)) {
+                    slopes[row]=(at==local?-1:0)+dn[slot]/slotTotal[slot]-dn[ref]/slotTotal[ref]+refTerm-slotTerm;exact[row]=true;any=true;
+                }
+                row++;
+            }
+        }
+        if(row!=size)throw new IllegalStateException("Equilibrium entries "+row+" of a layout of "+size);
+        return any;
+    }
+    /** Scratch of {@link #equilibriumEntries}: the moved component's slot amount slopes. */
+    private final double[] equilibriumScratch=new double[3];
+    /** Scratch of {@link #equilibriumEntries}: the slot totals, as {@link #equilibriumResidual} sums them. */
+    private final double[] equilibriumTotals=new double[3];
+    /** {@code d ln phi_i/du} of one phase from its tangent's blocks: {@code d ln phi_i/dn_moved dn + d ln phi_i/dT dT + d ln phi_i/dP dP};
+     * NaN where the tangent is missing or does not cover {@code i} or {@code moved}. */
+    private static double logFugacitySlope(com.wormzjl.icheme.science.fluid.thermo.HydrocarbonModel.Tangent tangent,int i,int moved,double dn,double dT,double dP) {
+        if(tangent==null||i>=tangent.componentCount()||moved>=tangent.componentCount())return Double.NaN;
+        double slope=tangent.logFugacityTemperatureDerivative(i)*dT+tangent.logFugacityPressureDerivative(i)*dP;
+        if(moved>=0&&dn!=0)slope+=tangent.logFugacityAmountDerivative(i,moved)*dn;
+        return slope;
     }
     /**
      * Components whose omitted slot this converged state no longer supports omitting, marked in {@code promoted} for

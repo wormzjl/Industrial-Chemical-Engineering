@@ -14,7 +14,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The crystal part of a vessel's refresh (owner decisions D22 (5) and D23): the one place crystal mass moves. A crystal
+ * The crystal part of a vessel's refresh (owner decisions D22 (5) and D23): one of the two places crystal mass moves; the
+ * other is a junction buffer's settle where the step refinement is exhausted ({@link JunctionCrystals#settle}), which calls this class. A crystal
  * is a population of the vessel's solids ({@link NetworkCrystals}); inside a step it is inert, and at each interval and
  * solid-event segment start the vessel's refresh ({@link InventoryEquilibrium#refresh}) equilibrates it with the
  * vessel's fluid, about 5 s of lag, which the owner accepted.

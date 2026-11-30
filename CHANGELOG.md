@@ -15,6 +15,18 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.38.1] - 2026-11-30
+
+### Fixed
+
+- A junction's buffer settles at its crystal equilibrium, at the junction's pressure and enthalpy, where the step refinement is exhausted (where the interval would hold on "Substep refinement exhausted"), once per start time, and the step loop starts again at the size the refinement began at (owner, 2026-11-30, amending D23 and D61; settling on any rejected step made cold random seed 118 hold): cold random seed 6's junction 1, LNG let down to 133 kPa over a 92 % CO2 liquid past its spinodal, had no root for any step size and held the island; its settle freezes 0.041 kg of dry ice and leaves a stable ethane liquid; `SolverDiagnostics.junctionCrystalSettles` counts the settles (`1c82ba1a4`, 357f3bc6a, `2026-11-30-hold-trace-0380`).
+- A two-phase node's equilibrium rows carry their exact slopes in its own columns instead of forward differences, which missed them by up to 1.2e-5 of themselves; cold 431's later hold at tick 9,785 clears with it in its run alone. Cold 6's hold was not this: its cause was the fold above (`4e03164b4`, `2026-11-30-hold-trace-0380`).
+- The pump-request qualification test reads an emptied bag as holding nothing and showing its ambient, and leaves the lane's list of tests left out; a new case keeps a rigid source above its compressor's ratio limit (`c8073187e`, `2026-11-30-hold-trace-0380`).
+
+### Changed
+
+- The owner's full lane on 0.38.0 (5,404 tests; the campaign on 4 x 1000 seeds) and its trace: six seeds that held there join the campaign's watch list (cold 72, 226, 473, 514; coking 397, 707); the hold trace probes are kept in `tools/drum-hold-replay/trace/` (`ab587ef43`, `3ed123a58`, `fcbae37ac`, `2026-11-30-hold-trace-0380`).
+
 ## [0.38.0] - 2026-11-30
 
 ### Added
