@@ -136,3 +136,44 @@ Once, alone, one thread, on the head `adc8887e6`, the bundled hold-fuzz harness 
 | Alone, 1 thread | 3,424 | island 26, committed 3,324: wall deadline |
 
 The seed holds on its wall deadline alone too, at the same tick and island, refused 0. Under the wall-deadline rule a hold alone only on the wall deadline is not a stop. Not traced and not run again; it stays under "Open" as a budget-class hold of its own.
+
+## The balance row's floor at 1e-5 of the node (owner: "Approve A, build"; `4b8d543ff`, M)
+
+**Why.** The 1e-10 floor was too low ([BUNDLED_241_CRAWL_REVIEW.md](BUNDLED_241_CRAWL_REVIEW.md)). What a solve leaves undetermined in a liquid-full tank moves through its pipes at every Newton iteration: up to 2.8e-15 of the tank, the same at every step size. That flow carries the other tank's water in. So a row cannot be met if it is scaled finer than 2.8e-15 / 1e-9 = 2.8e-6 of the node; rounded up, 1e-5. The plan's 1e-10 check read the probe's amount unknown (n/N) as mol.
+
+**The change.**
+- `PhaseLayout.BALANCE_RESOLUTION = 1e-5`, a constant of its own with that derivation in its Javadoc. It replaces `TRACE_RESOLUTION` (the clamp product) in the componentScales line. The comment above that line now says the floor is at least 1e-17.
+- Unchanged: `TRACE_CLAMP_FRACTION`, `BULK_DIFFERENCE_FLOOR`, the clamp floors, `TRACE_RETENTION`, `TRACE_FLUSH_FRACTION`, `resolveTraces`.
+- `TraceBalanceScaleTest` (2 of 2):
+  - the constant is now 1e-5;
+  - the trace (1e-18) is floored at 1e-5 of the node;
+  - the case kept on its own scale moved from 1e-6 to 1e-4 of the node, because 1e-6 now falls under the floor.
+- Documents: the CHANGELOG line under [0.38.2] and code guide `fluid-solver.md` (snapshot `4b8d543ff`). The plan's gap 1 is marked superseded.
+
+**The selected run** (`affected.mjs select --since 919bc91ab`): 389 test classes, 6 hold gates and 1 equipment gate, 4 workers. 2,609 tests, 0 failed. chain-100 was not run (no lane in this package).
+
+**Printed values that moved** (against the trace-floor lane's run on `9876fb827`; no assertion, gate or pinned reference moved, none edited):
+
+| Class | Lines | Largest move | Example (old → new) |
+|---|---|---|---|
+| `LiquidFullTankOutletsTest` (F2 slices) | 61 | 7.7e-13 relative | flow 0.9936929783837247 → 0.9936929783844931 |
+| `PhasePortPriorityTest` (slices and run) | 30 | 1.4e-11 relative (pressure) | 195,774.85849955387 → 195,774.8584968914 Pa |
+| `OpenTankTest` | 1 | 3.7e-14 relative | vented 1.7315820379365727 → 1.7315820379365086 |
+| `LiquidHighPointTest` | 1 | 5.3e-15 relative | top 7,583.164642777976 → 7,583.164642777936 Pa |
+
+- The `PhasePortPriorityTest` run's printed ledger worsts moved at rounding level and are not asserted:
+  - component: 4.49e-16 → 8.16e-16;
+  - energy: 1.37e-15 → 1.31e-15.
+- The other moved lines are timings, allocations and map order: `CrudeUnitSampleTest`, `BatchStillTest`, `ExchangerRelayTest`, `ColumnRunTest`, `MixedGasJunctionTransientTest`, `PassiveStepSolverTest`.
+
+**Bundled 241, once, alone, one thread** (the bundled harness as the lane runs it, no probe, plain budget; `tmp/trace-floor-241-floor5/`):
+- holds = 0, refused = 0;
+- end 13,397;
+- 471 step attempts, 451 accepted;
+- 574 Newton solves, 1,281 Newton iterations.
+
+This is the main thread's scratch result exactly. Island 26 ends FULL, not STEADY.
+
+**Open.**
+- Island 26 steps every interval instead of certifying: a rounding-level flow keeps delivering a trace that the flush removes. That is the zero-flow package, together with the pipe law near zero flow (cold 101, 803).
+- The floor has not been in a lane yet.

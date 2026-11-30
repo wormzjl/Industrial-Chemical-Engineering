@@ -32,10 +32,11 @@ Three gaps between the solver's trace rules, found by the trace of the holds tha
 - 2026-11-30, release 0.38.2: [Unreleased] under [0.38.2], mod_version 0.38.2 (main still 014f97ad3).
 - 2026-11-30, bundled 241 replayed once alone (one thread, head adc8887e6, no probe): it holds on the wall deadline at tick 3,424 on island 26 (committed 3,324), as in the lane. Not a stop; not traced.
 - 2026-11-30, bundled 241's hold at 3,424 traced (owner: "dig deeper"; main thread, scratch worktree, the seed alone): the same row, tank n2's trace water, still fails, at 1e-9 to 2e-6 of the floored scale. Rounding-level flow in the dead-end pipe between two liquid-full tanks carries the other tank's water in, and the row cannot be met finer than 2.8e-6 of the node. The plan's check of 1e-10 read the trace's share of the node as its amount in mol (the main thread's error). A floor of 1e-5, run on the seed in the scratch worktree: clean to the end, 1,281 Newton iterations against 16,192. Nothing built. BUNDLED_241_CRAWL_REVIEW.md.
+- 2026-11-30, the balance row's floor at 1e-5 of the node (owner: "Approve A, build"; 4b8d543ff, PhaseLayout.BALANCE_RESOLUTION): selected run 2,609 tests, 0 failed; printed lines moved at rounding level in 4 classes (largest 1.4e-11 relative); bundled 241 alone, one thread: holds=0, end 13,397, 471 step attempts (451 accepted), 1,281 Newton iterations; island 26 ends FULL.
 
 ## Open
 
-- Bundled 241 holds later, on the wall deadline at tick 3,424 on island 26: traced (BUNDLED_241_CRAWL_REVIEW.md). The proposal, the balance floor at 1e-5 of the node, waits for the owner.
+- Bundled 241: closed by the 1e-5 floor (alone: clean to its end, 13,397). Not seen in a lane yet.
 - Under that floor island 26 steps every interval instead of replaying: a rounding-level flow keeps delivering a trace that the flush removes each interval. The cause, a flow the solver cannot tell from zero, is a package of its own with the pipe law near zero flow.
 - NetworkReduction.flushable reads solid traces (built beside the plan): open to the owner's veto.
 - The pipe law near zero flow (cold 101, 803): its own package, after one more traced run of each seed.

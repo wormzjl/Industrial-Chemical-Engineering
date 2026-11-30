@@ -19,6 +19,8 @@ small physics simplification and needs the owner's approval before it is built (
 
 ### Gap 1: a trace's balance row is scaled by the trace itself (bundled 241)
 
+- **Superseded (2026-11-30):** the 1e-10 check below read the probe's amount unknown (n/N) as mol; see [BUNDLED_241_CRAWL_REVIEW.md](BUNDLED_241_CRAWL_REVIEW.md). The floor is built at 1e-5 (`BALANCE_RESOLUTION`, `4b8d543ff`).
+
 - **Expected.** A component at 1e-18 of a tank's contents cannot hold an island: nothing reads it, and the step does
   not resolve an amount under 1e-10 of its node (the clamp).
 - **What the code does (R, M).** A layout whose seed has under 1 % vapour by volume "resolves traces"
