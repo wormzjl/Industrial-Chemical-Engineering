@@ -2,7 +2,7 @@ package com.wormzjl.icheme.science.fluid.network;
 
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.GRAVITY;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.SOLID_CLAMP_FRACTION;
-import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.TRACE_CLAMP_FRACTION;
+import static com.wormzjl.icheme.science.fluid.solver.PhaseLayout.TRACE_CLAMP_FRACTION;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.TRACE_RETENTION;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.FILTER_CAPACITY_MARGIN;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.CHORD_CONTRACTION;
@@ -142,7 +142,7 @@ final class StepEquations implements SparseNewton.Equations {
     /** Below this value an amount unknown's nonnegativity is not a live constraint on the step
      * length: a solid moment at or below it is dust (see {@link PassiveStepSolver#SOLID_CLAMP_FRACTION}), and a
      * fluid amount at or below it is a trace that {@link #project} keeps positive instead (see
-     * {@link PassiveStepSolver#TRACE_CLAMP_FRACTION}). */
+     * {@link PhaseLayout#TRACE_CLAMP_FRACTION}). */
     final double[] clampFloors;
     /**
      * Per column, for a slot ratio ({@link PhaseLayout#ratioComponent}): its component, its slot, its node and the
@@ -1020,6 +1020,22 @@ final class StepEquations implements SparseNewton.Equations {
         return Math.max(differenceFloors[column],Math.abs(value));
     }
     /**
+     * A connection's flow column is differenced on the flow's own side, never across zero flow (owner, 2026-11-30, batch
+     * 2026-11-30-flow-difference-side): what a pipe carries, and what its law reads, comes from its upstream end, so its rows
+     * have a kink at zero flow. From a negative flow {@code F} with {@code |F| < h} a forward difference of {@code h} gives
+     * {@code near slope x |F|/h + far slope x (F+h)/h}, the slope of neither side, while the Newton step moves the flow far
+     * less than {@code h}; the backward difference stays on the near side. Measured (BUNDLED_241_CRAWL_REVIEW.md, section
+     * "Cold 101 and 803"): cold hold-fuzz seed 101's pipe at -5.8190e-7 kg/s had a Jacobian along the Newton step 0.5819 of
+     * the central difference (|F|/h), converged linearly and held on the iteration limit at 3.0567e-8 at every step size;
+     * cold seed 803's pipe at -4.1e-8 to -8.4e-7 kg/s carried flow entries of -1.1e7 to -6.9e7, all one far-side slope
+     * 7.1e7, where its row is flat in the flow on the near side, and the line search stalled at 0.1829; bundled seed 241's
+     * water row had a flow entry of 3.03 where the near side's slope is 6.8e6. A flow at or above zero, at or below
+     * {@code -h}, and every other column keep the forward difference.
+     */
+    @Override public double differenceSide(int column,double value,double step) {
+        return column>=edgeOffset&&column<edgeOffset+graph.pipes().size()&&value<0&&value+step>0?-step:step;
+    }
+    /**
      * Whether a chord step on the Jacobian built at {@code built} still closes at least half of every row's gap at
      * {@code now} ({@link PassiveStepSolver#chordHolds}): the slopes a connection's row states are its loss slope in its flow and its
      * slope in each end's pressure unknown. The loss slope (decision A371): a line's resistance follows its flow,
@@ -1104,7 +1120,7 @@ final class StepEquations implements SparseNewton.Equations {
      * The other half of the trace rule in {@link #maximumStep}: a fluid amount at or below its floor does not bound the
      * step, so a trial that would take it below {@value #TRACE_RETENTION} of its value keeps that fraction instead, the
      * share the {@code .99} rule would have left it; the rest of the step is taken as the Newton direction says
-     * ({@link PassiveStepSolver#TRACE_CLAMP_FRACTION}). Solid moments keep their own projection in {@link PhaseLayout#decode}.
+     * ({@link PhaseLayout#TRACE_CLAMP_FRACTION}). Solid moments keep their own projection in {@link PhaseLayout#decode}.
      */
     @Override public void project(double[] variables,double[] candidate) {
         for(int c=0;c<edgeOffset;c++)
@@ -1905,7 +1921,7 @@ final class StepEquations implements SparseNewton.Equations {
                     int column=which==0?edgeOffset+edge:which==1?controlOffsets[edge]:filterOffsets[edge];
                     if(column<0)continue;
                     columns++;
-                    double step=differenceStep*differenceScale(column,x[column]);
+                    double step=differenceSide(column,x[column],differenceStep*differenceScale(column,x[column]));
                     trial[column]+=step;
                     edgeRows(edge,trial,st,tr,perturbed);
                     if(which==0&&mixEdgeReaders!=null)for(int valve:mixEdgeReaders[edge])edgeRows(valve,trial,st,tr,perturbed);

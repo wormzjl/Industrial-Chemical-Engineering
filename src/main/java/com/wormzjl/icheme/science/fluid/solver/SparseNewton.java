@@ -18,6 +18,13 @@ public final class SparseNewton {
         /** Sorted unique residual rows influenced by each variable. Include structurally possible zero derivatives. */
         int[][] columnRows();
         default double differenceScale(int column,double value){return Math.max(1,Math.abs(value));}
+        /**
+         * The signed step column {@code column} is differenced by at {@code value}: {@code step} is the caller's positive
+         * {@code differenceStep x differenceScale}. An implementation returns its negative for a column whose rows have a kink
+         * that {@code value + step} would cross, so that the column is differenced on its value's own side (batch
+         * 2026-11-30-flow-difference-side).
+         */
+        default double differenceSide(int column,double value,double step){return step;}
         default double maximumStep(double[] variables,double[] direction){return 1;}
         /**
          * Maps a line-search trial {@code candidate} (the current point {@code variables} plus a
@@ -352,7 +359,7 @@ public final class SparseNewton {
             SolverDiagnostics.count(SolverDiagnostics.jacobianBlockBuilds);
             return factor(x,derivatives,workspace,pattern,blocks);
         }
-        for(int column=0;column<n;column++)steps[column]=differenceStep*equations.differenceScale(column,x[column]);
+        for(int column=0;column<n;column++)steps[column]=equations.differenceSide(column,x[column],differenceStep*equations.differenceScale(column,x[column]));
         for(int[] group:pattern.groups) {
             checkpoint.run();double[] trial=x.clone();for(int column:group)trial[column]+=steps[column];double[] perturbed=null;
             try{calls++;perturbed=evaluate(equations,trial,n);}catch(IllegalArgumentException outsideDomain){ /* Use a bounded one-sided stencil below. */ }

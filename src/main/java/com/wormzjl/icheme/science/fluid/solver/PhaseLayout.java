@@ -128,7 +128,9 @@ public final class PhaseLayout {
         if(conservedReference!=null&&conservedReference.length!=n)throw new IllegalArgumentException("Balance reference basis mismatch");
         boolean resolveTraces=seed.vaporVolume()/seed.volume()<.01;
         componentScales=new double[n];
-        for(int c=0;c<n;c++)componentScales[c]=!resolveTraces||conservedReference!=null&&conservedReference[c]==0?amountScale:Math.max(1e-30,totals[c]);
+        // A balance row is stated no finer than the step resolves an amount: its own component's amount, but not below
+        // BALANCE_RESOLUTION of the node's (amountScale is at least 1e-12, so the floor is at least 1e-17).
+        for(int c=0;c<n;c++)componentScales[c]=!resolveTraces||conservedReference!=null&&conservedReference[c]==0?amountScale:Math.max(BALANCE_RESOLUTION*amountScale,totals[c]);
         differenceScales=encode(seed);seedValues=differenceScales.clone();
         if(solidIndex>=0)for(int i=0;i<3;i++)differenceScales[solidIndex+i]=Math.max(1e-6,differenceScales[solidIndex+i]);
         if(!resolveTraces)for(int local=0;local<size;local++)if(totalAmountVariable(local))differenceScales[local]=Math.max(BULK_DIFFERENCE_FLOOR,differenceScales[local]);
@@ -163,6 +165,32 @@ public final class PhaseLayout {
      * floors) is read against it in every layout.
      */
     public static final double BULK_DIFFERENCE_FLOOR=1e-4;
+    /**
+     * How far below its difference floor, never finer than {@link #BULK_DIFFERENCE_FLOOR} of its node's amount scale, a
+     * fluid amount unknown stops bounding the Newton step length; {@code StepEquations#project} then holds such a trace at
+     * {@code PassiveStepSolver.TRACE_RETENTION} of its value rather than let the whole step shrink to the trace's size. The
+     * case: a connection the step reverses predicts that the far vessel loses the near side's composition, drives a
+     * {@code 1e-12} entry trace negative by orders of magnitude, and the {@code .99*x/-d} rule of
+     * {@code StepEquations#maximumStep} cut every step of the island to 2e-10 and then 2e-12 until the line search stalled
+     * (73 of the 76 Newton failures of a three-tank pumped fill). Safe because such a trace moves every row it enters by
+     * less than 1e-10, and inventories are rebuilt from the converged flows by {@code ConservativeTransport#reconstruct}.
+     * The floor is the node's, not the trace's own: a layout that resolves traces (a liquid-full node) differences each
+     * trace against its own value, and a floor of 1e-6 of that left every trace above it (batch
+     * 2026-11-16-solute-reaction-system, WPD-2: 6.9e-24 mol of hydrogen chloride in a junction of 5.9 mol bounded a step at
+     * 2e-21, and the island held). Moved here from {@code PassiveStepSolver} (batch 2026-11-30-trace-floor).
+     */
+    public static final double TRACE_CLAMP_FRACTION=1e-6;
+    /**
+     * The finest a balance row is stated, as a share of the node's summed amounts: in a layout that resolves traces a row is
+     * scaled by its component's own amount, but not below this share of the node's (owner, 2026-11-30, batch
+     * 2026-11-30-trace-floor). A liquid-full node's mass is pinned by its volume, and what a solve leaves undetermined in it
+     * moves through its pipes at every Newton iteration, carrying the donor's composition into the node. Measured on bundled
+     * hold-fuzz seed 241 (island 26 after tick 3,224, BUNDLED_241_CRAWL_REVIEW.md): at most 25 units in the last place of
+     * the node's total per iteration, 2.8e-15 of the node, the same from an 8 s step to 2.4e-4 s. A row scaled finer than
+     * 2.8e-15 over the Newton tolerance (1e-9), 2.8e-6 of the node, cannot be met: at 1e-10 that tank's water row stood at
+     * 1.1e-9 to 1.9e-6 over 288 refused solves and the interval took 861 step attempts. 2.8e-6 rounded up.
+     */
+    public static final double BALANCE_RESOLUTION=1e-5;
     /** {@link #differenceStepScale} of amount column {@code local} where a row reads it through a logarithm: the floor
      * capped at {@link #LOG_READ_SPAN} of the seed's own amount. */
     public double logReadScale(int local,double value) {
