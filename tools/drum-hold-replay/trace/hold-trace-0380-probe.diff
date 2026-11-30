@@ -616,14 +616,14 @@ index 000000000..b9b2e1429
 +    }
 +}
 diff --git a/tools/unified-thermo-port-forms/hold-fuzz-cold/hold-fuzz.init.gradle b/tools/unified-thermo-port-forms/hold-fuzz-cold/hold-fuzz.init.gradle
-index 0c40f0ce1..0ada50162 100644
+index 0c40f0ce1..2eed68aaf 100644
 --- a/tools/unified-thermo-port-forms/hold-fuzz-cold/hold-fuzz.init.gradle
 +++ b/tools/unified-thermo-port-forms/hold-fuzz-cold/hold-fuzz.init.gradle
 @@ -25,6 +25,7 @@ gradle.projectsEvaluated {
          systemProperty 'holdFuzz.cold', root.findProperty('holdFuzzCold') ?: 'false'
          systemProperty 'holdFuzz.pipeBetween', root.findProperty('holdFuzzPipeBetween') ?: 'true'
          systemProperty 'holdFuzz.out', root.findProperty('holdFuzzOut') ?: new File(here, 'logs/report.txt').absolutePath
-+        ["holdFuzzTrace":"holdFuzz.trace","holdFuzzTraceIsland":"holdFuzz.traceIsland","holdFuzzTraceFrom":"holdFuzz.traceFrom","holdFuzzTraceNode":"holdFuzz.traceNode","holdFuzzTraceDump":"holdFuzz.traceDump","holdFuzzTraceNullTol":"holdFuzz.traceNullTol","holdFuzzTraceFailedLimit":"holdFuzz.traceFailedLimit","holdFuzzTraceBrief":"holdFuzz.traceBrief","holdFuzzTracePassLimit":"holdFuzz.tracePassLimit"].each { k, v -> if (root.findProperty(k)) systemProperty v, root.findProperty(k) }
++        ["holdFuzzTrace":"holdFuzz.trace","holdFuzzTraceIsland":"holdFuzz.traceIsland","holdFuzzTraceFrom":"holdFuzz.traceFrom","holdFuzzTraceNode":"holdFuzz.traceNode","holdFuzzTraceDump":"holdFuzz.traceDump","holdFuzzTraceNullTol":"holdFuzz.traceNullTol","holdFuzzTraceFailedLimit":"holdFuzz.traceFailedLimit","holdFuzzTraceBrief":"holdFuzz.traceBrief","holdFuzzTracePassLimit":"holdFuzz.tracePassLimit","holdFuzzTraceJacobian":"holdFuzz.traceJacobian"].each { k, v -> if (root.findProperty(k)) systemProperty v, root.findProperty(k) }
          testLogging { showStandardStreams = true }
          outputs.upToDateWhen { false }
      }
@@ -643,10 +643,10 @@ index f8b248a22..84242881c 100644
              coordinator.pump();
 diff --git a/tools/unified-thermo-port-forms/hold-fuzz-cold/src/NetworkTraceHook.java b/tools/unified-thermo-port-forms/hold-fuzz-cold/src/NetworkTraceHook.java
 new file mode 100644
-index 000000000..a1c52e9f3
+index 000000000..b92e4e718
 --- /dev/null
 +++ b/tools/unified-thermo-port-forms/hold-fuzz-cold/src/NetworkTraceHook.java
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,232 @@
 +package com.wormzjl.icheme.science.fluid.network;
 +
 +import com.wormzjl.icheme.science.fluid.linalg.SparseMatrix;
@@ -780,7 +780,64 @@ index 000000000..a1c52e9f3
 +        out.println(s);
 +        var hist=SparseNewton.TRACE_HISTORY.get();if(hist!=null)out.println("    HISTORY"+hist);
 +        if(DUMP.isEmpty()?dumps++<dumpLimit:DUMP.contains(failures))dump(eq,x,f);
++        if(JACOBIAN.contains(failures))jacobianTable(eq,x,f);
 +        out.println("    STACK "+stack(new Throwable()));out.flush();
++    }
++
++    /** -DholdFuzz.traceJacobian: the failed Newtons (1-based ordinals) whose watched node's equilibrium rows get the table below. */
++    static final Set<Integer> JACOBIAN=new HashSet<>();static{var s=System.getProperty("holdFuzz.traceJacobian","");for(var p:s.split(","))if(!p.isBlank())JACOBIAN.add(Integer.parseInt(p.trim()));}
++    /**
++     * Step 2b of HOLD_FIXES_PLAN.md: for each equilibrium row of node {@link #watchNode} at the failed point, every column's
++     * entry as the solver builds it (block sweep or coloured sweep then exact entries, inside linearising/linearised, step
++     * 1e-6), the entry of the matrix the solve last factored, and central differences of the residual (outside the
++     * bracket) at h = cbrt(2^-52) max(|x|, scale) and h/2 with their difference as the error; the declared pattern and the
++     * colour of each column (the solver's greedy colouring of columnRows()).
++     */
++    static void jacobianTable(SparseNewton.Equations eq,double[] x,double[] f) {
++        if(!(eq instanceof StepEquations e)||watchNode<0||e.layout[watchNode]==null){out.println("    JACOBIAN skipped");return;}
++        int n=x.length;int[][] columnRows=eq.columnRows();
++        int[] offsets=new int[n+1];for(int c=0;c<n;c++)offsets[c+1]=offsets[c]+columnRows[c].length;
++        int[] rows=new int[offsets[n]];for(int c=0;c<n;c++)System.arraycopy(columnRows[c],0,rows,offsets[c],columnRows[c].length);
++        // The solver's greedy colouring.
++        int[] colour=new int[n];var colourRows=new ArrayList<BitSet>();
++        for(int c=0;c<n;c++){var occ=new BitSet(n);for(int r:columnRows[c])occ.set(r);int k=0;while(k<colourRows.size()&&colourRows.get(k).intersects(occ))k++;if(k==colourRows.size())colourRows.add(new BitSet(n));colourRows.get(k).or(occ);colour[c]=k;}
++        double[] built=new double[rows.length];double[] beforeExact=null;String path;
++        eq.linearising(x);
++        try{
++            int blocks=eq.differentiateEntries(x,f,1e-6,offsets,rows,built,()->{});
++            if(blocks>=0)path="block";
++            else{path="coloured";double[] steps=new double[n];for(int c=0;c<n;c++)steps[c]=1e-6*eq.differenceScale(c,x[c]);
++                for(int k=0;k<colourRows.size();k++){double[] trial=x.clone();for(int c=0;c<n;c++)if(colour[c]==k)trial[c]+=steps[c];
++                    double[] g;try{g=eq.residual(trial);}catch(IllegalArgumentException ex){out.println("    JACOBIAN colour "+k+" trial outside the domain: "+ex.getMessage());continue;}
++                    for(int c=0;c<n;c++)if(colour[c]==k)for(int en=offsets[c];en<offsets[c+1];en++)built[en]=(g[rows[en]]-f[rows[en]])/steps[c];}
++                beforeExact=built.clone();eq.exactEntries(x,offsets,rows,built);}
++        }finally{eq.linearised();}
++        var m=SparseNewton.TRACE_MATRIX.get();boolean haveMatrix=m!=null&&m.size()==n;
++        double eps=Math.cbrt(Math.ulp(1.0));
++        int lo=e.offsets[watchNode],hi=lo+e.layout[watchNode].size();
++        out.println("    JACOBIAN node"+watchNode+" path="+path+" colours="+colourRows.size()+" matrixFromSolve="+haveMatrix+" f-rows "+lo+".."+(hi-1));
++        // Central differences of every column once (all rows), at h and h/2.
++        double[][] d1=new double[n][],d2=new double[n][];double[] h=new double[n];
++        for(int c=0;c<n;c++){h[c]=eps*Math.max(Math.abs(x[c]),eq.differenceScale(c,x[c]));
++            try{double[] p=x.clone(),q=x.clone();p[c]+=h[c];q[c]-=h[c];double[] fp=eq.residual(p),fq=eq.residual(q);
++                double[] p2=x.clone(),q2=x.clone();p2[c]+=h[c]/2;q2[c]-=h[c]/2;double[] fp2=eq.residual(p2),fq2=eq.residual(q2);
++                d1[c]=new double[n];d2[c]=new double[n];for(int r=0;r<n;r++){d1[c][r]=(fp[r]-fq[r])/(p[c]-q[c]);d2[c][r]=(fp2[r]-fq2[r])/(p2[c]-q2[c]);}}
++            catch(IllegalArgumentException ex){d1[c]=null;}}
++        for(int r=lo;r<hi;r++){String name=row(e,r);if(!name.contains("equilibrium"))continue;
++            out.println("    ROW "+name+" f="+f[r]);
++            for(int c=0;c<n;c++){
++                int entry=-1;for(int en=offsets[c];en<offsets[c+1];en++)if(rows[en]==r){entry=en;break;}
++                double used=Double.NaN;if(haveMatrix)for(int k=m.columnStart(c);k<m.columnEnd(c);k++)if(m.rowAt(k)==r){used=m.valueAt(k);break;}
++                if(haveMatrix&&Double.isNaN(used)&&entry>=0)used=0;
++                double c1=d1[c]==null?Double.NaN:d1[c][r],c2=d1[c]==null?Double.NaN:d2[c][r];
++                if(entry<0&&!(Math.abs(c1)>0)&&!(Math.abs(c2)>0))continue;
++                double b=entry<0?Double.NaN:built[entry],pre=entry<0||beforeExact==null?Double.NaN:beforeExact[entry];
++                var others=new StringBuilder();if(entry>=0)for(int c3=0;c3<n;c3++)if(c3!=c&&colour[c3]==colour[c]&&d1[c3]!=null&&Math.abs(d1[c3][r])>0){boolean declared=false;for(int r2:columnRows[c3])if(r2==r)declared=true;if(!declared)others.append(' ').append(column(e,c3)).append(String.format(java.util.Locale.ROOT,"(%.3e)",d1[c3][r]));}
++                out.println(String.format(java.util.Locale.ROOT,"      COL %-40s declared=%-5s colour=%3d x=% .6e h=%.2e built=% .9e%s used=% .9e central=% .9e central/2=% .9e err=%.2e%s",
++                    column(e,c),entry>=0,colour[c],x[c],h[c],b,beforeExact!=null&&entry>=0&&pre!=b?String.format(java.util.Locale.ROOT," (coloured % .9e, exact replaced)",pre):"",used,c1,c2,Math.abs(c1-c2),others.length()>0?" SAME-COLOUR-UNDECLARED:"+others:""));
++            }
++        }
++        out.flush();
 +    }
 +    public static String stack(Throwable t) {
 +        var b=new StringBuilder();int k=0;

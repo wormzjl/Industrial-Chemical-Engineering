@@ -12,5 +12,5 @@ esac
 ./gradlew --no-configuration-cache --init-script "$h/hold-fuzz.init.gradle" test --tests '*HoldFuzzTest' \
   -PholdFuzzSeeds=$seed -PholdFuzzThreads=1 -PholdFuzzCounters=true -PholdFuzzDefaults=false -PholdFuzzVerbose=true \
   -PholdFuzzOut="$OUT/$name-report.txt" -PholdFuzzTrace="$OUT/$name-trace.txt" -PholdFuzzTraceIsland=$island -PholdFuzzTraceFrom=$from \
-  ${node:+-PholdFuzzTraceNode=$node} ${DUMP:+-PholdFuzzTraceDump=$DUMP} ${NULLTOL:+-PholdFuzzTraceNullTol=$NULLTOL} ${FAILED:+-PholdFuzzTraceFailedLimit=$FAILED} ${BRIEF:+-PholdFuzzTraceBrief=$BRIEF} ${PASSES:+-PholdFuzzTracePassLimit=$PASSES} $extra --offline --console=plain > "$OUT/$name-gradle.txt" 2>&1
+  ${node:+-PholdFuzzTraceNode=$node} ${DUMP:+-PholdFuzzTraceDump=$DUMP} ${NULLTOL:+-PholdFuzzTraceNullTol=$NULLTOL} ${FAILED:+-PholdFuzzTraceFailedLimit=$FAILED} ${BRIEF:+-PholdFuzzTraceBrief=$BRIEF} ${PASSES:+-PholdFuzzTracePassLimit=$PASSES} ${JACOBIAN:+-PholdFuzzTraceJacobian=$JACOBIAN} $extra --offline --console=plain > "$OUT/$name-gradle.txt" 2>&1
 echo "exit=$?" | tee -a "$OUT/$name-gradle.txt"
