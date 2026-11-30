@@ -37,10 +37,10 @@ class ScratchSharedSourceTraceTest {
                 double m0=src.empty()?0:src.state().mass();double cap=src.inventory().volume();
                 double v=!src.empty()&&PhaseLayout.taut(src.state(),src.inventory().wallCapacity())?src.state().volume():cap;
                 double mEnd=inv.holdsNoAmounts()&&inv.solids().empty()?0:b.mass();
-                double mTerm=Math.abs(mEnd-m0)/Math.max(1e-12,Math.max(m0,900*v));
+                double mTerm=Math.abs(mEnd-m0)/Math.max(1e-12,Math.max(m0,900*v));double mTermState=Math.abs(b.mass()-m0)/Math.max(1e-12,Math.max(m0,900*v));
                 double rho=b.mass()/Math.max(1e-300,b.volume());
-                out(head+String.format(Locale.ROOT," | end src P=%.6g T=%.6g invMol=%.6g stateMol=%.6g stateMass=%.6g | pTerm=%.6g mTerm=%.6g | flow=%.6g kg/s mode=%s | recv P=%.6g invMol=%.6g",
-                        b.pressure(),b.temperature(),sum(inv.moles()),sum(PhaseLayout.totalAmounts(b)),b.mass(),pTerm,mTerm,r.massFlows()[0],r.modes().get(0),
+                out(head+String.format(Locale.ROOT," | end src P=%.6g T=%.6g invMol=%.6g stateMol=%.6g stateMass=%.6g | pTerm=%.6g mTerm=%.6g mTermStateMass=%.6g | flow=%.6g kg/s mode=%s | recv P=%.6g invMol=%.6g",
+                        b.pressure(),b.temperature(),sum(inv.moles()),sum(PhaseLayout.totalAmounts(b)),b.mass(),pTerm,mTerm,mTermState,r.massFlows()[0],r.modes().get(0),
                         r.states().get(1).pressure(),sum(r.inventories().get(1).moles())));
                 for(var bt:r.boundaries())out("  BOUNDARY "+bt);
             } else out(head+" | rejected: "+a[6]);
