@@ -40,7 +40,7 @@ Under `src/main/java/com/wormzjl/icheme/science/fluid/`. Lines at `979e92dea`.
 4. `maximumStep` lets no held amount lose more than 99 % of itself in one step: a total by `.99 x / -d`, a slot ratio of a node that holds an inventory by `LOG_RETENTION / |d|` (ln 100) where its move takes from a held slot; a junction's ratios bound nothing ([fluid-step.md](fluid-step.md)). `project` holds traces below `TRACE_CLAMP_FRACTION` × floor instead of shrinking the whole step.
 5. Natural (affine-invariant) merit line search, up to 24 backtracks.
 6. Chord steps reuse the Jacobian while `linearisationHolds` (`CHORD_CONTRACTION`, [fluid-step.md](fluid-step.md)).
-7. Converged at the pass tolerance, or `Nonconvergence` with the last iterate after `ITERATIONS`. The interval controller answers a failed step first by settling the island's junction buffers at their crystal equilibrium and solving the same step again (`JunctionCrystals.settle`, [fluid-interval.md](fluid-interval.md)), then by halving.
+7. Converged at the pass tolerance, or `Nonconvergence` with the last iterate after `ITERATIONS`. The interval controller answers a failed step by halving; where the halving is exhausted it settles the island's junction buffers at their crystal equilibrium once and starts the step loop again (`JunctionCrystals.settle`, [fluid-interval.md](fluid-interval.md)).
 
 Inside each evaluation, `PhaseLayout.decode` turns a node's unknowns into a `FluidThermodynamics.State` (named on `FluidThermodynamics.Prepared.carry` with its kernel support), and `PhaseLayout.residual` states the node's rows on it.
 
@@ -112,4 +112,4 @@ EJML is a test dependency of the parity gate only; the jar keeps EJML's Apache-2
 - **`SolverDiagnostics` is measurement, never state.** Its counters are off by default and process-wide.
 - **The block sweep is not exact, except where an entry has its closed form** (a junction's mixing and normalization rows, every node's equilibrium rows). A forward difference misses an entry by 1e-7 to 1e-5 of itself, which the equilibrium rows cannot afford: along a direction that scales a small phase their entries of order 1 cancel. A perturbed node's phases are first order in volume, enthalpy, heat capacity and ln phi (exact in T, P, amounts and water's share); a column whose composition shift passes `FluidThermodynamics.TANGENT_COMPOSITION_STEP` takes the exact phase. The Newton reaches the same root. The same holds for the vessel closure's Jacobian: a closure that iterates ends within its tolerance at the same root, in other last digits than differences gave.
 
-**Snapshot:** `1c82ba1a4`, 2026-11-30.
+**Snapshot:** `357f3bc6a`, 2026-11-30.
