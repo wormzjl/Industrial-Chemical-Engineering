@@ -86,6 +86,29 @@ other way. A floor in the certificate's own tests (tried) changes nothing: they 
 | 19 | Candidate: frozen p4 flow and n2's water per 8 s step | measured | -2.88e-13 kg/s; +1.95e-12 mol |
 | 20 | Certificate tests that measure a component against its own inventory | read | `IslandCertificate.stationarity`, `drift`; a floor in both did not certify the island (measured) |
 
+## Cold 101 and 803: the same difference across zero flow
+
+Owner: "101/803?". Read from the stored traces of the 0.38.1 probe (`tmp/holds-locate/cold-101-trace.txt`,
+`cold-803-trace.txt` in the thread's worktree); no run. Both seeds still hold on 0.38.2 and were not run on the 1e-5
+floor; their failing rows are pipe laws, which the floor does not scale.
+
+A flow column is a forward difference of 1e-6 kg/s (finding 9). In both seeds the failing pipe's flow is negative and
+smaller than that, so the difference crosses zero flow, where the law has a kink:
+
+| Seed | Pipe, flow at the failure | Measured | Computed |
+|---|---|---|---|
+| cold 101 | pipe0, -5.8190e-7 kg/s (the last three dumps) | Jacobian along the step -3.0567e-8, central difference -5.2529e-8: ratio 0.5819 | flow / step = 5.8190e-7 / 1e-6 = 0.5819: the entry is the near side's slope times the part of the step on that side; the far side adds nothing |
+| cold 803 | pipe1, -4.1e-8 to -8.4e-7 kg/s (five dumps) | flow entries -6.87e7, -5.35e7, -3.20e7, -3.82e7, -1.12e7; the row is flat along the step (central 1.4e-11 to 3.4e-11 for steps of 1.8e-10 to 4.0e-10) | entry x 1e-6 / (flow + 1e-6) = 7.17e7, 6.91e7, 7.12e7, 7.22e7, 7.17e7: one far-side slope, 7.1e7, seen through a step that starts on the flat side |
+
+So the Newton of cold 101 has 0.58 of the slope it needs (linear convergence, the iteration limit at every step size),
+and the Newton of cold 803 has a slope of 7e7 where the row does not move with its flow (the line search stalls).
+Bundled 241's water row (findings 7 and 8) is the same defect in a balance row.
+
+Candidate rule, not built and not run: a flow column is differenced on the flow's own side, never across zero. It
+changes only a column whose flow lies between -1e-6 kg/s and 0. Not known: whether cold 803 then converges (its row is
+flat in its own flow on the near side, so the residual must close through the pressures), and what else holds these two
+seeds once the slope is right.
+
 ## Runs
 
 All in the scratch worktree `.claude/worktrees/crawl-241-scratch` on `6e3acff2c`, seed 241 alone, one thread, the bundled
