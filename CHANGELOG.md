@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.38.2] - 2026-11-30
+
 ### Fixed
 
 - A liquid-full vessel's balance row of a trace is stated no finer than the step resolves an amount: its scale is the component's own amount but not below 1e-10 of the node's (`PhaseLayout.TRACE_RESOLUTION`, the trace clamp's own number; `TRACE_CLAMP_FRACTION` moves to `PhaseLayout`): bundled random seed 241 held a tank's row scaled by 6.6e-15 mol of water in about 4,040 mol, which never settled under the tolerance (owner, 2026-11-30; `b0541656e`, `2026-11-30-trace-floor`).
