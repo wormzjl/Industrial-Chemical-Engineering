@@ -8,14 +8,20 @@ Status: In progress since 2026-11-30. Branch `claude/hold-trace-0380-ed35dd`, cu
 
 ## Documents
 
+- [HOLD_TRACE_PLAN.md](HOLD_TRACE_PLAN.md): the main thread's brief for the trace (items A, B, C).
+- [HOLD_TRACE_REVIEW.md](HOLD_TRACE_REVIEW.md): the trace: per item the expected behaviour, what the code did with file:line, the options; the step and interval tables.
 - [FULL_LANE_REVIEW.md](FULL_LANE_REVIEW.md): the full lane on `30494c5ef`: expectations, command, summary, the held seeds per line against three earlier lanes, the hold classes, the failed tests.
 
 ## History
 
 - 2026-11-30: full lane, `LANE_FULL=owner bash tools/merge-lane/lane.sh head --all`, once on `30494c5ef`. Output in the worktree's `tmp/merge-lane/head/` (not tracked). 5,404 tests, 4 failed, all on `left-out.txt`: the three equipment failures of 2026-11-24 again, and `SharedSourceDepletionQualificationTest`'s pump-request test, which is new. chain-100 exact, 141 of 141 GameTests, and the 33 junction lines identical. Campaign clean of 1000: cold 992, bundled random 997, defaults 1000, coking 990, refused 0. One replay alone (bundled 59 and 678, coking 26): only 678 held again. Watch list + cold 72 226 473 514 and coking 397 707 (`ab587ef43`, 68 seeds). Review: `FULL_LANE_REVIEW.md`.
 
+- 2026-11-30, trace item A (2 runs, head and 0.37.3; probe `hold-trace-0380-probe.diff`, `b7969e9a8`): the pump-request test's source is a bag that the compressor empties at 0.5 s on both codes; 0.37.3 then refused the interval on the empty vessel's ambient mass and the test passed through its refusal branch; `e5a2a3779` lets the interval complete, and the test's ledger check fails on the empty vessel. Proposed: the check skips an empty vessel.
+- 2026-11-30, trace item B (2 runs): cold 6 stalls on junction 1's `equilibrium#2` at 1.000e-9, whose rounding floor is about 2e-15: the Jacobian row disagrees with the residual along a near-singular direction (pivot 3.6e-8). On 0.37.3 the island starts with junctions minted with LNG and tank 4 holding 3.48 kg; on head with ambient junctions and an empty tank 4.
+- 2026-11-30, trace item C (1 run): cold 431 alone on one thread does not hold on the wall deadline; it holds at 9,785 on a line-search stall instead. The lane's hold ticks start the run's two heaviest intervals (493 and 629 Newton solves, solid deposition); the slice cadence follows wall time. The baseline worktree `.claude/worktrees/hold-trace-0373-scratch` (0.37.3) is kept.
+
 ## Open
 
-- The trace of the holds, on the main thread's brief.
+- The owner's choice per item of HOLD_TRACE_REVIEW.md (A: test check or rigid rig; B: Jacobian, stall tolerance or earlier trace; C: cadence or further trace). Nothing is built.
 - The four failed left-out tests: under the upkeep rule they leave `left-out.txt`. Not edited here, and not fixed.
 - `compare.mjs` prints no line for the coking campaign.
