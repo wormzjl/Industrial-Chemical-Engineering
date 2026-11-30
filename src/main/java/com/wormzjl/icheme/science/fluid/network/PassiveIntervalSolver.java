@@ -483,16 +483,21 @@ public final class PassiveIntervalSolver {
      * through any phase the node still exchanges (nitrogen left in a water-full node: it does not dissolve in free
      * water) shrinks geometrically and never reaches zero; near 1e-303 mol the Jacobian's 1/x entries overflow and the
      * island holds. The threshold is far below every tolerance of the solver and below the last bit of the node's
-     * total, so the flush changes no other number of the node.
+     * total, so the flush changes no other number of the node. The rule covers what a node holds, fluid and solid: a solid
+     * population decays the same way out of a fitting it washes through, and is flushed below the same share of the node's
+     * mass, its fluid's and its solids' (owner, 2026-11-30, batch 2026-11-30-trace-floor; coking random seed 441's junctions
+     * carried 1.5e-74 to 2.5e-28 kg).
      */
     static final double TRACE_FLUSH_FRACTION=1e-24;
     /** The graph after a flush and what the flush removed, as boundary transfers at the flushed nodes themselves. */
     private record Flush(PassiveNetwork graph,List<ConservativeTransport.BoundaryTransfer> boundaries) {}
     /**
-     * Removes every component below {@link #TRACE_FLUSH_FRACTION} of its vessel's or junction's total amount, restates
-     * the node at its temperature and pressure, and books exactly what it removed: a boundary transfer at the node's
-     * own id, signed like a port's (the removed moles negative), with no energy (no stream carries potential energy,
-     * owner decision D37). The interval's ledger therefore closes by construction and a checkpoint sees the flush as any
+     * Removes every component below {@link #TRACE_FLUSH_FRACTION} of its vessel's or junction's total amount, and every
+     * solid population below that share of the node's mass (its fluid's and its solids', {@link PassiveNetwork#bufferMass}),
+     * restates the node at its temperature and pressure (by a flash only where a component left; the state's solids lose
+     * the same populations by key), and books exactly what it removed: a boundary transfer at the node's own id, signed
+     * like a port's (the removed moles negative, the removed solids leaving the node), with no energy (no stream carries
+     * potential energy, owner decision D37); the inventory keeps its energy field, as the removed share is under its last bit. The interval's ledger therefore closes by construction and a checkpoint sees the flush as any
      * other boundary transfer; a certificate is not issued on an interval that contains one, since a one-time removal
      * is not a rate. Returns null when nothing was flushed.
      */
@@ -503,19 +508,34 @@ public final class PassiveIntervalSolver {
             var held=node.inventory().moles();double total=0;for(double amount:held)total+=amount;
             double[] kept=null;
             for(int c=0;c<held.length;c++)if(held[c]>0&&held[c]<TRACE_FLUSH_FRACTION*total){if(kept==null)kept=held.clone();kept[c]=0;}
-            if(kept==null)continue;
+            var solids=node.inventory().solids();List<com.wormzjl.icheme.science.fluid.state.SolidInventory.Population> gone=null;
+            if(!solids.empty()) {
+                double mass=PassiveNetwork.bufferMass(node,model);
+                for(var population:solids.populations())if(population.massKg()>0&&population.massKg()<TRACE_FLUSH_FRACTION*mass){if(gone==null)gone=new ArrayList<>();gone.add(population);}
+            }
+            if(kept==null&&gone==null)continue;
             checkpoint.run();
             var removed=new double[held.length];
-            for(int c=0;c<held.length;c++)removed[c]=kept[c]-held[c];
-            var old=node.state();var state=model.flashTP(old.temperature(),old.pressure(),kept,checkpoint);
-            if(!old.solids().empty())state=state.withSolids(old.solids());
+            if(kept!=null)for(int c=0;c<held.length;c++)removed[c]=kept[c]-held[c];
+            var removedSolids=gone==null?com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY:new com.wormzjl.icheme.science.fluid.state.SolidInventory(gone);
+            var keptSolids=gone==null?solids:without(solids,removedSolids);
+            var old=node.state();var stateSolids=gone==null?old.solids():without(old.solids(),removedSolids);
+            FluidThermodynamics.State state;
+            if(kept!=null){state=model.flashTP(old.temperature(),old.pressure(),kept,checkpoint);if(!stateSolids.empty())state=state.withSolids(stateSolids);}
+            else state=old.withSolids(stateSolids);
             if(nodes==null){nodes=new ArrayList<>(graph.reservoirs());booked=new ArrayList<>();}
             nodes.set(i,new PassiveNetwork.Reservoir(node.id(),node.elevation(),state,node.kind(),
-                    node.inventory().with(kept,node.inventory().internalEnergy(),node.inventory().solids())));
-            booked.add(new ConservativeTransport.BoundaryTransfer(node.id(),removed,0,com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,0,ConservativeTransport.BoundaryTransfer.Kind.FLUSH));
+                    node.inventory().with(kept==null?held:kept,node.inventory().internalEnergy(),keptSolids)));
+            booked.add(new ConservativeTransport.BoundaryTransfer(node.id(),removed,0,removedSolids,removedSolids.empty()?0:-1,ConservativeTransport.BoundaryTransfer.Kind.FLUSH));
             SolverDiagnostics.count(SolverDiagnostics.traceFlushes);
         }
         return nodes==null?null:new Flush(new PassiveNetwork(nodes,graph.pipes(),graph.scheduledTransfers()),booked);
+    }
+    /** {@code stock} without the populations of {@code flushed}, by key. */
+    private static com.wormzjl.icheme.science.fluid.state.SolidInventory without(com.wormzjl.icheme.science.fluid.state.SolidInventory stock,com.wormzjl.icheme.science.fluid.state.SolidInventory flushed) {
+        var left=new ArrayList<com.wormzjl.icheme.science.fluid.state.SolidInventory.Population>();
+        for(var population:stock.populations())if(flushed.mass(population.key())==0)left.add(population);
+        return left.size()==stock.populations().size()?stock:new com.wormzjl.icheme.science.fluid.state.SolidInventory(left);
     }
     private static void count(Map<String,Integer> reasons,String reason) {
         if(reasons.size()<8||reasons.containsKey(reason))reasons.merge(reason,1,Integer::sum);else reasons.merge("Other",1,Integer::sum);

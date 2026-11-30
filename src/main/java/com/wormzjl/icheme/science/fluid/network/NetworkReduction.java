@@ -142,7 +142,7 @@ public final class NetworkReduction {
         for(var node:graph.reservoirs()) {
             if(node.kind()==PassiveNetwork.NodeKind.PORT)return false;
             stock|=node.kind()==PassiveNetwork.NodeKind.GENERATOR||node.kind()==PassiveNetwork.NodeKind.RESERVOIR&&!PassiveStepSolver.holdsNoFluid(node);
-            if(!node.fixed()&&flushable(node))return false;
+            if(!node.fixed()&&flushable(node,model))return false;
             // An open vessel holding gas or liquid above its fill height gives it to the atmosphere (OpenVessel).
             if(OpenVessel.releasing(node)||node.inventory().tower()!=null&&!node.empty())return false;
             // A kettle's pool heated by its bundle (W7) moves heat whatever the hydraulics do.
@@ -240,10 +240,14 @@ public final class NetworkReduction {
         }
         return flow;
     }
-    /** Whether an accepted step would flush a trace of this node (decision D16): its state is then not the rest state. */
-    private static boolean flushable(PassiveNetwork.Reservoir node) {
+    /** Whether an accepted step would flush a trace of this node (decision D16): its state is then not the rest state. A
+     * solid population is a trace below the same share of the node's mass, as the flush reads it (batch 2026-11-30-trace-floor). */
+    private static boolean flushable(PassiveNetwork.Reservoir node,FluidThermodynamics model) {
         var held=node.inventory().moles();double total=0;for(double amount:held)total+=amount;
         for(double amount:held)if(amount>0&&amount<PassiveIntervalSolver.TRACE_FLUSH_FRACTION*total)return true;
+        var solids=node.inventory().solids();if(solids.empty())return false;
+        double mass=PassiveNetwork.bufferMass(node,model);
+        for(var population:solids.populations())if(population.massKg()>0&&population.massKg()<PassiveIntervalSolver.TRACE_FLUSH_FRACTION*mass)return true;
         return false;
     }
     /**
