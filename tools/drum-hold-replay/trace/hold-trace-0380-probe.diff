@@ -1,0 +1,50 @@
+diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/network/PassiveIntervalSolver.java b/src/main/java/com/wormzjl/icheme/science/fluid/network/PassiveIntervalSolver.java
+index 64f173ac2..45cc8b255 100644
+--- a/src/main/java/com/wormzjl/icheme/science/fluid/network/PassiveIntervalSolver.java
++++ b/src/main/java/com/wormzjl/icheme/science/fluid/network/PassiveIntervalSolver.java
+@@ -23,6 +23,8 @@ public final class PassiveIntervalSolver {
+      * and their mass is pinned. 0.02 and 0.05 gave the same zero nonconvergence; 0.05 takes fewer steps (review 8.6 (e)).
+      */
+     static final double STATE_CAP=.05;
++    /** PROBE (hold trace 0.38.0, item A; never committed in src/): each attempt: {attempt, step, ok, reason, change, accepted graph, step result or exception}. */
++    public static volatile java.util.function.Consumer<Object[]> PROBE_STEP;
+     private final PassiveStepSolver implicit;
+     private final FluidThermodynamics model;
+     /** The island's kept LU storages of the solves that run on a workspace of their own (vessel closures, junction splits;
+@@ -381,6 +383,7 @@ public final class PassiveIntervalSolver {
+                 boolean jump=change>STATE_CAP&&previousStateChange>0&&step<=.51*previousStateStep&&change>=.9*previousStateChange;
+                 boolean ok=step<=transitionFloor||change<=STATE_CAP||jump;
+                 SolverDiagnostics.attempt(attempt,step,ok,ok&&jump&&step>transitionFloor?"be-jump":ok&&step<=transitionFloor&&change>STATE_CAP?"be-floor":"be-state",change);
++                {var probe=PROBE_STEP;if(probe!=null)probe.accept(new Object[]{attempt,step,ok,ok&&jump&&step>transitionFloor?"be-jump":ok&&step<=transitionFloor&&change>STATE_CAP?"be-floor":"be-state",change,accepted,result});}
+                 if(!ok){previousStateChange=change;previousStateStep=step;throw new StateChangeRejection("Backward-Euler state change "+change);}
+                 // HEAT_CONTROL_PLAN.md section 9: an air cooler holding an outlet temperature carries the air share that made its booked
+                 // heat; section 10: a fitted bypass's regulating valve the flow it booked.
+@@ -423,6 +426,7 @@ public final class PassiveIntervalSolver {
+                 h=step*.5;
+             }catch(SparseNewton.Nonconvergence|IllegalArgumentException|StateChangeRejection rejected) {
+                 lastRejection=String.valueOf(rejected.getMessage());
++                {var probe=PROBE_STEP;if(probe!=null&&!(rejected instanceof StateChangeRejection))probe.accept(new Object[]{attempt,Math.min(h,duration-elapsed),false,"newton",Double.NaN,accepted,rejected});}
+                 if(!(rejected instanceof StateChangeRejection)){SolverDiagnostics.attempt(attempt,step,false,diagnosticReason(rejected),Double.NaN);growth.refused(step);}
+                 // A trial a phase hold refused - directly, or a Newton pass whose failing line search it stopped - is
+                 // counted under its own key (one per phase set; never folded into "Other"), so a checkpoint, a view and the
+diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/network/PassiveStepSolver.java b/src/main/java/com/wormzjl/icheme/science/fluid/network/PassiveStepSolver.java
+index c0b94a742..475093084 100644
+--- a/src/main/java/com/wormzjl/icheme/science/fluid/network/PassiveStepSolver.java
++++ b/src/main/java/com/wormzjl/icheme/science/fluid/network/PassiveStepSolver.java
+@@ -86,6 +86,8 @@ public final class PassiveStepSolver {
+      * {@link StepEquations#rowWeights}); the solid
+      * events read a flow within it of the island's largest as roundoff ({@code SolidEventIntegrator.still}). */
+     static final double NEWTON_TOLERANCE=1e-9;
++    /** PROBE (hold trace 0.38.0, item A; never committed in src/): at each failed pass's run-dry test: {pass, dt, drained (boolean[] or null), failure message}. */
++    public static volatile java.util.function.Consumer<Object[]> PROBE_DRY;
+     /**
+      * The movers (pipe ids) refused for the slice in progress ({@link FlowControl.Mode#INLET_WRONG_PHASE}, decision D6),
+      * set by the interval solver at each slice start ({@link #refuseInlets}) and read by every solve until the next;
+@@ -681,6 +683,7 @@ public final class PassiveStepSolver {
+                 // The junction is laid out on its stock, the vessel's own start state (stockSeeds), not on what the failed
+                 // passes folded out of it.
+                 var drained=equations.runsDry(failure.lastVariables(),emptying);
++                {var probe=PROBE_DRY;if(probe!=null)probe.accept(new Object[]{pass,dt,drained,failure.getMessage()});}
+                 if(drained!=null){seeds=PhaseActiveSet.stockSeeds(original,seeds,drained,emptying);emptying=drained;continue;}
+                 // Owner option 1 of FEED_STEP_HOLD_REVIEW.md: a regulating flow valve fed only by vessels that hold nothing or that
+                 // this pass runs dry cannot hold a target above what reaches it; its regulation row has no root at any step size
