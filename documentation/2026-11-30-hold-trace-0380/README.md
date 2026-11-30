@@ -12,6 +12,7 @@ Status: Released 2026-11-30 as 0.38.1 on its branch (commit "Release 0.38.1"); n
 - [HOLD_TRACE_REVIEW.md](HOLD_TRACE_REVIEW.md): the trace: per item the expected behaviour, what the code did with file:line, the options; the step and interval tables.
 - [HOLD_FIXES_PLAN.md](HOLD_FIXES_PLAN.md) and [HOLD_FIXES_REVIEW.md](HOLD_FIXES_REVIEW.md): the fixes after the trace, the merge preparation and the final lane: the brief and its review.
 - [JUNCTION_DEPOSIT_PLAN.md](JUNCTION_DEPOSIT_PLAN.md), [JUNCTION_DEPOSIT_PLAN_2.md](JUNCTION_DEPOSIT_PLAN_2.md) and [JUNCTION_DEPOSIT_REVIEW.md](JUNCTION_DEPOSIT_REVIEW.md): junction crystal deposition, its narrowed trigger, the three lanes and the release.
+- [REMAINING_HOLDS_REVIEW.md](REMAINING_HOLDS_REVIEW.md): the trace of the 11 equation holds left after 0.38.1: where each fails, one table, the families.
 - [FULL_LANE_REVIEW.md](FULL_LANE_REVIEW.md): the full lane on `30494c5ef`: expectations, command, summary, the held seeds per line against three earlier lanes, the hold classes, the failed tests.
 
 ## History
@@ -35,6 +36,7 @@ Status: Released 2026-11-30 as 0.38.1 on its branch (commit "Release 0.38.1"); n
 
 - 2026-11-30, release 0.38.1 (the briefs' step 5; main still 30494c5ef): [Unreleased] under [0.38.1], mod_version 0.38.1. Lanes: first final on 0ccf06f06 (no test due; chain-100 not exact, 5e-15; GameTests 141 of 141; held cold 6, bundled 3, coking 9); second on d2d7a269e (3,621 tests, 0 failed; chain-100 exact; GameTests 140 of 141, 141 alone; held cold 7, bundled 3, coking 9); third on c7a522fea (2,604 tests, 1 failed on wall time, clean alone; chain-100 exact; GameTests 141 of 141; held cold 5, bundled 3, coking 9). The first trigger (any rejected step, 1c82ba1a4) made cold 118 hold after 21 settles; narrowed to the exhaustion exit (357f3bc6a).
 - 2026-11-30, merged into `main` as 0.38.1 (`3c1c22c98`, "Merge the hold trace batch: release 0.38.1"), by the parent thread. No test on the merged tree: `main` had not moved from `30494c5ef`, the third lane ran on `c7a522fea`, and the commits after it change documents, the CHANGELOG heading and `mod_version` only. Not pushed.
+- 2026-11-30, the trace of the remaining holds (owner: "review the remaining holds, are they all comes from junctions?", then "Run the trace"; probe trace/hold-trace-0381-probe.diff on 014f97ad3, 11 runs, one per seed): the largest failing row is in a junction in 5 (cold 473, coking 279, 431, 441, 621), a vessel in 4 (cold 226, 514, bundled 241, coking 678), a pipe in 2 (cold 101, 803); coking 431 and 678 held on the wall deadline in their traced runs. Shown: cold 101 and 803 fail on a pipe law at near-zero flow whose Jacobian is not its slope (in 803 after the settle); coking 441 refuses a rounding negative (-3.5e-150) of a component its junction does not hold. Review: REMAINING_HOLDS_REVIEW.md. No fix.
 
 ## Open
 
