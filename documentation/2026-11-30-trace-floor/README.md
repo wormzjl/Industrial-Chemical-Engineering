@@ -12,6 +12,8 @@ Three gaps between the solver's trace rules, found by the trace of the holds tha
 ## Documents
 
 - [TRACE_FLOOR_REVIEW.md](TRACE_FLOOR_REVIEW.md): the build, the test runs, the final lane and the release.
+- [BUNDLED_241_CRAWL_REVIEW.md](BUNDLED_241_CRAWL_REVIEW.md): the trace of bundled 241's wall-deadline hold on 0.38.2, why the
+  1e-10 floor is short, a candidate floor run on the seed, and the proposal.
 - [TRACE_FLOOR_PLAN.md](TRACE_FLOOR_PLAN.md): the truncation that exists, the three gaps with their numbers, what is
   left out and why, the build by work package, the decisions for the owner.
 
@@ -29,10 +31,12 @@ Three gaps between the solver's trace rules, found by the trace of the holds tha
 - 2026-11-30, the final lane on 9876fb827: tests 2,892 of 2,892, chain-100 exact, GameTests 141 of 141, campaign exit 0 and refused 0; cold 13 of 18 clean, bundled 11 of 14, coking 28 of 36; against the third lane of 0.38.1 only the targets moved: bundled 241 past tick 3,224 (wall deadline at 3,424), coking 441 clean to its end. Review: TRACE_FLOOR_REVIEW.md.
 - 2026-11-30, release 0.38.2: [Unreleased] under [0.38.2], mod_version 0.38.2 (main still 014f97ad3).
 - 2026-11-30, bundled 241 replayed once alone (one thread, head adc8887e6, no probe): it holds on the wall deadline at tick 3,424 on island 26 (committed 3,324), as in the lane. Not a stop; not traced.
+- 2026-11-30, bundled 241's hold at 3,424 traced (owner: "dig deeper"; main thread, scratch worktree, the seed alone): the same row, tank n2's trace water, still fails, at 1e-9 to 2e-6 of the floored scale. Rounding-level flow in the dead-end pipe between two liquid-full tanks carries the other tank's water in, and the row cannot be met finer than 2.8e-6 of the node. The plan's check of 1e-10 read the trace's share of the node as its amount in mol (the main thread's error). A floor of 1e-5, run on the seed in the scratch worktree: clean to the end, 1,281 Newton iterations against 16,192. Nothing built. BUNDLED_241_CRAWL_REVIEW.md.
 
 ## Open
 
-- Bundled 241 holds later, on the wall deadline at tick 3,424 on island 26, in the lane and alone on one thread: a budget-class hold, not traced.
+- Bundled 241 holds later, on the wall deadline at tick 3,424 on island 26: traced (BUNDLED_241_CRAWL_REVIEW.md). The proposal, the balance floor at 1e-5 of the node, waits for the owner.
+- Under that floor island 26 steps every interval instead of replaying: a rounding-level flow keeps delivering a trace that the flush removes each interval. The cause, a flow the solver cannot tell from zero, is a package of its own with the pipe law near zero flow.
 - NetworkReduction.flushable reads solid traces (built beside the plan): open to the owner's veto.
 - The pipe law near zero flow (cold 101, 803): its own package, after one more traced run of each seed.
 - The other holds of REMAINING_HOLDS_REVIEW.md.
