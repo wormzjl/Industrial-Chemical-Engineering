@@ -1,0 +1,142 @@
+# Junction crystal deposition, the second lane: review
+
+Plan: [JUNCTION_DEPOSIT_PLAN.md](JUNCTION_DEPOSIT_PLAN.md) (the parent's brief, committed unchanged as `962b31ce1`). Branch `claude/hold-trace-0380-ed35dd`. Labels: measured (M), read (R), computed (C), candidate.
+
+## Summary
+
+**The stop (step 4): one GameTest failed in the second lane.** Nothing was fixed or rerun, and there is no release commit (step 5 not done).
+- `FluidCompletionBudgetGameTests.sixtyFifthTerminalWaitsForTheNextTickWithoutAZeroBudgetDrain` failed: "Terminal ownership leaked" (`outstandingJobs() != 0` once all 70 idle jobs had completed). 140 of 141 GameTests passed. It passed in the morning lane and in the first final lane.
+- Its island is one nitrogen tank at rest (R, `FluidCompletionBudgetGameTests.java:28-31`): no junction and no failed step, so the new settle cannot run in it. The batch changed none of the solve-job service code it tests (R: `git diff 30494c5ef` touches only `science/fluid`).
+- It failed once before on its wall-clock budget and passed on the next run (R, `documentation/2026-11-16-fouling-corrosion/README.md`, the "halfdeposits" run).
+- Options for the parent:
+  1. Replay the GameTest step once, alone. This needs the parent's word, because the brief says to fix and rerun nothing. If it passes, the lane has no other stop and step 5 can go ahead. Proposed.
+  2. Treat the failure as this test's known timing flake (one prior failure) and go to step 5 without a replay.
+  3. Trace the job-ownership count after the last completion (`ProcessSolveServices`), as a task of its own.
+
+**What the rest of the lane says (M):**
+- The test step: 554 test classes and 11 hold gates, 3,621 tests, 0 failed.
+- chain-100 is exact against step 3's capture (every deviation 0).
+- The campaign has harness exit 0 on every line, refused 0, and no closure breach.
+- **Cold 6 is clean.** It runs to its end at tick 14,021, with 21.5 kg of crystals in 2 vessels.
+- Cold 101 and 803 moved past their 1.5e-9 stalls. 101 now holds at tick 1,295 (line search, residual 0.141); 803 at 2,568 (the reconstruction's equation gate, 9.6e-6).
+- Cold 118 and 431 hold in class F (wall deadline), new against the first final lane. 431 also held in class F in the morning lane. Under the brief they are replayed once alone; that was not done because the GameTest stop comes first.
+- Bundled and coking hold the same seeds as the first final lane (bundled 241 and coking 678 as before).
+- The cold line counted 199 junction settles; bundled and coking counted 0.
+
+**Built (M, R):**
+- Step 0: the settle on cold 6's junction contents freezes 0.0411 kg of dry ice at 131.53 K and leaves a stable liquid (λ_min +0.931). The enthalpy identity holds to 2.3e-16. The march to 95 % feed needed no further settle, and the pure feed closes fluid-only.
+- Step 1 (`1c82ba1a4`): `JunctionCrystals.settle`, the trigger in `PassiveIntervalSolver.run`'s rejection block, and `SolverDiagnostics.junctionCrystalSettles`. `JunctionCrystalSettleTest` passes 5 of 5. No printed result moved.
+- Step 2 (`73466d7f6`): CHANGELOG, code guide, FORMATS (no row), tutorial (no change).
+- Step 3 (`d2d7a269e`): chain-100 re-captured, with the first final lane's figures and no junction settle on the fixture.
+
+**Open:**
+- The GameTest stop.
+- Cold 118 and 431 (F, not replayed); cold 101, 803, 226, 473, 514.
+- Coking 279, 431, 441, 621, 678; bundled 241, 579, 678.
+- The wall-time cadence; the equipment tests (K1, K2).
+- Snow as a phase of the junction's flash inside the step.
+- The vessel closure's differenced equilibrium rows.
+- The small rig of test 4 does not reach the fold (below).
+
+## Step 0: the law on cold 6's junction contents (scratch, one run, M)
+
+`ScratchColdFoldCheckTest.stepZeroTheConstantPressureSettleAndTheMarch` (in `tools/drum-hold-replay/trace/ScratchColdFoldCheckTest.java.txt`) was copied into `src/test` for the run and removed after, then run alone once. The inputs are B4's junction 1 literals: 118.902688 K, 133,077.9 Pa, the slot amounts. The arriving stream is the LNG generator's (163.86 K, 5,608.6 kPa) at tank 4's feed fractions, because the B4 dump holds no arriving mass fractions or enthalpy.
+
+| Check | Expected (C) | Measured |
+|---|---|---|
+| CHECK 5, dry ice | at least 95 % of the CO2 | **0.0411425 kg**, 0.9348 of 0.950029 mol (98.4 %) |
+| CHECK 5, T | 125 to 136 K | **131.5295 K**, at 133,077.9 Pa |
+| CHECK 5, phases | a stable liquid or none | liquid 0.6433 mol (C2H6 86.8 %, CH4 12.5 %, N2 0.54 %, CO2 0.21 %), λ_min **+0.931**; vapour 39.309 mol |
+| CHECK 5, drive after | within the deadband | −8.0e-13 |
+| CHECK 5, H' = H − Σ Δm·offset | to rounding | buffer of 0.934726 kg: −2.538623679e5 J → −2.322236604e5 J; residual **−5.8e-11 J (2.3e-16 relative)**; the open wall's work (−3,744.3 J) not booked |
+| CHECK 6, single increments from CHECK 5's contents (crystals inert) | small ones close | 2, 5, 10, 20 and 50 % of the buffer's mass all close with a stable liquid (λ_min 0.91, 0.84, 0.59, 0.35, 0.41); the largest that closes stable: **50 %** |
+| CHECK 6, the march to 95 % feed in 2 % increments | a finite count of settles, order 10 | 152 increments to feed share 0.9507; **0 settles**; no increment fails; the end liquid (CH4 85 %, C2H6 7.7 %, CO2 7.0 %) λ_min 0.534 |
+| CHECK 6, the pure feed at P and its enthalpy, fluid-only | closes (0.37.3 carried it, R) | **closes**: 116.75 K, liquid 35.46 mol per kg (CH4 85.5 %, C2H6 7.5 %, CO2 7.0 %), λ_min 0.541, split Hessian λ_min +0.110; supersaturated in CO2-I by 87.4 |
+
+**Stop rule:** not met. After the settle, a 2 % increment closes with a stable liquid. The march needs no settle at any increment. The pure feed closes fluid-only.
+
+**Against the expectation:** settles were expected in the order of 10, and the march needed none. Once the settle has taken the CO2 out of the 92 % CO2 liquid, the LNG mixes in through methane-rich liquids that stay stable all the way to the pure feed (C). The march adds feed without outflow (the buffer grows to 1,041 mol): a phase path, not the junction's turnover.
+
+## Step 1: what was built (`1c82ba1a4`)
+
+- **`JunctionCrystals.settle(graph, model, checkpoint)`** (`JunctionCrystals.java`, the public-in-package static and its private one-node form):
+  - It skips any node that is not a junction, or that is fixed, unsized or not competing (`VesselCrystals.competes`).
+  - The buffer's solids are taken one size per solid.
+  - `closed` = `ConservativeTransport.repartition(model, state, bufferMoles, false).withSolids(solids)`. It keeps T, P and the phases (R, its javadoc); only the solids are replaced, by the buffer's.
+  - The open vessel is `new Inventory(V, moles, H − P V, solids, LEVEL_HEAD_HEIGHT, true).withAmbient(P)`, with V = `closed.volume()`, so `VesselCrystals.settle` takes its constant-pressure branch.
+  - `H' = U' + P V'`. The node keeps its tags (`with`), is no longer a placeholder, and its state is the settle's.
+  - A `Nonconvergence` or `ThermoHold` leaves the junction as it was; other exceptions pass through.
+  - The wall work is not booked. The world ledger (`WorldTopologyLedger.MaterialTotal.plus`: a crystal as its component, energy plus mass × offset) closes, by the identity H' + m·offset = H (test 1 and step 0, 2.3e-16).
+- **The trigger** (`PassiveIntervalSolver.run`, the `Nonconvergence|IllegalArgumentException|StateChangeRejection` block):
+  - A local `settledAt` beside `reopenElapsed`. On a rejection other than a `StateChangeRejection` at a start time not yet settled, it calls `JunctionCrystals.settle(accepted, …)`.
+  - When that returns a graph: the rejection is recorded (`lastRejection`, the attempt, the reason key, `rejectedCount++`), then `accepted` = the settled graph, the particle vectors are rebuilt, `junctionCrystalSettles` is counted, and the loop continues. There is no halving, no `consecutiveRejects++` and no `growth.refused`.
+  - When it returns null, the block runs as before.
+- **The counter**: `SolverDiagnostics.junctionCrystalSettles`, in the counters map beside `restStops` and reported by the three hold-fuzz harnesses (`tools/unified-thermo-port-forms/{harness,hold-fuzz-bundled,hold-fuzz-cold}`).
+- **Docs**: `JunctionCrystals`' class comment (the amendment, the rule, cold 6's numbers, the accepted lag on the plain integrate path); `VesselCrystals` (now one of two places crystal mass moves); `InventoryEquilibrium.mayConvert`.
+- Save formats: no change. A junction buffer's solids are already written (R, `FluidCheckpointCodec.state`, every node's inventory solids).
+
+**What the interval reads from its start, and why each value stays or is rebuilt (R):**
+
+| Value | Where | At the settle |
+|---|---|---|
+| Particle vectors (WP5v) | `implicit.particles(...)`, `PassiveIntervalSolver.solveKept` | rebuilt from the settled graph (`NetworkReduction.particles`) |
+| The rate solver's particle vectors | `rates.particles(...)`, `SolidEventIntegrator.solve:323` | kept: `rates` serves only the interval start's rate solves (`portRate`), which run before any step |
+| `last` (the previous accepted step) | `run` | kept: its flows are start guesses; its states feed the start-of-step guard, which judges the pipes' flows at t0; the settled junction's crystals are judged by `checkFilters` on the step's result states |
+| `carriedFlows` / `carriedModes` | keyed by `flowKey` (pipes and closures) | kept: the settle changes node inventories only, not pipes |
+| `rateFlows` | one rate solve at the segment start | kept: start guesses only |
+| `coldSeed` | keyed by graph identity | recomputed (the settled graph is a new instance) |
+| The stage guard and `still` | built on the segment's start graph (`SolidEventIntegrator.guard`) | kept: pipe geometry and still pipes; it may declare a deposition in the pipe leaving the junction (the intended behaviour) |
+| `growth`, `reopened`, the jump test's memory | `run` | kept; the settle path records no refused size |
+| The plain `integrate` path (`StageGuard.NONE`) | `solveKept` | the new crystals are carried with no deposition check until the next interval's start decides `SolidMobility.monitored` (the accepted lag, in the class comment) |
+
+## Step 1d: tests
+
+The selected test run: `affected.mjs select --since HEAD` named 554 `test` classes and 11 hold gates (plus `fluidSolverRegression`, step 3's). They ran once with the new class (`tmp/step1-run/`): 3,621 tests, 1 failure, which was this class's test 4.
+
+| Test | Result (M) |
+|---|---|
+| 1. cold 6's junction settles | 0.0411425 kg of dry ice at 131.5295 K, 133,077.9 Pa. Components conserved to 1e-12 relative, H' = H − m·offset to 1e-12 relative, the state at the buffer's amounts, the drive after within the deadband, and a second settle returns null |
+| 2. warm (300 K, 5 % CO2) and undersaturated (150 K, 0.1 % CO2) junctions | null |
+| 3. a generator, a void and an unsized junction holding the supersaturated state | null, the graph untouched |
+| 4. (first form) the LNG line, generator → 5 mm restriction → placeholder junction → void | **failed**: 20 slices, 20 steps accepted, 0 settles. The junction stands supersaturated (largest drive 4.85) and every step solves, so this small rig does not reach the fold |
+| 4. (as kept) the step-level rig on the stalled state | tank 4 (B3), junction 1 at B4's stall, tank 7 (B3), with the junction settled. Three 0.1 s intervals complete and the ledger closes. The solid events close pipe 41 (junction → tank 7) at t0 for deposition (0.0125 m/s against 2.09 m/s). Tank 4's own refresh freezes 0.753 kg; the island holds 0.794 kg of dry ice. A settled graph as the start of the solid events, not a flowing step out of the junction |
+| 5. the line, junction minted on the feed and on a placeholder | 20 slices each, 0 settles, the junction supersaturated (drive 4.85); ledgers within 2.1e-8 (components) and 1.7e-10 (energy) of their bounds |
+
+The class was then run three times alone (`tmp/step1-run/class-rerun*.txt`): after test 4's change to the rig, after giving the rig's tanks their own volumes (the first form rested), and with a print of each slice's rejection reasons. The last run gave 5 of 5.
+
+**Results that move:** none. Against step 2's run (`tmp/hold-trace/step2-run/printed.txt`), 11 classes differ only in line order, object hashes, timings, allocations or new test lines (`tmp/step1-run/moved.mjs`).
+
+## Steps 2 and 3
+
+- `73466d7f6`:
+  - The CHANGELOG `[Unreleased]` gains the junction deposit line (the amendment of D23 and D61). The Jacobian line now says it made the equilibrium entries exact and that cold 6's cause was the fold.
+  - Code guide: `fluid-interval.md` (the rule, the trigger, the counter, the line counts) and `fluid-solver.md`, snapshots `1c82ba1a4`.
+  - FORMATS.md: no row. Tutorial: no change (no English line says crystals form only in vessels). Translations: none.
+  - `git ls-files -i -c --exclude-standard` is empty, `git diff --check` is clean, and `src/` holds no scratch class.
+- `d2d7a269e`, chain-100 re-captured. Against the old capture: state 5.257e-15 relative (pressure; moles 4.383e-15), temperature 1.705e-13 K, a free-water volume 1.08e-14 relative, flow 2.996e-12 relative. The declared gate is 1e-6, 1e-4 K, 1e-6 and 1e-3. These are the first final lane's figures; the fixture counts 0 junction settles.
+
+## Step 4: the second lane (`LANE_SINCE=0ccf06f06 LANE_OUT=tmp/second-lane bash tools/merge-lane/lane.sh head`, on `d2d7a269e`, M)
+
+`lane.sh` takes `LANE_SINCE` as written.
+- Selection: test 554 of 679 classes and holdGates 11 of 11, because `PassiveIntervalSolver` and `SolverDiagnostics`, loaded by nearly every fluid test, changed. Column and equipment gates: none. chain-100, the GameTests and the campaign are due, because `SolverDiagnostics` changed.
+
+| Step | Result |
+|---|---|
+| test + holdGates | 3,621 tests, 0 failed |
+| chain-100 | exact (every deviation 0) |
+| GameTests | **140 of 141**: `sixtyFifthTerminalWaitsForTheNextTickWithoutAZeroBudgetDrain` failed ("Terminal ownership leaked") |
+| Campaign | 68 watch seeds; harness exit 0 on every line; refused 0; no closure breach; junction settles: cold 199, bundled 0, coking 0 |
+
+| Line | Morning lane (`30494c5ef`) | First final lane (`0ccf06f06`) | Second lane (`d2d7a269e`) |
+|---|---|---|---|
+| cold random (18) | held 6, 72, 101, 226, 431, 473, 514, 803 | held 6, 101, 226, 473, 514, 803 | held 101, **118 F**, 226, **431 F**, 473, 514, 803; **6 clean** (end 14,021) |
+| bundled random (14) | held 59, 431, 678 | held 241, 579, 678 | held 241, 579, 678 |
+| coking random (36) | held 6, 26, 246, 279, 397, 431, 441, 621, 707, 908 | held 6, 118, 157, 246, 279, 431, 441, 621, 678 | the same nine |
+
+Cold seeds against the first final lane (M):
+- 101 held at tick 1,281 then; now at 1,295 (line search, residual 0.141).
+- 803 held at 2,448 then; now at 2,568 (equation gate 9.6e-6; class E5 → E4).
+- 226, 473 and 514 hold as before.
+- 118 and 431 are wall-deadline holds (class F). Cold 431 already flipped between these classes across lanes, with the wall-time cadence (HOLD_TRACE_REVIEW.md, C).
+
+Coking was compared by hand from the seed lines; `compare.mjs` prints no coking line.
