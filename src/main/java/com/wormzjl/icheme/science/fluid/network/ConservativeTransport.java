@@ -425,6 +425,8 @@ public final class ConservativeTransport {
                 System.arraycopy(fluid,0,solved,0,components);System.arraycopy(solids,0,solved,components,solids.length);
             }}
         catch(SparseLuSolver.SolveFailure failure){throw new SparseNewton.Nonconvergence("Transport reconstruction failed: "+failure.getMessage());}
+        // The solid columns have no re-solve below: their rounding zeros are read here, before the bookings read them.
+        for(int c=components;c<conserved;c++)readRoundingZeros(solved[c]);
         // Nothing is drawn that is not there (B3). A phase stream's fractions are frozen from the Newton's candidate, whose
         // balance rows resolve a node's amounts to the tolerance of its total, so a trace the candidate states in the drawn
         // phase can exceed what the node holds and receives over the step (a tank holding nitrogen at 4.8e-24 of its amount
@@ -435,6 +437,9 @@ public final class ConservativeTransport {
         // dt q r on its diagonal and -dt q r at its receiver, so it stays diagonally dominant and the solution cannot be
         // negative; donor and receiver book the same amount (the ledger stays exact) and the energy booking is unchanged.
         // Only a component that came out negative is re-solved, so every step accepted before is unchanged to the bit.
+        // The exact solution is then never negative, but the solve's rounding of a zero can be (coking random seed 441: a
+        // component a junction does not hold, with no flow of it, solved as -3.5e-150): a fraction no further below zero
+        // than the flush fraction is read as zero (readRoundingZeros), before the streams and the bookings read it.
         for(int c=0;c<components;c++) {
             boolean negative=false;for(int node=0;node<nodes;node++)if(index[node]>=0&&solved[c][index[node]]<0){negative=true;break;}
             if(!negative)continue;
@@ -452,6 +457,7 @@ public final class ConservativeTransport {
             }
             try{solved[c]=SparseLuSolver.factor(matrix(partition)).solveMultiple(new double[][]{b},SparseLuSolver.Verification.UNTIL_VERIFIED)[0];}
             catch(SparseLuSolver.SolveFailure failure){throw new SparseNewton.Nonconvergence("Transport reconstruction failed: "+failure.getMessage());}
+            readRoundingZeros(solved[c]);
             // The streams now carry what the implicit booking moved, which the boundary and junction bookings below read.
             for(int edge=0;edge<flows.length;edge++)if(from[edge]>=0)drawn[edge][c]=ratio[edge]*solved[c][from[edge]];
         }
@@ -720,6 +726,15 @@ public final class ConservativeTransport {
      * a fixed or drawn donor delivers it to (entry {@code column} of its fractions), and every node the booked flows carry
      * on from them, a filter stopping it. A node outside it holds none of the population after the booking.
      */
+    /**
+     * Reads a solved end fraction in {@code [-TRACE_FLUSH_FRACTION, 0)} as zero: the rounding of a zero by the solve, whose
+     * exact solution is never negative (owner, 2026-11-30, batch 2026-11-30-trace-floor). The bound is the flush fraction
+     * ({@link PassiveIntervalSolver#TRACE_FLUSH_FRACTION}): a fraction that small would be flushed at the step's acceptance.
+     * A fraction further below zero, or one that is not finite, is left as solved and refused by the bookings.
+     */
+    static void readRoundingZeros(double[] fractions) {
+        for(int i=0;i<fractions.length;i++)if(fractions[i]<0&&fractions[i]>=-PassiveIntervalSolver.TRACE_FLUSH_FRACTION)fractions[i]=0;
+    }
     private static boolean[] reach(PassiveNetwork graph,double[] flows,SolidInventory.Key key,double[][] drawn,double[][] fractions,int[] index,int column) {
         int nodes=graph.reservoirs().size();boolean[] reach=new boolean[nodes];var queue=new ArrayDeque<Integer>();
         for(int node=0;node<nodes;node++)if(index[node]>=0&&graph.reservoirs().get(node).inventory().solids().mass(key)>0){reach[node]=true;queue.add(node);}
