@@ -34,6 +34,7 @@ Status: Released 2026-11-30 as 0.38.1 on its branch (commit "Release 0.38.1"); n
 - 2026-11-30, the parent's option 1 on the third lane's stop: BlanketDrainWorldTest replayed once alone, clean (the same result line as step 1b on the same src/); the lane held it on wall time under its load. The lane has no other stop.
 
 - 2026-11-30, release 0.38.1 (the briefs' step 5; main still 30494c5ef): [Unreleased] under [0.38.1], mod_version 0.38.1. Lanes: first final on 0ccf06f06 (no test due; chain-100 not exact, 5e-15; GameTests 141 of 141; held cold 6, bundled 3, coking 9); second on d2d7a269e (3,621 tests, 0 failed; chain-100 exact; GameTests 140 of 141, 141 alone; held cold 7, bundled 3, coking 9); third on c7a522fea (2,604 tests, 1 failed on wall time, clean alone; chain-100 exact; GameTests 141 of 141; held cold 5, bundled 3, coking 9). The first trigger (any rejected step, 1c82ba1a4) made cold 118 hold after 21 settles; narrowed to the exhaustion exit (357f3bc6a).
+- 2026-11-30, merged into `main` as 0.38.1 (`3c1c22c98`, "Merge the hold trace batch: release 0.38.1"), by the parent thread. No test on the merged tree: `main` had not moved from `30494c5ef`, the third lane ran on `c7a522fea`, and the commits after it change documents, the CHANGELOG heading and `mod_version` only. Not pushed.
 
 ## Open
 
@@ -44,4 +45,4 @@ Status: Released 2026-11-30 as 0.38.1 on its branch (commit "Release 0.38.1"); n
 - The wall-time cadence (HOLD_TRACE_REVIEW.md, C). The three failed equipment tests on left-out.txt (K1, K2).
 - Snow as a phase of the junction's flash inside the step. The vessel closure's differenced equilibrium rows.
 - `compare.mjs` prints no line for the coking campaign.
-- Merge into main, the version choice and the push: the owner's.
+- The push: the owner's. The merge into `main` is done (`3c1c22c98`, 2026-11-30, by the parent thread on the owner's "finish the fixes and get this merged"); the version 0.38.1 is the parent's choice in the scope the owner approved, open to the owner's veto before a push.
