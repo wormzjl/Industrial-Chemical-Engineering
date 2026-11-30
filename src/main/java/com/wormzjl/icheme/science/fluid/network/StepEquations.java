@@ -1889,6 +1889,7 @@ final class StepEquations implements SparseNewton.Equations {
                     if(mixNodeReaders!=null)for(int valve:mixNodeReaders[node])edgeRows(valve,trial,st,tr,perturbed);
                     write(entryOffsets,entryRows,entries,column,perturbed,f,step);
                     if(graph.reservoirs().get(node).junction())exactJunctionEntries(node,local,baseStates[node],weight,column,entryOffsets,entryRows,entries);
+                    if(nodeTangents!=null)exactEquilibriumEntries(node,local,baseStates[node],nodeTangents,x,column,entryOffsets,entryRows,entries);
                     st[node]=baseStates[node];tr[node]=baseTransport[node];pr[node]=basePrepared[node];
                     trial[column]=x[column];
                 }
@@ -1957,21 +1958,51 @@ final class StepEquations implements SparseNewton.Equations {
         }
         if(written!=stated)throw new IllegalStateException("Junction amount column "+column+" declares "+written+" of its node's "+stated+" mixing rows");
     }
+    /** Scratch of {@link #exactEquilibriumEntries}, one node's rows at a time. */
+    private double[] equilibriumSlopes=new double[0];private boolean[] equilibriumSlopeRows=new boolean[0];
+    /**
+     * Node {@code node}'s own column {@code local}: its equilibrium rows' entries replaced by their closed form
+     * ({@link PhaseLayout#equilibriumEntries}) at the base state {@code base}, the point {@code x} decodes to, and the node's
+     * phase tangents there (batch 2026-11-30-hold-trace-0380). Vessels and junctions alike: both state the rows the same way.
+     * A row the closed form does not cover keeps the sweep's difference. The column declares every row of its node's block
+     * ({@link #buildSparsity}), so each stated row has its entry; a column without one is a pattern defect.
+     */
+    private void exactEquilibriumEntries(int node,int local,FluidThermodynamics.State base,com.wormzjl.icheme.science.fluid.thermo.HydrocarbonModel.Tangent[] tangents,
+                                         double[] x,int column,int[] entryOffsets,int[] entryRows,double[] entries) {
+        var nodeLayout=layout[node];int rows=nodeLayout.size();
+        if(equilibriumSlopes.length<rows){equilibriumSlopes=new double[rows];equilibriumSlopeRows=new boolean[rows];}
+        Arrays.fill(equilibriumSlopeRows,0,rows,false);
+        if(!nodeLayout.equilibriumEntries(base,tangents,x,offsets[node],local,equilibriumSlopes,equilibriumSlopeRows))return;
+        int stated=0,written=0;for(int r=0;r<rows;r++)if(equilibriumSlopeRows[r])stated++;
+        for(int entry=entryOffsets[column];entry<entryOffsets[column+1];entry++) {
+            int r=entryRows[entry]-offsets[node];
+            if(r>=0&&r<rows&&equilibriumSlopeRows[r]){entries[entry]=equilibriumSlopes[r];written++;}
+        }
+        if(written!=stated)throw new IllegalStateException("Column "+column+" declares "+written+" of its node's "+stated+" equilibrium rows");
+    }
     /**
      * The coloured sweep's entries ({@link SparseNewton}, where {@link #differentiateEntries} refused the island) with the
-     * exact junction slopes the block sweep writes ({@link #exactJunctionEntries}), so both forms of the Jacobian carry
-     * them. The sweep's trials left this pass's caches at a perturbed point: the residual at {@code x} restates the
-     * states, the arriving streams and each junction's weight first (one assembly, on this fallback only).
+     * exact slopes the block sweep writes, the junctions' ({@link #exactJunctionEntries}) and the equilibrium rows'
+     * ({@link #exactEquilibriumEntries}), so both forms of the Jacobian carry them. The sweep's trials left this pass's
+     * caches at a perturbed point: the residual at {@code x} restates the states, the arriving streams and each junction's
+     * weight first, and each node with two or more phases builds its tangents there (one assembly and one derivative
+     * evaluation per phase, on this fallback only).
      */
     @Override public void exactEntries(double[] x,int[] entryOffsets,int[] entryRows,double[] entries) {
         boolean any=false;
-        for(int node=0;node<layout.length&&!any;node++)any=layout[node]!=null&&graph.reservoirs().get(node).junction();
+        for(int node=0;node<layout.length&&!any;node++)any=layout[node]!=null&&(graph.reservoirs().get(node).junction()||layout[node].activePhaseCount()>=2);
         if(!any)return;
         residual(x);
         for(int node=0;node<layout.length;node++) {
-            if(layout[node]==null||!graph.reservoirs().get(node).junction())continue;
-            junctionInflow(node);double weight=junctionWeight;var base=cachedStates[node];
-            for(int local=0;local<layout[node].size();local++)exactJunctionEntries(node,local,base,weight,offsets[node]+local,entryOffsets,entryRows,entries);
+            if(layout[node]==null)continue;
+            var base=cachedStates[node];
+            if(graph.reservoirs().get(node).junction()) {
+                junctionInflow(node);double weight=junctionWeight;
+                for(int local=0;local<layout[node].size();local++)exactJunctionEntries(node,local,base,weight,offsets[node]+local,entryOffsets,entryRows,entries);
+            }
+            if(layout[node].activePhaseCount()<2)continue;
+            var tangents=model.tangents(base,cachedPrepared[node],tangentStorage);
+            for(int local=0;local<layout[node].size();local++)exactEquilibriumEntries(node,local,base,tangents,x,offsets[node]+local,entryOffsets,entryRows,entries);
         }
     }
     /** The balance, energy, volume, equilibrium and closure rows this node owns. */

@@ -327,6 +327,8 @@ public final class HydrocarbonModel {
         public double partialMolarEnthalpy(int i) { return partialEnthalpy[i]; }
         /** {@code d ln phi_i / d n_j} per mole of amount (the kernel's per mole of phase, over the base's total). */
         public double logFugacityAmountDerivative(int i,int j) { return logPhiN[i][j]; }
+        /** The compounds the derivative blocks cover ({@link #logFugacityAmountDerivative} takes {@code i, j} below it). */
+        public int componentCount() { return n0.length; }
         public double logFugacityTemperatureDerivative(int i) { return logPhiT[i]; }
         public double logFugacityPressureDerivative(int i) { return logPhiP[i]; }
         /** The largest change of a mole fraction between the base and conserved {@code amounts} (water last). */
