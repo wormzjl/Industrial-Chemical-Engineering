@@ -2,7 +2,7 @@
 
 Plan: [HOLD_FIXES_PLAN.md](HOLD_FIXES_PLAN.md). Trace: [HOLD_TRACE_REVIEW.md](HOLD_TRACE_REVIEW.md). Branch `claude/hold-trace-0380-ed35dd`. Labels: measured (M), read (R), computed (C), candidate.
 
-Status 2026-11-30: step 1 is built. Step 2 stopped at 2c: the wrong entries are not of a kind the brief lets me build. Steps 3 to 6 wait for the parent's choice.
+Status 2026-11-30: steps 1 to 4 are built and committed (step 2 in the parent's option 1). Step 5, the final lane on `0ccf06f06`, stopped the batch: cold 6 still holds, and bundled 241 and coking 678 newly hold outside class F. chain-100 is not re-captured and there is no release commit; steps 5 and 6 wait for the parent's decision.
 
 ## Step 1 (A): expectations, written before the class ran
 
@@ -128,3 +128,31 @@ Cold 431 on `4e03164b4` (the fix of step 2), alone on one thread, the probe on i
   | `BlockJacobianEquivalenceTest` | polar chain | reference spread 6.412e-7 | 3.372e-7 |
 
 - The closed form adds no residual evaluation to a Jacobian. Where the Newton path changed, the iteration counts moved both ways, as listed.
+
+## Step 5: the final lane, once (`LANE_OUT=tmp/final-lane bash tools/merge-lane/lane.sh head` on `0ccf06f06`, M)
+
+**Selection:**
+- Test step: no class. The passes of step 2's run, recorded at `4e03164b4`, stand, and nothing a test loads changed after them.
+- chain-100: due (`PhaseLayout` changed).
+- GameTests and campaign: due (`StepEquations` changed since their stamps at `30494c5ef`).
+
+| Step | Result |
+|---|---|
+| chain-100 | not exact: state/moles 5.257e-15 relative, temperature 1.705e-13 K, phase fraction 3.331e-16, flow 2.996e-12 relative (the parent's reading; gate 1e-6, 1e-4 K, 1e-6, 1e-3). Not re-captured, because the lane is not green |
+| GameTests | 141 of 141 |
+| Campaign | 68 watch seeds; harness exit 0 on every line; refused 0; no CLOSURE breach |
+
+| Line | Clean, this morning | Clean, final lane | New holds | Cleared | Class moved |
+|---|---|---|---|---|---|
+| cold random (18) | 10 | 12 | none | 72 E5, 431 F | 6 E5 to E6, 473 E6 to E5 |
+| bundled random (14) | 11 | 11 | **241 E6**, 579 F | 59 F, 431 E6 | none |
+| coking random (36) | 27 | 27 | **678 E5**, 118 F, 157 F | 397 E5, 707 E6, 908 F | 6 E1 to F |
+
+Coking was compared by hand from the watch tables (`compare.mjs` prints no coking line).
+
+**The stop (brief, step 5):** cold 6 is still held, and two watch seeds newly hold in a class other than F. Fixed nothing and ran nothing again; the new F holds (bundled 579, coking 118 and 157) are not replayed.
+- **Cold 6:** island 39, tick 2,023, committed 2,021 (as before), "Newton iteration limit at residual 1.0012247e-9; active-set pass=0". Reasons: 57 line-search stalls, 11 iteration limits, 1 active-set cycle, 1 state-change refusal.
+  - The stall's level is unchanged at about 1.001e-9: the closed form changed how the step fails, not that it fails.
+  - The rebuilt junction of `EquilibriumRowSlopeTest` converges and the island does not. What still blocks it is not known, and cold 6 has had its three runs.
+- **Bundled 241** (clean this morning): island 26, committed 3,224, "Newton iteration limit at residual 2.2559e-4; active-set pass=0", 20 iteration limits.
+- **Coking 678** (clean this morning): island 40, committed 5,282, "Newton line search stalled at residual 1.7018e-9; active-set pass=0". Reasons: 49 stalls, 11 solid transitions inside a step, 1 boundary reopen.
