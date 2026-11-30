@@ -174,7 +174,7 @@ index e1342fb37..168bc7528 100644
      private static FluidThermodynamics.State restate(FluidThermodynamics model, FluidThermodynamics.State state, double[] amounts, Runnable checkpoint) {
          var flashed = model.flashTP(state.temperature(), state.pressure(), amounts, checkpoint);
 diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java b/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java
-index 35d9b4db5..8b3ccc56b 100644
+index d12e7aba4..08e0c687a 100644
 --- a/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java
 +++ b/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java
 @@ -726,6 +726,9 @@ final class StepEquations implements SparseNewton.Equations {
@@ -197,7 +197,7 @@ index 35d9b4db5..8b3ccc56b 100644
      }
      /**
 diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/solver/PhaseLayout.java b/src/main/java/com/wormzjl/icheme/science/fluid/solver/PhaseLayout.java
-index 64d974fcf..36d93d493 100644
+index 0f9603357..acf80ef61 100644
 --- a/src/main/java/com/wormzjl/icheme/science/fluid/solver/PhaseLayout.java
 +++ b/src/main/java/com/wormzjl/icheme/science/fluid/solver/PhaseLayout.java
 @@ -144,6 +144,19 @@ public final class PhaseLayout {
@@ -643,10 +643,10 @@ index f8b248a22..84242881c 100644
              coordinator.pump();
 diff --git a/tools/unified-thermo-port-forms/hold-fuzz-cold/src/NetworkTraceHook.java b/tools/unified-thermo-port-forms/hold-fuzz-cold/src/NetworkTraceHook.java
 new file mode 100644
-index 000000000..b92e4e718
+index 000000000..d1b4857ea
 --- /dev/null
 +++ b/tools/unified-thermo-port-forms/hold-fuzz-cold/src/NetworkTraceHook.java
-@@ -0,0 +1,232 @@
+@@ -0,0 +1,235 @@
 +package com.wormzjl.icheme.science.fluid.network;
 +
 +import com.wormzjl.icheme.science.fluid.linalg.SparseMatrix;
@@ -794,7 +794,10 @@ index 000000000..b92e4e718
 +     * colour of each column (the solver's greedy colouring of columnRows()).
 +     */
 +    static void jacobianTable(SparseNewton.Equations eq,double[] x,double[] f) {
-+        if(!(eq instanceof StepEquations e)||watchNode<0||e.layout[watchNode]==null){out.println("    JACOBIAN skipped");return;}
++        if(!(eq instanceof StepEquations e)){out.println("    JACOBIAN skipped");return;}
++        // No watched node: the failed point's largest row, whatever its node or kind (step 3 of HOLD_FIXES_PLAN.md).
++        int topRow=0;for(int r=1;r<f.length;r++)if(Math.abs(f[r])>Math.abs(f[topRow]))topRow=r;
++        boolean top=watchNode<0||e.layout[watchNode]==null;
 +        int n=x.length;int[][] columnRows=eq.columnRows();
 +        int[] offsets=new int[n+1];for(int c=0;c<n;c++)offsets[c+1]=offsets[c]+columnRows[c].length;
 +        int[] rows=new int[offsets[n]];for(int c=0;c<n;c++)System.arraycopy(columnRows[c],0,rows,offsets[c],columnRows[c].length);
@@ -814,8 +817,8 @@ index 000000000..b92e4e718
 +        }finally{eq.linearised();}
 +        var m=SparseNewton.TRACE_MATRIX.get();boolean haveMatrix=m!=null&&m.size()==n;
 +        double eps=Math.cbrt(Math.ulp(1.0));
-+        int lo=e.offsets[watchNode],hi=lo+e.layout[watchNode].size();
-+        out.println("    JACOBIAN node"+watchNode+" path="+path+" colours="+colourRows.size()+" matrixFromSolve="+haveMatrix+" f-rows "+lo+".."+(hi-1));
++        int lo=top?topRow:e.offsets[watchNode],hi=top?topRow+1:lo+e.layout[watchNode].size();
++        out.println("    JACOBIAN "+(top?"top row "+row(e,topRow):"node"+watchNode)+" path="+path+" colours="+colourRows.size()+" matrixFromSolve="+haveMatrix+" f-rows "+lo+".."+(hi-1));
 +        // Central differences of every column once (all rows), at h and h/2.
 +        double[][] d1=new double[n][],d2=new double[n][];double[] h=new double[n];
 +        for(int c=0;c<n;c++){h[c]=eps*Math.max(Math.abs(x[c]),eq.differenceScale(c,x[c]));
@@ -823,7 +826,7 @@ index 000000000..b92e4e718
 +                double[] p2=x.clone(),q2=x.clone();p2[c]+=h[c]/2;q2[c]-=h[c]/2;double[] fp2=eq.residual(p2),fq2=eq.residual(q2);
 +                d1[c]=new double[n];d2[c]=new double[n];for(int r=0;r<n;r++){d1[c][r]=(fp[r]-fq[r])/(p[c]-q[c]);d2[c][r]=(fp2[r]-fq2[r])/(p2[c]-q2[c]);}}
 +            catch(IllegalArgumentException ex){d1[c]=null;}}
-+        for(int r=lo;r<hi;r++){String name=row(e,r);if(!name.contains("equilibrium"))continue;
++        for(int r=lo;r<hi;r++){String name=row(e,r);if(!top&&!name.contains("equilibrium"))continue;
 +            out.println("    ROW "+name+" f="+f[r]);
 +            for(int c=0;c<n;c++){
 +                int entry=-1;for(int en=offsets[c];en<offsets[c+1];en++)if(rows[en]==r){entry=en;break;}
