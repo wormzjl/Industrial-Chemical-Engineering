@@ -55,8 +55,14 @@ class EquilibriumRowSlopeTest {
     /** Every own-column entry of the equilibrium rows against central differences at h and h/2; returns the largest gap
      * over the difference's own error. Rows the closed form does not state are held to the forward difference's accuracy. */
     private static double checkEntries(FluidThermodynamics model,Traced at,String label) {
+        return checkEntries(model,at,label,model.tangents(at.state(),null),true);
+    }
+    /** {@link #checkEntries} with the phase {@code tangents} the routine is given, and whether it must state any entry. */
+    private static double checkEntries(FluidThermodynamics model,Traced at,String label,
+                                       com.wormzjl.icheme.science.fluid.thermo.HydrocarbonModel.Tangent[] tangents,boolean expectExact) {
         var layout=at.layout();double[] x=at.x();int n=layout.size(),first=layout.conservationRows();
-        var tangents=model.tangents(at.state(),null);double worst=0;int exactRows=0,differenced=0;var failures=new ArrayList<String>();
+        rowStarts(layout,at.state(),x,label);
+        double worst=0;int exactRows=0,differenced=0;var failures=new ArrayList<String>();
         double[] base=rows(layout,x);
         for(int local=0;local<n;local++) {
             double[] slopes=new double[n];boolean[] exact=new boolean[n];
@@ -65,6 +71,8 @@ class EquilibriumRowSlopeTest {
             // stays under the truncation error. At cbrt(eps) of a small amount unknown (1.5e-7 for the junction's ethane) both
             // differences stood 2.2e-8 off the value the steps from 3e-7 to 2.4e-6 agree on, a rounding step of the residual.
             double h=Math.cbrt(Math.ulp(1.0))*Math.max(1,Math.max(Math.abs(x[local]),layout.differenceScale(local,x[local])));
+            // An amount unknown stays positive across the stencil: the cracking stock's traces stand near 1e-5 of the scale.
+            if(isAmount(layout,local))h=Math.min(h,.25*x[local]);
             double[] d1=central(layout,x,local,h),d2=central(layout,x,local,h/2);
             double step=1e-6*layout.differenceStepScale(local,x[local]);double[] trial=x.clone();trial[local]+=step;double[] forward=rows(layout,trial);
             for(int r=first;r<n;r++) {
@@ -81,8 +89,22 @@ class EquilibriumRowSlopeTest {
         System.out.printf(Locale.ROOT,"EQUILIBRIUM_SLOPES %s: %d entries in closed form, %d differenced; largest gap %.3f of its bound%n",label,exactRows,differenced,worst);
         for(var line:failures)System.out.println("EQUILIBRIUM_GAP "+label+" "+line);
         assertTrue(failures.isEmpty(),label+": "+failures.size()+" entries off their central difference, first "+(failures.isEmpty()?"":failures.get(0)));
-        assertTrue(exactRows>0,label+": the closed form states the rows");
+        if(expectExact)assertTrue(exactRows>0,label+": the closed form states the rows");
+        else assertEquals(0,exactRows,label+": no entry is stated in closed form");
         return worst;
+    }
+    /** The equilibrium rows start where {@link PhaseLayout#equilibriumEntries} assumes, {@link PhaseLayout#conservationRows},
+     * in the layout read as a vessel ({@link PhaseLayout#balanceRows}) and as a junction ({@link PhaseLayout#junctionRows}). */
+    private static void rowStarts(PhaseLayout layout,FluidThermodynamics.State state,double[] x,String label) {
+        double[] r=new double[layout.size()];
+        int vessel=layout.balanceRows(state,PhaseLayout.totalAmounts(state),state.internalEnergy(),state.volume(),Double.NaN,r,0,x,null);
+        assertEquals(layout.conservationRows(),vessel,label+": a vessel's equilibrium rows start after its conservation rows");
+        int junction=layout.junctionRows(state,new double[state.componentCount()],state.enthalpy()/state.mass(),0,0,r,0,x,1);
+        assertEquals(layout.conservationRows(),junction,label+": a junction's equilibrium rows start after its mixing block");
+    }
+    private static boolean isAmount(PhaseLayout layout,int local) {
+        // The component columns come first, each an amount or a slot ratio; the temperature, the pressure and the solids follow.
+        return local<layout.pressureVariable()-1&&layout.ratioComponent(local)<0;
     }
     private static double along(PhaseLayout layout,double[] x,double[] d,int row,double e) {
         double[] up=x.clone(),down=x.clone();for(int c=0;c<x.length;c++){up[c]+=e*d[c];down[c]-=e*d[c];}
@@ -144,6 +166,48 @@ class EquilibriumRowSlopeTest {
         assertNotNull(state.phase(FluidThermodynamics.State.VAPOR),"vapour");
         var layout=new PhaseLayout(model,state);
         checkEntries(model,new Traced(layout,layout.encode(state),layout.decode(layout.encode(state),0)),"water, pentane and nitrogen");
+    }
+
+    /** Tank 4 of cold 6 holding 2 kg of dry ice (the CO2-I crystal as solid moments, the form of {@code SuctionZoneEdgeTest}):
+     * the layout carries the three solid unknowns and rows; the equilibrium rows read the fluid alone. */
+    @Test void aTwoPhaseVesselHoldingCrystalsKeepsItsRowsAtTheirSlopes() {
+        inCold(()->{
+            var model=cold();
+            var tank=traced(model,381.6485,new double[]{1.672364e-03,9.051214e-01,4.804526e-02,4.516100e-02},
+                    new double[]{2.713063e+00,-3.712835e-01,-6.218027e+00,-4.404684e+00},-1.097081e+00,2.904793e-01).state();
+            var crystals=tank.withSolidState(tank.solids(),new com.wormzjl.icheme.science.fluid.state.SolidInventory.Moments(2.0,2.0/1560,2.0*850));
+            var layout=new PhaseLayout(model,crystals);
+            assertTrue(layout.size()>layout.pressureVariable()+1,"the layout carries the solid unknowns");
+            double[] x=layout.encode(crystals);
+            checkEntries(model,new Traced(layout,x,layout.decode(x,0)),"cold 6 tank 4 with dry ice");
+        });
+    }
+
+    /** A cracking stock in a 1 m3 tank with a gas space (coking seed 4's crude at 753 K, {@code ExchangeAtWallVolumeTest}),
+     * holding 1.12 kg of coke as solid moments (the solids of coking 678's tank 4 at its hold). */
+    @Test void aHotCrackingStockHoldingCokeKeepsItsRowsAtTheirSlopes() {
+        var model=FluidTestSupport.networkModel();
+        double[] stock={0.015932479493661122,0.005296802523749092,0.061371276909965355,0.04497371079221328,0.16371747543297355,
+                0.14694023627926733,0.22347781706175984,1.8537813352902066,1.9927098114194977,2.787141309469007,3.7547560662189707,4.935424527986316,
+                6.8628192214690475,9.962442613759602,20.880015578861972,72.28488569780063,192.55675913477393,363.12966000787026,251.34126232108673};
+        double[] n=new double[model.componentCount()];for(int c=0;c<stock.length;c++)n[c]=.5*stock[c];
+        var start=model.equilibriumAtVolume(753.0551552545484,261354.24574159004,.5*8.134174655424968E8,1,n,NOOP);
+        assertNotNull(start);
+        assertNotNull(start.phase(FluidThermodynamics.State.LIQUID),"the stock's liquid");assertNotNull(start.phase(FluidThermodynamics.State.VAPOR),"its gas space");
+        var coked=start.withSolidState(start.solids(),new com.wormzjl.icheme.science.fluid.state.SolidInventory.Moments(1.123,1.123/1500,1.123*850));
+        var layout=new PhaseLayout(model,coked);double[] x=layout.encode(coked);
+        checkEntries(model,new Traced(layout,x,layout.decode(x,0)),"coking stock with coke");
+    }
+
+    /** A phase without a tangent ({@code HydrocarbonModel.tangent} returns none where the kernel's derivatives coalesce):
+     * the routine given cold 6's junction with its vapour's tangent left out states none of the rows, which all pair the
+     * vapour with the liquid, and the sweep's forward difference stands at its own accuracy. */
+    @Test void aPhaseWithoutATangentKeepsTheDifference() {
+        inCold(()->{
+            var model=cold();var at=stalledJunction(model);
+            var tangents=model.tangents(at.state(),null);tangents[FluidThermodynamics.State.VAPOR]=null;
+            checkEntries(model,at,"cold 6 junction 1 without its vapour's tangent",tangents,false);
+        });
     }
 
     /**
