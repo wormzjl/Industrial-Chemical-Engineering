@@ -86,6 +86,50 @@ other way. A floor in the certificate's own tests (tried) changes nothing: they 
 | 19 | Candidate: frozen p4 flow and n2's water per 8 s step | measured | -2.88e-13 kg/s; +1.95e-12 mol |
 | 20 | Certificate tests that measure a component against its own inventory | read | `IslandCertificate.stationarity`, `drift`; a floor in both did not certify the island (measured) |
 
+## Cold 101 and 803: the same difference across zero flow
+
+Owner: "101/803?". Read from the stored traces of the 0.38.1 probe (`tmp/holds-locate/cold-101-trace.txt`,
+`cold-803-trace.txt` in the thread's worktree); no run. Both seeds still hold on 0.38.2 and were not run on the 1e-5
+floor; their failing rows are pipe laws, which the floor does not scale.
+
+A flow column is a forward difference of 1e-6 kg/s (finding 9). In both seeds the failing pipe's flow is negative and
+smaller than that, so the difference crosses zero flow, where the law has a kink:
+
+| Seed | Pipe, flow at the failure | Measured | Computed |
+|---|---|---|---|
+| cold 101 | pipe0, -5.8190e-7 kg/s (the last three dumps) | Jacobian along the step -3.0567e-8, central difference -5.2529e-8: ratio 0.5819 | flow / step = 5.8190e-7 / 1e-6 = 0.5819: the entry is the near side's slope times the part of the step on that side; the far side adds nothing |
+| cold 803 | pipe1, -4.1e-8 to -8.4e-7 kg/s (five dumps) | flow entries -6.87e7, -5.35e7, -3.20e7, -3.82e7, -1.12e7; the row is flat along the step (central 1.4e-11 to 3.4e-11 for steps of 1.8e-10 to 4.0e-10) | entry x 1e-6 / (flow + 1e-6) = 7.17e7, 6.91e7, 7.12e7, 7.22e7, 7.17e7: one far-side slope, 7.1e7, seen through a step that starts on the flat side |
+
+So the Newton of cold 101 has 0.58 of the slope it needs (linear convergence, the iteration limit at every step size),
+and the Newton of cold 803 has a slope of 7e7 where the row does not move with its flow (the line search stalls).
+Bundled 241's water row (findings 7 and 8) is the same defect in a balance row.
+
+Candidate rule: a flow column is differenced on the flow's own side, never across zero. It changes only a column
+whose flow lies between -1e-6 kg/s and 0.
+
+**The check (owner: "Run the check").** Scratch worktree `.claude/worktrees/zero-flow-scratch` on `e4db2774d` (0.38.2
+with the 1e-5 floor), the cold harness, seeds 101 and 803 in one invocation on one thread, plain budget; outputs in the
+main thread's `tmp/zero-flow-check/` (not tracked). Not built; the scratch worktree is removed.
+
+| Run | Cold 101 | Cold 803 |
+|---|---|---|
+| As built (`e4db2774d`) | holds at tick 1,294, island 28, iteration limit at 3.0567e-8 | holds at tick 2,448, island 40, line search stalled at 0.1829 |
+| With the rule | clean to its end, 13,292; both islands steady | clean to its end, 14,441; island 40 steady, replaying 8.417 kg/s |
+
+The baseline is the 0.38.1 trace's hold to the last digit, so the 1e-5 floor does not move these seeds. With the rule the
+two seeds together took 804 step attempts (424 accepted) and 12,946 Newton iterations to their ends.
+
+The rule as run, four lines:
+
+- `SparseNewton.Equations`: `default double differenceSide(int column,double value,double step){return step;}`, and the
+  coloured sweep's `steps[column]` goes through it.
+- `StepEquations`: the override returns `-step` for a flow column (`edgeOffset <= column < edgeOffset + pipes`) with
+  `value < 0 && value + step > 0`, and the block sweep's edge loop takes its step through it. Both sweeps already divide
+  by the signed step.
+
+Not run: any other seed, any test class, a lane. Not looked at: a chord Jacobian kept across a flow's change of sign
+(`linearisationHolds`).
+
 ## Runs
 
 All in the scratch worktree `.claude/worktrees/crawl-241-scratch` on `6e3acff2c`, seed 241 alone, one thread, the bundled
