@@ -9,6 +9,8 @@
 # 2026-11-16, the first lane on main (0.34.3): 361 methods. Left the list: MixedGasJunctionTransientTest's tenth-second
 # case (its 12 lines are among the lane's 33 junction lines: a test that prints a lane reference stays in the lane) and a
 # V3ColdStartTest method that main no longer has.
+# 2026-11-30 (batch 2026-11-30-hold-trace-0380): SharedSourceDepletionQualificationTest's pump-request method left the list: it
+# failed in the owner's full lane on 0.38.0 (its check read an emptied bag's ambient state as what it holds; fixed with it).
 # Upkeep: a test on this list that fails in a run leaves the list. A test joins it when a batch's new tests would take
 # the lane past 8 minutes: the costliest test that never failed in the archived lanes first (README.md, "The tests left out").
 com.wormzjl.icheme.science.flowsheet.FlowsheetColumnTest.aFurnaceOnADutyClosesColdAsFromAFirstEstimate  # 236 s, no failure in 19 lanes
@@ -159,7 +161,6 @@ com.wormzjl.icheme.runtime.instrument.GaugeAccessoriesTest.tankDigitalLevelMount
 com.wormzjl.icheme.science.fluid.linalg.UpLookingLuParityTest.printsTheLuCounters  # 2.6 s, no failure in 9 lanes
 com.wormzjl.icheme.science.tutorial.GuideFileTest.theGuideLoadsWithNoMinecraftClass  # 2.6 s, no failure in 11 lanes
 com.wormzjl.icheme.runtime.fluid.PumpAheadOfFlowValveTest.aRunningLineFollowsItsTargetPastThePumpsRate  # 2.6 s, no failure in 20 lanes
-com.wormzjl.icheme.science.fluid.network.SharedSourceDepletionQualificationTest.excessivePumpRequestAllowsBoundedTransferOrAtomicRefusalAndControlTransfersMaterial  # 2.5 s, no failure in 19 lanes
 com.wormzjl.icheme.science.column.v3.V3PumparoundSteamCalculatorTest.sumpSteamWithThreePumparoundsAndThreeSideDrawsExercisesTheWholeRungOrder  # 2.5 s, no failure in 14 lanes
 com.wormzjl.icheme.client.gui.flowsheet.SheetLayoutTest.hitTestsFindWhatThePainterDrew  # 2.5 s, no failure in 20 lanes
 com.wormzjl.icheme.science.flowsheet.FlowsheetColumnTest.theBlockIsTheCalculatorToTheLastDigit  # 2.5 s, no failure in 20 lanes

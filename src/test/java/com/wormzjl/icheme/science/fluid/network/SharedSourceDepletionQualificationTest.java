@@ -189,6 +189,16 @@ class SharedSourceDepletionQualificationTest {
             var balance = auditFiniteLedger(insufficient, afterBounded, bounded);
             assertTrue(afterBounded.reservoirs().getFirst().inventory().moles()[NITROGEN] >= 0);
             assertTrue(Math.abs(bounded.averageMassFlows()[0]) <= mass(beforeInventories.getFirst().moles()) + 1e-10);
+            // The source is a bag (decision D54): drawn taut to the ambient's 101.3 kPa, it goes slack and collapses there,
+            // which the compressor's ratio of 3 passes (1.005 needed), so the interval ends with it empty and its whole
+            // charge in the receiver (batch 2026-11-30-hold-trace-0380, run A1: emptied within the first 0.5 s step).
+            assertTrue(afterBounded.reservoirs().getFirst().empty(), "the bag source is drawn empty");
+            assertTrue(bounded.acceptedSubsteps() > 0);
+            double charge = beforeInventories.getFirst().moles()[NITROGEN];
+            double gained = afterBounded.reservoirs().get(1).inventory().moles()[NITROGEN]
+                    - beforeInventories.get(1).moles()[NITROGEN];
+            assertEquals(charge, gained, 1e-10 + 1e-8 * beforeInventories.get(1).moles()[NITROGEN],
+                    "the receiver holds the source's whole charge");
             insufficientOutcome = "bounded-feasible-transfer";
             insufficientReport = new LinkedHashMap<>();
             insufficientReport.put("outcome", insufficientOutcome);
@@ -231,6 +241,31 @@ class SharedSourceDepletionQualificationTest {
         var adequateBalance = auditFiniteLedger(adequate, after, transferred);
         assertTrue(after.reservoirs().get(1).inventory().moles()[NITROGEN]
                 > adequate.reservoirs().get(1).inventory().moles()[NITROGEN]);
+    }
+
+    @Test
+    void rigidSourceKeepsTheCompressorsRatioLimit() {
+        // The pump-request rig with a rigid source (batch 2026-11-30-hold-trace-0380, step 1b): a compressor of ratio 3
+        // raises its suction at most threefold, so into the receiver at about 101.4 kPa the source stops at a third of
+        // that, 33.8 kPa: 11.3 % of its charge left isothermal, 21 % adiabatic (at 187 K). It is never empty.
+        var bag = pumpGraph(.001, 300000, 101325, .01);
+        var bagSource = bag.reservoirs().getFirst();
+        var source = new PassiveNetwork.Reservoir(bagSource.id(), bagSource.elevation(), bagSource.state(),
+                bagSource.kind(), bagSource.inventory().withRigid(true));
+        var graph = new PassiveNetwork(List.of(source, bag.reservoirs().get(1)), bag.pipes());
+        double charge = mass(source.inventory().moles());
+        var result = new PassiveIntervalSolver(model).solve(graph, 1, PassiveIntervalSolver.Settings.defaults(), () -> {});
+        var after = result.graph();
+        auditFiniteLedger(graph, after, result);
+        var end = after.reservoirs().getFirst();
+        double left = mass(end.inventory().moles()) / charge;
+        double ratio = after.reservoirs().get(1).state().pressure() / end.state().pressure();
+        System.out.printf(Locale.ROOT, "RIGID_SOURCE left=%.6f P=%.6g Pa T=%.6g K receiver=%.6g Pa ratio=%.6f accepted=%d%n",
+                left, end.state().pressure(), end.state().temperature(), after.reservoirs().get(1).state().pressure(), ratio,
+                result.acceptedSubsteps());
+        assertFalse(end.empty(), "a rigid gas source under a ratio-limited compressor is never emptied");
+        assertTrue(ratio <= 3 * (1 + 1e-6), "the suction stays at or above a third of the discharge: " + ratio);
+        assertTrue(left > .10 && left < .25, "what stays lies between the isothermal and adiabatic draw: " + left);
     }
 
     private PassiveNetwork competingBranches(boolean permutedInputs, double sourceVolume) {
@@ -310,9 +345,17 @@ class SharedSourceDepletionQualificationTest {
         double maximumEnergyUnits = Math.abs(afterEnergy - beforeEnergy - externalEnergy) / energyTolerance;
         ConservationAssertions.energy(beforeEnergy, afterEnergy, externalEnergy, absoluteEnergyTurnover);
         for (var reservoir : after.reservoirs()) {
-            if (reservoir.kind() == PassiveNetwork.NodeKind.RESERVOIR) {
-                assertArrayEquals(PhaseLayout.totalAmounts(reservoir.state()), reservoir.inventory().moles(),
-                        1e-8);
+            if (reservoir.kind() != PassiveNetwork.NodeKind.RESERVOIR) continue;
+            var inventory = reservoir.inventory();
+            if (reservoir.empty()) {
+                // An empty vessel holds nothing and shows the ambient under its own wall as its state (decision D54,
+                // PassiveNetwork.Reservoir#empty): its state's amounts are the ambient's, never what it holds.
+                assertTrue(inventory.holdsNoAmounts() && inventory.solids().empty(), "an empty vessel holds nothing");
+                var ambient = NetworkReduction.ambient(model, inventory.ambient());
+                assertEquals(ambient.pressure(), reservoir.state().pressure(), 0, "an empty vessel shows its ambient's pressure");
+                assertEquals(ambient.temperature(), reservoir.state().temperature(), 0, "an empty vessel shows its ambient's temperature");
+            } else {
+                assertArrayEquals(PhaseLayout.totalAmounts(reservoir.state()), inventory.moles(), 1e-8);
             }
         }
         return new BalanceMeasurement(maximumComponentUnits, maximumEnergyUnits);
