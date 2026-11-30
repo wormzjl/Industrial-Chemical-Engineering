@@ -4,13 +4,14 @@ Purpose: the 0.38.0 final lane (62 watch seeds) left cold 6 and cold 431 held, w
 
 Lane: measurement (`tools/merge-lane/`), then solver. Class: measurement, then defect fix.
 
-Status: In progress since 2026-11-30. Branch `claude/hold-trace-0380-ed35dd`, cut from `main` at `30494c5ef` (0.38.0 plus the desalter review documents).
+Status: Released 2026-11-30 as 0.38.1 on its branch (commit "Release 0.38.1"); not merged into `main` (`30494c5ef`) and not pushed. Branch `claude/hold-trace-0380-ed35dd`, cut from `main` at `30494c5ef` (0.38.0 plus the desalter review documents).
 
 ## Documents
 
 - [HOLD_TRACE_PLAN.md](HOLD_TRACE_PLAN.md): the main thread's brief for the trace (items A, B, C).
 - [HOLD_TRACE_REVIEW.md](HOLD_TRACE_REVIEW.md): the trace: per item the expected behaviour, what the code did with file:line, the options; the step and interval tables.
 - [HOLD_FIXES_PLAN.md](HOLD_FIXES_PLAN.md) and [HOLD_FIXES_REVIEW.md](HOLD_FIXES_REVIEW.md): the fixes after the trace, the merge preparation and the final lane: the brief and its review.
+- [JUNCTION_DEPOSIT_PLAN.md](JUNCTION_DEPOSIT_PLAN.md), [JUNCTION_DEPOSIT_PLAN_2.md](JUNCTION_DEPOSIT_PLAN_2.md) and [JUNCTION_DEPOSIT_REVIEW.md](JUNCTION_DEPOSIT_REVIEW.md): junction crystal deposition, its narrowed trigger, the three lanes and the release.
 - [FULL_LANE_REVIEW.md](FULL_LANE_REVIEW.md): the full lane on `30494c5ef`: expectations, command, summary, the held seeds per line against three earlier lanes, the hold classes, the failed tests.
 
 ## History
@@ -32,10 +33,15 @@ Status: In progress since 2026-11-30. Branch `claude/hold-trace-0380-ed35dd`, cu
 - 2026-11-30, the narrowed trigger (owner: "Narrow trigger, third lane"; JUNCTION_DEPOSIT_PLAN_2.md): the settle only where the step refinement is exhausted (357f3bc6a, c7a522fea; test 6 rescues the unsettled stalled rig). Third lane on c7a522fea: chain-100 exact, GameTests 141 of 141, campaign exit 0 and refused 0, every seed outside the exhaustion table as in the first final lane, cold 6, 118 and 431 clean; stopped on one test, BlanketDrainWorldTest held on its wall deadline (passed in five other runs today); no release commit.
 - 2026-11-30, the parent's option 1 on the third lane's stop: BlanketDrainWorldTest replayed once alone, clean (the same result line as step 1b on the same src/); the lane held it on wall time under its load. The lane has no other stop.
 
-## Open
-- The GameTest sixtyFifthTerminalWaitsForTheNextTickWithoutAZeroBudgetDrain: a candidate timing race in its own check (outstandingJobs read in the tick of the 70th callback); not traced.
-- Cold 118 (island 36, tick 2,630, reconstruction equation gate after junction settles): the parent's decision.
+- 2026-11-30, release 0.38.1 (the briefs' step 5; main still 30494c5ef): [Unreleased] under [0.38.1], mod_version 0.38.1. Lanes: first final on 0ccf06f06 (no test due; chain-100 not exact, 5e-15; GameTests 141 of 141; held cold 6, bundled 3, coking 9); second on d2d7a269e (3,621 tests, 0 failed; chain-100 exact; GameTests 140 of 141, 141 alone; held cold 7, bundled 3, coking 9); third on c7a522fea (2,604 tests, 1 failed on wall time, clean alone; chain-100 exact; GameTests 141 of 141; held cold 5, bundled 3, coking 9). The first trigger (any rejected step, 1c82ba1a4) made cold 118 hold after 21 settles; narrowed to the exhaustion exit (357f3bc6a).
 
-- The owner's choice per item of HOLD_TRACE_REVIEW.md (A: test check or rigid rig; B: Jacobian, stall tolerance or earlier trace; C: cadence or further trace). Nothing is built.
-- The four failed left-out tests: under the upkeep rule they leave `left-out.txt`. Not edited here, and not fixed.
+## Open
+
+- The crawl after a settle (cold 118 under the first trigger): candidates (a) to (c) of JUNCTION_DEPOSIT_REVIEW.md, not traced.
+- The GameTest sixtyFifthTerminalWaitsForTheNextTickWithoutAZeroBudgetDrain: a candidate timing race in its own check (outstandingJobs read in the tick of the 70th callback); not traced.
+- BlanketDrainWorldTest reads wall time under the lane's load (held in the third lane, clean alone): a task of its own, with the wall-time cadence.
+- Holds left: cold 101, 226, 473, 514, 803; bundled 241, 579, 678; coking 6, 118, 157, 246, 279, 431, 441, 621, 678.
+- The wall-time cadence (HOLD_TRACE_REVIEW.md, C). The three failed equipment tests on left-out.txt (K1, K2).
+- Snow as a phase of the junction's flash inside the step. The vessel closure's differenced equilibrium rows.
 - `compare.mjs` prints no line for the coking campaign.
+- Merge into main, the version choice and the push: the owner's.

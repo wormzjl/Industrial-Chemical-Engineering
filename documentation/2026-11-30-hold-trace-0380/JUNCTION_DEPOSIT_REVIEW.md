@@ -1,42 +1,52 @@
-# Junction crystal deposition, the second lane: review
+# Junction crystal deposition and its three lanes: review
 
-Plan: [JUNCTION_DEPOSIT_PLAN.md](JUNCTION_DEPOSIT_PLAN.md) (the parent's brief, committed unchanged as `962b31ce1`). Branch `claude/hold-trace-0380-ed35dd`. Labels: measured (M), read (R), computed (C), candidate.
+Plans: [JUNCTION_DEPOSIT_PLAN.md](JUNCTION_DEPOSIT_PLAN.md) and [JUNCTION_DEPOSIT_PLAN_2.md](JUNCTION_DEPOSIT_PLAN_2.md) (the parent's briefs, committed unchanged as `962b31ce1` and `299b05b9c`). Branch `claude/hold-trace-0380-ed35dd`. Labels: measured (M), read (R), computed (C), candidate.
 
 ## Summary
 
-**The stop (after the parent's option 1): cold 118, replayed alone, holds on the reconstruction's equation gate where the first final lane ran it clean.** The GameTest step failed once in the lane and passed on its replay alone (141 of 141); cold 431 alone holds only on the wall deadline. No release commit (step 5 not done). The replays and the candidates are in the last section. Before them, the second lane stopped on one GameTest:
-- `FluidCompletionBudgetGameTests.sixtyFifthTerminalWaitsForTheNextTickWithoutAZeroBudgetDrain` failed: "Terminal ownership leaked" (`outstandingJobs() != 0` once all 70 idle jobs had completed). 140 of 141 GameTests passed. It passed in the morning lane and in the first final lane.
-- Its island is one nitrogen tank at rest (R, `FluidCompletionBudgetGameTests.java:28-31`): no junction and no failed step, so the new settle cannot run in it. The batch changed none of the solve-job service code it tests (R: `git diff 30494c5ef` touches only `science/fluid`).
-- It failed once before on its wall-clock budget and passed on the next run (R, `documentation/2026-11-16-fouling-corrosion/README.md`, the "halfdeposits" run).
-- Options for the parent:
-  1. Replay the GameTest step once, alone. This needs the parent's word, because the brief says to fix and rerun nothing. If it passes, the lane has no other stop and step 5 can go ahead. Proposed.
-  2. Treat the failure as this test's known timing flake (one prior failure) and go to step 5 without a replay.
-  3. Trace the job-ownership count after the last completion (`ProcessSolveServices`), as a task of its own.
+**Release 0.38.1 is committed on `claude/hold-trace-0380-ed35dd` (commit "Release 0.38.1"). It is not merged into `main` and not pushed; `main` is still `30494c5ef`.**
 
-**What the rest of the lane says (M):**
-- The test step: 554 test classes and 11 hold gates, 3,621 tests, 0 failed.
-- chain-100 is exact against step 3's capture (every deviation 0).
-- The campaign has harness exit 0 on every line, refused 0, and no closure breach.
-- **Cold 6 is clean.** It runs to its end at tick 14,021, with 21.5 kg of crystals in 2 vessels.
-- Cold 101 and 803 moved past their 1.5e-9 stalls. 101 now holds at tick 1,295 (line search, residual 0.141); 803 at 2,568 (the reconstruction's equation gate, 9.6e-6).
-- Cold 118 and 431 hold in class F (wall deadline), new against the first final lane. 431 also held in class F in the morning lane. Under the brief they are replayed once alone; that was not done because the GameTest stop comes first.
-- Bundled and coking hold the same seeds as the first final lane (bundled 241 and coking 678 as before).
-- The cold line counted 199 junction settles; bundled and coking counted 0.
+**What the batch changes (M, R):**
+- **Junction crystal deposition** (`1c82ba1a4`, narrowed in `357f3bc6a`): a junction's buffer settles at its crystal equilibrium, at constant pressure and enthalpy. It does so only where `PassiveIntervalSolver.run` would hold on "Substep refinement exhausted", once per start time. The step loop then starts again at the size the refinement began at.
+  - Cold 6's junction 1 (a 92 % CO2 liquid past its spinodal, with no root for any step) freezes 0.0411 kg of dry ice at 131.53 K and becomes a stable ethane liquid. Cold 6 now runs clean to its end at tick 14,021.
+  - `JunctionCrystalSettleTest` passes 6 of 6. In test 6, the unsettled stalled rig exhausts its refinement, settles once, and completes the interval.
+- The equilibrium rows' exact slopes (`4e03164b4`), the pump-request test (`c8073187e`), and chain-100 re-captured (`d2d7a269e`).
 
-**Built (M, R):**
-- Step 0: the settle on cold 6's junction contents freezes 0.0411 kg of dry ice at 131.53 K and leaves a stable liquid (λ_min +0.931). The enthalpy identity holds to 2.3e-16. The march to 95 % feed needed no further settle, and the pure feed closes fluid-only.
-- Step 1 (`1c82ba1a4`): `JunctionCrystals.settle`, the trigger in `PassiveIntervalSolver.run`'s rejection block, and `SolverDiagnostics.junctionCrystalSettles`. `JunctionCrystalSettleTest` passes 5 of 5. No printed result moved.
-- Step 2 (`73466d7f6`): CHANGELOG, code guide, FORMATS (no row), tutorial (no change).
-- Step 3 (`d2d7a269e`): chain-100 re-captured, with the first final lane's figures and no junction settle on the fixture.
+**The first trigger and why it was narrowed:** `1c82ba1a4` settled on any rejected step. In the second lane, cold 118, which the first final lane ran clean, held alone at island 36, tick 2,630, on the reconstruction's equation gate after 21 settles. The owner chose "Narrow trigger, third lane". Now an interval that never reaches the exhaustion exit never settles.
+
+**The three lanes (M; campaign exit 0, refused 0 and no closure breach in all three):**
+
+| Lane | Commit | Tests | chain-100 | GameTests | Campaign held: cold / bundled / coking |
+|---|---|---|---|---|---|
+| First final | `0ccf06f06` | none due (step 2's 3,662 stood) | not exact (5e-15; re-captured later) | 141 of 141 | 6 / 3 / 9 |
+| Second | `d2d7a269e` | 3,621, 0 failed | exact | 140 of 141; alone 141 of 141 | 7 / 3 / 9 |
+| Third | `c7a522fea` | 2,604, 1 failed; alone 1 of 1 | exact | 141 of 141 | 5 / 3 / 9 |
+
+**The third lane against the construction (M):**
+- The 57 seeds that never reached the exhaustion exit end as in the first final lane.
+- Cold 6, 118 and 431 are clean.
+- Cold 101 holds later (tick 1,294). Cold 803 holds at its old tick, 2,448, with a new residual (0.183).
+- The other 8 watch seeds hold as in the first final lane.
+
+**The two lane failures, each replayed once alone and passed:**
+- Second lane: the GameTest `sixtyFifthTerminalWaitsForTheNextTickWithoutAZeroBudgetDrain` ("Terminal ownership leaked"). Alone: 141 of 141.
+- Third lane: `BlanketDrainWorldTest`. Its drain held on the wall deadline (tick 454, island 18) under the lane's load.
+  - On the same `src/` it was clean in step 1b and in the replay alone, both with the same result line (low 0.0028, pad 121.35 to 123.19 kPa).
 
 **Open:**
-- The GameTest stop.
-- Cold 118 and 431 (F, not replayed); cold 101, 803, 226, 473, 514.
-- Coking 279, 431, 441, 621, 678; bundled 241, 579, 678.
-- The wall-time cadence; the equipment tests (K1, K2).
-- Snow as a phase of the junction's flash inside the step.
-- The vessel closure's differenced equilibrium rows.
-- The small rig of test 4 does not reach the fold (below).
+- The crawl after a settle (cold 118 under the first trigger): candidates (a) to (c), not traced.
+- The GameTest's own timing check: `outstandingJobs()` is read in the tick of the 70th callback.
+- `BlanketDrainWorldTest` reads wall time under the lane's load: a task of its own, with the wall-time cadence.
+- Holds:
+  - cold 101, 226, 473, 514, 803;
+  - bundled 241, 579, 678;
+  - coking 6, 118, 157, 246, 279, 431, 441, 621, 678.
+- The wall-time cadence. The equipment tests K1 and K2 (left out).
+- Snow as a phase of the junction's flash inside the step. The vessel closure's differenced equilibrium rows.
+- `compare.mjs` prints no coking line.
+- Merge into `main`, the version choice and the push are the owner's.
+
+The sections below are in the order of the work. The second lane's summary as written then is replaced by the one above.
 
 ## Step 0: the law on cold 6's junction contents (scratch, one run, M)
 
