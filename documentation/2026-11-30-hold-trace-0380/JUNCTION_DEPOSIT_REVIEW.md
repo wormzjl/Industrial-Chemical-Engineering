@@ -214,3 +214,17 @@ Options for the parent:
 1. Replay that test class once, alone (`--tests com.wormzjl.icheme.runtime.fluid.BlanketDrainWorldTest`). If clean, the lane has no other stop and step 5 goes ahead. Proposed.
 2. Treat it as a wall-deadline flake, the class the campaign forgives, and go to step 5 without a replay.
 3. Look at the world test's wall-deadline budget as a task of its own (it reads wall time inside a unit test).
+
+## The parent's option 1 on the third lane's stop: the replay (M)
+
+**`BlanketDrainWorldTest`, replayed once, alone** (`test --tests com.wormzjl.icheme.runtime.fluid.BlanketDrainWorldTest --max-workers 4`, no other Gradle or campaign running; `tmp/third-lane-test-replay/`): **1 of 1 passed, `BLANKET_DRAIN_RESULT held=clean`.**
+
+`src/` is the same in all three runs: `c7a522fea` changes only the CHANGELOG and two code guide chapters (R, the parent's check).
+
+| Run | Load | Drain result |
+|---|---|---|
+| Step 1b (`357f3bc6a`) | the selected classes, 4 workers | clean, low 0.0028, pad 121.35 to 123.19 kPa |
+| Third lane (`c7a522fea`) | the lane, 8 forks, beside the campaign's harness compile | held at tick 454, island 18: wall deadline |
+| Replay alone (`c7a522fea`) | this class alone | clean, low 0.0028, pad 121.35 to 123.19 kPa (the same line as step 1b) |
+
+So, on the same code, the lane run held on wall time and the two runs without the lane's load did not. The test goes under "Open" as a world test that reads wall time under the lane's load: a task of its own, with the wall-time cadence. The lane has no other stop, so step 5, the release commit, went ahead.
