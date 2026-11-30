@@ -104,10 +104,31 @@ So the Newton of cold 101 has 0.58 of the slope it needs (linear convergence, th
 and the Newton of cold 803 has a slope of 7e7 where the row does not move with its flow (the line search stalls).
 Bundled 241's water row (findings 7 and 8) is the same defect in a balance row.
 
-Candidate rule, not built and not run: a flow column is differenced on the flow's own side, never across zero. It
-changes only a column whose flow lies between -1e-6 kg/s and 0. Not known: whether cold 803 then converges (its row is
-flat in its own flow on the near side, so the residual must close through the pressures), and what else holds these two
-seeds once the slope is right.
+Candidate rule: a flow column is differenced on the flow's own side, never across zero. It changes only a column
+whose flow lies between -1e-6 kg/s and 0.
+
+**The check (owner: "Run the check").** Scratch worktree `.claude/worktrees/zero-flow-scratch` on `e4db2774d` (0.38.2
+with the 1e-5 floor), the cold harness, seeds 101 and 803 in one invocation on one thread, plain budget; outputs in the
+main thread's `tmp/zero-flow-check/` (not tracked). Not built; the scratch worktree is removed.
+
+| Run | Cold 101 | Cold 803 |
+|---|---|---|
+| As built (`e4db2774d`) | holds at tick 1,294, island 28, iteration limit at 3.0567e-8 | holds at tick 2,448, island 40, line search stalled at 0.1829 |
+| With the rule | clean to its end, 13,292; both islands steady | clean to its end, 14,441; island 40 steady, replaying 8.417 kg/s |
+
+The baseline is the 0.38.1 trace's hold to the last digit, so the 1e-5 floor does not move these seeds. With the rule the
+two seeds together took 804 step attempts (424 accepted) and 12,946 Newton iterations to their ends.
+
+The rule as run, four lines:
+
+- `SparseNewton.Equations`: `default double differenceSide(int column,double value,double step){return step;}`, and the
+  coloured sweep's `steps[column]` goes through it.
+- `StepEquations`: the override returns `-step` for a flow column (`edgeOffset <= column < edgeOffset + pipes`) with
+  `value < 0 && value + step > 0`, and the block sweep's edge loop takes its step through it. Both sweeps already divide
+  by the signed step.
+
+Not run: any other seed, any test class, a lane. Not looked at: a chord Jacobian kept across a flow's change of sign
+(`linearisationHolds`).
 
 ## Runs
 
