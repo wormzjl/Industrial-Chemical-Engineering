@@ -189,6 +189,18 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   copy of the map (`LANE_MAP`, in its own `tmp/`), select again, run what remains once; the shared map is not written
   by a sub-thread; `LanguageFilesTest` and `UnitTextTest` are left out by the translation rule.
 
+- 2026-12-01: `control-analyser`, steps 1 to 3 committed on its branch (`9454d10c0`, `1cc8cf024`, `660088e29`). Step 1's
+  251 picked classes ran: 1674 tests, one failure, `AccessoryStoreCompatTest.everyCorpusImage`, which reads the corpus
+  folder from `src/` and met step 2's image, added while the run was going (its report; not a defect of step 1). For
+  steps 2 and 3 the selector picked 625 classes, 608 of them because brief 6 put the evaluation in
+  `FluidThermodynamics` and its counter in `SolverDiagnostics`. The main thread's error in the brief: it named two files
+  that most of the suite loads, for an addition no existing test can see. Answered: both files go back to their content
+  at step 1; the evaluation is a pure class in `runtime/instrument` on `HydrocarbonModel`'s public `prepare`, `carry`
+  and `tangent` (*read*), its counter there; nothing under `src/` changes while a test run is going. The answer is
+  queued behind the thread's running turn: it may start the 625-class run before it reads it.
+  Accepted from its step 1: one line in `ControlPanelScreen` (`case FRACTION -> ""` in the unit symbol's switch, which
+  the compiler demands); it is merged against the Program page's version.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
