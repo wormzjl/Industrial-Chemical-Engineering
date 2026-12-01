@@ -193,14 +193,35 @@ final class ControlProgramPage {
         }
     }
 
+    /**
+     * The page opened from the simple form: a box with no program and no draft of its own shows the form's loop, from the form's
+     * unapplied entries where it has some ({@code entered}; null: the saved settings).
+     */
+    void opened(@Nullable ControlSettings entered) {
+        if (running() != null || b().dirty() || session.current() == null) return;
+        editor().reset(simpleLoop(row, entered));
+        fitted = false;
+    }
+
     /** The simple form's loop as a draft (the box holds no program yet): what Program shows before the first Apply. */
     private static ProgramDraft simpleLoop(CompoundTag row) {
+        return simpleLoop(row, null);
+    }
+
+    /**
+     * The loop of {@code entered} (null: the saved settings). The server resolved its handle for the saved settings: kept only
+     * where the entries leave the sensor, output, unit and action as saved, else the handle stays to pick.
+     */
+    private static ProgramDraft simpleLoop(CompoundTag row, @Nullable ControlSettings entered) {
         try {
-            var s = ControlSettings.load(row.getCompound("settings"));
+            var saved = ControlSettings.load(row.getCompound("settings"));
+            var s = entered != null ? entered : saved;
             if (s.sensor() == null) return ProgramDraft.EMPTY;
             var dimension = ProgramReadings.dimension(s.unit());
+            boolean resolvedForThese = entered == null || Objects.equals(entered.sensor(), saved.sensor()) && entered.output() == saved.output()
+                    && entered.unit() == saved.unit() && entered.action() == saved.action();
             // The handle the server resolves for these settings; none where its law answers with a status: the part to pick.
-            var output = ProgramTemplates.loopOutput(s.output(), row.getString("handle"));
+            var output = resolvedForThese ? ProgramTemplates.loopOutput(s.output(), row.getString("handle")) : null;
             return withEnabled(ProgramTemplates.loop(s.sensor(), dimension, s.target(), output, s.action() == ControlSettings.Action.INLET), s.enabled());
         } catch (IllegalArgumentException unreadable) {
             return ProgramDraft.EMPTY;

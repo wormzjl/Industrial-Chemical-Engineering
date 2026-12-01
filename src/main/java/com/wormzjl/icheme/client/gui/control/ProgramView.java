@@ -68,6 +68,8 @@ public final class ProgramView {
     public static double[] steps() {
         var list = new java.util.ArrayList<Double>();
         for (double z = 1; z >= LEAST - 1e-9; z /= STEP) list.addFirst(Math.max(LEAST, z));
+        // The wheel's last step below is clamped to the least zoom: it is a step a player reaches too.
+        list.addFirst(LEAST);
         for (double z = STEP; z <= MOST + 1e-9; z *= STEP) list.add(z);
         list.add(MOST);
         return list.stream().distinct().mapToDouble(Double::doubleValue).toArray();

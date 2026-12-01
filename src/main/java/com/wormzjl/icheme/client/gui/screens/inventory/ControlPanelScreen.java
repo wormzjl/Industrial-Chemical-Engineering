@@ -866,6 +866,15 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         else if (key.equals("page:program")) {
             if (selected() == null) return;
             page = "program";
+            // A box with no program opens the form's loop from the form's own entries, applied or not.
+            ControlSettings entered = null;
+            if (d != null && d.dirty)
+                try {
+                    entered = d.settings();
+                } catch (IllegalArgumentException invalid) {
+                    // An entry that is no number: the saved settings stand.
+                }
+            program.opened(entered);
         } else if (key.equals("page:simple")) return;
         else if (key.equals("on") || key.equals("off")) {
             if (d == null || !menu.player().mayBuild()) return;

@@ -103,6 +103,7 @@ class ProgramDiagramTest {
     void noTextIsWiderThanItsBlockAtAnyZoom() {
         var zooms = new ArrayList<Double>();
         for (double z : ProgramView.steps()) zooms.add(z);
+        assertEquals(ProgramView.LEAST, ProgramView.steps()[0], 1e-12, "the least zoom the wheel reaches is gated too");
         zooms.addAll(List.of(.37, .5, .61, .83));
         for (var d : drafts()) {
             var diagram = diagram(d, d);
