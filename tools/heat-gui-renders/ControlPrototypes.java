@@ -48,7 +48,7 @@ public final class ControlPrototypes {
         builtIn.add(page(464, 254, PanelSkin.LIGHT, (d, s) -> builtIn(d, false)));
         builtIn.add(page(464, 254, PanelSkin.DARK, (d, s) -> builtIn(d, true)));
         SimulatorPrototypes.stack(out.resolve("09-built-in.png"), List.of("A control valve's own controller: with a level reading it is a level valve", "A motor's own controller, with no data cable to the pump it drives"), builtIn,
-                List.of("Equipment with a built-in controller gains two tabs: Control, the Simple page for its own set values, and Program, the same editor with 16 blocks. No control box is needed for one loop.",
+                List.of("Equipment with a built-in controller gains two tabs: Control, the Simple page for its own set values, and Program, the same editor with 32 blocks. No control box is needed for one loop.",
                         "Every link is a data cable: the valve reads the tank's level over one, and the motor reads its pump over one. Without it the motor keeps its last speed and says so."));
         SimulatorPrototypes.both(out, "10-dcs-loops", W, H, (d, s) -> dcsLoops(d),
                 "The DCS's Loops page: one faceplate for each controller its data cables reach",
@@ -469,7 +469,7 @@ public final class ControlPrototypes {
     static void program(GuiPrototypes.Door d, Layout layout, Program g, String selected, int family, boolean notes) {
         boolean tiny = layout == Layout.TINY, compact = layout != Layout.WIDE, logic = family == 2;
         String status = logic ? "Controlling. Latched: the standby filter is in line. Reset on this controller or on the DCS."
-                : compact ? "Controlling. 12 blocks of 64." : "Controlling. 12 blocks of 64, scanned when a reading changes. Draft: 1 change not applied.";
+                : compact ? "Controlling. 12 blocks of 128." : "Controlling. 12 blocks of 128, scanned when a reading changes. Draft: 1 change not applied.";
         frame(d, 1, logic ? "XC-0005 Filter changeover" : "TIC-0003 Mix temperature", status, !logic && !compact ? Palette.WARN : Palette.ACCENT, compact, false);
         int paletteH = tiny ? 40 : compact ? 58 : 80, bottom = d.h - 38;
         var box = d.well(new Rect(5, 71, d.w - 10, bottom - paletteH - 4 - 71));

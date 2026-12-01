@@ -20,6 +20,7 @@ import com.wormzjl.icheme.client.gui.control.ProgramView;
 import com.wormzjl.icheme.runtime.control.ControlOutput;
 import com.wormzjl.icheme.science.control.Block;
 import com.wormzjl.icheme.science.control.Dimension;
+import com.wormzjl.icheme.science.control.Program;
 import com.wormzjl.icheme.science.control.ProgramCompiler;
 import com.wormzjl.icheme.science.display.DisplayUnit;
 import java.nio.file.Path;
@@ -90,6 +91,9 @@ final class ControlPageSheets {
             SimulatorPrototypes.both(out, "05-table-" + px, w, h, (d, s) -> page(d, table()),
                     "Sheet 05, shipped: a Table block selected at " + px, List.of(
                             "A table's points are typed and shown in the client's units, each column by its dimension: x by what is wired to its input, y by its output; kept in SI."));
+            SimulatorPrototypes.both(out, "07-full-" + px, w, h, (d, s) -> page(d, full()),
+                    "Sheet 07, shipped: a full program of " + Program.LIMIT + " blocks, fitted, at " + px, List.of(
+                            "Eight loops of sixteen blocks: a reading through lines and sums to a handle, each sum taking the loop above. Fit never goes below the least zoom."));
             SimulatorPrototypes.both(out, "06-pickers-" + px, w, h, (d, s) -> page(d, mix(false, "level", "reading", 0)),
                     "Sheet 06, shipped: the reading picker at " + px, List.of(
                             "The panel lists the readings this box's data cables reach, filtered by what they read. A handle another box holds is listed with its holder and cannot be chosen."));
@@ -134,8 +138,8 @@ final class ControlPageSheets {
         }
         var v = values("level", 46.2, Dimension.LEVEL_SHARE, "low", 20, Dimension.LEVEL_SHARE, "temp", 337.75, Dimension.TEMPERATURE,
                 "set", 340, Dimension.TEMPERATURE, "guard", 3.42, Dimension.MASS_FLOW, "main", 2.08, Dimension.MASS_FLOW, "min", 2.08, Dimension.MASS_FLOW);
-        String status = dirty ? TEXTS.get(ProgramPage.KEY + "draft", TEXTS.get(ProgramPage.KEY + "count", draft.nodes().size(), 64))
-                : "CONTROLLING. " + TEXTS.get(ProgramPage.KEY + "count", draft.nodes().size(), 64);
+        String status = dirty ? TEXTS.get(ProgramPage.KEY + "draft", TEXTS.get(ProgramPage.KEY + "count", draft.nodes().size(), Program.LIMIT))
+                : "CONTROLLING. " + TEXTS.get(ProgramPage.KEY + "count", draft.nodes().size(), Program.LIMIT);
         return new Scene("TIC-0003", draft, running, v, true, selected, picker, ProgramPage.Page.PROGRAM, family, 0, dirty, status,
                 dirty ? Palette.WARN : Palette.ACCENT, true);
     }
@@ -150,7 +154,7 @@ final class ControlPageSheets {
         var v = values("p1", 2.85e5, Dimension.PRESSURE, "p2", 2.18e5, Dimension.PRESSURE, "dp", 6.7e4, Dimension.PRESSURE, "lim", 5e4, Dimension.PRESSURE,
                 "cmp", 1, Dimension.STATE, "rst", 0, Dimension.STATE, "lat", 1, Dimension.STATE, "inv", 0, Dimension.STATE);
         return new Scene("XC-0005", d, d, v, true, "rst", null, ProgramPage.Page.PROGRAM, 2, 0, false,
-                "CONTROLLING. " + TEXTS.get(ProgramPage.KEY + "count", d.nodes().size(), 64), Palette.ACCENT, true);
+                "CONTROLLING. " + TEXTS.get(ProgramPage.KEY + "count", d.nodes().size(), Program.LIMIT), Palette.ACCENT, true);
     }
 
     /** A temperature read through a table into a mass flow: the table selected, its points in °C and the flow basis. */
@@ -167,7 +171,29 @@ final class ControlPageSheets {
         var d = e.draft();
         var v = values(tag, 337.75, Dimension.TEMPERATURE, tab, 1.62, Dimension.MASS_FLOW);
         return new Scene("FC-0007", d, d, v, true, tab, null, ProgramPage.Page.PROGRAM, 1, 0, false,
-                "CONTROLLING. " + TEXTS.get(ProgramPage.KEY + "count", d.nodes().size(), 64), Palette.ACCENT, true);
+                "CONTROLLING. " + TEXTS.get(ProgramPage.KEY + "count", d.nodes().size(), Program.LIMIT), Palette.ACCENT, true);
+    }
+
+    /** A full program (owner decision D8): eight rows of sixteen blocks, a tag through lines and sums to a handle; each sum takes the row above. */
+    static Scene full() {
+        var e = new ProgramEditor(ProgramDraft.EMPTY);
+        int rows = 8, cols = Program.LIMIT / rows;
+        var ids = new String[rows][cols];
+        var v = new HashMap<String, List<ProgramDiagram.Value>>();
+        for (int r = 0; r < rows; r++)
+            for (int c = 0; c < cols; c++) {
+                var kind = c == 0 ? BlockKinds.Kind.TAG : c == cols - 1 ? BlockKinds.Kind.HANDLE : r > 0 && c % 4 == 2 ? BlockKinds.Kind.ADD : BlockKinds.Kind.LINEAR;
+                var id = e.add(kind, c * 110, r * 70);
+                ids[r][c] = id;
+                if (c == 0) e.pickTag(id, new UUID(7, r), Dimension.NUMBER);
+                if (c == cols - 1) e.pickHandle(id, ControlOutput.of(100 + r, ControlOutput.Kind.VALVE_MASS_FLOW));
+                if (c > 0) e.wire(ids[r][c - 1], 0, id, 0);
+                if (kind == BlockKinds.Kind.ADD) e.wire(ids[r - 1][c], 0, id, 1);
+                if (c < cols - 1) v.put(id, List.of(new ProgramDiagram.Value(r + c * .25, true, Dimension.NUMBER)));
+            }
+        var d = e.draft();
+        return new Scene("FC-0128", d, d, v, true, null, null, ProgramPage.Page.PROGRAM, 1, 0, false,
+                "CONTROLLING. " + TEXTS.get(ProgramPage.KEY + "count", d.nodes().size(), Program.LIMIT), Palette.ACCENT, true);
     }
 
     static Scene reader() {

@@ -5,7 +5,7 @@ every set value a handle, every controller a program of function blocks; a compo
 substation; a graphical Program page; a tutorial chapter.
 
 Status: **In progress since 2026-12-01.** Briefs 1 to 4 of the core model are merged into the batch branch. Nothing
-of the batch has run in a world. D1, D2, D3, D5 and D7 are decided; D4, D6, D8 and D9 (plan section 15) are open.
+of the batch has run in a world. D1, D2, D3, D5, D7 and D8 are decided; D4, D6 and D9 (plan section 15) are open.
 
 Lane: flowsheet and control (`runtime/control`, the new `science/control`). Class of brief 1: STRUCTURE.
 
@@ -143,6 +143,12 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   the view carries the handle the law resolves for a box's settings (display only, no protocol change). Item 15 left:
   the page takes edit rights as the simple form does (`mayBuild`); a CHANGED answer cannot tell no access from a moved
   program without a new server word.
+- 2026-12-01, brief 5 item 22 (owner decision D8): a box's program holds 128 blocks (`Program.LIMIT`, was 64), and the
+  wire cap follows it, `ProgramFacts.WIRES` = 3 x 128 = 384 (256 refused full programs of 2- and 3-input blocks); limits,
+  no format number. A built-in controller's limit becomes 32 (not built yet; plan section 4 says so). A 128-block row of
+  the view is up to 47 kB on the wire and 233 kB by `readNbt`'s 2 MiB accounting; the 32-row page is the open item.
+  Sheet `07-full` shows a full program: Fit draws a block 21 px wide at 944 by 524 and 10 by 5.6 px at 464 by 254,
+  where the least zoom (0.2) leaves the program 110 px tall in an 88 px well.
 
 ## Code areas (to change)
 
@@ -153,7 +159,11 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 
 ## Open items
 
-- The owner's decisions D4, D6, D8 and D9 (D1, D2, D3, D5 and D7 decided 2026-12-01).
+- The owner's decisions D4, D6 and D9 (D1, D2, D3, D5, D7 and D8 decided 2026-12-01).
+- The DCS view page: each of its 32 box rows carries the box's program and last values, read in one `readNbt` with a 2 MiB
+  accounting quota. Worst case (8-point tables, 16-character ids) a row counts 116 kB at 64 blocks and 233 kB at 128, so
+  a page of full programs exceeds the quota (about 9 such rows fit) and the client cannot decode it. Fewer rows a page,
+  or the program only for the box the page shows, is the parent's or owner's choice.
 - Composition sensor, the owner's answers of 2026-12-01: the volume basis uses volumes at the **process temperature
   and pressure** (not the catalog's reference density); it mounts on a **dedicated sample tap** on every reservoir
   shape from its first build (not on the temperature taps). Open from these: the rule for a compound with no liquid

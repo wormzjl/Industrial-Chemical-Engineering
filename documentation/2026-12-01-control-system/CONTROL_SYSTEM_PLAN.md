@@ -132,8 +132,8 @@ Sources: [Rosemount FOUNDATION Fieldbus blocks manual](https://s1-auth.emerson.c
   The saved setting stays underneath and resumes when the holder lets go, as today.
 - **Quality.** GOOD or BAD (no cable, no signal, unavailable, unit mismatch). BAD passes through math blocks. A handle
   written BAD takes its **fail action**: hold the last value (default), go to a set value, or release to HAND.
-- **Program.** Blocks, wires and block memory, owned by one controller. One per control box (at most 64 blocks), one
-  per built-in controller (at most 16). Compiled at Apply: every input wired or defaulted, dimensions agree, no loop
+- **Program.** Blocks, wires and block memory, owned by one controller. One per control box (at most 128 blocks), one
+  per built-in controller (at most 32). Compiled at Apply: every input wired or defaulted, dimensions agree, no loop
   without a memory block. A program that does not compile is refused with the block named; the last good one keeps
   running.
 - **Hosts.** A control box. Equipment with a built-in controller: control valve, shutoff valve, motor, creative motor,
@@ -360,7 +360,7 @@ package, owner 2026-11-24).
 - **Accessory facts**: a new sensor kind and its channels, with defaults. **Fluid facts**: no field changes meaning;
   `ShaftUnit.Settings.mode` and the valve's `sensor` stay and are read as HAND values.
 - **Wire**: the control packets change freely (no compatibility work).
-- **Cost.** A scan is one pass over at most 64 blocks of plain arithmetic, run only on change. Counters, not timing:
+- **Cost.** A scan is one pass over at most 128 blocks of plain arithmetic, run only on change. Counters, not timing:
   scans a round, blocks evaluated, handle writes sent, islands woken by a write.
 - **Results that move.** Package 1 moves code only: every existing loop, as a template program, gives the same plans,
   and every reference stays exact. Later packages state each moved result.
@@ -401,5 +401,5 @@ with numbers, pitfalls, test commands) after this design is validated, and its o
 | D5 | Control store baseline 7 | **Decided 2026-12-01: approved** |
 | D6 | Case 3: the measurement the furnace set point follows | Owner names it |
 | D7 | Links without a cable (a valve on a vessel's nozzle line, a drive on its shaft, a substation on its circuit) | **Decided 2026-12-01: none.** Every link needs a physical connection |
-| D8 | Block limits: 64 a box, 16 built in | Approve |
+| D8 | Block limits: 64 a box, 16 built in | **Decided 2026-12-01: 128 a box, 32 built in** |
 | D9 | Later batches of section 12 | Keep later |
