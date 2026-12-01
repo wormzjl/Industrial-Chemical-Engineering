@@ -47,7 +47,10 @@ class ProgramDraftTest {
         assertTrue(e.set(c, new Block.Constant(c, Dimension.PRESSURE, 3e5), "value:" + c));
         assertTrue(e.set(c, new Block.Constant(c, Dimension.PRESSURE, 4e5), "value:" + c));
         states.add(e.draft());
-        assertTrue(e.rename(h, "t_mix"));
+        // A rename typed key by key under one key is one step.
+        assertTrue(e.rename(h, "t", "rename:1"));
+        assertTrue(e.rename("t", "t_m", "rename:1"));
+        assertTrue(e.rename("t_m", "t_mix", "rename:1"));
         states.add(e.draft());
         assertEquals("t_mix", e.draft().wires().getFirst().to(), "the wire follows the new name");
         assertTrue(e.enabled(false));

@@ -4380,6 +4380,7 @@
   "gui.icheme.control.program.confirm_simple": "Simple removes this box's program. Press Simple again to remove it, or any other key to keep it.",
   "gui.icheme.control.program.refused": "Not applied: %s",
   "gui.icheme.control.program.moved": "The running program changed since this draft began. Apply replaces it; Revert shows it.",
+  "gui.icheme.control.program.unwired": "Wire from %s to %s removed. Undo puts it back.",
   "gui.icheme.control.program.count": "%s blocks of %s",
   "gui.icheme.control.program.draft": "Draft: not applied. %s.",
   "gui.icheme.control.program.none": "No program yet: Apply makes this draft the box's program. %s.",

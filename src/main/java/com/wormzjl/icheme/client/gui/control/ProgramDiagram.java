@@ -350,6 +350,25 @@ public final class ProgramDiagram {
         return new Rect(x - half, y - half, 2 * half + 1, 2 * half + 1);
     }
 
+    /** A pin's square as it is drawn on the canvas, its edge included ({@code FlowsheetPainter.square} of size 4). */
+    public static Rect drawnPinRect(Frame f, Part part, boolean out, int i) {
+        int x = f.x(out ? part.x() + part.w() : part.x()), y = f.y(part.pinY(i)), half = Math.max(2, (int) Math.round(2 * f.zoom()));
+        return new Rect(x - half - 1, y - half - 1, 2 * half + 2, 2 * half + 2);
+    }
+
+    /** Whether canvas point ({@code cx}, {@code cy}) is on pin {@code pin}'s drawn square at {@code f}. */
+    public boolean onDrawnPin(Frame f, Pin pin, double cx, double cy) {
+        var part = parts.get(pin.id());
+        return part != null && drawnPinRect(f, part, pin.out(), pin.index()).contains(cx, cy);
+    }
+
+    /** The topmost block whose box holds canvas point ({@code cx}, {@code cy}) at {@code f}, pins aside; null for none. */
+    public @Nullable String blockAt(Frame f, double cx, double cy) {
+        var list = new ArrayList<>(parts.values());
+        for (int k = list.size() - 1; k >= 0; k--) if (canvasRect(f, list.get(k)).contains(cx, cy)) return list.get(k).id();
+        return null;
+    }
+
     /**
      * What stands at canvas point ({@code cx}, {@code cy}) at {@code f}: the nearest pin whose box holds it (zoomed out, a block's
      * pins' boxes overlap), then the topmost block.

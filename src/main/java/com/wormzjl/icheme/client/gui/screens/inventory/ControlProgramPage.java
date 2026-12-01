@@ -20,6 +20,7 @@ import com.wormzjl.icheme.client.gui.control.ProgramPage;
 import com.wormzjl.icheme.client.gui.control.ProgramPanel;
 import com.wormzjl.icheme.client.gui.control.ProgramPickers;
 import com.wormzjl.icheme.client.gui.control.ProgramReadings;
+import com.wormzjl.icheme.client.gui.control.ProgramSession;
 import com.wormzjl.icheme.client.gui.control.ProgramTemplates;
 import com.wormzjl.icheme.client.gui.control.ProgramUnits;
 import com.wormzjl.icheme.client.gui.control.ProgramView;
@@ -86,18 +87,15 @@ final class ControlProgramPage {
     private final Host host;
     private final KitDoor panel = new KitDoor(), list = new KitDoor();
     private final ProgramView view = new ProgramView(), preview = new ProgramView();
-    private final ProgramEditor editor = new ProgramEditor(ProgramDraft.EMPTY);
-    private final Map<Long, Long> submitted = new LinkedHashMap<>();
-    private final Map<Long, String> presses = new LinkedHashMap<>();
-    private final Map<String, String> typed = new HashMap<>();
+    /** Each visited box's draft, its history and its answers, while the screen is open. */
+    private final ProgramSession session = new ProgramSession((draft, key) -> same(draft, (CompoundTag) key));
 
-    private @Nullable UUID box;
     private CompoundTag row = new CompoundTag();
-    private long revision = -1;
-    private @Nullable CompoundTag runningTag;
-    private @Nullable ProgramDraft running;
-    private boolean dirty, moved, fitted, confirmSimple;
-    private long generation;
+    private boolean fitted, confirmSimple;
+    /** A note on the status line until the next edit or click (what a click unwired). */
+    private @Nullable String notice;
+    /** Ends a rename's coalescing step at each click: renames typed between two clicks are one step. */
+    private int renameStep;
     private ProgramPage.Layout layout = ProgramPage.layout(0, 0);
     private ProgramPage.Page sub = ProgramPage.Page.PROGRAM;
     private int template, family, first, requestedPage;
@@ -107,8 +105,6 @@ final class ControlProgramPage {
     private boolean panning;
     private double dragX, dragY;
     private ProgramPickers.Filter filter = ProgramPickers.Filter.ALL;
-    private String reply = "";
-    private @Nullable String refused;
     private @Nullable ProgramDiagram diagram;
 
     ControlProgramPage(Host host) {
@@ -133,6 +129,18 @@ final class ControlProgramPage {
         return host.mayBuild();
     }
 
+    private ProgramSession.Box b() {
+        return session.box();
+    }
+
+    private ProgramEditor editor() {
+        return session.box().editor();
+    }
+
+    private @Nullable ProgramDraft running() {
+        return session.box().running();
+    }
+
     // ---- the view ---------------------------------------------------------------------------------------------------------
 
     /** Whether box {@code id}'s row holds a program. */
@@ -142,49 +150,24 @@ final class ControlProgramPage {
 
     /**
      * Takes box {@code id}'s row of a new view: the running program, its revision and values, the readings and outputs it offers.
-     * A draft with no change follows the running program; a draft with changes stays, and the footer says the program moved.
+     * A draft with no change follows the running program; a draft with changes stays, and the footer says the program moved. A
+     * box chosen again (a DCS) comes back with its own draft ({@link ProgramSession}).
      */
     void receive(UUID id, CompoundTag row) {
-        boolean other = !id.equals(box);
         this.row = row;
-        long rev = row.getLong("revision");
         var tag = holds(row) ? row.getCompound("program") : null;
+        boolean other = session.receive(id, new ProgramSession.View(tag, draftOf(tag), row.getLong("revision")), () -> simpleLoop(row));
         if (other) {
-            box = id;
-            submitted.clear();
-            presses.clear();
             selected = null;
             picker = null;
             armed = null;
             wiring = null;
-            reply = "";
-            refused = null;
             confirmSimple = false;
-            typed.clear();
+            notice = null;
             sub = ProgramPage.Page.PROGRAM;
-            runningTag = null;
-            revision = -1;
-            dirty = false;
+            fitted = false;
         }
-        boolean programMoved = other || !Objects.equals(tag, runningTag);
-        if (programMoved) {
-            runningTag = tag;
-            running = draftOf(tag);
-        }
-        if (!submitted.isEmpty()) return;
-        if (dirty) {
-            if (rev != revision) moved = true;
-            return;
-        }
-        if (programMoved || rev != revision) {
-            var next = running != null ? running : simpleLoop(row);
-            // A draft the running program now equals (its own Apply answered) keeps its history.
-            if (other || !same(editor.draft(), tag)) editor.reset(next);
-            revision = rev;
-            moved = false;
-            if (other) fitted = false;
-            if (selected != null && editor.draft().node(selected) == null) selected = null;
-        }
+        if (selected != null && editor().draft().node(selected) == null) selected = null;
     }
 
     /** Whether {@code draft} saves as {@code tag}. */
@@ -263,7 +246,7 @@ final class ControlProgramPage {
     private ProgramCompiler.Catalog catalog() {
         var readings = new HashMap<UUID, List<Dimension>>();
         for (var in : tags(row, "inputs")) readings.put(in.getUUID("id"), ProgramReadings.offered(in.getString("unit"), in.getString("secondUnit")));
-        return ProgramReadings.catalog(readings, editor.draft());
+        return ProgramReadings.catalog(readings, editor().draft());
     }
 
     private final ProgramDiagram.Names names = new ProgramDiagram.Names() {
@@ -297,7 +280,7 @@ final class ControlProgramPage {
 
     private ProgramDiagram diagram(Font font) {
         var sel = selected == null ? Set.<String>of() : Set.of(selected);
-        return diagram = new ProgramDiagram(new ProgramDiagram.Input(editor.draft(), running, values(), names, units(), sel, refused, wiring),
+        return diagram = new ProgramDiagram(new ProgramDiagram.Input(editor().draft(), running(), values(), names, units(), sel, b().refused(), wiring),
                 GuiCanvas.measure(font));
     }
 
@@ -310,8 +293,8 @@ final class ControlProgramPage {
     private ProgramPage.State state() {
         var u = units();
         // A box with no program yet shows its loop as a draft: Apply makes it the box's program.
-        boolean draft = dirty || running == null && !editor.draft().nodes().isEmpty();
-        return new ProgramPage.State(sub, editing(), family, first, editor.canUndo(), editor.canRedo(), draft, !submitted.isEmpty(), holds(row),
+        boolean draft = b().dirty() || running() == null && !editor().draft().nodes().isEmpty();
+        return new ProgramPage.State(sub, editing(), family, first, editor().canUndo(), editor().canRedo(), draft, session.applying(), holds(row),
                 u.temperature().symbol(), u.pressure().symbol(), u.time().unit(""));
     }
 
@@ -346,7 +329,7 @@ final class ControlProgramPage {
     /** The panel's rows: the picker's where one is open, else the selected block's; null where no panel shows. */
     private @Nullable List<Column.Row> panelRows() {
         if (selected == null) return null;
-        var node = editor.draft().node(selected);
+        var node = editor().draft().node(selected);
         if (node == null) return null;
         if (picker != null && editing()) return pickerRows(node);
         return ProgramPanel.rows(panelInput(node), TEXTS);
@@ -354,7 +337,7 @@ final class ControlProgramPage {
 
     private ProgramPanel.Input panelInput(ProgramDraft.Node node) {
         var u = units();
-        var in = ProgramReadings.in(editor.draft(), node.id(), catalog());
+        var in = ProgramReadings.in(editor().draft(), node.id(), catalog());
         String reading = "";
         List<Dimension> offered = List.of();
         if (node.block() instanceof Block.Tag t) {
@@ -367,6 +350,7 @@ final class ControlProgramPage {
             var v = d.value(node.id(), i);
             shown.add(v == null ? "—" : d.valueText(v));
         }
+        var running = running();
         boolean pressable = running != null && running.node(node.id()) != null && running.node(node.id()).block() instanceof Block.Push;
         return new ProgramPanel.Input(node, editing(), u, in, reading, offered, shown, pressable);
     }
@@ -391,7 +375,7 @@ final class ControlProgramPage {
                         continue;
                     }
                     var output = ControlOutput.of(out.getLong("id"), kind);
-                    String holder = h.hasUUID("holder") && !h.getUUID("holder").equals(box) ? h.getString("holderName") : null;
+                    String holder = h.hasUUID("holder") && !h.getUUID("holder").equals(session.current()) ? h.getString("holderName") : null;
                     all.add(new ProgramPickers.Candidate("pick:" + output.host() + ":" + kind.name(), out.getString("label") + " " + tr(ProgramReadings.kindKey(kind)),
                             tr(ProgramReadings.kindKey(kind)), List.of(output.dimension()), holder, output.equals(node.handle())));
                 }
@@ -402,11 +386,11 @@ final class ControlProgramPage {
     private AbstractWidget field(Column.Field f, Rect r) {
         var box = new SkinField(host.font(), r.x(), r.y(), r.w(), r.h(), Component.literal(f.label()), ControlProgramPage::skin);
         box.setMaxLength(f.key().equals("points") ? 256 : f.key().equals("text") || f.key().equals("published") ? 48 : 32);
-        var node = selected == null ? null : editor.draft().node(selected);
+        var node = selected == null ? null : editor().draft().node(selected);
         if (node != null) {
             var u = units();
-            var shown = ProgramPanel.fields(node, u, ProgramReadings.in(editor.draft(), node.id(), catalog()));
-            box.setValue(typed.getOrDefault(selected + ":" + f.key(), shown.getOrDefault(f.key(), "")));
+            var shown = ProgramPanel.fields(node, u, ProgramReadings.in(editor().draft(), node.id(), catalog()));
+            box.setValue(b().typed(selected + ":" + f.key(), shown.getOrDefault(f.key(), "")));
         }
         box.setEditable(editing());
         box.setResponder(v -> entered(f.key(), v));
@@ -416,33 +400,32 @@ final class ControlProgramPage {
     /** An entry typed: kept as typed, and in the draft once it is a valid entry. */
     private void entered(String key, String value) {
         if (selected == null || !editing()) return;
-        var node = editor.draft().node(selected);
+        var node = editor().draft().node(selected);
         if (node == null) return;
-        typed.put(selected + ":" + key, value);
+        b().type(selected + ":" + key, value);
         if (key.equals("name")) {
             String old = selected;
-            if (!value.equals(old) && editor.rename(old, value)) {
-                typed.remove(old + ":name");
+            // The keystrokes of one rename, between two clicks, are one undo step.
+            if (!value.equals(old) && editor().rename(old, value, "rename:" + renameStep)) {
+                b().forget(old + ":name");
                 selected = value;
                 edited();
             }
             return;
         }
-        var next = ProgramPanel.entered(node, key, value, units(), ProgramReadings.in(editor.draft(), node.id(), catalog()));
-        if (next != null && editor.set(selected, next, "entry:" + selected + ":" + key)) edited();
+        var next = ProgramPanel.entered(node, key, value, units(), ProgramReadings.in(editor().draft(), node.id(), catalog()));
+        if (next != null && editor().set(selected, next, "entry:" + selected + ":" + key)) edited();
     }
 
     private void edited() {
-        dirty = true;
-        generation++;
+        session.edited();
         confirmSimple = false;
-        refused = null;
-        reply = "";
+        notice = null;
     }
 
     /** The page's part of the screen's signature: what changes its widgets. */
     String signature() {
-        var node = selected == null ? null : editor.draft().node(selected);
+        var node = selected == null ? null : editor().draft().node(selected);
         String panelPart = "";
         if (node != null) {
             var in = panelInput(node);
@@ -483,7 +466,7 @@ final class ControlProgramPage {
         if (box.contains(x, y) && !layout.panel().contains(x, y)) {
             var hit = d.hit(view.frame(), x, y);
             if (hit.block() != null && hit.pin() == null) {
-                var node = editor.draft().node(hit.block());
+                var node = editor().draft().node(hit.block());
                 if (node != null) return node.id() + " — " + tr(node.kind().key());
             }
         }
@@ -492,22 +475,25 @@ final class ControlProgramPage {
 
     /** The status line: an answer or a refusal, the pending Apply, a moved program, a draft's changes, else the box's state. */
     private String status() {
+        var b = b();
         if (confirmSimple) return tr(ProgramPage.KEY + "confirm_simple");
-        if (!reply.isEmpty()) return refused == null ? reply : tr(ProgramPage.KEY + "refused", reply);
-        if (!submitted.isEmpty()) return tr("control.pending");
-        if (moved) return tr(ProgramPage.KEY + "moved");
-        int n = editor.draft().nodes().size();
+        if (!b.reply().isEmpty()) return b.refused() == null ? b.reply() : tr(ProgramPage.KEY + "refused", b.reply());
+        if (session.applying()) return tr("control.pending");
+        if (notice != null) return notice;
+        if (b.moved()) return tr(ProgramPage.KEY + "moved");
+        int n = editor().draft().nodes().size();
         var state = row.getString("status");
         String words = state.isEmpty() ? tr("control.waiting") : state.replace('_', ' ');
         String count = tr(ProgramPage.KEY + "count", n, com.wormzjl.icheme.science.control.Program.LIMIT);
-        if (dirty) return tr(ProgramPage.KEY + "draft", count);
-        if (running == null) return tr(ProgramPage.KEY + "none", count);
+        if (b.dirty()) return tr(ProgramPage.KEY + "draft", count);
+        if (running() == null) return tr(ProgramPage.KEY + "none", count);
         return words + ". " + count;
     }
 
     private int tone() {
-        if (!reply.isEmpty()) return Palette.RED;
-        if (confirmSimple || moved || dirty) return Palette.WARN;
+        var b = b();
+        if (!b.reply().isEmpty()) return Palette.RED;
+        if (confirmSimple || notice != null || b.moved() || b.dirty()) return Palette.WARN;
         return Palette.ACCENT;
     }
 
@@ -540,6 +526,10 @@ final class ControlProgramPage {
             // The panel's widgets take the rest; the glass under the panel takes nothing.
             return panel.press(x, y, button);
         }
+        // A click ends the step in hand: typing after it, in the same entry or a rename, is a step of its own.
+        editor().endStep();
+        renameStep++;
+        notice = null;
         if (onZoomKeys(x, y)) return false;
         if (button != 0) return false;
         if (editing()) {
@@ -554,11 +544,15 @@ final class ControlProgramPage {
         var f = view.frame();
         var d = diagram == null ? diagram(host.font()) : diagram;
         var hit = d.hit(f, x, y);
+        // A wired input unwires only on its drawn square: where its larger hit box covers a block's edge, the block wins.
+        if (hit.pin() != null && !hit.pin().out() && wiring == null && editor().draft().into(hit.pin().id(), hit.pin().index()) != null
+                && !d.onDrawnPin(f, hit.pin(), x, y))
+            hit = new ProgramDiagram.Hit(d.blockAt(f, x, y), null);
         String before = selected;
         if (armed != null && editing()) {
             int gx = snap(f.designX(x)), gy = snap(f.designY(y));
-            var id = editor.add(armed, gx, gy);
-            if (id == null) reply = tr(ProgramPage.KEY + "full");
+            var id = editor().add(armed, gx, gy);
+            if (id == null) b().refuse(tr(ProgramPage.KEY + "full"), null);
             else {
                 selected = id;
                 picker = null;
@@ -569,14 +563,22 @@ final class ControlProgramPage {
             var pin = hit.pin();
             if (pin.out()) wiring = wiring != null && wiring.equals(pin) ? null : pin;
             else if (wiring != null) {
-                if (editor.wire(wiring.id(), wiring.index(), pin.id(), pin.index())) edited();
+                if (editor().wire(wiring.id(), wiring.index(), pin.id(), pin.index())) edited();
                 wiring = null;
-            } else if (editor.draft().into(pin.id(), pin.index()) != null && editor.unwire(pin.id(), pin.index())) edited();
+            } else {
+                var wire = editor().draft().into(pin.id(), pin.index());
+                if (wire != null && editor().unwire(pin.id(), pin.index())) {
+                    edited();
+                    var to = editor().draft().node(pin.id());
+                    String inName = to == null || pin.index() >= to.kind().ins.size() ? String.valueOf(pin.index()) : to.kind().ins.get(pin.index());
+                    notice = tr(ProgramPage.KEY + "unwired", wire.from(), pin.id() + " " + inName);
+                }
+            }
         } else if (hit.block() != null) {
             selected = hit.block();
             wiring = null;
             if (!Objects.equals(before, selected)) picker = null;
-            var node = editor.draft().node(selected);
+            var node = editor().draft().node(selected);
             if (editing() && node != null) {
                 dragging = selected;
                 dragX = f.designX(x) - node.x();
@@ -601,7 +603,7 @@ final class ControlProgramPage {
         if (panel.drag(y)) return true;
         if (dragging != null) {
             var f = view.frame();
-            if (editor.move(dragging, snap(f.designX(x) - dragX), snap(f.designY(y) - dragY), "drag:" + dragging)) edited();
+            if (editor().move(dragging, snap(f.designX(x) - dragX), snap(f.designY(y) - dragY), "drag:" + dragging)) edited();
             return true;
         }
         if (panning) {
@@ -614,7 +616,7 @@ final class ControlProgramPage {
     void mouseReleased() {
         panel.release();
         list.release();
-        if (dragging != null) editor.endStep();
+        if (dragging != null) editor().endStep();
         dragging = null;
         panning = false;
     }
@@ -656,17 +658,17 @@ final class ControlProgramPage {
             return true;
         }
         if (ctrl && key == GLFW.GLFW_KEY_C && selected != null) {
-            editor.copy(List.of(selected));
+            editor().copy(List.of(selected));
             return true;
         }
-        if (ctrl && key == GLFW.GLFW_KEY_V && editor.canPaste()) {
-            var pasted = editor.paste(2 * GRID, 2 * GRID);
+        if (ctrl && key == GLFW.GLFW_KEY_V && editor().canPaste()) {
+            var pasted = editor().paste(2 * GRID, 2 * GRID);
             if (!pasted.isEmpty()) {
                 selected = pasted.getFirst();
                 picker = null;
                 edited();
                 host.rebuild();
-            } else reply = tr(ProgramPage.KEY + "full");
+            } else b().refuse(tr(ProgramPage.KEY + "full"), null);
             return true;
         }
         return false;
@@ -676,7 +678,7 @@ final class ControlProgramPage {
 
     void act(String key) {
         if (!key.equals("page:simple")) confirmSimple = false;
-        var node = selected == null ? null : editor.draft().node(selected);
+        var node = selected == null ? null : editor().draft().node(selected);
         switch (key) {
             case "page:simple" -> {
                 if (!holds(row) || !editing()) {
@@ -688,14 +690,14 @@ final class ControlProgramPage {
                     break;
                 }
                 confirmSimple = false;
-                submitted.put(send(null), generation);
+                session.sent(send(null), true);
                 host.simple();
                 return;
             }
             case "page:program" -> sub = ProgramPage.Page.PROGRAM;
             case "templates" -> sub = sub == ProgramPage.Page.TEMPLATES ? ProgramPage.Page.PROGRAM : ProgramPage.Page.TEMPLATES;
             case "clear" -> {
-                if (editor.replace(new ProgramDraft(editor.draft().enabled(), List.of(), List.of()))) {
+                if (editor().replace(new ProgramDraft(editor().draft().enabled(), List.of(), List.of()))) {
                     selected = null;
                     picker = null;
                     edited();
@@ -718,23 +720,19 @@ final class ControlProgramPage {
             }
             case "apply" -> apply();
             case "revert" -> {
-                editor.reset(running != null ? running : simpleLoop(row));
-                dirty = false;
-                moved = false;
-                reply = "";
-                refused = null;
-                typed.clear();
-                revision = row.getLong("revision");
-                if (selected != null && editor.draft().node(selected) == null) selected = null;
+                // One undoable step back to the running program (or the loop): Undo brings the draft back.
+                session.revert(() -> simpleLoop(row), row.getLong("revision"));
+                notice = null;
+                if (selected != null && editor().draft().node(selected) == null) selected = null;
             }
             case "undo" -> {
-                if (editor.undo()) after();
+                if (editor().undo()) after();
             }
             case "redo" -> {
-                if (editor.redo()) after();
+                if (editor().redo()) after();
             }
             case "use" -> {
-                if (editing() && editor.replace(ProgramTemplates.of(ProgramTemplates.Template.values()[template]))) {
+                if (editing() && editor().replace(ProgramTemplates.of(ProgramTemplates.Template.values()[template]))) {
                     selected = null;
                     picker = null;
                     edited();
@@ -745,28 +743,28 @@ final class ControlProgramPage {
             // Typed text was in the old unit: the entries show the draft again in the new one.
             case "unit:temperature" -> {
                 ClientConfig.temperature(ClientConfig.temperature().next());
-                typed.clear();
+                b().clearTyped();
             }
             case "unit:pressure" -> {
                 ClientConfig.pressure(ClientConfig.pressure().next());
-                typed.clear();
+                b().clearTyped();
             }
             case "unit:time" -> {
                 ClientConfig.flowTime(ClientConfig.flowTime().next());
-                typed.clear();
+                b().clearTyped();
             }
             case "delete" -> {
-                if (node != null && editing() && editor.remove(List.of(node.id()))) {
+                if (node != null && editing() && editor().remove(List.of(node.id()))) {
                     selected = null;
                     picker = null;
                     edited();
                 }
             }
             case "press" -> {
-                if (node != null && box != null) {
+                if (node != null && session.current() != null) {
                     long seq = host.nextSequence();
-                    presses.put(seq, node.id());
-                    ControlNetwork.press(host.menu(), seq, box, node.id());
+                    session.pressed(seq, node.id());
+                    ControlNetwork.press(host.menu(), seq, session.current(), node.id());
                 }
             }
             case "pick" -> {
@@ -806,16 +804,16 @@ final class ControlProgramPage {
                 var tag = UUID.fromString(arg);
                 var offered = List.<Dimension>of();
                 for (var in : tags(row, "inputs")) if (in.getUUID("id").equals(tag)) offered = ProgramReadings.offered(in.getString("unit"), in.getString("secondUnit"));
-                if (editor.pickTag(node.id(), tag, ProgramReadings.pickDimension(t, offered))) {
+                if (editor().pickTag(node.id(), tag, ProgramReadings.pickDimension(t, offered))) {
                     // A pick can change the unit of the entries downstream: their typed text is read again from the draft.
-                    typed.clear();
+                    b().clearTyped();
                     edited();
                 }
             } else {
                 int colon = arg.indexOf(':');
                 var output = ControlOutput.of(Long.parseLong(arg.substring(0, colon)), ControlOutput.Kind.valueOf(arg.substring(colon + 1)));
-                if (editor.pickHandle(node.id(), output)) {
-                    typed.clear();
+                if (editor().pickHandle(node.id(), output)) {
+                    b().clearTyped();
                     edited();
                 }
             }
@@ -823,42 +821,38 @@ final class ControlProgramPage {
             return;
         }
         if (key.startsWith("as:") && node.block() instanceof Block.Tag t) {
-            if (editor.pickTag(node.id(), t.tag(), Dimension.valueOf(key.substring(3)))) {
-                typed.clear();
+            if (editor().pickTag(node.id(), t.tag(), Dimension.valueOf(key.substring(3)))) {
+                b().clearTyped();
                 edited();
             }
             return;
         }
         var next = ProgramPanel.pressed(node.block(), key);
-        if (next != null && editor.set(node.id(), next, null)) {
-            typed.keySet().removeIf(k -> k.startsWith(node.id() + ":"));
+        if (next != null && editor().set(node.id(), next, null)) {
+            b().clearTyped(node.id());
             edited();
         }
     }
 
     private void after() {
-        dirty = true;
-        generation++;
-        typed.clear();
-        if (selected != null && editor.draft().node(selected) == null) selected = null;
+        session.stepped();
+        notice = null;
+        if (selected != null && editor().draft().node(selected) == null) selected = null;
     }
 
     /** Apply: the draft checked as the server will check it, then sent whole. Apply stays usable while an earlier one waits. */
     private void apply() {
-        if (!editing() || box == null) return;
-        var d = editor.draft();
+        if (!editing() || session.current() == null) return;
+        var d = editor().draft();
         var refusal = d.refusal(catalog());
         if (refusal != null) {
-            reply = refusal.words();
-            refused = refusal.block();
+            b().refuse(refusal.words(), refusal.block());
             return;
         }
         try {
-            submitted.put(send(facts(d).save()), generation);
-            reply = "";
-            refused = null;
+            session.sent(send(facts(d).save()), false);
         } catch (IllegalArgumentException invalid) {
-            reply = tr("control.invalid");
+            b().refuse(tr("control.invalid"), null);
         }
     }
 
@@ -870,40 +864,13 @@ final class ControlProgramPage {
 
     private long send(@Nullable CompoundTag program) {
         long seq = host.nextSequence();
-        ControlNetwork.program(host.menu(), seq, box, revision, program);
+        ControlNetwork.program(host.menu(), seq, session.current(), session.revision(), program);
         return seq;
     }
 
     /** An answer of the server; whether it was one of this page's. */
     boolean answer(ControlMenuCommands.Result result) {
-        var press = presses.remove(result.sequence());
-        if (press != null) {
-            if (!result.text().equals("APPLIED")) {
-                reply = result.text();
-                refused = press;
-            }
-            return true;
-        }
-        var sent = submitted.remove(result.sequence());
-        if (sent == null) return false;
-        boolean applied = result.text().equals("APPLIED");
-        if (applied || result.text().equals("CHANGED")) revision = Math.max(revision, result.revision());
-        if (applied) {
-            if (sent == generation) {
-                dirty = false;
-                moved = false;
-                typed.clear();
-            }
-            reply = "";
-            refused = null;
-        } else {
-            reply = result.text();
-            int space = reply.lastIndexOf(' ');
-            String last = space < 0 ? "" : reply.substring(space + 1);
-            refused = editor.draft().node(last) != null ? last : null;
-            if (result.text().equals("CHANGED")) moved = true;
-        }
-        return true;
+        return session.answer(result.sequence(), result.revision(), result.text());
     }
 
     /** Moves the panel's and the list's widgets to where their views show them, before they draw. */
@@ -924,6 +891,6 @@ final class ControlProgramPage {
 
     /** Whether the page waits for an answer. */
     boolean pending() {
-        return !submitted.isEmpty() || !presses.isEmpty();
+        return session.pending();
     }
 }

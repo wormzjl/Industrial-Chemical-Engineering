@@ -202,6 +202,11 @@ public final class ProgramEditor {
      * another block has it. A renamed memory block starts from its initial cells at Apply.
      */
     public boolean rename(String id, String name) {
+        return rename(id, name, null);
+    }
+
+    /** {@link #rename(String, String)}; renames typed in one entry share {@code key} and coalesce into one step. */
+    public boolean rename(String id, String name, @Nullable String key) {
         if (!ID.matcher(name).matches() || draft.node(name) != null) return false;
         var nodes = new ArrayList<ProgramDraft.Node>();
         for (var n : draft.nodes()) {
@@ -216,7 +221,7 @@ public final class ProgramEditor {
         for (var w : draft.wires())
             wires.add(new Wire(w.from().equals(id) ? name : w.from(), w.out(), w.to().equals(id) ? name : w.to(), w.in()));
         if (draft.node(id) != null) count(new ProgramDraft(draft.enabled(), nodes, wires));
-        return draft.node(id) != null && apply(new ProgramDraft(draft.enabled(), nodes, wires), null);
+        return draft.node(id) != null && apply(new ProgramDraft(draft.enabled(), nodes, wires), key);
     }
 
     /** Sets the program's run switch. */

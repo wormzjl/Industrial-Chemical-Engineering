@@ -142,7 +142,16 @@ class ProgramDiagramTest {
                     }
                     for (int i = 0; i < part.ins().size(); i++)
                         assertEquals(new ProgramDiagram.Pin(part.id(), false, i), diagram.hit(f, f.x(part.x()), f.y(part.pinY(i))).pin(), part.id());
+                    // The drawn square sits inside the hit box; the pin's own point is on it.
+                    for (int i = 0; i < part.ins().size(); i++) {
+                        var pin = new ProgramDiagram.Pin(part.id(), false, i);
+                        assertTrue(diagram.onDrawnPin(f, pin, f.x(part.x()), f.y(part.pinY(i))), part.id());
+                        var drawn = ProgramDiagram.drawnPinRect(f, part, false, i);
+                        assertTrue(drawn.w() <= ProgramDiagram.pinRect(f, part, false, i).w() + 2, part.id() + " at " + z);
+                        assertFalse(diagram.onDrawnPin(f, pin, drawn.right() + 1, drawn.y() + drawn.h() / 2.0), part.id());
+                    }
                     var r = ProgramDiagram.canvasRect(f, part);
+                    assertEquals(part.id(), diagram.blockAt(f, r.x() + r.w() / 2.0, r.y() + r.h() / 2.0));
                     // The block's middle, away from its pins, hits the block.
                     assertEquals(new ProgramDiagram.Hit(part.id(), null), diagram.hit(f, r.x() + r.w() / 2.0, r.y() + r.h() / 2.0), part.id());
                 }
