@@ -13,6 +13,7 @@ import com.wormzjl.icheme.science.control.Wire;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -105,11 +106,40 @@ public final class ProgramDiagram {
     private final Input in;
     private final Measure m;
     private final Map<String, Part> parts = new LinkedHashMap<>();
+    /** The draft's and the running program's blocks by id, the running wires, and each block's difference: looked up, not searched. */
+    private final Map<String, ProgramDraft.Node> nodes = new HashMap<>(), was = new HashMap<>();
+    private final Set<Wire> wasWires = new HashSet<>();
+    private final Map<String, Boolean> differs = new HashMap<>();
+    /** Each drawn wire's colour and whether it carries a state, in the draft's wire order. */
+    private final int[] wireColours;
+    private final boolean[] wireStates;
+    /** The value labels: each output's first wire's value text and colour, made once with the diagram. */
+    private final List<Label> labels = new ArrayList<>();
+
+    /** A value label: output {@code out} of block {@code from}, its text and its colour. */
+    record Label(String from, int out, String text, int colour) {}
 
     public ProgramDiagram(Input in, Measure m) {
         this.in = in;
         this.m = m;
+        for (var node : in.draft().nodes()) nodes.put(node.id(), node);
+        if (in.running() != null) {
+            for (var node : in.running().nodes()) was.put(node.id(), node);
+            wasWires.addAll(in.running().wires());
+        }
         for (var node : in.draft().nodes()) parts.put(node.id(), part(node));
+        var wires = in.draft().wires();
+        wireColours = new int[wires.size()];
+        wireStates = new boolean[wires.size()];
+        var shown = new HashSet<String>();
+        for (int i = 0; i < wires.size(); i++) {
+            var wire = wires.get(i);
+            wireColours[i] = colour(wire);
+            wireStates[i] = state(wire.from(), wire.out());
+            if (!shown.add(wire.from() + ":" + wire.out())) continue;
+            var v = value(wire.from(), wire.out());
+            if (v != null) labels.add(new Label(wire.from(), wire.out(), valueText(v), wireColours[i] == NUMBER ? Palette.TEXT : wireColours[i]));
+        }
     }
 
     public Map<String, Part> parts() {
@@ -126,14 +156,16 @@ public final class ProgramDiagram {
     /** Whether node {@code id} of the draft differs from the running program's block of that id (or there is none). */
     public boolean differs(String id) {
         if (in.running() == null) return true;
-        var now = in.draft().node(id);
-        var was = in.running().node(id);
-        return now == null || was == null || !now.block().equals(was.block()) || !java.util.Objects.equals(now.handle(), was.handle());
+        return differs.computeIfAbsent(id, k -> {
+            var now = nodes.get(k);
+            var before = was.get(k);
+            return now == null || before == null || !now.block().equals(before.block()) || !java.util.Objects.equals(now.handle(), before.handle());
+        });
     }
 
     /** Whether {@code wire} of the draft differs from the running program's (it has no such wire, or either end differs). */
     public boolean differs(Wire wire) {
-        return in.running() == null || !in.running().wires().contains(wire) || differs(wire.from()) || differs(wire.to());
+        return in.running() == null || !wasWires.contains(wire) || differs(wire.from()) || differs(wire.to());
     }
 
     /** The value output {@code out} of block {@code id} gave at the last scan, or null (none yet, or the block differs). */
@@ -240,7 +272,7 @@ public final class ProgramDiagram {
     boolean state(String id, int out) {
         var v = in.values().get(id);
         if (!differs(id) && v != null && out < v.size()) return v.get(out).dimension() == Dimension.STATE;
-        var node = in.draft().node(id);
+        var node = nodes.get(id);
         return node != null && STATES.contains(node.kind());
     }
 
@@ -269,6 +301,13 @@ public final class ProgramDiagram {
     /** The value labels the glass draws at {@code f}: each output's first wire's value, clear of every block and caption. */
     public List<FlowsheetPainter.Placed> values(FlowsheetPainter p, Frame f) {
         var out = new ArrayList<FlowsheetPainter.Placed>();
+        for (var placed : place(p, f)) if (placed != null) out.add(placed);
+        return out;
+    }
+
+    /** The labels placed at {@code f}, one a label in {@link #labels}' order, null where one found no room; none where the zoom shows none. */
+    private List<FlowsheetPainter.Placed> place(FlowsheetPainter p, Frame f) {
+        var out = new ArrayList<FlowsheetPainter.Placed>();
         if (!p.labels()) return out;
         for (var part : parts.values()) {
             p.take(canvasRect(f, part));
@@ -277,19 +316,14 @@ public final class ProgramDiagram {
                 p.take(new Rect(f.x(cr.x()), f.y(cr.y()), Math.max(1, (int) Math.ceil(cr.w() * p.fontScale())), Math.max(1, (int) Math.ceil(cr.h() * p.fontScale()))));
             }
         }
-        var shown = new HashSet<String>();
-        for (var wire : in.draft().wires()) {
-            if (!shown.add(wire.from() + ":" + wire.out())) continue;
-            var v = value(wire.from(), wire.out());
-            if (v == null) continue;
-            var a = parts.get(wire.from());
-            String text = valueText(v);
-            int x = a.x() + a.w() + 4, y = a.pinY(wire.out());
+        for (var label : labels) {
+            var a = parts.get(label.from());
+            int x = a.x() + a.w() + 4, y = a.pinY(label.out());
             // A block's value stands over its wire; a source's under it, clear of the caption over the next source.
             int first = a.shape() == BlockKinds.Shape.BLOCK ? -6 : 6;
-            var placed = p.place(text, x, y + first, 0, 0);
-            if (placed == null) placed = p.place(text, x, y - first, 0, 0);
-            if (placed != null) out.add(placed);
+            var placed = p.place(label.text(), x, y + first, 0, 0);
+            if (placed == null) placed = p.place(label.text(), x, y - first, 0, 0);
+            out.add(placed);
         }
         return out;
     }
@@ -297,9 +331,11 @@ public final class ProgramDiagram {
     /** Draws the program at {@code f} on {@code c} (clipped by the caller to its glass). */
     public void draw(Canvas c, Frame f) {
         var p = new FlowsheetPainter(c, f.ox(), f.oy(), f.zoom(), 1);
-        for (var wire : in.draft().wires()) {
+        var wires = in.draft().wires();
+        for (int i = 0; i < wires.size(); i++) {
+            var wire = wires.get(i);
             if (!parts.containsKey(wire.from()) || !parts.containsKey(wire.to())) continue;
-            p.wire(route(wire), false, state(wire.from(), wire.out()), colour(wire));
+            p.wire(route(wire), false, wireStates[i], wireColours[i]);
         }
         boolean labels = p.labels();
         for (var part : parts.values()) {
@@ -316,22 +352,9 @@ public final class ProgramDiagram {
             } else p.label(part.text(), part.x() + part.w() / 2, part.y() + 7, .5f, part.look().text());
             p.label(part.caption(), part.x(), part.y() - 6, 0, Palette.MUTED);
         }
-        for (var placed : values(p, f)) {
-            var v = valueOf(placed.text());
-            placed.write(c, v);
-        }
-    }
-
-    /** A value label's colour: its wire's, a number in the text colour. */
-    private int valueOf(String text) {
-        for (var wire : in.draft().wires()) {
-            var v = value(wire.from(), wire.out());
-            if (v != null && valueText(v).equals(text)) {
-                int colour = colour(wire);
-                return colour == NUMBER ? Palette.TEXT : colour;
-            }
-        }
-        return Palette.TEXT;
+        // Each label in its own wire's colour, carried with it: no search by text.
+        var placed = place(p, f);
+        for (int i = 0; i < placed.size(); i++) if (placed.get(i) != null) placed.get(i).write(c, this.labels.get(i).colour());
     }
 
     private void pin(FlowsheetPainter p, Canvas c, Frame f, Part part, boolean out, int i) {

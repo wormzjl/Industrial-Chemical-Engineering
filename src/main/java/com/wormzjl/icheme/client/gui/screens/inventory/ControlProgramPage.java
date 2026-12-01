@@ -223,8 +223,32 @@ final class ControlProgramPage {
         return t.getList(key, Tag.TAG_COMPOUND).stream().map(x -> (CompoundTag) x).toList();
     }
 
-    /** The last scan's values by block id. */
+    // ---- caches: each is built again only when what it shows changes, never each frame --------------------------------------
+    private @Nullable CompoundTag valuesRow, catalogRow;
+    private Map<String, List<ProgramDiagram.Value>> valuesCache = Map.of();
+    private @Nullable ProgramDraft catalogDraft;
+    private @Nullable ProgramCompiler.Catalog catalogCache;
+    private Object[] diagramKey = {}, panelKey = {};
+    private @Nullable List<Column.Row> panelCache;
+    private @Nullable ProgramPanel.Input inputCache;
+
+    /** Whether two cache keys are one: drafts, rows, fonts and diagrams by identity (a change makes a new one), the rest by value. */
+    private static boolean matches(Object[] a, Object[] b) {
+        if (a.length != b.length) return false;
+        for (int i = 0; i < a.length; i++) {
+            var x = a[i];
+            if (x == b[i]) continue;
+            boolean byValue = x instanceof String || x instanceof ProgramUnits || x instanceof ProgramDiagram.Pin || x instanceof Boolean
+                    || x instanceof Integer || x instanceof Enum<?>;
+            if (!byValue || !x.equals(b[i])) return false;
+        }
+        return true;
+    }
+
+    /** The last scan's values by block id: read once a view. */
     private Map<String, List<ProgramDiagram.Value>> values() {
+        if (row == valuesRow) return valuesCache;
+        valuesRow = row;
         var out = new HashMap<String, List<ProgramDiagram.Value>>();
         for (var b : tags(row, "values")) {
             var list = new ArrayList<ProgramDiagram.Value>();
@@ -239,14 +263,17 @@ final class ControlProgramPage {
             }
             out.put(b.getString("block"), list);
         }
-        return out;
+        return valuesCache = out;
     }
 
     /** What the readings and handles of the view carry: the catalog a draft is checked against before Apply. */
     private ProgramCompiler.Catalog catalog() {
+        if (catalogCache != null && row == catalogRow && editor().draft() == catalogDraft) return catalogCache;
+        catalogRow = row;
+        catalogDraft = editor().draft();
         var readings = new HashMap<UUID, List<Dimension>>();
         for (var in : tags(row, "inputs")) readings.put(in.getUUID("id"), ProgramReadings.offered(in.getString("unit"), in.getString("secondUnit")));
-        return ProgramReadings.catalog(readings, editor().draft());
+        return catalogCache = ProgramReadings.catalog(readings, catalogDraft);
     }
 
     private final ProgramDiagram.Names names = new ProgramDiagram.Names() {
@@ -278,9 +305,14 @@ final class ControlProgramPage {
         return String.format(java.util.Locale.ROOT, "#%d", host);
     }
 
+    /** The glass's diagram: built again only when the draft, the view, the units, the selection, a refusal or an armed pin changes. */
     private ProgramDiagram diagram(Font font) {
+        var u = units();
+        Object[] key = {editor().draft(), running(), row, u, selected, b().refused(), wiring, font};
+        if (diagram != null && matches(key, diagramKey)) return diagram;
+        diagramKey = key;
         var sel = selected == null ? Set.<String>of() : Set.of(selected);
-        return diagram = new ProgramDiagram(new ProgramDiagram.Input(editor().draft(), running(), values(), names, units(), sel, b().refused(), wiring),
+        return diagram = new ProgramDiagram(new ProgramDiagram.Input(editor().draft(), running(), values(), names, u, sel, b().refused(), wiring),
                 GuiCanvas.measure(font));
     }
 
@@ -331,8 +363,14 @@ final class ControlProgramPage {
         if (selected == null) return null;
         var node = editor().draft().node(selected);
         if (node == null) return null;
-        if (picker != null && editing()) return pickerRows(node);
-        return ProgramPanel.rows(panelInput(node), TEXTS);
+        // Built again only when the diagram (draft, view, units, selection), the picker or the device page changes.
+        Object[] key = {diagram(host.font()), picker, filter, requestedPage, editing()};
+        if (panelCache == null || !matches(key, panelKey)) {
+            panelKey = key;
+            inputCache = panelInput(node);
+            panelCache = picker != null && editing() ? pickerRows(node) : ProgramPanel.rows(inputCache, TEXTS);
+        }
+        return panelCache;
     }
 
     private ProgramPanel.Input panelInput(ProgramDraft.Node node) {
@@ -345,7 +383,7 @@ final class ControlProgramPage {
             for (var r : tags(row, "inputs")) if (r.getUUID("id").equals(t.tag())) offered = ProgramReadings.offered(r.getString("unit"), r.getString("secondUnit"));
         } else if (node.block() instanceof Block.Handle) reading = node.handle() == null ? tr(ProgramPage.KEY + "pick_handle") : names.handle(node.handle());
         var shown = new ArrayList<String>();
-        var d = diagram == null ? diagram(host.font()) : diagram;
+        var d = diagram(host.font());
         for (int i = 0; i < node.block().outputs(); i++) {
             var v = d.value(node.id(), i);
             shown.add(v == null ? "—" : d.valueText(v));
@@ -389,7 +427,7 @@ final class ControlProgramPage {
         var node = selected == null ? null : editor().draft().node(selected);
         if (node != null) {
             var u = units();
-            var shown = ProgramPanel.fields(node, u, ProgramReadings.in(editor().draft(), node.id(), catalog()));
+            var shown = ProgramPanel.fields(node, u, panelRows() != null && inputCache != null ? inputCache.in() : null);
             box.setValue(b().typed(selected + ":" + f.key(), shown.getOrDefault(f.key(), "")));
         }
         box.setEditable(editing());
@@ -427,8 +465,8 @@ final class ControlProgramPage {
     String signature() {
         var node = selected == null ? null : editor().draft().node(selected);
         String panelPart = "";
-        if (node != null) {
-            var in = panelInput(node);
+        if (node != null && panelRows() != null && inputCache != null) {
+            var in = inputCache;
             panelPart = node.block() + ":" + in.editor() + ":" + in.in() + ":" + in.reading() + ":" + in.offered() + ":" + in.pressable() + ":" + picker + ":" + filter
                     + ":" + row.getInt("inputPage") + ":" + row.getInt("outputPage") + ":" + tags(row, "inputs").size() + ":" + tags(row, "outputs");
         }
@@ -558,7 +596,7 @@ final class ControlProgramPage {
         }
         if (!glassInside().contains(x, y)) return false;
         var f = view.frame();
-        var d = diagram == null ? diagram(host.font()) : diagram;
+        var d = diagram(host.font());
         var hit = d.hit(f, x, y);
         // A wired input unwires only on its drawn square: where its larger hit box covers a block's edge, the block wins.
         if (hit.pin() != null && !hit.pin().out() && wiring == null && editor().draft().into(hit.pin().id(), hit.pin().index()) != null

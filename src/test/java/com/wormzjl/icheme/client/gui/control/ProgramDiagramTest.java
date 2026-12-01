@@ -214,4 +214,31 @@ class ProgramDiagramTest {
         assertTrue(Double.isNaN(u.parse("abc", Dimension.NUMBER)));
         assertEquals(Double.POSITIVE_INFINITY, u.parse("∞", Dimension.MASS_FLOW));
     }
+
+    @Test
+    void drawingAFullProgramFormatsNothing() {
+        // 64 blocks: a constant and 63 lines in a chain, each with its value; the draft is the running program.
+        var nodes = new ArrayList<ProgramDraft.Node>();
+        var wires = new ArrayList<com.wormzjl.icheme.science.control.Wire>();
+        nodes.add(new ProgramDraft.Node(new Block.Constant("c", Dimension.PRESSURE, 1), 0, 0, null));
+        for (int i = 1; i < 64; i++) {
+            nodes.add(new ProgramDraft.Node(new Block.Linear("l" + i, 1, i, Dimension.PRESSURE), 90 * i, (i % 4) * 40, null));
+            wires.add(new com.wormzjl.icheme.science.control.Wire(i == 1 ? "c" : "l" + (i - 1), 0, "l" + i, 0));
+        }
+        var d = new ProgramDraft(true, nodes, wires);
+        var values = new HashMap<String, List<ProgramDiagram.Value>>();
+        for (int i = 0; i < 64; i++) values.put(i == 0 ? "c" : "l" + i, List.of(new ProgramDiagram.Value(1000 + i, true, Dimension.PRESSURE)));
+        int[] asked = {0};
+        var counting = new ProgramDiagram.Names() {
+            public String reading(UUID tag) { return "T"; }
+            public String handle(ControlOutput output) { return "CV"; }
+            public String text(String key) { asked[0]++; return key; }
+        };
+        var diagram = new ProgramDiagram(new ProgramDiagram.Input(d, d, values, counting, ProgramUnits.SI, Set.of(), null, null), M);
+        assertTrue(asked[0] > 0, "the labels' texts are made with the diagram");
+        asked[0] = 0;
+        for (double z : ProgramView.steps()) diagram.draw(new Texts(), new ProgramDiagram.Frame(0, 0, z));
+        // A value text asks for the words on and off: before, a frame made 63 texts and searched up to 2016 more for colours.
+        assertEquals(0, asked[0], "a frame makes no value text");
+    }
 }
