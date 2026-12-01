@@ -475,6 +475,20 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   and branch `claude/control-page-5f7d4a`, which first merges the batch branch at `9a6d36e74`). It reports at most
   every 50 minutes; its branch merges into the batch branch only on the owner's word.
 
+- 2026-12-02, 00:34: owner, "main has moved, merge it and finish the job while i'm asleep". `main` at `1dfdd5a16`
+  (0.38.4, the equipment visual refinements batch, 346 files) merged into the batch branch as `c09b5a4af`. Conflicts
+  in five documents only (the index, four code guide chapters), resolved with main's text and the batch's rows; the
+  code merged by itself and compiles (main, test, GameTest); no test run on the merge. *Read*: main did not move the
+  wire protocol (`icheme-31` is still the batch's alone) or a format row the batch touches. Main's new GUI rule
+  (`gui-creation`: every label written out, no abbreviations; units, tags and acronym names stay) applies to the
+  batch's screens: a sweep of the control screens' texts is due before the batch's merge.
+  **The night's working rule, the main thread's reading of the owner's words** (open to correction): the batch's
+  remaining packages go to the one live sub-thread (`control-page`, Opus high) one after another, each on a written
+  brief, with no further ask; the main thread reviews every report against its diff and merges a reviewed branch
+  into the batch branch (compile only); design choices are taken and recorded here with their sheets, to be judged
+  on waking. Not taken without the owner: a merge to `main`, a push, a version bump, merge preparation and the final
+  lane, a second thread or a subagent, an in-game check.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
