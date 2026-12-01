@@ -377,7 +377,7 @@ final class ControlPublication {
             var r = world.registrations().get(host);
             return r != null && r.device().stillPot();
         };
-        var holders = holders(facts.panels(), ControlService.stopped(facts.panels(), facts.heldPanels(), stillPot), stillPot);
+        var holders = holders(facts.panels(), ControlService.stopped(facts.panels(), facts.heldPanels(), stillPot, hosts::hostsController), stillPot);
         for (var p : visible) {
             // A box's saved record: its settings and, where it holds one, its program's saved form ("program").
             var row = p.save();

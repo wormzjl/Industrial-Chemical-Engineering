@@ -638,10 +638,13 @@ final class ControlHosts {
         return device != null && hostsController(device.control());
     }
 
-    /** Whether registered host {@code host} may hold a controller of its own now. */
+    /**
+     * Whether registered host {@code host} may hold a controller of its own now: its law allows one, and no running column
+     * works it as a boundary valve (its law stays the player's there, but the column sets its flow).
+     */
     boolean hostsController(long host) {
         var r = world.registrations().get(host);
-        return r != null && hostsController(r.device());
+        return r != null && hostsController(r.device()) && !world.columnBoundary(host);
     }
 
     /** The data port registered for an equipment host, or null. */

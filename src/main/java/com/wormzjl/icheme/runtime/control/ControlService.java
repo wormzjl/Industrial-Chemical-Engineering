@@ -336,7 +336,7 @@ public final class ControlService {
         committed.clear();
         // Before the first cadence nothing has started: that cadence scans every box.
         if (inputs == null) return;
-        var boxes = ControlDue.atCommit(facts.panels(), stopped(facts.panels(), facts.heldPanels(), this::stillPot), inputs, islands, due);
+        var boxes = ControlDue.atCommit(facts.panels(), stopped(), inputs, islands, due);
         if (boxes.isEmpty()) return;
         var ids = new HashSet<UUID>();
         for (var panel : boxes) ids.add(panel.id());
@@ -412,6 +412,8 @@ public final class ControlService {
      * hold a controller opens nothing. A menu change: no process update.
      */
     public void openHosted(net.minecraft.server.level.ServerPlayer player, long host, net.minecraft.core.BlockPos position) {
+        // A running column's boundary valve opens nothing, as a valve its equipment works.
+        if (!hosts.hostsController(host)) return;
         var r = world.registrations().get(host);
         var panel = hostedPanel(facts, host, r == null ? null : r.device().control(),
                 player.level().dimension().location().toString(), position);
@@ -669,7 +671,7 @@ public final class ControlService {
         var panels = new HashSet<UUID>();
         for (var panel : facts.panels()) panels.add(panel.id());
         // A built-in controller that yields to a box (brief 7) does not run either: the set moving makes every box due.
-        var held = Set.copyOf(stopped(facts.panels(), facts.heldPanels(), this::stillPot));
+        var held = Set.copyOf(stopped());
         boolean changed = !started || edited || busMoved || !panels.equals(knownPanels) || !held.equals(knownHeld);
         started = true;
         knownPanels = panels;
@@ -872,11 +874,37 @@ public final class ControlService {
 
     /** The panels that do not run: the held ones and the built-in controllers that yield to a box ({@link #yielding}). */
     static Set<UUID> stopped(Collection<ControlFacts.Panel> panels, Set<UUID> held, java.util.function.LongPredicate stillPot) {
-        var yielding = yielding(panels, held, stillPot);
-        if (yielding.isEmpty()) return held;
+        return stopped(panels, held, stillPot, host -> true);
+    }
+
+    /**
+     * The panels that do not run: the held ones, the built-in controllers whose host may not hold one now ({@link #reserved}),
+     * and the built-in controllers that yield to a box ({@link #yielding}).
+     */
+    static Set<UUID> stopped(Collection<ControlFacts.Panel> panels, Set<UUID> held, java.util.function.LongPredicate stillPot,
+                             java.util.function.LongPredicate hostable) {
+        var reserved = reserved(panels, held, hostable);
         var out = new HashSet<>(held);
-        out.addAll(yielding.keySet());
+        out.addAll(reserved);
+        out.addAll(yielding(panels, out, stillPot).keySet());
+        return out.size() == held.size() ? held : out;
+    }
+
+    /**
+     * The built-in controllers, not held, whose host may not hold one now ({@code hostable} false: equipment or a running
+     * column came to work the valve). They do not run and hold no claim; they read OUTPUT RESERVED and run again when their
+     * host may hold one again.
+     */
+    static Set<UUID> reserved(Collection<ControlFacts.Panel> panels, Set<UUID> held, java.util.function.LongPredicate hostable) {
+        var out = new HashSet<UUID>();
+        for (var panel : panels)
+            if (panel.hosted() && !held.contains(panel.id()) && !hostable.test(panel.host())) out.add(panel.id());
         return out;
+    }
+
+    /** {@link #stopped} on the live facts. */
+    private Set<UUID> stopped() {
+        return stopped(facts.panels(), facts.heldPanels(), this::stillPot, hosts::hostsController);
     }
 
     /** A yielding built-in controller's status: {@code HELD BY} the box's name, else its controller id. */
@@ -982,8 +1010,10 @@ public final class ControlService {
      */
     private void runControllers(
             Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings, Set<UUID> due, boolean cadence) {
-        var yielding = yielding(facts.panels(), facts.heldPanels(), this::stillPot);
+        var reserved = reserved(facts.panels(), facts.heldPanels(), hosts::hostsController);
         var stopped = new HashSet<>(facts.heldPanels());
+        stopped.addAll(reserved);
+        var yielding = yielding(facts.panels(), stopped, this::stillPot);
         stopped.addAll(yielding.keySet());
         var claims = claimCounts(facts.panels(), stopped, this::stillPot);
         var running = new HashSet<UUID>();
@@ -997,6 +1027,11 @@ public final class ControlService {
             boolean blocked = facts.heldPanel(panel.id());
             if (!ControlDue.running(panel, blocked)) {
                 if (cadence) status(panel.id(), blocked ? "HELD" : "OFF");
+                continue;
+            }
+            // A built-in controller whose host may not hold one now (brief 7 review): it does not run and its plans go.
+            if (reserved.contains(panel.id())) {
+                if (cadence) status(panel.id(), "OUTPUT RESERVED");
                 continue;
             }
             // A built-in controller a box holds (brief 7): it does not run and its plans go, as an OFF box's; it resumes by

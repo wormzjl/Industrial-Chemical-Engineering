@@ -218,6 +218,28 @@ class HostedPanelTest {
         assertEquals(2, ControlService.claimCounts(hosts, ControlService.stopped(hosts, Set.of(), host -> false), host -> false).get(ControlService.Claim.of(FLOW)));
     }
 
+    @Test
+    void aBuiltInControllerWhoseHostMayNoLongerHoldOneDoesNotRunHoldsNoClaimAndRunsAgainAfter() {
+        var on = own(12, true, 12);
+        var box = box(1, "FIC-7", true, 14);
+        var panels = java.util.List.of(on, box);
+        // Host 12 became a running column's boundary valve (or its equipment came to work it): reserved, out of the counts.
+        java.util.function.LongPredicate worked = host -> host != 12;
+        assertEquals(Set.of(on.id()), ControlService.reserved(panels, Set.of(), worked));
+        var stopped = ControlService.stopped(panels, Set.of(), host -> false, worked);
+        assertEquals(Set.of(on.id()), stopped);
+        assertNull(ControlService.claimCounts(panels, stopped, host -> false).get(ControlService.Claim.of(FLOW)), "it holds no claim");
+        assertEquals("HAND", ControlPublication.mode(FLOW, ControlPublication.holders(panels, stopped, host -> false).get(ControlService.Claim.of(FLOW))),
+                "nobody holds the valve's handle: its own law, or the column, acts");
+        // A held one stays held, not reserved; a box is never reserved.
+        assertEquals(Set.of(), ControlService.reserved(panels, Set.of(on.id()), worked));
+        assertEquals(Set.of(), ControlService.reserved(java.util.List.of(box(2, "B", true, 12)), Set.of(), host -> false));
+        // The host may hold one again: it runs and holds its claim.
+        var again = ControlService.stopped(panels, Set.of(), host -> false, host -> true);
+        assertEquals(Set.of(), again);
+        assertEquals(1, ControlService.claimCounts(panels, again, host -> false).get(ControlService.Claim.of(FLOW)));
+    }
+
     // ---- step 4: 32 blocks a built-in controller ------------------------------------------------------------------------
 
     /** A plant with nothing on it: a program of constants reads none of it. */
