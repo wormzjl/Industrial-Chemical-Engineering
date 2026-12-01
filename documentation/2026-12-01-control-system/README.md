@@ -386,6 +386,23 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   `ControlTemplates.dimension`; then the main, test and GameTest sources compile. No test run on the merge. The
   reading picker's filter `A` takes fraction readings (*read*), so a composition channel can be picked in a program.
 
+- 2026-12-01, 22:44: owner, "Built-in controllers": brief 7 written (`tmp/control-briefs/BRIEFS.md`), package 4's
+  first part, a valve's own controller. The main thread's design, open to the owner's veto: a built-in controller is a
+  panel of the control store that its equipment hosts (`Panel` gains the appended fact field `host`; format 7 stays),
+  so the simple form, programs, scan on change, plans, claims and both pages serve it with no second mechanism. Its
+  bus endpoint is its host's own data port; it always reaches its own host. Modes are who holds the claim, with no new
+  saved state: HAND the registry setting, AUTO the host's own panel, REMOTE a control box, which wins (the hosted
+  panel reads `HELD BY` and resumes when the box lets go). 32 blocks (D8). Hosts in this part: a control valve that no
+  equipment or column works, and an automated shutoff valve. The valve's registry law and `ValveSignal` are not
+  changed. Screens: the valve's screen gains Overview | Control | Program; Control and Program open the control panel
+  screen on the hosted panel. Two differences to judge on the sheets: the Control tab keeps the shipped Simple page's
+  one column (sheet 09 draws two), and a hosted panel that was opened and never enabled shows on a DCS as an off loop.
+  *Read* before the brief: `ControlService` (`loaded`, `accessible`, `applyEdits`, `claims`, `claimCounts`,
+  `runControllers`), `ControlFacts` (`heldPanel` is a set that only `RegistryRealignment` fills), `ControlHosts`,
+  `ControlPublication.holders`, `ValveSignal`, `ControlOutputs.resolve`. Later parts of package 4: drives and the
+  generator's chain; heat units and the pages whose set points become handles. Not started: the sub-thread waits for
+  the owner's approval.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
