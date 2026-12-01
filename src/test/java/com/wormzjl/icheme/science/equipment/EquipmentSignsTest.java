@@ -96,7 +96,8 @@ class EquipmentSignsTest {
             if (plan.plates().isEmpty()) continue;
             var keep = new ArrayList<double[]>();
             var services = ShapeRasterizer.services(shape);
-            var sockets = new ArrayList<SocketGeometry.Socket>(services.powers());
+            var sockets = new ArrayList<SocketGeometry.Socket>();
+            if (services.power() != null) sockets.add(services.power());
             if (services.data() != null) sockets.add(services.data());
             for (var s : sockets) {
                 var n = LineGeometry.step(s.face());

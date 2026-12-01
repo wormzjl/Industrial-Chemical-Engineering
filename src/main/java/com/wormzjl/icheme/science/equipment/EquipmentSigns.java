@@ -257,7 +257,7 @@ public final class EquipmentSigns {
             }
             var sockets = new ArrayList<SocketGeometry.Socket>();
             if (services.data() != null) sockets.add(services.data());
-            sockets.addAll(services.powers());
+            if (services.power() != null) sockets.add(services.power());
             for (var s : sockets) {
                 var n = LineGeometry.step(s.face());
                 double[] p = {s.x(), s.y(), s.z()}, q = plus(p, scale(n, SOCKET_ROOM));
