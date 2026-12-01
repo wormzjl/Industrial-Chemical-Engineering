@@ -160,6 +160,7 @@ final class ControlProgramPage {
             reply = "";
             refused = null;
             confirmSimple = false;
+            typed.clear();
             sub = ProgramPage.Page.PROGRAM;
             runningTag = null;
             revision = -1;
@@ -262,12 +263,7 @@ final class ControlProgramPage {
     private ProgramCompiler.Catalog catalog() {
         var readings = new HashMap<UUID, List<Dimension>>();
         for (var in : tags(row, "inputs")) readings.put(in.getUUID("id"), ProgramReadings.offered(in.getString("unit"), in.getString("secondUnit")));
-        // A reading the page does not list now (another page) keeps the dimension its block asks for.
-        for (var node : editor.draft().nodes())
-            if (node.block() instanceof Block.Tag t && !readings.containsKey(t.tag())) readings.put(t.tag(), List.of(t.dimension()));
-        var handles = new HashMap<UUID, Dimension>();
-        for (var node : editor.draft().nodes()) if (node.handle() != null) handles.put(node.handle().id(), node.handle().dimension());
-        return ProgramDraft.catalog(readings, handles);
+        return ProgramReadings.catalog(readings, editor.draft());
     }
 
     private final ProgramDiagram.Names names = new ProgramDiagram.Names() {
@@ -547,8 +543,7 @@ final class ControlProgramPage {
         if (onZoomKeys(x, y)) return false;
         if (button != 0) return false;
         if (editing()) {
-            var well = ProgramPage.tileWell(layout);
-            var kind = ProgramPage.tileAt(ProgramPage.tiles(layout, inset(well), family, first), x, y);
+            var kind = ProgramPage.tileAt(ProgramPage.shownTiles(layout, skin(), family, first), x, y);
             if (kind != null) {
                 armed = armed == kind ? null : kind;
                 wiring = null;
@@ -595,10 +590,6 @@ final class ControlProgramPage {
         }
         if (!Objects.equals(before, selected)) host.rebuild();
         return true;
-    }
-
-    private static Rect inset(Rect well) {
-        return new Rect(well.x() + 1, well.y() + 1, well.w() - 2, well.h() - 2);
     }
 
     private static int snap(double design) {
@@ -715,9 +706,9 @@ final class ControlProgramPage {
                 view.zoom(key.equals("zoom_in") ? ProgramView.STEP : 1 / ProgramView.STEP, b.x() + b.w() / 2.0, b.y() + b.h() / 2.0);
             }
             case "fit" -> fitted = false;
-            case "tiles:prev" -> first = Math.max(0, first - Math.max(1, ProgramPage.tiles(layout, inset(ProgramPage.tileWell(layout)), family, first).size()));
+            case "tiles:prev" -> first = Math.max(0, first - Math.max(1, ProgramPage.shownTiles(layout, skin(), family, first).size()));
             case "tiles:next" -> {
-                int shown = ProgramPage.tiles(layout, inset(ProgramPage.tileWell(layout)), family, first).size();
+                int shown = ProgramPage.shownTiles(layout, skin(), family, first).size();
                 int count = BlockKinds.family(BlockKinds.Family.values()[family]).size();
                 if (first + shown < count) first += shown;
             }
@@ -751,9 +742,19 @@ final class ControlProgramPage {
                 }
                 sub = ProgramPage.Page.PROGRAM;
             }
-            case "unit:temperature" -> ClientConfig.temperature(ClientConfig.temperature().next());
-            case "unit:pressure" -> ClientConfig.pressure(ClientConfig.pressure().next());
-            case "unit:time" -> ClientConfig.flowTime(ClientConfig.flowTime().next());
+            // Typed text was in the old unit: the entries show the draft again in the new one.
+            case "unit:temperature" -> {
+                ClientConfig.temperature(ClientConfig.temperature().next());
+                typed.clear();
+            }
+            case "unit:pressure" -> {
+                ClientConfig.pressure(ClientConfig.pressure().next());
+                typed.clear();
+            }
+            case "unit:time" -> {
+                ClientConfig.flowTime(ClientConfig.flowTime().next());
+                typed.clear();
+            }
             case "delete" -> {
                 if (node != null && editing() && editor.remove(List.of(node.id()))) {
                     selected = null;
@@ -805,18 +806,27 @@ final class ControlProgramPage {
                 var tag = UUID.fromString(arg);
                 var offered = List.<Dimension>of();
                 for (var in : tags(row, "inputs")) if (in.getUUID("id").equals(tag)) offered = ProgramReadings.offered(in.getString("unit"), in.getString("secondUnit"));
-                var dimension = offered.isEmpty() || offered.contains(t.dimension()) && !t.tag().equals(BlockKinds.UNPICKED) ? t.dimension() : offered.getFirst();
-                if (editor.pickTag(node.id(), tag, dimension)) edited();
+                if (editor.pickTag(node.id(), tag, ProgramReadings.pickDimension(t, offered))) {
+                    // A pick can change the unit of the entries downstream: their typed text is read again from the draft.
+                    typed.clear();
+                    edited();
+                }
             } else {
                 int colon = arg.indexOf(':');
                 var output = ControlOutput.of(Long.parseLong(arg.substring(0, colon)), ControlOutput.Kind.valueOf(arg.substring(colon + 1)));
-                if (editor.pickHandle(node.id(), output)) edited();
+                if (editor.pickHandle(node.id(), output)) {
+                    typed.clear();
+                    edited();
+                }
             }
             picker = null;
             return;
         }
         if (key.startsWith("as:") && node.block() instanceof Block.Tag t) {
-            if (editor.pickTag(node.id(), t.tag(), Dimension.valueOf(key.substring(3)))) edited();
+            if (editor.pickTag(node.id(), t.tag(), Dimension.valueOf(key.substring(3)))) {
+                typed.clear();
+                edited();
+            }
             return;
         }
         var next = ProgramPanel.pressed(node.block(), key);

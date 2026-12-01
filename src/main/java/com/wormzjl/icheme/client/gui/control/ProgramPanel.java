@@ -227,6 +227,9 @@ public final class ProgramPanel {
      */
     public static @Nullable Block entered(ProgramDraft.Node node, String key, String typed, ProgramUnits u, @Nullable Dimension in) {
         var b = node.block();
+        // The text the entry shows for the block's own value (rounded for the eye) is that value: an entry put back as it was
+        // shown changes nothing.
+        if (typed.strip().equals(fields(node, u, in).get(key))) return b;
         try {
             if (key.equals("text") && b instanceof Block.Alarm a) return new Block.Alarm(a.id(), a.priority(), typed);
             if (key.equals("published") && b instanceof Block.Publish p) return new Block.Publish(p.id(), typed);

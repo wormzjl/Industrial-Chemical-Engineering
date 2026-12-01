@@ -53,7 +53,11 @@ public record ProgramUnits(TemperatureUnit temperature, PressureUnit pressure, F
         };
     }
 
-    /** A number as an entry shows it: the shortest of up to four significant figures; infinite limits as {@code ∞}. */
+    /**
+     * A number as an entry and a wire show it: three or four significant figures from 1 up (all of a whole number from 1000),
+     * four below 1 ({@code 0.001230}, {@code 1.230e-05}); infinite limits as {@code ∞}. An entry shown so and not edited keeps its
+     * block's own value ({@link ProgramPanel#entered}).
+     */
     public static String number(double v) {
         if (Double.isNaN(v)) return "—";
         if (Double.isInfinite(v)) return v > 0 ? "∞" : "-∞";
@@ -62,8 +66,10 @@ public record ProgramUnits(TemperatureUnit temperature, PressureUnit pressure, F
         String s = a >= 1000 ? String.format(Locale.ROOT, "%.0f", v)
                 : a >= 100 ? String.format(Locale.ROOT, "%.1f", v)
                 : a >= 1 ? String.format(Locale.ROOT, "%.2f", v)
-                : a >= .001 ? String.format(Locale.ROOT, "%.3f", v)
-                : String.format(Locale.ROOT, "%.2e", v);
+                : a >= .1 ? String.format(Locale.ROOT, "%.4f", v)
+                : a >= .01 ? String.format(Locale.ROOT, "%.5f", v)
+                : a >= .001 ? String.format(Locale.ROOT, "%.6f", v)
+                : String.format(Locale.ROOT, "%.3e", v);
         return s;
     }
 

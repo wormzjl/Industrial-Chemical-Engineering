@@ -86,7 +86,8 @@ public final class ProgramPage {
         boolean tiny = l.tiny();
         int tw = tiny ? 56 : 84;
         // The page keys at the title row's foot: Simple and Program; the Program page's own keys at the right.
-        out.add(new Key("page:simple", t.get(KEY + "simple"), new Rect(10, 29, tw, 18), s.editor() ? Skin.Press.REST : Skin.Press.OFF, false,
+        // A reader goes back to the simple form too: only a builder's press drops a program.
+        out.add(new Key("page:simple", t.get(KEY + "simple"), new Rect(10, 29, tw, 18), Skin.Press.REST, false,
                 t.get(KEY + (s.program() ? "simple.drop_hint" : "simple.hint"))));
         out.add(new Key("page:program", t.get(KEY + "program"), new Rect(14 + tw, 29, tw, 18),
                 s.page() == Page.PROGRAM ? Skin.Press.CURRENT : Skin.Press.REST, false, t.get(KEY + "program.hint")));
@@ -112,7 +113,9 @@ public final class ProgramPage {
         } else if (s.editor()) {
             out.add(new Key("apply", t.get(KEY + "apply"), new Rect(fx, fy, 60, 18), s.draft() ? Skin.Press.PRIMARY : Skin.Press.OFF, false, t.get(KEY + "apply.hint")));
             fx += 64;
-            out.add(new Key("revert", t.get(KEY + "revert"), new Rect(fx, fy, 50, 18), s.draft() ? Skin.Press.REST : Skin.Press.OFF, false, t.get(KEY + "revert.hint")));
+            // The tiny footer has no Undo and Redo keys: Revert's hover names their shortcuts.
+            out.add(new Key("revert", t.get(KEY + "revert"), new Rect(fx, fy, 50, 18), s.draft() ? Skin.Press.REST : Skin.Press.OFF, false,
+                    t.get(KEY + (tiny ? "revert.hint_tiny" : "revert.hint"))));
             fx += 54;
             if (!tiny) {
                 out.add(new Key("undo", t.get(KEY + "undo"), new Rect(fx, fy, 50, 18), s.undo() ? Skin.Press.REST : Skin.Press.OFF, false, t.get(KEY + "undo.hint")));
@@ -185,6 +188,39 @@ public final class ProgramPage {
     public static Rect tileWell(Layout l) {
         var p = l.palette();
         return l.tiny() ? new Rect(p.x() + 62, p.y(), p.w() - 62, p.h()) : new Rect(p.x(), p.y() + 20, p.w(), p.h() - 20);
+    }
+
+    /** A canvas that draws nothing: what {@link #tileBox} asks the skin's well of. */
+    private static final Canvas NOWHERE = new Canvas() {
+        @Override
+        public Measure measure() {
+            return Measure.fixed(6);
+        }
+
+        @Override
+        public void fill(int x0, int y0, int x1, int y1, int argb) {}
+
+        @Override
+        public void text(String text, int x, int y, int argb) {}
+
+        @Override
+        public void text(String text, float x, float y, float scale, int argb) {}
+
+        @Override
+        public void clip(Rect area) {}
+
+        @Override
+        public void unclip() {}
+    };
+
+    /** The inside of the palette's well as skin {@code s} draws it: the one box the tiles are laid in, drawn, clicked and stepped. */
+    public static Rect tileBox(Layout l, Skin s) {
+        return s.well(NOWHERE, tileWell(l));
+    }
+
+    /** The tiles of family {@code family} from {@code first} as the palette draws them in skin {@code s}. */
+    public static List<Tile> shownTiles(Layout l, Skin s, int family, int first) {
+        return tiles(l, tileBox(l, s), family, first);
     }
 
     /** A tile on the palette: the block kind and its box. */
@@ -282,13 +318,17 @@ public final class ProgramPage {
         return box;
     }
 
-    /** The palette: an editor's tiles of {@code family} from {@code first} in their well; a reader's line {@code reader}. */
-    public static void paintPalette(Canvas c, Skin s, Measure m, Layout l, boolean editor, int family, int first, @Nullable BlockKinds.Kind armed,
-                                    String reader, HeatControlColumn.Texts t) {
+    /**
+     * The palette: an editor's tiles of {@code family} from {@code first} in their well; a reader's line {@code reader}. Returns
+     * the tiles drawn (none for a reader): {@link #shownTiles}, which the clicks and the steps use.
+     */
+    public static List<Tile> paintPalette(Canvas c, Skin s, Measure m, Layout l, boolean editor, int family, int first, @Nullable BlockKinds.Kind armed,
+                                          String reader, HeatControlColumn.Texts t) {
         if (editor) {
-            var well = s.well(c, tileWell(l));
-            drawTiles(c, m, tiles(l, well, family, first), captions(l), armed, t);
-            return;
+            s.well(c, tileWell(l));
+            var tiles = shownTiles(l, s, family, first);
+            drawTiles(c, m, tiles, captions(l), armed, t);
+            return tiles;
         }
         var p = l.palette();
         // Wrapped left of where the tiny page's panel reaches over the palette.
@@ -296,6 +336,7 @@ public final class ProgramPage {
         var lines = m.wrap(reader, width);
         int shown = Math.min(lines.size(), Math.max(1, (p.h() - 4) / 10)), y = p.y() + (p.h() - shown * 10) / 2;
         for (int i = 0; i < shown; i++) s.text(c, i == shown - 1 && shown < lines.size() ? m.cut(lines.get(i) + " …", width) : lines.get(i), p.x() + 5, y + 10 * i, Palette.MUTED);
+        return List.of();
     }
 
     /** The panel's door over the glass's right end; its column is drawn after, in {@link #panelArea}. */

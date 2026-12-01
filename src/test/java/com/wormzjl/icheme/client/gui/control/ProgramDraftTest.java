@@ -202,9 +202,11 @@ class ProgramDraftTest {
             var e = new ProgramEditor(ProgramTemplates.of(template));
             var unpicked = e.draft().unpicked();
             assertFalse(unpicked.isEmpty(), template.name());
-            var refusal = e.draft().refusal(reach(e.draft()));
+            // The page's own catalog: a template's placeholder reading is no reading it knows.
+            var refusal = e.draft().refusal(ProgramReadings.catalog(Map.of(), e.draft()));
             assertNotNull(refusal, template.name());
             assertEquals(unpicked.getFirst(), refusal.block(), template + " names its first part to pick");
+            assertTrue(refusal.words().startsWith("UNKNOWN "), refusal.words());
             long host = 100;
             for (var id : unpicked) {
                 var node = e.draft().node(id);
@@ -212,7 +214,7 @@ class ProgramDraftTest {
                 else assertTrue(e.pickHandle(id, ControlOutput.of(host++, kindFor(template, id))));
             }
             assertTrue(e.draft().unpicked().isEmpty());
-            assertNull(e.draft().refusal(reach(e.draft())), template + " compiles once picked");
+            assertNull(e.draft().refusal(ProgramReadings.catalog(Map.of(), e.draft())), template + " compiles once picked");
         }
     }
 
@@ -239,5 +241,37 @@ class ProgramDraftTest {
         assertNotEquals(ProgramDraft.claim(ControlOutput.of(5, ControlOutput.Kind.STILL_FIRING)),
                 ProgramDraft.claim(ControlOutput.of(5, ControlOutput.Kind.STILL_REFLUX)), "a still's firing and reflux are two");
         assertEquals(Map.of(), ProgramDraft.EMPTY.handles());
+    }
+
+    @Test
+    void aPickKeepsTheDimensionTheTemplateAsksFor() {
+        // The level template's PV asks for a share; a level sensor offers metres, a share and a plain number.
+        var level = new ProgramEditor(ProgramTemplates.of(ProgramTemplates.Template.LEVEL));
+        var pv = level.draft().nodes().stream().filter(n -> n.block() instanceof Block.Tag).findFirst().orElseThrow();
+        var offered = List.of(Dimension.LEVEL, Dimension.LEVEL_SHARE, Dimension.NUMBER);
+        assertEquals(Dimension.LEVEL_SHARE, ProgramReadings.pickDimension((Block.Tag) pv.block(), offered), "the template's share, picked or not");
+        // A palette's new tag asks for a plain number: it takes the reading's own dimension.
+        assertEquals(Dimension.LEVEL, ProgramReadings.pickDimension(new Block.Tag("t", BlockKinds.UNPICKED, Dimension.NUMBER), offered));
+        // A dimension the reading does not offer gives way to the reading's own.
+        assertEquals(Dimension.PRESSURE, ProgramReadings.pickDimension(new Block.Tag("t", new UUID(1, 1), Dimension.TEMPERATURE), List.of(Dimension.PRESSURE, Dimension.NUMBER)));
+    }
+
+    @Test
+    void anEntrysUnitIsKnownWhileARefusalStandsElsewhere() {
+        var e = editor();
+        var tag = e.add(BlockKinds.Kind.TAG, 0, 0);
+        e.pickTag(tag, new UUID(1, 7), Dimension.TEMPERATURE);
+        var limit = e.add(BlockKinds.Kind.LIMIT, 100, 0);
+        assertTrue(e.wire(tag, 0, limit, 0));
+        // An unwired NOT elsewhere: the draft does not compile.
+        e.add(BlockKinds.Kind.NOT, 0, 100);
+        var catalog = ProgramReadings.catalog(Map.of(), e.draft());
+        assertNotNull(e.draft().refusal(catalog));
+        assertEquals(Dimension.TEMPERATURE, ProgramReadings.in(e.draft(), limit, catalog), "the limit's input is still a temperature");
+        // A template's placeholder reads as its block asks before it is picked.
+        var t = new ProgramEditor(ProgramTemplates.of(ProgramTemplates.Template.LEVEL));
+        var pv = t.draft().nodes().stream().filter(n -> n.block() instanceof Block.Tag).findFirst().orElseThrow();
+        var next = t.draft().wires().stream().filter(w -> w.from().equals(pv.id())).findFirst().orElseThrow();
+        assertEquals(Dimension.LEVEL_SHARE, ProgramReadings.in(t.draft(), next.to(), ProgramReadings.catalog(Map.of(), t.draft())));
     }
 }

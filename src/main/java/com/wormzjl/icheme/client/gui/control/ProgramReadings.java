@@ -4,12 +4,19 @@ import com.wormzjl.icheme.runtime.control.ControlOutput;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.control.Block;
 import com.wormzjl.icheme.science.control.Dimension;
+import com.wormzjl.icheme.science.control.Program;
 import com.wormzjl.icheme.science.control.ProgramCompiler;
+import com.wormzjl.icheme.science.control.Wire;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * What a reading and a handle carry, as the Program page offers them (batch 2026-12-01-control-system, brief 5): a reading reads
@@ -67,20 +74,73 @@ public final class ProgramReadings {
         return ProgramPage.KEY + "output_kind." + kind.name().toLowerCase(Locale.ROOT);
     }
 
-    /** The dimension block {@code id}'s first input carries in {@code draft}, or null where it has none or the draft does not compile. */
+    /**
+     * The catalog a draft is checked against before Apply: the readings the view lists ({@code listed}, in their offered
+     * dimensions); a reading the page does not list now (another device page) in the dimension its block asks for, never a
+     * template's part still to pick; the handles the draft's handle blocks name.
+     */
+    public static ProgramCompiler.Catalog catalog(Map<UUID, List<Dimension>> listed, ProgramDraft draft) {
+        var readings = new HashMap<>(listed);
+        for (var node : draft.nodes())
+            if (node.block() instanceof Block.Tag t && !t.tag().equals(BlockKinds.UNPICKED) && !readings.containsKey(t.tag()))
+                readings.put(t.tag(), List.of(t.dimension()));
+        var handles = new HashMap<UUID, Dimension>();
+        for (var node : draft.nodes()) if (node.handle() != null) handles.put(node.handle().id(), node.handle().dimension());
+        return ProgramDraft.catalog(readings, handles);
+    }
+
+    /**
+     * The dimension a pick of a reading offering {@code offered} gives tag block {@code t}: the one the block asks for (a
+     * template's, or one chosen before) where the reading offers it and it is not a plain number, else the reading's own.
+     */
+    public static Dimension pickDimension(Block.Tag t, List<Dimension> offered) {
+        if (offered.isEmpty()) return t.dimension();
+        return offered.contains(t.dimension()) && t.dimension() != Dimension.NUMBER ? t.dimension() : offered.getFirst();
+    }
+
+    /**
+     * The dimension block {@code id}'s first input carries in {@code draft}, or null where it has none or it is not known. Only
+     * the blocks upstream of that input are compiled, and a reading the catalog does not know reads as its block asks: a
+     * refusal elsewhere in the draft leaves the entry's unit known.
+     */
     public static @Nullable Dimension in(ProgramDraft draft, String id, ProgramCompiler.Catalog catalog) {
         var wire = draft.into(id, 0);
         if (wire == null) return null;
+        var upstream = new LinkedHashSet<String>();
+        var open = new ArrayDeque<String>();
+        open.add(wire.from());
+        while (!open.isEmpty()) {
+            var at = open.poll();
+            if (!upstream.add(at)) continue;
+            for (var w : draft.wires()) if (w.to().equals(at)) open.add(w.from());
+        }
+        var blocks = new ArrayList<Block>();
+        for (var node : draft.nodes()) if (upstream.contains(node.id())) blocks.add(node.block());
+        var wires = new ArrayList<Wire>();
+        for (var w : draft.wires()) if (upstream.contains(w.to()) && upstream.contains(w.from())) wires.add(w);
+        var lenient = new ProgramCompiler.Catalog() {
+            @Override
+            public Dimension tag(UUID tag, Dimension asked) {
+                var known = catalog.tag(tag, asked);
+                return known != null ? known : asked;
+            }
+
+            @Override
+            public Dimension handle(UUID handle) {
+                var known = catalog.handle(handle);
+                return known != null ? known : Dimension.NUMBER;
+            }
+        };
         try {
-            var compiled = ProgramCompiler.compile(draft.program(), catalog);
-            var blocks = compiled.program().blocks();
-            for (int i = 0; i < blocks.size(); i++)
-                if (blocks.get(i).id().equals(wire.from())) {
+            var compiled = ProgramCompiler.compile(new Program(blocks, wires), lenient);
+            var list = compiled.program().blocks();
+            for (int i = 0; i < list.size(); i++)
+                if (list.get(i).id().equals(wire.from())) {
                     var outs = compiled.dimensions().get(i);
                     return wire.out() < outs.size() ? outs.get(wire.out()) : null;
                 }
         } catch (ProgramCompiler.Refused refused) {
-            // Not known until the draft compiles.
+            // An upstream block refuses (an input unwired, a dimension mismatch): the entry's unit is not known yet.
         }
         return null;
     }

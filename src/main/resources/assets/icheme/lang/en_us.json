@@ -4210,6 +4210,7 @@
   "gui.icheme.control.program.apply.hint": "Send the draft to the box. It runs from the next scan.",
   "gui.icheme.control.program.revert": "Revert",
   "gui.icheme.control.program.revert.hint": "Drop the draft and show the running program.",
+  "gui.icheme.control.program.revert.hint_tiny": "Drop the draft and show the running program. Undo with Ctrl+Z, redo with Ctrl+Y.",
   "gui.icheme.control.program.undo": "Undo",
   "gui.icheme.control.program.undo.hint": "Undo the last change (Ctrl+Z).",
   "gui.icheme.control.program.redo": "Redo",

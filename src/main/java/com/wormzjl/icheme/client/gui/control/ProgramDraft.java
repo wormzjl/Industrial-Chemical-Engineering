@@ -130,6 +130,10 @@ public record ProgramDraft(boolean enabled, List<Node> nodes, List<Wire> wires) 
      * reason and block, or two handle blocks on one claim; null where it is accepted. A part still to pick is named first.
      */
     public @Nullable Refusal refusal(ProgramCompiler.Catalog catalog) {
+        // A template's part still to pick first, in the server's words for a reading or a handle it does not know.
+        for (var node : nodes)
+            if (node.unpicked())
+                return new Refusal(node.id(), (node.block() instanceof Block.Tag ? "UNKNOWN TAG " : "UNKNOWN HANDLE ") + node.id());
         Program program;
         try {
             program = program();

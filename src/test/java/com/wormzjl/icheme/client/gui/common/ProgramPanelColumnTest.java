@@ -208,12 +208,43 @@ class ProgramPanelColumnTest {
             }
     }
 
+    /** A canvas that keeps nothing: the palette's painting for its returned tiles. */
+    private static final com.wormzjl.icheme.client.gui.common.kit.Canvas BLANK = new com.wormzjl.icheme.client.gui.common.kit.Canvas() {
+        public Measure measure() {
+            return M;
+        }
+
+        public void fill(int x0, int y0, int x1, int y1, int argb) {}
+
+        public void text(String text, int x, int y, int argb) {}
+
+        public void text(String text, float x, float y, float scale, int argb) {}
+
+        public void clip(Rect area) {}
+
+        public void unclip() {}
+    };
+
+    @Test
+    void theDrawnTilesAreTheClickedTilesAtEveryWidth() {
+        var texts = new HeatControlColumnTest.Recording("gui.icheme.");
+        for (var skin : List.of(com.wormzjl.icheme.client.gui.common.kit.PanelSkin.LIGHT, com.wormzjl.icheme.client.gui.common.kit.PanelSkin.DARK))
+            for (int w = 312; w <= 1200; w += 8)
+                for (int h : new int[] {232, 254, 344, 524}) {
+                    var l = ProgramPage.layout(w + 8, h + 8);
+                    for (int f = 0; f < BlockKinds.Family.values().length; f++)
+                        for (int first = 0; first < BlockKinds.family(BlockKinds.Family.values()[f]).size(); first++)
+                            assertEquals(ProgramPage.shownTiles(l, skin, f, first), ProgramPage.paintPalette(BLANK, skin, M, l, true, f, first, null, "", texts),
+                                    "family " + f + " from " + first + " at " + w + "x" + h);
+                }
+    }
+
     @Test
     void theTilesStandInsideTheirWell() {
         var texts = new HeatControlColumnTest.Recording("gui.icheme.");
         for (var size : SIZES) {
             var l = ProgramPage.layout(size[0], size[1]);
-            var well = ProgramPage.tileWell(l);
+            var well = ProgramPage.tileBox(l, com.wormzjl.icheme.client.gui.common.kit.PanelSkin.LIGHT);
             for (int f = 0; f < BlockKinds.Family.values().length; f++) {
                 var kinds = BlockKinds.family(BlockKinds.Family.values()[f]);
                 var shown = new java.util.HashSet<BlockKinds.Kind>();
@@ -254,6 +285,19 @@ class ProgramPanelColumnTest {
         assertNull(ProgramPanel.entered(table, "points", "0 0; 2", UNITS, null));
         assertEquals(Block.Hold.Action.REVERSE, ((Block.Hold) ProgramPanel.pressed(hold.block(), "action:REVERSE")).action());
         assertEquals(Dimension.VOLUME_FLOW, ((Block.Hold) ProgramPanel.pressed(hold.block(), "dimension")).out());
+    }
+
+    @Test
+    void aSmallValueShowsFourFiguresAndAnUntouchedEntryKeepsItsBlock() {
+        assertEquals("0.001230", ProgramUnits.number(0.00123));
+        assertEquals("0.1235", ProgramUnits.number(0.123456));
+        assertEquals("1.230e-05", ProgramUnits.number(1.23e-5));
+        var timer = new ProgramDraft.Node(new Block.Timer("tmr", Block.Timer.Mode.ON_DELAY, 0.001234567), 0, 0, null);
+        var shown = ProgramPanel.fields(timer, UNITS, null).get("seconds");
+        assertSame(timer.block(), ProgramPanel.entered(timer, "seconds", shown, UNITS, null), "the shown text puts back the block's own value");
+        var hold = new ProgramDraft.Node(new Block.Hold("hold", 0, 1.23456789, Block.Hold.Action.AUTO, Dimension.PRESSURE), 0, 0, null);
+        assertSame(hold.block(), ProgramPanel.entered(hold, "high", ProgramPanel.fields(hold, UNITS, null).get("high"), UNITS, null));
+        assertEquals(2000.0, ((Block.Hold) ProgramPanel.entered(hold, "high", "2", UNITS, null)).high(), 1e-9, "an edit is read in kPa");
     }
 
     /** The line over a table's points that names their units. */
