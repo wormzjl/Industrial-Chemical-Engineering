@@ -216,6 +216,8 @@ public final class ShapeRasterizer {
 
     /** Canonical physical service layout, shared by both render profiles and both wired media. */
     public static EquipmentServices.Plan services(EquipmentShape shape) {return geometry(shape).services;}
+    /** The shape's safety sign plates ({@link EquipmentSigns}), in its box. */
+    public static EquipmentSigns.Plan signs(EquipmentShape shape) {return geometry(shape).signs;}
     public static EquipmentInstruments.Plan instruments(EquipmentShape shape) {return geometry(shape).instruments;}
 
     /** Constructor ghost: the complete neutral-pose drawing, including moving parts and unconnected nozzles. */
@@ -823,6 +825,7 @@ public final class ShapeRasterizer {
         private final double[] meridian, bottomMeridian;
         private final Mesh mesh;
         private final EquipmentServices.Plan services;
+        private final EquipmentSigns.Plan signs;
         private final EquipmentInstruments.Plan instruments;
         private final RenderDetail detail;
         private final List<EquipmentShape.Nozzle> nozzles;
@@ -940,6 +943,14 @@ public final class ShapeRasterizer {
                 irregularFrom=Math.min(irregularFrom,mesh.facets().size());
                 mesh.transform(Transform.IDENTITY);
                 for(var polygon:services.polygons())mesh.include(polygon);
+                mesh.transform(transform);
+            }
+            // Safety sign plates (batch 2026-12-01-equipment-visual-refinements, S-A), placed against the parts and the service cases.
+            signs=detail==RenderDetail.NORMAL?EquipmentSigns.build(shape,mesh,unit,services):geometry(shape).signs;
+            if(!signs.polygons().isEmpty()) {
+                irregularFrom=Math.min(irregularFrom,mesh.facets().size());
+                mesh.transform(Transform.IDENTITY);
+                for(var polygon:signs.polygons())mesh.include(polygon);
                 mesh.transform(transform);
             }
             if(detail!=RenderDetail.NORMAL)instruments=geometry(shape).instruments;

@@ -174,8 +174,12 @@ final class DesalterDesign extends UnitDesign {
 
         // Saddles 0.3 m wide at every size: the data socket's case sits on the front one.
         double w = SADDLE_WIDTH;
-        u.saddle(ProcessUnit.saddleAt(z0 + .2 * length, w, z0, z1), a, y, r, w, 0);
+        double frontSaddle = ProcessUnit.saddleAt(z0 + .2 * length, w, z0, z1);
+        u.saddle(frontSaddle, a, y, r, w, 0);
         u.saddle(ProcessUnit.saddleAt(z1 - .2 * length, w, z0, z1), a, y, r, w, 0);
+        // The transformers' electricity sign (S-A): out of reach on the crown, signed on the front saddle under them, on its
+        // east half beside the service case on its east face.
+        u.hazard(new double[]{a + .1, 0, frontSaddle - w / 2}, new double[]{a + .8 * r, y - .6 * r, frontSaddle + w / 2}, true, EquipmentSigns.Sign.W012);
     }
 
     /**

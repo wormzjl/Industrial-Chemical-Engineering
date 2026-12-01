@@ -688,6 +688,23 @@ public final class ProcessUnit {
      */
     final List<double[]> terminalBoxes = new ArrayList<>();
 
+    /**
+     * The parts that carry a hazard a safety sign names ({@link EquipmentSigns}; batch 2026-12-01-equipment-visual-refinements,
+     * S-A), each a box in the frame: a pump's coupling guard, a heater's casing, a desalter's saddle under its transformer, a
+     * tank's roof reached by its stair. Empty: the whole unit carries the kind's signs.
+     */
+    final List<EquipmentSigns.Hazard> hazards = new ArrayList<>();
+
+    /** A part from {@code low} to {@code high} that carries {@code signs} (the kind's own where none), met from the ground or a deck ({@code reached}) or signed at its approach. */
+    void hazard(double[] low, double[] high, boolean reached, EquipmentSigns.Sign... signs) {
+        double[] lo = new double[3], hi = new double[3];
+        for (int a = 0; a < 3; a++) {
+            lo[a] = Math.min(low[a], high[a]);
+            hi[a] = Math.max(low[a], high[a]);
+        }
+        hazards.add(new EquipmentSigns.Hazard(lo, hi, java.util.Set.of(signs), reached));
+    }
+
     /** A heater's decks and ladders, for the access gates. */
     List<Deck> decks() {
         return List.copyOf(decks);
@@ -1512,6 +1529,8 @@ public final class ProcessUnit {
         motions.add(Motion.turning(new double[]{x, y, (h0 + h1) / 2}, new double[]{0, 0, 1}, speed, 0));
         if (guarded) {
             guard(x, y, floor, g, g0, g1, rs);
+            // The coupling guard carries the machine's automatic start-up sign (S-A).
+            hazard(new double[]{x - g, floor, g0}, new double[]{x + g, y + g, g1}, true);
             solids.add(Solid.box(new double[]{x - g, floor, g0}, new double[]{x + g, y + g, g1}));
         } else solids.add(Solid.rod(new double[]{x, y, 0}, 2, Math.min(h0, h1), Math.max(h0, h1), hub, 0));
         shaftEnds.add(new EquipmentShape.ShaftEnd(role, new double[]{x, y, face}, 2, sign, rs));
