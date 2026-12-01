@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.38.4] - 2026-12-02
+
 ### Added
 
 - Safety signs on equipment: six ISO 7010 plates (electricity, hot surface, automatic start-up, ear protection, flammable, no open flame) where the player reaches the hazard, each a right-click card with one line of advice and the unit's live state (`bf10f0831`, `77665134d`); one standard service case per kind, data left and FE right, every FE terminal at the case, the desalter's FE glands and transformers (K-A, `77665134d`; 168 moved frame blocks approved, `ec9c44862`); the pipe sensor's ghost on aim, small flange bolts, light from the cells a facet faces and a lying drum's skin lit continuously (`025bed94d`, `1509ec25d`) (`2026-12-01-equipment-visual-refinements`).
