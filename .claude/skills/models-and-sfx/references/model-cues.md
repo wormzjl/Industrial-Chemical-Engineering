@@ -17,7 +17,7 @@ against its family's cues before you show it. Reuse the named parts.
 - **Generator (owner's references and words, 2026-12-01: "keep it round shaped", "a smooth transition from small to
   larger ones"):** always round, its parts growing with size. A genset alternator: a smooth frame, a large top terminal
   box with lid, covers and meters, louvred drive-end adaptor, round louvred grille on the non-drive end, cast feet,
-  lifting eyes. Growing: the top box becomes an air-to-water cooler with water headers; the ends become ribbed end
+  lifting eyes. Growing: from 5 MW the top box is an air-to-water cooler with water headers (its fans are on the rotor, inside), one box, to 80 MW four-pole and 200 MW two-pole, then the coolers are in the frame with their headers on its flank; the ends become ribbed end
   shields with the exciter's round housing; a sleeve bearing's oil drain; three feet a side. A two-pole machine above
   20 MW: a long stator on pedestal bearings, a cooler hood on top, a separate exciter. Above 300 MW, hydrogen-cooled: a
   smooth barrel, end housings and ribbed end shields, a gas panel, nothing on top. No black windows; no ribbed sprite

@@ -37,17 +37,18 @@ look for more photos". More photos: [Leroy-Somer LSA 60 for steam and gas turbin
 - **One round family to 300 MW, four-pole and low voltage** (`ProcessUnit.alternator`). Its size `t` runs from 0 at 500 kW
   to 1 at 30 MW, by the logarithm of the power:
   - frame: a smooth rolled frame; end rings from 1 MW; two lifting eyes; cast feet, two a side, three from t 0.5;
-  - top box: the alternator's terminal box (lid, bolted covers, two meters and a gland plate toward the case's side)
-    grows into the air-to-water cooler (from 0.36 L to 0.68 L long, from 1.36 r to 1.6 r high); water headers with
-    flanged stubs from t 0.35; from t 0.5 the terminal box is low on the -x flank;
+  - top box: the alternator's terminal box (lid, bolted covers, two meters and a gland plate toward the case's side),
+    growing from 0.36 L to 0.68 L long and from 1.36 r to 1.6 r high; from `COOLER_FROM` 5 MW it is the air-to-water
+    cooler (its fans are on the rotor, inside; water headers with flanged stubs on +x) and the terminal box is low on
+    the -x flank; above `TOP_COOLER_FOUR_POLE` 80 MW the coolers are in the frame, their headers on its +x flank;
   - drive end: the adaptor is louvred to t 0.6, then plain; its bolted flange and bearing cap; above t 0.4 the face is a
     plate with cast ribs; from t 0.5 a sleeve bearing's oil drain runs down and along the flank;
   - non-drive end: the bell with its round louvred grille to t 0.4; then an end shield with six to ten cast ribs and the
     exciter's round housing, its air hood from t 0.5;
   - louvred inlet patches to t 0.6.
 - **Two-pole, 20 to 300 MW** (`airCooled`): a long round stator with end rings and a middle ring; end shields with 12
-  ribs and a bolt circle; skirt panels with bolted covers and feet pads; the cooler hood on top, one to 100 MW and two
-  above; pedestal bearings at both ends with caps and oil drains; the HV bushing box low on -x; the exciter on its
+  ribs and a bolt circle; skirt panels with bolted covers and feet pads; one cooler hood on top to `TOP_COOLER_TWO_POLE`
+  200 MW, above it the coolers in the frame with their headers on its flank; pedestal bearings at both ends with caps and oil drains; the HV bushing box low on -x; the exciter on its
   louvred pedestal.
 - **Above 300 MW** (`turboBody`): hydrogen-cooled. A smooth barrel; end housings round above the axis and square below;
   ribbed end shields; the gas panel with three gauges; no domes and no hood (its coolers are inside).
@@ -83,10 +84,18 @@ rows move; S1's case at the shaft end and S2's -x terminal box share in them. Th
 | 0.75 kW | 2 2 2 -> 3 2 2 (S1, approved) | 5, 0 -> 4, 0 | 1,1,1 -> 0,1,1 |
 | 10 MW four-pole | 5 4 5 | 65, 3 -> 63, 2 | 4,1,2 -> 1,1,4 |
 | 20 MW four-pole | 5 5 6 | 107, 3 -> 107, 3 | 4,1,2 -> 0,1,5 |
-| 200 MW four-pole | 7 8 9 | 297, 64 -> 286, 54 | 6,1,4 -> 0,1,8 |
+| 200 MW four-pole | 7 8 9 -> 7 7 9 | 297, 64 -> 242, 45 | 6,1,4 -> 0,1,8 |
 | 400 MW four-pole (hydrogen-cooled) | 8 8 11 -> 8 7 11 | 402, 104 -> 387, 78 | 7,1,4 -> 0,1,10 |
 
-The 400 MW box loses its top row because the old top-hat cooler is gone. Its bottom corner does not move.
+The 200 and 400 MW boxes lose their top row: their coolers are in the frame. Their bottom corner does not move.
+
+Where the box stops (owner: "determine starting at which scale this \"box\" is no longer needed"; "if it's a cooler,
+where are the fans?", answered: on the rotor, inside, for an air-to-water cooler): open ventilation through the louvred
+ends to about 5 MW; an air-to-water cooler on top from 5 MW (ABB AMS to 85 MVA, WEG Electric Machinery TEWAC: one top
+enclosure, two coolers); in the frame (Siemens SGen-1000A, 180 to 370 MVA) or under the machine once the top box would
+pass the ~4.5 m transport height. With the game's frames the height with the box is 1.3 frame diameters (four-pole) and
+1.16 stator diameters (two-pole): 4.5 m at about 63 MW and 190 MW. Owner: "ok" to 5 MW, 80 MW four-pole, 200 MW two-pole,
+one box.
 
 ## Tests
 

@@ -196,6 +196,10 @@ public final class ProcessUnit {
     static final double TURBO_GENERATOR = 20000;
     /** A generator up to this, kW, is air-cooled (the round alternator family, or a two-pole long stator on pedestals); above it hydrogen-cooled (owner references 2026-12-01). */
     static final double AIR_COOLED_MAX = 300000;
+    /** A generator from this, kW, carries an air-to-water cooler, its fans on the rotor inside; below it the air passes through its louvred ends (owner, 2026-12-01; ABB AMS, WEG TEWAC). */
+    static final double COOLER_FROM = 5000;
+    /** The largest four-pole and two-pole generators with their cooler on top, kW; above them the coolers are in the frame, its water headers on the flank (a top cooler would pass the ~4.5 m transport height; owner, 2026-12-01). */
+    static final double TOP_COOLER_FOUR_POLE = 80000, TOP_COOLER_TWO_POLE = 200000;
     /** A motor's or generator's plinth at grade and its baseplate, m. */
     static final double DRIVER_PLINTH = .2, DRIVER_BASEPLATE = .08;
 
@@ -1088,8 +1092,9 @@ public final class ProcessUnit {
      * <ul>
      * <li>a smooth rolled frame, end rings from 1 MW, lifting eyes, cast feet (two a side, three from t 0.5);</li>
      * <li>the box on top: the terminal box of an alternator (lid, bolted covers, meters and gland plate toward the service
-     * case's side, -x) growing into the air-to-water cooler of a large machine (longer and taller, its water headers with
-     * flanged stubs on +x from t 0.35); from t 0.5 the terminal box is low on the -x flank ({@link #terminalBox});</li>
+     * case's side, -x) growing into the air-to-water cooler (its fans are on the rotor, inside; water headers with flanged
+     * stubs on +x) from {@link #COOLER_FROM}, when the terminal box goes low on the -x flank ({@link #terminalBox}); above
+     * {@link #TOP_COOLER_FOUR_POLE} the coolers are in the frame, their headers on its flank;</li>
      * <li>the drive end: the adaptor louvred all round to t 0.6, then a plain ring; its bolted flange and bearing cap; from
      * t 0.5 a sleeve bearing with its oil drain down and along the +x flank;</li>
      * <li>the non-drive end: the bell with its round louvred grille and bearing cap to t 0.4, then an end shield with cast
@@ -1104,7 +1109,7 @@ public final class ProcessUnit {
         var ax = Frame.of(new double[]{x, y, 0}, 2, 1);
         var back = Frame.of(new double[]{x, y, 0}, 2, -1);
         int n = Math.max(20, sides(2 * r));
-        boolean louvred = t < .6, grille = t < .4, sleeve = t >= .5, sideTerminal = t >= .5;
+        boolean louvred = t < .6, grille = t < .4, sleeve = t >= .5, cooler = kw >= COOLER_FROM, topBox = kw <= TOP_COOLER_FOUR_POLE, sideTerminal = cooler;
         double f0 = zN + (grille ? .15 : .1) * length, f1 = zD - .17 * length;
         // The frame and its end rings.
         mesh.prism(ax, r, f0, f1, n, Material.SHELL);
@@ -1158,15 +1163,18 @@ public final class ProcessUnit {
                 double xi = x + side * .93 * r, xo = x + side * (r + .012);
                 box(new double[]{Math.min(xi, xo), y - .3 * r, f0 + .03}, new double[]{Math.max(xi, xo), y + .3 * r, f0 + .03 + .2 * length}, louvreFaces(side), Material.MOTOR_LOUVRE, false);
             }
-        // The box on top: the terminal box growing into the cooler; its lid and its bolted covers or water headers.
+        // The box on top: the terminal box growing into the cooler; its lid and its bolted covers or water headers. Above
+        // the top cooler's range the coolers are in the frame, their headers on its flank.
         double half = (.18 + .16 * t) * length, tm = (zN + zD) / 2 - .02 * length, t0 = tm - half, t1 = tm + half;
         double tw = (.8 + .08 * t) * r, tb = y + (.55 - .1 * t) * r, tt = y + (1.36 + .24 * t) * r;
+        if (!topBox) frameHeaders(x, y, r, t0 + .25 * (t1 - t0), t0 + .75 * (t1 - t0));
+        else {
         box(new double[]{x - tw, tb, t0}, new double[]{x + tw, tt, t1}, ALL_FACES & ~4, Material.SHELL, true);
-        if (t >= .35) volumes.add(Solid.box(new double[]{x - tw + .05, y + r, t0 + .05}, new double[]{x + tw - .05, tt - .05, t1 - .05}));
+        if (cooler) volumes.add(Solid.box(new double[]{x - tw + .05, y + r, t0 + .05}, new double[]{x + tw - .05, tt - .05, t1 - .05}));
         box(new double[]{x - tw - .025, tt, t0 - .025}, new double[]{x + tw + .025, tt + .04, t1 + .025}, Material.MOTOR_PLAIN, false);
         double hz = (t1 - t0) / 2 - .05, cy = (Math.max(tb, y + .75 * r) + tt) / 2, hy = (tt - Math.max(tb, y + .75 * r)) / 2 - .04;
         mesh.fitted(new double[]{x - tw - .003, cy, tm}, new double[]{-1, 0, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0}, hz, hy, Material.MOTOR_PANEL);
-        if (t < .35) mesh.fitted(new double[]{x + tw + .003, cy, tm}, new double[]{1, 0, 0}, new double[]{0, 0, -1}, new double[]{0, 1, 0}, hz, hy, Material.MOTOR_PANEL);
+        if (!cooler) mesh.fitted(new double[]{x + tw + .003, cy, tm}, new double[]{1, 0, 0}, new double[]{0, 0, -1}, new double[]{0, 1, 0}, hz, hy, Material.MOTOR_PANEL);
         else {
             double stub = Math.max(.04, .07 * r), yh = Math.max(tb, y + .8 * r);
             for (double zc : new double[]{t0 + .25 * (t1 - t0), t0 + .75 * (t1 - t0)}) {
@@ -1178,6 +1186,7 @@ public final class ProcessUnit {
                     mesh.bolts(out, 2 * stub, 1.1 * stub, 1.6 * stub, 1.6 * stub + .03, 1, 4, Material.BOLT);
                 }
             }
+        }
         }
         if (!sideTerminal) {
             // The meters and the cable gland plate on the case's side of the terminal box; the feed from the case enters here.
@@ -1321,7 +1330,7 @@ public final class ProcessUnit {
      * <ul>
      * <li>a long smooth round stator with end rings and a middle ring, end shields with cast ribs and a bolt circle, its
      * stiffened skirt panels with two bolted covers a side, feet pads, lifting eyes;</li>
-     * <li>the cooler hood on top, saddled on the stator (one to 100 MW, two above), with covers, lid and water header stubs;</li>
+     * <li>the cooler hood on top, saddled on the stator, with covers, lid and water header stubs, to {@link #TOP_COOLER_TWO_POLE}; above it the coolers in the frame, their headers on its flank;</li>
      * <li>pedestal bearings outside the stator at both ends, their caps and oil drains;</li>
      * <li>the HV bushing box low on the -x side by the drive end, its bushings down ({@link #terminalBox});</li>
      * <li>the {@link #exciter} ahead of the non-drive end; the base frame's beams.</li>
@@ -1359,10 +1368,11 @@ public final class ProcessUnit {
                 box(new double[]{Math.min(xa, xb), y - r, zf - .12}, new double[]{Math.max(xa, xb), y - r + Math.max(.06, .07 * r), zf + .12}, Material.MOTOR_PLAIN, false);
             }
         }
-        // The cooler hoods on top, saddled on the stator: covers, lids, header stubs on +x.
-        double ht = y + 1.32 * r, hw = .7 * r, hb = y + .66 * r, gap = .06 * length;
-        double[][] hoods = kw < 100000 ? new double[][]{{h0 + .08 * length, h1 - .08 * length}} : new double[][]{{h0 + .08 * length, mid - gap / 2}, {mid + gap / 2, h1 - .08 * length}};
-        for (double[] hood : hoods) {
+        // The cooler hood on top to TOP_COOLER_TWO_POLE, saddled on the stator: covers, lid, header stubs on +x. Above it the
+        // coolers are in the frame, their headers on its flank.
+        double ht = y + 1.32 * r, hw = .7 * r, hb = y + .66 * r, c0 = h0 + .08 * length, c1 = h1 - .08 * length;
+        if (kw > TOP_COOLER_TWO_POLE) frameHeaders(x, y, r, mid - .2 * (h1 - h0), mid + .2 * (h1 - h0));
+        else for (double[] hood : new double[][]{{c0, c1}}) {
             box(new double[]{x - hw, hb, hood[0]}, new double[]{x + hw, ht, hood[1]}, ALL_FACES & ~4, Material.SHELL, true);
             box(new double[]{x - hw - .02, ht, hood[0] - .02}, new double[]{x + hw + .02, ht + .035, hood[1] + .02}, Material.MOTOR_PLAIN, false);
             for (int side = -1; side <= 1; side += 2)
@@ -1374,7 +1384,7 @@ public final class ProcessUnit {
         }
         // Lifting eyes on the stator's top, at its ends.
         double eye = Math.max(.06, .06 * r);
-        for (double ze : new double[]{(h0 + ring + hoods[0][0]) / 2, (hoods[hoods.length - 1][1] + h1 - ring) / 2}) {
+        for (double ze : new double[]{(h0 + ring + c0) / 2, (c1 + h1 - ring) / 2}) {
             box(new double[]{x - .03, y + r - .02, ze - eye}, new double[]{x + .03, y + r + .02, ze + eye}, Material.MOTOR_PLAIN, false);
             mesh.torus(new Frame(new double[]{x, y + r + eye + .02, ze}, new double[]{1, 0, 0}, new double[]{0, 1, 0}), eye, .015 + .01 * r, 0, 2 * Math.PI, 6, 4, Material.MOTOR_PLAIN);
         }
@@ -1399,6 +1409,20 @@ public final class ProcessUnit {
         terminalBox = new double[]{xt, y - .6 * r, (zt0 + zt1) / 2};
         exciter(x, y, zN, r, exciter, n);
         generatorBase(x, y, r, zN, zD, floor, exciter, .8);
+    }
+
+    /** The water headers of coolers built into a round frame of radius {@code r} at (x, y): two pads on its +x flank at z {@code za} and {@code zb}, two flanged stubs each. */
+    private void frameHeaders(double x, double y, double r, double za, double zb) {
+        double stub = Math.max(.05, .06 * r);
+        for (double zc : new double[]{za, zb}) {
+            box(new double[]{x + .8 * r, y + .05 * r, zc - 2.2 * stub}, new double[]{x + r + .04, y + .55 * r, zc + 2.2 * stub}, ALL_FACES & ~1, Material.MOTOR_PLAIN, false);
+            for (double ys : new double[]{y + .18 * r, y + .42 * r}) {
+                var out = new Frame(new double[]{x + r + .04, ys, zc}, new double[]{1, 0, 0}, new double[]{0, 1, 0});
+                mesh.prism(out, stub, 0, 1.6 * stub, 10, Material.PIPE);
+                mesh.ring(out, 0, 1.6 * stub, 1.6 * stub, 1.6 * stub + .03, 10, 2, Material.FLANGE);
+                mesh.bolts(out, 2 * stub, 1.1 * stub, 1.6 * stub, 1.6 * stub + .03, 1, 4, Material.BOLT);
+            }
+        }
     }
 
     /** A turbo-generator's exciter {@code exciter} long ahead of its non-drive end {@code zN} (none under 0.1 m): its pedestal with louvred inlets and bolted covers, the drum on it, its end ribbed. */
