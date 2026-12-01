@@ -36,11 +36,12 @@ final class MotorDesign extends UnitDesign {
         // moves: The fan and the coupling's hub turn.
         // Computed in its overrides: minSize, maxSize, sizeRow.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
+        // Generator layout 4: its terminal box on its -x side (ROTATING_TEXTURES_REVIEW.md, R3).
         super(new Sizes(Sizes.COMPUTED, Sizes.COMPUTED, .05,
                 1, 1,
                 0, 8,
                 Orientation.HORIZONTAL, null, null, "machine_table", true,
-                3));
+                generator ? 4 : 3));
         this.generator = generator;
     }
 
