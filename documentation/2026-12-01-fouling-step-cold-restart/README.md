@@ -3,7 +3,8 @@
 Purpose: the owner's column test world (main 0.38.2) starves its column after the start. Find the cause.
 
 Status: **In progress since 2026-12-01.** Diagnosed; the owner chose proposal A with the missing test (2026-12-01); built and tested
-on branch `claude/fouling-step-carry-06a051` (2026-12-01), not merged.
+(`c23ede15a`), on the batch branch `claude/test-world-column-startup-53c7e0` since 2026-12-01. Not in main; not seen in the
+owner's test world; no final lane.
 
 ## Documents
 
@@ -28,7 +29,10 @@ on branch `claude/fouling-step-carry-06a051` (2026-12-01), not merged.
 ## Open items
 
 - The `test` run's printed lines (the junction transient tests' references among them) were not kept: a later filtered run
-  overwrote `build/test-results/test`. Their assertions passed; the printed lines are unchecked.
+  overwrote `build/test-results/test`. Their assertions passed; the printed lines are unchecked. Not rerun: with no
+  restated heat side the carry takes the code path it had (read), and the final lane compares the printed lines.
+- The final lane's steps the selection marks due (GameTest, campaigns: `IslandCoordinator` changed); a run of the
+  owner's test world with the fix.
 - Whether a heat side's new control and a re-bored pipe keep their line too (plan section 8): an owner decision.
 - The first rebuild's trigger at tick 15 637.
 - The cold island's first job against the wall budget; the coke jump after a restart; whether dropped junction
@@ -48,3 +52,5 @@ on branch `claude/fouling-step-carry-06a051` (2026-12-01), not merged.
   the test's fix `FoulingStepCarryTest` 4 tests, 0 failed; `holdGates` 8 classes, 95 tests, 0 failed; `equipmentGates` 1 class,
   26 tests, 0 failed; `fluidSolverRegression` exact, chain-100 deviation 0. A deposit step moved the air cooler's flow
   -0.0096 % and the heater's -0.013 %.
+- 2026-12-01: `c23ede15a` reviewed (the commit's files, the stored results, the test's bounds) and, on the owner's word,
+  fast-forwarded into `claude/test-world-column-startup-53c7e0`. No test run (a branch merge; documents only after it).
