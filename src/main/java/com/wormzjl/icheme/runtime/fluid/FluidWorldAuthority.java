@@ -2203,13 +2203,38 @@ public final class FluidWorldAuthority implements AutoCloseable {
             edit(valve,r.revision(),r.device().withControl(held),r.spec());
         });
     }
+    /**
+     * The sides the column units serve (owner, 2026-12-01: "Automatic for columns"): each unit's condenser water, its
+     * reboiler's utility and its pumparound coolers' utilities, the network sides its Start found partnered with a member it
+     * holds. A unit stays their column while stopped; one leaving the world serves none.
+     */
+    public java.util.Set<Long> columnServed() {
+        var out=new java.util.HashSet<Long>();
+        for(var u:topology.columns().values()) {
+            if(u.leaving())continue;
+            out.addAll(u.condensers());out.addAll(u.utilities().reboiler());
+            for(var p:u.utilities().pumparounds())out.addAll(p);
+        }
+        return out;
+    }
+    /**
+     * The lines side {@code id} asks for: on a side a column serves that can take its flow ({@link HeatUnit#takesColumn}),
+     * the feed station the column sets, whatever the player's mode; otherwise its control's ({@link HeatUnit#lines}).
+     */
+    public com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines asked(long id){return asked(id,columnServed());}
+    private com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines asked(long id,java.util.Set<Long> served) {
+        var r=registrations().get(id);var heat=r==null?null:r.device().heat();
+        if(heat==null)return com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE;
+        return heat.takesColumn()&&served.contains(id)?com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.FEED:heat.lines();
+    }
     /** The coordinator's operations: each complete side's valve, as its control registered asks for it. */
     private void operate() {
         var next=new HashMap<Long,com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Operation>();
+        var served=columnServed();
         lines.forEach((side,l)->{
             if(l.status()!=Lines.Status.COMPLETE)return;
             var r=registrations().get(side);var heat=r==null?null:r.device().heat();if(heat==null)return;
-            switch(heat.lines()) {
+            switch(asked(side,served)) {
                 case BYPASS->next.put(PhysicalFluidTopology.sideIdentity(side),com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Operation.bypass(l.valve()));
                 case RATIO->next.put(PhysicalFluidTopology.sideIdentity(side),com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Operation.feed(l.valve(),heat.control().target()));
                 // A column condenser's water (U2): the column sets the flow, the water rising its range (COOLER_MODEL_PLAN.md section 8).
@@ -2244,7 +2269,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     }
     /** The status a side's lines add (W8), ending in " / ", or nothing for a side without lines. */
     String linesStatus(long id,HeatUnit heat) {
-        var asked=heat.lines();if(asked==com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE)return "";
+        var asked=asked(id);if(asked==com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE)return "";
         var l=lines.get(id);boolean ratio=asked==com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.RATIO,column=asked==com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.FEED;
         String fallback=ratio?"the ratio holds nothing":column?"the water flows as its line lets it":"the internal bypass controls";
         if(l==null||l.status()==Lines.Status.NOT_VALIDATED)return "LINES NOT CHECKED: "+fallback+" / ";
@@ -2350,8 +2375,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         owned();var r=registrations().get(output);if(r==null)return false;
         if(r.device().control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve valve
                 &&(valve.source().planned()||com.wormzjl.icheme.science.fluid.network.PortPlan.COLUMN_SENSOR.equals(valve.sensor())))return true;
-        var heat=r.device().heat();if(heat!=null&&(heat.control().mode()==HeatUnit.Mode.COLUMN||heat.control().mode()==HeatUnit.Mode.RATIO))return true;
-        for(var entry:lines.entrySet())if(entry.getValue().status()==Lines.Status.COMPLETE&&entry.getValue().valve()==output){var side=registrations().get(entry.getKey());if(side!=null&&side.device().heat()!=null&&side.device().heat().lines()!=com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE)return true;}
+        var heat=r.device().heat();if(heat!=null&&(heat.control().mode()==HeatUnit.Mode.RATIO||asked(output)==com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.FEED))return true;
+        for(var entry:lines.entrySet())if(entry.getValue().status()==Lines.Status.COMPLETE&&entry.getValue().valve()==output&&asked(entry.getKey())!=com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE)return true;
         return false;
     }
     /** A valve separated from a vessel by a single hydraulic path has an unambiguous inlet/outlet action. */
@@ -2448,6 +2473,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
             @Override public WorldTopologyLedger.Registration registration(long id){return registrations().get(id);}
             @Override public IslandCoordinator.Snapshot island(long device){Long owner=registry.owner(device);return owner==null?null:islands.computeIfAbsent(owner,FluidWorldAuthority.this::presentation);}
             @Override public Lines lines(long side){return lines.get(side);}
+            @Override public com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines asked(long side){return FluidWorldAuthority.this.asked(side);}
+            @Override public boolean columnServed(long side){var r=registrations().get(side);return r!=null&&r.device().heat()!=null&&r.device().heat().takesColumn()&&FluidWorldAuthority.this.columnServed().contains(side);}
             @Override public ExchangerTrim trim(long side){return trimBranches.get(side);}
             @Override public List<PhysicalFluidTopology.View> pipeViews(long id){return registry.pipeViews(id);}
             @Override public FluidView.Integrity wall(long id){var record=registrations().get(id);return record==null?null:views.wall(id,record);}

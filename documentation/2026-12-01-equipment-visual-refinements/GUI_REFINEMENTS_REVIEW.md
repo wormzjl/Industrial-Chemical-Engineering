@@ -84,6 +84,25 @@ Labels: *read* (code), *seen* (software renders, `tools/heat-gui-renders/`), *me
    CFB, which are the names. A long label wraps beside its box; at the narrowest widths the kit puts a group's labels
    above its boxes (the furnace's Key data). Renders: `tmp/gui-refine/spelled/`. The rule is in the `gui-creation`
    skill's Texts.
+10. **Owner, 2026-12-01:** "Column mode should be hidden", then "Automatic for columns". *Physics:* a column's condenser
+   water (and its reboiler's and pumparound coolers' utilities) carries the duty the column gives it; the column sets
+   that flow through the side's feed station (U2: the water rising 10 K, under the column's ceiling). *What the code did
+   (read):* only a side the player had put in the Column mode asked for that station (`HeatUnit.lines`); every other
+   column side's water ran as its line let it, and a new player had to know to pick Column. *Now:* the engine derives
+   the sides a column serves from its unit's facts (`FluidWorldAuthority.columnServed`: each unit's condenser water,
+   reboiler utility and pumparound cooler utilities, the sides its Start found partnered with a member it holds; a
+   stopped unit keeps them, a leaving one none). Such a side asks for the feed station whatever its mode
+   (`FluidWorldAuthority.asked`, read by `ExchangerLines`, `operate`, `linesStatus`, `controlReserved` and
+   `HeatPresentation`); a Start or a dismantle that changes the set drops those exchangers' reports and queues their
+   checks (`AssemblyService.served`), so the station is checked without a press. No player fact changes: the side's own
+   mode stands and returns when the column goes. Column leaves every list (`HeatControlColumn.targets`); a served side
+   shows "Set by the column" under Control and the flow on its Feed valve (actuator `column_valve`), or under Flow
+   station while the station is not complete (`column`). A stored COLUMN mode asks for no lines. *Effect (not
+   measured):* a column whose condenser water has a complete flow station now has the column set that flow where the
+   player had left the side Off. No test world builds a flow station on a column's water side (read: `testworld/`, the
+   column GameTests), so at Start their condensers check to CHECKED and their water runs as before; not measured. Render:
+   `tmp/gui-refine/auto/exchanger-overview-built-shell-manual-column-served`; the exchanger sheets' side control is now
+   the game's (feed only: Feed ratio).
 
 ## Renders (seen)
 

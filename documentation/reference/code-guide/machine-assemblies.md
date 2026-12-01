@@ -89,8 +89,8 @@ or with `ColumnComponents.Vacuum` `LIQUID_RING` or `DRY_SCREW` the vacuum pump a
   column against the stream.
 
 **The exchanger's lines** (`ExchangerBlueprint`). An EXCHANGER or a KETTLE is a master only while a side's control asks
-for lines (`HeatUnit.lines()`: BYPASS for an outlet temperature or a duty, RATIO for a ratio, FEED where a running
-column sets the side, mode COLUMN: a condenser's water side, a kettle's tubes). The design is read from the registered controls each time; it is never saved on
+for lines (`FluidWorldAuthority.asked`: FEED on a side a column serves, a condenser's water side or a kettle's tubes, whatever
+its mode; else `HeatUnit.lines()`: BYPASS for an outlet temperature or a duty, RATIO for a ratio). The design is read from the registered controls and the column units each time; it is never saved on
 the shell.
 
 | Link | From | Steps | Finish |

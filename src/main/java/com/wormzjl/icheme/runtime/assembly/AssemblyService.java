@@ -346,7 +346,8 @@ public final class AssemblyService {
             if (was != null && now == null) {
                 FluidWorldAuthority.find(server).ifPresent(world -> world.lines(change.before().id(), null));
                 redesigned(level, at);
-            } else if (was != null && was.lines() != now.lines()) redesigned(level, at);
+            } else if (was != null && was.lines() != now.lines()
+                    && !FluidWorldAuthority.find(server).map(world -> world.columnServed().contains(change.after().id())).orElse(false)) redesigned(level, at);
             Integer before = code(change.before()), after = code(change.after());
             if (Objects.equals(before, after)) {
                 // A valve can gain or lose its selected signal without changing the checked fitting.
@@ -403,7 +404,32 @@ public final class AssemblyService {
      * its accounts booked as destroyed. A rebuild elsewhere ({@link #removed} alone) keeps the unit: the column stops.
      */
     public static void dismantled(ServerLevel level, Vessel vessel) {
-        FluidWorldAuthority.find(level.getServer()).ifPresent(world -> world.columnRemoved(position(level, vessel.origin().asLong())));
+        FluidWorldAuthority.find(level.getServer()).ifPresent(world -> {
+            var served = world.columnServed();
+            world.columnRemoved(position(level, vessel.origin().asLong()));
+            served(level, world, served);
+        });
+    }
+
+    /**
+     * The exchangers whose sides a column now serves or no longer serves (owner, 2026-12-01: "Automatic for columns"), against
+     * {@code before}: each asks for other lines, so its report goes and its station is checked again at the next tick.
+     */
+    private static void served(ServerLevel level, FluidWorldAuthority world, java.util.Set<Long> before) {
+        var after = world.columnServed();
+        var changed = new java.util.HashSet<Long>(before);
+        changed.addAll(after);
+        changed.removeIf(id -> before.contains(id) == after.contains(id));
+        for (long id : changed) {
+            var r = world.registrations().get(id);
+            if (r == null || r.device().heat() == null || !r.device().heat().takesColumn()) continue;
+            var p = r.device().position();
+            if (!p.dimension().equals(level.dimension().location().toString())) continue;
+            var at = new BlockPos(p.x(), p.y(), p.z());
+            world.lines(id, null);
+            redesigned(level, at);
+            request(level, at);
+        }
     }
 
     /** A running column at {@code master} stops (plan 4.1): its structure or its assembly changed. */
@@ -419,7 +445,11 @@ public final class AssemblyService {
         var world = FluidWorldAuthority.find(level.getServer()).orElse(null);
         if (world == null) return "the fluid world is not running";
         var built = ColumnStarts.build(level, world, origin);
-        return built.request() == null ? built.refusal() : world.startColumn(built.request());
+        if (built.request() == null) return built.refusal();
+        var served = world.columnServed();
+        var refusal = world.startColumn(built.request());
+        if (refusal == null) served(level, world, served);
+        return refusal;
     }
 
 

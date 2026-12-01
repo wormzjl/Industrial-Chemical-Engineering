@@ -33,6 +33,10 @@ final class HeatPresentation {
         /** The island device {@code device} belongs to, as last presented, or null for none. */
         @Nullable IslandCoordinator.Snapshot island(long device);
         @Nullable FluidWorldAuthority.Lines lines(long side);
+        /** The lines side {@code side} asks for ({@link FluidWorldAuthority#asked}): its control's, unless a column serves it. */
+        default ExchangerBlueprint.Lines asked(long side){var r=registration(side);return r==null||r.device().heat()==null?ExchangerBlueprint.Lines.NONE:r.device().heat().lines();}
+        /** Whether a column sets side {@code side}'s flow (owner, 2026-12-01: "Automatic for columns"). */
+        default boolean columnServed(long side){return false;}
         default @Nullable ExchangerTrim trim(long side){return null;}
         default List<PhysicalFluidTopology.View> pipeViews(long device){return List.of();}
         default @Nullable FluidView.Integrity wall(long side){return null;}
@@ -65,7 +69,10 @@ final class HeatPresentation {
             case AIR_COOLER->{actuator="louvers";effort=law instanceof AirCooled cooled?cooled.draught():heat.fans();}
             default->{
                 if(unit.pool()){actuator="none";effort=null;}
-                else if(unit.control().mode()==HeatUnit.Mode.RATIO||unit.control().mode()==HeatUnit.Mode.COLUMN){actuator=complete?"feed_valve":"none";effort=null;}
+                // A side a column serves: the column sets its flow through its feed station, whatever the player's mode; "column"
+                // until the station is complete (its water flows as its line lets it).
+                else if(source.columnServed(id)){actuator=complete?"column_valve":"column";effort=null;}
+                else if(unit.control().mode()==HeatUnit.Mode.RATIO){actuator=complete?"feed_valve":"none";effort=null;}
                 else if(complete&&unit.lines()==ExchangerBlueprint.Lines.BYPASS) {
                     // The real bypass valve: the share of the side's feed it passes around the unit.
                     actuator="bypass_valve";
@@ -283,7 +290,7 @@ final class HeatPresentation {
      */
     private static @Nullable FluidView.Lines lines(long id,HeatUnit unit,@Nullable HeatUnit partner,Source source) {
         if(unit.unit()!=HeatSides.Unit.EXCHANGER)return null;
-        var own=unit.lines();var other=partner==null?ExchangerBlueprint.Lines.NONE:partner.lines();
+        var own=source.asked(id);var other=partner==null?ExchangerBlueprint.Lines.NONE:source.asked(unit.partner());
         var design=unit.side()==HeatSides.Side.TUBE?new ExchangerBlueprint.Design(own,other):new ExchangerBlueprint.Design(other,own);
         if(!design.any())return null;
         var reported=source.lines(id);var otherReported=unit.partner()==0?null:source.lines(unit.partner());

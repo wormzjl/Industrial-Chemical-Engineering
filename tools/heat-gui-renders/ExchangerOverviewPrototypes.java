@@ -3,6 +3,7 @@ import com.wormzjl.icheme.client.gui.common.CompositionPhase;
 import com.wormzjl.icheme.client.gui.common.ExchangerFigure;
 import com.wormzjl.icheme.client.gui.common.ExchangerOverview;
 import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
+import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
 import com.wormzjl.icheme.client.gui.common.OperationColumn;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts;
 import com.wormzjl.icheme.client.gui.common.TitleStrip;
@@ -16,6 +17,7 @@ import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
+import com.wormzjl.icheme.runtime.fluid.HeatUnit;
 import com.wormzjl.icheme.runtime.fluid.HeatUnit.Mode;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
@@ -72,6 +74,8 @@ final class ExchangerOverviewPrototypes {
                 overview("shell-manual-tall", State.SHELL_MANUAL, 620, 470, true, false),
                 // The whole pane in one view: Tube, Shell, the bypass, the side's control, Fouling and Corrosion.
                 overview("shell-manual-full", State.SHELL_MANUAL, 620, 1000, true, false),
+                // A side a column serves (owner, 2026-12-01: "Automatic for columns"): the column sets its flow.
+                overview("shell-manual-column-served", State.SHELL_MANUAL, 620, 1000, true, false, true),
                 overview("shell-duty-reader", State.SHELL_DUTY, 620, 470, false, false),
                 overview("shell-reversed", State.SHELL_REVERSED, 464, 254, true, false),
                 overview("tube-dry", State.TUBE_DRY, 464, 254, true, false),
@@ -81,6 +85,10 @@ final class ExchangerOverviewPrototypes {
     }
 
     private static GuiPrototypes.Prototype overview(String name, State state, int width, int height, boolean editor, boolean diagram) {
+        return overview(name, state, width, height, editor, diagram, false);
+    }
+
+    private static GuiPrototypes.Prototype overview(String name, State state, int width, int height, boolean editor, boolean diagram, boolean served) {
         return new GuiPrototypes.Prototype(BUILT + name, width, height, (d, skin) -> {
             frame(d, state, editor);
             var places = ExchangerOverview.layout(d.w, d.h);
@@ -97,7 +105,7 @@ final class ExchangerOverviewPrototypes {
                 // Both sides at their nozzles and the fitted side's whole stream (owner, 2026-12-01: individual sections).
                 var input = new ExchangerOverview.Input(readings(streams, Side.TUBE, trim), readings(streams, Side.SHELL, trim),
                         trim == null ? null : stream(streams, trim.side()), trim, UNITS.temperature(), UNITS.pressure(), UNITS.time());
-                readings(d, places.readings(), input, state);
+                readings(d, places.readings(), input, state, served);
             }
             if (!places.compact() || diagram) {
                 var figure = new ExchangerFigure.Input(streams.stream().map(s -> s.connection(state.paired())).toList(), branch(trim));
@@ -209,6 +217,22 @@ final class ExchangerOverviewPrototypes {
                 pressureDrop, sampled ? .00018 : null, sampled ? wall : null);
     }
 
+    /**
+     * The tube side's controls as the game builds an exchanger's (feed only: its bypass is the fitted trim's): on a feed ratio,
+     * or, {@code served}, the water of a column's condenser, whose flow the column sets.
+     */
+    private static HeatControlColumn.Input tubeSide(boolean served) {
+        var ports = List.of(new FluidView.Port("TUBE_INLET", 375.15, 428_000., 6.0, new double[3][0], new double[3]),
+                new FluidView.Port("TUBE_OUTLET", 419.95, 406_000., 6.0, new double[3][0], new double[3]),
+                new FluidView.Port("SHELL_INLET", 437.15, 1_100_000., 11.5, new double[3][0], new double[3]),
+                new FluidView.Port("SHELL_OUTLET", 424.25, 1_078_000., 11.5, new double[3][0], new double[3]));
+        var heat = new FluidView.Heat("EXCHANGER", "TUBE", true, 419.95, 630_000, null, null, null, null, null, null)
+                .with(served ? "column_valve" : "feed_valve", null, "NONE", ports, new FluidView.Lines("COMPLETE", 0, List.of()));
+        var mode = served ? HeatUnit.Mode.OFF : HeatUnit.Mode.RATIO;
+        return new HeatControlColumn.Input(heat, new HeatUnit.Control(mode, .52, 0, 0), true, true, mode, true, UNITS.temperature(),
+                UNITS.pressure(), UNITS.time(), null, true);
+    }
+
     private static ExchangerFigure.Branch branch(ExchangerOverview.Trim trim) {
         if (trim == null) return null;
         return new ExchangerFigure.Branch(trim.side(), ExchangerFigure.Flow.at(true, trim.bypassFlow()),
@@ -217,10 +241,10 @@ final class ExchangerOverviewPrototypes {
                 List.of("CV1 · Exchanger inlet valve"));
     }
 
-    private static void readings(GuiPrototypes.Door d, Rect area, ExchangerOverview.Input input, State state) {
-        // The side's controls under its readings and trim (batch 2026-11-28-old-gui-removal, Control A).
+    private static void readings(GuiPrototypes.Door d, Rect area, ExchangerOverview.Input input, State state, boolean served) {
+        // The side's controls under its readings and trim (batch 2026-11-28-old-gui-removal, Control A), as the game builds them.
         var rows = com.wormzjl.icheme.client.gui.common.HeatControlColumn.overview(ExchangerOverview.rows(input, GuiPrototypes.TEXTS),
-                DoorRemovalPrototypes.heat("EXCHANGER", "TUBE"), GuiPrototypes.TEXTS);
+                tubeSide(served), GuiPrototypes.TEXTS);
         var column = Column.place(rows, area.x(), area.y(), area.w(), d.m, Column.Metrics.COMPACT);
         int width = area.w();
         if (column.bounds().h() > area.h()) {
