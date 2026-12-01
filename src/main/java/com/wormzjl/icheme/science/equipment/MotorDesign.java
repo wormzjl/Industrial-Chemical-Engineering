@@ -37,6 +37,7 @@ final class MotorDesign extends UnitDesign {
         // Computed in its overrides: minSize, maxSize, sizeRow.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         // Layout 4: the service case at the shaft end, on the machine (batch 2026-12-01-equipment-visual-refinements, case placement).
+        // Generator, also in layout 4: its terminal box on its -x side (ROTATING_TEXTURES_REVIEW.md, R3).
         super(new Sizes(Sizes.COMPUTED, Sizes.COMPUTED, .05,
                 1, 1,
                 0, 8,

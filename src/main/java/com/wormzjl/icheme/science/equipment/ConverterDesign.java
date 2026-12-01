@@ -209,7 +209,8 @@ final class ConverterDesign extends UnitDesign {
         double z0 = Math.min(zc - r, zc - flange - .1 - k * CABINET_DEPTH), z1 = z0 + k * CABINET_DEPTH, y0 = SLAB + .35 * k, y1 = SLAB + k * CABINET_TOP;
         for (int s = -1; s <= 1; s += 2)
             u.box(new double[]{xm + s * (cab - .08 * k) - .04 * k, SLAB, z0 + .1 * k}, new double[]{xm + s * (cab - .08 * k) + .04 * k, y0, z1 - .1 * k}, Material.STEELWORK, true);
-        u.box(new double[]{xm - cab, y0, z0}, new double[]{xm + cab, y1, z1}, Material.CABINET, true);
+        u.mesh.box(new double[]{xm - cab, y0, z0}, new double[]{xm + cab, y1, z1}, Mesh.ALL_FACES, Material.CABINET, 4, Material.CABINET_DOOR);
+        u.solids.add(ProcessUnit.Solid.box(new double[]{xm - cab, y0, z0}, new double[]{xm + cab, y1, z1}));
         // The cabinet is the converter's service enclosure (W4): its data socket on its side toward the process tank.
         u.serviceHousing = new double[]{xm - cab, y0, z0, xm + cab, y1, z1};
         u.box(new double[]{xm - cab - .1 * k, y1, z0 - .25 * k}, new double[]{xm + cab + .1 * k, y1 + .05, z1 + .05 * k}, Material.STEELWORK, false);

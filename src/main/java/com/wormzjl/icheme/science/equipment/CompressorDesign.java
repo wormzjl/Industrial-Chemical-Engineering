@@ -129,7 +129,9 @@ final class CompressorDesign extends UnitDesign {
         u.box(new double[]{a - half, h, front}, new double[]{a + half, top, end}, Material.COMPRESSOR_FRAME, true);
         u.volumes.add(Solid.box(new double[]{a - half + .05, h + .05, front + .05}, new double[]{a + half - .05, top - .05, end - .05}));
         for (int k = 0; k < throwCount; k++) {
-            u.box(new double[]{a - half + .08, top, zs[k] - .38 * c.pitch()}, new double[]{a + half - .08, top + .03, zs[k] + .38 * c.pitch()}, Material.COMPRESSOR_FRAME, false);
+            // Each throw's crankcase door, its studs and handle on its face (once a throw, not tiled into the frame).
+            u.mesh.box(new double[]{a - half + .08, top, zs[k] - .38 * c.pitch()}, new double[]{a + half - .08, top + .03, zs[k] + .38 * c.pitch()}, Mesh.ALL_FACES,
+                    Material.COMPRESSOR_FRAME, 3, Material.COMPRESSOR_DOOR);
             u.mesh.bar(new double[]{a - .15, top + .05, zs[k]}, new double[]{a + .15, top + .05, zs[k]}, .03, new double[]{0, 1, 0}, Material.PIPE);
             // A rib on the side where this throw has no guide.
             double rx = a + (k % 2 == 0 ? 1 : -1) * half;
@@ -147,7 +149,8 @@ final class CompressorDesign extends UnitDesign {
             // The crosshead guide and its door; the open distance piece between its flanges with the piston rod sliding in it.
             u.box(new double[]{Math.min(g0, g1), yc - gh, z - gh}, new double[]{Math.max(g0, g1), yc + gh, z + gh}, Material.COMPRESSOR_FRAME, true);
             double d0 = g0 + sx * .15, d1 = g1 - sx * .15;
-            u.box(new double[]{Math.min(d0, d1), yc + gh, z - .7 * gh}, new double[]{Math.max(d0, d1), yc + gh + .025, z + .7 * gh}, Material.COMPRESSOR_FRAME, false);
+            u.mesh.box(new double[]{Math.min(d0, d1), yc + gh, z - .7 * gh}, new double[]{Math.max(d0, d1), yc + gh + .025, z + .7 * gh}, Mesh.ALL_FACES,
+                    Material.COMPRESSOR_FRAME, 3, Material.COMPRESSOR_DOOR);
             u.mesh.bar(new double[]{(d0 + d1) / 2 - .1, yc + gh + .06, z}, new double[]{(d0 + d1) / 2 + .1, yc + gh + .06, z}, .03, new double[]{0, 1, 0}, Material.PIPE);
             u.plate(g1 - sx * .05, g1, yc, z, piece + .06);
             // Balanced opposed: a pair's pistons move out together, the pairs' cranks spread over half a turn.

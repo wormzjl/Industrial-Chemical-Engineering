@@ -69,7 +69,10 @@ class PaintTest {
                 // The families split from the machine and cladding sprites (batch 2026-12-01-equipment-visual-refinements,
                 // TEXTURE_FAMILIES_REVIEW.md): body paint, as the sites they took over.
                 Mesh.Material.DUCT, Mesh.Material.CONVEYOR, Mesh.Material.FAN_HOUSING, Mesh.Material.BURNER, Mesh.Material.CABINET,
-                Mesh.Material.TRANSFORMER, Mesh.Material.GEARBOX_CASING, Mesh.Material.COMPRESSOR_FRAME, Mesh.Material.VALVE_BODY);
+                Mesh.Material.TRANSFORMER, Mesh.Material.GEARBOX_CASING, Mesh.Material.COMPRESSOR_FRAME, Mesh.Material.VALVE_BODY,
+                // Features placed once on their part (ROTATING_TEXTURES_REVIEW.md): body paint, as the parts they sit on.
+                Mesh.Material.GEARBOX_FINS, Mesh.Material.GEARBOX_FLANGE, Mesh.Material.GEARBOX_COVER, Mesh.Material.COMPRESSOR_DOOR,
+                Mesh.Material.CABINET_DOOR, Mesh.Material.VALVE_ARROW);
         // The fan guards were steelwork: structure paint.
         var structure = EnumSet.of(Mesh.Material.SUPPORT, Mesh.Material.STEELWORK, Mesh.Material.PUMP_BASE, Mesh.Material.PUMP_CHANNEL,
                 Mesh.Material.FAN_GUARD);

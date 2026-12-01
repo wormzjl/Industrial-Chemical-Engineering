@@ -94,6 +94,11 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 - A flange face stands at least `STAND_OUT` beyond the surface (`EquipmentShape`).
 - `Paint.tint` scales a neutral sprite by 255/`SPRITE_VALUE` (`Paint`).
 - A component family draws with its own material and relief sprite, not the catch-all `MACHINE`, `CLADDING` or `STEELWORK`: `DUCT` (ducts, hoods, hoppers, chutes), `CONVEYOR`, `FAN_HOUSING`, `FAN_GUARD`, `BURNER`, `CABINET`, `TRANSFORMER`, `GEARBOX_CASING`, `TURBINE_CASTING`, `COMPRESSOR_FRAME`, `VALVE_BODY`, `INTAKE_SCREEN` (`tools/pbr-textures/family_textures.py`). `MACHINE` is left for the other castings (pump and engine bodies, ejectors), `STEELWORK` for structural members. A material keeps the paint channel of the sites it took; one split from `STEELWORK` joins the mask sets that ray-cast for mounts and wiring (`EquipmentServices`, `InstrumentWiring`, `ServiceSurface`).
+- A tiled family sprite carries only its surface finish (cast grain, fins, ribs, stiffeners), so nothing repeats like
+  wallpaper. A feature the real part has once (a door, a cover, a flow arrow) is placed once on its face with its own
+  material, its sprite stretched over that face: a box's cover face (`Mesh.box` with `coverFace`), `Mesh.band` round a
+  body, or a face with its own `Uv`. They are `GEARBOX_COVER`, `GEARBOX_FLANGE` (tiled along, stretched over its depth),
+  `COMPRESSOR_DOOR`, `CABINET_DOOR` and `VALVE_ARROW`; `GEARBOX_FINS` is the finned lower casing's finish.
 - Caches (`BoundedCache`): the geometry caches of `ShapeRasterizer`, `ProcessUnit`, `NozzleBore`, `ColumnStructure`, the world's collision and roof caches and the client renderers' caches all use it; a bound of N holds N entries; a null is not kept.
 - An 80 000-quad ceiling for one unit at its largest size is the drawing budget; no test pins it (offline sweep `tools/new-units/`).
 

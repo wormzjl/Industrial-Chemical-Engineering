@@ -10,7 +10,9 @@ Usage (the geometry from update.ps1 -OutputDirectory tmp/equipment-drawings/<run
   textured.py [--paint[=<body>,<structure>]] <model json> <out dir> <geometry dir> <id>[:<x>,<y>,<z>] ...
 <model json> maps material names to sprites (src/main/resources/assets/icheme/models/block/fluid_device.json or
 equipment_shell.json); a material it does not name takes its "particle" sprite, as the game does. Each id gets
-<id>-iso.png and <id>-iso-back.png, or one view along the given direction.
+<id>-iso.png and <id>-iso-back.png, or one view along the given direction. The body is drawn from the export's "tiled"
+polygons where it has them (split where a sprite repeats, as the game tiles it), not its whole facets, which stretch one
+sprite over each facet (ROTATING_TEXTURES_REVIEW.md).
 
 --paint (equipment only; a line device is never painted) tints each painted material's sprite as the game's block tint
 does: the channel's colour scaled by 255 / Paint.SPRITE_VALUE, per channel, at most 255. The channels are read from
@@ -151,7 +153,9 @@ def main():
         name, _, view = arg.partition(':')
         g = json.load(open(geo / f'{name}.json'))
         polys = []
-        for p in g['polygons']:
+        # The body tiled as the game tiles it (the export's "tiled"), in place of its whole facets (one sprite each).
+        source = g['tiled'] + g['polygons'][g['tiledReplaces']:] if 'tiled' in g else g['polygons']
+        for p in source:
             v = np.array(p['v'], float).reshape(-1, 3)
             polys.append({'v': v, 'm': p['m'],
                           'uv': np.array(p['uv'], float).reshape(-1, 2) if 'uv' in p else None,

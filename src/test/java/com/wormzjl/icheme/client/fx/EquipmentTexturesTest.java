@@ -32,10 +32,16 @@ class EquipmentTexturesTest {
             // The component families' sprites (batch 2026-12-01-equipment-visual-refinements, tools/pbr-textures/family_textures.py).
             Map.entry("duct", 128), Map.entry("conveyor", 64), Map.entry("fan_housing", 64), Map.entry("fan_guard", 64), Map.entry("burner", 64),
             Map.entry("cabinet", 64), Map.entry("transformer", 64), Map.entry("gearbox_casing", 64), Map.entry("turbine_casting", 64),
-            Map.entry("compressor_frame", 64), Map.entry("valve_body", 64), Map.entry("intake_screen", 64));
+            Map.entry("compressor_frame", 64), Map.entry("valve_body", 64), Map.entry("intake_screen", 64),
+            // Features placed once on their part, and the generator frame (ROTATING_TEXTURES_REVIEW.md).
+            Map.entry("gearbox_fins", 64), Map.entry("gearbox_flange", 64), Map.entry("gearbox_cover", 64), Map.entry("compressor_door", 64),
+            Map.entry("cabinet_door", 64), Map.entry("valve_arrow", 128), Map.entry("generator_panel", 64));
+    /** The relief sprites that are not square: their height (the flange's edge is one flange deep, the arrow's band half its round). */
+    private static final Map<String, Integer> HEIGHT = Map.of("gearbox_flange", 16, "valve_arrow", 64);
     /** The families' painted sprites: neutral grey, so the player's paint tints them. */
     private static final String[] FAMILIES = {"duct", "conveyor", "fan_housing", "fan_guard", "burner", "cabinet", "transformer",
-            "gearbox_casing", "turbine_casting", "compressor_frame", "valve_body"};
+            "gearbox_casing", "turbine_casting", "compressor_frame", "valve_body", "gearbox_fins", "gearbox_flange", "gearbox_cover",
+            "compressor_door", "cabinet_door", "valve_arrow", "generator_panel"};
     /**
      * The mean colour of each changed baked sprite before the relief (2026-11-15, eada8e57d), per channel; the relief
      * nut's darker on purpose (owner 2026-11-15, R-W4: "Darken the relief nut?" "yes"; BOLT_FACE_MEAN of the tool).
@@ -50,12 +56,16 @@ class EquipmentTexturesTest {
             "painted_head", new double[]{237.0, 237.0, 237.0});
 
     private static BufferedImage read(String file, int size) throws IOException {
+        return read(file, size, size);
+    }
+
+    private static BufferedImage read(String file, int width, int height) throws IOException {
         var path = DIR.resolve(file + ".png");
         assertTrue(Files.isRegularFile(path), path + " is missing");
         var image = ImageIO.read(path.toFile());
         assertNotNull(image, path + " is not a PNG");
-        assertEquals(size, image.getWidth(), file);
-        assertEquals(size, image.getHeight(), file);
+        assertEquals(width, image.getWidth(), file);
+        assertEquals(height, image.getHeight(), file);
         return image;
     }
 
@@ -63,14 +73,14 @@ class EquipmentTexturesTest {
     void everyReliefSpriteHasAFlatAlbedoWithNormalAndSpecularMaps() throws IOException {
         for (var entry : RELIEF.entrySet()) {
             String name = entry.getKey();
-            int size = entry.getValue();
-            var baked = read(name, size);
-            var flat = read(name + "_flat", size);
-            var normal = read(name + "_flat_n", size);
-            var specular = read(name + "_flat_s", size);
+            int width = entry.getValue(), height = HEIGHT.getOrDefault(name, width);
+            var baked = read(name, width, height);
+            var flat = read(name + "_flat", width, height);
+            var normal = read(name + "_flat_n", width, height);
+            var specular = read(name + "_flat_s", width, height);
             assertFalse(Files.exists(DIR.resolve(name + "_n.png")), name + ": a baked sprite has no normal map, or a shader pack lights its relief twice");
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++) {
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++) {
                     assertEquals(255, baked.getRGB(x, y) >>> 24, name + " is opaque");
                     assertEquals(255, flat.getRGB(x, y) >>> 24, name + "_flat is opaque");
                     int n = normal.getRGB(x, y), s = specular.getRGB(x, y);
@@ -128,7 +138,8 @@ class EquipmentTexturesTest {
             assertTrue(Files.isRegularFile(DIR.resolve(matcher.group(2) + ".png")), matcher.group(2) + " is missing");
             assertTrue(Files.isRegularFile(DIR.resolve(matcher.group(2) + "_n.png")), matcher.group(2) + " has no normal map");
         }
-        assertEquals(56, found, "the equipment shell binds each flat finish and normal map");
+        // 63: the six placed features and the generator frame (ROTATING_TEXTURES_REVIEW.md).
+        assertEquals(63, found, "the equipment shell binds each flat finish and normal map");
     }
 
     @Test

@@ -140,6 +140,12 @@
     "compressor_frame": "icheme:block/compressor_frame",
     "valve_body": "icheme:block/valve_body",
     "intake_screen": "icheme:block/intake_screen",
+    "gearbox_fins": "icheme:block/gearbox_fins",
+    "gearbox_flange": "icheme:block/gearbox_flange",
+    "gearbox_cover": "icheme:block/gearbox_cover",
+    "compressor_door": "icheme:block/compressor_door",
+    "cabinet_door": "icheme:block/cabinet_door",
+    "valve_arrow": "icheme:block/valve_arrow",
     "duct_flat": "icheme:block/duct_flat",
     "conveyor_flat": "icheme:block/conveyor_flat",
     "fan_housing_flat": "icheme:block/fan_housing_flat",
@@ -151,6 +157,13 @@
     "compressor_frame_flat": "icheme:block/compressor_frame_flat",
     "valve_body_flat": "icheme:block/valve_body_flat",
     "intake_screen_flat": "icheme:block/intake_screen_flat",
+    "gearbox_fins_flat": "icheme:block/gearbox_fins_flat",
+    "gearbox_flange_flat": "icheme:block/gearbox_flange_flat",
+    "gearbox_cover_flat": "icheme:block/gearbox_cover_flat",
+    "compressor_door_flat": "icheme:block/compressor_door_flat",
+    "cabinet_door_flat": "icheme:block/cabinet_door_flat",
+    "valve_arrow_flat": "icheme:block/valve_arrow_flat",
+    "generator_panel_flat": "icheme:block/generator_panel_flat",
     "particle": "icheme:block/vessel_shell"
   }
 }

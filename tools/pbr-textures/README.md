@@ -172,17 +172,32 @@ lines. It imports `Face` from `actuator_textures.py`.
 | Sprite | Material | Paint | Relief |
 |---|---|---|---|
 | `duct` | `DUCT` | body | bolted angle flange along the top (bolts 125 mm), folded standing seam, cross-broken panel |
-| `conveyor` | `CONVEYOR` | body | 0.5 m plates on external bolted flanges, tread plate, hinged inspection cover with handle |
-| `fan_housing` | `FAN_HOUSING` | body | flat-bar stiffeners in a 0.5 m grid, bolted inspection door with wing handle, drain boss |
-| `fan_guard` | `FAN_GUARD` | structure | expanded metal (dark holes), rolled rim band |
-| `burner` | `BURNER` | body | louvred register band (8 blades) between bolted heat-shield rings |
-| `cabinet` | `CABINET` | body | door in its frame gap, hinges, handle and lock, louvre strip, nameplate |
-| `transformer` | `TRANSFORMER` | body | vertical cooling fins 125 mm apart, bolted top band |
-| `gearbox_casing` | `GEARBOX_CASING` | body | cast grain, split flange with hex bolts, tapered ribs, bolted inspection cover |
-| `turbine_casting` | `TURBINE_CASTING` | body | heavy split flange with close studs and nuts, jacking boss (was the pump casting sprite) |
-| `compressor_frame` | `COMPRESSOR_FRAME` | body | cast grain, crankcase door with a ring of 12 nuts, parting line, foot rib |
-| `valve_body` | `VALVE_BODY` | body | cast grain, parting line, raised flow arrow and size boss every 0.5 m |
+| `conveyor` | `CONVEYOR` | body | sectional plate, one external bolted flange joint a metre |
+| `fan_housing` | `FAN_HOUSING` | body | flat-bar stiffeners in a 0.5 m grid |
+| `fan_guard` | `FAN_GUARD` | structure | expanded metal (dark holes) |
+| `burner` | `BURNER` | body | register blades all over, the gaps in shadow (not black) |
+| `cabinet` | `CABINET` | body | sheet grain only |
+| `transformer` | `TRANSFORMER` | body | vertical cooling fins 125 mm apart |
+| `gearbox_casing` | `GEARBOX_CASING` | body | cast grain only |
+| `turbine_casting` | `TURBINE_CASTING` | body | smooth cast grain only (was the pump casting sprite) |
+| `compressor_frame` | `COMPRESSOR_FRAME` | body | cast grain only |
+| `valve_body` | `VALVE_BODY` | body | cast grain only |
+| `generator_panel` | `GENERATOR_PANEL` | body | a generator frame's flat-bar ribs 250 mm apart, no openings or labels |
 | `intake_screen` | `INTAKE_SCREEN` | none (line device) | stainless wedge-wire bars and slots, two hoop bands |
+
+A tiled sprite carries only the finish its part has all over (batch `2026-12-01-equipment-visual-refinements`,
+`ROTATING_TEXTURES_REVIEW.md`: features drawn into a sprite tiled by the metre came back on every metre of every face).
+A feature the real part has once is its own sprite, stretched once over the face the design places it on; its relief is
+lit at the texel size of a typical part (`SPRITES`' fourth field):
+
+| Sprite | Material | Size | Placed on | Relief |
+|---|---|---|---|---|
+| `gearbox_fins` | `GEARBOX_FINS` | 64 x 64, tiled | a gearbox's lower casing sides | vertical cast fins 125 mm apart, 8 mm proud |
+| `gearbox_flange` | `GEARBOX_FLANGE` | 64 x 16, tiled along, one flange deep | the split flange's outer edges | joint line, a cast bolt boss every 250 mm |
+| `gearbox_cover` | `GEARBOX_COVER` | 64 x 64, once | the inspection cover's top | raised plate, ten hex bolts, lifting handle, maker's plate |
+| `compressor_door` | `COMPRESSOR_DOOR` | 64 x 64, once | each throw's crankcase door and crosshead door | rounded door, ring of 12 studs, handle |
+| `cabinet_door` | `CABINET_DOOR` | 64 x 64, once | a cabinet's front (still control box, converter cabinet, boiler access door) | door in its frame gap, hinges, handle and lock, louvre strip, nameplate |
+| `valve_arrow` | `VALVE_ARROW` | 128 x 64, once round and once along (`Mesh.band`) | a valve body whose line's flow has one direction (the stirred reactor's bottom valve) | one raised flow arrow, a size boss opposite |
 
 `duct_bare` and `valve_body_bare` are the line devices' unpainted copies (`fluid_device.json`: the hopper, the gas intake
 and the valves), the same shading on `equipment_machine`'s colour. Only these and `intake_screen` are bound there.
@@ -192,7 +207,8 @@ python -I tools/pbr-textures/family_textures.py tmp/texture-families/sprites
 ```
 
 Copy every written PNG into `src/main/resources/assets/icheme/textures/block/`. `EquipmentTexturesTest` checks the maps,
-the neutral greys and the flat keys; `ReflectionClassTest` the finishes (paint, cast for the castings, steel for the screen).
+the neutral greys and the flat keys; `ReflectionClassTest` the finishes (paint, cast for the castings and the gearbox,
+compressor and valve features, steel for the screen).
 
 ### Gas turbine heat-recovery jacketing
 

@@ -301,7 +301,9 @@ final class BatchStillDesign extends UnitDesign {
         u.round(x, z, 0, top, r, 1);
         double[] lo = {.38, .2, z - .26}, hi = {.62, .8, z + .26};
         u.box(new double[]{.44, 0, z - .1}, new double[]{.56, .2, z + .1}, Mesh.ALL_FACES & ~4, Material.STEELWORK, true);
-        u.box(lo, hi, Mesh.ALL_FACES, Material.CABINET, true);
+        // The control box's door on its front (-x), under its lamp.
+        u.mesh.box(lo, hi, Mesh.ALL_FACES, Material.CABINET, 0, Material.CABINET_DOOR);
+        u.solids.add(ProcessUnit.Solid.box(lo.clone(), hi.clone()));
         u.mesh.disc(new Frame(new double[]{lo[0] - .002, .7, z}, new double[]{-1, 0, 0}, new double[]{0, 0, 1}), .025, 0, 8, 1, Material.GLASS);
         u.mark("lamp", new double[]{lo[0] - .01, .675, z - .025}, new double[]{lo[0], .725, z + .025});
         double yc = Math.min(.7, top - .15);
