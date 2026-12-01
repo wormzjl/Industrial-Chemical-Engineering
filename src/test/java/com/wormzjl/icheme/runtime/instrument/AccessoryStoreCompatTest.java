@@ -70,7 +70,8 @@ class AccessoryStoreCompatTest {
         for(var p:s.pending()){out.append("pending ").append(p.request()).append(' ').append(p.player()).append(' ').append(p.key().host()).append('/').append(p.key().mount()).append(' ').append(p.instance())
                 .append(" r").append(p.expectedRevision()).append(p.install()?" install ":" remove ").append(p.type()).append(' ').append(p.settings()==null?"-":p.settings().kind()+" "+p.settings().minimum()+".."+p.settings().maximum()+" "+p.settings().unit()+(p.settings().relative()?" relative":""))
                 .append(' ').append(p.dimension()).append(' ').append(p.position()).append(" slot ").append(p.slot()).append(p.offhand()?" offhand":"").append("; ");}
-        for(long host:hosts)for(var sensor:s.sensors(host))out.append("sensor ").append(sensor.key().host()).append('/').append(sensor.key().mount()).append(' ').append(sensor.instance()).append(" r").append(sensor.revision()).append(' ').append(sensor.kind()).append("; ");
+        for(long host:hosts)for(var sensor:s.sensors(host))out.append("sensor ").append(sensor.key().host()).append('/').append(sensor.key().mount()).append(' ').append(sensor.instance()).append(" r").append(sensor.revision()).append(' ').append(sensor.kind())
+                .append(sensor.channels().isEmpty()?"":" channels "+String.join(",",sensor.channels().stream().map(Sensor.Channel::words).toList())).append("; ");
         for(long host:new TreeSet<>(s.modular()))out.append("modular ").append(host).append("; ");
         return out.append("next_due ").append(s.nextDue()).toString();
     }

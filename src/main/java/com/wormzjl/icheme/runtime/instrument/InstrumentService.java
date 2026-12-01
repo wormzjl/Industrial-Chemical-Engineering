@@ -136,6 +136,30 @@ public final class InstrumentService {
         }
         return false;
     }
+    /**
+     * The player's choice of composition sensor {@code instance}'s channels at {@code key} (brief 6), the server action its
+     * page calls: checked as {@link #requestSensor} checks an install (permission, reach, the host's revision
+     * {@code expectedRevision}), committed at once (a static attachment fact), the host rebound so the control inputs follow.
+     * The readings follow on the engine's schedule. False where it is refused.
+     */
+    public boolean channels(ServerPlayer player,Instrument.Key key,UUID instance,long expectedRevision,List<Sensor.Channel> channels){
+        if(player.isSpectator()||!player.mayBuild())return false;
+        var host=world.instrumentHost(key.host());if(host==null||host.entity().getLevel()!=player.level())return false;
+        var sensor=store.sensor(key);
+        if(sensor==null||!sensor.instance().equals(instance)||sensor.kind()!=Sensor.Kind.COMPOSITION||store.revision(key.host())!=expectedRevision)return false;
+        var mount=Sensor.mounts(host,sensor.kind()).stream().filter(m->m.id().equals(key.mount())).findFirst().orElse(null);
+        if(mount==null||!permission(player,host,ItemStack.EMPTY))return false;
+        boolean pipeTap=host.pipe()&&mount.id().startsWith("pipe_");
+        if(!InstrumentHosts.installable(player,host,mount)&&!(pipeTap&&InstrumentHosts.pipeReachable(player,host)))return false;
+        Sensor.Installed value;
+        try{value=store.channels(key,instance,channels);}catch(IllegalArgumentException refused){return false;}
+        if(value==null)return false;
+        for(var old:sensor.channels())if(!value.channels().contains(old))sensorSamples.remove(old.tag(instance));
+        sync(host);
+        return true;
+    }
+    /** Forgets sensor {@code s}'s last readings: its own and its channels'. */
+    private void forgetSamples(Sensor.Installed s){sensorSamples.remove(s.instance());for(var c:s.channels())sensorSamples.remove(c.tag(s.instance()));}
     private static void sensorNotice(ServerPlayer player,String reason){player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.icheme.sensor."+reason),true);}
     /** Physical attachment is immediate; the resulting process edits still enter the engine's queues. */
     private void changeSensor(ServerPlayer player,InteractionHand hand,InstrumentHosts.Host host,Instrument.Mount mount,Sensor.Kind kind,boolean remove){
@@ -146,7 +170,7 @@ public final class InstrumentService {
         if(remove){
             if(!held.is(ModItems.ACCESSORY_WRENCH.get())||old==null)return;
             value=store.removeSensor(key,old.instance());if(value==null)return;
-            sensorSamples.remove(value.instance());refund(player,player.serverLevel(),host.entity().getBlockPos(),sensorItem(value.kind()));
+            forgetSamples(value);refund(player,player.serverLevel(),host.entity().getBlockPos(),sensorItem(value.kind()));
         }else{
             if(!(held.getItem() instanceof SensorItem item)||item.kind()!=kind)return;
             if(!InstrumentHosts.clear(player.level(),host,mount)){sensorNotice(player,"blocked");return;}
@@ -175,7 +199,7 @@ public final class InstrumentService {
         for(long id:reached){var record=world.registrations().get(id);
             if(record!=null&&record.device().control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve law){var next=com.wormzjl.icheme.runtime.control.ValveSignal.released(law,instance);if(next!=null)editSensorValve(record,next);}}
     }
-    private void recoverSensors(long host,ServerPlayer player,Level level,BlockPos position,boolean drop){for(var sensor:store.sensors(host))if(store.removeSensor(sensor.key(),sensor.instance())!=null){sensorSamples.remove(sensor.instance());release(host,sensor.instance());if(sensor.kind()==Sensor.Kind.FLOW)world.forgetFlowmeter(host);if(sensor.kind()==Sensor.Kind.SPEED)governor(host,null);if(drop)refund(player,level,position,sensorItem(sensor.kind()));}}
+    private void recoverSensors(long host,ServerPlayer player,Level level,BlockPos position,boolean drop){for(var sensor:store.sensors(host))if(store.removeSensor(sensor.key(),sensor.instance())!=null){forgetSamples(sensor);release(host,sensor.instance());if(sensor.kind()==Sensor.Kind.FLOW)world.forgetFlowmeter(host);if(sensor.kind()==Sensor.Kind.SPEED)governor(host,null);if(drop)refund(player,level,position,sensorItem(sensor.kind()));}}
     /** Queues turbine {@code host}'s governor binding (W3): {@code sensor} installed, or null removed. */
     private void governor(long host,UUID sensor){world.shafts().queue(new ShaftTrains.Governor(host,sensor));}
     /** The sensors installed on {@code host}: what a control valve's screen lists from it (ValveSignal.choices). */
@@ -185,7 +209,7 @@ public final class InstrumentService {
     private void recoverInvalidSensors(){for(var sensor:store.allSensors()){
         var host=world.instrumentHost(sensor.key().host());if(host==null)continue;
         if(Sensor.mounts(host,sensor.kind()).stream().anyMatch(m->m.id().equals(sensor.key().mount())))continue;
-        if(store.removeSensor(sensor.key(),sensor.instance())!=null){sensorSamples.remove(sensor.instance());release(host.identity(),sensor.instance());if(sensor.kind()==Sensor.Kind.FLOW){world.flowmeter(host.identity(),false);metered(host);}if(sensor.kind()==Sensor.Kind.SPEED)governor(host.identity(),null);refund(null,host.entity().getLevel(),host.entity().getBlockPos(),sensorItem(sensor.kind()));sync(host);world.markViewDirty(host.identity());}
+        if(store.removeSensor(sensor.key(),sensor.instance())!=null){forgetSamples(sensor);release(host.identity(),sensor.instance());if(sensor.kind()==Sensor.Kind.FLOW){world.flowmeter(host.identity(),false);metered(host);}if(sensor.kind()==Sensor.Kind.SPEED)governor(host.identity(),null);refund(null,host.entity().getLevel(),host.entity().getBlockPos(),sensorItem(sensor.kind()));sync(host);world.markViewDirty(host.identity());}
     }}
     public static ItemStack sensorItem(Sensor.Kind kind){return new ItemStack(switch(kind){case PRESSURE->ModItems.PRESSURE_PROBE.get();case TEMPERATURE->ModItems.TEMPERATURE_PROBE.get();case FLOW->ModItems.FLOWMETER.get();case LEVEL->ModItems.DIGITAL_LEVEL_METER.get();case SPEED->ModItems.SPEED_SENSOR.get();case COMPOSITION->throw new IllegalArgumentException("The composition sensor's item comes with step 5");case ALARM,ANALYSER,POWER->throw new IllegalArgumentException("An alarm, an analyser or a power is an equipment channel");});}
     /** The readings of {@code host}'s sensors; a host with none reads nothing, not even its pipe (code base review R1). */
@@ -318,6 +342,15 @@ public final class InstrumentService {
             if(key.mount().equals("valve_sensor")?(fitting==null||fitting.type()!=Instrument.Type.PRESSURE_VALVE):
                     key.mount().startsWith("pipe_")&&(fitting!=null||reliefs.containsKey(key.host())||!host(key.host()).isEmpty()||!sensors(key.host()).isEmpty()))return null;
             long revision=Math.addExact(revision(key.host()),1);var value=new Sensor.Installed(key,instance,revision,kind);advance(key.host());sensors.put(key,value);if(key.mount().equals("valve_sensor"))modular.add(key.host());setDirty();return value;
+        }
+        /**
+         * Composition sensor {@code instance} at {@code key} reads {@code channels} (brief 6): its record replaced, at the host's
+         * next revision; null where the sensor there is not that instance. Channels the record refuses throw.
+         */
+        public Sensor.Installed channels(Instrument.Key key,UUID instance,List<Sensor.Channel> channels){
+            var old=sensors.get(key);if(old==null||!old.instance().equals(instance))return null;
+            var value=new Sensor.Installed(key,instance,Math.addExact(revision(key.host()),1),old.kind(),channels);
+            advance(key.host());sensors.put(key,value);setDirty();return value;
         }
         public Sensor.Installed removeSensor(Instrument.Key key,UUID instance){var old=sensors.get(key);if(old==null||!old.instance().equals(instance))return null;sensors.remove(key);advance(key.host());setDirty();return old;}
         private final Map<Instrument.Key,Instrument.Installed> installed=new LinkedHashMap<>();

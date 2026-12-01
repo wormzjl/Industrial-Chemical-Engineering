@@ -43,11 +43,56 @@ public final class Sensor {
     public static final String SPEED_PICKUP="speed_pickup";
     /** A reservoir's sample tap, a composition sensor's mount (brief 6): {@code EquipmentInstruments}' probe of that id. */
     public static final String SAMPLE_TAP="sample_tap";
-    public record Installed(Instrument.Key key,UUID instance,long revision,Kind kind) {
+    /** What a composition channel measures (brief 6); saved by name. */
+    public enum Subject { COMPOUND, PHASE, WATER_CUT }
+    /** A composition channel's phase, as the view's rows (brief 6); saved by name. {@code LIQUIDS}: the oil and the aqueous liquid. */
+    public enum Phase { OIL, AQUEOUS, GAS, LIQUIDS, OVERALL }
+    /** A composition channel's basis (brief 6); saved by name. A volume is at the contents' temperature and pressure. */
+    public enum Basis { MOLE, MASS, VOLUME }
+    /** The most channels one composition sensor holds. */
+    public static final int CHANNELS=4;
+    /**
+     * One number a composition sensor reads, a fraction from 0 to 1 (batch 2026-12-01-control-system, brief 6), a fact the
+     * player chose: {@code COMPOUND}, the share of {@code compound} (the view's component id) in {@code phase}, any of the
+     * five; {@code PHASE}, the share of {@code phase} (OIL, AQUEOUS or GAS) in all the contents, {@code compound} empty;
+     * {@code WATER_CUT}, the aqueous liquid's share of the two liquids, {@code phase} LIQUIDS, {@code compound} empty.
+     */
+    public record Channel(Subject subject,Phase phase,Basis basis,String compound) {
+        public Channel {
+            Objects.requireNonNull(subject);Objects.requireNonNull(phase);Objects.requireNonNull(basis);Objects.requireNonNull(compound);
+            boolean valid=switch(subject){
+                case COMPOUND->!compound.isBlank()&&compound.length()<=64&&compound.indexOf(':')<0&&compound.indexOf('#')<0;
+                case PHASE->compound.isEmpty()&&(phase==Phase.OIL||phase==Phase.AQUEOUS||phase==Phase.GAS);
+                case WATER_CUT->compound.isEmpty()&&phase==Phase.LIQUIDS;
+            };
+            if(!valid)throw new IllegalArgumentException("Invalid composition channel "+subject+" "+phase+" "+compound);
+        }
+        /** The channel's saved words, {@code SUBJECT:PHASE:BASIS:compound}: the content its tag names. */
+        public String words(){return subject+":"+phase+":"+basis+":"+compound;}
+        /**
+         * The channel's tag, a control input's identity: it names the sensor and the content, so a tag survives a reorder and
+         * the removal of another channel, and an edited channel is a new tag. The reading and the control input both use it.
+         */
+        public UUID tag(UUID sensor){return UUID.nameUUIDFromBytes(("icheme:composition:"+sensor+":"+words()).getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+        /** The channel in words, as a tag list shows it: {@code TOLUENE OIL VOL}, {@code GAS MASS}, {@code WATER CUT VOL}. */
+        public String label(){
+            String b=switch(basis){case MOLE->"MOL";case MASS->"MASS";case VOLUME->"VOL";};
+            return switch(subject){
+                case COMPOUND->compound.toUpperCase(Locale.ROOT)+" "+phase+" "+b;
+                case PHASE->phase+" "+b;
+                case WATER_CUT->"WATER CUT "+b;
+            };
+        }
+    }
+    public record Installed(Instrument.Key key,UUID instance,long revision,Kind kind,List<Channel> channels) {
         public Installed {
             Objects.requireNonNull(key);Objects.requireNonNull(instance);Objects.requireNonNull(kind);
             if(revision<=0||!supports(kind,key.mount()))throw new IllegalArgumentException("Invalid sensor mount");
+            channels=List.copyOf(channels);
+            if(channels.size()>CHANNELS||new HashSet<>(channels).size()!=channels.size()||!channels.isEmpty()&&kind!=Kind.COMPOSITION)throw new IllegalArgumentException("Invalid sensor channels");
         }
+        /** A sensor with no channels: every kind's but a composition sensor's, and a composition sensor's before the player chooses. */
+        public Installed(Instrument.Key key,UUID instance,long revision,Kind kind){this(key,instance,revision,kind,List.of());}
     }
     public record Reading(UUID instance,Kind kind,String mount,double value,double secondary,double span,long tick,Instrument.Availability availability) {
         public Unit unit(){return primaryUnit(kind);}
@@ -132,10 +177,19 @@ public final class Sensor {
         return new Reading(sensor.instance(),sensor.kind(),sensor.key().mount(),value,second,span,tick,quality);
     }
     static CompoundTag save(Installed value){
-        var t=new CompoundTag();t.putLong("host",value.key().host());t.putString("mount",value.key().mount());t.putUUID("instance",value.instance());t.putLong("revision",value.revision());t.putString("kind",value.kind().name());return t;
+        var t=new CompoundTag();t.putLong("host",value.key().host());t.putString("mount",value.key().mount());t.putUUID("instance",value.instance());t.putLong("revision",value.revision());t.putString("kind",value.kind().name());
+        // A composition sensor's channels (brief 6), written only when there are any: a sensor without them saves as before.
+        if(!value.channels().isEmpty()){var list=new net.minecraft.nbt.ListTag();for(var c:value.channels()){var r=new CompoundTag();r.putString("subject",c.subject().name());r.putString("phase",c.phase().name());r.putString("basis",c.basis().name());r.putString("compound",c.compound());list.add(r);}t.put("channels",list);}
+        return t;
     }
     static Installed load(CompoundTag tag){
-        var f=new AccessoryFacts.Fields(tag,"sensor");long host=f.i64("host");String mount=f.mount("mount");var id=f.uuid("instance");long rev=f.i64("revision");String name=f.text("kind");f.end();
-        return f.valid("sensor",()->new Installed(new Instrument.Key(host,mount),id,rev,Kind.valueOf(name)));
+        var f=new AccessoryFacts.Fields(tag,"sensor");long host=f.i64("host");String mount=f.mount("mount");var id=f.uuid("instance");long rev=f.i64("revision");String name=f.text("kind");
+        // Added after the baseline (brief 6): absent, no channels, the behaviour before the field.
+        var channels=new ArrayList<Channel>();for(var r:f.list("channels",List.of()))channels.add(channel(r));f.end();
+        return f.valid("sensor",()->new Installed(new Instrument.Key(host,mount),id,rev,Kind.valueOf(name),channels));
+    }
+    private static Channel channel(CompoundTag tag){
+        var f=new AccessoryFacts.Fields(tag,"composition channel");var subject=f.name("subject","subject",Subject.class);var phase=f.name("phase","phase",Phase.class);var basis=f.name("basis","basis",Basis.class);String compound=f.text("compound");f.end();
+        return f.valid("channel",()->new Channel(subject,phase,basis,compound));
     }
 }
