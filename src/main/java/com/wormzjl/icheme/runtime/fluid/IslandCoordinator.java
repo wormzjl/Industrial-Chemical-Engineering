@@ -1041,12 +1041,16 @@ public final class IslandCoordinator {
      * A replacement island: its identity, its graph and the model it runs on, the network package on its own compound list
      * (batch 2026-11-04-refinery-compounds, V2; null: the change's model). {@code held} is a capability limit the island
      * cannot run past (an island of more than {@link IslandSets#MAXIMUM_COMPOUNDS} compounds, owner decision 2026-11-04): it
-     * holds with that status and solves nothing until a topology change replaces it; null for none.
+     * holds with that status and solves nothing until a topology change replaces it; null for none. {@code restated}: the
+     * pipe ids of the heat sides in its graph whose registrations the batch queued again unchanged (a restate at a deposit
+     * step, batch 2026-12-01-fouling-step-cold-restart), which keep their line ({@code TopologyChange}); empty for none.
+     * Neither saved nor sent.
      */
-    public record Replacement(long id,PassiveNetwork graph,FluidThermodynamics model,String held) {
+    public record Replacement(long id,PassiveNetwork graph,FluidThermodynamics model,String held,Set<Long> restated) {
         public Replacement(long id,PassiveNetwork graph){this(id,graph,null,null);}
         public Replacement(long id,PassiveNetwork graph,FluidThermodynamics model){this(id,graph,model,null);}
-        public Replacement {if(id<=0)throw new IllegalArgumentException("Invalid replacement identity");Objects.requireNonNull(graph);}
+        public Replacement(long id,PassiveNetwork graph,FluidThermodynamics model,String held){this(id,graph,model,held,Set.of());}
+        public Replacement {if(id<=0)throw new IllegalArgumentException("Invalid replacement identity");Objects.requireNonNull(graph);restated=Set.copyOf(restated);}
     }
     /**
      * A batch of events of one tick applied as one change: every affected island holds a fence of at least one of them,

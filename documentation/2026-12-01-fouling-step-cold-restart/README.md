@@ -2,8 +2,8 @@
 
 Purpose: the owner's column test world (main 0.38.2) starves its column after the start. Find the cause.
 
-Status: **In progress since 2026-12-01.** Diagnosed; the owner chose proposal A with the missing test (2026-12-01); planned,
-not built.
+Status: **In progress since 2026-12-01.** Diagnosed; the owner chose proposal A with the missing test (2026-12-01); built and tested
+on branch `claude/fouling-step-carry-06a051` (2026-12-01), not merged.
 
 ## Documents
 
@@ -27,7 +27,8 @@ not built.
 
 ## Open items
 
-- The build of the plan.
+- The `test` run's printed lines (the junction transient tests' references among them) were not kept: a later filtered run
+  overwrote `build/test-results/test`. Their assertions passed; the printed lines are unchecked.
 - Whether a heat side's new control and a re-bored pipe keep their line too (plan section 8): an owner decision.
 - The first rebuild's trigger at tick 15 637.
 - The cold island's first job against the wall budget; the coke jump after a restart; whether dropped junction
@@ -40,3 +41,10 @@ not built.
   branch `claude/test-world-column-startup-53c7e0`. No test run (documents and tools only).
 - 2026-12-01: the owner chose A and the missing test. Plan written from the code: a deposit step also narrows the bore and
   a fired coil holds no deposit in its law, so the rule is on the restated side, not in `Identity.line()`. No test run.
+- 2026-12-01: proposal A built on branch `claude/fouling-step-carry-06a051`: `Pipe.Identity.sameFitting`, `sameLines(a, b, restated)`,
+  `onPipes`, `Replacement.restated`, the registry's restated sides, the carry in `TopologyChange`; `FoulingStepCarryTest` (4 tests);
+  code guide `integrity.md` and `runtime-registry.md`. Runs (selection of `affected.mjs select`, `-PlaneTests`):
+  `test` 455 classes, 2925 tests, 3 failed, all in `FoulingStepCarryTest` (its settle and its record point, not the fix); after
+  the test's fix `FoulingStepCarryTest` 4 tests, 0 failed; `holdGates` 8 classes, 95 tests, 0 failed; `equipmentGates` 1 class,
+  26 tests, 0 failed; `fluidSolverRegression` exact, chain-100 deviation 0. A deposit step moved the air cooler's flow
+  -0.0096 % and the heater's -0.013 %.

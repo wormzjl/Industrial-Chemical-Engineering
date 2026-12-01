@@ -71,6 +71,13 @@ public final class PassiveIntervalSolver {
             if(graph.scheduledTransfers().isEmpty())return this;
             return new Result(new PassiveNetwork(graph.reservoirs(),graph.pipes(),List.of()),advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries);
         }
+        /** This interval with its graph's pipes of {@code ids} taken from {@code from} ({@link PassiveNetwork#onPipes}), everything
+         * else as it is: a restated heat side's committed interval carried onto its new pipe (batch 2026-12-01-fouling-step-cold-restart). */
+        public Result onPipes(PassiveNetwork from,Set<Long> ids) {
+            var swapped=PassiveNetwork.onPipes(graph,from,ids);
+            if(swapped==graph)return this;
+            return new Result(swapped,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries);
+        }
         /** The mass flows (kg/s) of the interval's last accepted step: the flows at its end state, which the next job's first
          * step starts from ({@link #replayStart}). The mass the interval transported is {@link #averageMassFlows}. */
         @Override public double[] endpointFlows(){return endpointFlows.clone();}
