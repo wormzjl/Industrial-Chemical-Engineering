@@ -315,6 +315,23 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   outlet set point following the flash zone's pressure, the main thread's reading of the same physics, not a cited
   scheme). The plan's sections 4, 9, 11, 12, 14 and 15 carry the decisions and rule B.
 
+- 2026-12-01, 22:20: `control-page` reported its second round, tip `de550feb5` (ten commits since `ecc75a690`). Its
+  record: findings 1 to 14 and 16 to 21 fixed, by group; 15 left (the page takes edit rights as the simple form does,
+  and a CHANGED answer cannot tell no access from a moved program without a new server word); each visited box keeps
+  its draft (`ProgramSession`, with its test); the view carries the handle the law resolves for a box's settings.
+  Item 22: `Program.LIMIT` 128, and `ProgramFacts.WIRES` 384 = 3 x 128 (256 refused programs inside the block limit:
+  its call, the smaller change, accepted). Its new finding: a row of the view carries the box's program and last
+  values, up to 47 kB on the wire and 233 kB by `readNbt`'s 2 MiB accounting at 128 blocks, so a DCS page of 32 full
+  programs cannot be decoded by the client (about 9 such rows fit; at 64 blocks about 18). A fitted 128-block program
+  at 464 by 254 is cut at the top and the bottom (sheet `07-full`, looked at): Fit stops at the least zoom.
+  **A rule was broken in its last run:** its filter file kept the `PICK` prefix on each line, no line matched, and the
+  whole `test` task ran (704 classes, 4495 tests, 18 minutes; all passed but `LanguageFilesTest`, which waits for the
+  translation commit). A whole task is the final lane's alone; the result is saved in its private map only.
+  The main thread's review: the round's server changes read in full, no finding; the fixes of 1, 3, 4, 6, 12 and 13
+  spot-checked in the code. Sent back, a third and last round: the view carries a program and its values only for the
+  box the page shows; Fit fits the whole program (below the wheel's least zoom if it must); `record.init.gradle`
+  refuses a filter file that gives a running test task no filter, or holds a line that does not parse.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
