@@ -497,6 +497,13 @@ class LineGeometryTest {
             assertEquals(expected, rimRadius(pipe, 0, 1, Material.FLANGE), 1e-9, "pipe " + od);
             assertEquals(expected, rimRadius(strainer, 0, 0, Material.FLANGE), 1e-9, "strainer " + od);
         }
+        // One bolted joint a side (owner 2026-12-01): a small strainer bolts to spools whose arms weld to the line at the
+        // block faces, so with its faces unflanged no flange stands on the face plane; from about 0.27 m the body's
+        // flanges are the faces' joints.
+        assertTrue(LineGeometry.strainerSpools(PipeSizes.code(.15)) && !LineGeometry.strainerSpools(PipeSizes.code(.3)));
+        var welded = key(Kind.FILTER, EAST, .15, new int[]{WEST, EAST}, 0, 0, false);
+        assertEquals(0, rimRadius(welded, 0, 0, Material.FLANGE), 1e-9);
+        assertEquals(PipeSizes.outsideOf(PipeSizes.code(.15)) / 2, rimRadius(welded, 0, 0, Material.PIPE), 1e-9);
     }
 
     @Test

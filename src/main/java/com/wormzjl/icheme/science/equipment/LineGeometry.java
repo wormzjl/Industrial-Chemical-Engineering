@@ -724,7 +724,9 @@ public final class LineGeometry {
         int a = key.facing() & ~1;
         for (int i : new int[]{a, a ^ 1}) {
             double size = key.face(i) > 0 ? PipeSizes.outsideOf(key.face(i)) : od;
-            arm(m, i, from, size, End.flanged(size, key.connected(i)), ref(i), PipeSizes.sides(size), true);
+            // Flanged where the joint is (a blind flange where nothing meets it); welded to the line where it is not.
+            var end = key.connected(i) && !key.flanged(i) ? new End(size, false, 0, 0, true) : End.flanged(size, key.connected(i));
+            arm(m, i, from, size, end, ref(i), PipeSizes.sides(size), true);
         }
     }
 
@@ -838,6 +840,17 @@ public final class LineGeometry {
     private static double strainerLength(double od) { return 2.5 * od + .115; }
 
     /**
+     * Whether a basket strainer on a line of drawn outside diameter {@code outside} (a cell key's code) bolts to short
+     * spools whose arms weld to the line at the block faces: where its face-to-face length with the spools' flanges fits
+     * the block with at least three quarters of the real length, to 0.25 m (owner 2026-12-01, review item F6:
+     * "Yes, one joint"). Larger strainers' body flanges are the block faces' joints. Either way one bolted joint a side.
+     */
+    public static boolean strainerSpools(int outside) {
+        double od = PipeSizes.outsideOf(outside), t = PipeSizes.flangeThickness(od), real = strainerLength(od);
+        return Math.min(real, 1 - 2 * (3 * t + PipeSizes.hub(od) + .02)) >= .75 * real;
+    }
+
+    /**
      * Whether the filter on a line of outside diameter {@code od} is drawn as a fabricated tee strainer: where a basket
      * strainer's full pot (2.2 OD across, its head 1.06 times that, 0.2 OD clear of the flange's back) no longer fits
      * between flanges at the block faces, from about 0.35 m (owner 2026-12-01, review item F3: "Tee strainer").
@@ -860,8 +873,10 @@ public final class LineGeometry {
      * under a bolted cover wide enough to lift the basket out, with a domed middle and a vent plug; its bottom 3.6 OD under
      * the axis (0.5 m + 2.2 OD at most), chamfered to a drain plug.
      *
-     * <p>Face to face {@link #strainerLength}; the body's flanges bolt to short spools with slip-on flanges whose pipes run
-     * to the block faces' flanges, or, where a line has no room for them (from about 250 mm), are the block faces' joints.
+     * <p>Face to face {@link #strainerLength}; the body's flanges bolt to short spools with slip-on flanges whose pipes
+     * weld to the line at the block faces ({@link #strainerSpools}), or, where a line has no room for them (from about
+     * 0.27 m), are the block faces' joints: one bolted joint a side. A neighbour of another size keeps the spools, whose
+     * arms take its size.
      * Beside a vertical line the pot stands to the north. The pot and its cover may stand past the block.
      *
      * <p>From about 0.35 m ({@link #teeStrainer}) a basket strainer would not fit one block, and the filter is a
@@ -873,12 +888,11 @@ public final class LineGeometry {
         boolean low=m.detail()==RenderDetail.LOW;
         double[] run=step(key.facing()),drop=axis(key.facing())==1?step(NORTH):step(DOWN),up={-drop[0],-drop[1],-drop[2]};
         var f=new Frame(CENTRE,run,drop);var w=unit(cross(run,drop));
-        // The spools' own flanges are slip-on (no hub): the block face's flange keeps its neck. A neighbour of another
-        // size meets the device's own arm, which reduces to it, so the spools stay (the body flanges at the face would
-        // need the neighbour's size).
+        // The spools' own flanges are slip-on (no hub). A neighbour of another size meets the device's own arm, which
+        // takes its size, so the spools stay (the body flanges at the face would need the neighbour's size).
         double real=strainerLength(od),room=3*t+hub+.02,fit=Math.min(real,1-2*room);
         boolean evenFaces=(key.face(a)==0||key.face(a)==key.outside())&&(key.face(a^1)==0||key.face(a^1)==key.outside());
-        boolean spools=fit>=.75*real||!evenFaces;
+        boolean spools=strainerSpools(key.outside())||!evenFaces;
         double end=spools?fit/2:.5,inletWeb=1.05*od,outletWeb=1.85*od;
         double rp=Math.min(1.1*od,(end-t-.2*od)/1.06),rh=1.06*rp,top=Math.max(.95*od,rf+.015),depth=Math.min(3.6*od,.5+2.2*od);
         boolean tee=teeStrainer(od);
