@@ -117,6 +117,17 @@ one box.
   face is now a full disc, and the cap is twelve-sided under it.
 - The bell's edge rounds into the end face in two steps. The layout table still passes.
 
+## Model review for open ends (owner: "large ones are glitching as well, review your models")
+
+Every open prism in the generator drawings was checked for a closed end, and grazing views of the large scenes were
+rendered:
+- The exciter drum of the turbo-generators was open at its back. Through the gap to the end shield the sky showed. It
+  now has a back disc.
+- The air-cooled two-pole pedestal bearings had see-through holes in their end faces. They are now closed cylinders.
+- Checked closed: the alternator frame, adaptor, flange, hub and cap; its exciter drum against its end shield; the
+  barrel between the end housings; the stator between its end discs. The top box, hood, pads and side boxes have their
+  open faces buried in the frame.
+
 ## Tests
 
 - Run: the layout table above; nothing else yet.

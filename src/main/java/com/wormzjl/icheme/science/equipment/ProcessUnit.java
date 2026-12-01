@@ -1413,9 +1413,7 @@ public final class ProcessUnit {
         for (double[] ped : new double[][]{{zN, h0}, {h1, zD - .005}}) {
             double q0 = ped[0] + .03, q1 = ped[1] - .03;
             box(new double[]{x - .55 * r, y - r, q0}, new double[]{x + .55 * r, y - .9 * rb, q1}, ALL_FACES & ~4, Material.MOTOR_PLAIN, true);
-            mesh.prism(ax, rb, q0, q1, n, Material.MOTOR_PLAIN);
-            mesh.annulus(ax, .35 * rb, rb, q0, n, -1, Material.MOTOR_PLAIN);
-            mesh.annulus(ax, .35 * rb, rb, q1, n, 1, Material.MOTOR_PLAIN);
+            mesh.cylinder(ax, rb, q0, q1, n, Material.MOTOR_PLAIN);
             box(new double[]{x - .7 * rb, y + .85 * rb, q0 + .04}, new double[]{x + .7 * rb, y + 1.1 * rb, q1 - .04}, Material.MOTOR_PLAIN, false);
             mesh.prism(Frame.of(new double[]{x + .55 * r + po + .01, 0, (q0 + q1) / 2}, 1, 1), po, y - r, y - .3 * r, 8, Material.PIPE);
         }
@@ -1487,6 +1485,7 @@ public final class ProcessUnit {
         double re = .5 * r, d = q0 + .04;
         mesh.prism(ax, re, d, q1, n, Material.SHELL);
         mesh.disc(back, re, -d, n, 1, Material.SHELL);
+        mesh.disc(ax, re, q1, n, 1, Material.SHELL);
         double rib = Math.max(.04, .035 * r);
         for (int k = 0; k < 8; k++) {
             double a = Math.PI / 4 * k + Math.PI / 8;
