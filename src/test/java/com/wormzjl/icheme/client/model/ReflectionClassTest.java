@@ -23,7 +23,7 @@ class ReflectionClassTest {
     private static final Set<String> RELIEF = Set.of("heat_recovery_panel", "heat_recovery_hatch", "equipment_bolt_face", "motor_louvre", "equipment_cladding", "painted_cladding",
             "turbine_casing_relief", "turbine_end_cover_relief", "duct", "conveyor", "fan_housing", "burner", "cabinet", "transformer",
             "gearbox_casing", "turbine_casting", "compressor_frame", "valve_body", "intake_screen", "gearbox_fins", "gearbox_flange",
-            "gearbox_cover", "compressor_door", "cabinet_door", "valve_arrow", "generator_panel", "generator_box");
+            "gearbox_cover", "compressor_door", "cabinet_door", "valve_arrow", "generator_panel", "generator_box", "generator_grille");
 
     @Test
     void theClassesUseTheSatinFinishTable() {
@@ -55,7 +55,7 @@ class ReflectionClassTest {
                 Mesh.Material.AC_HEADER, Mesh.Material.PUMP_JOINT, Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN,
                 Mesh.Material.HANDRAIL, Mesh.Material.BODY_FLANGE, Mesh.Material.DUCT, Mesh.Material.CONVEYOR, Mesh.Material.FAN_HOUSING,
                 Mesh.Material.BURNER, Mesh.Material.CABINET, Mesh.Material.TRANSFORMER, Mesh.Material.CABINET_DOOR, Mesh.Material.GENERATOR_PANEL,
-                Mesh.Material.GENERATOR_BOX);
+                Mesh.Material.GENERATOR_BOX, Mesh.Material.GENERATOR_GRILLE);
         var cast = EnumSet.of(Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE, Mesh.Material.PUMP_FINS,
                 Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING, Mesh.Material.GEARBOX_CASING, Mesh.Material.COMPRESSOR_FRAME,
                 Mesh.Material.VALVE_BODY, Mesh.Material.GEARBOX_FINS, Mesh.Material.GEARBOX_FLANGE, Mesh.Material.GEARBOX_COVER,

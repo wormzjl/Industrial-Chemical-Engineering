@@ -1139,11 +1139,17 @@ public final class ProcessUnit {
         mesh.cylinder(ax, .3 * r, zD - .02, zD + .03, 8, Material.MOTOR_PLAIN);
         if (grille) {
             // The non-drive end: the bell, its round grille, the hub and the bearing cap.
-            mesh.frustum(ax, rb, r, zN + .05, f0, n, Material.SHELL);
-            mesh.annulus(ax, .38 * r, rb, zN + .05, n, -1, Material.MOTOR_LOUVRE);
-            mesh.prism(ax, .42 * r, zN + .02, zN + .05, 12, Material.MOTOR_PLAIN);
-            mesh.annulus(ax, .2 * r, .42 * r, zN + .02, 12, -1, Material.MOTOR_PLAIN);
-            mesh.cylinder(ax, .2 * r, Math.max(zN - .1, zN - .2 * r), zN + .02, 8, Material.MOTOR_PLAIN);
+            // The bell, its edge rounded into the end face in two steps, the grille stretched once over the face.
+            double edge = Math.max(.02, .05 * r), zg = zN + .03, re = rb - edge;
+            mesh.frustum(ax, rb, r, zg + edge, f0, n, Material.SHELL);
+            mesh.frustum(ax, re + .7 * edge, rb, zg + .3 * edge, zg + edge, n, Material.SHELL);
+            mesh.frustum(ax, re, re + .7 * edge, zg, zg + .3 * edge, n, Material.SHELL);
+            mesh.disc(back, re, -zg, n, 1, Material.GENERATOR_GRILLE);
+            mesh.prism(ax, .4 * r, zN, zg, 12, Material.MOTOR_PLAIN);
+            mesh.disc(back, .4 * r, -zN, 12, 1, Material.MOTOR_PLAIN);
+            double cap = Math.max(zN - .1, zN - .2 * r);
+            mesh.prism(ax, .2 * r, cap, zN, 12, Material.MOTOR_PLAIN);
+            mesh.disc(back, .2 * r, -cap, 12, 1, Material.MOTOR_PLAIN);
         } else {
             // The non-drive end shield with its cast ribs; the exciter's round housing on it, its cap, its air hood.
             mesh.disc(back, r, -f0, n, 1, Material.SHELL);

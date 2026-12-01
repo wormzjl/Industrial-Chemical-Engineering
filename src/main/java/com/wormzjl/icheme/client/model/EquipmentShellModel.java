@@ -404,7 +404,8 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
             Mesh.Material.INTAKE_SCREEN,
             // Features placed once on their part, and the generator frame (ROTATING_TEXTURES_REVIEW.md).
             Mesh.Material.GEARBOX_FINS, Mesh.Material.GEARBOX_FLANGE, Mesh.Material.GEARBOX_COVER, Mesh.Material.COMPRESSOR_DOOR,
-            Mesh.Material.CABINET_DOOR, Mesh.Material.VALVE_ARROW, Mesh.Material.GENERATOR_PANEL, Mesh.Material.GENERATOR_BOX);
+            Mesh.Material.CABINET_DOOR, Mesh.Material.VALVE_ARROW, Mesh.Material.GENERATOR_PANEL, Mesh.Material.GENERATOR_BOX,
+            Mesh.Material.GENERATOR_GRILLE);
 
     /**
      * A fixed highlight over the shade of a round body's vertex with normal (nx, nz): {@code k |nz|^8} and half as much

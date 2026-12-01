@@ -45,6 +45,8 @@ stretched once over the face the design places them on (wrap off; their relief l
   image, a size boss opposite.
 - generator_box: each face of a generator's top box (terminal box or cooler enclosure), stretched once: the panel's folded
   rim, two pressed stiffener channels, a bolt row along the rim.
+- generator_grille: an alternator's round air-inlet grille on its non-drive end, stretched once: a rim, louvre blades,
+  the hub's plain disc.
 - intake_screen (bare only): a water intake's wedge-wire screen. Vertical bars with dark slots, two hoop bands."""
 import math
 from pathlib import Path
@@ -328,6 +330,27 @@ def generator_box():
     return f, False
 
 
+def generator_grille():
+    """Stretched once over an alternator's non-drive end: its round air-inlet grille. A raised rim, horizontal louvre
+    blades inside it (each a ramp from its lower edge up to a lip, the gap under it in shadow), the hub's plain disc in the
+    middle (the hub and bearing cap sit on it); outside the rim the bell's plain face."""
+    f = Face(N, N, GREY, PAINT, 395, grain=2.0)
+    c = 32.0
+    for y in range(N):
+        for x in range(N):
+            d = math.hypot(x + .5 - c, y + .5 - c)
+            if d >= 30.5 or d <= 12.5: continue                 # the bell's face and the hub's disc stay plain
+            t = (y + .5) % 4.0                                   # a blade every 4 texels, image down
+            if t < 1.0:
+                f.height[y][x] = -4.0; f.base[y][x] = grey(96)   # the gap under a blade
+            else:
+                f.height[y][x] = -2.0 + 2.6 * (t - 1.0) / 3.0    # the blade, rising to its lip
+                f.base[y][x] = grey(228 + int(10 * (t - 1.0) / 3.0))
+    f.shape(lambda x, y: 1.6 - abs(math.hypot(x - c, y - c) - 30.8), 2.4, None, None, .8)   # the rim
+    f.shape(lambda x, y: 1.2 - abs(math.hypot(x - c, y - c) - 12.6), 1.6, None, None, .6)   # the hub's ring
+    return f, False
+
+
 def intake_screen():
     f = Face(N, N, SCREEN, STEEL, 383, grain=3.0)
     for y in range(N):
@@ -363,6 +386,7 @@ SPRITES = {
     "valve_arrow": (valve_arrow, NEUTRAL, False, (7.0, 4.7)),
     "generator_panel": (generator_panel, NEUTRAL, False),
     "generator_box": (generator_box, NEUTRAL, False, (31.0, 31.0)),
+    "generator_grille": (generator_grille, NEUTRAL, False, (20.0, 20.0)),
     "intake_screen": (intake_screen, None, False),
 }
 

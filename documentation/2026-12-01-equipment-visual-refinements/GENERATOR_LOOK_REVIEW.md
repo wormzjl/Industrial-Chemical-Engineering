@@ -109,6 +109,14 @@ one box.
   (`ProcessUnit.terminalFromBelow`, `EquipmentServices.run`: the route under the case only, its last leg up into the
   plate). The 20 and 200 MW rows lose two and three cells of the old feed.
 
+## The non-drive end (owner: "need normal texture, also seems to be glitching", "there should be some transition on the edge")
+
+- The round grille is `GENERATOR_GRILLE`, a sprite stretched once over the end face (a rim, louvre blades with their gaps
+  in shadow and their own normal map, the hub's plain disc), not the tiled louvre laid flat.
+- The glitch: the eight-sided bearing cap sat in the hub face's twelve-sided hole, so slivers of the hollow showed. The hub
+  face is now a full disc, and the cap is twelve-sided under it.
+- The bell's edge rounds into the end face in two steps. The layout table still passes.
+
 ## Tests
 
 - Run: the layout table above; nothing else yet.
