@@ -24,6 +24,7 @@ Status: in progress since 2026-12-01. Items 1 to 5 built, compiled and rendered;
 - 2026-12-01: owner: drums and columns had a weird outline over their heads; use the same framework. `RoundOutline` now outlines units and vessels alike (rims outside the shell, silhouette between the tangent lines, nothing over a head); tests added, compiled.
 
 - 2026-12-01: owner: the automated shutoff valve needs a better model, real references first. Rebuilt on the real package (ISO 5211 bracket, rack-and-pinion under 0.3 m, scotch yoke above, NAMUR solenoid and switch box); the compact gland's cable stub shortened; review item 10; compiled and rendered, not tested.
+- 2026-12-01: K-A and S-A placement rulings. Small flares and the 0.75 kW motor and generator frames grow to hold the post case (owner: "Keep larger frames"). On a 1 m machine table the case stands 1.2 m over the deck. On motors with a frame 1 block high, W018 goes on the terminal box at its own height.
 
 ## Open items
 
