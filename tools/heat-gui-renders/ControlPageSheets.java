@@ -87,6 +87,9 @@ final class ControlPageSheets {
             SimulatorPrototypes.both(out, "05-blocks-" + px, w, 30 + BlockKinds.Family.values().length * (paletteHeight(w, h) + 8), (d, s) -> blocks(d, w, h),
                     "Sheet 05, shipped: the palette's families at " + px, List.of(
                             "The palette at this window's size, each family in its own strip. Below 480 wide the tiles lose their names and the family key steps."));
+            SimulatorPrototypes.both(out, "05-table-" + px, w, h, (d, s) -> page(d, table()),
+                    "Sheet 05, shipped: a Table block selected at " + px, List.of(
+                            "A table's points are typed and shown in the client's units, each column by its dimension: x by what is wired to its input, y by its output; kept in SI."));
             SimulatorPrototypes.both(out, "06-pickers-" + px, w, h, (d, s) -> page(d, mix(false, "level", "reading", 0)),
                     "Sheet 06, shipped: the reading picker at " + px, List.of(
                             "The panel lists the readings this box's data cables reach, filtered by what they read. A handle another box holds is listed with its holder and cannot be chosen."));
@@ -147,6 +150,23 @@ final class ControlPageSheets {
         var v = values("p1", 2.85e5, Dimension.PRESSURE, "p2", 2.18e5, Dimension.PRESSURE, "dp", 6.7e4, Dimension.PRESSURE, "lim", 5e4, Dimension.PRESSURE,
                 "cmp", 1, Dimension.STATE, "rst", 0, Dimension.STATE, "lat", 1, Dimension.STATE, "inv", 0, Dimension.STATE);
         return new Scene("XC-0005", d, d, v, true, "rst", null, ProgramPage.Page.PROGRAM, 2, 0, false,
+                "CONTROLLING. " + TEXTS.get(ProgramPage.KEY + "count", d.nodes().size(), 64), Palette.ACCENT, true);
+    }
+
+    /** A temperature read through a table into a mass flow: the table selected, its points in °C and the flow basis. */
+    static Scene table() {
+        var e = new ProgramEditor(ProgramDraft.EMPTY);
+        var tag = e.add(BlockKinds.Kind.TAG, 0, 40);
+        e.pickTag(tag, TEMP, Dimension.TEMPERATURE);
+        var tab = e.add(BlockKinds.Kind.TABLE, 120, 40);
+        e.set(tab, new Block.Table(tab, new double[] {293.15, 333.15, 373.15}, new double[] {0.5, 1.5, 4}, Dimension.MASS_FLOW), null);
+        var out = e.add(BlockKinds.Kind.HANDLE, 240, 40);
+        e.pickHandle(out, ControlOutput.of(12, ControlOutput.Kind.VALVE_MASS_FLOW));
+        e.wire(tag, 0, tab, 0);
+        e.wire(tab, 0, out, 0);
+        var d = e.draft();
+        var v = values(tag, 337.75, Dimension.TEMPERATURE, tab, 1.62, Dimension.MASS_FLOW);
+        return new Scene("FC-0007", d, d, v, true, tab, null, ProgramPage.Page.PROGRAM, 1, 0, false,
                 "CONTROLLING. " + TEXTS.get(ProgramPage.KEY + "count", d.nodes().size(), 64), Palette.ACCENT, true);
     }
 

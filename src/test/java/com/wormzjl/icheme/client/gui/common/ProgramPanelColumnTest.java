@@ -255,4 +255,34 @@ class ProgramPanelColumnTest {
         assertEquals(Block.Hold.Action.REVERSE, ((Block.Hold) ProgramPanel.pressed(hold.block(), "action:REVERSE")).action());
         assertEquals(Dimension.VOLUME_FLOW, ((Block.Hold) ProgramPanel.pressed(hold.block(), "dimension")).out());
     }
+
+    /** The line over a table's points that names their units. */
+    private static String unitsLine(ProgramPanel.Input in) {
+        var texts = new HeatControlColumnTest.Recording("gui.icheme.");
+        return ProgramPanel.rows(in, texts).stream().filter(r -> r instanceof Column.Group).map(r -> (Column.Group) r)
+                .filter(g -> g.title().equals(texts.get("control.program.points"))).findFirst().orElseThrow().rows().stream()
+                .filter(r -> r instanceof Column.Line).map(r -> ((Column.Line) r).text()).findFirst().orElseThrow();
+    }
+
+    @Test
+    void aTablesPointsAreTypedAndShownInTheClientsUnitsPerColumn() {
+        // Temperature in, mass flow out: typed in °C and kg/h, kept in K and kg/s, each point converted on its own (affine).
+        var table = new ProgramDraft.Node(new Block.Table("tab", new double[] {0, 1}, new double[] {0, 1}, Dimension.MASS_FLOW), 0, 0, null);
+        var typed = (Block.Table) ProgramPanel.entered(table, "points", "20 0; 100 3600", UNITS, Dimension.TEMPERATURE);
+        assertArrayEquals(new double[] {293.15, 373.15}, typed.x(), 1e-9);
+        assertArrayEquals(new double[] {0, 1}, typed.y(), 1e-12);
+        var kept = new ProgramDraft.Node(typed, 0, 0, null);
+        assertEquals("20.00 0; 100.0 3600", ProgramPanel.fields(kept, UNITS, Dimension.TEMPERATURE).get("points"));
+        assertEquals("x °C, y kg/h", unitsLine(new ProgramPanel.Input(kept, true, UNITS, Dimension.TEMPERATURE, "", List.of(), List.of(), false)));
+        // A client in K and per second sees SI.
+        assertEquals("293.2 0; 373.2 1.00", ProgramPanel.fields(kept, ProgramUnits.SI, Dimension.TEMPERATURE).get("points"));
+        assertEquals("x K, y kg/s", unitsLine(new ProgramPanel.Input(kept, false, ProgramUnits.SI, Dimension.TEMPERATURE, "", List.of(), List.of(), false)));
+        // Nothing wired to the input: x is a plain number; a plain-number output is one too.
+        var plain = new ProgramDraft.Node(new Block.Table("tab", new double[] {0, 1}, new double[] {0, 1}, Dimension.NUMBER), 0, 0, null);
+        var p2 = (Block.Table) ProgramPanel.entered(plain, "points", "20 5; 40 7", UNITS, null);
+        assertArrayEquals(new double[] {20, 40}, p2.x());
+        assertArrayEquals(new double[] {5, 7}, p2.y());
+        assertEquals("20.00 5.00; 40.00 7.00", ProgramPanel.fields(new ProgramDraft.Node(p2, 0, 0, null), UNITS, null).get("points"));
+        assertEquals("x number, y number", unitsLine(new ProgramPanel.Input(plain, true, UNITS, null, "", List.of(), List.of(), false)));
+    }
 }

@@ -131,9 +131,12 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   (`ControlProgramPage`); `0d9cbd4b4` sheets 01 to 07 drawn from the shipped classes at four sizes, light and dark,
   and the fixes they showed; then these documents. Differences from the approved sheets: no Power family and no
   Alarms page (not in the batch); the Simple page keeps its one column with the page keys added; the pickers are the
-  panel's choices, not a table; a table's points are typed in SI; the hold's law note is not shown. Tests: the classes
+  panel's choices, not a table; the hold's law note is not shown. Tests: the classes
   `affected.mjs select` picked, through a copy of it that strips comments (the icheme-31 bump otherwise picks
   through `MachineDuty`'s javadoc); no GameTest run, no dev-client check.
+- 2026-12-01, brief 5 review fix: a Table block's points are typed and shown in the client's units, each column by its
+  dimension (x: what is wired to the input, a plain number while nothing is; y: the table's output), kept in SI; a
+  line over the points names both units. Sheet `05-table` shows it.
 
 ## Code areas (to change)
 

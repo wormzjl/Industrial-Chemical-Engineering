@@ -78,7 +78,8 @@ public final class ProgramPanel {
             case Block.Linear b -> rows.add(new Column.Group(t.get(KEY + "line"), t.get(KEY + "line.hint"), List.of(
                     field("gain", t.get(KEY + "gain"), "", e, t), field("bias", t.get(KEY + "bias"), u.symbol(b.out()), e, t), out(b.out(), e, t))));
             case Block.Table b -> rows.add(new Column.Group(t.get(KEY + "points"), t.get(KEY + "points.hint"), List.of(
-                    e ? new Column.Wide("points", t.get(KEY + "points.hint")) : new Column.Paragraph(points(b), Palette.TEXT), out(b.out(), e, t))));
+                    new Column.Line(t.get(KEY + "points.units", unit(u, in.in(), t), unit(u, b.out(), t)), Palette.MUTED),
+                    e ? new Column.Wide("points", t.get(KEY + "points.hint")) : new Column.Paragraph(points(b, u, in.in()), Palette.TEXT), out(b.out(), e, t))));
             case Block.Limit b -> rows.add(new Column.Group(t.get(KEY + "limits"), t.get(KEY + "limits.hint"), List.of(
                     field("low", t.get(KEY + "low"), symbol(in), e, t), field("high", t.get(KEY + "high"), symbol(in), e, t))));
             case Block.Ramp b -> rows.add(new Column.Group(t.get(KEY + "ramp"), t.get(KEY + "ramp.hint"), List.of(
@@ -159,12 +160,22 @@ public final class ProgramPanel {
         return new Column.Buttons(List.of(new Column.Button("dimension", dimension(d, t), editor, t.get(KEY + "dimension.hint"))));
     }
 
-    /** A table's points as typed: {@code x y; x y}, SI. */
-    static String points(Block.Table b) {
+    /** A table column's unit as the group names it: the client's symbol of {@code d}, or "number" where none is known or it has none. */
+    private static String unit(ProgramUnits u, @Nullable Dimension d, HeatControlColumn.Texts t) {
+        var symbol = d == null ? "" : u.symbol(d);
+        return symbol.isEmpty() ? t.get(KEY + "points.number") : symbol;
+    }
+
+    /**
+     * A table's points as typed: {@code x y; x y}, each column in the client's unit of its dimension (x: the input's {@code in},
+     * a plain number where it is not known; y: the table's output). Each point converts on its own: a temperature is affine.
+     */
+    static String points(Block.Table b, ProgramUnits u, @Nullable Dimension in) {
         var x = b.x();
         var y = b.y();
         var s = new StringBuilder();
-        for (int i = 0; i < x.length; i++) s.append(i == 0 ? "" : "; ").append(ProgramUnits.number(x[i])).append(' ').append(ProgramUnits.number(y[i]));
+        for (int i = 0; i < x.length; i++) s.append(i == 0 ? "" : "; ").append(ProgramUnits.number(in == null ? x[i] : u.display(x[i], in)))
+                .append(' ').append(ProgramUnits.number(u.display(y[i], b.out())));
         return s.toString();
     }
 
@@ -181,7 +192,7 @@ public final class ProgramPanel {
                 put.accept("gain", b.gain());
                 put.accept("bias", u.display(b.bias(), b.out()));
             }
-            case Block.Table b -> out.put("points", points(b));
+            case Block.Table b -> out.put("points", points(b, u, in));
             case Block.Limit b -> {
                 put.accept("low", in == null ? b.low() : u.display(b.low(), in));
                 put.accept("high", in == null ? b.high() : u.display(b.high(), in));
@@ -219,7 +230,7 @@ public final class ProgramPanel {
         try {
             if (key.equals("text") && b instanceof Block.Alarm a) return new Block.Alarm(a.id(), a.priority(), typed);
             if (key.equals("published") && b instanceof Block.Publish p) return new Block.Publish(p.id(), typed);
-            if (key.equals("points") && b instanceof Block.Table tb) return table(tb, typed);
+            if (key.equals("points") && b instanceof Block.Table tb) return table(tb, typed, u, in);
             double v;
             return switch (b) {
                 case Block.Entry x when key.equals("value") -> new Block.Entry(x.id(), x.dimension(), finite(u.parse(typed, x.dimension())));
@@ -253,15 +264,16 @@ public final class ProgramPanel {
         return v;
     }
 
-    private static Block.Table table(Block.Table b, String typed) {
+    /** A table typed as {@link #points}: each column in the client's unit of its dimension, kept in SI. */
+    private static Block.Table table(Block.Table b, String typed, ProgramUnits u, @Nullable Dimension in) {
         var parts = typed.split(";");
         var x = new double[parts.length];
         var y = new double[parts.length];
         for (int i = 0; i < parts.length; i++) {
             var xy = parts[i].strip().split("\\s+");
             if (xy.length != 2) throw new IllegalArgumentException("a point is x and y");
-            x[i] = Double.parseDouble(xy[0]);
-            y[i] = Double.parseDouble(xy[1]);
+            x[i] = finite(in == null ? Double.parseDouble(xy[0]) : u.si(Double.parseDouble(xy[0]), in));
+            y[i] = finite(u.si(Double.parseDouble(xy[1]), b.out()));
         }
         return new Block.Table(b.id(), x, y, b.out());
     }
