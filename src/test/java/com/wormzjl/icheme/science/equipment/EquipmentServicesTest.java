@@ -59,7 +59,8 @@ class EquipmentServicesTest {
 
     /**
      * K-A (batch 2026-12-01-equipment-visual-refinements; the owner's pick of 2026-12-01): every kind with a socket carries
-     * one standard service case, 0.40 m wide, 0.40 m high and 0.25 m deep, its centre 1.2 m (± 0.02) over its ground; seen
+     * one standard service case, 0.40 m wide, 0.40 m high and 0.25 m deep, its centre 1.2 m (± 0.02) over its ground (a
+     * machine table's deck for a pump on a 1 m table); seen
      * facing the lid, the data gland on its left side and the FE gland on its right, both at mid-height; no part of the
      * equipment cutting into it; no polygon of the equipment within 0.3 m in front of either gland, nor on the cable's lead
      * from it out through the structure's own cells (DataPorts.create) (owner: nothing may block a socket a player plugs into). At every
@@ -99,7 +100,12 @@ class EquipmentServicesTest {
         int depth = n[0] != 0 ? 0 : 2, width = 2 - depth;
         if (Math.abs(hi[width] - lo[width] - .40) > 1e-6 || Math.abs(hi[1] - lo[1] - .40) > 1e-6 || Math.abs(hi[depth] - lo[depth] - .25) > 1e-6)
             return name + ": case " + (hi[width] - lo[width]) + " x " + (hi[1] - lo[1]) + " x " + (hi[depth] - lo[depth]);
-        if (Math.abs(centre[1] - 1.2) > .02) return name + ": case centre " + centre[1] + " m up";
+        // The ground: the frame's, or a machine table's deck where the pump or compressor stands on one (owner's pick, 2026-12-01).
+        double ground = 0;
+        if ((shape.kind() == EquipmentShape.Kind.PUMP || shape.kind() == EquipmentShape.Kind.CENTRIFUGAL_COMPRESSOR) && Math.abs(centre[1] - 1.2) > .02)
+            for (var p : ShapeRasterizer.renderBody(shape, RenderDetail.NORMAL))
+                if (p.material() == Mesh.Material.PUMP_BASE) ground = Math.max(ground, EquipmentServices.bounds(p.positions())[4]);
+        if (Math.abs(centre[1] - ground - 1.2) > .02) return name + ": case centre " + centre[1] + " m up, its ground at " + ground + " m";
         double[] right = {n[2], 0, -n[0]};
         var sockets = new ArrayList<SocketGeometry.Socket>();
         sockets.add(data);

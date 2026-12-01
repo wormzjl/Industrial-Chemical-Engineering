@@ -11,7 +11,8 @@ import java.util.*;
  *
  * <p>One standard case on every equipment kind with a data or FE socket (K-A; batch 2026-12-01-equipment-visual-refinements,
  * the owner's pick of 2026-12-01): a body {@link #CASE_WIDTH} wide, {@link #CASE_HEIGHT} high and {@link #CASE_DEPTH} deep,
- * its centre {@link #CASE_CENTRE} m over the ground the equipment stands on (y = 0 of its frame), never scaled by the
+ * its centre {@link #CASE_CENTRE} m over the ground the equipment stands on (y = 0 of its frame; a 1 m machine table's deck
+ * where it crosses the case at grade), never scaled by the
  * equipment's size; a lid with four screws and a tag plate, a rain hood; on two channel brackets onto its support, or on its
  * own post from the ground where no support holds it. Seen facing the lid, the data gland is on its left side and the FE
  * gland on its right, both at mid-height, and no part of the equipment stands within {@link #GLAND_ROOM} m in front of
@@ -264,7 +265,7 @@ public final class EquipmentServices {
      */
     private static Place place(EquipmentShape north, ProcessUnit unit, ServiceSurface surface, boolean fe) {
         var kind = north.kind();
-        var fit = new Fit(north, surface, clearances(north, unit), necks(north), fe);
+        var fit = new Fit(north, surface, clearances(north, unit), necks(north), fe, 0);
         double size = north.diameter(), y = CASE_CENTRE;
         int front = 5;
         double[] anchor = null, preferred = null;
@@ -368,6 +369,14 @@ public final class EquipmentServices {
         }
         var posted = fit.onPost(preferred, front);
         if (posted != null) return posted;
+        // A machine on a table whose deck crosses the case's height at grade (a 1 m table): the deck is the ground it stands
+        // on, the case on its post on the deck, its centre 1.2 m over it (owner's pick, 2026-12-01).
+        if (kind == EquipmentShape.Kind.PUMP || kind == EquipmentShape.Kind.CENTRIFUGAL_COMPRESSOR) {
+            var plate = surface.bounds(Set.of(Material.PUMP_BASE));
+            var deck = new Fit(north, surface, fit.zones, fit.necks, fe, plate[4]);
+            var on = deck.onPost(new double[] {plate[3] - .4, plate[4], plate[5] - .35}, front);
+            if (on != null) return on;
+        }
         // No free place: the case stays inside the frame where it is least in the way; the services gate names the shape.
         fit.strict = false;
         posted = fit.onPost(preferred, front);
@@ -393,20 +402,23 @@ public final class EquipmentServices {
         final ServiceSurface surface;
         final List<double[]> zones, necks;
         final boolean fe;
+        /** The height of the ground the case's post stands on, m: the frame's (0), or a machine table's deck. */
+        final double ground;
         /** Whether a place must clear the equipment's polygons; false only for the last resort. */
         boolean strict = true;
         /** The native polygons low enough to meet a case or its glands' leads, each with its box {x0, y0, z0, x1, y1, z1}. */
         final List<Polygon> low = new ArrayList<>();
         final List<double[]> boxes = new ArrayList<>();
 
-        Fit(EquipmentShape north, ServiceSurface surface, List<double[]> zones, List<double[]> necks, boolean fe) {
+        Fit(EquipmentShape north, ServiceSurface surface, List<double[]> zones, List<double[]> necks, boolean fe, double ground) {
             this.north = north;
             this.surface = surface;
             this.zones = zones;
             this.necks = necks;
             this.fe = fe;
+            this.ground = ground;
             // Up to the top of the cell row the case and its glands' leads stand in.
-            double top = Math.floor(CASE_CENTRE) + 1 + .05;
+            double top = Math.floor(ground + CASE_CENTRE) + 1 + .05;
             for (var polygon : surface.polygons) {
                 var b = bounds(polygon.positions());
                 if (b[1] > top) continue;
@@ -443,9 +455,9 @@ public final class EquipmentServices {
             var n = LineGeometry.step(front);
             for (int k = 0; STANDOFF + .01 * k <= MAX_STANDOFF + 1e-9; k++) {
                 double off = STANDOFF + .01 * k + CASE_DEPTH / 2;
-                var centre = new double[] {anchor[0] + n[0] * off, CASE_CENTRE, anchor[2] + n[2] * off};
+                var centre = new double[] {anchor[0] + n[0] * off, ground + CASE_CENTRE, anchor[2] + n[2] * off};
                 var support = anchor.clone();
-                support[1] = CASE_CENTRE;
+                support[1] = ground + CASE_CENTRE;
                 var place = new Place(centre, front, support);
                 if (ok(place)) return place;
             }
@@ -463,7 +475,7 @@ public final class EquipmentServices {
             int[] fronts = {front, front ^ 1, front < 4 ? 5 : 3, front < 4 ? 4 : 2};
             for (var o : offsets)
                 for (int f : fronts) {
-                    var place = new Place(new double[] {preferred[0] + o[0] * SEARCH_STEP, CASE_CENTRE, preferred[2] + o[1] * SEARCH_STEP}, f, null);
+                    var place = new Place(new double[] {preferred[0] + o[0] * SEARCH_STEP, ground + CASE_CENTRE, preferred[2] + o[1] * SEARCH_STEP}, f, null);
                     if (ok(place)) return place;
                 }
             return null;
@@ -474,7 +486,7 @@ public final class EquipmentServices {
             double back = p.support() == null ? CASE_DEPTH / 2 + POST_BACK + Math.max(POST, PLATE) : CASE_DEPTH / 2;
             var whole = p.box(-back, CASE_DEPTH / 2 + HOOD_OVER, -sideReach, sideReach,
                     -CASE_HEIGHT / 2, CASE_HEIGHT / 2 + HOOD);
-            if (p.support() == null) whole[1] = 0;
+            if (p.support() == null) whole[1] = ground;
             if (!fits(north, whole) || !clearOf(necks, whole) || !ServiceSurface.clear(p.centre(), zones)) return false;
             var parts = new ArrayList<double[]>();
             parts.add(p.box(-CASE_DEPTH / 2, CASE_DEPTH / 2 + HOOD_OVER, -CASE_WIDTH / 2 - HOOD_OVER, CASE_WIDTH / 2 + HOOD_OVER,
@@ -483,7 +495,7 @@ public final class EquipmentServices {
             parts.add(p.box(-across, across, -reach, -CASE_WIDTH / 2, -across, across));
             if (fe) parts.add(p.box(-across, across, CASE_WIDTH / 2, reach, -across, across));
             if (p.support() == null) {
-                double y = p.centre()[1];
+                double y = CASE_CENTRE;
                 parts.add(p.box(-CASE_DEPTH / 2 - POST_BACK - POST, -CASE_DEPTH / 2, -CASE_WIDTH / 2 - BRACKET_OVER, CASE_WIDTH / 2 + BRACKET_OVER,
                         -BRACKET_AT - BRACKET / 2, BRACKET_AT + BRACKET / 2));
                 parts.add(p.box(-CASE_DEPTH / 2 - POST_BACK - POST, -CASE_DEPTH / 2 - POST_BACK + POST, -POST, POST, PLATE_THICK - y, 0));
@@ -644,7 +656,7 @@ public final class EquipmentServices {
             if (p.support() != null) legs(mesh, surface, p, y, d + depth);
         }
         if (p.support() == null) {
-            double y = p.centre()[1];
+            double y = CASE_CENTRE;
             var post = p.box(-d - POST_BACK - POST, -d - POST_BACK + POST, -POST, POST, PLATE_THICK - y, h - .02);
             mesh.box(lo(post), hi(post), ALL_FACES & ~(1 << 2), Material.STEELWORK);
             var plate = p.box(-d - POST_BACK - PLATE, -d - POST_BACK + PLATE, -PLATE, PLATE, -y, PLATE_THICK - y);
