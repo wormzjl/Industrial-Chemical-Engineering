@@ -43,6 +43,10 @@ public final class ControlPrototypes {
             trends(out);
             return;
         }
+        if (System.getProperty("only", "").equals("analyser")) {
+            analyserSheet(out);
+            return;
+        }
         // Sheets 01 to 07 as shipped (brief 5): drawn through the shipped classes, at every size, light and dark.
         ControlPageSheets.render(out);
         SimulatorPrototypes.both(out, "08-alarms", 464, 254, (d, s) -> alarms(d),
@@ -541,6 +545,51 @@ public final class ControlPrototypes {
         }
         table(d, table, cols, rows, -1, tones);
         plainFooter(d, true, "Close");
+    }
+
+    // ---- A composition sensor's page: the Analyser tab of its host's screen. A design sheet, nothing of it built ----
+
+    static Column.Row keys(String... texts) {
+        var keys = new ArrayList<Column.Button>();
+        for (var text : texts) {
+            boolean on = text.startsWith("*");
+            keys.add(SimulatorPrototypes.key(text, on ? text.substring(1) : text, on));
+        }
+        return new Column.Buttons(keys);
+    }
+
+    static Column.Group channel(int n, String reads, String value) {
+        var rows = new ArrayList<Column.Row>();
+        rows.add(new Column.Line(reads, value == null ? Palette.MUTED : Palette.TEXT));
+        if (value != null) rows.add(SimulatorPrototypes.meter("Reads", value, "%"));
+        rows.add(new Column.Buttons(List.of(new Column.Button("use" + n, "Use selected", true, null), new Column.Button("clear" + n, "Clear", value != null, null))));
+        return new Column.Group("Channel " + n, "What this channel reads: one number from 0 to 100 %", rows);
+    }
+
+    static void analyser(GuiPrototypes.Door d) {
+        d.title("Drum");
+        d.name("V-103", true);
+        d.tabs(2, "Overview", "Composition", "Analyser");
+        d.status("AT-0003 on the sample tap. 3 of 4 channels set.", Palette.ACCENT);
+        int top = 72, left = 190;
+        d.column(List.of(channel(1, "Toluene in the oil, by volume", "12.4"), channel(2, "Water cut, by volume", "0.42")), 10, top, left, Map.of());
+        var glass = d.well(new Rect(left + 18, top, d.w - left - 28, d.h - 38 - top));
+        var cols = List.of(new Col("Compound", 84, false), new Col("Oil", 48, true), new Col("Water", 48, true), new Col("Gas", 48, true));
+        var table = List.of(new String[]{"n-hexane", "48.1", "0.0", "61.0"}, new String[]{"toluene", "12.4", "0.0", "4.2"}, new String[]{"n-decane", "39.1", "0.0", "0.9"},
+                new String[]{"water", "0.4", "100.0", "33.9"}, new String[]{"Share of all", "71.3", "0.3", "28.4"}, new String[]{"Water cut", "", "0.42", ""});
+        table(d, glass, cols, table, -1, null);
+        // The cell pressed last: toluene in the oil. "Use selected" on a channel takes it, with the basis of the display keys.
+        d.c.outline(glass.x() + 4 + 84 - 2, glass.y() + 3 + 14 + 12 - 2, 48, 12, Palette.ACCENT);
+        d.c.text("Volume %, at the tap's conditions", glass.x() + 4, glass.bottom() - 11, Palette.MUTED);
+        d.footer(2, "Close", "Apply", "Mole", "Mass", "Volume");
+    }
+
+    /** Sheet 14 alone with {@code -Donly=analyser}. */
+    static void analyserSheet(Path out) throws Exception {
+        SimulatorPrototypes.both(out, "14-analyser", 464, 254, (d, s) -> analyser(d),
+                "A composition sensor's page: the Analyser tab on the screen of the drum or pipe it stands on",
+                List.of("A channel is one number: a compound's share in a phase, a phase's share of all the contents, or the water cut of the liquids, by mole, mass or volume. Up to four channels a sensor; each is a reading for a control loop, an alarm or a trend.",
+                        "The glass shows what the sensor sees now, by phase, in the basis of the display keys. Press a cell, then Use selected on a channel: the channel reads that cell, in that basis. The door scrolls to channels 3 and 4. Apply sends all four at once."));
     }
 
     /** The footer: Close, Apply, Revert, Undo and Redo; the display keys on their tray at the right. */

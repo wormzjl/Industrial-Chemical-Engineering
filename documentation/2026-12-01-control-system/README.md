@@ -587,6 +587,17 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   (heat units and in-line movers), brief 10 (the DCS's tabs, Loops and Tags), brief 11 (Trends). Until then only
   main-thread preparation goes on (briefs and design sheets).
 
+- 2026-12-02, 01:26: the composition sensor's page drawn as a design sheet and briefed (main-thread preparation;
+  nothing built; the owner has not seen it): `tmp/control-prototypes/14-analyser.png`
+  (`ControlPrototypes.java`, `-Donly=analyser`) and brief 12 in `tmp/control-briefs/BRIEFS.md`. *Read*: the channels
+  can be set today only by `InstrumentService.channels`, which no screen calls, so in the game the sensor reads
+  nothing until this page exists. The main thread's choices: the page is an Analyser tab on the screen of the host
+  the sensor stands on (the host's data is there; a sensor has no screen of its own); the glass shows what the
+  sensor sees by phase, in the basis of the display keys, with the rows "Share of all" and "Water cut"; a channel
+  is set by pressing a cell and then Use selected on one of the four channels, so no chain of pickers is needed
+  (a first layout with a row of keys for the subject, the phase and the basis stacked ten keys a channel and was
+  dropped on its render); Apply sends the four channels at once. Opus medium is enough for it.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
