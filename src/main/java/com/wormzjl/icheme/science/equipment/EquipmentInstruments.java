@@ -15,7 +15,9 @@ public final class EquipmentInstruments {
         TEMPERATURE,
         FLOW,
         LEVEL,
-        SPEED
+        SPEED,
+        /** A composition sensor's sample tap (batch 2026-12-01-control-system): a retractable lance into the liquid. */
+        COMPOSITION
     }
 
     public record Probe(
@@ -203,6 +205,15 @@ public final class EquipmentInstruments {
                                     cz,
                                     d / 2,
                                     manual));
+                    // The sample tap: on the front, low on the shell, in the liquid and within reach from the ground.
+                    if (kind == EquipmentShape.Kind.DRUM) {
+                        var shell = surface.bounds(Set.of(Material.SHELL));
+                        double low = shell[1] + Math.min(.6, .25 * (shell[4] - shell[1]));
+                        var candidates = new ArrayList<double[]>();
+                        for (double y = low; y <= (shell[1] + shell[4]) / 2; y += .25)
+                            for (double dx : new double[] {0, .25 * d, -.25 * d}) candidates.add(new double[] {cx + dx, y, 0});
+                        sample(surface, 2, -1, candidates, EquipmentServices.clearances(north, unit), manual).ifPresent(points::add);
+                    }
                     for (int i = 0; i < 2; i++) {
                         double pad = Math.min(r, .16 * d),
                                 half = Math.min(.5, .175 * d),
@@ -308,6 +319,14 @@ public final class EquipmentInstruments {
                                         cz,
                                         d / 2,
                                         manual));
+                    // The sample tap: on the side the heads face, below the drum's axis, in the liquid.
+                    if (kind == EquipmentShape.Kind.DRUM) {
+                        double axisY = surface.ray(1, new double[] {cx, 0, cz}, 1, BODY)[1] - d / 2;
+                        var candidates = new ArrayList<double[]>();
+                        for (double share : new double[] {-.3, .3, -.15, .15, 0, -.4, .4})
+                            candidates.add(new double[] {0, axisY - .25 * d, cz + share * length});
+                        sample(surface, 0, 1, candidates, EquipmentServices.clearances(north, unit), manual).ifPresent(points::add);
+                    }
                     if (north.bootPlace() != null) {
                         var bootPlace = north.bootPlace();
                         var axis =
@@ -383,15 +402,20 @@ public final class EquipmentInstruments {
                                     null,
                                     null));
                 }
+                // The sample tap: at the grade-level service area, beside the other taps.
+                sample(surface, 2, -1, List.of(north.transform().point(new double[] {a + .85, .8, 0})), List.of(), true)
+                        .ifPresent(points::add);
             }
             case SPHERE -> {
                 var p = SphereDesign.Plan.of(d, shape.support());
                 double y = p.level() + Access.DECK, r = p.rp() + .085;
                 var zones = EquipmentServices.clearances(north, unit);
-                String[] ids = {"pressure_top", "temperature_top", "level_body"};
-                Quantity[] kinds = {Quantity.PRESSURE, Quantity.TEMPERATURE, Quantity.LEVEL};
-                double[] preferred = {-Math.PI / 4, -3 * Math.PI / 4, -Math.PI / 2};
-                for (int index = 0; index < 3; index++) {
+                // The sample tap (batch 2026-12-01-control-system): a sphere's low shell cannot be reached, so its
+                // composition sensor is a dip probe on the top platform, beside its other heads, at the platform's side.
+                String[] ids = {"pressure_top", "temperature_top", "level_body", "sample_tap"};
+                Quantity[] kinds = {Quantity.PRESSURE, Quantity.TEMPERATURE, Quantity.LEVEL, Quantity.COMPOSITION};
+                double[] preferred = {-Math.PI / 4, -3 * Math.PI / 4, -Math.PI / 2, 0};
+                for (int index = 0; index < ids.length; index++) {
                     int which = index;
                     var angles = new ArrayList<Double>();
                     for (int i = 0; i < 72; i++) angles.add(i * Math.PI / 36);
@@ -439,7 +463,7 @@ public final class EquipmentInstruments {
                             if (Math.abs(bracket[1] - edge[1]) > 1e-7) continue;
                             var tap = surface.ray(1, centre, 1, BODY);
                             double[] tip =
-                                    kinds[index] == Quantity.TEMPERATURE
+                                    kinds[index] == Quantity.TEMPERATURE || kinds[index] == Quantity.COMPOSITION
                                             ? plus(
                                                     surface.ray(1, centre, -1, BODY),
                                                     new double[] {0, .2, 0})
@@ -462,7 +486,8 @@ public final class EquipmentInstruments {
                             /* Try another point on the actual platform rim. */
                         }
                     }
-                    if (!found)
+                    // A sphere with no clear place for the sample tap has none: its three heads are required, the tap is not.
+                    if (!found && kinds[index] != Quantity.COMPOSITION)
                         throw new IllegalArgumentException(
                                 "No clear top-platform instrument position for " + ids[index]);
                 }
@@ -507,6 +532,42 @@ public final class EquipmentInstruments {
                             }));
         }
         return new Plan(points.stream().map(p -> p.turn(turn)).toList(), reserves);
+    }
+
+    /**
+     * A composition sensor's sample tap on the shell (batch 2026-12-01-control-system; owner, 2026-12-01: the retractable
+     * lance, "Side, in the liquid"): the first of {@code candidates} where the ray along {@code axis} from the {@code sign}
+     * side meets the shell and the lance stands clear of {@code zones}. The head stands a lance's length out
+     * ({@link InstrumentGeometry#LANCE}), facing outward, and its probe tip reaches into the liquid. None where no candidate
+     * is clear.
+     */
+    private static Optional<Probe> sample(
+            ServiceSurface surface, int axis, int sign, List<double[]> candidates, List<double[]> zones, boolean manual) {
+        var normal = new double[3];
+        normal[axis] = sign;
+        for (var at : candidates) {
+            double[] tap;
+            try {
+                tap = surface.ray(axis, at, sign, Set.of(Material.SHELL));
+            } catch (IllegalArgumentException outside) {
+                continue;
+            }
+            var centre = plus(tap, scale(normal, InstrumentGeometry.LANCE));
+            if (!ServiceSurface.clear(centre, zones) || !ServiceSurface.clear(plus(tap, scale(normal, .15)), zones)) continue;
+            return Optional.of(
+                    new Probe(
+                            "sample_tap",
+                            Quantity.COMPOSITION,
+                            centre,
+                            tap,
+                            normal,
+                            false,
+                            manual,
+                            true,
+                            plus(tap, scale(normal, -InstrumentGeometry.LANCE_DEPTH)),
+                            null));
+        }
+        return Optional.empty();
     }
 
     private static Probe top(

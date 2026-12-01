@@ -164,7 +164,13 @@ public final class InstrumentWiring {
         if (!probes.isEmpty() && entry != null) {
             var target = canonical.point(entry);
             var centre = new double[3];
-            for (var p : sources) for (int a = 0; a < 3; a++) centre[a] += p[a] / sources.size();
+            // The baseline follows the probe row. A sample tap on the shell's side (batch 2026-12-01-control-system) joins
+            // it by its own branch and does not move it; alone, it is its own row.
+            var row = new ArrayList<double[]>();
+            for (int i = 0; i < sources.size(); i++)
+                if (probes.get(i).quantity() != EquipmentInstruments.Quantity.COMPOSITION) row.add(sources.get(i));
+            if (row.isEmpty()) row.addAll(sources);
+            for (var p : row) for (int a = 0; a < 3; a++) centre[a] += p[a] / row.size();
             boolean roof =
                     shape.kind() == EquipmentShape.Kind.SPHERE
                             || shape.kind() == EquipmentShape.Kind.DRUM

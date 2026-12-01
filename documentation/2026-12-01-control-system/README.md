@@ -156,6 +156,17 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   correction (`WaterShare`, *read*). So the entry above, "`n_i V_i / V_phase`, exact in the model", was **wrong**. The
   rule goes to the owner as options with these numbers (Open items).
 
+- 2026-12-01: owner, "Looks right" (the built sample tap), and volume rule **B** (Open items). The tap gated and
+  committed. `affected.mjs select --since HEAD` picked 234 classes for its three files (test 196, holdGates 3,
+  equipmentGates 35), run once through the lane's filter file: one failure,
+  `DesalterInstrumentsTest.aDrumKeepsTheProbesTheWrenchFits`, which pins a drum's probe names (now with `sample_tap`);
+  the layout table did not move (it holds no probes). That test edited and `SampleTapTest` added (one tap on every
+  drum, tank and sphere of the layout test's shapes at each heading; a side tap level, in the vessel's lower half, the
+  head a lance's length out and the tip inside; a sphere's a dip probe from the top; no unresolved wiring), the two
+  classes run: 4 tests pass. Not run: any GameTest; nothing seen in a client. Brief 6 (the composition sensor's
+  readings) written with rule B and its expected numbers on a real three-phase state
+  (`tmp/control-design/VolumeRuleB.java`), not sent.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -169,15 +180,20 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - Composition sensor, the owner's answers of 2026-12-01: the volume basis uses volumes at the **process temperature
   and pressure** (not the catalog's reference density); it mounts on a **dedicated sample tap** on every reservoir
   shape from its first build (not on the temperature taps). The look (A, the lance) and the place (side, in the liquid)
-  are chosen and built; the owner's word on the built model is open. Open, for the owner, before the readings' brief: a
-  compound's volume share inside a phase. One property evaluation a phase (`FluidThermodynamics.tangents`) gives the
-  kernel's partial molar volumes; the phase's volume also holds the water volume correction. A: `n_i V_i / sum n_j V_j`
-  (the correction ignored). B: `n_i V_i / V_phase` for every compound but water, water the rest (the correction is
-  water's; the main thread's recommendation). C: the correction's own derivative added to the tangent (exact; a change
-  in the thermo lane). A against B (*measured*): at most 0.12 points of a percent in a gas or an oil liquid; in an
-  aqueous liquid a trace compound's share differs by 19 % of itself (toluene 0.025 % against 0.030 %). Cost of any of
-  them: one evaluation a phase a reading, only for a channel on the volume basis of a compound; mole, mass and
-  phase-share channels read the state alone.
+  are chosen and built, and the owner judged the built model: "Looks right" (2026-12-01). A compound's volume share
+  inside a phase, **decided 2026-12-01: rule B**: `n_i V_i / V_phase` for every compound but water, with the kernel's
+  partial molar volumes from one property evaluation a phase, and water takes the rest (the phase's volume also holds
+  the model's water volume correction). Not taken: A, `n_i V_i / sum n_j V_j` (a trace in water reads 19 % low of
+  itself); C, the correction's own derivative in the tangent (exact; a change in the thermo lane). Cost: one evaluation
+  a phase a reading, only for a compound's channel on the volume basis; mole, mass and phase-share channels read the
+  state alone.
+- The sample tap exists on drums, tanks and spheres. A desalter (its instruments are built in) and a cooling tower's
+  basin are reservoirs without one: the owner's call whether they get one.
+- Brief 6 (the composition sensor's readings, package 2) is written (`tmp/control-briefs/BRIEFS.md`) and not sent: a
+  new sub-thread needs the owner's approval. Its choices, open to the owner's veto: a channel is a compound's share in
+  a phase, a phase's share or the water cut (a solute tag's content is left for later); a channel's tag is named by its
+  content; the label `AT-0003`; a composition tag is a program's tag only, not the simple form's; on a pipe the sensor
+  looks as a temperature sensor (no lance); the device screens show no composition row until the sensor's page.
 - The controller's design sheets 01 to 11: **approved** by the owner on 2026-12-01 as the basis of the real screens.
   Still to draw and show before their packages: the DCS's Handles, Alarms, Equipment and Power pages, the substation's
   page, the composition sensor's page.
