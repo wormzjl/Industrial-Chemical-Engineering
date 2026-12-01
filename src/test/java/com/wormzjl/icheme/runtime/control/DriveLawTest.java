@@ -162,4 +162,15 @@ class DriveLawTest {
         var block = new Block.Hold("hold", 0, 1, Block.Hold.Action.AUTO, Dimension.NUMBER);
         assertThrows(IllegalStateException.class, () -> laws.hold(block, Signal.of(1, Dimension.SPEED), Signal.of(1, Dimension.SPEED), new double[0]));
     }
+
+    @Test
+    void aLevelPumpBelowItsTargetWritesNoFlowAndThatIsAnOrderForNone() {
+        // The drive's level law is the valve's balance with the casing as the actuator (HoldLaws.level): a vessel 2 m3 below
+        // its target on an emptying pump asks for no flow (clamped at 0), first decision and sampled alike.
+        assertEquals(0, InventoryControl.target(3, 5, 0, Double.NaN, 0, 5, true), "first decision: the level error alone");
+        assertEquals(0, InventoryControl.target(3, 5, .01, 3.1, 5, 5, true), "sampled: the balance less the error");
+        // That write is a REGULATE_FLOW order of 0 (DriveOrderTest: the train slows to its lowest speed).
+        var writes = Map.<ControlOutput, HandleWrite>of(ControlOutput.of(MOTOR, ControlOutput.Kind.DRIVE_FLOW), new HandleWrite.Value(0));
+        assertEquals(new com.wormzjl.icheme.runtime.fluid.DriveOrder(null, ShaftTrain.Mode.REGULATE_FLOW, 0), ControlPlans.order(writes));
+    }
 }

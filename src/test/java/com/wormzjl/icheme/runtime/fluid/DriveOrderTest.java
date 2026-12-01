@@ -226,6 +226,33 @@ class DriveOrderTest {
         assertTrue(b.trains.view(b.motor).speed() < 2950, "it regulates below its design speed");
     }
 
+    @Test
+    void aFlowOrderOfNoneSlowsThePumpToItsLowestSpeedAndAnUnsetOwnFlowStillSaysNoDutyTarget() {
+        // A level pump whose vessel stands below its target writes 0 (DriveLawTest): a drive asked for no flow goes to its
+        // lowest speed, stepped down as the shut valve's trim steps it, with no NO DUTY TARGET word.
+        var p = pump(ShaftUnit.Settings.DEFAULT, .004);
+        p.rig.run(30);
+        assertEquals(2950, p.trains.view(p.motor).speed(), 1e-9);
+        order(p, new DriveOrder(null, ShaftTrain.Mode.REGULATE_FLOW, 0));
+        double last = 2950;
+        for (int i = 0; i < 16; i++) {
+            p.rig.run(15);
+            var view = p.trains.view(p.motor);
+            assertFalse(view.status().contains("NO DUTY TARGET"), view.status());
+            assertTrue(view.speed() <= last, "it only slows: " + view.speed() + " after " + last);
+            last = view.speed();
+        }
+        assertEquals(2950 * com.wormzjl.icheme.science.machine.Motor.LOWEST_SPEED, last, 1e-9, "its lowest speed");
+        // An order for a flow again: the curve decides as before.
+        order(p, new DriveOrder(null, ShaftTrain.Mode.REGULATE_FLOW, .006));
+        p.rig.run(60);
+        assertTrue(p.trains.view(p.motor).speed() > last, "a flow asked again raises it");
+        // The unit's own REGULATE_FLOW with no set flow: NO DUTY TARGET, as before.
+        var own = pump(new ShaftUnit.Settings(true, ShaftTrain.Mode.REGULATE_FLOW, 0, 0, 0), 0);
+        own.rig.run(30);
+        assertTrue(own.trains.view(own.motor).status().contains("NO DUTY TARGET"), own.trains.view(own.motor).status());
+    }
+
     /** A creative motor turning a 500 kW generator at its design speed, the generator's store holding {@code content} J. */
     private record Generator(Rig rig, ShaftTrains trains, ElectricStores stores, long id, DriveOrder[] order) {}
 

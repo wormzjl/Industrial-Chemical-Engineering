@@ -1204,8 +1204,12 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             if(automatic==null) {
                 var sample=run.duty(casing.id());boolean flow=own.mode()==ShaftTrain.Mode.REGULATE_FLOW;
                 run.measured=sample==null?Double.NaN:flow?sample.flow():sample.pressure();
-                run.target=sample==null?Double.NaN:order!=null&&order.mode()!=null?order.target():flow?sample.setFlow():sample.setPressure();
-                if(!(run.target>0))automatic="NO DUTY TARGET";
+                boolean ordered=order!=null&&order.mode()!=null;
+                run.target=sample==null?Double.NaN:ordered?order.target():flow?sample.setFlow():sample.setPressure();
+                // An order for no duty (brief 8): the lowest speed, stepped down as the shut valve's trim steps it.
+                if(sample!=null&&ordered&&!(run.target>0)){var member=train.driven().stream().filter(m->m.id()==casing.id()).findFirst().orElseThrow();
+                    requestedRpm=trimmed(com.wormzjl.icheme.science.machine.Motor.LOWEST_SPEED,state.speed()*member.ratio()/casing.designSpeed())*casing.designSpeed()/member.ratio();trimmed=true;}
+                else if(!(run.target>0))automatic="NO DUTY TARGET";
                 else if(sample!=null){double share=flow?sample.flowSpeed(run.target):sample.pressureSpeed(run.target);var member=train.driven().stream().filter(m->m.id()==casing.id()).findFirst().orElseThrow();
                     double trim=flow?sample.trimSpeed():Double.NaN;shut=flow&&sample.valveShut();
                     if(Double.isFinite(trim)) {share=trimmed(trim,state.speed()*member.ratio()/casing.designSpeed());trimmed=true;}
