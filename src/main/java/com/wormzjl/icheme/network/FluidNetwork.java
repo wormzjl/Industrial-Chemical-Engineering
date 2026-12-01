@@ -260,7 +260,11 @@ public final class FluidNetwork {
      * A valve's opening and its controller's words; {@code sensors} the sensors linked to a control valve that takes a
      * selection (ValveSignal.choices), null for one that takes none (equipment or a running column works it).
      */
-    public record ValveData(boolean configured,double opening,String status,List<ValveSensor> sensors){
+    /** A valve's screen data; {@code reserved}: a running column works it now, so its own controller waits (brief 8; display data). */
+    public record ValveData(boolean configured,double opening,String status,List<ValveSensor> sensors,boolean reserved){
+        public ValveData(boolean configured,double opening,String status,List<ValveSensor> sensors){this(configured,opening,status,sensors,false);}
+        /** This data with {@code reserved}. */
+        public ValveData reserved(boolean value){return new ValveData(configured,opening,status,sensors,value);}
         /** The status a control valve with no signal reads: no sensor selected, or the selected one not linked. */
         public static final String NO_SIGNAL="NO SIGNAL";
         public ValveData(boolean configured,double opening,String status){this(configured,opening,status,null);}
@@ -432,11 +436,12 @@ public final class FluidNetwork {
         if(view.identity()!=record.device().id()||view.inputRevision()!=record.revision())
             throw new IllegalArgumentException("Presentation snapshot registration mismatch");
         return new MenuData(record.device().hydraulicKind(),view,Controls.from(record),world.components(),world.presets(),"",
-            world.materialNames(),world.molecularWeights(),world.instruments().sensorReadings(record.device().id(),view),valveData(world,record,view));
+            world.materialNames(),world.molecularWeights(),world.instruments().sensorReadings(record.device().id(),view),reserved(valveData(world,record,view),world.columnBoundary(record.device().id())));
     }
     /** The opening of valve {@code id} as its screen reads it, 0 to 1, or NaN where it has none or no signal (the column's Operation tab, C7). */
     public static double opening(FluidWorldAuthority world,long id){var record=world.registrations().get(id);if(record==null)return Double.NaN;var data=valveState(world,record,world.view(id));return data==null||!data.configured()?Double.NaN:data.opening();}
     /** A valve's screen data: its opening and words, and for a control valve that takes a selection the sensors linked to it (ValveSignal.choices). */
+    private static ValveData reserved(ValveData data,boolean reserved){return data==null?null:data.reserved(reserved);}
     private static ValveData valveData(FluidWorldAuthority world,WorldTopologyLedger.Registration record,FluidView view){
         var state=valveState(world,record,view);
         if(state==null||!(record.device().control() instanceof FlowControl.ControlValve law)||com.wormzjl.icheme.runtime.control.ValveSignal.exempt(law))return state;

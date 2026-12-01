@@ -424,7 +424,7 @@ public final class ControlService {
         var dimension = player.level().dimension().location().toString();
         var panel = r == null ? hostedPanel(facts, host, true, dimension, position)
                 : hostedPanel(facts, host, r.device().control(), dimension, position);
-        if (panel != null) ControlPanelMenu.openHosted(player, panel);
+        if (panel != null) ControlPanelMenu.openHosted(player, panel, titleKey(r == null ? world.shafts().unit(host) : null));
     }
 
     /**
@@ -447,6 +447,38 @@ public final class ControlService {
             facts.panel(panel);
         }
         return panel;
+    }
+
+    /** The hosted screen's title by host kind (brief 8): a valve's (null), a motor's, a turbine's, an engine's, a generator's. */
+    static String titleKey(ShaftUnit unit) {
+        String key = "gui.icheme.control.built_in";
+        if (unit == null) return key;
+        return key + switch (unit.kind()) {
+            case STEAM_TURBINE, GAS_TURBINE -> ".turbine";
+            case COMBUSTION_ENGINE -> ".engine";
+            case GENERATOR -> ".generator";
+            default -> ".motor";
+        };
+    }
+
+    /** Whether host {@code host} may hold a controller of its own now ({@link ControlHosts#hostsController(long)}). */
+    public boolean hostsController(long host) {
+        return hosts.hostsController(host);
+    }
+
+    /**
+     * The name of the controller whose order is in force on shaft unit {@code unit} (brief 8: the machine page's status), or
+     * empty: none, or its own settings act.
+     */
+    public String holder(long unit) {
+        if (plans.drive(unit) == null) return "";
+        var holders = ControlPublication.holders(facts.panels(), stopped(), this::stillPot);
+        for (var kind : ControlOutput.Kind.values()) {
+            if (!kind.shaft()) continue;
+            var holder = holders.get(Claim.of(ControlOutput.of(unit, kind)));
+            if (holder != null) return publication.name(holder);
+        }
+        return "";
     }
 
     /** A removed device: its bindings, and its own controller (brief 7: a built-in controller leaves with its host). */

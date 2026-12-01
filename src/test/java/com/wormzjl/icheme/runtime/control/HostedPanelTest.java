@@ -357,4 +357,46 @@ class HostedPanelTest {
         assertEquals(socket, facts.port(socket.id()), "the host's equipment port is not the panel's");
         assertNotNull(facts.panel(new UUID(0, 2)), "the box stays");
     }
+
+    private static com.wormzjl.icheme.runtime.fluid.ShaftUnit unit(long id, com.wormzjl.icheme.science.machine.ShaftNetwork.Kind kind) {
+        var at = new com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position(WORLD, 3, 64, -2);
+        return new com.wormzjl.icheme.runtime.fluid.ShaftUnit(id, kind, at, 0,
+                java.util.List.of(new com.wormzjl.icheme.runtime.fluid.ShaftUnit.End(at, 1, 0, 0, true)), 0, 11e3, 2950, 2,
+                com.wormzjl.icheme.science.equipment.MachineDuty.Drive.VARIABLE, com.wormzjl.icheme.runtime.fluid.ShaftUnit.Settings.DEFAULT,
+                com.wormzjl.icheme.science.machine.ShaftTrain.Trip.NONE, null);
+    }
+
+    @Test
+    void aDrivesBuiltInControllerIsNamedAndTitledByItsUnit() {
+        // Brief 8, step 6: an unnamed drive's or generator's controller shows its unit's label; the screen's title follows the kind.
+        assertEquals("M-0031", ControlPublication.unitLabel(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR, 31));
+        assertEquals("CM-0002", ControlPublication.unitLabel(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR, 2));
+        assertEquals("ST-0007", ControlPublication.unitLabel(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.STEAM_TURBINE, 7));
+        assertEquals("CE-0008", ControlPublication.unitLabel(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.COMBUSTION_ENGINE, 8));
+        assertEquals("GT-0009", ControlPublication.unitLabel(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.GAS_TURBINE, 9));
+        assertEquals("G-0040", ControlPublication.unitLabel(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.GENERATOR, 40));
+        assertEquals("gui.icheme.control.built_in", ControlService.titleKey(null), "a valve's");
+        assertEquals("gui.icheme.control.built_in.motor", ControlService.titleKey(unit(5, com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR)));
+        assertEquals("gui.icheme.control.built_in.turbine", ControlService.titleKey(unit(6, com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.STEAM_TURBINE)));
+        assertEquals("gui.icheme.control.built_in.turbine", ControlService.titleKey(unit(7, com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.GAS_TURBINE)));
+        assertEquals("gui.icheme.control.built_in.engine", ControlService.titleKey(unit(8, com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.COMBUSTION_ENGINE)));
+        assertEquals("gui.icheme.control.built_in.generator", ControlService.titleKey(unit(9, com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.GENERATOR)));
+    }
+
+    @Test
+    void aHandleNamesItsHolderByTheNamesGiven() {
+        // A built-in controller on its own unit's speed: AUTO, its name from the function (the host's label in the snapshot).
+        long motor = 31;
+        var own = new ControlFacts.Panel(ControlFacts.hosted(motor), WORLD, new BlockPos(3, 64, -2), false, 2, ControlSettings.EMPTY, null, motor);
+        var speed = ControlOutput.of(motor, ControlOutput.Kind.DRIVE_SPEED);
+        var run = ControlOutput.of(motor, ControlOutput.Kind.DRIVE_RUN);
+        var holders = java.util.Map.of(ControlService.Claim.of(speed), own);
+        var list = ControlPublication.handles(java.util.List.of(speed, run), holders, p -> "M-0031");
+        assertEquals("M-0031", list.getCompound(0).getString("holderName"));
+        assertEquals("AUTO", list.getCompound(0).getString("mode"));
+        assertEquals("HAND", list.getCompound(1).getString("mode"));
+        assertFalse(list.getCompound(1).contains("holderName"));
+        var plain = ControlPublication.handles(java.util.List.of(speed), holders);
+        assertEquals(ControlPublication.controllerId(own.id()), plain.getCompound(0).getString("holderName"), "the default names a box's way");
+    }
 }

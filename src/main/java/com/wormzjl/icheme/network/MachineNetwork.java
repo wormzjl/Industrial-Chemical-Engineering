@@ -86,6 +86,8 @@ public final class MachineNetwork {
             b.writeDouble(f.delivered());
             b.writeDouble(f.health());
         }
+        b.writeBoolean(v.hostable());
+        b.writeUtf(v.holder(), MachineView.MAX_TEXT);
     }
 
     private static MachineView read(RegistryFriendlyByteBuf b) {
@@ -105,8 +107,10 @@ public final class MachineNetwork {
             var coupling = b.readBoolean() ? new MachineView.Coupling(b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble()) : null;
             var fuel = b.readBoolean() ? new MachineView.Fuel(b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(),
                     b.readDouble(), b.readBoolean(), b.readDouble(), b.readDouble(), b.readDouble()) : null;
+            boolean hostable = b.readBoolean();
+            String holder = b.readUtf(MachineView.MAX_TEXT);
             return new MachineView(unit, kind, status, speed, shaft, electric, perTick, settings, trip, rated, design, poles, variable, share, seconds, governor, ratio, steam, inlet, exhaust,
-                    coupling, fuel);
+                    coupling, fuel, hostable, holder);
         } catch (IllegalArgumentException invalid) {
             throw new DecoderException(invalid.getMessage());
         }
@@ -279,7 +283,9 @@ public final class MachineNetwork {
                 governor = name.isEmpty() ? at.toShortString() : name;
             }
         }
-        return MachineView.of(trains, unit, governor);
+        var view = MachineView.of(trains, unit, governor);
+        // Brief 8: whether it may hold its own controller now, and who holds its order.
+        return view == null ? null : view.control(world.controls().hostsController(unit), world.controls().holder(unit));
     }
 
     private static MachinePresentation<MachineMenu> presentation(MinecraftServer server) {

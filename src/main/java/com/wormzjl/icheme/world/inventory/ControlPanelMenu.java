@@ -152,13 +152,13 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     }
 
     /** Opens built-in controller {@code panel}'s menu (brief 7): its host's cell, never a console. */
-    public static void openHosted(ServerPlayer player, com.wormzjl.icheme.runtime.control.ControlFacts.Panel panel) {
+    public static void openHosted(ServerPlayer player, com.wormzjl.icheme.runtime.control.ControlFacts.Panel panel, String titleKey) {
         var world = FluidWorldAuthority.find(player.server).orElse(null);
         if (world == null || !panel.hosted()) return;
         var pos = panel.position();
         player.openMenu(
                 new SimpleMenuProvider((id, inv, p) -> new ControlPanelMenu(id, inv, pos, panel.id(), false, panel.host()),
-                        Component.translatable("gui.icheme.control.built_in")),
+                        Component.translatable(titleKey)),
                 b -> {
                     b.writeBlockPos(pos);
                     b.writeUUID(panel.id());

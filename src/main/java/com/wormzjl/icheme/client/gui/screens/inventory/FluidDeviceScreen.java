@@ -194,6 +194,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     // changes no widget and is not in the signature, so a rebuild under it keeps it at its stop.
     private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour=new com.wormzjl.icheme.client.gui.tutorial.TourHost(this::tourPage,this::anchor);
     private List<String> tabIds=List.of();private List<Page> tabPages=List.of();
+    /** Whether a running column works this valve now, as its last data says (brief 8): its Control and Program tabs are off. */
+    private boolean valveReserved;
     /**
      * Overview tours can start from the placed equipment's frame before its first publication.
      */
@@ -502,6 +504,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         refreshReplies();
         identifyEquipment();
         var data=menu.clientData();if(data==null)return;
+        boolean reserved=data.valve()!=null&&data.valve().reserved();
+        if(reserved!=valveReserved){valveReserved=reserved;rebuildNext=true;}
         boolean performance = curve();
         if (hasPerformance != performance) {
             hasPerformance = performance;
@@ -751,7 +755,12 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             Page target=pages.get(i);var slot=tabSlots.get(i);
             String label = tabs.get(i);
             if (boundaryKind == BoundaryFigure.Kind.GENERATOR && target == Page.COMPOSITION) label = "overview.recipe";
-            if (target == null) {doorAction(label,slot.x(),29,slot.width(),()->com.wormzjl.icheme.network.ControlNetwork.openHost(menu.containerId,menu.identity(),false));continue;}
+            if (target == null) {
+                // Off while a running column works the valve (brief 8), its hover saying why.
+                var door=doorAction(label,slot.x(),29,slot.width(),()->com.wormzjl.icheme.network.ControlNetwork.openHost(menu.containerId,menu.identity(),false));
+                if(valveReserved){door.active=false;door.setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.control.reserved")));}
+                continue;
+            }
             doorAction(label,slot.x(),29,slot.width(),()->changePage(target)).latched(page == target).active = page != target;
         }
         tabIds=List.copyOf(tabs);tabPages=java.util.Collections.unmodifiableList(new ArrayList<>(pages));
