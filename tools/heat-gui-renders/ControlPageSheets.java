@@ -53,7 +53,7 @@ final class ControlPageSheets {
     static final UUID LEVEL = new UUID(1, 7), TEMP = new UUID(1, 3), P1 = new UUID(1, 21), P2 = new UUID(1, 22), FLOW = new UUID(1, 9);
     static final Map<UUID, String> READINGS = Map.of(LEVEL, "L-0007 Hot tank level", TEMP, "T-0003 Mix temperature", P1, "P-0021 Filter A in",
             P2, "P-0022 Filter A out", FLOW, "F-0009 Hot feed");
-    static final Map<Long, String> HOSTS = Map.of(12L, "CV-0012", 31L, "XV-0031", 32L, "XV-0032", 40L, "CV-0040");
+    static final Map<Long, String> HOSTS = Map.of(12L, "CV-0012", 31L, "XV-0031", 32L, "XV-0032", 40L, "CV-0040", 131L, "M-0031", 132L, "M-0032");
 
     static final ProgramDiagram.Names NAMES = new ProgramDiagram.Names() {
         public String reading(UUID tag) {
@@ -132,7 +132,13 @@ final class ControlPageSheets {
                             "A level held through the pump: the order is the casing's flow (REGULATE_FLOW), by the valve's own balance with the pump as the actuator."));
             SimulatorPrototypes.both(out, "12-motor-program-" + px, w, h, (d, s) -> page(d, motorProgram(), TEXTS.get("control.built_in.motor"), true),
                     "Sheet 12, shipped: the motor's Program tab at " + px, List.of(
-                            "The same editor, " + Program.BUILT_IN_LIMIT + " blocks at most; its handles are the motor's run, speed, pump flow and pump discharge pressure."));
+                            "The same editor, " + Program.BUILT_IN_LIMIT + " blocks at most; its handles are the motor's run, speed, and the flow and discharge pressure of the machine it drives."));
+            SimulatorPrototypes.both(out, "12-motor-handles-" + px, w, h, (d, s) -> page(d, withPicker(motorProgram(), ProgramTemplates.OUT, "drive"), TEXTS.get("control.built_in.motor"), true),
+                    "Sheet 12, shipped: the motor's handle picker at " + px, List.of(
+                            "A drive's handles: run, speed, the flow and the discharge pressure of the machine it drives (a pump or a compressor). Another box holds M-0032."));
+            SimulatorPrototypes.both(out, "12-motor-glass-" + px, w, h, (d, s) -> page(d, withPicker(motorProgram(), null, null), TEXTS.get("control.built_in.motor"), true),
+                    "Sheet 12, shipped: the motor's program with nothing selected at " + px, List.of(
+                            "The handle block on the glass names its handle in full."));
             SimulatorPrototypes.both(out, "12-generator-control-" + px, simple.width(), simple.height(), (d, s) -> driveControl(d, "control.built_in.generator",
                             new ControlColumns.View(true, "kW", "", false, "G-0040 Electric power", "296", "G-0040 " + TEXTS.get(ProgramReadings.kindKey(ControlOutput.Kind.GENERATOR_POWER)),
                                     TEXTS.get("control.mode." + ProgramPage.mode(List.of("AUTO"))) + ". CONTROLLING", false, ControlColumns.Variable.POWER), "", "300"),
@@ -172,7 +178,7 @@ final class ControlPageSheets {
 
     /** The motor's Program tab: the level loop on the motor's pump flow, its hold selected. */
     static Scene motorProgram() {
-        var d = ProgramTemplates.loop(LEVEL, Dimension.LEVEL_SHARE, 50, ControlOutput.of(31, ControlOutput.Kind.DRIVE_FLOW), false);
+        var d = ProgramTemplates.loop(LEVEL, Dimension.LEVEL_SHARE, 50, ControlOutput.of(131, ControlOutput.Kind.DRIVE_FLOW), false);
         var v = values(ProgramTemplates.PV, 49.6, Dimension.LEVEL_SHARE, ProgramTemplates.SP, 50, Dimension.LEVEL_SHARE, ProgramTemplates.HOLD, .0061, Dimension.VOLUME_FLOW);
         return new Scene("LIC-0031", d, d, v, true, ProgramTemplates.HOLD, null, ProgramPage.Page.PROGRAM, 0, 0, false,
                 TEXTS.get("control.mode.AUTO") + ". CONTROLLING. " + TEXTS.get(ProgramPage.KEY + "count", d.nodes().size(), Program.BUILT_IN_LIMIT), Palette.ACCENT, true);
@@ -425,8 +431,22 @@ final class ControlPageSheets {
         }
     }
 
+    /** {@code s} with block {@code selected} selected and its picker {@code picker} open. */
+    static Scene withPicker(Scene s, String selected, String picker) {
+        return new Scene(s.name(), s.draft(), s.running(), s.values(), s.editor(), selected, picker, s.sub(), s.family(), s.template(), s.dirty(), s.status(), s.tone(), s.fit());
+    }
+
     static List<Column.Row> picker(Scene s, ProgramDraft.Node node) {
         var all = new ArrayList<ProgramPickers.Candidate>();
+        if (s.picker().equals("drive")) {
+            for (var kind : List.of(ControlOutput.Kind.DRIVE_RUN, ControlOutput.Kind.DRIVE_SPEED, ControlOutput.Kind.DRIVE_FLOW, ControlOutput.Kind.DRIVE_PRESSURE)) {
+                var o = ControlOutput.of(131, kind);
+                all.add(new ProgramPickers.Candidate("pick:131:" + kind, "M-0031 " + TEXTS.get(ProgramReadings.kindKey(kind)), "", List.of(o.dimension()), null, o.equals(node.handle())));
+            }
+            var held = ControlOutput.of(132, ControlOutput.Kind.DRIVE_PRESSURE);
+            all.add(new ProgramPickers.Candidate("pick:132:DRIVE_PRESSURE", "M-0032 " + TEXTS.get(ProgramReadings.kindKey(held.kind())), "", List.of(held.dimension()), "PIC-0032", false));
+            return ProgramPickers.rows(true, all, ProgramPickers.Filter.ALL, 0, 0, 2, TEXTS);
+        }
         if (s.picker().equals("reading")) {
             for (var e : List.of(LEVEL, TEMP, FLOW, P1, P2)) {
                 var dims = e.equals(LEVEL) ? List.of(Dimension.LEVEL_SHARE, Dimension.LEVEL, Dimension.NUMBER) : e.equals(TEMP) ? List.of(Dimension.TEMPERATURE, Dimension.NUMBER)
