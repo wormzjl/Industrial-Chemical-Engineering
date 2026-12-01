@@ -136,6 +136,26 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   Cue list: a long slender line; a round flange; a ball valve body with a lever; a retraction tube with two collars and
   a tie rod; the family's head with the letter A; one cable from the head's bottom entry.
 
+- 2026-12-01: the sample tap built in the game geometry, **not committed and not gated** (it waits for the owner's
+  word on the look): `EquipmentInstruments` gives every reservoir a `sample_tap` probe (`Quantity.COMPOSITION`; standing
+  drum: front shell, low; lying drum: the +X side below the axis; tank: the grade-level service area; sphere: a dip
+  probe on the top platform, since a sphere's low shell cannot be reached), `InstrumentGeometry.lance()` draws the lance
+  (0.46 m from the wall to the head, the tip 0.25 m inside), `InstrumentWiring` leaves the side tap out of the shared
+  baseline's centre so it joins the row by its own branch. Drawings rendered (`tmp/equipment-drawings/analyser-tap`,
+  wiring unresolved none) and one sheet shown to the owner (`tmp/control-design/sample-tap-built.png`: profile,
+  close-ups, the place on each shape). Still to do there: the `sample_tap` mount name, the pipe form, the client
+  renderer, the layout table and the equipment gates.
+  The `control-page` thread asked how to run its tests: the `icheme-31` bump made `affected.mjs select` pick 502 of 699
+  classes, about 455 only because `MachineDuty`'s javadoc names `NetworkProtocol.VERSION` (*read*: the user scan of a
+  changed constant reads raw source text, comments included). Answered: no filtered list; fix the scan (comments
+  stripped, literals kept) in a tools-only commit and run what `select` then picks.
+  The volume law checked on real states before the readings' brief (*measured*, `tmp/control-design/VolumeLaw.java`,
+  methane, n-hexane, toluene and water at 320 K 5 bar, 400 K 20 bar, 300 K 1.2 bar): the tangent's partial molar
+  volumes are the equation of state's kernel only. Their sum gives the gas and the oil liquid's volume within 0.004 % to
+  0.13 %, and the aqueous liquid's 19 % to 20 % too high: a phase's volume also holds the model's water volume
+  correction (`WaterShare`, *read*). So the entry above, "`n_i V_i / V_phase`, exact in the model", was **wrong**. The
+  rule goes to the owner as options with these numbers (Open items).
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -148,10 +168,16 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - The owner's decisions D4, D6, D8 and D9 (D1, D2, D3, D5 and D7 decided 2026-12-01).
 - Composition sensor, the owner's answers of 2026-12-01: the volume basis uses volumes at the **process temperature
   and pressure** (not the catalog's reference density); it mounts on a **dedicated sample tap** on every reservoir
-  shape from its first build (not on the temperature taps). Open from these: the rule for a compound with no liquid
-  root at process conditions (a dissolved light gas), which goes to the owner as options with numbers
-  (`CoefficientTranslations.pureLiquidVolume` gives the untranslated EOS volume, *read*); the tap's place and the
-  analyser's look, the main thread's work from real references, before the readings' brief.
+  shape from its first build (not on the temperature taps). The look (A, the lance) and the place (side, in the liquid)
+  are chosen and built; the owner's word on the built model is open. Open, for the owner, before the readings' brief: a
+  compound's volume share inside a phase. One property evaluation a phase (`FluidThermodynamics.tangents`) gives the
+  kernel's partial molar volumes; the phase's volume also holds the water volume correction. A: `n_i V_i / sum n_j V_j`
+  (the correction ignored). B: `n_i V_i / V_phase` for every compound but water, water the rest (the correction is
+  water's; the main thread's recommendation). C: the correction's own derivative added to the tangent (exact; a change
+  in the thermo lane). A against B (*measured*): at most 0.12 points of a percent in a gas or an oil liquid; in an
+  aqueous liquid a trace compound's share differs by 19 % of itself (toluene 0.025 % against 0.030 %). Cost of any of
+  them: one evaluation a phase a reading, only for a channel on the volume basis of a compound; mole, mass and
+  phase-share channels read the state alone.
 - The controller's design sheets 01 to 11: **approved** by the owner on 2026-12-01 as the basis of the real screens.
   Still to draw and show before their packages: the DCS's Handles, Alarms, Equipment and Power pages, the substation's
   page, the composition sensor's page.
