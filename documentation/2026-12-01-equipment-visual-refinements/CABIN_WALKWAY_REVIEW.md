@@ -131,6 +131,19 @@ Polygons (front gallery → back galleries):
 
 Renders: `tmp/equipment-drawings/cabin-ring/`, `tmp/cabin-walkway/tex-ring/`, sheet `tmp/cabin-walkway/before-after-ring.png`.
 
+### No middle level (fourth commit)
+
+Owner, pointing at the 12 × 48 heater's middle back deck and then at its side: "remove the middle level for large furnace", "side as well". On the 9 m caged-ladder limit (owner decision C1, `Access.MAX_CLIMB`): "one 10m ladder and remove that rule forbidding long ladders".
+
+- The cabin heater has at most two side levels: the hearth walkway and, on walls 6 m or more, the eave walkway. There is no walkway between them. Before, the largest sizes had one at 8 m.
+- One side-step caged ladder now climbs from the hearth walkway to the eave walkway, 10 m on the 12 × 48. The cabin heater no longer refers to `Access.MAX_CLIMB`.
+- The back and front galleries follow, at those two levels only. The middle row of peep doors goes with its walkway.
+- Only sizes with walls over 11.4 m change; the other three reference sizes are unchanged. The 12 × 48 goes from 17087 to 16093 polygons: GRATING 163 → 138, HANDRAIL 4088 → 3617, MACHINE (doors) 1700 → 1604, STEELWORK 2838 → 2436.
+- Layout revision 6 → 7: on the 12 × 48 the shell goes 6746 → 6516. Pipes and terminal are unchanged. The other rows change only their revision number.
+- Removing `Access.MAX_CLIMB` itself touches about 12 other equipment kinds (columns, reactors, chimneys, FCC, gasifier, cyclone, adsorber). It is not done here; it is proposed as its own task.
+
+Renders: `tmp/equipment-drawings/cabin-final/`, `tmp/cabin-walkway/tex-final/`, sheet `tmp/cabin-walkway/before-after-final.png`.
+
 Vertical heater (read from `VerticalHeaterDesign`, not rendered): RADIANT_OUTLET at floor + 0.5 is reached from the hearth ring, which stops 0.6 m either side of the front. CONVECTION_OUTLET, 0.5–1.5 m over the roof, is reached from the roof deck, whose rail is open at the front. RADIANT_INLET is about 1 m under the roof's edge: only from above. CONVECTION_INLET is 2 m or more over the roof: none. FUEL is from grade.
 
 ## Tests
@@ -150,6 +163,8 @@ Gallery run (layout revision 5, the table rewritten): `test` 2373/2373, `holdGat
 - `EquipmentServicesTest`: the service case moved onto the outermost gallery post, and its cable lead hit the hearth grade ladder. Posts now stay inside the wall lines.
 
 Back-gallery run (layout revision 6, the table rewritten): `test` 2373/2373, `holdGates` 57/57, `equipmentGates` 364/364, all pass.
+
+No-middle-level run (layout revision 7): `test` 2373/2373 and `holdGates` 57/57 pass. `equipmentGates` was 363/364: `ProcessUnitTest.heatersCarryWalkableDecksAndClimbableLadders` asserted the 9 m limit (C1) on the 12 × 40 heater's 10 m climb. The test now exempts the cabin heater as it does the tank, and the class then passes its selected methods. Running the class whole also ran three methods that `left-out.txt` keeps out of the selection. They failed on a gas turbine, a centrifugal compressor and a combustion engine, none of them a cabin heater. Not investigated.
 
 Selection: `node tools/merge-lane/affected.mjs select --since 569e0c808` → test 374/684, holdGates 5/11, equipmentGates 39/39 (598 filter lines), less `LanguageFilesTest` and `UnitTextTest`. Run with `--max-workers=4 -PlaneTests=tmp/cabin-walkway/picks.txt --init-script tools/merge-lane/record.init.gradle`.
 

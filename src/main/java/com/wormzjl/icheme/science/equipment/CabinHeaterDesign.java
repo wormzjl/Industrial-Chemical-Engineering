@@ -22,12 +22,12 @@ final class CabinHeaterDesign extends UnitDesign {
         // Computed in its overrides: minLength.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements); 3: the safety signs;
         // 4: the narrow convection walkway and its gable landing on posts behind the back end; 5: the front galleries;
-        // 6: the back galleries.
+        // 6: the back galleries; 7: no walkway between the hearth's and the eaves'.
         super(new Sizes(4, 12, 1,
                 Sizes.COMPUTED, 2 * ProcessUnit.MAX_CABIN_CELL,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "radiant_width", null, "heater_floor", false,
-                6));
+                7));
     }
 
     @Override
@@ -73,7 +73,7 @@ final class CabinHeaterDesign extends UnitDesign {
      * back radiant header boxes (the coil runs back along the right wall and returns along the left); one stack per 15 m
      * with its damper. Walkways on both sides (API 560
      * 12.4.1, {@link Access}): the hearth walkway the full length, a second one under the eaves when the walls are 6 m or
-     * more and on a taller wall one at each row of peep doors between (at most 8 m apart); a convection walkway
+     * more (one ladder between them, none between: owner 2026-12-01); a convection walkway
      * {@link #ROOF_WALK} wide round the convection section's foot, along both sides and across the back (owner choice
      * 2026-12-01); a ladder walked through from grade onto the hearth walkway (the
      * left's at the back, the right's at the front), side-step ladders against the wall between the side walkways and one
@@ -228,17 +228,12 @@ final class CabinHeaterDesign extends UnitDesign {
         double zFuel = zHeader + .03, fuel = .3;
         u.nozzles.add(new Nozzle(Role.FUEL, new double[]{a, yFuel, zFuel}, 2, -1, zFuel - Math.floor(zs - ProcessUnit.NECK),
                 ColumnStructure.size(.05 + .003 * duty, fuel), 0));
-        // The walkways and ladders of each eave wall: the hearth walkway; on walls 6 m or more the side walkways at the rows
-        // of peep doors up the wall at most 8 m apart (as the vertical heater's platforms, so no caged climb passes
-        // Access.MAX_CLIMB: owner decision C1 2026-10-18), the highest under the eaves, each reached from the one under it
-        // by a side-step ladder at alternate ends of the wall; the convection walkway from the highest. Peep doors over
-        // each walkway in every bay but where a ladder stands, an access door over the hearth walkway in the middle bay.
+        // The walkways and ladders of each eave wall: the hearth walkway; on walls 6 m or more a side walkway under the
+        // eaves, reached from the hearth walkway by one side-step ladder however long (owner 2026-12-01: no walkway
+        // between, "one 10m ladder"); the convection walkway from it. Peep doors over each walkway in every bay but where a
+        // ladder stands, an access door over the hearth walkway in the middle bay.
         var walkways = new ArrayList<Integer>();
-        if (y1 - 2.4 - floor >= 3) {
-            int eaves = (int) (y1 - 2.4), between = eaves - floor > 8 ? (int) Math.ceil((eaves - floor) / 8.0) - 1 : 0;
-            for (int k = 1; k <= between; k++) walkways.add(floor + (int) Math.round((eaves - floor) * k / (between + 1.0)));
-            walkways.add(eaves);
-        }
+        if (y1 - 2.4 - floor >= 3) walkways.add((int) (y1 - 2.4));
         int count = walkways.size();
         // The convection walkway's ladder stands at the back gable on the side whose highest walkway runs to the back end
         // (its own ladder from the walkway under it at the front): the left on an odd count, else the right.
@@ -326,10 +321,12 @@ final class CabinHeaterDesign extends UnitDesign {
                 double zl = ladderAt[i] = atFirst ? zMid : last - in * .5;
                 // The walkway from beside its ladder (open there: the climber steps off sideways) to the wall's other end.
                 double open = zl + (atFirst ? in : -in) * .55, closed = atFirst ? last + in * .3 : first - in * .3, from = Math.min(open, closed), to = Math.max(open, closed);
-                // On past the back end to the back gallery, from its back end or from beside its ladder there.
-                boolean front = ahead.contains(walkways.get(i));
-                u.platform(new Access.Line(new double[]{wallX, 0, from}, along, outward, to - from), walkways.get(i), walk, from == closed && !front, false);
-                toFront(u, wallX, side, walk, walkways.get(i), to == closed ? to : zl + .55, zRing);
+                // The highest goes on past the back end to the back gallery, from its back end or from beside its ladder
+                // there; one between ends at the back wall (owner 2026-12-01: no middle back gallery).
+                boolean front = ahead.contains(walkways.get(i)), ring = i == count - 1;
+                u.platform(new Access.Line(new double[]{wallX, 0, from}, along, outward, to - from), walkways.get(i), walk, from == closed && !front,
+                        to == closed && !ring);
+                if (ring) toFront(u, wallX, side, walk, walkways.get(i), to == closed ? to : zl + .55, zRing);
                 // On to the front gallery: from its closed front end, or from beside its ladder at the front (the climber
                 // steps off either way).
                 if (front) toFront(u, wallX, side, walk, walkways.get(i), zBack, from == closed ? from : zl - .55);
@@ -362,12 +359,12 @@ final class CabinHeaterDesign extends UnitDesign {
                 if (k == bays / 2 && Math.abs(z - zMid) > 1) u.door(wall, z + .7, side, floor + Access.DECK + .4, .3, .3);
             }
         }
-        // The back galleries (owner 2026-12-01: "platform should cover the back as well", "Back gallery, all levels"): at
-        // the hearth's and each side walkway's level a deck MIN_DECK deep across the back behind the radiant crossover,
-        // joined by both side walkways, so each level runs round; the highest carries the convection walkway's ladder. On
-        // 0.2 m posts from grade inside the side walls' lines, every 3 m or less, with a beam under each deck there.
-        var rings = new ArrayList<Integer>(walkways);
-        rings.addFirst(floor);
+        // The back galleries (owner 2026-12-01: "platform should cover the back as well"; none at a walkway between): at
+        // the hearth's and the highest side walkway's level a deck MIN_DECK deep across the back behind the radiant
+        // crossover, joined by both side walkways, so those levels run round; the highest carries the convection walkway's
+        // ladder. On 0.2 m posts from grade inside the side walls' lines, every 3 m or less, with a beam under each deck there.
+        var rings = new ArrayList<Integer>(List.of(floor));
+        if (count > 0) rings.add(walkways.getLast());
         double ringLadder = (gable < 0 ? c0 : c1) - gable * .6, ringFrom = leftX - walk, ringTo = rightX + walk, zOut = zRing + Access.MIN_DECK, ringPost = .2;
         for (int level : rings) {
             double run = ringTo - ringFrom;

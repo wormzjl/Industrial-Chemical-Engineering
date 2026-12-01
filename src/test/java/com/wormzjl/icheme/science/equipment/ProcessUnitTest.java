@@ -1003,8 +1003,9 @@ class ProcessUnitTest {
             assertTrue(starts.contains(l.base()), shape + " a climb from " + l.base() + " starts on a deck or the ground");
             // Owner decision C1 2026-10-18: no climb longer than Access.MAX_CLIMB from its foot to the deck it lands on
             // (the columns' rule; a deck's grating may add its own thickness: 9.125 m, under the old rule's 30 ft).
-            // The owner explicitly removed tank intermediate platforms; other equipment keeps the rest rule.
-            assertTrue(shape.kind() == Kind.TANK || l.top() - Access.LANDING - l.base() <= Access.MAX_CLIMB + Access.DECK + 1e-9, shape + " climbs from " + l.base() + " to " + (l.top() - Access.LANDING));
+            // The owner explicitly removed tank intermediate platforms, and the cabin heater's walkway between its hearth and
+            // eave walkways ("one 10m ladder", 2026-12-01); other equipment keeps the rest rule for now.
+            assertTrue(shape.kind() == Kind.TANK || shape.kind() == Kind.CABIN_HEATER || l.top() - Access.LANDING - l.base() <= Access.MAX_CLIMB + Access.DECK + 1e-9, shape + " climbs from " + l.base() + " to " + (l.top() - Access.LANDING));
             double y = (l.base() + l.rungTop()) / 2;
             assertTrue(climbable(shape, new double[]{l.x() + .3 * l.outX(), y, l.z() + .3 * l.outZ()}), shape + " climbable in front of the rungs at " + y);
             assertFalse(climbable(shape, new double[]{l.x() + 1.5 * l.outX(), y, l.z() + 1.5 * l.outZ()}), shape + " not climbable outside the cage");
