@@ -80,7 +80,7 @@ class CompositionInputTest {
 
     private static Instrument.Mount mountAt(String id, double x) {
         var at = new net.minecraft.world.phys.Vec3(x, 64.5, 0.5);
-        return new Instrument.Mount(id, at, net.minecraft.core.Direction.NORTH, java.util.Set.of(), false, at, false, 0, new net.minecraft.world.phys.Vec3(0, 0, -1));
+        return new Instrument.Mount(id, at, net.minecraft.core.Direction.NORTH, java.util.Set.of(), false, at, false, .1, new net.minecraft.world.phys.Vec3(0, 0, -1));
     }
 
     /** The panel places a channel at its sensor's sample tap (ControlPublication.sensorLocation), a pressure sensor where it was. */
