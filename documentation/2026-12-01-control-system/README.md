@@ -509,6 +509,24 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   leaves a gap); a console's chosen readings are a fact (an appended field of its panel). The DCS gains a seventh
   tab, Trends, between Alarms and Equipment.
 
+- 2026-12-02, 00:57: brief 8's final report read and its diff reviewed by the main thread (branch head
+  `9da349e5f`; the engine, control, client, wire and menu diff read in full; sheets 12, a motor's Overview and
+  Control tab and a generator's Control tab, looked at). Its runs, as it reports them (not rerun): steps 1 to 6 with
+  216, 190, 185, 24, 26 and 248 classes, five failures in all, each in its own new tests or a template it had to
+  teach the run handles, all fixed. Built as written: `DriveOrder`, `ShaftTrains.settings(u)` at every deciding read
+  (the step, the driver, the generators, both dispatch plans, the STOPPED word), one regulated-machine function
+  shared by the step and the law, `HoldLaws.drive`, the hosts, `control_host` from a machine page. *Read*, from its
+  report: at a decision point the controllers scan and the plans commit before the trains step, so a reading reaches
+  the speed in the same decision point; shaft units and fluid devices share one allocator. Three findings sent back:
+  (1) *read*: a flow order of 0 (a level pump whose vessel stands below its target) says `NO DUTY TARGET` and keeps
+  the last speed, so the pump keeps emptying the vessel: it should go to its lowest speed; (2) a gas turbine stopped
+  by an order does not call the stop's recovery cutoff that a player's stop calls: to prove equal by reading, or to
+  make a stop one event; (3) texts: the machine page's tab hovers say "valve", and "pump flow" and "pump discharge"
+  name a pump on a compressor's motor. Differences from sheet 09, for the owner: one column; no "Acts on" choice
+  (the handle follows the reading's kind); the title by kind, the host named by the name entry's hint; the machine
+  Overview reads "Held by <name>: <word>" while an order is in force. Not proven: `DriveControlGameTests` is compiled
+  only; a prime mover has no own speed channel, so its speed handle is a program's write only; nothing ran in a client.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
