@@ -639,12 +639,18 @@ final class ControlHosts {
     }
 
     /**
-     * Whether registered host {@code host} may hold a controller of its own now: its law allows one, and no running column
-     * works it as a boundary valve (its law stays the player's there, but the column sets its flow).
+     * Whether host {@code host} may hold a controller of its own now: a registered one whose law allows one and that no running
+     * column works as a boundary valve (its law stays the player's there, but the column sets its flow); a shaft unit of a
+     * kind {@link BuiltInHosts#drive} admits, not held and on no train a running column works (brief 8,
+     * {@code world.controlReserved}).
      */
     boolean hostsController(long host) {
         var r = world.registrations().get(host);
-        return r != null && hostsController(r.device()) && !world.columnBoundary(host);
+        if (r == null) {
+            var unit = world.shafts().unit(host);
+            return unit != null && BuiltInHosts.drive(unit.kind()) && !world.controlReserved(host);
+        }
+        return hostsController(r.device()) && !world.columnBoundary(host);
     }
 
     /** The data port registered for an equipment host, or null. */

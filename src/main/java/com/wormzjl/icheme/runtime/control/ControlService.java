@@ -419,9 +419,11 @@ public final class ControlService {
     public void openHosted(net.minecraft.server.level.ServerPlayer player, long host, net.minecraft.core.BlockPos position) {
         // A running column's boundary valve opens nothing, as a valve its equipment works.
         if (!hosts.hostsController(host)) return;
+        // A shaft unit (brief 8) is checked above; a valve by its law.
         var r = world.registrations().get(host);
-        var panel = hostedPanel(facts, host, r == null ? null : r.device().control(),
-                player.level().dimension().location().toString(), position);
+        var dimension = player.level().dimension().location().toString();
+        var panel = r == null ? hostedPanel(facts, host, true, dimension, position)
+                : hostedPanel(facts, host, r.device().control(), dimension, position);
         if (panel != null) ControlPanelMenu.openHosted(player, panel);
     }
 
@@ -430,7 +432,12 @@ public final class ControlService {
      * device of control {@code control} may not hold one ({@link ControlHosts#hostsController(Object)}).
      */
     static ControlFacts.Panel hostedPanel(ControlFacts facts, long host, Object control, String dimension, net.minecraft.core.BlockPos position) {
-        if (host <= 0 || !ControlHosts.hostsController(control)) return null;
+        return hostedPanel(facts, host, ControlHosts.hostsController(control), dimension, position);
+    }
+
+    /** {@link #hostedPanel(ControlFacts, long, Object, String, net.minecraft.core.BlockPos)} where {@code hostable} says whether the host may hold one (a shaft unit, brief 8). */
+    static ControlFacts.Panel hostedPanel(ControlFacts facts, long host, boolean hostable, String dimension, net.minecraft.core.BlockPos position) {
+        if (host <= 0 || !hostable) return null;
         var id = ControlFacts.hosted(host);
         var panel = facts.panel(id);
         if (panel == null) {

@@ -332,6 +332,22 @@ class HostedPanelTest {
         assertEquals(new BlockPos(7, 7, 7), again.position());
     }
 
+    /** Brief 8: a drive and a generator host one; a shaft, a gearbox, a casing and a Create coupling none. */
+    @Test
+    void aDriveOrAGeneratorHostsOneAtItsCellAndNoOtherShaftPartDoes() throws Exception {
+        var hosts = java.util.EnumSet.of(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR, com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR,
+                com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.STEAM_TURBINE, com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.COMBUSTION_ENGINE,
+                com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.GAS_TURBINE, com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.GENERATOR);
+        for (var kind : com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.values())
+            assertEquals(hosts.contains(kind), BuiltInHosts.drive(kind), kind.name());
+        var facts = image();
+        assertNull(ControlService.hostedPanel(facts, 88, false, WORLD, BlockPos.ZERO), "held, or a running column works its train");
+        var made = ControlService.hostedPanel(facts, 88, true, WORLD, new BlockPos(3, 64, 0));
+        assertEquals(ControlFacts.hosted(88), made.id());
+        assertEquals(88, made.settings().output(), "it acts on its unit");
+        assertEquals(new BlockPos(3, 64, 0), made.position(), "at the unit's cell");
+    }
+
     @Test
     void aHostedPanelLeavesWithItsHostAndTheHostsSocketStays() throws Exception {
         var facts = image();
