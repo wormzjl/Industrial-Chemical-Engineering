@@ -50,3 +50,7 @@ Status: **In progress since 2026-12-01.** Built and tested (`1767f0297`), merged
   only in their last digits (ledgers of 1e-16 against the 1e-12 bound, `LiquidFullTankOutletsTest` at 1e-15 relative).
 - 2026-12-01: `1767f0297` reviewed (the commit's files, the stored results) and merged into
   `claude/test-world-column-startup-53c7e0` on the owner's word (`1d936e8e0`). No test run (a branch merge).
+- 2026-12-01: `SimulationTimeTest.noTickToSecondConversionInTheRuntimeBypassesTheFactor` failed on `HoldReportCommand`'s wait
+  message (server ticks over 20), found by the standing valve fix's selected run. The wait is a rate limit in play seconds,
+  not a process duration, so the site is in the test's allowed list beside the two others. `SimulationTimeTest`: 3 tests,
+  0 failed.
