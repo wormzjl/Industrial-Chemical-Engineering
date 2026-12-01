@@ -6,24 +6,44 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
 
 import java.util.*;
 
-/** Equipment-owned service housings. Geometry, sockets and physical solids share this plan. */
+/**
+ * Equipment-owned service cases. Geometry, sockets and physical solids share this plan.
+ *
+ * <p>One standard case on every equipment kind with a data or FE socket (K-A; batch 2026-12-01-equipment-visual-refinements,
+ * the owner's pick of 2026-12-01): a body {@link #CASE_WIDTH} wide, {@link #CASE_HEIGHT} high and {@link #CASE_DEPTH} deep,
+ * its centre {@link #CASE_CENTRE} m over the ground the equipment stands on (y = 0 of its frame; a 1 m machine table's deck
+ * where it crosses the case at grade), never scaled by the
+ * equipment's size; a lid with four screws and a tag plate, a rain hood; on two channel brackets onto its support, or on its
+ * own post from the ground where no support holds it. Seen facing the lid, the data gland is on its left side and the FE
+ * gland on its right, both at mid-height, and no part of the equipment stands within {@link #GLAND_ROOM} m in front of
+ * either (owner, 2026-12-01: nothing may block a socket a player plugs into). A feed from the case to the machine leaves
+ * through its back, or through its top at the back (a desalter's transformers).
+ */
 public final class EquipmentServices {
     private EquipmentServices() {}
 
-    /**
-     * A low-voltage motor's or generator's service case over its terminal box's point: across its
-     * axis, high and along it, m. {@link ProcessUnit} keeps its frame box round it.
-     */
-    static final double CASE_ACROSS = .4, CASE_HEIGHT = .3, CASE_ALONG = .3;
+    /** The standard case's body: across its lid, high and deep, m; its centre's height over the ground, m. */
+    public static final double CASE_WIDTH = .40, CASE_HEIGHT = .40, CASE_DEPTH = .25, CASE_CENTRE = 1.2;
+    /** The room kept free of the equipment in front of each gland, m. */
+    public static final double GLAND_ROOM = .3;
+    /** A socket's datum out of the case's side, the gland's reach past it and its flange's radius, m ({@link SocketGeometry#polygons}). */
+    static final double SOCKET_OUT = .04, GLAND_TIP = .055, GLAND_RADIUS = .11;
+    /** The gap between the case's back and a flat support, bridged by its brackets' legs, m; the most it stands off a curved one. */
+    static final double STANDOFF = .03, MAX_STANDOFF = .3;
+    /** The channel brackets: their height centres from the case's centre, their section, their reach past the case's sides, m. */
+    static final double BRACKET_AT = .12, BRACKET = .041, BRACKET_OVER = .03;
+    /** The post: its 60 mm square's half, its axis behind the case's back; its base plate's half width and thickness, m. */
+    static final double POST = .03, POST_BACK = .07, PLATE = .1, PLATE_THICK = .012;
+    /** The lid: its inset from the body's edges and how far it stands proud; its screws' radius and inset; the tag plate, m. */
+    static final double LID_INSET = .025, LID = .012, SCREW = .012, SCREW_INSET = .05, TAG_HALF_WIDTH = .14, TAG_HALF_HEIGHT = .026, TAG_DROP = .075, TAG = .004;
+    /** The rain hood: its thickness, its overhang past the front and both sides, its front lip's depth, m. */
+    static final double HOOD = .005, HOOD_OVER = .03, HOOD_LIP = .04;
+    /** A feed conduit from the case to the machine: its radius and how far it leaves the case's back before it turns, m. */
+    static final double FEED = .025, FEED_OUT = .1;
+    /** How far a post-mounted case is searched for round its preferred place, and the step, m. */
+    static final double SEARCH = 4, SEARCH_STEP = .05;
 
-    /**
-     * The case's floor above the shaft of a low-voltage machine of frame radius {@code r}: on a
-     * generator's stator panels, on a TEFC motor's fins.
-     */
-    static double caseFloor(EquipmentShape.Kind kind, double r) {
-        return kind == EquipmentShape.Kind.GENERATOR ? .76 * r : r - .02;
-    }
-
+    /** The case's body box and its lid's face (2 to 5), in the owner's local metres. */
     public record Enclosure(double[] low, double[] high, int face) {
         public Enclosure {
             low = low.clone();
@@ -52,26 +72,84 @@ public final class EquipmentServices {
         }
     }
 
+    /**
+     * Where a case stands: its body's centre, its lid's face (2 to 5), and the point on its support behind it, or null where
+     * it stands on its own post.
+     */
+    record Place(double[] centre, int front, double[] support) {
+        Place {
+            centre = centre.clone();
+            support = support == null ? null : support.clone();
+        }
+
+        Place turn(Transform t) {
+            return new Place(t.point(centre), face(t.direction(LineGeometry.step(front))), support == null ? null : t.point(support));
+        }
+
+        /** The lid's outward normal. */
+        double[] n() {
+            return LineGeometry.step(front);
+        }
+
+        /** The viewer's right, seen facing the lid: the FE gland's side. */
+        double[] s() {
+            var n = n();
+            return new double[] {n[2], 0, -n[0]};
+        }
+
+        /**
+         * The world box of the part of the case from {@code n0} to {@code n1} along the lid's normal, {@code s0} to
+         * {@code s1} toward the viewer's right and {@code y0} to {@code y1} up, each from the centre.
+         */
+        double[] box(double n0, double n1, double s0, double s1, double y0, double y1) {
+            var n = n();
+            var s = s();
+            var out = new double[6];
+            for (int a : new int[] {0, 2}) {
+                double p = centre[a] + n[a] * n0 + s[a] * s0, q = centre[a] + n[a] * n1 + s[a] * s1;
+                out[a] = Math.min(p, q);
+                out[a + 3] = Math.max(p, q);
+            }
+            out[1] = centre[1] + y0;
+            out[4] = centre[1] + y1;
+            return out;
+        }
+
+        /** A point {@code along} the lid's normal, {@code right} toward the viewer's right and {@code up} from the centre. */
+        double[] at(double along, double right, double up) {
+            var n = n();
+            var s = s();
+            return new double[] {
+                centre[0] + n[0] * along + s[0] * right, centre[1] + up, centre[2] + n[2] * along + s[2] * right
+            };
+        }
+    }
+
     public static final class Plan {
         private final List<Enclosure> cases;
         private final SocketGeometry.Socket data;
-        private final List<SocketGeometry.Socket> powers;
+        private final SocketGeometry.Socket power;
         private final List<Polygon> polygons;
         private final double[] entry;
+        /** The case's place in the shape's frame, for the low-detail drawing; null without a case. */
+        private final Place place;
 
         private Plan(
                 List<Enclosure> cases,
                 SocketGeometry.Socket data,
-                List<SocketGeometry.Socket> powers,
+                SocketGeometry.Socket power,
                 List<Polygon> polygons,
-                double[] entry) {
+                double[] entry,
+                Place place) {
             this.cases = List.copyOf(cases);
             this.data = data;
-            this.powers = List.copyOf(powers);
+            this.power = power;
             this.polygons = List.copyOf(polygons);
             this.entry = entry == null ? null : entry.clone();
+            this.place = place;
         }
 
+        /** The standard case's body, one or none. */
         public List<Enclosure> enclosures() {
             return cases;
         }
@@ -80,14 +158,9 @@ public final class EquipmentServices {
             return data;
         }
 
-        /** The first FE socket, or null where the plan has none. */
+        /** The FE socket on the case's right side, or null where the equipment takes no FE. */
         public SocketGeometry.Socket power() {
-            return powers.isEmpty() ? null : powers.getFirst();
-        }
-
-        /** Every FE socket, one a terminal: a desalter's transformers each have one. */
-        public List<SocketGeometry.Socket> powers() {
-            return powers;
+            return power;
         }
 
         public List<Polygon> polygons() {
@@ -103,14 +176,14 @@ public final class EquipmentServices {
         }
     }
 
-    private static final Set<Material> SUPPORT =
-            Set.of(Material.SUPPORT, Material.STEELWORK, Material.CONCRETE);
+    /** The faces a case's brackets root on. */
     private static final Set<Material> MOUNT =
             Set.of(
                     Material.SUPPORT,
                     Material.STEELWORK,
                     Material.CONCRETE,
                     Material.SHELL,
+                    Material.HEAD,
                     Material.TOWER_PANEL);
 
     static Plan build(EquipmentShape shape, Mesh nativeMesh, ProcessUnit unit) {
@@ -118,356 +191,65 @@ public final class EquipmentServices {
     }
 
     static Plan build(EquipmentShape shape, Mesh nativeMesh, ProcessUnit unit, Plan physical) {
+        if (!serviced(shape, unit)) return empty();
         var north = ServiceSurface.north(shape);
         var toNorth = ServiceSurface.between(shape.transform(), north.transform());
         var fromNorth = ServiceSurface.between(north.transform(), shape.transform());
-        var nativePolys =
-                ServiceSurface.turn(
-                        nativeMesh.facets().stream()
-                                .filter(f -> f.part() < 0)
-                                .map(Mesh::whole)
-                                .toList(),
-                        toNorth);
-        var surface = new ServiceSurface(nativePolys);
+        var surface =
+                new ServiceSurface(
+                        ServiceSurface.turn(
+                                nativeMesh.facets().stream()
+                                        .filter(f -> f.part() < 0)
+                                        .map(Mesh::whole)
+                                        .toList(),
+                                toNorth));
+        boolean fe = powered(shape);
+        // The low-detail drawing keeps the physical plan's place: its mesh is not the one the search ran on.
+        var place =
+                physical != null && physical.place != null
+                        ? physical.place.turn(toNorth)
+                        : place(north, unit, surface, fe);
         var mesh = new Mesh(nativeMesh.detail());
-        var cases = new ArrayList<Enclosure>();
-        double[] anchor = null, low = null, high = null;
-        int front = 5;
-        boolean deck = false, reuse = false;
-        var kind = shape.kind();
-        double size = shape.diameter();
-        var zones = clearances(north, unit);
-        double height = 1.5;
-        switch (kind) {
-            // A desalter (batch 2026-11-16-solute-reaction-system, WP6) on its front saddle, 0.2 m under the saddle's top.
-            case DESALTER ->
-                    anchor = support(surface, Math.min(1.3, DesalterDesign.saddleTop(shape.diameter()) - .2), true, zones);
-            case DRUM -> {
-                if (shape.orientation().horizontal()) {
-                    anchor = support(surface, 1.3, true, zones);
-                } else {
-                    double a = north.axis(),
-                            offset = Math.min(Math.max(.6, .16 * size), .6 * size / 2),
-                            z = a + offset;
-                    boolean skirt = north.support() > 0;
-                    double y =
-                            skirt
-                                    ? Math.min(height, Math.max(.12, north.bottomTangent() * .6))
-                                    : north.bottomTangent()
-                                            + Math.min(.5, north.tangentLength() / 2);
-                    anchor =
-                            mountingPoint(
-                                    surface,
-                                    0,
-                                    new double[] {0, y, z},
-                                    1,
-                                    skirt
-                                            ? Set.of(Material.SUPPORT)
-                                            : Set.of(Material.SHELL, Material.HEAD),
-                                    a);
-                }
-            }
-            case COLUMN -> {
-                double a = north.axis();
-                anchor =
-                        mountingPoint(
-                                surface,
-                                0,
-                                new double[] {
-                                    0, 1.5, a + Math.min(Math.max(.6, .16 * size), .6 * size / 2)
-                                },
-                                1,
-                                Set.of(Material.SUPPORT),
-                                a);
-            }
-            case TANK -> {
-                double a = TankDesign.Plan.of(size, (int) shape.tangentLength()).a(),
-                        x = a + Math.min(1.7, .65 * size / 2);
-                front = 2;
-                anchor =
-                        surface.ray(
-                                2,
-                                north.transform().point(new double[] {x, 1.5, 0}),
-                                -1,
-                                Set.of(Material.SHELL));
-            }
-            case SPHERE -> {
-                var plan = SphereDesign.Plan.of(size, shape.support());
-                var foot = north.transform().point(plan.at(plan.legs(), plan.leg(0), 0));
-                front = 2;
-                anchor =
-                        surface.ray(
-                                2,
-                                new double[] {foot[0], 1.5, foot[2]},
-                                -1,
-                                Set.of(Material.SUPPORT));
-                for (double y : new double[] {1.36, 1.64})
-                    mesh.ring(
-                            Frame.of(foot, 1, 1),
-                            plan.wl() / 2 - .003,
-                            plan.wl() / 2 + .025,
-                            y - .025,
-                            y + .025,
-                            12,
-                            3,
-                            Material.SERVICE_CASE);
-            }
-            case STEEL_STACK, BRICK_CHIMNEY -> {
-                // A chimney's junction box set into its foot's side (batch 2026-11-10-chimney, as the flare's): a steel stack's
-                // plinth, a brick chimney's shell; its cover flush, its gland on the bottom block's centre, inside the frame.
-                var body = Set.of(kind == EquipmentShape.Kind.STEEL_STACK ? Material.SUPPORT : Material.CONCRETE);
-                var foot = surface.bounds(body);
-                double y = .5, z = (foot[2] + foot[5]) / 2;
-                double face = Math.min(mountingPoint(surface, 0, new double[] {0, y, z}, 1, body, z)[0], north.sizeX() - .06);
-                low = new double[] {face - .12, y - .14, z - .14};
-                high = new double[] {face, y + .14, z + .14};
-            }
-            case FLARE_STACK -> {
-                // A flare's junction box set into its plinth's side at the foot (batch 2026-11-09-flare-stack; owner 2026-11-09:
-                // on the bottom, blended with the model): its cover flush with the plinth, its gland on the bottom block's
-                // centre and inside the frame, clear of the gas inlet at the front.
-                var foot = surface.bounds(Set.of(Material.SUPPORT));
-                double y = .5, z = (foot[2] + foot[5]) / 2;
-                double face = Math.min(mountingPoint(surface, 0, new double[] {0, y, z}, 1, Set.of(Material.SUPPORT), z)[0], north.sizeX() - .06);
-                low = new double[] {face - .12, y - .14, z - .14};
-                high = new double[] {face, y + .14, z + .14};
-            }
-            case AIR_COOLER -> {
-                return airCoolerServices(north, unit, surface, mesh, fromNorth);
-            }
-            case EXCHANGER, KETTLE, COMPRESSOR, VERTICAL_HEATER, CABIN_HEATER ->
-                    anchor = support(surface, height, false, zones);
-            case PUMP, CENTRIFUGAL_COMPRESSOR -> {
-                var plate = surface.bounds(Set.of(Material.PUMP_BASE));
-                double scale = kind == EquipmentShape.Kind.PUMP ? Math.min(1, size / .4) : .7;
-                double width = kind == EquipmentShape.Kind.PUMP ? Math.max(.28, .5 * scale) : .35,
-                        h = kind == EquipmentShape.Kind.PUMP ? Math.max(.26, .4 * scale) : .30,
-                        depth = kind == EquipmentShape.Kind.PUMP ? Math.max(.18, .3 * scale) : .25;
-                double x = plate[3] - .025 - depth / 2, z = plate[5] - .05 - width / 2;
-                anchor = surface.ray(1, new double[] {x, 0, z}, 1, Set.of(Material.PUMP_BASE));
-                low = new double[] {x - depth / 2, anchor[1] + .015, z - width / 2};
-                high = plus(low, new double[] {depth, h, width});
-                deck = true;
-            }
-            case INDUCED_DRAFT_COOLING_TOWER -> {
-                front = 2;
-                anchor =
-                        surface.ray(
-                                2,
-                                north.transform().point(new double[] {size - .5, 1, 0}),
-                                -1,
-                                Set.of(Material.TOWER_PANEL));
-            }
-            case NATURAL_DRAFT_COOLING_TOWER -> {
-                double a = size / 2 + .5;
-                anchor =
-                        surface.ray(
-                                0,
-                                north.transform().point(new double[] {0, 1, a + 1.5}),
-                                1,
-                                Set.of(Material.CONCRETE));
-            }
-            case MOTOR, GENERATOR -> {
-                if (unit == null || unit.terminalBox == null) return empty();
-                var c = north.transform().point(unit.terminalBox);
-                if (shape.duty().power() > MotorDesign.LOW_VOLTAGE) {
-                    var f = serviceSide(north);
-                    SocketGeometry.Socket data = null, power = null;
-                    for (boolean electrical : new boolean[] {false, true}) {
-                        var n = electrical ? neg(f) : f;
-                        int sign = n[0] > 0 ? 1 : -1;
-                        var point =
-                                surface.ray(
-                                        0,
-                                        new double[] {0, c[1], c[2]},
-                                        sign,
-                                        Set.of(
-                                                Material.MOTOR_PLAIN,
-                                                Material.MOTOR_PANEL,
-                                                Material.GENERATOR_PANEL));
-                        var lo =
-                                new double[] {
-                                    point[0] + (sign > 0 ? .015 : -.195), c[1] - .15, c[2] - .16
-                                };
-                        var hi = plus(lo, new double[] {.18, .30, .32});
-                        int face = sign > 0 ? 5 : 4;
-                        enclosure(mesh, lo, hi, face, true);
-                        cases.add(new Enclosure(lo, hi, face));
-                        var socket = socket(lo, hi, n);
-                        if (electrical) power = socket;
-                        else data = socket;
-                        double back = sign > 0 ? lo[0] : hi[0];
-                        mesh.box(
-                                new double[] {
-                                    Math.min(back, point[0] - .002 * sign), c[1] - .12, c[2] - .13
-                                },
-                                new double[] {
-                                    Math.max(back, point[0] - .002 * sign), c[1] + .12, c[2] + .13
-                                },
-                                ALL_FACES,
-                                Material.SERVICE_CASE);
-                    }
-                    return finish(cases, data, power, mesh, fromNorth, null);
-                }
-                double r = ProcessUnit.motorDiameter(shape.duty().power()) / 2;
-                double shaftY = north.transform().point(unit.shaftEnds().getFirst().face())[1];
-                double base = shaftY + caseFloor(kind, r);
-                low = new double[] {c[0] - CASE_ACROSS / 2, base, c[2] - CASE_ALONG / 2};
-                high = plus(low, new double[] {CASE_ACROSS, CASE_HEIGHT, CASE_ALONG});
-                front = 2;
-            }
-            // A turbine's governor enclosure; an electric still's terminal box (batch 2026-11-09-batch-distiller): its data
-            // socket to the front and its FE socket opposite, to the back, each on a free cell of the right column (owner,
-            // 2026-11-10). A fired still has no data port: only the electric still takes a controller (owner, 2026-11-09).
-            // A fluid converter's cabinet (batch 2026-11-12-fluid-conversion, W4): its data socket on the cabinet's side toward
-            // the process tank, in the bay's middle.
-            case STEAM_TURBINE, BATCH_STILL, FLUID_CONVERTER, GAS_CONVERTER -> {
-                if (kind == EquipmentShape.Kind.BATCH_STILL && !electricStill(shape)) return empty();
-                if (unit == null || unit.serviceHousing == null)
-                    throw new IllegalArgumentException("Missing native service enclosure: " + kind);
-                var b = unit.serviceHousing;
-                low = north.transform().point(Arrays.copyOfRange(b, 0, 3));
-                high = north.transform().point(Arrays.copyOfRange(b, 3, 6));
-                front = kind == EquipmentShape.Kind.BATCH_STILL ? 2 : kind.converter() ? 5 : 4;
-                reuse = true;
-            }
-            default -> {
-                return empty();
-            }
-        }
-        if (low == null) {
-            double width = Math.clamp(size * .5, .28, .5),
-                    h = Math.clamp(size * .5, .28, .4),
-                    depth = Math.clamp(size * .4, .2, .3);
-            var b = mount(surface, anchor, front, width, h, depth);
-            // A nozzle's neck at its largest pipe keeps its room: the case gives way to it (owner decision 2026-10-21).
-            var necks = necks(north);
-            if (kind != EquipmentShape.Kind.TANK && !(fits(north, b) && clearOf(necks, b))) {
-                var fitted = fitPad(surface, north, anchor, front, width, h, depth, zones, necks);
-                // Where no pad clears the necks, the case stays where the frame holds it; the nozzle gate reports it.
-                if (fitted == null && !fits(north, b))
-                    fitted = fitPad(surface, north, anchor, front, width, h, depth, zones, List.of());
-                if (fitted == null && !fits(north, b))
-                    throw new IllegalArgumentException(
-                            "No native service pad inside the equipment placement frame: " + kind);
-                if (fitted != null) {
-                    anchor = fitted[0];
-                    b = new double[][] {fitted[1], fitted[2]};
-                }
-            }
-            low = b[0];
-            high = b[1];
-        }
-        if (kind == EquipmentShape.Kind.TANK) {
-            double safe = Double.POSITIVE_INFINITY;
-            for (double x : new double[] {low[0], (low[0] + high[0]) / 2, high[0]})
-                safe =
-                        Math.min(
-                                safe,
-                                surface.ray(
-                                                2,
-                                                new double[] {x, anchor[1], 0},
-                                                -1,
-                                                Set.of(Material.SHELL))[2]);
-            high[2] = safe - .03;
-            low[2] = high[2] - .30;
-        }
-        if (physical != null && !physical.cases.isEmpty()) {
-            var c = physical.cases.getFirst();
-            low = toNorth.point(c.low);
-            high = toNorth.point(c.high);
-            for (int a = 0; a < 3; a++)
-                if (low[a] > high[a]) {
-                    double x = low[a];
-                    low[a] = high[a];
-                    high[a] = x;
-                }
-            front = face(toNorth.direction(LineGeometry.step(c.face)));
-        }
-        if (low[1] < .035) {
-            double lift = .035 - low[1];
-            low[1] += lift;
-            high[1] += lift;
-        }
-        if (!reuse) enclosure(mesh, low, high, front, true);
-        cases.add(new Enclosure(low, high, front));
-        if (anchor != null) {
-            if (deck)
-                mesh.box(
-                        new double[] {low[0] + .025, anchor[1] - .004, low[2] + .03},
-                        new double[] {high[0] - .025, low[1], high[2] - .03},
-                        ALL_FACES,
-                        Material.SERVICE_CASE);
-            else brackets(mesh, surface, anchor, low, high, front);
-        }
-        double[] dataSide = serviceSide(north);
-        if (dataSide == null) dataSide = LineGeometry.step(front);
-        var data = socket(low, high, dataSide);
+        draw(mesh, surface, place);
+        double side = CASE_WIDTH / 2 + SOCKET_OUT;
+        var s = place.s();
+        var left = place.at(0, -side, 0);
+        var data = new SocketGeometry.Socket(left[0], left[1], left[2], face(neg(s)), false);
         SocketGeometry.Socket power = null;
-        if (powered(kind)) {
-            if (kind != EquipmentShape.Kind.MOTOR && kind != EquipmentShape.Kind.GENERATOR)
-                data =
-                        socket(
-                                low,
-                                high,
-                                front == 5 ? new double[] {0, 0, -1} : new double[] {-1, 0, 0});
-            power = socket(low, high, neg(LineGeometry.step(data.face())));
-        } else if (electricStill(shape)) {
-            // An electric still's FE gland (batch 2026-11-09-batch-distiller, W6): as every powered unit's, on its terminal
-            // box's face opposite the data socket.
-            power = socket(low, high, neg(LineGeometry.step(data.face())));
+        if (fe) {
+            var right = place.at(0, side, 0);
+            power = new SocketGeometry.Socket(right[0], right[1], right[2], face(s), false);
         }
-        var powers = new ArrayList<SocketGeometry.Socket>();
-        if (power != null) powers.add(power);
-        // A desalter's transformers (batch 2026-12-01-equipment-visual-refinements; owner, 2026-12-01: "The desalter do not
-        // have a visible power socket, add it"): each LV terminal box a service case round its terminal, its FE gland on its
-        // west face.
-        if (kind == EquipmentShape.Kind.DESALTER && unit != null)
-            for (var box : unit.terminalBoxes) {
-                var a = north.transform().point(Arrays.copyOfRange(box, 0, 3));
-                var b = north.transform().point(Arrays.copyOfRange(box, 3, 6));
-                var lo = new double[] {Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2])};
-                var hi = new double[] {Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2])};
-                var out = north.transform().direction(new double[] {-1, 0, 0});
-                enclosure(mesh, lo, hi, face(out), true);
-                cases.add(new Enclosure(lo, hi, face(out)));
-                powers.add(socket(lo, hi, out));
-            }
-        double[] entry = null;
-        if (anchor != null && !deck) {
-            entry = anchor.clone();
-            int axis = front == 5 ? 0 : 2, other = axis == 0 ? 2 : 0;
-            entry[axis] = front == 5 ? low[axis] : high[axis];
-            entry[1] = low[1] + .07;
-            double[] centre = surface.bounds(MOUNT);
-            entry[other] += (centre[other] + centre[other + 3] >= 2 * anchor[other] ? 1 : -1) * .09;
-        }
-        return finish(cases, data, powers, mesh, fromNorth, entry);
+        feeds(mesh, north, unit, place);
+        // The instruments' cable enters the case's back low on its data side (the wiring's no-top-entry rule).
+        var entry = place.at(-CASE_DEPTH / 2, -.09, -CASE_HEIGHT / 2 + .07);
+        var body = place.box(-CASE_DEPTH / 2, CASE_DEPTH / 2, -CASE_WIDTH / 2, CASE_WIDTH / 2, -CASE_HEIGHT / 2, CASE_HEIGHT / 2);
+        var enclosure = new Enclosure(Arrays.copyOfRange(body, 0, 3), Arrays.copyOfRange(body, 3, 6), place.front());
+        return finish(enclosure, data, power, mesh, fromNorth, entry, place);
     }
 
-    /** Matching side-entry boxes on the two front posts. The power box stays in the registered terminal cell. */
-    private static Plan airCoolerServices(EquipmentShape north, ProcessUnit unit, ServiceSurface surface,
-            Mesh mesh, Transform fromNorth) {
-        var foot = north.transform().point(unit.terminal());
-        foot[1] = Math.floor(foot[1]) + .5;
-        // Both boxes sit behind their posts. Even the end of the gland clears the edge of its block.
-        double back = surface.rayNear(2, foot, 1, Set.of(Material.STEELWORK), foot[2] + .2)[2];
-        double side = Math.max(Math.floor(foot[0]) + .10, foot[0] - .17), inner = foot[0] + .08;
-        var power = new Enclosure(new double[]{side, foot[1] - .16, back},
-                new double[]{inner, foot[1] + .16, back + .30}, 4);
-        var data = new Enclosure(new double[]{north.sizeX() - inner, power.low[1], back},
-                new double[]{north.sizeX() - side, power.high[1], power.high[2]}, 5);
-        for (var box : List.of(data, power)) enclosure(mesh, box.low, box.high, box.face, true);
-        var entry = data.centre();
-        entry[2] = data.high[2];
-        return finish(List.of(data, power), socket(data.low, data.high, LineGeometry.step(data.face)),
-                socket(power.low, power.high, LineGeometry.step(power.face)), mesh, fromNorth, entry);
+    /** Whether {@code shape} carries a service case: every kind with a data or FE socket. */
+    static boolean serviced(EquipmentShape shape, ProcessUnit unit) {
+        return switch (shape.kind()) {
+            case DESALTER, DRUM, COLUMN, TANK, SPHERE, STEEL_STACK, BRICK_CHIMNEY, FLARE_STACK, AIR_COOLER, EXCHANGER, KETTLE,
+                    COMPRESSOR, VERTICAL_HEATER, CABIN_HEATER, PUMP, CENTRIFUGAL_COMPRESSOR, INDUCED_DRAFT_COOLING_TOWER,
+                    NATURAL_DRAFT_COOLING_TOWER, STEAM_TURBINE, FLUID_CONVERTER, GAS_CONVERTER -> true;
+            case MOTOR, GENERATOR -> unit != null && unit.terminalBox != null;
+            // Only the electric still takes a controller (owner, 2026-11-09).
+            case BATCH_STILL -> electricStill(shape);
+            default -> false;
+        };
     }
 
-    static boolean powered(EquipmentShape.Kind kind) {
-        return switch (kind) {
-            // A fired heater's combustion-air fans (batch 2026-11-09-furnace-fuel-power).
-            case MOTOR, GENERATOR, AIR_COOLER, INDUCED_DRAFT_COOLING_TOWER, VERTICAL_HEATER, CABIN_HEATER -> true;
+    /**
+     * Whether {@code shape} takes FE at its case's FE gland: an electric machine; a fired heater's combustion-air fans (batch
+     * 2026-11-09-furnace-fuel-power); a fan unit's fans; an electric still (batch 2026-11-09-batch-distiller, W6); a
+     * desalter's transformers.
+     */
+    public static boolean powered(EquipmentShape shape) {
+        return switch (shape.kind()) {
+            case MOTOR, GENERATOR, AIR_COOLER, INDUCED_DRAFT_COOLING_TOWER, VERTICAL_HEATER, CABIN_HEATER, DESALTER -> true;
+            case BATCH_STILL -> electricStill(shape);
             default -> false;
         };
     }
@@ -477,51 +259,563 @@ public final class EquipmentServices {
         return shape.kind() == EquipmentShape.Kind.BATCH_STILL && shape.still().heater() == BatchStillOptions.Heater.ELECTRIC;
     }
 
+    /**
+     * The case's place on the north-facing shape: on the kind's support where it holds the standard case clear of the
+     * equipment, else on its own post on the ground inside the frame.
+     */
+    private static Place place(EquipmentShape north, ProcessUnit unit, ServiceSurface surface, boolean fe) {
+        var kind = north.kind();
+        var fit = new Fit(north, surface, clearances(north, unit), necks(north), fe, 0);
+        double size = north.diameter(), y = CASE_CENTRE;
+        int front = 5;
+        double[] anchor = null, preferred = null;
+        Set<Material> carrier = MOUNT;
+        switch (kind) {
+            // A desalter on its front saddle (batch 2026-11-16-solute-reaction-system, WP6); a lying drum on its first support.
+            case DESALTER -> anchor = attempt(() -> support(surface, y, true, fit.zones));
+            case DRUM -> {
+                if (north.orientation().horizontal()) anchor = attempt(() -> support(surface, y, true, fit.zones));
+                else {
+                    double a = north.axis(), z = a + Math.min(Math.max(.6, .16 * size), .6 * size / 2);
+                    carrier = north.support() > 0 ? Set.of(Material.SUPPORT) : Set.of(Material.SUPPORT, Material.SHELL, Material.HEAD);
+                    var on = carrier;
+                    anchor = attempt(() -> mountingPoint(surface, 0, new double[] {0, y, z}, 1, on, a));
+                }
+            }
+            case COLUMN -> {
+                double a = north.axis(), z = a + Math.min(Math.max(.6, .16 * size), .6 * size / 2);
+                carrier = Set.of(Material.SUPPORT);
+                anchor = attempt(() -> mountingPoint(surface, 0, new double[] {0, y, z}, 1, Set.of(Material.SUPPORT), a));
+            }
+            case TANK -> {
+                double x = TankDesign.Plan.of(size, (int) north.tangentLength()).a() + Math.min(1.7, .65 * size / 2);
+                front = 2;
+                carrier = Set.of(Material.SHELL);
+                anchor = attempt(() -> surface.ray(2, north.transform().point(new double[] {x, y, 0}), -1, Set.of(Material.SHELL)));
+            }
+            case SPHERE -> {
+                var plan = SphereDesign.Plan.of(size, north.support());
+                var foot = north.transform().point(plan.at(plan.legs(), plan.leg(0), 0));
+                front = 2;
+                carrier = Set.of(Material.SUPPORT);
+                anchor = attempt(() -> surface.ray(2, new double[] {foot[0], y, foot[2]}, -1, Set.of(Material.SUPPORT)));
+            }
+            case STEEL_STACK, BRICK_CHIMNEY, FLARE_STACK -> {
+                // On the foot's side: a steel stack's and a flare's plinth, a brick chimney's shell.
+                var body = Set.of(kind == EquipmentShape.Kind.BRICK_CHIMNEY ? Material.CONCRETE : Material.SUPPORT);
+                var foot = surface.bounds(body);
+                double z = (foot[2] + foot[5]) / 2;
+                carrier = body;
+                anchor = attempt(() -> mountingPoint(surface, 0, new double[] {0, y, z}, 1, body, z));
+            }
+            case AIR_COOLER -> {
+                // On the front corner leg's inner face, the lid into the bay under the bank.
+                var leg = unit.serviceAnchor;
+                carrier = Set.of(Material.STEELWORK);
+                anchor = nearest(surface, new double[] {leg[0] + 1, y, leg[2]}, new double[] {-1, 0, 0}, Set.of(Material.STEELWORK), 1.2);
+            }
+            case EXCHANGER, KETTLE, COMPRESSOR, VERTICAL_HEATER, CABIN_HEATER -> anchor = attempt(() -> support(surface, y, false, fit.zones));
+            case INDUCED_DRAFT_COOLING_TOWER -> {
+                front = 2;
+                carrier = Set.of(Material.TOWER_PANEL);
+                anchor = attempt(() -> surface.ray(2, north.transform().point(new double[] {size - .5, y, 0}), -1, Set.of(Material.TOWER_PANEL)));
+            }
+            case NATURAL_DRAFT_COOLING_TOWER -> {
+                double a = size / 2 + .5;
+                carrier = Set.of(Material.CONCRETE);
+                anchor = attempt(() -> surface.ray(0, north.transform().point(new double[] {0, y, a + 1.5}), 1, Set.of(Material.CONCRETE)));
+            }
+            // A pump's case on its own post beside the baseplate's corner (data only).
+            case PUMP, CENTRIFUGAL_COMPRESSOR -> {
+                var plate = surface.bounds(Set.of(Material.PUMP_BASE));
+                preferred = new double[] {plate[3] + .35, y, plate[5] - .3};
+            }
+            // A machine's case on its post where its design leaves room for it, its FE fed to the terminal box from the back.
+            case MOTOR, GENERATOR -> preferred = north.transform().point(unit.serviceAnchor);
+            // Beside a turbine's governor housing, an electric still's terminal box, a converter's cabinet, fed from its back.
+            case STEAM_TURBINE, BATCH_STILL, FLUID_CONVERTER, GAS_CONVERTER -> {
+                if (unit == null || unit.serviceHousing == null)
+                    throw new IllegalArgumentException("Missing native service housing: " + kind);
+                var b = unit.serviceHousing;
+                var lo = north.transform().point(Arrays.copyOfRange(b, 0, 3));
+                var hi = north.transform().point(Arrays.copyOfRange(b, 3, 6));
+                front = kind == EquipmentShape.Kind.BATCH_STILL ? 2 : kind.converter() ? 5 : 4;
+                var n = LineGeometry.step(front);
+                preferred = new double[] {(lo[0] + hi[0]) / 2 + .5 * n[0], y, (lo[2] + hi[2]) / 2 + .5 * n[2]};
+            }
+            default -> throw new IllegalArgumentException("No service case for " + kind);
+        }
+        if (anchor != null) {
+            var on = fit.onSupport(anchor, front, carrier);
+            if (on != null) return on;
+            if (preferred == null) preferred = anchor;
+        }
+        // A lying vessel in a narrow frame (its saddles' ends on the frame's sides): on a saddle's web, facing along the vessel.
+        if (switch (kind) {
+            case DESALTER, EXCHANGER, KETTLE -> true;
+            case DRUM -> north.orientation().horizontal();
+            default -> false;
+        })
+            // A tube-side bypass station's risers drop at the channel end (ExchangerBypassRoute): the rear saddle first.
+            for (int sign : north.exchangerBypass().fitted() && north.exchangerBypass().tube() ? new int[] {1, -1} : new int[] {-1, 1}) {
+                var web = attempt(() -> surface.ray(2, new double[] {north.sizeX() / 2., y, sign < 0 ? 0 : north.sizeZ()}, sign, Set.of(Material.SUPPORT)));
+                if (web == null) continue;
+                var on = fit.onSupport(web, sign < 0 ? 2 : 3, Set.of(Material.SUPPORT));
+                if (on != null) return on;
+            }
+        if (preferred == null) {
+            var n = LineGeometry.step(front);
+            preferred = new double[] {n[0] > 0 ? north.sizeX() - .6 : north.sizeX() / 2., y, n[2] < 0 ? .6 : north.sizeZ() / 2.};
+        }
+        var posted = fit.onPost(preferred, front);
+        if (posted != null) return posted;
+        // A machine on a table whose deck crosses the case's height at grade (a 1 m table): the deck is the ground it stands
+        // on, the case on its post on the deck, its centre 1.2 m over it (owner's pick, 2026-12-01).
+        if (kind == EquipmentShape.Kind.PUMP || kind == EquipmentShape.Kind.CENTRIFUGAL_COMPRESSOR) {
+            var plate = surface.bounds(Set.of(Material.PUMP_BASE));
+            var deck = new Fit(north, surface, fit.zones, fit.necks, fe, plate[4]);
+            var on = deck.onPost(new double[] {plate[3] - .4, plate[4], plate[5] - .35}, front);
+            if (on != null) return on;
+        }
+        // No free place: the case stays inside the frame where it is least in the way; the services gate names the shape.
+        fit.strict = false;
+        posted = fit.onPost(preferred, front);
+        return posted != null ? posted : new Place(preferred, front, null);
+    }
+
+    private interface Attempt {
+        double[] get();
+    }
+
+    /** The anchor {@code attempt} finds, or null where the kind's carrier has no face there. */
+    private static double[] attempt(Attempt attempt) {
+        try {
+            return attempt.get();
+        } catch (IllegalArgumentException missing) {
+            return null;
+        }
+    }
+
+    /** The place search: a candidate's frame, necks, clearances and the equipment's own polygons. */
+    private static final class Fit {
+        final EquipmentShape north;
+        final ServiceSurface surface;
+        final List<double[]> zones, necks;
+        final boolean fe;
+        /** The height of the ground the case's post stands on, m: the frame's (0), or a machine table's deck. */
+        final double ground;
+        /** Whether a place must clear the equipment's polygons; false only for the last resort. */
+        boolean strict = true;
+        /** The native polygons low enough to meet a case or its glands' leads, each with its box {x0, y0, z0, x1, y1, z1}. */
+        final List<Polygon> low = new ArrayList<>();
+        final List<double[]> boxes = new ArrayList<>();
+
+        Fit(EquipmentShape north, ServiceSurface surface, List<double[]> zones, List<double[]> necks, boolean fe, double ground) {
+            this.north = north;
+            this.surface = surface;
+            this.zones = zones;
+            this.necks = necks;
+            this.fe = fe;
+            this.ground = ground;
+            // Up to the top of the cell row the case and its glands' leads stand in.
+            double top = Math.floor(ground + CASE_CENTRE) + 1 + .05;
+            for (var polygon : surface.polygons) {
+                var b = bounds(polygon.positions());
+                if (b[1] > top) continue;
+                low.add(polygon);
+                boxes.add(b);
+            }
+        }
+
+        /** On a support at {@code anchor}: standing off it as far as a curved carrier needs, then slid along it. */
+        Place onSupport(double[] anchor, int front, Set<Material> carrier) {
+            var direct = pad(anchor, front);
+            if (direct != null) return direct;
+            var n = LineGeometry.step(front);
+            int axis = n[0] != 0 ? 0 : 2, along = 2 - axis, sign = n[axis] > 0 ? 1 : -1;
+            for (int step = 1; step <= 80; step++)
+                for (int side : new int[] {1, -1}) {
+                    var wanted = anchor.clone();
+                    wanted[along] += side * step * .025;
+                    double[] point;
+                    try {
+                        point = surface.ray(axis, wanted, sign, carrier);
+                    } catch (IllegalArgumentException missing) {
+                        continue;
+                    }
+                    // A ray past the carrier's edge can meet a face far behind it.
+                    if (Math.abs(point[axis] - anchor[axis]) > 1) continue;
+                    var place = pad(point, front);
+                    if (place != null) return place;
+                }
+            return null;
+        }
+
+        private Place pad(double[] anchor, int front) {
+            var n = LineGeometry.step(front);
+            for (int k = 0; STANDOFF + .01 * k <= MAX_STANDOFF + 1e-9; k++) {
+                double off = STANDOFF + .01 * k + CASE_DEPTH / 2;
+                var centre = new double[] {anchor[0] + n[0] * off, ground + CASE_CENTRE, anchor[2] + n[2] * off};
+                var support = anchor.clone();
+                support[1] = ground + CASE_CENTRE;
+                var place = new Place(centre, front, support);
+                if (ok(place)) return place;
+            }
+            return null;
+        }
+
+        /** On its own post: the nearest free place to {@code preferred}, the lid to {@code front} first, then the other sides. */
+        Place onPost(double[] preferred, int front) {
+            int steps = (int) Math.round(SEARCH / SEARCH_STEP);
+            var offsets = new ArrayList<int[]>();
+            for (int i = -steps; i <= steps; i++)
+                for (int j = -steps; j <= steps; j++)
+                    if (i * i + j * j <= steps * steps) offsets.add(new int[] {i, j});
+            offsets.sort(Comparator.<int[]>comparingInt(o -> o[0] * o[0] + o[1] * o[1]).thenComparingInt(o -> o[0]).thenComparingInt(o -> o[1]));
+            int[] fronts = {front, front ^ 1, front < 4 ? 5 : 3, front < 4 ? 4 : 2};
+            for (var o : offsets)
+                for (int f : fronts) {
+                    var place = new Place(new double[] {preferred[0] + o[0] * SEARCH_STEP, ground + CASE_CENTRE, preferred[2] + o[1] * SEARCH_STEP}, f, null);
+                    if (ok(place)) return place;
+                }
+            return null;
+        }
+
+        boolean ok(Place p) {
+            double sideReach = CASE_WIDTH / 2 + SOCKET_OUT + GLAND_TIP;
+            double back = p.support() == null ? CASE_DEPTH / 2 + POST_BACK + Math.max(POST, PLATE) : CASE_DEPTH / 2;
+            var whole = p.box(-back, CASE_DEPTH / 2 + HOOD_OVER, -sideReach, sideReach,
+                    -CASE_HEIGHT / 2, CASE_HEIGHT / 2 + HOOD);
+            if (p.support() == null) whole[1] = ground;
+            if (!fits(north, whole) || !clearOf(necks, whole) || !ServiceSurface.clear(p.centre(), zones)) return false;
+            var parts = new ArrayList<double[]>();
+            parts.add(p.box(-CASE_DEPTH / 2, CASE_DEPTH / 2 + HOOD_OVER, -CASE_WIDTH / 2 - HOOD_OVER, CASE_WIDTH / 2 + HOOD_OVER,
+                    -CASE_HEIGHT / 2, CASE_HEIGHT / 2 + HOOD));
+            double reach = CASE_WIDTH / 2 + SOCKET_OUT + GLAND_TIP + GLAND_ROOM, across = GLAND_RADIUS + .01;
+            parts.add(p.box(-across, across, -reach, -CASE_WIDTH / 2, -across, across));
+            if (fe) parts.add(p.box(-across, across, CASE_WIDTH / 2, reach, -across, across));
+            if (p.support() == null) {
+                double y = CASE_CENTRE;
+                parts.add(p.box(-CASE_DEPTH / 2 - POST_BACK - POST, -CASE_DEPTH / 2, -CASE_WIDTH / 2 - BRACKET_OVER, CASE_WIDTH / 2 + BRACKET_OVER,
+                        -BRACKET_AT - BRACKET / 2, BRACKET_AT + BRACKET / 2));
+                parts.add(p.box(-CASE_DEPTH / 2 - POST_BACK - POST, -CASE_DEPTH / 2 - POST_BACK + POST, -POST, POST, PLATE_THICK - y, 0));
+                parts.add(p.box(-CASE_DEPTH / 2 - POST_BACK - PLATE, -CASE_DEPTH / 2 - POST_BACK + PLATE, -PLATE, PLATE, .001 - y, PLATE_THICK - y));
+            }
+            if (!strict) return true;
+            for (var part : parts)
+                for (int i = 0; i < low.size(); i++)
+                    if (overlap(boxes.get(i), part) && touches(low.get(i).positions(), part)) return false;
+            parts.clear();
+            // A cable's lead runs from each gland out through the structure's own cells to the first free one
+            // (DataPorts.create): nothing of the equipment on that line either.
+            for (int side : fe ? new int[] {-1, 1} : new int[] {-1}) {
+                var socket = p.at(0, side * (CASE_WIDTH / 2 + SOCKET_OUT), 0);
+                var out = scale(p.s(), side);
+                int axis = Math.abs(out[0]) > .5 ? 0 : 2, sign = out[axis] > 0 ? 1 : -1;
+                double ahead = socket[axis] - .075 * sign;
+                int first = sign > 0 ? (int) Math.ceil(ahead) : (int) Math.floor(ahead) - 1;
+                for (int k = 0; k < 8; k++) {
+                    int c = first + sign * k;
+                    var cell = new double[6];
+                    for (int a = 0; a < 3; a++) {
+                        double at = a == axis ? c : Math.floor(socket[a]);
+                        cell[a] = at + 1e-4;
+                        cell[a + 3] = at + 1 - 1e-4;
+                    }
+                    // A cell of the structure: one the equipment's polygons or the case itself reach.
+                    boolean own = overlap(whole, cell);
+                    for (int i = 0; i < low.size() && !own; i++) own = overlap(boxes.get(i), cell) && touches(low.get(i).positions(), cell);
+                    if (!own) break;
+                    var line = p.box(-across, across, side * CASE_WIDTH / 2, side * CASE_WIDTH / 2, -across, across);
+                    line[axis] = cell[axis];
+                    line[axis + 3] = cell[axis + 3];
+                    parts.add(line);
+                }
+            }
+            for (var part : parts)
+                for (int i = 0; i < low.size(); i++)
+                    if (overlap(boxes.get(i), part) && touches(low.get(i).positions(), part)) return false;
+            return true;
+        }
+    }
+
+    /** The box {x0, y0, z0, x1, y1, z1} round flat positions {@code p}. */
+    static double[] bounds(double[] p) {
+        double[] b = {p[0], p[1], p[2], p[0], p[1], p[2]};
+        for (int i = 3; i < p.length; i++) {
+            b[i % 3] = Math.min(b[i % 3], p[i]);
+            b[i % 3 + 3] = Math.max(b[i % 3 + 3], p[i]);
+        }
+        return b;
+    }
+
+    private static boolean overlap(double[] a, double[] b) {
+        for (int i = 0; i < 3; i++) if (a[i + 3] <= b[i] + 1e-6 || a[i] >= b[i + 3] - 1e-6) return false;
+        return true;
+    }
+
+    /**
+     * Whether the flat convex polygon {@code p} cuts into the box {x0, y0, z0, x1, y1, z1} (separating axes: the box's,
+     * the polygon's normal, each edge across each box axis); a polygon that only touches the box's surface does not.
+     */
+    static boolean touches(double[] p, double[] box) {
+        double[] c = {(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2},
+                h = {(box[3] - box[0]) / 2, (box[4] - box[1]) / 2, (box[5] - box[2]) / 2};
+        int m = p.length / 3;
+        for (int k = 0; k < 3; k++) {
+            var a = new double[3];
+            a[k] = 1;
+            if (separates(a, p, c, h)) return false;
+        }
+        for (int i = 1; i + 1 < m; i++) {
+            var normal = cross(sub(Arrays.copyOfRange(p, 3 * i, 3 * i + 3), Arrays.copyOfRange(p, 0, 3)),
+                    sub(Arrays.copyOfRange(p, 3 * i + 3, 3 * i + 6), Arrays.copyOfRange(p, 0, 3)));
+            if (dot(normal, normal) > 1e-18) {
+                if (separates(normal, p, c, h)) return false;
+                break;
+            }
+        }
+        for (int i = 0; i < m; i++) {
+            int j = (i + 1) % m;
+            var e = new double[] {p[3 * j] - p[3 * i], p[3 * j + 1] - p[3 * i + 1], p[3 * j + 2] - p[3 * i + 2]};
+            for (int k = 0; k < 3; k++) {
+                var u = new double[3];
+                u[k] = 1;
+                var a = cross(e, u);
+                if (dot(a, a) > 1e-18 && separates(a, p, c, h)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean separates(double[] a, double[] p, double[] c, double[] h) {
+        double length = Math.sqrt(dot(a, a)), r = (h[0] * Math.abs(a[0]) + h[1] * Math.abs(a[1]) + h[2] * Math.abs(a[2])) / length;
+        double min = Double.POSITIVE_INFINITY, max = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < p.length; i += 3) {
+            double d = (a[0] * (p[i] - c[0]) + a[1] * (p[i + 1] - c[1]) + a[2] * (p[i + 2] - c[2])) / length;
+            min = Math.min(min, d);
+            max = Math.max(max, d);
+        }
+        return min >= r - 1e-6 || max <= -r + 1e-6;
+    }
+
+    /**
+     * The point where the ray from {@code from} along {@code direction} (a unit axis) first meets a face of
+     * {@code materials} within {@code reach}; null where it meets none.
+     */
+    static double[] nearest(ServiceSurface surface, double[] from, double[] direction, Set<Material> materials, double reach) {
+        int axis = Math.abs(direction[0]) > .5 ? 0 : Math.abs(direction[1]) > .5 ? 1 : 2, sign = direction[axis] > 0 ? 1 : -1;
+        int u = (axis + 1) % 3, v = (axis + 2) % 3;
+        double best = Double.POSITIVE_INFINITY;
+        for (var polygon : surface.polygons) {
+            if (!materials.contains(polygon.material())) continue;
+            var p = polygon.positions();
+            for (int i = 1; i + 1 < polygon.size(); i++) {
+                int a = 3 * i, b = 3 * (i + 1);
+                double x = p[a + u] - p[u], y = p[a + v] - p[v], X = p[b + u] - p[u], Y = p[b + v] - p[v], det = x * Y - y * X;
+                if (Math.abs(det) < 1e-11) continue;
+                double dx = from[u] - p[u], dy = from[v] - p[v], s = (dx * Y - dy * X) / det, t = (x * dy - y * dx) / det;
+                if (s < -1e-8 || t < -1e-8 || s + t > 1 + 1e-8) continue;
+                double at = p[axis] + s * (p[a + axis] - p[axis]) + t * (p[b + axis] - p[axis]), distance = (at - from[axis]) * sign;
+                if (distance > -1e-9 && distance < best) best = distance;
+            }
+        }
+        if (best > reach) return null;
+        var point = from.clone();
+        point[axis] += sign * best;
+        return point;
+    }
+
+    /** The case at {@code p}: its body, lid, screws, tag plate and hood; its brackets onto its support, or its post. */
+    private static void draw(Mesh mesh, ServiceSurface surface, Place p) {
+        double w = CASE_WIDTH / 2, h = CASE_HEIGHT / 2, d = CASE_DEPTH / 2;
+        var n = p.n();
+        int axis = n[0] != 0 ? 0 : 2, front = 2 * axis + (n[axis] > 0 ? 1 : 0);
+        var body = p.box(-d, d, -w, w, -h, h);
+        mesh.box(lo(body), hi(body), ALL_FACES, Material.SERVICE_CASE);
+        var lid = p.box(d, d + LID, -w + LID_INSET, w - LID_INSET, -h + LID_INSET, h - LID_INSET);
+        mesh.boxWithCover(lo(lid), hi(lid), ALL_FACES & ~(1 << (front ^ 1)), front, Material.SERVICE_COVER);
+        // Four corner screws, flush relief faces on the lid.
+        for (int a : new int[] {-1, 1})
+            for (int b : new int[] {-1, 1})
+                mesh.disc(new Frame(p.at(d + LID, a * (w - SCREW_INSET), b * (h - SCREW_INSET)), n, new double[] {0, 1, 0}),
+                        SCREW, .0004, 6, 1, Material.BOLT_FACE);
+        var tag = p.box(d + LID, d + LID + TAG, -TAG_HALF_WIDTH, TAG_HALF_WIDTH, h - TAG_DROP - TAG_HALF_HEIGHT, h - TAG_DROP + TAG_HALF_HEIGHT);
+        mesh.box(lo(tag), hi(tag), ALL_FACES & ~(1 << (front ^ 1)), Material.GAUGE_SCALE);
+        // The rain hood over the top, past the front and both sides, and its front lip.
+        var hood = p.box(-d, d + HOOD_OVER, -w - HOOD_OVER, w + HOOD_OVER, h, h + HOOD);
+        mesh.box(lo(hood), hi(hood), ALL_FACES, Material.SERVICE_CASE);
+        var lip = p.box(d + HOOD_OVER - HOOD, d + HOOD_OVER, -w - HOOD_OVER, w + HOOD_OVER, h + HOOD - HOOD_LIP, h);
+        mesh.box(lo(lip), hi(lip), ALL_FACES & ~(1 << 3), Material.SERVICE_CASE);
+        // Two horizontal channel brackets across the back.
+        double depth = p.support() == null ? POST_BACK - POST : BRACKET / 2;
+        for (int b : new int[] {-1, 1}) {
+            double y = b * BRACKET_AT;
+            var bar = p.box(-d - depth, -d, -w - BRACKET_OVER, w + BRACKET_OVER, y - BRACKET / 2, y + BRACKET / 2);
+            mesh.box(lo(bar), hi(bar), ALL_FACES, Material.STEELWORK);
+            if (p.support() != null) legs(mesh, surface, p, y, d + depth);
+        }
+        if (p.support() == null) {
+            double y = CASE_CENTRE;
+            var post = p.box(-d - POST_BACK - POST, -d - POST_BACK + POST, -POST, POST, PLATE_THICK - y, h - .02);
+            mesh.box(lo(post), hi(post), ALL_FACES & ~(1 << 2), Material.STEELWORK);
+            var plate = p.box(-d - POST_BACK - PLATE, -d - POST_BACK + PLATE, -PLATE, PLATE, -y, PLATE_THICK - y);
+            mesh.box(lo(plate), hi(plate), ALL_FACES & ~(1 << 2), Material.STEELWORK);
+        }
+    }
+
+    /**
+     * A bracket's legs at height {@code y} from the case's centre, from its back ({@code back} behind the centre) to the
+     * support: at its ends where the support is behind both, else nearer the middle.
+     */
+    private static void legs(Mesh mesh, ServiceSurface surface, Place p, double y, double back) {
+        var n = p.n();
+        var behind = neg(n);
+        for (double across : new double[] {CASE_WIDTH / 2 + BRACKET_OVER - BRACKET / 2, .12, 0}) {
+            var roots = new ArrayList<double[]>();
+            var at = new ArrayList<Double>();
+            for (double side : across == 0 ? new double[] {0} : new double[] {-across, across}) {
+                var from = p.at(-back, side, y);
+                var root = nearest(surface, from, behind, MOUNT, MAX_STANDOFF + .05);
+                if (root == null) break;
+                roots.add(root);
+                at.add(side);
+            }
+            if (roots.size() < (across == 0 ? 1 : 2)) continue;
+            for (int i = 0; i < roots.size(); i++) {
+                double reach = dot(sub(p.at(-back, at.get(i), y), roots.get(i)), n);
+                if (reach < 1e-4) continue;
+                var leg = p.box(-back - reach, -back, at.get(i) - BRACKET / 2, at.get(i) + BRACKET / 2, y - BRACKET / 2, y + BRACKET / 2);
+                mesh.box(lo(leg), hi(leg), ALL_FACES, Material.STEELWORK);
+            }
+            return;
+        }
+    }
+
+    /**
+     * The feed from the case's back to the machine it serves: a motor's or generator's terminal box; a turbine's governor
+     * housing, a still's terminal box, a converter's cabinet; a desalter's transformers, through the case's top at the back
+     * and over the shell ({@link DesalterDesign#feed}).
+     */
+    private static void feeds(Mesh mesh, EquipmentShape north, ProcessUnit unit, Place p) {
+        if (unit == null) return;
+        var t = north.transform();
+        switch (north.kind()) {
+            case DESALTER -> {
+                if (unit.feeds.isEmpty()) return;
+                var start = t.local(p.at(-CASE_DEPTH / 2 + .05, .12, CASE_HEIGHT / 2));
+                for (var line : DesalterDesign.feed(north, start, unit.feeds)) {
+                    var points = line.stream().map(t::point).toList();
+                    for (int i = 1; i < points.size(); i++) tube(mesh, points.get(i - 1), points.get(i));
+                }
+            }
+            case MOTOR, GENERATOR -> run(mesh, p, t.point(unit.terminalBox));
+            case STEAM_TURBINE, BATCH_STILL, FLUID_CONVERTER, GAS_CONVERTER -> {
+                var b = unit.serviceHousing;
+                var lo = t.point(Arrays.copyOfRange(b, 0, 3));
+                var hi = t.point(Arrays.copyOfRange(b, 3, 6));
+                run(mesh, p, new double[] {(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2});
+            }
+            default -> {}
+        }
+    }
+
+    /**
+     * A conduit from the case's back, high on its FE side, to {@code target}: straight back, then behind the case, under it
+     * or over it to the target's station and across to it, the first of these that stays out of both glands' room.
+     */
+    private static void run(Mesh mesh, Place p, double[] target) {
+        var offset = sub(target, p.centre());
+        double side = dot(offset, p.s()), ahead = dot(offset, p.n()), back = -CASE_DEPTH / 2 - FEED_OUT, up = target[1] - p.centre()[1];
+        double over = Math.max(up, CASE_HEIGHT / 2 + HOOD + .15), under = Math.min(up, -CASE_HEIGHT / 2 - .15);
+        var start = List.of(p.at(-CASE_DEPTH / 2, .09, .1), p.at(back, .09, .1));
+        var routes = new ArrayList<List<double[]>>();
+        if (ahead <= back) routes.add(List.of(p.at(back, .09, up), p.at(back, side, up), target));
+        for (double y : up < 0 ? new double[] {under, over} : new double[] {over, under})
+            routes.add(List.of(p.at(back, .09, y), p.at(ahead, .09, y), p.at(ahead, side, y), target));
+        double reach = CASE_WIDTH / 2 + SOCKET_OUT + GLAND_TIP + GLAND_ROOM, across = GLAND_RADIUS + .01 + FEED;
+        var rooms = List.of(p.box(-across, across, -reach, -CASE_WIDTH / 2, -across, across), p.box(-across, across, CASE_WIDTH / 2, reach, -across, across));
+        var chosen = routes.getFirst();
+        search:
+        for (var route : routes) {
+            var points = new ArrayList<>(start);
+            points.addAll(route);
+            for (int i = 1; i < points.size(); i++)
+                for (var room : rooms)
+                    if (crosses(points.get(i - 1), points.get(i), room)) continue search;
+            chosen = route;
+            break;
+        }
+        var points = new ArrayList<>(start);
+        points.addAll(chosen);
+        for (int i = 1; i < points.size(); i++) tube(mesh, points.get(i - 1), points.get(i));
+    }
+
+    /** Whether the segment from {@code a} to {@code b} passes through the box {x0, y0, z0, x1, y1, z1}. */
+    private static boolean crosses(double[] a, double[] b, double[] box) {
+        double t0 = 0, t1 = 1;
+        for (int k = 0; k < 3; k++) {
+            double d = b[k] - a[k];
+            if (Math.abs(d) < 1e-12) {
+                if (a[k] <= box[k] || a[k] >= box[k + 3]) return false;
+                continue;
+            }
+            double u = (box[k] - a[k]) / d, v = (box[k + 3] - a[k]) / d;
+            t0 = Math.max(t0, Math.min(u, v));
+            t1 = Math.min(t1, Math.max(u, v));
+            if (t0 >= t1) return false;
+        }
+        return true;
+    }
+
+    /** A straight conduit from {@code a} to {@code b}, each end run on by its radius to close the bends. */
+    private static void tube(Mesh mesh, double[] a, double[] b) {
+        var d = sub(b, a);
+        double length = Math.sqrt(dot(d, d));
+        if (length < 1e-6) return;
+        var axis = scale(d, 1 / length);
+        var ref = Math.abs(axis[1]) < .9 ? new double[] {0, 1, 0} : new double[] {1, 0, 0};
+        ref = unit(sub(ref, scale(axis, dot(axis, ref))));
+        mesh.prism(new Frame(a, axis, ref), FEED, -FEED, length + FEED, 6, Material.PIPE);
+    }
+
+    private static double[] lo(double[] box) {
+        return Arrays.copyOfRange(box, 0, 3);
+    }
+
+    private static double[] hi(double[] box) {
+        return Arrays.copyOfRange(box, 3, 6);
+    }
+
     private static Plan empty() {
-        return new Plan(List.of(), null, List.of(), List.of(), null);
+        return new Plan(List.of(), null, null, List.of(), null, null);
     }
 
     private static Plan finish(
-            List<Enclosure> cases,
+            Enclosure enclosure,
             SocketGeometry.Socket data,
             SocketGeometry.Socket power,
             Mesh mesh,
             Transform turn,
-            double[] entry) {
-        return finish(cases, data, power == null ? List.of() : List.of(power), mesh, turn, entry);
-    }
-
-    private static Plan finish(
-            List<Enclosure> cases,
-            SocketGeometry.Socket data,
-            List<SocketGeometry.Socket> powers,
-            Mesh mesh,
-            Transform turn,
-            double[] entry) {
-        var transformed = new ArrayList<Enclosure>();
-        for (var c : cases) {
-            var a = turn.point(c.low);
-            var b = turn.point(c.high);
-            transformed.add(
-                    new Enclosure(
-                            new double[] {
-                                Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2])
-                            },
-                            new double[] {
-                                Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2])
-                            },
-                            face(turn.direction(LineGeometry.step(c.face)))));
-        }
+            double[] entry,
+            Place place) {
+        var a = turn.point(enclosure.low);
+        var b = turn.point(enclosure.high);
+        var turned =
+                new Enclosure(
+                        new double[] {Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2])},
+                        new double[] {Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2])},
+                        face(turn.direction(LineGeometry.step(enclosure.face))));
         return new Plan(
-                transformed,
+                List.of(turned),
                 turn(data, turn),
-                powers.stream().map(p -> turn(p, turn)).toList(),
+                turn(power, turn),
                 ServiceSurface.turn(mesh.facets().stream().map(Mesh::whole).toList(), turn),
-                entry == null ? null : turn.point(entry));
+                entry == null ? null : turn.point(entry),
+                place.turn(turn));
     }
 
-    private static SocketGeometry.Socket turn(
-            SocketGeometry.Socket socket, Transform turn) {
+    private static SocketGeometry.Socket turn(SocketGeometry.Socket socket, Transform turn) {
         if (socket == null) return null;
         var p = turn.point(new double[] {socket.x(), socket.y(), socket.z()});
         return new SocketGeometry.Socket(
@@ -532,212 +826,12 @@ public final class EquipmentServices {
         return n[0] > .5 ? 5 : n[0] < -.5 ? 4 : n[2] > .5 ? 3 : 2;
     }
 
-    static SocketGeometry.Socket socket(double[] low, double[] high, double[] normal) {
-        int axis = Math.abs(normal[0]) > .5 ? 0 : 2;
-        var p =
-                new double[] {
-                    (low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2
-                };
-        p[axis] = (normal[axis] > 0 ? high[axis] : low[axis]) + normal[axis] * .04;
-        return new SocketGeometry.Socket(p[0], p[1], p[2], face(normal), false);
-    }
-
-    private static double[] serviceSide(EquipmentShape shape) {
-        var shafts = shape.shaftEnds();
-        if (shafts.isEmpty()) return null;
-        var s = shafts.getFirst();
-        var n = new double[3];
-        n[s.axis()] = s.sign();
-        n = shape.transform().direction(n);
-        if (s.role() != EquipmentShape.ShaftEnd.Role.DRIVER_OUTPUT) n = neg(n);
-        return unit(cross(n, new double[] {0, 1, 0}));
-    }
-
-    private static void enclosure(Mesh mesh, double[] lo, double[] hi, int face, boolean cover) {
-        mesh.box(lo, hi, ALL_FACES, Material.SERVICE_CASE);
-        if (cover) {
-            int axis = LineGeometry.axis(face);
-            int side = face & 1;
-            double sign = side == 1 ? 1 : -1;
-            var a = plus(lo, new double[] {.025, .025, .025});
-            var b = sub(hi, new double[] {.025, .025, .025});
-            double at = sign > 0 ? hi[axis] : lo[axis];
-            a[axis] = Math.min(at, at + sign * .012);
-            b[axis] = Math.max(at, at + sign * .012);
-            mesh.boxWithCover(a, b, ALL_FACES, 2 * axis + side, Material.SERVICE_COVER);
-        }
-    }
-
-    private static double[][] mount(
-            ServiceSurface surface,
-            double[] point,
-            int face,
-            double width,
-            double height,
-            double depth) {
-        int axis = face == 5 ? 0 : 2, other = axis == 0 ? 2 : 0;
-        int sign = face == 5 ? 1 : -1;
-        var lo = point.clone();
-        var hi = point.clone();
-        lo[1] -= height / 2;
-        hi[1] += height / 2;
-        lo[other] -= width / 2;
-        hi[other] += width / 2;
-        double a = point[axis] + sign * .03, b = a + sign * depth;
-        lo[axis] = Math.min(a, b);
-        hi[axis] = Math.max(a, b);
-        return new double[][] {lo, hi};
-    }
-
-    private static boolean fits(EquipmentShape shape, double[][] box) {
+    /** Whether {@code box} lies inside the frame, 10 mm in from its faces (a face on a frame face could fall to the cell outside). */
+    private static boolean fits(EquipmentShape shape, double[] box) {
         int[] size = {shape.sizeX(), shape.sizeY(), shape.sizeZ()};
         for (int a = 0; a < 3; a++)
-            if (box[0][a] < -.00001 || box[1][a] > size[a] + .00001) return false;
+            if (box[a] < (a == 1 ? -1e-6 : .01) || box[a + 3] > size[a] - .01) return false;
         return true;
-    }
-
-    /**
-     * Keep an enclosure in the existing frame and clear of the nozzle necks by moving along a real
-     * carrier, shrinking only when space requires it; null where no pad does.
-     */
-    private static double[][] fitPad(
-            ServiceSurface surface,
-            EquipmentShape shape,
-            double[] anchor,
-            int face,
-            double width,
-            double height,
-            double depth,
-            List<double[]> zones,
-            List<double[]> necks) {
-        int axis = face == 5 ? 0 : 2, other = axis == 0 ? 2 : 0, sign = face == 5 ? 1 : -1;
-        var sizes =
-                List.of(
-                        new double[] {width, height, depth},
-                        new double[] {
-                            Math.min(width, .3), Math.min(height, .3), Math.min(depth, .18)
-                        },
-                        new double[] {.22, .28, .12});
-        var slid = slide(surface, shape, anchor, face, other, sizes, zones, necks);
-        if (slid != null) return slid;
-        // A narrow frame may have no room outside its outer leg. Its inward-facing native leg face
-        // is still a supported pad.
-        double best = Double.POSITIVE_INFINITY;
-        double[][] chosen = null;
-        for (var polygon : surface.polygons) {
-            if (!MOUNT.contains(polygon.material())) continue;
-            var v = polygon.positions();
-            var n =
-                    cross(
-                            sub(Arrays.copyOfRange(v, 3, 6), Arrays.copyOfRange(v, 0, 3)),
-                            sub(Arrays.copyOfRange(v, 6, 9), Arrays.copyOfRange(v, 0, 3)));
-            if (n[axis] * sign <= 1e-9) continue;
-            var point = new double[3];
-            for (int i = 0; i < v.length; i++) point[i % 3] += v[i] / polygon.size();
-            var box =
-                    mount(
-                            surface,
-                            point,
-                            face,
-                            Math.min(width, .3),
-                            Math.min(height, .3),
-                            Math.min(depth, .18));
-            double cost = dot(sub(point, anchor), sub(point, anchor));
-            if (cost < best
-                    && fits(shape, box)
-                    && ServiceSurface.clear(point, zones)
-                    && clearOf(necks, box)) {
-                best = cost;
-                chosen = new double[][] {point, box[0], box[1]};
-            }
-        }
-        if (chosen != null) return chosen;
-        // Where the necks fill the carrier's width at the case's height (a small vessel whose nozzles
-        // take pipes larger than itself), the case moves up or down the carrier, down to a small
-        // junction box.
-        var small = new ArrayList<>(sizes);
-        small.add(new double[] {.2, .16, .1});
-        return slide(surface, shape, anchor, face, 1, small, zones, necks);
-    }
-
-    /**
-     * The first pad, in {@code sizes} order, from {@code anchor} along frame axis {@code along} in
-     * 0.025 m steps either way, whose case fits the frame and clears the zones and the necks; null
-     * where none does.
-     */
-    private static double[][] slide(
-            ServiceSurface surface,
-            EquipmentShape shape,
-            double[] anchor,
-            int face,
-            int along,
-            List<double[]> sizes,
-            List<double[]> zones,
-            List<double[]> necks) {
-        int axis = face == 5 ? 0 : 2, sign = face == 5 ? 1 : -1;
-        for (var size : sizes)
-            for (int step = 0; step <= 80; step++)
-                for (int side : new int[] {1, -1}) {
-                    var wanted = anchor.clone();
-                    wanted[along] += side * step * .025;
-                    double[] point;
-                    try {
-                        point = surface.ray(axis, wanted, sign, MOUNT);
-                    } catch (IllegalArgumentException missing) {
-                        continue;
-                    }
-                    var box = mount(surface, point, face, size[0], size[1], size[2]);
-                    if (fits(shape, box) && ServiceSurface.clear(point, zones) && clearOf(necks, box))
-                        return new double[][] {point, box[0], box[1]};
-                }
-        return null;
-    }
-
-    private static void brackets(
-            Mesh mesh,
-            ServiceSurface surface,
-            double[] anchor,
-            double[] lo,
-            double[] hi,
-            int face) {
-        int axis = face == 5 ? 0 : 2, other = axis == 0 ? 2 : 0, sign = face == 5 ? 1 : -1;
-        var target = new double[] {(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2};
-        target[axis] = sign > 0 ? lo[axis] : hi[axis];
-        // A bracket roots on the carrier behind the case's back; a face the ray meets in front of it (past a narrow
-        // carrier's edge) is no root. The brackets stay on the case: 0.09 m either side, less on a small junction box.
-        double across = Math.min(.09, (hi[other] - lo[other]) / 2 - .02), up = Math.min(.09, (hi[1] - lo[1]) / 2 - .02);
-        for (int side : new int[] {-1, 1}) {
-            var a = anchor.clone();
-            a[other] += side * across;
-            var b = target.clone();
-            b[other] += side * across;
-            try {
-                a = surface.rayNear(axis, a, sign, MOUNT, anchor[axis]);
-                if ((a[axis] - target[axis]) * sign > 1e-9)
-                    throw new IllegalArgumentException("A bracket root in front of the case");
-            } catch (IllegalArgumentException narrow) {
-                a = anchor.clone();
-                a[1] += side * up;
-                b = target.clone();
-                b[1] += side * up;
-                a = mountingPoint(surface, axis, a, sign, MOUNT, anchor[other]);
-                // Where the carrier's outermost face stands in front of the case, the bracket roots on the anchor's plane.
-                if ((a[axis] - target[axis]) * sign > 1e-9) a[axis] = anchor[axis];
-            }
-            var elbow = a.clone();
-            elbow[axis] = b[axis];
-            bar(mesh, a, elbow, .018);
-            bar(mesh, elbow, b, .018);
-        }
-    }
-
-    private static void bar(Mesh mesh, double[] a, double[] b, double r) {
-        double[] lo = new double[3], hi = new double[3];
-        for (int i = 0; i < 3; i++) {
-            lo[i] = Math.min(a[i], b[i]) - r;
-            hi[i] = Math.max(a[i], b[i]) + r;
-        }
-        mesh.box(lo, hi, ALL_FACES, Material.SERVICE_CASE);
     }
 
     private static double[] mountingPoint(
@@ -770,31 +864,17 @@ public final class EquipmentServices {
                     chosen = p;
                 }
             }
-            if (chosen != null) return surface.rayNear(axis, chosen, sign, materials, chosen[axis]);
+            if (chosen != null) {
+                chosen[1] = wanted[1];
+                return surface.rayNear(axis, chosen, sign, materials, chosen[axis]);
+            }
             throw interrupted;
         }
     }
 
     private static double[] support(
             ServiceSurface surface, double height, boolean first, List<double[]> zones) {
-        try {
-            return surface.support(height, first, zones);
-        } catch (IllegalArgumentException unavailable) {
-            var b = surface.bounds(SUPPORT);
-            for (double y :
-                    new double[] {
-                        Math.clamp(
-                                height,
-                                b[1] + Math.min(.21, (b[4] - b[1]) / 2),
-                                b[4] - Math.min(.21, (b[4] - b[1]) / 2)),
-                        (b[1] + b[4]) / 2
-                    })
-                try {
-                    return surface.support(y, first, zones);
-                } catch (IllegalArgumentException ignored) {
-                }
-            throw unavailable;
-        }
+        return surface.support(height, first, zones);
     }
 
     /**
@@ -829,11 +909,11 @@ public final class EquipmentServices {
         return box;
     }
 
-    /** Whether the box {@code b} ({low, high}) overlaps none of the {@code boxes}. */
-    private static boolean clearOf(List<double[]> boxes, double[][] b) {
+    /** Whether the box {@code b} ({x0, y0, z0, x1, y1, z1}) overlaps none of the {@code boxes}. */
+    private static boolean clearOf(List<double[]> boxes, double[] b) {
         for (var z : boxes) {
             boolean overlaps = true;
-            for (int i = 0; i < 3; i++) overlaps &= b[0][i] < z[i + 3] && b[1][i] > z[i];
+            for (int i = 0; i < 3; i++) overlaps &= b[i] < z[i + 3] && b[i + 3] > z[i];
             if (overlaps) return false;
         }
         return true;

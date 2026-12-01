@@ -35,11 +35,12 @@ final class MotorDesign extends UnitDesign {
         // maxSupport: At grade, or on a concrete table up to 8 m.
         // moves: The fan and the coupling's hub turn.
         // Computed in its overrides: minSize, maxSize, sizeRow.
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(Sizes.COMPUTED, Sizes.COMPUTED, .05,
                 1, 1,
                 0, 8,
                 Orientation.HORIZONTAL, null, null, "machine_table", true,
-                1));
+                3));
         this.generator = generator;
     }
 
@@ -212,7 +213,16 @@ final class MotorDesign extends UnitDesign {
             else if (generator) u.largeGenerator(a, y, front, across, length, deck);
             else u.largeMotor(a, y, front, across, length, deck);
         }
-        u.terminal = u.terminalBox;
+        // The standard service case on its own post beside the machine's +x side, at its terminal box (K-A, batch
+        // 2026-12-01-equipment-visual-refinements): the post's base plate clear of the plinth, the frame holding the case and
+        // its glands; its FE feed runs from the case's back to the terminal box.
+        double post = a + half + .1 + EquipmentServices.PLATE + .01,
+                x = post + EquipmentServices.POST_BACK + EquipmentServices.CASE_DEPTH / 2, zc = u.terminalBox[2];
+        u.serviceAnchor = new double[]{x, EquipmentServices.CASE_CENTRE, zc};
+        double reach = EquipmentServices.CASE_WIDTH / 2 + EquipmentServices.SOCKET_OUT + EquipmentServices.GLAND_TIP,
+                top = EquipmentServices.CASE_CENTRE + EquipmentServices.CASE_HEIGHT / 2 + EquipmentServices.HOOD;
+        for (int s : new int[]{-1, 1})
+            u.framePoints.add(new double[]{x + EquipmentServices.CASE_DEPTH / 2 + EquipmentServices.HOOD_OVER, top, zc + s * reach});
         double face = Math.ceil(drive + .2 + rs - 1e-9);
         u.coupling(a, y, drive, face, 1, rs, deck, ProcessUnit.shown(rpm), role);
         // The baseplate and the plinth or table under it.

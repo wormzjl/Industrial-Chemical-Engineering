@@ -71,11 +71,12 @@ final class TankDesign extends UnitDesign {
     TankDesign() {
         // minLength: The shell's height: 4 to 24 m (photo survey: large crude tanks stand 15 to 22 m).
         // minSupport: At grade on its ringwall.
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(4, 40, 1,
                 4, 24,
                 0, 0,
                 Orientation.VERTICAL, "tank.diameter", "tank.shell", null, false,
-                1));
+                3));
     }
 
     /** A new tank's shell: 0.6 D (the concept sheet's 20 m tank on a 12 m shell), within its range. */

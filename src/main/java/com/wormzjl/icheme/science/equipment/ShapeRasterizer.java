@@ -216,6 +216,8 @@ public final class ShapeRasterizer {
 
     /** Canonical physical service layout, shared by both render profiles and both wired media. */
     public static EquipmentServices.Plan services(EquipmentShape shape) {return geometry(shape).services;}
+    /** The shape's safety sign plates ({@link EquipmentSigns}), in its box. */
+    public static EquipmentSigns.Plan signs(EquipmentShape shape) {return geometry(shape).signs;}
     public static EquipmentInstruments.Plan instruments(EquipmentShape shape) {return geometry(shape).instruments;}
 
     /** Constructor ghost: the complete neutral-pose drawing, including moving parts and unconnected nozzles. */
@@ -541,9 +543,10 @@ public final class ShapeRasterizer {
     /**
      * The layout revisions of the two kinds no {@link UnitDesign} draws, a drum and a column, declared as a design's are
      * ({@link UnitDesign#layoutRevision()}): 1 when declared (batch 2026-11-13-codebase-review, E20), bumped by a change
-     * of their box, shell or interior cells or nozzles at any size.
+     * of their box, shell or interior cells or nozzles at any size (2 and 3: the standard service case, K-A, batch
+     * 2026-12-01-equipment-visual-refinements).
      */
-    public static final int DRUM_LAYOUT_REVISION = 1, COLUMN_LAYOUT_REVISION = 2;
+    public static final int DRUM_LAYOUT_REVISION = 2, COLUMN_LAYOUT_REVISION = 3;
 
     /**
      * The declared revision of the layout the code places for {@code shape} (owner request 2026-10-18: a placed vessel
@@ -602,14 +605,9 @@ public final class ShapeRasterizer {
         return geometry(shape).forgePort;
     }
 
-    /** The cell of an electric machine's terminal box (its RF port, batch 2026-11-03-rotating-machinery W5), or null. */
+    /** The FE terminal cell: the cell inside the service case behind its FE gland (batch 2026-12-01-equipment-visual-refinements), or null. */
     public static @Nullable Cell terminal(EquipmentShape shape) {
         return geometry(shape).terminal;
-    }
-
-    /** Every terminal cell of {@code shape}, its {@link #terminal} first: each an FE port of its unit's one store (WP6 P2). */
-    public static List<Cell> terminals(EquipmentShape shape) {
-        return List.copyOf(geometry(shape).terminals);
     }
 
     /**
@@ -823,6 +821,7 @@ public final class ShapeRasterizer {
         private final double[] meridian, bottomMeridian;
         private final Mesh mesh;
         private final EquipmentServices.Plan services;
+        private final EquipmentSigns.Plan signs;
         private final EquipmentInstruments.Plan instruments;
         private final RenderDetail detail;
         private final List<EquipmentShape.Nozzle> nozzles;
@@ -832,10 +831,8 @@ public final class ShapeRasterizer {
         private final Map<Integer, Mesh> nozzleMeshes = new ConcurrentHashMap<>();
         private final List<Port> ports = new ArrayList<>();
         private final List<Shaft> shafts = new ArrayList<>();
-        /** An electric machine's terminal box cell, its RF port; null without one. */
+        /** The FE terminal cell, inside the service case behind its FE gland; null without one. */
         private final Cell terminal;
-        /** Every terminal cell, the first {@link #terminal}: each a port of the unit's one store; empty without one. */
-        private final List<Cell> terminals = new ArrayList<>();
         /** A fluid converter's Forge fluid port; null without one. */
         private final ForgePort forgePort;
         private final Layout layout;
@@ -942,6 +939,14 @@ public final class ShapeRasterizer {
                 for(var polygon:services.polygons())mesh.include(polygon);
                 mesh.transform(transform);
             }
+            // Safety sign plates (batch 2026-12-01-equipment-visual-refinements, S-A), placed against the parts and the service cases.
+            signs=detail==RenderDetail.NORMAL?EquipmentSigns.build(shape,mesh,unit,services):geometry(shape).signs;
+            if(!signs.polygons().isEmpty()) {
+                irregularFrom=Math.min(irregularFrom,mesh.facets().size());
+                mesh.transform(Transform.IDENTITY);
+                for(var polygon:signs.polygons())mesh.include(polygon);
+                mesh.transform(transform);
+            }
             if(detail!=RenderDetail.NORMAL)instruments=geometry(shape).instruments;
             else if(shape.kind()==EquipmentShape.Kind.DRUM||shape.kind()==EquipmentShape.Kind.TANK||shape.kind()==EquipmentShape.Kind.SPHERE||shape.kind()==EquipmentShape.Kind.DESALTER||shape.kind()==EquipmentShape.Kind.EXCHANGER) {
                 var carriers=new ArrayList<>(mesh.facets().stream().filter(f->f.part()<0).map(Mesh::whole).toList());
@@ -956,7 +961,6 @@ public final class ShapeRasterizer {
                 ports.addAll(physical.ports);
                 shafts.addAll(physical.shafts);
                 terminal = physical.terminal;
-                terminals.addAll(physical.terminals);
                 forgePort = physical.forgePort;
                 layout = physical.layout;
                 fluidCell = physical.fluidCell;
@@ -989,29 +993,17 @@ public final class ShapeRasterizer {
                     shafts.add(new Shaft(new Cell(floor(inner[0]), floor(inner[1]), floor(inner[2])), (int) out[0], (int) out[1], (int) out[2], end.role(),
                             (int) Math.round(32 * end.radius())));
                 }
-                var centre = unit.terminal();
-                if (centre != null) {
-                    var at = transform.point(centre);
-                    box = new Cell(floor(at[0]), floor(at[1]), floor(at[2]));
-                }
             }
-            // A fired heater's FE port (batch 2026-11-09-furnace-fuel-power) and an electric still's (W6) is its service enclosure's: the cell inside the
-            // enclosure behind its power gland, which stands 0.04 m out of the case's face.
-            if (box == null && (HeatSides.burners(shape.kind()) || EquipmentServices.electricStill(shape)) && services.power() != null) {
+            // Every FE port is the service case's (K-A, batch 2026-12-01-equipment-visual-refinements; as a fired heater's was,
+            // batch 2026-11-09-furnace-fuel-power): the cell inside the case behind its FE gland, which stands 0.04 m out of the
+            // case's side.
+            if (services.power() != null) {
                 var p = services.power();
                 int[][] normals = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
                 var n = normals[p.face()];
                 box = new Cell(floor(p.x() - .1 * n[0]), floor(p.y() - .1 * n[1]), floor(p.z() - .1 * n[2]));
             }
             terminal = box;
-            if (box != null) {
-                terminals.add(box);
-                if (unit != null) for (var centre : unit.moreTerminals) {
-                    var at = transform.point(centre);
-                    var cell = new Cell(floor(at[0]), floor(at[1]), floor(at[2]));
-                    if (!terminals.contains(cell)) terminals.add(cell);
-                }
-            }
             ForgePort forge = null;
             if (unit != null && unit.forgePort != null) {
                 var p = unit.forgePort;

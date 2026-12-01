@@ -23,11 +23,12 @@ final class VerticalHeaterDesign extends UnitDesign {
     VerticalHeaterDesign() {
         // minSupport: The floor 3 m up: room to stand under the burners.
         // Computed in its overrides: minLength, maxLength.
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(2.5, 12, .5,
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.VERTICAL, "radiant_diameter", null, "heater_floor", false,
-                1));
+                3));
     }
 
     @Override

@@ -34,19 +34,15 @@ public final class PowerPorts {
             return FluidDeviceBlock.hasPump(pipe.getBlockState())
                     || FluidDeviceBlock.hasCompressor(pipe.getBlockState());
         if (be instanceof EquipmentShellBlockEntity shell && shell.shape() != null) {
-            // Every terminal cell is a port of its unit's one store (a desalter's two transformers, WP6 P2).
-            return ShapeRasterizer.terminals(shell.shape()).contains(shell.cell())
+            // The terminal cell, inside the service case behind its FE gland, is the unit's one FE port.
+            return shell.cell() != null && shell.cell().equals(ShapeRasterizer.terminal(shell.shape()))
                     && eligible(shell.shape());
         }
         return false;
     }
 
     static boolean eligible(EquipmentShape shape) {
-        return switch (shape.kind()) {
-            case MOTOR, GENERATOR, AIR_COOLER, INDUCED_DRAFT_COOLING_TOWER, VERTICAL_HEATER, CABIN_HEATER, DESALTER -> true;
-            case BATCH_STILL -> EquipmentServices.electricStill(shape);
-            default -> false;
-        };
+        return EquipmentServices.powered(shape);
     }
 
     public static DataPort create(BlockEntity be) {
@@ -56,9 +52,7 @@ public final class PowerPorts {
         Direction outward;
         DataPort.Kind kind = DataPort.Kind.POWER_INPUT;
         if (be instanceof EquipmentShellBlockEntity shell) {
-            // Each terminal its own socket: a desalter's two transformers each have a box and a gland.
-            var cell = shell.cell();
-            var socket = cell == null ? SocketGeometry.power(shell.shape()) : SocketGeometry.power(shell.shape(), cell.x(), cell.y(), cell.z());
+            var socket = SocketGeometry.power(shell.shape());
             if (socket == null) return null;
             centre = DataPorts.at(socket, shell.origin());
             outward = Direction.values()[socket.face()];

@@ -59,11 +59,12 @@ final class BatchStillDesign extends UnitDesign {
     BatchStillDesign() {
         // sizeStep: A notional step; the sizes are the list ({@link #sizes()}).
         // Computed in its overrides: minSize, maxSize.
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(Sizes.COMPUTED, Sizes.COMPUTED, 50,
                 1, 1,
                 0, 0,
                 Orientation.VERTICAL, "still_pot", null, null, false,
-                1));
+                3));
     }
 
     @Override

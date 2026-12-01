@@ -22,11 +22,12 @@ import java.util.List;
 final class CompressorDesign extends UnitDesign {
     CompressorDesign() {
         // Computed in its overrides: minSupport.
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(.15, 1.2, ProcessUnit.SUCTION_STEP,
                 2, ProcessUnit.MAX_THROWS,
                 Sizes.COMPUTED, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "bore", "throws", "foundation", true,
-                1));
+                3));
     }
 
     @Override

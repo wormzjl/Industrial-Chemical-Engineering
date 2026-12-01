@@ -111,7 +111,13 @@ public final class Mesh {
          * the casting tiled by the metre, its pot with the maker's label stretched round it ({@link Mesh#band}), the crown of
          * its cover's dome with the vent plug ({@link Mesh#disc}).
          */
-        STRAINER_BODY(1, -1), STRAINER_POT(1, -1), STRAINER_COVER(1, -1);
+        STRAINER_BODY(1, -1), STRAINER_POT(1, -1), STRAINER_COVER(1, -1),
+        /**
+         * Safety sign plates' faces (batch 2026-12-01-equipment-visual-refinements, S-A), one pictogram a sprite stretched
+         * once over the face ({@code tools/safety-signs}): electricity, hot surface, automatic start-up, ear protection,
+         * flammable, no open flame. Printed enamel, never painted.
+         */
+        SIGN_W012(1, -1), SIGN_W017(1, -1), SIGN_W018(1, -1), SIGN_M003(1, -1), SIGN_W021(1, -1), SIGN_P003(1, -1);
 
         private final double period;
         private final int channel;
@@ -985,7 +991,8 @@ public final class Mesh {
         box(lo, hi, faces, Material.SERVICE_CASE, coverFace, cover);
     }
 
-    private void box(double[] lo, double[] hi, int faces, Material material, int coverFace, Material cover) {
+    /** A box of {@code material} whose face {@code coverFace} (a face bit's index) carries the whole {@code cover} sprite upright: a service case, a sign plate. */
+    void box(double[] lo, double[] hi, int faces, Material material, int coverFace, Material cover) {
         for (int axis = 0; axis < 3; axis++)
             for (int side = 0; side < 2; side++) {
                 int face = 2 * axis + side;

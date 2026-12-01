@@ -115,7 +115,7 @@ class EquipmentTexturesTest {
             assertTrue(Files.isRegularFile(DIR.resolve(matcher.group(2) + ".png")), matcher.group(2) + " is missing");
             assertTrue(Files.isRegularFile(DIR.resolve(matcher.group(2) + "_n.png")), matcher.group(2) + " has no normal map");
         }
-        assertEquals(39, found, "the equipment shell binds each flat finish and normal map");
+        assertEquals(45, found, "the equipment shell binds each flat finish and normal map");
     }
 
     @Test

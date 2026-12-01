@@ -23,7 +23,7 @@ import java.util.List;
  */
 final class PrimeMoverDesign extends UnitDesign {
     static final double PLINTH = .25;
-    private static final int TURBINE_LAYOUT_REVISION = 18;
+    private static final int TURBINE_LAYOUT_REVISION = 19;
     /**
      * A gas turbine's body starts this far behind its exhaust duct's neck, m (it drifted from 0.75 to 1.75 m with the stack
      * before). Any sleeve from 1.35 to 1.55 m keeps the fuel nozzle to coupling gap of every model but IND-5 as it was in
@@ -48,7 +48,7 @@ final class PrimeMoverDesign extends UnitDesign {
                 1, Sizes.COMPUTED,
                 0, 0,
                 Orientation.HORIZONTAL, "prime_mover.model", null, null, true,
-                family == PrimeMover.Family.ENGINE ? 6 : TURBINE_LAYOUT_REVISION));
+                family == PrimeMover.Family.ENGINE ? 7 : TURBINE_LAYOUT_REVISION));
         this.family = family;
     }
 

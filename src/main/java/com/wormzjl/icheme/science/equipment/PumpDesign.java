@@ -28,11 +28,12 @@ final class PumpDesign extends UnitDesign {
 
     PumpDesign() {
         // maxSize: The largest discharge whose suction, one size larger (ProcessUnit.pumpSuction), is a pipe's largest.
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(ProcessUnit.SUCTION_STEP, .6, ProcessUnit.SUCTION_STEP,
                 1, 1,
                 0, 0,
                 Orientation.HORIZONTAL, "pump_discharge", null, null, true,
-                1));
+                3));
     }
 
     @Override

@@ -184,8 +184,17 @@ public final class InstrumentWiring {
             }
             double exit = target[axis];
             boolean atSaddle = false;
+            var box = service.enclosures().getFirst();
+            // A case on a saddle's web faces along the shell (K-A, batch 2026-12-01-equipment-visual-refinements): the run
+            // leaves the shell at its station, or at the shell's end beyond which the case stands, and joins the case's back.
+            boolean along = !roof && shape.kind() != EquipmentShape.Kind.TANK
+                    && Math.abs(canonical.direction(LineGeometry.step(box.face()))[axis]) > .5;
+            if (along && shape.kind() != EquipmentShape.Kind.EXCHANGER) {
+                var skin = surface.bounds(Set.of(Material.SHELL));
+                exit = Math.clamp(exit, skin[axis] + .1, skin[axis + 3] - .1);
+            }
             if (shape.kind() == EquipmentShape.Kind.EXCHANGER) {
-                double saddle = canonical.point(service.enclosures().getFirst().centre())[axis];
+                double saddle = along ? exit : canonical.point(box.centre())[axis];
                 double half = ProcessUnit.saddleWidth(shape.diameter() / 2) / 2;
                 // The side-entry gland can be beyond a narrow saddle's end. Drop the tray at the saddle, then turn
                 // along the rear of the cabinet to the gland instead of routing around a distant flange.
@@ -259,7 +268,7 @@ public final class InstrumentWiring {
                 // making a diagonal.
                 int sectionAxis = shape.kind() == EquipmentShape.Kind.SPHERE ? 0 : roof ? 2 : axis;
                 var end = target.clone();
-                end[sectionAxis] = roofExit[sectionAxis];
+                if (!along) end[sectionAxis] = roofExit[sectionAxis];
                 var nearest = end;
                 add(
                         runs,

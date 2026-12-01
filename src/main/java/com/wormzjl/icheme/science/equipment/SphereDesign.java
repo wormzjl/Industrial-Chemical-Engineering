@@ -60,11 +60,12 @@ final class SphereDesign extends UnitDesign {
 
     SphereDesign() {
         // minSupport: The clearance under the sphere: 2 to 8 m.
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(4, 24, 1,
                 1, 1,
                 2, 8,
                 Orientation.VERTICAL, "sphere.diameter", null, "sphere.support", false,
-                1));
+                3));
     }
 
     @Override

@@ -29,7 +29,7 @@ final class GearboxDesign extends UnitDesign {
                 1, 1,
                 0, 8,
                 Orientation.HORIZONTAL, "gearbox.power", null, "machine_table", true,
-                1));
+                2));
     }
 
     @Override

@@ -15,11 +15,12 @@ final class KettleDesign extends UnitDesign {
     KettleDesign() {
         // minSupport: The kettle's bottom 2 m up leaves a block under its bottom nozzles for their pipes.
         // Computed in its overrides: minLength.
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(.5, 2, ProcessUnit.SHELL_STEP,
                 Sizes.COMPUTED, 10,
                 2, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "bundle", "tubes", "kettle_bottom", false,
-                1));
+                2));
     }
 
     @Override
