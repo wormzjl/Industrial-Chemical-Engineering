@@ -116,8 +116,8 @@ public class DeviceTourTest {
             var exchangerTrim = new ExchangerOverview.Trim(Side.TUBE, edit, true, HeatUnit.Mode.OUTLET_TEMPERATURE,
                     .9, .18, null, null, null);
             var exchangerReadings = new ExchangerOverview.Readings(375.15, 419.95, 4.2, 630_000.0, 22_000.0, null, null);
-            var exchangerRows = ExchangerOverview.rows(new ExchangerOverview.Input(Side.TUBE, exchangerReadings,
-                    exchangerTrim, TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE), T);
+            var exchangerRows = ExchangerOverview.rows(new ExchangerOverview.Input(exchangerReadings, exchangerReadings,
+                    new ExchangerOverview.Stream(5.1, 410.15), exchangerTrim, TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE), T);
             var exchangerSide = new HeatControlColumn.Input(HeatControlColumnTest.heat("EXCHANGER", "TUBE", true, "bypass", 0.2, null, List.of()),
                     new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 330, 0, 0), edit, true, HeatUnit.Mode.OUTLET_TEMPERATURE, true, TemperatureUnit.CELSIUS);
             var exchangerPane = HeatControlColumn.overview(exchangerRows, exchangerSide, T);

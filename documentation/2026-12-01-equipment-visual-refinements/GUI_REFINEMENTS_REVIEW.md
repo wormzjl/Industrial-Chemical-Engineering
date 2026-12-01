@@ -53,7 +53,17 @@ Labels: *read* (code), *seen* (software renders, `tools/heat-gui-renders/`), *me
    (`HeatPresentation.port`, `poolPorts`). Every card's Contents fold under a heading with a mark; pressing the heading
    opens or closes them (`CompositionTable.folding`, `CompositionCard.Action.fold`), on the equipment Overviews and the
    column's Compositions page. No wire field is new: `FluidView.Port.contents` existed.
-6. The vessel drawing gives a marker crowded at a head (the pane's edge one side, the shell the other) its label over or
+6. **The exchanger's sections** (owner, on the exchanger's "Flow rate": "what flowrate?", then "Individual tube/shell/bypass
+   sections"). The pane showed one side's readings, read at its tees: with a bypass fitted that side's Flow rate was the
+   whole stream at T1, the tubes or shell carrying it less the branch, and its hover said "through this pass". Now:
+   **Tube** and **Shell**, each read at its own nozzles (inlet T, outlet T, the flow through that side, its duty, ΔP), then
+   the fitted side's **Tube bypass** or **Shell bypass** (total flow at the inlet tee, the mixed product's T at the outlet
+   tee, which the trim's Outlet T controls, branch flow, share, CV1, CV2), Fouling (both sides), Corrosion (both walls).
+   `ExchangerOverview.Input` holds both sides and the whole stream (`ExchangerOverviewData.readings` at the nozzles,
+   `stream` at the tees). Render: `exchanger-overview-built-shell-manual-full` (the pane in one view: shell 552 kg/min
+   through it of 690 at the tee, 138 in the branch). My earlier word that the sheet's numbers disagreed was wrong: its
+   bypass is on the shell (138 of 690 is 20 %).
+7. The vessel drawing gives a marker crowded at a head (the pane's edge one side, the shell the other) its label over or
    under the shell (`VesselFigure.placeLabel`).
 
 ## Renders (seen)

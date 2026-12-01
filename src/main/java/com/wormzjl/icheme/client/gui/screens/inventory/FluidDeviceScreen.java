@@ -2025,8 +2025,6 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
      * nothing; a button acts through {@code action}.
      */
     private List<Column.Row> exchangerRows() {
-        Side side = heat() == null ? Side.TUBE : selectedSample.equals(VesselOverviewData.INVENTORY)
-                ? sideKind() : ExchangerOverviewData.side(selectedSample);
         var data = menu.clientData();
         var installed = exchangerOverview.fittedSide(heat());
         ExchangerOverview.Trim trim = null;
@@ -2037,8 +2035,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                     branch == null ? null : branch.valvePosition(), ExchangerOverviewData.trimStatus(branch, FluidDeviceScreen::tr),
                     branch == null ? null : branch.exchangerValvePosition());
         }
-        return ExchangerOverview.rows(new ExchangerOverview.Input(side, exchangerOverview.readings(data == null ? null : data.view(), side),
-                trim, temperatureUnit, pressureUnit, flowRateUnit), FluidDeviceScreen::tr);
+        // Both sides at once, each at its own nozzles, and the fitted bypass's whole stream (owner, 2026-12-01).
+        var view = data == null ? null : data.view();
+        return ExchangerOverview.rows(new ExchangerOverview.Input(exchangerOverview.readings(view, Side.TUBE),
+                exchangerOverview.readings(view, Side.SHELL), exchangerOverview.stream(view), trim, temperatureUnit, pressureUnit,
+                flowRateUnit), FluidDeviceScreen::tr);
     }
 
     private void keepWidgets(java.util.function.Consumer<String> action){
