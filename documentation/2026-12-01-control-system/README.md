@@ -4,7 +4,10 @@ Purpose: one control system for sensors, actuators, local controllers, the DCS a
 every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
 substation; a graphical Program page; a tutorial chapter.
 
-Status: **Planned.** The design waits for the owner's decisions (plan section 15). Nothing is built.
+Status: **In progress since 2026-12-01.** Brief 1 of the core model is with a sub-thread. The owner's decisions D1
+to D6, D8 and D9 (plan section 15) are open; brief 1 needs none of them.
+
+Lane: flowsheet and control (`runtime/control`, the new `science/control`). Class of brief 1: STRUCTURE.
 
 ## Documents
 
@@ -28,6 +31,11 @@ Status: **Planned.** The design waits for the owner's decisions (plan section 15
 - 2026-12-01: owner on the first five sheets, "Yes, continue". Sheets 06 to 11 drawn: the reading and handle lists, the
   Templates page, the Alarms tab, a control valve's and a motor's own Control tab, the DCS's Loops and Tags pages. Not
   drawn: the DCS's Handles, Alarms, Equipment and Power pages, the substation's page, the composition sensor's page.
+
+- 2026-12-01: owner, "Build core model". Brief 1 written (the pure model `science/control`, the handle catalog, the
+  box's loop as a template program; STRUCTURE, references exact; no cadence, format or packet change) and a sub-thread
+  started on it (Opus xhigh, its own worktree). The briefs stand in the main thread's worktree,
+  `tmp/control-briefs/BRIEFS.md`: the session's hook refuses writes to the main checkout's `research/`.
 
 ## Code areas (to change)
 

@@ -375,6 +375,12 @@ package, owner 2026-11-24).
 | 6 | DCS pages | Loops, Tags, Handles, Alarms, generated Equipment pages, Power | Standard | yes |
 | 7 | Tutorial and merge | A guide chapter on the control system with the cases as steps; merge preparation | Standard | yes |
 
+Package 1 is built in parts, each with its own brief to one sub-thread. Brief 1 (owner, 2026-12-01: "Build core
+model"): the pure model (`science/control`), the handle catalog and the control box's loop as a template program, on
+the present 100-tick cadence and the present saved format, every result exact. The later parts put the valve's own
+signal, the drive's regulation, the heat targets, the alarm beacon and the DCS's commands on the model. Scan on change
+(H1) and the control store baseline (D5) are in none of them until the owner gives the word.
+
 Order: 1, then 2 and 3 side by side, then 4, 5, 6, then 7. Each package gets a detailed brief (files, classes, laws
 with numbers, pitfalls, test commands) after this design is validated, and its own approval. Read
 `documentation/reference/COLLABORATION.md` before two run side by side.
