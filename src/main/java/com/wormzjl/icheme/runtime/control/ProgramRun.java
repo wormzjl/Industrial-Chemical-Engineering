@@ -97,6 +97,59 @@ final class ProgramRun {
     private record Pair(Block.Tag tag, ControlInput sensor, Sensor.Reading reading, Sensor.Unit unit, ControlOutput output,
                         PhysicalFluidTopology.Device device, long column, ControlSettings.Action action) {}
 
+    /** A program edit's refusal where two of its handles hold one claim (a valve's flow and its pressure). */
+    static final String ONE_HANDLE_A_HOST = "ONE HANDLE A HOST";
+
+    /**
+     * Box {@code panel}'s live catalog at an edit's Apply: a tag is known where its input exists and the box's cables reach its
+     * host, in the asked dimension where its kind offers it (its primary or secondary unit's), else in its primary one (so the
+     * compile refuses a tag block of another dimension); a handle of {@code next} where the box's cables reach its host and
+     * the host offers it now.
+     */
+    static ProgramCompiler.Catalog live(Plant plant, UUID panel, ProgramFacts next, Map<UUID, ControlInput> sensors) {
+        return new ProgramCompiler.Catalog() {
+            @Override
+            public Dimension tag(UUID tag, Dimension asked) {
+                var input = sensors.get(tag);
+                if (input == null || !plant.wired(panel, input.key().host())) return null;
+                var primary = ControlTemplates.dimension(Sensor.primaryUnit(input.kind()));
+                var secondary = Sensor.secondaryUnit(input.kind()).map(ControlTemplates::dimension).orElse(null);
+                return primary == asked || secondary == asked ? asked : primary;
+            }
+
+            @Override
+            public Dimension handle(UUID handle) {
+                for (var output : next.handles().values())
+                    if (output.id().equals(handle))
+                        return plant.wired(panel, output.host()) && plant.channels(output.host()).contains(output) ? output.dimension() : null;
+                return null;
+            }
+        };
+    }
+
+    /**
+     * Why box {@code panel} refuses program {@code next} at Apply, as the operator reads it: the compile's reason in words and
+     * its block ({@code UNKNOWN TAG pv}), or {@link #ONE_HANDLE_A_HOST} and the second handle block on one claim; null where
+     * it is accepted.
+     */
+    static String refusal(Plant plant, UUID panel, ProgramFacts next, Map<UUID, ControlInput> sensors) {
+        try {
+            ProgramCompiler.compile(next.program(), live(plant, panel, next, sensors));
+        } catch (ProgramCompiler.Refused refused) {
+            return words(refused.reason()) + " " + refused.block();
+        }
+        var claims = new java.util.HashSet<ControlService.Claim>();
+        for (var block : next.program().blocks())
+            if (block instanceof Block.Handle h && !claims.add(ControlService.Claim.of(next.handles().get(h.id()))))
+                return ONE_HANDLE_A_HOST + " " + h.id();
+        return null;
+    }
+
+    /** A compile refusal's reason as the operator reads it: its name with spaces. */
+    static String words(ProgramCompiler.Reason reason) {
+        return reason.name().replace('_', ' ');
+    }
+
     /** The state key of a native pair's laws: box {@code panel}'s hold block {@code block}. Never saved. */
     static UUID key(UUID panel, String block) {
         return UUID.nameUUIDFromBytes(("icheme:program-hold:" + panel + ":" + block).getBytes(StandardCharsets.UTF_8));

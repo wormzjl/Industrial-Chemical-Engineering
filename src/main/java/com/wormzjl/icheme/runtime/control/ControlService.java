@@ -41,7 +41,46 @@ public final class ControlService {
     private long driveRevision = -1;
     private final ArrayDeque<Edit> edits = new ArrayDeque<>();
 
-    private record Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings) {}
+    /** A queued edit of a box: its settings form, or (brief 3) its program change. */
+    private record Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program) {}
+
+    /** A program edit's program: {@code next}, null to drop it. */
+    private record Change(ProgramFacts next) {}
+
+    /**
+     * A box's latest valid intent in one cadence (brief 3): its settings form (null: as saved) and, where a program edit set it,
+     * its program (null: none, the simple form). The edits of one box in a cadence fold into one: each facet keeps its latest.
+     */
+    record Intent(ControlSettings settings, boolean programSet, ProgramFacts program) {
+        static final Intent NONE = new Intent(null, false, null);
+
+        Intent settings(ControlSettings next) {
+            return new Intent(next, programSet, program);
+        }
+
+        Intent program(ProgramFacts next) {
+            return new Intent(settings, true, next);
+        }
+
+        /** Box {@code panel} after this intent, one revision on. */
+        ControlFacts.Panel apply(ControlFacts.Panel panel) {
+            return panel.edit(settings != null ? settings : panel.settings(), programSet ? program : panel.program());
+        }
+
+        /**
+         * Whether box {@code panel}'s loop or program forgets its state: its program changed, or, with no program, its loop's
+         * sensor, output, action or switch did. A settings edit of a box with a program changes nothing that runs.
+         */
+        boolean forgets(ControlFacts.Panel panel) {
+            if (programSet) return true;
+            if (panel.program() != null || settings == null) return false;
+            var before = panel.settings();
+            return !Objects.equals(before.sensor(), settings.sensor())
+                    || before.output() != settings.output()
+                    || before.action() != settings.action()
+                    || before.enabled() != settings.enabled();
+        }
+    }
 
     public ControlService(FluidWorldAuthority world, ControlFacts facts) {
         this.world = world;
@@ -318,6 +357,23 @@ public final class ControlService {
     }
 
     public void edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings) {
+        admit(new Edit(menu, sequence, id, revision, settings, null));
+    }
+
+    /**
+     * Box {@code id}'s program edit (brief 3): {@code next} its new program, null to drop it (its settings act again). Queued
+     * with the settings edits, in one queue, and checked and answered at the cadence as they are; at Apply the program must
+     * compile against what the box's cables reach now, and hold each claim once.
+     */
+    public void program(ControlPanelMenu menu, long sequence, UUID id, long revision, ProgramFacts next) {
+        admit(new Edit(menu, sequence, id, revision, null, new Change(next)));
+    }
+
+    /** Queues {@code edit}, or answers it at once: CHANGED where its menu may not edit that box, BUSY where the queue is full. */
+    private void admit(Edit edit) {
+        var menu = edit.menu();
+        long sequence = edit.sequence();
+        var id = edit.id();
         if (!menu.commands().begin(sequence)) return;
         var panel = facts.panel(id);
         if (!menu.canEdit() || !accessible(menu.panel(), id) || panel == null || panel.dcs()
@@ -326,7 +382,7 @@ public final class ControlService {
         } else if (edits.size() >= 4096) {
             menu.commands().answer(sequence, panel.revision(), ColumnCommands.BUSY);
         } else {
-            edits.addLast(new Edit(menu, sequence, id, revision, settings));
+            edits.addLast(edit);
         }
     }
 
@@ -464,7 +520,7 @@ public final class ControlService {
 
     private void applyEdits(Map<UUID, ControlInput> sensors) {
         if (edits.isEmpty()) return;
-        var accepted = new ControlEditBatch<ControlSettings>();
+        var accepted = new ControlEditBatch<Intent>();
         while (!edits.isEmpty()) {
             var edit = edits.removeFirst();
             var panel = facts.panel(edit.id());
@@ -472,6 +528,16 @@ public final class ControlService {
             if (!accessible(edit.menu().panel(), edit.id()) || panel == null || panel.dcs()
                     || facts.heldPanel(edit.id()) || !commands.matches(edit.id(), edit.revision(), panel.revision())) {
                 commands.answer(edit.sequence(), panel == null ? -1 : panel.revision(), ColumnCommands.CHANGED);
+                continue;
+            }
+            var prior = accepted.settings(edit.id());
+            if (prior == null) prior = Intent.NONE;
+            if (edit.program() != null) {
+                // A program edit (brief 3): its program compiles against what the box reaches now and holds each claim once.
+                var next = edit.program().next();
+                var refusal = next == null ? null : ProgramRun.refusal(law, panel.id(), next, sensors);
+                if (refusal != null) commands.answer(edit.sequence(), panel.revision(), refusal);
+                else accepted.accept(edit.id(), panel.revision(), commands, edit.sequence(), prior.program(next));
                 continue;
             }
             var after = edit.settings();
@@ -483,16 +549,13 @@ public final class ControlService {
                 commands.answer(edit.sequence(), panel.revision(), ColumnCommands.NO_DATA_LINK);
                 continue;
             }
-            accepted.accept(edit.id(), panel.revision(), commands, edit.sequence(), after);
+            accepted.accept(edit.id(), panel.revision(), commands, edit.sequence(), prior.settings(after));
         }
-        accepted.apply((id, after) -> {
+        accepted.apply((id, intent) -> {
             var panel = facts.panel(id);
-            var before = panel.settings();
-            if (!Objects.equals(before.sensor(), after.sensor())
-                    || before.output() != after.output()
-                    || before.action() != after.action()
-                    || before.enabled() != after.enabled()) law.forget(id);
-            facts.panel(panel.edit(after));
+            if (intent.forgets(panel)) law.forget(id);
+            // One revision for the cadence's intent; the cells of the blocks a new program keeps stay (ControlFacts.panel).
+            facts.panel(intent.apply(panel));
         });
     }
 
