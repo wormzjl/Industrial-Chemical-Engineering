@@ -41,7 +41,7 @@ class ScanTest {
                 wires.add(new Wire(block.id(), o, "y" + o, 0));
             }
             compiled = ProgramCompiler.compile(new Program(blocks, wires), new ProgramCompiler.Catalog() {
-                public Dimension tag(UUID tag) {
+                public Dimension tag(UUID tag, Dimension asked) {
                     for (int k = 0; k < dims.length; k++)
                         if (Rig.tag(k).equals(tag)) return dims[k];
                     return null;
@@ -68,7 +68,7 @@ class ScanTest {
             var tags = new HashMap<UUID, Signal>();
             for (int k = 0; k < in.length; k++) tags.put(tag(k), in[k]);
             last = Scan.run(compiled, new Scan.Inputs() {
-                public Signal tag(UUID tag) { return tags.get(tag); }
+                public Signal tag(UUID tag, Dimension asked) { return tags.get(tag); }
                 public Scan.Regulator regulator() { return regulator; }
             }, memory, seconds);
             memory = last.memory();
@@ -97,12 +97,12 @@ class ScanTest {
     void aTagReadsItsSignalAndIsBadWithoutOne() {
         var blocks = List.<Block>of(new Block.Tag("pv", Rig.tag(0), Dimension.LEVEL), new Block.Publish("y", "y"));
         var compiled = ProgramCompiler.compile(new Program(blocks, List.of(new Wire("pv", 0, "y", 0))), new ProgramCompiler.Catalog() {
-            public Dimension tag(UUID tag) { return Dimension.LEVEL; }
+            public Dimension tag(UUID tag, Dimension asked) { return Dimension.LEVEL; }
             public Dimension handle(UUID handle) { return null; }
         });
         var signals = new HashMap<UUID, Signal>();
         var inputs = new Scan.Inputs() {
-            public Signal tag(UUID tag) { return signals.get(tag); }
+            public Signal tag(UUID tag, Dimension asked) { return signals.get(tag); }
             public Scan.Regulator regulator() { return SearchLaw.LAW; }
         };
         signals.put(Rig.tag(0), n(1.25, Dimension.LEVEL));
@@ -297,13 +297,13 @@ class ScanTest {
         var wires = List.of(new Wire("pv", 0, "hold", 0), new Wire("sp", 0, "hold", 1), new Wire("hold", 0, "lin", 0),
                 new Wire("lin", 0, "out", 0));
         var compiled = ProgramCompiler.compile(new Program(blocks, wires), new ProgramCompiler.Catalog() {
-            public Dimension tag(UUID tag) { return Dimension.LEVEL; }
+            public Dimension tag(UUID tag, Dimension asked) { return Dimension.LEVEL; }
             public Dimension handle(UUID handle) { return Dimension.MASS_FLOW; }
         });
         var answer = new Scan.Regulated[1];
         var seen = new double[3];
         var inputs = new Scan.Inputs() {
-            public Signal tag(UUID tag) { return n(1, Dimension.LEVEL); }
+            public Signal tag(UUID tag, Dimension asked) { return n(1, Dimension.LEVEL); }
             public Scan.Regulator regulator() {
                 return (block, pv, sp, cells) -> {
                     seen[0] = pv.value();
@@ -330,7 +330,7 @@ class ScanTest {
         assertTrue(refused.handles().isEmpty(), "no handle fed from a refused hold, even through another block");
         // The search law in place: the first scan's output is the middle of the range.
         var search = Scan.run(compiled, new Scan.Inputs() {
-            public Signal tag(UUID tag) { return n(1, Dimension.LEVEL); }
+            public Signal tag(UUID tag, Dimension asked) { return n(1, Dimension.LEVEL); }
             public Scan.Regulator regulator() { return SearchLaw.LAW; }
         }, Scan.Memory.EMPTY, 1);
         assertEquals(Map.of(HANDLE, n(5, Dimension.MASS_FLOW)), search.handles());
@@ -368,11 +368,11 @@ class ScanTest {
                 new Block.Constant("k", Dimension.NUMBER, 2));
         var wires = List.of(new Wire("pv", 0, "out", 0), new Wire("k", 0, "two", 0));
         var compiled = ProgramCompiler.compile(new Program(blocks, wires), new ProgramCompiler.Catalog() {
-            public Dimension tag(UUID tag) { return Dimension.MASS_FLOW; }
+            public Dimension tag(UUID tag, Dimension asked) { return Dimension.MASS_FLOW; }
             public Dimension handle(UUID handle) { return handle.equals(HANDLE) ? Dimension.MASS_FLOW : Dimension.NUMBER; }
         });
         var result = Scan.run(compiled, new Scan.Inputs() {
-            public Signal tag(UUID tag) { return null; }
+            public Signal tag(UUID tag, Dimension asked) { return null; }
             public Scan.Regulator regulator() { return SearchLaw.LAW; }
         }, Scan.Memory.EMPTY, 1);
         assertEquals(List.of(HANDLE, new UUID(3, 2)), List.copyOf(result.handles().keySet()), "in scan order: the tag, its handle, then the constant");
@@ -413,12 +413,12 @@ class ScanTest {
         var wires = List.of(new Wire("pv", 0, "sum", 0), new Wire("k", 0, "sum", 1), new Wire("sum", 0, "lin", 0),
                 new Wire("lin", 0, "lim", 0), new Wire("lim", 0, "out", 0));
         var compiled = ProgramCompiler.compile(new Program(blocks, wires), new ProgramCompiler.Catalog() {
-            public Dimension tag(UUID tag) { return Dimension.LEVEL; }
+            public Dimension tag(UUID tag, Dimension asked) { return Dimension.LEVEL; }
             public Dimension handle(UUID handle) { return Dimension.MASS_FLOW; }
         });
         var reading = new Signal[] {Signal.bad(Dimension.LEVEL)};
         var inputs = new Scan.Inputs() {
-            public Signal tag(UUID tag) { return reading[0]; }
+            public Signal tag(UUID tag, Dimension asked) { return reading[0]; }
             public Scan.Regulator regulator() { return SearchLaw.LAW; }
         };
         var bad = Scan.run(compiled, inputs, Scan.Memory.EMPTY, 1);
@@ -471,12 +471,12 @@ class ScanTest {
         var wires = List.of(new Wire("cmp", 0, "sel", 0), new Wire("a", 0, "sel", 1), new Wire("b", 0, "sel", 2),
                 new Wire("sel", 0, "cmp", 0), new Wire("lim", 0, "cmp", 1));
         var compiled = ProgramCompiler.compile(new Program(blocks, wires), new ProgramCompiler.Catalog() {
-            public Dimension tag(UUID tag) { return null; }
+            public Dimension tag(UUID tag, Dimension asked) { return null; }
             public Dimension handle(UUID handle) { return null; }
         });
         assertEquals(List.of(new Wire("cmp", 0, "sel", 0)), compiled.delayed());
         var first = Scan.run(compiled, new Scan.Inputs() {
-            public Signal tag(UUID tag) { return null; }
+            public Signal tag(UUID tag, Dimension asked) { return null; }
             public Scan.Regulator regulator() { return SearchLaw.LAW; }
         }, Scan.Memory.EMPTY, 1);
         assertEquals(n(1, Dimension.LEVEL), first.values().get("sel")[0], "the delayed BELOW compare stands on");
@@ -494,12 +494,12 @@ class ScanTest {
         var wires = List.of(new Wire("start", 0, "seal", 0), new Wire("run", 0, "seal", 1), new Wire("seal", 0, "run", 0),
                 new Wire("stop", 0, "run", 1), new Wire("run", 0, "pub", 0));
         var compiled = ProgramCompiler.compile(new Program(blocks, wires), new ProgramCompiler.Catalog() {
-            public Dimension tag(UUID tag) { return null; }
+            public Dimension tag(UUID tag, Dimension asked) { return null; }
             public Dimension handle(UUID handle) { return null; }
         });
         assertEquals(List.of(new Wire("run", 0, "seal", 1)), compiled.delayed());
         var inputs = new Scan.Inputs() {
-            public Signal tag(UUID tag) { return null; }
+            public Signal tag(UUID tag, Dimension asked) { return null; }
             public Scan.Regulator regulator() { return SearchLaw.LAW; }
         };
         var memory = new Scan.Memory[] {Scan.Memory.EMPTY};
@@ -535,12 +535,12 @@ class ScanTest {
         var wires = List.of(new Wire("r", 0, "add", 0), new Wire("k", 0, "add", 1), new Wire("use", 0, "sel", 0),
                 new Wire("add", 0, "sel", 1), new Wire("x", 0, "sel", 2), new Wire("sel", 0, "r", 0));
         var compiled = ProgramCompiler.compile(new Program(blocks, wires), new ProgramCompiler.Catalog() {
-            public Dimension tag(UUID tag) { return null; }
+            public Dimension tag(UUID tag, Dimension asked) { return null; }
             public Dimension handle(UUID handle) { return null; }
         });
         assertEquals(List.of(new Wire("r", 0, "add", 0)), compiled.delayed());
         var inputs = new Scan.Inputs() {
-            public Signal tag(UUID tag) { return null; }
+            public Signal tag(UUID tag, Dimension asked) { return null; }
             public Scan.Regulator regulator() { return SearchLaw.LAW; }
         };
         var first = Scan.run(compiled, inputs, Scan.Memory.EMPTY, 1);

@@ -4,8 +4,8 @@ Purpose: one control system for sensors, actuators, local controllers, the DCS a
 every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
 substation; a graphical Program page; a tutorial chapter.
 
-Status: **In progress since 2026-12-01.** Briefs 1 and 2 of the core model are merged into the batch branch; brief 3
-is with the sub-thread. D1, D5 and D7 are decided; D2 to D4, D6, D8 and D9 (plan section 15) are open.
+Status: **In progress since 2026-12-01.** Briefs 1 to 3 of the core model are merged into the batch branch; brief 4
+(scan on change) is not designed yet. D1, D5 and D7 are decided; D2 to D4, D6, D8 and D9 (plan section 15) are open.
 
 Lane: flowsheet and control (`runtime/control`, the new `science/control`). Class of brief 1: STRUCTURE.
 
@@ -68,6 +68,20 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   accepted. Owner, "Send as designed": brief 3 sent to the same sub-thread. Owner, "Merge brief 2": `d7d0839c2` merged
   into the batch branch, no test run on the merge.
 
+- 2026-12-01: brief 3 built (same sub-thread and branch): `cddba2300` a box's saved program (`ProgramFacts`);
+  `54afccc91` control store format 7 (the baseline; a panel's `program` and `cells`; corpus `control-7-*.snbt`, a new
+  `control-7-program`); `2c6c44c8c` a box runs its saved program (`ProgramRun`, claims shared with the simple form, the
+  valve write shared through `ControlLaw.write`; the compiler raises a plain number a later pass gives a dimension);
+  `355de9294` the queued program edit (one revision a cadence for a box's settings and program edits, live refusals in
+  words); then `ControlProgramGameTests` (compiled, not run) and this code guide update. Tests by `affected.mjs select`,
+  task `test` and one `equipmentGates` class, all passed; GameTests and the campaign left to the final lane.
+
+- 2026-12-01: brief 3 reviewed by the main thread and accepted: the diffs of `ControlLaw`, `HoldLaws`,
+  `ControlService` and `ControlFacts` read (a box without a program takes the same path), `ProgramRun` read whole, the
+  stored results of the last run read (`ProgramRunTest` 11, `ProgramEditTest` 5, `ProgramFactsTest` 12, all passed) and
+  the logs of the earlier runs. Owner, "Merge brief 3": `cc30dd9a5` merged into the batch branch, no test run on the
+  merge. Not seen in a world.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -80,7 +94,10 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - The owner's decisions D2 to D4, D6, D8 and D9 (D1, D5 and D7 decided 2026-12-01).
 - Control store format 7: `COLLABORATION.md` asks for a "reserved by" row in `FORMATS.md` on `main` before the first
   code commit. Not done: it needs the owner's word (a documentation-only commit on `main`).
-- The GameTests of the control law have not run since brief 1 (`ControlLaw` changed): due at the final lane.
+- The GameTests of the control law have not run since brief 1 (`ControlLaw` changed): due at the final lane, with
+  the new `ControlProgramGameTests` (compiled, never run).
+- A program whose tag is bad and whose handle holds its last value says `CONTROLLING · LAST SETPOINT`; it should say
+  `NO SIGNAL · LAST SETPOINT`, as a simple loop does. For brief 4.
 - The owner's view of the controller's design sheets (the frame, the blocks' look, the panel, the Simple page).
 - Three statements marked *candidate* in the plan, checked before their package's brief: a column's drift band and
   solve on a set point change; a pure liquid's volume without a flash; a column member pump's duty on the data bus.

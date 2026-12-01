@@ -24,9 +24,12 @@ import java.util.UUID;
 public final class Scan {
     private Scan() {}
 
-    /** What a scan reads: each tag's signal (null for none) and the regulator of its {@link Block.Hold} blocks. */
+    /**
+     * What a scan reads: each tag's signal in the dimension its {@code Tag} block asks (null for none; one reading may offer
+     * two dimensions) and the regulator of its {@link Block.Hold} blocks.
+     */
     public interface Inputs {
-        Signal tag(UUID tag);
+        Signal tag(UUID tag, Dimension asked);
 
         Regulator regulator();
     }
@@ -151,7 +154,7 @@ public final class Scan {
             for (boolean r : inRefused) tainted |= r;
             switch (block) {
                 case Block.Tag t -> {
-                    var read = inputs.tag(t.tag());
+                    var read = inputs.tag(t.tag(), t.dimension());
                     result[0] = read == null || !read.dimension().fits(t.dimension())
                             ? Signal.bad(t.dimension())
                             : new Signal(read.value(), t.dimension(), read.good());

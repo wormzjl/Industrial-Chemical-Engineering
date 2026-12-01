@@ -14,17 +14,28 @@ import java.util.*;
  * Connectivity is rebuilt.
  */
 public final class ControlFacts extends SavedData {
-    /** The control store's format: 6, the baseline (batch 2026-11-24-obsolete-compat-review); another format is refused. */
-    public static final int FORMAT = 6;
+    /**
+     * The control store's format: 7, the baseline (batch 2026-12-01-control-system, brief 3, owner decision D5: a box's saved
+     * program and its cells); another format is refused.
+     */
+    public static final int FORMAT = 7;
     public static final String NAME = "icheme_control";
 
+    /**
+     * A control box or a DCS console: its identity, cell, kind, revision and settings, and a box's saved program (null: the
+     * simple form, its settings' one loop). While a box holds a program its settings stay saved and do not act. A console
+     * holds no program. The program's running cells are not part of the record ({@link ControlFacts#cells}).
+     */
     public record Panel(
             UUID id,
             String dimension,
             BlockPos position,
             boolean dcs,
             long revision,
-            ControlSettings settings) {
+            ControlSettings settings,
+            ProgramFacts program) {
+        private static final Set<String> FIELDS = Set.of("id", "dimension", "position", "dcs", "revision", "settings");
+
         public Panel {
             Objects.requireNonNull(id);
             Objects.requireNonNull(dimension);
@@ -35,12 +46,22 @@ public final class ControlFacts extends SavedData {
                     || dimension.isBlank()
                     || dimension.length() > 128
                     || revision < 0
-                    || dcs && settings.enabled())
+                    || dcs && (settings.enabled() || program != null))
                 throw new IllegalArgumentException("Invalid control panel");
         }
 
+        /** A panel without a program. */
+        public Panel(UUID id, String dimension, BlockPos position, boolean dcs, long revision, ControlSettings settings) {
+            this(id, dimension, position, dcs, revision, settings, null);
+        }
+
         public Panel edit(ControlSettings next) {
-            return new Panel(id, dimension, position, dcs, Math.addExact(revision, 1), next);
+            return edit(next, program);
+        }
+
+        /** This panel with settings {@code next} and program {@code nextProgram} (null: the simple form), one revision on. */
+        public Panel edit(ControlSettings next, ProgramFacts nextProgram) {
+            return new Panel(id, dimension, position, dcs, Math.addExact(revision, 1), next, nextProgram);
         }
 
         public CompoundTag save() {
@@ -51,25 +72,24 @@ public final class ControlFacts extends SavedData {
             t.putBoolean("dcs", dcs);
             t.putLong("revision", revision);
             t.put("settings", settings.save());
+            if (program != null) t.put("program", program.save());
             return t;
         }
 
+        /** A panel's saved tag; {@code program} and {@code cells} (read by {@link ControlFacts#load}) are its only optional keys. */
         public static Panel load(CompoundTag t) {
-            if (!t.getAllKeys()
-                            .equals(
-                                    Set.of(
-                                            "id",
-                                            "dimension",
-                                            "position",
-                                            "dcs",
-                                            "revision",
-                                            "settings"))
+            var keys = new HashSet<>(t.getAllKeys());
+            keys.remove("program");
+            keys.remove("cells");
+            if (!keys.equals(FIELDS)
                     || !t.hasUUID("id")
                     || !t.contains("dimension", 8)
                     || !t.contains("position", 4)
                     || !t.contains("dcs", 1)
                     || !t.contains("revision", 4)
-                    || !t.contains("settings", 10))
+                    || !t.contains("settings", 10)
+                    || t.contains("program") && !t.contains("program", 10)
+                    || t.contains("cells") && !t.contains("cells", 9))
                 throw new IllegalArgumentException("Damaged control panel facts");
             return new Panel(
                     t.getUUID("id"),
@@ -77,7 +97,8 @@ public final class ControlFacts extends SavedData {
                     BlockPos.of(t.getLong("position")),
                     t.getBoolean("dcs"),
                     t.getLong("revision"),
-                    ControlSettings.load(t.getCompound("settings")));
+                    ControlSettings.load(t.getCompound("settings")),
+                    t.contains("program") ? ProgramFacts.load(t.getCompound("program")) : null);
         }
     }
 
@@ -137,6 +158,11 @@ public final class ControlFacts extends SavedData {
     private final Map<UUID, DataPort> ports = new HashMap<>();
     private final Set<DataBus.Site> creativePower = new HashSet<>();
     private final Map<UUID, Panel> panels = new HashMap<>();
+    /**
+     * Each box program's memory cells by block id (brief 3): facts saved in the box's tag, kept beside its {@link Panel} so a
+     * scan bumps no revision. Only the cells its program {@linkplain ProgramFacts#keeps keeps}.
+     */
+    private final Map<UUID, Map<String, double[]>> cells = new HashMap<>();
     /** The alarm beacons (W9), by identity. */
     private final Map<UUID, Alarm> alarms = new HashMap<>();
     /** The cable sites by dimension and chunk: an index of the facts, never saved (registry first, W5c C2). */
@@ -292,10 +318,18 @@ public final class ControlFacts extends SavedData {
         return holds(panels.values(), heldPanels, output);
     }
 
-    /** {@link #loopHolds} over {@code panels}, {@code held} the held ones: a console never regulates, and a held controller is off. */
+    /**
+     * {@link #loopHolds} over {@code panels}, {@code held} the held ones: a console never regulates, and a held controller is
+     * off. A box with a saved program holds the hosts of its handles while the program runs; its settings do not act.
+     */
     public static boolean holds(Collection<Panel> panels, Set<UUID> held, long output) {
-        for (var p : panels)
-            if (!p.dcs() && p.settings().enabled() && !held.contains(p.id()) && p.settings().output() == output) return true;
+        for (var p : panels) {
+            if (p.program() != null) {
+                if (!p.dcs() && p.program().enabled() && !held.contains(p.id()))
+                    for (var handle : p.program().handles().values())
+                        if (handle.host() == output) return true;
+            } else if (!p.dcs() && p.settings().enabled() && !held.contains(p.id()) && p.settings().output() == output) return true;
+        }
         return false;
     }
 
@@ -363,12 +397,62 @@ public final class ControlFacts extends SavedData {
     public void panel(Panel panel) {
         var before = panels.put(panel.id(), panel);
         if (panel.equals(before)) return;
+        retainCells(before, panel);
         if (before == null) changed();
         else setDirty();
     }
 
+    /**
+     * The cells box {@code after} keeps after an edit from {@code before}: those of the blocks that keep their id and their
+     * record class; every other cell goes, and all of them with the program.
+     */
+    private void retainCells(Panel before, Panel after) {
+        var held = cells.get(after.id());
+        if (held == null) return;
+        if (before == null || before.program() == null || after.program() == null) {
+            cells.remove(after.id());
+            return;
+        }
+        held.keySet().removeIf(id -> {
+            var was = before.program().block(id);
+            var is = after.program().block(id);
+            return was == null || is == null || was.getClass() != is.getClass();
+        });
+        if (held.isEmpty()) cells.remove(after.id());
+    }
+
+    /** Box {@code panel}'s saved program cells by block id, copies; empty for none (its blocks start from their initial cells). */
+    public Map<String, double[]> cells(UUID panel) {
+        var held = cells.get(panel);
+        if (held == null) return Map.of();
+        var out = new HashMap<String, double[]>();
+        held.forEach((id, values) -> out.put(id, values.clone()));
+        return out;
+    }
+
+    /**
+     * Box {@code panel}'s program cells after a scan: those of {@code next} its program keeps. The store is dirty only where
+     * they changed, so a plant at rest writes nothing at an autosave.
+     */
+    public void cells(UUID panel, Map<String, double[]> next) {
+        var box = panels.get(panel);
+        if (box == null || box.program() == null) return;
+        var kept = new HashMap<String, double[]>();
+        next.forEach((id, values) -> {
+            if (box.program().keeps(id, values)) kept.put(id, values.clone());
+        });
+        var held = cells.getOrDefault(panel, Map.of());
+        boolean same = held.size() == kept.size();
+        for (var e : kept.entrySet()) same &= Arrays.equals(e.getValue(), held.get(e.getKey()));
+        if (same) return;
+        if (kept.isEmpty()) cells.remove(panel);
+        else cells.put(panel, kept);
+        setDirty();
+    }
+
     public void removePanel(UUID id) {
         if (panels.remove(id) != null) {
+            cells.remove(id);
             heldPanels.remove(id);
             removePort(id);
             changed();
@@ -431,7 +515,12 @@ public final class ControlFacts extends SavedData {
         var boxes = new ListTag();
         panels.values().stream()
                 .sorted(Comparator.comparing(p -> p.id().toString()))
-                .forEach(p -> boxes.add(p.save()));
+                .forEach(p -> {
+                    var box = p.save();
+                    var held = cells.get(p.id());
+                    if (held != null && !held.isEmpty()) box.put("cells", p.program().saveCells(held));
+                    boxes.add(box);
+                });
         tag.put("panels", boxes);
         var ids = new ListTag();
         sensorIds.values().stream()
@@ -520,6 +609,9 @@ public final class ControlFacts extends SavedData {
             if (facts.panels.put(panel.id(), panel) != null
                     || !positions.add(panel.dimension() + ":" + panel.position()))
                 throw new IllegalArgumentException("Duplicate controller facts");
+            var box = (CompoundTag) value;
+            var held = box.contains("cells") ? ProgramFacts.loadCells(panel.program(), (ListTag) box.get("cells")) : Map.<String, double[]>of();
+            if (!held.isEmpty()) facts.cells.put(panel.id(), new HashMap<>(held));
         }
         for (var panel : facts.panels.values()) {
             var port = facts.port(panel.id());

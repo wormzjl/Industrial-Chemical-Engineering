@@ -41,7 +41,46 @@ public final class ControlService {
     private long driveRevision = -1;
     private final ArrayDeque<Edit> edits = new ArrayDeque<>();
 
-    private record Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings) {}
+    /** A queued edit of a box: its settings form, or (brief 3) its program change. */
+    private record Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program) {}
+
+    /** A program edit's program: {@code next}, null to drop it. */
+    private record Change(ProgramFacts next) {}
+
+    /**
+     * A box's latest valid intent in one cadence (brief 3): its settings form (null: as saved) and, where a program edit set it,
+     * its program (null: none, the simple form). The edits of one box in a cadence fold into one: each facet keeps its latest.
+     */
+    record Intent(ControlSettings settings, boolean programSet, ProgramFacts program) {
+        static final Intent NONE = new Intent(null, false, null);
+
+        Intent settings(ControlSettings next) {
+            return new Intent(next, programSet, program);
+        }
+
+        Intent program(ProgramFacts next) {
+            return new Intent(settings, true, next);
+        }
+
+        /** Box {@code panel} after this intent, one revision on. */
+        ControlFacts.Panel apply(ControlFacts.Panel panel) {
+            return panel.edit(settings != null ? settings : panel.settings(), programSet ? program : panel.program());
+        }
+
+        /**
+         * Whether box {@code panel}'s loop or program forgets its state: its program changed, or, with no program, its loop's
+         * sensor, output, action or switch did. A settings edit of a box with a program changes nothing that runs.
+         */
+        boolean forgets(ControlFacts.Panel panel) {
+            if (programSet) return true;
+            if (panel.program() != null || settings == null) return false;
+            var before = panel.settings();
+            return !Objects.equals(before.sensor(), settings.sensor())
+                    || before.output() != settings.output()
+                    || before.action() != settings.action()
+                    || before.enabled() != settings.enabled();
+        }
+    }
 
     public ControlService(FluidWorldAuthority world, ControlFacts facts) {
         this.world = world;
@@ -50,8 +89,8 @@ public final class ControlService {
                 .sorted(Comparator.comparing(s -> s.instance().toString()))
                 .forEach(facts::identify);
         hosts = new ControlHosts(world, facts);
-        law = new ControlLaw(world, hosts);
         plans = new ControlPlans(world);
+        law = new ControlLaw(world, hosts, plans);
         publication = new ControlPublication(world, facts, hosts);
         alarms = new ControlAlarms(world::serverLevel, facts, hosts);
     }
@@ -318,6 +357,23 @@ public final class ControlService {
     }
 
     public void edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings) {
+        admit(new Edit(menu, sequence, id, revision, settings, null));
+    }
+
+    /**
+     * Box {@code id}'s program edit (brief 3): {@code next} its new program, null to drop it (its settings act again). Queued
+     * with the settings edits, in one queue, and checked and answered at the cadence as they are; at Apply the program must
+     * compile against what the box's cables reach now, and hold each claim once.
+     */
+    public void program(ControlPanelMenu menu, long sequence, UUID id, long revision, ProgramFacts next) {
+        admit(new Edit(menu, sequence, id, revision, null, new Change(next)));
+    }
+
+    /** Queues {@code edit}, or answers it at once: CHANGED where its menu may not edit that box, BUSY where the queue is full. */
+    private void admit(Edit edit) {
+        var menu = edit.menu();
+        long sequence = edit.sequence();
+        var id = edit.id();
         if (!menu.commands().begin(sequence)) return;
         var panel = facts.panel(id);
         if (!menu.canEdit() || !accessible(menu.panel(), id) || panel == null || panel.dcs()
@@ -326,7 +382,7 @@ public final class ControlService {
         } else if (edits.size() >= 4096) {
             menu.commands().answer(sequence, panel.revision(), ColumnCommands.BUSY);
         } else {
-            edits.addLast(new Edit(menu, sequence, id, revision, settings));
+            edits.addLast(edit);
         }
     }
 
@@ -464,7 +520,7 @@ public final class ControlService {
 
     private void applyEdits(Map<UUID, ControlInput> sensors) {
         if (edits.isEmpty()) return;
-        var accepted = new ControlEditBatch<ControlSettings>();
+        var accepted = new ControlEditBatch<Intent>();
         while (!edits.isEmpty()) {
             var edit = edits.removeFirst();
             var panel = facts.panel(edit.id());
@@ -472,6 +528,16 @@ public final class ControlService {
             if (!accessible(edit.menu().panel(), edit.id()) || panel == null || panel.dcs()
                     || facts.heldPanel(edit.id()) || !commands.matches(edit.id(), edit.revision(), panel.revision())) {
                 commands.answer(edit.sequence(), panel == null ? -1 : panel.revision(), ColumnCommands.CHANGED);
+                continue;
+            }
+            var prior = accepted.settings(edit.id());
+            if (prior == null) prior = Intent.NONE;
+            if (edit.program() != null) {
+                // A program edit (brief 3): its program compiles against what the box reaches now and holds each claim once.
+                var next = edit.program().next();
+                var refusal = next == null ? null : ProgramRun.refusal(law, panel.id(), next, sensors);
+                if (refusal != null) commands.answer(edit.sequence(), panel.revision(), refusal);
+                else accepted.accept(edit.id(), panel.revision(), commands, edit.sequence(), prior.program(next));
                 continue;
             }
             var after = edit.settings();
@@ -483,16 +549,13 @@ public final class ControlService {
                 commands.answer(edit.sequence(), panel.revision(), ColumnCommands.NO_DATA_LINK);
                 continue;
             }
-            accepted.accept(edit.id(), panel.revision(), commands, edit.sequence(), after);
+            accepted.accept(edit.id(), panel.revision(), commands, edit.sequence(), prior.settings(after));
         }
-        accepted.apply((id, after) -> {
+        accepted.apply((id, intent) -> {
             var panel = facts.panel(id);
-            var before = panel.settings();
-            if (!Objects.equals(before.sensor(), after.sensor())
-                    || before.output() != after.output()
-                    || before.action() != after.action()
-                    || before.enabled() != after.enabled()) law.forget(id);
-            facts.panel(panel.edit(after));
+            if (intent.forgets(panel)) law.forget(id);
+            // One revision for the cadence's intent; the cells of the blocks a new program keeps stay (ControlFacts.panel).
+            facts.panel(intent.apply(panel));
         });
     }
 
@@ -521,7 +584,15 @@ public final class ControlService {
         var readings = new HashMap<UUID, Sensor.Reading>();
         var needed = new HashSet<Long>();
         for (var panel : facts.panels())
-            if (!panel.dcs() && panel.settings().enabled() && !facts.heldPanel(panel.id())) {
+            if (panel.program() != null) {
+                // A running program reads the tags of its blocks the box's cables reach (brief 3); its settings do not act.
+                if (!panel.dcs() && panel.program().enabled() && !facts.heldPanel(panel.id()))
+                    for (var block : panel.program().program().blocks())
+                        if (block instanceof com.wormzjl.icheme.science.control.Block.Tag tag) {
+                            var s = sensors.get(tag.tag());
+                            if (s != null && hosts.wired(panel.id(), s.key().host())) needed.add(s.key().host());
+                        }
+            } else if (!panel.dcs() && panel.settings().enabled() && !facts.heldPanel(panel.id())) {
                 var s = sensors.get(panel.settings().sensor());
                 if (s != null && hosts.wired(panel.id(), s.key().host()))
                     needed.add(s.key().host());
@@ -547,11 +618,83 @@ public final class ControlService {
     }
 
     /** What a controller claims: its output, and for a batch still's pot the handle its action names (firing or reflux). */
-    private record Claim(long output, ControlSettings.Action handle) {}
+    record Claim(long output, ControlSettings.Action handle) {
+        /** A program's claim of handle {@code output} (brief 3): a still's firing as INLET, its reflux as OUTLET, else its host. */
+        static Claim of(ControlOutput output) {
+            return new Claim(output.host(), switch (output.kind()) {
+                case STILL_FIRING -> ControlSettings.Action.INLET;
+                case STILL_REFLUX -> ControlSettings.Action.OUTLET;
+                default -> null;
+            });
+        }
+    }
 
     private Claim claim(ControlSettings s) {
         var r = world.registrations().get(s.output());
         return new Claim(s.output(), r != null && r.device().stillPot() ? s.action() : null);
+    }
+
+    /** Whether host {@code host} is a batch still's pot. */
+    private boolean stillPot(long host) {
+        var r = world.registrations().get(host);
+        return r != null && r.device().stillPot();
+    }
+
+    /**
+     * What box {@code panel} claims while it is not held: an enabled program each of its handles' claims; else an enabled
+     * loop its output's, for a still's pot ({@code stillPot}) with the handle its action names; else nothing.
+     */
+    static Set<Claim> claims(ControlFacts.Panel panel, java.util.function.LongPredicate stillPot) {
+        if (panel.dcs()) return Set.of();
+        if (panel.program() != null) {
+            if (!panel.program().enabled()) return Set.of();
+            var out = new LinkedHashSet<Claim>();
+            for (var block : panel.program().program().blocks())
+                if (block instanceof com.wormzjl.icheme.science.control.Block.Handle h) out.add(Claim.of(panel.program().handles().get(h.id())));
+            return out;
+        }
+        var s = panel.settings();
+        return s.enabled() ? Set.of(new Claim(s.output(), stillPot.test(s.output()) ? s.action() : null)) : Set.of();
+    }
+
+    /** How many boxes of {@code panels} that are not {@code held} claim each claim: more than one is a conflict. */
+    static Map<Claim, Integer> claimCounts(Collection<ControlFacts.Panel> panels, Set<UUID> held, java.util.function.LongPredicate stillPot) {
+        var counts = new HashMap<Claim, Integer>();
+        for (var panel : panels)
+            if (!held.contains(panel.id()))
+                for (var claim : claims(panel, stillPot)) counts.merge(claim, 1, Integer::sum);
+        return counts;
+    }
+
+    /**
+     * Box {@code panel}'s saved program at this cadence (brief 3): its status line; its writes go to {@code next}. A program
+     * holding a claim another box holds answers {@code OUTPUT CONFLICT} whole and does not scan; settings a law refuses
+     * answer {@code INVALID SETTINGS}; both put each handle's plan in force again.
+     */
+    private String runProgram(ControlFacts.Panel panel, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings,
+                              Map<Claim, Integer> claims, Map<ControlOutput, HandleWrite> next) {
+        boolean conflict = false;
+        for (var claim : claims(panel, this::stillPot)) conflict |= claims.getOrDefault(claim, 0) > 1;
+        ProgramRun.Result result;
+        boolean scanned = false;
+        if (conflict) result = law.hold(panel, ProgramRun.OUTPUT_CONFLICT);
+        else
+            try {
+                result = law.run(panel, sensors, readings, facts.cells(panel.id()));
+                scanned = true;
+            } catch (IllegalArgumentException invalid) {
+                result = law.hold(panel, ProgramRun.INVALID_SETTINGS);
+            }
+        next.putAll(result.writes());
+        var state = result.status();
+        for (var e : result.writes().entrySet())
+            if (e.getValue() instanceof HandleWrite.Outlet outlet) {
+                var refused = world.divert(e.getKey().host(), outlet.outlet());
+                if (refused != null) state += " · " + refused.toUpperCase(Locale.ROOT);
+            }
+        // The cells are facts: the store is dirty only where a scan changed them.
+        if (scanned) facts.cells(panel.id(), ProgramRun.cells(panel.program(), result.memory()));
+        return state;
     }
 
     /**
@@ -564,10 +707,7 @@ public final class ControlService {
             Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
         // Every handle's write this cadence; ControlPlans splits them into its plans (the column feeds: the lowest a unit).
         var next = new HashMap<ControlOutput, HandleWrite>();
-        var claims = new HashMap<Claim, Integer>();
-        for (var panel : facts.panels())
-            if (!panel.dcs() && panel.settings().enabled() && !facts.heldPanel(panel.id()))
-                claims.merge(claim(panel.settings()), 1, Integer::sum);
+        var claims = claimCounts(facts.panels(), facts.heldPanels(), this::stillPot);
         for (var panel :
                 facts.panels().stream()
                         .sorted(Comparator.comparing(p -> p.id().toString()))
@@ -577,7 +717,10 @@ public final class ControlService {
                 // A held controller (W5c C3): no block stands for it, so it is off and its output resumes.
                 boolean blocked = facts.heldPanel(panel.id());
                 String state = blocked ? "HELD" : "OFF";
-                if (setting.enabled() && !blocked) {
+                if (panel.program() != null) {
+                    // A box with a saved program runs it in place of its loop (brief 3); its settings stay saved and do not act.
+                    if (panel.program().enabled() && !blocked) state = runProgram(panel, sensors, readings, claims, next);
+                } else if (setting.enabled() && !blocked) {
                     ControlLaw.Decision decision;
                     if (claims.getOrDefault(claim(setting), 0) > 1)
                         decision = ControlLaw.Decision.noSetpoint("OUTPUT CONFLICT");

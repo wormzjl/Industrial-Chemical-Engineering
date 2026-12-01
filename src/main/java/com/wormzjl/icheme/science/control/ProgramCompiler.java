@@ -19,9 +19,13 @@ import java.util.UUID;
 public final class ProgramCompiler {
     private ProgramCompiler() {}
 
-    /** What the controller sees: a tag's and a handle's dimension, null for one it does not know. */
+    /**
+     * What the controller sees: a tag's and a handle's dimension, null for one it does not know. A tag is asked in the dimension
+     * its {@code Tag} block reads ({@code asked}): one reading may offer two (a flowmeter its mass and its volume flow), and
+     * the catalog answers the one it offers of them, which the block's dimension must fit.
+     */
     public interface Catalog {
-        Dimension tag(UUID tag);
+        Dimension tag(UUID tag, Dimension asked);
 
         Dimension handle(UUID handle);
     }
@@ -102,7 +106,7 @@ public final class ProgramCompiler {
                 if (source == null) throw new Refused(blocks.get(i).id(), Reason.UNWIRED_INPUT);
         var handles = new HashSet<UUID>();
         for (var block : blocks) {
-            if (block instanceof Block.Tag tag && catalog.tag(tag.tag()) == null)
+            if (block instanceof Block.Tag tag && catalog.tag(tag.tag(), tag.dimension()) == null)
                 throw new Refused(block.id(), Reason.UNKNOWN_TAG);
             if (block instanceof Block.Handle handle) {
                 if (catalog.handle(handle.handle()) == null) throw new Refused(block.id(), Reason.UNKNOWN_HANDLE);
@@ -226,18 +230,22 @@ public final class ProgramCompiler {
     /**
      * Each block's output dimensions. A delayed wire's source comes later in the order, so its dimension is first taken from
      * what the known inputs say, pass by pass, until nothing changes; one that only its own loop decides is a plain number.
-     * Then every block's rules are checked on the settled dimensions.
+     * A plain number a pass settled is raised to the dimension a later pass gives (a sum of a loop's delayed level and a
+     * plain number is a level once the level is known); nothing else changes once settled, so the passes end. Then every
+     * block's rules are checked on the settled dimensions.
      */
     private static Dimension[][] dimensions(List<Block> blocks, Source[][] sources, List<Integer> order, Catalog catalog) {
         int n = blocks.size();
         var out = new Dimension[n][];
         for (int i = 0; i < n; i++) out[i] = new Dimension[blocks.get(i).outputs()];
-        for (int pass = 0; pass <= n; pass++) {
+        // Each output changes at most twice (unknown, a plain number, a dimension): 2n + 1 passes see the last change out.
+        for (int pass = 0; pass <= 2 * n; pass++) {
             boolean changed = false;
             for (int b : order) {
                 var given = infer(blocks.get(b), inputs(sources[b], out), catalog, false);
                 for (int k = 0; k < given.length; k++)
-                    if (out[b][k] == null && given[k] != null) {
+                    if (given[k] != null && (out[b][k] == null
+                            || out[b][k] == Dimension.NUMBER && given[k] != Dimension.NUMBER && given[k].numeric())) {
                         out[b][k] = given[k];
                         changed = true;
                     }
@@ -268,7 +276,7 @@ public final class ProgramCompiler {
         var check = new Rules(block, strict);
         return switch (block) {
             case Block.Tag t -> {
-                check.fits(catalog.tag(t.tag()), t.dimension());
+                check.fits(catalog.tag(t.tag(), t.dimension()), t.dimension());
                 yield new Dimension[] {t.dimension()};
             }
             case Block.Entry e -> new Dimension[] {e.dimension()};

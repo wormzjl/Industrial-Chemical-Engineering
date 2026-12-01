@@ -19,9 +19,10 @@ import java.util.*;
  * its template ({@link ControlTemplates}) compiled once a settings revision and handle, and scanned once a cadence with the
  * engine's own laws as its regulator ({@link HoldLaws}). A level controller remembers its last inventory sample between
  * cadences and a still's its last correction ({@link HoldLaws.State}); an on/off loop's last switch is its compare's cell in
- * the program's memory.
+ * the program's memory. A box with a saved program runs it instead ({@link #run}, brief 3): this class is the plant the
+ * run reads ({@link ProgramRun.Plant}), and both forms write a handle by one rule ({@link #write}).
  */
-final class ControlLaw {
+final class ControlLaw implements ProgramRun.Plant {
     /**
      * A controller's result this cadence: its status, and the handle it writes with what it writes there, if anything
      * ({@link HandleWrite}): a valve law, a heat outlet target, a still's firing (0 to 1) or reflux ratio (+Infinity closed),
@@ -78,14 +79,24 @@ final class ControlLaw {
 
     private final FluidWorldAuthority world;
     private final ControlHosts hosts;
+    /** The plans in force, a program's last setpoints. */
+    private final ControlPlans plans;
     private final HoldLaws.State samples = new HoldLaws.State(new HashMap<>(), new HashMap<>(), new HashMap<>());
     private final Map<UUID, Compiled> programs = new HashMap<>();
-    /** Each loop's program memory (an on/off loop's last switch). State, never saved. */
+    /** Each box program's compiled program, by the box's revision (brief 3). State, never saved. */
+    private final Map<UUID, Compiled> saved = new HashMap<>();
+    /** The keys of each box program's native pairs' samples ({@link ProgramRun#key}). State, never saved. */
+    private final Map<UUID, Set<UUID>> holdKeys = new HashMap<>();
+    /**
+     * Each loop's program memory (an on/off loop's last switch), and each box program's last memory with its delayed outputs.
+     * State, never saved: a program's cells are facts as well ({@link ControlFacts#cells}).
+     */
     private final Map<UUID, Scan.Memory> memories = new HashMap<>();
 
-    ControlLaw(FluidWorldAuthority world, ControlHosts hosts) {
+    ControlLaw(FluidWorldAuthority world, ControlHosts hosts, ControlPlans plans) {
         this.world = world;
         this.hosts = hosts;
+        this.plans = plans;
     }
 
     /**
@@ -110,6 +121,111 @@ final class ControlLaw {
         samples.stills().remove(panel);
         programs.remove(panel);
         memories.remove(panel);
+        saved.remove(panel);
+        var keys = holdKeys.remove(panel);
+        if (keys != null)
+            for (var key : keys) {
+                samples.levels().remove(key);
+                samples.levelDecisions().remove(key);
+                samples.stills().remove(key);
+            }
+    }
+
+    /**
+     * Box {@code panel}'s saved program at this cadence ({@link ProgramRun}): compiled once a revision, scanned on its saved
+     * {@code cells} over its last scan's memory.
+     */
+    ProgramRun.Result run(ControlFacts.Panel panel, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings,
+                          Map<String, double[]> cells) {
+        var cached = saved.get(panel.id());
+        ProgramCompiler.Compiled compiled;
+        if (cached != null && cached.revision() == panel.revision()) compiled = cached.program();
+        else {
+            compiled = panel.program().compile();
+            saved.put(panel.id(), new Compiled(panel.revision(), null, compiled));
+        }
+        var keys = holdKeys.computeIfAbsent(panel.id(), k -> new HashSet<>());
+        for (var block : panel.program().program().blocks())
+            if (block instanceof Block.Hold) keys.add(ProgramRun.key(panel.id(), block.id()));
+        var memory = ProgramRun.memory(cells, memories.getOrDefault(panel.id(), Scan.Memory.EMPTY));
+        var result = ProgramRun.run(this, panel.id(), panel.revision(), panel.program(), compiled, sensors, readings, memory);
+        memories.put(panel.id(), result.memory());
+        return result;
+    }
+
+    /** Box {@code panel}'s program held at status {@code status} this cadence: no scan, its handles' plans in force put again. */
+    ProgramRun.Result hold(ControlFacts.Panel panel, String status) {
+        return ProgramRun.hold(this, panel.program(), status, memories.getOrDefault(panel.id(), Scan.Memory.EMPTY));
+    }
+
+    // ---- the plant a program reads (ProgramRun.Plant) -----------------------------------------------------------------------
+
+    @Override
+    public boolean wired(UUID panel, long host) {
+        return hosts.wired(panel, host);
+    }
+
+    @Override
+    public PhysicalFluidTopology.Device device(long host) {
+        var record = world.registrations().get(host);
+        return record == null ? null : record.device();
+    }
+
+    @Override
+    public long columnLoop(long host) {
+        return world.columnLoop(host, hosts.columnMaster(host));
+    }
+
+    @Override
+    public boolean reserved(long host) {
+        return world.controlReserved(host);
+    }
+
+    @Override
+    public List<ControlOutput> channels(long host) {
+        return ControlOutputs.channels(world, hosts, host);
+    }
+
+    @Override
+    public boolean coupled(long source, long host) {
+        return world.controlCoupled(source, host);
+    }
+
+    @Override
+    public ControlSettings.Action action(long sensorHost, long host) {
+        return world.controlAction(sensorHost, host);
+    }
+
+    @Override
+    public Scan.Regulator nativeLaw(UUID key, ControlSettings settings, ControlInput sensor, Sensor.Reading reading,
+                                    ControlOutput output, long unit) {
+        return new HoldLaws(world, samples, key, settings, sensor, reading, output, unit);
+    }
+
+    @Override
+    public ProgramRun.Put inForce(ControlOutput output) {
+        long host = output.host();
+        return switch (output.kind()) {
+            case VALVE_MASS_FLOW, VALVE_VOLUME_FLOW, VALVE_PRESSURE, VALVE_SWITCH -> {
+                var held = plans.valve(host);
+                yield held == null ? null
+                        : new ProgramRun.Put(ControlOutput.of(host, ControlOutputs.valveKind(held)), new HandleWrite.Valve(held));
+            }
+            case HEAT_OUTLET -> value(output, plans.heat(host));
+            case STILL_FIRING -> value(output, plans.firing(host));
+            case STILL_REFLUX -> value(output, plans.reflux(host));
+            // A diverter stays where it was set; a column without a plan runs at its own set rate.
+            case DIVERTER_OUTLET, COLUMN_FEED -> null;
+        };
+    }
+
+    private static ProgramRun.Put value(ControlOutput output, Double value) {
+        return value == null ? null : new ProgramRun.Put(output, new HandleWrite.Value(value));
+    }
+
+    @Override
+    public double seconds() {
+        return world.time().seconds(ControlService.CADENCE);
     }
 
     /** Level controller {@code panel}'s last decision, or null. */
@@ -172,11 +288,11 @@ final class ControlLaw {
         // changes), starts from the valve's own position, the one saved with it.
         if (output.kind() == ControlOutput.Kind.VALVE_SWITCH && memory.cells(ControlTemplates.COMPARE) == null)
             memory = ControlTemplates.switched(memory, s, ((FlowControl.ControlValve) device.control()).massTarget() > 0);
-        var laws = new HoldLaws(world, samples, panel, sensor, reading, output, unit);
+        var laws = new HoldLaws(world, samples, panel.id(), s, sensor, reading, output, unit);
         var pv = Signal.of(measured(s, reading), ControlTemplates.dimension(s.unit()));
         var result = Scan.run(compiled, new Scan.Inputs() {
             @Override
-            public Signal tag(UUID tag) {
+            public Signal tag(UUID tag, Dimension asked) {
                 return tag.equals(sensor.instance()) ? pv : null;
             }
 
@@ -202,19 +318,31 @@ final class ControlLaw {
                 value = Double.NaN;
             else return Decision.noSetpoint("NO SIGNAL");
         }
+        // The law's answer carries its source: a flow target corrected for the series line is a mass flow.
+        return write(output, value, signal.dimension(), device, sensor.instance(), panel.revision(), unit);
+    }
+
+    /**
+     * The write of {@code value} to handle {@code output}, the one rule a box's loop and its program share (brief 3): a control
+     * valve's law, its source the one dimension {@code dimension} names (pressure, volume flow, else mass flow), its other two
+     * targets from {@code device}'s own law, its sensor {@code identity} and its revision {@code revision}; an automated
+     * shutoff valve open (not 0) or closed; a diverter's straight outlet (0) or first side; a heat outlet's temperature, a
+     * still's firing or reflux ratio; column unit {@code unit}'s feed rate. A law the valve's record refuses throws.
+     */
+    static Decision write(ControlOutput output, double value, Dimension dimension, PhysicalFluidTopology.Device device,
+                          UUID identity, long revision, long unit) {
         return switch (output.kind()) {
             case VALVE_MASS_FLOW, VALVE_VOLUME_FLOW, VALVE_PRESSURE -> {
                 var law = (FlowControl.ControlValve) device.control();
-                // The law's answer carries its source: a flow target corrected for the series line is a mass flow.
-                var source = signal.dimension() == Dimension.PRESSURE ? FlowControl.ValveSource.PRESSURE
-                        : signal.dimension() == Dimension.VOLUME_FLOW ? FlowControl.ValveSource.VOLUME_FLOW
+                var source = dimension == Dimension.PRESSURE ? FlowControl.ValveSource.PRESSURE
+                        : dimension == Dimension.VOLUME_FLOW ? FlowControl.ValveSource.VOLUME_FLOW
                         : FlowControl.ValveSource.MASS_FLOW;
                 double target = value;
                 double p = source == FlowControl.ValveSource.PRESSURE ? target : law.targetPressure();
                 double m = source == FlowControl.ValveSource.MASS_FLOW ? target : law.massTarget(),
                         v = source == FlowControl.ValveSource.VOLUME_FLOW ? target : law.volumeTarget();
                 yield Decision.valveLaw(output,
-                        new FlowControl.ControlValve(source, p, m, v, sensor.instance(), panel.revision()));
+                        new FlowControl.ControlValve(source, p, m, v, identity, revision));
             }
             case VALVE_SWITCH -> {
                 boolean open = value != 0;

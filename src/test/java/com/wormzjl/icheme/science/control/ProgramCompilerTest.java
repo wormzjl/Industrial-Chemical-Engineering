@@ -19,7 +19,7 @@ class ProgramCompilerTest {
     private static final UUID LEVEL = new UUID(1, 1), FLOW = new UUID(1, 2), VALVE = new UUID(2, 1), PUMP = new UUID(2, 2);
     private static final ProgramCompiler.Catalog CATALOG = new ProgramCompiler.Catalog() {
         @Override
-        public Dimension tag(UUID tag) {
+        public Dimension tag(UUID tag, Dimension asked) {
             return Map.of(LEVEL, Dimension.LEVEL, FLOW, Dimension.MASS_FLOW).get(tag);
         }
 
@@ -151,7 +151,7 @@ class ProgramCompilerTest {
         assertEquals(List.of(0, 1, 2, 4, 3, 5), compiled.order());
 
         var inputs = new Scan.Inputs() {
-            public Signal tag(UUID tag) { return null; }
+            public Signal tag(UUID tag, Dimension asked) { return null; }
             public Scan.Regulator regulator() { return SearchLaw.LAW; }
         };
         // The which toggle on at the first scan: the delayed wire has no last scan, so it reads what the latch's cells say.
@@ -192,8 +192,30 @@ class ProgramCompilerTest {
         var tags = new HashMap<UUID, Signal>();
         tags.put(LEVEL, Signal.of(2, Dimension.LEVEL));
         assertNotNull(Scan.run(compiled, new Scan.Inputs() {
-            public Signal tag(UUID tag) { return tags.get(tag); }
+            public Signal tag(UUID tag, Dimension asked) { return tags.get(tag); }
             public Scan.Regulator regulator() { return SearchLaw.LAW; }
         }, Scan.Memory.EMPTY, 1));
+    }
+
+    /**
+     * A sum of a plain number and a loop's delayed wire whose real dimension is a level (brief 3 step 3): the first pass
+     * settles the sum as a plain number before the loop's level is known, and the later pass raises it to the level. Without
+     * the raise the strict check refused it as DIMENSION at the sum.
+     */
+    @Test
+    void aSumOfAPlainNumberAndALoopsDelayedLevelIsALevel() {
+        var blocks = List.<Block>of(
+                new Block.Constant("k", Dimension.NUMBER, .1),
+                new Block.Add("add"),
+                new Block.Min("mn"),
+                new Block.Ramp("rmp", 1),
+                new Block.Tag("pv", LEVEL, Dimension.LEVEL),
+                new Block.Publish("pub", "y"));
+        var wires = List.of(new Wire("rmp", 0, "add", 0), new Wire("k", 0, "add", 1), new Wire("add", 0, "mn", 0),
+                new Wire("pv", 0, "mn", 1), new Wire("mn", 0, "rmp", 0), new Wire("rmp", 0, "pub", 0));
+        var compiled = ProgramCompiler.compile(new Program(blocks, wires), CATALOG);
+        assertEquals(List.of(new Wire("rmp", 0, "add", 0)), compiled.delayed());
+        for (int b : new int[] {1, 2, 3})
+            assertEquals(List.of(Dimension.LEVEL), compiled.dimensions().get(b), blocks.get(b).id());
     }
 }
