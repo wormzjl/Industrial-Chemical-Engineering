@@ -30,7 +30,7 @@ public final class EquipmentServices {
     /** The gap between the case's back and a flat support, bridged by its brackets' legs, m; the most it stands off a curved one. */
     static final double STANDOFF = .03, MAX_STANDOFF = .3;
     /** The channel brackets: their height centres from the case's centre, their section, their reach past the case's sides, m. */
-    static final double BRACKET_AT = .12, BRACKET = .041, BRACKET_OVER = .05;
+    static final double BRACKET_AT = .12, BRACKET = .041, BRACKET_OVER = .03;
     /** The post: its 60 mm square's half, its axis behind the case's back; its base plate's half width and thickness, m. */
     static final double POST = .03, POST_BACK = .07, PLATE = .1, PLATE_THICK = .012;
     /** The lid: its inset from the body's edges and how far it stands proud; its screws' radius and inset; the tag plate, m. */
@@ -355,7 +355,8 @@ public final class EquipmentServices {
             case DRUM -> north.orientation().horizontal();
             default -> false;
         })
-            for (int sign : new int[] {-1, 1}) {
+            // A tube-side bypass station's risers drop at the channel end (ExchangerBypassRoute): the rear saddle first.
+            for (int sign : north.exchangerBypass().fitted() && north.exchangerBypass().tube() ? new int[] {1, -1} : new int[] {-1, 1}) {
                 var web = attempt(() -> surface.ray(2, new double[] {north.sizeX() / 2., y, sign < 0 ? 0 : north.sizeZ()}, sign, Set.of(Material.SUPPORT)));
                 if (web == null) continue;
                 var on = fit.onSupport(web, sign < 0 ? 2 : 3, Set.of(Material.SUPPORT));
@@ -394,7 +395,7 @@ public final class EquipmentServices {
         final boolean fe;
         /** Whether a place must clear the equipment's polygons; false only for the last resort. */
         boolean strict = true;
-        /** The native polygons low enough to meet a case, each with its box {x0, y0, z0, x1, y1, z1}. */
+        /** The native polygons low enough to meet a case or its glands' leads, each with its box {x0, y0, z0, x1, y1, z1}. */
         final List<Polygon> low = new ArrayList<>();
         final List<double[]> boxes = new ArrayList<>();
 
@@ -404,7 +405,8 @@ public final class EquipmentServices {
             this.zones = zones;
             this.necks = necks;
             this.fe = fe;
-            double top = CASE_CENTRE + CASE_HEIGHT / 2 + HOOD + .05;
+            // Up to the top of the cell row the case and its glands' leads stand in.
+            double top = Math.floor(CASE_CENTRE) + 1 + .05;
             for (var polygon : surface.polygons) {
                 var b = bounds(polygon.positions());
                 if (b[1] > top) continue;
@@ -488,6 +490,36 @@ public final class EquipmentServices {
                 parts.add(p.box(-CASE_DEPTH / 2 - POST_BACK - PLATE, -CASE_DEPTH / 2 - POST_BACK + PLATE, -PLATE, PLATE, .001 - y, PLATE_THICK - y));
             }
             if (!strict) return true;
+            for (var part : parts)
+                for (int i = 0; i < low.size(); i++)
+                    if (overlap(boxes.get(i), part) && touches(low.get(i).positions(), part)) return false;
+            parts.clear();
+            // A cable's lead runs from each gland out through the structure's own cells to the first free one
+            // (DataPorts.create): nothing of the equipment on that line either.
+            for (int side : fe ? new int[] {-1, 1} : new int[] {-1}) {
+                var socket = p.at(0, side * (CASE_WIDTH / 2 + SOCKET_OUT), 0);
+                var out = scale(p.s(), side);
+                int axis = Math.abs(out[0]) > .5 ? 0 : 2, sign = out[axis] > 0 ? 1 : -1;
+                double ahead = socket[axis] - .075 * sign;
+                int first = sign > 0 ? (int) Math.ceil(ahead) : (int) Math.floor(ahead) - 1;
+                for (int k = 0; k < 8; k++) {
+                    int c = first + sign * k;
+                    var cell = new double[6];
+                    for (int a = 0; a < 3; a++) {
+                        double at = a == axis ? c : Math.floor(socket[a]);
+                        cell[a] = at + 1e-4;
+                        cell[a + 3] = at + 1 - 1e-4;
+                    }
+                    // A cell of the structure: one the equipment's polygons or the case itself reach.
+                    boolean own = overlap(whole, cell);
+                    for (int i = 0; i < low.size() && !own; i++) own = overlap(boxes.get(i), cell) && touches(low.get(i).positions(), cell);
+                    if (!own) break;
+                    var line = p.box(-across, across, side * CASE_WIDTH / 2, side * CASE_WIDTH / 2, -across, across);
+                    line[axis] = cell[axis];
+                    line[axis + 3] = cell[axis + 3];
+                    parts.add(line);
+                }
+            }
             for (var part : parts)
                 for (int i = 0; i < low.size(); i++)
                     if (overlap(boxes.get(i), part) && touches(low.get(i).positions(), part)) return false;
@@ -597,7 +629,7 @@ public final class EquipmentServices {
                 mesh.disc(new Frame(p.at(d + LID, a * (w - SCREW_INSET), b * (h - SCREW_INSET)), n, new double[] {0, 1, 0}),
                         SCREW, .0004, 6, 1, Material.BOLT_FACE);
         var tag = p.box(d + LID, d + LID + TAG, -TAG_HALF_WIDTH, TAG_HALF_WIDTH, h - TAG_DROP - TAG_HALF_HEIGHT, h - TAG_DROP + TAG_HALF_HEIGHT);
-        mesh.box(lo(tag), hi(tag), ALL_FACES & ~(1 << (front ^ 1)), Material.INSTRUMENT_STEEL);
+        mesh.box(lo(tag), hi(tag), ALL_FACES & ~(1 << (front ^ 1)), Material.SHAFT);
         // The rain hood over the top, past the front and both sides, and its front lip.
         var hood = p.box(-d, d + HOOD_OVER, -w - HOOD_OVER, w + HOOD_OVER, h, h + HOOD);
         mesh.box(lo(hood), hi(hood), ALL_FACES, Material.SERVICE_CASE);
@@ -677,17 +709,51 @@ public final class EquipmentServices {
     }
 
     /**
-     * A conduit from the case's back, high on its FE side, to {@code target}: straight back, up or down to the target's
-     * height, across behind the case, then along to the target's station and across to it. Where the target lies ahead of
-     * the case's back, the run along passes the case wide of both glands' room.
+     * A conduit from the case's back, high on its FE side, to {@code target}: straight back, then behind the case, under it
+     * or over it to the target's station and across to it, the first of these that stays out of both glands' room.
      */
     private static void run(Mesh mesh, Place p, double[] target) {
         var offset = sub(target, p.centre());
-        double side = dot(offset, p.s()), ahead = dot(offset, p.n()), back = -CASE_DEPTH / 2 - FEED_OUT,
-                clear = CASE_WIDTH / 2 + SOCKET_OUT + GLAND_TIP + GLAND_ROOM + .05;
-        double wide = ahead > back && Math.abs(side) < clear ? (side < 0 ? -clear : clear) : side, up = target[1] - p.centre()[1];
-        var points = List.of(p.at(-CASE_DEPTH / 2, .09, .1), p.at(back, .09, .1), p.at(back, .09, up), p.at(back, wide, up), p.at(ahead, wide, up), target);
+        double side = dot(offset, p.s()), ahead = dot(offset, p.n()), back = -CASE_DEPTH / 2 - FEED_OUT, up = target[1] - p.centre()[1];
+        double over = Math.max(up, CASE_HEIGHT / 2 + HOOD + .15), under = Math.min(up, -CASE_HEIGHT / 2 - .15);
+        var start = List.of(p.at(-CASE_DEPTH / 2, .09, .1), p.at(back, .09, .1));
+        var routes = new ArrayList<List<double[]>>();
+        if (ahead <= back) routes.add(List.of(p.at(back, .09, up), p.at(back, side, up), target));
+        for (double y : up < 0 ? new double[] {under, over} : new double[] {over, under})
+            routes.add(List.of(p.at(back, .09, y), p.at(ahead, .09, y), p.at(ahead, side, y), target));
+        double reach = CASE_WIDTH / 2 + SOCKET_OUT + GLAND_TIP + GLAND_ROOM, across = GLAND_RADIUS + .01 + FEED;
+        var rooms = List.of(p.box(-across, across, -reach, -CASE_WIDTH / 2, -across, across), p.box(-across, across, CASE_WIDTH / 2, reach, -across, across));
+        var chosen = routes.getFirst();
+        search:
+        for (var route : routes) {
+            var points = new ArrayList<>(start);
+            points.addAll(route);
+            for (int i = 1; i < points.size(); i++)
+                for (var room : rooms)
+                    if (crosses(points.get(i - 1), points.get(i), room)) continue search;
+            chosen = route;
+            break;
+        }
+        var points = new ArrayList<>(start);
+        points.addAll(chosen);
         for (int i = 1; i < points.size(); i++) tube(mesh, points.get(i - 1), points.get(i));
+    }
+
+    /** Whether the segment from {@code a} to {@code b} passes through the box {x0, y0, z0, x1, y1, z1}. */
+    private static boolean crosses(double[] a, double[] b, double[] box) {
+        double t0 = 0, t1 = 1;
+        for (int k = 0; k < 3; k++) {
+            double d = b[k] - a[k];
+            if (Math.abs(d) < 1e-12) {
+                if (a[k] <= box[k] || a[k] >= box[k + 3]) return false;
+                continue;
+            }
+            double u = (box[k] - a[k]) / d, v = (box[k + 3] - a[k]) / d;
+            t0 = Math.max(t0, Math.min(u, v));
+            t1 = Math.min(t1, Math.max(u, v));
+            if (t0 >= t1) return false;
+        }
+        return true;
     }
 
     /** A straight conduit from {@code a} to {@code b}, each end run on by its radius to close the bends. */
@@ -748,10 +814,11 @@ public final class EquipmentServices {
         return n[0] > .5 ? 5 : n[0] < -.5 ? 4 : n[2] > .5 ? 3 : 2;
     }
 
+    /** Whether {@code box} lies inside the frame, 10 mm in from its faces (a face on a frame face could fall to the cell outside). */
     private static boolean fits(EquipmentShape shape, double[] box) {
         int[] size = {shape.sizeX(), shape.sizeY(), shape.sizeZ()};
         for (int a = 0; a < 3; a++)
-            if (box[a] < -.00001 || box[a + 3] > size[a] + .00001) return false;
+            if (box[a] < (a == 1 ? -1e-6 : .01) || box[a + 3] > size[a] - .01) return false;
         return true;
     }
 
