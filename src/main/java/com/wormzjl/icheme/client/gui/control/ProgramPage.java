@@ -139,13 +139,15 @@ public final class ProgramPage {
 
     /**
      * The simple form's page keys, its column's first rows: Simple, latched, and Program; where the box runs a program
-     * ({@code holds}), a line says the form does not run.
+     * ({@code holds}), a line says the form does not run; {@code note} (null: none), the drop to the form pending (amber) or
+     * refused ({@code refused}, red).
      */
-    public static List<Column.Row> simpleKeys(boolean holds, HeatControlColumn.Texts t) {
+    public static List<Column.Row> simpleKeys(boolean holds, @Nullable String note, boolean refused, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
         rows.add(new Column.Buttons(List.of(
                 new Column.Button("page:simple", t.get(KEY + "simple"), true, t.get(KEY + "simple.hint"), true),
                 new Column.Button("page:program", t.get(KEY + "program"), true, t.get(KEY + "program.hint")))));
+        if (note != null) rows.add(new Column.Paragraph(note, refused ? Palette.RED : Palette.WARN));
         if (holds) rows.add(new Column.Paragraph(t.get(KEY + "runs_program"), Palette.WARN));
         return rows;
     }

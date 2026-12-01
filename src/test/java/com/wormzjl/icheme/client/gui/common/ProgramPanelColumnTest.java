@@ -125,7 +125,9 @@ class ProgramPanelColumnTest {
         }
         for (var kind : BlockKinds.Kind.values()) texts.get(kind.key());
         for (var d : Dimension.values()) texts.get("control.program.dimension." + d.name().toLowerCase(java.util.Locale.ROOT));
-        for (var key : List.of("on", "off", "push", "bad", "pick_reading", "pick_handle")) texts.get("control.program." + key);
+        for (var key : List.of("on", "off", "push", "bad", "pick_reading", "pick_handle", "press_pending", "drop_pending", "drop_refused", "unwired"))
+            texts.get("control.program." + key);
+        ProgramPage.simpleKeys(true, "note", true, texts);
         assertEquals(Set.of(), texts.missing);
         assertTrue(texts.asked.size() > 150, "the cases ask for the page's texts: " + texts.asked.size());
     }

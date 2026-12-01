@@ -281,7 +281,7 @@ final class ControlPageSheets {
     static void simple(GuiPrototypes.Door d) {
         var layout = ControlColumns.layout(d.w + 8, d.h + 8, false);
         d.skin.title(d.c, 10, 10, "Control Box");
-        var rows = new ArrayList<Column.Row>(ProgramPage.simpleKeys(false, TEXTS));
+        var rows = new ArrayList<Column.Row>(ProgramPage.simpleKeys(false, null, false, TEXTS));
         rows.addAll(ControlColumns.loop(new ControlColumns.View(true, "%", "m", false, "L-0007 Hot tank level", "46.2", "CV-0012", "CONTROLLING", true,
                 ControlColumns.Variable.LEVEL), null, true, (k, a) -> TEXTS.get(k, a)));
         column(d, rows, layout.areas().getFirst(), Map.of("name", "LIC-0002", "target", "50.0"));

@@ -478,7 +478,9 @@ final class ControlProgramPage {
         var b = b();
         if (confirmSimple) return tr(ProgramPage.KEY + "confirm_simple");
         if (!b.reply().isEmpty()) return b.refused() == null ? b.reply() : tr(ProgramPage.KEY + "refused", b.reply());
+        // A queued Apply or press shows as pending until the engine answers it.
         if (session.applying()) return tr("control.pending");
+        if (session.pressing() != null) return tr(ProgramPage.KEY + "press_pending", session.pressing());
         if (notice != null) return notice;
         if (b.moved()) return tr(ProgramPage.KEY + "moved");
         int n = editor().draft().nodes().size();
@@ -493,8 +495,22 @@ final class ControlProgramPage {
     private int tone() {
         var b = b();
         if (!b.reply().isEmpty()) return Palette.RED;
-        if (confirmSimple || notice != null || b.moved() || b.dirty()) return Palette.WARN;
+        if (confirmSimple || session.applying() || session.pressing() != null || notice != null || b.moved() || b.dirty()) return Palette.WARN;
         return Palette.ACCENT;
+    }
+
+    /**
+     * What the simple form's page says of the shown box's drop to it (the switch is at once, the drop an engine event): pending
+     * until answered, then a refusal's words; null for none. Its colour: {@link #simpleNoteRefused}.
+     */
+    @Nullable String simpleNote() {
+        if (session.dropping()) return tr(ProgramPage.KEY + "drop_pending");
+        var refused = b().dropReply();
+        return refused == null ? null : tr(ProgramPage.KEY + "drop_refused", refused);
+    }
+
+    boolean simpleNoteRefused() {
+        return !session.dropping() && b().dropReply() != null;
     }
 
     // ---- input ------------------------------------------------------------------------------------------------------------

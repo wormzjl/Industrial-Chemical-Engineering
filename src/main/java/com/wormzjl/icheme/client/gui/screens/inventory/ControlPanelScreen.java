@@ -490,9 +490,10 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         return loop;
     }
 
-    /** The simple form's page keys (brief 5). */
-    private static List<Column.Row> pageKeys(CompoundTag row) {
-        return com.wormzjl.icheme.client.gui.control.ProgramPage.simpleKeys(ControlProgramPage.holds(row), ControlPanelScreen::tr);
+    /** The simple form's page keys (brief 5), with the drop to the form pending or refused. */
+    private List<Column.Row> pageKeys(CompoundTag row) {
+        return com.wormzjl.icheme.client.gui.control.ProgramPage.simpleKeys(ControlProgramPage.holds(row), program.simpleNote(), program.simpleNoteRefused(),
+                ControlPanelScreen::tr);
     }
 
     private static String sensorHint(CompoundTag input) {
@@ -771,7 +772,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 + "/" + (converterTag() == null ? "" : converterFields(converterTag()))
                 + "/" + (converterTag() == null ? "" : converterMode(converterTag()))
                 + "/" + converterPending() + "/" + loopPending(selected) + "/" + menu.player().mayBuild()
-                + "/" + (page.equals("program") ? program.signature() : ControlProgramPage.holds(selected()));
+                + "/" + (page.equals("program") ? program.signature() : ControlProgramPage.holds(selected()) + ":" + program.simpleNote());
     }
 
     private static List<Object> converterFields(CompoundTag view) {
