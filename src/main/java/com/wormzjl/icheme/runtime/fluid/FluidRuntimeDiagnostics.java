@@ -96,6 +96,9 @@ public final class FluidRuntimeDiagnostics {
      * nanoseconds the serving ticks spent. */
     public static final LongAdder realignChunks=new LongAdder(),realignChecked=new LongAdder(),realignPlaced=new LongAdder(),
             realignRestated=new LongAdder(),realignHeld=new LongAdder(),realignReleased=new LongAdder(),realignNanos=new LongAdder();
+    /** The controllers (batch 2026-12-01-control-system, brief 4): boxes scanned, at a decision point or a cadence; hosts whose
+     * plan a commit of the plans changed; islands those changes woke. */
+    public static final LongAdder controlScans=new LongAdder(),controlWrites=new LongAdder(),controlWakes=new LongAdder();
 
     private static final Map<String,LongAdder> COUNTERS=counters();
     private static Map<String,LongAdder> counters() {
@@ -118,6 +121,7 @@ public final class FluidRuntimeDiagnostics {
         map.put("topologyBatches",topologyBatches);map.put("topologyEvents",topologyEvents);map.put("compiledDevices",compiledDevices);
         map.put("realignChunks",realignChunks);map.put("realignChecked",realignChecked);map.put("realignPlaced",realignPlaced);map.put("realignRestated",realignRestated);
         map.put("realignHeld",realignHeld);map.put("realignReleased",realignReleased);map.put("realignNanos",realignNanos);
+        map.put("controlScans",controlScans);map.put("controlWrites",controlWrites);map.put("controlWakes",controlWakes);
         return Collections.unmodifiableMap(map);
     }
 

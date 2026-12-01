@@ -118,7 +118,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
     final com.wormzjl.icheme.runtime.instrument.InstrumentService instruments;
     private final com.wormzjl.icheme.runtime.control.ControlFacts controlFacts;
     private com.wormzjl.icheme.runtime.control.ControlService controls;
-    public com.wormzjl.icheme.runtime.control.ControlService controls(){owned();if(controls==null)controls=new com.wormzjl.icheme.runtime.control.ControlService(this,controlFacts);return controls;}
+    /** The control service, built at its first use; its scans at the decision points are wired here (control system, brief 4). */
+    public com.wormzjl.icheme.runtime.control.ControlService controls(){owned();if(controls==null){controls=new com.wormzjl.icheme.runtime.control.ControlService(this,controlFacts);
+        controls.owners(registry::owner);runtime.coordinator().controlDecisions(controls::decide);}return controls;}
     public com.wormzjl.icheme.runtime.instrument.InstrumentService instruments(){owned();return instruments;}
     boolean closed;
     private long lastDebugChat=Long.MIN_VALUE;
@@ -2811,6 +2813,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // A phase hold has its own, rate-limited line with the full detail (phaseHeld); every other hold keeps this one.
         data.setDirty();var ids=new HashSet<Long>();for(var snapshot:changed){ids.add(snapshot.id());if(snapshot.status().startsWith("HELD")&&!snapshot.status().startsWith(com.wormzjl.icheme.runtime.ProcessSolveJobs.PHASE_HOLD)){IChemE.LOGGER.warn("fluid_island={} committed_tick={} status={}",snapshot.id(),snapshot.clock().committedTick(),snapshot.status());
             holdLine(snapshot.id(),snapshot.clock().committedTick(),snapshot.status());}}
+        // The controllers' mark only (control system, brief 4): the boxes on these islands scan at the next decision point.
+        if(controls!=null)controls.committed(ids);
         noticeUnsolvable(changed);
         // Only loaded devices are marked; their bucket presents them. A publication itself pushes nothing.
         for(long island:ids)for(long physical:registry.members(island))markDeviceAndExchangerPartner(physical);

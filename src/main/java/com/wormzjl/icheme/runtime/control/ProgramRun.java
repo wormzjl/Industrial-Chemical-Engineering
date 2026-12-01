@@ -35,7 +35,7 @@ import java.util.UUID;
  * very handle, is a native pair: the engine's law ({@link HoldLaws}) after the simple form's remaining checks, each a refusal
  * of the hold. Every other hold runs {@link SearchLaw#LAW} on its own cells; a hold whose only handle is closed does not
  * run.</li>
- * <li>One scan on the box's cells, {@link Plant#seconds} long.</li>
+ * <li>One scan on the box's cells, over the process seconds since the box's last scan (0 at its first).</li>
  * <li>Writes, each open handle: a good signal through {@link ControlLaw#write}, the rule both forms share (a native pair's
  * valve as the simple form's; any other valve write of its handle's own source, a negative or non-finite target refused as
  * {@link #INVALID_SETTINGS}); a bad signal, or one a refusal left unwritten, takes the handle's fail action (VALUE its value,
@@ -83,9 +83,6 @@ final class ProgramRun {
 
         /** The plan in force for handle {@code output} (as the simple form keeps it as its last setpoint), or null. */
         Put inForce(ControlOutput output);
-
-        /** A cadence's process seconds. */
-        double seconds();
     }
 
     /** A plan put again: the handle it is kept under and its write. */
@@ -185,9 +182,12 @@ final class ProgramRun {
         return new Result(held ? status + LAST_SETPOINT : status, writes, memory);
     }
 
-    /** Box {@code panel}'s program {@code facts} (revision {@code revision}, compiled as {@code compiled}) at one cadence. */
+    /**
+     * Box {@code panel}'s program {@code facts} (revision {@code revision}, compiled as {@code compiled}) at one scan, which
+     * covers {@code seconds} of process time (brief 4: those since the box's last scan, 0 at its first).
+     */
     static Result run(Plant plant, UUID panel, long revision, ProgramFacts facts, ProgramCompiler.Compiled compiled,
-                      Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings, Scan.Memory memory) {
+                      Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings, Scan.Memory memory, double seconds) {
         var program = facts.program();
         var blocks = program.blocks();
         // 2. Handles before the scan.
@@ -234,7 +234,7 @@ final class ProgramRun {
             public Scan.Regulator regulator() {
                 return regulator;
             }
-        }, memory, plant.seconds());
+        }, memory, seconds);
         // 5. Writes.
         var byHandle = new HashMap<ControlOutput, Pair>();
         for (var pair : pairs.values()) byHandle.put(pair.output(), pair);

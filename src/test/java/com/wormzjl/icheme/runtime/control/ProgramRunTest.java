@@ -89,7 +89,6 @@ class ProgramRunTest {
         }
 
         public ProgramRun.Put inForce(ControlOutput output) { return inForce.get(output); }
-        public double seconds() { return 5; }
     }
 
     private static Sensor.Reading reading(ControlInput input, double value, double secondary) {
@@ -120,7 +119,7 @@ class ProgramRunTest {
         }
 
         ProgramRun.Result scan() {
-            var result = ProgramRun.run(plant, BOX, 7, facts, facts.compile(), sensors, readings, memory);
+            var result = ProgramRun.run(plant, BOX, 7, facts, facts.compile(), sensors, readings, memory, 5);
             memory = result.memory();
             return result;
         }

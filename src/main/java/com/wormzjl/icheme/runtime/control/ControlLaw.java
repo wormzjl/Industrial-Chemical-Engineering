@@ -92,6 +92,8 @@ final class ControlLaw implements ProgramRun.Plant {
      * State, never saved: a program's cells are facts as well ({@link ControlFacts#cells}).
      */
     private final Map<UUID, Scan.Memory> memories = new HashMap<>();
+    /** The online tick of each box program's last scan (brief 4). State, never saved: after a load the first scan covers 0 s. */
+    private final Map<UUID, Long> scannedAt = new HashMap<>();
 
     ControlLaw(FluidWorldAuthority world, ControlHosts hosts, ControlPlans plans) {
         this.world = world;
@@ -121,6 +123,7 @@ final class ControlLaw implements ProgramRun.Plant {
         samples.stills().remove(panel);
         programs.remove(panel);
         memories.remove(panel);
+        scannedAt.remove(panel);
         saved.remove(panel);
         var keys = holdKeys.remove(panel);
         if (keys != null)
@@ -148,7 +151,11 @@ final class ControlLaw implements ProgramRun.Plant {
         for (var block : panel.program().program().blocks())
             if (block instanceof Block.Hold) keys.add(ProgramRun.key(panel.id(), block.id()));
         var memory = ProgramRun.memory(cells, memories.getOrDefault(panel.id(), Scan.Memory.EMPTY));
-        var result = ProgramRun.run(this, panel.id(), panel.revision(), panel.program(), compiled, sensors, readings, memory);
+        // The scan covers the process time since the box's last (brief 4): its timers, ramps and totalizers count real time.
+        long now = world.onlineTick();
+        Long last = scannedAt.put(panel.id(), now);
+        double seconds = last == null ? 0 : world.time().seconds(now - last);
+        var result = ProgramRun.run(this, panel.id(), panel.revision(), panel.program(), compiled, sensors, readings, memory, seconds);
         memories.put(panel.id(), result.memory());
         return result;
     }
@@ -221,11 +228,6 @@ final class ControlLaw implements ProgramRun.Plant {
 
     private static ProgramRun.Put value(ControlOutput output, Double value) {
         return value == null ? null : new ProgramRun.Put(output, new HandleWrite.Value(value));
-    }
-
-    @Override
-    public double seconds() {
-        return world.time().seconds(ControlService.CADENCE);
     }
 
     /** Level controller {@code panel}'s last decision, or null. */
