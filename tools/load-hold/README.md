@@ -32,3 +32,25 @@ read the lines from `build/test-results/test/`, and remove the copy.
 - 2026-11-17: `LoadHoldScratchTest`, the crude island's round-deadline hold (batch `2026-11-16-review-plant-sizing`).
 - 2026-11-28: the two readbacks of world run 2's save (batch `2026-11-27-port-lines-and-desalter-unit`: the port lines'
   pressures, and the coolers' tube duties that led to F2).
+- 2026-12-01: `reader/`, the readers without Gradle (batch `2026-12-01-fouling-step-cold-restart`: the owner's test
+  world, read while its client ran).
+
+## Readers without Gradle (batch `2026-12-01-fouling-step-cold-restart`)
+
+`reader/`: four classes that decode a copied save's `data/` folder with plain `java` against a checkout's built classes
+(`build/classes/java/main`, the dev run's classpath file), for when a dev client is running and no Gradle run is allowed.
+They print and assert nothing. The time factor is 4 and the package `icheme:refinery`, as written in each class.
+
+- `StartupReader <data> [island=<id> ...] [all] [pipes]`: the last save: every island's clock, status and shape, the
+  column unit's stations, accounts and table ticks, the desalter unit, a held or named island node by node, and the unit
+  headers of every pack file present.
+- `OldPack <data> <pack> <online tick> [<island>=<committed> ...] [detail=<id> ...]`: an older pack still on disk, read
+  with the last core's string table: its world facts and its awake islands (a certified island needs its index row and
+  is skipped). The online tick and each island's committed tick are not in the pack: give them (the log's hold line has
+  the committed tick).
+- `Revs <data> <pack>@<tick> ...`: the registrations with a revision above 0 in each pack, the core's index rows and
+  package table. A diff of two packs shows which devices an event edited.
+- `Walls <data> <pack>@<tick> ...`: each heat side's wall facts (fouling, salt, coke) and the deposit level they give.
+
+Run: `bash tools/load-hold/reader/run.sh <checkout with build/> tmp/<name>/reader <Class> tmp/<name>/data [args]`.
+Copy the save's `data/` folder first: the game deletes a pack once two later saves no longer name it.
