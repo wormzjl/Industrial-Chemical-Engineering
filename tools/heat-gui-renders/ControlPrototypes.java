@@ -39,6 +39,10 @@ public final class ControlPrototypes {
         var jar = Path.of(args.length > 2 ? args[2] : "build/moddev/artifacts/neoforge-21.1.219-client-extra-aka-minecraft-resources.jar");
         HeatDiagramRender.font = Files.exists(jar) ? HeatDiagramRender.GameFont.load(jar) : null;
 
+        if (System.getProperty("only", "").equals("trends")) {
+            trends(out);
+            return;
+        }
         // Sheets 01 to 07 as shipped (brief 5): drawn through the shipped classes, at every size, light and dark.
         ControlPageSheets.render(out);
         SimulatorPrototypes.both(out, "08-alarms", 464, 254, (d, s) -> alarms(d),
@@ -57,6 +61,15 @@ public final class ControlPrototypes {
         SimulatorPrototypes.both(out, "11-dcs-tags", 624, 344, (d, s) -> dcsTags(d),
                 "The DCS's Tags page: every reading on its data network",
                 List.of("ID letters: P pressure, T temperature, F flow, L level, N speed, A analysis (the composition sensor), W power, X state. Read by names the controllers that use the tag."));
+        trends(out);
+    }
+
+    /** Sheet 13 alone with {@code -Donly=trends}. */
+    static void trends(Path out) throws Exception {
+        SimulatorPrototypes.both(out, "13-dcs-trends", 624, 344, (d, s) -> dcsTrends(d),
+                "The DCS's Trends page: chosen readings over time",
+                List.of("Up to 8 readings a console, each on its own scale from its least to its most over the span; a row's colour and number are its line's. The right edge is now. The cursor follows the pointer.",
+                        "The server keeps one point every 5 seconds of play time for the readings a console plots, for the last 2 hours, while the world runs; it is not saved: after a restart the plot starts empty. A reading with no signal leaves a gap."));
     }
 
     static BufferedImage page(int w, int h, Skin skin, java.util.function.BiConsumer<GuiPrototypes.Door, Skin> body) {
@@ -443,6 +456,90 @@ public final class ControlPrototypes {
                 new String[]{"T-0019", "Stripper feed", "-", "NO SIGNAL", "pipe", "TIC-0015"}, new String[]{"W-0003", "P-101 power", "37.2 kW", "GOOD", "M-0003", ""});
         table(d, box, cols, rows, -1, new int[]{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Palette.RED, 0});
         pages(d, bottom - 19, "1 / 8");
+        plainFooter(d, true, "Close");
+    }
+
+    // ---- The DCS's Trends page (owner decision D9): a design sheet, nothing of it built ----
+
+    /** A reading on the plot: its place in the legend is its number; {@code shape} its value over the span, 0 the oldest point, 1 now. */
+    record Pen(String id, String name, String unit, String on, int colour, double least, double most, java.util.function.DoubleUnaryOperator shape) {
+    }
+
+    static String number(double v) {
+        return String.format(java.util.Locale.ROOT, Math.abs(v) >= 100 ? "%.0f" : Math.abs(v) >= 10 ? "%.1f" : "%.2f", v);
+    }
+
+    static void dcsTrends(GuiPrototypes.Door d) {
+        d.title("DCS");
+        d.name("Control room 1", true);
+        String[] tabs = {"Loops", "Tags", "Handles", "Alarms", "Trends", "Equipment", "Power"};
+        int tw = (d.w - 20 - 4 * (tabs.length - 1)) / tabs.length;
+        for (int i = 0; i < tabs.length; i++) d.skin.button(d.c, new Rect(10 + i * (tw + 4), 29, tw, 18), tabs[i], i == 4 ? Skin.Press.CURRENT : Skin.Press.REST, false);
+        d.skin.status(d.c, new Rect(10, 59, d.w - 20, 9), "4 readings on the plot. The last 30 minutes of play time, one point every 5 seconds.", Palette.ACCENT);
+        var c = d.c;
+        int bottom = d.h - 38;
+        String[] spans = {"5 minutes", "30 minutes", "2 hours"};
+        int x = 10;
+        for (int i = 0; i < spans.length; i++) {
+            int bw = d.m.width(spans[i]) + 14;
+            d.skin.button(c, new Rect(x, 72, bw, 16), spans[i], i == 1 ? Skin.Press.CURRENT : Skin.Press.REST, false);
+            x += bw + 4;
+        }
+        String[] keys = {"Add a reading", "Remove"};
+        x = d.w - 10;
+        for (int i = keys.length - 1; i >= 0; i--) {
+            int bw = d.m.width(keys[i]) + 14;
+            x -= bw;
+            d.skin.button(c, new Rect(x, 72, bw, 16), keys[i], Skin.Press.REST, false);
+            x -= 4;
+        }
+        var pens = List.of(
+                new Pen("T-0012", "Mix temperature", "°C", "pipe", Palette.TEAL, 58.0, 68.0, t -> t < .4 ? 58.4 : 64.6 - 6.2 * Math.exp(-(t - .4) * 14) * Math.cos((t - .4) * 30)),
+                new Pen("F-0031", "Hot valve flow", "kg/s", "FV-0004", Palette.YELLOW, 3.5, 5.5, t -> t < .4 ? 3.80 : 5.14 - 1.34 * Math.exp(-(t - .4) * 22)),
+                new Pen("L-0007", "Hot tank level", "%", "V-101", 0xFF5AA9E6, 30.0, 55.0, t -> t < .4 ? 52.0 - 8 * t : 48.8 - 24.3 * (t - .4)),
+                new Pen("P-0021", "Filter inlet", "bar", "pipe", 0xFFC792EA, 4.6, 5.0, t -> 4.74 + .08 * t + .015 * Math.sin(t * 40)));
+        int legend = 14 + 12 * pens.size() + 18;
+        var plot = d.well(new Rect(5, 91, d.w - 10, bottom - 91 - legend - 4));
+        int y0 = plot.y() + 4, y1 = plot.bottom() - 13, x0 = plot.x() + 2, x1 = plot.right() - 3;
+        // The grid: four levels, a line every 10 minutes with its time under it; the plot's right edge is now.
+        for (int i = 0; i <= 4; i++) c.hLine(x0, x1, y0 + (y1 - y0) * i / 4, i == 4 ? Palette.LINE : 0xFF2C3A43);
+        String[] times = {"30 minutes ago", "20", "10", "now"};
+        for (int i = 0; i < times.length; i++) {
+            int gx = x0 + (x1 - x0) * i / (times.length - 1);
+            c.vLine(gx, y0 - 1, y1 + 1, 0xFF2C3A43);
+            c.text(times[i], i == 0 ? gx + 2 : i == times.length - 1 ? gx - d.m.width(times[i]) - 1 : gx - d.m.width(times[i]) / 2, y1 + 3, Palette.MUTED);
+        }
+        // Each reading on its own scale, least to most over the span; its number stands at its oldest point.
+        double cursor = .6;
+        var at = new String[pens.size()];
+        for (int p = 0; p < pens.size(); p++) {
+            var pen = pens.get(p);
+            int last = Integer.MIN_VALUE;
+            for (int px = x0; px <= x1; px++) {
+                double t = (px - x0) / (double) (x1 - x0), v = pen.shape().applyAsDouble(t);
+                int py = (int) Math.round(y1 - (v - pen.least()) / (pen.most() - pen.least()) * (y1 - y0));
+                c.fill(px, Math.min(py, last == Integer.MIN_VALUE ? py : last), px + 1, Math.max(py, last == Integer.MIN_VALUE ? py : last) + 1, pen.colour());
+                if (px == x0) c.text(String.valueOf(p + 1), px + 2, py - 9, pen.colour());
+                last = py;
+            }
+            at[p] = number(pen.shape().applyAsDouble(cursor));
+        }
+        // The cursor follows the pointer: its time at its top, each reading's value there in the table.
+        int cx = x0 + (int) Math.round((x1 - x0) * cursor);
+        c.vLine(cx, y0 - 1, y1 + 1, Palette.TEXT);
+        c.text("12 minutes ago", cx + 3, y0, Palette.TEXT);
+        var table = d.well(new Rect(5, bottom - legend, d.w - 10, legend));
+        var cols = List.of(new Col("", 14, false), new Col("ID", 50, false), new Col("Name", 150, false), new Col("Now", 78, true), new Col("At the cursor", 92, true),
+                new Col("Least", 70, true), new Col("Most", 70, true), new Col("On", 70, false));
+        var rows = new ArrayList<String[]>();
+        var tones = new int[pens.size()];
+        for (int p = 0; p < pens.size(); p++) {
+            var pen = pens.get(p);
+            rows.add(new String[]{String.valueOf(p + 1), pen.id(), pen.name(), number(pen.shape().applyAsDouble(1)) + " " + pen.unit(), at[p] + " " + pen.unit(),
+                    number(pen.least()), number(pen.most()), pen.on()});
+            tones[p] = pen.colour();
+        }
+        table(d, table, cols, rows, -1, tones);
         plainFooter(d, true, "Close");
     }
 

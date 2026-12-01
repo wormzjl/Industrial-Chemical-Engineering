@@ -498,6 +498,17 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   today and gets no handle; a column's, a still's, a converter's and a desalter's set points wait for a fourth part.
   It is sent after brief 8's branch is reviewed and merged.
 
+- 2026-12-02, 00:53: the DCS's Trends page drawn as a design sheet (D9: "its sheet is drawn and shown first"):
+  `tmp/control-prototypes/13-dcs-trends.png`, from `tools/heat-gui-renders/ControlPrototypes.java`
+  (`-Donly=trends`), light and dark at 624 by 344. Nothing of it is built; the owner has not seen it. The main
+  thread's choices: up to 8 readings a console, chosen with the reading picker; each on its own scale, least to
+  most over the span; spans of 5 minutes, 30 minutes and 2 hours of play time; a cursor that follows the pointer,
+  its values in the table; a row's colour and number are its line's (never colour alone). The server keeps one point
+  a reading every publication (5 s of play time) for 2 hours, for the readings a console plots, with or without an
+  open screen; the history is state that is not saved (a restart starts the plot empty; a reading with no signal
+  leaves a gap); a console's chosen readings are a fact (an appended field of its panel). The DCS gains a seventh
+  tab, Trends, between Alarms and Equipment.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
