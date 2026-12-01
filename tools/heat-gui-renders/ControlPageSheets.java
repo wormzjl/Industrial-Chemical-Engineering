@@ -140,11 +140,13 @@ final class ControlPageSheets {
         for (int i = 0; i < tabs.length; i++)
             d.skin.button(d.c, new Rect(slots.get(i).x(), 29, slots.get(i).width(), 18), TEXTS.get(tabs[i]), i == 0 ? Skin.Press.CURRENT : Skin.Press.REST, false);
         d.status("Holding 3.42 kg/s for LIC-0020.", Palette.ACCENT);
-        var lead = DeviceColumn.sensors(List.of(new DeviceColumn.SensorChoice("L-0007 Hot tank level", null, true, DeviceColumn.SENSOR_KEY + LEVEL)), true, GuiPrototypes.TEXTS);
-        var in = new DeviceColumn.Input(TopologyCompiler.Kind.VALVE, true, false, true, "bar", "°C", "/s", DeviceColumn.Valve.MASS_FLOW,
+        // The valve's own Sensor group lists what ValveSignal.choices sends: its pressure probes and flowmeters, "<label> / <KIND>".
+        // None is selected: the valve's own law stands open and its own controller (Auto) holds the level through its plan.
+        var lead = DeviceColumn.sensors(List.of(new DeviceColumn.SensorChoice("FT-0021 / FLOW", null, false, DeviceColumn.SENSOR_KEY + FLOW)), true, GuiPrototypes.TEXTS);
+        var in = new DeviceColumn.Input(TopologyCompiler.Kind.VALVE, true, false, true, "bar", "°C", "/s", DeviceColumn.Valve.UNCONFIGURED,
                 new DeviceColumn.Opening(0.43, "CONTROLLING"), false, null, null, lead, null,
                 List.of(GuiPrototypes.meter("temperature", "64.6", "°C"), GuiPrototypes.meter("throughput", "3.42", "kg/s")), null, null);
-        GuiPrototypes.device(d, in, DeviceColumn.rows(in, GuiPrototypes.TEXTS), Map.of("massFlow", "3.42"));
+        GuiPrototypes.device(d, in, DeviceColumn.rows(in, GuiPrototypes.TEXTS), Map.of());
         SimulatorPrototypes.unitFooter(d, "Apply");
     }
 
