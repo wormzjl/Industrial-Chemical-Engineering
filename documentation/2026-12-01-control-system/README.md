@@ -180,6 +180,15 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   any other tag is held by the search law on any handle. The thread makes that one change in `ProgramRun` and states
   the tests that move.
 
+- 2026-12-01: the `control-page` thread fixed the selector (`dfb2981ed` on its branch, tools only: a changed constant's
+  users are scanned with comments stripped). Its report: picks 558 before, 447 after; no pick names `MachineDuty`; the
+  nine network classes that use `NetworkProtocol.VERSION` in code keep their reason. The 447 are 215 loaders of
+  `IslandCoordinator` (brief 4), 183 readers of `en_us.json`, 9 of `ControlFacts`, 8 by the deterministic math scan, 4
+  own sources: no load set was saved on the branch since `main`, so every class counts again, though 261 passed at its
+  code. It asked: run all 447, or save its closing run into the shared load map first. Answered: save into a private
+  copy of the map (`LANE_MAP`, in its own `tmp/`), select again, run what remains once; the shared map is not written
+  by a sub-thread; `LanguageFilesTest` and `UnitTextTest` are left out by the translation rule.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
