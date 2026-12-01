@@ -102,6 +102,35 @@ Gallery polygons (U walkway → gallery):
 
 No other material changed. Renders: `tmp/equipment-drawings/cabin-gallery/`, `tmp/cabin-walkway/tex-gallery/`, sheet `tmp/cabin-walkway/before-after-gallery.png` (before | U walkway and gallery).
 
+### The back galleries (third commit)
+
+Owner, after the gallery: "platform should cover the back as well", then the choice "Back gallery, all levels".
+
+- At the hearth's level and at each side walkway's level there is a deck `Access.MIN_DECK` (1.35 m) deep across the whole back. It runs from 1.6 m to 2.95 m behind the radiant back wall: behind the convection walkway's crossing, and clear of the radiant crossover, which ends 1.11 m behind the wall. Each deck is joined to both side walkways by pieces railed on both edges, so every level now runs round the heater. Where a walkway's side-step ladder stands at the back, the piece starts beside the ladder.
+- The gable landing is now the top back gallery. The convection walkway's ladder stands on it as before.
+- Supports: 0.2 m posts from grade at both edges, inside the side walls' lines, every 3 m or less, with a beam under each deck there. The box keeps its size: the galleries stay inside the old landing's extent (back end z 12.11 / 22.11 / 21.11 / 31.11 in the export frame).
+
+Layout rows, revision 5 → 6 (pipes unchanged):
+
+| Row | rev 5 | rev 6 |
+|---|---|---|
+| 4 × 6 | shell 591, terminal 7,1,11 | shell 610, terminal 6,1,8 |
+| 8 × 28 | shell 2889, terminal 20,1,17 | shell 3145, terminal 20,1,17 |
+| 12 × 48 | shell 6099, terminal 29,1,30 | shell 6746, terminal 28,1,27 |
+
+The service case moves with the posts on the 4 × 6 and 12 × 48.
+
+Polygons (front gallery → back galleries):
+
+| Size | Total | GRATING | HANDRAIL | STEELWORK | Others |
+|---|---|---|---|---|---|
+| SMALLEST | 4346 → 4379 | 93 → 98 | 1685 → 1718 | 595 → 632 | the service case's mount: DATA/FE 8 → 6, FLANGE 209 → 201, OPENING 31 → 23, PIPE 340 → 318 |
+| SINGLE | 7698 → 7988 | 118 → 138 | 2573 → 2773 | 1316 → 1386 | |
+| CABIN_HEATER | 10446 → 10898 | 118 → 138 | 2649 → 2921 | 1510 → 1670 | |
+| LARGEST | 16181 → 17087 | 128 → 163 | 3521 → 4088 | 2526 → 2838 | PIPE 1724 → 1716 |
+
+Renders: `tmp/equipment-drawings/cabin-ring/`, `tmp/cabin-walkway/tex-ring/`, sheet `tmp/cabin-walkway/before-after-ring.png`.
+
 Vertical heater (read from `VerticalHeaterDesign`, not rendered): RADIANT_OUTLET at floor + 0.5 is reached from the hearth ring, which stops 0.6 m either side of the front. CONVECTION_OUTLET, 0.5–1.5 m over the roof, is reached from the roof deck, whose rail is open at the front. RADIANT_INLET is about 1 m under the roof's edge: only from above. CONVECTION_INLET is 2 m or more over the roof: none. FUEL is from grade.
 
 ## Tests
@@ -119,6 +148,8 @@ The pipes are unchanged in all three rows, and interior is unchanged.
 Gallery run (layout revision 5, the table rewritten): `test` 2373/2373, `holdGates` 57/57, `equipmentGates` 364/364, all pass. Two gates failed on the first gallery draft and were fixed before this run:
 - `ShapeRasterizerTest.nozzlesEndOnBlockFacesWithRoomForAPipe`: the end rails reached 1/32 m into the pipe cells, so `CLEAR` was added.
 - `EquipmentServicesTest`: the service case moved onto the outermost gallery post, and its cable lead hit the hearth grade ladder. Posts now stay inside the wall lines.
+
+Back-gallery run (layout revision 6, the table rewritten): `test` 2373/2373, `holdGates` 57/57, `equipmentGates` 364/364, all pass.
 
 Selection: `node tools/merge-lane/affected.mjs select --since 569e0c808` → test 374/684, holdGates 5/11, equipmentGates 39/39 (598 filter lines), less `LanguageFilesTest` and `UnitTextTest`. Run with `--max-workers=4 -PlaneTests=tmp/cabin-walkway/picks.txt --init-script tools/merge-lane/record.init.gradle`.
 

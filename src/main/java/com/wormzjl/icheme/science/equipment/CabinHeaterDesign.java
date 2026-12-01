@@ -21,12 +21,13 @@ final class CabinHeaterDesign extends UnitDesign {
         // minSupport: The floor 3 m up: room to stand under the burners.
         // Computed in its overrides: minLength.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements); 3: the safety signs;
-        // 4: the narrow convection walkway and its gable landing on posts behind the back end; 5: the front galleries.
+        // 4: the narrow convection walkway and its gable landing on posts behind the back end; 5: the front galleries;
+        // 6: the back galleries.
         super(new Sizes(4, 12, 1,
                 Sizes.COMPUTED, 2 * ProcessUnit.MAX_CABIN_CELL,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "radiant_width", null, "heater_floor", false,
-                5));
+                6));
     }
 
     @Override
@@ -301,6 +302,8 @@ final class CabinHeaterDesign extends UnitDesign {
                 if (band > g.lo() && band < g.hi()) forward.get((side + 1) / 2).add(g.level());
             }
         }
+        // The back galleries' inner edge: behind the convection walkway's crossing, clear of the radiant crossover.
+        double zRing = ze + ProcessUnit.HEADER_BOX + ROOF_WALK;
         for (int side = -1; side <= 1; side += 2) {
             double wall = side < 0 ? cellX[0] - w / 2 : cellX[cellX.length - 1] + w / 2, wallX = wall + side * .12, edge = side < 0 ? c0 : c1;
             double[] outward = {side, 0, 0}, along = {0, 0, 1};
@@ -309,9 +312,10 @@ final class CabinHeaterDesign extends UnitDesign {
             double first = side < 0 ? zs : ze, last = side < 0 ? ze : zs, in = side < 0 ? 1 : -1;
             double zGrade = last - in * .6, zMid = first + in * .5, start = zs - .3;
             var ahead = forward.get((side + 1) / 2);
-            u.platform(new Access.Line(new double[]{wallX, 0, start}, along, outward, length + .6), floor, walk, !ahead.contains(floor), count > 0 || side != gable,
+            u.platform(new Access.Line(new double[]{wallX, 0, start}, along, outward, length + .6), floor, walk, !ahead.contains(floor), false,
                     zGrade - Access.WALK_THROUGH - start, zGrade + Access.WALK_THROUGH - start);
             if (ahead.contains(floor)) toFront(u, wallX, side, walk, floor, zBack, start);
+            toFront(u, wallX, side, walk, floor, start + length + .6, zRing);
             // The climb from grade up the walkway's outer edge, resting on posts beyond it where the floor stands over 9 m.
             double zRest = Math.min(zGrade, zGrade - in * 1.2) - .6;
             u.climb(new Access.Line(new double[]{wallX + side * walk, 0, zRest}, along, outward, 2.4), 0, floor + Access.DECK, zGrade - in * 1.2 - zRest, zGrade - zRest, .15);
@@ -322,10 +326,10 @@ final class CabinHeaterDesign extends UnitDesign {
                 double zl = ladderAt[i] = atFirst ? zMid : last - in * .5;
                 // The walkway from beside its ladder (open there: the climber steps off sideways) to the wall's other end.
                 double open = zl + (atFirst ? in : -in) * .55, closed = atFirst ? last + in * .3 : first - in * .3, from = Math.min(open, closed), to = Math.max(open, closed);
-                // The gable side's highest walkway goes on past the back end to the gable landing.
-                boolean landing = side == gable && i == count - 1, front = ahead.contains(walkways.get(i));
-                u.platform(new Access.Line(new double[]{wallX, 0, from}, along, outward, to - from), walkways.get(i), walk,
-                        from == closed && !(landing && from > ze) && !front, to == closed && !(landing && to > ze));
+                // On past the back end to the back gallery, from its back end or from beside its ladder there.
+                boolean front = ahead.contains(walkways.get(i));
+                u.platform(new Access.Line(new double[]{wallX, 0, from}, along, outward, to - from), walkways.get(i), walk, from == closed && !front, false);
+                toFront(u, wallX, side, walk, walkways.get(i), to == closed ? to : zl + .55, zRing);
                 // On to the front gallery: from its closed front end, or from beside its ladder at the front (the climber
                 // steps off either way).
                 if (front) toFront(u, wallX, side, walk, walkways.get(i), zBack, from == closed ? from : zl - .55);
@@ -336,30 +340,18 @@ final class CabinHeaterDesign extends UnitDesign {
             // section's side at its foot on brackets off its casing, on past the back end (without brackets) to the corner of
             // the crossing behind its back header box. No crossing at the front: the convection nozzles stand on the front
             // header box at the walkway's height and their pipes leave straight ahead.
-            double back = ze + ProcessUnit.HEADER_BOX + ROOF_WALK;
+            double back = zRing;
             u.platform(new Access.Line(new double[]{edge, 0, zs}, along, outward, length), convection, ROOF_WALK, !ahead.contains(convection), false);
             if (ahead.contains(convection)) toFront(u, edge, side, ROOF_WALK, convection, zs - ProcessUnit.HEADER_BOX, zs);
             u.platform(new Access.Line(new double[]{edge, 0, ze}, along, outward, back - ze), convection, ROOF_WALK, Access.RAILED | Access.WALL_EDGE, false, true);
             if (side == gable) {
                 // The crossing on brackets off the back header box, open onto the side walkways at its ends, and its ladder
-                // walked through near this side's corner, up the back gable from a landing at the highest walkway's level: the
-                // walkway goes on past the back end to the landing behind the gable (clear of the radiant crossover), which
-                // runs in to the ladder; the landing and the walkway's end stand on four posts from grade with beams under them.
-                double xl = edge - side * .6, zl = back + .05, zEnd = back + Access.MIN_DECK, zFrom = ze + .3, s = Math.abs(xl - wallX), run = s + .6;
-                double[] across = {1, 0, 0}, in2 = {-side, 0, 0}, behind = {0, 0, 1};
+                // walked through near this side's corner, up the back gable from the highest back gallery.
+                double xl = edge - side * .6;
+                double[] across = {1, 0, 0}, behind = {0, 0, 1};
                 u.platform(new Access.Line(new double[]{c0, 0, ze + ProcessUnit.HEADER_BOX}, across, behind, c1 - c0), convection, ROOF_WALK, false, false,
                         xl - c0 - Access.WALK_THROUGH, xl - c0 + Access.WALK_THROUGH);
-                u.platform(new Access.Line(new double[]{wallX, 0, zFrom}, along, outward, zEnd - zFrom), top, walk, Access.RAILED | Access.WALL_EDGE, false, true);
-                u.rails(new Access.Line(new double[]{wallX + side * walk, 0, zFrom}, along, in2, back - zFrom), top, walk - Access.GAP, false, false);
-                u.platform(new Access.Line(new double[]{wallX, 0, back}, in2, behind, run), top, Access.MIN_DECK, Access.RAILED | Access.WALL_EDGE, false, true);
-                u.rails(new Access.Line(new double[]{wallX, 0, zEnd}, in2, new double[]{0, 0, -1}, run), top, Access.MIN_DECK - Access.GAP, false, false,
-                        s - Access.WALK_THROUGH, s + Access.WALK_THROUGH);
-                u.ladder(xl, zl, behind, .05, top + Access.DECK, convection + Access.DECK + Access.LANDING, true);
-                double post = .2, beam = .2, xOut = wallX + side * walk, xFar = wallX - side * run;
-                for (double z : new double[]{back + Access.GAP + post / 2, zEnd - post / 2}) {
-                    for (double x : new double[]{xOut - side * post / 2, xFar + side * post / 2}) u.post(x, z, 0, top - beam, post, true);
-                    u.beam(new double[]{Math.min(xOut, xFar), top - beam, z - post / 2}, new double[]{Math.max(xOut, xFar), top, z + post / 2});
-                }
+                u.ladder(xl, back + .05, behind, .05, top + Access.DECK, convection + Access.DECK + Access.LANDING, true);
             }
             for (int k = 0; k < bays; k++) {
                 double z = zs + length * (k + .5) / bays;
@@ -369,6 +361,29 @@ final class CabinHeaterDesign extends UnitDesign {
                 }
                 if (k == bays / 2 && Math.abs(z - zMid) > 1) u.door(wall, z + .7, side, floor + Access.DECK + .4, .3, .3);
             }
+        }
+        // The back galleries (owner 2026-12-01: "platform should cover the back as well", "Back gallery, all levels"): at
+        // the hearth's and each side walkway's level a deck MIN_DECK deep across the back behind the radiant crossover,
+        // joined by both side walkways, so each level runs round; the highest carries the convection walkway's ladder. On
+        // 0.2 m posts from grade inside the side walls' lines, every 3 m or less, with a beam under each deck there.
+        var rings = new ArrayList<Integer>(walkways);
+        rings.addFirst(floor);
+        double ringLadder = (gable < 0 ? c0 : c1) - gable * .6, ringFrom = leftX - walk, ringTo = rightX + walk, zOut = zRing + Access.MIN_DECK, ringPost = .2;
+        for (int level : rings) {
+            double run = ringTo - ringFrom;
+            u.platform(new Access.Line(new double[]{ringFrom, 0, zRing}, new double[]{1, 0, 0}, new double[]{0, 0, 1}, run), level, Access.MIN_DECK, Access.RAILED | Access.WALL_EDGE,
+                    true, true);
+            var joins = new ArrayList<Double>(List.of(Access.GAP, walk - Access.GAP));
+            if (level == rings.getLast()) joins.addAll(List.of(ringLadder - ringFrom - Access.WALK_THROUGH, ringLadder - ringFrom + Access.WALK_THROUGH));
+            joins.addAll(List.of(run - walk + Access.GAP, run - Access.GAP));
+            u.rails(new Access.Line(new double[]{ringFrom, 0, zOut}, new double[]{1, 0, 0}, new double[]{0, 0, -1}, run), level, Access.MIN_DECK - Access.GAP, false, false,
+                    joins.stream().mapToDouble(Double::doubleValue).toArray());
+        }
+        int ringSpans = Math.max(1, (int) Math.ceil((rightX - leftX - .3) / 3));
+        for (int j = 0; j <= ringSpans; j++) {
+            double x = leftX + .15 + (rightX - leftX - .3) * j / ringSpans;
+            for (double z : new double[]{zRing + Access.GAP + ringPost / 2, zOut - ringPost / 2}) u.post(x, z, 0, rings.getLast() - ringPost, ringPost, true);
+            for (int level : rings) u.beam(new double[]{x - ringPost / 2, level - ringPost, zRing + Access.GAP}, new double[]{x + ringPost / 2, level, zOut});
         }
         // The galleries in pieces between the pipe columns, railed round but where the walkways come forward onto them (or a
         // level of its own's ladder lands), closed at every end. The convection section's stands against its front header
