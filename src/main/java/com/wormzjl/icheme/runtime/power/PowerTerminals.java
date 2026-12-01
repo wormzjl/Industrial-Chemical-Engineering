@@ -17,8 +17,8 @@ import java.util.*;
 
 /** The terminal cell and store owner of an installed machine, derived from the build registry. */
 public final class PowerTerminals {
-    /** {@code terminals}: every terminal cell of the shape, {@code terminal} first (a desalter has two transformers, WP6 P2). */
-    private record Shell(Position origin, DataBus.Site terminal, List<DataBus.Site> terminals, Position node, boolean shaft) {
+    /** {@code terminal}: the cell inside the service case behind its FE gland, the unit's one FE port. */
+    private record Shell(Position origin, DataBus.Site terminal, Position node, boolean shaft) {
         static Shell of(Position origin, EquipmentShape shape) {
             if (!PowerPorts.eligible(shape)) return null;
             var terminal = ShapeRasterizer.terminal(shape);
@@ -27,8 +27,7 @@ public final class PowerTerminals {
             var fluid = shaft ? null : HeatSides.burners(shape.kind())
                     ? ShapeRasterizer.fluidCells(shape).getLast() : ShapeRasterizer.fluidCell(shape);
             if (!shaft && fluid == null) return null;
-            var all = ShapeRasterizer.terminals(shape).stream().map(cell -> site(offset(origin, cell))).toList();
-            return new Shell(origin, site(offset(origin, terminal)), all, fluid == null ? null : offset(origin, fluid), shaft);
+            return new Shell(origin, site(offset(origin, terminal)), fluid == null ? null : offset(origin, fluid), shaft);
         }
 
         long unit(WorldTopologyLedger topology) {
@@ -62,7 +61,7 @@ public final class PowerTerminals {
             if (shell != null) indexed.put(origin, shell);
         });
         var byTerminal = new HashMap<DataBus.Site, Shell>();
-        indexed.values().forEach(shell -> shell.terminals().forEach(terminal -> byTerminal.put(terminal, shell)));
+        indexed.values().forEach(shell -> byTerminal.put(shell.terminal(), shell));
         origins = Map.copyOf(indexed);
         terminals = Map.copyOf(byTerminal);
         builds = current;

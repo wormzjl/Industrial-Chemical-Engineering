@@ -602,14 +602,9 @@ public final class ShapeRasterizer {
         return geometry(shape).forgePort;
     }
 
-    /** The cell of an electric machine's terminal box (its RF port, batch 2026-11-03-rotating-machinery W5), or null. */
+    /** The FE terminal cell: the cell inside the service case behind its FE gland (batch 2026-12-01-equipment-visual-refinements), or null. */
     public static @Nullable Cell terminal(EquipmentShape shape) {
         return geometry(shape).terminal;
-    }
-
-    /** Every terminal cell of {@code shape}, its {@link #terminal} first: each an FE port of its unit's one store (WP6 P2). */
-    public static List<Cell> terminals(EquipmentShape shape) {
-        return List.copyOf(geometry(shape).terminals);
     }
 
     /**
@@ -832,10 +827,8 @@ public final class ShapeRasterizer {
         private final Map<Integer, Mesh> nozzleMeshes = new ConcurrentHashMap<>();
         private final List<Port> ports = new ArrayList<>();
         private final List<Shaft> shafts = new ArrayList<>();
-        /** An electric machine's terminal box cell, its RF port; null without one. */
+        /** The FE terminal cell, inside the service case behind its FE gland; null without one. */
         private final Cell terminal;
-        /** Every terminal cell, the first {@link #terminal}: each a port of the unit's one store; empty without one. */
-        private final List<Cell> terminals = new ArrayList<>();
         /** A fluid converter's Forge fluid port; null without one. */
         private final ForgePort forgePort;
         private final Layout layout;
@@ -956,7 +949,6 @@ public final class ShapeRasterizer {
                 ports.addAll(physical.ports);
                 shafts.addAll(physical.shafts);
                 terminal = physical.terminal;
-                terminals.addAll(physical.terminals);
                 forgePort = physical.forgePort;
                 layout = physical.layout;
                 fluidCell = physical.fluidCell;
@@ -989,29 +981,17 @@ public final class ShapeRasterizer {
                     shafts.add(new Shaft(new Cell(floor(inner[0]), floor(inner[1]), floor(inner[2])), (int) out[0], (int) out[1], (int) out[2], end.role(),
                             (int) Math.round(32 * end.radius())));
                 }
-                var centre = unit.terminal();
-                if (centre != null) {
-                    var at = transform.point(centre);
-                    box = new Cell(floor(at[0]), floor(at[1]), floor(at[2]));
-                }
             }
-            // A fired heater's FE port (batch 2026-11-09-furnace-fuel-power) and an electric still's (W6) is its service enclosure's: the cell inside the
-            // enclosure behind its power gland, which stands 0.04 m out of the case's face.
-            if (box == null && (HeatSides.burners(shape.kind()) || EquipmentServices.electricStill(shape)) && services.power() != null) {
+            // Every FE port is the service case's (K-A, batch 2026-12-01-equipment-visual-refinements; as a fired heater's was,
+            // batch 2026-11-09-furnace-fuel-power): the cell inside the case behind its FE gland, which stands 0.04 m out of the
+            // case's side.
+            if (services.power() != null) {
                 var p = services.power();
                 int[][] normals = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
                 var n = normals[p.face()];
                 box = new Cell(floor(p.x() - .1 * n[0]), floor(p.y() - .1 * n[1]), floor(p.z() - .1 * n[2]));
             }
             terminal = box;
-            if (box != null) {
-                terminals.add(box);
-                if (unit != null) for (var centre : unit.moreTerminals) {
-                    var at = transform.point(centre);
-                    var cell = new Cell(floor(at[0]), floor(at[1]), floor(at[2]));
-                    if (!terminals.contains(cell)) terminals.add(cell);
-                }
-            }
             ForgePort forge = null;
             if (unit != null && unit.forgePort != null) {
                 var p = unit.forgePort;

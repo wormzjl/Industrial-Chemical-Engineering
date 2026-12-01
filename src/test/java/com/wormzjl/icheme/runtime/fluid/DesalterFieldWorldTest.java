@@ -2,6 +2,7 @@ package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.equipment.SocketGeometry;
 import com.wormzjl.icheme.science.fluid.network.DesalterField;
 import org.junit.jupiter.api.Test;
 
@@ -96,24 +97,26 @@ class DesalterFieldWorldTest {
     }
 
     /**
-     * The terminals (WP6 P2): one FE port on a desalter with one transformer, one on each of two; each an occupied cell of
-     * the structure (a cell the tank fills whole has no surface and is no block), the first the terminal box's. A port's energy goes to the unit at the structure's fluid cell
-     * ({@code TerminalEnergy}), whichever terminal cell it is, so every terminal feeds the one store, the field's.
+     * The terminal (WP6 P2; K-A, batch 2026-12-01-equipment-visual-refinements): one FE port on a desalter with one
+     * transformer or two, the cell inside the service case behind its FE gland, an occupied cell of the structure. A port's
+     * energy goes to the unit at the structure's fluid cell ({@code TerminalEnergy}), so the terminal feeds the one store, the
+     * field's.
      */
     @Test
-    void everyTerminalCellIsAPortOfTheOneStore() {
+    void theTerminalCellIsAPortOfTheOneStore() {
         var one = EquipmentShape.unit(EquipmentShape.Kind.DESALTER, 3.5, 16, EquipmentShape.Heading.NORTH, 0);
         var two = EquipmentShape.unit(EquipmentShape.Kind.DESALTER, 3.5, 24, EquipmentShape.Heading.EAST, 0);
-        assertEquals(1, ShapeRasterizer.terminals(one).size());
-        assertEquals(2, ShapeRasterizer.terminals(two).size());
         for (var shape : List.of(one, two, SMALL)) {
             var layout = ShapeRasterizer.layout(shape);
             var occupied = new HashSet<>(layout.shell());
             occupied.addAll(layout.interior());
-            var terminals = ShapeRasterizer.terminals(shape);
-            assertEquals(ShapeRasterizer.terminal(shape), terminals.getFirst());
-            for (var cell : terminals) assertTrue(occupied.contains(cell), shape + ": its terminal at " + cell + ", a cell with a surface (a block)");
-            assertEquals(terminals.size(), new HashSet<>(terminals).size());
+            var terminal = ShapeRasterizer.terminal(shape);
+            assertNotNull(terminal, shape.toString());
+            assertTrue(occupied.contains(terminal), shape + ": its terminal at " + terminal + ", a cell with a surface (a block)");
+            var power = SocketGeometry.power(shape);
+            var n = new int[][]{{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}}[power.face()];
+            assertEquals(terminal, new ShapeRasterizer.Cell((int) Math.floor(power.x() - .1 * n[0]), (int) Math.floor(power.y()), (int) Math.floor(power.z() - .1 * n[2])),
+                    shape + ": the cell behind the FE gland");
         }
         var w = new EventPathWorld();
         var stores = w.separators(ElectricStores.Settings.DEFAULT);

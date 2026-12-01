@@ -377,7 +377,7 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
      */
     public net.neoforged.neoforge.energy.@Nullable IEnergyStorage energy() {
         if (shape == null || !(level instanceof ServerLevel server)) return null;
-        if (!ShapeRasterizer.terminals(shape).contains(cell())) return null;
+        if (cell() == null || !cell().equals(ShapeRasterizer.terminal(shape))) return null;
         return new TerminalEnergy(server, this);
     }
 

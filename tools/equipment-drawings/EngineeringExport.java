@@ -192,14 +192,13 @@ public class EngineeringExport {
   if(s.kind()==EquipmentShape.Kind.SPHERE){var plan=SphereDesign.Plan.of(s.diameter(),s.support());data.put("topPlatform",Map.of("centre",s.transform().point(new double[]{plan.a(),plan.level()+Access.DECK,plan.a()}),"radius",plan.rp()));}
   if(s.kind()==EquipmentShape.Kind.TANK){data.put("mechanicalLevelBounds",TankGaugeGeometry.bounds(s));data.put("optionalGaugePolygons",ShapeRasterizer.tankGauge(s).stream().map(p->Map.of("v",p.positions(),"m",p.material().name())).toList());}
   var access=new ArrayList<Object>();for(var climb:ShapeRasterizer.climbs(s)){double[] min={Double.POSITIVE_INFINITY,Double.POSITIVE_INFINITY,Double.POSITIVE_INFINITY},max={Double.NEGATIVE_INFINITY,Double.NEGATIVE_INFINITY,Double.NEGATIVE_INFINITY};for(var corner:climb.footprint())for(double y:new double[]{climb.base()-.1,climb.top()+1.8}){var point=s.transform().point(new double[]{corner[0],y,corner[1]});for(int a=0;a<3;a++){double room=a==1?0:.3+1.0/(2*ShapeRasterizer.SOLID_RESOLUTION);min[a]=Math.min(min[a],point[a]-room);max[a]=Math.max(max[a],point[a]+room);}}access.add(Map.of("min",min,"max",max,"basis","native climb footprint plus standing player body and half collision voxel"));}data.put("accessClearance",access);
-  if((s.kind()==EquipmentShape.Kind.MOTOR||s.kind()==EquipmentShape.Kind.GENERATOR)&&s.duty().power()<=MotorDesign.LOW_VOLTAGE){double r=ProcessUnit.motorDiameter(s.duty().power())/2;var c=s.transform().point(ProcessUnit.of(s).terminalBox);double y=ShapeRasterizer.shafts(s).getFirst().cell().y()+.5;data.put("nativeTerminalBounds",Map.of("min",new double[]{c[0]-.35*r,y+(s.kind()==EquipmentShape.Kind.GENERATOR?.76*r:r-.02),c[2]-.275*r},"max",new double[]{c[0]+.35*r,y+1.45*r,c[2]+.275*r}));}
-  data.put("power",Set.of(EquipmentShape.Kind.MOTOR,EquipmentShape.Kind.GENERATOR,EquipmentShape.Kind.AIR_COOLER,EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER).contains(s.kind()));
+  data.put("power",EquipmentServices.powered(s));
   data.put("builtIn",EquipmentInstruments.automatic(s.kind()));
   var socket=SocketGeometry.data(s);if(socket!=null)data.put("existingData",socket);
   var power=SocketGeometry.power(s);if(power!=null)data.put("existingPower",power);
   var taps=new ArrayList<InstrumentGeometry.Socket>();for(var node:ShapeRasterizer.fluidCells(s))taps.addAll(InstrumentGeometry.sockets(s,node));taps.addAll(InstrumentGeometry.levelSockets(s));data.put("sensorMounts",taps.stream().distinct().toList());
   if(s.designed()&&s.kind().unit()){var u=ProcessUnit.of(s);if(u.terminalBox!=null)data.put("terminal",s.transform().point(u.terminalBox));}
-  appendServiceGeometry(data,socket,SocketGeometry.powers(s));
+  appendServiceGeometry(data,socket,power==null?List.of():List.of(power));
   finish(id,data);
  }
  static void pairedExchanger(Map<String,Object> data,EquipmentShape shape,ExchangerBypassRoute bypass) {
