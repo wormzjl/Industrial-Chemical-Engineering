@@ -91,6 +91,34 @@ class ProcessUnitTest {
      * gated, the new ones as soon as they exist); odd and turned ones.
      */
     /**
+     * The 50 mm OH2 to 97 m at 2 poles (24 m at 4) stands with its shaft at 0.5 m (batch 2026-12-01-equipment-visual-refinements,
+     * owner "A: only the 50 mm OH2 drops"), and the motor its power takes, at grade, meets it there; lifted on a 1 m table
+     * that motor's shaft is at 1.5 m. The 50 mm at 100 m and the 100 mm at 5 m keep 1.5 m.
+     */
+    @Test
+    void aSmallOh2StandsLowWhereItsMotorMeetsIt() {
+        for (int poles : new int[]{2, 4})
+            for (double head : PumpDesign.HEADS) {
+                if (head > UnitRatings.PUMP_STAGE_HEAD) continue;
+                var pump = EquipmentShape.unit(Kind.PUMP, .05, 1, Heading.NORTH, 0).withDuty(MachineDuty.pump(UnitRatings.pumpFlow(.05), head, poles));
+                var shaft = ShapeRasterizer.shafts(pump).getFirst().block();
+                boolean low = head <= (poles == 2 ? 97 : 24);
+                assertEquals(low ? 0 : 1, shaft.y(), pump.toString());
+                if (!low) continue;
+                double kw = com.wormzjl.icheme.science.machine.Motor.ratingFor(1000 * UnitRatings.pumpPower(pump.duty())) / 1000;
+                assertTrue(kw <= 11, pump + " takes " + kw + " kW");
+                for (int table : new int[]{0, 1}) {
+                    var motor = EquipmentShape.unit(Kind.MOTOR, .75, 1, Heading.NORTH, table).withDuty(MachineDuty.motor(kw, poles, MachineDuty.Drive.FIXED));
+                    assertEquals(table, ShapeRasterizer.shafts(motor).getFirst().block().y(), motor.toString());
+                }
+            }
+        for (double[] at : new double[][]{{.05, 100}, {.1, 5}}) {
+            var pump = EquipmentShape.unit(Kind.PUMP, at[0], 1, Heading.NORTH, 0).withDuty(MachineDuty.pump(UnitRatings.pumpFlow(at[0]), at[1], 2));
+            assertEquals(1, ShapeRasterizer.shafts(pump).getFirst().block().y(), pump.toString());
+        }
+    }
+
+    /**
      * A multistage pump's BB5 barrels at {@code poles} (WP7 step 2 of batch 2026-11-27-port-lines-and-desalter-unit): the
      * smallest bore at 600 m (2 stages), the hydrotreater's charge in the 0.25 m bore at 2,411 m (9 stages), the largest bore at
      * 3,000 m (10 stages), each at its bore's rated flow.
