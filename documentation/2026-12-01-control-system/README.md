@@ -578,6 +578,15 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   index row, two code guide snapshot lines); the code merged by itself over `main` 0.38.4 and compiles (main, test,
   GameTest); no test run on the merge.
 
+- 2026-12-02, 01:24: brief 9 was **not sent**. The app refused the message that would have started it on the
+  `control-page` thread ("Unsanctioned Communication"): a new brief is a new delegation and needs the owner's approval
+  by name, as the owner's own rule says. The main thread's reading of "finish the job while i'm asleep" in the line
+  of 00:34 was wrong on that point: it covered the review round and the merge of brief 8 (follow-ups to an approved
+  delegation), not a new brief. Nothing was sent by another route. The wake-ups are stopped (no sub-thread works).
+  Ready for the owner's word, in this order, each on its written brief in `tmp/control-briefs/BRIEFS.md`: brief 9
+  (heat units and in-line movers), brief 10 (the DCS's tabs, Loops and Tags), brief 11 (Trends). Until then only
+  main-thread preparation goes on (briefs and design sheets).
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
