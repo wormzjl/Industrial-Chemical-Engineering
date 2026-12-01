@@ -454,6 +454,23 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   branch. One conflict, in this file's history (both sides' lines kept); the code merged by itself. The main, test and
   GameTest sources of the merged tree compile; no test run on the merge.
 
+- 2026-12-01, 23:59: owner, "Drives and generator": brief 8 written (`tmp/control-briefs/BRIEFS.md`), package 4's
+  second part. The main thread's design, open to the owner's veto: a motor, a creative motor, a steam turbine, a
+  prime mover and a generator host a controller as a valve does (brief 7's panel), and gain handles: a driver's run
+  and set speed; a motor's and a creative motor's flow and discharge pressure of the one casing they regulate; a
+  generator's run and power target. A write is an order, a slice input that overlays `ShaftUnit.Settings` in
+  `ShaftTrains` and is never saved; with no order every train steps as today. The laws are the valve's with the
+  casing in the valve's place: a flow by the series ratio (`goal × Q_machine / measured`), a discharge pressure by
+  the line's loss (`P_discharge + goal − measured`), a level by the inventory balance through the pump's flow; a
+  driver's own speed and a generator's own electric power are their targets. The chain is today's: the generator's
+  load is the driver's demand, and its governor follows. Not in it: a casing's own handles, in-line movers, a
+  generator following a demand reading (it needs the substation's tags), any change to a saved format. It also closes
+  brief 7's two open items (a hosted screen names its host; the tabs stand off where the host may not hold a
+  controller). *Read* before the brief: `ShaftTrains` (`step`, `generators`, `driver`, `Duty`), `ShaftTrain`,
+  `SpeedControl`, `ShaftUnit`, `ControlPlans`, `HoldLaws`, `ControlLaw.decide`, `ProgramRun.pair`, `ControlOutputs`,
+  `BuiltInInputs`' shaft channels. *Candidate*, for the thread to confirm first: shaft units and fluid devices share
+  one identity space. Not started: the sub-thread waits for the owner's approval.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
