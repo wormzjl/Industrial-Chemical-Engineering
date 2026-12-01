@@ -46,7 +46,7 @@ public final class IntegrityCommands {
                         .then(Commands.argument("fouling", DoubleArgumentType.doubleArg(0, FoulingLaw.CAP))
                                 .then(target(Commands.argument("wrecked", BoolArgumentType.bool()), IntegrityCommands::set)))))
                 .then(target(Commands.literal("clear"), IntegrityCommands::clear));
-        event.getDispatcher().register(Commands.literal("icheme").requires(source -> source.hasPermission(2)).then(integrity));
+        event.getDispatcher().register(Commands.literal("icheme").then(integrity.requires(source -> source.hasPermission(2))));
     }
 
     /** {@code node} followed by {@code id <device>} or {@code at <pos>}, each running {@code action}. */

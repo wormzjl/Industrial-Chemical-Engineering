@@ -30,7 +30,12 @@ Read in the code at `83ab6e9c0`; nothing here was run.
    the path (click copies it) and the link to a new GitHub issue (click opens it). With no unsolvable hold standing it
    writes nothing and says so (`report.none`).
 3. **The zip** (GitHub takes a zip up to 25 MB in an issue):
-   - `report.txt`: what the zip holds; mod, Minecraft, NeoForge and Java versions, OS, processor count, heap; every mod's
+   - `report.txt`: first a plain list of what the report holds (the plant's fluid network: devices, positions, contents,
+     the names the player gave; the UUID of any player still owed solids from a removed filter, which the saved topology
+     keeps; the game's, the mods' and Java's versions; the data packs; the fluid settings; the operating system; the
+     processor's model and core counts; the heap size) and what it does not (no log file, no world seed, no chunk data)
+     (owner addition, 2026-12-01); then mod, Minecraft, NeoForge and Java versions, OS, processor count, heap; the
+     processor's name, physical and logical core counts and frequency (`processor: unknown` when oshi fails); every mod's
      id and version; the enabled data packs; the fluid options (cadence, wall budget, time factor, adaptive cadence,
      velocity limit, trace cutoff, certificate policy); the online tick; every island on one line (id, dimension, status,
      committed tick, cadence, nodes, pipes, `UNSOLVABLE` where it is); each unsolvable island in full (status, clock, the last job's metrics, its member
@@ -41,7 +46,9 @@ Read in the code at `83ab6e9c0`; nothing here was run.
    No log file, no world seed, no chunk data.
 4. **The mod list's issue button**: `issueTrackerURL` in `neoforge.mods.toml`.
 5. **An issue form** in the repository, `.github/ISSUE_TEMPLATE/hold-report.yml`: what was built or changed before the
-   hold, whether it holds again after a reload, the zip (required).
+   hold, whether it holds again after a reload, the zip (required); above the upload field a list of what the zip holds
+   (as `report.txt` starts), and a required checkbox: "I have read what the report file holds (report.txt lists it) and
+   I agree to post it publicly." (owner addition, 2026-12-01)
 
 ## 2a. An unsolvable hold (owner, 2026-12-01)
 
@@ -77,13 +84,15 @@ when its retries reach the top again.
    - `static final String ISSUES="https://github.com/wormzjl/Industrial-Chemical-Engineering/issues"`,
      `NEW_ISSUE=ISSUES+"/new?template=hold-report.yml"`, `FOLDER="icheme-reports"`, `KEPT=10`, `HISTORY=100`,
      `NOTICE_TICKS=6000`, `REPORT_TICKS=1200`.
-   - `record Island(...)` lines and `static String text(List<String> environment,FluidSavedData.Capture capture,
-     Function<Long,Optional<IslandCoordinator.Metrics>> metrics,Function<Long,List<String>> members,List<String> history)`:
-     `report.txt`, `Locale.ROOT`, `\n` line ends, held islands first.
-   - `static Prepared prepare(Path folder,String name,String text,FluidSavedData.Capture capture,models)`: on the calling
+   - `HOLDS`, the disclosure lines `report.txt` starts with; `static Text text(List<String> environment,
+     FluidSavedData.Capture capture,Set<Long> unsolvable,Function<Long,Optional<IslandCoordinator.Metrics>> metrics,
+     Function<Long,List<String>> members,List<String> history)`: `report.txt` but its processor line, `Locale.ROOT`, `\n`
+     line ends, held islands first; `record Text(before,after)` with `with(String processor)`, which puts the processor
+     line after the environment lines. `HoldReport` takes the processor line as a string.
+   - `static Prepared prepare(Path folder,String name,Text text,FluidSavedData.Capture capture,models)`: on the calling
      (server) thread: `FluidCheckpointStore.directory(folder.resolve(name).resolve("data"),Runnable::run,true)` and
      `store.prepare(checkpoint,Optional.of(world),world.onlineTick(),models)` (as `FluidSavedData.prepare`, 90 to 91).
-   - `Prepared.write()`: on an IO thread, in one task: `store.commit(plan)`, `report.txt`, zip `<name>.zip` (java.util.zip,
+   - `Prepared.write(String processor)`: on an IO thread, in one task: `store.commit(plan)`, `report.txt` (`text.with(processor)`), zip `<name>.zip` (java.util.zip,
      entries `report.txt`, `data/...`), delete the unzipped folder, delete all but the `KEPT` newest
      `icheme-hold-report-*.zip` of `folder` (only names of that pattern). Returns the zip's path and size.
    - `static final class Notice`: `boolean due(long onlineTick)` (first time, or `NOTICE_TICKS` since the last),
@@ -104,8 +113,12 @@ when its retries reach the top again.
    `server.getPackRepository().getSelectedIds()`, `IChemE.fluidOptions`, `Runtime`), `world.report(FMLPaths.GAMEDIR.get()
    .resolve(HoldReport.FOLDER),name,environment)`; empty: answers `report.none` and writes nothing; else answers
    `report.writing`, then `IOUtilities.withIOWorker(()->...)`:
-   `write()`, and `server.execute` the answer: `report.written` (path; `ClickEvent.Action.COPY_TO_CLIPBOARD`) and
+   `write(processor())`, and `server.execute` the answer (`report.written` before `report.issue`): `report.written` (path; `ClickEvent.Action.COPY_TO_CLIPBOARD`) and
    `report.issue` (`OPEN_URL`, `HoldReport.NEW_ISSUE`), or `report.failed` with the exception's message and an ERROR log.
+   `processor()` (owner addition, 2026-12-01) runs in that IO task, once, and keeps its line: the oshi calls of
+   `net.minecraft.SystemReport.putProcessor`, `new oshi.SystemInfo().getHardware().getProcessor()`, then
+   `getProcessorIdentifier().getName()`, `getVendorFreq()`, `getPhysicalProcessorCount()`, `getLogicalProcessorCount()`;
+   any `Throwable` gives `processor: unknown`.
 4. The `/icheme` root: Brigadier merges a repeated literal onto the first registration and keeps that one's requirement
    (`CommandNode.addChild`, 73 to 81, read in brigadier 1.3.10). So `EquipmentStructure.registerCommands` (575),
    `ShaftCommand` (49), `IntegrityCommands` (49) and `PollutionCommands` (41) drop `requires` from the root and put
@@ -116,12 +129,13 @@ when its retries reach the top again.
 6. `src/main/templates/META-INF/neoforge.mods.toml`: top-level `issueTrackerURL="<HoldReport.ISSUES>"`.
 7. `en_us.json`: `message.icheme.hold.notice` ("IChemE: fluid network %s is held: %s. If your plant should run, %s writes
    a report for a GitHub issue."), `message.icheme.hold.report.writing`, `.written` ("IChemE: report written: %s (%s kB).
-   It holds your plant's fluid network (devices, positions, contents, the names you gave) and the game's versions and
-   settings. Click to copy the path."), `.issue` ("Open a GitHub issue and attach the file: %s"), `.failed`, `.wait`, `.none` ("IChemE: no fluid network is
+   It holds your plant's fluid network (devices, positions, contents, the names you gave, the game id of any player still
+   owed solids from a removed filter), the game's and mods' versions, your settings, your operating system and your
+   processor's model. report.txt inside lists it all. Click to copy the path."), `.issue` ("Open a GitHub issue and attach the file: %s"), `.failed`, `.wait`, `.none` ("IChemE: no fluid network is
    held past its retries, so there is nothing to report. A held network's status says what to change.").
    The status inside the notice is the engine's English text, cut to 120 characters.
 8. `.github/ISSUE_TEMPLATE/hold-report.yml` (an issue form: `name`, `description`, `labels: [hold]`, `body` with the
-   three fields of section 2 item 5).
+   three fields of section 2 item 5, the list of what the zip holds above the upload field and the required checkbox).
 
 ## 5. Pitfalls
 
@@ -130,7 +144,9 @@ when its retries reach the top again.
 - `OPEN_FILE` is refused from a server; use `COPY_TO_CLIPBOARD` for the path.
 - Island ids change at every replacement: no per-island key in the notice's rate limit.
 - Before promising "nothing else" in `report.written`, read `WorldTopologyLedger.Snapshot` and the checkpoint for player
-  names or UUIDs. If one is saved there, name it in the text and report it.
+  names or UUIDs. If one is saved there, name it in the text and report it. (Read at the build: no name; a UUID in a
+  pending filter-solid recovery and in a queued event's recovery, `FluidFacts.Recovery`, `WorldTopologyLedger.Recovery`.)
+- oshi can take long the first time: never on the server thread. A failure never fails the report.
 - A dedicated server writes the zip on the server; the same text serves (the path is the server's).
 - `HeldDevicesCommand` answers in literal English (operator text); the report's lines are translatable (player text).
 - The four root registrations run in no fixed order: all four drop the root requirement, or the first one wins.
@@ -142,7 +158,8 @@ New `src/test/java/com/wormzjl/icheme/runtime/fluid/HoldReportTest.java` (`@Temp
 1. `aReportHoldsTheFluidWorldAndNamesTheHold`: a checkpoint with a held island and a running one (the held snapshot as
    `FluidCheckpointStoreTest` 91 builds it); `prepare`, `write`; unzip; `FluidCheckpointStore.directory(<unzipped>/data,
    Runnable::run,false).read(models)` gives both islands as the store's own round-trip test compares them; `report.txt`
-   holds the held island's id, its full status, its committed tick, and the environment lines; the unzipped folder is gone.
+   starts with the list of what it holds, holds the processor line it was given, the held island's id, its full status,
+   its committed tick, and the environment lines; the unzipped folder is gone.
 2. `theNoticeIsDueOncePerFiveMinutes`: due at the first call, not 5999 ticks later, due at 6000; due again after `reset()`.
 3. `onlyTheTenNewestReportsAreKept`: 11 writes leave the 10 newest zips and touch no other file of the folder.
 
