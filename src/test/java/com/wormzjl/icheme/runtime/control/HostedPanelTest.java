@@ -136,6 +136,73 @@ class HostedPanelTest {
         assertFalse(hosts.reaches(ControlFacts.hosted(10), ControlFacts.hosted(VALVE)), "host 20's socket has no cable");
     }
 
+    // ---- step 3: modes by who holds the claim ---------------------------------------------------------------------------
+
+    private static final ControlOutput FLOW = ControlOutput.of(12, ControlOutput.Kind.VALVE_MASS_FLOW);
+
+    /** A loop on {@code output}, enabled or not. */
+    private static ControlSettings loop(String name, boolean enabled, long output) {
+        return new ControlSettings(name, enabled, new UUID(5, 5), output, com.wormzjl.icheme.runtime.instrument.Sensor.Unit.METRE, 1, ControlSettings.Action.OUTLET);
+    }
+
+    private static ControlFacts.Panel own(long host, boolean enabled, long output) {
+        return new ControlFacts.Panel(ControlFacts.hosted(host), WORLD, BlockPos.ZERO, false, 1, loop("", enabled, output), null, host);
+    }
+
+    private static ControlFacts.Panel box(long n, String name, boolean enabled, long output) {
+        return new ControlFacts.Panel(new UUID(1, n), WORLD, new BlockPos((int) n, 0, 0), false, 1, loop(name, enabled, output));
+    }
+
+    /** The mode the view shows for the valve's flow handle among {@code panels}, none held. */
+    private static String mode(java.util.List<ControlFacts.Panel> panels) {
+        var stopped = ControlService.stopped(panels, Set.of(), host -> false);
+        var holders = ControlPublication.holders(panels, stopped, host -> false);
+        return ControlPublication.mode(FLOW, holders.get(ControlService.Claim.of(FLOW)));
+    }
+
+    @Test
+    void handAutoAndRemoteAreWhoHoldsTheValvesHandle() {
+        var off = own(12, false, 12);
+        var on = own(12, true, 12);
+        var remote = box(1, "FIC-7", true, 12);
+        assertEquals("HAND", mode(java.util.List.of(off)), "no enabled panel claims it: the registry setting acts");
+        assertEquals("AUTO", mode(java.util.List.of(on)));
+        assertEquals("REMOTE", mode(java.util.List.of(on, remote)), "a box wins");
+        assertEquals("REMOTE", mode(java.util.List.of(own(13, true, 12))), "another host's built-in controller is a box there");
+        var view = ControlPublication.handles(java.util.List.of(FLOW), ControlPublication.holders(java.util.List.of(on), Set.of(), host -> false));
+        assertEquals("AUTO", view.getCompound(0).getString("mode"));
+    }
+
+    @Test
+    void aBoxTakesTheHandleTheBuiltInControllerReadsHeldByAndResumesWhenTheBoxLetsGo() {
+        var on = own(12, true, 12);
+        var remote = box(1, "FIC-7", true, 12);
+        var yielding = ControlService.yielding(java.util.List.of(on, remote), Set.of(), host -> false);
+        assertEquals(java.util.Map.of(on.id(), remote), yielding);
+        assertEquals("HELD BY FIC-7", ControlService.heldBy(remote));
+        assertTrue(ControlService.heldBy(box(2, "", true, 12)).startsWith("HELD BY "), "an unnamed box by its controller id");
+        // The box yields no conflict: the built-in controller is left out of the counts.
+        var counts = ControlService.claimCounts(java.util.List.of(on, remote), ControlService.stopped(java.util.List.of(on, remote), Set.of(), host -> false), host -> false);
+        assertEquals(1, counts.get(ControlService.Claim.of(FLOW)));
+        // The box disabled, or held: the built-in controller runs again.
+        assertTrue(ControlService.yielding(java.util.List.of(on, box(1, "FIC-7", false, 12)), Set.of(), host -> false).isEmpty());
+        assertTrue(ControlService.yielding(java.util.List.of(on, remote), Set.of(remote.id()), host -> false).isEmpty());
+        // A box on another handle takes nothing.
+        assertTrue(ControlService.yielding(java.util.List.of(on, box(1, "FIC-8", true, 14)), Set.of(), host -> false).isEmpty());
+    }
+
+    @Test
+    void twoBoxesOrTwoHostsOwnControllersOnOneHandleStillConflict() {
+        var a = box(1, "A", true, 12);
+        var b = box(2, "B", true, 12);
+        var panels = java.util.List.of(own(12, true, 12), a, b);
+        var counts = ControlService.claimCounts(panels, ControlService.stopped(panels, Set.of(), host -> false), host -> false);
+        assertEquals(2, counts.get(ControlService.Claim.of(FLOW)), "two boxes");
+        var hosts = java.util.List.of(own(13, true, 12), own(14, true, 12));
+        assertTrue(ControlService.yielding(hosts, Set.of(), host -> false).isEmpty(), "neither is on its own host");
+        assertEquals(2, ControlService.claimCounts(hosts, ControlService.stopped(hosts, Set.of(), host -> false), host -> false).get(ControlService.Claim.of(FLOW)));
+    }
+
     @Test
     void aHostedPanelLeavesWithItsHostAndTheHostsSocketStays() throws Exception {
         var facts = image();

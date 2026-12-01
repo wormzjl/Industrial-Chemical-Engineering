@@ -336,7 +336,7 @@ public final class ControlService {
         committed.clear();
         // Before the first cadence nothing has started: that cadence scans every box.
         if (inputs == null) return;
-        var boxes = ControlDue.atCommit(facts.panels(), facts.heldPanels(), inputs, islands, due);
+        var boxes = ControlDue.atCommit(facts.panels(), stopped(facts.panels(), facts.heldPanels(), this::stillPot), inputs, islands, due);
         if (boxes.isEmpty()) return;
         var ids = new HashSet<UUID>();
         for (var panel : boxes) ids.add(panel.id());
@@ -639,7 +639,8 @@ public final class ControlService {
         // Rules 2 and 4: an accepted edit, a box added or removed, the held set or the bus moved, or the first cadence.
         var panels = new HashSet<UUID>();
         for (var panel : facts.panels()) panels.add(panel.id());
-        var held = Set.copyOf(facts.heldPanels());
+        // A built-in controller that yields to a box (brief 7) does not run either: the set moving makes every box due.
+        var held = Set.copyOf(stopped(facts.panels(), facts.heldPanels(), this::stillPot));
         boolean changed = !started || edited || busMoved || !panels.equals(knownPanels) || !held.equals(knownHeld);
         started = true;
         knownPanels = panels;
@@ -814,6 +815,45 @@ public final class ControlService {
         return s.enabled() ? Set.of(new Claim(s.output(), stillPot.test(s.output()) ? s.action() : null)) : Set.of();
     }
 
+    /**
+     * The built-in controllers that yield to a box (brief 7), each with the box it yields to: a hosted panel, not held, where a
+     * box (no console, no hosted panel, not held) claims one of the claims the hosted panel holds on its own host. A program
+     * yields whole. Two boxes, or two hosted panels of different hosts, on one claim stay a conflict; a hosted panel's claim
+     * on another host's handle is a box's claim there and does not yield.
+     */
+    static Map<UUID, ControlFacts.Panel> yielding(Collection<ControlFacts.Panel> panels, Set<UUID> held, java.util.function.LongPredicate stillPot) {
+        var boxes = new HashMap<Claim, ControlFacts.Panel>();
+        panels.stream().filter(p -> !p.hosted() && !held.contains(p.id())).sorted(Comparator.comparing(p -> p.id().toString()))
+                .forEach(p -> claims(p, stillPot).forEach(claim -> boxes.putIfAbsent(claim, p)));
+        var out = new HashMap<UUID, ControlFacts.Panel>();
+        if (boxes.isEmpty()) return out;
+        for (var panel : panels)
+            if (panel.hosted() && !held.contains(panel.id()))
+                for (var claim : claims(panel, stillPot)) {
+                    var box = claim.output() == panel.host() ? boxes.get(claim) : null;
+                    if (box != null) {
+                        out.put(panel.id(), box);
+                        break;
+                    }
+                }
+        return out;
+    }
+
+    /** The panels that do not run: the held ones and the built-in controllers that yield to a box ({@link #yielding}). */
+    static Set<UUID> stopped(Collection<ControlFacts.Panel> panels, Set<UUID> held, java.util.function.LongPredicate stillPot) {
+        var yielding = yielding(panels, held, stillPot);
+        if (yielding.isEmpty()) return held;
+        var out = new HashSet<>(held);
+        out.addAll(yielding.keySet());
+        return out;
+    }
+
+    /** A yielding built-in controller's status: {@code HELD BY} the box's name, else its controller id. */
+    static String heldBy(ControlFacts.Panel box) {
+        var name = box.settings().name();
+        return "HELD BY " + (name.isBlank() ? ControlPublication.controllerId(box.id()) : name);
+    }
+
     /** How many boxes of {@code panels} that are not {@code held} claim each claim: more than one is a conflict. */
     static Map<Claim, Integer> claimCounts(Collection<ControlFacts.Panel> panels, Set<UUID> held, java.util.function.LongPredicate stillPot) {
         var counts = new HashMap<Claim, Integer>();
@@ -911,7 +951,10 @@ public final class ControlService {
      */
     private void runControllers(
             Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings, Set<UUID> due, boolean cadence) {
-        var claims = claimCounts(facts.panels(), facts.heldPanels(), this::stillPot);
+        var yielding = yielding(facts.panels(), facts.heldPanels(), this::stillPot);
+        var stopped = new HashSet<>(facts.heldPanels());
+        stopped.addAll(yielding.keySet());
+        var claims = claimCounts(facts.panels(), stopped, this::stillPot);
         var running = new HashSet<UUID>();
         boolean scanned = false;
         for (var panel :
@@ -923,6 +966,13 @@ public final class ControlService {
             boolean blocked = facts.heldPanel(panel.id());
             if (!ControlDue.running(panel, blocked)) {
                 if (cadence) status(panel.id(), blocked ? "HELD" : "OFF");
+                continue;
+            }
+            // A built-in controller a box holds (brief 7): it does not run and its plans go, as an OFF box's; it resumes by
+            // itself at the cadence after the box lets go.
+            var box = yielding.get(panel.id());
+            if (box != null) {
+                if (cadence) status(panel.id(), heldBy(box));
                 continue;
             }
             running.add(panel.id());
