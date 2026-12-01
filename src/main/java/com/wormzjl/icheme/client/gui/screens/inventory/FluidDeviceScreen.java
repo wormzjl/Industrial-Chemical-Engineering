@@ -475,6 +475,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** A drum with an accessory page: one with either valve. */
     private boolean accessory(){return tank()&&(blanket()||relief());}
     /** A pipe's pressure safety valve: the pipe's screen is the valve's own, its one page (owner: "PSV on pipe get a standalone GUI"). */
+    /** Whether this device may hold a controller of its own (brief 7): a control valve no equipment works, an automated shutoff valve. */
+    private boolean hostsController(){var data=menu.clientData();return data!=null&&data.valve()!=null&&data.controls()!=null
+            &&com.wormzjl.icheme.runtime.control.BuiltInHosts.valve(data.controls().valveSource(),data.controls().sensor());}
     private boolean valveOnly(){return processOverview != null && processOverview.isSafetyValve();}
     private com.wormzjl.icheme.runtime.fluid.FluidView.Heat heat(){var data=menu.clientData();return data==null?null:data.view().heat();}
     private com.wormzjl.icheme.science.equipment.HeatSides.Unit unitKind(){return com.wormzjl.icheme.science.equipment.HeatSides.Unit.valueOf(heat().unit());}
@@ -741,14 +744,17 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(hasPerformance){tabs.add("performance");pages.add(Page.PERFORMANCE);}
         if(datasheet!=null){tabs.add("datasheet");pages.add(Page.DATASHEET);}
         if(valveOnly()){tabs.clear();pages.clear();tabs.add("safety_valve");pages.add(Page.OVERVIEW);}
+        // A valve that may hold a controller of its own (brief 7): Control and Program open that controller's screen (control_host).
+        else if(hostsController()){tabs.add("control");pages.add(null);tabs.add("program");pages.add(null);}
         var tabSlots=FluidGuiLayout.tabs(imageWidth,tabs.size());
         for(int i=0;i<tabs.size();i++){
             Page target=pages.get(i);var slot=tabSlots.get(i);
             String label = tabs.get(i);
             if (boundaryKind == BoundaryFigure.Kind.GENERATOR && target == Page.COMPOSITION) label = "overview.recipe";
+            if (target == null) {doorAction(label,slot.x(),29,slot.width(),()->com.wormzjl.icheme.network.ControlNetwork.openHost(menu.containerId,menu.identity(),false));continue;}
             doorAction(label,slot.x(),29,slot.width(),()->changePage(target)).latched(page == target).active = page != target;
         }
-        tabIds=List.copyOf(tabs);tabPages=List.copyOf(pages);
+        tabIds=List.copyOf(tabs);tabPages=java.util.Collections.unmodifiableList(new ArrayList<>(pages));
         // The theme key shows the contrast sign; its hover names the panel shown, its message stays for narration.
         String theme=tr(ClientConfig.theme()==ClientConfig.Theme.DARK?"theme.dark":"theme.light");
         var titleKeys=FluidGuiLayout.titleKeys(imageWidth,tourPage()!=null);var themeKey=titleKeys.get(0);

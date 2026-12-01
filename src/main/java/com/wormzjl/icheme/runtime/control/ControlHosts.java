@@ -622,9 +622,7 @@ final class ControlHosts {
      * column works. Nothing else in this part.
      */
     static boolean hostsController(Object control) {
-        if (!(control instanceof FlowControl.ControlValve valve)) return false;
-        if (valve.onOffValve()) return !PortPlan.COLUMN_SENSOR.equals(valve.sensor());
-        return !ValveSignal.exempt(valve);
+        return control instanceof FlowControl.ControlValve valve && BuiltInHosts.valve(valve.source(), valve.sensor());
     }
 
     /** {@link #hostsController(Object)} of device {@code device}; false for none. */

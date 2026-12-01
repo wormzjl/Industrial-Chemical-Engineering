@@ -264,6 +264,16 @@ class HostedPanelTest {
     }
 
     @Test
+    void theValvesScreenAndTheServerAgreeOnWhichValveHostsAController() {
+        var sensor = new UUID(3, 3);
+        for (var source : com.wormzjl.icheme.science.fluid.network.FlowControl.ValveSource.values())
+            for (var s : java.util.Arrays.asList(sensor, null, com.wormzjl.icheme.science.fluid.network.PortPlan.COLUMN_SENSOR))
+                assertEquals(ControlHosts.hostsController(new com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve(source, 1, s, 0)),
+                        BuiltInHosts.valve(source, s), source + " " + s);
+        assertFalse(BuiltInHosts.valve(null, sensor));
+    }
+
+    @Test
     void theFirstOpenMakesTheHostsControllerAndASecondKeepsIt() throws Exception {
         var facts = image();
         var valve = com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve.onOff();
