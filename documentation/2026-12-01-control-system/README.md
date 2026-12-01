@@ -332,6 +332,22 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   box the page shows; Fit fits the whole program (below the wheel's least zoom if it must); `record.init.gradle`
   refuses a filter file that gives a running test task no filter, or holds a line that does not parse.
 
+- 2026-12-01, 22:31: `control-page` reported the third round, tip `efa8007b0`. Its finding on the way: the server's
+  menu did not know which box a DCS page shows (the selection was the client's alone), so the main thread's "the
+  client asks nothing new" was wrong. Decided: a new client-to-server message `control_select` (menu, box) under
+  `icheme-31`, the batch's own number, not on `main` yet; the server takes a box the menu reaches, else the selection
+  stays, and replays the cached view. Only the shown box's row carries `program` and `values`; every row carries
+  `holdsProgram`. A page of 32 full 128-block programs: 53,943 B on the wire and 267,561 B by `readNbt`'s accounting
+  (cap 2,097,152 B); before, about 7.46 MB (its numbers, from its test). Fit shows a full program whole, down to a
+  zoom of 0.08; the wheel's range is unchanged. `record.init.gradle` stops the build at configuration on a line that is
+  not `<task> [!]<filter>` and on a test task with no line; both refusals were shown, no task ran. One recorded run of
+  42 picks, 344 tests, no failure. Not proven: nothing ran in a client (the select-then-replay round trip least of
+  all), no GameTest, no final lane.
+  The main thread's review: the round's server side and the lane script's change read in full, no finding; sheet
+  `07-full` at 464 by 254 looked at: the program is whole and clear of the zoom keys (the sheet's foot note still says
+  Fit stops at the least zoom: stale). Brief 5's branch is final; its merge waits for the owner's word. It will
+  conflict with brief 6's merged changes in the control files both touched; the main thread resolves and compiles.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
