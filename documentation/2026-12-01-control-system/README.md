@@ -4,7 +4,7 @@ Purpose: one control system for sensors, actuators, local controllers, the DCS a
 every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
 substation; a graphical Program page; a tutorial chapter.
 
-Status: **In progress since 2026-12-01.** Briefs 1 to 3 of the core model are built on the sub-thread's branch, not merged. The owner's decisions D1
+Status: **In progress since 2026-12-01.** Briefs 1 to 3 of the core model are merged into the batch branch; brief 4 is built on the sub-thread's branch, not merged. The owner's decisions D1
 to D6, D8 and D9 (plan section 15) are open; brief 1 needs none of them.
 
 Lane: flowsheet and control (`runtime/control`, the new `science/control`). Class of brief 1: STRUCTURE.
@@ -59,6 +59,27 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   `355de9294` the queued program edit (one revision a cadence for a box's settings and program edits, live refusals in
   words); then `ControlProgramGameTests` (compiled, not run) and this code guide update. Tests by `affected.mjs select`,
   task `test` and one `equipmentGates` class, all passed; GameTests and the campaign left to the final lane.
+
+- 2026-12-01: brief 4 built (same sub-thread and branch), scan on change (hack H1, owner D1): `06f446e9b` a program's
+  bad handle signal reads NO SIGNAL (a dead tag with HOLD: `NO SIGNAL · LAST SETPOINT`, as a simple loop); `d04efeff5`
+  the due rule (`ControlDue`: commit, facts, heartbeat, start); `a1f59906a` the wiring (the coordinator's `Controls` hook at its
+  three decision points before the shaft trains, `published` marks the committed islands, `ControlService.decide`, the
+  plans kept by box, a program's scan over the seconds since its last, three counters) and this code guide update.
+  Review of what moved (BEHAVIOUR; no law, number in a law or saved format changed):
+  - Every loop's decision instants. Old: every online tick that is a multiple of 100, on the reading last committed
+    before it (up to 100 ticks stale, 20 s of process time at the time factor 4). New: the decision point after each
+    commit of an island the box reads or acts on; the plan is in force for that island's next slice. Bound: the delay
+    from a committed reading to its decision falls from at most 100 ticks to 0.
+  - A native flow, pressure or heat loop's steady state and its transient after a set point edit: unchanged (the solve
+    holds the target; edits still land at the cadence).
+  - A level loop: a decision at each commit of its island, each with the same law; the correction a decision is
+    elapsed / horizon of the error, the horizon at least the cadence's seconds, so at most 1, as before. Steady state
+    unchanged; its recovery after a disturbance may be faster by up to one cadence (no reference number).
+  - A still's, an on/off loop's and a column feed loop's decisions: at the cadence on an equipment channel (heartbeat),
+    at commits on an installed sensor. A diverter's: at the cadence only (its outlet is a topology edit).
+  - A plant at rest: a certified island does not commit, so its boxes on installed sensors do no scan.
+  The end-to-end test on a headless world was not built: no unit test builds a `FluidWorldAuthority`, which the control
+  service, its hosts and the instrument service read (see the brief's report). GameTests not run (the final lane's).
 
 ## Code areas (to change)
 
