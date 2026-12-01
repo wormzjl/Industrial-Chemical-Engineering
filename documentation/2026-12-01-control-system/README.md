@@ -536,6 +536,13 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   acknowledgement, generated equipment pages and Power are later parts; Trends is brief 11 (sheet 13). It is sent
   after brief 9.
 
+- 2026-12-02, 01:04: brief 11 written (`tmp/control-briefs/BRIEFS.md`): the DCS's Trends page from sheet 13. A
+  console's chosen readings are one appended fact field of its panel (at most 8; format 7 stays); the history is a
+  ring of 1440 points a reading (one a cadence of 100 ticks: 2 hours of play time; 46 kB a console), sampled on the
+  controllers' cadence from the readings it already takes, never saved; the page gets at most 240 points a reading
+  (the mean of 2 samples on the 30-minute span, of 6 on the 2-hour span; 7.7 kB a publication), only while the
+  Trends tab shows. It is sent after brief 10.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
