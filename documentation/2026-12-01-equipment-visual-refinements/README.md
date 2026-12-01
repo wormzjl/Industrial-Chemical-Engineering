@@ -20,7 +20,7 @@ Status: in progress since 2026-12-01. Items 1 to 5 built, compiled and rendered;
 - 2026-12-01: owner on the first sheet: signs where the player can reach and interact, real placement first. Sign options redrawn on real placement (seen before the hazard, at the hazard, eye level) and reach, with a click card; socket recommendation moved from K-C to K-A (the desalter's transformer gland is out of reach on large sizes). Sheet kept as [options/signs-and-sockets.html](options/signs-and-sockets.html).
 
 - 2026-12-01: owner picked S-A and K-A; the standard case rendered on game geometry (owner: the first conduit on the FE gland was blocking the socket; the feed now leaves through the case top); plan written.
-- 2026-12-01: package K (K-A) built on `claude/ka-socket-case-a67292`: one standard service case per kind at 1.2 m, data left and FE right, every FE terminal at the case, the desalter's transformers fed from it; selected tests run (gate passes on 540 of 548 shapes; small flares and pumps on a 1 m table wait for the owner); 98 layout rows moved. Review section "K-A as built".
+- 2026-12-01: package K (K-A) built on `claude/ka-socket-case-a67292`: one standard service case per kind at 1.2 m, data left and FE right, every FE terminal at the case, the desalter's transformers fed from it; selected tests run (gate passes on 542 of 548 shapes; pumps with a high deck carry the case on the deck, owner's pick; the smallest flares wait: growing their frame moves the inlet pipe at SOUTH and WEST); 98 layout rows moved. Review section "K-A as built".
 
 ## Open items
 

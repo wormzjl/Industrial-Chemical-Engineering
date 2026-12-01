@@ -107,25 +107,28 @@ Package K of [SIGNS_AND_SOCKETS_PLAN.md](SIGNS_AND_SOCKETS_PLAN.md), branch `cla
 | Compressor, heaters (vertical, cabin) | The same support at 1.2 m | The FE terminal moves one cell (the cabin heater's z by one) |
 | Steel stack, brick chimney, flare | On the foot's side at 1.2 m (before: a flush box at 0.5 m) | The small flares are open (see "Open" below) |
 | Cooling towers | Induced draft: on the tower panel, facing -z, at 1.2 m. Natural draft: on the shell at 1.2 m | The induced-draft FE terminal moves from the basin's back corner at grade to the case |
-| Pump, centrifugal compressor | On its own post beside the baseplate (data only) | Pumps on a 1 m table are open (see "Open" below) |
+| Pump, centrifugal compressor | On its own post beside the baseplate (data only). Where the baseplate's own deck stands in the case's height band at grade (the BB5 pumps of 0.25 and 0.6 m in the constructor sweep, deck tops 1.22 and 1.50 m), on its post on the deck, centre 1.2 m above the deck: 2.42 and 2.70 m above grade. A player standing on the ground reaches it (eye 1.62 m, block reach 4.5 m) | No pump pipe block moved (probe at every heading); no layout row moved |
 | Motor, generator (all sizes) | On its own post on the machine's +x side, at the terminal box (`MotorDesign` names the place and holds it in the frame) | One case for both glands (before: a case on the LV terminal box, or two cases on a large machine). The FE feed runs from the case's back to the terminal box. A generator's LV terminal box is now drawn (before, the case drew it). The 0.75 kW frames grow from 1 x 1 x 2 to 2 x 2 x 2 blocks |
 | Air cooler | On the front corner leg's inner face, the lid facing into the bay (before: two boxes at 0.5 m) | The FE terminal moves from the leg's foot to the case |
 | Steam turbine, electric still, converters | On its own post beside the governor housing, the terminal box or the cabinet, fed from the case's back | The native housings keep no gland |
 
-### Open: two groups of shapes have no clean place (owner's decision)
+### Owner's rulings (2026-12-01, through the parent session)
 
-- Flares with a 0.1 to 0.35 m tip (frame 1 x N x 2): the plinth fills the 1 m frame, so the case has no place inside it. The case stands where it is least in the way, and the gate fails on these 6 shapes. Options:
-  - (a, recommended) grow the flare's frame by one block on the case's side (`FlareStackDesign` frame points);
-  - (b) let the case stand 0.3 m outside the frame;
-  - (c) a flush box set into the plinth (its glands buried).
-- Pumps on a 1 m machine table (2 gated shapes): the baseplate deck at 1.22 m crosses the case's height band, and the table fills the frame. Options:
-  - (a, recommended) the case on a post on the deck, centre 1.2 m above the deck (2.4 m above grade, in reach);
-  - (b) grow the pump's frame for a post beside the table.
+- Small flares: grow the frame by one block on the case's side, on the condition that no nozzle pipe block moves relative to the placement origin.
+- Pumps whose baseplate deck crosses the case at grade: the case on the deck, 1.2 m above it (the deck is the ground the pump stands on). Built.
+- The 0.75 kW motor and generator frames grow from 1 x 1 x 2 to 2 x 2 x 2: accepted ("Keep larger frames", 2026-12-01, also for the flares). So are the layout revision bumps.
+- The instrument entry on the case's back face: accepted (X10, no top entry, takes priority over the plan).
+
+### Open: small flares (tip 0.1 to 0.4 m)
+
+Growing the flare's frame from 1 to 2 blocks wide on the case's side moves the gas inlet's pipe block one block relative to the origin. Measured with a probe at every heading: at SOUTH 0,1,2 becomes 1,1,2; at WEST -1,1,0 becomes -1,1,1; NORTH and EAST stay. The heading turn mirrors cells across the box (x' = sizeX - 1 - x), so growth on any side moves the pipe at some heading. This breaks the ruling's condition, so the frame change is not built and the question went back to the owner. Until then the 6 smallest flares keep a case that cuts into the plinth (the gate fails on them).
+
+The same holds for the accepted motor growth: the shaft block of the 0.75 kW motor and generator moves one block at SOUTH (x 0 to 1) and at WEST (z 0 to 1). So does the 400 kW generator's (7 to 8 blocks wide). A placed SOUTH- or WEST-facing machine refreshes with its shaft one block over. This was reported with the flare; it is committed as accepted.
 
 ### Tests (measured, with no dev client running; classes from `node tools/merge-lane/affected.mjs select --since 2a1686c84`)
 
 - Run with `--max-workers 4`: `equipmentGates` (38 classes, 357 tests), `test` (394 classes, 2509 tests) and `holdGates` (5 classes), without `LanguageFilesTest` and `UnitTextTest` (translation rule). `holdGates` passed.
-- New gate, `EquipmentServicesTest.everySocketSitsOnOneStandardCaseClearInFront`. It checks one standard case, centre 1.2 m (± 0.02), data gland left, FE gland right, nothing cutting into the case, and nothing within 0.3 m in front of either gland or on its lead. It fails on the 8 open shapes above and passes on the other 540.
+- New gate, `EquipmentServicesTest.everySocketSitsOnOneStandardCaseClearInFront`. It checks one standard case, centre 1.2 m (± 0.02) over its ground (a pump's deck where it stands on one), data gland left, FE gland right, nothing cutting into the case, and nothing within 0.3 m in front of either gland or on its lead. It fails on the 6 smallest flares (open above) and passes on the other 542 shapes.
 - Changed tests:
   - removed: the air cooler's, the flare's and the chimneys' bottom-block socket tests (the gate covers them);
   - the still's test keeps "only the electric still has sockets" and now calls the gate;
@@ -144,7 +147,8 @@ Package K of [SIGNS_AND_SOCKETS_PLAN.md](SIGNS_AND_SOCKETS_PLAN.md), branch `cla
   | Flare | 716 to 728 | 716 to 728 |
   | Sphere | 36884 to 36896 | 24159 to 24171 |
 - One failure is not caused by K: `DrumSurfaceLightTest.normalDrumQuadsKeepPaintAndGeometryWithIdenticalLightAtSharedVertices` (item 1's new test: 208 against 219 at a shared vertex). It fails the same way on the base commit 2a1686c84 (measured in a scratch worktree, since removed).
-- Re-run after the last fixes: `EquipmentLayoutGoldenTest`, `EquipmentPipeReflectionTest`, `EquipmentServicesTest`, `InstrumentWiringTest`, `DesalterInstrumentsTest`, `DeterministicMathSourceTest`, `ReflectionMeshTest`, `DesalterFieldWorldTest`. All pass except the gate's 8 open shapes.
+- Re-run after the last fixes: `EquipmentLayoutGoldenTest`, `EquipmentPipeReflectionTest`, `EquipmentServicesTest`, `InstrumentWiringTest`, `DesalterInstrumentsTest`, `DeterministicMathSourceTest`, `ReflectionMeshTest`, `DesalterFieldWorldTest`. All pass except the gate's open shapes.
+- After the pump-deck change (whole classes, left-out tests included): `ShapeRasterizerTest` 39 of 39 pass. `EquipmentServicesTest` 7 of 8 pass (the gate fails on the 6 smallest flares). `ProcessUnitTest` 29 of 31 pass. Its 2 failures, `everyUnitsDecksAreWalkedAndLaddersClimbed` (gas turbine) and `everyNozzleLeavesAFreeBlockForItsPipe` (combustion engine), are on the lane's left-out list as failing since 2026-11-23, a known task of their own. The change moved no layout row and no reflection count.
 - Probes (compiled classes, `tmp/ka-socket-case/probe/`): the instrument wiring resolves on all 100 instrumented shape and detail pairs. On 576 paired-exchanger shapes, no bypass station cell is a cell of the structure.
 
 ### Layout table
