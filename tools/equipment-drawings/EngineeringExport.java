@@ -134,8 +134,9 @@ public class EngineeringExport {
   var narrow=new LineGeometry.Key(com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE,5,48,PipeSizes.code(PipeSizes.outside(.05)),0,0,false);
   extra("ORIFICE_PLATE",OrificeGeometry.polygons(line,false),false,false);
   extra("ORIFICE_PLATE_SMALL",OrificeGeometry.polygons(narrow,false),false,false);
-  extra("AUTOMATED_SHUTOFF_VALVE",ValveGeometry.actuated(line,false),false,false);
-  extra("AUTOMATED_SHUTOFF_VALVE_SMALL",ValveGeometry.actuated(narrow,false),false,false);
+  actuatedValve("AUTOMATED_SHUTOFF_VALVE",line,.15);
+  actuatedValve("AUTOMATED_SHUTOFF_VALVE_SMALL",narrow,.05);
+  var wide=new LineGeometry.Key(com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE,5,48,PipeSizes.code(PipeSizes.outside(.45)),0,0,false);actuatedValve("AUTOMATED_SHUTOFF_VALVE_LARGE",wide,.45);
   for(boolean level:new boolean[]{false,true}){var sensor=new ArrayList<Mesh.Polygon>();for(var q:InstrumentGeometry.transmitter(level)){var v=q.vertices();double[] uv=new double[v.length/3*2],n=new double[v.length];sensor.add(new Mesh.Polygon(v,uv,n,Mesh.Material.MACHINE));}extra(level?"LEVEL_SENSOR_HOUSING":"SENSOR_HOUSING",sensor,false,false);}
   var instrumentAssets=new LinkedHashMap<String,Object>();
   for(boolean thermometer:new boolean[]{false,true})instrumentAssets.put(thermometer?"temperature_connection":"pressure_connection",InstrumentGeometry.connection(new double[]{0,-.4,0},true,thermometer).stream().map(q->Map.of("v",q.vertices(),"colour",q.colour())).toList());
@@ -199,7 +200,7 @@ public class EngineeringExport {
   var power=SocketGeometry.power(s);if(power!=null)data.put("existingPower",power);
   var taps=new ArrayList<InstrumentGeometry.Socket>();for(var node:ShapeRasterizer.fluidCells(s))taps.addAll(InstrumentGeometry.sockets(s,node));taps.addAll(InstrumentGeometry.levelSockets(s));data.put("sensorMounts",taps.stream().distinct().toList());
   if(s.designed()&&s.kind().unit()){var u=ProcessUnit.of(s);if(u.terminalBox!=null)data.put("terminal",s.transform().point(u.terminalBox));}
-  appendServiceGeometry(data,socket,SocketGeometry.powers(s));
+  appendServiceGeometry(data,socket,SocketGeometry.powers(s),false);
   finish(id,data);
  }
  static void pairedExchanger(Map<String,Object> data,EquipmentShape shape,ExchangerBypassRoute bypass) {
@@ -217,14 +218,17 @@ public class EngineeringExport {
     Map.of("id", "CV1", "cell", bypass.pipes().get(bypass.exchangerValveIndex()).cell()),
     Map.of("id", "CV2", "cell", bypass.pipes().get(bypass.valveIndex()).cell())));
  }
- static void appendServiceGeometry(Map<String,Object> data,SocketGeometry.Socket socket,List<SocketGeometry.Socket> powers){
+ // A one-block device's gland is the compact one, as the game draws it (DataControlRenderer.portMesh).
+ static void appendServiceGeometry(Map<String,Object> data,SocketGeometry.Socket socket,List<SocketGeometry.Socket> powers,boolean compact){
   var example=new ArrayList<Map<String,Object>>();
-  var glands=new ArrayList<SocketGeometry.Socket>();glands.add(socket);glands.addAll(powers);for(int g=0;g<glands.size();g++){boolean electrical=g>0;var gland=glands.get(g);if(gland==null)continue;var q=new double[]{gland.x(),gland.y(),gland.z()};var n=LineGeometry.step(gland.face());var pieces=SocketGeometry.polygons(q,n,false,electrical?CableMedium.POWER:CableMedium.DATA,RenderDetail.NORMAL);
+  var glands=new ArrayList<SocketGeometry.Socket>();glands.add(socket);glands.addAll(powers);for(int g=0;g<glands.size();g++){boolean electrical=g>0;var gland=glands.get(g);if(gland==null)continue;var q=new double[]{gland.x(),gland.y(),gland.z()};var n=LineGeometry.step(gland.face());var pieces=SocketGeometry.polygons(q,n,false,electrical?CableMedium.POWER:CableMedium.DATA,RenderDetail.NORMAL,compact);
    @SuppressWarnings("unchecked") var body=(List<Map<String,Object>>)data.get("polygons");for(var p:pieces)body.add(Map.of("v",p.positions(),"m",p.material()==Mesh.Material.GUARD?"DATA":p.material()==Mesh.Material.ACTUATOR?"FE":p.material().name()));
    var away=Mesh.plus(q,Mesh.scale(n,.55));var down=away.clone();down[1]=Math.max(.18,q[1]-.65);var end=Mesh.plus(down,Mesh.scale(n,.65));for(var p:ConduitGeometry.path(List.of(q,away,down,end)))example.add(Map.of("v",p.positions(),"m",electrical?"CABLE_FE":"CABLE_DATA"));
   }data.put("cableExamplePolygons",example);
  }
- static void extra(String id,List<Mesh.Polygon> polygons,boolean power,boolean builtin)throws Exception{if(!selected.isEmpty()&&!selected.contains(id))return;var data=base(id,polygons);data.put("kind",id);data.put("parameters",Map.of("line_bore",.15));data.put("power",power);data.put("builtIn",builtin);if(Set.of("INLINE_PUMP","INLINE_COMPRESSOR","CONTROL_VALVE","AUTOMATED_SHUTOFF_VALVE").contains(id)){var key=new LineGeometry.Key(com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE,5,48,PipeSizes.code(PipeSizes.outside(.15)),0,0,false);var dataSocket=id.equals("CONTROL_VALVE")?ValveGeometry.socket(key):id.equals("AUTOMATED_SHUTOFF_VALVE")?ValveGeometry.actuatedSocket(key):InlineMoverGeometry.socket(key,id.equals("INLINE_COMPRESSOR"),false);var powerSocket=power?InlineMoverGeometry.socket(key,id.equals("INLINE_COMPRESSOR"),true):null;data.put("existingData",dataSocket);if(powerSocket!=null)data.put("existingPower",powerSocket);appendServiceGeometry(data,dataSocket,powerSocket==null?List.of():List.of(powerSocket));}finish(id,data);}
+ /** The automated shutoff valve on the line {@code key} of bore {@code bore}, with its data gland on the solenoid coil, at every drawn size. */
+ static void actuatedValve(String id,LineGeometry.Key key,double bore)throws Exception{if(!selected.isEmpty()&&!selected.contains(id))return;var data=base(id,ValveGeometry.actuated(key,false));data.put("kind",id);data.put("parameters",Map.of("line_bore",bore));data.put("power",false);data.put("builtIn",false);var socket=ValveGeometry.actuatedSocket(key);data.put("existingData",socket);appendServiceGeometry(data,socket,List.of(),true);finish(id,data);}
+ static void extra(String id,List<Mesh.Polygon> polygons,boolean power,boolean builtin)throws Exception{if(!selected.isEmpty()&&!selected.contains(id))return;var data=base(id,polygons);data.put("kind",id);data.put("parameters",Map.of("line_bore",.15));data.put("power",power);data.put("builtIn",builtin);if(Set.of("INLINE_PUMP","INLINE_COMPRESSOR","CONTROL_VALVE").contains(id)){var key=new LineGeometry.Key(com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE,5,48,PipeSizes.code(PipeSizes.outside(.15)),0,0,false);var dataSocket=id.equals("CONTROL_VALVE")?ValveGeometry.socket(key):InlineMoverGeometry.socket(key,id.equals("INLINE_COMPRESSOR"),false);var powerSocket=power?InlineMoverGeometry.socket(key,id.equals("INLINE_COMPRESSOR"),true):null;data.put("existingData",dataSocket);if(powerSocket!=null)data.put("existingPower",powerSocket);appendServiceGeometry(data,dataSocket,powerSocket==null?List.of():List.of(powerSocket),true);}finish(id,data);}
  static Map<String,Object> base(String id,List<Mesh.Polygon> polygons){var d=new LinkedHashMap<String,Object>();d.put("id",id);d.put("polygons",new ArrayList<>(polygons.stream().map(p->Map.of("v",p.positions(),"m",material(p))).toList()));return d;}
  // Flow badges sample one yellow or black texel from the atlas. Give those flat swatches their colour in the drawings.
  static String material(Mesh.Polygon polygon) {

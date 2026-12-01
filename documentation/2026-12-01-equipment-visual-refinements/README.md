@@ -23,6 +23,8 @@ Status: in progress since 2026-12-01. Items 1 to 5 built, compiled and rendered;
 - 2026-12-01: owner: the desalter's head seam glitched when aimed at. Cause read: the outline's rim rings were inscribed 24-gons dipping under the 48-facet shell; now circumscribed 48-gons (`ProcessUnit.round`), test added, compiled.
 - 2026-12-01: owner: drums and columns had a weird outline over their heads; use the same framework. `RoundOutline` now outlines units and vessels alike (rims outside the shell, silhouette between the tangent lines, nothing over a head); tests added, compiled.
 
+- 2026-12-01: owner: the automated shutoff valve needs a better model, real references first. Rebuilt on the real package (ISO 5211 bracket, rack-and-pinion under 0.3 m, scotch yoke above, NAMUR solenoid and switch box); the compact gland's cable stub shortened; review item 10; compiled and rendered, not tested.
+
 ## Open items
 
 - Build K-A then S-A per the plan (owner's approval of the delegation pending).

@@ -14,6 +14,7 @@ Batch `2026-12-01-equipment-visual-refinements`, branch `claude/equipment-visual
 | 6 | Safety signs where they belong, suggested first with drawings | Options S-A, S-B, S-C redrawn on real placement and reach (owner's note); owner to pick |
 | 8 | The desalter's head seam glitches when aimed at | Built: the outline's rims drawn outside the shell (read, test added) |
 | 9 | Drums and columns: outline across the head | Built: vessels on the units' outline framework (`RoundOutline`; read, tests added) |
+| 10 | The automated shutoff valve needs a better model, real references first | Built: the real package (bracket, rack-and-pinion or scotch yoke, switch box, NAMUR solenoid); rendered at 50, 150 and 450 mm |
 | 7 | Data and FE sockets made the same everywhere, suggested first with drawings | Options K-A, K-B, K-C drawn (K-A recommended: every gland in reach); owner to pick |
 
 Tests: none run yet. The owner's dev client was running the whole session (AGENTS.md: no test suite then). Main and test sources compile (`compileTestJava`). The drawings tool compiled and rendered every changed kind.
@@ -70,6 +71,18 @@ What the code did: a vessel's silhouette (`ShapeRasterizer` `Geometry.silhouette
 
 Change: one framework, `RoundOutline`, for the units and the vessels: a round body's rims at its ends as fixed edges, circumscribing the circle (item 8), and its two silhouette lines between them at the exact tangent points; nothing over a head. A vessel registers its shell from tangent line to tangent line (at its outer radius, a column's cladding) and, with a skirt, the skirt from its base plate to the bottom tangent (silhouette only; the base ring stays as it was). `ProcessUnit.round` and `ProcessUnit.silhouette` call the same helper. Only highlight lines move. Tests: `outlineFollowsTheViewer` (now exact angles, lines from tangent to tangent), new `aDrumsOutlineRimsItsTangentLinesAndCrossesNoHead`; compiled, not run (dev client). Not seen in game.
 
+## 10. The automated shutoff valve
+
+Owner, 2026-12-01: "Automated shutoff valve needs a better model, check actual reference first".
+
+The real package (vendor catalogues of automated on/off ball valves; the interface standards ISO 5211, valve top flange to actuator, and VDI/VDE 3845 "NAMUR", actuator to pilot valve and switch box): the ball valve without its lever; an open mounting bracket on the stem, the shaft coupling seen through it; a pneumatic quarter-turn actuator lying along the run, a rack-and-pinion body on small and medium valves (a square aluminium extrusion with chamfered corners and two bolted end caps), a scotch yoke on large shutdown valves (a central yoke housing, a spring cartridge on one side, an air cylinder on tie rods on the other); a limit switch box on the actuator's top shaft with a yellow and red position dome; a solenoid pilot valve flanged straight onto the NAMUR face of the actuator's side, its coil carrying the cable entry. A rack-and-pinion takes its air through the NAMUR face (no tube); a scotch yoke's air cylinder is fed by a tube.
+
+What the code did: a plain octagonal cylinder with round end caps on a short stem block, a dome on top and the gland's box at one end: it read as a generic drum, not an actuator.
+
+Change (`ValveGeometry.actuated`, one `Actuator` record sizes all from the line): bracket of two plates on two legs with the coupling inside; under a 0.3 m line a rack-and-pinion (chamfered square body, square end caps with four bolt heads as relief, `BOLT_FACE`, and the pinion stub on top), from 0.3 m the scotch yoke (housing, spring can 2.0 actuator radii long, air cylinder 1.3 radii on four tie rods, its air tube between cylinder and rods); the switch box with its dome on the top shaft; the solenoid block and coil on the side face, between the end caps on a rack-and-pinion, on the housing on a scotch yoke. The coil is never under 0.1 m square: the data gland (the game's port, 0.09 m across its hexagon) sits on its face (`actuatedSocket`). The compact gland's cable stub behind the gland is cut from 0.22 m to 0.06 m (`SocketGeometry`): on the 50 mm valve the old stub came out through the far side of the actuator; the control valve's positioner and the inline movers use the same compact gland and are unchanged to the eye (the stub was inside their cases). The drawing tool now draws the gland at every valve size (`EngineeringExport.actuatedValve`).
+
+Polygons (the valve with its actuator, without the gland): 50 mm 492 to 551, 150 mm 598 to 647, 450 mm 656 to 795 (the tie rods and the spring can). No cell, layout or port moves: the valve stays one block and its socket point moves with the solenoid. Renders: `tmp/equipment-visuals/asv-before-after.png` (before, after front, after back, per size). Compiled and exported; tests not run (dev client). Not seen in game.
+
 ## 6 and 7. Options for the owner
 
 The sheet: [options/signs-and-sockets.html](options/signs-and-sockets.html) (open it in a browser; no network).
@@ -94,3 +107,4 @@ Waiting for the dev client to close, then one run (classes from `node tools/merg
 - `DrumSurfaceLightTest` (new test `aFacetInAShadedColumnTakesTheLightOfTheCellsItFaces`; the shared-vertex test checks the skin's continuity).
 - `equipmentGates --tests EquipmentLayoutGoldenTest`: rows of `DESALTER`, `EXCHANGER` and `KETTLE` may move (expected: none for the desalter; the kettle's channel solid and the small exchangers' flanges can add a cell); any moved row is listed here with its old and new value.
 - `ShapeRasterizerTest`, `ProcessUnitTest`, `EquipmentShapeCompatTest`, the services, socket and power-port tests the selection names.
+- Item 10: the line geometry, valve and socket tests the selection names for `ValveGeometry` and `SocketGeometry`.
