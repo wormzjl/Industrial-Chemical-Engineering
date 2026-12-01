@@ -10,20 +10,25 @@ import com.wormzjl.icheme.science.control.Wire;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.TagParser;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
 /**
- * A control box's saved program (batch 2026-12-01-control-system, brief 3 step 1): every block kind round-trips through its
- * saved form, and a damaged form of each sort is refused whole.
+ * A control box's saved program (batch 2026-12-01-control-system, brief 3 steps 1 and 2): every block kind round-trips
+ * through its saved form, and a damaged form of each sort is refused whole; in the control store (format 7) a box carries its
+ * program and its cells.
  */
 class ProgramFactsTest {
     private static final UUID A = new UUID(0, 101), B = new UUID(0, 102);
@@ -249,6 +254,112 @@ class ProgramFactsTest {
         block(looped, "a").putString("kind", "AND");
         var thrown = assertThrows(IllegalArgumentException.class, () -> ProgramFacts.load(looped));
         assertTrue(thrown.getCause().getMessage().contains("LOOP_WITHOUT_MEMORY"), thrown.getCause().getMessage());
+    }
+
+    // ---- the control store, format 7 (step 2) --------------------------------------------------------------------------
+
+    private static final UUID BOX = new UUID(0, 2);
+
+    /** The corpus image of a box with the filter changeover program, its compare off and its latch on. */
+    static CompoundTag image() throws Exception {
+        return TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-7-program.snbt")));
+    }
+
+    private static CompoundTag box(CompoundTag store) {
+        return store.getList("panels", 10).getCompound(0);
+    }
+
+    @Test
+    void theCorpusImagesProgramIsTheSameBytesAfterALoad() throws Exception {
+        var program = box(image()).getCompound("program");
+        assertArrayEquals(bytes(program), bytes(ProgramFacts.load(program).save()));
+    }
+
+    @Test
+    void aBoxsProgramAndItsCellsRoundTripInTheStore() throws Exception {
+        var tag = image();
+        var facts = ControlFacts.load(tag);
+        var box = facts.panel(BOX);
+        assertTrue(box.program().enabled());
+        assertEquals(10, box.program().program().blocks().size());
+        assertEquals(ControlOutput.of(31, ControlOutput.Kind.VALVE_SWITCH), box.program().handles().get("vb"));
+        var cells = facts.cells(BOX);
+        assertEquals(Set.of("cmp", "lat"), cells.keySet());
+        assertArrayEquals(new double[] {0}, cells.get("cmp"));
+        assertArrayEquals(new double[] {1}, cells.get("lat"));
+        var saved = facts.save(new CompoundTag(), null);
+        assertEquals(tag, saved);
+        assertArrayEquals(bytes(saved), bytes(ControlFacts.load(saved).save(new CompoundTag(), null)));
+    }
+
+    @Test
+    void aFormatSixStoreIsRefusedWhole() throws Exception {
+        var six = TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-7-sensor.snbt")));
+        six.putInt("format", 6);
+        var refusal = assertThrows(IllegalArgumentException.class, () -> ControlFacts.load(six)).getMessage();
+        assertTrue(refusal.contains("refused whole"), refusal);
+        var programSix = image();
+        programSix.putInt("format", 6);
+        assertThrows(IllegalArgumentException.class, () -> ControlFacts.load(programSix));
+    }
+
+    @Test
+    void aConsoleWithAProgramIsDamaged() throws Exception {
+        var console = image();
+        box(console).putBoolean("dcs", true);
+        for (var p : console.getList("ports", 10))
+            if (((CompoundTag) p).getString("kind").equals("CONTROLLER")) ((CompoundTag) p).putString("kind", "DCS");
+        assertThrows(IllegalArgumentException.class, () -> ControlFacts.load(console));
+        var bare = console.copy();
+        box(bare).remove("program");
+        box(bare).remove("cells");
+        assertTrue(ControlFacts.load(bare).panel(BOX).dcs());
+    }
+
+    @Test
+    void cellsOfNoKeptBlockAreDamaged() throws Exception {
+        for (var snbt : List.of("{block:\"ghost\",values:[0.0d]}", "{block:\"rst\",values:[0.0d]}", "{block:\"dp\",values:[0.0d]}",
+                "{block:\"lat\",values:[1.0d]}", "{block:\"tot\",values:[1.0d]}")) {
+            var tag = image();
+            box(tag).getList("cells", 10).add(TagParser.parseTag(snbt));
+            var thrown = assertThrows(IllegalArgumentException.class, () -> ControlFacts.load(tag), snbt);
+            assertEquals("Damaged control program", thrown.getMessage(), snbt);
+        }
+        var length = image();
+        box(length).getList("cells", 10).getCompound(1).put("values", ProgramFacts.doubles(new double[] {1, 0}));
+        assertThrows(IllegalArgumentException.class, () -> ControlFacts.load(length));
+        var extra = image();
+        box(extra).getList("cells", 10).getCompound(0).putInt("scan", 3);
+        assertThrows(IllegalArgumentException.class, () -> ControlFacts.load(extra));
+        var orphan = image();
+        box(orphan).remove("program");
+        assertThrows(IllegalArgumentException.class, () -> ControlFacts.load(orphan));
+        var extraKey = image();
+        box(extraKey).putInt("memory", 1);
+        assertThrows(IllegalArgumentException.class, () -> ControlFacts.load(extraKey));
+        // No cells, or an empty list: every block starts from its initial cells.
+        var none = image();
+        box(none).remove("cells");
+        assertTrue(ControlFacts.load(none).cells(BOX).isEmpty());
+        var empty = image();
+        box(empty).put("cells", new ListTag());
+        assertTrue(ControlFacts.load(empty).cells(BOX).isEmpty());
+    }
+
+    @Test
+    void cellsMarkTheStoreDirtyOnlyWhenTheyChange() throws Exception {
+        var facts = ControlFacts.load(image());
+        long topology = facts.topologyRevision();
+        facts.setDirty(false);
+        // The push's pending press is not kept.
+        facts.cells(BOX, Map.of("cmp", new double[] {0}, "lat", new double[] {1}, "rst", new double[] {1}));
+        assertFalse(facts.isDirty());
+        assertEquals(Set.of("cmp", "lat"), facts.cells(BOX).keySet());
+        facts.cells(BOX, Map.of("cmp", new double[] {1}, "lat", new double[] {1}));
+        assertTrue(facts.isDirty());
+        assertArrayEquals(new double[] {1}, facts.cells(BOX).get("cmp"));
+        assertEquals(topology, facts.topologyRevision());
+        assertEquals(5, facts.panel(BOX).revision());
     }
 
     @Test

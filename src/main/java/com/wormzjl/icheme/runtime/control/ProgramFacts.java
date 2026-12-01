@@ -273,6 +273,62 @@ public record ProgramFacts(boolean enabled, Program program, Map<String, Place> 
         return t;
     }
 
+    /**
+     * Whether {@code values} are cells this program keeps for block {@code id}: a memory block of it that is no push (a
+     * pending press is not kept over a save), with as many values as its initial cells.
+     */
+    boolean keeps(String id, double[] values) {
+        for (var block : program.blocks())
+            if (block.id().equals(id))
+                return block.memory() && !(block instanceof Block.Push) && values.length == block.initialCells().length;
+        return false;
+    }
+
+    /** Block {@code id} of this program, or null. */
+    Block block(String id) {
+        for (var block : program.blocks())
+            if (block.id().equals(id)) return block;
+        return null;
+    }
+
+    /** The saved form of this program's cells {@code cells}, by block id: each {@code {block, values}}, in program order. */
+    ListTag saveCells(Map<String, double[]> cells) {
+        var list = new ListTag();
+        for (var block : program.blocks()) {
+            var values = cells.get(block.id());
+            if (values == null) continue;
+            var t = new CompoundTag();
+            t.putString("block", block.id());
+            t.put("values", doubles(values));
+            list.add(t);
+        }
+        return list;
+    }
+
+    /**
+     * The cells a saved list holds for {@code program} (null: a box without one): each entry names a block {@link #keeps}
+     * once. Anything else is "Damaged control program".
+     */
+    static Map<String, double[]> loadCells(ProgramFacts program, ListTag list) {
+        try {
+            if (list.isEmpty()) return Map.of();
+            if (program == null || list.getElementType() != Tag.TAG_COMPOUND || list.size() > Program.LIMIT)
+                throw new IllegalArgumentException("Cells of no program");
+            var out = new HashMap<String, double[]>();
+            for (var e : list) {
+                var t = (CompoundTag) e;
+                if (!t.getAllKeys().equals(Set.of("block", "values"))) throw new IllegalArgumentException("A cell's keys");
+                var id = text(t, "block");
+                var values = reals(t, "values");
+                if (!program.keeps(id, values) || out.put(id, values) != null)
+                    throw new IllegalArgumentException("Cells of no memory block: " + id);
+            }
+            return out;
+        } catch (RuntimeException damaged) {
+            throw new IllegalArgumentException("Damaged control program", damaged);
+        }
+    }
+
     static ListTag doubles(double[] values) {
         var list = new ListTag();
         for (double v : values) list.add(DoubleTag.valueOf(v));

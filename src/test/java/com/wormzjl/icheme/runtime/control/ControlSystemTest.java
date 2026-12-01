@@ -207,7 +207,7 @@ class ControlSystemTest {
     @Test
     void onlyAnExplicitCreativePlacementCanProvideCreativeFe() throws Exception {
         var current = ControlFacts.load(TagParser.parseTag(Files.readString(
-                Path.of("src/test/resources/compat/control/control-6-power.snbt"))));
+                Path.of("src/test/resources/compat/control/control-7-power.snbt"))));
         var source = new DataBus.Site("minecraft:overworld", BlockPos.ZERO, 0);
         assertEquals(Set.of(source), current.creativePower());
         assertEquals(7, current.port(new UUID(0, 2)).host());
@@ -216,10 +216,10 @@ class ControlSystemTest {
         assertTrue(ControlFacts.load(current.save(new CompoundTag(), null)).creativePower().isEmpty());
     }
 
-    /** A control store below the baseline format 6 is refused whole; one of a later format was written by a newer build. */
+    /** A control store below the baseline format 7 is refused whole; one of a later format was written by a newer build. */
     @Test
     void aStoreBelowTheBaselineOrOfANewerFormatIsRefused() throws Exception {
-        var tag = TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-6-power.snbt")));
+        var tag = TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-7-power.snbt")));
         var below = tag.copy();
         below.putInt("format", ControlFacts.FORMAT - 1);
         var refusal = assertThrows(IllegalArgumentException.class, () -> ControlFacts.load(below)).getMessage();
@@ -237,7 +237,7 @@ class ControlSystemTest {
                         TagParser.parseTag(
                                 Files.readString(
                                         Path.of(
-                                                "src/test/resources/compat/control/control-6-sensor.snbt"))));
+                                                "src/test/resources/compat/control/control-7-sensor.snbt"))));
         var instance = new UUID(0, 3);
         var before =
                 new com.wormzjl.icheme.runtime.instrument.Sensor.Installed(
@@ -333,7 +333,7 @@ class ControlSystemTest {
         return ControlFacts.load(
                 TagParser.parseTag(
                         Files.readString(
-                                Path.of("src/test/resources/compat/control/control-6-sensor.snbt"))));
+                                Path.of("src/test/resources/compat/control/control-7-sensor.snbt"))));
     }
 
     @Test
@@ -462,7 +462,7 @@ class ControlSystemTest {
                         TagParser.parseTag(
                                 Files.readString(
                                         Path.of(
-                                                "src/test/resources/compat/control/control-6-power-cable.snbt"))));
+                                                "src/test/resources/compat/control/control-7-power-cable.snbt"))));
         var power =
                 new DataBus(
                         facts.cables(),
@@ -504,7 +504,7 @@ class ControlSystemTest {
     void aRackLanesFrameIsAFact() throws Exception {
         var tag =
                 TagParser.parseTag(
-                        Files.readString(Path.of("src/test/resources/compat/control/control-6-rack-frame.snbt")));
+                        Files.readString(Path.of("src/test/resources/compat/control/control-7-rack-frame.snbt")));
         var lane =
                 ControlFacts.load(tag).cables().stream()
                         .filter(c -> c.site().lane() > 0)
@@ -522,7 +522,7 @@ class ControlSystemTest {
                 ControlFacts.load(
                         TagParser.parseTag(
                                 Files.readString(
-                                        Path.of("src/test/resources/compat/control/control-6-power-cable.snbt"))));
+                                        Path.of("src/test/resources/compat/control/control-7-power-cable.snbt"))));
         assertTrue(three.cables().stream().allMatch(c -> c.frame() == null), "cable blocks hold no frame");
         assertThrows(
                 IllegalArgumentException.class,
@@ -543,7 +543,7 @@ class ControlSystemTest {
                 ControlFacts.load(
                         TagParser.parseTag(
                                 Files.readString(
-                                        Path.of("src/test/resources/compat/control/control-6-power-cable.snbt"))));
+                                        Path.of("src/test/resources/compat/control/control-7-power-cable.snbt"))));
         var power = com.wormzjl.icheme.science.equipment.CableMedium.POWER;
         var site = facts.cables().iterator().next().site();
         long revision = facts.topologyRevision();
@@ -563,7 +563,7 @@ class ControlSystemTest {
                 ControlFacts.load(
                         TagParser.parseTag(
                                 Files.readString(
-                                        Path.of("src/test/resources/compat/control/control-6-sensor.snbt"))));
+                                        Path.of("src/test/resources/compat/control/control-7-sensor.snbt"))));
         var id = facts.panels().iterator().next().id();
         var before = facts.save(new CompoundTag(), null);
         assertTrue(facts.holdPanel(id, true));

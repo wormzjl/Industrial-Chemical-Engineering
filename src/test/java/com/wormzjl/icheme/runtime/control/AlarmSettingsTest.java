@@ -58,7 +58,7 @@ class AlarmSettingsTest {
 
     @Test
     void aStoreReadsItsBeaconAndOneWithoutBeaconsReadsNone() throws Exception {
-        var five = ControlFacts.load(TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-6-alarm.snbt"))));
+        var five = ControlFacts.load(TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-7-alarm.snbt"))));
         assertEquals(1, five.alarms().size());
         var beacon = five.alarm(new UUID(0, 5));
         assertEquals(LEVEL_HIGH, beacon.settings());
@@ -68,13 +68,13 @@ class AlarmSettingsTest {
         var saved = five.save(new CompoundTag(), null);
         assertEquals(ControlFacts.FORMAT, saved.getInt("format"));
         assertEquals(saved, ControlFacts.load(saved).save(new CompoundTag(), null));
-        for (var older : new String[] {"control-6-sensor", "control-6-power-cable", "control-6-rack-frame", "control-6-power"})
+        for (var older : new String[] {"control-7-sensor", "control-7-power-cable", "control-7-rack-frame", "control-7-power"})
             assertTrue(ControlFacts.load(TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/" + older + ".snbt")))).alarms().isEmpty(), older);
     }
 
     @Test
     void aStoreRefusesADamagedBeacon() throws Exception {
-        var tag = TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-6-alarm.snbt")));
+        var tag = TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-7-alarm.snbt")));
         // A format below the baseline is refused whole.
         var four = tag.copy();
         four.putInt("format", 4);
