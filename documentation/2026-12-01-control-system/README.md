@@ -137,6 +137,12 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - 2026-12-01, brief 5 review fix: a Table block's points are typed and shown in the client's units, each column by its
   dimension (x: what is wired to the input, a plain number while nothing is; y: the table's output), kept in SI; a
   line over the points names both units. Sheet `05-table` shows it.
+- 2026-12-01, brief 5 second review: the page's defects fixed in six commits (e93e120e7 bugs 1 to 7 and 21, 07d1e4a52
+  draft safety 11 to 13 with 16, 17 and 20, 9808e862e pending and refusals 8 and 9, adeb080c1 per-frame cost 10,
+  0c3ac74c9 the resolved handle 14, 5400b0a40 items 18 and 19). Each visited box keeps its draft in `ProgramSession`;
+  the view carries the handle the law resolves for a box's settings (display only, no protocol change). Item 15 left:
+  the page takes edit rights as the simple form does (`mayBuild`); a CHANGED answer cannot tell no access from a moved
+  program without a new server word.
 
 ## Code areas (to change)
 
