@@ -60,7 +60,7 @@ Sockets. Today's ten forms are drawn above three standards: K-A (recommended), o
 
 ### True scale (owner, 2026-12-01: "Are you drawing player at actual scale?", "and how about larger equipment?")
 
-The first sheets drew the player at 1.8 m but 0.28 m wide (a player is 0.6 m), and the equipment was not to scale: the desalter 1.5 m across on 0.8 m saddles instead of 3.5 m on 1 m, so its transformer looked 3.2 m up instead of 4.9 to 6.4 m. The sheet now carries panels rendered from the game's own exported geometry (), with a 0.6 x 1.8 m player, eye 1.62 m and a 4.5 m reach circle. Measured on them:
+The first sheets drew the player at 1.8 m but 0.28 m wide (a player is 0.6 m), and the equipment was not to scale: the desalter 1.5 m across on 0.8 m saddles instead of 3.5 m on 1 m, so its transformer looked 3.2 m up instead of 4.9 to 6.4 m. The sheet now carries panels rendered from the game's own exported geometry (the batch's scratch script tmp/equipment-visuals/scale.py), with a 0.6 x 1.8 m player, eye 1.62 m and a 4.5 m reach circle. Measured on them:
 
 - Desalter 3.5 m: the transformer's FE gland is 5.3 m up; from a player against the shell it is hidden by the shell (3.9 m away); in sight and reach only 0.3 m further out, 4.0 m away. Its data gland faces east at 1.3 m, the FE gland west: opposite sides.
 - Desalter 5 m: the FE gland is 6.9 m up; from no place on the ground west of the shell is it both in sight and within 4.5 m. Under K-C it would be out of reach; this confirms K-A or K-B for the desalter.
