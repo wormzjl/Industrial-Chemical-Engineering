@@ -20,12 +20,13 @@ final class CabinHeaterDesign extends UnitDesign {
     CabinHeaterDesign() {
         // minSupport: The floor 3 m up: room to stand under the burners.
         // Computed in its overrides: minLength.
-        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements); 3: the safety signs;
+        // 4: the narrow convection walkway and its gable landing on posts behind the back end.
         super(new Sizes(4, 12, 1,
                 Sizes.COMPUTED, 2 * ProcessUnit.MAX_CABIN_CELL,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "radiant_width", null, "heater_floor", false,
-                3));
+                4));
     }
 
     @Override
@@ -71,10 +72,11 @@ final class CabinHeaterDesign extends UnitDesign {
      * back radiant header boxes (the coil runs back along the right wall and returns along the left); one stack per 15 m
      * with its damper. Walkways on both sides (API 560
      * 12.4.1, {@link Access}): the hearth walkway the full length, a second one under the eaves when the walls are 6 m or
-     * more and on a taller wall one at each row of peep doors between (at most 8 m apart), the convection walkway over the
-     * roof's slope; a ladder walked through from grade onto the hearth walkway (the
+     * more and on a taller wall one at each row of peep doors between (at most 8 m apart); a convection walkway
+     * {@link #ROOF_WALK} wide round the convection section's foot, along both sides and across the back (owner choice
+     * 2026-12-01); a ladder walked through from grade onto the hearth walkway (the
      * left's at the back, the right's at the front), side-step ladders against the wall between the side walkways and one
-     * walked through onto the convection walkway. Five nozzles at the front (owner request 2026-10-17): the convection
+     * up the back gable from a landing at the highest walkway's level, walked through onto the convection walkway. Five nozzles at the front (owner request 2026-10-17): the convection
      * coil in near the top of its front header box and out near its bottom, the radiant coil into the left front radiant
      * header box (+x, seen from the constructor) near its top and out of the right one just over the floor (the crossover between the coils is the
      * player's pipe), fuel gas to the burner rows' headers.
@@ -217,6 +219,9 @@ final class CabinHeaterDesign extends UnitDesign {
             walkways.add(eaves);
         }
         int count = walkways.size();
+        // The convection walkway's ladder stands at the back gable on the side whose highest walkway runs to the back end
+        // (its own ladder from the walkway under it at the front): the left on an odd count, else the right.
+        int gable = count % 2 == 1 ? -1 : 1;
         for (int side = -1; side <= 1; side += 2) {
             double wall = side < 0 ? cellX[0] - w / 2 : cellX[cellX.length - 1] + w / 2, wallX = wall + side * .12, edge = side < 0 ? c0 : c1;
             double[] outward = {side, 0, 0}, along = {0, 0, 1};
@@ -224,7 +229,7 @@ final class CabinHeaterDesign extends UnitDesign {
             // grade ladder's at the other, and the way along z from the first to the other.
             double first = side < 0 ? zs : ze, last = side < 0 ? ze : zs, in = side < 0 ? 1 : -1;
             double zGrade = last - in * .6, zMid = first + in * .5, start = zs - .3;
-            u.platform(new Access.Line(new double[]{wallX, 0, start}, along, outward, length + .6), floor, walk, true, true, zGrade - Access.WALK_THROUGH - start, zGrade + Access.WALK_THROUGH - start);
+            u.platform(new Access.Line(new double[]{wallX, 0, start}, along, outward, length + .6), floor, walk, true, count > 0 || side != gable, zGrade - Access.WALK_THROUGH - start, zGrade + Access.WALK_THROUGH - start);
             // The climb from grade up the walkway's outer edge, resting on posts beyond it where the floor stands over 9 m.
             double zRest = Math.min(zGrade, zGrade - in * 1.2) - .6;
             u.climb(new Access.Line(new double[]{wallX + side * walk, 0, zRest}, along, outward, 2.4), 0, floor + Access.DECK, zGrade - in * 1.2 - zRest, zGrade - zRest, .15);
@@ -235,21 +240,48 @@ final class CabinHeaterDesign extends UnitDesign {
                 double zl = ladderAt[i] = atFirst ? zMid : last - in * .5;
                 // The walkway from beside its ladder (open there: the climber steps off sideways) to the wall's other end.
                 double open = zl + (atFirst ? in : -in) * .55, closed = atFirst ? last + in * .3 : first - in * .3, from = Math.min(open, closed), to = Math.max(open, closed);
-                u.platform(new Access.Line(new double[]{wallX, 0, from}, along, outward, to - from), walkways.get(i), walk, from == closed, to == closed);
+                // The gable side's highest walkway goes on past the back end to the gable landing.
+                boolean landing = side == gable && i == count - 1;
+                u.platform(new Access.Line(new double[]{wallX, 0, from}, along, outward, to - from), walkways.get(i), walk, from == closed && !(landing && from > ze),
+                        to == closed && !(landing && to > ze));
                 u.ladder(wallX + side * Access.STANDOFF, zl, outward, Access.STANDOFF, top + Access.DECK, walkways.get(i) + Access.DECK + Access.LANDING, false);
                 top = walkways.get(i);
             }
-            // The convection walkway's ladder on the highest walkway, away from the ladder that reached it.
-            double zConv = count > 0 && count % 2 == 0 ? first + in * 1.6 : last - in * 1.6;
-            u.platform(new Access.Line(new double[]{edge, 0, zs}, along, outward, length), convection, Math.abs(wall - edge) + .12, true, true, zConv - Access.WALK_THROUGH - zs, zConv + Access.WALK_THROUGH - zs);
-            u.ladder(wallX + side * .05, zConv, outward, .05, top + Access.DECK, convection + Access.DECK + Access.LANDING, true);
+            // The convection walkway (owner choice 2026-12-01, "1 m walkway round box"): ROOF_WALK wide along the convection
+            // section's side at its foot on brackets off its casing, on past the back end (without brackets) to the corner of
+            // the crossing behind its back header box. No crossing at the front: the convection nozzles stand on the front
+            // header box at the walkway's height and their pipes leave straight ahead.
+            double back = ze + ProcessUnit.HEADER_BOX + ROOF_WALK;
+            u.platform(new Access.Line(new double[]{edge, 0, zs}, along, outward, length), convection, ROOF_WALK, true, false);
+            u.platform(new Access.Line(new double[]{edge, 0, ze}, along, outward, back - ze), convection, ROOF_WALK, Access.RAILED | Access.WALL_EDGE, false, true);
+            if (side == gable) {
+                // The crossing on brackets off the back header box, open onto the side walkways at its ends, and its ladder
+                // walked through near this side's corner, up the back gable from a landing at the highest walkway's level: the
+                // walkway goes on past the back end to the landing behind the gable (clear of the radiant crossover), which
+                // runs in to the ladder; the landing and the walkway's end stand on four posts from grade with beams under them.
+                double xl = edge - side * .6, zl = back + .05, zEnd = back + Access.MIN_DECK, zFrom = ze + .3, s = Math.abs(xl - wallX), run = s + .6;
+                double[] across = {1, 0, 0}, in2 = {-side, 0, 0}, behind = {0, 0, 1};
+                u.platform(new Access.Line(new double[]{c0, 0, ze + ProcessUnit.HEADER_BOX}, across, behind, c1 - c0), convection, ROOF_WALK, false, false,
+                        xl - c0 - Access.WALK_THROUGH, xl - c0 + Access.WALK_THROUGH);
+                u.platform(new Access.Line(new double[]{wallX, 0, zFrom}, along, outward, zEnd - zFrom), top, walk, Access.RAILED | Access.WALL_EDGE, false, true);
+                u.rails(new Access.Line(new double[]{wallX + side * walk, 0, zFrom}, along, in2, back - zFrom), top, walk - Access.GAP, false, false);
+                u.platform(new Access.Line(new double[]{wallX, 0, back}, in2, behind, run), top, Access.MIN_DECK, Access.RAILED | Access.WALL_EDGE, false, true);
+                u.rails(new Access.Line(new double[]{wallX, 0, zEnd}, in2, new double[]{0, 0, -1}, run), top, Access.MIN_DECK - Access.GAP, false, false,
+                        s - Access.WALK_THROUGH, s + Access.WALK_THROUGH);
+                u.ladder(xl, zl, behind, .05, top + Access.DECK, convection + Access.DECK + Access.LANDING, true);
+                double post = .2, beam = .2, xOut = wallX + side * walk, xFar = wallX - side * run;
+                for (double z : new double[]{back + Access.GAP + post / 2, zEnd - post / 2}) {
+                    for (double x : new double[]{xOut - side * post / 2, xFar + side * post / 2}) u.post(x, z, 0, top - beam, post, true);
+                    u.beam(new double[]{Math.min(xOut, xFar), top - beam, z - post / 2}, new double[]{Math.max(xOut, xFar), top, z + post / 2});
+                }
+            }
             for (int k = 0; k < bays; k++) {
                 double z = zs + length * (k + .5) / bays;
                 for (int j = 0; j <= count; j++) {
-                    boolean ladderThere = j == count && Math.abs(z - zConv) < .7 || j < count && Math.abs(z - ladderAt[j]) < .7 || j > 0 && Math.abs(z - ladderAt[j - 1]) < .7;
+                    boolean ladderThere = j < count && Math.abs(z - ladderAt[j]) < .7 || j > 0 && Math.abs(z - ladderAt[j - 1]) < .7;
                     if (!ladderThere) u.door(wall, z, side, (j == 0 ? floor : walkways.get(j - 1)) + Access.DECK + 1.4, .125, .15);
                 }
-                if (k == bays / 2 && Math.abs(z - zConv) > 1 && Math.abs(z - zMid) > 1) u.door(wall, z + .7, side, floor + Access.DECK + .4, .3, .3);
+                if (k == bays / 2 && Math.abs(z - zMid) > 1) u.door(wall, z + .7, side, floor + Access.DECK + .4, .3, .3);
             }
         }
         // Nozzles at the front: the convection coil's at its header box; one cell's radiant coil in at the left header box
@@ -276,4 +308,11 @@ final class CabinHeaterDesign extends UnitDesign {
 
     /** A twin cabin's aisle between its cells' inner walls, m: room for a player between the legs' pedestals. */
     static final double AISLE = 1.5;
+
+    /**
+     * The convection walkway's width, m: a narrow service walkway round the convection section's foot (owner choice
+     * 2026-12-01; plant walkways 0.75 to 1.2 m); 0.75 m clear between the casing and the handrail's band, a 0.6 m player's
+     * room on whole-voxel collision.
+     */
+    static final double ROOF_WALK = 1.0;
 }
