@@ -86,6 +86,12 @@ final class ControlPublication {
      * controller does, {@code REMOTE} where a control box does (or another host's built-in controller).
      */
     static ListTag handles(List<ControlOutput> channels, Map<ControlService.Claim, ControlFacts.Panel> holders) {
+        return handles(channels, holders, p -> p.settings().name().isBlank() ? controllerId(p.id()) : p.settings().name());
+    }
+
+    /** As {@link #handles(List, Map)}, each holder named by {@code names} (brief 8: a built-in controller by its host's label). */
+    static ListTag handles(List<ControlOutput> channels, Map<ControlService.Claim, ControlFacts.Panel> holders,
+                           java.util.function.Function<ControlFacts.Panel, String> names) {
         var list = new ListTag();
         for (var output : channels) {
             var tag = new CompoundTag();
@@ -93,8 +99,7 @@ final class ControlPublication {
             var holder = holders.get(ControlService.Claim.of(output));
             if (holder != null) {
                 tag.putUUID("holder", holder.id());
-                var name = holder.settings().name();
-                tag.putString("holderName", name.isBlank() ? controllerId(holder.id()) : name);
+                tag.putString("holderName", names.apply(holder));
             }
             tag.putString("mode", mode(output, holder));
             list.add(tag);
@@ -160,9 +165,21 @@ final class ControlPublication {
         }
     }
 
-    private String label(long id) {
+    /**
+     * Panel {@code p}'s name wherever it shows (brief 8): its own; an unnamed built-in controller its host's label ({@link
+     * #label}); an unnamed box {@link #controllerId}.
+     */
+    String name(ControlFacts.Panel p) {
+        var name = p.settings().name();
+        return !name.isBlank() ? name : p.hosted() ? label(p.host()) : controllerId(p.id());
+    }
+
+    String label(long id) {
         var record = world.registrations().get(id);
-        if (record == null) return "#" + id;
+        if (record == null) {
+            var unit = world.shafts().unit(id);
+            return unit == null ? "#" + id : unitLabel(unit.kind(), id);
+        }
         if (record.device().control() instanceof FlowControl.ControlValve)
             return String.format(Locale.ROOT, "CV-%04d", id);
         if (record.device().kind()
@@ -184,6 +201,20 @@ final class ControlPublication {
                     id,
                     heat.side());
         return record.device().kind().name() + " #" + id;
+    }
+
+    /** A shaft unit's label (brief 8): a motor M-, a creative motor CM-, a steam turbine ST-, an engine CE-, a gas turbine GT-, a generator G-, else its kind. */
+    static String unitLabel(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind kind, long id) {
+        String prefix = switch (kind) {
+            case MOTOR -> "M";
+            case CREATIVE_MOTOR -> "CM";
+            case STEAM_TURBINE -> "ST";
+            case COMBUSTION_ENGINE -> "CE";
+            case GAS_TURBINE -> "GT";
+            case GENERATOR -> "G";
+            default -> kind.name();
+        };
+        return String.format(Locale.ROOT, "%s-%04d", prefix, id);
     }
 
     static int pageCount(ListTag rows, int size) {
@@ -382,13 +413,15 @@ final class ControlPublication {
             // A box's saved record: its settings and, where it holds one, its program's saved form ("program").
             var row = p.save();
             row.putString("status", status.getOrDefault(p.id(), "WAITING"));
-            row.putString("controllerId", controllerId(p.id()));
+            row.putString("controllerId", p.hosted() ? label(p.host()) : controllerId(p.id()));
             // The handle the law resolves for the box's settings, by kind: "Open as diagram" draws the form's loop on it. Absent
             // where the law answers with a status instead (no heat outlet for that sensor, no control valve).
             var settings = p.settings();
             if (settings.output() != 0) {
                 var registration = world.registrations().get(settings.output());
-                var resolved = ControlOutputs.resolve(settings, settings.sensor() == null ? null : sensors.get(settings.sensor()),
+                var shaft = registration == null ? world.shafts().unit(settings.output()) : null;
+                var sensor = settings.sensor() == null ? null : sensors.get(settings.sensor());
+                var resolved = shaft != null ? ControlOutputs.drive(settings, sensor, shaft) : ControlOutputs.resolve(settings, sensor,
                         registration == null ? null : registration.device(), world.columnLoop(settings.output(), hosts.columnMaster(settings.output())));
                 if (resolved != null) row.putString("handle", resolved.kind().name());
             }
@@ -453,7 +486,17 @@ final class ControlPublication {
                 var out = new CompoundTag();
                 out.putLong("id", r.device().id());
                 out.putString("label", label(r.device().id()));
-                out.put("handles", handles(ControlOutputs.channels(world, hosts, r.device().id()), holders));
+                out.put("handles", handles(ControlOutputs.channels(world, hosts, r.device().id()), holders, this::name));
+                outputs.add(out);
+            }
+            // A drive and a generator the box reaches are outputs too (brief 8), and a built-in controller's own unit.
+            for (long host : hostIds.stream().sorted().toList()) {
+                var unit = world.registrations().containsKey(host) ? null : world.shafts().unit(host);
+                if (unit == null || !BuiltInHosts.drive(unit.kind())) continue;
+                var out = new CompoundTag();
+                out.putLong("id", host);
+                out.putString("label", label(host));
+                out.put("handles", handles(ControlOutputs.channels(world, hosts, host), holders, this::name));
                 outputs.add(out);
             }
             // A column's host is an output too (W6.3): a loop on it plans the column's feed rate.
@@ -461,7 +504,7 @@ final class ControlPublication {
                 var out = new CompoundTag();
                 out.putLong("id", host);
                 out.putString("label", String.format(Locale.ROOT, "COL-%04d", host));
-                out.put("handles", handles(ControlOutputs.channels(world, hosts, host), holders));
+                out.put("handles", handles(ControlOutputs.channels(world, hosts, host), holders, this::name));
                 outputs.add(out);
             }
             row.put("outputs", outputs);

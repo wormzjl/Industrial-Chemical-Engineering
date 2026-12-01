@@ -402,6 +402,11 @@ public final class ControlService {
     }
 
     /** Connected physical host IDs, independent of chunk loading and menu subscriptions. */
+    /** Shaft unit {@code unit}'s controller's order in force, or null: its own settings act (brief 8). */
+    public DriveOrder order(long unit) {
+        return plans.drive(unit);
+    }
+
     public Set<Long> connectedHosts(long host) {
         return hosts.connectedHosts(host);
     }
@@ -414,10 +419,12 @@ public final class ControlService {
     public void openHosted(net.minecraft.server.level.ServerPlayer player, long host, net.minecraft.core.BlockPos position) {
         // A running column's boundary valve opens nothing, as a valve its equipment works.
         if (!hosts.hostsController(host)) return;
+        // A shaft unit (brief 8) is checked above; a valve by its law.
         var r = world.registrations().get(host);
-        var panel = hostedPanel(facts, host, r == null ? null : r.device().control(),
-                player.level().dimension().location().toString(), position);
-        if (panel != null) ControlPanelMenu.openHosted(player, panel);
+        var dimension = player.level().dimension().location().toString();
+        var panel = r == null ? hostedPanel(facts, host, true, dimension, position)
+                : hostedPanel(facts, host, r.device().control(), dimension, position);
+        if (panel != null) ControlPanelMenu.openHosted(player, panel, titleKey(r == null ? world.shafts().unit(host) : null));
     }
 
     /**
@@ -425,7 +432,12 @@ public final class ControlService {
      * device of control {@code control} may not hold one ({@link ControlHosts#hostsController(Object)}).
      */
     static ControlFacts.Panel hostedPanel(ControlFacts facts, long host, Object control, String dimension, net.minecraft.core.BlockPos position) {
-        if (host <= 0 || !ControlHosts.hostsController(control)) return null;
+        return hostedPanel(facts, host, ControlHosts.hostsController(control), dimension, position);
+    }
+
+    /** {@link #hostedPanel(ControlFacts, long, Object, String, net.minecraft.core.BlockPos)} where {@code hostable} says whether the host may hold one (a shaft unit, brief 8). */
+    static ControlFacts.Panel hostedPanel(ControlFacts facts, long host, boolean hostable, String dimension, net.minecraft.core.BlockPos position) {
+        if (host <= 0 || !hostable) return null;
         var id = ControlFacts.hosted(host);
         var panel = facts.panel(id);
         if (panel == null) {
@@ -435,6 +447,38 @@ public final class ControlService {
             facts.panel(panel);
         }
         return panel;
+    }
+
+    /** The hosted screen's title by host kind (brief 8): a valve's (null), a motor's, a turbine's, an engine's, a generator's. */
+    static String titleKey(ShaftUnit unit) {
+        String key = "gui.icheme.control.built_in";
+        if (unit == null) return key;
+        return key + switch (unit.kind()) {
+            case STEAM_TURBINE, GAS_TURBINE -> ".turbine";
+            case COMBUSTION_ENGINE -> ".engine";
+            case GENERATOR -> ".generator";
+            default -> ".motor";
+        };
+    }
+
+    /** Whether host {@code host} may hold a controller of its own now ({@link ControlHosts#hostsController(long)}). */
+    public boolean hostsController(long host) {
+        return hosts.hostsController(host);
+    }
+
+    /**
+     * The name of the controller whose order is in force on shaft unit {@code unit} (brief 8: the machine page's status), or
+     * empty: none, or its own settings act.
+     */
+    public String holder(long unit) {
+        if (plans.drive(unit) == null) return "";
+        var holders = ControlPublication.holders(facts.panels(), stopped(), this::stillPot);
+        for (var kind : ControlOutput.Kind.values()) {
+            if (!kind.shaft()) continue;
+            var holder = holders.get(Claim.of(ControlOutput.of(unit, kind)));
+            if (holder != null) return publication.name(holder);
+        }
+        return "";
     }
 
     /** A removed device: its bindings, and its own controller (brief 7: a built-in controller leaves with its host). */
@@ -985,7 +1029,12 @@ public final class ControlService {
             var thermal = plans.heat(output);
             boolean firing = setting.action() == ControlSettings.Action.INLET;
             var still = firing ? plans.firing(output) : plans.reflux(output);
-            if (still != null) {
+            var drive = plans.driveWrites(output);
+            if (!drive.isEmpty()) {
+                // A drive's order (brief 8) stays as a valve's law does.
+                next.putAll(drive);
+                state += " · LAST SETPOINT";
+            } else if (still != null) {
                 next.put(ControlOutput.of(output, firing ? ControlOutput.Kind.STILL_FIRING : ControlOutput.Kind.STILL_REFLUX),
                         new HandleWrite.Value(still));
                 state += " · LAST SETPOINT";

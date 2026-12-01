@@ -74,7 +74,9 @@ final class HoldLaws implements Scan.Regulator {
             case STILL_FIRING, STILL_REFLUX -> still(pv.value(), sp.value());
             case COLUMN_FEED -> column(sp.value());
             case VALVE_MASS_FLOW, VALVE_VOLUME_FLOW, VALVE_PRESSURE -> valve(pv.value(), sp.value());
-            case VALVE_SWITCH, DIVERTER_OUTLET -> throw new IllegalStateException("No hold acts on " + output.kind());
+            case DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_POWER -> drive(pv.value(), sp.value());
+            // A run takes a program's state wire only (brief 8).
+            case VALVE_SWITCH, DIVERTER_OUTLET, DRIVE_RUN, GENERATOR_RUN -> throw new IllegalStateException("No hold acts on " + output.kind());
         };
     }
 
@@ -154,6 +156,69 @@ final class HoldLaws implements Scan.Regulator {
             default -> Dimension.MASS_FLOW;
         };
         return Scan.Regulated.of(Signal.of(target, dimension));
+    }
+
+    /**
+     * A drive's law (brief 8), each line the valve's with the regulated casing in the valve's place: FLOW the casing's flow
+     * corrected for the series line; PRESSURE, on the casing's discharge side, the discharge pressure that holds the sensor's;
+     * LEVEL the balancing volume flow through the casing, on the action the topology gives; its own speed and a generator's
+     * own power the target. The casing's flow, pressure and density are its duty sample's (ShaftTrains.Machine), the ones its
+     * own regulation measures. {@code measured} the reading in the settings' unit, {@code goal} the target.
+     */
+    private Scan.Regulated drive(double measured, double goal) {
+        var s = settings;
+        if (output.kind() == ControlOutput.Kind.DRIVE_SPEED || output.kind() == ControlOutput.Kind.GENERATOR_POWER)
+            return Scan.Regulated.of(Signal.of(goal, output.dimension()));
+        var machine = world.shafts().machine(output.host());
+        if (machine == null) return refusal(ProgramRun.MISSING_DEVICE);
+        if (machine.word() != null) return refusal(machine.word());
+        if (!world.controlCoupled(sensor.source(), machine.fluid())) return refusal(ProgramRun.NOT_SAME_PROCESS);
+        var side = world.controlAction(sensor.key().host(), machine.fluid());
+        return switch (sensor.kind()) {
+            case FLOW -> driveFlow(reading.value(), measured, goal, s.unit(), machine.flow(), machine.density());
+            case PRESSURE -> drivePressure(side, machine.pressure(), measured, goal);
+            case LEVEL -> {
+                var level = world.levelRead(sensor.key().host());
+                if (level == null || !Double.isFinite(machine.flow()) || sensor.key().mount().equals("level_boot"))
+                    yield refusal("NO LEVEL BALANCE");
+                double height = s.unit() == Sensor.Unit.HEIGHT_PERCENT ? goal * reading.span() / 100 : goal;
+                if (height > reading.span()) yield refusal("TARGET OUT OF RANGE");
+                double volume = DenseReadings.levelVolume(level.state(), world.denseWeight(sensor.key().host()));
+                // The valve's balance (level(...)) with the casing as the actuator: the pump fills (INLET) or empties (OUTLET) the
+                // vessel, as the topology gives it, else as the settings say.
+                boolean outlet = (side != null ? side : s.action()) == ControlSettings.Action.OUTLET;
+                yield Scan.Regulated.of(Signal.of(level(machine.fluid(), volume, level.geometry().volumeAt(height), Math.max(0, machine.flow()), outlet),
+                        Dimension.VOLUME_FLOW));
+            }
+            default -> refusal("READ ONLY SENSOR");
+        };
+    }
+
+    /**
+     * A drive's FLOW law (brief 8), a control valve's with the casing in its place: where both flow, the casing's flow
+     * {@code machineFlow}, m3/s, times goal over measured (the ratio has no unit); where nothing flows a volume goal as it is
+     * and a mass goal over the casing's suction density {@code density}, kg/m3, NO SIGNAL with none. A reverse reading
+     * REVERSE FLOW. {@code reading} the reading's own value, {@code measured} it in the settings' unit {@code unit}.
+     */
+    static Scan.Regulated driveFlow(double reading, double measured, double goal, Sensor.Unit unit, double machineFlow, double density) {
+        if (reading < -1e-10) return Scan.Regulated.refusal("REVERSE FLOW", Dimension.VOLUME_FLOW);
+        double target;
+        if (reading > 1e-10 && measured > 1e-12 && machineFlow > 1e-12) target = goal * machineFlow / measured;
+        else if (unit == Sensor.Unit.CUBIC_METRE_PER_SECOND) target = goal;
+        else if (density > 0) target = goal / density;
+        else return Scan.Regulated.refusal(ProgramRun.NO_SIGNAL, Dimension.VOLUME_FLOW);
+        return Scan.Regulated.of(Signal.of(target, Dimension.VOLUME_FLOW));
+    }
+
+    /**
+     * A drive's PRESSURE law (brief 8): a sensor on the casing's discharge side ({@code side} the topology's action of the
+     * casing on it: INLET, the pump feeds the sensor's volume; OUTLET answers CHECK FLOW DIRECTION; null, not known, holds) is
+     * held by the discharge pressure {@code discharge}, Pa, that adds the line's loss: max(1, discharge + goal - measured).
+     */
+    static Scan.Regulated drivePressure(ControlSettings.Action side, double discharge, double measured, double goal) {
+        if (side == ControlSettings.Action.OUTLET) return Scan.Regulated.refusal("CHECK FLOW DIRECTION", Dimension.PRESSURE);
+        if (!Double.isFinite(discharge)) return Scan.Regulated.refusal(ProgramRun.NO_SIGNAL, Dimension.PRESSURE);
+        return Scan.Regulated.of(Signal.of(Math.max(1, discharge + goal - measured), Dimension.PRESSURE));
     }
 
     /**

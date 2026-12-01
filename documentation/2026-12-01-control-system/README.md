@@ -4,9 +4,10 @@ Purpose: one control system for sensors, actuators, local controllers, the DCS a
 every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
 substation; a graphical Program page; a tutorial chapter.
 
-Status: **In progress since 2026-12-01.** Briefs 1 to 7 are merged into the batch branch: the core model (1 to 4), the
-Program page (5), the composition sensor's sample tap and readings (6), a valve's own controller (7, package 4's
-first part). Nothing of the batch has run in a world. Every
+Status: **In progress since 2026-12-01.** Briefs 1 to 8 are merged into the batch branch, with `main` 0.38.4: the core
+model (1 to 4), the Program page (5), the composition sensor's sample tap and readings (6), a valve's own
+controller (7) and a drive's and a generator's (8), package 4's first two parts. Nothing of the batch has run in a
+world. Every
 decision D1 to D9 has the owner's word (plan section 15).
 
 Lane: flowsheet and control (`runtime/control`, the new `science/control`). Class of brief 1: STRUCTURE.
@@ -543,6 +544,40 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   (the mean of 2 samples on the 30-minute span, of 6 on the 2-hour span; 7.7 kB a publication), only while the
   Trends tab shows. It is sent after brief 10.
 
+- 2026-12-02 (the `control-page` thread's own line): brief 8 (drives and generators, package 4 part 2) built on
+  `claude/control-page-5f7d4a`, one commit a step (two where a step's own tests were fixed): `c1a8f44ea` and
+  `cf8939838` the handle kinds (a run handle takes no loop template); `411cc82c0` and `c432e0900` orders
+  (`DriveOrder`, `ShaftTrains.settings`, `Host.order`, `ControlPlans.driveWrites`); `167533266` the laws
+  (`HoldLaws.drive`, `ControlOutputs.drive`, `ShaftTrains.machine`, `ProgramRun.pair` on a unit; it also holds step 4's
+  world edits, `controlReserved` and `columnTrain`); `4bb40d4a5` the hosts (`BuiltInHosts.drive`, `openHosted` for a
+  unit); `8f07560ea` `control_host` from a machine page and back; `9f86ebf79` and `4bb7e13c4` the screens (the machine
+  page's three tabs, `Held by <name>: <word>`, a valve's tabs off under a running column, a hosted controller named by
+  its host's label, the title by host kind; sheet 12 rendered at 464x254 and 320x240 and looked at; sheet 08's invented
+  holder line dropped); `606fcaffa` `DriveControlGameTests` (compiled, not run); this line and the code guide. The
+  identity space is one (read: one allocator). Every step's picks run recorded and saved (private map); no final
+  lane, no dev client.
+
+- 2026-12-02 (the `control-page` thread's own line): brief 8's review, three findings fixed on its branch, one
+  commit each: `80f5495fc` an order for no flow slows the pump to its lowest speed (no NO DUTY TARGET); `5da65d968`
+  a gas turbine's stop is one event whoever orders it (`ShaftTrains.ran`: the coil's gas cut at that tick, its island
+  woken); `d1b7342f2` the doors' hovers name this equipment, a drive's handles read machine flow and discharge
+  pressure (sheet 12's picker and glass rendered at 320 and looked at). Before them `377652636` (main's GUI rule).
+
+- 2026-12-02, 01:22: brief 8's review round checked by the main thread against the diff (`80f5495fc`, `5da65d968`,
+  `d1b7342f2`, `b27996bbe`; branch head `b27996bbe`) and the branch merged into the batch branch under the night's
+  working rule. (1) An order whose target is not above 0 asks the casing's lowest speed, stepped down as the
+  shut-valve trim steps it; a unit's own unset target still says `NO DUTY TARGET`. (2) The thread found by reading that
+  an order's stop was not a player's stop (only the fuel closed; the recovery coil's gas ran to the published slice's
+  end and its island was not woken): one function, `ShaftTrains.ran`, now runs where a unit's run in force goes from
+  true to false, for a player's edit and an order alike. *Read* by the main thread: a player's edit of an already
+  stopped gas turbine no longer repeats the cutoff, which had nothing left to cut; no number should move (the
+  thread's run of 184 classes passed). (3) The doors' hovers name "this equipment"; a drive's handles read "machine
+  flow" and "discharge pressure". Its answers: the level balance has booked volumes for a casing's pipe
+  (`IslandCoordinator.transported` books every non-passive pipe); the abbreviations the control screens of briefs 5
+  and 7 show are listed under Open items. The merge: conflicts in four documents only (this file's history, the
+  index row, two code guide snapshot lines); the code merged by itself over `main` 0.38.4 and compiles (main, test,
+  GameTest); no test run on the merge.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -555,12 +590,25 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - Every decision D1 to D9 has the owner's word (2026-12-01; the plan's section 15). From them, still to do: the DCS's
   Trends page (D9), whose sheet is drawn and shown before its brief; the worked cases from real practice (D6) in the
   tutorial chapter.
-- A valve's own controller (brief 7, merged): `HostedValveGameTests` is compiled only and nothing ran in a client.
-  For package 4's next part: on a running column's boundary valve the client still shows the Control and Program
-  tabs, and a press opens nothing; an unnamed valve controller shows on a DCS as `LC-` and eight hex digits, not its
-  valve's ID, and its own screen does not name its valve; a DCS lists a valve controller that was opened and never
-  enabled as an off row. Later parts: drives and the generator's chain; heat units and the pages whose set points
-  become handles.
+- A valve's own controller (brief 7, merged): `HostedValveGameTests` is compiled only and nothing ran in a client. A
+  DCS lists a valve controller that was opened and never enabled as an off row. Its other two open items closed in
+  brief 8.
+- Drives and generators (brief 8, on `claude/control-page-5f7d4a`): `DriveControlGameTests` is compiled only and
+  nothing ran in a client. A prime mover has no own `shaft_speed` channel, so its DRIVE_SPEED is a program's write
+  only; a creative motor's speed order is capped at its own set speed; a run order does not reset a trip or start a
+  gas turbine's stop recovery as the page's Configure does. Later parts: heat units and in-line movers; the pages
+  whose set points become handles.
+- Drives and generators (brief 8, merged): `DriveControlGameTests` is compiled only (its turbine plumbing and
+  pressure targets never ran); the mover's side of `controlAction` is unrun; a prime mover has no speed channel of
+  its own, so its speed handle is a program's write only; a creative motor's speed order is capped at its own set
+  speed; a generator's simple form holds only its own electric output until the substation gives a demand reading.
+- Main's GUI rule (every label written out) against the control screens of briefs 5 and 7, listed by the thread,
+  to sweep before the batch merges, the owner's rule deciding each: lang `control.program.dimension.temperature`
+  "Temp.", `dimension.volume_flow` "Vol. flow", `output_kind.heat_outlet` "outlet temp.", the pickers' filter keys
+  `control.program.filter.p` to `.x` ("P", "T", "F", "L", "N", "A", "W", "X"); hard-coded in `BlockKinds`: the Hold
+  block's pins "PV" and "SP", the pins "in", "out", "a", "b", "x", the block signs "LIM", "TMR", "SEL", "SUM", "SET",
+  "ALM", "PUB", "MIN", "MAX", "A:B", "1>2", "ax+b", "f(x)", and block id prefixes shown as names ("cmp", "sub",
+  "mul", "div", "const", "pub").
 - The Program page (brief 5, merged): nothing of it has run in a client, the box selection's round trip least of all;
   `ControlProgramPage` is tested only through the logic moved into `ProgramSession`; edit rights are the simple form's
   (`mayBuild`), and a CHANGED answer cannot tell no access from a moved program without a new server word (review

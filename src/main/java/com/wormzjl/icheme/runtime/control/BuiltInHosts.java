@@ -20,4 +20,15 @@ public final class BuiltInHosts {
         if (source == null || PortPlan.COLUMN_SENSOR.equals(sensor)) return false;
         return source == FlowControl.ValveSource.ON_OFF || !ValveSignal.worked(source);
     }
+
+    /**
+     * Whether a shaft unit of {@code kind} may host one (brief 8): a motor, a creative motor, a steam turbine, a combustion
+     * engine, a gas turbine and a generator; never a shaft, a gearbox, a casing or a Create coupling (no handles of its own).
+     */
+    public static boolean drive(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind kind) {
+        return switch (kind) {
+            case MOTOR, CREATIVE_MOTOR, STEAM_TURBINE, COMBUSTION_ENGINE, GAS_TURBINE, GENERATOR -> true;
+            case SHAFT, GEARBOX, CASING, CREATE_COUPLING -> false;
+        };
+    }
 }

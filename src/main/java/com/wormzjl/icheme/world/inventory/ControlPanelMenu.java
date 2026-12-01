@@ -152,13 +152,13 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     }
 
     /** Opens built-in controller {@code panel}'s menu (brief 7): its host's cell, never a console. */
-    public static void openHosted(ServerPlayer player, com.wormzjl.icheme.runtime.control.ControlFacts.Panel panel) {
+    public static void openHosted(ServerPlayer player, com.wormzjl.icheme.runtime.control.ControlFacts.Panel panel, String titleKey) {
         var world = FluidWorldAuthority.find(player.server).orElse(null);
         if (world == null || !panel.hosted()) return;
         var pos = panel.position();
         player.openMenu(
                 new SimpleMenuProvider((id, inv, p) -> new ControlPanelMenu(id, inv, pos, panel.id(), false, panel.host()),
-                        Component.translatable("gui.icheme.control.built_in")),
+                        Component.translatable(titleKey)),
                 b -> {
                     b.writeBlockPos(pos);
                     b.writeUUID(panel.id());
@@ -225,15 +225,26 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
         sequence++;
     }
 
+    /** Whether shaft unit {@code unit} stands at cell {@code pos} of dimension {@code dimension} (brief 8); false for none. */
+    public static boolean unitStands(com.wormzjl.icheme.runtime.fluid.ShaftUnit unit, String dimension, BlockPos pos) {
+        if (unit == null) return false;
+        var at = unit.position();
+        return at.dimension().equals(dimension) && at.x() == pos.getX() && at.y() == pos.getY() && at.z() == pos.getZ();
+    }
+
     @Override
     public boolean stillValid(Player p) {
-        // A built-in controller's menu stays while its host stands in its cell (brief 7).
-        if (host != 0)
-            return !p.isSpectator()
-                    && p.level().hasChunkAt(pos)
-                    && p.level().getBlockEntity(pos) instanceof com.wormzjl.icheme.runtime.fluid.FluidView.Receiver device
-                    && device.fluidIdentity() == host
-                    && p.canInteractWithBlock(pos, 4);
+        // A built-in controller's menu stays while its host stands in its cell (brief 7): a device's block entity, or on the
+        // server a shaft unit at that cell (brief 8), within a machine page's reach.
+        if (host != 0) {
+            if (p.isSpectator() || !p.level().hasChunkAt(pos)) return false;
+            if (p.level().getBlockEntity(pos) instanceof com.wormzjl.icheme.runtime.fluid.FluidView.Receiver device && device.fluidIdentity() == host)
+                return p.canInteractWithBlock(pos, 4);
+            if (!p.canInteractWithBlock(pos, MachineMenu.REACH)) return false;
+            if (!(p instanceof ServerPlayer server)) return true;
+            var dimension = p.level().dimension().location().toString();
+            return FluidWorldAuthority.find(server.server).map(w -> unitStands(w.shafts().unit(host), dimension, pos)).orElse(false);
+        }
         return !p.isSpectator()
                 && p.level().hasChunkAt(pos)
                 && p.level().getBlockEntity(pos) instanceof ControlPanelBlockEntity box

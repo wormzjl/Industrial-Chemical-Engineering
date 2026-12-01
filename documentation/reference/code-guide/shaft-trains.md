@@ -75,6 +75,25 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    restarts, a machine at 0 health fails, and the stores' and health facts go to the ledger. Pages and the Drive, Power,
    Suction and Health groups read what was decided; no read solves.
 
+**Orders** (batch 2026-12-01-control-system, brief 8). A controller's write on a drive or a generator is an order
+(`DriveOrder`: run, a mode and its target), a slice input from `ControlPlans` read through `Host.order` and never saved.
+`settings(u)` gives the settings in force, the order over the unit's own (`DriveOrder.over`: a generator's power target
+is its power limit, 0 or less stops it). Every reader of a unit's settings at a step or a dispatch goes through it:
+`step` (the motor branch's mode), `driver(d, powered)`, `generators`, the steam turbine's governor `open` and the prime
+mover's fuel `open` at dispatch, and the view's STOPPED word. The Configure edits and the page's settings stay the
+player's own. In `step` an order's target replaces the set point (SPEED: rpm, clamped below by the lowest speed and above
+by `MAXIMUM_RPM` for a variable motor, the design speed for a turbine or a prime mover, else the set speed); a flow or
+pressure order goes through `Duty.flowSpeed` / `pressureSpeed`, the same function as the cached share; an order whose
+target is not above 0 asks `Motor.LOWEST_SPEED`, stepped down as the shut valve's trim steps it (the unit's own unset
+set flow keeps NO DUTY TARGET). A unit's run in force going from running to stopped, by Configure or by an order
+(`ordered`, from `controlInputsChanged`), takes one path (`ran`): a gas turbine cuts its coil's gas off at that tick
+(`PrimeMovers.stopRecovery`) and wakes the coil's island. A new or changed
+order marks its train fresh (`FluidWorldAuthority.controlInputsChanged` → `fresh`), so at a decision point the
+controllers decide first (`decisions.decide`: plans commit, trains marked), then `shafts.decide` steps the fresh trains
+and `publish` sets the governor and fuel targets and shares, then `ports.decide`: a reading reaches the speed in the same
+decision point. `Machine` and `machine(driver)` give a law the casing a driver regulates (flow, pressure, density, its
+word); `sameTrain(unit, device)`. With no order every train steps as before. Tests: `DriveOrderTest`, `DriveLawTest`.
+
 ## Contracts
 
 **Plans and booking.**
@@ -213,4 +232,4 @@ read by `IChemE.joulesPerFE`, `machinesNeedPower`, `stressPerFE`, `wearSettings`
 - A part whose cell another block holds leaves its train and splits it: a train can lose its driver to a held part and
   stand with `NO DRIVER` until the cell is cleared.
 
-**Snapshot:** `bfb1f9b4c`, 2026-11-30.
+**Snapshot:** `bfb1f9b4c`, 2026-11-30; orders: brief 8 of the control system, 2026-12-02.

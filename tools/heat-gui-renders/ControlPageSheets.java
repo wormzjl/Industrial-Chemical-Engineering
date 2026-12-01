@@ -3,6 +3,8 @@ import com.wormzjl.icheme.client.gui.common.DeviceColumn;
 import com.wormzjl.icheme.client.gui.common.DialogColumns;
 import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
+import com.wormzjl.icheme.client.gui.common.MachineColumn;
+import com.wormzjl.icheme.client.gui.common.MachineColumnSamples;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
@@ -51,7 +53,7 @@ final class ControlPageSheets {
     static final UUID LEVEL = new UUID(1, 7), TEMP = new UUID(1, 3), P1 = new UUID(1, 21), P2 = new UUID(1, 22), FLOW = new UUID(1, 9);
     static final Map<UUID, String> READINGS = Map.of(LEVEL, "L-0007 Hot tank level", TEMP, "T-0003 Mix temperature", P1, "P-0021 Filter A in",
             P2, "P-0022 Filter A out", FLOW, "F-0009 Hot feed");
-    static final Map<Long, String> HOSTS = Map.of(12L, "CV-0012", 31L, "XV-0031", 32L, "XV-0032", 40L, "CV-0040");
+    static final Map<Long, String> HOSTS = Map.of(12L, "CV-0012", 31L, "XV-0031", 32L, "XV-0032", 40L, "CV-0040", 131L, "M-0031", 132L, "M-0032");
 
     static final ProgramDiagram.Names NAMES = new ProgramDiagram.Names() {
         public String reading(UUID tag) {
@@ -107,6 +109,79 @@ final class ControlPageSheets {
                             "Use replaces the draft with the template, one undo step. The yellow parts are still to pick; Apply refuses until each is picked."));
         }
         valveSheets(out);
+        driveSheets(out);
+    }
+
+    /**
+     * Sheet 12 (brief 8 step 6): a motor's three tabs, Overview | Control | Program, and a generator's Control tab, at 464 by 254
+     * and 320 by 240. The Overview is MachineScreen's page (MachineColumn's rows, the tabs and the held status); Control and
+     * Program are the control panel screen on the part's own controller, titled by its kind.
+     */
+    static void driveSheets(Path out) throws Exception {
+        for (var size : new int[][] {{464, 254}, {320, 240}}) {
+            int w = size[0], h = size[1];
+            String px = w + "x" + h;
+            SimulatorPrototypes.both(out, "12-motor-overview-" + px, w, h, (d, s) -> motorOverview(d),
+                    "Sheet 12, shipped: a pump motor's Overview at " + px + ", its own controller holding its order", List.of(
+                            "A motor, a creative motor, a turbine, an engine and a generator gain Control and Program; off, with a hover, while the part is held or a running column works its train. The Mode, Speed and Run here are the HAND values: they act again when the order goes."));
+            var simple = ControlColumns.layout(w + 8, h + 8, false);
+            SimulatorPrototypes.both(out, "12-motor-control-" + px, simple.width(), simple.height(), (d, s) -> driveControl(d, "control.built_in.motor",
+                            new ControlColumns.View(true, "%", "m", false, "L-0007 Hot tank level", "49.6", "M-0031 " + TEXTS.get(ProgramReadings.kindKey(ControlOutput.Kind.DRIVE_FLOW)),
+                                    TEXTS.get("control.mode." + ProgramPage.mode(List.of("AUTO"))) + ". CONTROLLING", true, ControlColumns.Variable.LEVEL), "LIC-0031", "50.0"),
+                    "Sheet 12, shipped: the motor's Control tab at " + px, List.of(
+                            "A level held through the pump: the order is the casing's flow (REGULATE_FLOW), by the valve's own balance with the pump as the actuator."));
+            SimulatorPrototypes.both(out, "12-motor-program-" + px, w, h, (d, s) -> page(d, motorProgram(), TEXTS.get("control.built_in.motor"), true),
+                    "Sheet 12, shipped: the motor's Program tab at " + px, List.of(
+                            "The same editor, " + Program.BUILT_IN_LIMIT + " blocks at most; its handles are the motor's run, speed, and the flow and discharge pressure of the machine it drives."));
+            SimulatorPrototypes.both(out, "12-motor-handles-" + px, w, h, (d, s) -> page(d, withPicker(motorProgram(), ProgramTemplates.OUT, "drive"), TEXTS.get("control.built_in.motor"), true),
+                    "Sheet 12, shipped: the motor's handle picker at " + px, List.of(
+                            "A drive's handles: run, speed, the flow and the discharge pressure of the machine it drives (a pump or a compressor). Another box holds M-0032."));
+            SimulatorPrototypes.both(out, "12-motor-glass-" + px, w, h, (d, s) -> page(d, withPicker(motorProgram(), null, null), TEXTS.get("control.built_in.motor"), true),
+                    "Sheet 12, shipped: the motor's program with nothing selected at " + px, List.of(
+                            "The handle block on the glass names its handle in full."));
+            SimulatorPrototypes.both(out, "12-generator-control-" + px, simple.width(), simple.height(), (d, s) -> driveControl(d, "control.built_in.generator",
+                            new ControlColumns.View(true, "kW", "", false, "G-0040 Electric power", "296", "G-0040 " + TEXTS.get(ProgramReadings.kindKey(ControlOutput.Kind.GENERATOR_POWER)),
+                                    TEXTS.get("control.mode." + ProgramPage.mode(List.of("AUTO"))) + ". CONTROLLING", false, ControlColumns.Variable.POWER), "", "300"),
+                    "Sheet 12, shipped: a generator's Control tab at " + px, List.of(
+                            "A generator holds a power on its own electric power reading only; its turbine's governor follows through the shaft's demand. Unnamed, it shows its host's label."));
+        }
+    }
+
+    /** A pump motor's Overview as MachineScreen draws it, its own controller holding a flow order. */
+    static void motorOverview(GuiPrototypes.Door d) {
+        var in = MachineColumnSamples.sample(MachineColumn.Kind.MOTOR, true, true, MachineColumn.Mode.FLOW, false, GuiPrototypes.DIALOG);
+        var rows = MachineColumn.rows(in, GuiPrototypes.DIALOG);
+        d.title(GuiPrototypes.mt("kind.motor"));
+        d.name("M-0031", true);
+        String[] tabs = {"fluid.overview", "fluid.control", "fluid.program"};
+        var slots = FluidGuiLayout.tabs(d.w, tabs.length);
+        for (int i = 0; i < tabs.length; i++)
+            d.skin.button(d.c, new Rect(slots.get(i).x(), 29, slots.get(i).width(), 18), TEXTS.get(tabs[i]), i == 0 ? Skin.Press.CURRENT : Skin.Press.REST, false);
+        d.status(TEXTS.get("machine.held", "LIC-0031", "RUNNING"), Palette.MUTED);
+        var box = GuiPrototypes.deviceDoor(d, rows, Map.of("flow", "6.0"), "12-motor-overview");
+        GuiPrototypes.nameplate(d, box, List.of(new String[]{GuiPrototypes.mt("rating"), "30.0 kW"}, new String[]{GuiPrototypes.mt("poles"), "2"},
+                new String[]{GuiPrototypes.mt("drive"), GuiPrototypes.mt("drive.variable")}, new String[]{GuiPrototypes.mt("rated_speed"), "2950 rpm"}));
+        GuiPrototypes.pushFooter(d, 2, TEXTS.get("fluid.close"), TEXTS.get("fluid.datasheet"), TEXTS.get("fluid.apply"));
+    }
+
+    /** A drive's Control tab: the Simple page of its own controller titled {@code title}, on {@code view}, named {@code name}. */
+    static void driveControl(GuiPrototypes.Door d, String title, ControlColumns.View view, String name, String target) {
+        var layout = ControlColumns.layout(d.w + 8, d.h + 8, false);
+        d.skin.title(d.c, 10, 10, TEXTS.get(title));
+        var rows = new ArrayList<Column.Row>(ProgramPage.simpleKeys(true, false, null, false, TEXTS));
+        rows.addAll(ControlColumns.loop(view, null, true, (k, a) -> TEXTS.get(k, a)));
+        column(d, rows, layout.areas().getFirst(), Map.of("name", name, "target", target));
+        var footer = DialogColumns.footer(d.w, d.h, 2);
+        d.skin.button(d.c, footer.get(0), TEXTS.get("control.close"), Skin.Press.REST, false);
+        d.skin.button(d.c, footer.get(1), TEXTS.get("control.apply"), Skin.Press.PRIMARY, false);
+    }
+
+    /** The motor's Program tab: the level loop on the motor's pump flow, its hold selected. */
+    static Scene motorProgram() {
+        var d = ProgramTemplates.loop(LEVEL, Dimension.LEVEL_SHARE, 50, ControlOutput.of(131, ControlOutput.Kind.DRIVE_FLOW), false);
+        var v = values(ProgramTemplates.PV, 49.6, Dimension.LEVEL_SHARE, ProgramTemplates.SP, 50, Dimension.LEVEL_SHARE, ProgramTemplates.HOLD, .0061, Dimension.VOLUME_FLOW);
+        return new Scene("LIC-0031", d, d, v, true, ProgramTemplates.HOLD, null, ProgramPage.Page.PROGRAM, 0, 0, false,
+                TEXTS.get("control.mode.AUTO") + ". CONTROLLING. " + TEXTS.get(ProgramPage.KEY + "count", d.nodes().size(), Program.BUILT_IN_LIMIT), Palette.ACCENT, true);
     }
 
     /**
@@ -139,7 +214,7 @@ final class ControlPageSheets {
         var slots = FluidGuiLayout.tabs(d.w, tabs.length);
         for (int i = 0; i < tabs.length; i++)
             d.skin.button(d.c, new Rect(slots.get(i).x(), 29, slots.get(i).width(), 18), TEXTS.get(tabs[i]), i == 0 ? Skin.Press.CURRENT : Skin.Press.REST, false);
-        d.status("Holding 3.42 kg/s for LIC-0020.", Palette.ACCENT);
+        d.status("Regulating", Palette.MUTED);
         // The valve's own Sensor group lists what ValveSignal.choices sends: its pressure probes and flowmeters, "<label> / <KIND>".
         // None is selected: the valve's own law stands open and its own controller (Auto) holds the level through its plan.
         var lead = DeviceColumn.sensors(List.of(new DeviceColumn.SensorChoice("FT-0021 / FLOW", null, false, DeviceColumn.SENSOR_KEY + FLOW)), true, GuiPrototypes.TEXTS);
@@ -356,8 +431,22 @@ final class ControlPageSheets {
         }
     }
 
+    /** {@code s} with block {@code selected} selected and its picker {@code picker} open. */
+    static Scene withPicker(Scene s, String selected, String picker) {
+        return new Scene(s.name(), s.draft(), s.running(), s.values(), s.editor(), selected, picker, s.sub(), s.family(), s.template(), s.dirty(), s.status(), s.tone(), s.fit());
+    }
+
     static List<Column.Row> picker(Scene s, ProgramDraft.Node node) {
         var all = new ArrayList<ProgramPickers.Candidate>();
+        if (s.picker().equals("drive")) {
+            for (var kind : List.of(ControlOutput.Kind.DRIVE_RUN, ControlOutput.Kind.DRIVE_SPEED, ControlOutput.Kind.DRIVE_FLOW, ControlOutput.Kind.DRIVE_PRESSURE)) {
+                var o = ControlOutput.of(131, kind);
+                all.add(new ProgramPickers.Candidate("pick:131:" + kind, "M-0031 " + TEXTS.get(ProgramReadings.kindKey(kind)), "", List.of(o.dimension()), null, o.equals(node.handle())));
+            }
+            var held = ControlOutput.of(132, ControlOutput.Kind.DRIVE_PRESSURE);
+            all.add(new ProgramPickers.Candidate("pick:132:DRIVE_PRESSURE", "M-0032 " + TEXTS.get(ProgramReadings.kindKey(held.kind())), "", List.of(held.dimension()), "PIC-0032", false));
+            return ProgramPickers.rows(true, all, ProgramPickers.Filter.ALL, 0, 0, 2, TEXTS);
+        }
         if (s.picker().equals("reading")) {
             for (var e : List.of(LEVEL, TEMP, FLOW, P1, P2)) {
                 var dims = e.equals(LEVEL) ? List.of(Dimension.LEVEL_SHARE, Dimension.LEVEL, Dimension.NUMBER) : e.equals(TEMP) ? List.of(Dimension.TEMPERATURE, Dimension.NUMBER)

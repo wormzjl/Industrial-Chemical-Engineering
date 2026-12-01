@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.runtime.control;
 
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
+import com.wormzjl.icheme.runtime.fluid.ShaftUnit;
 import com.wormzjl.icheme.runtime.instrument.Instrument;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.control.Block;
@@ -62,6 +63,11 @@ final class ProgramRun {
 
         /** Host {@code host}'s registered device, or null. */
         PhysicalFluidTopology.Device device(long host);
+
+        /** Host {@code host}'s shaft unit (brief 8: a drive or a generator), or null. */
+        default ShaftUnit shaft(long host) {
+            return null;
+        }
 
         /** The column unit whose loop host {@code host} plans (a column's host or feed valve), 0 for none. */
         long columnLoop(long host);
@@ -311,7 +317,7 @@ final class ProgramRun {
     /** Why handle {@code output} is closed for box {@code panel}'s scan, in this order; null where it is open. */
     private static String closure(Plant plant, UUID panel, ControlOutput output) {
         long host = output.host();
-        if (plant.device(host) == null && plant.columnLoop(host) == 0) return MISSING_DEVICE;
+        if (plant.device(host) == null && plant.columnLoop(host) == 0 && plant.shaft(host) == null) return MISSING_DEVICE;
         if (plant.reserved(host)) return OUTPUT_RESERVED;
         if (!plant.wired(panel, host)) return NO_DATA_LINK;
         if (!plant.channels(host).contains(output)) return NO_SUCH_HANDLE;
@@ -340,6 +346,14 @@ final class ProgramRun {
         var reading = readings.get(tag.tag());
         var unit = reading == null ? null : unit(reading, tag.dimension());
         if (sensor == null || unit == null) return null;
+        // A drive's pair (brief 8) is native where the simple form's would resolve the same handle: its own speed and a
+        // generator's own power too.
+        var shaft = plant.shaft(output.host());
+        if (shaft != null) {
+            var stands = new ControlSettings("", false, sensor.instance(), output.host(), unit, 0, ControlSettings.Action.OUTLET);
+            return output.equals(ControlOutputs.drive(stands, sensor, shaft))
+                    ? new Pair(tag, sensor, reading, unit, output, null, 0, ControlSettings.Action.OUTLET) : null;
+        }
         // A pair is native only where the simple form's law regulates the tag's kind; any other tag (a composition, a power,
         // an index, an alarm) is held by the search law on any handle (brief 6: a still's reflux held by a composition).
         if (!ControlLaw.regulated(sensor.kind())) return null;
@@ -367,7 +381,11 @@ final class ProgramRun {
     private static Scan.Regulated nativeHold(Plant plant, UUID panel, Pair pair, Block.Hold block, Signal pv, Signal sp, double[] cells) {
         var sensor = pair.sensor();
         long host = pair.output().host();
-        if (pair.column() == 0) {
+        if (pair.device() == null && pair.column() == 0) {
+            // A drive's pair (brief 8): its law checks the coupling on the regulated casing.
+            if (sensor.physical() == null && pair.unit() == Sensor.Unit.CUBIC_METRE_PER_SECOND && !BuiltInInputs.volumeAvailable(sensor))
+                return Scan.Regulated.refusal(UNIT_UNAVAILABLE, block.out());
+        } else if (pair.column() == 0) {
             var device = pair.device();
             boolean onOff = device.control() instanceof FlowControl.ControlValve valve && valve.onOffValve();
             boolean cadenced = device.stillPot() || device.kind() == TopologyCompiler.Kind.DIVERTER_VALVE || onOff;

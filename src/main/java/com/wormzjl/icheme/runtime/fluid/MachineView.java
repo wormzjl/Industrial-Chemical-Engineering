@@ -19,7 +19,8 @@ import org.jetbrains.annotations.Nullable;
 public record MachineView(long unit, ShaftNetwork.Kind kind, String status, double speed, double shaftPower, double electricPower, double energyPerTick,
                           ShaftUnit.Settings settings, ShaftTrain.Trip trip, double ratedPower, double designSpeed, int poles, boolean variable,
                           double storeShare, double storeSeconds, String governor, double ratio,
-                          double steamFlow, double inletPressure, double exhaustPressure, @Nullable Coupling coupling, @Nullable Fuel fuel) {
+                          double steamFlow, double inletPressure, double exhaustPressure, @Nullable Coupling coupling, @Nullable Fuel fuel,
+                          boolean hostable, String holder) {
     /** The longest status word and governor name a view carries. */
     public static final int MAX_TEXT = 256;
 
@@ -80,8 +81,28 @@ public record MachineView(long unit, ShaftNetwork.Kind kind, String status, doub
                 steamFlow, inletPressure, exhaustPressure, coupling, null);
     }
 
+    /** A view with no controller (brief 8): the part may hold none now, and no order is in force. */
+    public MachineView(long unit, ShaftNetwork.Kind kind, String status, double speed, double shaftPower, double electricPower, double energyPerTick,
+                       ShaftUnit.Settings settings, ShaftTrain.Trip trip, double ratedPower, double designSpeed, int poles, boolean variable,
+                       double storeShare, double storeSeconds, String governor, double ratio,
+                       double steamFlow, double inletPressure, double exhaustPressure, @Nullable Coupling coupling, @Nullable Fuel fuel) {
+        this(unit, kind, status, speed, shaftPower, electricPower, energyPerTick, settings, trip, ratedPower, designSpeed, poles, variable, storeShare, storeSeconds, governor, ratio,
+                steamFlow, inletPressure, exhaustPressure, coupling, fuel, false, "");
+    }
+
+    /**
+     * This view with {@code hostable}, whether the part may hold a controller of its own now (a drive or a generator not held
+     * and on no train a running column works), and {@code holder}, the name of the controller whose order is in force (empty
+     * for none): display data (brief 8).
+     */
+    public MachineView control(boolean hostable, String holder) {
+        return new MachineView(unit, kind, status, speed, shaftPower, electricPower, energyPerTick, settings, trip, ratedPower, designSpeed, poles, variable, storeShare, storeSeconds, governor, ratio,
+                steamFlow, inletPressure, exhaustPressure, coupling, fuel, hostable, holder);
+    }
+
     public MachineView {
         Objects.requireNonNull(kind);
+        holder = holder == null ? "" : holder.length() > MAX_TEXT ? holder.substring(0, MAX_TEXT) : holder;
         if ((coupling != null) != (kind == ShaftNetwork.Kind.CREATE_COUPLING)) throw new IllegalArgumentException("A coupling view belongs to a coupling");
         if (fuel != null && !kind.primeMover()) throw new IllegalArgumentException("A fuel view belongs to a prime mover");
         Objects.requireNonNull(status);

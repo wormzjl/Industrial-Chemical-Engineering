@@ -850,6 +850,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                         Component.literal(f.key().equals("name") ? tr("control.name") : f.label()),
                         ControlPanelScreen::skin);
         box.setMaxLength(f.key().equals("name") ? 48 : 32);
+        // A built-in controller's name entry hints its host's own label (brief 8), the name it shows while unnamed.
+        var row = selected();
+        if (f.key().equals("name") && row != null && row.contains("host")) box.setHint(Component.literal(row.getString("controllerId")));
         box.setValue(f.key().equals("name") ? d.name : d.target);
         box.setResponder(
                 v -> {

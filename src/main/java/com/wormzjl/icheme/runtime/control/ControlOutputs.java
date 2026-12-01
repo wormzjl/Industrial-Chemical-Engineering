@@ -5,6 +5,7 @@ import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
+import com.wormzjl.icheme.science.machine.ShaftNetwork;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,9 +20,30 @@ final class ControlOutputs {
     /** The handles host {@code host} offers. */
     static List<ControlOutput> channels(FluidWorldAuthority world, ControlHosts hosts, long host) {
         var record = world.registrations().get(host);
+        if (record == null) {
+            // A shaft unit is a host of its own (brief 8): its handles, no fluid device's.
+            var unit = world.shafts().unit(host);
+            if (unit != null) return drive(host, unit.kind());
+        }
         var device = record == null ? null : record.device();
         boolean refluxes = device != null && device.stillPot() && world.stills().refluxes(host);
         return channels(host, device, refluxes, world.columnLoop(host, hosts.columnMaster(host)) != 0);
+    }
+
+    /**
+     * The handles of shaft unit {@code host} of kind {@code kind} (brief 8): a driver's run and set speed (a motor, a creative
+     * motor, a steam turbine, a combustion engine, a gas turbine), and a motor's and a creative motor's casing flow and
+     * discharge pressure; a generator's run and power; none for a shaft, a gearbox, a casing or a Create coupling.
+     */
+    static List<ControlOutput> drive(long host, ShaftNetwork.Kind kind) {
+        return switch (kind) {
+            case MOTOR, CREATIVE_MOTOR -> List.of(ControlOutput.of(host, ControlOutput.Kind.DRIVE_RUN), ControlOutput.of(host, ControlOutput.Kind.DRIVE_SPEED),
+                    ControlOutput.of(host, ControlOutput.Kind.DRIVE_FLOW), ControlOutput.of(host, ControlOutput.Kind.DRIVE_PRESSURE));
+            case STEAM_TURBINE, COMBUSTION_ENGINE, GAS_TURBINE ->
+                    List.of(ControlOutput.of(host, ControlOutput.Kind.DRIVE_RUN), ControlOutput.of(host, ControlOutput.Kind.DRIVE_SPEED));
+            case GENERATOR -> List.of(ControlOutput.of(host, ControlOutput.Kind.GENERATOR_RUN), ControlOutput.of(host, ControlOutput.Kind.GENERATOR_POWER));
+            case SHAFT, GEARBOX, CASING, CREATE_COUPLING -> List.of();
+        };
     }
 
     /**
@@ -83,6 +105,34 @@ final class ControlOutputs {
             case LEVEL -> ControlOutput.of(host, ControlOutput.Kind.VALVE_VOLUME_FLOW);
             default -> null;
         };
+    }
+
+    /**
+     * The handle a loop on shaft unit {@code unit} means, by its sensor's kind (brief 8): FLOW and LEVEL a motor's or a creative
+     * motor's casing flow, PRESSURE its discharge pressure; SPEED a driver's speed on its own {@code shaft_speed} only; on a
+     * generator POWER its power on its own {@code electric_power} only. Anything else null: SELECT A MEASUREMENT.
+     */
+    static ControlOutput drive(ControlSettings s, ControlInput sensor, com.wormzjl.icheme.runtime.fluid.ShaftUnit unit) {
+        if (sensor == null || unit == null) return null;
+        long host = s.output();
+        var kind = unit.kind();
+        boolean pump = kind == ShaftNetwork.Kind.MOTOR || kind == ShaftNetwork.Kind.CREATIVE_MOTOR;
+        if (kind == ShaftNetwork.Kind.GENERATOR)
+            return sensor.kind() == Sensor.Kind.POWER && sensor.channel().equals("electric_power") && own(sensor, unit)
+                    ? ControlOutput.of(host, ControlOutput.Kind.GENERATOR_POWER) : null;
+        if (!kind.driver() || kind == ShaftNetwork.Kind.CREATE_COUPLING) return null;
+        return switch (sensor.kind()) {
+            case FLOW, LEVEL -> pump ? ControlOutput.of(host, ControlOutput.Kind.DRIVE_FLOW) : null;
+            case PRESSURE -> pump ? ControlOutput.of(host, ControlOutput.Kind.DRIVE_PRESSURE) : null;
+            case SPEED -> sensor.channel().equals("shaft_speed") && own(sensor, unit) ? ControlOutput.of(host, ControlOutput.Kind.DRIVE_SPEED) : null;
+            default -> null;
+        };
+    }
+
+    /** Whether built-in channel {@code sensor} is unit {@code unit}'s own: hosted by it, or by or on its fluid device (a turbine). */
+    private static boolean own(ControlInput sensor, com.wormzjl.icheme.runtime.fluid.ShaftUnit unit) {
+        return sensor.physical() == null && (sensor.host() == unit.id()
+                || unit.fluid() != 0 && (sensor.host() == unit.fluid() || sensor.source() == unit.fluid()));
     }
 
     /** The valve handle a planned law answers, by its source: the key of a valve plan kept as the last setpoint. */

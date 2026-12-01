@@ -387,13 +387,29 @@ public final class ControlNetwork {
                             && device.identity() == p.host
                             && device.stillValid(player))
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().openHosted(player, p.host, device.position()));
+                    // A drive's or a generator's own controller from its machine page (brief 8): at the unit's cell.
+                    else if (!p.overview
+                            && player.containerMenu instanceof com.wormzjl.icheme.world.inventory.MachineMenu machine
+                            && machine.containerId == p.menu
+                            && machine.unit() == p.host
+                            && machine.stillValid(player))
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().openHosted(player, p.host, machine.origin()));
                     else if (p.overview
                             && player.containerMenu instanceof ControlPanelMenu menu
                             && menu.containerId == p.menu
                             && menu.host() == p.host
                             && menu.stillValid(player)
+                            && FluidWorldAuthority.find(player.server).map(w -> w.shafts().unit(p.host) == null).orElse(true)
                             && player.level().getBlockEntity(menu.pos()) instanceof com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity block)
                         block.open(player, false);
+                    // Overview from a unit's own controller: its machine page again.
+                    else if (p.overview
+                            && player.containerMenu instanceof ControlPanelMenu menu
+                            && menu.containerId == p.menu
+                            && menu.host() == p.host
+                            && menu.stillValid(player))
+                        FluidWorldAuthority.find(player.server).map(w -> w.shafts().unit(p.host))
+                                .ifPresent(unit -> com.wormzjl.icheme.network.MachineNetwork.openUnit(player, unit));
                 });
         r.playToServer(
                 BoxSelect.TYPE,

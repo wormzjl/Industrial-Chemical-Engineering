@@ -115,6 +115,8 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         default Set<Long> linked(long motor) { return Set.of(); }
         default void output(PhysicalFluidTopology.Position port,double rpm,double watts) {}
         default void removed(long id) {}
+        /** Unit {@code unit}'s controller's order in force (control system brief 8), or null: its own settings act. */
+        default DriveOrder order(long unit) { return null; }
         Host NONE = new Host() {
             public void edit(long device, FlowControl.ControlValve control) {
             }
@@ -190,11 +192,20 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         /** The speed share that delivers the set flow at the booked head; NaN without a set flow. */
         double flowSpeed() {
             if (!flowSolved) {
-                flowSpeed = !(setFlow > 0) ? Double.NaN : frame != null ? com.wormzjl.icheme.science.machine.SpeedControl.requiredSpeed(frame, setFlow, head, .1, 1.5)
-                        : com.wormzjl.icheme.science.machine.SpeedControl.requiredSpeed(law, setFlow, head, density, suction, kappa, com.wormzjl.icheme.science.machine.Motor.LOWEST_SPEED, com.wormzjl.icheme.science.machine.SpeedControl.REGULATED_TOP);
+                flowSpeed = flowShare(setFlow);
                 flowSolved = true;
             }
             return flowSpeed;
+        }
+
+        /** The speed share that delivers flow {@code set} at the booked head (a controller's order, brief 8): the set flow's own where it is the set flow. */
+        double flowSpeed(double set) {
+            return set == setFlow ? flowSpeed() : flowShare(set);
+        }
+
+        private double flowShare(double set) {
+            return !(set > 0) ? Double.NaN : frame != null ? com.wormzjl.icheme.science.machine.SpeedControl.requiredSpeed(frame, set, head, .1, 1.5)
+                    : com.wormzjl.icheme.science.machine.SpeedControl.requiredSpeed(law, set, head, density, suction, kappa, com.wormzjl.icheme.science.machine.Motor.LOWEST_SPEED, com.wormzjl.icheme.science.machine.SpeedControl.REGULATED_TOP);
         }
 
         /** Whether a flow valve in the machine's series stood shut in the booked slice ({@link #SHUT}). */
@@ -222,11 +233,20 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         /** The speed share that holds the set discharge pressure at the booked flow; NaN without a set pressure. */
         double pressureSpeed() {
             if (!pressureSolved) {
-                pressureSpeed = !(setPressure > 0) ? Double.NaN : frame != null ? com.wormzjl.icheme.science.machine.SpeedControl.requiredSpeed(frame, flow, setPressure - suction, .1, 1.5)
-                        : com.wormzjl.icheme.science.machine.SpeedControl.requiredSpeed(law, flow, setPressure - suction, density, suction, kappa, com.wormzjl.icheme.science.machine.Motor.LOWEST_SPEED, com.wormzjl.icheme.science.machine.SpeedControl.REGULATED_TOP);
+                pressureSpeed = pressureShare(setPressure);
                 pressureSolved = true;
             }
             return pressureSpeed;
+        }
+
+        /** The speed share that holds discharge pressure {@code set} at the booked flow (a controller's order, brief 8): the set pressure's own where it is the set pressure. */
+        double pressureSpeed(double set) {
+            return set == setPressure ? pressureSpeed() : pressureShare(set);
+        }
+
+        private double pressureShare(double set) {
+            return !(set > 0) ? Double.NaN : frame != null ? com.wormzjl.icheme.science.machine.SpeedControl.requiredSpeed(frame, flow, set - suction, .1, 1.5)
+                    : com.wormzjl.icheme.science.machine.SpeedControl.requiredSpeed(law, flow, set - suction, density, suction, kappa, com.wormzjl.icheme.science.machine.Motor.LOWEST_SPEED, com.wormzjl.icheme.science.machine.SpeedControl.REGULATED_TOP);
         }
     }
     /** One train's engine state. */
@@ -592,13 +612,8 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             var u = topology.shaft(entry.getKey());
             var desired = entry.getValue();
             if (u.settings().equals(desired)) continue;
-            if (primeMovers != null && u.kind() == ShaftNetwork.Kind.GAS_TURBINE && !desired.running()) {
-                primeMovers.stopRecovery(u.id(), coordinator.now(), coordinator.time());
-                long coil = primeMovers.recoveryCoil(u.id());
-                Long water = coil == 0 ? null : owner.apply(coil);
-                if (water != null) coordinator.reconsiderShaftInput(water);
-            }
             var next = u.withSettings(desired);
+            ran(next, settings(u).running());
             // Starting or resetting arms the driver; only its next power-backed step may turn it.
             if (u.kind().driver() && u.settings().running() != desired.running())
                 next = next.withState(new ShaftUnit.State(0, Double.NaN, Double.NaN));
@@ -630,7 +645,36 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         return topology.shaftAt(position);
     }
 
-    private void fresh(long unit) {
+    /** Marks unit {@code unit}'s train for a step at the next decision point (an edit; a controller's changed order, brief 8). */
+    /** The run in force each unit had when its settings or its order last changed (brief 8): a stop is one event whoever orders it. */
+    private final Map<Long, Boolean> runInForce = new HashMap<>();
+
+    /**
+     * A controller's order on {@code unit} changed (brief 8, FluidWorldAuthority.controlInputsChanged): its train steps fresh, and
+     * a run in force that went from running to stopped stops it as a player's stop does ({@link #ran}).
+     */
+    void ordered(long unit) {
+        fresh(unit);
+        var u = topology.shaft(unit);
+        if (u == null) runInForce.remove(unit);
+        else ran(u, runInForce.getOrDefault(unit, u.settings().running()));
+    }
+
+    /**
+     * Unit {@code u}'s run in force after a change of its settings or its order, {@code before} the one it had: a gas turbine that
+     * stops cuts its recovery coil's gas off at this tick and wakes the coil's island (its exhaust ends with its fire).
+     */
+    private void ran(ShaftUnit u, boolean before) {
+        boolean now = settings(u).running();
+        runInForce.put(u.id(), now);
+        if (!before || now || primeMovers == null || u.kind() != ShaftNetwork.Kind.GAS_TURBINE) return;
+        primeMovers.stopRecovery(u.id(), coordinator.now(), coordinator.time());
+        long coil = primeMovers.recoveryCoil(u.id());
+        Long water = coil == 0 ? null : owner.apply(coil);
+        if (water != null) coordinator.reconsiderShaftInput(water);
+    }
+
+    void fresh(long unit) {
         var key = trainOf.get(unit);
         var run = key == null ? null : runs.get(key);
         if (run != null) run.fresh = true;
@@ -1175,19 +1219,24 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         String automatic=null;double requestedRpm=Double.NaN;boolean trimmed=false,shut=false;
         // A motor and a creative motor regulate a driven machine their data cables reach (part C of PUMP_SPEED_SHUT_VALVE_REVIEW.md:
         // the creative motor is a data host as a motor is): one path, the trim included.
-        if((d.kind()==ShaftNetwork.Kind.MOTOR||d.kind()==ShaftNetwork.Kind.CREATIVE_MOTOR)&&d.settings().mode()!=ShaftTrain.Mode.SPEED) {
-            var linked=host.linked(d.id());
-            var candidates=train.driven().stream().map(m->topology.shaft(m.id())).filter(Objects::nonNull).filter(u->u.fluid()>0&&linked.contains(u.fluid())).toList();
-            automatic=candidates.isEmpty()?"NO DATA LINK":candidates.size()>1?"MULTIPLE DUTIES":null;
+        // A controller's order (brief 8): the settings in force, and a speed or duty target in place of the unit's own.
+        var own=settings(d);var order=host.order(d.id());
+        if((d.kind()==ShaftNetwork.Kind.MOTOR||d.kind()==ShaftNetwork.Kind.CREATIVE_MOTOR)&&own.mode()!=ShaftTrain.Mode.SPEED) {
+            var regulated=regulated(d,train);var casing=regulated.casing();
+            automatic=regulated.word();
             if(automatic==null) {
-                var sample=run.duty(candidates.getFirst().id());boolean flow=d.settings().mode()==ShaftTrain.Mode.REGULATE_FLOW;
+                var sample=run.duty(casing.id());boolean flow=own.mode()==ShaftTrain.Mode.REGULATE_FLOW;
                 run.measured=sample==null?Double.NaN:flow?sample.flow():sample.pressure();
-                run.target=sample==null?Double.NaN:flow?sample.setFlow():sample.setPressure();
-                if(!(run.target>0))automatic="NO DUTY TARGET";
-                else if(sample!=null){double share=flow?sample.flowSpeed():sample.pressureSpeed();var member=train.driven().stream().filter(m->m.id()==candidates.getFirst().id()).findFirst().orElseThrow();
+                boolean ordered=order!=null&&order.mode()!=null;
+                run.target=sample==null?Double.NaN:ordered?order.target():flow?sample.setFlow():sample.setPressure();
+                // An order for no duty (brief 8): the lowest speed, stepped down as the shut valve's trim steps it.
+                if(sample!=null&&ordered&&!(run.target>0)){var member=train.driven().stream().filter(m->m.id()==casing.id()).findFirst().orElseThrow();
+                    requestedRpm=trimmed(com.wormzjl.icheme.science.machine.Motor.LOWEST_SPEED,state.speed()*member.ratio()/casing.designSpeed())*casing.designSpeed()/member.ratio();trimmed=true;}
+                else if(!(run.target>0))automatic="NO DUTY TARGET";
+                else if(sample!=null){double share=flow?sample.flowSpeed(run.target):sample.pressureSpeed(run.target);var member=train.driven().stream().filter(m->m.id()==casing.id()).findFirst().orElseThrow();
                     double trim=flow?sample.trimSpeed():Double.NaN;shut=flow&&sample.valveShut();
-                    if(Double.isFinite(trim)) {share=trimmed(trim,state.speed()*member.ratio()/candidates.getFirst().designSpeed());trimmed=true;}
-                    requestedRpm=share*candidates.getFirst().designSpeed()/member.ratio();}
+                    if(Double.isFinite(trim)) {share=trimmed(trim,state.speed()*member.ratio()/casing.designSpeed());trimmed=true;}
+                    requestedRpm=share*casing.designSpeed()/member.ratio();}
             }
         }
         // A prime mover's supply is the net shaft power its last fired fuel gave; fuel arriving holds an unloaded set at speed.
@@ -1203,9 +1252,12 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         // power this step decided (reading A59); one that runs short stops here (NO POWER) and restarts on the cadence.
         boolean motor = d.kind() == ShaftNetwork.Kind.MOTOR && electric != null;
         var driver = driver(d, !motor || electric.powered(d.id()));
-        // The top: a motor's MAXIMUM_RPM, a creative motor's set speed (its train's design speed with none set).
+        if(order!=null&&order.mode()==ShaftTrain.Mode.SPEED)requestedRpm=order.target();
+        // The top: a motor's MAXIMUM_RPM, a turbine's and a prime mover's design speed, a creative motor's set speed (its
+        // train's design speed with none set).
         if(Double.isFinite(requestedRpm))driver=driver.atSpeed(Math.clamp(requestedRpm,driver.designSpeed()*com.wormzjl.icheme.science.machine.Motor.LOWEST_SPEED,
-                driver.drive()==ShaftTrain.Drive.VARIABLE_MOTOR?com.wormzjl.icheme.science.machine.Motor.MAXIMUM_RPM:driver.setSpeed()));
+                driver.drive()==ShaftTrain.Drive.VARIABLE_MOTOR?com.wormzjl.icheme.science.machine.Motor.MAXIMUM_RPM
+                        :driver.drive()==ShaftTrain.Drive.TURBINE||driver.drive()==ShaftTrain.Drive.FUEL?driver.designSpeed():driver.setSpeed()));
         var step = ShaftTrain.step(driver, state.speed(), measure);
         if(automatic!=null&&driver.running()&&driver.powered()&&step.trip()==ShaftTrain.Trip.NONE)
             step=new ShaftTrain.Step(Math.min(state.speed(),step.speed()),ShaftTrain.Trip.NONE,automatic+" / LAST SPEED",0,state.speed()>0?step.electricPower():0);
@@ -1268,7 +1320,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             if (electric != null) electric.give(g.id(), run.output(g.id()), now);
             boolean on = com.wormzjl.icheme.science.machine.ElectricStore.onSpeed(driverSpeed * m.ratio(), g.designSpeed());
             // W7: a generator switched off takes no load; its output limit (0: none) caps the load its store has room for.
-            var s = g.settings();
+            var s = settings(g);
             double load = on && s.running() && electric != null ? electric.load(g.id(), ElectricStores.CADENCE * coordinator.time().tickSeconds()) : 0;
             if (s.powerLimit() > 0) load = Math.min(load, s.powerLimit());
             if (on) run.offSpeed.remove(g.id());
@@ -1303,6 +1355,57 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         }
     }
 
+    /**
+     * Unit {@code u}'s settings in force (control system brief 8): its own, with its controller's order over them. Every read
+     * that decides something goes through here (step, driver, generators, the dispatch plans, the view's STOPPED word); an
+     * edit and the view's settings keep the unit's own.
+     */
+    private ShaftUnit.Settings settings(ShaftUnit u) {
+        var order = host.order(u.id());
+        return order == null ? u.settings() : order.over(u.settings(), u.kind() == ShaftNetwork.Kind.GENERATOR);
+    }
+
+    /** A driver's regulated machine (brief 8): the one driven casing its data cables reach, or the word why there is none. */
+    private record Regulated(ShaftUnit casing, String word) {}
+
+    /**
+     * The machine motor or creative motor {@code d} regulates on {@code train} (part C of PUMP_SPEED_SHUT_VALVE_REVIEW.md):
+     * the one driven casing whose fluid device its data cables reach; none {@code NO DATA LINK}, several {@code MULTIPLE
+     * DUTIES}. {@code step} and the control law ({@link #machine}) share it.
+     */
+    private Regulated regulated(ShaftUnit d, ShaftNetwork.Train train) {
+        var linked=host.linked(d.id());
+        var candidates=train.driven().stream().map(m->topology.shaft(m.id())).filter(Objects::nonNull).filter(u->u.fluid()>0&&linked.contains(u.fluid())).toList();
+        return candidates.size()==1?new Regulated(candidates.getFirst(),null):new Regulated(null,candidates.isEmpty()?"NO DATA LINK":"MULTIPLE DUTIES");
+    }
+
+    /**
+     * The machine a motor's or creative motor's controller regulates (brief 8; read only): its casing's unit and fluid device,
+     * and at its last booking (the duty sample its own regulation measures; NaN with none) its flow, m3/s, discharge
+     * pressure, Pa, and suction density, kg/m3; or the word why there is none ({@code NO DATA LINK}, {@code MULTIPLE DUTIES}).
+     */
+    public record Machine(long casing, long fluid, double flow, double pressure, double density, String word) {}
+
+    /** The machine driver {@code driver} regulates, or null where it is no motor or creative motor. */
+    public Machine machine(long driver) {
+        var d = topology.shaft(driver);
+        if (d == null || d.kind() != ShaftNetwork.Kind.MOTOR && d.kind() != ShaftNetwork.Kind.CREATIVE_MOTOR) return null;
+        Long key = trainOf.get(driver);
+        var run = key == null ? null : runs.get(key);
+        var regulated = run == null || run.train.driver() != driver ? new Regulated(null, "NO DATA LINK") : regulated(d, run.train);
+        if (regulated.word() != null) return new Machine(0, 0, Double.NaN, Double.NaN, Double.NaN, regulated.word());
+        var sample = run.duty(regulated.casing().id());
+        return new Machine(regulated.casing().id(), regulated.casing().fluid(), sample == null ? Double.NaN : sample.flow(),
+                sample == null ? Double.NaN : sample.pressure(), sample == null ? Double.NaN : sample.density, null);
+    }
+
+    /** Whether shaft unit {@code unit} and the casing of fluid device {@code device} turn on one train (brief 8). */
+    public boolean sameTrain(long unit, long device) {
+        Long part = unitOfDevice.get(device);
+        Long key = part == null ? null : trainOf.get(part);
+        return key != null && key.equals(trainOf.get(unit));
+    }
+
     /** The step's driver for unit {@code d}. */
     private ShaftTrain.Driver driver(ShaftUnit d) {
         return driver(d, true);
@@ -1313,7 +1416,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         var drive = createDrivers.contains(d.id())?ShaftTrain.Drive.CREATE:d.trainDrive();
         if (drive == null) drive = ShaftTrain.Drive.CREATIVE;
         double design = d.designSpeed() > 0 ? d.designSpeed() : ShaftTrain.CREATIVE_SPEED;
-        var s = d.settings();
+        var s = settings(d);
         // A creative motor turns at its set speed, rpm, or with none at its train's design speed (creativeSpeed): its own
         // design speed, its share's base (ShaftTrain.regulated) and its lowest speed's.
         double setPoint = s.setPoint();
@@ -1405,7 +1508,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             if (u.kind() != ShaftNetwork.Kind.STEAM_TURBINE || u.fluid() == 0) continue;
             var key = trainOf.get(u.id());
             var run = key == null ? null : runs.get(key);
-            boolean open = run != null && run.train.fault() == ShaftNetwork.Fault.NONE && u.settings().running() && u.trip() == ShaftTrain.Trip.NONE;
+            boolean open = run != null && run.train.fault() == ShaftNetwork.Fault.NONE && settings(u).running() && u.trip() == ShaftTrain.Trip.NONE;
             governorTargets.put(u.fluid(), open ? run.admission : 0);
             governors.add(u.fluid());
         }
@@ -1438,7 +1541,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
                 if (!u.kind().primeMover() || u.fluid() == 0) continue;
                 var key = trainOf.get(u.id());
                 var run = key == null ? null : runs.get(key);
-                boolean open = run != null && run.train.fault() == ShaftNetwork.Fault.NONE && run.train.driver() == u.id() && u.settings().running();
+                boolean open = run != null && run.train.fault() == ShaftNetwork.Fault.NONE && run.train.driver() == u.id() && settings(u).running();
                 if (!open) fuelTargets.put(u.fluid(), 0.0);
                 fuels.add(u.fluid());
             }
@@ -1514,7 +1617,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         // A generator outside its speed window takes no load (W5, reading A64).
         if (u.kind() == ShaftNetwork.Kind.GENERATOR && train.fault() == ShaftNetwork.Fault.NONE && run.offSpeed.contains(unit)) status = "OFF SPEED";
         // A generator switched off on its page (W7) takes no load.
-        if (u.kind() == ShaftNetwork.Kind.GENERATOR && train.fault() == ShaftNetwork.Fault.NONE && !u.settings().running()) status = "STOPPED";
+        if (u.kind() == ShaftNetwork.Kind.GENERATOR && train.fault() == ShaftNetwork.Fault.NONE && !settings(u).running()) status = "STOPPED";
         // A motor's or generator's store from a save before W5 runs free until wired (A73): the notice, non-blocking.
         if (store != null && "UNMETERED".equals(store.status()) && u.kind() == ShaftNetwork.Kind.MOTOR) status = status + " / UNMETERED";
         status = worn(u, status, status.equals(run.status));
