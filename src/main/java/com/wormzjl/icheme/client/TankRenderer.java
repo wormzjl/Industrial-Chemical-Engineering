@@ -124,7 +124,7 @@ public final class TankRenderer {
             if (!frustum.isVisible(new AABB(origin.getX(), origin.getY(), origin.getZ(), origin.getX() + shape.sizeX(), origin.getY() + shape.sizeY(), origin.getZ() + shape.sizeZ())))
                 continue;
             var f = ShapeRasterizer.floating(shape, EquipmentShellModel.detail());
-            // A liquid converter (batch 2026-11-12-fluid-conversion) has no roof: only its fitted level gauge.
+            // A liquid converter under 4 m (batch 2026-11-12-fluid-conversion) has no floating roof: only its fitted level gauge.
             var glass = f == null && cell.instruments().levelGauge() ? ShapeRasterizer.glass(shape) : null;
             if (f == null && glass == null) continue;
             if (shader == null) {
@@ -199,10 +199,10 @@ public final class TankRenderer {
             if (!cell.instruments().levelGauge() || display == null || cell.isRemoved() || cell.getLevel() != level || shape == null || origin == null) continue;
             if (cell.getBlockPos().distToCenterSqr(camera) > DRAW_RANGE * DRAW_RANGE) continue;
             var f = ShapeRasterizer.floating(shape, EquipmentShellModel.detail());
-            // A liquid converter's glass (batch 2026-11-12-fluid-conversion): its liquid's depth stands over its floor.
+            // The liquid's depth stands over the tank's floor (a liquid converter's slab, batch 2026-11-12-fluid-conversion).
             var glass = f == null ? ShapeRasterizer.glass(shape) : null;
             if (f == null && glass == null) continue;
-            double floor = f != null ? 0 : glass.floor();
+            double floor = f != null ? f.floor() : glass.floor();
             double low = f != null ? f.glassLow() : glass.low(), high = f != null ? f.glassHigh() : glass.high();
             double water = Math.min(floor + display.waterLevel(), high), oil = Math.min(floor + display.level(), high);
             double[] g = f != null ? f.glass() : glass.at();

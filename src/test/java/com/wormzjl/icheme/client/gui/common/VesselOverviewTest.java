@@ -122,4 +122,64 @@ class VesselOverviewTest {
         assertTrue(VesselOverview.accessories(false, null, null, null,
                 PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, KEYS).isEmpty());
     }
+
+    /**
+     * A desalter's pane (owner, 2026-12-01: "Remove the desalting section", the controls and the readings "shouldn't be put
+     * together", "put corrosion section to the bottom"): its set points lead under Controls with no reading among them, the
+     * interface it reads stands under Readings, its field's Power and the separation follow, Corrosion closes it, and no
+     * Desalting group. Boxes stand in line at every width the pane takes, and no widget moves while the readings change.
+     */
+    @Test
+    void aDesaltersSetPointsLeadApartFromItsReadingsAndCorrosionClosesThePane() {
+        var view = new FluidView(1, 1, 1, 1, "OPERATING", null, 0, List.of())
+                .withTank(new FluidView.Tank(2, false, 0, 0, 3, 1_420_000.0, 1_440_000.0,
+                        VesselGeometry.prism(3, 2), new FluidView.CarryOver(.02, .03, null)))
+                .withIntegrity(new FluidView.Integrity(.12, .08, "", null, "steel"), null);
+        var data = new DeviceMeters.Data(TopologyCompiler.Kind.RESERVOIR, view, List.of("Water"), List.of(.018),
+                true, null, false, List.of());
+        var texts = new HeatControlColumnTest.Recording();
+        var m = Measure.fixed(6);
+        var meters = new DeviceMeters(data, null, DeviceMeters.PhaseRatioBasis.VOLUME, TemperatureUnit.CELSIUS,
+                PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, false, texts);
+        var wall = new DeviceColumn.Wall("88", "0.08", "90", "—", "Steel");
+        var power = new DeviceColumn.Power("22.9", "1145");
+        for (boolean edit : new boolean[]{true, false}) {
+            String what = edit ? "editor" : "reader";
+            var controls = DeviceColumn.desalterControls(new DeviceColumn.DesalterControls("1421", "0.455", "167", "5"), edit, "kPa", texts);
+            java.util.function.Function<String, List<Column.Row>> pane = level -> VesselOverview.desalter(meters, controls, level,
+                    VesselOverview.accessories(edit, null, 1_600_000.0, null, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, texts),
+                    power, wall, texts);
+            var rows = pane.apply("0.452");
+            var groups = rows.stream().map(Column.Group.class::cast).toList();
+            assertEquals(List.of(texts.get("device_group.desalter_controls"), texts.get("device_group.readings"),
+                    texts.get("accessory.relief.group"), texts.get("device_group.power"), texts.get("device_group.oil_water"),
+                    texts.get("overview.corrosion")), groups.stream().map(Column.Group::title).toList(), what);
+            var setPoints = groups.getFirst().rows();
+            assertEquals(4, setPoints.size(), what + ": the four set points alone");
+            if (edit) assertEquals(List.of("desalter_pressure", "interface_height", "feed_rate", "wash_ratio"),
+                    setPoints.stream().map(r -> assertInstanceOf(Column.Field.class, r).key()).toList());
+            else assertTrue(setPoints.stream().allMatch(r -> r instanceof Column.Reading reading && !reading.key().equals("reading:interface")), what);
+            var interfaceReading = groups.get(1).rows().stream().map(Column.Reading.class::cast)
+                    .filter(r -> r.key().equals("reading:interface")).findFirst().orElseThrow();
+            assertEquals("0.452", interfaceReading.value());
+            assertEquals("m", interfaceReading.unit());
+            for (int width = 300; width <= 790; width += 7) {
+                int available = VesselOverview.layout(width, 254).readings().w() - ScrollView.BAR - 4;
+                var column = Column.place(rows, 0, 0, available, m, Column.Metrics.COMPACT);
+                Integer x = null;
+                for (var placed : column.rows()) {
+                    if (!(placed.row() instanceof Column.Reading || placed.row() instanceof Column.Field)) continue;
+                    for (var t : placed.texts()) assertTrue(m.width(t) <= placed.rect().w(), what + " a text cut at " + width + ": " + t);
+                    var box = placed.slots().values().iterator().next();
+                    if (x == null) x = box.x();
+                    assertEquals(x, box.x(), what + " a box out of line at " + width + ": " + placed.row());
+                }
+                var waiting = Column.place(pane.apply("—"), 0, 0, available, m, Column.Metrics.COMPACT);
+                for (int i = 0; i < column.rows().size(); i++)
+                    if (column.rows().get(i).row() instanceof Column.Field)
+                        assertEquals(column.rows().get(i).slots(), waiting.rows().get(i).slots(), what + ": a widget moved at " + width);
+            }
+        }
+        assertTrue(texts.missing.isEmpty(), texts.missing.toString());
+    }
 }

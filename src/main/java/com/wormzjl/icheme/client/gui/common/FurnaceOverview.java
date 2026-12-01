@@ -87,11 +87,14 @@ public final class FurnaceOverview {
         boolean radiantSampled = radiantInlet != null || radiantOutlet != null;
         return VesselOverview.alignedUnits(List.of(
                 burners(controls, texts),
+                // Each coil's flow beside its temperatures (owner, 2026-12-01: "add Furnace and heat equipment flowrate beside the temperature").
                 new Column.Group(texts.get(KEY + "key_data"), null, List.of(
                         temperature("radiant_outlet", radiantOutlet, temperature, texts),
                         temperature("radiant_inlet", radiantInlet, temperature, texts),
+                        coilFlow("radiant_flow", radiantInlet, radiantOutlet, flow, texts),
                         temperature("convection_inlet", convectionInlet, temperature, texts),
-                        temperature("convection_outlet", convectionOutlet, temperature, texts))),
+                        temperature("convection_outlet", convectionOutlet, temperature, texts),
+                        coilFlow("convection_flow", convectionInlet, convectionOutlet, flow, texts))),
                 new Column.Group(texts.get(KEY + "coil_duty"), null, List.of(
                         power("radiant:duty", texts.get(KEY + "radiant_duty"),
                                 absorbed(radiant, radiantInlet, radiantOutlet), texts.get("duty.heated")),
@@ -128,6 +131,15 @@ public final class FurnaceOverview {
         Double kelvin = port == null || port.massFlow() == 0 ? null : port.temperature();
         return new Column.Reading("reading:" + key, texts.get(KEY + key),
                 kelvin == null ? UNAVAILABLE : DeviceMeters.value(unit.display(kelvin)), unit.symbol(), null);
+    }
+
+    /** A coil's mass flow in the accepted interval: its inlet's, else its outlet's (one stream passes the coil). */
+    private static Column.Reading coilFlow(String key, @Nullable FluidView.Port inlet, @Nullable FluidView.Port outlet,
+                                           FlowRateUnit unit, HeatControlColumn.Texts texts) {
+        var port = inlet != null ? inlet : outlet;
+        return new Column.Reading("reading:" + key, texts.get(KEY + key),
+                port == null ? UNAVAILABLE : DeviceMeters.value(unit.display(Math.abs(port.massFlow()))), unit.unit("kg"),
+                texts.get("overview.flow_rate.hint"));
     }
 
     private static Column.Reading power(String key, String label, @Nullable Double watts, String hint) {

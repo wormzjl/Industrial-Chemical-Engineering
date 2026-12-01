@@ -29,8 +29,7 @@ import static com.wormzjl.icheme.science.equipment.Mesh.scale;
  * conveyor on the structure's beams with its spout at the right (-x) end. Each cyclone hangs by four lugs at its
  * cylinder-cone joint on the beams of the row's structure (posts at its ends and between cyclones, X-braced at the back
  * and the ends, the front left open to reach the airlocks); from {@link #PLATFORM} a walkway runs along the front at roof
- * level over the inlet ducts, reached by caged ladders at its right end, a rest platform between them wherever one climb
- * would pass {@link Access#MAX_CLIMB} ({@link #climb}). A bolted hatch on the cylinder (a second from
+ * level over the inlet ducts, reached by a caged ladder at its right end ({@link #climb}). A bolted hatch on the cylinder (a second from
  * 1 m) and an explosion vent on the roof from 0.8 m. Nozzles: gas in at the transition's end or the inlet manifold's
  * front, 0.36 D √N (the inlet's area); gas out after the elbow or from the outlet header's back, 0.5 D √N, both at most
  * 1 m; solids down under the airlock's chute or the conveyor's spout.
@@ -63,7 +62,7 @@ final class CycloneDesign extends UnitDesign {
                 1, 4,
                 Sizes.COMPUTED, MAX_DUST_OUTLET,
                 Orientation.VERTICAL, "cyclone.body", "cyclone.count", "cyclone.dust_outlet", true,
-                1));
+                2));
     }
 
     /** The lowest dust outlet whose solids outlet keeps its pipe block over the ground. */
@@ -316,19 +315,19 @@ final class CycloneDesign extends UnitDesign {
         if (count > 1) {
             double tw = trough(lock), yT1 = s - leg - 1.2 * lock, yT2 = yT1 - tw, half = tw / 2, sp = spout(lock) + chute(yT2 - spout(lock));
             double xs = x0 - Math.ceil(e + ps / 2 + .55 - 1e-9), xa = xs - half - .1, xb = xLast + e + ps / 2 + .2;
-            u.box(new double[]{xa, yT2, az - half}, new double[]{xb, yT1, az + half}, Material.MACHINE, true);
+            u.box(new double[]{xa, yT2, az - half}, new double[]{xb, yT1, az + half}, Material.DUCT, true);
             for (double xe : new double[]{xa - .03, xb})
-                u.box(new double[]{xe, yT2 - .02, az - half - .03}, new double[]{xe + .03, yT1 + .02, az + half + .03}, Material.MACHINE, false);
+                u.box(new double[]{xe, yT2 - .02, az - half - .03}, new double[]{xe + .03, yT1 + .02, az + half + .03}, Material.DUCT, false);
             for (double xr = xa + .5; xr < xb - .3; xr += 1)
                 u.box(new double[]{xr - .02, yT1, az - half - .02}, new double[]{xr + .02, yT1 + .025, az + half + .02}, ALL_FACES & ~4, Material.BOLT, false);
             // The drive: its bearing housing, the gearbox and a plain motor lying along +z off it (no feet: flange-mounted).
             double gb = .5 * tw + .1, yd = yT1 - half;
-            u.mesh.cylinder(Frame.of(new double[]{0, yd, az}, 0, 1), .15 * tw + .02, xb + .03, xb + .1, 12, Material.MACHINE);
-            u.box(new double[]{xb + .1, yd - gb / 2, az - gb / 2}, new double[]{xb + .1 + gb, yd + gb / 2, az + gb / 2}, Material.MACHINE, true);
+            u.mesh.cylinder(Frame.of(new double[]{0, yd, az}, 0, 1), .15 * tw + .02, xb + .03, xb + .1, 12, Material.GEARBOX_CASING);
+            u.box(new double[]{xb + .1, yd - gb / 2, az - gb / 2}, new double[]{xb + .1 + gb, yd + gb / 2, az + gb / 2}, Material.GEARBOX_CASING, true);
             u.motor(Frame.of(new double[]{xb + .1 + gb / 2, yd, 0}, 2, 1), .3 * gb, az + gb / 2, az + gb / 2 + 1.4 * gb, 0, yd, MotorDetail.PLAIN);
             var spoutAxis = Frame.of(new double[]{xs, 0, az}, 1, 1);
             double so = Math.min(PipeSizes.MAX_OUTSIDE, lock), yOut = yT2 - sp;
-            u.mesh.frustum(spoutAxis, so / 2, .45 * tw, yOut + .03, yT2, ProcessUnit.sides(so), Material.MACHINE);
+            u.mesh.frustum(spoutAxis, so / 2, .45 * tw, yOut + .03, yT2, ProcessUnit.sides(so), Material.DUCT);
             u.mesh.ring(spoutAxis, so / 2 - .01, PipeSizes.flange(so) / 2, yOut, yOut + .03, ProcessUnit.sides(so), 3, Material.FLANGE);
             u.solids.add(Solid.rod(new double[]{xs, 0, az}, 1, yOut, yT2, PipeSizes.flange(so) / 2, 0));
             double cd = .1 + .05 * d, cw = .08 + .03 * d;
@@ -349,13 +348,11 @@ final class CycloneDesign extends UnitDesign {
     /**
      * The caged climb from the ground onto the roof walkway at {@code level} (its deck level), whose open end lies on the
      * structure's right-hand face at x {@code face} (the end posts' outer face): the kit's ({@link ProcessUnit#climb}),
-     * walked through onto that end at z; where it is longer than {@link Access#MAX_CLIMB}, its rest platform from 0.75 m
-     * in front of the ladder back to the corner post's back face {@code back}, on posts {@code ps} square, its sections a
-     * deck's width apart. A post behind each section carries it.
+     * walked through onto that end at z, however long (owner 2026-12-01: no rest platforms). A post behind it carries it.
      */
     private static void climb(ProcessUnit u, double face, double z, double back, double level, double ps) {
         var run = new Access.Line(new double[]{face, 0, z - .75}, new double[]{0, 0, 1}, new double[]{-1, 0, 0}, back - z + .75);
-        for (double rest : u.climb(run, 0, level + Access.DECK, .75, .75, ps)) u.post(face - Access.MIN_DECK + .05, z, 0, rest, .1, false);
+        u.climb(run, 0, level + Access.DECK, .75);
         u.post(face + .05, z, 0, level, .1, false);
     }
 
@@ -490,7 +487,7 @@ final class CycloneDesign extends UnitDesign {
         }
         u.mesh.part(-1);
         u.motions.add(Motion.turning(new double[]{c0 + gap / 2, y, z}, new double[]{1, 0, 0}, AIRLOCK_SPEED, phase));
-        u.box(new double[]{g0, y - gs / 2, z - gs / 2}, new double[]{g0 + gs, y + gs / 2, z + gs / 2}, Material.MACHINE, true);
+        u.box(new double[]{g0, y - gs / 2, z - gs / 2}, new double[]{g0 + gs, y + gs / 2, z + gs / 2}, Material.GEARBOX_CASING, true);
         u.motor(Frame.of(new double[]{g0 + gs / 2, y, 0}, 2, 1), .26 * lock, z + gs / 2, z + gs / 2 + 1.1 * lock, 0, y, MotorDetail.PLAIN);
         u.solids.add(ProcessUnit.span(new double[]{x - half, bottom, z - half}, new double[]{x + half, top, z + half}));
     }

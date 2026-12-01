@@ -40,7 +40,7 @@ class CoolingOverviewTest {
         assertEquals(List.of("heat_group.control", "overview.cooling.key_data", "device_group.readings",
                 "heat_acting.fans", "overview.cooling.fouling", "overview.corrosion"),
                 manual.stream().map(Column.Group.class::cast).map(Column.Group::title).toList());
-        assertEquals(List.of("reading:inlet_temperature", "reading:outlet_temperature", "reading:inlet_pressure", "reading:duty",
+        assertEquals(List.of("reading:inlet_temperature", "reading:outlet_temperature", "reading:flow", "reading:inlet_pressure", "reading:duty",
                         "reading:pressure_drop", "reading:fan_speed_actual", "reading:fan_power",
                         "fouling:rf", "wall:rate", "wall:used", "wall:life"),
                 readingKeys(manual));
@@ -50,7 +50,7 @@ class CoolingOverviewTest {
         assertEquals("kPa", reading(manual, "reading:inlet_pressure").unit());
         assertTrue(flatten(manual).stream().noneMatch(Column.Buttons.class::isInstance));
         assertEquals("38.0", reading(manual, "reading:fan_speed_actual").value());
-        assertEquals("800.0", reading(manual, "reading:duty").value());
+        assertEquals("-800.0", reading(manual, "reading:duty").value(), "signed: the process stream gives up 800 kW");
 
         var off = airRows(meters, true, false, HeatUnit.Mode.OFF, KEYS);
         assertTrue(choices(off).isEmpty());
@@ -105,7 +105,7 @@ class CoolingOverviewTest {
             assertEquals("375.0", reading(rows, "reading:outlet_flow").value(), "the external draw needn't match flow from the fill");
             assertEquals("kg/min", reading(rows, "reading:inlet_flow").unit());
             assertEquals("kg/min", reading(rows, "reading:outlet_flow").unit());
-            assertEquals("160.0", reading(rows, "reading:tower_cooling_duty").value());
+            assertEquals("-160.0", reading(rows, "reading:tower_cooling_duty").value(), "signed: the water gives up 160 kW");
             assertTrue(readingKeys(rows).containsAll(List.of("reading:tower_evaporation", "reading:tower_other_losses")));
             for (var key : List.of("reading:outlet_temperature", "reading:inlet_pressure", "reading:bottom_pressure",
                     "reading:tower_return", "power:store")) assertFalse(readingKeys(rows).contains(key), key);

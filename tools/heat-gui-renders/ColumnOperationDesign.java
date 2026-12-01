@@ -182,9 +182,9 @@ final class ColumnOperationDesign {
         fields.add(new Field("Condenser", "59.0", "°C"));
         fields.add(new Field("Reflux ratio", "2.500", "mol/mol"));
         if (maximum) fields.add(new Field("Reboiler", "1.80", "kJ/mol"));
-        fields.addAll(List.of(new Field("PA duty 1", "−1.68", "kJ/mol"), new Field("PA duty 2", "−2.44", "kJ/mol"),
-                new Field("PA duty 3", "−3.16", "kJ/mol")));
-        if (maximum) fields.add(new Field("PA duty 4", "−3.42", "kJ/mol"));
+        fields.addAll(List.of(new Field("Pumparound duty 1", "−1.68", "kJ/mol"), new Field("Pumparound duty 2", "−2.44", "kJ/mol"),
+                new Field("Pumparound duty 3", "−3.16", "kJ/mol")));
+        if (maximum) fields.add(new Field("Pumparound duty 4", "−3.42", "kJ/mol"));
         fields.addAll(List.of(new Field("Draw 1", "0.202", "mol/mol"), new Field("Draw 2", "0.185", "mol/mol"),
                 new Field("Draw 3", "0.073", "mol/mol")));
         if (maximum) fields.add(new Field("Draw 4", "0.026", "mol/mol"));
@@ -260,7 +260,7 @@ final class ColumnOperationDesign {
     private static void ports(GuiPrototypes.Door d, int x, int y, int width, boolean compact, boolean mass) {
         var rows = new ArrayList<String[]>();
         rows.add(compact ? new String[]{"Port", "Set / expected", "Actual"}
-                : new String[]{"Port", "Set / expected", "Actual", "Temp.", "Pressure", "Buffer fill"});
+                : new String[]{"Port", "Set / expected", "Actual", "Temperature", "Pressure", "Buffer fill"});
         for (var port : PORTS) {
             String set = (port.expected() ? "~" : "") + flow(port, port.actual() * 45 / 42.6, mass);
             String actual = flow(port, port.actual(), mass);

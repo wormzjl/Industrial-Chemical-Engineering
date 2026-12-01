@@ -173,8 +173,15 @@ public sealed class FluidDeviceBlock extends BaseEntityBlock {
     }
     public static PhysicalFluidTopology.Cutoff cutoff(BlockState state){return state.getBlock() instanceof FluidDeviceBlock block&&block.kind==TopologyCompiler.Kind.PIPE?state.getValue(SHUTOFF).cutoff():PhysicalFluidTopology.Cutoff.NONE;}
     public static boolean hasFitting(BlockState state){return hasSightGlass(state)||hasAxialAccessory(state);}
-    /** Small movers carry compact internal joints; larger movers flange at the block faces. */
-    public static boolean hasBoundaryFitting(BlockState state,double bore){return hasFitting(state)&&(!hasMover(state)||com.wormzjl.icheme.science.equipment.InlineMoverGeometry.boundaryJoints(com.wormzjl.icheme.science.equipment.PipeSizes.code(com.wormzjl.icheme.science.equipment.PipeSizes.outside(bore))));}
+    /**
+     * Small movers carry compact internal joints, and a small filter bolts to spools welded to the line
+     * ({@link com.wormzjl.icheme.science.equipment.LineGeometry#strainerSpools}); larger ones flange at the block faces.
+     */
+    public static boolean hasBoundaryFitting(BlockState state,double bore){
+        int code=com.wormzjl.icheme.science.equipment.PipeSizes.code(com.wormzjl.icheme.science.equipment.PipeSizes.outside(bore));
+        return hasFitting(state)&&(!hasMover(state)||com.wormzjl.icheme.science.equipment.InlineMoverGeometry.boundaryJoints(code))
+                &&(!hasFilter(state)||!com.wormzjl.icheme.science.equipment.LineGeometry.strainerSpools(code));
+    }
     /**
      * The block drawn joined through the faces its registration joins (batch 2026-11-09-drawn-connections): {@link
      * FluidWorldAuthority#drawnFaces}, the network's own as-built rule, so what is drawn bolted together is what the network

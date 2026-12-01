@@ -216,6 +216,8 @@ public final class ShapeRasterizer {
 
     /** Canonical physical service layout, shared by both render profiles and both wired media. */
     public static EquipmentServices.Plan services(EquipmentShape shape) {return geometry(shape).services;}
+    /** The shape's safety sign plates ({@link EquipmentSigns}), in its box. */
+    public static EquipmentSigns.Plan signs(EquipmentShape shape) {return geometry(shape).signs;}
     public static EquipmentInstruments.Plan instruments(EquipmentShape shape) {return geometry(shape).instruments;}
 
     /** Constructor ghost: the complete neutral-pose drawing, including moving parts and unconnected nozzles. */
@@ -344,10 +346,11 @@ public final class ShapeRasterizer {
      * them: the roof's polygons where it lies landed (the client lifts them by {@link #underside} less {@code landed}), the
      * rolling ladder's relative to its {@code pivot}, drawn level along {@code along} (the client turns them down by
      * {@link #pitch} about {@code axis}); the sight glass's column at {@code glass} (x, z) from {@code glassLow} to
-     * {@code glassHigh}, its front facing {@code facing}. Heights are box y, a liquid {@code level} m deep over the floor.
+     * {@code glassHigh}, its front facing {@code facing}. Heights are box y, a liquid {@code level} m deep over the
+     * {@code floor} (a liquid converter's slab top, a storage tank's grade).
      */
     public record Floating(List<Polygon> roof, List<Polygon> ladder, double landed, double top, double deck, double[] pivot, double[] along, double[] axis,
-                           double length, double runway, double[] glass, double glassLow, double glassHigh, double[] facing) {
+                           double length, double runway, double[] glass, double glassLow, double glassHigh, double[] facing, double floor) {
         /** The roof's underside for a liquid {@code level} m deep: on the liquid, between its legs' height and the fill height. */
         public double underside(double level) {
             return frame().underside(level);
@@ -359,7 +362,7 @@ public final class ShapeRasterizer {
         }
 
         private ProcessUnit.Floating frame() {
-            return new ProcessUnit.Floating(landed, top, deck, pivot, along, axis, length, runway, glass, glassLow, glassHigh, facing);
+            return new ProcessUnit.Floating(landed, top, deck, pivot, along, axis, length, runway, glass, glassLow, glassHigh, facing, floor);
         }
     }
 
@@ -410,13 +413,14 @@ public final class ShapeRasterizer {
      * in box coordinates, kept on a dedicated server too: its axis ({@code x}, {@code z}), its outer {@code radius} and its
      * deck's {@code inner} one, the heights of the deck and of the pontoon ring's top over the roof's underside, where the
      * underside stands ({@link #underside}, as {@link Floating#underside}), and the rolling ladder: its hinge {@code
-     * pivot}, its level direction {@code along} and its {@code length}, turned down by {@link #pitch}.
+     * pivot}, its level direction {@code along} and its {@code length}, turned down by {@link #pitch}; the liquid's depth
+     * stands over the {@code floor}.
      */
     public record Roof(double x, double z, double radius, double inner, double deck, double pontoon, double landed, double top, double[] pivot,
-                       double[] along, double length) {
-        /** The roof's underside over the floor for a liquid {@code level} m deep: on the liquid, between its legs' and the fill height. */
+                       double[] along, double length, double floor) {
+        /** The roof's underside for a liquid {@code level} m deep over the floor: on the liquid, between its legs' and the fill height. */
         public double underside(double level) {
-            return Math.max(landed, Math.min(top, level));
+            return Math.max(landed, Math.min(top, floor + level));
         }
 
         /** The walking surface over the floor at {@code distance} m from the axis for a liquid {@code level} m deep: the deck
@@ -541,9 +545,10 @@ public final class ShapeRasterizer {
     /**
      * The layout revisions of the two kinds no {@link UnitDesign} draws, a drum and a column, declared as a design's are
      * ({@link UnitDesign#layoutRevision()}): 1 when declared (batch 2026-11-13-codebase-review, E20), bumped by a change
-     * of their box, shell or interior cells or nozzles at any size.
+     * of their box, shell or interior cells or nozzles at any size (2 and 3: the standard service case, K-A, batch
+     * 2026-12-01-equipment-visual-refinements).
      */
-    public static final int DRUM_LAYOUT_REVISION = 1, COLUMN_LAYOUT_REVISION = 2;
+    public static final int DRUM_LAYOUT_REVISION = 2, COLUMN_LAYOUT_REVISION = 3;
 
     /**
      * The declared revision of the layout the code places for {@code shape} (owner request 2026-10-18: a placed vessel
@@ -602,14 +607,9 @@ public final class ShapeRasterizer {
         return geometry(shape).forgePort;
     }
 
-    /** The cell of an electric machine's terminal box (its RF port, batch 2026-11-03-rotating-machinery W5), or null. */
+    /** The FE terminal cell: the cell inside the service case behind its FE gland (batch 2026-12-01-equipment-visual-refinements), or null. */
     public static @Nullable Cell terminal(EquipmentShape shape) {
         return geometry(shape).terminal;
-    }
-
-    /** Every terminal cell of {@code shape}, its {@link #terminal} first: each an FE port of its unit's one store (WP6 P2). */
-    public static List<Cell> terminals(EquipmentShape shape) {
-        return List.copyOf(geometry(shape).terminals);
     }
 
     /**
@@ -823,6 +823,7 @@ public final class ShapeRasterizer {
         private final double[] meridian, bottomMeridian;
         private final Mesh mesh;
         private final EquipmentServices.Plan services;
+        private final EquipmentSigns.Plan signs;
         private final EquipmentInstruments.Plan instruments;
         private final RenderDetail detail;
         private final List<EquipmentShape.Nozzle> nozzles;
@@ -832,10 +833,8 @@ public final class ShapeRasterizer {
         private final Map<Integer, Mesh> nozzleMeshes = new ConcurrentHashMap<>();
         private final List<Port> ports = new ArrayList<>();
         private final List<Shaft> shafts = new ArrayList<>();
-        /** An electric machine's terminal box cell, its RF port; null without one. */
+        /** The FE terminal cell, inside the service case behind its FE gland; null without one. */
         private final Cell terminal;
-        /** Every terminal cell, the first {@link #terminal}: each a port of the unit's one store; empty without one. */
-        private final List<Cell> terminals = new ArrayList<>();
         /** A fluid converter's Forge fluid port; null without one. */
         private final ForgePort forgePort;
         private final Layout layout;
@@ -942,6 +941,14 @@ public final class ShapeRasterizer {
                 for(var polygon:services.polygons())mesh.include(polygon);
                 mesh.transform(transform);
             }
+            // Safety sign plates (batch 2026-12-01-equipment-visual-refinements, S-A), placed against the parts and the service cases.
+            signs=detail==RenderDetail.NORMAL?EquipmentSigns.build(shape,mesh,unit,services):geometry(shape).signs;
+            if(!signs.polygons().isEmpty()) {
+                irregularFrom=Math.min(irregularFrom,mesh.facets().size());
+                mesh.transform(Transform.IDENTITY);
+                for(var polygon:signs.polygons())mesh.include(polygon);
+                mesh.transform(transform);
+            }
             if(detail!=RenderDetail.NORMAL)instruments=geometry(shape).instruments;
             else if(shape.kind()==EquipmentShape.Kind.DRUM||shape.kind()==EquipmentShape.Kind.TANK||shape.kind()==EquipmentShape.Kind.SPHERE||shape.kind()==EquipmentShape.Kind.DESALTER||shape.kind()==EquipmentShape.Kind.EXCHANGER) {
                 var carriers=new ArrayList<>(mesh.facets().stream().filter(f->f.part()<0).map(Mesh::whole).toList());
@@ -956,7 +963,6 @@ public final class ShapeRasterizer {
                 ports.addAll(physical.ports);
                 shafts.addAll(physical.shafts);
                 terminal = physical.terminal;
-                terminals.addAll(physical.terminals);
                 forgePort = physical.forgePort;
                 layout = physical.layout;
                 fluidCell = physical.fluidCell;
@@ -989,29 +995,17 @@ public final class ShapeRasterizer {
                     shafts.add(new Shaft(new Cell(floor(inner[0]), floor(inner[1]), floor(inner[2])), (int) out[0], (int) out[1], (int) out[2], end.role(),
                             (int) Math.round(32 * end.radius())));
                 }
-                var centre = unit.terminal();
-                if (centre != null) {
-                    var at = transform.point(centre);
-                    box = new Cell(floor(at[0]), floor(at[1]), floor(at[2]));
-                }
             }
-            // A fired heater's FE port (batch 2026-11-09-furnace-fuel-power) and an electric still's (W6) is its service enclosure's: the cell inside the
-            // enclosure behind its power gland, which stands 0.04 m out of the case's face.
-            if (box == null && (HeatSides.burners(shape.kind()) || EquipmentServices.electricStill(shape)) && services.power() != null) {
+            // Every FE port is the service case's (K-A, batch 2026-12-01-equipment-visual-refinements; as a fired heater's was,
+            // batch 2026-11-09-furnace-fuel-power): the cell inside the case behind its FE gland, which stands 0.04 m out of the
+            // case's side.
+            if (services.power() != null) {
                 var p = services.power();
                 int[][] normals = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
                 var n = normals[p.face()];
                 box = new Cell(floor(p.x() - .1 * n[0]), floor(p.y() - .1 * n[1]), floor(p.z() - .1 * n[2]));
             }
             terminal = box;
-            if (box != null) {
-                terminals.add(box);
-                if (unit != null) for (var centre : unit.moreTerminals) {
-                    var at = transform.point(centre);
-                    var cell = new Cell(floor(at[0]), floor(at[1]), floor(at[2]));
-                    if (!terminals.contains(cell)) terminals.add(cell);
-                }
-            }
             ForgePort forge = null;
             if (unit != null && unit.forgePort != null) {
                 var p = unit.forgePort;
@@ -1871,7 +1865,7 @@ public final class ShapeRasterizer {
             var plan = unit.roofPlan;
             var centre = transform.point(plan.centre());
             return roof = new Roof(centre[0], centre[2], plan.radius(), plan.inner(), f.deck(), plan.pontoon(), f.landed(), f.top(),
-                    transform.point(f.pivot()), transform.direction(f.along()), f.length());
+                    transform.point(f.pivot()), transform.direction(f.along()), f.length(), f.floor());
         }
 
         /** A floating-roof tank's client-drawn parts in the box, drawn and cut once; null for any other shape. */
@@ -1894,7 +1888,7 @@ public final class ShapeRasterizer {
             var glass = transform.point(new double[]{f.glass()[0], 0, f.glass()[1]});
             floatingDrawing = null;
             return floating = new Floating(List.copyOf(roof), List.copyOf(ladder), f.landed(), f.top(), f.deck(), pivot, transform.direction(f.along()),
-                    transform.direction(f.axis()), f.length(), f.runway(), new double[]{glass[0], glass[2]}, f.glassLow(), f.glassHigh(), transform.direction(f.facing()));
+                    transform.direction(f.axis()), f.length(), f.runway(), new double[]{glass[0], glass[2]}, f.glassLow(), f.glassHigh(), transform.direction(f.facing()), f.floor());
         }
 
         /** Body rows along the axis and their texture classes: rows wholly in the cylinder, clear of supports, opening and nozzles. */
@@ -2070,9 +2064,9 @@ public final class ShapeRasterizer {
         }
 
         /**
-         * The meridians on the silhouette seen from a box point: where the line from the eye touches the shell's
-         * cross-section, at the shell vertices nearest the two tangent points; from inside that cross-section (looking
-         * along the axis) the shell's rim at the tangent line nearer the eye.
+         * The silhouette seen from a box point ({@link RoundOutline}, as a unit's round bodies): the two lines along the
+         * shell between its tangent lines, and along a skirt, where the sight lines touch them; nothing over a head, and
+         * nothing from inside the cross-section (the rims, fixed edges, show the body there).
          */
         void silhouette(double[] eye, List<double[]> out) {
             var e = transform.local(eye);
@@ -2082,25 +2076,11 @@ public final class ShapeRasterizer {
                 for (var l : lines) segment(out, new double[]{l[0], l[1], l[2]}, new double[]{l[3], l[4], l[5]});
                 return;
             }
-            double dx = e[0] - axis, dz = e[2] - axis, d = Math.sqrt(dx * dx + dz * dz);
-            if (d <= outer) {
-                double y = e[1] >= (shape.bottomTangent() + shape.topTangent()) / 2 ? shape.topTangent() : shape.bottomTangent();
-                for (int i = 0; i < n; i++) segment(out, shell(i, y), shell(i + 1, y));
-                return;
-            }
-            double towards = DeterministicMath.atan2(dz, dx), spread = DeterministicMath.acos(outer / d);
-            for (double angle : new double[]{towards - spread, towards + spread})
-                meridian(Math.floorMod((int) Math.round(angle * n / (2 * Math.PI)), n), out);
-        }
-
-        /** Meridian {@code i} from the vessel's foot (a skirt's base, or the bottom apex) over the top head to its apex. */
-        private void meridian(int i, List<double[]> out) {
-            double yB = shape.bottomTangent(), yT = shape.topTangent();
-            var points = new ArrayList<double[]>();
-            if (shape.skirt()) points.add(ring(i, EquipmentShape.PLATE));
-            else for (int k = bottomRings.length - 1; k >= 0; k--) points.add(head(bottomRings, i, k, yB, -1));
-            for (int k = 0; k < rings.length; k++) points.add(head(rings, i, k, yT, 1));
-            for (int p = 0; p + 1 < points.size(); p++) segment(out, points.get(p), points.get(p + 1));
+            var lines = new ArrayList<double[]>();
+            var centre = new double[]{axis, 0, axis};
+            RoundOutline.silhouette(centre, 1, shape.bottomTangent(), shape.topTangent(), outer, e, lines);
+            if (shape.skirt()) RoundOutline.silhouette(centre, 1, EquipmentShape.PLATE, shape.bottomTangent(), radius, e, lines);
+            for (var l : lines) segment(out, new double[]{l[0], l[1], l[2]}, new double[]{l[3], l[4], l[5]});
         }
 
         private List<double[]> buildEdges() {
@@ -2119,6 +2099,9 @@ public final class ShapeRasterizer {
             if (unit != null) for (var edge : unit.edges()) segment(segments, new double[]{edge[0], edge[1], edge[2]}, new double[]{edge[3], edge[4], edge[5]});
             if (shape.skirt())
                 for (int i = 0; i < n; i++) segment(segments, rim(i, plate), rim(i + 1, plate));
+            // The shell's rims at its tangent lines (RoundOutline, as a unit's round bodies), outside its drawn polygon.
+            if (unit == null)
+                RoundOutline.rims(new double[]{axis, 0, axis}, 1, shape.bottomTangent(), shape.topTangent(), outer, (p, q) -> segment(segments, p, q));
             double deck = ground + plate;
             for (double c : saddles) {
                 double y0 = c - EquipmentShape.SADDLE_WIDTH / 2, y1 = c + EquipmentShape.SADDLE_WIDTH / 2;

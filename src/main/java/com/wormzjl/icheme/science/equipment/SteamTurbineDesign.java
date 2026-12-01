@@ -51,11 +51,13 @@ final class SteamTurbineDesign extends UnitDesign {
     SteamTurbineDesign() {
         // moves: The coupling's hub turns. Layout revision 2 (batch 2026-11-15-equipment-visual-design, K15): a double-flow
         // LP takes the crossover at its middle, one shell cell more at 300 MW; no nozzle moved.
+        // Layout 3: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
+        // Layout 5: the service case at the shaft end, on the machine (batch 2026-12-01-equipment-visual-refinements, case placement).
         super(new Sizes(.3, 3, .1,
                 1, 1,
                 0, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "steam_turbine.casing", null, "steam_turbine.table", true,
-                2));
+                5));
     }
 
     @Override
@@ -218,10 +220,10 @@ final class SteamTurbineDesign extends UnitDesign {
         double d = t.d, tf = .03 + .01 * d, oi = t.inletOutside(), rd = t.domeRadius(), yb = shaft + t.inletTop();
         // The inlet: its dome, the riser with the butterfly valve, the flange and its nuts.
         var in = Frame.of(new double[]{a, 0, zI}, 1, 1);
-        m.cylinder(in, rd, yb - .05, yb + .1 * d, ProcessUnit.sides(2 * rd), Material.MACHINE);
+        m.cylinder(in, rd, yb - .05, yb + .1 * d, ProcessUnit.sides(2 * rd), Material.TURBINE_CASTING);
         double r0 = yb + .1 * d, r1 = r0 + .35 * d, rm = (r0 + r1) / 2, rw = oi / 2 + .04 + .01 * d;
         pipework.prism(in, oi / 2, r0, r1, ProcessUnit.sides(oi), Material.PIPE);
-        pipework.cylinder(in, rw, rm - .04 * d, rm + .04 * d, ProcessUnit.sides(2 * rw), Material.MACHINE);
+        pipework.cylinder(in, rw, rm - .04 * d, rm + .04 * d, ProcessUnit.sides(2 * rw), Material.TURBINE_CASTING);
         u.pipeBox(new double[]{a + rw, rm - .06 * d, zI - .06 * d}, new double[]{a + rw + .12 * d, rm + .06 * d, zI + .06 * d}, Material.ACTUATOR, false);
         double rfi = PipeSizes.flange(oi) / 2, topI = r1 + tf;
         pipework.cylinder(in, rfi, r1, topI, ProcessUnit.sides(2 * rfi), Material.FLANGE);
@@ -311,7 +313,7 @@ final class SteamTurbineDesign extends UnitDesign {
         var up = Frame.of(new double[]{a, 0, zE}, 1, 1);
         int ne = ProcessUnit.sides(2 * rbr);
         double y1 = shaft + Math.max(d / 2, t.hood) + .06 * d + .04, joint = Math.max(.15, .15 * d), y2 = y1 + joint, rr = rbr + .03 + .02 * d, tf = .03 + .01 * d;
-        pipework.prism(up, rbr, shaft + .3 * d, y1 - tf, ne, Material.MACHINE);
+        pipework.prism(up, rbr, shaft + .3 * d, y1 - tf, ne, Material.TURBINE_CASTING);
         pipework.ring(up, rbr, rr, y1 - tf, y1, ne, 3, Material.FLANGE);
         pipework.prism(up, rbr + .01, y1, y2, ne, Material.PIPE);
         int folds = Math.max(3, (int) Math.round(joint / .07));
@@ -368,7 +370,7 @@ final class SteamTurbineDesign extends UnitDesign {
                 for (int side = -1; side <= 1; side += 2)
                     ProcessUnit.ledge(m, a, side, z1, r0, z2, r, shaft - th / 2, shaft + th / 2, .05 * d, true, true, Material.CLADDING);
                 u.solids.add(ProcessUnit.Solid.rod(new double[]{a, shaft, 0}, 2, z1, z2, r, 0));
-                u.box(new double[]{a - .3 * d, base, z1 + .1 * d}, new double[]{a + .3 * d, shaft, z2 - .1 * d}, Material.MACHINE, true);
+                u.box(new double[]{a - .3 * d, base, z1 + .1 * d}, new double[]{a + .3 * d, shaft, z2 - .1 * d}, Material.GEARBOX_CASING, true);
                 inletTop = shaft + r0 + (r - r0) * (zin - z1) / (z2 - z1);
                 if (k < sections.size() - 1) {
                     // Its exhaust up at its back end into the next leg.

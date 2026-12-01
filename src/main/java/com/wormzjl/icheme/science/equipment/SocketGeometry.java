@@ -35,6 +35,12 @@ public final class SocketGeometry {
         return medium == CableMedium.POWER ? power(shape) : data(shape);
     }
 
+    /** Every socket of the equipment for {@code medium}: its service case's one, or none. */
+    public static List<Socket> all(EquipmentShape shape, CableMedium medium) {
+        var socket = of(shape, medium);
+        return socket == null ? List.of() : List.of(socket);
+    }
+
     /**
      * The gland at a socket, built around {@code centre} facing {@code outward}. Both media use the same gland; its
      * identification ring is {@link Material#GUARD} (blue) on a data socket and {@link Material#ACTUATOR} (orange) on
@@ -90,7 +96,8 @@ public final class SocketGeometry {
                             6,
                             Material.BOLT);
         }
-        mesh.cylinder(f, Math.max(.03, cableOutside / 2), -.22, -.04, 8, Material.PIPE);
+        // The cable inside the case; a compact gland's stays inside a small case (the small valve actuator is 0.1 m across).
+        mesh.cylinder(f, Math.max(.03, cableOutside / 2), compact ? -.06 : -.22, -.04, 8, Material.PIPE);
         if (!compact) mesh.cylinder(f, .11, -.04, .015, 8, Material.FLANGE);
         mesh.prism(f, gland, compact ? -.005 : .015, .05, 6, Material.PIPE);
         mesh.annulus(f, opening, gland, .05, 6, 1, Material.GUARD);

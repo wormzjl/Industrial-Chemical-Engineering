@@ -147,14 +147,11 @@ public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long 
     public boolean controllable(){return unit==HeatSides.Unit.EXCHANGER||unit==HeatSides.Unit.AIR_COOLER||unit==HeatSides.Unit.KETTLE&&side==HeatSides.Side.TUBE;}
     /** External stations used by ratio and column feed control. A constructed thermal bypass is owned by its exchanger. */
     public com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines lines() {
-        // A kettle's tubes heating a column's reboiler (W4): a flow station on their feed the column sets; their bypass control is internal.
-        if(kettleTubes())return control.mode()==Mode.COLUMN?com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.FEED:com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE;
+        // A side a column serves asks for the column's flow station whatever its mode (FluidWorldAuthority#asked, owner,
+        // 2026-12-01: "Automatic for columns"); COLUMN, which the player no longer sets, asks for none. A kettle's tubes'
+        // bypass control is internal.
         if(unit!=HeatSides.Unit.EXCHANGER)return com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE;
-        return switch(control.mode()) {
-            case RATIO->com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.RATIO;
-            case COLUMN->com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.FEED;
-            default->com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE;
-        };
+        return control.mode()==Mode.RATIO?com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.RATIO:com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE;
     }
     /** The temporary controller used only while planning the real bypass valve. */
     public @Nullable HeatControl trimController() {
@@ -168,6 +165,8 @@ public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long 
     }
     /** Whether this is a kettle's tube bundle (W7), the heating side of a column's reboiler (W4). */
     public boolean kettleTubes(){return unit==HeatSides.Unit.KETTLE&&side==HeatSides.Side.TUBE;}
+    /** Whether a column can set this side's flow through a feed station: an exchanger's side or a kettle's tubes (U2, W4). */
+    public boolean takesColumn(){return unit==HeatSides.Unit.EXCHANGER||kettleTubes();}
     /** Whether this is a kettle's shell (W7): a vessel whose pool is its tubes' other side, no passage of its own. */
     public boolean pool(){return unit==HeatSides.Unit.KETTLE&&side==HeatSides.Side.SHELL;}
 }

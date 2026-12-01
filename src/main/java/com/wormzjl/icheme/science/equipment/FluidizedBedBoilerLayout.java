@@ -233,11 +233,11 @@ final class FluidizedBedBoilerLayout {
     /** The secondary-air ring 1 to 1.7 m over the grid round all four walls (survey: SA manifolds 1.5 to 5 m over the grid). */
     void secondaryAir() {
         double y0 = g + .9, y1 = g + 1.7, f = front(y1), r = rear(y1), o = .7, x0 = a - hx, x1 = a + hx;
-        u.box(new double[]{x0 - o, y0, f - o}, new double[]{x1 + o, y1, f}, Material.CLADDING, true);
-        u.box(new double[]{x0 - o, y0, r}, new double[]{x1 + o, y1, r + o}, Material.CLADDING, true);
+        u.box(new double[]{x0 - o, y0, f - o}, new double[]{x1 + o, y1, f}, Material.DUCT, true);
+        u.box(new double[]{x0 - o, y0, r}, new double[]{x1 + o, y1, r + o}, Material.DUCT, true);
         // The sides' ends inside the front and back boxes, their inner faces on the walls, are not drawn.
-        u.box(new double[]{x0 - o, y0, f}, new double[]{x0, y1, r}, Mesh.ALL_FACES & ~(2 | 16 | 32), Material.CLADDING, true);
-        u.box(new double[]{x1, y0, f}, new double[]{x1 + o, y1, r}, Mesh.ALL_FACES & ~(1 | 16 | 32), Material.CLADDING, true);
+        u.box(new double[]{x0 - o, y0, f}, new double[]{x0, y1, r}, Mesh.ALL_FACES & ~(2 | 16 | 32), Material.DUCT, true);
+        u.box(new double[]{x1, y0, f}, new double[]{x1 + o, y1, r}, Mesh.ALL_FACES & ~(1 | 16 | 32), Material.DUCT, true);
     }
 
     /**
@@ -250,7 +250,7 @@ final class FluidizedBedBoilerLayout {
         for (double t : new double[]{.3, .7}) {
             double z = zF + WALL + s + t * (d - 2 * s);
             var f = Frame.of(new double[]{0, yb, z}, 0, 1);
-            u.mesh.cylinder(f, rb, x, x + .55, 12, Material.MACHINE);
+            u.mesh.cylinder(f, rb, x, x + .55, 12, Material.BURNER);
             u.mesh.hoop(f, rb, rb + .04, x + .2, x + .3, 12, Material.FLANGE);
             u.mesh.pipework().cylinder(f, .08, x + .55, x + .75, 8, Material.PIPE);
             u.solids.add(Solid.rod(new double[]{0, yb, z}, 0, x, x + .75, rb + .04, 0));
@@ -278,16 +278,16 @@ final class FluidizedBedBoilerLayout {
         double legStart = zc - 2 * dsp, run = legStart - rear(entry), yTop = entry + run + rl + .15, yLow = yTop - 2 * dsp - .3, zx1 = (zb0 + zb1) / 2 + wx / 2;
         for (double x : cx) {
             FluidizedBedParts.cyclone(u, x, zc, yt, dc, tc, stub, yTop - .05, 24);
-            u.mesh.box(new double[]{x - rc, iLow, zR}, new double[]{x - rc + wi, iTop, zc}, Mesh.ALL_FACES & ~(16 | 32), Material.CLADDING);
+            u.mesh.box(new double[]{x - rc, iLow, zR}, new double[]{x - rc + wi, iTop, zc}, Mesh.ALL_FACES & ~(16 | 32), Material.DUCT);
             u.solids.add(Solid.box(new double[]{x - rc, iLow, zR}, new double[]{x - rc + wi, iTop, zc - .4 * rc}));
-            u.mesh.box(new double[]{x - rc - .06, iLow - .06, zR + .3}, new double[]{x - rc + wi + .06, iTop + .06, zR + .5}, 1 | 2 | 4 | 8, Material.CLADDING);
+            u.mesh.box(new double[]{x - rc - .06, iLow - .06, zR + .3}, new double[]{x - rc + wi + .06, iTop + .06, zR + .5}, 1 | 2 | 4 | 8, Material.DUCT);
             // The loop seal and its return leg.
-            closedBox(u, new double[]{x - .625 * dsp - .15, yLow, legStart - .15}, new double[]{x + .625 * dsp + .15, yTop, zc + .5 * dsp + .15}, Material.CLADDING);
+            closedBox(u, new double[]{x - .625 * dsp - .15, yLow, legStart - .15}, new double[]{x + .625 * dsp + .15, yTop, zc + .5 * dsp + .15}, Material.DUCT);
             u.line(rl, Material.CLADDING, new double[]{x, entry + run, legStart}, new double[]{x, entry, rear(entry) + .05});
             u.mesh.hoop(Frame.of(new double[]{x, 0, zc}, 1, 1), .1 * dc + .15, .1 * dc + .25, yTop + .3, yTop + .5, 12, Material.FLANGE);
             // The crossover over the back pass and its drop into its roof.
-            closedBox(u, new double[]{x - wx / 2, yt + stub, zc - wx / 2}, new double[]{x + wx / 2, yt + stub + hxd, zx1}, Material.CLADDING);
-            u.box(new double[]{x - wx / 2, yt, zx1 - wx}, new double[]{x + wx / 2, yt + stub, zx1}, Mesh.ALL_FACES & ~8, Material.CLADDING, true);
+            closedBox(u, new double[]{x - wx / 2, yt + stub, zc - wx / 2}, new double[]{x + wx / 2, yt + stub + hxd, zx1}, Material.DUCT);
+            u.box(new double[]{x - wx / 2, yt, zx1 - wx}, new double[]{x + wx / 2, yt + stub, zx1}, Mesh.ALL_FACES & ~8, Material.DUCT, true);
         }
     }
 
@@ -313,20 +313,21 @@ final class FluidizedBedBoilerLayout {
         for (int j = 4; j <= top; j += 2) {
             double level = landing(j) - Access.DECK, y = level + Access.DECK + 1.2;
             if (!decked(j) || !backPassDeck(level)) continue;
-            u.box(new double[]{x0 - .08, level + Access.DECK + .1, zb0 + .35}, new double[]{x0, level + Access.DECK + 1.6, zb0 + .95}, Material.MACHINE, false);
+            u.mesh.box(new double[]{x0 - .08, level + Access.DECK + .1, zb0 + .35}, new double[]{x0, level + Access.DECK + 1.6, zb0 + .95}, Mesh.ALL_FACES,
+                    Material.CABINET, 0, Material.CABINET_DOOR);
             for (double z = zb0 + 1.4; z < zb1 - .3; z += 1.6) {
-                u.box(new double[]{x0 - .12, y - .2, z - .2}, new double[]{x0, y + .2, z + .2}, Material.MACHINE, false);
+                u.box(new double[]{x0 - .12, y - .2, z - .2}, new double[]{x0, y + .2, z + .2}, Material.CABINET, false);
                 u.box(new double[]{x0 - .3, y - .12, z - .12}, new double[]{x0 - .12, y + .12, z + .12}, Material.ACTUATOR, false);
             }
         }
         // The air heater with an expansion joint under the back pass.
         double[] lo = {x0 - o, yah0, zb0 - o}, hi = {x1 + o, yah1, zb1 + o};
-        u.box(lo, hi, Mesh.ALL_FACES & ~8, Material.MACHINE, true);
-        u.mesh.flat(List.of(new double[]{x0 - o, yah1, zb0 - o}, new double[]{x1 + o, yah1, zb0 - o}, new double[]{x1 + o, yah1, zb0}, new double[]{x0 - o, yah1, zb0}), new double[]{0, 1, 0}, Material.MACHINE);
-        u.mesh.flat(List.of(new double[]{x0 - o, yah1, zb1}, new double[]{x1 + o, yah1, zb1}, new double[]{x1 + o, yah1, zb1 + o}, new double[]{x0 - o, yah1, zb1 + o}), new double[]{0, 1, 0}, Material.MACHINE);
+        u.box(lo, hi, Mesh.ALL_FACES & ~8, Material.DUCT, true);
+        u.mesh.flat(List.of(new double[]{x0 - o, yah1, zb0 - o}, new double[]{x1 + o, yah1, zb0 - o}, new double[]{x1 + o, yah1, zb0}, new double[]{x0 - o, yah1, zb0}), new double[]{0, 1, 0}, Material.DUCT);
+        u.mesh.flat(List.of(new double[]{x0 - o, yah1, zb1}, new double[]{x1 + o, yah1, zb1}, new double[]{x1 + o, yah1, zb1 + o}, new double[]{x0 - o, yah1, zb1 + o}), new double[]{0, 1, 0}, Material.DUCT);
         u.volumes.add(Solid.box(new double[]{x0 - o + .1, yah0 + .1, zb0 - o + .1}, new double[]{x1 + o - .1, yah1 + .3, zb1 + o - .1}));
         u.box(new double[]{x0 - .05, yah1, zb0 - .05}, new double[]{x1 + .05, yah1 + .25, zb1 + .05}, FluidizedBedParts.BAND, Material.STEELWORK, false);
-        for (double y = yah0 + 2; y < yah1 - .5; y += 2) u.box(new double[]{x0 - o - .06, y, zb0 - o - .06}, new double[]{x1 + o + .06, y + .12, zb1 + o + .06}, FluidizedBedParts.BAND, Material.MACHINE, false);
+        for (double y = yah0 + 2; y < yah1 - .5; y += 2) u.box(new double[]{x0 - o - .06, y, zb0 - o - .06}, new double[]{x1 + o + .06, y + .12, zb1 + o + .06}, FluidizedBedParts.BAND, Material.DUCT, false);
         // The hoppers.
         int hoppers = w < 8 ? 2 : w < 16 ? 3 : 4;
         double depth = zb1 - zb0 + 2 * o, hh = Math.min(.6 * depth, yah0 - 1.3), cz = (zb0 + zb1) / 2, out = .2, each = (x1 - x0 + 2 * o) / hoppers;
@@ -337,7 +338,7 @@ final class FluidizedBedBoilerLayout {
             for (int i = 0; i < 4; i++) {
                 int j = (i + 1) % 4;
                 double[] outward = {(top[i][0] + top[j][0]) / 2 - hcx, -.3, (top[i][2] + top[j][2]) / 2 - cz};
-                u.mesh.flat(List.of(top[i], top[j], bottom[j], bottom[i]), outward, Material.MACHINE);
+                u.mesh.flat(List.of(top[i], top[j], bottom[j], bottom[i]), outward, Material.DUCT);
             }
             u.solids.add(Solid.box(new double[]{hcx - .3 * each, yb, cz - .3 * depth}, new double[]{hcx + .3 * each, yah0, cz + .3 * depth}));
             u.box(new double[]{hcx - .22, yb - .45, cz - .22}, new double[]{hcx + .22, yb, cz + .22}, Material.MACHINE, true);
@@ -361,8 +362,8 @@ final class FluidizedBedBoilerLayout {
         // The hot primary air into the windbox's back, the secondary air into the ring's back.
         double wpa = Math.max(1, Math.min(4.5, .25 * w));
         // Their ends are inside the windbox, the ring and the air heater.
-        closedBox(u, new double[]{a - wpa / 2, g - hw + .2, rear(g) - .05}, new double[]{a + wpa / 2, g - .15, zb0 - o + .05}, Mesh.ALL_FACES & ~(16 | 32), Material.CLADDING);
-        closedBox(u, new double[]{a - wpa / 2, g + .9, rear(g + 1.7) + .65}, new double[]{a + wpa / 2, g + 1.7, zb0 - o + .05}, Mesh.ALL_FACES & ~(16 | 32), Material.CLADDING);
+        closedBox(u, new double[]{a - wpa / 2, g - hw + .2, rear(g) - .05}, new double[]{a + wpa / 2, g - .15, zb0 - o + .05}, Mesh.ALL_FACES & ~(16 | 32), Material.DUCT);
+        closedBox(u, new double[]{a - wpa / 2, g + .9, rear(g + 1.7) + .65}, new double[]{a + wpa / 2, g + 1.7, zb0 - o + .05}, Mesh.ALL_FACES & ~(16 | 32), Material.DUCT);
     }
 
     /**
@@ -380,14 +381,14 @@ final class FluidizedBedBoilerLayout {
         var id = FluidizedBedParts.fan(u, ab, yId, z0, r1id, rmId, false);
         // The inlet box from the air heater's back to the ID fan's bell.
         double idTop = Math.max(yId + .7 * r1id, yah0 + 1);
-        closedBox(u, new double[]{ab - .7 * r1id, yId - .7 * r1id, zb1 + .15}, new double[]{ab + .7 * r1id, idTop, z0 - .3 - .2 * r1id}, Material.MACHINE);
+        closedBox(u, new double[]{ab - .7 * r1id, yId - .7 * r1id, zb1 + .15}, new double[]{ab + .7 * r1id, idTop, z0 - .3 - .2 * r1id}, Material.DUCT);
         // Up from the throat and back into the stack: survey clamp(0.25 W, 1.5, 6), its sides at most STACK_SIDES (60 at
         // 6 m would put the largest boiler over 80 000 quads).
         double ds = Math.max(1.5, Math.min(6, .25 * w)), zst = id[2] + .8 + ds / 2, hsd = .6 * r1id, ys1 = yId + r1id + .4 + hsd;
         double[] t = FluidizedBedParts.throat(ab, r1id);
-        closedBox(u, new double[]{t[0], yId + .5 * r1id, z0 + .05}, new double[]{t[1], ys1, id[1] - .05}, Material.MACHINE);
+        closedBox(u, new double[]{t[0], yId + .5 * r1id, z0 + .05}, new double[]{t[1], ys1, id[1] - .05}, Material.DUCT);
         // The duct back into the stack: its ends inside the rising duct and the stack.
-        closedBox(u, new double[]{t[0], ys1 - hsd, id[1] - .05}, new double[]{t[1], ys1, zst - ds / 2 + .3}, Mesh.ALL_FACES & ~(16 | 32), Material.MACHINE);
+        closedBox(u, new double[]{t[0], ys1 - hsd, id[1] - .05}, new double[]{t[1], ys1, zst - ds / 2 + .3}, Mesh.ALL_FACES & ~(16 | 32), Material.DUCT);
         u.box(new double[]{ab - ds / 2 - .6, 0, zst - ds / 2 - .6}, new double[]{ab + ds / 2 + .6, .6, zst + ds / 2 + .6}, Mesh.ALL_FACES & ~4, Material.CONCRETE, true);
         u.stack(ab, zst, ds, Math.min(STACK_SIDES, ProcessUnit.sides(ds)), .6, Math.min(60, yt + 10), Material.HEATER, null, false);
         // The PA (right) and SA (left) fans and their cold-air ducts.
@@ -396,13 +397,13 @@ final class FluidizedBedBoilerLayout {
             double x = ab + side * px;
             var fan = FluidizedBedParts.fan(u, x, yFan, z0, r1, rm, true);
             double[] th = FluidizedBedParts.throat(x, r1);
-            closedBox(u, new double[]{th[0], yFan + .5 * r1, z0 + .05}, new double[]{th[1], yc1, fan[1] - .05}, Material.MACHINE);
+            closedBox(u, new double[]{th[0], yFan + .5 * r1, z0 + .05}, new double[]{th[1], yc1, fan[1] - .05}, Material.DUCT);
             double xt = (th[0] + th[1]) / 2, xe = Math.max(ab - hxb + .3 + wcd / 2, Math.min(ab + hxb - .3 - wcd / 2, xt)), zt = (z0 + fan[1]) / 2;
             double[] p = {xt, yc1 - hcd / 2, zt}, q = {xe, yc1 - hcd / 2, zb1 + .1};
             double[] along = {(q[0] - p[0]) / 2, 0, (q[2] - p[2]) / 2};
             double l = Math.sqrt(along[0] * along[0] + along[2] * along[2]);
             u.mesh.block(new double[]{(p[0] + q[0]) / 2, p[1], (p[2] + q[2]) / 2}, along, new double[]{0, hcd / 2, 0}, new double[]{-along[2] / l * wcd / 2, 0, along[0] / l * wcd / 2},
-                    Material.MACHINE);
+                    Material.DUCT);
         }
     }
 
@@ -423,12 +424,12 @@ final class FluidizedBedBoilerLayout {
         double pb = w / chutes, bw = binWidth, zb = zF - binAt, yo = feeder - .85, cone = .7 * bw, top = binTop(), f0 = feeder - 1.5, f1 = yo;
         for (int i = 0; i < chutes; i++) {
             double x = a - w / 2 + (i + .5) * pb;
-            closedBox(u, new double[]{x - bw / 2, yo + cone, zb - bw / 2}, new double[]{x + bw / 2, top, zb + bw / 2}, Material.MACHINE);
+            closedBox(u, new double[]{x - bw / 2, yo + cone, zb - bw / 2}, new double[]{x + bw / 2, top, zb + bw / 2}, Material.DUCT);
             double[][] rim = {{x - bw / 2, yo + cone, zb - bw / 2}, {x + bw / 2, yo + cone, zb - bw / 2}, {x + bw / 2, yo + cone, zb + bw / 2}, {x - bw / 2, yo + cone, zb + bw / 2}};
             double[][] neck = {{x - .25, yo, zb - .25}, {x + .25, yo, zb - .25}, {x + .25, yo, zb + .25}, {x - .25, yo, zb + .25}};
             for (int k = 0; k < 4; k++) {
                 int j = (k + 1) % 4;
-                u.mesh.flat(List.of(rim[k], rim[j], neck[j], neck[k]), new double[]{(rim[k][0] + rim[j][0]) / 2 - x, -.3, (rim[k][2] + rim[j][2]) / 2 - zb}, Material.MACHINE);
+                u.mesh.flat(List.of(rim[k], rim[j], neck[j], neck[k]), new double[]{(rim[k][0] + rim[j][0]) / 2 - x, -.3, (rim[k][2] + rim[j][2]) / 2 - zb}, Material.DUCT);
             }
             u.solids.add(Solid.box(new double[]{x - .3 * bw, yo, zb - .3 * bw}, new double[]{x + .3 * bw, yo + cone, zb + .3 * bw}));
             u.box(new double[]{x - bw / 2 - .06, yo + cone - .2, zb - bw / 2 - .06}, new double[]{x + bw / 2 + .06, yo + cone, zb + bw / 2 + .06}, FluidizedBedParts.BAND, Material.STEELWORK, false);
@@ -438,17 +439,17 @@ final class FluidizedBedBoilerLayout {
                     u.box(new double[]{lx - .1, 0, lz - .1}, new double[]{lx + .1, yo + cone - .2, lz + .1}, Mesh.ALL_FACES & ~4, Material.STEELWORK, true);
                 }
             // The feeder, its drive and its chute.
-            u.box(new double[]{x - .3, f0, zb - .45}, new double[]{x + .3, f1, zF - .15}, Material.MACHINE, true);
+            u.box(new double[]{x - .3, f0, zb - .45}, new double[]{x + .3, f1, zF - .15}, Material.CONVEYOR, true);
             FluidizedBedParts.drive(u, x, (f0 + f1) / 2, zb - .45, FluidizedBedParts.FEEDER_MOTOR, f0);
-            u.mesh.bar(new double[]{x, f0 + .2, zF - .4}, new double[]{x, g + 2.5, front(g + 2.5) + .1}, .45, new double[]{1, 0, 0}, Material.MACHINE);
+            u.mesh.bar(new double[]{x, f0 + .2, zF - .4}, new double[]{x, g + 2.5, front(g + 2.5) + .1}, .45, new double[]{1, 0, 0}, Material.CONVEYOR);
             u.mesh.ring(Frame.of(new double[]{x, g + 2.5, front(g + 2.5)}, 2, -1), 0, .35, .1, .25, 12, 3, Material.FLANGE);
         }
         if (chutes > 1) {
             double c0 = a - w / 2 + .5 * pb - .4, c1 = a + w / 2 - .5 * pb + .4;
-            closedBox(u, new double[]{c0, top + .4, zb - .3}, new double[]{c1, top + 1, zb + .3}, Material.MACHINE);
+            closedBox(u, new double[]{c0, top + .4, zb - .3}, new double[]{c1, top + 1, zb + .3}, Material.CONVEYOR);
             for (int i = 0; i < chutes; i++) {
                 double x = a - w / 2 + (i + .5) * pb;
-                u.box(new double[]{x - .15, top, zb - .15}, new double[]{x + .15, top + .4, zb + .15}, Material.MACHINE, true);
+                u.box(new double[]{x - .15, top, zb - .15}, new double[]{x + .15, top + .4, zb + .15}, Material.CONVEYOR, true);
             }
             u.box(new double[]{c1, top + .35, zb - .35}, new double[]{c1 + .5, top + 1.05, zb + .35}, Material.MOTOR, false);
         }
@@ -470,11 +471,11 @@ final class FluidizedBedBoilerLayout {
             double x = a - w / 2 + (k + .5) * pitchC, half = dcl / 2 + .15;
             FluidizedBedParts.drum(u, x, ycl, zd0, zd1, dcl, DRUM_SPEED, .618 * k);
             // The inlet hood and the drain into it; the outlet hood down into the conveyor.
-            u.box(new double[]{x - half, ycl - .3 * dcl, zd0 - .55}, new double[]{x + half, ycl + dcl / 2 + .35, zd0 + .2}, Material.MACHINE, true);
+            u.box(new double[]{x - half, ycl - .3 * dcl, zd0 - .55}, new double[]{x + half, ycl + dcl / 2 + .35, zd0 + .2}, Material.CONVEYOR, true);
             u.mesh.pipework().cylinder(Frame.of(new double[]{x, 0, zd0 - .2}, 1, 1), .18, ycl + dcl / 2 + .35, g - hw + .02, 10, Material.PIPE);
             u.mesh.pipework().cylinder(Frame.of(new double[]{x, 0, zd0 - .2}, 1, 1), .26, ycl + dcl / 2 + .9, ycl + dcl / 2 + 1.1, 10, Material.ACTUATOR);
             u.solids.add(Solid.rod(new double[]{x, 0, zd0 - .2}, 1, ycl + dcl / 2 + .35, g - hw, .18, 0));
-            u.box(new double[]{x - half, .75, zd1 - .2}, new double[]{x + half, ycl + dcl / 2 + .3, zcv + .35}, Material.MACHINE, true);
+            u.box(new double[]{x - half, .75, zd1 - .2}, new double[]{x + half, ycl + dcl / 2 + .3, zcv + .35}, Material.CONVEYOR, true);
             // Rollers under the riding rings, the drive under the girth gear.
             for (double t : new double[]{.18, .82}) {
                 double z = zd0 + t * lc;
@@ -484,18 +485,18 @@ final class FluidizedBedBoilerLayout {
                 u.solids.add(Solid.box(new double[]{x - .45 * dcl, 0, z - .3}, new double[]{x + .45 * dcl, ycl - dcl / 2, z + .3}));
             }
             double zm = zd0 + .5 * lc;
-            u.box(new double[]{x - .3, 0, zm - .25}, new double[]{x + .3, ycl - dcl / 2 - .12, zm + .25}, Mesh.ALL_FACES & ~4, Material.MACHINE, false);
+            u.box(new double[]{x - .3, 0, zm - .25}, new double[]{x + .3, ycl - dcl / 2 - .12, zm + .25}, Mesh.ALL_FACES & ~4, Material.CONVEYOR, false);
             u.mesh.cylinder(Frame.of(new double[]{x, .32, 0}, 2, 1), .2, zm + .3, zm + 1.1, 12, Material.MOTOR);
             u.solids.add(Solid.box(new double[]{x - .3, 0, zm - .25}, new double[]{x + .3, ycl - dcl / 2 - .12, zm + 1.1}));
         }
         // The conveyor: along the back under the coolers' outlets, up at 45° beside the furnace to its head and spout.
         double xe = a + hx + .4, xh = xe + 2.2, xn = outletX();
-        u.box(new double[]{a - w / 2 - .2, .15, zcv - .35}, new double[]{xe, .75, zcv + .35}, Material.MACHINE, true);
+        u.box(new double[]{a - w / 2 - .2, .15, zcv - .35}, new double[]{xe, .75, zcv + .35}, Material.CONVEYOR, true);
         u.mesh.block(new double[]{(xe + xh) / 2, (.45 + 2.65) / 2, zcv}, new double[]{(xh - xe) / 2 + .2, (2.65 - .45) / 2 + .2, 0}, new double[]{-.21, .21, 0}, new double[]{0, 0, .35},
-                Material.MACHINE);
-        u.box(new double[]{xh - .3, 2.25, zcv - .4}, new double[]{xh + .75, 3.1, zcv + .4}, Material.MACHINE, true);
+                Material.CONVEYOR);
+        u.box(new double[]{xh - .3, 2.25, zcv - .4}, new double[]{xh + .75, 3.1, zcv + .4}, Material.CONVEYOR, true);
         u.box(new double[]{xh + .75, 2.5, zcv - .2}, new double[]{xh + 1.05, 2.9, zcv + .2}, Material.MOTOR, false);
-        u.box(new double[]{xn - .3, 1.6, zcv - .3}, new double[]{xn + .3, 2.25, zcv + .3}, Material.MACHINE, true);
+        u.box(new double[]{xn - .3, 1.6, zcv - .3}, new double[]{xn + .3, 2.25, zcv + .3}, Material.CONVEYOR, true);
         // A post under the incline; the head's post stands beside it, clear of the cell under the spout (the outlet's pipe).
         u.post(xe + .6, zcv - .22, 0, 1, .16, false);
         u.post(xh - .1, zcv + .6, 0, 2.25, .16, false);
@@ -644,7 +645,7 @@ final class FluidizedBedBoilerLayout {
         // The safety valves and their silencers.
         for (int side = -1; side <= 1; side += 2) {
             double x = a + side * w / 4, y0 = yd + rd - .05, vent = y0 + 3.2, rs = .25 + .006 * w;
-            u.pipeBox(new double[]{x - .18, y0, zdr - .18}, new double[]{x + .18, y0 + .45, zdr + .18}, Material.MACHINE, false);
+            u.pipeBox(new double[]{x - .18, y0, zdr - .18}, new double[]{x + .18, y0 + .45, zdr + .18}, Material.VALVE_BODY, false);
             pipework.prism(Frame.of(new double[]{x, 0, zdr}, 1, 1), .06 + .002 * w, y0 + .45, vent - 1.3, 8, Material.PIPE);
             var up = Frame.of(new double[]{x, 0, zdr}, 1, 1);
             pipework.cylinder(up, rs, vent - 1.3, vent, 12, Material.MACHINE);

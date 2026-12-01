@@ -102,15 +102,22 @@ class ContentsCardTest {
                 nameW = Math.max(nameW, M.width(TR.apply(r.labelKey())) + 12);
                 valueW = Math.max(valueW, M.width(r.shown()));
             }
-            assertTrue(4 + nameW + 4 + valueW <= area.w() - 8, size[0] + ": the name and value columns fit");
+            // Names written out in full (owner, 2026-12-01): where a name and its value do not share the line, the rows hold
+            // the names alone, each whole, and the pressed row's line leads with its value.
+            boolean beside = card.beside(area.w(), M, TR);
+            assertEquals(4 + nameW + 4 + valueW <= area.w() - 8, beside);
+            assertTrue(4 + nameW <= area.w() - 8, size[0] + ": the name column fits");
+            assertTrue(beside || size[0] < GuidePage.DESIGN_WIDTH, "names and values side by side at the design size");
             for (int i = 0; i < hits.size(); i++) {
                 assertTrue(hits.get(i).rect().inside(area), size[0] + ": row " + i);
                 for (int j = 0; j < i; j++) assertFalse(hits.get(i).rect().overlaps(hits.get(j).rect()));
             }
             int room = area.bottom() - (hits.getLast().rect().bottom() + 4);
             for (int i = 0; i < card.rows().size(); i++) {
-                int lines = M.wrap(card.line(i, Card.State.of(0, 0), TR), area.w() - 8).size();
-                assertTrue(lines * 10 - 2 <= room, size[0] + ": row " + i + "'s line, " + lines + " lines in " + room + " px, drawing " + area + ": " + M.wrap(card.line(i, Card.State.of(0, 0), TR), area.w() - 8));
+                String text = card.text(Card.State.of(0, 0).withHit(i), beside, TR);
+                if (!beside) assertTrue(text.startsWith(card.rows().get(i).shown()), "the value leads the line");
+                int lines = M.wrap(text, area.w() - 8).size();
+                assertTrue(lines * 10 - 2 <= room, size[0] + ": row " + i + "'s line, " + lines + " lines in " + room + " px, drawing " + area + ": " + M.wrap(text, area.w() - 8));
             }
         }
     }

@@ -20,8 +20,10 @@ public final class VesselOverview {
 
     private VesselOverview() {}
 
+    /** The vessels this Overview draws: the drum, the storage tank, the sphere and the desalter (owner, 2026-12-01). */
     public static boolean supports(EquipmentShape.Kind kind) {
-        return kind == EquipmentShape.Kind.DRUM || kind == EquipmentShape.Kind.TANK || kind == EquipmentShape.Kind.SPHERE;
+        return kind == EquipmentShape.Kind.DRUM || kind == EquipmentShape.Kind.TANK || kind == EquipmentShape.Kind.SPHERE
+                || kind == EquipmentShape.Kind.DESALTER;
     }
 
     public record Layout(Rect readings, Rect figure, Rect composition, @Nullable Rect vesselTab, @Nullable Rect readingsTab) {
@@ -59,26 +61,43 @@ public final class VesselOverview {
     /** The left pane groups have a stable order while live values and draft controls change. */
     public static List<Column.Row> rows(DeviceMeters meters, List<Column.Row> accessories,
                                         @Nullable DeviceColumn.Wall wall, HeatControlColumn.Texts texts) {
-        var rows = new ArrayList<Column.Row>();
+        return rows(meters, List.of(), List.of(), accessories, List.of(), wall, texts);
+    }
+
+    /**
+     * A desalter's pane (owner, 2026-12-01: "Remove the desalting section", the controls and the readings "shouldn't be put
+     * together", "put corrosion section to the bottom"): its valves' set points lead under Controls, then the Readings with
+     * the interface it reads, its relief valve, the field's Power, the gas–liquid separation and the Corrosion. The salt in
+     * and out is read on the crude streams' Contents.
+     */
+    public static List<Column.Row> desalter(DeviceMeters meters, List<Column.Row> controls, String interfaceHeight,
+                                            List<Column.Row> accessories, @Nullable DeviceColumn.Power power,
+                                            @Nullable DeviceColumn.Wall wall, HeatControlColumn.Texts texts) {
+        var level = new Column.Reading("reading:interface", texts.get("interface_reading"), interfaceHeight, "m",
+                texts.get("interface_reading.hint"));
+        return rows(meters, controls, List.of(level), accessories,
+                power == null ? List.of() : List.of(DeviceColumn.power(power, texts)), wall, texts);
+    }
+
+    private static List<Column.Row> rows(DeviceMeters meters, List<Column.Row> lead, List<Column.Row> moreReadings,
+                                         List<Column.Row> accessories, List<Column.Row> plant,
+                                         @Nullable DeviceColumn.Wall wall, HeatControlColumn.Texts texts) {
+        var rows = new ArrayList<Column.Row>(lead);
         var readings = new ArrayList<Column.Row>();
-        for (var meter : meters.meters()) {
-            String key = switch (meter.key()) {
-                case "temperature" -> "overview.temperature_short";
-                case "top_pressure" -> "overview.top_pressure_short";
-                case "bottom_pressure" -> "overview.base_pressure_short";
-                default -> null;
-            };
-            if (key != null) readings.add(new Column.Reading("reading:" + meter.key(), texts.get(key),
-                    meter.value(), meter.unit(), meter.hint()));
-        }
+        // Labels spelled out (owner, 2026-12-01: "shouldn't use simplifications in GUI"): the meters' own.
+        for (var meter : meters.meters())
+            if (List.of("temperature", "top_pressure", "bottom_pressure").contains(meter.key()))
+                readings.add(new Column.Reading("reading:" + meter.key(), texts.get(meter.key()), meter.value(), meter.unit(), meter.hint()));
+        readings.addAll(moreReadings);
         rows.add(new Column.Group(texts.get("device_group.readings"), null, readings));
         rows.addAll(accessories);
+        rows.addAll(plant);
+        var carried = meters.carried();
+        rows.addAll(DeviceColumn.carryOver(carried, texts));
         var integrity = meters.data().view().integrity();
         if (wall != null && integrity != null) {
             rows.add(corrosion(wall, 100 * integrity.usedShare(), texts));
         }
-        var carried = meters.carried();
-        if (!carried.isEmpty()) rows.add(DeviceColumn.gasLiquidSeparation(carried, texts));
         return alignedUnits(rows);
     }
 

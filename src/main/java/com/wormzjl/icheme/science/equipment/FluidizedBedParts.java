@@ -78,7 +78,7 @@ final class FluidizedBedParts {
     static double drive(ProcessUnit u, double x, double y, double end, double r, double floor) {
         double gear = .9 * r + .15, lg = 1.6 * r + .2, shaft = .03 + .08 * r, gap = .25 + .3 * r, lm = 2.6 * r + .15;
         double g0 = end - lg, s1 = g0 - gap, m1 = s1 - lm;
-        u.box(new double[]{x - gear, y - gear, g0}, new double[]{x + gear, y + .8 * gear, end}, Material.MACHINE, true);
+        u.box(new double[]{x - gear, y - gear, g0}, new double[]{x + gear, y + .8 * gear, end}, Material.GEARBOX_CASING, true);
         if (y - gear - floor > .05) u.box(new double[]{x - .9 * r, floor, g0 + .05}, new double[]{x + .9 * r, y - gear, end - .05}, Material.STEELWORK, false);
         u.shaft(Frame.of(new double[]{x, y, 0}, 2, 1), shaft, new double[][]{{s1, g0}}, (g0 + s1) / 2);
         // The motor's frame runs from its drive end at s1 towards -z.
@@ -103,17 +103,17 @@ final class FluidizedBedParts {
         // Each round part's sides from its own size (the scroll's would put 64 on the ID fan's hub).
         int nh = ProcessUnit.sides(2 * rh), n = ProcessUnit.sides(2.7 * rh);
         u.mesh.annulus(f, 0, rh, zh, nh, -1, Material.OPENING);
-        u.mesh.annulus(f, 0, rh, z1, nh, 1, Material.MACHINE);
+        u.mesh.annulus(f, 0, rh, z1, nh, 1, Material.FAN_HOUSING);
         // The inlet bell (its mouth against the silencer or the caller's inlet box, so its inside is not drawn), and the
         // silencer's drum in front of it with its dark face.
-        u.mesh.frustum(f, 1.25 * rh, rh, z0 - bell, z0, n, Material.MACHINE);
+        u.mesh.frustum(f, 1.25 * rh, rh, z0 - bell, z0, n, Material.FAN_HOUSING);
         double front = z0 - bell;
         if (silencer) {
             double ls = .6 + .5 * r1;
-            u.mesh.prism(f, 1.35 * rh, front - ls, front, n, Material.MACHINE);
-            u.mesh.annulus(f, 1.25 * rh, 1.35 * rh, front, n, 1, Material.MACHINE);
+            u.mesh.prism(f, 1.35 * rh, front - ls, front, n, Material.FAN_HOUSING);
+            u.mesh.annulus(f, 1.25 * rh, 1.35 * rh, front, n, 1, Material.FAN_HOUSING);
             u.mesh.annulus(f, .2 * rh, 1.35 * rh, front - ls, n, -1, Material.OPENING);
-            u.mesh.cylinder(f, .2 * rh, front - ls - .05, front - ls + .3, 12, Material.MACHINE);
+            u.mesh.cylinder(f, .2 * rh, front - ls - .05, front - ls + .3, 12, Material.FAN_HOUSING);
             u.solids.add(Solid.rod(new double[]{x, y, 0}, 2, front - ls, front, 1.35 * rh, 0));
             front -= ls;
         }
@@ -122,11 +122,11 @@ final class FluidizedBedParts {
         // The casing's feet down to the plinth.
         double bottom = y - (r0 + r1) / 2, plinth = .3;
         for (int side = -1; side <= 1; side += 2)
-            u.box(new double[]{x + side * .35 * r1 - .15, plinth, z0 + .05}, new double[]{x + side * .35 * r1 + .15, bottom + .1, z1 - .05}, Material.MACHINE, false);
+            u.box(new double[]{x + side * .35 * r1 - .15, plinth, z0 + .05}, new double[]{x + side * .35 * r1 + .15, bottom + .1, z1 - .05}, Material.FAN_HOUSING, false);
         // The bearing pedestal, the coupling shaft and the motor.
         double shaft = .04 + .03 * r1, zb = z1 + .3 + .15 * r1, lm = 3.2 * rm + .1, zm0 = zb + .35 + .2 * r1, zm1 = zm0 + lm;
-        u.box(new double[]{x - .25 - .1 * r1, plinth, z1 + .05}, new double[]{x + .25 + .1 * r1, y - .12, zb}, Material.MACHINE, false);
-        u.mesh.cylinder(f, .18 + .06 * r1, z1 + .05, zb, 12, Material.MACHINE);
+        u.box(new double[]{x - .25 - .1 * r1, plinth, z1 + .05}, new double[]{x + .25 + .1 * r1, y - .12, zb}, Material.GEARBOX_CASING, false);
+        u.mesh.cylinder(f, .18 + .06 * r1, z1 + .05, zb, 12, Material.GEARBOX_CASING);
         u.shaft(f, shaft, new double[][]{{zb, zm0 - .1}}, (zb + zm0) / 2);
         u.motor(f, rm, zm0, zm1, shaft, plinth, MotorDetail.FINNED);
         // The plinth.

@@ -148,7 +148,10 @@ As in `HeatControlColumnTest`, `DeviceColumnTest`, `DialogColumnsTest`, `Constru
 ## Texts
 
 - English lines in `src/main/resources/assets/icheme/lang/en_us.json` under `gui.icheme.*`. Plates and labels are
-  short; hints say what a control does and end with "Then press Apply." where Apply sends it.
+  short and written out in full: no abbreviations ("Temp.", "Top P", "ΔP", "Conv. in T", "PA 1"; owner, 2026-12-01:
+  "shouldn't use simplifications in GUI"). A long label wraps beside its box or stands above it. Units, tags (CV1, the
+  calculator's D1, PA1 and S1 marks) and names that are themselves acronyms (NPSH, FCC, CFB) stay. Hints say what a
+  control does and end with "Then press Apply." where Apply sends it.
 - Remove the keys a change leaves without a user; check with a search over `src` and `tools` first.
 
 ## Renders

@@ -40,8 +40,9 @@ final class ExchangerLines {
         var shell = ExchangerBlueprint.Lines.NONE;
         for (long id : EquipmentStructure.heatSides(world, origin, shape)) {
             var heat = world.registrations().get(id).device().heat();
-            if (heat.side() == HeatSides.Side.TUBE) tube = heat.lines();
-            else if (heat.side() == HeatSides.Side.SHELL) shell = heat.lines();
+            // A side a column serves asks for the column's feed station, whatever its control (FluidWorldAuthority#asked).
+            if (heat.side() == HeatSides.Side.TUBE) tube = world.asked(id);
+            else if (heat.side() == HeatSides.Side.SHELL) shell = world.asked(id);
         }
         return new ExchangerBlueprint.Design(tube, shell);
     }
@@ -57,7 +58,7 @@ final class ExchangerLines {
         boolean externalSignal = false;
         for (long id : EquipmentStructure.heatSides(world, origin, shape)) {
             var heat = world.registrations().get(id).device().heat();
-            var asked = heat.lines();
+            var asked = world.asked(id);
             if (asked == ExchangerBlueprint.Lines.NONE || entry == null) {
                 world.lines(id, null);
                 continue;

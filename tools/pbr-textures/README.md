@@ -133,6 +133,83 @@ python -I -B tools/pbr-textures/enclosure_textures.py src/main/resources/assets/
 ```
 
 
+### Automated shutoff valve
+
+`actuator_textures.py` (batch `2026-12-01-equipment-visual-refinements`) writes the valve's twelve sprites: the
+rack-and-pinion body (128 x 64, once round its eight faces: grooves and a nameplate), a scotch yoke's can, the red coat
+and the graphite casting (tiled by the metre), an end cap's face (screws, travel stop), the switch box's lid, side and
+front, the position indicator's beacon and crown, the solenoid body and coil. Each as the baked sprite and its LabPBR
+set; only the baked sprite is installed (a fluid device never takes the flat variant).
+
+```powershell
+python -I tools/pbr-textures/actuator_textures.py tmp/equipment-visuals/tex/sprites
+```
+
+Copy the twelve `<name>.png` (no `_flat`) into `src/main/resources/assets/icheme/textures/block/`.
+
+### In-line filter (basket strainer)
+
+`strainer_textures.py` (batch `2026-12-01-equipment-visual-refinements`) writes the strainer's three sprites: the blue
+epoxy over sand-cast iron (tiled by the metre), the pot with a raised cast arrow pointing downstream and a size boss on
+each side across the line (128 x 64, once round the pot's body and up it) and the crown of the cover's dome with its vent
+plug. It imports `Face` from `actuator_textures.py`. Only the baked
+sprites are installed.
+
+```powershell
+python -I tools/pbr-textures/strainer_textures.py tmp/equipment-visuals/strainer-sprites
+```
+
+### Component families (`family_textures.py`)
+
+`family_textures.py` (batch `2026-12-01-equipment-visual-refinements`, `TEXTURE_FAMILIES_REVIEW.md`) writes the sprites of
+the component families that shared the catch-all machine, cladding and steelwork sprites. Each is 64 x 64 for one metre,
+tiled (`Mesh.Material` period 1; `duct` 128 x 128 for two metres, period 2, as the cladding most ducts were drawn with,
+so no face splits into more pieces), with its LabPBR set; the equipment shell names both variants (`<material>`,
+`<material>_flat`). The painted sprites are neutral greys at mean 236 (`Paint.SPRITE_VALUE`; the guard mesh 200, its holes
+show), so the player's paint tints them as before. No weld seams: joints are bolted flanges, folded seams and cast parting
+lines. It imports `Face` from `actuator_textures.py`.
+
+| Sprite | Material | Paint | Relief |
+|---|---|---|---|
+| `duct` | `DUCT` | body | bolted angle flange along the top (bolts 125 mm), folded standing seam, cross-broken panel |
+| `conveyor` | `CONVEYOR` | body | sectional plate, one external bolted flange joint a metre |
+| `fan_housing` | `FAN_HOUSING` | body | flat-bar stiffeners in a 0.5 m grid |
+| `fan_guard` | `FAN_GUARD` | structure | expanded metal (dark holes) |
+| `burner` | `BURNER` | body | register blades all over, the gaps in shadow (not black) |
+| `cabinet` | `CABINET` | body | sheet grain only |
+| `transformer` | `TRANSFORMER` | body | vertical cooling fins 125 mm apart |
+| `gearbox_casing` | `GEARBOX_CASING` | body | cast grain only |
+| `turbine_casting` | `TURBINE_CASTING` | body | smooth cast grain only (was the pump casting sprite) |
+| `compressor_frame` | `COMPRESSOR_FRAME` | body | cast grain only |
+| `valve_body` | `VALVE_BODY` | body | cast grain only |
+| `generator_panel` | `GENERATOR_PANEL` | body | a generator frame's flat-bar ribs 250 mm apart, no openings or labels |
+| `intake_screen` | `INTAKE_SCREEN` | none (line device) | stainless wedge-wire bars and slots, two hoop bands |
+
+A tiled sprite carries only the finish its part has all over (batch `2026-12-01-equipment-visual-refinements`,
+`ROTATING_TEXTURES_REVIEW.md`: features drawn into a sprite tiled by the metre came back on every metre of every face).
+A feature the real part has once is its own sprite, stretched once over the face the design places it on; its relief is
+lit at the texel size of a typical part (`SPRITES`' fourth field):
+
+| Sprite | Material | Size | Placed on | Relief |
+|---|---|---|---|---|
+| `gearbox_fins` | `GEARBOX_FINS` | 64 x 64, tiled | a gearbox's lower casing sides | vertical cast fins 125 mm apart, 8 mm proud |
+| `gearbox_flange` | `GEARBOX_FLANGE` | 64 x 16, tiled along, one flange deep | the split flange's outer edges | joint line, a cast bolt boss every 250 mm |
+| `gearbox_cover` | `GEARBOX_COVER` | 64 x 64, once | the inspection cover's top | raised plate, ten hex bolts, lifting handle, maker's plate |
+| `compressor_door` | `COMPRESSOR_DOOR` | 64 x 64, once | each throw's crankcase door and crosshead door | rounded door, ring of 12 studs, handle |
+| `cabinet_door` | `CABINET_DOOR` | 64 x 64, once | a cabinet's front (still control box, converter cabinet, boiler access door) | door in its frame gap, hinges, handle and lock, louvre strip, nameplate |
+| `valve_arrow` | `VALVE_ARROW` | 128 x 64, once round and once along (`Mesh.band`) | a valve body whose line's flow has one direction (the stirred reactor's bottom valve) | one raised flow arrow, a size boss opposite |
+
+`duct_bare` and `valve_body_bare` are the line devices' unpainted copies (`fluid_device.json`: the hopper, the gas intake
+and the valves), the same shading on `equipment_machine`'s colour. Only these and `intake_screen` are bound there.
+
+```powershell
+python -I tools/pbr-textures/family_textures.py tmp/texture-families/sprites
+```
+
+Copy every written PNG into `src/main/resources/assets/icheme/textures/block/`. `EquipmentTexturesTest` checks the maps,
+the neutral greys and the flat keys; `ReflectionClassTest` the finishes (paint, cast for the castings and the gearbox,
+compressor and valve features, steel for the screen).
+
 ### Gas turbine heat-recovery jacketing
 
 `recovery_textures.py` generates an opaque, tileable rolled metal jacket and an airtight service hatch.

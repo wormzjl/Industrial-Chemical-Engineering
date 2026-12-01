@@ -158,14 +158,18 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         return PipeRackBlock.rack(getBlockState());
     }
 
-    /** The cell's world coordinate along its facing: where its bents and spools fall on the run. */
+    /** The cell's world coordinate along its run (its facing's axis, or up in a vertical rack): where its bents, guides and spools fall. */
     private int along() {
-        return getBlockState().getValue(PipeRackBlock.FACING).getAxis().choose(worldPosition.getX(), worldPosition.getY(), worldPosition.getZ());
+        return switch (RackGeometry.runAxis(rack())) {
+            case 0 -> worldPosition.getX();
+            case 1 -> worldPosition.getY();
+            default -> worldPosition.getZ();
+        };
     }
 
     /** The cell's frame as drawn: its lane geometry, the steel its neighbours give it, and its beams beneath its lanes. */
     public RackGeometry.Rack frame() {
-        return RackGeometry.framed(rack(), frame, RackGeometry.beam(layingLanes()));
+        return RackGeometry.framed(rack(), frame, RackGeometry.beam(rack(), layingLanes()));
     }
 
     /** The faces the lanes have joints on, a bit per face. */
@@ -336,7 +340,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
      */
     public static List<RackGeometry.Rack> frames(List<PhysicalFluidTopology.Device> lanes) {
         var out = new ArrayList<RackGeometry.Rack>();
-        for (int corner = RackGeometry.STRAIGHT; corner <= RackGeometry.TEE; corner++)
+        for (int corner = RackGeometry.STRAIGHT; corner <= RackGeometry.VERTICAL; corner++)
             for (int facing = 2; facing < 6; facing++) {
                 var rack = new RackGeometry.Rack(facing, corner);
                 boolean takes = !lanes.isEmpty();

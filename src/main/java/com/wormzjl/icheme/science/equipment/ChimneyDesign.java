@@ -22,11 +22,12 @@ final class ChimneyDesign extends UnitDesign {
 
     ChimneyDesign(Chimney.Form form) {
         // Computed in its overrides: minSize, maxSize, sizeStep, minLength, maxLength.
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(Sizes.COMPUTED, Sizes.COMPUTED, Sizes.COMPUTED,
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 0, 0,
                 Orientation.VERTICAL, "chimney_diameter", "chimney_height", null, false,
-                1));
+                3));
         this.form = form;
     }
 
@@ -90,8 +91,7 @@ final class ChimneyDesign extends UnitDesign {
      * A self-supporting steel stack (batch 2026-11-10-chimney): its shell {@code diameter} across inside up to
      * {@code tangentLength} on a concrete plinth 2 m high that takes the gas inlet at the front, its centre
      * {@link com.wormzjl.icheme.science.fluid.network.Chimney#INLET} up on its pipe block's centre line, and the data socket
-     * on its side; caged ladders up the back with rest platforms at most {@link Access#MAX_CLIMB} apart and a ring platform
-     * 2 m under the top (owner: "a ladder and a platform near the top").
+     * on its side; one caged ladder up the back (no rest platforms: owner 2026-12-01) and a ring platform 2 m under the top (owner: "a ladder and a platform near the top").
      */
     private static void steelStack(ProcessUnit u) {
         double d = u.shape.diameter(), od = d + .02, r = od / 2, top = u.shape.tangentLength(), plinth = Math.max(r + .15, STACK_PLINTH);

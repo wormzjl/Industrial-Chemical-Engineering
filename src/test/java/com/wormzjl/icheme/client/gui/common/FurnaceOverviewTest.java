@@ -55,13 +55,16 @@ class FurnaceOverviewTest {
         var fuel = new FluidView.Fuel(.15, 40e6, 6e6, 7.5e6, 4800, List.of("LOW FUEL"));
         var radiant = rows(view(Side.RADIANT, PORTS, fuel), ON, KEYS);
         assertEquals(radiant, rows(view(Side.CONVECTION, PORTS, fuel), ON, KEYS));
-        assertEquals(List.of("reading:radiant_outlet", "reading:radiant_inlet", "reading:convection_inlet",
-                "reading:convection_outlet"), assertInstanceOf(Column.Group.class, radiant.get(1)).rows().stream()
+        // Each coil's flow beside its temperatures (owner, 2026-12-01).
+        assertEquals(List.of("reading:radiant_outlet", "reading:radiant_inlet", "reading:radiant_flow", "reading:convection_inlet",
+                "reading:convection_outlet", "reading:convection_flow"), assertInstanceOf(Column.Group.class, radiant.get(1)).rows().stream()
                 .map(Column.Reading.class::cast).map(Column.Reading::key).toList());
         assertReading(radiant, "reading:radiant_outlet", "392.0", "°C");
         assertReading(radiant, "reading:radiant_inlet", "277.0", "°C");
         assertReading(radiant, "reading:convection_inlet", "232.0", "°C");
         assertReading(radiant, "reading:convection_outlet", "267.0", "°C");
+        assertReading(radiant, "reading:radiant_flow", "720.0", "kg/min");
+        assertReading(radiant, "reading:convection_flow", "480.0", "kg/min");
         assertReading(radiant, "radiant:duty", "3500.0", "kW");
         assertReading(radiant, "convection:duty", "800.0", "kW");
         assertReading(radiant, "radiant:limit", "5000.0", "kW");

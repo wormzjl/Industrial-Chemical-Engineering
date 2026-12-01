@@ -27,16 +27,16 @@ public final class IntakeGeometry {
         var m = new Mesh(detail);
         // The house: four louvred sides and its floor; the hood covers its roof.
         m.box(new double[]{.5 - HALF, BOTTOM, .5 - HALF}, new double[]{.5 + HALF, TOP, .5 + HALF}, 0b110011, Material.MOTOR_LOUVRE);
-        m.box(new double[]{.5 - HALF, BOTTOM, .5 - HALF}, new double[]{.5 + HALF, TOP, .5 + HALF}, 0b000100, Material.MACHINE);
+        m.box(new double[]{.5 - HALF, BOTTOM, .5 - HALF}, new double[]{.5 + HALF, TOP, .5 + HALF}, 0b000100, Material.DUCT);
         // The rain hood: a flat crown, four slopes down to the eaves, and its underside.
         double lo = .5 - EAVES, hi = .5 + EAVES, cl = .5 - CROWN, ch = .5 + CROWN;
-        m.flat(List.of(new double[]{cl, CROWN_Y, cl}, new double[]{ch, CROWN_Y, cl}, new double[]{ch, CROWN_Y, ch}, new double[]{cl, CROWN_Y, ch}), new double[]{0, 1, 0}, Material.MACHINE);
-        m.flat(List.of(new double[]{lo, EAVES_Y, lo}, new double[]{hi, EAVES_Y, lo}, new double[]{hi, EAVES_Y, hi}, new double[]{lo, EAVES_Y, hi}), new double[]{0, -1, 0}, Material.MACHINE);
+        m.flat(List.of(new double[]{cl, CROWN_Y, cl}, new double[]{ch, CROWN_Y, cl}, new double[]{ch, CROWN_Y, ch}, new double[]{cl, CROWN_Y, ch}), new double[]{0, 1, 0}, Material.DUCT);
+        m.flat(List.of(new double[]{lo, EAVES_Y, lo}, new double[]{hi, EAVES_Y, lo}, new double[]{hi, EAVES_Y, hi}, new double[]{lo, EAVES_Y, hi}), new double[]{0, -1, 0}, Material.DUCT);
         double rise = CROWN_Y - EAVES_Y, run = EAVES - CROWN;
-        m.flat(List.of(new double[]{hi, EAVES_Y, lo}, new double[]{hi, EAVES_Y, hi}, new double[]{ch, CROWN_Y, ch}, new double[]{ch, CROWN_Y, cl}), Mesh.unit(rise, run, 0), Material.MACHINE);
-        m.flat(List.of(new double[]{lo, EAVES_Y, lo}, new double[]{cl, CROWN_Y, cl}, new double[]{cl, CROWN_Y, ch}, new double[]{lo, EAVES_Y, hi}), Mesh.unit(-rise, run, 0), Material.MACHINE);
-        m.flat(List.of(new double[]{lo, EAVES_Y, hi}, new double[]{cl, CROWN_Y, ch}, new double[]{ch, CROWN_Y, ch}, new double[]{hi, EAVES_Y, hi}), Mesh.unit(0, run, rise), Material.MACHINE);
-        m.flat(List.of(new double[]{lo, EAVES_Y, lo}, new double[]{hi, EAVES_Y, lo}, new double[]{ch, CROWN_Y, cl}, new double[]{cl, CROWN_Y, cl}), Mesh.unit(0, run, -rise), Material.MACHINE);
+        m.flat(List.of(new double[]{hi, EAVES_Y, lo}, new double[]{hi, EAVES_Y, hi}, new double[]{ch, CROWN_Y, ch}, new double[]{ch, CROWN_Y, cl}), Mesh.unit(rise, run, 0), Material.DUCT);
+        m.flat(List.of(new double[]{lo, EAVES_Y, lo}, new double[]{cl, CROWN_Y, cl}, new double[]{cl, CROWN_Y, ch}, new double[]{lo, EAVES_Y, hi}), Mesh.unit(-rise, run, 0), Material.DUCT);
+        m.flat(List.of(new double[]{lo, EAVES_Y, hi}, new double[]{cl, CROWN_Y, ch}, new double[]{ch, CROWN_Y, ch}, new double[]{hi, EAVES_Y, hi}), Mesh.unit(0, run, rise), Material.DUCT);
+        m.flat(List.of(new double[]{lo, EAVES_Y, lo}, new double[]{hi, EAVES_Y, lo}, new double[]{ch, CROWN_Y, cl}, new double[]{cl, CROWN_Y, cl}), Mesh.unit(0, run, -rise), Material.DUCT);
         // The outlet: a flanged stub to each joined face, from the house's wall; a blind-flanged stub down where none is joined.
         double[] from = {.5 - BOTTOM, CROWN_Y - .5, HALF, HALF, HALF, HALF};
         boolean any = false;

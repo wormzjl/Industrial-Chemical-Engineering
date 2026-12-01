@@ -310,7 +310,7 @@ class ColumnBlockTest {
         var receiver = layout.box("u").block().parts().stream().filter(p -> p.slot().equals(ColumnBlueprint.RECEIVER)).findFirst().orElseThrow();
         var boot = receiver.boot();
         assertEquals(ColumnBlueprint.RECEIVER, layout.part(boot.x() + boot.w() / 2.0, boot.y() + boot.h() / 2.0, 1).slot(), "a hover on the boot finds the receiver");
-        assertEquals("PA 1 exchanger", SimulatorPage.partHover(x, layout.box("u").block().parts().stream().filter(p -> p.slot().equals(ColumnBlueprint.pumparoundCooler(1))).findFirst().orElseThrow()));
+        assertEquals("Pumparound 1 exchanger", SimulatorPage.partHover(x, layout.box("u").block().parts().stream().filter(p -> p.slot().equals(ColumnBlueprint.pumparoundCooler(1))).findFirst().orElseThrow()));
         assertNull(layout.part(10, 10, 1), "off the block");
     }
 

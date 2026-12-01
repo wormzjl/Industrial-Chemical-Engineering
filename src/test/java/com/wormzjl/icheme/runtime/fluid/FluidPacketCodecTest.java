@@ -683,10 +683,9 @@ class FluidPacketCodecTest {
             var lang=com.google.gson.JsonParser.parseString(new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
             template=lang.get("gui.icheme.fluid.invalid_ratio").getAsString();
             for(var face:PhysicalFluidTopology.Direction.values())assertTrue(lang.has("gui.icheme.fluid.face."+face.name().toLowerCase(Locale.ROOT)),"face "+face);
-            for(String key:new String[]{"top","side","bottom","bottom_head"})assertTrue(lang.get("gui.icheme.fluid.outlet."+key).getAsString().contains("(%s)"),"outlet."+key+" names its face");
         }
         String text=String.format(Locale.ROOT,template,(Object[])FluidNetwork.pressureRatioBoundsText());
-        assertEquals("Max pressure ratio (out/in) must lie between 1.01 and 10.",text);
+        assertEquals("Maximum pressure ratio, outlet over inlet, must lie between 1.01 and 10.",text);
     }
     /** A refused control reaches the handler wrapped by the JSON reader; the player reads the control's own reason, not the wrapper. */
     @Test void aRefusedControlIsRepliedWithItsOwnReason() {

@@ -38,8 +38,8 @@ public final class RotatingOverview {
         if (!readings.isEmpty()) rows.add(new Column.Group(texts.get("device_group.process_details"), null, readings));
         if (in.suction() != null) rows.addAll(DeviceColumn.suction(in.suction(), texts));
         if (in.drive() != null) rows.add(DeviceColumn.drive(in.drive(), texts));
-        if (in.wall() != null) rows.add(DeviceColumn.integrity(in.wall(), texts));
         if (in.power() != null) rows.add(DeviceColumn.power(in.power(), texts));
+        if (in.wall() != null) rows.add(DeviceColumn.integrity(in.wall(), texts));
         return VesselOverview.alignedUnits(rows);
     }
 

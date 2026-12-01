@@ -57,92 +57,189 @@ class EquipmentServicesTest {
         assertTrue(failures.isEmpty(), String.join("\n", failures));
     }
 
-    @Test
-    void airCoolerCablesReachOppositeLegsAtTheSameHeight() {
-        var kind = EquipmentShape.Kind.AIR_COOLER;
-        for (double width : new double[]{1.5, 2, 2.5, 3, 3.5, 6})
-            for (var bank : List.of(ProcessUnit.Bank.ONE, new ProcessUnit.Bank(2, 2)))
-                for (var heading : EquipmentShape.Heading.values()) {
-                    var design = UnitDesign.of(kind);
-                    int length = design.minLength(width);
-                    var shape = EquipmentShape.designed(kind, width, length, heading, design.defaultSupport(width, length), bank);
-                    var services = ShapeRasterizer.services(shape);
-                    var layout = ShapeRasterizer.layout(shape);
-                    assertEquals(services.power().y(), services.data().y(), 1e-9);
-                    for (var socket : List.of(services.power(), services.data())) {
-                        boolean power = socket.equals(services.power());
-                        var n = LineGeometry.step(socket.face());
-                        assertArrayEquals(shape.transform().direction(new double[]{power ? -1 : 1, 0, 0}), n, 1e-9);
-                        assertEquals(.5, socket.y(), 1e-9);
-                        var host = new ShapeRasterizer.Cell((int) Math.floor(socket.x()), 0, (int) Math.floor(socket.z()));
-                        assertEquals(power, ShapeRasterizer.terminal(shape).equals(host), shape.toString());
-                        var entry = new ShapeRasterizer.Cell(host.x() + (int) n[0], 0, host.z() + (int) n[2]);
-                        assertTrue(layout.shell().contains(host));
-                        assertFalse(layout.shell().contains(entry) || layout.interior().contains(entry), shape.toString());
-                        assertTrue(services.inside(new double[]{socket.x() - .06 * n[0], socket.y(), socket.z() - .06 * n[2]}));
-                    }
-                }
-    }
-
     /**
-     * A flare's data gland sits low on its plinth (owner 2026-11-09: on the bottom, blended with the model): on the centre of
-     * the bottom block's face it opens to, inside the frame, its junction box inside the frame too, at every tip and heading.
+     * K-A (batch 2026-12-01-equipment-visual-refinements; the owner's pick of 2026-12-01): every kind with a socket carries
+     * one standard service case, 0.40 m wide, 0.40 m high and 0.25 m deep, its centre 1.2 m (± 0.02) over its ground (a
+     * machine table's deck for a pump on a 1 m table); seen
+     * facing the lid, the data gland on its left side and the FE gland on its right, both at mid-height; no part of the
+     * equipment cutting into it; no polygon of the equipment within 0.3 m in front of either gland, nor on the cable's lead
+     * from it out through the structure's own cells (DataPorts.create) (owner: nothing may block a socket a player plugs into). At every
+     * gated shape and every constructor size.
      */
     @Test
-    void aFlaresDataGlandSitsCentredOnTheBottomBlock() {
-        var kind = EquipmentShape.Kind.FLARE_STACK;
-        for (double tip = UnitDesign.of(kind).minSize(); tip <= UnitDesign.of(kind).maxSize() + 1e-9; tip += com.wormzjl.icheme.science.fluid.network.Flare.TIP_STEP)
-            for (var heading : EquipmentShape.Heading.values()) {
-                var shape = EquipmentShape.designed(kind, tip, 1, heading, 0, ProcessUnit.Bank.ONE);
-                var services = ShapeRasterizer.services(shape);
-                var data = services.data();
-                assertNotNull(data, shape.toString());
-                double[] at = {data.x(), data.y(), data.z()}, size = {shape.sizeX(), shape.sizeY(), shape.sizeZ()};
-                int axis = LineGeometry.step(data.face())[0] != 0 ? 0 : 2, across = 2 - axis;
-                assertEquals(.5, at[1], 1e-9, shape + ": on the bottom block");
-                assertEquals(Math.floor(at[across]) + .5, at[across], 1e-9, shape + ": centred on its block");
-                assertTrue(at[axis] > 0 && at[axis] < size[axis], shape + ": the gland inside the frame");
-                for (var c : services.enclosures())
-                    for (int a = 0; a < 3; a++)
-                        assertTrue(c.low()[a] >= 0 && c.high()[a] <= size[a], shape + ": its box inside the frame");
+    void everySocketSitsOnOneStandardCaseClearInFront() {
+        var shapes = new LinkedHashSet<EquipmentShape>(EquipmentLayoutGoldenTest.shapes());
+        shapes.addAll(ProcessUnitTest.everySize());
+        var failures = new ArrayList<String>();
+        var kinds = EnumSet.noneOf(EquipmentShape.Kind.class);
+        for (var shape : shapes) {
+            try {
+                var failure = standardCase(shape);
+                if (failure != null) failures.add(failure);
+                else if (SocketGeometry.data(shape) != null) kinds.add(shape.kind());
+            } catch (RuntimeException e) {
+                failures.add(shape.kind() + " d=" + shape.diameter() + " l=" + shape.tangentLength() + ": " + e);
             }
-    }
-
-    /**
-     * A chimney's data gland sits in its foot's side (batch 2026-11-10-chimney, as the flare's): on the centre of the bottom
-     * block's face it opens to, inside the frame, its junction box inside the frame too, for both forms at their smallest,
-     * middle and largest exit and every heading.
-     */
-    @Test
-    void aChimneysDataGlandSitsCentredOnTheBottomBlock() {
-        for (var kind : List.of(EquipmentShape.Kind.STEEL_STACK, EquipmentShape.Kind.BRICK_CHIMNEY)) {
-            double low = UnitDesign.of(kind).minSize(), high = UnitDesign.of(kind).maxSize();
-            for (double d : new double[] {low, UnitDesign.of(kind).snap((low + high) / 2), high})
-                for (var heading : EquipmentShape.Heading.values()) {
-                    var shape = EquipmentShape.designed(kind, d, UnitDesign.of(kind).defaultLength(d), heading, 0, ProcessUnit.Bank.ONE);
-                    var services = ShapeRasterizer.services(shape);
-                    var data = services.data();
-                    assertNotNull(data, shape.toString());
-                    double[] at = {data.x(), data.y(), data.z()}, size = {shape.sizeX(), shape.sizeY(), shape.sizeZ()};
-                    int axis = LineGeometry.step(data.face())[0] != 0 ? 0 : 2, across = 2 - axis;
-                    assertEquals(.5, at[1], 1e-9, shape + ": on the bottom block");
-                    assertEquals(Math.floor(at[across]) + .5, at[across], 1e-9, shape + ": centred on its block");
-                    assertTrue(at[axis] > 0 && at[axis] < size[axis], shape + ": the gland inside the frame");
-                    for (var c : services.enclosures())
-                        for (int a = 0; a < 3; a++)
-                            assertTrue(c.low()[a] >= 0 && c.high()[a] <= size[a], shape + ": its box inside the frame");
-                }
         }
+        assertTrue(failures.isEmpty(), failures.size() + " shapes:\n" + String.join("\n", failures));
+        assertTrue(kinds.containsAll(EnumSet.of(EquipmentShape.Kind.DESALTER, EquipmentShape.Kind.MOTOR, EquipmentShape.Kind.PUMP,
+                EquipmentShape.Kind.AIR_COOLER, EquipmentShape.Kind.TANK, EquipmentShape.Kind.CABIN_HEATER)), kinds.toString());
     }
 
     /**
-     * A batch still's data gland sits on its terminal box (batch 2026-11-09-batch-distiller, W2), on the centre of the
-     * bottom block's face it opens to, inside the frame, its box behind it and inside the frame, at every pot, option and
-     * heading; only the electric still has one. Its data and FE sockets each face a cell outside the shell, where a cable
-     * can reach them (owner, 2026-11-10: the FE socket faced the skirt).
+     * The shaft trains' cases (the owner's sketch, 2026-12-01): every rotating machine's case stands at its shaft end, in the
+     * cell column beside the shaft, the driver's on its +x and the driven machine's on its -x (a train laid back to back has
+     * both on one side), its lid out; its data gland faces along the shaft toward the coupling, so its cable's first cell is
+     * the one beside the shaft block, where the partner's starts; its FE gland faces the outboard end; it stands on the machine
+     * (a post on its base, or brackets), never on a post from the ground. At every gated shape and constructor size, facing
+     * north.
      */
     @Test
-    void aStillsDataGlandSitsCentredOnItsBox() {
+    void rotatingCasesStandAtTheShaftEndOnOneSideOfTheTrain() {
+        var shapes = new LinkedHashSet<EquipmentShape>(EquipmentLayoutGoldenTest.shapes());
+        shapes.addAll(ProcessUnitTest.everySize());
+        var failures = new ArrayList<String>();
+        var kinds = EnumSet.noneOf(EquipmentShape.Kind.class);
+        for (var any : shapes) {
+            if (!EquipmentServices.rotating(any.kind())) continue;
+            var shape = any.withFront(EquipmentShape.Heading.NORTH);
+            String name = shape.kind() + " d=" + shape.diameter() + " l=" + shape.tangentLength() + " P=" + shape.duty().power();
+            try {
+                var failure = shaftEndCase(shape, name);
+                if (failure != null) failures.add(failure);
+                else kinds.add(shape.kind());
+            } catch (RuntimeException e) {
+                failures.add(name + ": " + e);
+            }
+        }
+        assertTrue(failures.isEmpty(), failures.size() + " shapes:\n" + String.join("\n", failures));
+        assertTrue(kinds.containsAll(EnumSet.of(EquipmentShape.Kind.PUMP, EquipmentShape.Kind.MOTOR, EquipmentShape.Kind.GENERATOR,
+                EquipmentShape.Kind.STEAM_TURBINE, EquipmentShape.Kind.COMPRESSOR, EquipmentShape.Kind.CENTRIFUGAL_COMPRESSOR,
+                EquipmentShape.Kind.LIQUID_RING_PUMP, EquipmentShape.Kind.DRY_SCREW_PUMP, EquipmentShape.Kind.PLUNGER_PUMP)), kinds.toString());
+    }
+
+    /** The shaft-end rule at one north-facing rotating shape: null where it holds, else what fails. */
+    static String shaftEndCase(EquipmentShape shape, String name) {
+        var services = ShapeRasterizer.services(shape);
+        var data = services.data();
+        if (data == null) return name + ": no data socket";
+        var place = services.place();
+        if (place == null || !place.end()) return name + ": the case is not at the shaft end";
+        if (place.support() == null && !(place.bottom() > .05)) return name + ": the case stands on a post from the ground";
+        var end = ShapeRasterizer.shafts(shape).stream().filter(s -> s.dz() == 1).findFirst().orElse(null);
+        if (end == null) return name + ": no shaft end along +z";
+        int side = EquipmentServices.driver(shape.kind()) ? 1 : -1;
+        if (place.front() != (side > 0 ? 5 : 4)) return name + ": the lid faces " + place.front();
+        if (data.face() != 3) return name + ": the data gland faces " + data.face() + ", not along the shaft";
+        if (services.power() != null && services.power().face() != 2) return name + ": the FE gland faces " + services.power().face();
+        // The data cable's first cell (DataPorts.create): beside the shaft block, on the case's side, or up to two columns
+        // beyond where the machine's coupling end fills those; at most two cells back from the coupling face, the cells from it
+        // to the face free, so that the cable runs straight on beside the shaft.
+        int first = (int) Math.ceil(data.z() - .075), face = end.cell().z() + 1;
+        int column = (int) Math.floor(data.x()), near = end.cell().x() + side;
+        if ((column - near) * side < 0 || (column - near) * side > 2 || first > face || first < face - 2)
+            return name + ": the data cable starts in column " + column + " row " + first + ", not beside the shaft block (" + near + ", " + face + ")";
+        var layout = ShapeRasterizer.layout(shape);
+        int y = (int) Math.floor(data.y());
+        for (int row = first; row < face; row++) {
+            var cell = new ShapeRasterizer.Cell(column, y, row);
+            if (layout.shell().contains(cell) || layout.interior().contains(cell))
+                return name + ": the data cable's way to the coupling face is blocked at " + cell;
+        }
+        return null;
+    }
+
+    /** The K-A gate at one shape: null where it holds or the shape has no socket, else what fails. */
+    static String standardCase(EquipmentShape shape) {
+        String name = shape.kind() + " d=" + shape.diameter() + " l=" + shape.tangentLength() + " P=" + shape.duty().power() + " " + shape.front();
+        var services = ShapeRasterizer.services(shape);
+        var data = services.data();
+        if (data == null) return services.power() == null ? null : name + ": an FE socket without a data socket";
+        var cases = services.enclosures();
+        if (cases.size() != 1) return name + ": " + cases.size() + " cases";
+        var c = cases.getFirst();
+        double[] lo = c.low(), hi = c.high(), centre = c.centre();
+        var n = LineGeometry.step(c.face());
+        int depth = n[0] != 0 ? 0 : 2, width = 2 - depth;
+        if (Math.abs(hi[width] - lo[width] - .40) > 1e-6 || Math.abs(hi[1] - lo[1] - .40) > 1e-6 || Math.abs(hi[depth] - lo[depth] - .25) > 1e-6)
+            return name + ": case " + (hi[width] - lo[width]) + " x " + (hi[1] - lo[1]) + " x " + (hi[depth] - lo[depth]);
+        // The ground: the frame's, or a machine table's deck where the pump or compressor stands on one (owner's pick, 2026-12-01).
+        double ground = 0;
+        if ((shape.kind() == EquipmentShape.Kind.PUMP || shape.kind() == EquipmentShape.Kind.CENTRIFUGAL_COMPRESSOR) && Math.abs(centre[1] - 1.2) > .02)
+            for (var p : ShapeRasterizer.renderBody(shape, RenderDetail.NORMAL))
+                if (p.material() == Mesh.Material.PUMP_BASE) ground = Math.max(ground, EquipmentServices.bounds(p.positions())[4]);
+        if (Math.abs(centre[1] - ground - 1.2) > .02) return name + ": case centre " + centre[1] + " m up, its ground at " + ground + " m";
+        double[] right = {n[2], 0, -n[0]};
+        var sockets = new ArrayList<SocketGeometry.Socket>();
+        sockets.add(data);
+        if (services.power() != null) sockets.add(services.power());
+        var body = ShapeRasterizer.renderBody(shape, RenderDetail.NORMAL);
+        // Nothing cuts into the case (its own faces only touch its box).
+        var inner = new double[6];
+        for (int a = 0; a < 3; a++) {
+            inner[a] = lo[a] + .03;
+            inner[a + 3] = hi[a] - .03;
+        }
+        for (var p : body)
+            if (EquipmentServices.touches(p.positions(), inner))
+                return name + ": " + p.material() + " cuts into the case, " + Arrays.toString(EquipmentServices.bounds(p.positions()));
+        // The data gland on the lid's left, the FE gland on its right; mirrored on a driven machine's case at its shaft end, so
+        // that its data gland faces the coupling (the owner's sketch, 2026-12-01).
+        int ds = services.place() != null ? services.place().dataSide() : -1;
+        for (int k = 0; k < sockets.size(); k++) {
+            var socket = sockets.get(k);
+            int side = k == 0 ? ds : -ds;
+            double[] out = {side * right[0] + 0., 0, side * right[2] + 0.}, faces = LineGeometry.step(socket.face());
+            if (Math.abs(faces[0] - out[0]) + Math.abs(faces[1]) + Math.abs(faces[2] - out[2]) > 1e-9)
+                return name + ": " + (k == 0 ? "data" : "FE") + " gland faces " + socket.face() + ", not the case's " + (side < 0 ? "left" : "right");
+            double[] at = {socket.x(), socket.y(), socket.z()};
+            for (int a = 0; a < 3; a++) {
+                double want = a == width ? centre[a] + out[a] * (.2 + .04) : centre[a];
+                if (Math.abs(at[a] - want) > 1e-6) return name + ": " + (k == 0 ? "data" : "FE") + " gland off the side's centre " + Arrays.toString(at);
+            }
+            // The room in front: from the case's side to 0.3 m past the gland's end, the gland's flange across.
+            var zone = new double[6];
+            for (int a = 0; a < 3; a++) {
+                double from = a == width ? centre[a] + out[a] * .2 : centre[a] - .11, to = a == width ? centre[a] + out[a] * (.2 + .04 + .055 + .3) : centre[a] + .11;
+                zone[a] = Math.min(from, to);
+                zone[a + 3] = Math.max(from, to);
+            }
+            for (var p : body)
+                if (EquipmentServices.touches(p.positions(), zone)) {
+                    var b = EquipmentServices.bounds(p.positions());
+                    return name + ": " + p.material() + " in front of the " + (k == 0 ? "data" : "FE") + " gland, " + Arrays.toString(b);
+                }
+            // The cable's lead runs from the gland out through the structure's own cells to the first free one
+            // (DataPorts.create): no polygon of the equipment on that line.
+            var layout = ShapeRasterizer.layout(shape);
+            int axis = width, sign = out[axis] > 0 ? 1 : -1;
+            double ahead = at[axis] - .075 * sign;
+            int first = sign > 0 ? (int) Math.ceil(ahead) : (int) Math.floor(ahead) - 1;
+            for (int step = 0; step < 8; step++) {
+                int row = first + sign * step;
+                var cell = new ShapeRasterizer.Cell(axis == 0 ? row : (int) Math.floor(at[0]), (int) Math.floor(at[1]), axis == 2 ? row : (int) Math.floor(at[2]));
+                if (!layout.shell().contains(cell) && !layout.interior().contains(cell)) break;
+                // From the gland's end outward: the gland and the case behind it are the case's own.
+                var line = zone.clone();
+                double tip = at[axis] + sign * .055;
+                line[axis] = Math.max(row + 1e-4, sign > 0 ? tip : -1e9);
+                line[axis + 3] = Math.min(row + 1 - 1e-4, sign < 0 ? tip : 1e9);
+                if (line[axis] >= line[axis + 3]) continue;
+                for (var p : body)
+                    if (EquipmentServices.touches(p.positions(), line))
+                        return name + ": " + p.material() + " on the cable's lead from the " + (k == 0 ? "data" : "FE") + " gland, in " + cell;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Only the electric still has a data port and takes a controller (owner, 2026-11-09), and an FE socket (batch
+     * 2026-11-09-batch-distiller, W6); a cable reaches both its glands, nothing of the still in front of them or on their
+     * leads (owner, 2026-11-10: the FE socket faced the skirt; the K-A gate), at every pot, option and heading.
+     */
+    @Test
+    void onlyTheElectricStillHasSocketsAndCablesReachThem() {
         var kind = EquipmentShape.Kind.BATCH_STILL;
         var stills = new ArrayList<EquipmentShape>();
         for (double litres : UnitDesign.of(kind).sizes()) stills.add(EquipmentShape.unit(kind, litres, 1, EquipmentShape.Heading.NORTH, 0));
@@ -152,7 +249,6 @@ class EquipmentServicesTest {
                 var shape = still.withFront(heading);
                 var services = ShapeRasterizer.services(shape);
                 var data = services.data();
-                // Only the electric still has a data port and takes a controller (owner, 2026-11-09).
                 if (!EquipmentServices.electricStill(shape)) {
                     assertNull(data, shape + ": no data port on a fired still");
                     assertNull(services.power(), shape + ": no FE socket on a fired still");
@@ -160,24 +256,7 @@ class EquipmentServicesTest {
                 }
                 assertNotNull(data, shape.toString());
                 assertNotNull(services.power(), shape + ": the electric still's FE socket (W6)");
-                double[] at = {data.x(), data.y(), data.z()}, size = {shape.sizeX(), shape.sizeY(), shape.sizeZ()};
-                var n = LineGeometry.step(data.face());
-                int axis = n[0] != 0 ? 0 : 2, across = 2 - axis;
-                assertEquals(0, n[1], shape + ": a side face");
-                assertEquals(.5, at[1], 1e-9, shape + ": on the bottom block");
-                assertEquals(Math.floor(at[across]) + .5, at[across], 1e-9, shape + ": centred on its block");
-                assertTrue(at[axis] > 0 && at[axis] < size[axis], shape + ": the gland inside the frame");
-                assertTrue(services.inside(new double[]{at[0] - n[0] * .06, at[1], at[2] - n[2] * .06}), shape + ": its box behind it");
-                for (var c : services.enclosures())
-                    for (int a = 0; a < 3; a++)
-                        assertTrue(c.low()[a] >= 0 && c.high()[a] <= size[a], shape + ": its box inside the frame");
-                var shell = new HashSet<>(ShapeRasterizer.layout(shape).shell());
-                for (var socket : List.of(data, services.power())) {
-                    var m = LineGeometry.step(socket.face());
-                    var cell = new ShapeRasterizer.Cell((int) Math.floor(socket.x() - .01 * m[0]) + (int) m[0],
-                            (int) Math.floor(socket.y() - .01 * m[1]) + (int) m[1], (int) Math.floor(socket.z() - .01 * m[2]) + (int) m[2]);
-                    assertFalse(shell.contains(cell), shape + ": a cable reaches its socket on face " + socket.face());
-                }
+                assertNull(EquipmentServicesTest.standardCase(shape), shape + ": a cable reaches both glands (the K-A gate)");
             }
     }
 

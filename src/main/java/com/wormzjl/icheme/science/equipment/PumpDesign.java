@@ -16,23 +16,44 @@ import java.util.List;
  * rated flow, rated head and speed class (2 or 4 poles). Its discharge carries the flow at 3 m/s; its impeller follows
  * the head and the speed. API 610 OH2 up to a {@link ProcessUnit#OH2_MAX} discharge, BB2 radially split between bearings above, both nozzles on top, up to
  * 0.6 m; a pump of more than one stage ({@link UnitRatings#stages}: over 300 m) a BB5 barrel at every bore ({@link #barrelPump}). It has no motor of its own: its shaft end takes a driver through a shaft block (owner decision D4). Its plinth
- * stands at grade; the constructor's Up lifts it onto a deck. A pump saved before its design point takes the datasheet's
+ * stands at grade; the constructor's Up (the placement offset; a pump has no support size) lifts it onto a deck. A pump saved before its design point takes the datasheet's
  * values of its discharge (decision A3): the flow at 3 m/s, 100 m, 2 poles.
  */
 final class PumpDesign extends UnitDesign {
     /** The pump's heads, m, and the least flow, m³/h. */
     static final double MIN_HEAD = 5, MAX_HEAD = UnitRatings.PUMP_MAX_HEAD, MIN_FLOW = 1;
+    /**
+     * The low OH2's stack under its casing, m (batch 2026-12-01-equipment-visual-refinements, owner "A: only the 50 mm OH2
+     * drops"): a channel baseplate 0.1 m deep, a 25 mm grout line and at least a 0.1 m foundation, a real pump
+     * foundation's 0.15 to 0.3 m over grade at its low end.
+     */
+    static final double THIN_PLATE = .1, THIN_GROUT = .025, LEAST_FOUNDATION = .1;
+
+    /**
+     * Whether an OH2 whose casing reaches {@code reach} m under its shaft (the scroll's bottom and its clearance to the
+     * baseplate) stands with its shaft on the first cell centre, 0.5 m: its thin stack ({@link #THIN_PLATE}) fits under
+     * it. Reach 0.81 di + 0.05 up to 0.275 m: an impeller to 0.278 m, which only the 50 mm discharge has (its least
+     * impeller 0.24 m), to 97 m of head at 2 poles and 24 m at 4. The pump then draws at most 8 kW, so its motor (11 kW or
+     * less) stands at grade with its shaft at 0.5 m too.
+     */
+    static boolean lowShaft(double reach) {
+        return .5 - reach - THIN_PLATE - THIN_GROUT >= LEAST_FOUNDATION - 1e-9;
+    }
+
     /** A pump saved before its design point: its head, m, and its poles (decision A3). */
     static final double DEFAULT_HEAD = 100;
     static final int DEFAULT_POLES = 2;
 
     PumpDesign() {
         // maxSize: The largest discharge whose suction, one size larger (ProcessUnit.pumpSuction), is a pipe's largest.
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
+        // Layout 4: the 50 mm OH2 to 97 m (2 poles) on a thin foundation with its shaft at 0.5 m (lowShaft, same batch).
+        // Layout 5: the service case at the shaft end, on the machine (batch 2026-12-01-equipment-visual-refinements, case placement).
         super(new Sizes(ProcessUnit.SUCTION_STEP, .6, ProcessUnit.SUCTION_STEP,
                 1, 1,
                 0, 0,
                 Orientation.HORIZONTAL, "pump_discharge", null, null, true,
-                1));
+                5));
     }
 
     @Override
@@ -116,7 +137,8 @@ final class PumpDesign extends UnitDesign {
      * 610 allows no foot under the bearing housing). From 0.1 m a seal pot (API 682 plans 52/53) stands on its stand beside
      * the bracket, from 0.15 m a plan 11 flush line runs from the discharge neck to the gland. The baseplate's drain-rim
      * deck stands on a grout line on a chamfered concrete block, which rises to bring the baseplate up under the casing:
-     * the shaft's height is the suction line's. Where a line runs {@link ProcessUnit#PAIR_RUN} or more from the pump to its block face,
+     * the shaft's height is the suction line's. The 50 mm OH2 whose casing clears a thin channel baseplate on a thin
+     * foundation stands with its shaft at 0.5 m on them instead ({@link #lowShaft}). Where a line runs {@link ProcessUnit#PAIR_RUN} or more from the pump to its block face,
      * the pump's flange and the line's meet at the casting ({@link ProcessUnit#pumpNozzle}). The fins, rib, studs, rims and channels
      * are baked into the pump's sprites ({@code tools/pump-sprites}, the cooling tower's way). Sizes follow the discharge d
      * (the rated flow at 3 m/s): suction {@link ProcessUnit#pumpSuction}, impeller from the rated head and speed ({@link #impeller}),
@@ -135,17 +157,28 @@ final class PumpDesign extends UnitDesign {
         }
         double d = u.shape.diameter(), s = ProcessUnit.pumpSuction(d), di = impeller(u, .18 + 1.2 * d);
         double rh = .42 * di, rv0 = .52 * di, rv1 = .9 * di, width = .4 * di + .06, joint = .7 * di, tj = .04 + .05 * di;
-        double plate = .2 + .1 * di;
+        double plate = .2 + .1 * di, grout = .04;
         double rb = .08 + .22 * di, lb = .3 + .6 * di, lk = .2 + .3 * di, shaft = .03 + .05 * di, rs = pumpShaft(u);
         // Keep the established port clearances; the shared nozzle mesh draws the flange at the connection face.
         double ts = 1.3 * PipeSizes.flangeThickness(s), td = 1.3 * PipeSizes.flangeThickness(d);
         double bell = .08 + .7 * s, pot = d >= .1 ? .07 + .1 * d : 0;
         double half = Math.max(rv1 + .14, pot > 0 ? .6 * di + 2 * pot + .11 : 0), base = half + .12;
         double a = ProcessUnit.centre(base);
-        // Heights: the shaft on the lowest cell centre whose casing clears a baseplate on a 0.15 m block; the block rises
-        // to bring the baseplate up to 0.05 + 0.1 di under the scroll's bottom, so the pedestals stay short.
-        double y = Math.max(.5, Math.ceil(.15 + .04 + plate + .06 + rv1 - .5) + .5);
-        double low = (rv0 + rv1) / 2, plinth = Math.max(.15, y - low - .05 - .1 * di - plate - .04), top = plinth + .04 + plate;
+        // Heights. The baseplate's top stands 0.05 + 0.1 di under the scroll's bottom, so the pedestals stay short. A casing
+        // that clears a thin channel baseplate on its grout and a thin foundation with the shaft on the first cell centre
+        // stands there ({@link #lowShaft}). Any other: the shaft on the lowest cell centre whose casing clears the deep
+        // drain-rim baseplate on a 0.15 m block; the block rises to bring the baseplate up under it.
+        double low = (rv0 + rv1) / 2, reach = low + .05 + .1 * di, y, plinth;
+        if (lowShaft(reach)) {
+            plate = THIN_PLATE;
+            grout = THIN_GROUT;
+            y = .5;
+            plinth = y - reach - plate - grout;
+        } else {
+            y = Math.max(.5, Math.ceil(.15 + .04 + plate + .06 + rv1 - .5) + .5);
+            plinth = Math.max(.15, y - low - .05 - .1 * di - plate - .04);
+        }
+        double top = plinth + grout + plate;
         // Along z: the line, the suction bell, the casing (its middle on a cell centre, the discharge's line), the cover, the
         // bracket, the bearing housing, the shaft end under its guard to the coupling face on a block face.
         double zc = Math.ceil(.25 + ts + bell + .3 * width - .5) + .5, z0 = zc - width / 2, z1 = zc + width / 2, zh = zc - .3 * width, zs = zh - bell;
@@ -197,11 +230,11 @@ final class PumpDesign extends UnitDesign {
         u.mesh.flat(cap, new double[]{0, 1, 0}, Material.PUMP_CASTING);
         // The baseplate on its grout line and chamfered block, both to the coupling's face.
         double zp0 = zs - .05, zp1 = coupling - .01, chamfer = .04;
-        u.baseplate(a - half, a + half, plinth + .04, top, zp0, zp1);
-        u.box(new double[]{a - half + .02, plinth, zp0 + .02}, new double[]{a + half - .02, plinth + .04, zp1 - .02}, Mesh.ALL_FACES & ~12, Material.CONCRETE, false);
+        u.baseplate(a - half, a + half, plinth + grout, top, zp0, zp1);
+        u.box(new double[]{a - half + .02, plinth, zp0 + .02}, new double[]{a + half - .02, plinth + grout, zp1 - .02}, Mesh.ALL_FACES & ~12, Material.CONCRETE, false);
         u.extrude(List.of(new double[]{a - base, 0}, new double[]{a + base, 0}, new double[]{a + base, plinth - chamfer}, new double[]{a + base - chamfer, plinth},
                 new double[]{a - base + chamfer, plinth}, new double[]{a - base, plinth - chamfer}), zp0 - .12, zp1, Material.CONCRETE);
-        u.solids.add(Solid.box(new double[]{a - base, 0, zp0 - .12}, new double[]{a + base, plinth + .04, zp1}));
+        u.solids.add(Solid.box(new double[]{a - base, 0, zp0 - .12}, new double[]{a + base, plinth + grout, zp1}));
         // The seal's pot on its stand beside the bracket and its two lines into the gland; the flush line from the neck.
         if (pot > 0) {
             double xp = a - (.6 * di + pot + .05), bottom = y - .05, height = .55 + 1.2 * d;
@@ -426,7 +459,7 @@ final class PumpDesign extends UnitDesign {
 
     /** A hand valve on a line along z at (x, y, z): its body, its stem up and its handwheel. */
     private static void handValve(ProcessUnit u, double x, double y, double z) {
-        u.mesh.pipework().cylinder(Frame.of(new double[]{x, y, 0}, 2, 1), .045, z - .05, z + .05, 8, Material.MACHINE);
+        u.mesh.pipework().cylinder(Frame.of(new double[]{x, y, 0}, 2, 1), .045, z - .05, z + .05, 8, Material.VALVE_BODY);
         u.line(.01, Material.PIPE, new double[]{x, y + .04, z}, new double[]{x, y + .13, z});
         u.mesh.ring(Frame.of(new double[]{x, 0, z}, 1, 1), .03, .06, y + .13, y + .145, 8, 3, Material.STEELWORK);
     }

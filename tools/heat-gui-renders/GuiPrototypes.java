@@ -766,11 +766,11 @@ public final class GuiPrototypes {
         c.outline(x0, y0, x1 - x0, y1 - y0, Palette.TEAL);
         for (int i = 1; i < 22; i++) c.hLine(x0 + 2, x1 - 2, y0 + i * (y1 - y0) / 22, 0xFF3C5A66);
         c.outline(cx + 30, box.y() + 6, 36, 16, Palette.TEAL);
-        c.text("Cond.", cx + 34, box.y() + 10, Palette.MUTED);
+        c.text("Condenser", cx + 34, box.y() + 10, Palette.MUTED);
         c.hLine(cx, cx + 30, box.y() + 14, Palette.TEAL);
         c.vLine(cx, box.y() + 14, y0, Palette.TEAL);
         c.outline(cx + 30, y1 + 8, 36, 16, Palette.TEAL);
-        c.text("Reb.", cx + 36, y1 + 12, Palette.MUTED);
+        c.text("Reboiler", cx + 36, y1 + 12, Palette.MUTED);
         c.hLine(cx, cx + 30, y1 + 16, Palette.TEAL);
         c.vLine(cx, y1, y1 + 16, Palette.TEAL);
         int fy = y0 + 8 * (y1 - y0) / 22, dy = y0 + 14 * (y1 - y0) / 22;

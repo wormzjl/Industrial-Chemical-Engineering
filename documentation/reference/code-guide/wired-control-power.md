@@ -86,7 +86,7 @@ Registry first ([runtime-registry.md](runtime-registry.md)). A rack lane's frame
 
 ## A fluid converter on the DCS
 
-- The converter's DATA socket is on its cabinet, on the side toward the process tank (`ConverterDesign.serviceHousing`, `EquipmentServices`); no layout row moved.
+- The converter's DATA socket is on the standard service case beside its cabinet, fed from the case's back (`ConverterDesign.serviceHousing`, `EquipmentServices`).
 - `ControlNetwork.ConverterCommand` (the control registrar) carries a `ConverterCommands.Command` from the DCS's converter page; `ControlPublication.converters` publishes each converter the console's bus reaches (label `FC-%04d`, settings, pending, status, direction, booked rate, both fills, fluid, rule, alarms). Channels and alarms: [process-control.md](process-control.md).
 
 ## A column on the DCS
@@ -100,7 +100,7 @@ Registry first ([runtime-registry.md](runtime-registry.md)). A rack lane's frame
 ## The chimney's data channels
 
 - `BuiltInInputs`: a chimney's `flow_rate` (`CHIMNEY:FLOW`, kg/s), `solids_rate` (`CHIMNEY:SOLIDS`) and `venting` (`CHIMNEY:VENTING`, 1 from `Chimney.NO_FLOW` up), read from `Chimneys.view` at the online tick; its alarms `alarm_over_capacity` and `alarm_no_draft` (`EquipmentAlarm.CHIMNEY`).
-- `EquipmentServices`: its junction box set into the foot's side (a steel stack's plinth, a brick chimney's shell), cover flush, gland on the bottom block's centre.
+- `EquipmentServices`: the standard service case on the foot's side (a steel stack's plinth, a brick chimney's shell) at 1.2 m.
 
 ## The creative motor's data socket
 
@@ -117,8 +117,8 @@ Registry first ([runtime-registry.md](runtime-registry.md)). A rack lane's frame
 
 ## Fan power, the still's terminal and alarm channels
 
-- A fired heater's terminal cell feeds its burners' electric store (`ElectricStores` kind `BURNERS`, `PowerPorts`, `TerminalEnergy`): without power the burners trip (NO POWER) and light again once the store refills.
-- The electric still's terminal box feeds its heater: its FE socket faces the back, its data socket the front (`EquipmentServices`).
+- Every FE terminal cell is the cell inside the service case behind its FE gland (`ShapeRasterizer.terminal`). A fired heater's terminal cell feeds its burners' electric store (`ElectricStores` kind `BURNERS`, `PowerPorts`, `TerminalEnergy`): without power the burners trip (NO POWER) and light again once the store refills.
+- The electric still's heater is fed from the standard service case beside its terminal box, the data gland on the case's left and the FE gland on its right (`EquipmentServices`).
 - `DataPorts` and `SensorId` carry the alarm channels and the diverter's actuator and data gland.
 
 Local controller boxes own automatic loops. The DCS selects a linked box and edits its settings; it does not run a second controller. Data cable carries connectivity rather than fluid or a packet stream simulation. Power conduit transports ordinary NeoForge FE through capabilities. Both use the pipe laying tool's anchors, routes, validation and rack framework.
@@ -131,7 +131,7 @@ The form calls the direction selector Valve location, shows it only for level/pr
 
 ## Physical interfaces and accepted channel catalog
 
-`EquipmentServices` owns supported enclosure solids and physical socket datums; `SocketGeometry` (the data and FE socket datums and their one gland mesh), `DataPorts` (`at`, `fittingKey`) and `PowerPorts` adapt that plan. Inline movers and the pneumatic control-valve positioner expose integrated side entries. One physical C1 represents a multi-registration heat unit; secondary fluid registrations alias to its primary host. Columns reserve a control identity in the world's existing namespace and reuse it on reload. Saved wired face points remain facts.
+`EquipmentServices` owns the standard service case (K-A: 0.40 × 0.40 × 0.25 m, centred 1.2 m over the equipment's ground, the data gland on its left and the FE gland on its right seen facing its lid, 0.3 m kept free in front of each), its solids and physical socket datums; `SocketGeometry` (the data and FE socket datums and their one gland mesh; `all`, the case's socket of a medium), `DataPorts` (`at`, `fittingKey`) and `PowerPorts` adapt that plan. An equipment takes FE where `EquipmentServices.powered` says (motor, generator, air cooler, induced-draft tower, the fired heaters, desalter, an electric still); its one FE port is the terminal cell inside the case behind the FE gland (`ShapeRasterizer.terminal`), which `PowerTerminals` maps to its shaft or process registration. A desalter's transformers are fed from that case by a drawn conduit, not by ports of their own. Inline movers and the pneumatic control-valve positioner expose integrated side entries. One physical C1 represents a multi-registration heat unit; secondary fluid registrations alias to its primary host. Columns reserve a control identity in the world's existing namespace and reuse it on reload. Saved wired face points remain facts.
 
 `ControlInput` represents either an installed sensor UUID or a deterministic equipment/channel UUID. `BuiltInInputs.Binding` maps the physical host, shape/origin and fluid registrations. Movers expose inlet/outlet P/T, flow and speed; motors/generators expose speed. Power channels (`Sensor.Kind.POWER`, unit `WATT`, roles `POWER:`; never a loop's measured value, no volume): `shaft_power` (a driver's power given, its train's demand; a driven machine's power taken) and `shaft_demand` (its train's demand) beside every `shaft_speed`, read from `ShaftTrains.View` by the speed's lookup; `electric_power` on a motor (its draw) and a generator (its output) from that view, and beside a fired heater's, an air cooler's, an induced tower's and an electric still's no power alarm and on an in-line mover, from its `ElectricStores.View.power`. A fired still and a column have no store, so no channel. No view or a number that is not finite reads 0, unavailable (`BuiltInInputs.power`). Heat units expose accepted process/utility port P/T and exchanger flow channels. Cooling towers expose inlet/outlet P/T and liquid-plus-solid basin level. Columns expose top/bottom P/T, reflux P/T/flow and native/external stream channels; cached assembly members add their accepted port/utility channels through C1. Unsupported air properties and V3's unmodelled circulating pumparound streams remain unavailable.
 
@@ -141,4 +141,4 @@ The form calls the direction selector Valve location, shows it only for level/pr
 
 The DCS is a two-block console (`DcsBlock`, `DcsGeometry`), one lower-half panel identity/menu/socket. Placement and removal treat both halves together; a legacy one-block console waits for room without moving saved identity or endpoints. The controller's, the shared line commands' and the tool settings' packets are on `NetworkProtocol.VERSION` ([FORMATS.md](../FORMATS.md#wire-protocols)). Screens preserve the player's GUI scale and scroll/page within their viewport. Hover shows sensor block coordinates and attached EQ identity, with no dimension identifier.
 
-**Snapshot:** brief 5 of the control system (the Program page), 2026-12-01.
+**Snapshot:** `1da737731`, 2026-12-01. The control rows (programs, a built-in controller's hosted panel) as of the control system's brief 7, 2026-12-01.

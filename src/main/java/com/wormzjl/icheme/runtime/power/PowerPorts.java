@@ -34,19 +34,15 @@ public final class PowerPorts {
             return FluidDeviceBlock.hasPump(pipe.getBlockState())
                     || FluidDeviceBlock.hasCompressor(pipe.getBlockState());
         if (be instanceof EquipmentShellBlockEntity shell && shell.shape() != null) {
-            // Every terminal cell is a port of its unit's one store (a desalter's two transformers, WP6 P2).
-            return ShapeRasterizer.terminals(shell.shape()).contains(shell.cell())
+            // The terminal cell, inside the service case behind its FE gland, is the unit's one FE port.
+            return shell.cell() != null && shell.cell().equals(ShapeRasterizer.terminal(shell.shape()))
                     && eligible(shell.shape());
         }
         return false;
     }
 
     static boolean eligible(EquipmentShape shape) {
-        return switch (shape.kind()) {
-            case MOTOR, GENERATOR, AIR_COOLER, INDUCED_DRAFT_COOLING_TOWER, VERTICAL_HEATER, CABIN_HEATER, DESALTER -> true;
-            case BATCH_STILL -> EquipmentServices.electricStill(shape);
-            default -> false;
-        };
+        return EquipmentServices.powered(shape);
     }
 
     public static DataPort create(BlockEntity be) {

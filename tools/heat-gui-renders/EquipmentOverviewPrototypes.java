@@ -114,9 +114,9 @@ final class EquipmentOverviewPrototypes {
         var blanket = (Column.Group) DeviceColumn.blanketValve(true, "kPa", "250.0", "250.0", texts).getFirst();
         var rows = new ArrayList<Column.Row>();
         rows.add(GuiPrototypes.Door.group("Readings", null,
-                GuiPrototypes.Door.reading("temperature", "Temp.", "48.0", "°C"),
-                GuiPrototypes.Door.reading("pressure_top", "Top P", "250.0", "kPa"),
-                GuiPrototypes.Door.reading("pressure_bottom", "Base P", "258.7", "kPa")));
+                GuiPrototypes.Door.reading("temperature", "Temperature", "48.0", "°C"),
+                GuiPrototypes.Door.reading("pressure_top", "Top pressure", "250.0", "kPa"),
+                GuiPrototypes.Door.reading("pressure_bottom", "Bottom pressure", "258.7", "kPa")));
         rows.add(new Column.Group(blanket.title(), texts.get("accessory.blanket.hint"), List.of(blanket.rows().getFirst())));
         rows.addAll(DeviceColumn.reliefValve(true, "kPa", "400.0", null, "0.0", "kg/min", false, texts));
         rows.add(GuiPrototypes.Door.group("Corrosion", null,

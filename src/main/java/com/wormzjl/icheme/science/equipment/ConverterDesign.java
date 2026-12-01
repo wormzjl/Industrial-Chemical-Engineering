@@ -20,7 +20,9 @@ import java.util.List;
  * distinguish from each other"). The Forge tank is a square sectional panel tank, a block-world tank: bare steel panels
  * on painted seams, corner posts and a base frame, a flat roof with a hatch, the Forge fluid's square flanged port low on
  * its front with its face on a block face. The process tank is a round painted vessel with its nozzles on its back: on a
- * liquid converter an atmospheric shell under a cone roof with an open vent at its apex, the optional level gauge's
+ * liquid converter from {@link #FLOATING_ROOF} across the storage tank's external floating-roof tank, drawn by the tank's
+ * own builder ({@link FloatingRoofParts#floatingRoofTank}; its roof floats on the process tank's level as a storage tank's does),
+ * smaller an atmospheric shell under a cone roof with an open vent at its apex; either with the optional level gauge's
  * place on its front ({@link #gauge}); on a gas converter a pressure vessel on a skirt under a 2:1 head with stiffening
  * rings, and on its apex a flanged stub where a pressure safety valve mounts (owner 2026-11-12: "for gas variant, a PSV
  * needs to be installable").
@@ -39,12 +41,35 @@ final class ConverterDesign extends UnitDesign {
     private final boolean gas;
 
     ConverterDesign(boolean gas) {
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements). A liquid converter's
+        // layout 3: its process tank from 4 m is the floating-roof tank (same batch).
         super(new Sizes(1, 20, 1,
                 2, 24,
                 0, 0,
                 Orientation.VERTICAL, "converter.diameter", null, null, false,
-                1));
+                gas ? 2 : 3));
         this.gas = gas;
+    }
+
+    /**
+     * The least process tank a liquid converter draws as the storage tank's external floating-roof tank, m: the storage
+     * tank's least ({@link TankDesign}; owner 2026-12-01: "Floating roof from 4 m"). A smaller one keeps its cone roof.
+     */
+    static final double FLOATING_ROOF = 4;
+
+    /** Whether a converter of {@code diameter} m, liquid unless {@code gas}, draws its process tank as a floating-roof tank. */
+    static boolean floatingRoof(double diameter, boolean gas) {
+        return !gas && diameter >= FLOATING_ROOF;
+    }
+
+    /**
+     * A floating-roof converter's process tank ({@link FloatingRoofParts#floatingRoofTank}): on the slab at the process tank's axis,
+     * its access (climb, gauger's platform, rolling ladder's hinge) on its outer side (+x), away from the transfer line and the
+     * catwalk in the bay; no ring walkway, which would reach past the slab in front and behind.
+     */
+    static FloatingRoofParts.Plan tank(double diameter, double shell) {
+        double r = diameter / 2, a = ProcessUnit.centre(r + MARGIN);
+        return FloatingRoofParts.Plan.standing(diameter, (int) shell, a + Math.ceil(diameter) + bay(diameter), a, SLAB, 0);
     }
 
     /** One tank's volume, m³: its shell's cylinder. */
@@ -156,7 +181,12 @@ final class ConverterDesign extends UnitDesign {
         u.box(new double[]{xl - r - MARGIN, 0, zc - r - MARGIN}, new double[]{xr + r + MARGIN, SLAB, zc + r + MARGIN}, Material.CONCRETE, true);
         double base = gas ? SLAB + skirt(d) : SLAB, top = base + h;
         panelTank(u, xl, zc, r, top);
-        vessel(u, xr, zc, r, n, base, top);
+        var floating = floatingRoof(d, gas) ? tank(d, h) : null;
+        if (floating != null) {
+            // The storage tank's own builder: its shell, access and client-drawn roof, with the converter's gauge place.
+            var g = gaugePlace(d, h);
+            FloatingRoofParts.floatingRoofTank(u, floating, false, new double[]{g.x(), g.z()}, g.low(), g.high(), g.out());
+        } else vessel(u, xr, zc, r, n, base, top);
         // The process tank's node (W3): its lowest inside point; the hidden ports meet it from there and from {@link #rise} rows up.
         u.fluidPoint = new double[]{xr, base + .01, zc};
 
@@ -179,7 +209,8 @@ final class ConverterDesign extends UnitDesign {
         double z0 = Math.min(zc - r, zc - flange - .1 - k * CABINET_DEPTH), z1 = z0 + k * CABINET_DEPTH, y0 = SLAB + .35 * k, y1 = SLAB + k * CABINET_TOP;
         for (int s = -1; s <= 1; s += 2)
             u.box(new double[]{xm + s * (cab - .08 * k) - .04 * k, SLAB, z0 + .1 * k}, new double[]{xm + s * (cab - .08 * k) + .04 * k, y0, z1 - .1 * k}, Material.STEELWORK, true);
-        u.box(new double[]{xm - cab, y0, z0}, new double[]{xm + cab, y1, z1}, Material.MACHINE, true);
+        u.mesh.box(new double[]{xm - cab, y0, z0}, new double[]{xm + cab, y1, z1}, Mesh.ALL_FACES, Material.CABINET, 4, Material.CABINET_DOOR);
+        u.solids.add(ProcessUnit.Solid.box(new double[]{xm - cab, y0, z0}, new double[]{xm + cab, y1, z1}));
         // The cabinet is the converter's service enclosure (W4): its data socket on its side toward the process tank.
         u.serviceHousing = new double[]{xm - cab, y0, z0, xm + cab, y1, z1};
         u.box(new double[]{xm - cab - .1 * k, y1, z0 - .25 * k}, new double[]{xm + cab + .1 * k, y1 + .05, z1 + .05 * k}, Material.STEELWORK, false);
@@ -197,9 +228,12 @@ final class ConverterDesign extends UnitDesign {
         u.mesh.bar(new double[]{xm, run, drop}, new double[]{xm, run, zc}, .04, new double[]{0, 1, 0}, Material.PIPE);
         u.mesh.bar(new double[]{xm, run, zc}, new double[]{xm, ym - body, zc}, .04, new double[]{1, 0, 0}, Material.PIPE);
 
-        // A catwalk from roof to roof where the shells stand 4 m or more: its deck, two rails each side on posts.
-        if (h >= 4) {
-            double w = .4, x0 = xl + r - .05, x1 = xr - Math.sqrt(r * r - w * w) + .05;
+        // A catwalk from roof to roof where the shells stand 4 m or more: its deck, two rails each side on posts. A floating-roof
+        // process tank takes it at its top angle onto its rim's safety grating; one whose rim is open to its rolling ladder
+        // takes none (the catwalk would end over the open tank).
+        if (h >= 4 && (floating == null || !floating.rollingLadder())) {
+            double w = .4, x0 = xl + r - .05, edge = r + FloatingRoofParts.TOP_ANGLE;
+            double x1 = floating == null ? xr - Math.sqrt(r * r - w * w) + .05 : xr - Math.sqrt(edge * edge - w * w);
             u.box(new double[]{x0, top - .05, zc - w}, new double[]{x1, top, zc + w}, Material.GRATING, true);
             int posts = Math.max(2, (int) Math.ceil((x1 - x0) / 1.5) + 1);
             for (int s = -1; s <= 1; s += 2) {
@@ -219,7 +253,7 @@ final class ConverterDesign extends UnitDesign {
         u.box(new double[]{xl - port, py, face}, new double[]{xl + port, py + 2 * port, zc - r + .1}, Material.FLANGE, true);
         // Its capability answers on this face only (W3).
         u.forgePort = new double[]{xl, py + port, face, 0, 0, -1};
-        u.mesh.box(new double[]{xl - .7 * port, py + .3 * port, face - .02}, new double[]{xl + .7 * port, py + 1.7 * port, face}, Mesh.ALL_FACES, Material.MACHINE);
+        u.mesh.box(new double[]{xl - .7 * port, py + .3 * port, face - .02}, new double[]{xl + .7 * port, py + 1.7 * port, face}, Mesh.ALL_FACES, Material.CABINET);
         for (int sx = -1; sx <= 1; sx += 2)
             for (int sy = -1; sy <= 1; sy += 2)
                 u.mesh.cylinder(Frame.of(new double[]{xl + sx * .85 * port, py + port + sy * .85 * port, face}, 2, -1), .08 * port + .01, 0, .03, 6, Material.BOLT);

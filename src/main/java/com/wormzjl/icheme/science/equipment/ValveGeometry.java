@@ -96,42 +96,146 @@ public final class ValveGeometry {
     private static double shutoffRise(double od){return Math.max(.055,.17*od);}
 
     /**
-     * The automated shutoff valve (batch 2026-11-15-fluid-interfaces, W7): the shutoff valve's ball body without its lever, a
-     * mounting bracket on its stem, a rack-and-pinion pneumatic actuator lying along the run with its end caps, the
-     * safety-yellow position indicator on top and the solenoid valve box on its side, where the data cable enters
-     * ({@link #actuatedSocket}). No moving part: open or closed is the valve's control, read on its page.
+     * The automated shutoff valve (batch 2026-11-15-fluid-interfaces, W7; redrawn in batch 2026-12-01-equipment-visual-refinements,
+     * owner: "Automated shutoff valve needs a better model, check actual reference first"). The package of an automated on/off
+     * ball valve, from vendor catalogues and the interface standards (ISO 5211 valve to actuator, VDI/VDE 3845 "NAMUR" actuator
+     * to pilot valve and switch box): the shutoff valve's ball body without its lever; an open mounting bracket on its stem,
+     * the shaft coupling seen through it; the pneumatic actuator lying along the run: on a line under 0.3 m a rack-and-pinion
+     * body (a chamfered square extrusion, bolted square end caps), from 0.3 m (12") the scotch-yoke form of large shutdown
+     * valves (the yoke housing, a long spring can on one side, the air cylinder on its tie rods on the other); the limit switch
+     * box on its drive shaft with the safety-yellow position dome; the solenoid pilot valve flanged to the actuator's side, its
+     * coil carrying the data cable's entry ({@link #actuatedSocket}); on the scotch yoke its air tube to the cylinder's end. No moving part: open
+     * or closed is the valve's control, read on its page.
      */
     public static List<Polygon> actuated(LineGeometry.Key key,boolean accessory){return actuated(key,accessory,RenderDetail.NORMAL);}
     public static List<Polygon> actuated(LineGeometry.Key key,boolean accessory,RenderDetail detail) {
         var out=new ArrayList<>(shutoff(key,true,accessory,detail,false));
-        var mesh=new Mesh(detail);var a=Actuator.of(key);double ar=a.radius,al=a.half;
-        var body=new Frame(a.centre,a.run,a.stem);int n=Math.max(12,PipeSizes.sides(2*ar));
-        // The bracket from the bonnet's neck into the actuator's underside.
-        slab(mesh,a,a.top-.3*a.rise,a.top+a.bracket+.15*ar,-.55*ar,.55*ar,-.35*ar,.35*ar,Material.STEELWORK);
-        mesh.cylinder(body,ar,-al,al,n,Material.ACTUATOR);
-        double cap=Math.max(.012,.10*ar);
-        for(int sign:new int[]{-1,1})mesh.cylinder(body,1.08*ar,sign*(al-cap),sign*(al+cap),n,Material.FLANGE);
-        var stem=new Frame(a.centre,a.stem,a.run);
-        mesh.cylinder(stem,.42*ar,.9*ar,ar+Math.max(.02,.3*ar),10,Material.GUARD);
-        slab(mesh,a,a.top+a.bracket+.45*ar,a.top+a.bracket+1.55*ar,.15*al,.75*al,.6*ar,ar+a.depth,Material.SERVICE_CASE);
+        var mesh=new Mesh(detail);var a=Actuator.of(key);double ar=a.radius;var side=cross(a.run,a.stem);
+        // The bracket: a bottom and a top plate on two legs across the run, open to both sides; the coupling inside.
+        double bh=.55*ar,t=Math.max(.006,.08*bh),b0=a.top,b1=a.top+a.bracket;
+        slab(mesh,a,b0,b0+t,-bh,bh,-bh,bh,Material.STEELWORK);
+        slab(mesh,a,b1-t,b1,-bh,bh,-bh,bh,Material.STEELWORK);
+        for(int sign:new int[]{-1,1})slab(mesh,a,b0+t,b1-t,sign*(bh-t),sign*bh,-bh,bh,Material.STEELWORK);
+        mesh.cylinder(new Frame(CENTRE,a.stem,a.run),.32*bh,b0+t,b1-t,8,Material.SHAFT);
+        if(a.yoke)scotchYoke(mesh,a);else rackAndPinion(mesh,a);
+        // The limit switch box on the drive shaft: die cast, its lid on top, a nameplate and a blanking plug on the faces
+        // across the run; the position indicator on the lid, its beacon (yellow open, red closed) on a graphite ring and the
+        // pointer on its crown along the run.
+        double base=a.lift+ar;
+        slab(mesh,a,base,base+.06*ar,-.12*ar,.12*ar,-.12*ar,.12*ar,Material.BOLT);
+        covered(mesh,a,base+.06*ar,base+.5*ar,-.5*ar,.5*ar,-.42*ar,.42*ar,Material.SWITCH_BOX_SIDE,new double[][]{a.stem,a.run,scale(a.run,-1),side,scale(side,-1)},
+                new double[][]{a.run,a.stem,a.stem,a.stem,a.stem},new Material[]{Material.SWITCH_BOX_LID,Material.SWITCH_BOX_SIDE,Material.SWITCH_BOX_SIDE,Material.SWITCH_BOX_FRONT,Material.SWITCH_BOX_FRONT});
+        var up=new Frame(plus(CENTRE,scale(a.stem,base+.5*ar)),a.stem,a.run);
+        mesh.band(up,.3*ar,.3*ar,0,.035*ar,12,Material.ACTUATOR_CASTING);
+        mesh.band(up,.3*ar,.3*ar,.035*ar,.12*ar,12,Material.POSITION_DOME);
+        mesh.band(up,.3*ar,.2*ar,.12*ar,.2*ar,12,Material.POSITION_DOME);
+        mesh.disc(up,.2*ar,.2*ar,12,1,Material.POSITION_DOME_TOP);
+        // The solenoid pilot valve: its NAMUR block on the actuator's side face, its coil outside it; the data gland sits on the
+        // coil's face (actuatedSocket). The coil is never under 0.1 m square, the gland's seat; the block just frames it.
+        double s0=a.solenoidSide,s1=s0+.45*a.depth,s2=s0+a.depth,run=a.solenoidRun;
+        double blockRun=solenoidHalfRun(ar),coilRun=Math.max(.05,.22*ar),coilUp=Math.max(.05,.3*ar),blockUp=Math.max(coilUp+.005,.38*ar);
+        slab(mesh,a,a.lift-blockUp,a.lift+blockUp,run-blockRun,run+blockRun,s0,s1,Material.SOLENOID_BODY);
+        covered(mesh,a,a.lift-coilUp,a.lift+coilUp,run-coilRun,run+coilRun,s1,s2,Material.SOLENOID_COIL,new double[][]{a.stem,scale(a.stem,-1),a.run,scale(a.run,-1)},
+                new double[][]{side,side,a.stem,a.stem},new Material[]{Material.SOLENOID_COIL,Material.SOLENOID_COIL,Material.SOLENOID_COIL,Material.SOLENOID_COIL});
+        // A rack-and-pinion takes its air through the NAMUR face, no tube. A scotch yoke's tube leaves inside its housing and
+        // runs along the air cylinder, between it and its tie rods, to its end plate.
+        if(a.yoke) {
+            double tube=Math.max(.006,.06*ar),tubeUp=a.lift+.28*ar,from=run-blockRun,end=-(.6*ar+1.3*ar);
+            var p=plus(CENTRE,plus(scale(a.stem,tubeUp),plus(scale(a.run,from),scale(side,.76*ar))));
+            var q=plus(CENTRE,plus(scale(a.stem,tubeUp),plus(scale(a.run,end),scale(side,.76*ar))));
+            mesh.bar(p,q,2*tube,a.stem,Material.INSTRUMENT_STEEL);
+        }
         out.addAll(LineGeometry.overhanging(mesh));
         return List.copyOf(out);
     }
-    /** The automated shutoff valve's cable entry: the solenoid box's outward face, across the run. */
+    /** A rack-and-pinion actuator's end cap thickness, m: about a sixth of its section, as cast caps are. */
+    private static double rackCap(double ar){return Math.max(.015,.16*ar);}
+    /** A rack-and-pinion actuator: a chamfered square body along the run, a bolted square end cap at each end. */
+    private static void rackAndPinion(Mesh mesh,Actuator a) {
+        double ar=a.radius,al=a.half,cap=rackCap(ar);var centre=plus(CENTRE,scale(a.stem,a.lift));
+        var side=cross(a.run,a.stem);double c=DeterministicMath.cos(Math.PI/8),s=DeterministicMath.sin(Math.PI/8);
+        var ref=new double[]{c*a.stem[0]+s*side[0],c*a.stem[1]+s*side[1],c*a.stem[2]+s*side[2]};
+        // The body's sprite goes once round its eight faces (a sensor groove on each main face, the nameplate away from the
+        // solenoid) and once along it; the cast caps carry their screws and travel stop in their own sprite.
+        mesh.band(new Frame(centre,a.run,ref),ar/c,ar/c,-(al-cap),al-cap,8,Material.ACTUATOR_BODY);
+        for(int sign:new int[]{-1,1})
+            covered(mesh,a,a.lift-1.06*ar,a.lift+1.06*ar,sign*(al-cap),sign*al,-1.06*ar,1.06*ar,Material.ACTUATOR_CASTING,
+                    new double[][]{scale(a.run,sign)},new double[][]{a.stem},new Material[]{Material.ACTUATOR_CAP});
+        mesh.cylinder(new Frame(centre,a.stem,a.run),.12*ar,ar,ar+.06*ar,8,Material.BOLT);
+    }
+    /**
+     * A scotch-yoke actuator: the yoke housing on the stem, the spring can along the run on one side (as long as both
+     * others), the air cylinder on the other with its end plate on four tie rods.
+     */
+    private static void scotchYoke(Mesh mesh,Actuator a) {
+        double ar=a.radius,hb=.6*ar,cap=Math.max(.012,.08*ar);var centre=plus(CENTRE,scale(a.stem,a.lift));var side=cross(a.run,a.stem);
+        slab(mesh,a,a.lift-.92*ar,a.lift+ar,-hb,hb,-ar,ar,Material.ACTUATOR_COAT);
+        var along=new Frame(centre,a.run,a.stem);int n=Math.max(12,PipeSizes.sides(2*ar));
+        double spring=hb+2*ar,cylinder=hb+1.3*ar;
+        mesh.band(along,.9*ar,.9*ar,hb,spring,n,Material.ACTUATOR_CAN);
+        mesh.ring(along,0,.96*ar,spring-cap,spring,n,3,Material.ACTUATOR_CASTING);
+        mesh.band(along,.7*ar,.7*ar,-cylinder,-hb,n,Material.ACTUATOR_CAN);
+        slab(mesh,a,a.lift-.8*ar,a.lift+.8*ar,-cylinder-cap,-cylinder,-.8*ar,.8*ar,Material.ACTUATOR_CASTING);
+        slab(mesh,a,a.lift-.8*ar,a.lift+.8*ar,-hb-cap,-hb,-.8*ar,.8*ar,Material.ACTUATOR_CASTING);
+        for(int i=0;i<4;i++) {
+            double u=(i&1)==0?-.66*ar:.66*ar,v=(i&2)==0?-.66*ar:.66*ar;
+            var rod=plus(centre,plus(scale(a.stem,u),scale(side,v)));
+            mesh.cylinder(new Frame(rod,a.run,a.stem),Math.max(.006,.05*ar),-cylinder-cap-.02,-hb,6,Material.BOLT);
+        }
+        mesh.cylinder(new Frame(centre,a.stem,a.run),.12*ar,ar,ar+.06*ar,8,Material.BOLT);
+    }
+    /** The automated shutoff valve's cable entry: the solenoid coil's outward face, across the run. */
     public static SocketGeometry.Socket actuatedSocket(LineGeometry.Key key) {
         var a=Actuator.of(key);var side=cross(a.run,a.stem);
-        var q=plus(a.centre,plus(scale(side,a.radius+a.depth+.005),scale(a.run,.45*a.half)));
+        var q=plus(CENTRE,plus(scale(a.stem,a.lift),plus(scale(side,a.solenoidSide+a.depth+.005),scale(a.run,a.solenoidRun))));
         return new SocketGeometry.Socket(q[0],q[1],q[2],EquipmentServices.face(side),false);
     }
-    /** The actuator's place and size: lying along the run above the bracket on the stem's top, sized from the line. */
-    private record Actuator(double[] run,double[] stem,double top,double rise,double bracket,double radius,double half,double depth,double[] centre) {
+    /** The solenoid block's half length along the run, m: a NAMUR pilot valve is at least 0.14 m long, whatever the actuator. */
+    private static double solenoidHalfRun(double ar){return Math.max(.07,.3*ar);}
+    /** Lines from this outside diameter (12") take the scotch-yoke actuator of large shutdown valves, m. */
+    static final double SCOTCH_YOKE = .3;
+    /**
+     * The actuator's place and size, sized from the line: {@code top} the bracket's foot on the stem, {@code bracket} its
+     * height, {@code lift} the actuator's axis over the line's, {@code radius} its half section, {@code half} its half length
+     * along the run (the scotch yoke's air cylinder end), {@code depth} the solenoid's reach, {@code solenoidRun} and
+     * {@code solenoidSide} the solenoid's station along the run and its seat across it.
+     */
+    private record Actuator(double[] run,double[] stem,double top,double bracket,double lift,double radius,double half,double depth,boolean yoke,double solenoidRun,double solenoidSide) {
         static Actuator of(LineGeometry.Key key) {
-            double od=PipeSizes.outsideOf(key.outside()),radius=shutoffRadius(od),rise=shutoffRise(od),top=radius+rise;
+            double od=PipeSizes.outsideOf(key.outside()),radius=shutoffRadius(od),top=radius+shutoffRise(od);
             double[] run=LineGeometry.step((key.facing()&~1)|1),stem=shutoffStem(key);
-            double ar=Math.min(.3,Math.max(.05,.7*radius)),al=Math.min(.45,Math.max(.12,1.8*radius)),bracket=Math.max(.03,.25*radius);
-            return new Actuator(run,stem,top,rise,bracket,ar,al,Math.max(.03,.45*ar),plus(CENTRE,scale(stem,top+bracket+ar)));
+            double ar=Math.min(.3,Math.max(.05,.7*radius)),bracket=Math.max(.06,.35*radius),depth=Math.max(.07,.45*ar);
+            boolean yoke=od>=SCOTCH_YOKE-1e-9;
+            double al=yoke?.6*ar+1.3*ar+Math.max(.012,.08*ar):Math.min(.45,Math.max(.12,1.8*radius));
+            // A rack-and-pinion's solenoid stands between its end caps.
+            double station=yoke?0:Math.min(.45*al,al-rackCap(ar)-solenoidHalfRun(ar));
+            return new Actuator(run,stem,top,bracket,top+bracket+ar,ar,al,depth,yoke,station,ar);
         }
     }
+    /**
+     * {@link #slab} with the faces looking along {@code faces} drawn as fitted covers ({@link Mesh#fitted}), each upright along
+     * its {@code ups} entry; the other faces tiled with {@code material}.
+     */
+    private static void covered(Mesh mesh,Actuator a,double s0,double s1,double r0,double r1,double c0,double c1,Material material,double[][] faces,double[][] ups,Material[] covers) {
+        var side=cross(a.run,a.stem);double[] half={Math.abs(s1-s0)/2,Math.abs(r1-r0)/2,Math.abs(c1-c0)/2};
+        var middle=plus(CENTRE,plus(scale(a.stem,(s0+s1)/2),plus(scale(a.run,(r0+r1)/2),scale(side,(c0+c1)/2))));
+        int mask=ALL_FACES;
+        for(int k=0;k<faces.length;k++) {
+            double[] d=faces[k],v=ups[k],u=cross(v,d);
+            mask&=~(1<<worldFace(d));
+            mesh.fitted(plus(middle,scale(d,extent(a,side,half,d))),d,u,v,extent(a,side,half,u),extent(a,side,half,v),covers[k]);
+        }
+        double[] lo=new double[3],hi=new double[3];
+        for(int i=0;i<3;i++) {
+            double x0=CENTRE[i]+a.stem[i]*s0+a.run[i]*r0+side[i]*c0,x1=CENTRE[i]+a.stem[i]*s1+a.run[i]*r1+side[i]*c1;
+            lo[i]=Math.min(x0,x1);hi[i]=Math.max(x0,x1);
+        }
+        mesh.box(lo,hi,mask,material);
+    }
+    /** The slab's half extent along the unit axis {@code d} (one of the actuator's axes, either way). */
+    private static double extent(Actuator a,double[] side,double[] half,double[] d){return Math.abs(d[0]*a.stem[0]+d[1]*a.stem[1]+d[2]*a.stem[2])*half[0]+Math.abs(d[0]*a.run[0]+d[1]*a.run[1]+d[2]*a.run[2])*half[1]+Math.abs(d[0]*side[0]+d[1]*side[1]+d[2]*side[2])*half[2];}
+    /** The box face bit (-x, +x, -y, +y, -z, +z) looking along the axis-aligned unit {@code d}. */
+    private static int worldFace(double[] d){int axis=Math.abs(d[0])>.5?0:Math.abs(d[1])>.5?1:2;return 2*axis+(d[axis]>0?1:0);}
     /** An axis-aligned box from {@code s0} to {@code s1} along the stem, {@code r0} to {@code r1} along the run and {@code c0} to {@code c1} across it. */
     private static void slab(Mesh mesh,Actuator a,double s0,double s1,double r0,double r1,double c0,double c1,Material material) {
         var side=cross(a.run,a.stem);double[] lo=new double[3],hi=new double[3];
@@ -233,8 +337,8 @@ public final class ValveGeometry {
         double bonnet=Math.max(.075,.19*od),yoke=Math.max(.22,.42*od)+.14,casing=Math.min(.96,Math.max(.34,.30+.75*od));
         double shoulder=.82*r,seat=r+bonnet,top=seat+yoke,rc=casing/2;
         int n=Math.max(16,PipeSizes.sides(casing));
-        mesh.frustum(f,.48*r,.30*r,shoulder,seat,12,Material.MACHINE);
-        mesh.annulus(f,0,.30*r,seat,12,1,Material.MACHINE);
+        mesh.frustum(f,.48*r,.30*r,shoulder,seat,12,Material.VALVE_BODY);
+        mesh.annulus(f,0,.30*r,seat,12,1,Material.VALVE_BODY);
         mesh.ring(f,.28*r,.54*r,seat-.035,seat+.015,12,3,Material.FLANGE);
         mesh.bolts(f,od,.29*r,.54*r,seat+.015,1,Material.BOLT);
         double leg=Math.max(.016,.045*casing),spread=Math.max(.045,.28*r);var across=f.side();

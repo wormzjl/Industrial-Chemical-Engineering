@@ -21,6 +21,11 @@ import static org.junit.jupiter.api.Assertions.*;
  * <p>Rack cells placed together (RACK_JUNCTION_PLAN J1 and J2): the shape each takes once, as it is placed, from the
  * racks whose runs point into it and the player's look, one test per row of the J2 table; groups and turns built block
  * by block; and the steel they draw.</p>
+ *
+ * <p>Vertical racks (batch 2026-12-01-equipment-visual-refinements, VERTICAL_RACK_PLAN: L1, S2, J-a, owner D4): their
+ * lanes meet a horizontal rack's risers and drops straight, at every position and width; up to four risers share a
+ * cell's level, never with a lane passing along it; their steel, guides and lugs stay clear of every lane; a steep look,
+ * or a tower below or above, places one, facing what it continues; aiming and the placement preview.</p>
  */
 class PipeRackGeometryTest {
     /** Test sizes as outside codes (1/64 m): 2", the largest of each width, and both sides of the lowered support. */
@@ -86,7 +91,7 @@ class PipeRackGeometryTest {
     @Test
     void everyPairOfLanesInACellKeepsItsClearance() {
         double worst = Double.MAX_VALUE;
-        for (int corner = RackGeometry.STRAIGHT; corner <= RackGeometry.TEE; corner++) {
+        for (int corner = RackGeometry.STRAIGHT; corner <= RackGeometry.VERTICAL; corner++) {
             var rack = new RackGeometry.Rack(NORTH, corner);
             var lanes = lanes(rack);
             var shapes = new ArrayList<List<double[][]>>();
@@ -113,15 +118,31 @@ class PipeRackGeometryTest {
             RackGeometry.BENT_BACK | RackGeometry.BENT_FRONT | RackGeometry.END_BACK | RackGeometry.END_FRONT | RackGeometry.STACKED | RackGeometry.GROUNDED | RackGeometry.RISING,
             RackGeometry.BENT_BACK | RackGeometry.BENT_FRONT | RackGeometry.END_BACK | RackGeometry.END_FRONT | RackGeometry.STACKED | RackGeometry.GROUNDED,
             RackGeometry.BENT_BACK | RackGeometry.BENT_FRONT | RackGeometry.RIGHT_JOINED | RackGeometry.RISING};
+    /**
+     * A tower cell's steel: whole frames at both ends on the ground, braces both ways; a shared frame at each face, a tower
+     * beside it on the left; and a frame at its top end only.
+     */
+    private static final int[] TOWER_FRAMES = {
+            RackGeometry.BENT_BACK | RackGeometry.BENT_FRONT | RackGeometry.END_BACK | RackGeometry.END_FRONT | RackGeometry.GROUNDED | RackGeometry.RISING,
+            RackGeometry.BENT_BACK | RackGeometry.BENT_FRONT | RackGeometry.END_BACK | RackGeometry.END_FRONT | RackGeometry.GROUNDED,
+            RackGeometry.BENT_BACK | RackGeometry.BENT_FRONT | RackGeometry.LEFT_JOINED | RackGeometry.RISING,
+            RackGeometry.BENT_FRONT | RackGeometry.END_FRONT};
+
+    private static int[] frames(int corner) {
+        return corner == RackGeometry.VERTICAL ? TOWER_FRAMES : FRAMES;
+    }
 
     @Test
     void everyLaneStaysInItsBlockAndClearOfTheSteel() {
         for (int facing : new int[]{NORTH, SOUTH, WEST, EAST})
-            for (int corner = RackGeometry.STRAIGHT; corner <= RackGeometry.TEE; corner++) {
+            for (int corner = RackGeometry.STRAIGHT; corner <= RackGeometry.VERTICAL; corner++) {
                 var geometry = new RackGeometry.Rack(facing, corner);
-                for (var lane : lanes(geometry))
-                    for (int steel : FRAMES) {
-                        var rack = new RackGeometry.Rack(facing, corner, steel, RackGeometry.beam(List.of(lane)));
+                for (var alone : lanes(geometry))
+                    for (int joined : corner == RackGeometry.VERTICAL ? new int[]{0, alone.arms()} : new int[]{0})
+                    for (int steel : frames(corner)) {
+                        // A tower's guide stops and lugs stand on the lanes that go on through its faces: joined there.
+                        var lane = new RackGeometry.Lane(alone.option(), alone.width(), alone.arms(), joined, alone.outside());
+                        var rack = new RackGeometry.Rack(facing, corner, steel, RackGeometry.beam(geometry, List.of(lane)));
                         double r = lane.diameter() / 2;
                         // A resting line touches its beam; a chord lies at most 1 mm inside the bend it stands for. A brace
                         // is a square bar: clear of the line by its half diagonal.
@@ -146,14 +167,15 @@ class PipeRackGeometryTest {
         // spool's flange pair where no brace or bent comes near it. No flange or bolt reaches into a member, between
         // bents (no bent, a light frame) as well as at them.
         int[] frames = {FRAMES[0], FRAMES[1], FRAMES[2], 0, RackGeometry.LEFT_JOINED | RackGeometry.RIGHT_JOINED | RackGeometry.STACKED};
+        int[] towers = {TOWER_FRAMES[0], TOWER_FRAMES[1], TOWER_FRAMES[2], TOWER_FRAMES[3], 0};
         int spools = 0;
         for (int facing : new int[]{NORTH, EAST})
-            for (int corner = RackGeometry.STRAIGHT; corner <= RackGeometry.TEE; corner++)
+            for (int corner = RackGeometry.STRAIGHT; corner <= RackGeometry.VERTICAL; corner++)
                 for (var alone : lanes(new RackGeometry.Rack(facing, corner)))
                     for (int joined : new int[]{0, alone.arms()})
-                        for (int steel : frames) {
+                        for (int steel : corner == RackGeometry.VERTICAL ? towers : frames) {
                             var lane = new RackGeometry.Lane(alone.option(), alone.width(), alone.arms(), joined, alone.outside());
-                            var rack = new RackGeometry.Rack(facing, corner, steel, RackGeometry.beam(List.of(lane)));
+                            var rack = new RackGeometry.Rack(facing, corner, steel, RackGeometry.beam(new RackGeometry.Rack(facing, corner), List.of(lane)));
                             boolean spool = RackGeometry.spool(rack, lane, 3 * RackGeometry.position(lane.option()));
                             if (spool) spools++;
                             var members = RackGeometry.steelwork(rack, List.of(lane)).drawn();
@@ -462,6 +484,195 @@ class PipeRackGeometryTest {
     }
 
     // ---- helpers ---------------------------------------------------------------------------------------------------
+
+    // ---- vertical racks (VERTICAL_RACK_PLAN) ---------------------------------------------------------------------------
+
+    private static final int DOWN = 0, UP = 1;
+
+    @Test
+    void aTowersLanesMeetTheRisersAndDropsOfAHorizontalRackStraight() {
+        // L1: a tower's row stands at mid-depth, where a horizontal rack's mid-block riser leaves its top face and a drop
+        // enters its bottom: each riser or drop meets exactly one tower lane of its width, the tower facing either way
+        // along the rack's run.
+        for (int facing : new int[]{NORTH, SOUTH}) {
+            var below = new RackGeometry.Rack(NORTH, RackGeometry.STRAIGHT);
+            var tower = new RackGeometry.Rack(facing, RackGeometry.VERTICAL);
+            for (int code : CODES) {
+                double od = PipeSizes.outsideOf(code);
+                int width = RackGeometry.width(od);
+                for (int p = 0; p + width <= RackGeometry.POSITIONS; p++) {
+                    int option = RackGeometry.option(p, RackGeometry.TIER);
+                    assertTrue(RackGeometry.valid(below, option, width, 1 << SOUTH | 1 << UP), "a riser of " + width);
+                    int riser = RackGeometry.point(below, option, width, od, UP), drop = RackGeometry.point(below, option, width, od, DOWN);
+                    int meets = 0, at = -1;
+                    for (int q = 0; q + width <= RackGeometry.POSITIONS; q++) {
+                        int lane = RackGeometry.option(q, RackGeometry.TIER);
+                        assertTrue(RackGeometry.valid(tower, lane, width, 1 << DOWN | 1 << UP));
+                        if (RackGeometry.point(tower, lane, width, od, DOWN) == riser) {
+                            meets++;
+                            at = q;
+                            assertEquals(drop, RackGeometry.point(tower, lane, width, od, UP), "the same lane meets a drop above it");
+                        }
+                    }
+                    assertEquals(1, meets, "position " + p + " of " + width + ", tower facing " + facing);
+                    assertEquals(facing == NORTH ? p : RackGeometry.POSITIONS - width - p, at);
+                }
+            }
+        }
+    }
+
+    @Test
+    void aTowerTakesItsTierLanesAndTheirExitsOnly() {
+        var tower = new RackGeometry.Rack(NORTH, RackGeometry.VERTICAL);
+        int straight = RackGeometry.option(0, RackGeometry.TIER);
+        assertTrue(RackGeometry.valid(tower, straight, 4, 1 << DOWN | 1 << UP), "up the tower, any width");
+        assertTrue(RackGeometry.valid(tower, straight, 4, 1 << DOWN | 1 << NORTH), "out of the front at mid-height, any width");
+        assertTrue(RackGeometry.valid(tower, straight, 1, 1 << UP | 1 << SOUTH), "out of the back");
+        assertTrue(RackGeometry.valid(tower, straight, 1, 1 << UP | 1 << WEST), "flat out of a side");
+        assertFalse(RackGeometry.valid(tower, straight, 1, 1 << NORTH | 1 << SOUTH), "no lane without an arm on the run");
+        assertFalse(RackGeometry.valid(tower, RackGeometry.option(0, RackGeometry.ABOVE), 1, 1 << DOWN | 1 << WEST), "nothing in front of the row");
+        assertFalse(RackGeometry.valid(tower, RackGeometry.crossing(RackGeometry.ABOVE), 1, 1 << WEST | 1 << EAST), "no crossing in a tower");
+        // The tower's points: the row across x at mid-depth (z 1/2), the lane's centre across.
+        var lane = lane(RackGeometry.option(1, RackGeometry.TIER), 1, 1 << DOWN | 1 << UP, 11);
+        var path = RackGeometry.path(tower, lane);
+        assertArrayEquals(new double[]{13 / 32.0, 0, .5}, path.getFirst(), 1e-12);
+        assertArrayEquals(new double[]{13 / 32.0, 1, .5}, path.getLast(), 1e-12);
+        var front = RackGeometry.facePoint(tower, lane(RackGeometry.option(1, RackGeometry.TIER), 1, 1 << DOWN | 1 << NORTH, 11), NORTH);
+        assertArrayEquals(new double[]{13 / 32.0, .5, 0}, front, 1e-12, "out of the front at mid-height");
+        // A side exit closes the positions between it and its side, as on the tier.
+        var flat = lane(RackGeometry.option(2, RackGeometry.TIER), 1, 1 << UP | 1 << WEST, 11);
+        assertFalse(RackGeometry.fits(tower, List.of(lane), flat), "position 2 cannot leave west past position 1");
+        assertTrue(RackGeometry.fits(tower, List.of(lane), lane(RackGeometry.option(2, RackGeometry.TIER), 1, 1 << UP | 1 << EAST, 11)), "but east it can");
+        assertEquals(1, RackGeometry.runAxis(tower), "its run is up");
+        assertEquals(2, RackGeometry.runAxis(new RackGeometry.Rack(NORTH, RackGeometry.STRAIGHT)));
+    }
+
+    @Test
+    void upToFourRisersShareACellButNeverWithALanePassingAlongTheirLevel() {
+        var rack = new RackGeometry.Rack(NORTH, RackGeometry.STRAIGHT);
+        var risers = new ArrayList<RackGeometry.Lane>();
+        var drops = new ArrayList<RackGeometry.Lane>();
+        for (int p = 0; p < RackGeometry.POSITIONS; p++) {
+            var riser = lane(RackGeometry.option(p, RackGeometry.TIER), 1, 1 << (p % 2 == 0 ? SOUTH : NORTH) | 1 << UP, 11);
+            assertTrue(RackGeometry.fits(rack, risers, riser), "riser " + p + " beside " + risers);
+            risers.add(riser);
+            var drop = lane(RackGeometry.option(p, RackGeometry.TIER), 1, 1 << SOUTH | 1 << DOWN, 11);
+            assertTrue(RackGeometry.fits(rack, drops, drop), "drop " + p);
+            drops.add(drop);
+        }
+        var one = List.of(risers.get(3));
+        assertFalse(RackGeometry.fits(rack, one, lane(RackGeometry.crossing(RackGeometry.ABOVE), 1, 1 << WEST | 1 << EAST, 11)), "a crossing over a riser");
+        assertFalse(RackGeometry.open(rack, one, RackGeometry.crossing(RackGeometry.ABOVE), 1, SMALL));
+        assertTrue(RackGeometry.open(rack, one, RackGeometry.crossing(RackGeometry.BELOW), 1, SMALL), "the level below stays free");
+        assertFalse(RackGeometry.fits(rack, one, lane(RackGeometry.option(0, RackGeometry.ABOVE), 1, 1 << SOUTH | 1 << WEST, 11)), "an arm over the tier beside a riser");
+        assertFalse(RackGeometry.fits(rack, List.of(lane(RackGeometry.option(0, RackGeometry.ABOVE), 1, 1 << SOUTH | 1 << WEST, 11)), risers.get(3)), "nor the other way");
+        assertTrue(RackGeometry.fits(rack, one, drops.get(0)), "a riser and a drop at other positions, as before");
+        assertFalse(RackGeometry.fits(rack, one, lane(RackGeometry.option(3, RackGeometry.TIER), 1, 1 << NORTH | 1 << UP, 11)), "two risers on one position");
+    }
+
+    /** A tower of vertical cells facing {@code facing} at x {@code x}, z 0, from y {@code from} to {@code to}. */
+    private static void tower(Map<Cell, RackGeometry.Rack> world, int x, int from, int to, int facing) {
+        for (int y = from; y <= to; y++) world.put(new Cell(x, y, 0), new RackGeometry.Rack(facing, RackGeometry.VERTICAL));
+    }
+
+    private static int towerSteel(Map<Cell, RackGeometry.Rack> world, Cell cell) {
+        return RackGeometry.steel(around(world, cell), world.get(cell), cell.y(), 0);
+    }
+
+    @Test
+    void aTowerStandsAGuideFrameEveryThirdBlockAndWholeOnesAtItsEnds() {
+        var world = new HashMap<Cell, RackGeometry.Rack>();
+        tower(world, 0, 0, 7, NORTH);
+        int mask = RackGeometry.BENT_BACK | RackGeometry.BENT_FRONT | RackGeometry.END_BACK | RackGeometry.END_FRONT | RackGeometry.GROUNDED;
+        assertEquals(RackGeometry.BENT_BACK | RackGeometry.END_BACK | RackGeometry.GROUNDED, towerSteel(world, new Cell(0, 0, 0)) & mask, "the base: whole, on the ground");
+        assertEquals(0, towerSteel(world, new Cell(0, 1, 0)) & mask);
+        assertEquals(RackGeometry.BENT_FRONT, towerSteel(world, new Cell(0, 2, 0)) & mask, "half of the frame at y 3");
+        assertEquals(RackGeometry.BENT_BACK, towerSteel(world, new Cell(0, 3, 0)) & mask, "its other half");
+        assertEquals(RackGeometry.BENT_FRONT | RackGeometry.END_FRONT, towerSteel(world, new Cell(0, 7, 0)) & mask, "the top: whole");
+        // A horizontal rack under it carries it; a tower beside it along its row joins it; a tower across it does not.
+        world.put(new Cell(0, -1, 0), new RackGeometry.Rack(NORTH, RackGeometry.STRAIGHT));
+        assertEquals(RackGeometry.END_BACK | RackGeometry.BENT_BACK, towerSteel(world, new Cell(0, 0, 0)) & mask, "on a rack: no pedestals");
+        int under = steel(world, new Cell(0, -1, 0));
+        assertTrue((under & RackGeometry.TOWER) != 0 && (under & RackGeometry.STACKED) != 0, "the rack under it stands posts up to its top");
+        tower(world, 1, 0, 7, SOUTH);
+        assertEquals(RackGeometry.RIGHT_JOINED, towerSteel(world, new Cell(0, 4, 0)) & (RackGeometry.LEFT_JOINED | RackGeometry.RIGHT_JOINED), "facing north, east is its right");
+        tower(world, -1, 0, 7, EAST);
+        assertEquals(0, towerSteel(world, new Cell(0, 4, 0)) & RackGeometry.LEFT_JOINED, "a tower across its row does not join it");
+        // A straight run that meets a tower's foot ends there with a whole bent: the tower does not continue it.
+        var run = new HashMap<Cell, RackGeometry.Rack>();
+        run(run, new Cell(0, 0, 1), SOUTH, 3);
+        tower(run, 0, 0, 3, EAST);
+        assertTrue((steel(run, new Cell(0, 0, 1)) & (RackGeometry.END_FRONT | RackGeometry.END_BACK)) != 0, "the run ends against the tower with a whole bent");
+    }
+
+    @Test
+    void aTowersSteelStaysInItsBlockAndCarriesItsLines() {
+        for (int steel : TOWER_FRAMES) {
+            var rack = new RackGeometry.Rack(NORTH, RackGeometry.VERTICAL, steel, RackGeometry.BEAM_TOP);
+            for (var member : RackGeometry.steelwork(rack, List.of()).drawn())
+                for (var p : new double[][]{member.a(), member.b()})
+                    for (double v : p) assertTrue(v >= -1e-9 && v <= 1 + 1e-9, "steel " + steel + " leaves its block");
+            assertFalse(RackGeometry.members(rack).isEmpty(), "legs and frames are solid");
+        }
+        // The lugs at the base carry a line rising straight through; a guide stop reaches each line that goes on.
+        var straight = new RackGeometry.Lane(RackGeometry.option(1, RackGeometry.TIER), 1, 1 << DOWN | 1 << UP, 1 << DOWN | 1 << UP, 11);
+        var base = new RackGeometry.Rack(NORTH, RackGeometry.VERTICAL, TOWER_FRAMES[0], RackGeometry.BEAM_TOP);
+        assertEquals(RackGeometry.steelwork(base, List.of()).drawn().size() + 4, RackGeometry.steelwork(base, List.of(straight)).drawn().size(), "two lugs at the base, two stops at the top");
+        assertFalse(RackGeometry.spool(base, straight, 3), "a tower's lines run welded: no spool flanges among its stops");
+    }
+
+    @Test
+    void aSteepLookOrATowerBelowPlacesAVerticalRackFacingWhatItContinues() {
+        var empty = new HashMap<Cell, RackGeometry.Rack>();
+        assertEquals(new RackGeometry.Rack(EAST, RackGeometry.VERTICAL), RackGeometry.placed(around(empty, O), EAST, true, false), "a steep look: a tower facing the look");
+        assertEquals(new RackGeometry.Rack(EAST, RackGeometry.STRAIGHT), RackGeometry.placed(around(empty, O), EAST, false, false), "a level look: a horizontal rack");
+        assertTrue(RackGeometry.steep(-61) && RackGeometry.steep(61) && !RackGeometry.steep(59) && !RackGeometry.steep(-45));
+        var world = new HashMap<Cell, RackGeometry.Rack>();
+        tower(world, 0, -3, -1, EAST);
+        assertEquals(new RackGeometry.Rack(EAST, RackGeometry.VERTICAL), RackGeometry.placed(around(world, O), NORTH, false, false), "on a tower: it goes on, facing it");
+        assertEquals(new RackGeometry.Rack(EAST, RackGeometry.STRAIGHT), RackGeometry.placed(around(world, O), NORTH, false, true), "sneaking: a horizontal rack, run on the tower's axis");
+        assertEquals(new RackGeometry.Rack(WEST, RackGeometry.STRAIGHT), RackGeometry.placed(around(world, O), WEST, false, true), "the look where it lies on that axis");
+        assertEquals(new RackGeometry.Rack(NORTH, RackGeometry.VERTICAL), RackGeometry.placed(around(world, O), NORTH, true, true), "steep and sneaking: plain, along the look");
+        var rack = new HashMap<Cell, RackGeometry.Rack>();
+        rack.put(new Cell(0, -1, 0), new RackGeometry.Rack(NORTH, RackGeometry.STRAIGHT));
+        assertEquals(new RackGeometry.Rack(NORTH, RackGeometry.VERTICAL), RackGeometry.placed(around(rack, O), EAST, true, false), "on a rack: its positions meet the row");
+        assertEquals(new RackGeometry.Rack(SOUTH, RackGeometry.VERTICAL), RackGeometry.placed(around(rack, O), SOUTH, true, false), "or its opposite, along the look");
+        // A tower beside a cell is no feed: a level look places a horizontal rack along the look.
+        var beside = new HashMap<Cell, RackGeometry.Rack>();
+        tower(beside, 1, 0, 2, NORTH);
+        assertEquals(new RackGeometry.Rack(NORTH, RackGeometry.STRAIGHT), RackGeometry.placed(around(beside, O), NORTH, false, false));
+        // Built block by block: a steep look starts the tower, level looks continue it.
+        var built = new HashMap<Cell, RackGeometry.Rack>();
+        built.put(O, RackGeometry.placed(around(built, O), SOUTH, true, false));
+        for (int y = 1; y < 4; y++) built.put(new Cell(0, y, 0), RackGeometry.placed(around(built, new Cell(0, y, 0)), y % 2 == 0 ? EAST : WEST, false, false));
+        for (int y = 0; y < 4; y++) assertEquals(new RackGeometry.Rack(SOUTH, RackGeometry.VERTICAL), built.get(new Cell(0, y, 0)));
+    }
+
+    @Test
+    void aimingAtATowerStartsThroughTheNearerEndAtTheNearestPosition() {
+        // Facing north, the row runs west to east across x at z 1/2; the lower half aims down, the upper half up.
+        var tower = new RackGeometry.Rack(NORTH, RackGeometry.VERTICAL);
+        assertEquals(new RackGeometry.Aim(RackGeometry.option(3, RackGeometry.TIER), DOWN, UP, true), RackGeometry.aim(tower, List.of(), SMALL, new double[]{.8, .2, .5}));
+        assertEquals(new RackGeometry.Aim(RackGeometry.option(0, RackGeometry.TIER), UP, DOWN, true), RackGeometry.aim(tower, List.of(), SMALL, new double[]{.2, .9, .5}));
+        var taken = List.of(lane(RackGeometry.option(3, RackGeometry.TIER), 1, 1 << DOWN | 1 << UP, 4));
+        assertEquals(new RackGeometry.Aim(RackGeometry.option(2, RackGeometry.TIER), DOWN, UP, true), RackGeometry.aim(tower, taken, SMALL, new double[]{.8, .2, .5}), "the nearest free one");
+    }
+
+    @Test
+    void thePreviewDrawsTheFrameTheRowAndTheMarksInsideTheCell() {
+        for (int corner : new int[]{RackGeometry.STRAIGHT, RackGeometry.VERTICAL}) {
+            var rack = new RackGeometry.Rack(NORTH, corner, RackGeometry.BENT_BACK | RackGeometry.BENT_FRONT | RackGeometry.END_BACK | RackGeometry.END_FRONT | RackGeometry.GROUNDED, RackGeometry.BEAM_TOP);
+            var preview = RackGeometry.preview(rack);
+            assertFalse(preview.frame().isEmpty() || preview.row().isEmpty() || preview.marks().isEmpty(), "shape " + corner);
+            for (var list : List.of(preview.frame(), preview.row(), preview.marks()))
+                for (var polygon : list)
+                    for (double v : polygon.positions()) assertTrue(v >= -1e-9 && v <= 1 + 1e-9, "shape " + corner + ": the preview leaves its cell");
+            // Position 0 is among the marks, at the left of the row as seen along the facing (west, facing north).
+            double west = 1;
+            for (var polygon : preview.marks()) west = Math.min(west, bounds(polygon.positions())[0]);
+            assertEquals(6.5 / 32, west, 1e-9, "shape " + corner + ": position 0's bar at the west");
+        }
+    }
 
     private static RackGeometry.Lane lane(int option, int width, int arms, int code) {
         return new RackGeometry.Lane(option, width, arms, 0, code);

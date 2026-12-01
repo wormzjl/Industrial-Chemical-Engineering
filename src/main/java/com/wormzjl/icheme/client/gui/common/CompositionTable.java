@@ -17,20 +17,48 @@ import java.util.function.Function;
 /** Banded component rows or a short message on composition glass. */
 public final class CompositionTable {
     static final int PITCH = 12, GAP = 8, PAD = 5, CELL_MAX = 60;
+    /** The room a folding heading's mark takes before its text, px. */
+    static final int MARK = 8;
 
     private final List<String[]> rows;
     /** Each row's component id (null for the heading, a message or a row that names none) and its hover ("" for none). */
     private final List<String> ids, hints;
+    /** A table that folds under its heading (a stream's Contents): its mark, and whether its rows show. */
+    private final boolean folding, open;
 
     private CompositionTable(List<String[]> rows) {
         this(rows, java.util.Collections.nCopies(rows.size(), null), java.util.Collections.nCopies(rows.size(), ""));
     }
 
     private CompositionTable(List<String[]> rows, List<String> ids, List<String> hints) {
+        this(rows, ids, hints, false, true);
+    }
+
+    private CompositionTable(List<String[]> rows, List<String> ids, List<String> hints, boolean folding, boolean open) {
         if (ids.size() != rows.size() || hints.size() != rows.size()) throw new IllegalArgumentException("A table's ids and hovers on its rows");
         this.rows = List.copyOf(rows);
         this.ids = java.util.Collections.unmodifiableList(new ArrayList<>(ids));
         this.hints = List.copyOf(hints);
+        this.folding = folding;
+        this.open = open;
+    }
+
+    /**
+     * These rows folding under their heading (owner, 2026-12-01: "tags display should be collapsed as default"): a mark
+     * before the heading, the rows shown only while {@code open}.
+     */
+    public CompositionTable folding(boolean open) {
+        return new CompositionTable(rows, ids, hints, true, open);
+    }
+
+    /** Whether the table folds under its heading. */
+    boolean folds() {
+        return folding;
+    }
+
+    /** Whether its rows show: a table that does not fold always stands open. */
+    boolean open() {
+        return open;
     }
 
     /** Rows of three cells, the first the heading, each with its hover ({@code hints} on the same rows, "" for none). */
@@ -47,7 +75,7 @@ public final class CompositionTable {
             var text = hint.apply(id);
             next.set(i, text == null ? "" : text);
         }
-        return new CompositionTable(rows, ids, next);
+        return new CompositionTable(rows, ids, next, folding, open);
     }
 
     /** Each row's component id, in row order (null for the heading or a message). */
@@ -97,8 +125,16 @@ public final class CompositionTable {
     }
 
     Placed place(int width, Measure m) {
-        return place(rows, width, m, true, new int[0], List.of()).withHints(hints);
+        // A folded table shows its heading's name alone; an open one its rows under its heading.
+        if (folding && !open)
+            return place(List.<String[]>of(new String[]{rows.getFirst()[0]}), width, m, true, new int[0], List.of())
+                    .withHints(List.of(hints.getFirst())).withMark(Mark.CLOSED);
+        var placed = place(rows, width, m, true, new int[0], List.of()).withHints(hints);
+        return folding ? placed.withMark(Mark.OPEN) : placed;
     }
+
+    /** A folding heading's mark: none, closed (pointing right) or open (pointing down). */
+    enum Mark { NONE, CLOSED, OPEN }
 
     private record Line(List<List<String>> cells, int height, int colour, List<String> note, boolean stacked) {
     }
@@ -108,14 +144,29 @@ public final class CompositionTable {
         private final List<Line> lines;
         private final int height;
         private final List<String> hints;
+        private final Mark mark;
         private Placed(int[] widths, List<Line> lines, int height) {
-            this(widths, lines, height, java.util.Collections.nCopies(lines.size(), ""));
+            this(widths, lines, height, java.util.Collections.nCopies(lines.size(), ""), Mark.NONE);
         }
-        private Placed(int[] widths, List<Line> lines, int height, List<String> hints) {
+        private Placed(int[] widths, List<Line> lines, int height, List<String> hints, Mark mark) {
             this.widths = widths;
             this.lines = List.copyOf(lines);
             this.height = height;
             this.hints = List.copyOf(hints);
+            this.mark = mark;
+        }
+
+        Placed withMark(Mark value) {
+            return new Placed(widths, lines, height, hints, value);
+        }
+
+        /** The heading's mark: a folding table opens and closes on its heading line. */
+        Mark mark() {
+            return mark;
+        }
+
+        int headingHeight() {
+            return lines.getFirst().height();
         }
 
         /** Whether a cell's line is wider than its column on {@code m} (a cut): the gates' check. */
@@ -130,7 +181,7 @@ public final class CompositionTable {
         }
 
         Placed withHints(List<String> value) {
-            return new Placed(widths, lines, height, value);
+            return new Placed(widths, lines, height, value, mark);
         }
 
         /** The hover of the row at {@code y} from the table's top (a row's band reaches 2 px above its text), or null. */
@@ -166,13 +217,25 @@ public final class CompositionTable {
                 boolean header = row == 0;
                 if (row > 0 && row % 2 == 0) c.fill(box.x(), y - 2, box.right(), y + line.height() - 2, DialogColumns.BAND);
                 int x = box.x() + 3;
+                // A folding heading's mark before its name: pointing right while closed, down while open.
+                int indent = header && mark != Mark.NONE ? MARK : 0;
+                if (indent > 0) {
+                    int markX = x, markY = y + 1;
+                    boolean closed = mark == Mark.CLOSED;
+                    c.batch(() -> {
+                        for (int k = 0; k < 3; k++) {
+                            if (closed) c.fill(markX + k, markY + k, markX + k + 1, markY + 6 - k, Palette.MUTED);
+                            else c.fill(markX + k, markY + 1 + k, markX + 6 - k, markY + 2 + k, Palette.MUTED);
+                        }
+                    });
+                }
                 for (int i = 0; i < line.cells().size(); i++) {
                     int dy = line.stacked() && i > 0 ? line.cells().getFirst().size() * PITCH : 0;
                     int colour = header ? (i == 0 && selectedPhase ? Palette.ACCENT : Palette.MUTED)
                             : i == 0 ? line.colour() : Palette.ACCENT;
                     int right = x + widths[i];
                     for (var cell : line.cells().get(i)) {
-                        c.text(cell, i == 0 ? x : right - PAD - m.width(cell), y + dy, colour);
+                        c.text(cell, i == 0 ? x + indent : right - PAD - m.width(cell), y + dy, colour);
                         dy += PITCH;
                     }
                     x += widths[i];

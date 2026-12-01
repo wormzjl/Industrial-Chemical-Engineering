@@ -56,11 +56,11 @@ public final class CoolingOverview {
         var readings = new ArrayList<Column.Row>();
         var accepted = meters.meters();
         if (airCooler) {
-            addReading(readings, accepted, "duty", "tower_cooling_duty", "kW", texts);
+            addReading(readings, accepted, "duty", "heat_target.duty", "kW", texts);
             addReading(readings, accepted, "pressure_drop", "pressure_drop", meters.pressureUnit().symbol(), texts);
         } else {
             String flowUnit = meters.flowRateUnit().unit("kg");
-            addReading(readings, accepted, "tower_cooling_duty", "tower_cooling_duty", "kW", texts);
+            addReading(readings, accepted, "tower_cooling_duty", "heat_target.duty", "kW", texts);
             addReading(readings, accepted, "tower_evaporation", "tower_evaporation", flowUnit, texts);
             if (accepted.stream().anyMatch(meter -> meter.key().equals("tower_other_losses"))) {
                 addReading(readings, accepted, "tower_other_losses", "tower_other_losses", flowUnit, texts);
@@ -93,6 +93,8 @@ public final class CoolingOverview {
         return new Column.Group(texts.get(KEY + "key_data"), null, List.of(
                 temperature("inlet_temperature", KEY + "inlet_temperature", flowingTemperature(inlet), unit, texts),
                 temperature("outlet_temperature", KEY + "outlet_temperature", flowingTemperature(outlet), unit, texts),
+                // The process stream's flow beside its temperatures (owner, 2026-12-01).
+                processFlow(inlet != null ? inlet : outlet, meters.flowRateUnit(), texts),
                 new Column.Reading("reading:inlet_pressure", texts.get(KEY + "inlet_pressure"),
                         inletPressure == null ? UNAVAILABLE : pressureUnit.number(inletPressure), pressureUnit.symbol(), null)));
     }
@@ -146,6 +148,12 @@ public final class CoolingOverview {
             if (sample != null && sample.role().equals(PhasePort.SPRAY.name())) return sample;
         }
         return null;
+    }
+
+    private static Column.Reading processFlow(@Nullable FluidView.Port port, FlowRateUnit unit, HeatControlColumn.Texts texts) {
+        return new Column.Reading("reading:flow", texts.get("overview.flow_rate"),
+                port == null ? UNAVAILABLE : DeviceMeters.value(unit.display(Math.abs(port.massFlow()))), unit.unit("kg"),
+                texts.get("overview.flow_rate.hint"));
     }
 
     private static @Nullable Double flowingTemperature(@Nullable FluidView.Port port) {

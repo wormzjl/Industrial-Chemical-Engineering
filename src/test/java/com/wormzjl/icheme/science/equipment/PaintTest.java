@@ -65,8 +65,18 @@ class PaintTest {
                 Mesh.Material.INSTRUMENT_JUNCTION_COVER, Mesh.Material.STACK_SAMPLING_COVER,
                 Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING,
                 // A large motor's louvres (batch 2026-11-15-equipment-visual-design): painted as its panels are.
-                Mesh.Material.MOTOR_LOUVRE);
-        var structure = EnumSet.of(Mesh.Material.SUPPORT, Mesh.Material.STEELWORK, Mesh.Material.PUMP_BASE, Mesh.Material.PUMP_CHANNEL);
+                Mesh.Material.MOTOR_LOUVRE,
+                // The families split from the machine and cladding sprites (batch 2026-12-01-equipment-visual-refinements,
+                // TEXTURE_FAMILIES_REVIEW.md): body paint, as the sites they took over.
+                Mesh.Material.DUCT, Mesh.Material.CONVEYOR, Mesh.Material.FAN_HOUSING, Mesh.Material.BURNER, Mesh.Material.CABINET,
+                Mesh.Material.TRANSFORMER, Mesh.Material.GEARBOX_CASING, Mesh.Material.COMPRESSOR_FRAME, Mesh.Material.VALVE_BODY,
+                // Features placed once on their part (ROTATING_TEXTURES_REVIEW.md): body paint, as the parts they sit on.
+                Mesh.Material.GEARBOX_FINS, Mesh.Material.GEARBOX_FLANGE, Mesh.Material.GEARBOX_COVER, Mesh.Material.COMPRESSOR_DOOR,
+                Mesh.Material.CABINET_DOOR, Mesh.Material.VALVE_ARROW, Mesh.Material.GENERATOR_BOX,
+                Mesh.Material.GENERATOR_GRILLE);
+        // The fan guards were steelwork: structure paint.
+        var structure = EnumSet.of(Mesh.Material.SUPPORT, Mesh.Material.STEELWORK, Mesh.Material.PUMP_BASE, Mesh.Material.PUMP_CHANNEL,
+                Mesh.Material.FAN_GUARD);
         for (var material : Mesh.Material.values())
             assertEquals(body.contains(material) ? Paint.BODY : structure.contains(material) ? Paint.STRUCTURE : -1, material.channel(), material.name());
     }

@@ -104,7 +104,7 @@ final class ServiceSurface {
     /** Outward support face with the full rear mounting footprint, optionally the first saddle. */
     double[] support(double y, boolean first, List<double[]> clearances) {
         var choices = new ArrayList<double[]>();
-        var allowed = Set.of(Material.SUPPORT, Material.STEELWORK, Material.CONCRETE);
+        var allowed = Set.of(Material.SUPPORT, Material.STEELWORK, Material.FAN_GUARD, Material.CONCRETE);
         for (var polygon : polygons) {
             if (!allowed.contains(polygon.material())) continue;
             var p = polygon.positions();

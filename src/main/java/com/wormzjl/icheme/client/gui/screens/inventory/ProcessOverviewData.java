@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.client.gui.screens.inventory;
 
+import com.wormzjl.icheme.client.gui.common.StreamNames;
 import com.wormzjl.icheme.client.gui.common.ConverterDoor;
 import com.wormzjl.icheme.client.gui.common.DeviceMeters;
 import com.wormzjl.icheme.client.gui.common.DeviceTour;
@@ -224,11 +225,29 @@ final class ProcessOverviewData {
         var readings = view == null ? List.<FluidView.VesselNozzle>of()
                 : view.tank() != null ? view.tank().nozzles() : view.boundaryNozzles();
         var ports = new ArrayList<ProcessEquipmentFigure.Port>();
+        // A reservoir's streams by what they carry, a face only where two share a name (owner, 2026-12-01); a connection
+        // with no stream by its face. The drawing marks each at its face.
+        var weights = data == null ? List.<Double>of() : data.molecularWeights();
+        var streams = new ArrayList<StreamNames.Stream>();
+        if (isReservoir()) for (var reading : readings) {
+            String face = reading.face().name().toLowerCase(Locale.ROOT);
+            String where = texts.get("face." + face);
+            if (reading.entering() != null)
+                streams.add(new StreamNames.Stream("face/" + face + "/in", StreamNames.fluid(reading.entering().phaseMoles(), weights), true, where));
+            if (reading.leaving() != null)
+                streams.add(new StreamNames.Stream("face/" + face + "/out", StreamNames.fluid(reading.leaving().phaseMoles(), weights), false, where));
+        }
+        var named = StreamNames.names(streams, texts);
         if (isReservoir()) for (var reading : readings) {
             String face = reading.face().name().toLowerCase(Locale.ROOT);
             String key = "face/" + face;
             String label = texts.get("overview.face." + face);
-            VesselOverviewData.addSources(sources, key, label, reading, texts);
+            if (reading.entering() == null && reading.leaving() == null)
+                sources.add(new OverviewSample(key, key, label, false, reading.sampled(), null));
+            if (reading.entering() != null)
+                sources.add(new OverviewSample(key + "/in", key, named.get(key + "/in"), false, true, reading.entering()));
+            if (reading.leaving() != null)
+                sources.add(new OverviewSample(key + "/out", key, named.get(key + "/out"), false, true, reading.leaving()));
             ports.add(new ProcessEquipmentFigure.Port(key, label, label,
                     reading.entering() != null, flowing(reading), nozzleStatus(reading, texts)));
         }

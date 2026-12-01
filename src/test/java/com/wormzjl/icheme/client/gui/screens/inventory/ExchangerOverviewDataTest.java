@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ExchangerOverviewDataTest {
     @Test
-    void aShellMenuReadsTheTubeSideFromItsMixedProduct() {
+    void aShellMenuReadsTheTubeSideAtItsNozzlesAndTheMixedProductAtTheTee() {
         var feed = port("TUBE_INLET", 375.15, 450_000.0, 6);
         var product = port("TUBE_OUTLET", 419.95, 428_000.0, 6);
         var nozzleInlet = port("TUBE_INLET", 375.15, 449_000.0, 4.92);
@@ -36,8 +36,11 @@ class ExchangerOverviewDataTest {
         assertSame(shellOutlet, overview.sources().getLast().port());
         assertEquals(ExchangerFigure.Flow.IN, overview.figure().branch().flow());
         var view = new FluidView(1, 0, 0, 0, "", null, 0, List.of()).withHeat(heat);
-        assertEquals(419.95, data.readings(view, Side.TUBE).outletKelvin());
-        assertEquals(22_000.0, data.readings(view, Side.TUBE).pressureDropPa());
+        // The Tube section reads its own nozzles (owner, 2026-12-01: individual sections); the bypass section the tees.
+        assertEquals(429.79, data.readings(view, Side.TUBE).outletKelvin());
+        assertEquals(20_000.0, data.readings(view, Side.TUBE).pressureDropPa());
+        assertEquals(419.95, data.stream(view).mixedKelvin(), "the mixed product at the outlet tee");
+        assertEquals(6.0, data.stream(view).feedFlow(), "the whole stream at the inlet tee");
         assertEquals(-630_000.0, data.readings(view, Side.SHELL).dutyWatt());
     }
 

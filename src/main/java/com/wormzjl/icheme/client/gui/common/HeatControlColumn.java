@@ -77,6 +77,14 @@ public final class HeatControlColumn {
             return unit() == HeatSides.Unit.KETTLE && side() == HeatSides.Side.SHELL;
         }
 
+        /**
+         * Whether a column sets this side's flow (owner, 2026-12-01: "Automatic for columns"): the server names its actuator
+         * {@code column_valve}, or {@code column} while its flow station is not complete.
+         */
+        boolean served() {
+            return heat.actuator().equals("column_valve") || heat.actuator().equals("column");
+        }
+
         /** Whether the switch stands at On: a heater's burners lit, an air cooler's fans running, a controller holding a target. */
         boolean on() {
             return burners() || fans() ? powerOn : mode != HeatUnit.Mode.OFF;
@@ -112,6 +120,9 @@ public final class HeatControlColumn {
         var left = new ArrayList<Column.Row>(sideSelector(in, t));
         var right = new ArrayList<Column.Row>();
         if (in.pool()) left.add(new Column.Paragraph(t.get("pool_note"), Palette.MUTED));
+        // A side a column serves: the column sets its flow, no switch, mode or set point of the player's.
+        else if (in.served()) left.add(new Column.Group(t.get("heat_group.control"), t.get("heat_target." + columnTexts(in.unit()) + ".hint"),
+                List.of(new Column.Paragraph(t.get("heat_served"), Palette.TEXT))));
         else if (in.burners() || in.controllable()) {
             boolean on = in.on();
             String actuator = t.get("heat_actuator." + actuator(in)), hints = in.burners() ? "heat_switch.burners_" : in.fans() ? "heat_switch.fans_" : "heat_switch.";
@@ -123,7 +134,7 @@ public final class HeatControlColumn {
             if (on && in.controllable()) {
                 var targets = new ArrayList<Column.Row>();
                 for (var key : targets(in))
-                    targets.add(new Column.Choice(t.get("heat_target." + key), t.get("heat_target." + (key.equals("column") ? columnTexts(in.unit()) : key) + ".hint", actuator), key.equals(target(in)), in.canEdit() ? "target:" + key : null));
+                    targets.add(new Column.Choice(t.get("heat_target." + key), t.get("heat_target." + key + ".hint", actuator), key.equals(target(in)), in.canEdit() ? "target:" + key : null));
                 left.add(new Column.Group(t.get("heat_group.target"), t.get("heat_group.target.hint"), targets));
             }
             var settings = settings(in, t);
@@ -139,10 +150,10 @@ public final class HeatControlColumn {
             if (effort != null) {
                 acting.add(new Column.Bar(Math.clamp(effort, 0, 1)));
                 acting.add(new Column.Line(t.get("heat_effort." + now, Format.number(effort * 100)), Palette.TEXT));
-            } else if (now.equals("feed_valve") && in.mode() == HeatUnit.Mode.COLUMN) {
-                // The column sets the water's flow (U2): this feed as its port reads it.
+            } else if (now.equals("column_valve") || now.equals("column")) {
+                // The column sets the side's flow (U2, W4), or its line does while its station is not complete: this feed as its port reads it.
                 var own = in.heat().port(HeatDiagram.roles(in.unit(), in.side()).getFirst());
-                acting.add(new Column.Line(t.get("heat_effort.column", own == null ? "—" : Format.number(Math.abs(own.massFlow()))), Palette.TEXT));
+                acting.add(new Column.Line(t.get("heat_effort." + now, own == null ? "—" : Format.number(Math.abs(own.massFlow()))), Palette.TEXT));
             } else if (now.equals("feed_valve")) {
                 double r = measuredRatio(in);
                 acting.add(new Column.Line(t.get("heat_effort.feed_valve", Double.isFinite(r) ? Format.number(r) : "—"), Palette.TEXT));
@@ -151,7 +162,7 @@ public final class HeatControlColumn {
         String note = linesNote(in, t);
         if (note != null) acting.add(new Column.Paragraph(note, Palette.WARN));
         // Check lines (W8) where the drafted target needs lines: a bypass, or a ratio's feed valve.
-        if (in.canEdit() && in.heat().lines() != null && in.mode() != HeatUnit.Mode.OFF)
+        if (in.canEdit() && in.heat().lines() != null && (in.served() || in.mode() != HeatUnit.Mode.OFF))
             acting.add(new Column.Buttons(List.of(new Column.Button("check_lines", t.get("check_lines"), true, t.get("check_lines.hint")))));
         // The plate names what acts: the real valve once the lines are complete, else the internal bypass.
         String plate = now.equals("none") ? "heat_group.lines" : "heat_acting." + now;
@@ -254,20 +265,19 @@ public final class HeatControlColumn {
     /**
      * What a switched-on side holds: the outlet temperature or the duty; an exchanger side also its feed's ratio, an air
      * cooler also a fixed fan speed (owner, 2026-10-28: "AC should have duty ratio mode and target temperature mode as
-     * well"). An exchanger side also the column's (U2): a column condenser's water, whose flow the column sets.
+     * well"). A side a column serves has none: the column sets its flow ({@link Input#served}, owner, 2026-12-01: "Automatic
+     * for columns").
      */
     public static List<String> targets(Input in) {
         return switch (in.unit()) {
-            case EXCHANGER -> in.feedOnly() ? List.of("ratio", "column") : List.of("outlet_temperature", "duty", "ratio", "column");
+            case EXCHANGER -> in.feedOnly() ? List.of("ratio") : List.of("outlet_temperature", "duty", "ratio");
             case AIR_COOLER -> List.of("outlet_temperature", "duty", "fan_speed");
-            // A kettle's tubes also the column's (W4, W5 of batch 2026-11-10-column-failure-modes): a reboiler's utility.
-            case KETTLE -> List.of("outlet_temperature", "duty", "column");
             default -> List.of("outlet_temperature", "duty");
         };
     }
 
     /**
-     * The texts of the column's mode on a side of {@code unit} (W4, W5 of batch 2026-11-10-column-failure-modes): {@code column}
+     * The texts of a column's control on a side of {@code unit} (W4, W5 of batch 2026-11-10-column-failure-modes): {@code column}
      * where the side cools the column (a condenser's water), {@code column_heating} where it heats it (a kettle's tubes: a
      * reboiler's utility).
      */
@@ -301,11 +311,9 @@ public final class HeatControlColumn {
                 case OUTLET_TEMPERATURE -> list.add(new Column.Field("heatTemperature", t.get("heat_field.outlet"), unit, null));
                 case DUTY -> list.add(new Column.Field("heatDuty", t.get("heat_field.duty"), "kW", null));
                 case RATIO -> list.add(new Column.Field("heatRatio", t.get("heat_field.ratio"), "", null));
-                case COLUMN -> {
-                }
                 default -> list.add(in.fans() ? new Column.Field("fans", t.get("heat_field.fans"), "%", null) : new Column.Field("bypass", t.get("heat_field.bypass"), "%", null));
             }
-            if (!in.fans() && !in.feedOnly() && in.mode() != HeatUnit.Mode.COLUMN) list.add(new Column.Field("lowLimit", t.get("heat_field.low_limit"), unit, t.get("heat_field.low_limit.hint")));
+            if (!in.fans() && !in.feedOnly()) list.add(new Column.Field("lowLimit", t.get("heat_field.low_limit"), unit, t.get("heat_field.low_limit.hint")));
         }
         return list;
     }
@@ -336,12 +344,9 @@ public final class HeatControlColumn {
     /** The note on this side's lines (W8) while they are not complete, or null: complete, the plate names the real valve. */
     static @Nullable String linesNote(Input in, Texts t) {
         var lines = in.heat().lines();
-        if (lines == null || lines.status().equals("NONE") || lines.status().equals("COMPLETE") || in.applied() == null) return null;
-        String kind = switch (in.applied().mode()) {
-            case RATIO -> "ratio";
-            case COLUMN -> columnTexts(in.unit());
-            default -> "bypass";
-        };
+        if (lines == null || lines.status().equals("NONE") || lines.status().equals("COMPLETE")) return null;
+        if (!in.served() && in.applied() == null) return null;
+        String kind = in.served() ? columnTexts(in.unit()) : in.applied().mode() == HeatUnit.Mode.RATIO ? "ratio" : "bypass";
         return t.get("lines_note." + kind + "." + lines.status().toLowerCase(Locale.ROOT), lines.missing());
     }
 }

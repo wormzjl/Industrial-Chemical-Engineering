@@ -23,7 +23,7 @@ import java.util.List;
  */
 final class PrimeMoverDesign extends UnitDesign {
     static final double PLINTH = .25;
-    private static final int TURBINE_LAYOUT_REVISION = 18;
+    private static final int TURBINE_LAYOUT_REVISION = 19;
     /**
      * A gas turbine's body starts this far behind its exhaust duct's neck, m (it drifted from 0.75 to 1.75 m with the stack
      * before). Any sleeve from 1.35 to 1.55 m keeps the fuel nozzle to coupling gap of every model but IND-5 as it was in
@@ -48,7 +48,7 @@ final class PrimeMoverDesign extends UnitDesign {
                 1, Sizes.COMPUTED,
                 0, 0,
                 Orientation.HORIZONTAL, "prime_mover.model", null, null, true,
-                family == PrimeMover.Family.ENGINE ? 6 : TURBINE_LAYOUT_REVISION));
+                family == PrimeMover.Family.ENGINE ? 7 : TURBINE_LAYOUT_REVISION));
         this.family = family;
     }
 
@@ -658,7 +658,7 @@ final class PrimeMoverDesign extends UnitDesign {
             double[] tangent = {-cy, cx, 0};
             var can = new Frame(new double[]{x + root * cx, y + root * cy, z},
                     new double[]{cx * radial, cy * radial, axial}, tangent);
-            u.mesh.prism(can, radius, 0, canLength, canSides, Material.MACHINE);
+            u.mesh.prism(can, radius, 0, canLength, canSides, Material.BURNER);
             u.mesh.prism(can, coverRadius, canLength, coverEnd, canSides, Material.FLANGE);
             u.mesh.annulus(can, radius, coverRadius, canLength, canSides, -1, Material.FLANGE);
             u.mesh.disc(can, coverRadius, coverEnd, canSides, 1, Material.FLANGE);
@@ -712,7 +712,7 @@ final class PrimeMoverDesign extends UnitDesign {
             double[] tangent = {-cy, cx, 0};
             var can = new Frame(new double[]{x + root * cx, y + root * cy, rootZ},
                     new double[]{cx * radial, cy * radial, axial}, tangent);
-            u.mesh.prism(can, stubRadius, 0, coverStart, canSides, Material.MACHINE);
+            u.mesh.prism(can, stubRadius, 0, coverStart, canSides, Material.BURNER);
             u.mesh.prism(can, coverRadius, coverStart, coverEnd, canSides, Material.FLANGE);
             u.mesh.annulus(can, stubRadius, coverRadius, coverStart, canSides, -1, Material.FLANGE);
             // The flat face carries the full perimeter stud circle in the cover relief texture.
@@ -961,7 +961,7 @@ final class PrimeMoverDesign extends UnitDesign {
         var pivot = new Frame(casing.along(pivotZ), radial, casing.axis());
         int sides = mesh.detail() == RenderDetail.LOW ? 6 : 8;
         mesh.bar(casing.at(angle, body.radiusAt(z) - .07 * rc, z), actuator.origin(),
-                .14 * rc, casing.axis(), Mesh.NO_ENDS, Material.MACHINE);
+                .14 * rc, casing.axis(), Mesh.NO_ENDS, Material.TURBINE_CASTING);
         mesh.cylinder(actuator, .083 * rc, -.13 * rc, .115 * rc, sides, Material.ACTUATOR);
         mesh.cylinder(actuator, .034 * rc, .115 * rc, pivotZ - z, 6, Material.SHAFT);
         mesh.cylinder(pivot, .071 * rc, pivotRadius - .065 * rc, pivotRadius + .105 * rc, sides, Material.INSTRUMENT_STEEL);
@@ -1287,7 +1287,7 @@ final class PrimeMoverDesign extends UnitDesign {
             double radius = turbine.radiusAt(station), seat = y + Math.sqrt(radius * radius - offset * offset);
             for (double flank : new double[]{x - offset, x + offset}) {
                 u.mesh.box(new double[]{flank - .12, seat - .08, station - .22},
-                        new double[]{flank + .12, seat + .085, station + .22}, Mesh.ALL_FACES & ~4, Material.MACHINE);
+                        new double[]{flank + .12, seat + .085, station + .22}, Mesh.ALL_FACES & ~4, Material.TURBINE_CASTING);
                 u.mesh.hoop(Frame.of(new double[]{flank, seat + .20, station}, 0, 1),
                         .105, .195, -.054, .054, 8, Material.INSTRUMENT_STEEL);
             }
@@ -1302,7 +1302,7 @@ final class PrimeMoverDesign extends UnitDesign {
         double face = end - projection, screen = face - .08, rail = .07 + .012 * width;
         double plenumTop = dimensions.shaftY() + 1.1 * casingRadius;
         double floor = plenumTop + Math.max(2, .5 * height), roof = floor + .7 * height;
-        u.box(new double[]{x - .5 * width, deck, plenumStart}, new double[]{x + .5 * width, plenumTop, end}, Material.MACHINE, true);
+        u.box(new double[]{x - .5 * width, deck, plenumStart}, new double[]{x + .5 * width, plenumTop, end}, Material.FAN_HOUSING, true);
 
         double plenumLength = end - plenumStart, ductLeft = x - .30 * width, ductRight = x + .30 * width;
         double throat = plenumStart + .10 * plenumLength, ductEnd = end - .14 * plenumLength;

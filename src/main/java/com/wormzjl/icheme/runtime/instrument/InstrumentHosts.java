@@ -104,6 +104,17 @@ public final class InstrumentHosts {
         return mount==null?null:new Selection(host,mount,hit.getLocation().distanceTo(player.getEyePosition()));
     }
     /**
+     * The pipe the player aims at and the tap a sensor of {@code kind} would take there: the side facing the player, as
+     * {@code InstrumentService.requestSensor} chooses it; null where the pick hits no pipe that takes one.
+     */
+    public static Selection pipeSensor(net.minecraft.world.entity.player.Player player,Sensor.Kind kind){
+        var hit=player.pick(player.blockInteractionRange(),0,false);if(!(hit instanceof BlockHitResult block)||hit.getType()!=HitResult.Type.BLOCK)return null;
+        var host=at(player.level(),block.getBlockPos());if(host==null||!host.pipe())return null;
+        var toward=player.getEyePosition().subtract(block.getBlockPos().getCenter());
+        var mount=Sensor.mounts(host,kind).stream().max(Comparator.comparingDouble(m->m.normal().dot(toward))).orElse(null);
+        return mount==null?null:new Selection(host,mount,hit.getLocation().distanceTo(player.getEyePosition()));
+    }
+    /**
      * The equipment the player's click lands on within reach: the host of the block their pick hits, or null for none, a pipe
      * or a block of no host. Installing on a vessel needs this click, not the place's overlay in reach (batch
      * 2026-11-28-engine-equipment-tweaks): a drum's top flange or a tall column's gauge stands out of reach of the ground.

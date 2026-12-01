@@ -16,6 +16,7 @@ import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import com.wormzjl.icheme.science.equipment.BlanketValveGeometry;
+import com.wormzjl.icheme.science.equipment.DesalterPlantPorts;
 import com.wormzjl.icheme.science.equipment.EquipmentInstruments;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.GaugePlace;
@@ -49,7 +50,8 @@ final class VesselOverviewData {
 
     record Overview(VesselFigure.Input figure, List<OverviewSample> sources) {}
 
-    private record Nozzle(String key, String label, String shortLabel, Position position, Side side) {}
+    /** A nozzle and the way its role sends a stream ({@code inlet}: true in, false out, null either way). */
+    private record Nozzle(String key, String label, String shortLabel, Position position, Side side, @Nullable Boolean inlet) {}
 
     VesselOverviewData(Vessel vessel, HeatControlColumn.Texts texts, HeatControlColumn.Texts names) {
         shape = vessel.shape();
@@ -71,6 +73,10 @@ final class VesselOverviewData {
                 caption = texts.get(side == Side.FRONT ? "overview.front_bottom" : "overview.rear_bottom");
             if (design.role() == EquipmentShape.Role.SIDE)
                 caption = texts.get("overview.side_nozzle", caption, port.nozzle() + 1);
+            // A desalter's four connections by what joins there: the crude and the wash water in, the desalted crude and
+            // the brine out (owner, 2026-12-01: "name the streams better, like water inlet/outlet or oil inlet/outlet").
+            var plant = DesalterPlantPorts.of(shape, design.role());
+            if (plant != null) caption = texts.get("overview.desalter." + plant.name().toLowerCase(Locale.ROOT));
             String marker = switch (design.role()) {
                 case VAPOUR_OUTLET -> texts.get("overview.vapour_out");
                 case LIQUID_OUTLET -> texts.get("overview.liquid_out");
@@ -80,9 +86,11 @@ final class VesselOverviewData {
                 case SIDE -> Integer.toString(port.nozzle() + 1);
                 default -> caption;
             };
+            if (plant != null) marker = texts.get("overview.desalter." + plant.name().toLowerCase(Locale.ROOT) + ".short");
             var face = net.minecraft.core.Direction.fromDelta(port.dx(), port.dy(), port.dz());
             if (face == null) throw new IllegalStateException("Invalid placed nozzle direction");
-            staticNozzles.add(new Nozzle(key(at, face.name()), caption, marker, project(design.base()), side));
+            staticNozzles.add(new Nozzle(key(at, face.name()), caption, marker, project(design.base()), side,
+                    plant != null ? Boolean.valueOf(plant.inlet()) : inlet(design.role())));
         }
         nozzles = List.copyOf(staticNozzles);
     }
@@ -134,7 +142,7 @@ final class VesselOverviewData {
             var entering = sample == null ? null : sample.entering();
             var leaving = sample == null ? null : sample.leaving();
             boolean sampled = sample != null && sample.sampled();
-            addSources(sources, nozzle.key(), nozzle.label(), sample, texts);
+            addSources(sources, nozzle.key(), nozzle.label(), sample, texts, nozzle.inlet());
             Flow flow = entering != null ? leaving == null ? Flow.IN : Flow.BOTH
                     : leaving != null ? Flow.OUT : sample != null && sample.connected() ? Flow.IDLE : Flow.UNATTACHED;
             var hint = new ArrayList<>(List.of(nozzle.label()));
@@ -217,7 +225,7 @@ final class VesselOverviewData {
         if (data.controls().blanket() > 0) {
             var valve = BlanketValveGeometry.of(shape);
             double setting = data.controls().blanket();
-            if (valve != null) addValveSources(sources, published, valve.cell(), valve.face(), texts.get("overview.blanket_supply"), texts);
+            if (valve != null) addValveSources(sources, published, valve.cell(), valve.face(), texts.get("overview.blanket_supply"), texts, true);
             if (valve != null) markers.add(new Marker(BLANKET, Part.ACCESSORY, project(shape.transform().local(valve.foot())),
                     Side.TOP, Flow.IDLE, "GB", List.of(texts.get("accessory.blanket.group"),
                     texts.get("accessory.blanket.pad", pressure.number(setting), pressure.symbol()),
@@ -228,7 +236,7 @@ final class VesselOverviewData {
             var valve = face == null ? ReliefValveGeometry.of(shape) : ReliefValveGeometry.of(shape,
                     face.getStepX() == 0 ? 2 : 0, face.getStepX() == 0 ? face.getStepZ() : face.getStepX());
             var reading = data.view().relief();
-            if (valve != null) addValveSources(sources, published, valve.cell(), valve.face(), texts.get("overview.relief_discharge"), texts);
+            if (valve != null) addValveSources(sources, published, valve.cell(), valve.face(), texts.get("overview.relief_discharge"), texts, false);
             if (valve != null) markers.add(new Marker(RELIEF, Part.ACCESSORY, project(shape.transform().local(valve.foot())),
                     Side.TOP, reading != null && reading.massFlow() > 0 ? Flow.OUT : Flow.IDLE, "PSV",
                     List.of(texts.get("accessory.relief.group"),
@@ -240,23 +248,46 @@ final class VesselOverviewData {
     }
 
     private void addValveSources(List<OverviewSample> sources, Map<String, FluidView.VesselNozzle> published,
-                                 int[] cell, int[] direction, String label, HeatControlColumn.Texts texts) {
+                                 int[] cell, int[] direction, String label, HeatControlColumn.Texts texts, boolean inlet) {
         var face = net.minecraft.core.Direction.fromDelta(direction[0], direction[1], direction[2]);
         if (face == null) return;
         String key = key(origin.offset(cell[0], cell[1], cell[2]), face.name());
-        addSources(sources, key, label, published.get(key), texts);
+        addSources(sources, key, label, published.get(key), texts, inlet);
     }
 
     static void addSources(List<OverviewSample> sources, String key, String label, @Nullable FluidView.VesselNozzle sample,
                            HeatControlColumn.Texts texts) {
+        addSources(sources, key, label, sample, texts, null);
+    }
+
+    /**
+     * A nozzle's streams under its name: alone where the stream goes the way its role sends it ({@code inlet}), with In or
+     * Out where the role sends either way or the stream runs against it.
+     */
+    static void addSources(List<OverviewSample> sources, String key, String label, @Nullable FluidView.VesselNozzle sample,
+                           HeatControlColumn.Texts texts, @Nullable Boolean inlet) {
         if (sample == null || sample.entering() == null && sample.leaving() == null) {
             sources.add(new OverviewSample(key, key, label, false, sample != null && sample.sampled(), null));
             return;
         }
         if (sample.entering() != null)
-            sources.add(new OverviewSample(key + "/in", key, texts.get("overview.direction_in", label), false, true, sample.entering()));
+            sources.add(new OverviewSample(key + "/in", key, Boolean.TRUE.equals(inlet) ? label
+                    : texts.get("overview.direction_in", label), false, true, sample.entering()));
         if (sample.leaving() != null)
-            sources.add(new OverviewSample(key + "/out", key, texts.get("overview.direction_out", label), false, true, sample.leaving()));
+            sources.add(new OverviewSample(key + "/out", key, Boolean.FALSE.equals(inlet) ? label
+                    : texts.get("overview.direction_out", label), false, true, sample.leaving()));
+    }
+
+    /** The way a vessel nozzle's role sends its stream: true in, false out, null for a side or bottom nozzle, either way. */
+    static @Nullable Boolean inlet(EquipmentShape.Role role) {
+        return switch (role) {
+            case SIDE, BOTTOM -> null;
+            case VAPOUR_OUTLET, LIQUID_OUTLET, BOOT_DRAIN, DRAW, PUMPAROUND_DRAW, BOTTOMS, TUBE_OUTLET, SHELL_OUTLET,
+                 PROCESS_OUTLET, DISCHARGE, CONVECTION_OUTLET, RADIANT_OUTLET, PRODUCT, COOLANT_OUTLET, REGENERATION_OUTLET,
+                 EFFLUENT, BLOWDOWN, VENT, EXHAUST, FLUE_GAS, RELIEF, SYNGAS, DRAIN, CONDENSATE, CATALYST_OUTLET,
+                 SOLIDS_OUTLET, OVERFLOW, COLD_WATER_OUTLET, DISTILLATE, WATER_OUTLET -> false;
+            default -> true;
+        };
     }
 
 

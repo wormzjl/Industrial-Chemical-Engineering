@@ -375,7 +375,7 @@ public final class EquipmentInstruments {
                 }
             }
             case TANK -> {
-                double a = TankDesign.Plan.of(d, (int) shape.tangentLength()).a(), r = d / 2;
+                double a = FloatingRoofParts.Plan.of(d, (int) shape.tangentLength()).a(), r = d / 2;
                 for (int i = 0; i < 3; i++) {
                     double x = a + (i == 0 ? -.3 : i == 1 ? .3 : -.85), y = i == 2 ? 1.35 : .8;
                     var tap =

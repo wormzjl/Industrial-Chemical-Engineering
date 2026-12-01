@@ -277,7 +277,7 @@ final class FixedBedGasifierDesign extends UnitDesign {
             for (double x : new double[]{x0 + .45, x1 - .45})
                 u.box(new double[]{x - .12, roofWalk, c - .12}, new double[]{x + .12, yh, c + .12}, Material.STEELWORK, true);
             u.box(new double[]{x0 + .25, yh, c - .14}, new double[]{xe + .15, yh + .45, c + .14}, Material.STEELWORK, true);
-            u.box(new double[]{xt - .25, yh - .5, c - .2}, new double[]{xt + .25, yh, c + .2}, Material.MACHINE, false);
+            u.box(new double[]{xt - .25, yh - .5, c - .2}, new double[]{xt + .25, yh, c + .2}, Material.CONVEYOR, false);
             u.mesh.cylinder(Frame.of(new double[]{xt, 0, c}, 1, 1), .02, yh - 1.4, yh - .5, 6, Material.PIPE);
         }
 
@@ -353,7 +353,7 @@ final class FixedBedGasifierDesign extends UnitDesign {
          */
         void flanged(Frame up, double r, double y0, double y1, int n) {
             var pipework = u.mesh.pipework();
-            pipework.prism(up, r, y0 + .06, y1 - .06, n, Material.MACHINE);
+            pipework.prism(up, r, y0 + .06, y1 - .06, n, Material.VALVE_BODY);
             for (double y : new double[]{y0, y1 - .06}) pipework.cylinder(up, r + .07, y, y + .06, n, Material.FLANGE);
             pipework.bolts(up, Math.min(1, 2 * r), r, r + .07, y1, 1, Material.BOLT);
             inside(y0, y1, r, r);
@@ -427,10 +427,10 @@ final class FixedBedGasifierDesign extends UnitDesign {
             double gb = .45 + .1 * d, gh = .5 + .08 * d, gw = .55 + .1 * d, coupling = .25 + .05 * d, rm = .22 + .04 * d, lm = .8 + .15 * d;
             double g0 = r - .1, g1 = r + gb, m0 = g1 + coupling, m1 = m0 + lm;
             double[] tangent = {-radial[2], 0, radial[0]};
-            u.mesh.block(f.along((g0 + g1) / 2), Mesh.scale(radial, (g1 - g0) / 2), new double[]{0, gh / 2, 0}, Mesh.scale(tangent, gw / 2), Material.MACHINE);
+            u.mesh.block(f.along((g0 + g1) / 2), Mesh.scale(radial, (g1 - g0) / 2), new double[]{0, gh / 2, 0}, Mesh.scale(tangent, gw / 2), Material.GEARBOX_CASING);
             u.mesh.block(Mesh.plus(f.along((g0 + g1) / 2), new double[]{0, gh / 2 + .04, 0}), Mesh.scale(radial, (g1 - g0) / 2 - .06), new double[]{0, .04, 0},
-                    Mesh.scale(tangent, gw / 2 - .06), Material.MACHINE);
-            u.mesh.cylinder(f, .12 + .03 * d, g1, g1 + .06, 12, Material.MACHINE);
+                    Mesh.scale(tangent, gw / 2 - .06), Material.GEARBOX_CASING);
+            u.mesh.cylinder(f, .12 + .03 * d, g1, g1 + .06, 12, Material.GEARBOX_CASING);
             u.mesh.cylinder(f, .12 + .03 * d, m0 - .06, m0, 12, Material.MOTOR);
             u.shaft(f, .04 + .01 * d, new double[][]{{g1 + .06, m0 - .06}}, (g1 + m0) / 2);
             u.motor(f, rm, m0, m1, 0, deck, ProcessUnit.MotorDetail.PLAIN);
@@ -505,7 +505,7 @@ final class FixedBedGasifierDesign extends UnitDesign {
             if (floor > 0) {
                 double deck = floor + Access.DECK, t = .75 * Math.PI, r = st.opening(floor) + Access.GAP + .55, gx = a + r * DeterministicMath.cos(t), gz = c + r * DeterministicMath.sin(t);
                 double g = .3 + .05 * d, rm = .18 + .03 * d;
-                u.box(new double[]{gx - g, deck, gz - g}, new double[]{gx + g, deck + .5 + .05 * d, gz + g}, Material.MACHINE, true);
+                u.box(new double[]{gx - g, deck, gz - g}, new double[]{gx + g, deck + .5 + .05 * d, gz + g}, Material.GEARBOX_CASING, true);
                 var m = Frame.of(new double[]{gx, 0, gz}, 1, 1);
                 double m0 = deck + .5 + .05 * d;
                 u.mesh.cylinder(m, rm, m0, m0 + .7 + .1 * d, 12, Material.MOTOR);

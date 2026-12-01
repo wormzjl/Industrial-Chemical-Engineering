@@ -106,9 +106,9 @@ public record BlanketValveGeometry(double[] foot, double centre, double seat, in
         mesh.cylinder(up, pipe + .06 * k, seat - .05 * k, seat, 16, Material.FLANGE);
         // The body, and the diaphragm actuator lying to its side: bonnet, two dished cases on a bolted rim, spring case.
         double[] body = {foot[0], centre, foot[2]};
-        mesh.sphere(body, .11 * k, 12, Material.MACHINE);
+        mesh.sphere(body, .11 * k, 12, Material.VALVE_BODY);
         var out = Frame.of(body, 0, side);
-        mesh.cylinder(out, .045 * k, .09 * k, .2 * k, 12, Material.MACHINE);
+        mesh.cylinder(out, .045 * k, .09 * k, .2 * k, 12, Material.VALVE_BODY);
         mesh.frustum(out, .08 * k, .2 * k, .2 * k, .24 * k, 16, Material.ACTUATOR);
         mesh.cylinder(out, .215 * k, .24 * k, .27 * k, 16, Material.FLANGE);
         mesh.frustum(out, .2 * k, .07 * k, .27 * k, .31 * k, 16, Material.ACTUATOR);

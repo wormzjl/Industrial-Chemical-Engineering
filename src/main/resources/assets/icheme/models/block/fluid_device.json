@@ -31,6 +31,25 @@
     "service_cover": "icheme:block/equipment_service_door",
     "valve_positioner_cover": "icheme:block/valve_positioner_cover",
     "instrument_steel": "icheme:block/equipment_pipe",
-    "instrument_conduit": "icheme:block/instrument_conduit"
+    "instrument_conduit": "icheme:block/instrument_conduit",
+    "shaft": "icheme:block/shaft_steel",
+    "actuator_body": "icheme:block/actuator_body",
+    "actuator_can": "icheme:block/actuator_can",
+    "actuator_coat": "icheme:block/actuator_coat",
+    "actuator_casting": "icheme:block/actuator_casting",
+    "actuator_cap": "icheme:block/actuator_cap",
+    "switch_box_lid": "icheme:block/switch_box_lid",
+    "switch_box_side": "icheme:block/switch_box_side",
+    "switch_box_front": "icheme:block/switch_box_front",
+    "position_dome": "icheme:block/position_dome",
+    "position_dome_top": "icheme:block/position_dome_top",
+    "solenoid_body": "icheme:block/solenoid_body",
+    "solenoid_coil": "icheme:block/solenoid_coil",
+    "strainer_body": "icheme:block/strainer_body",
+    "strainer_pot": "icheme:block/strainer_pot",
+    "strainer_cover": "icheme:block/strainer_cover",
+    "duct": "icheme:block/duct_bare",
+    "valve_body": "icheme:block/valve_body_bare",
+    "intake_screen": "icheme:block/intake_screen"
   }
 }

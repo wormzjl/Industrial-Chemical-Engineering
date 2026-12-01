@@ -281,7 +281,7 @@ sour water's): the largest spot's rate is `Run.wallRate`, lost on `wallLoss`; th
   pumparound's cooler reads at most its duty's rate over the slice, `owedOverSlice(due, asked, seconds)` =
   min(due, asked × seconds), asked = heatRate + excess/`condenserHoldSeconds()`, so a cooler gives its duty evenly and a
   lump owed over many cycles is handed out at the rate, the rest staying owed.
-- The water valve: where the water side's control is `HeatUnit.Mode.COLUMN` and its flow station is complete, the
+- The water valve: on a water side the column serves (`FluidWorldAuthority.columnServed`, whatever its mode) whose flow station is complete, the
   coordinator adds `Operation.column(valve, WATER_RANGE)` to the read, and `PassiveStepSolver.couple` sets the feed
   valve's mass flow to heatRate/(h(T_out) − h(T_in)), T_out = min(T_in + 10 K, ceiling). Without a complete station
   the water flows as its line lets it.
@@ -304,7 +304,7 @@ sampled, entering at the draw tray's temperature, at the design circulation (the
 `DesignBasis.paFall`). `ExchangerRelay.column` gives back no more than the wall moves from that stream through the
 side's own cells and surface (`wallHeat`, read on the stream whose temperature changes the more); without a curve the
 ceiling alone bounds it; the reboiler's side reads `ExchangerRelay.Read.heating` with its floor at the
-bottoms' temperature plus the approach. A kettle's tube side takes `HeatUnit.Mode.COLUMN`, and the column sets its feed
+bottoms' temperature plus the approach. A kettle's tube side the column serves takes its feed station, and the column sets its feed
 valve to heatRate/(h(inlet) − h(floor)).
 
 **PA composition readouts.** The draw card uses the accepted solved tray's organic liquid. For an attached single cooler,
@@ -430,4 +430,4 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   matching; the running column's solve and duty contract do not depend on them, and a layout or type mismatch is an
   assembly issue.
 
-**Snapshot:** `bfb1f9b4c`, 2026-11-30.
+**Snapshot:** `1da737731`, 2026-12-01.

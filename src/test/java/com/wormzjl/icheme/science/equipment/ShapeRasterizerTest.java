@@ -53,12 +53,13 @@ class ShapeRasterizerTest {
     }
 
     /**
-     * W5 (batch 2026-11-03-rotating-machinery, reading A58): an air cooler's and an induced-draft tower's terminal box, its
-     * FE port, is a cell of its layout at grade on an outside face, with one free block between it and every nozzle's pipe
-     * block, in every size, bank and heading.
+     * W5 (batch 2026-11-03-rotating-machinery, reading A58; K-A, batch 2026-12-01-equipment-visual-refinements): an air
+     * cooler's and an induced-draft tower's FE port, the cell inside its service case behind the FE gland, is a cell of its
+     * layout at the case's height (1.2 m) on an outside face, with one free block between it and every nozzle's pipe block,
+     * in every size, bank and heading.
      */
     @Test
-    void aFanUnitsTerminalIsAnOutsideCellAtGradeClearOfItsNozzles() {
+    void aFanUnitsTerminalIsAnOutsideCellAtTheCaseClearOfItsNozzles() {
         var shapes = new java.util.ArrayList<EquipmentShape>();
         for (var heading : Heading.values()) {
             var cooler = UnitDesign.of(Kind.AIR_COOLER);
@@ -79,7 +80,7 @@ class ShapeRasterizerTest {
             var occupied = new HashSet<ShapeRasterizer.Cell>(layout.shell());
             occupied.addAll(layout.interior());
             assertTrue(layout.shell().contains(terminal), shape + ": its terminal " + terminal + " is a shell cell");
-            assertEquals(0, terminal.y(), shape + ": at grade");
+            assertEquals(1, terminal.y(), shape + ": at the standard case's height");
             boolean outside = false;
             for (int[] d : new int[][]{{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}})
                 outside |= !occupied.contains(new ShapeRasterizer.Cell(terminal.x() + d[0], terminal.y(), terminal.z() + d[2]));
@@ -163,7 +164,7 @@ class ShapeRasterizerTest {
             // Storage (owner request 2026-10-21): the least tank, a mid one turned, the least sphere on its highest legs, the concept sheet's sphere.
             EquipmentShape.storage(Kind.TANK, 4, 4, Heading.NORTH, 0), EquipmentShape.storage(Kind.TANK, 20, 12, Heading.EAST, 0),
             EquipmentShape.storage(Kind.SPHERE, 4, 1, Heading.SOUTH, 8), EquipmentShape.storage(Kind.SPHERE, 14, 1, Heading.NORTH, 2),
-            // The ladder forms with their rest platforms (owner change 2026-10-21): two rests up a tall small tank, one beside a small sphere.
+            // The tall ladder forms (owner change 2026-10-21): up a tall small tank, beside a small sphere.
             EquipmentShape.storage(Kind.TANK, 5, 22, Heading.WEST, 0), EquipmentShape.storage(Kind.SPHERE, 9, 1, Heading.EAST, 8));
 
     /** The drums, columns, units and storage sampled here. */
@@ -1010,8 +1011,9 @@ class ShapeRasterizerTest {
 
     @Test
     void outlineFollowsTheViewer() {
-        // Owner report 2026-10-16: a fixed meridian down the drum's front cut it in half. The silhouette's two meridians
-        // stand where the sight lines touch the shell, within a facet of φ ± acos(R / d), and turn with the viewer.
+        // Owner report 2026-10-16: a fixed meridian down the drum's front cut it in half. The silhouette's two lines stand
+        // where the sight lines touch the shell, at φ ± acos(R / d), and turn with the viewer; they run between the tangent
+        // lines and never over a head (owner, 2026-12-01: "weird outline" across a drum's head; RoundOutline).
         var standing = drum(3, 4, Orientation.VERTICAL, Heading.EAST, 4);
         double a = standing.axis(), facet = 360.0 / standing.facets();
         for (double[] eye : new double[][]{{0, -20}, {20, 0}, {-14, 14}}) {
@@ -1019,7 +1021,7 @@ class ShapeRasterizerTest {
             var p = standing.transform().point(new double[]{a + eye[0], 3, a + eye[1]});
             var meridians = new java.util.ArrayList<Double>();
             for (var s : ShapeRasterizer.outline(standing, p[0], p[1], p[2]))
-                if (Math.abs(s[4] - s[1]) >= standing.tangentLength()) {
+                if (Math.abs(s[4] - s[1]) >= standing.tangentLength() - 1e-9) {
                     var f = standing.transform().local(new double[]{s[0], s[1], s[2]});
                     meridians.add(Math.toDegrees(Math.atan2(f[2] - a, f[0] - a)));
                 }
@@ -1184,7 +1186,6 @@ class ShapeRasterizerTest {
             boolean tank = shape.kind() == Kind.TANK, stair = !tank && shape.diameter() >= SphereDesign.STAIR_SIZE;
             assertEquals(stair ? 1 : 0, unit.woundStairs().size(), shape.toString());
             assertEquals(stair, unit.ladders().isEmpty(), shape.toString());
-            if (!tank) for (var l : unit.ladders()) assertTrue(l.top() - Access.LANDING - l.base() <= Access.MAX_CLIMB + Access.DECK + 1e-9, shape + " climbs from " + l.base());
             if (tank) {
                 assertEquals(1, unit.ladders().size(), "one continuous external ladder: " + shape);
                 assertEquals(0, unit.ladders().getFirst().base(), 0, "tank ladder starts at grade: " + shape);
@@ -1211,10 +1212,10 @@ class ShapeRasterizerTest {
      */
     private static void innerRailFlanksTheLadder(EquipmentShape shape, ProcessUnit.Floating f) {
         double[] pivot = f.pivot(), along = f.along();
-        double inner = shape.diameter() / 2 - TankDesign.OVERHANG, cx = pivot[0] + inner * along[0], cz = pivot[2] + inner * along[2];
+        double inner = shape.diameter() / 2 - FloatingRoofParts.OVERHANG, cx = pivot[0] + inner * along[0], cz = pivot[2] + inner * along[2];
         double hinge = Math.atan2(-along[2], -along[0]), rho = inner + Access.RAIL_BAND / 2;
         for (int side : new int[]{-1, 1}) {
-            double t = hinge + side * (TankDesign.LADDER_OPENING + Access.RAIL_BAND) / 2 / inner;
+            double t = hinge + side * (FloatingRoofParts.LADDER_OPENING + Access.RAIL_BAND) / 2 / inner;
             assertTrue(in(shape, cx + rho * Math.cos(t), pivot[1] + .7, cz + rho * Math.sin(t)), shape + ": no inner rail on side " + side);
         }
     }
@@ -1520,5 +1521,49 @@ class ShapeRasterizerTest {
             n[2] += (p[3 * i] - p[3 * j]) * (p[3 * i + 1] + p[3 * j + 1]);
         }
         return n;
+    }
+
+    /**
+     * A unit's round body outlines its rims on or outside its drawn shell (owner, 2026-12-01: the desalter's head seam
+     * "had some glitch when being pointed at"): a rim inscribed in the radius, 24 steps, dipped under the 48-facet shell
+     * between its corners. Every rim chord's middle stands at the shell's radius or past it.
+     */
+    @Test
+    void aUnitsRoundRimNeverDipsUnderItsShell() {
+        var shape = EquipmentShape.unit(Kind.DESALTER, 3.5, 16, Heading.NORTH, 0);
+        double r = 1.75, a = ProcessUnit.centre(r), y = DesalterDesign.SADDLE + r;
+        int rims = 0;
+        for (var s : ShapeRasterizer.outline(shape, 1e3, 1e3, 1e3)) {
+            var p = shape.transform().local(new double[]{s[0], s[1], s[2]});
+            var q = shape.transform().local(new double[]{s[3], s[4], s[5]});
+            if (Math.abs(p[2] - q[2]) > 1e-9 || Math.abs(Math.hypot(p[0] - a, p[1] - y) - r) > .02 * r) continue;
+            rims++;
+            double middle = Math.hypot((p[0] + q[0]) / 2 - a, (p[1] + q[1]) / 2 - y);
+            assertTrue(middle >= r - 1e-7, "a rim chord's middle " + middle + " m from the axis, under the shell's " + r + " m");
+        }
+        assertTrue(rims >= 96, "both rims found: " + rims);
+    }
+
+    /** A drum's outline has the units' framework: rims at its tangent lines outside its shell, no line over a head. */
+    @Test
+    void aDrumsOutlineRimsItsTangentLinesAndCrossesNoHead() {
+        var standing = drum(3, 4, Orientation.VERTICAL, Heading.EAST, 4);
+        double a = standing.axis(), r = standing.outerRadius(), yB = standing.bottomTangent(), yT = standing.topTangent();
+        int rims = 0;
+        for (double[] eye : new double[][]{{a + 20, 1, a}, {a, yT + 6, a}, {a - 3, -2, a + 3}}) {
+            var w = standing.transform().point(eye);
+            for (var s : ShapeRasterizer.outline(standing, w[0], w[1], w[2])) {
+                var p = standing.transform().local(new double[]{s[0], s[1], s[2]});
+                var q = standing.transform().local(new double[]{s[3], s[4], s[5]});
+                double rp = Math.hypot(p[0] - a, p[2] - a), rq = Math.hypot(q[0] - a, q[2] - a);
+                if (rp > 1.05 * r || rq > 1.05 * r) continue; // the skirt's base ring, nozzle flanges
+                if (Math.abs(p[1] - q[1]) > 1.2) assertTrue(Math.max(p[1], q[1]) <= yT + 1e-9, "an outline line above the top tangent line, over the head: " + java.util.Arrays.toString(s));
+                if (Math.abs(p[1] - q[1]) < 1e-9 && (Math.abs(p[1] - yB) < 1e-9 || Math.abs(p[1] - yT) < 1e-9)) {
+                    rims++;
+                    assertTrue(Math.hypot((p[0] + q[0]) / 2 - a, (p[2] + q[2]) / 2 - a) >= r - 1e-7, "a rim chord under the shell");
+                }
+            }
+        }
+        assertTrue(rims >= 3 * 96, "both rims from every eye: " + rims);
     }
 }

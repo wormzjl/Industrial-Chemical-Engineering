@@ -15,6 +15,23 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.38.4] - 2026-12-02
+
+### Added
+
+- Safety signs on equipment: six ISO 7010 plates (electricity, hot surface, automatic start-up, ear protection, flammable, no open flame) where the player reaches the hazard, each a right-click card with one line of advice and the unit's live state (`bf10f0831`, `77665134d`); one standard service case per kind, data left and FE right, every FE terminal at the case, the desalter's FE glands and transformers (K-A, `77665134d`; 168 moved frame blocks approved, `ec9c44862`); the pipe sensor's ghost on aim, small flange bolts, light from the cells a facet faces and a lying drum's skin lit continuously (`025bed94d`, `1509ec25d`) (`2026-12-01-equipment-visual-refinements`).
+- The vertical pipe rack: towers on the rack item, a placement preview, the laying tool routes up them (`366b1d75a`); the cabin heater's 1 m convection walkway with front galleries to every port, and no rest platforms on any kind but columns' side-change landings (`0b2b3dcb1`); the fluid converter's process tank from 4 m is a floating-roof tank (`c75e8d518`) (`2026-12-01-equipment-visual-refinements`).
+
+### Changed
+
+- Equipment looks: the automated shutoff valve as its real package with its own sprites (`60ca176fd`, `3765fc875`); the in-line filter as a basket strainer shaped by its flow, a fabricated tee strainer from about 0.35 m, one bolted joint a side (`91fbe819d`, `243bee473`, `03a759e87`); dedicated textures for seven component families (`72711bc91`); every rotating machine's service case at its shaft end, back-to-back cases on one side (S1, `6fcf19770`; 43 layout rows and 50 moved blocks approved); family sprites carry only the finish, the gearbox a split casing (`5915b575d`); generators rebuilt from references as one round family, a cooler box from 5 MW to 80 MW four-pole and 200 MW two-pole, the terminal box on -x (`6f71965c0` to `f86d52e8f`; the five GENERATOR layout rows approved at the merge); round-body outlines for drums and columns (`5a5ecd4e3`); only the 50 mm OH2 pump drops onto a 0.5 m shaft (`eb7aa1d18`) (`2026-12-01-equipment-visual-refinements`).
+- Equipment screens (owner's GUI list): flow beside the temperature on the furnace, exchanger, air cooler and heat side pages; the desalter on the drum's Overview with its set points under Controls and its interface under Readings, no Desalting group; Corrosion last on every pane and page; streams named by role or by what they carry; every stream's tags published and folded by default (`0bd7cf491`); the exchanger's Tube, Shell and bypass sections (`c91090b66`); the carry-over split into Oil–water and Gas–liquid separation, the Control mode plate, signed duty (`788806c86`); every label written out, no abbreviations (`4f10bb1ad`) (`2026-12-01-equipment-visual-refinements`).
+- A column's condenser water, reboiler utility and pumparound cooler sides are set by the column automatically whatever their mode, and Start checks their flow stations; Column leaves the mode lists, and a served side reads Set by the column (`6e9006eae`; owner, 2026-12-01: "Automatic for columns"; `2026-12-01-equipment-visual-refinements`).
+
+### Fixed
+
+- The desalter's set points had no Apply: the screen sent nothing for a reservoir without a blanket or relief valve (`0bd7cf491`; `2026-12-01-equipment-visual-refinements`).
+
 ## [0.38.3] - 2026-12-01
 
 ### Added
