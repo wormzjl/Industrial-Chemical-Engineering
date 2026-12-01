@@ -47,7 +47,9 @@ def shade(n):
 
 def camera(direction):
     n = np.array(direction, float); n /= np.linalg.norm(n)
-    r = np.cross([0, 1, 0], n); r /= np.linalg.norm(r)
+    r = np.cross([0, 1, 0], n)
+    if np.linalg.norm(r) < 1e-6: r = np.array([1.0, 0, 0])  # straight down or up: x to the right
+    r /= np.linalg.norm(r)
     return np.array([r, np.cross(n, r), n])
 
 

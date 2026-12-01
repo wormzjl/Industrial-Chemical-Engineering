@@ -835,23 +835,100 @@ public final class LineGeometry {
     }
 
     /** A Y-strainer: a body on the line, its screen leg 45° down and downstream (the facing), closed by a blind flange. */
+    /**
+     * The in-line filter: a cast Y-strainer (batch 2026-12-01-equipment-visual-refinements; owner, with a photo of blue
+     * ductile-iron strainers: "refine the in-line filter model so it looks more like this, it can exceed 1 block size").
+     * Its body between its own flanges, face to face as EN 558-1 series 1 (2.45 OD + 80 mm: 0.23 m on a 50 mm line, 0.49 m
+     * on 150 mm), bolted to short spools whose flanges meet the block faces; the casting curved as the flow goes: the
+     * inlet bent into the screen leg at 45 degrees downstream and down (north beside a vertical line), 2.3 OD + 30 mm from
+     * the axis to its bolted cover with the blow-off plug (its sprite), the outlet an elbow into the leg's side. A line
+     * with no room for the spools between the body's flanges and the block faces takes the body's flanges at the block
+     * faces on longer necks. The leg and its cover may stand past the block.
+     */
     private static void strainer(Mesh m, Key key) {
-        double od=PipeSizes.outsideOf(key.outside()),rb=Math.max(.025,.62*od),half=Math.max(.06,Math.min(.32,.4*od));
-        int a=key.facing()&~1,n=Math.max(12,PipeSizes.sides(2*rb));var f=frame(a,ref(a));
-        m.prism(f,rb,-half,half,n,Material.MACHINE);
-        // Close the opaque casting behind its nozzles; their lower-sided rims need not match its facets.
-        m.annulus(f,0,rb,-half,n,-1,Material.MACHINE);
-        m.annulus(f,0,rb,half,n,1,Material.MACHINE);
-        lineNozzles(m,key,half,od);
-        double[] downstream=step(key.facing()),drop=axis(key.facing())==1?step(NORTH):step(0);
-        var direction=unit(downstream[0]+drop[0],downstream[1]+drop[1],downstream[2]+drop[2]);var leg=new Frame(CENTRE,direction,unit(cross(downstream,drop)));
-        double rl=.72*rb,cover=1.3*rl,length=1.65*rb+.05,thickness=Math.max(.014,.07*od);
-        m.prism(leg,rl,0,length-thickness,n,Material.MACHINE);
-        m.annulus(leg,rl,cover,length-thickness,n,-1,Material.FLANGE);
-        m.prism(leg,cover,length-thickness,length,n,Material.FLANGE);
-        m.annulus(leg,0,cover,length,n,1,Material.FLANGE);
-        m.bolts(leg,2*rl,rl,cover,length,1,Material.BOLT);
-        m.cylinder(leg,Math.max(.006,.14*rl),length,length+thickness,8,Material.FLANGE);
+        double od=PipeSizes.outsideOf(key.outside()),t=PipeSizes.flangeThickness(od),hub=PipeSizes.hub(od),rf=PipeSizes.lineFlange(od)/2;
+        int a=key.facing()&~1,n=Math.max(12,PipeSizes.sides(1.25*od));
+        double[] run=step(key.facing()),drop=axis(key.facing())==1?step(NORTH):step(0);
+        var f=new Frame(CENTRE,run,drop);
+        double real=2.45*od+.08,room=3*t+2*hub+.02,fit=Math.min(real,1-2*room);
+        boolean evenFaces=(key.face(a)==0||key.face(a)==key.outside())&&(key.face(a^1)==0||key.face(a^1)==key.outside());
+        boolean spools=fit>=.75*real||!evenFaces;
+        double body=spools?fit:real,end=spools?fit/2:.5,neck=.55*od;
+        for(int s:new int[]{-1,1}) {
+            castFlange(m,f,s,end,t,rf,neck,n,spools||key.connected(s>0?key.facing():key.facing()^1));
+            // At a block face the body's flange is the line's joint: its nuts stand on its back, as a line flange's do.
+            if(!spools)m.flangeBolts(f,od,neck,rf,s*(end-t),-s,Material.BOLT);
+        }
+        // The casting follows the flow (owner: "you are not following the curves"). The inlet's neck flares and sweeps a
+        // 45 degree bend into the screen leg, so the leg's far side runs straight from the inlet flange to the cover. The
+        // outlet's neck flares into an elbow that turns back up the line and down into the leg's side: its outside is the
+        // bulge opposite the leg, the waist between it and the inlet's bend is kept by a slim core along the axis.
+        double rl=.62*od,elbow=.76*od,core=.56*od,bendIn=.9*od,bendOut=.85*od,s45=Math.sqrt(.5),lean=Math.sqrt(2)-1;
+        double zIn=Math.max(-.12*body-lean*bendIn,-(end-t)+.2*od),origin=zIn+lean*bendIn;
+        double zOut=Math.min(end-t-.25*od,.3*body);
+        var w=unit(cross(run,drop));
+        m.frustum(f,neck,rl,-(end-t),zIn,n,Material.STRAINER_BODY);
+        m.torus(new Frame(plus(plus(CENTRE,scale(run,zIn)),scale(drop,bendIn)),w,scale(drop,-1)),bendIn,rl,0,Math.PI/4,3,n,Material.STRAINER_BODY);
+        m.frustum(f,elbow,neck,zOut,end-t,n,Material.STRAINER_BODY);
+        m.torus(new Frame(plus(plus(CENTRE,scale(run,zOut)),scale(drop,bendOut)),scale(w,-1),scale(drop,-1)),bendOut,elbow,0,Math.PI/4,3,n,Material.STRAINER_BODY);
+        double qz=zOut-s45*bendOut,qy=(1-s45)*bendOut,reach=(qz-origin-qy)*s45;
+        if(reach>EPS)m.frustum(new Frame(plus(plus(CENTRE,scale(run,qz)),scale(drop,qy)),unit(drop[0]-run[0],drop[1]-run[1],drop[2]-run[2]),w),elbow,rl,0,reach,n,Material.STRAINER_BODY);
+        if(zOut>zIn)m.prism(f,core,zIn,zOut,n,Material.STRAINER_BODY);
+        if(spools) {
+            // Each spool's flange on the body's, a stud through both (one prism a bolt, its ends the two nuts), its neck,
+            // then the arm to the block face's flange.
+            for(int s:new int[]{-1,1}) {
+                double z0=s*end,z1=s*(end+t),z2=s*(end+t+hub);
+                double seam=s*(end+PipeSizes.FLANGE_SEAM/2);
+                m.prism(f,rf,Math.min(z0,seam),Math.max(z0,seam),n,Material.OPENING);
+                m.prism(f,rf,Math.min(seam,z1),Math.max(seam,z1),n,Material.FLANGE);
+                m.annulus(f,od/2,rf,z1,n,s,Material.FLANGE);
+                m.prism(f,od/2,Math.min(z1,z2),Math.max(z1,z2),PipeSizes.sides(od),Material.PIPE);
+                studs(m,f,od,neck,rf,s*(end-t),s*(end+t));
+            }
+            lineNozzles(m,key,end+t+hub,od);
+        }
+        // The screen leg on from the inlet's bend, its cast flange and the cover; its axis meets the line's at origin.
+        double length=2.3*od+.03,tc=Math.max(.02,.09*od),rc=PipeSizes.lineFlange(2*rl)/2;
+        var legAxis=unit(run[0]+drop[0],run[1]+drop[1],run[2]+drop[2]);
+        var leg=new Frame(plus(CENTRE,scale(run,origin)),legAxis,w);
+        m.band(leg,rl,rl,lean*bendIn,length-2*tc,n,Material.STRAINER_LEG);
+        m.annulus(leg,rl,rc,length-2*tc,n,-1,Material.STRAINER_BODY);
+        m.prism(leg,rc,length-2*tc,length-tc-.003,n,Material.STRAINER_BODY);
+        m.prism(leg,rc*.996,length-tc-.003,length-tc+.003,n,Material.OPENING);
+        m.prism(leg,rc,length-tc+.003,length,n,Material.STRAINER_BODY);
+        m.disc(leg,rc,length,n,1,Material.STRAINER_COVER);
+        // The cover is seen face on: its nuts are relief faces, as a cover's are ({@link Mesh#bolts}).
+        double d=PipeSizes.boltDiameter(2*rl),across=Math.max(1.6*d,MIN_NUT),circle=(rl+rc)/2;int count=PipeSizes.drawnBolts(2*rl);
+        for(int k=0;k<count;k++)m.disc(new Frame(leg.at(2*Math.PI*(k+.5)/count,circle,length),legAxis,leg.ref()),across/Math.sqrt(3),.0004,6,1,Material.BOLT_FACE);
+    }
+
+    /**
+     * A cast flange of the strainer's body on side {@code s} (+1 downstream), its face at {@code end} from the middle:
+     * {@code t} thick, radius {@code rf}, its back on a neck of radius {@code neck}; the joint's seam where another flange
+     * meets it (a spool's, or a line's at the block face).
+     */
+    private static void castFlange(Mesh m, Frame f, int s, double end, double t, double rf, double neck, int n, boolean seam) {
+        double back=s*(end-t),face=s*end,joint=seam?s*(end-PipeSizes.FLANGE_SEAM/2):face;
+        m.annulus(f,neck,rf,back,n,-s,Material.STRAINER_BODY);
+        m.prism(f,rf,Math.min(back,joint),Math.max(back,joint),n,Material.STRAINER_BODY);
+        if(seam)m.prism(f,rf,Math.min(joint,face),Math.max(joint,face),n,Material.OPENING);
+        m.annulus(f,0,rf,face,n,s,Material.STRAINER_BODY);
+    }
+
+    /**
+     * The studs of a flanged joint between {@code z0} and {@code z1} (two plates), one hexagonal prism a bolt standing a
+     * nut's height out of each plate's back: half the facets of two nuts, seen the same from the side.
+     */
+    private static void studs(Mesh m, Frame f, double od, double inner, double outer, double z0, double z1) {
+        double d=PipeSizes.boltDiameter(od),across=Math.max(1.6*d,MIN_NUT),r=across/Math.sqrt(3),height=Math.max(1.2*d,MIN_NUT),circle=(inner+outer)/2;
+        if(outer-inner<across)return;
+        int count=PipeSizes.drawnBolts(od);
+        double lo=Math.min(z0,z1)-height,hi=Math.max(z0,z1)+height;
+        for(int k=0;k<count;k++) {
+            var at=f.at(2*Math.PI*(k+.5)/count,circle,0);
+            m.cylinder(new Frame(at,f.axis(),f.ref()),r,lo,hi,6,Material.BOLT);
+        }
     }
 
     /** A small vertical tank on four legs, with dished heads, and a flanged nozzle to each line met. */

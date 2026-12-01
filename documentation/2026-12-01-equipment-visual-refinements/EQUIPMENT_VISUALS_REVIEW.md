@@ -15,6 +15,7 @@ Batch `2026-12-01-equipment-visual-refinements`, branch `claude/equipment-visual
 | 8 | The desalter's head seam glitches when aimed at | Built: the outline's rims drawn outside the shell (read, test added) |
 | 9 | Drums and columns: outline across the head | Built: vessels on the units' outline framework (`RoundOutline`; read, tests added) |
 | 10 | The automated shutoff valve needs a better model, real references first | Built: the real package (bracket, rack-and-pinion or scotch yoke, switch box, NAMUR solenoid); rendered at 50, 150 and 450 mm |
+| 12 | The in-line filter should look like the owner's photo of Y-strainers, may exceed a block | Built: a curved cast Y-strainer bolted to spools, leg and cover past the block, blue epoxy with its label |
 | 11 | The valve's texture "looks too cheap" | Built: 12 own sprites (coat, grooves, nameplates, cast caps, die-cast switch box, position indicator, solenoid); rendered with the game's sprites |
 | 7 | Data and FE sockets made the same everywhere, suggested first with drawings | Options K-A, K-B, K-C drawn (K-A recommended: every gland in reach); owner to pick |
 
@@ -102,6 +103,18 @@ Change: twelve own sprites from one height field each (`tools/pbr-textures/actua
 
 Polygons: 50 mm 583 and 150 mm 647, both unchanged; 450 mm 827 to 831. No cell, port or layout moves. A new tool, `tools/equipment-drawings/textured.py`, renders exported geometry with the game's sprites at their own texture coordinates and NeoForge's normal shade, back faces culled; the drawing export now writes each polygon's texture coordinates and normals. Renders: `tmp/equipment-visuals/asv-textures-before-after.png` (before with the game's sprites, after front and back, per size). Compiled and exported; tests not run (another worktree's dev client is open). Not seen in game.
 
+## 12. The in-line filter as a Y-strainer
+
+Owner, 2026-12-01, with a photo of four blue ductile-iron Y-strainers on vertical lines: "refine the in-line filter model so it looks more like this, it can exceed 1 block size"; on the first render: "no you are not following the curves".
+
+What the code drew (`LineGeometry.strainer`): a short grey barrel 1.24 OD across on the pipe through the block, a thin leg at 45 degrees with a small cover.
+
+The real fitting (the photo; EN 558-1 series 1 face to face): a casting between its own flanges, bolted to the pipes' flanges; the inlet's neck sweeps into the screen leg, so the leg's far side is one straight line from the inlet flange to the cover; the outlet is an elbow that curves into the leg's side, its outside a bulge opposite the leg, a waist between; the leg about 1.2 OD across, its cover a large bolted flange with a blow-off plug in the middle.
+
+Change (`LineGeometry.strainer`, `castFlange`, `studs`): face to face 2.45 OD + 80 mm (0.23 m on 50 mm; 0.49 m on 150 mm, drawn 0.44 m so its spools fit), the body's flanges bolted to short spools whose own flanges meet the block faces (the photo's joint; one hexagonal prism a stud carries both nuts, half the facets of two nuts); where a line has no room for the spools (from about 200 mm) the body's flanges are the block-face joints on longer necks, with their nuts. The casting: the inlet neck flares from 0.55 to 0.62 OD and turns 45 degrees (bend radius 0.9 OD, a torus) into the leg; the outlet neck flares to 0.76 OD and turns back up the line and down into the leg's side (bend 0.85 OD); a 0.56 OD core keeps the waist. The leg runs 2.3 OD + 30 mm from the axis to its cover, which may stand past the block (as the actuated valve's actuator does); the cover's flange and plate with a seam, its nuts as relief faces (a cover is seen face on), the blow-off plug in its sprite. Three new materials and sprites (`tools/pbr-textures/strainer_textures.py`): `strainer_body` blue epoxy tiled, `strainer_leg` round the leg with the maker's white label, `strainer_cover`.
+
+Polygons: 50 mm 209 to 643, 150 mm 273 to 778, 450 mm 467 to 628 (the two torus bends, about 190 on 150 mm, and the spool joints' studs, 128). No cell, port or layout moves; the leg and cover overhang. The label scales with the leg: on a 450 mm line it is about 0.35 m. Renders: `tmp/equipment-visuals/filter-before-after.png` (before; after front, back and side; 50, 150 and 450 mm). Compiled and exported; tests not run. Not seen in game.
+
 ## 6 and 7. Options for the owner
 
 The sheet: [options/signs-and-sockets.html](options/signs-and-sockets.html) (open it in a browser; no network).
@@ -127,4 +140,5 @@ Waiting for the dev client to close, then one run (classes from `node tools/merg
 - `equipmentGates --tests EquipmentLayoutGoldenTest`: rows of `DESALTER`, `EXCHANGER` and `KETTLE` may move (expected: none for the desalter; the kettle's channel solid and the small exchangers' flanges can add a cell); any moved row is listed here with its old and new value.
 - `ShapeRasterizerTest`, `ProcessUnitTest`, `EquipmentShapeCompatTest`, the services, socket and power-port tests the selection names.
 - Item 10: the line geometry, valve and socket tests the selection names for `ValveGeometry` and `SocketGeometry`.
+- Item 12: the line geometry tests the selection names for `LineGeometry` (the filter key), and `ReflectionClassTest` and `PaintTest` (three more materials).
 - Item 11: `ReflectionClassTest` and `PaintTest` (twelve new materials, no finish class and no paint channel), and what the selection names for `Mesh`, `ValveGeometry` and `fluid_device.json`.

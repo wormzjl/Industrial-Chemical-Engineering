@@ -137,6 +137,10 @@ public class EngineeringExport {
   actuatedValve("AUTOMATED_SHUTOFF_VALVE",line,.15);
   actuatedValve("AUTOMATED_SHUTOFF_VALVE_SMALL",narrow,.05);
   var wide=new LineGeometry.Key(com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE,5,48,PipeSizes.code(PipeSizes.outside(.45)),0,0,false);actuatedValve("AUTOMATED_SHUTOFF_VALVE_LARGE",wide,.45);
+  // Batch 2026-12-01-equipment-visual-refinements: the in-line filter (a Y-strainer) on a 50, 150 and 450 mm line.
+  extra("FILTER_SMALL",LineGeometry.filterPolygons(narrow),false,false);
+  extra("FILTER",LineGeometry.filterPolygons(line),false,false);
+  extra("FILTER_LARGE",LineGeometry.filterPolygons(wide),false,false);
   for(boolean level:new boolean[]{false,true}){var sensor=new ArrayList<Mesh.Polygon>();for(var q:InstrumentGeometry.transmitter(level)){var v=q.vertices();double[] uv=new double[v.length/3*2],n=new double[v.length];sensor.add(new Mesh.Polygon(v,uv,n,Mesh.Material.MACHINE));}extra(level?"LEVEL_SENSOR_HOUSING":"SENSOR_HOUSING",sensor,false,false);}
   var instrumentAssets=new LinkedHashMap<String,Object>();
   for(boolean thermometer:new boolean[]{false,true})instrumentAssets.put(thermometer?"temperature_connection":"pressure_connection",InstrumentGeometry.connection(new double[]{0,-.4,0},true,thermometer).stream().map(q->Map.of("v",q.vertices(),"colour",q.colour())).toList());

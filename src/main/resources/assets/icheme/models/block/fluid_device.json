@@ -44,6 +44,9 @@
     "position_dome": "icheme:block/position_dome",
     "position_dome_top": "icheme:block/position_dome_top",
     "solenoid_body": "icheme:block/solenoid_body",
-    "solenoid_coil": "icheme:block/solenoid_coil"
+    "solenoid_coil": "icheme:block/solenoid_coil",
+    "strainer_body": "icheme:block/strainer_body",
+    "strainer_leg": "icheme:block/strainer_leg",
+    "strainer_cover": "icheme:block/strainer_cover"
   }
 }
