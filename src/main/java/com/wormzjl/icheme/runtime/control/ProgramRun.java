@@ -31,8 +31,9 @@ import java.util.UUID;
  * {@link #MISSING_DEVICE} (no registration and no column loop), {@link #OUTPUT_RESERVED}, {@link #NO_DATA_LINK},
  * {@link #NO_SUCH_HANDLE} (the host no longer offers that handle).</li>
  * <li>Holds: a {@code Hold} whose pv is wired straight from a {@code Tag} and whose output goes only to one open
- * {@code Handle}, where {@link ControlOutputs#resolve} on that sensor, device and the settings the pair stands for gives that
- * very handle, is a native pair: the engine's law ({@link HoldLaws}) after the simple form's remaining checks, each a refusal
+ * {@code Handle}, where the tag's kind is one the simple form regulates ({@link ControlLaw#regulated}) and
+ * {@link ControlOutputs#resolve} on that sensor, device and the settings the pair stands for gives that very handle, is a
+ * native pair: the engine's law ({@link HoldLaws}) after the simple form's remaining checks, each a refusal
  * of the hold. Every other hold runs {@link SearchLaw#LAW} on its own cells; a hold whose only handle is closed does not
  * run.</li>
  * <li>One scan on the box's cells, over the process seconds since the box's last scan (0 at its first).</li>
@@ -313,6 +314,9 @@ final class ProgramRun {
         var reading = readings.get(tag.tag());
         var unit = reading == null ? null : unit(reading, tag.dimension());
         if (sensor == null || unit == null) return null;
+        // A pair is native only where the simple form's law regulates the tag's kind; any other tag (a composition, a power,
+        // an index, an alarm) is held by the search law on any handle (brief 6: a still's reflux held by a composition).
+        if (!ControlLaw.regulated(sensor.kind())) return null;
         long host = output.host();
         var device = plant.device(host);
         long column = plant.columnLoop(host);
@@ -342,7 +346,6 @@ final class ProgramRun {
             boolean onOff = device.control() instanceof FlowControl.ControlValve valve && valve.onOffValve();
             boolean cadenced = device.stillPot() || device.kind() == TopologyCompiler.Kind.DIVERTER_VALVE || onOff;
             if (!cadenced && !plant.coupled(sensor.source(), host)) return Scan.Regulated.refusal(NOT_SAME_PROCESS, block.out());
-            if (!ControlLaw.regulated(sensor.kind())) return Scan.Regulated.refusal(SELECT_A_MEASUREMENT, block.out());
             if (sensor.physical() == null && pair.unit() == Sensor.Unit.CUBIC_METRE_PER_SECOND && !BuiltInInputs.volumeAvailable(sensor))
                 return Scan.Regulated.refusal(UNIT_UNAVAILABLE, block.out());
         } else if (sensor.kind() != Sensor.Kind.FLOW && sensor.kind() != Sensor.Kind.LEVEL)

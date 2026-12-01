@@ -704,29 +704,6 @@ public final class FluidThermodynamics {
         return tangents;
     }
     /**
-     * The kernel's partial molar volumes (m3/mol, water last, 0 where the kernel holds no water) of row {@code row} (0 oil,
-     * 1 aqueous, 2 gas) of {@code rows} at (t, p); null where the root cannot be differentiated (batch
-     * 2026-12-01-control-system, brief 6). A reading's evaluation: {@link #tangents} for one row with no {@link Prepared},
-     * the liquid root for both liquids, the gas root for the gas. It counts {@link SolverDiagnostics#compositionEvaluations}
-     * and nothing of the solver's. A composition sensor's volume share takes the rest of the phase's volume (the model's
-     * water volume correction) as water's (rule B).
-     */
-    public double[] partialMolarVolumes(double t,double p,double[][] rows,int row) {
-        if(rows.length!=3||row<0||row>2)throw new IllegalArgumentException("Invalid composition rows");
-        SolverDiagnostics.count(SolverDiagnostics.compositionEvaluations);
-        var terms=takeStandalone(t);
-        hydrocarbon.carry(terms,support(null,rows[2],rows[0],rows[1]));
-        boolean gas=false;for(double n:rows[2])gas|=n>0;
-        var tangent=hydrocarbon.tangent(t,p,rows[row],row==2?PengRobinsonKernel.Root.VAPOR:PengRobinsonKernel.Root.LIQUID,terms,row!=2&&gas);
-        giveStandalone(terms);
-        if(tangent==null)return null;
-        // The kernel's compounds are the conserved basis's, water (last) among them only in a wet list.
-        double[] volumes=new double[rows[row].length];
-        int kernel=hydrocarbon.wet()?volumes.length:volumes.length-1;
-        for(int i=0;i<kernel;i++)volumes[i]=tangent.partialMolarVolume(i);
-        return volumes;
-    }
-    /**
      * {@link #adoptingState} beside a base state whose {@code tangents} these are (section 3.2 of the plan): each phase
      * that has a tangent, and whose composition the point moves by at most {@link #TANGENT_COMPOSITION_STEP}, is the
      * tangent's first-order phase; any other is evaluated on the equation of state. The totals are formed by the same

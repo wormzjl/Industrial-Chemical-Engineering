@@ -2,6 +2,7 @@ package com.wormzjl.icheme.runtime.control;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.wormzjl.icheme.runtime.fluid.HeatUnit;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Device;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position;
@@ -14,6 +15,7 @@ import com.wormzjl.icheme.science.control.Scan;
 import com.wormzjl.icheme.science.control.SearchLaw;
 import com.wormzjl.icheme.science.control.Signal;
 import com.wormzjl.icheme.science.control.Wire;
+import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.PipeResistance;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
@@ -71,13 +73,15 @@ class ProgramRunTest {
             devices.put(VALVE, pipe(VALVE, LAW));
             devices.put(VALVE_A, pipe(VALVE_A, FlowControl.ControlValve.onOff()));
             devices.put(VALVE_B, pipe(VALVE_B, FlowControl.ControlValve.onOff()));
+            devices.put(POT, Device.builder(POT, new Position(DIM, (int) POT, 64, 0), Kind.RESERVOIR, Direction.EAST, PIPE, new FlowControl.Passive())
+                    .heat(new HeatUnit(HeatSides.Unit.STILL, HeatSides.Side.POT, 2, 0)).build());
         }
 
         public boolean wired(UUID panel, long host) { return !unwired.contains(host); }
         public Device device(long host) { return devices.get(host); }
         public long columnLoop(long host) { return 0; }
         public boolean reserved(long host) { return reserved.contains(host); }
-        public List<ControlOutput> channels(long host) { return ControlOutputs.channels(host, devices.get(host), false, false); }
+        public List<ControlOutput> channels(long host) { return ControlOutputs.channels(host, devices.get(host), host == POT, false); }
         public boolean coupled(long source, long host) { return coupled; }
         public ControlSettings.Action action(long sensorHost, long host) { return null; }
 
@@ -432,5 +436,56 @@ class ProgramRunTest {
         box.read(HEAT, 300, 0);
         box.scan();
         assertArrayEquals(new double[] {1, Double.NaN, 300}, ProgramRun.cells(box.facts, box.memory).get("hold"));
+    }
+
+    // ---- (i) a tag the simple form does not regulate is held by the search law (brief 6) --------------------------------------
+
+    private static final ControlInput TOLUENE = ControlInput.channel(
+            new Sensor.Installed(new Instrument.Key(80, Sensor.SAMPLE_TAP), new UUID(0x5e, 8), 1, Sensor.Kind.COMPOSITION,
+                    List.of(new Sensor.Channel(Sensor.Subject.COMPOUND, Sensor.Phase.OIL, Sensor.Basis.MOLE, "Toluene"))),
+            new Sensor.Channel(Sensor.Subject.COMPOUND, Sensor.Phase.OIL, Sensor.Basis.MOLE, "Toluene"));
+    private static final ControlOutput REFLUX = ControlOutput.of(POT, ControlOutput.Kind.STILL_REFLUX);
+
+    /** A tag held at {@code sp} through a hold limited to [low, high] in {@code out}'s dimension on handle {@code output}. */
+    private static Box held(ControlInput input, Dimension dimension, double sp, ControlOutput output, double low, double high) {
+        var blocks = List.<Block>of(
+                new Block.Tag("t", input.instance(), dimension),
+                new Block.Constant("sp", dimension, sp),
+                new Block.Hold("hold", low, high, Block.Hold.Action.AUTO, output.dimension()),
+                new Block.Handle("out", output.id(), Block.Handle.Fail.HOLD, 0));
+        var wires = List.of(new Wire("t", 0, "hold", 0), new Wire("sp", 0, "hold", 1), new Wire("hold", 0, "out", 0));
+        return new Box(facts(blocks, wires, Map.of("out", output)), input);
+    }
+
+    @Test
+    void aCompositionHoldsAStillsRefluxThroughTheSearchLaw() {
+        // The still's reflux resolves for any sensor on its pot, but the simple form regulates on no composition: no native pair.
+        var box = held(TOLUENE, Dimension.FRACTION, .9, REFLUX, 0, 10);
+        box.read(TOLUENE, .8, 0);
+        var result = box.scan();
+        assertEquals(ProgramRun.CONTROLLING, result.status(), "no refusal");
+        assertTrue(box.plant.natives.isEmpty(), "the search law, not the engine's");
+        var write = (HandleWrite.Value) result.writes().get(REFLUX);
+        assertEquals(5, write.value(), 1e-12, "the search's first step: the middle of its limits");
+        assertEquals(ControlLaw.write(REFLUX, 5, Dimension.NUMBER, box.plant.device(POT), REFLUX.id(), 7, 0).write(), write);
+        // The same pair on a flowmeter stays native: the engine's law runs on the settings it stands for.
+        var flow = held(FLOW, Dimension.MASS_FLOW, 1.5, REFLUX, 0, 10);
+        flow.read(FLOW, 1.2, .0012);
+        assertEquals(ProgramRun.CONTROLLING, flow.scan().status());
+        assertEquals(1, flow.plant.natives.size());
+        assertEquals(POT, flow.plant.natives.getFirst().output());
+        assertEquals(ControlSettings.Action.OUTLET, flow.plant.natives.getFirst().action(), "action OUTLET: the reflux");
+    }
+
+    @Test
+    void aCompositionHoldsAValvesMassFlowThroughTheSearchLaw() {
+        var box = held(TOLUENE, Dimension.FRACTION, .9, MASS, 0, 2);
+        box.read(TOLUENE, .8, 0);
+        var result = box.scan();
+        assertEquals(ProgramRun.CONTROLLING, result.status());
+        assertTrue(box.plant.natives.isEmpty());
+        var law = ((HandleWrite.Valve) result.writes().get(MASS)).law();
+        assertEquals(1, law.massTarget(), 1e-12);
+        assertEquals(MASS.id(), law.sensor(), "a write by anything but a native pair names its handle");
     }
 }

@@ -152,9 +152,6 @@ public final class SolverDiagnostics {
      * does not carry the compound).
      */
     public static final LongAdder saltExchanges=new LongAdder(),saltPendingPhases=new LongAdder();
-    /** A composition sensor's volume readings' property evaluations, one a row (batch 2026-12-01-control-system, brief 6:
-     * {@code FluidThermodynamics.partialMolarVolumes}): a reading's, none of the solver's. */
-    public static final LongAdder compositionEvaluations=new LongAdder();
     /** WPK-2: the vessels whose compounds' accounts settled at an interval's start (SoluteExchange.account). */
     public static final LongAdder accountExchanges=new LongAdder();
     /** T2: the vessels whose cracked mass became the cracking law's products at an interval's start (SoluteExchange.crack), and the
@@ -317,7 +314,6 @@ public final class SolverDiagnostics {
         map.put("tagPasses",tagPasses);map.put("tagFactorizations",tagFactorizations);map.put("tagSolves",tagSolves);
         map.put("reactionEvaluations",reactionEvaluations);map.put("reactionRates",reactionRates);map.put("reactionPlans",reactionPlans);map.put("saltPostings",saltPostings);map.put("saltWashes",saltWashes);map.put("decokeBurns",decokeBurns);map.put("decokeScreens",decokeScreens);map.put("decokeEvaluations",decokeEvaluations);map.put("particleFactors",particleFactors);
         map.put("speciations",speciations);map.put("speciationExchanges",speciationExchanges);map.put("solidExchanges",solidExchanges);map.put("saltExchanges",saltExchanges);map.put("accountExchanges",accountExchanges);map.put("crackingExchanges",crackingExchanges);map.put("crackingGrowths",crackingGrowths);map.put("crackingPassageTerms",crackingPassageTerms);map.put("crackingPlugs",crackingPlugs);map.put("crackingPlugSteps",crackingPlugSteps);map.put("crackingPlugEvaluations",crackingPlugEvaluations);map.put("saltEntryTerms",saltEntryTerms);map.put("columnFeedFlashes",columnFeedFlashes);map.put("columnFeedFlashFailures",columnFeedFlashFailures);map.put("saltPendingPhases",saltPendingPhases);
-        map.put("compositionEvaluations",compositionEvaluations);
         return Collections.unmodifiableMap(map);
     }
 
