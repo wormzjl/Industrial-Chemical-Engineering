@@ -15,6 +15,7 @@ Batch `2026-12-01-equipment-visual-refinements`, branch `claude/equipment-visual
 | 8 | The desalter's head seam glitches when aimed at | Built: the outline's rims drawn outside the shell (read, test added) |
 | 9 | Drums and columns: outline across the head | Built: vessels on the units' outline framework (`RoundOutline`; read, tests added) |
 | 10 | The automated shutoff valve needs a better model, real references first | Built: the real package (bracket, rack-and-pinion or scotch yoke, switch box, NAMUR solenoid); rendered at 50, 150 and 450 mm |
+| 11 | The valve's texture "looks too cheap" | Built: 12 own sprites (coat, grooves, nameplates, cast caps, die-cast switch box, position indicator, solenoid); rendered with the game's sprites |
 | 7 | Data and FE sockets made the same everywhere, suggested first with drawings | Options K-A, K-B, K-C drawn (K-A recommended: every gland in reach); owner to pick |
 
 Tests: none run yet. The owner's dev client was running the whole session (AGENTS.md: no test suite then). Main and test sources compile (`compileTestJava`). The drawings tool compiled and rendered every changed kind.
@@ -83,6 +84,24 @@ Change (`ValveGeometry.actuated`, one `Actuator` record sizes all from the line)
 
 Polygons (the valve with its actuator, without the gland): 50 mm 492 to 551, 150 mm 598 to 647, 450 mm 656 to 795 (the tie rods and the spring can). No cell, layout or port moves: the valve stays one block and its socket point moves with the solenoid. Renders: `tmp/equipment-visuals/asv-before-after.png` (before, after front, after back, per size). Compiled and exported; tests not run (dev client). Not seen in game.
 
+## 11. The automated shutoff valve's texture
+
+Owner, 2026-12-01, on a crop of the item 10 render (the switch box on the actuator): "Improve the texture as well it looks too cheap right now".
+
+What the game drew (read: `fluid_device.json`, `EquipmentShellModel.sprites`): the actuator took `equipment_actuator`, a 16 x 16 red noise tile a metre wide (blocky, no detail); the switch box `equipment_service_case`, a near-white 64 x 64 sprite that no paint tints on a fluid device; the dome `equipment_guard`, yellow with a grid of dark dots (it read as a screw head); the coil and the coupling had no entry in the fluid device model and fell back to the plain pipe sprite. The item 10 renders hid all of this: the drawing tool paints flat engineering colours.
+
+The real package (vendor catalogues): a powder-coated actuator with sensor grooves along its extrusion and a riveted nameplate; die-cast end caps with socket-head screws and a travel-stop screw under a lock nut; a die-cast switch box, its lid inside a seam with captive screws, a nameplate and a blanking plug in a spare cable entry; a beacon indicator under a clear dome, yellow for open and red for closed, a pointer on its crown; an anodised aluminium solenoid block with a black moulded coil.
+
+Change: twelve own sprites from one height field each (`tools/pbr-textures/actuator_textures.py`, standard library, baked relief; their LabPBR sets are written but not installed, a fluid device never takes the flat variant), as twelve new `Mesh.Material` values mapped in `fluid_device.json` (plus `shaft` to `shaft_steel`):
+
+- `actuator_body` stretched once round the rack-and-pinion's eight faces (`Mesh.band`): signal-red coat with its orange peel, a sensor groove on each main face, the nameplate on the side away from the solenoid; `actuator_can` round a scotch yoke's cans with a 0.2 m plate; `actuator_coat` and `actuator_casting` tiled by the metre.
+- `actuator_cap` on each cap's outer face (`Mesh.fitted`, new: a rectangle with its sprite stretched once, upright along a given axis, so it turns with the valve): four screws and the travel stop, which replace the four relief nut discs.
+- `switch_box_lid`, `switch_box_side`, `switch_box_front` on the switch box's faces, upright along the stem.
+- `position_dome` round the beacon and its cone, on a graphite base ring; `position_dome_top` on the crown (`Mesh.disc`), the pointer along the run; the cone's crown widened from 0.14 to 0.2 actuator radii so the pointer reads.
+- `solenoid_body` tiled, `solenoid_coil` stretched over the coil's four sides.
+
+Polygons: 50 mm 583 and 150 mm 647, both unchanged; 450 mm 827 to 831. No cell, port or layout moves. A new tool, `tools/equipment-drawings/textured.py`, renders exported geometry with the game's sprites at their own texture coordinates and NeoForge's normal shade, back faces culled; the drawing export now writes each polygon's texture coordinates and normals. Renders: `tmp/equipment-visuals/asv-textures-before-after.png` (before with the game's sprites, after front and back, per size). Compiled and exported; tests not run (another worktree's dev client is open). Not seen in game.
+
 ## 6 and 7. Options for the owner
 
 The sheet: [options/signs-and-sockets.html](options/signs-and-sockets.html) (open it in a browser; no network).
@@ -108,3 +127,4 @@ Waiting for the dev client to close, then one run (classes from `node tools/merg
 - `equipmentGates --tests EquipmentLayoutGoldenTest`: rows of `DESALTER`, `EXCHANGER` and `KETTLE` may move (expected: none for the desalter; the kettle's channel solid and the small exchangers' flanges can add a cell); any moved row is listed here with its old and new value.
 - `ShapeRasterizerTest`, `ProcessUnitTest`, `EquipmentShapeCompatTest`, the services, socket and power-port tests the selection names.
 - Item 10: the line geometry, valve and socket tests the selection names for `ValveGeometry` and `SocketGeometry`.
+- Item 11: `ReflectionClassTest` and `PaintTest` (twelve new materials, no finish class and no paint channel), and what the selection names for `Mesh`, `ValveGeometry` and `fluid_device.json`.

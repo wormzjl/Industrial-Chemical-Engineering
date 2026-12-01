@@ -96,7 +96,16 @@ public final class Mesh {
         /** Insulated heat-recovery jacketing and its removable access hatches. */
         HEAT_RECOVERY_PANEL(1, -1), HEAT_RECOVERY_HATCH(1, -1),
         /** A flange that samples the shell's paint finish and remains a fitting for surface routing. */
-        BODY_FLANGE(4, Paint.BODY);
+        BODY_FLANGE(4, Paint.BODY),
+        /**
+         * The automated shutoff valve's package (batch 2026-12-01-equipment-visual-refinements, {@code tools/pbr-textures/
+         * actuator_textures.py}), unpainted: the rack-and-pinion body stretched round its eight faces ({@link Mesh#band}), a
+         * scotch yoke's can, the coat and the graphite casting tiled, an end cap's face, the switch box's lid, side and
+         * front, the position indicator round its dome and on its crown, the solenoid's anodised body and its coil.
+         */
+        ACTUATOR_BODY(1, -1), ACTUATOR_CAN(1, -1), ACTUATOR_COAT(1, -1), ACTUATOR_CASTING(1, -1), ACTUATOR_CAP(1, -1),
+        SWITCH_BOX_LID(1, -1), SWITCH_BOX_SIDE(1, -1), SWITCH_BOX_FRONT(1, -1), POSITION_DOME(1, -1), POSITION_DOME_TOP(1, -1),
+        SOLENOID_BODY(1, -1), SOLENOID_COIL(1, -1);
 
         private final double period;
         private final int channel;
@@ -949,6 +958,20 @@ public final class Mesh {
     /** An axis-aligned box in the local frame; {@code faces} masks its faces (bits -x, +x, -y, +y, -z, +z). */
     void box(double[] lo, double[] hi, int faces, Material material) {
         box(lo, hi, faces, material, -1, null);
+    }
+
+    /**
+     * A rectangle facing {@code outward} about {@code centre}, {@code halfU} along the unit {@code u} and {@code halfV}
+     * along the unit {@code v}, its sprite stretched once over it: image right along {@code u}, image up along {@code v}
+     * (a cover on a part that turns with its line, such as a valve actuator's switch box).
+     */
+    void fitted(double[] centre, double[] outward, double[] u, double[] v, double halfU, double halfV, Material material) {
+        var polygon = new ArrayList<double[]>(4);
+        for (double[] k : new double[][]{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}})
+            polygon.add(new double[]{centre[0] + k[0] * halfU * u[0] + k[1] * halfV * v[0], centre[1] + k[0] * halfU * u[1] + k[1] * halfV * v[1],
+                    centre[2] + k[0] * halfU * u[2] + k[1] * halfV * v[2]});
+        var corner = polygon.getFirst();
+        flat(polygon, outward, material, new Uv(corner, u, 0, 2 * halfU), new Uv(corner, v, 0, 2 * halfV));
     }
 
     /** A service case with one face using the whole cover sprite upright. {@code coverFace} indexes the box's face bits. */

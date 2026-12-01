@@ -133,6 +133,20 @@ python -I -B tools/pbr-textures/enclosure_textures.py src/main/resources/assets/
 ```
 
 
+### Automated shutoff valve
+
+`actuator_textures.py` (batch `2026-12-01-equipment-visual-refinements`) writes the valve's twelve sprites: the
+rack-and-pinion body (128 x 64, once round its eight faces: grooves and a nameplate), a scotch yoke's can, the red coat
+and the graphite casting (tiled by the metre), an end cap's face (screws, travel stop), the switch box's lid, side and
+front, the position indicator's beacon and crown, the solenoid body and coil. Each as the baked sprite and its LabPBR
+set; only the baked sprite is installed (a fluid device never takes the flat variant).
+
+```powershell
+python -I tools/pbr-textures/actuator_textures.py tmp/equipment-visuals/tex/sprites
+```
+
+Copy the twelve `<name>.png` (no `_flat`) into `src/main/resources/assets/icheme/textures/block/`.
+
 ### Gas turbine heat-recovery jacketing
 
 `recovery_textures.py` generates an opaque, tileable rolled metal jacket and an airtight service hatch.

@@ -118,20 +118,25 @@ public final class ValveGeometry {
         for(int sign:new int[]{-1,1})slab(mesh,a,b0+t,b1-t,sign*(bh-t),sign*bh,-bh,bh,Material.STEELWORK);
         mesh.cylinder(new Frame(CENTRE,a.stem,a.run),.32*bh,b0+t,b1-t,8,Material.SHAFT);
         if(a.yoke)scotchYoke(mesh,a);else rackAndPinion(mesh,a);
-        // The limit switch box on the drive shaft, its position dome on top.
+        // The limit switch box on the drive shaft: die cast, its lid on top, a nameplate and a blanking plug on the faces
+        // across the run; the position indicator on the lid, its beacon (yellow open, red closed) on a graphite ring and the
+        // pointer on its crown along the run.
         double base=a.lift+ar;
         slab(mesh,a,base,base+.06*ar,-.12*ar,.12*ar,-.12*ar,.12*ar,Material.BOLT);
-        slab(mesh,a,base+.06*ar,base+.5*ar,-.5*ar,.5*ar,-.42*ar,.42*ar,Material.SERVICE_CASE);
+        covered(mesh,a,base+.06*ar,base+.5*ar,-.5*ar,.5*ar,-.42*ar,.42*ar,Material.SWITCH_BOX_SIDE,new double[][]{a.stem,a.run,scale(a.run,-1),side,scale(side,-1)},
+                new double[][]{a.run,a.stem,a.stem,a.stem,a.stem},new Material[]{Material.SWITCH_BOX_LID,Material.SWITCH_BOX_SIDE,Material.SWITCH_BOX_SIDE,Material.SWITCH_BOX_FRONT,Material.SWITCH_BOX_FRONT});
         var up=new Frame(plus(CENTRE,scale(a.stem,base+.5*ar)),a.stem,a.run);
-        mesh.cylinder(up,.3*ar,0,.12*ar,12,Material.GUARD);
-        mesh.frustum(up,.3*ar,.14*ar,.12*ar,.22*ar,12,Material.GUARD);
-        mesh.annulus(up,0,.14*ar,.22*ar,12,1,Material.GUARD);
+        mesh.band(up,.3*ar,.3*ar,0,.035*ar,12,Material.ACTUATOR_CASTING);
+        mesh.band(up,.3*ar,.3*ar,.035*ar,.12*ar,12,Material.POSITION_DOME);
+        mesh.band(up,.3*ar,.2*ar,.12*ar,.2*ar,12,Material.POSITION_DOME);
+        mesh.disc(up,.2*ar,.2*ar,12,1,Material.POSITION_DOME_TOP);
         // The solenoid pilot valve: its NAMUR block on the actuator's side face, its coil outside it; the data gland sits on the
         // coil's face (actuatedSocket). The coil is never under 0.1 m square, the gland's seat; the block just frames it.
         double s0=a.solenoidSide,s1=s0+.45*a.depth,s2=s0+a.depth,run=a.solenoidRun;
         double blockRun=solenoidHalfRun(ar),coilRun=Math.max(.05,.22*ar),coilUp=Math.max(.05,.3*ar),blockUp=Math.max(coilUp+.005,.38*ar);
-        slab(mesh,a,a.lift-blockUp,a.lift+blockUp,run-blockRun,run+blockRun,s0,s1,Material.SERVICE_CASE);
-        slab(mesh,a,a.lift-coilUp,a.lift+coilUp,run-coilRun,run+coilRun,s1,s2,Material.IRON);
+        slab(mesh,a,a.lift-blockUp,a.lift+blockUp,run-blockRun,run+blockRun,s0,s1,Material.SOLENOID_BODY);
+        covered(mesh,a,a.lift-coilUp,a.lift+coilUp,run-coilRun,run+coilRun,s1,s2,Material.SOLENOID_COIL,new double[][]{a.stem,scale(a.stem,-1),a.run,scale(a.run,-1)},
+                new double[][]{side,side,a.stem,a.stem},new Material[]{Material.SOLENOID_COIL,Material.SOLENOID_COIL,Material.SOLENOID_COIL,Material.SOLENOID_COIL});
         // A rack-and-pinion takes its air through the NAMUR face, no tube. A scotch yoke's tube leaves inside its housing and
         // runs along the air cylinder, between it and its tie rods, to its end plate.
         if(a.yoke) {
@@ -150,16 +155,12 @@ public final class ValveGeometry {
         double ar=a.radius,al=a.half,cap=rackCap(ar);var centre=plus(CENTRE,scale(a.stem,a.lift));
         var side=cross(a.run,a.stem);double c=DeterministicMath.cos(Math.PI/8),s=DeterministicMath.sin(Math.PI/8);
         var ref=new double[]{c*a.stem[0]+s*side[0],c*a.stem[1]+s*side[1],c*a.stem[2]+s*side[2]};
-        mesh.cylinder(new Frame(centre,a.run,ref),ar/c,-(al-cap),al-cap,8,Material.ACTUATOR);
-        for(int sign:new int[]{-1,1}) {
-            slab(mesh,a,a.lift-1.06*ar,a.lift+1.06*ar,sign*(al-cap),sign*al,-1.06*ar,1.06*ar,Material.FLANGE);
-            var face=new double[]{sign*a.run[0],sign*a.run[1],sign*a.run[2]};
-            for(int i=0;i<4;i++) {
-                double u=(i&1)==0?-.78*ar:.78*ar,v=(i&2)==0?-.78*ar:.78*ar;
-                var at=plus(centre,plus(scale(a.run,sign*al),plus(scale(a.stem,u),scale(side,v))));
-                mesh.disc(new Frame(at,face,a.stem),Math.max(.006,.07*ar),.0005,6,1,Material.BOLT_FACE);
-            }
-        }
+        // The body's sprite goes once round its eight faces (a sensor groove on each main face, the nameplate away from the
+        // solenoid) and once along it; the cast caps carry their screws and travel stop in their own sprite.
+        mesh.band(new Frame(centre,a.run,ref),ar/c,ar/c,-(al-cap),al-cap,8,Material.ACTUATOR_BODY);
+        for(int sign:new int[]{-1,1})
+            covered(mesh,a,a.lift-1.06*ar,a.lift+1.06*ar,sign*(al-cap),sign*al,-1.06*ar,1.06*ar,Material.ACTUATOR_CASTING,
+                    new double[][]{scale(a.run,sign)},new double[][]{a.stem},new Material[]{Material.ACTUATOR_CAP});
         mesh.cylinder(new Frame(centre,a.stem,a.run),.12*ar,ar,ar+.06*ar,8,Material.BOLT);
     }
     /**
@@ -168,14 +169,14 @@ public final class ValveGeometry {
      */
     private static void scotchYoke(Mesh mesh,Actuator a) {
         double ar=a.radius,hb=.6*ar,cap=Math.max(.012,.08*ar);var centre=plus(CENTRE,scale(a.stem,a.lift));var side=cross(a.run,a.stem);
-        slab(mesh,a,a.lift-.92*ar,a.lift+ar,-hb,hb,-ar,ar,Material.ACTUATOR);
+        slab(mesh,a,a.lift-.92*ar,a.lift+ar,-hb,hb,-ar,ar,Material.ACTUATOR_COAT);
         var along=new Frame(centre,a.run,a.stem);int n=Math.max(12,PipeSizes.sides(2*ar));
         double spring=hb+2*ar,cylinder=hb+1.3*ar;
-        mesh.cylinder(along,.9*ar,hb,spring,n,Material.ACTUATOR);
-        mesh.ring(along,0,.96*ar,spring-cap,spring,n,3,Material.FLANGE);
-        mesh.cylinder(along,.7*ar,-cylinder,-hb,n,Material.ACTUATOR);
-        slab(mesh,a,a.lift-.8*ar,a.lift+.8*ar,-cylinder-cap,-cylinder,-.8*ar,.8*ar,Material.FLANGE);
-        slab(mesh,a,a.lift-.8*ar,a.lift+.8*ar,-hb-cap,-hb,-.8*ar,.8*ar,Material.FLANGE);
+        mesh.band(along,.9*ar,.9*ar,hb,spring,n,Material.ACTUATOR_CAN);
+        mesh.ring(along,0,.96*ar,spring-cap,spring,n,3,Material.ACTUATOR_CASTING);
+        mesh.band(along,.7*ar,.7*ar,-cylinder,-hb,n,Material.ACTUATOR_CAN);
+        slab(mesh,a,a.lift-.8*ar,a.lift+.8*ar,-cylinder-cap,-cylinder,-.8*ar,.8*ar,Material.ACTUATOR_CASTING);
+        slab(mesh,a,a.lift-.8*ar,a.lift+.8*ar,-hb-cap,-hb,-.8*ar,.8*ar,Material.ACTUATOR_CASTING);
         for(int i=0;i<4;i++) {
             double u=(i&1)==0?-.66*ar:.66*ar,v=(i&2)==0?-.66*ar:.66*ar;
             var rod=plus(centre,plus(scale(a.stem,u),scale(side,v)));
@@ -211,6 +212,30 @@ public final class ValveGeometry {
             return new Actuator(run,stem,top,bracket,top+bracket+ar,ar,al,depth,yoke,station,ar);
         }
     }
+    /**
+     * {@link #slab} with the faces looking along {@code faces} drawn as fitted covers ({@link Mesh#fitted}), each upright along
+     * its {@code ups} entry; the other faces tiled with {@code material}.
+     */
+    private static void covered(Mesh mesh,Actuator a,double s0,double s1,double r0,double r1,double c0,double c1,Material material,double[][] faces,double[][] ups,Material[] covers) {
+        var side=cross(a.run,a.stem);double[] half={Math.abs(s1-s0)/2,Math.abs(r1-r0)/2,Math.abs(c1-c0)/2};
+        var middle=plus(CENTRE,plus(scale(a.stem,(s0+s1)/2),plus(scale(a.run,(r0+r1)/2),scale(side,(c0+c1)/2))));
+        int mask=ALL_FACES;
+        for(int k=0;k<faces.length;k++) {
+            double[] d=faces[k],v=ups[k],u=cross(v,d);
+            mask&=~(1<<worldFace(d));
+            mesh.fitted(plus(middle,scale(d,extent(a,side,half,d))),d,u,v,extent(a,side,half,u),extent(a,side,half,v),covers[k]);
+        }
+        double[] lo=new double[3],hi=new double[3];
+        for(int i=0;i<3;i++) {
+            double x0=CENTRE[i]+a.stem[i]*s0+a.run[i]*r0+side[i]*c0,x1=CENTRE[i]+a.stem[i]*s1+a.run[i]*r1+side[i]*c1;
+            lo[i]=Math.min(x0,x1);hi[i]=Math.max(x0,x1);
+        }
+        mesh.box(lo,hi,mask,material);
+    }
+    /** The slab's half extent along the unit axis {@code d} (one of the actuator's axes, either way). */
+    private static double extent(Actuator a,double[] side,double[] half,double[] d){return Math.abs(d[0]*a.stem[0]+d[1]*a.stem[1]+d[2]*a.stem[2])*half[0]+Math.abs(d[0]*a.run[0]+d[1]*a.run[1]+d[2]*a.run[2])*half[1]+Math.abs(d[0]*side[0]+d[1]*side[1]+d[2]*side[2])*half[2];}
+    /** The box face bit (-x, +x, -y, +y, -z, +z) looking along the axis-aligned unit {@code d}. */
+    private static int worldFace(double[] d){int axis=Math.abs(d[0])>.5?0:Math.abs(d[1])>.5?1:2;return 2*axis+(d[axis]>0?1:0);}
     /** An axis-aligned box from {@code s0} to {@code s1} along the stem, {@code r0} to {@code r1} along the run and {@code c0} to {@code c1} across it. */
     private static void slab(Mesh mesh,Actuator a,double s0,double s1,double r0,double r1,double c0,double c1,Material material) {
         var side=cross(a.run,a.stem);double[] lo=new double[3],hi=new double[3];

@@ -65,6 +65,17 @@ python tools/equipment-drawings/update.py --only EXCHANGER_TUBE_PAIRED,EXCHANGER
 python tools/equipment-drawings/exchanger_trim_proposal.py --installed --geometry tmp/equipment-drawings/hx-installed/geometry --output-dir tmp/exchanger-trim-installed
 ```
 
+## Textured views
+
+`textured.py` renders exported geometry with the game's own sprites: each polygon samples its material's sprite at its own texture coordinates (nearest texel), shaded by its vertex normals as NeoForge shades chunk quads, back faces culled. No tint, light map or shader pack. The export writes `uv` and `n` beside `v` and `m` for it. Batch `2026-12-01-equipment-visual-refinements` (the automated shutoff valve's sprites).
+
+```powershell
+.\tools\equipment-drawings\update.ps1 -Only AUTOMATED_SHUTOFF_VALVE -OutputDirectory tmp/equipment-drawings/<run>
+python -I tools/equipment-drawings/textured.py src/main/resources/assets/icheme/models/block/fluid_device.json tmp/equipment-visuals/<run> tmp/equipment-drawings/<run>/geometry AUTOMATED_SHUTOFF_VALVE
+```
+
+The model JSON names the sprites (`fluid_device.json` for line devices, `equipment_shell.json` for equipment; a material it does not name takes its particle sprite, as the game does). Each id gets `<id>-iso.png` and `<id>-iso-back.png`, or `<id>:<x>,<y>,<z>` for one view along that direction.
+
 ## Dependencies
 
 - Java 21 and this project's Gradle wrapper. The launcher uses `JAVA_HOME` or Java on `PATH` to invoke the project's wrapper JAR directly, avoiding Windows batch-shell quoting. It compiles current main sources and its own exporter through `export.init.gradle`; it starts no client or test suite. Respect the repository's concurrent Gradle limit. Gradle runs offline, so normal project dependencies must already be cached; bootstrap the project's ordinary build dependencies separately if needed.
