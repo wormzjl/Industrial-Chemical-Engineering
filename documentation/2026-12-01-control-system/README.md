@@ -484,6 +484,12 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   identity space is one (read: one allocator). Every step's picks run recorded and saved (private map); no final
   lane, no dev client.
 
+- 2026-12-02 (the `control-page` thread's own line): brief 8's review, three findings fixed on its branch, one
+  commit each: `80f5495fc` an order for no flow slows the pump to its lowest speed (no NO DUTY TARGET); `5da65d968`
+  a gas turbine's stop is one event whoever orders it (`ShaftTrains.ran`: the coil's gas cut at that tick, its island
+  woken); `d1b7342f2` the doors' hovers name this equipment, a drive's handles read machine flow and discharge
+  pressure (sheet 12's picker and glass rendered at 320 and looked at). Before them `377652636` (main's GUI rule).
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.

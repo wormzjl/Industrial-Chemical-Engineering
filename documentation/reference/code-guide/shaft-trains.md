@@ -83,7 +83,11 @@ is its power limit, 0 or less stops it). Every reader of a unit's settings at a 
 mover's fuel `open` at dispatch, and the view's STOPPED word. The Configure edits and the page's settings stay the
 player's own. In `step` an order's target replaces the set point (SPEED: rpm, clamped below by the lowest speed and above
 by `MAXIMUM_RPM` for a variable motor, the design speed for a turbine or a prime mover, else the set speed); a flow or
-pressure order goes through `Duty.flowSpeed` / `pressureSpeed`, the same function as the cached share. A new or changed
+pressure order goes through `Duty.flowSpeed` / `pressureSpeed`, the same function as the cached share; an order whose
+target is not above 0 asks `Motor.LOWEST_SPEED`, stepped down as the shut valve's trim steps it (the unit's own unset
+set flow keeps NO DUTY TARGET). A unit's run in force going from running to stopped, by Configure or by an order
+(`ordered`, from `controlInputsChanged`), takes one path (`ran`): a gas turbine cuts its coil's gas off at that tick
+(`PrimeMovers.stopRecovery`) and wakes the coil's island. A new or changed
 order marks its train fresh (`FluidWorldAuthority.controlInputsChanged` → `fresh`), so at a decision point the
 controllers decide first (`decisions.decide`: plans commit, trains marked), then `shafts.decide` steps the fresh trains
 and `publish` sets the governor and fuel targets and shares, then `ports.decide`: a reading reaches the speed in the same
