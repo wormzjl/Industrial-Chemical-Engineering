@@ -231,6 +231,9 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   points are typed in SI while every other entry is in the client's units. One question to it: below 480 wide the
   footer has no Undo and Redo keys.
 
+- 2026-12-01: owner, "Review it": a subagent (Opus high, fresh brief, read only, runs nothing) reviews the Program
+  page's client classes line by line at `dfb2981ed`, from an export of that commit in `tmp/control-page-review/`.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
