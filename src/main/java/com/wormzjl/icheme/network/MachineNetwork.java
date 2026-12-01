@@ -417,7 +417,15 @@ public final class MachineNetwork {
         var own = world.shafts().unitOfDevice(fluid.identity());
         var driver = own == null ? null : own.kind() == ShaftNetwork.Kind.STEAM_TURBINE ? own : world.shafts().driverOf(fluid.identity());
         if (driver == null) return;
-        var p = driver.position();
+        openUnit(player, driver);
+    }
+
+    /**
+     * Opens shaft part {@code unit}'s page where it stands (a driver's from its casing's page; a unit's from its own controller,
+     * brief 8): reachable from its structure's size, or from where the player stands; with a datasheet where it is a structure.
+     */
+    public static void openUnit(ServerPlayer player, ShaftUnit unit) {
+        var p = unit.position();
         var origin = new BlockPos(p.x(), p.y(), p.z());
         var level = player.serverLevel();
         if (!level.dimension().location().toString().equals(p.dimension()) || !level.isLoaded(origin)) return;
