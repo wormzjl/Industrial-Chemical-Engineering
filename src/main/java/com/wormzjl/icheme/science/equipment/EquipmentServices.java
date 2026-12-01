@@ -349,6 +349,18 @@ public final class EquipmentServices {
             if (on != null) return on;
             if (preferred == null) preferred = anchor;
         }
+        // A lying vessel in a narrow frame (its saddles' ends on the frame's sides): on a saddle's web, facing along the vessel.
+        if (switch (kind) {
+            case DESALTER, EXCHANGER, KETTLE -> true;
+            case DRUM -> north.orientation().horizontal();
+            default -> false;
+        })
+            for (int sign : new int[] {-1, 1}) {
+                var web = attempt(() -> surface.ray(2, new double[] {north.sizeX() / 2., y, sign < 0 ? 0 : north.sizeZ()}, sign, Set.of(Material.SUPPORT)));
+                if (web == null) continue;
+                var on = fit.onSupport(web, sign < 0 ? 2 : 3, Set.of(Material.SUPPORT));
+                if (on != null) return on;
+            }
         if (preferred == null) {
             var n = LineGeometry.step(front);
             preferred = new double[] {n[0] > 0 ? north.sizeX() - .6 : north.sizeX() / 2., y, n[2] < 0 ? .6 : north.sizeZ() / 2.};

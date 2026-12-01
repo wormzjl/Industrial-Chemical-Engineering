@@ -39,11 +39,12 @@ final class ConverterDesign extends UnitDesign {
     private final boolean gas;
 
     ConverterDesign(boolean gas) {
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(1, 20, 1,
                 2, 24,
                 0, 0,
                 Orientation.VERTICAL, "converter.diameter", null, null, false,
-                1));
+                2));
         this.gas = gas;
     }
 

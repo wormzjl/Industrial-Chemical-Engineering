@@ -24,11 +24,12 @@ final class AirCoolerDesign extends UnitDesign {
         // minSupport: The bundle 3 m up (owner request 2026-10-16) keeps the fans' ring inlets at least 0.6 fan
         // diameters above grade, more than the half diameter of free air a forced-draft fan usually takes.
         // Computed in its overrides: minLength.
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(1.5, 6, .5,
                 Sizes.COMPUTED, ProcessUnit.MAX_BAY_LENGTH,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "bay", null, "bundle_height", true,
-                1));
+                2));
     }
 
     /** The shortest bay of width {@code size} whose fans cover {@link ProcessUnit#FAN_COVERAGE} of its bundle face. */

@@ -17,11 +17,12 @@ import java.util.List;
  */
 final class FlareStackDesign extends UnitDesign {
     FlareStackDesign() {
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(Flare.MIN_TIP, Flare.MAX_TIP, Flare.TIP_STEP,
                 1, 1,
                 0, 0,
                 Orientation.VERTICAL, "flare_tip", null, null, false,
-                1));
+                2));
     }
 
     @Override

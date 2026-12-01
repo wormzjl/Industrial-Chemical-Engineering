@@ -35,11 +35,12 @@ final class MotorDesign extends UnitDesign {
         // maxSupport: At grade, or on a concrete table up to 8 m.
         // moves: The fan and the coupling's hub turn.
         // Computed in its overrides: minSize, maxSize, sizeRow.
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(Sizes.COMPUTED, Sizes.COMPUTED, .05,
                 1, 1,
                 0, 8,
                 Orientation.HORIZONTAL, null, null, "machine_table", true,
-                1));
+                2));
         this.generator = generator;
     }
 

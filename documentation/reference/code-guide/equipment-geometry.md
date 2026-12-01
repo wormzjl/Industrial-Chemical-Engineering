@@ -51,7 +51,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 | `InstrumentGeometry` | Dial housing, needle, process connectors; adapts `EquipmentInstruments` for mounts | 112 |
 | `EquipmentInstruments` | The probe locations and the manual or built-in policy, shared by placement and drawing | 585 |
 | `InstrumentWiring` | The instruments' wiring finish (roots, drops, surface runs); no network node | 766 |
-| `EquipmentServices` | Service housings: enclosure, brackets, DATA and FE datums and solids (`necks`, `fitPad`, `serviceHousing`) | 806 |
+| `EquipmentServices` | The standard service case (K-A: 0.40 x 0.40 x 0.25 m, centre 1.2 m, data gland left, FE gland right, nothing within 0.3 m in front of either): its place on the kind's support or its own post (`Fit`, `necks`, `clearances`), the DATA and FE datums, the FE feed to the machine, the instrument entry | 806 |
 | `ServiceSurface` | Queries on the native facets for mounting; never a bounding box | 201 |
 | `SurfaceSection`, `SurfaceJoints` | Sparse cross-section and facet graphs the wiring and mounts follow | 212, 228 |
 | `SocketGeometry` | Data and FE sockets: the datum a line enters at and the gland drawn there | 91 |
@@ -113,7 +113,7 @@ In `equipmentGates` (`src/test/java/com/wormzjl/icheme/science/equipment/`; run 
 | `PlantTagTest` | Every kind has a prefix; 101 first, gaps filled, near misses ignored; a tag passes the name rule and the registry's record |
 | `DeviceNameTest`, `NameplateTest` | The name rule; plates clear of nozzles and ladders, turning with the structure, a tag towards the eye |
 | `HeatSidesTest` | Each unit's sides, surfaces and passages |
-| `EquipmentServicesTest`, `InstrumentWiringTest`, `EffectMarksTest`, `RenderDetailTest` | Service housings reach their sockets; wiring; effect marks; Low detail keeps the facts |
+| `EquipmentServicesTest`, `InstrumentWiringTest`, `EffectMarksTest`, `RenderDetailTest` | One standard case per kind with a socket, clear in front of its glands (`everySocketSitsOnOneStandardCaseClearInFront`); wiring; effect marks; Low detail keeps the facts |
 | `ProcessUnitTest` | Every neck at its own largest pipe clears; a column's nozzle takes the largest pipe its place clears ([equipment-designs.md](equipment-designs.md)) |
 | `PipeRouteTest`, `PipeRackGeometryTest` | The route and the rack ([pipe-laying.md](pipe-laying.md)) |
 | `science/fluid/DeterministicMathSourceTest` (`test`) | No non-deterministic math in `science/` |

@@ -12,11 +12,12 @@ final class CoolingTowerDesign extends UnitDesign {
     private final boolean natural;
     CoolingTowerDesign(boolean natural) {
         // Computed in its overrides: minSize, maxSize, sizeStep, minLength, maxLength, sizeRow, lengthRow, moves.
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(Sizes.COMPUTED, Sizes.COMPUTED, Sizes.COMPUTED,
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 0, 0,
                 Orientation.VERTICAL, null, null, null, false,
-                1));
+                2));
         this.natural=natural;
     }
     @Override public double minSize(){return natural?40:8;}

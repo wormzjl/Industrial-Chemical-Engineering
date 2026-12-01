@@ -51,7 +51,7 @@ Registry first ([runtime-registry.md](runtime-registry.md)). A rack lane's frame
 
 ## A fluid converter on the DCS
 
-- The converter's DATA socket is on its cabinet, on the side toward the process tank (`ConverterDesign.serviceHousing`, `EquipmentServices`); no layout row moved.
+- The converter's DATA socket is on the standard service case beside its cabinet, fed from the case's back (`ConverterDesign.serviceHousing`, `EquipmentServices`).
 - `ControlNetwork.ConverterCommand` (the control registrar) carries a `ConverterCommands.Command` from the DCS's converter page; `ControlPublication.converters` publishes each converter the console's bus reaches (label `FC-%04d`, settings, pending, status, direction, booked rate, both fills, fluid, rule, alarms). Channels and alarms: [process-control.md](process-control.md).
 
 ## A column on the DCS
@@ -65,7 +65,7 @@ Registry first ([runtime-registry.md](runtime-registry.md)). A rack lane's frame
 ## The chimney's data channels
 
 - `BuiltInInputs`: a chimney's `flow_rate` (`CHIMNEY:FLOW`, kg/s), `solids_rate` (`CHIMNEY:SOLIDS`) and `venting` (`CHIMNEY:VENTING`, 1 from `Chimney.NO_FLOW` up), read from `Chimneys.view` at the online tick; its alarms `alarm_over_capacity` and `alarm_no_draft` (`EquipmentAlarm.CHIMNEY`).
-- `EquipmentServices`: its junction box set into the foot's side (a steel stack's plinth, a brick chimney's shell), cover flush, gland on the bottom block's centre.
+- `EquipmentServices`: the standard service case on the foot's side (a steel stack's plinth, a brick chimney's shell) at 1.2 m.
 
 ## The creative motor's data socket
 
@@ -82,8 +82,8 @@ Registry first ([runtime-registry.md](runtime-registry.md)). A rack lane's frame
 
 ## Fan power, the still's terminal and alarm channels
 
-- A fired heater's terminal cell feeds its burners' electric store (`ElectricStores` kind `BURNERS`, `PowerPorts`, `TerminalEnergy`): without power the burners trip (NO POWER) and light again once the store refills.
-- The electric still's terminal box feeds its heater: its FE socket faces the back, its data socket the front (`EquipmentServices`).
+- Every FE terminal cell is the cell inside the service case behind its FE gland (`ShapeRasterizer.terminal`). A fired heater's terminal cell feeds its burners' electric store (`ElectricStores` kind `BURNERS`, `PowerPorts`, `TerminalEnergy`): without power the burners trip (NO POWER) and light again once the store refills.
+- The electric still's heater is fed from the standard service case beside its terminal box, the data gland on the case's left and the FE gland on its right (`EquipmentServices`).
 - `DataPorts` and `SensorId` carry the alarm channels and the diverter's actuator and data gland.
 
 Local controller boxes own automatic loops. The DCS selects a linked box and edits its settings; it does not run a second controller. Data cable carries connectivity rather than fluid or a packet stream simulation. Power conduit transports ordinary NeoForge FE through capabilities. Both use the pipe laying tool's anchors, routes, validation and rack framework.

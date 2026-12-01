@@ -275,8 +275,9 @@ class ConduitGeometryTest {
         assertTrue(buried.isEmpty(), "Sockets buried in castings:\n" + String.join("\n", buried));
     }
 
+    /** A large machine's data and FE glands sit on the two sides of its one standard case (K-A), level and opposite. */
     @Test
-    void largeMotorPortsUseMatchedHousingsOnTheSolidCentreStrip() {
+    void largeMotorPortsShareTheStandardCase() {
         for (var kind :
                 new EquipmentShape.Kind[] {
                     EquipmentShape.Kind.MOTOR, EquipmentShape.Kind.GENERATOR
@@ -289,21 +290,11 @@ class ConduitGeometryTest {
                 assertEquals(data.face() ^ 1, power.face());
                 assertFalse(data.junctionBox());
                 assertFalse(power.junctionBox());
-                assertEquals(2, service.enclosures().size());
-                var a = service.enclosures().getFirst();
-                var b = service.enclosures().getLast();
-                var lo = a.low();
-                var hi = a.high();
-                var low = b.low();
-                var high = b.high();
-                for (int k = 0; k < 3; k++)
-                    assertEquals(
-                            hi[k] - lo[k],
-                            high[k] - low[k],
-                            1e-10,
-                            "Matched DATA and FE housing sizes");
+                assertEquals(1, service.enclosures().size());
+                var centre = service.enclosures().getFirst().centre();
                 assertEquals(data.y(), power.y(), 1e-10);
-                assertEquals(data.z(), power.z(), 1e-10);
+                assertEquals(centre[0], (data.x() + power.x()) / 2, 1e-10);
+                assertEquals(centre[2], (data.z() + power.z()) / 2, 1e-10);
             }
     }
 
