@@ -3,6 +3,7 @@ package com.wormzjl.icheme.client.gui.screens.inventory;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.wormzjl.icheme.client.gui.common.BoundaryFigure;
+import com.wormzjl.icheme.client.gui.common.ControlColumns;
 import com.wormzjl.icheme.client.gui.common.DeviceMeters;
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
 import com.wormzjl.icheme.network.FluidNetwork;
@@ -67,5 +68,11 @@ class CompositionRowsTest {
         var with = assertDoesNotThrow(() -> overview.apply(readings()));
         assertEquals(overview.apply(List.of(PRESSURE)).figure().instruments(), with.figure().instruments());
         assertEquals(1, with.figure().instruments().size(), "the pressure sensor only");
+    }
+
+    /** The panel screen reads an input's kind by name ({@code ControlPanelScreen}): every sensor kind, the next one too, names a variable. */
+    @Test
+    void everySensorKindNamesAControlColumnsVariable() {
+        for (var kind : Sensor.Kind.values()) assertEquals(kind.name(), assertDoesNotThrow(() -> ControlColumns.Variable.valueOf(kind.name()), kind.name()).name());
     }
 }
