@@ -4421,7 +4421,7 @@
   "gui.icheme.control.program.output_kind.drive_run": "run",
   "gui.icheme.control.program.output_kind.drive_speed": "speed",
   "gui.icheme.control.program.output_kind.drive_flow": "pump flow",
-  "gui.icheme.control.program.output_kind.drive_pressure": "pump discharge",
+  "gui.icheme.control.program.output_kind.drive_pressure": "pump discharge pressure",
   "gui.icheme.control.program.output_kind.generator_run": "run",
   "gui.icheme.control.program.output_kind.generator_power": "power",
   "gui.icheme.equipment_constructor.rated_speed": "Rated speed",

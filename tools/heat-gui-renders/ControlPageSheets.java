@@ -132,7 +132,7 @@ final class ControlPageSheets {
                             "A level held through the pump: the order is the casing's flow (REGULATE_FLOW), by the valve's own balance with the pump as the actuator."));
             SimulatorPrototypes.both(out, "12-motor-program-" + px, w, h, (d, s) -> page(d, motorProgram(), TEXTS.get("control.built_in.motor"), true),
                     "Sheet 12, shipped: the motor's Program tab at " + px, List.of(
-                            "The same editor, " + Program.BUILT_IN_LIMIT + " blocks at most; its handles are the motor's run, speed, pump flow and pump discharge."));
+                            "The same editor, " + Program.BUILT_IN_LIMIT + " blocks at most; its handles are the motor's run, speed, pump flow and pump discharge pressure."));
             SimulatorPrototypes.both(out, "12-generator-control-" + px, simple.width(), simple.height(), (d, s) -> driveControl(d, "control.built_in.generator",
                             new ControlColumns.View(true, "kW", "", false, "G-0040 Electric power", "296", "G-0040 " + TEXTS.get(ProgramReadings.kindKey(ControlOutput.Kind.GENERATOR_POWER)),
                                     TEXTS.get("control.mode." + ProgramPage.mode(List.of("AUTO"))) + ". CONTROLLING", false, ControlColumns.Variable.POWER), "", "300"),
