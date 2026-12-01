@@ -289,8 +289,8 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   composition holds a still's reflux through the search law; the partial volumes moved out of the solver's files into
   `runtime/instrument/PartialVolumes` (`FluidThermodynamics` and `SolverDiagnostics` as at 9454d10c0).
 
-- 2026-12-01, 21:25: owner, "Merge brief 6": `claude/control-analyser-a0e64d` at `75a791f8a` merged into the batch
-  branch (one conflict, this file's history, both sides kept). No test run on the merge; the merged tree compiled
+- 2026-12-01, 21:28: owner, "Merge brief 6": `claude/control-analyser-a0e64d` at `75a791f8a` merged into the batch
+  branch as `6a21b5670` (one conflict, this file's history, both sides kept). No test run on the merge; the merged tree compiled
   (main, test and GameTest sources). The count of partial volume evaluations is `PartialVolumes.evaluations()` (the
   thread's line above still names the first form's `SolverDiagnostics` counter, which does not exist).
 
