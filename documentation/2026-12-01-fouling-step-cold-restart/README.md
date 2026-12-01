@@ -34,6 +34,8 @@ owner's test world; no final lane.
 - The final lane's steps the selection marks due (GameTest, campaigns: `IslandCoordinator` changed); a run of the
   owner's test world with the fix.
 - Whether a heat side's new control and a re-bored pipe keep their line too (plan section 8): an owner decision.
+- Motors on FE in the test world: the line behind the desalter holds `round deadline` when the crude first enters it
+  (tick 5388); not diagnosed. The flag stays off until it is.
 - The first rebuild's trigger at tick 15 637.
 - The cold island's first job against the wall budget; the coke jump after a restart; whether dropped junction
   contents are booked; the brine nozzle's `OVERDRAWN` crumbs.
@@ -60,3 +62,13 @@ owner's test world; no final lane.
   (`affected.mjs select --since c23ede15a`): `test` 16 classes, 78 tests, 0 failed; `equipmentGates` 1 class, 26 tests,
   0 failed. Not run: the GameTest `review-column-test-world` (due, the final lane's or the owner's), so the step is not
   seen passing at tick 22 in a world.
+- 2026-12-01: the owner asked for motors on FE in the test world (no creative motor). Built in the rig: a motor's terminal
+  box stands inside its shell (all six neighbours its own shell), so each motor gets a creative power source 3 or more cells
+  away and one power cable to its socket, laid in the drive step (`Rig.motorsWired`); `Rig.power` now names what stands on
+  each side when it finds no room. The review GameTest (`review-column-test-world`, 4 runs, the owner's word): with motors
+  on FE the plant builds, checks at tick 205 (1 tick after settle), wires 6 motors, starts, fuels and fills (t=5402), then
+  island 1597 (the line behind the desalter) holds `round deadline` at committed tick 5388 at every retry (3 s apart) and
+  the start stops at `fed`; with creative motors, the same code otherwise, it passes (fill 5497, warm 5697, done 5998, no
+  hold). One run each: the hold with motors is measured once and its cause is not identified. So `review(SizedPlant)`
+  keeps creative motors (its `motors` flag false) and the wiring waits behind the flag. Unit runs after the last edit:
+  `test` 16 classes, 78 tests, 0 failed; `equipmentGates` 26 tests, 0 failed. The check step is seen in a world now.

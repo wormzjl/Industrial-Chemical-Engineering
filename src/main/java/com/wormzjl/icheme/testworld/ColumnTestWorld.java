@@ -240,7 +240,7 @@ public final class ColumnTestWorld {
     /**
      * The rig's start in its GameTest's order ({@code ColumnOperationReviewWorld.aCrudeColumnRuns}), one step a tick at most:
      * the valves installed; 20 ticks; every nozzle joined; the column's multistructure checked complete ({@link
-     * CrudeUnitPlant.Rig#complete}, before anything is started: owner, 2026-12-01); the charge pump's train compiled, then its set flow and drive held
+     * CrudeUnitPlant.Rig#complete}, before anything is started: owner, 2026-12-01); the motors' power cables laid ({@link CrudeUnitPlant.Rig#motorsWired}) and the charge pump's train compiled, then its set flow and drive held
      * ({@link CrudeUnitPlant.Rig#holdCharge}), the heaters at their design set points ({@link CrudeUnitPlant.Rig#light}: a
      * built fired heater fires at 300 °C until then, owner 2026-11-25), the plant validated complete and the column started
      * ({@link CrudeUnitPlant.Rig#start}), then the charge drive started and the crude opened ({@link CrudeUnitPlant.Rig#openCrude}):
@@ -308,7 +308,7 @@ public final class ColumnTestWorld {
                         if (waited % 20 == 1 && rig.complete()) next(Step.DRIVE);
                     }
                     case DRIVE -> {
-                        if (rig.chargeDriven()) {
+                        if (rig.motorsWired() && rig.chargeDriven()) {
                             rig.holdCharge(failure);
                             if (failure[0] == null) rig.light(failure);
                             // The column before the crude: its feed line stands open to the tower from the first tick.
