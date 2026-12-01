@@ -27,7 +27,7 @@ final class CompressorDesign extends UnitDesign {
                 2, ProcessUnit.MAX_THROWS,
                 Sizes.COMPUTED, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "bore", "throws", "foundation", true,
-                2));
+                3));
     }
 
     @Override

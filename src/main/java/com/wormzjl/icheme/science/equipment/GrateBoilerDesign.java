@@ -65,7 +65,7 @@ final class GrateBoilerDesign extends UnitDesign {
                 3, 10,
                 3, 6,
                 Orientation.VERTICAL, "grate_boiler.width", "grate_boiler.length", "grate_boiler.grate", true,
-                1));
+                2));
     }
 
     /** A new grate's length: 1.1 times its width (survey default clamp(1.1 Wg, 3, 10)). */

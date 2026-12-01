@@ -59,7 +59,7 @@ final class DesalterDesign extends UnitDesign {
                 6, 32,
                 0, 0,
                 Orientation.HORIZONTAL, "desalter.diameter", "desalter.length", null, false,
-                6));
+                7));
     }
 
     @Override

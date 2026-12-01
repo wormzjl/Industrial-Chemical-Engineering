@@ -38,7 +38,7 @@ final class CentrifugalCompressorDesign extends UnitDesign {
                 2, 9,
                 0, MAX_SUPPORT,
                 Orientation.HORIZONTAL, "centrifugal_compressor.impeller", "centrifugal_compressor.impellers", "centrifugal_compressor.table", true,
-                2));
+                3));
     }
 
     @Override

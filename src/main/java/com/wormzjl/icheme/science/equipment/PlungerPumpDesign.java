@@ -45,7 +45,7 @@ final class PlungerPumpDesign extends UnitDesign {
                 1, 1,
                 0, 0,
                 Orientation.HORIZONTAL, "plunger_pump.model", null, null, true,
-                1));
+                2));
     }
 
     /** The model of {@code shape}: its size's number. */

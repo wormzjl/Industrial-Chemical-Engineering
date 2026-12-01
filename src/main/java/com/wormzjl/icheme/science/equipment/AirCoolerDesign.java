@@ -29,7 +29,7 @@ final class AirCoolerDesign extends UnitDesign {
                 Sizes.COMPUTED, ProcessUnit.MAX_BAY_LENGTH,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "bay", null, "bundle_height", true,
-                2));
+                3));
     }
 
     /** The shortest bay of width {@code size} whose fans cover {@link ProcessUnit#FAN_COVERAGE} of its bundle face. */

@@ -33,7 +33,7 @@ final class PumpDesign extends UnitDesign {
                 1, 1,
                 0, 0,
                 Orientation.HORIZONTAL, "pump_discharge", null, null, true,
-                2));
+                3));
     }
 
     @Override

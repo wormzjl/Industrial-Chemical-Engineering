@@ -101,7 +101,7 @@ class EquipmentSignsTest {
             if (services.data() != null) sockets.add(services.data());
             for (var s : sockets) {
                 var n = LineGeometry.step(s.face());
-                double[] a = {s.x(), s.y(), s.z()}, b = {s.x() + .3 * n[0], s.y(), s.z() + .3 * n[2]};
+                double[] a = {s.x(), s.y(), s.z()}, b = {s.x() + EquipmentSigns.SOCKET_ROOM * n[0], s.y(), s.z() + EquipmentSigns.SOCKET_ROOM * n[2]};
                 keep.add(new double[] {Math.min(a[0], b[0]) - (n[0] == 0 ? .12 : 0), a[1] - .12, Math.min(a[2], b[2]) - (n[2] == 0 ? .12 : 0),
                         Math.max(a[0], b[0]) + (n[0] == 0 ? .12 : 0), a[1] + .12, Math.max(a[2], b[2]) + (n[2] == 0 ? .12 : 0)});
             }
@@ -132,7 +132,8 @@ class EquipmentSignsTest {
             var shape = EquipmentShape.unit(EquipmentShape.Kind.MOTOR, kw, d.defaultLength(kw), EquipmentShape.Heading.NORTH, 0);
             if (EquipmentSigns.smallMotor(shape)) small.add(kw);
             var plates = ShapeRasterizer.signs(shape).plates();
-            assertEquals(1, plates.size(), kw + " kW");
+            // One plate a pictogram: W018, and W012 above LOW_VOLTAGE.
+            assertEquals(EquipmentSigns.signs(shape).size(), plates.size(), kw + " kW");
             if (EquipmentSigns.smallMotor(shape)) assertTrue(plates.getFirst().centre()[1] - plates.getFirst().surface() >= EquipmentSigns.OWN - 1e-6, kw + " kW");
         }
         assertEquals(new TreeSet<>(SMALL_MOTORS), small);

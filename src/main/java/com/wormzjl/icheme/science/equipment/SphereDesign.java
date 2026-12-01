@@ -65,7 +65,7 @@ final class SphereDesign extends UnitDesign {
                 1, 1,
                 2, 8,
                 Orientation.VERTICAL, "sphere.diameter", null, "sphere.support", false,
-                2));
+                3));
     }
 
     @Override

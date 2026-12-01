@@ -28,7 +28,7 @@ final class VerticalHeaterDesign extends UnitDesign {
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.VERTICAL, "radiant_diameter", null, "heater_floor", false,
-                2));
+                3));
     }
 
     @Override

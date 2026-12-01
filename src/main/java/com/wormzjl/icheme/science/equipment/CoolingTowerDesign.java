@@ -17,7 +17,7 @@ final class CoolingTowerDesign extends UnitDesign {
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 0, 0,
                 Orientation.VERTICAL, null, null, null, false,
-                2));
+                3));
         this.natural=natural;
     }
     @Override public double minSize(){return natural?40:8;}

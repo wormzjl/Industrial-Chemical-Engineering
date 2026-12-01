@@ -476,3 +476,44 @@ Branch `claude/sa-safety-signs-31a6c0`. Plan section "Package S: safety signs (S
 ### S-A runs
 
 - Run 1 (before K-A is merged): `test --tests SignCardTest --tests EquipmentTexturesTest`, `equipmentGates --tests EquipmentSignsTest --tests EquipmentLayoutGoldenTest`, `--max-workers 4`. Passed: `SignCardTest`, `EquipmentTexturesTest`, and the reach, sight, socket and frame gates of `EquipmentSignsTest`. Failed as expected: the 0.75 kW motor's plate, which the current case covers until K-A is merged; and the layout table, whose layout revisions rise after K-A is merged, above K-A's values. Breach to note: before the run I checked for a dev client only by the command-line words `fml.modFolders` and `runclient`. The parent later reported a dev client from another worktree (pid 3896) running around that time, which that check may have missed. Later checks list every java process.
+- Merge: K-A at `5dce33ab1`, then its documentation tip `30a6aef2d`. One conflict, this file: both sections kept, K-A first.
+- Run 2 (merged tree, after every java process was listed: no dev client, one other Gradle invocation). The picks were `affected.mjs select --since 5dce33ab1`, without `LanguageFilesTest` and `UnitTextTest`: 590 `test`, 73 `equipmentGates` and 27 `holdGates` filters. Ran with `--max-workers 4` through `record.init.gradle -PlaneTests`. Result: 3163 tests, 5 failed:
+  - `EquipmentLayoutGoldenTest`: expected, before the table was recorded.
+  - `EquipmentSignsTest.theSmallMotorsCarryTheirPlateOnTheTerminalBox`: the test expected one plate on every motor, but a motor above LOW_VOLTAGE carries W012 and W018 (450 kW: 2). Fixed in the test: one plate per pictogram.
+  - `EquipmentServicesTest.everySocketSitsOnOneStandardCaseClearInFront`: on the desalter d 3 m, l 32 m, the W012 plate stood in the FE gland's room. K-A's room runs 0.355 m from the socket (the 55 mm gland and 0.3 m), but S-A kept only 0.3 m. Fixed: `EquipmentSigns.SOCKET_ROOM = .055 + .3`, and the sign gate uses the same constant.
+  - `DeterministicMathSourceTest`: `Math.hypot` in `EquipmentSigns.horizontal`. Fixed with `Math.sqrt`.
+  - `DrumSurfaceLightTest.normalDrumQuadsKeepPaintAndGeometryWithIdenticalLightAtSharedVertices` (expected 208, was 219): the parent's item 1 bug, fixed on `claude/equipment-visual-refinements-c123e6` (1509ec25d). Not S-A's; not fixed here.
+- Run 3 (after the fixes): `equipmentGates --tests EquipmentSignsTest --tests EquipmentServicesTest --tests EquipmentLayoutGoldenTest`, `test --tests DeterministicMathSourceTest`. All pass except the layout table, which was then recorded. The sign gates pass on the merged tree, small motors included: coverage, reach, sight, band, socket room, pipe block and frame.
+
+### S-A layout revisions and moved rows
+
+Every signed kind's layout revision is one above K-A's:
+
+- Desalter: 7.
+- Motor and generator: 3.
+- Batch still, cabin and vertical heaters: 3.
+- Grate and fluidized-bed boilers: 2.
+- Steam turbine: 4.
+- Combustion engine: 7. Gas turbine: 19.
+- Pump: 3. Plunger pump: 2.
+- Compressor and centrifugal compressor: 3.
+- Gearbox: 2.
+- Air cooler: 3.
+- Cooling towers: 3 (the natural-draft tower shares the design and rises with it).
+- Tank and sphere: 3.
+- Flare: 3.
+
+The table is recorded in `src/test/resources/compat/layouts/layouts.txt`: 157 rows, 78 changed only in their revision. Ten rows moved, against K-A's table: a plate, its bracket or its post adds 1 to 4 shell cells. No box, interior or pipe block moved.
+
+| Kind | Size | Old | New |
+|---|---|---|---|
+| TANK | 4 x 4 m | shell 97, stamp 2a399c57cdd9b698 | shell 99, stamp 39079f93c354236b |
+| SPHERE | 4 m | shell 164, stamp e9d71dec0e7a8a4b | shell 167, stamp b41faa7891ca3ffb |
+| SPHERE | 14 m | shell 1435, stamp 46fb0e42027bcb8a | shell 1438, stamp e8655566f0354777 |
+| SPHERE | 24 m | shell 4376, stamp ec4252246f5de992 | shell 4380, stamp 53e6332171726682 |
+| CENTRIFUGAL_COMPRESSOR | 0.3 m, 2 | shell 21, stamp f7a11a0f2de54a3d | shell 22, stamp 81de5e25b226c008 |
+| CENTRIFUGAL_COMPRESSOR | 0.9 m, 2 | shell 61, stamp fcfb1ae302f6e40d | shell 62, stamp 4760a302a5b45688 |
+| CENTRIFUGAL_COMPRESSOR | 1.5 m, 2 | shell 100, stamp f7c4eb5904e2df9a | shell 101, stamp a9620151145ff38e |
+| INDUCED_DRAFT_COOLING_TOWER | 8 m | shell 604, stamp b464e3511b86e355 | shell 605, stamp de7618c112c52c65 |
+| INDUCED_DRAFT_COOLING_TOWER | 12 m | shell 1032, stamp 821b7b253e957f6e | shell 1033, stamp f76c2c9611152c6d |
+| INDUCED_DRAFT_COOLING_TOWER | 14 m | shell 1462, stamp 82f841cbf2ea326 | shell 1463, stamp a45e2c7e24ed2465 |

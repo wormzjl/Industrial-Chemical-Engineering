@@ -48,7 +48,7 @@ final class FluidizedBedBoilerDesign extends UnitDesign {
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 5, 8,
                 Orientation.VERTICAL, "fluidized_bed_boiler.width", "fluidized_bed_boiler.cyclones", "fluidized_bed_boiler.grid", true,
-                1));
+                2));
     }
 
     /** The fewest cyclones none of which is wider than 8.7 m or than a quarter of the furnace's height. */

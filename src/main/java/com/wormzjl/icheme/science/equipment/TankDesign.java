@@ -76,7 +76,7 @@ final class TankDesign extends UnitDesign {
                 4, 24,
                 0, 0,
                 Orientation.VERTICAL, "tank.diameter", "tank.shell", null, false,
-                2));
+                3));
     }
 
     /** A new tank's shell: 0.6 D (the concept sheet's 20 m tank on a 12 m shell), within its range. */

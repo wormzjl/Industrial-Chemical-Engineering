@@ -64,7 +64,7 @@ final class BatchStillDesign extends UnitDesign {
                 1, 1,
                 0, 0,
                 Orientation.VERTICAL, "still_pot", null, null, false,
-                2));
+                3));
     }
 
     @Override

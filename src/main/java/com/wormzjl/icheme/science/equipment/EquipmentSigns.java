@@ -81,8 +81,8 @@ public final class EquipmentSigns {
 
     /** A plate's stand-off from its carrier (the bracket), the longest bracket, a sign post's side, m. */
     static final double STANDOFF = .03, BRACKET = .2, POST = .05;
-    /** The room kept in front of a socket's gland, and round it, m (the owner's blocking rule). */
-    static final double SOCKET_ROOM = .3, SOCKET_HALF = .12;
+    /** The room kept in front of a socket, and round it, m: the gland's 55 mm and the owner's 0.3 m past its end (the K-A gate). */
+    static final double SOCKET_ROOM = .055 + .3, SOCKET_HALF = .12;
 
     /**
      * One plate in the shape's box: its pictogram, the centre of its face, the face it looks out of (a {@link
@@ -776,7 +776,7 @@ public final class EquipmentSigns {
     }
 
     private static double[] horizontal(double[] d) {
-        double l = Math.hypot(d[0], d[2]);
+        double l = Math.sqrt(d[0] * d[0] + d[2] * d[2]);
         return l < 1e-12 ? new double[] {0, 0, -1} : new double[] {d[0] / l, 0, d[2] / l};
     }
 

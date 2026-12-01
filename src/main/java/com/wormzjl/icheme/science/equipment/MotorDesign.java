@@ -40,7 +40,7 @@ final class MotorDesign extends UnitDesign {
                 1, 1,
                 0, 8,
                 Orientation.HORIZONTAL, null, null, "machine_table", true,
-                2));
+                3));
         this.generator = generator;
     }
 

@@ -22,7 +22,7 @@ final class FlareStackDesign extends UnitDesign {
                 1, 1,
                 0, 0,
                 Orientation.VERTICAL, "flare_tip", null, null, false,
-                2));
+                3));
     }
 
     @Override

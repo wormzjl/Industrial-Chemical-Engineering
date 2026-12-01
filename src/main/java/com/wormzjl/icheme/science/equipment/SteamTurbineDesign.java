@@ -56,7 +56,7 @@ final class SteamTurbineDesign extends UnitDesign {
                 1, 1,
                 0, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "steam_turbine.casing", null, "steam_turbine.table", true,
-                3));
+                4));
     }
 
     @Override

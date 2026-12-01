@@ -25,7 +25,7 @@ final class CabinHeaterDesign extends UnitDesign {
                 Sizes.COMPUTED, 2 * ProcessUnit.MAX_CABIN_CELL,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "radiant_width", null, "heater_floor", false,
-                2));
+                3));
     }
 
     @Override
