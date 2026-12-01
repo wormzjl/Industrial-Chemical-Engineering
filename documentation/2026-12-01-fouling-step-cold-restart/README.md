@@ -85,3 +85,8 @@ owner's test world; no final lane.
   opening, not the motors. Runs: two offline replays (`tools/load-hold/MotorHoldScratchTest.java`), three review GameTests
   with a temporary probe (one crashed in the probe, one creative, one with the flag flipped in the worktree); probe and
   flip removed. Nothing under `src/` changed.
+- 2026-12-01: the motor hold at a 5 s wall budget (the owner's new default; the parent's question): GameTest run 4, motors,
+  `wallBudgetMilliseconds = 5000` in the run folder's config, the probe again. The hold stays: every rung of the ladder stops
+  at 5000 ms (first credit 31.9 kg/s, committed 5488), so 5 s neither removes nor hides it; the creative run's 2399 ms
+  first job gains margin (2.6 s). Island 1531 held twice beside it (candidate: answered late). Probe, flip and config
+  restored; 4 of 4 GameTest runs used.

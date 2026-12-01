@@ -33,7 +33,7 @@ islands and of any job of 1 s or more), removed after.
    at 3000 ms of worker time with 2890 to 2953 ms of CPU. In GameTest run 3 (motors) every attempt took 3000 to 3002 ms of
    worker time, 2890 to 3000 ms CPU: CPU-bound, not starved. The log says `round deadline` because a result past the budget
    is dropped as late (read: `IslandCoordinator.completed`, `lateResult`; `missing`).
-2. **Measured.** All three runs start the line's first crude job at committed tick 5388, the desalter's cycle tick. What
+2. **Measured.** The three runs at 3 s start the line's first crude job at committed tick 5388, the desalter's cycle tick. What
    differs is the first credit: creative motors 1698.8 mol (18.97 kg/s asked, `most` 67.7 kg/s, slice 28 ticks); motors
    3241.3 mol (36.20 kg/s, slice 32 ticks, run 3) and 4008 mol (895 kg, 44.76 kg/s, slice 32 ticks, the parent's run). The
    committed state is the same in both drives: 15 junctions of 16.1 kg nitrogen at 298 K, both valves closed.
@@ -57,6 +57,17 @@ islands and of any job of 1 s or more), removed after.
 8. **Measured.** The start's tick offsets and fill differ by drive: fill rate 0.0401 m³/tick (motors) against 0.0413
    (creative), desalter `filled` at t=5402 against 5497; the parent's run and run 3 differ by 767 mol in the first credit
    on the same code. **Candidate:** the brim moment's place in the 5288 to 5388 cycle sets the credit.
+
+## At a 5 s wall budget (the owner's new default)
+
+9. **Measured.** GameTest run 4: motors, `wallBudgetMilliseconds = 5000` in the run folder's config, the code at 3 s. The
+   start ran 100 ticks later (drive t=300), so the first crude job started at committed 5488, first credit 2855.6 mol
+   (31.89 kg/s). Every rung (6.4, 3.2, 1.6, 0.8, 0.4, 0.2 s, then one tick again and again) stopped at 5000 to 5002 ms of
+   worker time, 4937 to 5000 ms of CPU; 13 holds, the start stopped at `fed`. So 5 s does not remove the hold, and it does
+   not hide a slow job either: the job has no worker time to measure, because it fails with no clock (item 4). The creative
+   run's first job, 2399 ms, has 2.6 s of margin at 5 s, and 0.6 s at 3 s.
+10. **Measured.** Run 4 also held island 1531 (three nodes) on the round deadline at committed 5608 and 5740, with no job of
+   1 s or more of its own. **Candidate:** a short job admitted beside the 5 s one and answered late.
 
 ## Not identified
 
@@ -83,7 +94,8 @@ islands and of any job of 1 s or more), removed after.
   (c) the hold report names the case. (a) is proposed; (b) rests on an assumption the physics does not force.
 - **T (the test world).** Keep the `motors` flag false until E is built; then flip it and run the review GameTest once.
   A test-world change that only moves the brim moment (another start tick, another fill rate) would only redraw the credit
-  of item 6, so it is not proposed. A raised wall budget does not help either: item 4 fails with no clock.
+  of item 6, so it is not proposed. A raised wall budget does not help either: item 4 fails with no clock, and item 9
+  held at 5 s.
 
 ## Runs
 
@@ -94,3 +106,4 @@ islands and of any job of 1 s or more), removed after.
 | GameTest 2 | creative, probe | passed; first job 18.97 kg/s, 2399 ms; done t=5998 |
 | GameTest 3 | motors (flag flipped in the worktree), probe | held at 5388 on every rung, 3000 ms each; stopped at `fed` |
 | replay 2 | offline, credit scaled 0.25 to 1.0 | only 18.97 kg/s passed (1.5 s) |
+| GameTest 4 | motors, 5 s budget in the run folder's config, probe | held at 5488 on every rung, 5000 ms each; stopped at `fed` |
