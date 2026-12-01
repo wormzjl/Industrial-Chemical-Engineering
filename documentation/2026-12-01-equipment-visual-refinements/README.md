@@ -26,6 +26,7 @@ Status: in progress since 2026-12-01. Items 1 to 5 built, compiled and rendered;
 - 2026-12-01: owner: the automated shutoff valve needs a better model, real references first. Rebuilt on the real package (ISO 5211 bracket, rack-and-pinion under 0.3 m, scotch yoke above, NAMUR solenoid and switch box); the compact gland's cable stub shortened; review item 10; compiled and rendered, not tested.
 - 2026-12-01: K-A and S-A placement rulings. Small flares and the 0.75 kW motor and generator frames grow to hold the post case (owner: "Keep larger frames"). On a 1 m machine table the case stands 1.2 m over the deck. On motors with a frame 1 block high, W018 goes on the terminal box at its own height.
 - 2026-12-01: owner: the valve's texture "looks too cheap". Twelve own sprites (actuator coat with grooves and nameplates, cast caps, die-cast switch box, position indicator, solenoid) on new materials and fitted faces; new textured renderer `tools/equipment-drawings/textured.py`; review item 11; compiled and rendered, not tested.
+- 2026-12-01: K-A found that the larger frames move the small flares' gas inlet and the small motors' and generators' shaft block one block at the SOUTH and WEST headings (the frame mirrors about its box). Owner: "Accept the moves"; K-A lists each moved block in its review.
 
 ## Open items
 
