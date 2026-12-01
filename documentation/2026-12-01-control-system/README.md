@@ -37,6 +37,14 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   started on it (Opus xhigh, its own worktree). The briefs stand in the main thread's worktree,
   `tmp/control-briefs/BRIEFS.md`: the session's hook refuses writes to the main checkout's `research/`.
 
+- 2026-12-01: brief 1 built (sub-thread, branch `claude/control-core-96751c`): `eeb94a922` the pure model
+  `science/control` (8 classes); `804e9256e` the handle catalog (`ControlOutput`, `ControlOutputs`, `HandleWrite`; one
+  map of handle writes into `ControlPlans.commit`); `ae027bf87` the box's loop as a template program
+  (`ControlTemplates`, `HoldLaws` as the regulator; statuses, orders and numbers kept); then this code guide update.
+  Tests by `affected.mjs select`, task `test` only: 23 classes, 226 tests, all passed (new: `ProgramCompilerTest` 13,
+  `ScanTest` 22, `SearchLawTest` 7, `ControlPurityTest` 1, `ControlOutputsTest` 7, `ControlTemplatesTest` 4). The
+  GameTests and the campaign (due: `ControlLaw` changed) are left to the final lane.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.

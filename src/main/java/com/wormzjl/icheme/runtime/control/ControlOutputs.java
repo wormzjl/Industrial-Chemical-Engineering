@@ -1,0 +1,97 @@
+package com.wormzjl.icheme.runtime.control;
+
+import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
+import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
+import com.wormzjl.icheme.runtime.instrument.Sensor;
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The handle catalog (batch 2026-12-01-control-system, CONTROL_SYSTEM_PLAN.md section 4), beside {@link BuiltInInputs}: what
+ * each host offers a controller, and the handle a controller's settings mean today.
+ */
+final class ControlOutputs {
+    private ControlOutputs() {}
+
+    /** The handles host {@code host} offers. */
+    static List<ControlOutput> channels(FluidWorldAuthority world, ControlHosts hosts, long host) {
+        var record = world.registrations().get(host);
+        var device = record == null ? null : record.device();
+        boolean refluxes = device != null && device.stillPot() && world.stills().refluxes(host);
+        return channels(host, device, refluxes, world.columnLoop(host, hosts.columnMaster(host)) != 0);
+    }
+
+    /**
+     * The handles of host {@code host}, registered as {@code device} (null for none): a control valve's flow and pressure (an
+     * automated shutoff valve's switch; none for a valve its equipment works), a diverter's outlet, a controllable heat side's
+     * outlet temperature, a still's firing and, where it has a reflux valve ({@code refluxes}), its reflux ratio, and a
+     * running column's feed rate where it is a column's host or feed valve ({@code column}).
+     */
+    static List<ControlOutput> channels(long host, PhysicalFluidTopology.Device device, boolean refluxes, boolean column) {
+        var out = new ArrayList<ControlOutput>();
+        if (device != null) {
+            if (device.control() instanceof FlowControl.ControlValve valve) {
+                if (valve.onOffValve()) out.add(ControlOutput.of(host, ControlOutput.Kind.VALVE_SWITCH));
+                else if (!valve.source().planned())
+                    for (var kind : List.of(ControlOutput.Kind.VALVE_MASS_FLOW, ControlOutput.Kind.VALVE_VOLUME_FLOW,
+                            ControlOutput.Kind.VALVE_PRESSURE))
+                        out.add(ControlOutput.of(host, kind));
+            }
+            if (device.kind() == TopologyCompiler.Kind.DIVERTER_VALVE) out.add(ControlOutput.of(host, ControlOutput.Kind.DIVERTER_OUTLET));
+            if (device.heat() != null && device.heat().controllable()) out.add(ControlOutput.of(host, ControlOutput.Kind.HEAT_OUTLET));
+            if (device.stillPot()) {
+                out.add(ControlOutput.of(host, ControlOutput.Kind.STILL_FIRING));
+                if (refluxes) out.add(ControlOutput.of(host, ControlOutput.Kind.STILL_REFLUX));
+            }
+        }
+        if (column) out.add(ControlOutput.of(host, ControlOutput.Kind.COLUMN_FEED));
+        return List.copyOf(out);
+    }
+
+    /**
+     * The handle settings {@code s} mean, by the branches {@code ControlLaw} takes and in its order: a column loop's feed
+     * ({@code unit} its column unit, 0 for none); then on the output's {@code device} an automated shutoff valve's switch; a
+     * still's firing (action INLET) or reflux (OUTLET); a diverter's outlet; on a temperature sensor, the heat side's outlet it
+     * reads; a control valve by the sensor's kind and the settings' unit (FLOW: volume in m3/s, else mass; PRESSURE; LEVEL:
+     * volume). Null where the law answers with a status instead (no heat outlet for that sensor, no control valve, a sensor
+     * a valve does not regulate on).
+     */
+    static ControlOutput resolve(ControlSettings s, ControlInput sensor, PhysicalFluidTopology.Device device, long unit) {
+        long host = s.output();
+        if (unit != 0) return ControlOutput.of(host, ControlOutput.Kind.COLUMN_FEED);
+        if (sensor == null || device == null) return null;
+        if (device.control() instanceof FlowControl.ControlValve valve && valve.onOffValve())
+            return ControlOutput.of(host, ControlOutput.Kind.VALVE_SWITCH);
+        if (device.stillPot())
+            return ControlOutput.of(host, s.action() == ControlSettings.Action.INLET
+                    ? ControlOutput.Kind.STILL_FIRING : ControlOutput.Kind.STILL_REFLUX);
+        if (device.kind() == TopologyCompiler.Kind.DIVERTER_VALVE) return ControlOutput.of(host, ControlOutput.Kind.DIVERTER_OUTLET);
+        if (sensor.kind() == Sensor.Kind.TEMPERATURE)
+            return device.heat() != null
+                    && device.heat().controllable()
+                    && sensor.source() == host
+                    && (sensor.physical() != null || sensor.role().endsWith("OUTLET"))
+                    ? ControlOutput.of(host, ControlOutput.Kind.HEAT_OUTLET) : null;
+        if (!(device.control() instanceof FlowControl.ControlValve)) return null;
+        return switch (sensor.kind()) {
+            case FLOW -> ControlOutput.of(host, s.unit() == Sensor.Unit.CUBIC_METRE_PER_SECOND
+                    ? ControlOutput.Kind.VALVE_VOLUME_FLOW : ControlOutput.Kind.VALVE_MASS_FLOW);
+            case PRESSURE -> ControlOutput.of(host, ControlOutput.Kind.VALVE_PRESSURE);
+            case LEVEL -> ControlOutput.of(host, ControlOutput.Kind.VALVE_VOLUME_FLOW);
+            default -> null;
+        };
+    }
+
+    /** The valve handle a planned law answers, by its source: the key of a valve plan kept as the last setpoint. */
+    static ControlOutput.Kind valveKind(FlowControl.ControlValve law) {
+        return switch (law.source()) {
+            case PRESSURE -> ControlOutput.Kind.VALVE_PRESSURE;
+            case VOLUME_FLOW -> ControlOutput.Kind.VALVE_VOLUME_FLOW;
+            case ON_OFF -> ControlOutput.Kind.VALVE_SWITCH;
+            default -> ControlOutput.Kind.VALVE_MASS_FLOW;
+        };
+    }
+}
