@@ -72,6 +72,18 @@ Labels: *read* (code), *seen* (software renders, `tools/heat-gui-renders/`), *me
    holds a size; the side gives the direction).
 8. The vessel drawing gives a marker crowded at a head (the pane's edge one side, the shell the other) its label over or
    under the shell (`VesselFigure.placeLabel`).
+9. **Owner, 2026-12-01:** "shouldn't use simplifications in GUI" (on the vessel Readings' "Temp.", "Top P", "Base P").
+   Every abbreviated label is written out, 75 lines of `en_us.json`: the vessel Readings take the meters' own labels
+   (Temperature, Top pressure, Bottom pressure; the three `_short` keys go), "T" and "P" become temperature and pressure
+   (Inlet temperature, Radiant outlet temperature, Discharge pressure, Supply temperature, the set points' "Outlet
+   temperature set"), ΔP and dP "Pressure drop", "Conv." Convection, "PA" Pumparound (the column's composition tab
+   "Pumparounds"), "Ref." Reference, "Max" Maximum, "Asphalt.", "Acid no.", "Hydrol. Cl" in full, "T/T" tangent length
+   and "D" diameter in the sizing summaries, LP, MP and HP steam in full, the flowsheet's Condenser and Reboiler marks,
+   "HC vapor" Hydrocarbon vapour; the column Operation's compact Hydraulics tab keeps its full name. Kept (my call, open to
+   veto): units, the tags CV1 and CV2, the column calculator's D1, PA1 and S1 marks on its drawing, and NPSH, FCC and
+   CFB, which are the names. A long label wraps beside its box; at the narrowest widths the kit puts a group's labels
+   above its boxes (the furnace's Key data). Renders: `tmp/gui-refine/spelled/`. The rule is in the `gui-creation`
+   skill's Texts.
 
 ## Renders (seen)
 

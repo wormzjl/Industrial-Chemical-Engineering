@@ -457,14 +457,14 @@ public class OperationColumnTest {
         var output = draw(Page.COMPOSITIONS, view, mass, t, InformationDetail.NORMAL, Group.OUTPUT);
         assertTrue(output.has("Aqueous phase") && output.has("Mass %") && output.has("70.000"));
         assertTrue(output.y("Methane") < output.y("Ethane"), "changing the basis keeps the boiling-point order");
-        assertTrue(draw(Page.COMPOSITIONS, view, mole, t, InformationDetail.NORMAL, Group.PA).has("PA 2 draw"));
+        assertTrue(draw(Page.COMPOSITIONS, view, mole, t, InformationDetail.NORMAL, Group.PA).has("Pumparound 2 draw"));
         var utilities = draw(Page.COMPOSITIONS, view, mole, t, InformationDetail.NORMAL, Group.UTILITIES);
         assertTrue(utilities.has("Stripping steam 1") && utilities.has("Cooling water outlet")
                 && utilities.has("Composition unavailable"));
 
         var well = OperationReadouts.compositionWell(OperationColumn.layout(304, 224).glass());
         var tabs = OperationReadouts.compositionTabs(well, Group.UTILITIES, t, M);
-        assertEquals(List.of("Input", "Output", "PA", "Utilities"), tabs.stream().map(tab -> tab.button().text()).toList());
+        assertEquals(List.of("Input", "Output", "Pumparounds", "Utilities"), tabs.stream().map(tab -> tab.button().text()).toList());
         for (var tab : tabs) {
             assertTrue(tab.slot().inside(well));
             assertFalse(tab.slot().overlaps(OperationReadouts.compositionScroll(well)));
@@ -579,7 +579,7 @@ public class OperationColumnTest {
             mass.draw(painted, box, 0, M);
             assertTrue(painted.has("59.0 °C") && painted.has("250.0 kPa") && painted.has("100%"));
             assertTrue(painted.has("80.0 °C") && painted.has("244.0 kPa") && painted.has("91%") && painted.has("3%"));
-            assertTrue(painted.has("Ref.") && painted.has("300.0 °C") && painted.has("—"));
+            assertTrue(painted.has("Reference") && painted.has("300.0 °C") && painted.has("—"));
             assertTrue(painted.has("Phase split unavailable"));
             assertTrue(painted.y("Off-gas") < painted.y("Methane") && painted.y("Methane") + 12 < painted.y("Distillate"));
             assertEquals("Last accepted port transfer.", mass.streamHint(painted.y("Distillate")));
@@ -1060,10 +1060,10 @@ public class OperationColumnTest {
         var reading = OperationReadouts.layout(Page.COMPOSITIONS, view, UNITS.getLast(), t, 272, M, InformationDetail.NORMAL,
                 Group.PA, Function.identity(), diagram, Map.of(), true);
         var painted = paint(reading, 272);
-        assertTrue(painted.y("PA 1 draw") < painted.y("PA 1 return"));
-        assertTrue(painted.y("PA 1 return") < painted.y("PA 2 draw"));
-        assertTrue(painted.y("PA 2 draw") < painted.y("PA 2 return"));
-        assertTrue(painted.has("Ref.") && painted.has("190.0 °C") && painted.has("263.0 kPa"));
+        assertTrue(painted.y("Pumparound 1 draw") < painted.y("Pumparound 1 return"));
+        assertTrue(painted.y("Pumparound 1 return") < painted.y("Pumparound 2 draw"));
+        assertTrue(painted.y("Pumparound 2 draw") < painted.y("Pumparound 2 return"));
+        assertTrue(painted.has("Reference") && painted.has("190.0 °C") && painted.has("263.0 kPa"));
         assertTrue(painted.has("160.0 °C") && painted.has("252.0 kPa"));
         assertTrue(painted.has("No process return sample"));
         assertFalse(painted.has("Cooling water inlet"));

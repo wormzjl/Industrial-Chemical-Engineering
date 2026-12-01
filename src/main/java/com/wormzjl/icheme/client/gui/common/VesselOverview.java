@@ -84,16 +84,10 @@ public final class VesselOverview {
                                          @Nullable DeviceColumn.Wall wall, HeatControlColumn.Texts texts) {
         var rows = new ArrayList<Column.Row>(lead);
         var readings = new ArrayList<Column.Row>();
-        for (var meter : meters.meters()) {
-            String key = switch (meter.key()) {
-                case "temperature" -> "overview.temperature_short";
-                case "top_pressure" -> "overview.top_pressure_short";
-                case "bottom_pressure" -> "overview.base_pressure_short";
-                default -> null;
-            };
-            if (key != null) readings.add(new Column.Reading("reading:" + meter.key(), texts.get(key),
-                    meter.value(), meter.unit(), meter.hint()));
-        }
+        // Labels spelled out (owner, 2026-12-01: "shouldn't use simplifications in GUI"): the meters' own.
+        for (var meter : meters.meters())
+            if (List.of("temperature", "top_pressure", "bottom_pressure").contains(meter.key()))
+                readings.add(new Column.Reading("reading:" + meter.key(), texts.get(meter.key()), meter.value(), meter.unit(), meter.hint()));
         readings.addAll(moreReadings);
         rows.add(new Column.Group(texts.get("device_group.readings"), null, readings));
         rows.addAll(accessories);

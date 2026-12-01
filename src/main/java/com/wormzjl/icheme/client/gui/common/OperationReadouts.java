@@ -67,7 +67,6 @@ public final class OperationReadouts {
         var tabs = new ArrayList<Tab>();
         if (layout.compact() && nav.w() < 230) {
             var labels = new ArrayList<>(names);
-            labels.set(Page.HYDRAULICS.ordinal(), t.get(KEY + "readout.hydraulics.short"));
             labels.set(Page.INTEGRITY.ordinal(), t.get(KEY + "readout.integrity.short"));
             labels.set(Page.values().length, t.get(KEY + "readout.settings.short"));
             addTabs(tabs, labels, names, new int[]{0, 2, 4}, row(nav, 0), selected, settings, m);
