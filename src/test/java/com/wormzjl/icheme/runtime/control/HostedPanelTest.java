@@ -244,6 +244,45 @@ class HostedPanelTest {
         assertNull(ProgramRun.refusal(NOTHING, box.id(), constants(com.wormzjl.icheme.science.control.Program.LIMIT), java.util.Map.of(), box.blockLimit()));
     }
 
+    // ---- step 5: which hosts, and the first open ---------------------------------------------------------------------
+
+    @Test
+    void aControlValveNoEquipmentWorksAndAnAutomatedShutoffValveMayHoldAController() {
+        var source = com.wormzjl.icheme.science.fluid.network.FlowControl.ValveSource.class;
+        var sensor = new UUID(3, 3);
+        assertTrue(ControlHosts.hostsController(new com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve(
+                Enum.valueOf(source, "PRESSURE"), 200000, sensor, 0)));
+        assertTrue(ControlHosts.hostsController(new com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve(
+                Enum.valueOf(source, "MASS_FLOW"), 2, sensor, 0)));
+        assertTrue(ControlHosts.hostsController(com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve.onOff()));
+        assertFalse(ControlHosts.hostsController(new com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve(
+                Enum.valueOf(source, "BURNER"), 2, sensor, 0)), "a valve its equipment works");
+        assertFalse(ControlHosts.hostsController(new com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve(
+                Enum.valueOf(source, "MASS_FLOW"), 2, com.wormzjl.icheme.science.fluid.network.PortPlan.COLUMN_SENSOR, 0)), "a column's");
+        assertFalse(ControlHosts.hostsController((Object) null));
+        assertFalse(ControlHosts.hostsController("a pump"));
+    }
+
+    @Test
+    void theFirstOpenMakesTheHostsControllerAndASecondKeepsIt() throws Exception {
+        var facts = image();
+        var valve = com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve.onOff();
+        assertNull(ControlService.hostedPanel(facts, 77, "a pump", WORLD, BlockPos.ZERO), "a host that may not hold one");
+        assertNull(facts.panel(ControlFacts.hosted(77)));
+        var made = ControlService.hostedPanel(facts, 77, valve, WORLD, new BlockPos(7, 7, 7));
+        assertEquals(ControlFacts.hosted(77), made.id());
+        assertEquals(77, made.host());
+        assertEquals(0, made.revision());
+        assertFalse(made.settings().enabled());
+        assertEquals(77, made.settings().output(), "it acts on its host");
+        assertNull(made.program());
+        assertEquals(new BlockPos(7, 7, 7), made.position());
+        facts.panel(made.edit(made.settings()));
+        var again = ControlService.hostedPanel(facts, 77, valve, WORLD, BlockPos.ZERO);
+        assertEquals(1, again.revision(), "a second open keeps it");
+        assertEquals(new BlockPos(7, 7, 7), again.position());
+    }
+
     @Test
     void aHostedPanelLeavesWithItsHostAndTheHostsSocketStays() throws Exception {
         var facts = image();

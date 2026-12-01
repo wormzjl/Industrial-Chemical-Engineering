@@ -4094,6 +4094,7 @@
   "gui.icheme.control.disconnected": "Selected device is not connected",
   "gui.icheme.control.status": "Status",
   "gui.icheme.control.waiting": "Waiting for the next engine update",
+  "gui.icheme.control.built_in": "Valve controller",
   "gui.icheme.control.none": "None selected",
   "gui.icheme.control.pending": "Waiting for application",
   "gui.icheme.control.close": "Close",

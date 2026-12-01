@@ -406,6 +406,35 @@ public final class ControlService {
         return hosts.connectedHosts(host);
     }
 
+    /**
+     * A player opens the Control or Program tab of device {@code host} (brief 7, {@code control_host}): its own controller's
+     * menu, the panel made where it is absent (disabled, the simple form, revision 0, acting on its host). A host that may not
+     * hold a controller opens nothing. A menu change: no process update.
+     */
+    public void openHosted(net.minecraft.server.level.ServerPlayer player, long host, net.minecraft.core.BlockPos position) {
+        var r = world.registrations().get(host);
+        var panel = hostedPanel(facts, host, r == null ? null : r.device().control(),
+                player.level().dimension().location().toString(), position);
+        if (panel != null) ControlPanelMenu.openHosted(player, panel);
+    }
+
+    /**
+     * Host {@code host}'s own panel in {@code facts}, made where absent with default settings acting on its host; null where a
+     * device of control {@code control} may not hold one ({@link ControlHosts#hostsController(Object)}).
+     */
+    static ControlFacts.Panel hostedPanel(ControlFacts facts, long host, Object control, String dimension, net.minecraft.core.BlockPos position) {
+        if (host <= 0 || !ControlHosts.hostsController(control)) return null;
+        var id = ControlFacts.hosted(host);
+        var panel = facts.panel(id);
+        if (panel == null) {
+            var s = ControlSettings.EMPTY;
+            panel = new ControlFacts.Panel(id, dimension, position, false, 0,
+                    new ControlSettings(s.name(), false, null, host, s.unit(), s.target(), s.action()), null, host);
+            facts.panel(panel);
+        }
+        return panel;
+    }
+
     /** A removed device: its bindings, and its own controller (brief 7: a built-in controller leaves with its host). */
     public void removeHost(long host) {
         hosts.removeHost(host);
@@ -670,6 +699,8 @@ public final class ControlService {
             var panel = facts.panel(edit.id());
             var commands = edit.menu().commands();
             if (!accessible(edit.menu().panel(), edit.id()) || panel == null || panel.dcs() || facts.heldPanel(edit.id())
+                    // A built-in controller whose host may no longer hold one (brief 7).
+                    || panel.hosted() && !hosts.hostsController(panel.host())
                     || edit.press() == null && !commands.matches(edit.id(), edit.revision(), panel.revision())) {
                 commands.answer(edit.sequence(), panel == null ? -1 : panel.revision(), ColumnCommands.CHANGED);
                 continue;

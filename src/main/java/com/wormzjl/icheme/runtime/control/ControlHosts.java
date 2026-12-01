@@ -616,6 +616,28 @@ final class ControlHosts {
         return binding != null && binding.shape().kind() == EquipmentShape.Kind.COLUMN ? binding.origin() : null;
     }
 
+    /**
+     * Whether a device of control {@code control} may host a controller of its own (brief 7): a control valve that
+     * {@link ValveSignal#exempt} does not exempt (no equipment or column works it), or an automated shutoff valve that no
+     * column works. Nothing else in this part.
+     */
+    static boolean hostsController(Object control) {
+        if (!(control instanceof FlowControl.ControlValve valve)) return false;
+        if (valve.onOffValve()) return !PortPlan.COLUMN_SENSOR.equals(valve.sensor());
+        return !ValveSignal.exempt(valve);
+    }
+
+    /** {@link #hostsController(Object)} of device {@code device}; false for none. */
+    static boolean hostsController(PhysicalFluidTopology.Device device) {
+        return device != null && hostsController(device.control());
+    }
+
+    /** Whether registered host {@code host} may hold a controller of its own now. */
+    boolean hostsController(long host) {
+        var r = world.registrations().get(host);
+        return r != null && hostsController(r.device());
+    }
+
     /** The data port registered for an equipment host, or null. */
     DataPort port(long host) {
         return equipmentPorts.get(host);

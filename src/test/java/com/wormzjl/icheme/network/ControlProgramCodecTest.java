@@ -46,6 +46,14 @@ class ControlProgramCodecTest {
     }
 
     @Test
+    void aHostOpenRoundTrips() {
+        for (boolean overview : new boolean[] {false, true}) {
+            var open = new ControlNetwork.HostOpen(7, 123456789L, overview);
+            assertEquals(open, roundTrip(ControlNetwork.HostOpen.CODEC, open));
+        }
+    }
+
+    @Test
     void aBoxSelectionRoundTrips() {
         var select = new ControlNetwork.BoxSelect(7, new UUID(3, 4));
         assertEquals(select, roundTrip(ControlNetwork.BoxSelect.CODEC, select));

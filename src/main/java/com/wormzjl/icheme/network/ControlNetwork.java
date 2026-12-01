@@ -184,6 +184,27 @@ public final class ControlNetwork {
         }
     }
 
+    /**
+     * A valve's Control or Program tab (brief 7): from device menu {@code menu} of device {@code host}, open the host's own
+     * controller's menu; with {@code overview}, from that controller's menu {@code menu}, open the device's menu again.
+     */
+    public record HostOpen(int menu, long host, boolean overview) implements CustomPacketPayload {
+        public static final Type<HostOpen> TYPE = ControlNetwork.type("control_host");
+        public static final StreamCodec<RegistryFriendlyByteBuf, HostOpen> CODEC =
+                StreamCodec.of(
+                        (b, p) -> {
+                            b.writeVarInt(p.menu);
+                            b.writeVarLong(p.host);
+                            b.writeBoolean(p.overview);
+                        },
+                        b -> new HostOpen(b.readVarInt(), b.readVarLong(), b.readBoolean()));
+
+        @Override
+        public Type<HostOpen> type() {
+            return TYPE;
+        }
+    }
+
     /** A DCS's column command and its request number within the menu. */
     public record ColumnCommand(int menu, long sequence, ColumnCommands.Command command) implements CustomPacketPayload {
         public static final Type<ColumnCommand> TYPE = ControlNetwork.type("control_column_command");
@@ -356,6 +377,25 @@ public final class ControlNetwork {
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().selectColumn(menu, p.host));
                 });
         r.playToServer(
+                HostOpen.TYPE,
+                HostOpen.CODEC,
+                (p, c) -> {
+                    if (!(c.player() instanceof ServerPlayer player)) return;
+                    if (!p.overview
+                            && player.containerMenu instanceof com.wormzjl.icheme.world.inventory.FluidDeviceMenu device
+                            && device.containerId == p.menu
+                            && device.identity() == p.host
+                            && device.stillValid(player))
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().openHosted(player, p.host, device.position()));
+                    else if (p.overview
+                            && player.containerMenu instanceof ControlPanelMenu menu
+                            && menu.containerId == p.menu
+                            && menu.host() == p.host
+                            && menu.stillValid(player)
+                            && player.level().getBlockEntity(menu.pos()) instanceof com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity block)
+                        block.open(player, false);
+                });
+        r.playToServer(
                 BoxSelect.TYPE,
                 BoxSelect.CODEC,
                 (p, c) -> {
@@ -433,6 +473,11 @@ public final class ControlNetwork {
 
     public static void selectColumn(int menu, long host) {
         PacketDistributor.sendToServer(new ColumnSelect(menu, host));
+    }
+
+    /** Opens device {@code host}'s own controller from its device menu {@code menu}, or with {@code overview} the device again. */
+    public static void openHost(int menu, long host, boolean overview) {
+        PacketDistributor.sendToServer(new HostOpen(menu, host, overview));
     }
 
     public static void selectBox(int menu, UUID box) {

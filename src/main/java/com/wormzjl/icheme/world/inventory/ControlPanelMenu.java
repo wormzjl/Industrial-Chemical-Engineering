@@ -27,6 +27,7 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     private final BlockPos pos;
     private final UUID panel;
     private final boolean dcs;
+    private final long host;
     private CompoundTag snapshot = new CompoundTag();
     private long sequence;
     private final ControlMenuCommands commands = new ControlMenuCommands();
@@ -105,11 +106,17 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     }
 
     private ControlPanelMenu(int id, Inventory inv, BlockPos pos, UUID panel, boolean dcs) {
+        this(id, inv, pos, panel, dcs, 0);
+    }
+
+    /** {@code host}: the device whose own controller this menu shows (brief 7; the server's menu only), 0 for a box or a console. */
+    private ControlPanelMenu(int id, Inventory inv, BlockPos pos, UUID panel, boolean dcs, long host) {
         super(ModMenus.CONTROL_PANEL.get(), id);
         this.player = inv.player;
         this.pos = pos.immutable();
         this.panel = panel;
         this.dcs = dcs;
+        this.host = host;
     }
 
     public static void open(ServerPlayer player, BlockPos pos) {
@@ -132,6 +139,32 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
 
     public UUID panel() {
         return panel;
+    }
+
+    /** The device whose own controller this menu shows (the server's menu), 0 for a box or a console. */
+    public long host() {
+        return host;
+    }
+
+    /** The cell the menu stands for: a box's or a console's block, a built-in controller's host. */
+    public BlockPos pos() {
+        return pos;
+    }
+
+    /** Opens built-in controller {@code panel}'s menu (brief 7): its host's cell, never a console. */
+    public static void openHosted(ServerPlayer player, com.wormzjl.icheme.runtime.control.ControlFacts.Panel panel) {
+        var world = FluidWorldAuthority.find(player.server).orElse(null);
+        if (world == null || !panel.hosted()) return;
+        var pos = panel.position();
+        player.openMenu(
+                new SimpleMenuProvider((id, inv, p) -> new ControlPanelMenu(id, inv, pos, panel.id(), false, panel.host()),
+                        Component.translatable("gui.icheme.control.built_in")),
+                b -> {
+                    b.writeBlockPos(pos);
+                    b.writeUUID(panel.id());
+                    b.writeBoolean(false);
+                });
+        if (player.containerMenu instanceof ControlPanelMenu menu) world.controls().watch(menu);
     }
 
     public boolean dcs() {
@@ -194,6 +227,13 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player p) {
+        // A built-in controller's menu stays while its host stands in its cell (brief 7).
+        if (host != 0)
+            return !p.isSpectator()
+                    && p.level().hasChunkAt(pos)
+                    && p.level().getBlockEntity(pos) instanceof com.wormzjl.icheme.runtime.fluid.FluidView.Receiver device
+                    && device.fluidIdentity() == host
+                    && p.canInteractWithBlock(pos, 4);
         return !p.isSpectator()
                 && p.level().hasChunkAt(pos)
                 && p.level().getBlockEntity(pos) instanceof ControlPanelBlockEntity box
