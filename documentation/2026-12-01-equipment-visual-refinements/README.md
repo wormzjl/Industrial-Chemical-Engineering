@@ -32,6 +32,7 @@ Status: in progress since 2026-12-01. Items 1 to 5 built, compiled and rendered;
 - 2026-12-01: owner, with a photo of a basket strainer: "make it something like this". The filter is now the photographed basket strainer (tall pot across the line, flared nozzles into its head, bolted domed cover, drain plug); review item 12 rewritten; compiled and rendered, not tested.
 - 2026-12-01: owner, two crops of the basket strainer's nozzles: the nozzles now keep a nearly level top and sweep their undersides down into the pot in a deep fillet. K-A's test run found item 1's skin light split at shared vertices (`DrumSurfaceLightTest`); fixed in `DrumSurfaceLight.skin`, not yet run.
 - 2026-12-01: owner: "you have to understand how it flows inside first, then redo the design". Flow worked out (inlet chamber over the basket, seat, screen, annulus, outer chamber, outlet under the seat; section drawing in `tmp/equipment-visuals/`); the inlet now runs level into the head and the outlet dips 1 OD into the body under the seat.
+- 2026-12-01: K-A final (claude/ka-socket-case-a67292, 5dce33ab1): its frame growth moves 168 shaft and inlet blocks at SOUTH and WEST (14 flare inlets; motors 0.75 kW to 8 MW and generators to 400 MW, 77 sizes), listed in its review. Owner: "Accept all moves". S-A merges K-A next. The two smallest flares lose their nameplate (follow-up in Nameplate).
 
 ## Open items
 
