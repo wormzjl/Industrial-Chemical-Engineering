@@ -201,6 +201,13 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   Accepted from its step 1: one line in `ControlPanelScreen` (`case FRACTION -> ""` in the unit symbol's switch, which
   the compiler demands); it is merged against the Program page's version.
 
+- 2026-12-01: `control-page` could not save its closing run: its runs used the filter file without `-PlaneRecord`, so
+  no load log exists (its report; the map copy is made, nothing written to the main checkout, and `src` and the build
+  files are unchanged since the closing run at `0d9cbd4b4`). Answered: no run of the 447; by a script, the picks less
+  the closing run's classes with a stored pass later than that commit, less the two translation classes (about 186
+  expected), run once, recorded, and saved into its private map. The 261 of the closing run keep no load set. The
+  briefs' common rules now say: record every larger run and save it into a private map copy.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
