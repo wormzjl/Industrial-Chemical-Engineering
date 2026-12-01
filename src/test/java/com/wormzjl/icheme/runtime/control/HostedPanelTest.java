@@ -10,6 +10,7 @@ import net.minecraft.nbt.TagParser;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -78,6 +79,61 @@ class HostedPanelTest {
         assertFalse(RegistryRealignment.realigns(facts.panel(ControlFacts.hosted(VALVE))), "no block of its own to check");
         assertTrue(RegistryRealignment.realigns(facts.panel(new UUID(0, 2))));
         assertFalse(RegistryRealignment.realigns(null));
+    }
+
+    /**
+     * The hosted image with its box's socket turned into host 30's equipment socket on the same cable as host 10's (step 2): a
+     * valve's own controller on host 10 is one cable from host 30; host 20's socket has no cable; host 40 has no socket.
+     */
+    private static ControlFacts bus() throws Exception {
+        var tag = TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-7-hosted.snbt")));
+        var socket = (CompoundTag) tag.getList("ports", 10).get(1);
+        socket.putString("kind", "ACTUATOR");
+        socket.putLong("host", 30);
+        tag.getList("panels", 10).remove(0);
+        var facts = ControlFacts.load(tag);
+        for (long host : new long[] {10, 40})
+            facts.panel(new ControlFacts.Panel(ControlFacts.hosted(host), WORLD, BlockPos.ZERO.east((int) host), false, 0, ControlSettings.EMPTY, null, host));
+        return facts;
+    }
+
+    @Test
+    void aHostedPanelReachesItsOwnHostAlwaysAndWhatItsHostsCableReaches() throws Exception {
+        var facts = bus();
+        var hosts = new ControlHosts(null, facts);
+        var ten = ControlFacts.hosted(10);
+        var twenty = ControlFacts.hosted(VALVE);
+        var forty = ControlFacts.hosted(40);
+        // One cable away: host 10's controller reaches host 30 through its host's socket, and its own host.
+        assertEquals(facts.ports().values().stream().filter(p -> p.host() == 10).findFirst().orElseThrow().id(), hosts.endpoint(ten));
+        assertTrue(hosts.wired(ten, 10));
+        assertTrue(hosts.wired(ten, 30));
+        assertFalse(hosts.wired(ten, VALVE));
+        assertEquals(Set.of(10L, 30L), hosts.visibleHosts(ten));
+        // No cable: its own host only.
+        assertTrue(hosts.wired(twenty, VALVE));
+        assertFalse(hosts.wired(twenty, 10));
+        assertEquals(Set.of(VALVE), hosts.visibleHosts(twenty));
+        // No socket: no endpoint, its own host still.
+        assertNull(hosts.endpoint(forty));
+        assertTrue(hosts.wired(forty, 40));
+        assertFalse(hosts.wired(forty, 10));
+        assertEquals(Set.of(40L), hosts.visibleHosts(forty));
+        assertEquals(Set.of(), hosts.reached(forty));
+        // A box's endpoint is its own id, and an id that is no panel (an alarm beacon) is its own too.
+        var other = new UUID(7, 7);
+        assertEquals(other, hosts.endpoint(other));
+    }
+
+    @Test
+    void aDcsReachesABoxByItsSocketAndAHostedPanelByItsHostsSocket() throws Exception {
+        var facts = bus();
+        var hosts = new ControlHosts(null, facts);
+        // Host 30's socket stands where the box's stood: the hosted panel on host 10 reaches it, and it reaches back.
+        var socket30 = facts.ports().values().stream().filter(p -> p.host() == 30).findFirst().orElseThrow().id();
+        assertTrue(hosts.reached(ControlFacts.hosted(10)).contains(socket30));
+        assertFalse(hosts.reaches(ControlFacts.hosted(10), ControlFacts.hosted(40)), "no endpoint: reached by nothing");
+        assertFalse(hosts.reaches(ControlFacts.hosted(10), ControlFacts.hosted(VALVE)), "host 20's socket has no cable");
     }
 
     @Test

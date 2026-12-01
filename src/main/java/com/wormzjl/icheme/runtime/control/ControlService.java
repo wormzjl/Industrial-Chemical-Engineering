@@ -610,7 +610,7 @@ public final class ControlService {
     private boolean accessible(UUID menuPanel, UUID id) {
         var owner = facts.panel(menuPanel);
         return owner != null && !facts.heldPanel(menuPanel)
-                && (owner.id().equals(id) || owner.dcs() && hosts.bus().connected(owner.id(), id));
+                && (owner.id().equals(id) || owner.dcs() && hosts.reaches(owner.id(), id));
     }
 
     /**

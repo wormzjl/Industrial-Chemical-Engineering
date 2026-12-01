@@ -130,11 +130,7 @@ final class ControlPublication {
 
     /** Adds the hosts each watched menu's bus reaches: the publication shows their readings. */
     void watchedHosts(Set<Long> needed) {
-        for (var menu : watchers)
-            for (var id : hosts.bus().connected(menu.panel())) {
-                var p = facts.port(id);
-                if (p != null && p.host() > 0) needed.add(p.host());
-            }
+        for (var menu : watchers) needed.addAll(hosts.busHosts(menu.panel()));
     }
 
     void publish(Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
@@ -330,11 +326,7 @@ final class ControlPublication {
      * whose reading is 1, by label, with its equipment's place. Read from the readings this publication already took.
      */
     private ListTag alarms(UUID owner, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
-        var reached = new HashSet<Long>();
-        for (var id : hosts.bus().connected(owner)) {
-            var port = facts.port(id);
-            if (port != null && port.host() > 0) reached.add(port.host());
-        }
+        var reached = hosts.busHosts(owner);
         var out = new ListTag();
         sensors.values().stream()
                 .filter(s -> s.kind() == Sensor.Kind.ALARM && s.role().startsWith("ALARM:") && reached.contains(s.key().host()))
@@ -360,7 +352,7 @@ final class ControlPublication {
         var controllers = new ListTag();
         var station = facts.panel(owner);
         if (station == null) return root;
-        var connected = hosts.bus().connected(owner);
+        var connected = hosts.reached(owner);
         var visible =
                 facts.panels().stream()
                         .filter(
@@ -368,7 +360,7 @@ final class ControlPublication {
                                         !p.dcs()
                                                 && (p.id().equals(owner)
                                                         || station.dcs()
-                                                                && connected.contains(p.id())))
+                                                                && connected.contains(hosts.endpoint(p.id()))))
                         .sorted(Comparator.comparing(p -> p.position().toShortString()))
                         .toList();
         // Who holds each handle now, for the pickers' "held by" (brief 5).
