@@ -407,6 +407,17 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   and branch `claude/control-page-5f7d4a`, which first merges the batch branch at `d95bf90c9`). It reports at most
   every 50 minutes; its branch merges into the batch branch only on the owner's word.
 
+- 2026-12-01 (the `control-page` thread's own line): brief 7 (a valve's own controller, package 4 part 1) built on
+  `claude/control-page-5f7d4a`, one commit a step: `5df05f9ea` `Panel.host`, `ControlFacts.hosted`, the corpus image
+  `control-7-hosted` (format 7 kept); `7c1c16563` one bus endpoint (`ControlHosts.endpoint`); `3dddc2e0f` HAND, AUTO
+  and REMOTE (a box wins: `ControlService.yielding`, "HELD BY <box>"); `f49e0882d` 32 blocks (`Program.BUILT_IN_LIMIT`);
+  `a0aeac56a` `control_host` (`ControlNetwork.HostOpen`, `ControlService.openHosted`); `3546d7c70` and `6386d0a81` the
+  screens (the valve's Overview | Control | Program, sheet 08 rendered at 464x254 and 320x240 and looked at; one column
+  where sheet 09 drew two); `fe23c905a` `HostedValveGameTests` (compiled, not run); this line and the code guide.
+  Every step's picks run recorded and saved (private map); no final lane, no dev client. Open to the owner's veto: a
+  DCS lists a valve's controller opened and never enabled as an off row; the automated shutoff valve hosts one where
+  its source is `ON_OFF` and its sensor is not a column's (read as "no equipment works it").
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
