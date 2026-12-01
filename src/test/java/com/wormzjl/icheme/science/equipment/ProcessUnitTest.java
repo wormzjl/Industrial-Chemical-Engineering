@@ -1031,10 +1031,6 @@ class ProcessUnitTest {
         }
         for (var l : unit.ladders()) {
             assertTrue(starts.contains(l.base()), shape + " a climb from " + l.base() + " starts on a deck or the ground");
-            // Owner decision C1 2026-10-18: no climb longer than Access.MAX_CLIMB from its foot to the deck it lands on
-            // (the columns' rule; a deck's grating may add its own thickness: 9.125 m, under the old rule's 30 ft).
-            // The owner explicitly removed tank intermediate platforms; other equipment keeps the rest rule.
-            assertTrue(shape.kind() == Kind.TANK || l.top() - Access.LANDING - l.base() <= Access.MAX_CLIMB + Access.DECK + 1e-9, shape + " climbs from " + l.base() + " to " + (l.top() - Access.LANDING));
             double y = (l.base() + l.rungTop()) / 2;
             assertTrue(climbable(shape, new double[]{l.x() + .3 * l.outX(), y, l.z() + .3 * l.outZ()}), shape + " climbable in front of the rungs at " + y);
             assertFalse(climbable(shape, new double[]{l.x() + 1.5 * l.outX(), y, l.z() + 1.5 * l.outZ()}), shape + " not climbable outside the cage");
@@ -1202,38 +1198,27 @@ class ProcessUnitTest {
     }
 
     @Test
-    void climbsRestAtMostNineMetresApart() {
-        // Owner decision C1 2026-10-18: a caged ladder climbs at most Access.MAX_CLIMB between rest platforms.
-        assertEquals(List.of(5, 13, 20, 28), Access.climbs(0, List.of(5, 20), 28));
-        assertEquals(List.of(8, 15, 23, 30), Access.climbs(0, List.of(), 30));
+    void climbsStopOnlyAtTheWantedLevels() {
+        // No rest platforms (owner 2026-12-01, revoking decision C1's 9 m limit).
+        assertEquals(List.of(5, 20, 28), Access.climbs(0, List.of(5, 20), 28));
+        assertEquals(List.of(30), Access.climbs(0, List.of(), 30));
         assertEquals(List.of(10), Access.climbs(4, List.of(2, 4, 40), 10));
-        for (int top = 1; top <= 40; top += 3) {
-            var levels = Access.climbs(0, List.of(top / 3, top / 2), top);
-            assertEquals(top, levels.getLast());
-            int previous = 0;
-            for (int level : levels) {
-                assertTrue(level > previous && level - previous <= Access.MAX_CLIMB, top + ": " + levels);
-                previous = level;
-            }
-        }
-        // The cage clearance, the least deck and the longest climb are the columns'.
+        // The cage clearance and the least deck are the columns'.
         var column = EquipmentShape.column(3, ColumnTrays.simple(12, 6), Heading.SOUTH, 4);
         assertEquals(ColumnStructure.clearance(column), Access.clearance(column.outerRadius()));
         assertEquals(ColumnStructure.MIN_DECK, Access.MIN_DECK);
-        assertEquals(ColumnStructure.MAX_CLIMB, Access.MAX_CLIMB);
         assertEquals(.35, PipeSizes.od(.33, .1, .6), 1e-12);
         assertEquals(.1, PipeSizes.od(.02, .1, .6), 1e-12);
         assertEquals(.6, PipeSizes.od(.9, .1, .6), 1e-12);
     }
 
     @Test
-    void aTallHeaterRestsItsClimbs() {
-        // A vertical heater on a 14 m support: a rest platform under its floor (owner decision C1 2026-10-18).
+    void aTallHeaterClimbsToItsFloorInOne() {
+        // A vertical heater on a 14 m support: one ladder from grade to its floor, no rest under it (owner 2026-12-01).
         var shape = EquipmentShape.unit(Kind.VERTICAL_HEATER, 4, 9, Heading.NORTH, 14);
         walkedAndClimbed(shape);
         var unit = ProcessUnit.of(shape);
-        for (var l : unit.ladders()) assertTrue(l.top() - Access.LANDING - l.base() <= Access.MAX_CLIMB + 1e-9, shape + " climbs from " + l.base() + " to " + l.top());
-        assertTrue(unit.decks().stream().anyMatch(d -> d.level() < shape.support()), shape + " rests under its floor");
+        assertTrue(unit.decks().stream().noneMatch(d -> d.level() < shape.support()), shape + " has no deck under its floor");
     }
 
     @Test

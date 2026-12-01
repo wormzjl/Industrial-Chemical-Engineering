@@ -59,7 +59,7 @@ final class FluidizedBedGasifierDesign extends UnitDesign {
                 1, 1,
                 Sizes.COMPUTED, EquipmentShape.MAX_SUPPORT,
                 Orientation.VERTICAL, "fluidized_bed_gasifier.diameter", null, "fluidized_bed_gasifier.elevation", true,
-                1));
+                2));
     }
 
     /**

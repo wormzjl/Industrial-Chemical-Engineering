@@ -55,11 +55,6 @@ final class Access {
      */
     static final double MIN_DECK = Math.ceil((STANDOFF + RUNG_FACE + PLAYER + RAIL_BAND - GAP) * 20) / 20;
     /**
-     * The longest climb of a caged ladder between rest platforms, m (the old OSHA 1910.27 30 ft rule, kept by plant
-     * practice; owner decision C1 2026-10-18: columns and units alike).
-     */
-    static final int MAX_CLIMB = 9;
-    /**
      * Parts of a deck ({@link #deck}): knee-braced brackets to its wall at every post, a railed outer edge (toe board and
      * handrail over the rail's pieces, a bare grating edge elsewhere), and a face along its wall (a deck round an opening,
      * whose wall edge is seen); a deck on beams or posts has no brackets.
@@ -88,23 +83,15 @@ final class Access {
 
     /**
      * Deck levels for caged ladders from {@code base} (a deck level, or 0: the ground) up to {@code top}: each of the
-     * {@code wanted} levels over base and under top (a manway's, a row of peep doors'), then top, and rest platforms
-     * splitting every climb longer than {@link #MAX_CLIMB} into equal ones to the nearest metre (owner decision C1
-     * 2026-10-18; a column's {@link ColumnStructure#plan}). Every level after base, rising, top last.
+     * {@code wanted} levels over base and under top (a manway's, a row of peep doors'), then top. A ladder climbs as far
+     * as it must: no rest platforms (owner 2026-12-01, revoking decision C1's 9 m limit: "remove that rule forbidding
+     * long ladders"). Every level after base, rising, top last.
      */
     static List<Integer> climbs(int base, List<Integer> wanted, int top) {
         var stops = new java.util.TreeSet<Integer>();
         for (int level : wanted) if (level > base && level < top) stops.add(level);
         stops.add(top);
-        var out = new ArrayList<Integer>();
-        int previous = base;
-        for (int level : stops) {
-            int gap = level - previous, parts = (gap + MAX_CLIMB - 1) / MAX_CLIMB;
-            for (int i = 1; i < parts; i++) out.add(previous + (int) Math.round(gap * i / (double) parts));
-            out.add(level);
-            previous = level;
-        }
-        return out;
+        return new ArrayList<>(stops);
     }
 
     /**

@@ -27,7 +27,7 @@ final class FccConverterDesign extends UnitDesign {
                 Sizes.COMPUTED, FccConverterLayout.MAX_RISER,
                 Sizes.COMPUTED, FccConverterLayout.MAX_BOTTOM,
                 Orientation.VERTICAL, "fcc_converter.regenerator", "fcc_converter.riser", "fcc_converter.regenerator_bottom", false,
-                1));
+                2));
     }
 
     @Override

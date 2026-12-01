@@ -36,8 +36,12 @@ final class ColumnStructure {
     static final double MANWAY = Manway.LARGE, COVER = Manway.COVER_RATIO * MANWAY, MANWAY_REACH = Manway.REACH, MANWAY_HEIGHT = .9;
     /** Rain flashing rings: pitch, band height and projection, m. */
     static final double FLASHING_PITCH = 3, FLASHING = 1 / 16.0;
-    /** Platforms: at least this far apart, and no climb longer than {@link #MAX_CLIMB} (the kit's {@link Access#MAX_CLIMB}, old OSHA 1910.27), m. */
-    static final int MIN_PITCH = 3, MAX_CLIMB = Access.MAX_CLIMB;
+    /**
+     * Platforms: at least this far apart, and no climb longer than {@link #MAX_CLIMB}, m: a column's ladder changes side at
+     * a landing at least that often, so a slim column keeps nozzle rows free beside it (owner 2026-12-01: columns keep
+     * their landings; every other kind climbs in one, {@link Access#climbs}).
+     */
+    static final int MIN_PITCH = 3, MAX_CLIMB = 9;
     /** The two ladder positions (back-right and back-left diagonals) and the manways' (the back). */
     static final double LADDER_A = 3 * Math.PI / 4, LADDER_B = Math.PI / 4, BACK = Math.PI / 2;
 

@@ -72,8 +72,8 @@ final class VerticalHeaterDesign extends UnitDesign {
      * ({@link ProcessUnit#seam}), girth bands every 3 m; on its roof the convection section in modules with its panelled header boxes
      * ({@link ProcessUnit#convection}), the breeching and the stack with its damper. Platforms (API 560 12.4.1): the
      * hearth platform round the casing at the floor, a 270° one for each further row of peep doors when the radiant
-     * section is over 8 m, peep doors 1.4 m over each and an access door over the hearth at the back, rest platforms over
-     * the back where a climb would be longer than {@link Access#MAX_CLIMB} ({@link ProcessUnit#ringAccess}); a handrail round the
+     * section is over 8 m, peep doors 1.4 m over each and an access door over the hearth at the back
+     * ({@link ProcessUnit#ringAccess}); a handrail round the
      * roof's edge; caged ladders at the side legs ({@link Access}), alternating, the last walked through onto the roof.
      * Five nozzles at the front (owner request 2026-10-17): the convection coil in near the top of its front header box and
      * out near its bottom (it flows down against the flue gas), the radiant coil in just under the roof and out just over
@@ -116,8 +116,7 @@ final class VerticalHeaterDesign extends UnitDesign {
             if (k % 2 == 1 && k + 1 < legs - 1) u.brace(legAt[k], legAt[k + 1], .6, low, .15, ProcessUnit.BRACE_TIER);
             else u.knees(legAt[k], legAt[k + 1], low, cased);
         // The platforms and their ladders, alternating between the side legs (ringAccess): the hearth platform at
-        // the floor, a 270° one at each further row of peep doors, rest platforms over the back where a climb would be
-        // longer than Access.MAX_CLIMB (owner decision C1 2026-10-18: a tall support's), then the roof.
+        // the floor, a 270° one at each further row of peep doors, then the roof (no rest platforms: owner 2026-12-01).
         int extra = height > 8 ? (int) Math.ceil(height / 8) - 1 : 0;
         var wanted = new ArrayList<Integer>();
         wanted.add(floor);

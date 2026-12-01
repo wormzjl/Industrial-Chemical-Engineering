@@ -2406,48 +2406,12 @@ public final class ProcessUnit {
 
     /**
      * A caged climb up a flat face from walking level {@code base} to the deck whose walking level is {@code top}, walked
-     * through onto it: one ladder at station {@code upper} of {@code run} (its start on the face, along it, out from it)
-     * {@link Access#GAP} out where the climb is {@link Access#MAX_CLIMB} or less (with that deck's grating). A longer one
-     * is split ({@link Access#climbs}; owner decision C1 2026-10-18, the old OSHA 1910.27(d)(2): a landing every 30 ft of a
-     * caged ladder, the sections offset) by a rest platform {@link Access#MIN_DECK} out along the run (on past its ends
-     * where a section stands nearer than its opening and a fence band), railed on every
-     * side (the face is open steelwork) but at each section: the lower one from base just outside its outer edge at
-     * station {@code lower}, walked through onto it; the upper one from its deck at the face at {@code upper}, so a fall
-     * from the upper section ends on the rest. The rest stands on four posts {@code post} square on base plates with
-     * beams under its ends, or (post 0) on brackets off the face, the member there the caller's. Returns the rests' deck
-     * levels: one at most (a climb under 18 m).
+     * through onto it: one ladder at station {@code at} of {@code run} (its start on the face, along it, out from it)
+     * {@link Access#GAP} out, however long (owner 2026-12-01: no rest platforms).
      */
-    List<Double> climb(Access.Line run, double base, double top, double lower, double upper, double post) {
-        double[] out = run.out();
-        var stops = Access.climbs(0, List.of(), (int) Math.ceil(top - base - Access.DECK - 1e-9));
-        if (stops.size() > 2) throw new IllegalStateException("a climb of " + (top - base) + " m needs " + (stops.size() - 1) + " rests");
-        var rests = new ArrayList<Double>();
-        double from = base, w = Access.MIN_DECK, length = run.length();
-        if (stops.size() == 2) {
-            // The rest reaches past each section by its opening and a closed end's band, so a climber passes between its ends
-            // (2026-10-25: a cyclone's rest ended 0.22 m beside its ladder's middle).
-            double need = Access.WALK_THROUGH + Access.RAIL_BAND, s0 = Math.min(0, Math.min(lower, upper) - need);
-            var deck = (Access.Line) Access.part(run, s0, Math.max(length, Math.max(lower, upper) + need));
-            double rest = base + stops.getFirst() - Access.DECK, beam = .2, low = lower - s0, high = upper - s0, span = deck.length();
-            platform(deck, rest, w, post > 0 ? Access.RAILED | Access.WALL_EDGE : Access.ALL_PARTS, true, true, low - Access.WALK_THROUGH, low + Access.WALK_THROUGH);
-            rails(new Access.Line(deck.at(0, w, 0), deck.direction(), neg(out), span), rest, w - Access.GAP, false, false, high - Access.WALK_THROUGH, high + Access.WALK_THROUGH);
-            if (post > 0)
-                for (double s : new double[]{0, span - post}) {
-                    for (double off : new double[]{Access.GAP + post / 2, w - post / 2}) {
-                        var p = deck.at(s + post / 2, off, 0);
-                        post(p[0], p[2], 0, rest - beam, post, true);
-                    }
-                    double[] p = deck.at(s, Access.GAP, rest - beam), q = deck.at(s + post, w, rest);
-                    beam(new double[]{Math.min(p[0], q[0]), p[1], Math.min(p[2], q[2])}, new double[]{Math.max(p[0], q[0]), q[1], Math.max(p[2], q[2])});
-                }
-            var foot = run.at(lower, w + Access.GAP, 0);
-            ladder(foot[0], foot[2], out, Access.GAP, base, rest + Access.DECK + Access.LANDING, true);
-            rests.add(rest);
-            from = rest + Access.DECK;
-        }
-        var foot = run.at(upper, Access.GAP, 0);
-        ladder(foot[0], foot[2], out, Access.GAP, from, top + Access.LANDING, true);
-        return rests;
+    void climb(Access.Line run, double base, double top, double at) {
+        var foot = run.at(at, Access.GAP, 0);
+        ladder(foot[0], foot[2], run.out(), Access.GAP, base, top + Access.LANDING, true);
     }
 
     /**

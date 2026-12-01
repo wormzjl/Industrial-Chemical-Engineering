@@ -22,7 +22,7 @@ import static com.wormzjl.icheme.science.equipment.Mesh.*;
  * heads, 0.25 D deep; the lugs 0.2 D + 0.1 m under the top tangent; the drive (lantern, gearbox, in-line motor) 0.7 +
  * 0.385 D high over the agitator's flange. The deck's grating ({@link ProcessUnit#squareDeck}) stands on its beams at the
  * lugs' feet with 0.95 to 1.4 m of walkway round the opening, on four columns braced on its sides, a caged ladder walked
- * through on its left: from the ground up to 9 m, above that from a rest platform (owner decision C1 2026-10-18). The top
+ * through on its left, however long. The top
  * head carries the process nozzles' flanges over the four corner cells round the drive's (one free block
  * between pipes, owner rule 2026-10-17): straight up from the head from 3.8 m, where the corners lie on it; on a smaller
  * head as the survey's crown of nozzles at 0.6 R with spools rising to the corners, over head height where they stand over
@@ -210,16 +210,12 @@ final class StirredReactorDesign extends UnitDesign {
     }
 
     /**
-     * The caged ladder on the left, walked through onto the deck at the opening in its rail ({@link ProcessUnit#climb}):
-     * where it is longer than {@link Access#MAX_CLIMB} (the deck stands under 13 m: one rest at most), its rest platform
-     * from 0.6 m behind the upper section to 0.6 m in front of the lower one, along the frame towards the front, on
-     * brackets off a girt between the left columns; the lower section 1 m to the front.
+     * The caged ladder on the left, walked through onto the deck at the opening in its rail ({@link ProcessUnit#climb}),
+     * however long (owner 2026-12-01: no rest platforms).
      */
     private static void climb(ProcessUnit u, Plan p, double a, double at, double post) {
-        double x = a + p.half, offset = 1;
-        for (double rest : u.climb(new Access.Line(new double[]{x, 0, a + .6}, NEG_Z, X, offset + 1.2), 0, p.level + Access.DECK, offset + .6, .6, 0))
-            // The girt carrying the brackets, its face flush with the columns'.
-            u.beam(new double[]{x - .02 - ProcessUnit.FLANGE_BEAM, rest - p.beam, a - at + post / 2}, new double[]{x - .02, rest, a + at - post / 2});
+        double x = a + p.half;
+        u.climb(new Access.Line(new double[]{x, 0, a + .6}, NEG_Z, X, 2.2), 0, p.level + Access.DECK, .6);
     }
 
     /**
