@@ -30,9 +30,38 @@ public final class SocketGeometry {
         return ShapeRasterizer.services(shape).power();
     }
 
+    /** Every FE socket of the equipment, one a terminal (a desalter's transformers each have one); empty for none. */
+    public static List<Socket> powers(EquipmentShape shape) {
+        return ShapeRasterizer.services(shape).powers();
+    }
+
+    /**
+     * The FE socket of the terminal in cell ({@code x}, {@code y}, {@code z}) of the equipment: the one nearest the cell's
+     * centre, each terminal's box carrying its own; null where the equipment has none.
+     */
+    public static Socket power(EquipmentShape shape, int x, int y, int z) {
+        Socket nearest = null;
+        double best = Double.POSITIVE_INFINITY;
+        for (var socket : powers(shape)) {
+            double dx = socket.x() - x - .5, dy = socket.y() - y - .5, dz = socket.z() - z - .5, d = dx * dx + dy * dy + dz * dz;
+            if (d < best) {
+                best = d;
+                nearest = socket;
+            }
+        }
+        return nearest;
+    }
+
     /** The equipment's socket for {@code medium}, or null. */
     public static Socket of(EquipmentShape shape, CableMedium medium) {
         return medium == CableMedium.POWER ? power(shape) : data(shape);
+    }
+
+    /** Every socket of the equipment for {@code medium}. */
+    public static List<Socket> all(EquipmentShape shape, CableMedium medium) {
+        if (medium == CableMedium.POWER) return powers(shape);
+        var data = data(shape);
+        return data == null ? List.of() : List.of(data);
     }
 
     /**

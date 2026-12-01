@@ -56,7 +56,9 @@ public final class PowerPorts {
         Direction outward;
         DataPort.Kind kind = DataPort.Kind.POWER_INPUT;
         if (be instanceof EquipmentShellBlockEntity shell) {
-            var socket = SocketGeometry.power(shell.shape());
+            // Each terminal its own socket: a desalter's two transformers each have a box and a gland.
+            var cell = shell.cell();
+            var socket = cell == null ? SocketGeometry.power(shell.shape()) : SocketGeometry.power(shell.shape(), cell.x(), cell.y(), cell.z());
             if (socket == null) return null;
             centre = DataPorts.at(socket, shell.origin());
             outward = Direction.values()[socket.face()];

@@ -50,18 +50,20 @@ final class KettleDesign extends UnitDesign {
         int n = ProcessUnit.sides(dk), nb = ProcessUnit.sides(db);
         double channel = .5 * db + .2, zn = Math.ceil(.08 + channel / 2 - .5) + .5;
         double c0 = zn - channel / 2 - .08, ch1 = zn + channel / 2, cone = Math.max(.3, .6 * (dk - db)), s0 = ch1 + .1 + cone, s1 = s0 + .9 * u.shape.tangentLength() + .3;
+        // The channel's flanges at least as wide as their nuts need (as the exchanger's: Mesh.boltLand).
+        double cover = rb + Math.max(.1 * rb, Mesh.boltLand(db)), joint = rb + Math.max(.12 * rb, Mesh.boltLand(db));
         var f = new Frame(new double[]{a, y, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0});
-        u.mesh.ring(f, 0, 1.1 * rb, c0, c0 + .08, nb, 3, Material.FLANGE);
-        u.mesh.bolts(f, db, rb, 1.1 * rb, c0, -1, Material.BOLT);
+        u.mesh.ring(f, 0, cover, c0, c0 + .08, nb, 3, Material.FLANGE);
+        u.mesh.bolts(f, db, rb, cover, c0, -1, Material.BOLT);
         u.mesh.prism(f, rb, c0 + .08, ch1, nb, Material.SHELL);
-        u.mesh.ring(f, rb, 1.12 * rb, ch1, ch1 + .1, nb, 3, Material.FLANGE);
-        u.mesh.bolts(f, db, rb, 1.12 * rb, ch1, -1, Material.BOLT);
+        u.mesh.ring(f, rb, joint, ch1, ch1 + .1, nb, 3, Material.FLANGE);
+        u.mesh.bolts(f, db, rb, joint, ch1, -1, Material.BOLT);
         u.mesh.frustum(f, 1.05 * rb, rk, ch1 + .1, s0, n, Material.SHELL);
         u.mesh.prism(f, rk, s0, s1, n, Material.SHELL);
         u.mesh.head(f, rk, s1, dk / 4, n, Material.HEAD);
         // Channel, cone and kettle collide as drawn and enclose their insides.
         var axis = new double[]{a, y, 0};
-        u.solids.add(Solid.rod(axis, 2, c0, ch1 + .1, 1.12 * rb, 0));
+        u.solids.add(Solid.rod(axis, 2, c0, ch1 + .1, joint, 0));
         u.solids.add(Solid.cone(axis, 2, ch1 + .1, s0, 1.05 * rb, rk, 0));
         u.solids.add(Solid.rod(axis, 2, s0, s1, rk, dk / 4));
         u.volumes.add(Solid.rod(axis, 2, c0 + .1, ch1 + .1, .94 * rb, 0));

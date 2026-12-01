@@ -42,6 +42,43 @@ public final class DrumSurfaceLight {
         return (int) Math.round(sky) << 16 | (int) Math.round(block);
     }
 
+    /**
+     * The light a surface with normal (nx, ny, nz) in cell (cx, cy, cz) takes from the cells it faces (batch
+     * 2026-12-01-equipment-visual-refinements; owner, 2026-12-01: "Weird shadow on desalter where there's a block above"):
+     * the face neighbours on the normal's side, each weighted by the normal's component squared, and never below the cell's
+     * own light. A block over a shell leaves the whole column under it at sky light 14 (15 less one from the side); flat
+     * light drew every facet in that column at 14, a band down the shell's side. A side facet faces the open column beside
+     * it and takes its 15; a facet facing the block keeps the column's. An opaque neighbour (light 0) adds nothing, so a
+     * surface on the ground keeps its cell's light. Where no face neighbour is brighter than the cell, this is the cell's
+     * light, which the flat pass already gives.
+     */
+    public static int facing(int cx, int cy, int cz, double nx, double ny, double nz, LongToIntFunction lightAt) {
+        int own = lightAt.applyAsInt(BlockPos.asLong(cx, cy, cz));
+        double total = nx * nx + ny * ny + nz * nz;
+        if (total < 1e-9) return own;
+        int x = lightAt.applyAsInt(BlockPos.asLong(cx + (nx < 0 ? -1 : 1), cy, cz));
+        int y = lightAt.applyAsInt(BlockPos.asLong(cx, cy + (ny < 0 ? -1 : 1), cz));
+        int z = lightAt.applyAsInt(BlockPos.asLong(cx, cy, cz + (nz < 0 ? -1 : 1)));
+        double sky = (nx * nx * (x >>> 16) + ny * ny * (y >>> 16) + nz * nz * (z >>> 16)) / total;
+        double block = (nx * nx * (x & 0xffff) + ny * ny * (y & 0xffff) + nz * nz * (z & 0xffff)) / total;
+        return Math.max(own >>> 16, (int) Math.round(sky)) << 16 | Math.max(own & 0xffff, (int) Math.round(block));
+    }
+
+    /** Whether a face neighbour of (cx, cy, cz) is brighter than the cell in either channel: only then can {@link #facing} exceed the cell's light. */
+    public static boolean brighterNeighbour(int cx, int cy, int cz, LongToIntFunction lightAt) {
+        int own = lightAt.applyAsInt(BlockPos.asLong(cx, cy, cz));
+        for (var d : net.minecraft.core.Direction.values()) {
+            int n = lightAt.applyAsInt(BlockPos.asLong(cx + d.getStepX(), cy + d.getStepY(), cz + d.getStepZ()));
+            if ((n >>> 16) > (own >>> 16) || (n & 0xffff) > (own & 0xffff)) return true;
+        }
+        return false;
+    }
+
+    /** A drum skin's light at a vertex: the trilinear {@link #sample} at its position, brightened by what its cell {@code (cx, cy, cz)} faces ({@link #facing}). */
+    public static int skin(BlockPos origin, double x, double y, double z, int cx, int cy, int cz, double nx, double ny, double nz, LongToIntFunction lightAt) {
+        return brighter(sample(origin, x, y, z, lightAt), facing(cx, cy, cz, nx, ny, nz, lightAt));
+    }
+
     private static int brighter(int a, int b) {
         return Math.max(a >>> 16, b >>> 16) << 16 | Math.max(a & 0xffff, b & 0xffff);
     }

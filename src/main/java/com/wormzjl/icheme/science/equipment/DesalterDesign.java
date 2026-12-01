@@ -156,23 +156,19 @@ final class DesalterDesign extends UnitDesign {
         new Valve(new double[]{(a + oilOd + oilFace) / 2, oil.base()[1], oil.base()[2]}, oilOd, 5).draw(u);
         brineValve(brine, y, r, depth, z0).draw(u);
 
-        // The transformers on bushing housings on the crown, each with radiator fins on its east side and a terminal box on
-        // its west side.
+        // The transformers on bushing housings on the crown, each with its radiators on its east side and its LV terminal box
+        // on its west side.
         double mid = Math.floor((z0 + z1) / 2) + .5;
         double[] stations = transformers(length) == 1 ? new double[]{mid} : new double[]{Math.floor(mid - length / 4) + .5, Math.floor(mid + length / 4) + .5};
         // Each drawn in proportion to its rating (transformerScale).
-        double k = transformerScale(d, length), bushing = BUSHING_HALF * k, width = TANK_HALF_WIDTH * k, half = TANK_HALF_LENGTH * k;
+        double k = transformerScale(d, length), width = TANK_HALF_WIDTH * k, t0 = top + BUSHING_HEIGHT * k;
         for (double z : stations) {
-            u.box(new double[]{a - bushing, top - .05, z - bushing}, new double[]{a + bushing, top + BUSHING_HEIGHT * k, z + bushing}, Material.STEELWORK, true);
-            double t0 = top + BUSHING_HEIGHT * k, t1 = t0 + TANK_HEIGHT * k;
-            u.box(new double[]{a - width, t0, z - half}, new double[]{a + width, t1, z + half}, Material.MACHINE, true);
-            for (int fin = -2; fin <= 2; fin++)
-                u.box(new double[]{a + width, t0 + .15 * k, z + .25 * k * fin - .04}, new double[]{a + width + .3 * k, t1 - .15 * k, z + .25 * k * fin + .04}, Material.STEELWORK, false);
-            u.box(new double[]{a - width - .2 * k, t0 + .1 * k, z - .4 * k}, new double[]{a - width, t0 + .7 * k, z}, Material.MACHINE, false);
+            transformer(u, a, top, z, k);
+            // Its LV terminal box (the services plan draws it as a service case with the FE gland on its west face).
+            u.terminalBoxes.add(new double[]{a - width - .2 * k, t0 + .1 * k, z - .4 * k, a - width, t0 + .7 * k, z});
         }
         // The FE ports (WP6 P2): the centre of each transformer's terminal box, the front one's first; both feed the one
         // store. (A point inside the tank can fall in a cell the tank fills whole: a cell with no surface is no block.)
-        double t0 = top + BUSHING_HEIGHT * k;
         u.terminal = new double[]{a - width - .1 * k, t0 + .4 * k, stations[0] - .2 * k};
         for (int i = 1; i < stations.length; i++) u.moreTerminals.add(new double[]{a - width - .1 * k, t0 + .4 * k, stations[i] - .2 * k});
 
@@ -180,6 +176,79 @@ final class DesalterDesign extends UnitDesign {
         double w = SADDLE_WIDTH;
         u.saddle(ProcessUnit.saddleAt(z0 + .2 * length, w, z0, z1), a, y, r, w, 0);
         u.saddle(ProcessUnit.saddleAt(z1 - .2 * length, w, z0, z1), a, y, r, w, 0);
+    }
+
+    /**
+     * A desalter's transformer at station {@code z} on the crown at height {@code top} of a vessel whose axis is at x =
+     * {@code a}, drawn at scale {@code k} (owner, 2026-12-01: "Desalter transformer looks too bare"). The real package is a
+     * step-up transformer and its current-limiting reactor in one oil-filled tank, mounted on the vessel over the high-voltage
+     * entrance bushing, with an oil conservator and radiators. Its cues here: the bushing housing, a flanged nozzle on the
+     * crown; a steel skid; the tank under a cover with four lifting lugs; a bank of six radiator panels on its east side
+     * between a top and a bottom header; the conservator on two legs on the cover, with its relay pipe and its silica-gel
+     * breather. Its LV terminal box on the west side is the services plan's ({@link ProcessUnit#terminalBoxes}). Every part
+     * stays inside the box the plain tank, fins and terminal box filled before (1.5 k high over the bushing housing, the
+     * tank 1.4 k along the vessel), so the transformer takes no cell it did not take.
+     */
+    static void transformer(ProcessUnit u, double a, double top, double z, double k) {
+        double width = TANK_HALF_WIDTH * k, half = TANK_HALF_LENGTH * k, t0 = top + BUSHING_HEIGHT * k;
+        // The bushing housing: a nozzle on the crown under the transformer, its flange carrying the skid.
+        var up = new Frame(new double[]{a, 0, z}, new double[]{0, 1, 0}, new double[]{1, 0, 0});
+        double neck = .3 * k, flange = BUSHING_HALF * k, thick = .06 * k;
+        int sides = ProcessUnit.sides(2 * flange);
+        u.mesh.prism(up, neck, top - .05, t0 - thick, sides, Material.SHELL);
+        u.mesh.ring(up, neck, flange, t0 - thick, t0, sides, 1, Material.BODY_FLANGE);
+        u.mesh.bolts(up, 2 * neck, neck, flange, t0 - thick, -1, 8, Material.BOLT);
+        u.solids.add(ProcessUnit.span(new double[]{a - flange, top - .05, z - flange}, new double[]{a + flange, t0, z + flange}));
+        // The skid and the tank, the cover's rim 30 mm proud along the sides (the tank's ends stay on the old box's).
+        double rim = .03 * k, skid = t0 + .08 * k, lid = skid + 1.05 * k, cover = lid + .05 * k, end = half - rim;
+        u.box(new double[]{a - width - rim, t0, z - half}, new double[]{a + width + rim, skid, z + half}, Material.STEELWORK, false);
+        u.box(new double[]{a - width, skid, z - end}, new double[]{a + width, lid, z + end}, Material.MACHINE, false);
+        u.box(new double[]{a - width - rim, lid, z - half}, new double[]{a + width + rim, cover, z + half}, Material.MACHINE, false);
+        u.solids.add(ProcessUnit.span(new double[]{a - width - rim, t0, z - half}, new double[]{a + width + rim, cover, z + half}));
+        for (int sx : new int[]{-1, 1})
+            for (int sz : new int[]{-1, 1}) {
+                double x = a + sx * (width - .12 * k), zl = z + sz * (half - .08 * k);
+                u.box(new double[]{x - .04 * k, cover, zl - .015 * k}, new double[]{x + .04 * k, cover + .09 * k, zl + .015 * k}, Material.STEELWORK, false);
+            }
+        // The radiators: six panels standing out from the east wall, and three behind the terminal box on the west wall (as
+        // deep as the box), each bank on a top and a bottom header fed from the tank.
+        double pitch = .22 * k, low = skid + .12 * k, high = lid - .1 * k;
+        radiators(u, a + width, .27 * k, z, pitch, 0, 6, low, high, k);
+        radiators(u, a - width, -.17 * k, z, pitch, 3, 6, low, high, k);
+        // The conservator over the east half of the cover, on two legs; its relay pipe from the cover; its breather at
+        // its front end, a silica-gel cylinder (orange) under a short pipe from the end cap.
+        double rc = .12 * k, xc = a + width - .25 * k, yc = cover + .08 * k + rc, lc = .525 * k;
+        var conservator = new Frame(new double[]{xc, yc, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0});
+        u.mesh.cylinder(conservator, rc, z - lc, z + lc, ProcessUnit.sides(2 * rc), Material.MACHINE);
+        for (int s : new int[]{-1, 1})
+            u.box(new double[]{xc - .05 * k, cover, z + s * .35 * k - .02 * k}, new double[]{xc + .05 * k, yc - .6 * rc, z + s * .35 * k + .02 * k}, Material.STEELWORK, false);
+        var riser = new Frame(new double[]{xc - .09 * k, 0, z + .15 * k}, new double[]{0, 1, 0}, new double[]{1, 0, 0});
+        u.mesh.cylinder(riser, .022 * k, cover, yc - .7 * rc, 6, Material.PIPE);
+        u.box(new double[]{xc - .125 * k, cover + .02 * k, z + .115 * k}, new double[]{xc - .055 * k, cover + .07 * k, z + .185 * k}, Material.MACHINE, false);
+        double zb = z - .61 * k;
+        u.mesh.cylinder(new Frame(new double[]{xc, yc, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0}), .016 * k, zb, z - lc, 6, Material.PIPE);
+        var breather = new Frame(new double[]{xc, 0, zb}, new double[]{0, 1, 0}, new double[]{1, 0, 0});
+        u.mesh.cylinder(breather, .016 * k, yc - .06 * k, yc + .016 * k, 6, Material.PIPE);
+        u.mesh.cylinder(breather, .04 * k, cover + .015 * k, yc - .06 * k, 8, Material.ACTUATOR);
+    }
+
+    /**
+     * A bank of radiator panels on a transformer's wall at x = {@code wall}, standing {@code depth} out from it (negative to
+     * the west), 20 mm clear of it: the panels {@code from} to {@code to} - 1 of six at {@code pitch} round station {@code z},
+     * each 50 mm thick (scaled), from {@code low} to {@code high}; a header along the bank's top and bottom, each fed from
+     * the tank by a stub between two panels at the bank's middle.
+     */
+    private static void radiators(ProcessUnit u, double wall, double depth, double z, double pitch, int from, int to, double low, double high, double k) {
+        double sign = Math.signum(depth), x0 = wall + sign * .02 * k, x1 = x0 + depth, xh = (x0 + x1) / 2, header = .045 * k;
+        for (int i = from; i < to; i++) {
+            double zp = z + pitch * (i - 2.5);
+            u.box(new double[]{Math.min(x0, x1), low, zp - .025 * k}, new double[]{Math.max(x0, x1), high, zp + .025 * k}, Material.MACHINE, false);
+        }
+        double z0 = z + pitch * (from - 2.7), z1 = z + pitch * (to - 1 - 2.3), stub = z + pitch * ((from + to) / 2 - 3);
+        for (double y : new double[]{low + header, high - header}) {
+            u.mesh.cylinder(new Frame(new double[]{xh, y, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0}), header, z0, z1, 8, Material.MACHINE);
+            u.mesh.cylinder(new Frame(new double[]{0, y, stub}, new double[]{1, 0, 0}, new double[]{0, 1, 0}), .8 * header, Math.min(wall, xh), Math.max(wall, xh), 8, Material.MACHINE);
+        }
     }
 
     /**

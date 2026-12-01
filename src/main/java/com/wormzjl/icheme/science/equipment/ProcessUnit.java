@@ -681,6 +681,13 @@ public final class ProcessUnit {
     /** Further terminal cells' centres in the frame, each a port of the same store as {@link #terminal} (a desalter's second transformer, WP6 P2). */
     final List<double[]> moreTerminals = new ArrayList<>();
 
+    /**
+     * Terminal boxes the services plan draws as service cases, each {x0, y0, z0, x1, y1, z1} in the frame round one of the
+     * terminals ({@link #terminal} first, then {@link #moreTerminals}), its FE gland on its -x face (a desalter's
+     * transformers: batch 2026-12-01-equipment-visual-refinements).
+     */
+    final List<double[]> terminalBoxes = new ArrayList<>();
+
     /** A heater's decks and ladders, for the access gates. */
     List<Deck> decks() {
         return List.copyOf(decks);

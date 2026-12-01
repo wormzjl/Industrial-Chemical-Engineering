@@ -810,6 +810,15 @@ public final class Mesh {
      * do; a flange whose land is narrower than a nut shows none. The seat stays drawn: a large device's flange does not
      * cover it everywhere (LineGeometryTest found its inside seen from outside without it).
      */
+    /**
+     * The land a body flange of a shell {@code od} across needs beyond the shell for its nuts to show ({@link #bolts}
+     * draws none on a narrower one), m: a nut across its flats and 10 mm either side. A 0.5 m shell's is 66 mm, a shell
+     * of 1 m and more 81 mm (1.5" studs).
+     */
+    static double boltLand(double od) {
+        return Math.max(1.6 * PipeSizes.boltDiameter(od), MIN_NUT) + .02;
+    }
+
     void bolts(Frame f, double od, double inner, double outer, double z, int sign, Material material) {
         bolts(f, od, inner, outer, z, sign, PipeSizes.drawnBolts(od), material, false);
     }

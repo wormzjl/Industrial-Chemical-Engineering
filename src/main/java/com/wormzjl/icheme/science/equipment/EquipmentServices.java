@@ -54,19 +54,20 @@ public final class EquipmentServices {
 
     public static final class Plan {
         private final List<Enclosure> cases;
-        private final SocketGeometry.Socket data, power;
+        private final SocketGeometry.Socket data;
+        private final List<SocketGeometry.Socket> powers;
         private final List<Polygon> polygons;
         private final double[] entry;
 
         private Plan(
                 List<Enclosure> cases,
                 SocketGeometry.Socket data,
-                SocketGeometry.Socket power,
+                List<SocketGeometry.Socket> powers,
                 List<Polygon> polygons,
                 double[] entry) {
             this.cases = List.copyOf(cases);
             this.data = data;
-            this.power = power;
+            this.powers = List.copyOf(powers);
             this.polygons = List.copyOf(polygons);
             this.entry = entry == null ? null : entry.clone();
         }
@@ -79,8 +80,14 @@ public final class EquipmentServices {
             return data;
         }
 
+        /** The first FE socket, or null where the plan has none. */
         public SocketGeometry.Socket power() {
-            return power;
+            return powers.isEmpty() ? null : powers.getFirst();
+        }
+
+        /** Every FE socket, one a terminal: a desalter's transformers each have one. */
+        public List<SocketGeometry.Socket> powers() {
+            return powers;
         }
 
         public List<Polygon> polygons() {
@@ -410,6 +417,22 @@ public final class EquipmentServices {
             // box's face opposite the data socket.
             power = socket(low, high, neg(LineGeometry.step(data.face())));
         }
+        var powers = new ArrayList<SocketGeometry.Socket>();
+        if (power != null) powers.add(power);
+        // A desalter's transformers (batch 2026-12-01-equipment-visual-refinements; owner, 2026-12-01: "The desalter do not
+        // have a visible power socket, add it"): each LV terminal box a service case round its terminal, its FE gland on its
+        // west face.
+        if (kind == EquipmentShape.Kind.DESALTER && unit != null)
+            for (var box : unit.terminalBoxes) {
+                var a = north.transform().point(Arrays.copyOfRange(box, 0, 3));
+                var b = north.transform().point(Arrays.copyOfRange(box, 3, 6));
+                var lo = new double[] {Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2])};
+                var hi = new double[] {Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2])};
+                var out = north.transform().direction(new double[] {-1, 0, 0});
+                enclosure(mesh, lo, hi, face(out), true);
+                cases.add(new Enclosure(lo, hi, face(out)));
+                powers.add(socket(lo, hi, out));
+            }
         double[] entry = null;
         if (anchor != null && !deck) {
             entry = anchor.clone();
@@ -419,7 +442,7 @@ public final class EquipmentServices {
             double[] centre = surface.bounds(MOUNT);
             entry[other] += (centre[other] + centre[other + 3] >= 2 * anchor[other] ? 1 : -1) * .09;
         }
-        return finish(cases, data, power, mesh, fromNorth, entry);
+        return finish(cases, data, powers, mesh, fromNorth, entry);
     }
 
     /** Matching side-entry boxes on the two front posts. The power box stays in the registered terminal cell. */
@@ -455,13 +478,23 @@ public final class EquipmentServices {
     }
 
     private static Plan empty() {
-        return new Plan(List.of(), null, null, List.of(), null);
+        return new Plan(List.of(), null, List.of(), List.of(), null);
     }
 
     private static Plan finish(
             List<Enclosure> cases,
             SocketGeometry.Socket data,
             SocketGeometry.Socket power,
+            Mesh mesh,
+            Transform turn,
+            double[] entry) {
+        return finish(cases, data, power == null ? List.of() : List.of(power), mesh, turn, entry);
+    }
+
+    private static Plan finish(
+            List<Enclosure> cases,
+            SocketGeometry.Socket data,
+            List<SocketGeometry.Socket> powers,
             Mesh mesh,
             Transform turn,
             double[] entry) {
@@ -482,7 +515,7 @@ public final class EquipmentServices {
         return new Plan(
                 transformed,
                 turn(data, turn),
-                turn(power, turn),
+                powers.stream().map(p -> turn(p, turn)).toList(),
                 ServiceSurface.turn(mesh.facets().stream().map(Mesh::whole).toList(), turn),
                 entry == null ? null : turn.point(entry));
     }
