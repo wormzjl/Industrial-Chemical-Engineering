@@ -2,10 +2,10 @@
 
 Purpose: the owner's column test world (main 0.38.2) starves its column after the start. Find the cause.
 
-Status: **In progress since 2026-12-01.** Diagnosed; the owner chose proposal A with the missing test (2026-12-01); built and tested
-(`c23ede15a`), on the batch branch `claude/test-world-column-startup-53c7e0` since 2026-12-01. The motor hold's fix
-(proposal E, `b21c35337`) is on the batch branch too, with the test world on motors. Not in main; not seen in the owner's
-test world; no final lane.
+Status: **Merged into `main` 2026-12-01 as 0.38.3, `0c35441bc`, not pushed.** Proposal A (`c23ede15a`), the standing valve
+start (proposal E, `b21c35337`), the 5 s default wall budget (`7fd8eed1f`), the test world's check step and its motors.
+Final lane at `0442a3fff`: 3750 tests, 0 failed, chain-100 exact, 141 GameTests, no new campaign hold. Main had not
+moved, so the merged tree is the lane's code with the version line. Not seen in the owner's test world.
 
 ## Documents
 
@@ -144,3 +144,5 @@ test world; no final lane.
   without this branch print the new values. A candidate for `StagnantJunctionTest` and `PhasePortPriorityTest`, which have
   no other stored result. No assertion moved.
 - 2026-12-01: version 0.38.3 (the owner's choice; 0.39.0 was proposed) and the changelog heading.
+- 2026-12-01: merged into `main` as 0.38.3 (`0c35441bc`; owner: "main merge"), with batch `2026-12-01-hold-report`. Not
+  pushed. No test on the merged tree (main had not moved since the branch's base).
