@@ -7,11 +7,16 @@ Batch 2026-12-01-equipment-visual-refinements (owner, on the automated shutoff v
 looks too cheap right now").
 
 Usage (the geometry from update.ps1 -OutputDirectory tmp/equipment-drawings/<run>, its geometry/ folder):
-  textured.py <model json> <out dir> <geometry dir> <id>[:<x>,<y>,<z>] ...
+  textured.py [--paint[=<body>,<structure>]] <model json> <out dir> <geometry dir> <id>[:<x>,<y>,<z>] ...
 <model json> maps material names to sprites (src/main/resources/assets/icheme/models/block/fluid_device.json or
 equipment_shell.json); a material it does not name takes its "particle" sprite, as the game does. Each id gets
-<id>-iso.png and <id>-iso-back.png, or one view along the given direction."""
-import json, math, pathlib, sys
+<id>-iso.png and <id>-iso-back.png, or one view along the given direction.
+
+--paint (equipment only; a line device is never painted) tints each painted material's sprite as the game's block tint
+does: the channel's colour scaled by 255 / Paint.SPRITE_VALUE, per channel, at most 255. The channels are read from
+Mesh.Material in the sources (Paint.BODY or Paint.STRUCTURE, else none), the colours from Paint.DEFAULT, or given as
+two hex colours (--paint=A1A1A0,5B686D). Batch 2026-12-01-equipment-visual-refinements (TEXTURE_FAMILIES_REVIEW.md)."""
+import json, math, pathlib, re, sys
 import numpy as np
 from PIL import Image
 
@@ -37,6 +42,41 @@ def sprites(model):
             cache[ref] = np.asarray(Image.open(f).convert('RGB'), float) if f.exists() else None
         return cache[ref]
     return load
+
+
+EQUIPMENT = ROOT / 'src/main/java/com/wormzjl/icheme/science/equipment'
+
+
+def paint_channels():
+    """Material name -> 0 (body), 1 (structure), from the Mesh.Material constructors in the sources."""
+    source = (EQUIPMENT / 'Mesh.java').read_text(encoding='utf-8')
+    enum = source[source.index('public enum Material'):]
+    enum = enum[:enum.index('private final double period')]
+    return {name: (0 if channel == 'BODY' else 1)
+            for name, channel in re.findall(r'\b([A-Z][A-Z0-9_]*)\(\s*[\d.]+\s*,\s*Paint\.(BODY|STRUCTURE)\s*\)', enum)}
+
+
+def default_paint():
+    """Paint.DEFAULT's body and structure colours and Paint.SPRITE_VALUE, from the sources."""
+    source = (EQUIPMENT / 'Paint.java').read_text(encoding='utf-8')
+    body, structure = re.search(r'DEFAULT\s*=\s*new Paint\(0x([0-9A-Fa-f]{6}),\s*0x([0-9A-Fa-f]{6})\)', source).groups()
+    value = int(re.search(r'SPRITE_VALUE\s*=\s*(\d+)', source).group(1))
+    return [body, structure], value
+
+
+def painted(load, colours):
+    """`load` with each painted material's sprite tinted by its channel's colour, as the block tint does."""
+    channels, (defaults, value) = paint_channels(), default_paint()
+    colours = colours or defaults
+    tints = [np.minimum(255, np.round(np.array([int(c[i:i + 2], 16) for i in (0, 2, 4)], float) * 255 / value)) / 255 for c in colours]
+    cache = {}
+
+    def tinted(material):
+        tex = load(material)
+        if tex is None or material not in channels: return tex
+        if material not in cache: cache[material] = tex * tints[channels[material]]
+        return cache[material]
+    return tinted
 
 
 def shade(n):
@@ -99,9 +139,15 @@ def render(polys, sprite, direction, path, pixels=900):
 
 
 def main():
-    model, out, geo = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
+    args = sys.argv[1:]
+    paint = None
+    if args and args[0].startswith('--paint'):
+        option = args.pop(0)
+        paint = option.partition('=')[2].split(',') if '=' in option else []
+    model, out, geo = args[0], pathlib.Path(args[1]), pathlib.Path(args[2])
     out.mkdir(parents=True, exist_ok=True); sprite = sprites(model)
-    for arg in sys.argv[4:]:
+    if paint is not None: sprite = painted(sprite, paint)
+    for arg in args[3:]:
         name, _, view = arg.partition(':')
         g = json.load(open(geo / f'{name}.json'))
         polys = []

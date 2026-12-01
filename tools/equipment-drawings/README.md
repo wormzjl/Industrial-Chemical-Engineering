@@ -76,6 +76,15 @@ python -I tools/equipment-drawings/textured.py src/main/resources/assets/icheme/
 
 The model JSON names the sprites (`fluid_device.json` for line devices, `equipment_shell.json` for equipment; a material it does not name takes its particle sprite, as the game does). Each id gets `<id>-iso.png` and `<id>-iso-back.png`, or `<id>:<x>,<y>,<z>` for one view along that direction.
 
+`--paint` (first argument) tints the painted materials as the game's block tint does: each material's channel from
+`Mesh.Material` in the sources, `Paint.DEFAULT`'s colours (or `--paint=A1A1A0,5B686D`), scaled by 255 / `Paint.SPRITE_VALUE`.
+Use it with `equipment_shell.json` only; a line device is never painted. Batch `2026-12-01-equipment-visual-refinements`
+(`TEXTURE_FAMILIES_REVIEW.md`).
+
+```powershell
+python -I tools/equipment-drawings/textured.py --paint src/main/resources/assets/icheme/models/block/equipment_shell.json tmp/texture-families/after tmp/equipment-drawings/<run>/geometry GRATE_BOILER
+```
+
 ## Dependencies
 
 - Java 21 and this project's Gradle wrapper. The launcher uses `JAVA_HOME` or Java on `PATH` to invoke the project's wrapper JAR directly, avoiding Windows batch-shell quoting. It compiles current main sources and its own exporter through `export.init.gradle`; it starts no client or test suite. Respect the repository's concurrent Gradle limit. Gradle runs offline, so normal project dependencies must already be cached; bootstrap the project's ordinary build dependencies separately if needed.

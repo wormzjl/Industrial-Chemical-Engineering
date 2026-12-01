@@ -45,7 +45,7 @@ def palette(material,n):
  elif material in ['STAINLESS','STAINLESS_LINE']:c=np.array([176,181,186])
  elif material=='BRICK':c=np.array([150,84,66])
  elif material=='IRON':c=np.array([78,80,84])
- elif material in ['SUPPORT','STEELWORK','CONCRETE','FIREPROOF']:c=np.array([163,178,185])
+ elif material in ['SUPPORT','STEELWORK','FAN_GUARD','CONCRETE','FIREPROOF']:c=np.array([163,178,185])
  elif 'GUARD' in material or 'ACCESS' in material:c=np.array([153,168,173])
  else:c=np.array([198,208,214])
  return np.clip(c*shade,0,255).astype(np.uint8)
