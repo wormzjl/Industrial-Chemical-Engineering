@@ -167,6 +167,10 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   readings) written with rule B and its expected numbers on a real three-phase state
   (`tmp/control-design/VolumeRuleB.java`), not sent.
 
+- 2026-12-01: owner, "Start it": a new sub-thread started on brief 6 (`control-analyser`, Opus high, its own worktree,
+  cut from the batch branch at `f8bb41a51` or later). Two sub-threads now hold the machine's two Gradle lanes
+  (`control-page`, `control-analyser`): the main thread runs no Gradle until one of them is idle.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -189,8 +193,8 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   state alone.
 - The sample tap exists on drums, tanks and spheres. A desalter (its instruments are built in) and a cooling tower's
   basin are reservoirs without one: the owner's call whether they get one.
-- Brief 6 (the composition sensor's readings, package 2) is written (`tmp/control-briefs/BRIEFS.md`) and not sent: a
-  new sub-thread needs the owner's approval. Its choices, open to the owner's veto: a channel is a compound's share in
+- Brief 6 (the composition sensor's readings, package 2; `tmp/control-briefs/BRIEFS.md`) is with the `control-analyser`
+  sub-thread since 2026-12-01. Its choices, open to the owner's veto: a channel is a compound's share in
   a phase, a phase's share or the water cut (a solute tag's content is left for later); a channel's tag is named by its
   content; the label `AT-0003`; a composition tag is a program's tag only, not the simple form's; on a pipe the sensor
   looks as a temperature sensor (no lance); the device screens show no composition row until the sensor's page.
