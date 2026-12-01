@@ -12,7 +12,8 @@ import org.junit.jupiter.api.Test;
 /**
  * One scan of a compiled program (batch 2026-12-01-control-system, brief 1 step 1): one test a block row, a bad signal's
  * passage, the select's quality rule, and the compare at its band's edges in both modes, with no band and its at-limit rule
- * both ways.
+ * both ways. Brief 2 step 1: the output a memory block's cells stand for, which a delayed wire reads where no scan left one
+ * (a seal-in latch, also from loaded cells; a BELOW compare; a loop through a ramp).
  */
 class ScanTest {
     private static final UUID HANDLE = new UUID(3, 1);
@@ -427,5 +428,125 @@ class ScanTest {
         assertEquals(n(10, Dimension.MASS_FLOW), Scan.run(compiled, inputs, Scan.Memory.EMPTY, 1).handles().get(HANDLE));
         assertFalse(Signal.of(Double.POSITIVE_INFINITY, Dimension.NUMBER).good());
         assertEquals(Signal.bad(Dimension.NUMBER), Signal.of(Double.NaN, Dimension.NUMBER));
+    }
+
+    /**
+     * The output a block's cells stand for. With its initial cells: an ABOVE compare, a latch, a timer and a push off, a BELOW
+     * compare on, a totalizer 0, all good; a ramp, a hold and a block without memory bad. With other cells: what they say.
+     */
+    @Test
+    void eachMemoryBlockStandsAtWhatItsCellsSay() {
+        var above = new Block.Compare("b", Block.Compare.Mode.ABOVE, 0, false);
+        var below = new Block.Compare("b", Block.Compare.Mode.BELOW, 0, false);
+        var latch = new Block.Latch("b");
+        var timer = new Block.Timer("b", Block.Timer.Mode.OFF_DELAY, 1);
+        var push = new Block.Push("b");
+        for (var block : List.<Block>of(above, latch, timer, push))
+            assertEquals(state(false), block.standing(0, block.initialCells(), Dimension.STATE), block.toString());
+        assertEquals(state(true), below.standing(0, below.initialCells(), Dimension.STATE), "BELOW: ABOVE's off inverted");
+        var totalizer = new Block.Totalizer("b");
+        assertEquals(n(0, Dimension.NUMBER), totalizer.standing(0, totalizer.initialCells(), Dimension.NUMBER));
+        var ramp = new Block.Ramp("b", 1);
+        assertEquals(Signal.bad(Dimension.LEVEL), ramp.standing(0, ramp.initialCells(), Dimension.LEVEL));
+        var hold = new Block.Hold("b", 0, 1, Block.Hold.Action.AUTO, Dimension.MASS_FLOW);
+        assertEquals(Signal.bad(Dimension.MASS_FLOW), hold.standing(0, hold.initialCells(), Dimension.MASS_FLOW));
+        assertEquals(Signal.bad(Dimension.NUMBER), new Block.Add("b").standing(0, new double[0], Dimension.NUMBER));
+
+        assertEquals(state(true), above.standing(0, new double[] {1}, Dimension.STATE));
+        assertEquals(state(false), below.standing(0, new double[] {1}, Dimension.STATE));
+        assertEquals(state(true), latch.standing(0, new double[] {1}, Dimension.STATE));
+        assertEquals(state(true), timer.standing(0, new double[] {0, 1, 0}, Dimension.STATE), "a timer's state is cell 1");
+        assertEquals(state(false), push.standing(0, new double[] {1}, Dimension.STATE), "a pending press shows at its own scan");
+        assertEquals(n(12.5, Dimension.NUMBER), totalizer.standing(0, new double[] {12.5}, Dimension.NUMBER));
+        assertEquals(n(3.5, Dimension.LEVEL), ramp.standing(0, new double[] {3.5}, Dimension.LEVEL));
+        assertEquals(n(.4, Dimension.MASS_FLOW), hold.standing(0, new double[] {.4, Double.NaN, Double.NaN}, Dimension.MASS_FLOW));
+    }
+
+    /** A BELOW compare read through a delayed wire stands on at the first scan: the select picks its first input. */
+    @Test
+    void aBelowCompareReadThroughADelayedWireIsOnAtTheFirstScan() {
+        var blocks = List.<Block>of(new Block.Entry("a", Dimension.LEVEL, 1), new Block.Entry("b", Dimension.LEVEL, 9),
+                new Block.Entry("lim", Dimension.LEVEL, 5), new Block.Select("sel"),
+                new Block.Compare("cmp", Block.Compare.Mode.BELOW, 0, false));
+        var wires = List.of(new Wire("cmp", 0, "sel", 0), new Wire("a", 0, "sel", 1), new Wire("b", 0, "sel", 2),
+                new Wire("sel", 0, "cmp", 0), new Wire("lim", 0, "cmp", 1));
+        var compiled = ProgramCompiler.compile(new Program(blocks, wires), new ProgramCompiler.Catalog() {
+            public Dimension tag(UUID tag) { return null; }
+            public Dimension handle(UUID handle) { return null; }
+        });
+        assertEquals(List.of(new Wire("cmp", 0, "sel", 0)), compiled.delayed());
+        var first = Scan.run(compiled, new Scan.Inputs() {
+            public Signal tag(UUID tag) { return null; }
+            public Scan.Regulator regulator() { return SearchLaw.LAW; }
+        }, Scan.Memory.EMPTY, 1);
+        assertEquals(n(1, Dimension.LEVEL), first.values().get("sel")[0], "the delayed BELOW compare stands on");
+        assertEquals(state(true), first.values().get("cmp")[0], "1 below 5");
+    }
+
+    /**
+     * A seal-in: the latch's set is start or its own output (a delayed wire). Off and good before a press; on at the scan of the
+     * press; still on at the next two scans; off at the scan of the stop and after it.
+     */
+    @Test
+    void aLatchHoldsItselfOnThroughItsOwnOutput() {
+        var blocks = List.<Block>of(new Block.Push("start"), new Block.Push("stop"), new Block.Or("seal"), new Block.Latch("run"),
+                new Block.Publish("pub", "run"));
+        var wires = List.of(new Wire("start", 0, "seal", 0), new Wire("run", 0, "seal", 1), new Wire("seal", 0, "run", 0),
+                new Wire("stop", 0, "run", 1), new Wire("run", 0, "pub", 0));
+        var compiled = ProgramCompiler.compile(new Program(blocks, wires), new ProgramCompiler.Catalog() {
+            public Dimension tag(UUID tag) { return null; }
+            public Dimension handle(UUID handle) { return null; }
+        });
+        assertEquals(List.of(new Wire("run", 0, "seal", 1)), compiled.delayed());
+        var inputs = new Scan.Inputs() {
+            public Signal tag(UUID tag) { return null; }
+            public Scan.Regulator regulator() { return SearchLaw.LAW; }
+        };
+        var memory = new Scan.Memory[] {Scan.Memory.EMPTY};
+        java.util.function.Supplier<Signal> scan = () -> {
+            var result = Scan.run(compiled, inputs, memory[0], 1);
+            memory[0] = result.memory().over(memory[0]);
+            return result.published().get("run");
+        };
+        assertEquals(state(false), scan.get(), "off and good before a press");
+        assertEquals(state(false), scan.get());
+        memory[0] = memory[0].with("start", new double[] {1});
+        assertEquals(state(true), scan.get(), "on at the scan of the press");
+        assertEquals(state(true), scan.get(), "held on by its own output");
+        assertEquals(state(true), scan.get(), "still held on");
+        memory[0] = memory[0].with("stop", new double[] {1});
+        assertEquals(state(false), scan.get(), "the stop resets it");
+        assertEquals(state(false), scan.get(), "and it stays off");
+
+        // Cells loaded without outputs (a saved program): the latch holds 1, so its delayed reader reads on at the first scan.
+        var loaded = Scan.run(compiled, inputs, Scan.Memory.EMPTY.with("run", new double[] {1}), 1);
+        assertEquals(state(true), loaded.values().get("seal")[0], "the seal reads the latch's cell");
+        assertEquals(state(true), loaded.published().get("run"), "and the latch stays on");
+    }
+
+    /**
+     * A loop through a ramp: the ramp has no value before its first scan, so the delayed wire's reader is bad at the first scan
+     * and good at the second. The select feeds the ramp from the entry meanwhile.
+     */
+    @Test
+    void aLoopThroughARampIsBadAtTheFirstScanAndGoodAtTheSecond() {
+        var blocks = List.<Block>of(new Block.Entry("x", Dimension.LEVEL, 10), new Block.Constant("k", Dimension.LEVEL, 1),
+                new Block.Toggle("use"), new Block.Add("add"), new Block.Select("sel"), new Block.Ramp("r", 100));
+        var wires = List.of(new Wire("r", 0, "add", 0), new Wire("k", 0, "add", 1), new Wire("use", 0, "sel", 0),
+                new Wire("add", 0, "sel", 1), new Wire("x", 0, "sel", 2), new Wire("sel", 0, "r", 0));
+        var compiled = ProgramCompiler.compile(new Program(blocks, wires), new ProgramCompiler.Catalog() {
+            public Dimension tag(UUID tag) { return null; }
+            public Dimension handle(UUID handle) { return null; }
+        });
+        assertEquals(List.of(new Wire("r", 0, "add", 0)), compiled.delayed());
+        var inputs = new Scan.Inputs() {
+            public Signal tag(UUID tag) { return null; }
+            public Scan.Regulator regulator() { return SearchLaw.LAW; }
+        };
+        var first = Scan.run(compiled, inputs, Scan.Memory.EMPTY, 1);
+        assertEquals(Signal.bad(Dimension.LEVEL), first.values().get("add")[0], "the ramp's output before its first scan is bad");
+        assertEquals(n(10, Dimension.LEVEL), first.values().get("r")[0], "the ramp takes the entry at its first scan");
+        var second = Scan.run(compiled, inputs, first.memory(), 1);
+        assertEquals(n(11, Dimension.LEVEL), second.values().get("add")[0], "the delayed wire reads the ramp's first output");
     }
 }

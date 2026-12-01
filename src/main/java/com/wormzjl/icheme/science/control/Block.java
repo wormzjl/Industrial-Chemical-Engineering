@@ -7,8 +7,9 @@ import java.util.regex.Pattern;
 
 /**
  * A function block of a control program (CONTROL_SYSTEM_PLAN.md section 6), one record a kind. Each has an id
- * ({@code [a-z0-9_]{1,16}}), a count of input and output pins, and whether it keeps cells between scans ({@link #memory}). What
- * each computes, and its cells, is {@link Scan}'s; which wires and dimensions it accepts is {@link ProgramCompiler}'s.
+ * ({@code [a-z0-9_]{1,16}}), a count of input and output pins, whether it keeps cells between scans ({@link #memory}), and its
+ * cells before its first scan ({@link #initialCells}) and the output its cells stand for ({@link #standing}). What each
+ * computes is {@link Scan}'s; which wires and dimensions it accepts is {@link ProgramCompiler}'s.
  */
 public sealed interface Block
         permits Block.Tag, Block.Entry, Block.Toggle, Block.Push, Block.Constant,
@@ -27,6 +28,21 @@ public sealed interface Block
 
     /** Whether it keeps cells between scans: a loop of wires must pass through such a block. */
     boolean memory();
+
+    /** Its cells before its first scan; empty for a block without memory. */
+    default double[] initialCells() {
+        return new double[0];
+    }
+
+    /**
+     * The signal output {@code pin} stands at while the block holds {@code cells}, in {@code dimension} (the compiler's): what a
+     * delayed wire's reader takes where no scan before left an output (the first scan, or cells loaded without outputs). A
+     * compare's, a latch's and a timer's state, a totalizer's sum, a ramp's or a hold's last output where it is finite; a
+     * push is off. Bad for a block without memory.
+     */
+    default Signal standing(int pin, double[] cells, Dimension dimension) {
+        return Signal.bad(dimension);
+    }
 
     /** {@code id} where it is a valid block id, else an {@link IllegalArgumentException}. */
     static String checkId(String id) {
@@ -93,7 +109,7 @@ public sealed interface Block
         public boolean memory() { return false; }
     }
 
-    /** An operator's push button: on for the one scan after a press. Cell 0 is the pending press. */
+    /** An operator's push button: on for the one scan after a press. Cell 0 is the pending press; off before its first scan. */
     record Push(String id) implements Block {
         public Push {
             checkId(id);
@@ -102,6 +118,9 @@ public sealed interface Block
         public int inputs() { return 0; }
         public int outputs() { return 1; }
         public boolean memory() { return true; }
+        @Override public double[] initialCells() { return new double[] {0}; }
+        /** Off: a pending press shows at its own block's next scan, never through a delayed wire before it. */
+        @Override public Signal standing(int pin, double[] cells, Dimension dimension) { return Signal.state(false); }
     }
 
     /** A fixed number. */
@@ -239,7 +258,10 @@ public sealed interface Block
         public boolean memory() { return false; }
     }
 
-    /** Moves from its last output toward x by at most rate a process second. Cell 0 is its last output. */
+    /**
+     * Moves from its last output toward x by at most rate a process second. Cell 0 is its last output (none before its first
+     * scan: it then takes x, and its output before that scan is bad).
+     */
     record Ramp(String id, double rate) implements Block {
         public Ramp {
             checkId(id);
@@ -249,6 +271,8 @@ public sealed interface Block
         public int inputs() { return 1; }
         public int outputs() { return 1; }
         public boolean memory() { return true; }
+        @Override public double[] initialCells() { return new double[] {Double.NaN}; }
+        @Override public Signal standing(int pin, double[] cells, Dimension dimension) { return Signal.of(cells[0], dimension); }
     }
 
     // ---- logic -------------------------------------------------------------------------------------------------------
@@ -256,7 +280,8 @@ public sealed interface Block
     /**
      * Whether x stands above (or below) limit, with a dead band on each side: ABOVE turns on above limit + band and off below
      * limit - band, and keeps its last state between. At the limit with no band it is on where {@code onAtLimit}, else it
-     * keeps its last state. BELOW is ABOVE inverted. Cell 0 is ABOVE's state.
+     * keeps its last state. BELOW is ABOVE inverted. Cell 0 is ABOVE's state, off before the first scan (so ABOVE stands off
+     * and BELOW on).
      */
     record Compare(String id, Mode mode, double band, boolean onAtLimit) implements Block {
         public enum Mode { ABOVE, BELOW }
@@ -270,6 +295,11 @@ public sealed interface Block
         public int inputs() { return 2; }
         public int outputs() { return 1; }
         public boolean memory() { return true; }
+        @Override public double[] initialCells() { return new double[] {0}; }
+        /** Cell 0's ABOVE state, inverted for BELOW: what the block gives inside its band. */
+        @Override public Signal standing(int pin, double[] cells, Dimension dimension) {
+            return Signal.state(mode == Mode.ABOVE == (cells[0] != 0));
+        }
     }
 
     /** a and b. */
@@ -296,17 +326,20 @@ public sealed interface Block
         public boolean memory() { return false; }
     }
 
-    /** Set and reset: reset wins over set, set turns it on, else it keeps its last state. Cell 0 is the state. */
+    /** Set and reset: reset wins over set, set turns it on, else it keeps its last state. Cell 0 is the state, off at first. */
     record Latch(String id) implements Block {
         public Latch { checkId(id); }
         public int inputs() { return 2; }
         public int outputs() { return 1; }
         public boolean memory() { return true; }
+        @Override public double[] initialCells() { return new double[] {0}; }
+        @Override public Signal standing(int pin, double[] cells, Dimension dimension) { return Signal.state(cells[0] != 0); }
     }
 
     /**
      * A timer in process seconds. ON_DELAY: on once a has stayed on for the time; OFF_DELAY: off once a has stayed off for
-     * the time; PULSE: on for the time after a turns on. Cells: the time counted, the state, the last input.
+     * the time; PULSE: on for the time after a turns on. Cells: the time counted, the state, the last input; all 0 (off) at
+     * first.
      */
     record Timer(String id, Mode mode, double seconds) implements Block {
         public enum Mode { ON_DELAY, OFF_DELAY, PULSE }
@@ -320,6 +353,8 @@ public sealed interface Block
         public int inputs() { return 1; }
         public int outputs() { return 1; }
         public boolean memory() { return true; }
+        @Override public double[] initialCells() { return new double[] {0, 0, 0}; }
+        @Override public Signal standing(int pin, double[] cells, Dimension dimension) { return Signal.state(cells[1] != 0); }
     }
 
     /** a while which is on, b while it is off; only the chosen input's quality counts. Inputs: which, a, b. */
@@ -334,7 +369,8 @@ public sealed interface Block
 
     /**
      * Holds pv at sp by its output, in {@code out}, kept between low and high: the law is the regulator's
-     * ({@link Scan.Regulator}). Inputs: pv, sp. Cells: the last output, the output and the pv of the scan before it.
+     * ({@link Scan.Regulator}). Inputs: pv, sp. Cells: the last output, the output and the pv of the scan before it; none
+     * (NaN) before its first scan, when its output is bad.
      */
     record Hold(String id, double low, double high, Action action, Dimension out) implements Block {
         /** How pv answers the output: rising with it (DIRECT), falling (REVERSE), or learned (AUTO). */
@@ -352,6 +388,8 @@ public sealed interface Block
         public int inputs() { return 2; }
         public int outputs() { return 1; }
         public boolean memory() { return true; }
+        @Override public double[] initialCells() { return new double[] {Double.NaN, Double.NaN, Double.NaN}; }
+        @Override public Signal standing(int pin, double[] cells, Dimension dimension) { return Signal.of(cells[0], dimension); }
     }
 
     /** x * ratio, in x's dimension. Inputs: x, ratio. */
@@ -370,12 +408,17 @@ public sealed interface Block
         public boolean memory() { return false; }
     }
 
-    /** Adds flow * seconds; reset sets 0. A number: kg for a mass flow, m3 for a volume flow. Inputs: flow, reset. Cell 0 is the sum. */
+    /**
+     * Adds flow * seconds; reset sets 0. A number: kg for a mass flow, m3 for a volume flow. Inputs: flow, reset. Cell 0 is the
+     * sum, 0 at first.
+     */
     record Totalizer(String id) implements Block {
         public Totalizer { checkId(id); }
         public int inputs() { return 2; }
         public int outputs() { return 1; }
         public boolean memory() { return true; }
+        @Override public double[] initialCells() { return new double[] {0}; }
+        @Override public Signal standing(int pin, double[] cells, Dimension dimension) { return Signal.of(cells[0], Dimension.NUMBER); }
     }
 
     // ---- sinks -------------------------------------------------------------------------------------------------------

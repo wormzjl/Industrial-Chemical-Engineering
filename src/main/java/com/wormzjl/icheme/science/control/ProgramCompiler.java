@@ -13,7 +13,8 @@ import java.util.UUID;
  * dimensions agreeing, and one scan order (CONTROL_SYSTEM_PLAN.md sections 4 and 5, H5). The order is Kahn's over the wires,
  * ties by the block's place in the program. A loop of wires must pass through a memory block: in each loop the wires that
  * leave its first memory block (by place) and stay inside it are delayed, their reader taking the value the block gave at
- * the last scan; then the blocks are sorted again. A program that does not compile is refused with the block named.
+ * the last scan (where none, the output its cells {@linkplain Block#standing stand for}); then the blocks are sorted again. A
+ * program that does not compile is refused with the block named.
  */
 public final class ProgramCompiler {
     private ProgramCompiler() {}

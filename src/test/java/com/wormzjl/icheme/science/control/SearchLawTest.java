@@ -15,7 +15,7 @@ class SearchLawTest {
         final Block.Hold hold;
         final DoubleUnaryOperator plant;
         final double target;
-        final double[] cells = Scan.initial(new Block.Hold("h", 0, 1, Block.Hold.Action.AUTO, Dimension.NUMBER));
+        final double[] cells = new Block.Hold("h", 0, 1, Block.Hold.Action.AUTO, Dimension.NUMBER).initialCells();
         double out = 0;
         Scan.Regulated last;
 
@@ -88,7 +88,7 @@ class SearchLawTest {
     @Test
     void limitsThatAreNotFiniteAreRefused() {
         var hold = new Block.Hold("h", 0, Double.POSITIVE_INFINITY, Block.Hold.Action.AUTO, Dimension.MASS_FLOW);
-        var cells = Scan.initial(hold);
+        var cells = hold.initialCells();
         var answer = SearchLaw.LAW.hold(hold, Signal.of(1, Dimension.NUMBER), Signal.of(2, Dimension.NUMBER), cells);
         assertTrue(answer.refused());
         assertEquals(SearchLaw.SET_LIMITS, answer.status());

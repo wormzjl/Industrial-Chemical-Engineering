@@ -22,14 +22,18 @@ public final class Sensor {
         ALARM("A"),
         /** A pollution monitor's hazard index (batch 2026-11-15-pollution-system, WP10): a dimensionless number, 1 at the
          * reference; an equipment channel, never an installed sensor, never a loop's measured value. */
-        ANALYSER("Q");
+        ANALYSER("Q"),
+        /** A machine's power, W (batch 2026-12-01-control-system, brief 2; ISA-5.1's J): a shaft's power or demand, or an
+         * electric draw or output; an equipment channel, never an installed sensor, never a loop's measured value. */
+        POWER("J");
         private final String symbol;
         Kind(String symbol){this.symbol=symbol;}
         public String symbol(){return symbol;}
     }
-    /** Saved by name (controller settings). {@code INDEX} (WP10): a pollution hazard index, dimensionless. */
-    public enum Unit { ABSOLUTE_PASCAL, KELVIN, KILOGRAM_PER_SECOND, CUBIC_METRE_PER_SECOND, METRE, HEIGHT_PERCENT, REVOLUTIONS_PER_MINUTE, STATE, INDEX }
-    public static Unit primaryUnit(Kind kind){return switch(kind){case PRESSURE->Unit.ABSOLUTE_PASCAL;case TEMPERATURE->Unit.KELVIN;case FLOW->Unit.KILOGRAM_PER_SECOND;case LEVEL->Unit.METRE;case SPEED->Unit.REVOLUTIONS_PER_MINUTE;case ALARM->Unit.STATE;case ANALYSER->Unit.INDEX;};}
+    /** Saved by name (controller settings). {@code INDEX} (WP10): a pollution hazard index, dimensionless. {@code WATT}
+     * (control system, brief 2): a power. */
+    public enum Unit { ABSOLUTE_PASCAL, KELVIN, KILOGRAM_PER_SECOND, CUBIC_METRE_PER_SECOND, METRE, HEIGHT_PERCENT, REVOLUTIONS_PER_MINUTE, STATE, INDEX, WATT }
+    public static Unit primaryUnit(Kind kind){return switch(kind){case PRESSURE->Unit.ABSOLUTE_PASCAL;case TEMPERATURE->Unit.KELVIN;case FLOW->Unit.KILOGRAM_PER_SECOND;case LEVEL->Unit.METRE;case SPEED->Unit.REVOLUTIONS_PER_MINUTE;case ALARM->Unit.STATE;case ANALYSER->Unit.INDEX;case POWER->Unit.WATT;};}
     public static Optional<Unit> secondaryUnit(Kind kind){return switch(kind){case FLOW->Optional.of(Unit.CUBIC_METRE_PER_SECOND);case LEVEL->Optional.of(Unit.HEIGHT_PERCENT);default->Optional.empty();};}
     /** The speed pickup's mount on a steam turbine's coupling guard. */
     public static final String SPEED_PICKUP="speed_pickup";
@@ -53,10 +57,10 @@ public final class Sensor {
         case FLOW->mount.equals("valve_sensor")||mount.startsWith("pipe_")&&!mount.equals("pipe_accessory");
         case LEVEL->mount.equals("level_body")||mount.equals("level_boot");
         case SPEED->mount.equals(SPEED_PICKUP);
-        case ALARM,ANALYSER->false;
+        case ALARM,ANALYSER,POWER->false;
     };}
     public static List<Instrument.Mount> mounts(InstrumentHosts.Host host,Kind kind){
-        if(kind==Kind.ANALYSER)return List.of();
+        if(kind==Kind.ANALYSER||kind==Kind.POWER)return List.of();
         if(host.pipe()){
             if(FluidDeviceBlock.hasPressureValve(host.entity().getBlockState())){
                 if(kind!=Kind.PRESSURE&&kind!=Kind.FLOW)return List.of();

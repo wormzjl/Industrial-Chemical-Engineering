@@ -40,6 +40,7 @@
 ## Equipment alarms and the still's controllers
 
 - `Sensor.Kind.ALARM` (unit STATE): an `EquipmentAlarm` (NO POWER, NO FUEL, LOW FUEL, FUEL NOT COMBUSTIBLE, FLAME OUT, OVER CAPACITY, BLOCKED, OVERHEAT, BOIL DRY, FLOODING, COOLING LIMITED) is a built-in input channel `alarm_<name>`, 1 active and 0 clear (`BuiltInInputs`). `ControlPublication` lists the active ones; the control panel's Alarms group shows them (`ControlColumns.alarms`). The words stay in English.
+- `Sensor.Kind.POWER` (unit `WATT`): a machine's `shaft_power`, `shaft_demand` and a powered unit's `electric_power` ([wired-control-power.md](wired-control-power.md), the channel catalog). Read and shown, never regulated on (`ControlLaw.regulated`: `SELECT A MEASUREMENT`). An alarm beacon takes one as its input with a threshold in W, entered in kW on its screen (`AlarmBeaconScreen.display`), band 2 % of the threshold (`AlarmLaw`): an overload alarm. The control panel prints it in W, as every reading there in SI; the boundary overview in kW.
 - The electric still takes a controller on its pot: it holds the distillate flow by its firing (action INLET) or by its reflux (OUTLET), one correction per 42 s response (`HoldLaws.still`, `ControlPlans`, `ControlService`); a reflux of +Infinity (the valve closed) is the handle's fail value (`ControlTemplates`). A controller switches a diverter valve at its target: straight below, the first side at or above.
 - `ControlHosts`: a shell with no data socket gets no actuator port; an older one is removed at its next bind.
 
@@ -80,4 +81,4 @@ The fluid facts (`FluidFacts.SCHEMA`, [runtime-saves.md](runtime-saves.md); numb
 
 Tests of the geometry, the outlets and the taps: `VesselGeometryTest.bootHeadStandsOverTheBodyBottom`, `ProcessOutletTest` (`aSlurryHeadWeighsItsSolids`, `aTraceFilmDoesNotTurnTheBottomStreamHalfOil`), runtime `TracePhaseFoldTest` (`aCrudeTraceInAWaterFullVesselHasNoPhaseOfItsOwn`, `waterThroughATankHoldingACrudeTraceKeepsUp`, seed 236 minimized), runtime `PipelineFittingTest` (`aFlowmeterTapsItsPipeOnTheEngineScheduleAndAgainAfterAReload`, `aRestingIslandKeepsItsTapThroughItsRestoredCertificate`), `FlowControlTest.aFlowValveRestsWhenNothingDrivesThroughIt`.
 
-**Snapshot:** `ae027bf87`, 2026-12-01.
+**Snapshot:** brief 2 of the control system (the power channels' commit), 2026-12-01.

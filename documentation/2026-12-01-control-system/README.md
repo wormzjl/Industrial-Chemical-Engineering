@@ -4,8 +4,8 @@ Purpose: one control system for sensors, actuators, local controllers, the DCS a
 every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
 substation; a graphical Program page; a tutorial chapter.
 
-Status: **In progress since 2026-12-01.** Brief 1 of the core model is merged into the batch branch; brief 2 is with
-the sub-thread; brief 3 is written. D1, D5 and D7 are decided; D2 to D4, D6, D8 and D9 (plan section 15) are open.
+Status: **In progress since 2026-12-01.** Briefs 1 and 2 of the core model are merged into the batch branch; brief 3
+is with the sub-thread. D1, D5 and D7 are decided; D2 to D4, D6, D8 and D9 (plan section 15) are open.
 
 Lane: flowsheet and control (`runtime/control`, the new `science/control`). Class of brief 1: STRUCTURE.
 
@@ -56,6 +56,17 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   the queued program edit. No packet, no GUI, no cadence change; a box without a program stays exact. Design choices
   of the main thread, open to the owner's veto: a box keeps its settings beside its program (no template matching);
   a built-in controller's program gets its place with package 4; scan on change is brief 4.
+
+- 2026-12-01: brief 2 built (same sub-thread and branch): `6c88578f3` a delayed wire with no stored output reads what its
+  block's cells stand for (refined in a follow-up commit to `Block.standing` on the present cells, so a BELOW compare stands
+  on and loaded cells are read; a seal-in latch starts and holds); `0405afcfd` the power channels
+  (`Sensor.Kind.POWER`, `Sensor.Unit.WATT` appended; `shaft_power`, `shaft_demand` beside every shaft speed,
+  `electric_power` beside a no power alarm with a store, on a generator and an in-line mover; `SELECT A MEASUREMENT` by
+  `ControlLaw.regulated`; a beacon thresholds one in kW). No format number, packet layout or protocol change.
+
+- 2026-12-01: brief 2 reviewed by the main thread (the diff and the report read; the stored results not read) and
+  accepted. Owner, "Send as designed": brief 3 sent to the same sub-thread. Owner, "Merge brief 2": `d7d0839c2` merged
+  into the batch branch, no test run on the merge.
 
 ## Code areas (to change)
 

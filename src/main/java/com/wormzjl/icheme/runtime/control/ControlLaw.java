@@ -89,6 +89,18 @@ final class ControlLaw {
     }
 
     /**
+     * Whether a loop regulates on a reading of {@code kind}; else it answers {@code SELECT A MEASUREMENT}. An alarm is read and
+     * shown, never regulated on (batch 2026-11-09-furnace-fuel-power); so is a pollution index (batch
+     * 2026-11-15-pollution-system, WP10: a gas interlock is a later batch's) and a power (control system, brief 2).
+     */
+    static boolean regulated(Sensor.Kind kind) {
+        return switch (kind) {
+            case PRESSURE, TEMPERATURE, FLOW, LEVEL, SPEED -> true;
+            case ALARM, ANALYSER, POWER -> false;
+        };
+    }
+
+    /**
      * Forgets a controller's samples, its program and its program's memory: its sensor, output, action or switch changed,
      * or it was removed.
      */
@@ -139,9 +151,7 @@ final class ControlLaw {
                 return Decision.noSetpoint("NOT SAME PROCESS");
             if (reading == null || reading.availability() != Instrument.Availability.AVAILABLE)
                 return Decision.noSetpoint("NO SIGNAL");
-            // An alarm is read and shown, never regulated on (batch 2026-11-09-furnace-fuel-power); so is a pollution index
-            // (batch 2026-11-15-pollution-system, WP10: a gas interlock is a later batch's).
-            if (sensor.kind() == Sensor.Kind.ALARM || sensor.kind() == Sensor.Kind.ANALYSER)
+            if (!regulated(sensor.kind()))
                 return Decision.noSetpoint("SELECT A MEASUREMENT");
             if (sensor.physical() == null
                     && s.unit() == Sensor.Unit.CUBIC_METRE_PER_SECOND

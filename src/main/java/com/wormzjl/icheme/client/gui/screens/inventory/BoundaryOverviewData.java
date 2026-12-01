@@ -89,6 +89,8 @@ final class BoundaryOverviewData {
                             case LEVEL -> quantity(reading.value(), "m");
                             case SPEED -> quantity(reading.value(), "rpm");
                             case ALARM, ANALYSER -> quantity(reading.value(), "");
+                            // As a machine page prints its powers (MachineColumn): kW.
+                            case POWER -> quantity(reading.value() / 1000, "kW");
                         };
                 instruments.add(new BoundaryFigure.Instrument(tag, List.of(tag + " " + number)));
             }
