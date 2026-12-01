@@ -38,9 +38,12 @@ owner's test world; no final lane.
 - The final lane's steps the selection marks due (GameTest, campaigns: `IslandCoordinator` changed); a run of the
   owner's test world with the fix.
 - Whether a heat side's new control and a re-bored pipe keep their line too (plan section 8): an owner decision.
-- Motors on FE in the test world: the line behind the desalter holds `round deadline` when the crude first enters it
-  (tick 5388). Diagnosed (`MOTOR_FEED_HOLD_REVIEW.md`, `STANDING_VALVE_START_PLAN.md`); the fix is planned, not built. The
-  flag stays off until it is.
+- Motors on FE in the test world: built (the standing valve starts open, the `motors` flag true). Left: the first
+  6.4 s slice of the line still passes the run folder's 3 s budget once (one `HELD` line, the halved retry commits; the
+  owner's 5 s default not run in a world); the column's feed shut once after the opening (t=5763) and came back at
+  286.7 kg/s (t=5903), not traced; the two refused attempts of the first opening (plan, left as they are).
+- `SimulationTimeTest.noTickToSecondConversionInTheRuntimeBypassesTheFactor` fails on `HoldReportCommand.java:59` (the
+  hold report's wait message divides ticks by 20), from `1767f0297`, not this batch's solver work.
 - The first rebuild's trigger at tick 15 637.
 - The cold island's first job against the wall budget (likely the same weakness as the motor hold: proposal E); the coke
   jump after a restart; whether dropped junction contents are booked; the brine nozzle's `OVERDRAWN` crumbs.
@@ -102,3 +105,14 @@ owner's test world; no final lane.
   dead end (148 MPa in the iterate, then a singular Jacobian of rank 368 of 369); 20 attempts, none accepted. A one-line
   prototype (the backward test removed), one replay: 5 attempts, 3 accepted, and the five credits of the review all end
   `FULL`. Trace and prototype reverted; nothing under `src/` changed. Plan: `STANDING_VALVE_START_PLAN.md`.
+- 2026-12-01: proposal E built (`STANDING_VALVE_START_PLAN.md`; owner: "Start it"), branch `claude/motor-feed-hold-ce8040`:
+  `PassiveStepSolver.solvePasses` starts a standing valve accepted `CLOSED` open where its line is not shut, with no start
+  pressure read; `DeviceModes.drivenBackward` deleted; code guide `fluid-step.md`; `PortLineFirstOpeningTest` gains the
+  world's start (placeholders at their mint's pressures, the void at 270.927 kPa, one 6.4 s slice at 44.76 kg/s: 7 attempts,
+  2 refused, bound 14); `CrudeUnitPlant.review(SizedPlant)` runs on motors. Runs (`affected.mjs select --since 6e36003b4`, one
+  run): `test` 382 classes, 2455 tests, 1 failed (`SimulationTimeTest`, `HoldReportCommand.java:59`, not this change);
+  `holdGates` 6 classes, 89 tests, 0 failed (the three old `PortLineFirstOpeningTest` cases print as before); `equipmentGates`
+  26 tests, 0 failed; `fluidSolverRegression` exact, chain-100 deviation 0. Held save (`MotorHoldScratchTest`): the job
+  commits (5 attempts, 3 accepted, 17 passes, 1707 residual evaluations); the five credits end `FULL` at 6.4 and 5.6 s.
+  Review GameTest on motors: fill 5402, warm 5602, fed 5603, done 6203, 7 required tests passed; one `HELD: round deadline`
+  of the line at committed 5388 (the run folder's 3 s budget), its halved retry committed.

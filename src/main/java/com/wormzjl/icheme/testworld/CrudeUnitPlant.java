@@ -832,10 +832,9 @@ public final class CrudeUnitPlant {
         IChemE.LOGGER.info("review_operation sizing layout condensers={} drum={} support={} reflux_pump={} pumps={} coolers={} charge_pump={} exchanger={} heater={} desalter={} wash_pump={} startup_heater={} below={} above={}",
                 condensers, drumAt.toShortString(), support, refluxAt.toShortString(), pumps, coolers, chargeAt.toShortString(), exchangerAt.toShortString(), heatersAt,
                 desalterAt.toShortString(), washAt.toShortString(), startupAt.toShortString(), layout.below().toShortString(), layout.above().toShortString());
-        // The tower's feed line is the charge line out of the heater. Creative motors still: with motors on FE (the flag after the two
-        // zeros; built, wired and started in the review GameTest, 2026-12-01) the line behind the desalter holds on its round
-        // deadline when the crude first enters it (batch 2026-12-01-fouling-step-cold-restart, README).
-        return new Options(SIZED_SCALE, null, ColumnComponents.Condenser.EXCHANGER, s.condenser(), null, s.coolers().getFirst(), null, s.lines().get(CHARGE), steam, 0, 0, false, false, layout,
+        // The tower's feed line is the charge line out of the heater. The pumps turn on motors fed with FE (the flag after the two
+        // zeros; owner, 2026-12-01: no creative motor), each wired to a power source in the drive step (Rig#motorsWired).
+        return new Options(SIZED_SCALE, null, ColumnComponents.Condenser.EXCHANGER, s.condenser(), null, s.coolers().getFirst(), null, s.lines().get(CHARGE), steam, 0, 0, true, false, layout,
                 s.diameter(), s.refluxPump(), s.pumps(), s.coolers(), bores, s.lines(), BEND_COST, preheat, s.designSpecs());
     }
 
