@@ -102,6 +102,9 @@ public final class PrimeMovers {
         } else if (!recoveryFuel.containsKey(coil)) ledger.cutoff(now, time);
     }
 
+    /** The tick unit {@code unit} last stopped at ({@link #stopRecovery}), or null: what cuts its coil's gas at publication. */
+    Long stoppedAt(long unit) { return stoppedAt.get(unit); }
+
     void stopRecovery(long unit, long tick, SimulationTime time) {
         stoppedAt.put(unit, tick);
         var ledger = recovery.get(recoveryCoil(unit));

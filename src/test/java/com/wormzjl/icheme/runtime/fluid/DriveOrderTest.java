@@ -253,6 +253,55 @@ class DriveOrderTest {
         assertTrue(own.trains.view(own.motor).status().contains("NO DUTY TARGET"), own.trains.view(own.motor).status());
     }
 
+    /** A gas turbine with a recovery coil (device 77): its stop tick, the coils whose island it woke, and its coil's gas then. */
+    private record Stopped(Long stoppedAt, List<Long> woken, Object gas) {}
+
+    private Stopped gasTurbineStopped(boolean byOrder) {
+        var rig = new Rig();
+        var ledger = new WorldTopologyLedger(WorldTopologyLedger.Snapshot.empty(EventPathWorld.CATALOG));
+        var gt = com.wormzjl.icheme.science.machine.PrimeMover.models(com.wormzjl.icheme.science.machine.PrimeMover.Family.GAS_TURBINE).getFirst();
+        long unit = ledger.reserve(2);
+        ledger.shaft(new ShaftUnit(unit, ShaftNetwork.Kind.GAS_TURBINE, cell(0), 0, List.of(new ShaftUnit.End(cell(0), 1, 0, 0, true)), unit + 1,
+                new com.wormzjl.icheme.science.machine.PrimeMover(gt).ratedNet(), 3000, 0, MachineDuty.Drive.FIXED,
+                new ShaftUnit.Settings(true, ShaftTrain.Mode.SPEED, 1, 0, 0), NONE, null));
+        var woken = new ArrayList<Long>();
+        var trains = new ShaftTrains(ledger, device -> {
+            if (device == 77) woken.add(device);
+            return null;
+        }, rig.coordinator);
+        var order = new DriveOrder[1];
+        trains.host(host(unit, order));
+        var movers = new PrimeMovers(new double[model.componentCount()], new double[model.componentCount()]);
+        trains.primeMovers(movers, u -> new PrimeMovers.Route(true, 77));
+        rig.epoch[0]++;
+        trains.decide();
+        woken.clear();
+        if (byOrder) {
+            order[0] = new DriveOrder(false, null, Double.NaN);
+            trains.ordered(unit);
+        } else {
+            trains.queue(new ShaftTrains.Configure(unit, new ShaftUnit.Settings(false, ShaftTrain.Mode.SPEED, 1, 0, 0)));
+            trains.apply();
+        }
+        var stopped = new Stopped(movers.stoppedAt(unit), List.copyOf(woken), movers.recoveryGas(77, rig.coordinator.now()));
+        // The same order again is no new stop: the stop tick stays.
+        rig.epoch[0]++;
+        if (byOrder) trains.ordered(unit);
+        assertEquals(stopped.stoppedAt(), movers.stoppedAt(unit), "a repeated order is no second stop");
+        return stopped;
+    }
+
+    @Test
+    void anOrdersStopOfAGasTurbineIsAPlayersStop() {
+        // A player's stop (Configure) and an order's run 0 are one event: the recovery ledger cut at that tick (stoppedAt, which
+        // also cuts a later publication: PrimeMovers' publish), the coil's island asked to wake, and the coil's gas then.
+        var player = gasTurbineStopped(false);
+        var ordered = gasTurbineStopped(true);
+        assertNotNull(player.stoppedAt(), "a player's stop marks the tick");
+        assertEquals(player, ordered);
+        assertEquals(List.of(77L), ordered.woken(), "the coil's island is asked for");
+    }
+
     /** A creative motor turning a 500 kW generator at its design speed, the generator's store holding {@code content} J. */
     private record Generator(Rig rig, ShaftTrains trains, ElectricStores stores, long id, DriveOrder[] order) {}
 

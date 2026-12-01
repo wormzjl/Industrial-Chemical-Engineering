@@ -612,13 +612,8 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             var u = topology.shaft(entry.getKey());
             var desired = entry.getValue();
             if (u.settings().equals(desired)) continue;
-            if (primeMovers != null && u.kind() == ShaftNetwork.Kind.GAS_TURBINE && !desired.running()) {
-                primeMovers.stopRecovery(u.id(), coordinator.now(), coordinator.time());
-                long coil = primeMovers.recoveryCoil(u.id());
-                Long water = coil == 0 ? null : owner.apply(coil);
-                if (water != null) coordinator.reconsiderShaftInput(water);
-            }
             var next = u.withSettings(desired);
+            ran(next, settings(u).running());
             // Starting or resetting arms the driver; only its next power-backed step may turn it.
             if (u.kind().driver() && u.settings().running() != desired.running())
                 next = next.withState(new ShaftUnit.State(0, Double.NaN, Double.NaN));
@@ -651,6 +646,34 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
     }
 
     /** Marks unit {@code unit}'s train for a step at the next decision point (an edit; a controller's changed order, brief 8). */
+    /** The run in force each unit had when its settings or its order last changed (brief 8): a stop is one event whoever orders it. */
+    private final Map<Long, Boolean> runInForce = new HashMap<>();
+
+    /**
+     * A controller's order on {@code unit} changed (brief 8, FluidWorldAuthority.controlInputsChanged): its train steps fresh, and
+     * a run in force that went from running to stopped stops it as a player's stop does ({@link #ran}).
+     */
+    void ordered(long unit) {
+        fresh(unit);
+        var u = topology.shaft(unit);
+        if (u == null) runInForce.remove(unit);
+        else ran(u, runInForce.getOrDefault(unit, u.settings().running()));
+    }
+
+    /**
+     * Unit {@code u}'s run in force after a change of its settings or its order, {@code before} the one it had: a gas turbine that
+     * stops cuts its recovery coil's gas off at this tick and wakes the coil's island (its exhaust ends with its fire).
+     */
+    private void ran(ShaftUnit u, boolean before) {
+        boolean now = settings(u).running();
+        runInForce.put(u.id(), now);
+        if (!before || now || primeMovers == null || u.kind() != ShaftNetwork.Kind.GAS_TURBINE) return;
+        primeMovers.stopRecovery(u.id(), coordinator.now(), coordinator.time());
+        long coil = primeMovers.recoveryCoil(u.id());
+        Long water = coil == 0 ? null : owner.apply(coil);
+        if (water != null) coordinator.reconsiderShaftInput(water);
+    }
+
     void fresh(long unit) {
         var key = trainOf.get(unit);
         var run = key == null ? null : runs.get(key);
