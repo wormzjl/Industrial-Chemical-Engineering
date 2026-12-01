@@ -363,6 +363,18 @@ public final class IslandCoordinator {
         };
     }
     Shafts shafts=Shafts.NONE;
+    /**
+     * The controllers (batch 2026-12-01-control-system, brief 4): their scans at the engine's decision points, before the shaft
+     * trains' step, so a drive regulates on the plan a controller just set. Scans and plans only: never a topology change, an
+     * edit, a publication or an answer.
+     */
+    public interface Controls {
+        void decide();
+        Controls NONE=()->{};
+    }
+    Controls decisions=Controls.NONE;
+    /** Installs the controllers' decisions. */
+    public void controlDecisions(Controls value){owned();decisions=Objects.requireNonNull(value);}
 
     long committedTick(long id){return require(id).clock.committedTick();}
     long admittedThrough(long id){var island=islands.get(id);return island==null?-1:island.clock.admittedThrough();}
@@ -798,7 +810,7 @@ public final class IslandCoordinator {
                 default->throw new IllegalStateException("No handler for deadline "+due.kind());
             }
         }
-        shafts.decide();ports.decide();coupling.flushWakes();
+        decisions.decide();shafts.decide();ports.decide();coupling.flushWakes();
     }
     /**
      * The O(1) check the tick hooks make: pumps only when a pump would act, that is when a state change made
@@ -855,7 +867,7 @@ public final class IslandCoordinator {
                 reconsider(island);
             }
             if(!admitted.isEmpty()){var round=new Round(roundSequence=Math.addExact(roundSequence,1),List.copyOf(admitted),roundStarted);rounds.add(round);scheduleRoundTimeout(round,settings.hardBudgetNanos);}
-            shafts.decide();ports.decide();coupling.flushWakes();
+            decisions.decide();shafts.decide();ports.decide();coupling.flushWakes();
         } finally {
             // Owners that became ready during this pump were offered to it; any left over wait for capacity,
             // which pumpIfUseful checks directly, so no request survives the pump.
@@ -938,7 +950,7 @@ public final class IslandCoordinator {
         }
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.islandsPublished,changed.size());
         publisher.published(List.copyOf(changed));
-        shafts.decide();ports.decide();coupling.flushWakes();
+        decisions.decide();shafts.decide();ports.decide();coupling.flushWakes();
     }
     /** The longest a held island waits between retries at the shortest slice, in cadences: 2^6 = 64. */
     static final int MAXIMUM_RETRY_DOUBLINGS=6;

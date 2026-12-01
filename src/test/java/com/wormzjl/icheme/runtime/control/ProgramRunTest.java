@@ -89,7 +89,6 @@ class ProgramRunTest {
         }
 
         public ProgramRun.Put inForce(ControlOutput output) { return inForce.get(output); }
-        public double seconds() { return 5; }
     }
 
     private static Sensor.Reading reading(ControlInput input, double value, double secondary) {
@@ -120,7 +119,7 @@ class ProgramRunTest {
         }
 
         ProgramRun.Result scan() {
-            var result = ProgramRun.run(plant, BOX, 7, facts, facts.compile(), sensors, readings, memory);
+            var result = ProgramRun.run(plant, BOX, 7, facts, facts.compile(), sensors, readings, memory, 5);
             memory = result.memory();
             return result;
         }
@@ -306,7 +305,8 @@ class ProgramRunTest {
         hold.plant.unwired.add(FLOW.host());
         var result = hold.scan();
         assertEquals(Map.of(MASS, valve(LAW.withMassTarget(.7))), result.writes(), "HOLD: the plan in force");
-        assertEquals("CONTROLLING · LAST SETPOINT", result.status());
+        // Brief 4: a bad signal reads NO SIGNAL, as a simple loop's dead sensor does (brief 3 read CONTROLLING here).
+        assertEquals("NO SIGNAL · LAST SETPOINT", result.status());
         var value = direct(Block.Handle.Fail.VALUE, .25);
         value.plant.unwired.add(FLOW.host());
         assertEquals(.25, ((HandleWrite.Valve) value.scan().writes().get(MASS)).law().massTarget(), "VALUE: its value");
@@ -314,11 +314,17 @@ class ProgramRunTest {
         release.plant.unwired.add(FLOW.host());
         result = release.scan();
         assertTrue(result.writes().isEmpty(), "RELEASE: nothing");
-        assertEquals(ProgramRun.CONTROLLING, result.status());
-        // A negative target is refused, and the handle takes its fail action.
+        assertEquals(ProgramRun.NO_SIGNAL, result.status());
+        // A bad signal whose fail value is refused: NO SIGNAL ranks before INVALID SETTINGS.
         var negative = direct(Block.Handle.Fail.VALUE, -1);
         negative.plant.unwired.add(FLOW.host());
         result = negative.scan();
+        assertTrue(result.writes().isEmpty());
+        assertEquals(ProgramRun.NO_SIGNAL, result.status());
+        // A good signal whose target is refused (a negative reading), and its fail value too: INVALID SETTINGS.
+        var refused = direct(Block.Handle.Fail.VALUE, -1);
+        refused.read(FLOW, -1, -.001);
+        result = refused.scan();
         assertTrue(result.writes().isEmpty());
         assertEquals(ProgramRun.INVALID_SETTINGS, result.status());
     }

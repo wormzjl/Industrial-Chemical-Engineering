@@ -55,7 +55,7 @@ A due deadline to a published round:
 5. `ProcessSolveCoordinator.drainCompletedCalculations` routes at most `MAXIMUM_COMPLETIONS_PER_TICK` completions (the rest are owed to the next tick), then calls the readiness pump.
 6. `IslandCoordinator.completed` marks the attempt terminal; a result after the hard budget counts as none.
 7. When every entry is terminal or the budget has run out, `closeRound` validates each candidate (revision, interval, commit hook; its slice inputs, `scheduledTransfers`, those of the graph dispatched), commits it with its slice inputs resolved out of its graph (`Result.resolved`; the `Ports` hook's `booked`, the `Shafts` hook's `booked`, `ExchangerCoupling.booked`) or applies the hold policy, samples cadence, runs `Certificates.qualify` and calls `publisher.published(changed)`.
-8. At each decision point after the round: `shafts.decide()`, then `ports.decide()`, `flushWakes`.
+8. At each decision point after the round (and after the due deadlines, and at a pump's end): the `Controls` hook's `decide()` (the control boxes on islands that committed since the last point scan and their plans commit; `published` only marks those islands, [wired-control-power.md](wired-control-power.md)), then `shafts.decide()`, `ports.decide()`, `flushWakes` (which acts on the wakes a control write queued).
 
 ## Contracts
 

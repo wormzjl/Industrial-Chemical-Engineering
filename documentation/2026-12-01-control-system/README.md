@@ -4,8 +4,8 @@ Purpose: one control system for sensors, actuators, local controllers, the DCS a
 every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
 substation; a graphical Program page; a tutorial chapter.
 
-Status: **In progress since 2026-12-01.** Briefs 1 to 3 of the core model are merged into the batch branch; brief 4
-(scan on change) is with the sub-thread (owner, 2026-12-01: "Send brief 4"). D1, D5 and D7 are decided; D2 to D4, D6, D8 and D9 (plan section 15) are open.
+Status: **In progress since 2026-12-01.** Briefs 1 to 4 of the core model are merged into the batch branch. Nothing
+of the batch has run in a world. D1, D5 and D7 are decided; D2 to D4, D6, D8 and D9 (plan section 15) are open.
 
 Lane: flowsheet and control (`runtime/control`, the new `science/control`). Class of brief 1: STRUCTURE.
 
@@ -87,6 +87,34 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   stays for edits, publications, beacons, equipment channels, time blocks and boxes that are not `CONTROLLING`. Plans
   are kept by box. It touches two hot files of the runtime lane (`IslandCoordinator`, `FluidWorldAuthority`). Left out
   on purpose: the output dead band (H4) and the level law's horizon floor, each the owner's option with numbers.
+  Owner, "Send brief 4": sent to the same sub-thread.
+
+- 2026-12-01: brief 4 built (same sub-thread and branch), scan on change (hack H1, owner D1): `06f446e9b` a program's
+  bad handle signal reads NO SIGNAL (a dead tag with HOLD: `NO SIGNAL · LAST SETPOINT`, as a simple loop); `d04efeff5`
+  the due rule (`ControlDue`: commit, facts, heartbeat, start); `a1f59906a` the wiring (the coordinator's `Controls` hook at its
+  three decision points before the shaft trains, `published` marks the committed islands, `ControlService.decide`, the
+  plans kept by box, a program's scan over the seconds since its last, three counters) and this code guide update.
+  Review of what moved (BEHAVIOUR; no law, number in a law or saved format changed):
+  - Every loop's decision instants. Old: every online tick that is a multiple of 100, on the reading last committed
+    before it (up to 100 ticks stale, 20 s of process time at the time factor 4). New: the decision point after each
+    commit of an island the box reads or acts on; the plan is in force for that island's next slice. Bound: the delay
+    from a committed reading to its decision falls from at most 100 ticks to 0.
+  - A native flow, pressure or heat loop's steady state and its transient after a set point edit: unchanged (the solve
+    holds the target; edits still land at the cadence).
+  - A level loop: a decision at each commit of its island, each with the same law; the correction a decision is
+    elapsed / horizon of the error, the horizon at least the cadence's seconds, so at most 1, as before. Steady state
+    unchanged; its recovery after a disturbance may be faster by up to one cadence (no reference number).
+  - A still's, an on/off loop's and a column feed loop's decisions: at the cadence on an equipment channel (heartbeat),
+    at commits on an installed sensor. A diverter's: at the cadence only (its outlet is a topology edit).
+  - A plant at rest: a certified island does not commit, so its boxes on installed sensors do no scan.
+  The end-to-end test on a headless world was not built: no unit test builds a `FluidWorldAuthority`, which the control
+  service, its hosts and the instrument service read (see the brief's report). GameTests not run (the final lane's).
+
+- 2026-12-01: brief 4 reviewed by the main thread and accepted: the two hot files' edits read (the hook, its three
+  calls before `shafts.decide()`, the wiring, one marking line), `ControlDue` read whole, the diffs of
+  `ControlService`, `ControlPlans` and `ControlLaw` read, the run logs read (all ending in success). The brief's
+  statement that a headless world rig exists was the main thread's error: it had searched for the class name and not
+  read the tests. Owner, "Merge brief 4": `be6e79e52` merged into the batch branch, no test run on the merge.
 
 ## Code areas (to change)
 
@@ -101,9 +129,13 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - Control store format 7: `COLLABORATION.md` asks for a "reserved by" row in `FORMATS.md` on `main` before the first
   code commit. Not done: it needs the owner's word (a documentation-only commit on `main`).
 - The GameTests of the control law have not run since brief 1 (`ControlLaw` changed): due at the final lane, with
-  the new `ControlProgramGameTests` (compiled, never run).
-- A program whose tag is bad and whose handle holds its last value says `CONTROLLING · LAST SETPOINT`; it should say
-  `NO SIGNAL · LAST SETPOINT`, as a simple loop does. For brief 4.
+  the new `ControlProgramGameTests` (compiled, never run). Brief 4 moved when every loop decides and has no
+  end-to-end test: the final lane is its first proof in a world. `LevelLoopGameTests` reads the level loop's decisions
+  and reports them in cadences: the one to watch.
+- The owner's options, each with numbers before it is built: the output dead band (H4), and a lower horizon floor for
+  the level law now that it decides at each commit.
+- Brief 4's report, unsure: `controlWakes` does not count a still's fuel island woken through `Stills.replanned`; a
+  sensor fitted after a cadence is seen at the next cadence only.
 - The owner's view of the controller's design sheets (the frame, the blocks' look, the panel, the Simple page).
 - Three statements marked *candidate* in the plan, checked before their package's brief: a column's drift band and
   solve on a set point change; a pure liquid's volume without a flash; a column member pump's duty on the data bus.

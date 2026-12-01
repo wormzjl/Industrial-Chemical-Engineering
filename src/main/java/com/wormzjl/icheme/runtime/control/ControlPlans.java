@@ -7,7 +7,7 @@ import java.util.*;
 
 /**
  * The setpoints the engine reads: each controlled valve's law, each heat unit's outlet target and
- * each batch still's firing and reflux (owner decision O1), from the last cadence. A slice's graph
+ * each batch still's firing and reflux (owner decision O1), from each box's last scan. A slice's graph
  * takes them as immutable inputs; a device without a plan keeps its own settings.
  */
 final class ControlPlans {
@@ -18,6 +18,12 @@ final class ControlPlans {
     private Map<Long, Double> firingPlans = Map.of(), refluxPlans = Map.of();
     /** By column unit: the feed rate a control loop plans, mol/s (W6.3). */
     private Map<Long, Double> columnFeedPlans = Map.of();
+    /**
+     * Each running box's handle writes from its last scan, in the boxes' id order (brief 4): a box scans when it is due, so
+     * the plans are the union of every box's last writes, in that order (a later box's write of one handle replaces an
+     * earlier's, as one map of every box's writes did).
+     */
+    private final Map<UUID, Map<ControlOutput, HandleWrite>> boxes = new TreeMap<>(Comparator.comparing(UUID::toString));
 
     ControlPlans(FluidWorldAuthority world) {
         this.world = world;
@@ -28,7 +34,25 @@ final class ControlPlans {
                 && heatPlans.isEmpty()
                 && firingPlans.isEmpty()
                 && refluxPlans.isEmpty()
-                && columnFeedPlans.isEmpty();
+                && columnFeedPlans.isEmpty()
+                && boxes.isEmpty();
+    }
+
+    /** Box {@code box}'s writes from the scan it just made, in place of its last ones; the plans move at {@link #commit()}. */
+    void scanned(UUID box, Map<ControlOutput, HandleWrite> writes) {
+        boxes.put(box, Map.copyOf(writes));
+    }
+
+    /** Drops the writes of every box but the {@code running} ones: a box off, held, removed or a DCS keeps no plan. */
+    void retain(Set<UUID> running) {
+        boxes.keySet().retainAll(running);
+    }
+
+    /** Commits the union of every box's last writes ({@link #commit(Map)}) and returns the hosts whose plan changed. */
+    Set<Long> commit() {
+        var next = new HashMap<ControlOutput, HandleWrite>();
+        for (var writes : boxes.values()) next.putAll(writes);
+        return commit(next);
     }
 
     /** The valve law the last cadence planned for {@code output}, or null. */

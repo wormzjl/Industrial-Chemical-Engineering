@@ -40,6 +40,29 @@ public final class ControlService {
     private final ControlAlarms alarms;
     private long driveRevision = -1;
     private final ArrayDeque<Edit> edits = new ArrayDeque<>();
+    /** The cadence's inputs, kept for the decision points until the next cadence (the bus changes only there); null before the first. */
+    private Map<UUID, ControlInput> inputs;
+    /** The islands that committed since the last decision point ({@link #committed}); the boxes on them are due there (brief 4). */
+    private final Set<Long> committed = new HashSet<>();
+    /** The island that owns a device ({@code registry.owner}); none until the world wires it. */
+    private java.util.function.LongFunction<Long> owners = device -> null;
+    /** Each box's last status, for the heartbeat rule ({@link ControlDue}). State, never saved. */
+    private final Map<UUID, String> statuses = new HashMap<>();
+    /** The boxes and the held boxes at the last cadence: a change makes every box due. */
+    private Set<UUID> knownPanels = Set.of(), knownHeld = Set.of();
+    private boolean started;
+    private final ControlDue.Plant due = new ControlDue.Plant() {
+        @Override
+        public Long owner(long device) {
+            return owners.apply(device);
+        }
+
+        @Override
+        public boolean diverter(long host) {
+            var r = world.registrations().get(host);
+            return r != null && r.device().kind() == com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.DIVERTER_VALVE;
+        }
+    };
 
     /** A queued edit of a box: its settings form, or (brief 3) its program change. */
     private record Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program) {}
@@ -275,6 +298,39 @@ public final class ControlService {
         facts.removePanel(id);
         law.forget(id);
         publication.forget(id);
+        statuses.remove(id);
+    }
+
+    /** Wires the island that owns a device (the world's registry), for the commits' due rule (brief 4). */
+    public void owners(java.util.function.LongFunction<Long> owner) {
+        owners = Objects.requireNonNull(owner);
+    }
+
+    /**
+     * Islands {@code islands} committed (the world's publication of a round, a registration, a restore or a topology change):
+     * marks them only. The boxes they hold scan at the engine's next decision point ({@link #decide}).
+     */
+    public void committed(Collection<Long> islands) {
+        if (!facts.panels().isEmpty()) committed.addAll(islands);
+    }
+
+    /**
+     * The controllers' step at an engine decision point (brief 4): where islands committed since the last, every running box
+     * on one of them scans, in id order, on the cadence's inputs and the committed readings, and the plans commit. Scans and
+     * plans only: no edit, no topology change, no publication, no answer; one emptiness test where nothing committed. A box
+     * that writes a diverter waits for the cadence ({@link ControlDue}).
+     */
+    public void decide() {
+        if (committed.isEmpty()) return;
+        var islands = Set.copyOf(committed);
+        committed.clear();
+        // Before the first cadence nothing has started: that cadence scans every box.
+        if (inputs == null) return;
+        var boxes = ControlDue.atCommit(facts.panels(), facts.heldPanels(), inputs, islands, due);
+        if (boxes.isEmpty()) return;
+        var ids = new HashSet<UUID>();
+        for (var panel : boxes) ids.add(panel.id());
+        runControllers(inputs, readings(inputs, boxes, false), ids, false);
     }
 
     // The alarm beacons (batch 2026-11-15-fluid-interfaces, W9): their duties are ControlAlarms'.
@@ -494,8 +550,10 @@ public final class ControlService {
 
     /**
      * One cadence, in order: the bus and the column members, the inputs, the queued edits, the
-     * readings, every controller's decision, the setpoints the engine reads, and the publication
-     * for open menus.
+     * readings, the decisions of the boxes due at a cadence ({@link ControlDue}: every box where the
+     * facts changed or at the first cadence, else those on the heartbeat), the setpoints the engine
+     * reads, and the publication for open menus. A box on installed sensors decides at the decision
+     * point after its islands commit ({@link #decide}).
      */
     public void tick(long tick) {
         if (tick % CADENCE != 0) return;
@@ -503,23 +561,37 @@ public final class ControlService {
             return;
         restoreSavedBindings();
         long busRevision = hosts.busRevision();
-        if (driveRevision != busRevision) {
+        boolean busMoved = driveRevision != busRevision;
+        if (busMoved) {
             driveRevision = busRevision;
             world.shafts().dataChanged();
         }
         hosts.refreshColumnMembers();
         var sensors = hosts.inputs();
-        applyEdits(sensors);
+        inputs = sensors;
+        boolean edited = applyEdits(sensors);
         alarms.applyEdits(sensors);
-        var readings = readings(sensors);
-        runControllers(sensors, readings);
+        // Rules 2 and 4: an accepted edit, a box added or removed, the held set or the bus moved, or the first cadence.
+        var panels = new HashSet<UUID>();
+        for (var panel : facts.panels()) panels.add(panel.id());
+        var held = Set.copyOf(facts.heldPanels());
+        boolean changed = !started || edited || busMoved || !panels.equals(knownPanels) || !held.equals(knownHeld);
+        started = true;
+        knownPanels = panels;
+        knownHeld = held;
+        var boxes = ControlDue.atCadence(facts.panels(), held, sensors, statuses, changed, due);
+        var ids = new HashSet<UUID>();
+        for (var panel : boxes) ids.add(panel.id());
+        var readings = readings(sensors, boxes, true);
+        runControllers(sensors, readings, ids, true);
         alarms.run(sensors, readings);
         publication.publish(sensors, readings);
         alarms.publish(sensors, readings);
     }
 
-    private void applyEdits(Map<UUID, ControlInput> sensors) {
-        if (edits.isEmpty()) return;
+    /** Applies the queued edits; whether one was accepted. */
+    private boolean applyEdits(Map<UUID, ControlInput> sensors) {
+        if (edits.isEmpty()) return false;
         var accepted = new ControlEditBatch<Intent>();
         while (!edits.isEmpty()) {
             var edit = edits.removeFirst();
@@ -551,12 +623,15 @@ public final class ControlService {
             }
             accepted.accept(edit.id(), panel.revision(), commands, edit.sequence(), prior.settings(after));
         }
+        boolean[] any = {false};
         accepted.apply((id, intent) -> {
             var panel = facts.panel(id);
             if (intent.forgets(panel)) law.forget(id);
             // One revision for the cadence's intent; the cells of the blocks a new program keeps stay (ControlFacts.panel).
             facts.panel(intent.apply(panel));
+            any[0] = true;
         });
+        return any[0];
     }
 
     /** The Operation actions of the column at its saved {@code origin}. */
@@ -579,26 +654,30 @@ public final class ControlService {
         };
     }
 
-    /** The readings the enabled controllers and the open menus need, and nothing else. */
-    private Map<UUID, Sensor.Reading> readings(Map<UUID, ControlInput> sensors) {
+    /**
+     * The readings the due {@code boxes} need and, at a {@code cadence}, the open menus and the beacons; nothing else (brief 4:
+     * a decision point reads only its due boxes' hosts).
+     */
+    private Map<UUID, Sensor.Reading> readings(Map<UUID, ControlInput> sensors, List<ControlFacts.Panel> boxes, boolean cadence) {
         var readings = new HashMap<UUID, Sensor.Reading>();
         var needed = new HashSet<Long>();
-        for (var panel : facts.panels())
+        for (var panel : boxes)
             if (panel.program() != null) {
                 // A running program reads the tags of its blocks the box's cables reach (brief 3); its settings do not act.
-                if (!panel.dcs() && panel.program().enabled() && !facts.heldPanel(panel.id()))
-                    for (var block : panel.program().program().blocks())
-                        if (block instanceof com.wormzjl.icheme.science.control.Block.Tag tag) {
-                            var s = sensors.get(tag.tag());
-                            if (s != null && hosts.wired(panel.id(), s.key().host())) needed.add(s.key().host());
-                        }
-            } else if (!panel.dcs() && panel.settings().enabled() && !facts.heldPanel(panel.id())) {
+                for (var block : panel.program().program().blocks())
+                    if (block instanceof com.wormzjl.icheme.science.control.Block.Tag tag) {
+                        var s = sensors.get(tag.tag());
+                        if (s != null && hosts.wired(panel.id(), s.key().host())) needed.add(s.key().host());
+                    }
+            } else {
                 var s = sensors.get(panel.settings().sensor());
                 if (s != null && hosts.wired(panel.id(), s.key().host()))
                     needed.add(s.key().host());
             }
-        publication.watchedHosts(needed);
-        alarms.neededHosts(sensors, needed);
+        if (cadence) {
+            publication.watchedHosts(needed);
+            alarms.neededHosts(sensors, needed);
+        }
         // A pure read of accepted engine presentation; no replay invokes a solve or advances time.
         var views = new HashMap<Long, FluidView>();
         for (long host : needed)
@@ -698,69 +777,110 @@ public final class ControlService {
     }
 
     /**
-     * Every local controller decides in a stable order. Two controllers on one output conflict (on a
-     * still's pot, two on one handle); a controller that cannot act keeps the output's last
-     * setpoint, unless the output is reserved. A diverter valve's outlet is an engine edit of its
-     * joints: it stays where the controller last set it.
+     * Box {@code panel}'s loop, its settings' form, at one scan: its status line; its write goes to {@code next}. A loop that
+     * cannot act keeps the output's last setpoint, unless the output is reserved.
+     */
+    private String runLoop(ControlFacts.Panel panel, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings,
+                           Map<Claim, Integer> claims, Map<ControlOutput, HandleWrite> next) {
+        var setting = panel.settings();
+        ControlLaw.Decision decision;
+        if (claims.getOrDefault(claim(setting), 0) > 1)
+            decision = ControlLaw.Decision.noSetpoint("OUTPUT CONFLICT");
+        else
+            try {
+                decision =
+                        law.decide(
+                                panel,
+                                sensors.get(setting.sensor()),
+                                readings.get(setting.sensor()));
+            } catch (IllegalArgumentException invalid) {
+                decision = ControlLaw.Decision.noSetpoint("INVALID SETTINGS");
+            }
+        var state = decision.status();
+        if (decision.write() != null) next.put(decision.output(), decision.write());
+        if (decision.write() instanceof HandleWrite.Outlet outlet) {
+            var refused = world.divert(setting.output(), outlet.outlet());
+            if (refused != null) state += " · " + refused.toUpperCase(Locale.ROOT);
+        }
+        if (!state.equals("OUTPUT RESERVED") && !decision.sets()) {
+            long output = setting.output();
+            var held = plans.valve(output);
+            var thermal = plans.heat(output);
+            boolean firing = setting.action() == ControlSettings.Action.INLET;
+            var still = firing ? plans.firing(output) : plans.reflux(output);
+            if (still != null) {
+                next.put(ControlOutput.of(output, firing ? ControlOutput.Kind.STILL_FIRING : ControlOutput.Kind.STILL_REFLUX),
+                        new HandleWrite.Value(still));
+                state += " · LAST SETPOINT";
+            } else if (held != null) {
+                next.put(ControlOutput.of(output, ControlOutputs.valveKind(held)), new HandleWrite.Valve(held));
+                state += " · LAST SETPOINT";
+            } else if (thermal != null) {
+                next.put(ControlOutput.of(output, ControlOutput.Kind.HEAT_OUTLET), new HandleWrite.Value(thermal));
+                state += " · LAST SETPOINT";
+            }
+        }
+        return state;
+    }
+
+    /**
+     * The boxes {@code due} decide, in id order (brief 4): at a {@code cadence} also every box that does not run shows OFF or
+     * HELD and loses its plans; a box that runs and is not due keeps its plans, its status and its memory. Two controllers on
+     * one output conflict (on a still's pot, two on one handle). A diverter valve's outlet is an engine edit of its joints,
+     * made only at the cadence: it stays where the controller last set it. After any scan the plans commit, each box's last
+     * writes in id order, and the islands whose plans moved wake. At a decision point a scan that throws becomes the box's
+     * status (INVALID SETTINGS) and the box keeps its plans: a throw there would break the engine's round.
      */
     private void runControllers(
-            Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
-        // Every handle's write this cadence; ControlPlans splits them into its plans (the column feeds: the lowest a unit).
-        var next = new HashMap<ControlOutput, HandleWrite>();
+            Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings, Set<UUID> due, boolean cadence) {
         var claims = claimCounts(facts.panels(), facts.heldPanels(), this::stillPot);
+        var running = new HashSet<UUID>();
+        boolean scanned = false;
         for (var panel :
                 facts.panels().stream()
                         .sorted(Comparator.comparing(p -> p.id().toString()))
-                        .toList())
-            if (!panel.dcs()) {
-                var setting = panel.settings();
-                // A held controller (W5c C3): no block stands for it, so it is off and its output resumes.
-                boolean blocked = facts.heldPanel(panel.id());
-                String state = blocked ? "HELD" : "OFF";
-                if (panel.program() != null) {
-                    // A box with a saved program runs it in place of its loop (brief 3); its settings stay saved and do not act.
-                    if (panel.program().enabled() && !blocked) state = runProgram(panel, sensors, readings, claims, next);
-                } else if (setting.enabled() && !blocked) {
-                    ControlLaw.Decision decision;
-                    if (claims.getOrDefault(claim(setting), 0) > 1)
-                        decision = ControlLaw.Decision.noSetpoint("OUTPUT CONFLICT");
-                    else
-                        try {
-                            decision =
-                                    law.decide(
-                                            panel,
-                                            sensors.get(setting.sensor()),
-                                            readings.get(setting.sensor()));
-                        } catch (IllegalArgumentException invalid) {
-                            decision = ControlLaw.Decision.noSetpoint("INVALID SETTINGS");
-                        }
-                    state = decision.status();
-                    if (decision.write() != null) next.put(decision.output(), decision.write());
-                    if (decision.write() instanceof HandleWrite.Outlet outlet) {
-                        var refused = world.divert(setting.output(), outlet.outlet());
-                        if (refused != null) state += " · " + refused.toUpperCase(Locale.ROOT);
-                    }
-                    if (!state.equals("OUTPUT RESERVED") && !decision.sets()) {
-                        long output = setting.output();
-                        var held = plans.valve(output);
-                        var thermal = plans.heat(output);
-                        boolean firing = setting.action() == ControlSettings.Action.INLET;
-                        var still = firing ? plans.firing(output) : plans.reflux(output);
-                        if (still != null) {
-                            next.put(ControlOutput.of(output, firing ? ControlOutput.Kind.STILL_FIRING : ControlOutput.Kind.STILL_REFLUX),
-                                    new HandleWrite.Value(still));
-                            state += " · LAST SETPOINT";
-                        } else if (held != null) {
-                            next.put(ControlOutput.of(output, ControlOutputs.valveKind(held)), new HandleWrite.Valve(held));
-                            state += " · LAST SETPOINT";
-                        } else if (thermal != null) {
-                            next.put(ControlOutput.of(output, ControlOutput.Kind.HEAT_OUTLET), new HandleWrite.Value(thermal));
-                            state += " · LAST SETPOINT";
-                        }
-                    }
-                }
-                publication.status(panel.id(), state);
+                        .toList()) {
+            if (panel.dcs()) continue;
+            // A held controller (W5c C3): no block stands for it, so it is off and its output resumes.
+            boolean blocked = facts.heldPanel(panel.id());
+            if (!ControlDue.running(panel, blocked)) {
+                if (cadence) status(panel.id(), blocked ? "HELD" : "OFF");
+                continue;
             }
-        world.controlInputsChanged(plans.commit(next));
+            running.add(panel.id());
+            if (!due.contains(panel.id())) continue;
+            // This box's writes; ControlPlans keeps them by box and splits the union into its plans (the column feeds: the
+            // lowest a unit).
+            var next = new HashMap<ControlOutput, HandleWrite>();
+            String state;
+            try {
+                // A box with a saved program runs it in place of its loop (brief 3); its settings stay saved and do not act.
+                state = panel.program() != null ? runProgram(panel, sensors, readings, claims, next)
+                        : runLoop(panel, sensors, readings, claims, next);
+            } catch (RuntimeException failed) {
+                if (cadence) throw failed;
+                com.wormzjl.icheme.IChemE.LOGGER.warn("Control box {} failed its scan at a decision point", panel.id(), failed);
+                status(panel.id(), "INVALID SETTINGS");
+                continue;
+            }
+            plans.scanned(panel.id(), next);
+            scanned = true;
+            FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.controlScans);
+            status(panel.id(), state);
+        }
+        if (cadence) plans.retain(running);
+        if (!cadence && !scanned) return;
+        var moved = plans.commit();
+        FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.controlWrites, moved.size());
+        if (FluidRuntimeDiagnostics.ENABLED)
+            FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.controlWakes,
+                    moved.stream().map(owners::apply).filter(Objects::nonNull).distinct().count());
+        world.controlInputsChanged(moved);
+    }
+
+    /** Box {@code panel}'s status line: shown at the next publication, and read by the heartbeat rule. */
+    private void status(UUID panel, String state) {
+        publication.status(panel, state);
+        statuses.put(panel, state);
     }
 }
