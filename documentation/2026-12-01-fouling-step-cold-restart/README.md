@@ -3,8 +3,9 @@
 Purpose: the owner's column test world (main 0.38.2) starves its column after the start. Find the cause.
 
 Status: **In progress since 2026-12-01.** Diagnosed; the owner chose proposal A with the missing test (2026-12-01); built and tested
-(`c23ede15a`), on the batch branch `claude/test-world-column-startup-53c7e0` since 2026-12-01. Not in main; not seen in the
-owner's test world; no final lane.
+(`c23ede15a`), on the batch branch `claude/test-world-column-startup-53c7e0` since 2026-12-01. The motor hold's fix
+(proposal E, `b21c35337`) is on the batch branch too, with the test world on motors. Not in main; not seen in the owner's
+test world; no final lane.
 
 ## Documents
 
@@ -116,3 +117,7 @@ owner's test world; no final lane.
   commits (5 attempts, 3 accepted, 17 passes, 1707 residual evaluations); the five credits end `FULL` at 6.4 and 5.6 s.
   Review GameTest on motors: fill 5402, warm 5602, fed 5603, done 6203, 7 required tests passed; one `HELD: round deadline`
   of the line at committed 5388 (the run folder's 3 s budget), its halved retry committed.
+- 2026-12-01: `b21c35337` reviewed (its files against the plan, the new gate case's result, the replay's output, the
+  GameTest's log) and merged into `claude/test-world-column-startup-53c7e0` on the owner's word (`d5e1f880f`). The failing
+  `SimulationTimeTest` is fixed on the batch branch (`9bef3c2e7`: the hold report command's wait is an allowed site). No test
+  run for the merge. Not seen: the 5 s default in a world (the review world's config says 3000 ms).
