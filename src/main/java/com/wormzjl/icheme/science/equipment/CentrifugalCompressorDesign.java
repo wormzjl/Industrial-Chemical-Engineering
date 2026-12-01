@@ -34,11 +34,12 @@ final class CentrifugalCompressorDesign extends UnitDesign {
 
     CentrifugalCompressorDesign() {
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
+        // Layout 4: the service case at the shaft end, on the machine (batch 2026-12-01-equipment-visual-refinements, case placement).
         super(new Sizes(.3, 1.5, .1,
                 2, 9,
                 0, MAX_SUPPORT,
                 Orientation.HORIZONTAL, "centrifugal_compressor.impeller", "centrifugal_compressor.impellers", "centrifugal_compressor.table", true,
-                3));
+                4));
     }
 
     @Override

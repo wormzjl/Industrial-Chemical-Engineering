@@ -747,6 +747,13 @@ public final class ProcessUnit {
             double face = s.face()[s.axis()];
             if (s.sign() > 0) out[s.axis() + 3] = Math.max(out[s.axis() + 3], face);
             else out[s.axis()] = Math.min(out[s.axis()], face);
+            // A rotating machine's frame holds the cell column beside its shaft end on its service case's side, where the
+            // case stands (EquipmentServices.atShaftEnd): a driver's +x, a driven machine's -x.
+            if (s.axis() == 2 && s.sign() > 0 && EquipmentServices.rotating(shape.kind())) {
+                int column = (int) Math.floor(s.face()[0]) + (EquipmentServices.driver(shape.kind()) ? 1 : -1);
+                out[0] = Math.min(out[0], column);
+                out[3] = Math.max(out[3], column + 1);
+            }
         }
         return out;
     }

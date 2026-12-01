@@ -32,11 +32,12 @@ final class VacuumPumpDesign extends UnitDesign {
 
     VacuumPumpDesign(boolean ring) {
         // Computed in its overrides: maxSize, maxLength, lengthRow.
+        // Layout 2: the service case at the shaft end, on the machine (batch 2026-12-01-equipment-visual-refinements, case placement).
         super(new Sizes(1, Sizes.COMPUTED, 1,
                 1, Sizes.COMPUTED,
                 0, 0,
                 Orientation.HORIZONTAL, "vacuum_pump.model", null, null, true,
-                1));
+                2));
         this.ring = ring;
     }
 

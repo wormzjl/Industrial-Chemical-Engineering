@@ -52,11 +52,12 @@ final class SteamTurbineDesign extends UnitDesign {
         // moves: The coupling's hub turns. Layout revision 2 (batch 2026-11-15-equipment-visual-design, K15): a double-flow
         // LP takes the crossover at its middle, one shell cell more at 300 MW; no nozzle moved.
         // Layout 3: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
+        // Layout 5: the service case at the shaft end, on the machine (batch 2026-12-01-equipment-visual-refinements, case placement).
         super(new Sizes(.3, 3, .1,
                 1, 1,
                 0, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "steam_turbine.casing", null, "steam_turbine.table", true,
-                4));
+                5));
     }
 
     @Override

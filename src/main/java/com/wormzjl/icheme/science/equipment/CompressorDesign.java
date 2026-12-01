@@ -23,11 +23,12 @@ final class CompressorDesign extends UnitDesign {
     CompressorDesign() {
         // Computed in its overrides: minSupport.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
+        // Layout 4: the service case at the shaft end, on the machine (batch 2026-12-01-equipment-visual-refinements, case placement).
         super(new Sizes(.15, 1.2, ProcessUnit.SUCTION_STEP,
                 2, ProcessUnit.MAX_THROWS,
                 Sizes.COMPUTED, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "bore", "throws", "foundation", true,
-                3));
+                4));
     }
 
     @Override
