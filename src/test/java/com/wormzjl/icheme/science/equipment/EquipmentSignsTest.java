@@ -12,6 +12,9 @@ import org.junit.jupiter.api.Test;
  * a nozzle's pipe block, and all stay in the placement frame.
  */
 class EquipmentSignsTest {
+    /** The motors whose plate stands on the terminal box at its own height, kW: the ones whose frame was one block high. */
+    private static final Set<Double> SMALL_MOTORS = Set.of(.75, 1.1, 1.5, 2.2, 3.0, 4.0, 5.5, 7.5, 11.0);
+
     /** The layout table's shapes, and each of them turned east (the plan is built in the unit's frame and turned with it). */
     private static List<EquipmentShape> shapes() {
         var out = new ArrayList<EquipmentShape>();
@@ -58,8 +61,8 @@ class EquipmentSignsTest {
                 var c = p.centre();
                 var eye = p.eye();
                 double over = c[1] - p.surface();
-                // A frame too low for the band (a small motor's one block): the part's own plate at its own height.
-                double lowest = EquipmentSigns.lowFrame(shape.sizeY() - ground) ? EquipmentSigns.OWN : EquipmentSigns.LOW;
+                // The small motors (owner, 2026-12-01, option A): the automatic start-up plate on the terminal box, at its own height.
+                double lowest = SMALL_MOTORS.contains(shape.duty().power()) && shape.kind() == EquipmentShape.Kind.MOTOR ? EquipmentSigns.OWN : EquipmentSigns.LOW;
                 if (over < lowest - 1e-6 || over > EquipmentSigns.HIGH + 1e-6) failures.add(at + ": " + over + " m over its surface");
                 if (Math.abs(eye[1] - p.surface() - EquipmentSigns.EYE) > 1e-6) failures.add(at + ": eye not 1.62 m over its surface");
                 double d = Math.sqrt(Mesh.dot(Mesh.sub(eye, c), Mesh.sub(eye, c)));
@@ -118,6 +121,20 @@ class EquipmentSignsTest {
             }
         }
         assertEquals(List.of(), failures);
+    }
+
+    @Test
+    void theSmallMotorsCarryTheirPlateOnTheTerminalBox() {
+        var d = UnitDesign.of(EquipmentShape.Kind.MOTOR);
+        var small = new TreeSet<Double>();
+        for (double kw : d.sizes()) {
+            var shape = EquipmentShape.unit(EquipmentShape.Kind.MOTOR, kw, d.defaultLength(kw), EquipmentShape.Heading.NORTH, 0);
+            if (EquipmentSigns.smallMotor(shape)) small.add(kw);
+            var plates = ShapeRasterizer.signs(shape).plates();
+            assertEquals(1, plates.size(), kw + " kW");
+            if (EquipmentSigns.smallMotor(shape)) assertTrue(plates.getFirst().centre()[1] - plates.getFirst().surface() >= EquipmentSigns.OWN - 1e-6, kw + " kW");
+        }
+        assertEquals(new TreeSet<>(SMALL_MOTORS), small);
     }
 
     @Test

@@ -48,13 +48,18 @@ public final class EquipmentSigns {
     /**
      * A part a design names as a hazard's carrier, a box {@code low} to {@code high} in its frame: its {@code signs} (the
      * kind's own where empty), {@code reached} where a player meets the part from the ground or a deck, else signed at its
-     * approach (the climbs that lead up to it).
+     * approach (the climbs that lead up to it); {@code own} where the part is low and carries its own plate at its own height
+     * ({@link #OWN} and up: a small motor's terminal box) rather than a post in front of it.
      */
-    record Hazard(double[] low, double[] high, Set<Sign> signs, boolean reached) {
+    record Hazard(double[] low, double[] high, Set<Sign> signs, boolean reached, boolean own) {
         Hazard {
             low = low.clone();
             high = high.clone();
             signs = signs.isEmpty() ? Set.of() : Collections.unmodifiableSet(EnumSet.copyOf(signs));
+        }
+
+        Hazard(double[] low, double[] high, Set<Sign> signs, boolean reached) {
+            this(low, high, signs, reached, false);
         }
     }
 
@@ -64,12 +69,14 @@ public final class EquipmentSigns {
     public static final double EYE = 1.62, REACH = 4.5;
     /** The band a plate's centre stands in over its surface, the centre preferred, and the approach plates' centre, m. */
     public static final double LOW = 1.0, HIGH = 2.0, PREFERRED = 1.75;
-    /** The lowest centre of a part's own plate in a frame too low for the band ({@link #lowFrame}), m. */
-    public static final double OWN = .2;
+    /** The lowest centre of a low part's own plate ({@link Hazard#own}), m (owner's choice A, 2026-12-01). */
+    public static final double OWN = .4;
+    /** The largest motor whose frame was one block high, kW: its automatic start-up sign is on its terminal box, its own height. */
+    public static final double SMALL_MOTOR = 11;
 
-    /** Whether a frame {@code height} m high holds no plate in the band: a small motor's one block. */
-    public static boolean lowFrame(double height) {
-        return height < LOW + PLATE / 2;
+    /** Whether {@code shape} is a small motor ({@link #SMALL_MOTOR}): its plate on its terminal box at the box's own height. */
+    public static boolean smallMotor(EquipmentShape shape) {
+        return shape.kind() == EquipmentShape.Kind.MOTOR && shape.duty().power() <= SMALL_MOTOR + 1e-9;
     }
 
     /** A plate's stand-off from its carrier (the bracket), the longest bracket, a sign post's side, m. */
@@ -285,6 +292,14 @@ public final class EquipmentSigns {
             // An electric still's electricity sign on its terminal box (its service housing).
             if (hazards.isEmpty() && EquipmentServices.electricStill(shape) && unit.serviceHousing != null)
                 hazards.add(new Hazard(Arrays.copyOfRange(unit.serviceHousing, 0, 3), Arrays.copyOfRange(unit.serviceHousing, 3, 6), Set.of(), true));
+            // A small motor's sign on its terminal box, at the box's own height (owner, 2026-12-01: the label on the machine itself).
+            if (smallMotor(shape) && unit.terminalBox != null && !unit.shaftEnds().isEmpty()) {
+                double r = ProcessUnit.motorDiameter(shape.duty().power()) / 2, shaft = unit.shaftEnds().getFirst().face()[1];
+                var c = unit.terminalBox;
+                hazards.clear();
+                hazards.add(new Hazard(new double[] {c[0] - .35 * r, shaft + r - .02, c[2] - .275 * r},
+                        new double[] {c[0] + .35 * r, shaft + 1.45 * r, c[2] + .275 * r}, Set.of(), true, true));
+            }
             if (hazards.isEmpty()) hazards.add(new Hazard(Arrays.copyOfRange(frame, 0, 3), Arrays.copyOfRange(frame, 3, 6), Set.of(), !high));
             for (var h : hazards) {
                 var carried = EnumSet.noneOf(Sign.class);
@@ -318,10 +333,12 @@ public final class EquipmentSigns {
         boolean onPart(Hazard h, List<Sign> list, double s) {
             double width = width(list.size());
             double lo = Math.max(s + LOW, h.low()[1] + PLATE / 2), hi = Math.min(s + HIGH, h.high()[1] - PLATE / 2);
-            // A frame too low for the band (a small motor's, one block): the part's own sign at its own height (option A, open to the owner).
-            if (lowFrame()) {
+            // A low part's own plate at its own height, its centre on the part (a terminal box smaller than the plate).
+            if (h.own() && hi < lo) {
+                double top = Math.min(s + HIGH, frame[4] - PLATE / 2 - .01);
                 lo = Math.max(s + OWN, h.low()[1] + PLATE / 2);
-                hi = Math.min(frame[4] - PLATE / 2 - .01, h.high()[1] - PLATE / 2);
+                hi = Math.min(top, h.high()[1] - PLATE / 2);
+                if (hi < lo) lo = hi = Math.min(top, Math.max(s + OWN, (h.low()[1] + h.high()[1]) / 2));
             }
             if (hi >= lo) {
                 var heights = band(lo, hi, s + PREFERRED);
@@ -352,10 +369,6 @@ public final class EquipmentSigns {
                 if (snapAll(d) == face) return true;
             }
             return false;
-        }
-
-        boolean lowFrame() {
-            return EquipmentSigns.lowFrame(frame[4] - ground);
         }
 
         /** Plates on brackets off the part's face at height y, read from surface s. */
