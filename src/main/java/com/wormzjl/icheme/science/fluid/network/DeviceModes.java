@@ -167,15 +167,6 @@ final class DeviceModes {
         return solver.riseLimit(graph,edge,solver.suctions.riseDensity(edge,suction),a.state().pressure())-(PortStreams.columnEndPressure(model,b,pipe.secondPort(),b.state(),suction)-PortStreams.columnEndPressure(model,a,pipe.firstPort(),a.state(),suction)
                 +suction*GRAVITY*(b.elevation()-a.elevation()));
     }
-    /** Whether {@code graph}'s states drive connection {@code edge} backward: its second end's pressure, with the static
-     * column between the ends (at the first end's stream density), above its first end's by more than 0.01 Pa, in
-     * {@link #shutoffMargin}'s form without a rise (batch 2026-11-27-port-lines-and-desalter-unit, WP3). */
-    boolean drivenBackward(PassiveNetwork graph,int edge) {
-        var pipe=graph.pipes().get(edge);var a=graph.reservoirs().get(pipe.first());var b=graph.reservoirs().get(pipe.second());
-        double density=PortStreams.endDensity(model,a.state(),pipe.firstPort(),pipe.volume());
-        return PortStreams.columnEndPressure(model,b,pipe.secondPort(),b.state(),density)-PortStreams.columnEndPressure(model,a,pipe.firstPort(),a.state(),density)
-                +density*GRAVITY*(b.elevation()-a.elevation())>.01;
-    }
     /** What each connection's series passes at most on its set-flow movers' laws ({@link ControlConstraints#moverBounds}):
      * a mover's set flow at its suction stream's density on {@code graph}'s states (kg/s). */
     double[] moverBounds(PassiveNetwork graph) {

@@ -38,6 +38,13 @@ import static org.junit.jupiter.api.Assertions.*;
  * passes, 153 Newton solves, 845 iterations, 3,092 backtracks (before B: 17 attempts, 8 refused; with B alone: held). The
  * opening here measured 3 attempts, 1 refused. Each case bounds its slices at twice the attempts measured for them, a
  * guard against those 13 to 20 attempts, not a pin; the counters are printed.
+ * <p>
+ * The world's start (batch 2026-12-01-fouling-step-cold-restart): the same line as the column test world's island 1597 met
+ * the desalter's first crude credit, every placeholder at the pressure of its mint (248.4 to 251.4 kPa) and the column's void
+ * above them at 270.9 kPa, one slice of 6.4 s at 44.76 kg/s. The feed valve, a standing valve accepted CLOSED, used to start
+ * shut there because the void stood above the last placeholder (a backward test on the start states); the oil valve then
+ * regulated into a dead end, and the job held at every attempt. A junction's start pressure decides nothing (the hydraulics
+ * do, and a placeholder holds only its mint's), so the backward test is gone and the valve starts open on a line not shut.
  */
 class PortLineFirstOpeningTest {
     private static final Runnable NOOP=()->{};
@@ -96,13 +103,14 @@ class PortLineFirstOpeningTest {
             default->pipe;
         };
     }
-    /** Island 1587 as the dump holds it, every junction a placeholder on nitrogen (condition 1). */
-    private static PassiveNetwork island(FluidThermodynamics model) {
+    /** Island 1587 as the dump holds it, every junction a placeholder on nitrogen (condition 1), each at {@code placeholders}
+     * (Pa, by node index) and the column's void at {@code column} (Pa). */
+    private static PassiveNetwork island(FluidThermodynamics model,double[] placeholders,double column) {
         var nodes=new ArrayList<PassiveNetwork.Reservoir>();
         for(int i=0;i<IDS.length;i++) {
             if(i==0)nodes.add(new PassiveNetwork.Reservoir(IDS[i],ELEVATIONS[i],model.initialNitrogenCharge(1,PLAN_TEMPERATURE,PORT_PRESSURE,NOOP),PassiveNetwork.NodeKind.GENERATOR));
-            else if(i==10)nodes.add(new PassiveNetwork.Reservoir(IDS[i],ELEVATIONS[i],model.initialNitrogenCharge(1,SET,COLUMN_PRESSURE,NOOP),PassiveNetwork.NodeKind.VOID));
-            else nodes.add(PassiveNetwork.placeholderJunction(IDS[i],ELEVATIONS[i],model.initialNitrogenCharge(PLACEHOLDER_VOLUME[i],PLAN_TEMPERATURE,PLACEHOLDER_PRESSURE[i],NOOP)));
+            else if(i==10)nodes.add(new PassiveNetwork.Reservoir(IDS[i],ELEVATIONS[i],model.initialNitrogenCharge(1,SET,column,NOOP),PassiveNetwork.NodeKind.VOID));
+            else nodes.add(PassiveNetwork.placeholderJunction(IDS[i],ELEVATIONS[i],model.initialNitrogenCharge(PLACEHOLDER_VOLUME[i],PLAN_TEMPERATURE,placeholders[i],NOOP)));
         }
         var pipes=new ArrayList<PassiveNetwork.Pipe>();for(int e=0;e<PIPE_IDS.length;e++)pipes.add(pipe(e));
         var graph=PassiveNetwork.mintJunctions(new PassiveNetwork(nodes,pipes),model);
@@ -116,17 +124,25 @@ class PortLineFirstOpeningTest {
     /** The island's slices as the runtime runs them: one retained solver, each job started from the committed interval. */
     private static final class Line {
         final FluidThermodynamics model=model();final RetainedSolver solver=new RetainedSolver();PassiveIntervalSolver.Result committed;
-        PassiveNetwork graph=island(model);
+        /** The column's void pressure (Pa) the line was built with. */
+        final double column;
+        PassiveNetwork graph;
+        /** The dump's start: the placeholders at the oil port's pressure and the column's two, the void at 250 kPa. */
+        Line(){this(PLACEHOLDER_PRESSURE,COLUMN_PRESSURE);}
+        /** The line built with its placeholders at {@code placeholders} (Pa, by node index) and the void at {@code column} (Pa). */
+        Line(double[] placeholders,double column){this.column=column;graph=island(model,placeholders,column);}
         /** Slices since the opening (-1 before it): the coils are out for the opening and the slice after it, then lit. */
         int afterOpening=-1;
         /** The attempts of the last slice and the most of any slice after the opening, with that slice's counters. */
         long attempts,worst;String worstCounters="none",last="none";
-        PassiveIntervalSolver.Result slice(double offer,double demand) {
+        PassiveIntervalSolver.Result slice(double offer,double demand){return slice(offer,demand,SLICE);}
+        /** One slice of {@code seconds}. */
+        PassiveIntervalSolver.Result slice(double offer,double demand,double seconds) {
             if(afterOpening>=0)burners(++afterOpening<2?0:1);
             solver.committed(committed);
             SolverDiagnostics.reset();SolverDiagnostics.ENABLED=true;
             try{
-                var result=solver.solve(model,graph,SLICE,PassiveIntervalSolver.Settings.defaults(),NOOP,Map.of(),plans(model,offer,demand));
+                var result=solver.solve(model,graph,seconds,PassiveIntervalSolver.Settings.defaults(),NOOP,Map.of(),plans(model,offer,demand));
                 committed=result;graph=result.graph();return result;
             }finally{SolverDiagnostics.ENABLED=false;var sample=SolverDiagnostics.sample();attempts=sample.value("stepAttempts");last=counters(sample,committed);
                 if(afterOpening>0&&attempts>worst){worst=attempts;worstCounters="slice "+afterOpening+counters(sample,committed);}}
@@ -143,18 +159,21 @@ class PortLineFirstOpeningTest {
         /** The first opening, asserted: the slice commits whole in at most {@link #OPENING_ATTEMPTS} attempts, the oil valve
          * regulates the offer, the feed valve stands open at the same flow, no junction is left a placeholder, the last junction
          * stands at the column's pressure. */
-        PassiveIntervalSolver.Result opened(String name) {
+        PassiveIntervalSolver.Result opened(String name){return opened(name,OFFER,SLICE,OPENING_ATTEMPTS);}
+        /** The first opening at {@code offer} in one slice of {@code seconds}, in at most {@code bound} attempts, asserted as
+         * {@link #opened(String)}; the last junction at the void's pressure the line was built with. */
+        PassiveIntervalSolver.Result opened(String name,double offer,double seconds,long bound) {
             PassiveIntervalSolver.Result first;
-            try{first=slice(OFFER,DEMAND);}finally{System.out.println(name+" first opening"+last);}
+            try{first=slice(offer,DEMAND,seconds);}finally{System.out.println(name+" first opening"+last);}
             afterOpening=0;
-            assertEquals(SLICE,first.advancedSeconds(),0,name+": the slice commits whole "+first.rejectionReasons());
-            assertTrue(attempts<=OPENING_ATTEMPTS,name+": the opening in at most "+OPENING_ATTEMPTS+" attempts: "+attempts);
+            assertEquals(seconds,first.advancedSeconds(),0,name+": the slice commits whole "+first.rejectionReasons());
+            assertTrue(attempts<=bound,name+": the opening in at most "+bound+" attempts: "+attempts);
             assertEquals(FlowControl.Mode.VALVE_REGULATING,first.endpointModes().get(OIL_VALVE),name+": the oil valve regulates");
-            assertEquals(OFFER,first.endpointFlows()[OIL_VALVE],1e-6*OFFER,name+": at the offer");
+            assertEquals(offer,first.endpointFlows()[OIL_VALVE],1e-6*offer,name+": at the offer");
             assertEquals(FlowControl.Mode.VALVE_OPEN,first.endpointModes().get(FEED_VALVE),name+": the feed valve stands open");
-            assertEquals(OFFER,first.endpointFlows()[FEED_VALVE],1e-2*OFFER,name+": the feed valve passes the offer");
+            assertEquals(offer,first.endpointFlows()[FEED_VALVE],1e-2*offer,name+": the feed valve passes the offer");
             for(var node:first.graph().reservoirs())if(node.junction())assertFalse(node.inventory().placeholder(),name+": junction "+node.id()+" took the oil");
-            assertEquals(COLUMN_PRESSURE,first.graph().reservoirs().get(LAST_JUNCTION).state().pressure(),.01*COLUMN_PRESSURE,name+": the last junction at the column's pressure");
+            assertEquals(column,first.graph().reservoirs().get(LAST_JUNCTION).state().pressure(),.01*column,name+": the last junction at the column's pressure");
             return first;
         }
         /** The radiant coils at the burners' limit {@code limit} for the next slice, as the heaters' plans set it. */
@@ -238,6 +257,21 @@ class PortLineFirstOpeningTest {
         System.out.printf(Locale.ROOT,"the most heat over duty in a slice: %.4f%n",worst);
         assertTrue(worst<=1+1e-3,"no slice above the duty: "+worst);
         for(var out:outlets(line.committed))assertEquals(SET,out.state().temperature(),6,"the outlet "+out.id()+" at its set point");
+    }
+    /** The world's start (island 1597 of the column test world on motors, batch 2026-12-01-fouling-step-cold-restart): every
+     * placeholder at the pressure of its mint, read from the held save (kPa, by node index), the column's void above them. */
+    private static final double[] WORLD_PLACEHOLDERS={0,251420,250950,248420,249530,248420,249530,250000,250160,251110,0,
+            251110,250630,248740,251110,248740,251110};
+    /** The column's void at the world's first crude job (the held save, 270.927 kPa), the desalter's first credit over the
+     * slice (kg/s) and that slice (s, 32 ticks at factor 4). */
+    private static final double WORLD_COLUMN=270927,WORLD_OFFER=44.75921447894656,WORLD_SLICE=6.4;
+    /** The world's start's bound: twice the 7 attempts this case measured (2 refused; the held save's own job took 5, on its
+     * 5.7 m3 placeholders and the desalter's crude). A guard, not a pin. */
+    private static final long WORLD_ATTEMPTS=14;
+    /** The world's start: the feed valve starts open though the column's void stands 20.9 kPa above the last placeholder, and
+     * the one slice of 6.4 s commits whole at the first credit, the feed valve passing it, the last junction at the void. */
+    @Test void theWorldsStartOpensWithTheColumnAboveTheEmptyLine() {
+        new Line(WORLD_PLACEHOLDERS,WORLD_COLUMN).closed().opened("the world's start,",WORLD_OFFER,WORLD_SLICE,WORLD_ATTEMPTS);
     }
     /** The offer returns to 0 after the opening: the oil valve closes, the line stands shut, and no slice holds. */
     @Test void theLineShutsWhenTheOfferReturnsToZero() {

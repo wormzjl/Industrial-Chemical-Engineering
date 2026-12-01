@@ -41,6 +41,17 @@ factor and the wall budget among them) and the unsolvable island, which the repl
   pressures, and the coolers' tube duties that led to F2).
 - 2026-12-01: `reader/`, the readers without Gradle (batch `2026-12-01-fouling-step-cold-restart`: the owner's test
   world, read while its client ran).
+- 2026-12-01: `MotorHoldScratchTest`, the motor hold's replay (same batch, `MOTOR_FEED_HOLD_REVIEW.md`).
+
+## The motor hold's replay (batch `2026-12-01-fouling-step-cold-restart`)
+
+`MotorHoldScratchTest.java` loads a held save's data folder from `tmp/motor-hold/data`, reloads it as the server starts
+(`EventPathWorld`, factor 4, separators and electric stores wired), runs ticks until island 1597 (`-Dmotorhold.island=<id>`
+for another) dispatches, and prints that job's inputs (node states, pipe controls, port plans, reads), its outcome on the
+real wall budget with the worker's time and the solver counters, and the job again with the desalter outlet's first credit
+scaled (0.25 to 1.0, with its rate and bound) at two slices. `-Dmotorhold.caps=true` adds the job solved under
+residual-evaluation caps with no clock, at its slice and at one tick. The `test` task passes no `-D` to its JVM: change the
+two defaults in the copy. Prints, asserts nothing. Run as `LoadHoldScratchTest`.
 
 ## Readers without Gradle (batch `2026-12-01-fouling-step-cold-restart`)
 

@@ -500,11 +500,14 @@ public final class PassiveStepSolver {
                 if(accepted!=FlowControl.Mode.CLOSED&&accepted!=FlowControl.Mode.VALVE_OPEN&&accepted!=FlowControl.Mode.VALVE_REGULATING&&accepted!=FlowControl.Mode.VALVE_CONFLICT)
                     throw new IllegalArgumentException("Invalid accepted valve mode");
                 // Owner decisions P3 (a) and P4 (a) (batch 2026-11-27-port-lines-and-desalter-unit, WP3): a standing valve with no held
-                // opening that its accepted mode holds CLOSED starts open where its line has a target (ControlConstraints.shutLines)
-                // and the step's start states do not drive it backward (DeviceModes.drivenBackward). Shut there, it leaves the line's
-                // regulator a dead end its junctions cannot buffer: island 1587's oil valve regulated onto a feed valve still shut.
+                // opening that its accepted mode holds CLOSED starts open where its line is not shut (ControlConstraints.shutLines).
+                // Shut there, it leaves the line's regulator a dead end its junctions cannot buffer: island 1587's oil valve regulated
+                // onto a feed valve still shut. No start pressure is read: the valve's end toward the line's regulator is a junction,
+                // whose pressure the hydraulics decide, and a placeholder holds only the pressure of its mint. Island 1597 (batch
+                // 2026-12-01-fouling-step-cold-restart) kept its feed valve shut because the column's void stood above such a
+                // placeholder, and the crude valve regulated into the dead end at every attempt.
                 if(constants.standing.get(edge)||accepted==FlowControl.Mode.VALVE_CONFLICT&&Double.isNaN(heldOpenings[edge])){
-                    boolean kept=accepted==FlowControl.Mode.CLOSED&&!(constants.standing.get(edge)&&Double.isNaN(heldOpenings[edge])&&!constants.shutLines.get(edge)&&!devices.drivenBackward(graph,edge));
+                    boolean kept=accepted==FlowControl.Mode.CLOSED&&!(constants.standing.get(edge)&&Double.isNaN(heldOpenings[edge])&&!constants.shutLines.get(edge));
                     modes.set(edge,kept?accepted:FlowControl.Mode.VALVE_OPEN);continue;
                 }
                 if(!Double.isNaN(heldOpenings[edge]))continue;
