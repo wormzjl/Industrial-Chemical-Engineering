@@ -1521,4 +1521,25 @@ class ShapeRasterizerTest {
         }
         return n;
     }
+
+    /**
+     * A unit's round body outlines its rims on or outside its drawn shell (owner, 2026-12-01: the desalter's head seam
+     * "had some glitch when being pointed at"): a rim inscribed in the radius, 24 steps, dipped under the 48-facet shell
+     * between its corners. Every rim chord's middle stands at the shell's radius or past it.
+     */
+    @Test
+    void aUnitsRoundRimNeverDipsUnderItsShell() {
+        var shape = EquipmentShape.unit(Kind.DESALTER, 3.5, 16, Heading.NORTH, 0);
+        double r = 1.75, a = ProcessUnit.centre(r), y = DesalterDesign.SADDLE + r;
+        int rims = 0;
+        for (var s : ShapeRasterizer.outline(shape, 1e3, 1e3, 1e3)) {
+            var p = shape.transform().local(new double[]{s[0], s[1], s[2]});
+            var q = shape.transform().local(new double[]{s[3], s[4], s[5]});
+            if (Math.abs(p[2] - q[2]) > 1e-9 || Math.abs(Math.hypot(p[0] - a, p[1] - y) - r) > .02 * r) continue;
+            rims++;
+            double middle = Math.hypot((p[0] + q[0]) / 2 - a, (p[1] + q[1]) / 2 - y);
+            assertTrue(middle >= r - 1e-7, "a rim chord's middle " + middle + " m from the axis, under the shell's " + r + " m");
+        }
+        assertTrue(rims >= 96, "both rims found: " + rims);
+    }
 }

@@ -20,6 +20,7 @@ Status: in progress since 2026-12-01. Items 1 to 5 built, compiled and rendered;
 - 2026-12-01: owner on the first sheet: signs where the player can reach and interact, real placement first. Sign options redrawn on real placement (seen before the hazard, at the hazard, eye level) and reach, with a click card; socket recommendation moved from K-C to K-A (the desalter's transformer gland is out of reach on large sizes). Sheet kept as [options/signs-and-sockets.html](options/signs-and-sockets.html).
 
 - 2026-12-01: owner picked S-A and K-A; the standard case rendered on game geometry (owner: the first conduit on the FE gland was blocking the socket; the feed now leaves through the case top); plan written.
+- 2026-12-01: owner: the desalter's head seam glitched when aimed at. Cause read: the outline's rim rings were inscribed 24-gons dipping under the 48-facet shell; now circumscribed 48-gons (`ProcessUnit.round`), test added, compiled.
 
 ## Open items
 

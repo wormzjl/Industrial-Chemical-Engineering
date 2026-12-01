@@ -2332,17 +2332,22 @@ public final class ProcessUnit {
     /** A round body along frame axis {@code axis} through {@code centre} (its {@code axis} coordinate unused), from {@code lo} to {@code hi}. */
     void round(double[] centre, int axis, double lo, double hi, double r) {
         rounds.add(new double[]{centre[0], centre[1], centre[2], axis, r, lo, hi});
-        int u = (axis + 1) % 3, v = (axis + 2) % 3, steps = 24;
+        // The rim circumscribes the circle (its chords' middles at r): every point of it stands on or just outside the
+        // body's drawn polygon, whatever its facets and phase. A rim inscribed in r, 24 steps, dipped about 1 cm under a
+        // 48-facet shell between its corners, and the highlight drew it as a broken dark band (owner, 2026-12-01: the
+        // desalter's head seam "had some glitch when being pointed at"). 48 steps: its corners 0.21 % of r past the circle.
+        int u = (axis + 1) % 3, v = (axis + 2) % 3, steps = 48;
+        double rim = r / DeterministicMath.cos(Math.PI / steps);
         for (double at : new double[]{lo, hi})
             for (int k = 0; k < steps; k++) {
                 double a0 = 2 * Math.PI * k / steps, a1 = 2 * Math.PI * (k + 1) / steps;
                 double[] p = centre.clone(), q = centre.clone();
                 p[axis] = at;
                 q[axis] = at;
-                p[u] += r * DeterministicMath.cos(a0);
-                p[v] += r * DeterministicMath.sin(a0);
-                q[u] += r * DeterministicMath.cos(a1);
-                q[v] += r * DeterministicMath.sin(a1);
+                p[u] += rim * DeterministicMath.cos(a0);
+                p[v] += rim * DeterministicMath.sin(a0);
+                q[u] += rim * DeterministicMath.cos(a1);
+                q[v] += rim * DeterministicMath.sin(a1);
                 segment(p, q);
             }
     }

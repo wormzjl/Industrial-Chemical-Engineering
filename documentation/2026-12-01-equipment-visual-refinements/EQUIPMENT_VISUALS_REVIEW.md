@@ -12,6 +12,7 @@ Batch `2026-12-01-equipment-visual-refinements`, branch `claude/equipment-visual
 | 4 | The desalter has no visible power socket | Built: an FE gland on each transformer's LV terminal box, one port each |
 | 5 | The desalter's transformer looks too bare | Built: bushing housing, skid, cover and lugs, two radiator banks, conservator, relay pipe, breather |
 | 6 | Safety signs where they belong, suggested first with drawings | Options S-A, S-B, S-C redrawn on real placement and reach (owner's note); owner to pick |
+| 8 | The desalter's head seam glitches when aimed at | Built: the outline's rims drawn outside the shell (read, test added) |
 | 7 | Data and FE sockets made the same everywhere, suggested first with drawings | Options K-A, K-B, K-C drawn (K-A recommended: every gland in reach); owner to pick |
 
 Tests: none run yet. The owner's dev client was running the whole session (AGENTS.md: no test suite then). Main and test sources compile (`compileTestJava`). The drawings tool compiled and rendered every changed kind.
@@ -49,6 +50,16 @@ Change: each transformer's LV terminal box is drawn by the services plan as a se
 References (desalter specifications and vendor parts lists): the transformer and its current-limiting reactor share one oil-filled tank ("transactor"), mounted on the vessel over the high-voltage entrance bushing, usually of conservator type, radiator cooled; parts lists name the entrance bushing, the copper cable and the transformer's oil level gauge.
 
 Drawn now (`DesalterDesign.transformer`, at the rating's scale k): the bushing housing as a flanged nozzle on the crown (bolts under its flange); a steel skid; the tank under a cover 30 mm proud along its sides, with four lifting lugs; six radiator panels on the east wall and three behind the terminal box on the west wall, each bank on a top and a bottom header fed by a stub; the conservator on two legs over the east half of the cover, its relay pipe and relay box, and a silica-gel breather (orange) under a pipe from its front cap. The oil gauge was left out (the owner's no-gauge rule on vessels). Every part stays inside the old box (1.5 k high over the bushing housing, 1.4 k along the vessel, 0.2 k west and 0.3 k east of the tank), so the transformer takes no new cell; the layout table has not been run yet (section "Not run").
+
+## 8. The desalter's head seam when aimed at (read)
+
+Owner, 2026-12-01, with a screenshot: "Desalter head connection with the body had some glitch when being pointed at": a broken dark band along the seam between the shell and the head.
+
+Expected: the highlight (the whole structure's outline, `EquipmentClient.highlight`, black lines at 40 %) traces the seam as one clean ring.
+
+What the code did: a unit's round body (`ProcessUnit.round`) outlined each rim as a 24-step circle inscribed in the body's radius. The shell is drawn with `ProcessUnit.sides(d)` facets (48 on the 3.5 m desalter) at another phase, so the ring's chord middles stood about 1 cm under the shell surface (r cos(pi/24) against r cos(pi/48)): hidden between its corners, visible near them, a jagged band. Every unit with a round body shared it (76 calls of `round`).
+
+Change: the rim circumscribes the circle, 48 steps at r / cos(pi/48): every point of it on or outside any drawn polygon of radius r, its corners 0.21 % of r out (3.7 mm on the desalter). Silhouette lines were already on the true circle (on or outside the facets) and are unchanged. Only the highlight lines move; no mesh, cell or layout. Test: `ShapeRasterizerTest.aUnitsRoundRimNeverDipsUnderItsShell` (the old rim fails it); compiled, not run (dev client). Not seen in game.
 
 ## 6 and 7. Options for the owner
 
