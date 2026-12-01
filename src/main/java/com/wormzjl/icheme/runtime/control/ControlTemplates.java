@@ -70,12 +70,12 @@ final class ControlTemplates {
         return memory.with(COMPARE, new double[] {above ? 1 : 0});
     }
 
-    /** What the loop's program sees: its sensor in the settings' unit and its handle. */
+    /** What the loop's program sees: its sensor in the settings' unit (whatever its tag block asks) and its handle. */
     static ProgramCompiler.Catalog catalog(ControlOutput output, ControlSettings s, ControlInput sensor) {
         var dimension = dimension(s.unit());
         return new ProgramCompiler.Catalog() {
             @Override
-            public Dimension tag(UUID tag) {
+            public Dimension tag(UUID tag, Dimension asked) {
                 return tag.equals(sensor.instance()) ? dimension : null;
             }
 

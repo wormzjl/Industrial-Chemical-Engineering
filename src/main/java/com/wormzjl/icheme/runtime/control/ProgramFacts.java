@@ -164,7 +164,10 @@ public record ProgramFacts(boolean enabled, Program program, Map<String, Place> 
         return ProgramCompiler.compile(program, catalog());
     }
 
-    /** The program's own catalog: each tag in its {@code Tag} block's dimension, each handle in its kind's. */
+    /**
+     * The program's own catalog: each tag in its {@code Tag} blocks' dimensions (two blocks may read one reading in two), each
+     * handle in its kind's. A program that compiled against it always does, whatever the cables do later.
+     */
     ProgramCompiler.Catalog catalog() {
         return catalog(program, handles);
     }
@@ -172,10 +175,14 @@ public record ProgramFacts(boolean enabled, Program program, Map<String, Place> 
     private static ProgramCompiler.Catalog catalog(Program program, Map<String, ControlOutput> handles) {
         return new ProgramCompiler.Catalog() {
             @Override
-            public Dimension tag(UUID tag) {
+            public Dimension tag(UUID tag, Dimension asked) {
+                Dimension first = null;
                 for (var block : program.blocks())
-                    if (block instanceof Block.Tag t && t.tag().equals(tag)) return t.dimension();
-                return null;
+                    if (block instanceof Block.Tag t && t.tag().equals(tag)) {
+                        if (t.dimension() == asked) return asked;
+                        if (first == null) first = t.dimension();
+                    }
+                return first;
             }
 
             @Override

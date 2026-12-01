@@ -50,8 +50,8 @@ public final class ControlService {
                 .sorted(Comparator.comparing(s -> s.instance().toString()))
                 .forEach(facts::identify);
         hosts = new ControlHosts(world, facts);
-        law = new ControlLaw(world, hosts);
         plans = new ControlPlans(world);
+        law = new ControlLaw(world, hosts, plans);
         publication = new ControlPublication(world, facts, hosts);
         alarms = new ControlAlarms(world::serverLevel, facts, hosts);
     }
@@ -521,7 +521,15 @@ public final class ControlService {
         var readings = new HashMap<UUID, Sensor.Reading>();
         var needed = new HashSet<Long>();
         for (var panel : facts.panels())
-            if (!panel.dcs() && panel.settings().enabled() && !facts.heldPanel(panel.id())) {
+            if (panel.program() != null) {
+                // A running program reads the tags of its blocks the box's cables reach (brief 3); its settings do not act.
+                if (!panel.dcs() && panel.program().enabled() && !facts.heldPanel(panel.id()))
+                    for (var block : panel.program().program().blocks())
+                        if (block instanceof com.wormzjl.icheme.science.control.Block.Tag tag) {
+                            var s = sensors.get(tag.tag());
+                            if (s != null && hosts.wired(panel.id(), s.key().host())) needed.add(s.key().host());
+                        }
+            } else if (!panel.dcs() && panel.settings().enabled() && !facts.heldPanel(panel.id())) {
                 var s = sensors.get(panel.settings().sensor());
                 if (s != null && hosts.wired(panel.id(), s.key().host()))
                     needed.add(s.key().host());
@@ -547,11 +555,83 @@ public final class ControlService {
     }
 
     /** What a controller claims: its output, and for a batch still's pot the handle its action names (firing or reflux). */
-    private record Claim(long output, ControlSettings.Action handle) {}
+    record Claim(long output, ControlSettings.Action handle) {
+        /** A program's claim of handle {@code output} (brief 3): a still's firing as INLET, its reflux as OUTLET, else its host. */
+        static Claim of(ControlOutput output) {
+            return new Claim(output.host(), switch (output.kind()) {
+                case STILL_FIRING -> ControlSettings.Action.INLET;
+                case STILL_REFLUX -> ControlSettings.Action.OUTLET;
+                default -> null;
+            });
+        }
+    }
 
     private Claim claim(ControlSettings s) {
         var r = world.registrations().get(s.output());
         return new Claim(s.output(), r != null && r.device().stillPot() ? s.action() : null);
+    }
+
+    /** Whether host {@code host} is a batch still's pot. */
+    private boolean stillPot(long host) {
+        var r = world.registrations().get(host);
+        return r != null && r.device().stillPot();
+    }
+
+    /**
+     * What box {@code panel} claims while it is not held: an enabled program each of its handles' claims; else an enabled
+     * loop its output's, for a still's pot ({@code stillPot}) with the handle its action names; else nothing.
+     */
+    static Set<Claim> claims(ControlFacts.Panel panel, java.util.function.LongPredicate stillPot) {
+        if (panel.dcs()) return Set.of();
+        if (panel.program() != null) {
+            if (!panel.program().enabled()) return Set.of();
+            var out = new LinkedHashSet<Claim>();
+            for (var block : panel.program().program().blocks())
+                if (block instanceof com.wormzjl.icheme.science.control.Block.Handle h) out.add(Claim.of(panel.program().handles().get(h.id())));
+            return out;
+        }
+        var s = panel.settings();
+        return s.enabled() ? Set.of(new Claim(s.output(), stillPot.test(s.output()) ? s.action() : null)) : Set.of();
+    }
+
+    /** How many boxes of {@code panels} that are not {@code held} claim each claim: more than one is a conflict. */
+    static Map<Claim, Integer> claimCounts(Collection<ControlFacts.Panel> panels, Set<UUID> held, java.util.function.LongPredicate stillPot) {
+        var counts = new HashMap<Claim, Integer>();
+        for (var panel : panels)
+            if (!held.contains(panel.id()))
+                for (var claim : claims(panel, stillPot)) counts.merge(claim, 1, Integer::sum);
+        return counts;
+    }
+
+    /**
+     * Box {@code panel}'s saved program at this cadence (brief 3): its status line; its writes go to {@code next}. A program
+     * holding a claim another box holds answers {@code OUTPUT CONFLICT} whole and does not scan; settings a law refuses
+     * answer {@code INVALID SETTINGS}; both put each handle's plan in force again.
+     */
+    private String runProgram(ControlFacts.Panel panel, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings,
+                              Map<Claim, Integer> claims, Map<ControlOutput, HandleWrite> next) {
+        boolean conflict = false;
+        for (var claim : claims(panel, this::stillPot)) conflict |= claims.getOrDefault(claim, 0) > 1;
+        ProgramRun.Result result;
+        boolean scanned = false;
+        if (conflict) result = law.hold(panel, ProgramRun.OUTPUT_CONFLICT);
+        else
+            try {
+                result = law.run(panel, sensors, readings, facts.cells(panel.id()));
+                scanned = true;
+            } catch (IllegalArgumentException invalid) {
+                result = law.hold(panel, ProgramRun.INVALID_SETTINGS);
+            }
+        next.putAll(result.writes());
+        var state = result.status();
+        for (var e : result.writes().entrySet())
+            if (e.getValue() instanceof HandleWrite.Outlet outlet) {
+                var refused = world.divert(e.getKey().host(), outlet.outlet());
+                if (refused != null) state += " · " + refused.toUpperCase(Locale.ROOT);
+            }
+        // The cells are facts: the store is dirty only where a scan changed them.
+        if (scanned) facts.cells(panel.id(), ProgramRun.cells(panel.program(), result.memory()));
+        return state;
     }
 
     /**
@@ -564,10 +644,7 @@ public final class ControlService {
             Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
         // Every handle's write this cadence; ControlPlans splits them into its plans (the column feeds: the lowest a unit).
         var next = new HashMap<ControlOutput, HandleWrite>();
-        var claims = new HashMap<Claim, Integer>();
-        for (var panel : facts.panels())
-            if (!panel.dcs() && panel.settings().enabled() && !facts.heldPanel(panel.id()))
-                claims.merge(claim(panel.settings()), 1, Integer::sum);
+        var claims = claimCounts(facts.panels(), facts.heldPanels(), this::stillPot);
         for (var panel :
                 facts.panels().stream()
                         .sorted(Comparator.comparing(p -> p.id().toString()))
@@ -577,7 +654,10 @@ public final class ControlService {
                 // A held controller (W5c C3): no block stands for it, so it is off and its output resumes.
                 boolean blocked = facts.heldPanel(panel.id());
                 String state = blocked ? "HELD" : "OFF";
-                if (setting.enabled() && !blocked) {
+                if (panel.program() != null) {
+                    // A box with a saved program runs it in place of its loop (brief 3); its settings stay saved and do not act.
+                    if (panel.program().enabled() && !blocked) state = runProgram(panel, sensors, readings, claims, next);
+                } else if (setting.enabled() && !blocked) {
                     ControlLaw.Decision decision;
                     if (claims.getOrDefault(claim(setting), 0) > 1)
                         decision = ControlLaw.Decision.noSetpoint("OUTPUT CONFLICT");

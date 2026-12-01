@@ -318,10 +318,18 @@ public final class ControlFacts extends SavedData {
         return holds(panels.values(), heldPanels, output);
     }
 
-    /** {@link #loopHolds} over {@code panels}, {@code held} the held ones: a console never regulates, and a held controller is off. */
+    /**
+     * {@link #loopHolds} over {@code panels}, {@code held} the held ones: a console never regulates, and a held controller is
+     * off. A box with a saved program holds the hosts of its handles while the program runs; its settings do not act.
+     */
     public static boolean holds(Collection<Panel> panels, Set<UUID> held, long output) {
-        for (var p : panels)
-            if (!p.dcs() && p.settings().enabled() && !held.contains(p.id()) && p.settings().output() == output) return true;
+        for (var p : panels) {
+            if (p.program() != null) {
+                if (!p.dcs() && p.program().enabled() && !held.contains(p.id()))
+                    for (var handle : p.program().handles().values())
+                        if (handle.host() == output) return true;
+            } else if (!p.dcs() && p.settings().enabled() && !held.contains(p.id()) && p.settings().output() == output) return true;
+        }
         return false;
     }
 

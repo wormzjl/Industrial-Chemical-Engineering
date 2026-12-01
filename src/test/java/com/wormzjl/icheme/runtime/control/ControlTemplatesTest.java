@@ -35,7 +35,7 @@ class ControlTemplatesTest {
     private static Scan.Result scan(ProgramCompiler.Compiled compiled, ControlSettings s, double x, Scan.Memory memory, Scan.Regulator regulator) {
         var pv = Signal.of(x, ControlTemplates.dimension(s.unit()));
         return Scan.run(compiled, new Scan.Inputs() {
-            public Signal tag(UUID tag) { return tag.equals(SENSOR.instance()) ? pv : null; }
+            public Signal tag(UUID tag, Dimension asked) { return tag.equals(SENSOR.instance()) ? pv : null; }
             public Scan.Regulator regulator() { return regulator; }
         }, memory, 5);
     }

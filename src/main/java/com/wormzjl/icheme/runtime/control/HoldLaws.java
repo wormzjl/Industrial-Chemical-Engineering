@@ -15,9 +15,11 @@ import java.util.*;
  * CONTROL_SYSTEM_PLAN.md section 5, the native and balance laws), moved from {@code ControlLaw.decide} with every operation
  * and its order: a control valve's flow (the series correction), pressure (the intervening line's loss) and level (the
  * inventory balance, {@link InventoryControl}); a heat outlet's target; a still's firing or reflux; a column's feed. One
- * per decision: it holds the panel, sensor, reading and handle it answers for. Each law answers the setpoint, or as a
- * refusal the status the law gave there. The level and still samples are {@link State}, which {@code ControlLaw} keeps
- * between cadences (a hold's cells cannot hold them); the hold's limits are infinite and none of these laws reads them.
+ * per decision: it holds the key and settings, sensor, reading and handle it answers for. Each law answers the setpoint, or
+ * as a refusal the status the law gave there. The level and still samples are {@link State}, which {@code ControlLaw} keeps
+ * between cadences by key (a hold's cells cannot hold them); the hold's limits are infinite and none of these laws reads
+ * them. A box's one loop is keyed by the box's id and runs on its settings; a native pair of a box's program (brief 3,
+ * {@link ProgramRun}) by a key derived from the box's and the hold block's ids, on the settings the pair stands for.
  * <p>
  * The pv and sp the hold gets are the reading in the settings' unit and the target, the same doubles the laws read before.
  * A control valve's answer carries the valve source in its dimension: the flow law's series correction turns a volume
@@ -33,7 +35,7 @@ final class HoldLaws implements Scan.Regulator {
     /** A still controller's last correction: its pot, handle and target, the reading's tick and the setpoint. */
     record StillSample(long output, boolean firing, double target, long tick, double value) {}
 
-    /** The laws' samples by panel, kept between cadences: state, never saved. */
+    /** The laws' samples by key, kept between cadences: state, never saved. */
     record State(Map<UUID, LevelSample> levels, Map<UUID, ControlService.LevelDecision> levelDecisions, Map<UUID, StillSample> stills) {}
 
     /** Below this, kg/s, a still is taken to give no distillate. */
@@ -41,21 +43,23 @@ final class HoldLaws implements Scan.Regulator {
 
     private final FluidWorldAuthority world;
     private final State state;
-    private final ControlFacts.Panel panel;
+    private final UUID key;
+    private final ControlSettings settings;
     private final ControlInput sensor;
     private final Sensor.Reading reading;
     private final ControlOutput output;
     private final long unit;
 
     /**
-     * The laws of panel {@code panel}'s decision on {@code sensor}'s {@code reading} for handle {@code output}; {@code unit} the
-     * column unit of a column loop, else 0.
+     * The laws of the decision keyed {@code key} on {@code settings} (unit, action, output), on {@code sensor}'s
+     * {@code reading} for handle {@code output}; {@code unit} the column unit of a column loop, else 0.
      */
-    HoldLaws(FluidWorldAuthority world, State state, ControlFacts.Panel panel, ControlInput sensor, Sensor.Reading reading,
-             ControlOutput output, long unit) {
+    HoldLaws(FluidWorldAuthority world, State state, UUID key, ControlSettings settings, ControlInput sensor,
+             Sensor.Reading reading, ControlOutput output, long unit) {
         this.world = world;
         this.state = state;
-        this.panel = panel;
+        this.key = key;
+        this.settings = settings;
         this.sensor = sensor;
         this.reading = reading;
         this.output = output;
@@ -84,7 +88,7 @@ final class HoldLaws implements Scan.Regulator {
      * the settings' unit, {@code goal} the target.
      */
     private Scan.Regulated valve(double measured, double goal) {
-        var s = panel.settings();
+        var s = settings;
         if (sensor.kind() == Sensor.Kind.LEVEL || sensor.kind() == Sensor.Kind.PRESSURE) {
             var action = world.controlAction(sensor.key().host(), s.output());
             if (action != null && action != s.action())
@@ -159,7 +163,7 @@ final class HoldLaws implements Scan.Regulator {
      * turned to mass with the feed valve's pipe reading and to mol/s with the same molar mass.
      */
     private Scan.Regulated column(double goal) {
-        var s = panel.settings();
+        var s = settings;
         double molarMass = world.columnFeedMolarMass(unit);
         if (!(molarMass > 0)) return refusal("NO FEED DATA");
         if (sensor.kind() == Sensor.Kind.FLOW) {
@@ -198,14 +202,14 @@ final class HoldLaws implements Scan.Regulator {
      * call a decision.
      */
     private double level(long actuator, double volume, double desired, double flowNow, boolean outlet) {
-        var s = panel.settings();
+        var s = settings;
         var levels = state.levels();
         var levelDecisions = state.levelDecisions();
-        var previous = levels.get(panel.id());
+        var previous = levels.get(key);
         boolean same = previous != null && previous.sensor().equals(sensor.instance()) && previous.output() == s.output();
         if (same && reading.tick() == previous.tick()) {
-            var last = levelDecisions.get(panel.id());
-            levelDecisions.put(panel.id(), new ControlService.LevelDecision(world.onlineTick(), previous.tick(),
+            var last = levelDecisions.get(key);
+            levelDecisions.put(key, new ControlService.LevelDecision(world.onlineTick(), previous.tick(),
                     last == null ? Double.NaN : last.horizonSeconds(), true, last != null && last.booked()));
             return previous.requested();
         }
@@ -225,8 +229,8 @@ final class HoldLaws implements Scan.Regulator {
         double horizon = InventoryControl.horizon(world.time().seconds(ControlService.CADENCE), elapsed,
                 booked == null ? Double.NaN : world.time().seconds(booked.sliceTicks()));
         double requested = Math.max(0, InventoryControl.target(volume, desired, mean, prior, elapsed, horizon, outlet));
-        levels.put(panel.id(), new LevelSample(sensor.instance(), s.output(), reading.tick(), volume, booked, requested));
-        levelDecisions.put(panel.id(), new ControlService.LevelDecision(world.onlineTick(), reading.tick(), horizon, false, exact));
+        levels.put(key, new LevelSample(sensor.instance(), s.output(), reading.tick(), volume, booked, requested));
+        levelDecisions.put(key, new ControlService.LevelDecision(world.onlineTick(), reading.tick(), horizon, false, exact));
         return requested;
     }
 
@@ -241,7 +245,7 @@ final class HoldLaws implements Scan.Regulator {
      * target.
      */
     private Scan.Regulated still(double measured, double goal) {
-        var s = panel.settings();
+        var s = settings;
         if (sensor.kind() != Sensor.Kind.FLOW) return refusal("SELECT DISTILLATE FLOW");
         boolean firing = s.action() == ControlSettings.Action.INLET;
         var stillsNow = world.stills();
@@ -250,7 +254,7 @@ final class HoldLaws implements Scan.Regulator {
         double now = firing ? stillsNow.firing(s.output()) : stillsNow.reflux(s.output());
         if (Double.isNaN(now)) return refusal("MISSING DEVICE");
         var stills = state.stills();
-        var previous = stills.get(panel.id());
+        var previous = stills.get(key);
         double next;
         if (previous != null
                 && previous.output() == s.output()
@@ -271,7 +275,7 @@ final class HoldLaws implements Scan.Regulator {
                                 : measured > FLOWING
                                         ? Math.max(0, (now + 1) * measured / target - 1)
                                         : 0;
-            stills.put(panel.id(), new StillSample(s.output(), firing, target, reading.tick(), next));
+            stills.put(key, new StillSample(s.output(), firing, target, reading.tick(), next));
         }
         // A reflux ratio of +Infinity (the valve closed) is no good signal: the handle's fail value carries it.
         return Scan.Regulated.of(Signal.of(next, output.dimension()));
