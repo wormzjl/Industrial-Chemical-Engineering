@@ -22,15 +22,22 @@ import java.util.regex.Pattern;
  * with the mod's sprites, back faces culled.
  *
  * <p>Args: {@code scene outPrefix [views]}; scenes {@code tier}, {@code exits}, {@code lowered}, {@code corner},
- * {@code widths} and {@code stacked} (see the README). Views as StorageRender: front, back, left, right, top, iso, iso2,
+ * {@code widths}, {@code stacked}, {@code tower} and {@code preview} (see the README). Views as StorageRender: front, back, left, right, top, iso, iso2,
  * iso3, low. Run from the worktree root.
  */
 public class PipeLayingRender {
     private static final String ASSETS = "src/main/resources/assets/icheme/";
     private static final int DOWN = 0, UP = 1, NORTH = 2, SOUTH = 3, WEST = 4, EAST = 5;
 
-    private record Triangle(double[][] p, double[][] uv, double[] normal, Mesh.Material material) {
+    /** A triangle; {@code ghost} a translucent tint (0xRRGGBB) drawn over what stands behind it, as the client's placement preview, or -1. */
+    private record Triangle(double[][] p, double[][] uv, double[] normal, Mesh.Material material, int ghost) {
+        Triangle(double[][] p, double[][] uv, double[] normal, Mesh.Material material) {
+            this(p, uv, normal, material, -1);
+        }
     }
+
+    /** The preview's opacity in the game (RackPlacementPreview.ALPHA, 140 of 255). */
+    private static final double GHOST_ALPHA = 140 / 255.0;
 
     private record Sprite(int width, int height, int[] argb) {
         int sample(double u, double v) {
@@ -52,6 +59,17 @@ public class PipeLayingRender {
         if (CLASH)
             for (var polygon : polygons)
                 if (polygon.material() == Mesh.Material.PIPE || polygon.material() == Mesh.Material.FLANGE) sample(polygon, new double[]{x, y, z});
+        lowX = Math.min(lowX, x);
+        lowZ = Math.min(lowZ, z);
+        highX = Math.max(highX, x + 1);
+        highZ = Math.max(highZ, z + 1);
+    }
+
+    /** Polygons drawn as the placement preview draws them: translucent in {@code rgb}. */
+    private static void ghost(int x, int y, int z, List<Mesh.Polygon> polygons, int rgb) {
+        var added = new ArrayList<Triangle>();
+        for (var polygon : polygons) add(added, polygon, x, y, z);
+        for (var t : added) TRIANGLES.add(new Triangle(t.p(), t.uv(), t.normal(), t.material(), rgb));
         lowX = Math.min(lowX, x);
         lowZ = Math.min(lowZ, z);
         highX = Math.max(highX, x + 1);
@@ -404,6 +422,102 @@ public class PipeLayingRender {
     private record Meet(int face, RackGeometry.Rack rack, RackGeometry.Lane lane) {
     }
 
+    /** The racks placed at cells "x,y,z", as {@link RackGeometry.Neighbours} sees them. */
+    private static RackGeometry.Neighbours around(Map<String, RackGeometry.Rack> world, int x, int y, int z) {
+        int[][] steps = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
+        return face -> world.get((x + steps[face][0]) + "," + (y + steps[face][1]) + "," + (z + steps[face][2]));
+    }
+
+    /** The frame of the rack at (x, y, z) in {@code world}: its steel from its neighbours, as its block entity draws it. */
+    private static RackGeometry.Rack framed(Map<String, RackGeometry.Rack> world, int x, int y, int z, List<RackGeometry.Lane> lanes) {
+        var rack = world.get(x + "," + y + "," + z);
+        int along = switch (RackGeometry.runAxis(rack)) {
+            case 0 -> x;
+            case 1 -> y;
+            default -> z;
+        };
+        return RackGeometry.framed(rack, RackGeometry.steel(around(world, x, y, z), rack, along, 0), RackGeometry.beam(rack, lanes));
+    }
+
+    /** A cell's frame and lanes, each lane checked to fit beside those before it. */
+    private static void cell(Map<String, RackGeometry.Rack> world, int x, int y, int z, RackGeometry.Lane... lanes) {
+        var frame = framed(world, x, y, z, List.of(lanes));
+        for (int i = 0; i < lanes.length; i++)
+            if (!RackGeometry.fits(frame, List.of(lanes).subList(0, i), lanes[i])) throw new IllegalStateException("Lane does not fit at " + x + "," + y + "," + z + ": " + lanes[i]);
+        frame(frame, List.of(lanes), x, y, z);
+        int axis = RackGeometry.runAxis(frame);
+        lanes(frame, List.of(lanes), x, y, z, axis == 1 ? y : axis == 0 ? x : z);
+    }
+
+    /**
+     * A vertical rack (VERTICAL_RACK_PLAN, L1, S2, J-a): a run facing east on the ground, x 0 to 3, its four lines turning
+     * up at x 2 into a tower facing east (its row across z), y 1 to 4; at y 3 the line on position 3 turns out of the
+     * tower's front into a pipe; the other three rise into a run facing east on the tower, y 5, x 2 to 4, and leave its
+     * east end. The steel of every cell from its neighbours, as in a world.
+     */
+    private static void tower(int c2, int c4, int c6) {
+        var world = new java.util.HashMap<String, RackGeometry.Rack>();
+        for (int x = 0; x <= 3; x++) world.put(x + ",0,0", new RackGeometry.Rack(EAST, RackGeometry.STRAIGHT));
+        for (int y = 1; y <= 4; y++) world.put("2," + y + ",0", new RackGeometry.Rack(EAST, RackGeometry.VERTICAL));
+        for (int x = 2; x <= 4; x++) world.put(x + ",5,0", new RackGeometry.Rack(EAST, RackGeometry.STRAIGHT));
+        int T = RackGeometry.TIER, we = j(WEST, EAST), du = j(DOWN, UP);
+        int[] codes = {c2, c6, c4, c6};
+        for (int x = 0; x < 2; x++) {
+            var lanes = new RackGeometry.Lane[4];
+            for (int p = 0; p < 4; p++) lanes[p] = lane(p, T, codes[p], we, x == 0 ? j(EAST) : we);
+            cell(world, x, 0, 0, lanes);
+        }
+        var risers = new RackGeometry.Lane[4];
+        for (int p = 0; p < 4; p++) risers[p] = lane(p, T, codes[p], j(WEST, UP), j(WEST, UP));
+        cell(world, 2, 0, 0, risers);
+        cell(world, 3, 0, 0);
+        for (int y = 1; y <= 4; y++) {
+            var lanes = new ArrayList<RackGeometry.Lane>();
+            for (int p = 0; p < 3; p++) lanes.add(lane(p, T, codes[p], du, du));
+            if (y < 3) lanes.add(lane(3, T, codes[3], du, du));
+            if (y == 3) lanes.add(lane(3, T, codes[3], j(DOWN, EAST), j(DOWN, EAST)));
+            cell(world, 2, y, 0, lanes.toArray(RackGeometry.Lane[]::new));
+        }
+        var out = lane(3, T, codes[3], j(DOWN, EAST), j(DOWN, EAST));
+        pipe(3, 3, 0, codes[3], j(WEST, EAST), meet(WEST, framed(world, 2, 3, 0, List.of(out)), out));
+        pipe(4, 3, 0, codes[3], j(WEST));
+        var drops = new RackGeometry.Lane[3];
+        for (int p = 0; p < 3; p++) drops[p] = lane(p, T, codes[p], j(DOWN, EAST), j(DOWN, EAST));
+        cell(world, 2, 5, 0, drops);
+        for (int x = 3; x <= 4; x++) {
+            var lanes = new RackGeometry.Lane[3];
+            for (int p = 0; p < 3; p++) lanes[p] = lane(p, T, codes[p], we, x == 4 ? j(WEST) : we);
+            cell(world, x, 5, 0, lanes);
+        }
+    }
+
+    /**
+     * The placement preview (owner D4) as the client draws it, beside what stands: at x 0 a level look on the ground (a
+     * horizontal rack facing east); at x 3 a steep look (a tower facing east); at x 6 a tower three blocks tall, built,
+     * and the preview of the next block on it (the tower goes on, whatever the look); at x 9 a cell the rack cannot take,
+     * red. Each preview's steel from its neighbours, its row's bars and its marks (position 0 and the facing's arrow).
+     */
+    private static void preview() {
+        var world = new java.util.HashMap<String, RackGeometry.Rack>();
+        for (int y = 0; y < 3; y++) world.put("6," + y + ",0", new RackGeometry.Rack(EAST, RackGeometry.VERTICAL));
+        for (int y = 0; y < 3; y++) cell(world, 6, y, 0);
+        int[][] at = {{0, 0}, {3, 0}, {6, 3}, {9, 0}};
+        boolean[] steep = {false, true, false, true};
+        for (int i = 0; i < at.length; i++) {
+            int x = at[i][0], y = at[i][1];
+            var shape = RackGeometry.placed(around(world, x, y, 0), EAST, steep[i], false);
+            world.put(x + "," + y + ",0", shape);
+            var frame = framed(world, x, y, 0, List.of());
+            world.remove(x + "," + y + ",0");
+            var preview = RackGeometry.preview(frame);
+            boolean refused = i == 3;
+            int red = 0xFF5555;
+            ghost(x, y, 0, preview.frame(), refused ? red : 0xB0D8FF);
+            ghost(x, y, 0, preview.row(), refused ? red : 0xE6F2FF);
+            ghost(x, y, 0, preview.marks(), refused ? red : 0xFFB020);
+        }
+    }
+
     private static Meet meet(int face, RackGeometry.Rack rack, RackGeometry.Lane lane) {
         return new Meet(face, rack, lane);
     }
@@ -514,6 +628,8 @@ public class PipeLayingRender {
                     pipe(x + 1, 1, 2, code, j(WEST));
                 }
             }
+            case "tower" -> tower(c2, c4, c6);
+            case "preview" -> preview();
             default -> throw new IllegalArgumentException("No scene " + scene);
         }
         if (CLASH) clashes();
@@ -655,6 +771,7 @@ public class PipeLayingRender {
                 }
             }
         for (var t : triangles) {
+            if (t.ghost >= 0) continue;
             if (dot(t.normal, depth) >= 0) continue; // back face: culled as the chunk renderer culls it
             var sprite = sprites.get(t.material);
             double light = shade(t.normal);
@@ -675,6 +792,33 @@ public class PipeLayingRender {
                         b = (int) Math.min(255, (texel & 255) * ftb * light);
                 return r << 16 | g << 8 | b;
             });
+        }
+        // The placement preview's ghosts: translucent over what stands before them, no depth written, as the game's translucent
+        // entity layer draws them after the chunks.
+        for (var t : triangles) {
+            if (t.ghost < 0 || dot(t.normal, depth) >= 0) continue;
+            double[][] s = new double[3][];
+            int k = 0;
+            for (var v : t.p) s[k++] = new double[]{(dot(v, right) - fx) * scale + 10, h - ((dot(v, up) - fy) * scale + 10), dot(v, depth)};
+            double area = edge(s[0], s[1], s[2][0], s[2][1]);
+            if (Math.abs(area) < 1e-12) continue;
+            int x0 = (int) Math.max(0, Math.floor(Math.min(s[0][0], Math.min(s[1][0], s[2][0])))), x1 = (int) Math.min(w - 1, Math.ceil(Math.max(s[0][0], Math.max(s[1][0], s[2][0]))));
+            int y0 = (int) Math.max(0, Math.floor(Math.min(s[0][1], Math.min(s[1][1], s[2][1])))), y1 = (int) Math.min(h - 1, Math.ceil(Math.max(s[0][1], Math.max(s[1][1], s[2][1]))));
+            double light = .55 + .45 * shade(t.normal);
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++) {
+                    double px = x + .5, py = y + .5;
+                    double w0 = edge(s[1], s[2], px, py) / area, w1 = edge(s[2], s[0], px, py) / area, w2 = edge(s[0], s[1], px, py) / area;
+                    if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+                    double z = w0 * s[0][2] + w1 * s[1][2] + w2 * s[2][2];
+                    if (z >= zbuf[y * w + x]) continue;
+                    int under = image.getRGB(x, y), rgb = 0;
+                    for (int shift = 16; shift >= 0; shift -= 8) {
+                        double src = (t.ghost >> shift & 255) * light, dst = under >> shift & 255;
+                        rgb |= (int) Math.min(255, GHOST_ALPHA * src + (1 - GHOST_ALPHA) * dst) << shift;
+                    }
+                    image.setRGB(x, y, rgb);
+                }
         }
         ImageIO.write(image, "png", new File(file));
     }

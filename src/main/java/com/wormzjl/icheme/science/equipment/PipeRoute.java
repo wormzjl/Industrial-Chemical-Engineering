@@ -461,7 +461,7 @@ public final class PipeRoute {
      * ({@link #turns}); without these, every path with as few turns would tie with the cheapest, and the search would
      * expand them all.
      *
-     * <p>Rack runs are boxes of rack cells in a row along their facing's axis; a cell's distance to a box is at most its
+     * <p>Rack runs are boxes of rack cells in a row along their run's axis (a vertical cell's is up); a cell's distance to a box is at most its
      * distance to any rack cell in it. Racks with no room for the line are left out: the line cannot enter them.</p>
      */
     private record Estimate(Cell goal, List<int[]> runs, int goalToRack) {
@@ -471,7 +471,7 @@ public final class PipeRoute {
                 var r = room.apply(cell);
                 if (r.admit != Admit.RACK || opened(r, line) == 0) continue;
                 int[] c = {cell.x, cell.y, cell.z};
-                int a = LineGeometry.axis(r.rack.facing());
+                int a = RackGeometry.runAxis(r.rack);
                 rows.computeIfAbsent(List.of(a, c[(a + 1) % 3], c[(a + 2) % 3]), k -> new ArrayList<>()).add(c[a]);
             }
             var runs = new ArrayList<int[]>();

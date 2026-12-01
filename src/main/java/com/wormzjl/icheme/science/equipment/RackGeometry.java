@@ -28,6 +28,12 @@ import static com.wormzjl.icheme.science.equipment.Mesh.*;
  *
  * <p>A cell's shape is decided once, when it is placed, from the racks whose runs point into it and the player's look
  * ({@link #placed}, RACK_JUNCTION_PLAN J1 and J2): straight, a corner, or a tee where a branch meets a run.</p>
+ *
+ * <p>A vertical cell (batch 2026-12-01-equipment-visual-refinements, VERTICAL_RACK_PLAN: L1, S2, J-a) is the tier
+ * turned on end: its run is world up, the tier's normal its horizontal facing, and every line's centre stands at
+ * mid-depth ({@link #tierHeight}), so a horizontal rack's mid-block risers and drops meet its lanes straight. Four legs
+ * stand round the row, with a guide frame every third block face counted in world height ({@link #steel}). Everything
+ * written canonically below serves both forms through {@link Rack#world} and {@link Rack#canonical}.</p>
  */
 public final class RackGeometry {
     public static final int POSITIONS = 4, MAX_WIDTH = 4;
@@ -45,14 +51,21 @@ public final class RackGeometry {
      * whose run passes from its left face to its right, and whose branch leaves through its front.
      */
     public static final int STRAIGHT = 0, BACK_LEFT = 1, BACK_RIGHT = 2, FRONT_LEFT = 3, FRONT_RIGHT = 4, TEE = 5;
+    /** A vertical cell: a straight run up, its row across its horizontal facing (appended after the horizontal shapes). */
+    public static final int VERTICAL = 6;
+    /** A look steeper than this many degrees above or below the horizon places a vertical cell (owner D4, VERTICAL_RACK_PLAN 3.4). */
+    public static final double STEEP = 60;
     /**
      * The drawn steel bits ({@link #steel}): a bent in the back face's plane and in the front's; a rack stands on the cell
      * (its columns run on up); a rack beside it joins it on the left and on the right; it stands on the ground, not on a
      * rack (pedestals); the bent at the back and at the front is a run's end, or faces a junction (a whole bent, not half
-     * of one shared with the next cell); and its side braces rise from the back (they alternate block by block).
+     * of one shared with the next cell); and its side braces rise from the back (they alternate block by block). A
+     * vertical cell reads them along its run: a guide frame in its bottom and top face planes, a tower beside it joins
+     * it, a frame at the tower's bottom or top end is whole; {@link #TOWER}: a horizontal cell carries a tower (posts at
+     * its four corners up to its top).
      */
     public static final int BENT_BACK = 1, BENT_FRONT = 2, STACKED = 4, LEFT_JOINED = 8, RIGHT_JOINED = 16, GROUNDED = 32, END_BACK = 64, END_FRONT = 128, RISING = 256,
-            STEEL = 511;
+            TOWER = 512, STEEL = 1023;
     /** The canonical faces a block face is to a rack cell. */
     static final int FRONT = 0, BACK = 1, LEFT = 2, RIGHT = 3, TOP = 4, BOTTOM = 5;
     private static final double S = LineGeometry.OFFSET, EPS = 1e-9;
@@ -66,7 +79,7 @@ public final class RackGeometry {
      */
     public record Rack(int facing, int corner, int steel, int beam) {
         public Rack {
-            if (facing < 2 || facing > 5 || corner < STRAIGHT || corner > TEE || (steel & ~STEEL) != 0 || beam < 2 || beam > BEAM_TOP)
+            if (facing < 2 || facing > 5 || corner < STRAIGHT || corner > VERTICAL || (steel & ~STEEL) != 0 || beam < 2 || beam > BEAM_TOP)
                 throw new IllegalArgumentException("Invalid rack frame");
         }
 
@@ -102,12 +115,33 @@ public final class RackGeometry {
             return (steel & RISING) != 0;
         }
 
+        /** A horizontal cell a tower stands on ({@link #TOWER}). */
+        public boolean tower() {
+            return (steel & TOWER) != 0;
+        }
+
+        /** A vertical cell: its run is world up. */
+        public boolean vertical() {
+            return corner == VERTICAL;
+        }
+
+        /** The run's front face: the facing, or up in a vertical cell. */
         public int front() {
-            return facing;
+            return vertical() ? 1 : facing;
         }
 
         public int back() {
-            return facing ^ 1;
+            return front() ^ 1;
+        }
+
+        /** The face over the tier, where a riser leaves: up, or the facing in a vertical cell. */
+        public int top() {
+            return vertical() ? facing : 1;
+        }
+
+        /** The face under the tier, where a drop leaves: down, or the face opposite the facing in a vertical cell. */
+        public int bottom() {
+            return top() ^ 1;
         }
 
         public int left() {
@@ -128,7 +162,7 @@ public final class RackGeometry {
 
         /** A corner or a tee: lanes turn in it, and the straight racks next to it stand a whole bent against it. */
         public boolean junction() {
-            return corner != STRAIGHT;
+            return cornered() || tee();
         }
 
         /** A corner's end face, where its lanes run in from the run. */
@@ -143,13 +177,37 @@ public final class RackGeometry {
 
         /** Canonical face {@link #FRONT} to {@link #BOTTOM} of block face {@code face}. */
         int canonical(int face) {
-            if (face == 1) return TOP;
-            if (face == 0) return BOTTOM;
+            if (face == top()) return TOP;
+            if (face == bottom()) return BOTTOM;
             return face == front() ? FRONT : face == back() ? BACK : face == left() ? LEFT : RIGHT;
         }
 
-        /** The block coordinates of canonical point (u, y, w). */
+        /**
+         * The block coordinates of canonical point (u, y, w). A vertical cell lays the horizontal frame of its facing on
+         * end: w (along the run) is world height, y (the tier's normal) runs along the facing.
+         */
         public double[] world(double u, double y, double w) {
+            if (vertical()) {
+                var plan = plan(u, 0, y);
+                return new double[]{plan[0], w, plan[2]};
+            }
+            return plan(u, y, w);
+        }
+
+        /** The canonical point (u, y, w) of block coordinates (x, y, z): {@link #world}'s inverse. */
+        public double[] local(double x, double y, double z) {
+            double u, w;
+            switch (facing) {
+                case 2 -> { u = x; w = 1 - z; }
+                case 3 -> { u = 1 - x; w = z; }
+                case 4 -> { u = 1 - z; w = 1 - x; }
+                default -> { u = z; w = x; }
+            }
+            return vertical() ? new double[]{u, w, y} : new double[]{u, y, w};
+        }
+
+        /** The horizontal frame's block coordinates of canonical (u, y, w) for this facing. */
+        private double[] plan(double u, double y, double w) {
             return switch (facing) {
                 case 2 -> new double[]{u, y, 1 - w};
                 case 3 -> new double[]{1 - u, y, w};
@@ -226,6 +284,20 @@ public final class RackGeometry {
         return resting * S + outside / 2 + CLEARANCE <= 1 + EPS ? resting : 16;
     }
 
+    /**
+     * A tier line's centre in a cell, in 1/32 m steps from the tier's bottom face: resting on the beam ({@link #height})
+     * on a horizontal rack; at mid-depth, 16, in a vertical cell, where a horizontal rack's mid-block riser meets it
+     * whatever its size (L1).
+     */
+    public static int tierHeight(Rack rack, double outside) {
+        return rack.vertical() ? 16 : height(outside);
+    }
+
+    /** The beams' top in {@code rack} with {@code lanes}: {@link #beam(List)} on a horizontal rack; a vertical cell has no beam. */
+    public static int beam(Rack rack, List<Lane> lanes) {
+        return rack.vertical() ? BEAM_TOP : beam(lanes);
+    }
+
     /** The beams' top in a cell with {@code lanes}: {@link #BEAM_TOP}, or just beneath the lowest tier line where one sits lower. */
     public static int beam(List<Lane> lanes) {
         int top = BEAM_TOP;
@@ -298,7 +370,36 @@ public final class RackGeometry {
      * by side make no junctions.
      */
     public static Rack placed(Neighbours around, int look, boolean sneaking) {
-        if (sneaking) return new Rack(look, STRAIGHT);
+        return placed(around, look, false, sneaking);
+    }
+
+    /** Whether a look {@code pitch} degrees above or below the horizon places a vertical cell ({@link #STEEP}). */
+    public static boolean steep(double pitch) {
+        return Math.abs(pitch) > STEEP;
+    }
+
+    /**
+     * The shape a rack placed with the player looking {@code look}, {@code steep}ly or not ({@link #steep}), takes
+     * (VERTICAL_RACK_PLAN 3.4, owner D4: one item). A vertical cell where the look is steep, or, not sneaking, where a
+     * vertical cell stands directly below or above (the tower goes on). It faces the tower below (else above) it; else
+     * a straight horizontal rack below (else above), or that rack's opposite where the look is, so that its row meets
+     * the rack's positions; else the look; sneaking, the look. Otherwise a horizontal cell, as {@link #placed(Neighbours, int, boolean)}
+     * has it; one with no feed on or under a tower (sneaking too) runs along the tower's facing axis, so that its
+     * risers meet the tower's row.
+     */
+    public static Rack placed(Neighbours around, int look, boolean steep, boolean sneaking) {
+        var tower = vertical(around.rack(0)) ? around.rack(0) : vertical(around.rack(1)) ? around.rack(1) : null;
+        if (steep || tower != null && !sneaking) {
+            if (sneaking) return new Rack(look, VERTICAL);
+            if (tower != null) return new Rack(tower.facing, VERTICAL);
+            for (int face = 0; face < 2; face++) {
+                var rack = around.rack(face);
+                if (rack != null && rack.corner == STRAIGHT) return new Rack(aligned(rack.facing, look), VERTICAL);
+            }
+            return new Rack(look, VERTICAL);
+        }
+        int alone = tower == null ? look : aligned(tower.facing, look);
+        if (sneaking) return new Rack(alone, STRAIGHT);
         int feeds = 0;
         for (int face = 2; face < 6; face++) {
             var neighbour = around.rack(face);
@@ -306,6 +407,7 @@ public final class RackGeometry {
         }
         int first = Integer.numberOfTrailingZeros(feeds), last = 31 - Integer.numberOfLeadingZeros(feeds);
         return switch (Integer.bitCount(feeds)) {
+            case 0 -> new Rack(alone, STRAIGHT);
             case 1 -> LineGeometry.axis(first) == LineGeometry.axis(look) ? new Rack(look, STRAIGHT) : joining(look, look, first);
             case 2 -> last != (first ^ 1) ? joining(look, first, last) : LineGeometry.axis(look) != LineGeometry.axis(first) ? new Rack(look, TEE) : new Rack(look, STRAIGHT);
             case 3 -> {
@@ -315,6 +417,15 @@ public final class RackGeometry {
             }
             default -> new Rack(look, STRAIGHT);
         };
+    }
+
+    private static boolean vertical(@Nullable Rack rack) {
+        return rack != null && rack.vertical();
+    }
+
+    /** {@code facing}'s axis: the look where it lies on it, else {@code facing}. */
+    private static int aligned(int facing, int look) {
+        return LineGeometry.axis(look) == LineGeometry.axis(facing) ? look : facing;
     }
 
     /** The corner facing {@code facing} that joins faces {@code a} and {@code b}: one on its run's axis (its end), one across (its side). */
@@ -332,17 +443,39 @@ public final class RackGeometry {
      * run's axis beside it joins it. Every cell: pedestals where no rack stands under it; side braces alternating by block.
      */
     public static int steel(Neighbours around, Rack rack, int along, int previous) {
+        if (rack.vertical()) return towerSteel(around, rack, along, previous);
         int out = bit(around, 1, STACKED, previous, r -> r != null) | bit(around, 0, GROUNDED, previous, r -> r == null);
         if (Math.floorMod(along, 2) == 0) out |= RISING;
         if (rack.junction()) return out;
+        out |= bit(around, 1, TOWER, previous, RackGeometry::vertical);
         // The bent face is the low face of the block at along % 3 == 0, the high face of the block before it.
         boolean up = rack.facing == 3 || rack.facing == 5;
         if (Math.floorMod(along, 3) == 0) out |= up ? BENT_BACK : BENT_FRONT;
         if (Math.floorMod(along, 3) == 2) out |= up ? BENT_FRONT : BENT_BACK;
-        Predicate<Rack> end = r -> r == null || r.junction() || LineGeometry.axis(r.facing) != LineGeometry.axis(rack.facing);
+        Predicate<Rack> end = r -> r == null || r.corner != STRAIGHT || LineGeometry.axis(r.facing) != LineGeometry.axis(rack.facing);
         out |= bit(around, rack.back(), BENT_BACK | END_BACK, previous, end);
         out |= bit(around, rack.front(), BENT_FRONT | END_FRONT, previous, end);
-        Predicate<Rack> beside = r -> r != null && !r.junction() && LineGeometry.axis(r.facing) == LineGeometry.axis(rack.facing);
+        Predicate<Rack> beside = r -> r != null && r.corner == STRAIGHT && LineGeometry.axis(r.facing) == LineGeometry.axis(rack.facing);
+        out |= bit(around, rack.left(), LEFT_JOINED, previous, beside);
+        out |= bit(around, rack.right(), RIGHT_JOINED, previous, beside);
+        return out;
+    }
+
+    /**
+     * A vertical cell's steel ({@code along} its world height): a guide frame at every third block face, half in each
+     * cell's face plane (owner D3), and a whole one at the tower's bottom and top, where no vertical cell continues it;
+     * pedestals where nothing stands under it; a tower beside it along its row joins it; its side braces alternate by
+     * block.
+     */
+    private static int towerSteel(Neighbours around, Rack rack, int along, int previous) {
+        int out = bit(around, 0, GROUNDED, previous, r -> r == null);
+        if (Math.floorMod(along, 2) == 0) out |= RISING;
+        if (Math.floorMod(along, 3) == 0) out |= BENT_BACK;
+        if (Math.floorMod(along, 3) == 2) out |= BENT_FRONT;
+        Predicate<Rack> end = r -> !vertical(r);
+        out |= bit(around, 0, BENT_BACK | END_BACK, previous, end);
+        out |= bit(around, 1, BENT_FRONT | END_FRONT, previous, end);
+        Predicate<Rack> beside = r -> vertical(r) && LineGeometry.axis(r.facing) == LineGeometry.axis(rack.facing);
         out |= bit(around, rack.left(), LEFT_JOINED, previous, beside);
         out |= bit(around, rack.right(), RIGHT_JOINED, previous, beside);
         return out;
@@ -387,12 +520,13 @@ public final class RackGeometry {
     /**
      * Whether a cell of {@code rack}'s shape takes {@code option} for a line {@code width} positions wide: in a straight
      * cell a lane leaves above or below the tier only one position wide; a corner's lanes stay on the tier; a tee's lie on
-     * its three legs, any width.
+     * its three legs, any width; a vertical cell's lanes stay on its tier too, any width (no crossings and nothing in
+     * front of or behind its row: nothing needs them to rise).
      */
     static boolean takes(Rack rack, int option, int width) {
         if (!takes(option, width)) return false;
         if (rack.tee()) return tier(option);
-        if (rack.cornered()) return tier(option) && level(option) == TIER;
+        if (rack.cornered() || rack.vertical()) return tier(option) && level(option) == TIER;
         return !tier(option) || level(option) == TIER || width == 1;
     }
 
@@ -449,13 +583,23 @@ public final class RackGeometry {
         return out;
     }
 
-    /** The levels a lane uses, a bit each (1 upper, 2 lower): a riser through the top or bottom face, a side arm over or under the tier, a crossing. */
+    /** The levels a lane passes along over or under the tier, a bit each (1 upper, 2 lower): a side arm over or under the tier, a crossing. */
     static int levels(Rack rack, Lane lane) {
         int level = level(lane.option);
-        if (!tier(lane.option) || level != TIER) return level == ABOVE ? 1 : 2;
+        return !tier(lane.option) || level != TIER ? level == ABOVE ? 1 : 2 : 0;
+    }
+
+    /**
+     * The levels a tier lane turns into out of the tier at its own position, a bit each: a riser through the face over the
+     * tier (1), a drop through the face under it (2). Risers share their level with other risers, and drops with drops,
+     * as their positions are already their own, so up to four lines turn up out of one cell side by side (VERTICAL_RACK_PLAN
+     * 3.2, owner D5); never with a lane passing along that level.
+     */
+    static int turns(Rack rack, Lane lane) {
+        if (!tier(lane.option) || level(lane.option) != TIER) return 0;
         int out = 0;
-        if ((lane.arms >> 1 & 1) != 0) out |= 1;
-        if ((lane.arms & 1) != 0) out |= 2;
+        if ((lane.arms >> rack.top() & 1) != 0) out |= 1;
+        if ((lane.arms >> rack.bottom() & 1) != 0) out |= 2;
         return out;
     }
 
@@ -477,18 +621,21 @@ public final class RackGeometry {
 
     /**
      * Whether {@code lane} fits a cell beside {@code lanes}: it suits the cell; it takes no position another lane takes or
-     * passes over flat, nor passes over one flat; it shares no level; and every tier line of the cell clears any line at
-     * a crossing level by the clearance: at the upper level lines up to about 10" pass under, at the lower every line
-     * resting on the beam passes over (a line on a lowered beam closes it). A tee's lanes keep to their legs ({@link #room}).
+     * passes over flat, nor passes over one flat; it shares a level only with lanes turning the same way out of the tier
+     * ({@link #turns}); and every tier line of the cell clears any line at a crossing level by the clearance: at the
+     * upper level lines up to about 10" pass under, at the lower every line resting on the beam passes over (a line on a
+     * lowered beam closes it). A tee's lanes keep to their legs ({@link #room}).
      */
     public static boolean fits(Rack rack, List<Lane> lanes, Lane lane) {
         if (!valid(rack, lane.option, lane.width, lane.arms)) return false;
         if (rack.tee()) return room(lanes, lane.option, lane.width);
-        int own = own(lane), shadow = shadow(rack, lane), levels = levels(rack, lane);
-        // A flat side arm passes over the stringer at the side: only a line resting on the beam clears it.
-        if (flat(rack, lane) && bottom(lane.diameter()) < BEAM_TOP * S - EPS) return false;
+        int own = own(lane), shadow = shadow(rack, lane), levels = levels(rack, lane), turns = turns(rack, lane);
+        // A flat side arm passes over the stringer at the side: only a line resting on the beam clears it. A vertical cell
+        // has no stringer: its side exits pass between its legs at mid-height.
+        if (!rack.vertical() && flat(rack, lane) && bottom(lane.diameter()) < BEAM_TOP * S - EPS) return false;
         for (var other : lanes) {
-            if ((own & (own(other) | shadow(rack, other))) != 0 || (shadow & own(other)) != 0 || (levels & levels(rack, other)) != 0) return false;
+            if ((own & (own(other) | shadow(rack, other))) != 0 || (shadow & own(other)) != 0) return false;
+            if ((levels & (levels(rack, other) | turns(rack, other))) != 0 || (turns & levels(rack, other)) != 0) return false;
             if (!apart(other, lane) || !apart(lane, other)) return false;
         }
         return true;
@@ -511,7 +658,7 @@ public final class RackGeometry {
         }
         int level = level(option) == ABOVE ? 1 : 2;
         for (var other : lanes) {
-            if ((levels(rack, other) & level) != 0) return false;
+            if (((levels(rack, other) | turns(rack, other)) & level) != 0) return false;
             if (tier(other.option) && (level == 1 ? !clears(other.diameter(), outside) : !clearsUnder(other.diameter(), outside))) return false;
         }
         return true;
@@ -529,6 +676,11 @@ public final class RackGeometry {
         return (runs(rack) >> face & 1) != 0;
     }
 
+    /** The world axis (0 x, 1 y, 2 z) a straight cell's run lies along: its facing's, or y in a vertical cell. */
+    public static int runAxis(Rack rack) {
+        return LineGeometry.axis(rack.front());
+    }
+
     // ---- aiming ----------------------------------------------------------------------------------------------------
 
     /**
@@ -541,19 +693,27 @@ public final class RackGeometry {
 
     /**
      * The slot a player aims at on a rack cell (owner 2026-10-26, "Aim on the tier"), {@code point} being where the
-     * crosshair crosses the tier, cell-local. The run face nearest the point in plan is where the line passes through to
-     * its route; of the tier lanes from that face to another run face (on along the run; a corner's bend; a tee's run or
+     * crosshair crosses the tier, cell-local. The run face nearest the point in plan (in a vertical cell, in its row's
+     * plane: the lower or upper half) is where the line passes through to its route; of the tier lanes from that face to another run face (on along the run; a corner's bend; a tee's run or
      * turn), the free one whose centre line passes nearest the point in plan, for a line of {@code outside}; with none
      * free, the nearest that suits the cell, not fitting. Exits over, under or out of the side stay the route's. Null
      * where the cell takes no lane that wide.
      */
     public static @Nullable Aim aim(Rack rack, List<Lane> lanes, double outside, double[] point) {
         int code = PipeSizes.code(outside), width = width(PipeSizes.outsideOf(code)), runs = runs(rack), through = -1;
+        // In the run's plane (the plan of a horizontal cell, the row's plane of a vertical one), canonical u and w.
+        var local = rack.local(point[0], point[1], point[2]);
         double most = -Double.MAX_VALUE;
-        for (int face = 2; face < 6; face++) {
-            var step = LineGeometry.STEPS[face];
-            double toward = (point[0] - .5) * step[0] + (point[2] - .5) * step[2];
-            if ((runs >> face & 1) != 0 && toward > most + EPS) {
+        for (int face = 0; face < 6; face++) {
+            if ((runs >> face & 1) == 0) continue;
+            double toward = switch (rack.canonical(face)) {
+                case FRONT -> local[2] - .5;
+                case BACK -> .5 - local[2];
+                case LEFT -> .5 - local[0];
+                case RIGHT -> local[0] - .5;
+                default -> -Double.MAX_VALUE;
+            };
+            if (toward > most + EPS) {
                 most = toward;
                 through = face;
             }
@@ -562,12 +722,12 @@ public final class RackGeometry {
         double nearest = Double.MAX_VALUE;
         for (int option = 0; option < OPTIONS; option++) {
             if (!tier(option) || !rack.tee() && level(option) != TIER) continue;
-            for (int open = 2; open < 6; open++) {
+            for (int open = 0; open < 6; open++) {
                 int arms = 1 << through | 1 << open;
                 if (open == through || (runs >> open & 1) == 0 || !valid(rack, option, width, arms)) continue;
                 var lane = new Lane(option, width, arms, 0, code);
                 boolean fits = open(rack, lanes, option, width, PipeSizes.outsideOf(code)) && fits(rack, lanes, lane);
-                double distance = planDistance(path(rack, lane), point);
+                double distance = planDistance(rack, path(rack, lane), point);
                 if (best == null || fits && !best.fits || fits == best.fits && distance < nearest - EPS) {
                     best = new Aim(option, through, open, fits);
                     nearest = distance;
@@ -575,6 +735,25 @@ public final class RackGeometry {
             }
         }
         return best;
+    }
+
+    /**
+     * The distance in the run's plane from {@code point} to the centre line {@code path}: in plan (x and z) on a
+     * horizontal rack, in the row's plane (across and up) in a vertical cell.
+     */
+    private static double planDistance(Rack rack, List<double[]> path, double[] point) {
+        if (rack.vertical()) {
+            var flat = new ArrayList<double[]>(path.size());
+            for (var p : path) flat.add(inRow(rack, p));
+            return planDistance(flat, inRow(rack, point));
+        }
+        return planDistance(path, point);
+    }
+
+    /** A vertical cell's point in its row's plane, as (across, 0, up), the plan {@link #planDistance(List, double[])} reads. */
+    private static double[] inRow(Rack rack, double[] point) {
+        var local = rack.local(point[0], point[1], point[2]);
+        return new double[]{local[0], 0, local[2]};
     }
 
     /** The distance in plan (x and z) from {@code point} to the centre line {@code path}. */
@@ -661,7 +840,7 @@ public final class RackGeometry {
         double mid = .5;
         if (!tier(option)) return !side(c) ? null : new double[]{c == LEFT ? 0 : 1, (option == crossing(ABOVE) ? UPPER : LOWER) * S, mid};
         int level = level(option);
-        double u = centre(position(option), width), h = height(outside) * S;
+        double u = centre(position(option), width), h = tierHeight(rack, outside) * S;
         if (rack.cornered()) {
             if (face == rack.end()) return new double[]{u, h, c == BACK ? 0 : 1};
             if (face != rack.side()) return null;
@@ -766,11 +945,11 @@ public final class RackGeometry {
      * a lane joined straight through a straight cell, every {@link LineGeometry#SPOOL} blocks as a pipe is, staggered
      * three blocks a position (owner 2026-10-26: flanges "staggered, off steel"), so that lanes side by side never
      * flange in one block; where the pair finds no room clear of the cell's steel ({@link #spoolAt}), the line runs on
-     * welded to the next.
+     * welded to the next. A tower's lines run welded through it: its guide stops stand where a spool's flanges would.
      */
     public static boolean spool(Rack rack, Lane lane, int along) {
         int arms = runs(rack);
-        return !rack.junction() && tier(lane.option) && level(lane.option) == TIER && lane.arms == arms && lane.joined == arms
+        return !rack.junction() && !rack.vertical() && tier(lane.option) && level(lane.option) == TIER && lane.arms == arms && lane.joined == arms
                 && Math.floorMod(along - 3 * position(lane.option), LineGeometry.SPOOL) == 0 && spoolAt(rack, lane) >= 0;
     }
 
@@ -993,6 +1172,45 @@ public final class RackGeometry {
         return m.cell(0, 0, 0);
     }
 
+    /**
+     * What a rack placement's preview draws, cell-local (VERTICAL_RACK_PLAN 3.4, owner D4): the frame the rack would stand
+     * with, the bars of its row's positions 1 to 3, and the marks: position 0's bar and an arrow along its facing.
+     */
+    public record Preview(List<Polygon> frame, List<Polygon> row, List<Polygon> marks) {
+    }
+
+    /**
+     * The preview of {@code rack} (its frame with its steel bits): its steel; a thin bar along the run at each position,
+     * lying on the beam of a horizontal cell, on the row's plane of a vertical one; position 0's bar and an arrow along the
+     * facing among the marks, so that the player sees the form, the row and the facing before the click.
+     */
+    public static Preview preview(Rack rack) {
+        var row = new Mesh();
+        var marks = new Mesh();
+        double y0 = rack.vertical() ? 15.5 : BEAM_TOP, y1 = y0 + 1;
+        for (int p = 0; p < POSITIONS; p++) {
+            double u = centre(p, 1) / S;
+            var b = box(rack, u - .5, u + .5, y0, y1, 1, 31);
+            (p == 0 ? marks : row).box(new double[]{b[0], b[1], b[2]}, new double[]{b[3], b[4], b[5]}, ALL_FACES, Material.STEELWORK);
+        }
+        // The arrow: along the run over the tier of a horizontal cell, along the facing at mid-height in a vertical one.
+        double[] tail, tip, barbLeft, barbRight;
+        if (rack.vertical()) {
+            tail = new double[]{16, 4, 16.5};
+            tip = new double[]{16, 28, 16.5};
+            barbLeft = new double[]{12, 22, 16.5};
+            barbRight = new double[]{20, 22, 16.5};
+        } else {
+            tail = new double[]{16, BEAM_TOP + 3.5, 6};
+            tip = new double[]{16, BEAM_TOP + 3.5, 28};
+            barbLeft = new double[]{12, BEAM_TOP + 3.5, 22};
+            barbRight = new double[]{20, BEAM_TOP + 3.5, 22};
+        }
+        for (var from : new double[][]{tail, barbLeft, barbRight})
+            marks.bar(rack.world(from[0] * S, from[1] * S, from[2] * S), rack.world(tip[0] * S, tip[1] * S, tip[2] * S), S, UP_AXIS, Material.STEELWORK);
+        return new Preview(polygons(rack, List.of()), row.cell(0, 0, 0), marks.cell(0, 0, 0));
+    }
+
     /** The boxes of a cell's steel a player collides with and aims at, block-local {lo x, lo y, lo z, hi x, hi y, hi z}. */
     public static List<double[]> members(Rack rack) {
         return steelwork(rack, List.of()).solid;
@@ -1013,7 +1231,8 @@ public final class RackGeometry {
      */
     static Steelwork steelwork(Rack rack, List<Lane> lanes) {
         var frame = new Framing(rack);
-        if (rack.junction()) frame.junction();
+        if (rack.vertical()) frame.tower(lanes);
+        else if (rack.junction()) frame.junction();
         else frame.straight(lanes);
         return new Steelwork(List.copyOf(frame.drawn), List.copyOf(frame.solid));
     }
@@ -1074,6 +1293,10 @@ public final class RackGeometry {
                     box(u0, u1, beam - .8, beam, w0, w0 + 2);
                     box(u0, u1, beam - 2.5, beam - .8, plane == 0 ? 0 : 31.2, plane == 0 ? .8 : 32);
                     solid(u0, u1, beam - 2.5, beam, w0, w0 + 2);
+                } else if (rack.tower()) {
+                    // A tower stands on the cell: posts at this face's corners too, up to the top, under its legs.
+                    if (left) member(.5, 3.25, 0, top, w0, w0 + 2, Material.STEELWORK);
+                    if (right) member(28.75, 31.5, 0, top, w0, w0 + 2, Material.STEELWORK);
                 }
             }
             // Channels along the outer sides at the beam, the web outside and the flanges in. The flanges stop 2.75/32
@@ -1095,6 +1318,77 @@ public final class RackGeometry {
             }
             if (plain && bottom >= 2)
                 bar(new double[]{rising ? 4.5 : 27.5, bottom - .7, 2.5}, new double[]{rising ? 27.5 : 4.5, bottom - .7, 29.5}, 1.1);
+        }
+
+        /**
+         * A vertical cell's steel (VERTICAL_RACK_PLAN 3.3, S2), canonical u across the row, y the depth along the facing, w
+         * up: four H legs {@link #COLUMN} square at the corners, on base plates and pedestals where nothing stands under the
+         * cell; a guide frame of four beams round the cell in each face plane its bits name (2 deep where it is half of one
+         * shared with the next cell, 3.5 at the tower's ends); at a frame, a guide stop from the front and from the back beam
+         * to each lane that runs straight through the cell and on through that face, 1/64 m off its pipe; at the tower's bottom a pair of support lugs on
+         * each lane that rises straight up through it from below, resting on the frame (the lines' weight is taken there); a diagonal brace in
+         * each side plane, its direction alternating by block, left out where a lane leaves through that side. A tower beside
+         * it on the left stands the shared legs; the right side always has them. Stops, lugs and braces are drawn only.
+         */
+        void tower(List<Lane> lanes) {
+            boolean left = (rack.sides() & 1) == 0;
+            double foot = rack.grounded() ? PEDESTAL + PLATE : 0;
+            int used = 0;
+            for (var lane : lanes) used |= lane.arms;
+            for (double u0 : new double[]{0, 32 - COLUMN})
+                for (double y0 : new double[]{0, 32 - COLUMN}) {
+                    if (u0 == 0 && !left) continue;
+                    leg(u0, y0, foot);
+                    if (rack.grounded()) {
+                        double pu = u0 == 0 ? 0 : 32 - FOOT, py = y0 == 0 ? 0 : 32 - FOOT;
+                        member(pu, pu + FOOT, py, py + FOOT, 0, PEDESTAL, Material.CONCRETE);
+                        member(u0 - (u0 == 0 ? 0 : .4), u0 + COLUMN + (u0 == 0 ? .4 : 0), y0 - (y0 == 0 ? 0 : .4), y0 + COLUMN + (y0 == 0 ? .4 : 0), PEDESTAL, foot, Material.STEELWORK);
+                    }
+                }
+            double u0 = left ? COLUMN : 0, u1 = 32 - COLUMN;
+            for (int plane = 0; plane < 2; plane++) {
+                if ((rack.bents() >> plane & 1) == 0) continue;
+                boolean end = (rack.ends() >> plane & 1) != 0;
+                // A whole frame 3.5 deep, so that the largest line (0.734 m) leaving at mid-height clears it by the clearance; at
+                // the bottom it lies at grade between the pedestals.
+                double depth = end ? 3.5 : 2, w0 = plane == 0 ? 0 : 32 - depth, w1 = w0 + depth;
+                int face = plane == 0 ? rack.back() : rack.front();
+                // Four beams round the cell between the legs: the front and back ones along the row, the side ones across it.
+                towerMember(u0, u1, .25, 2.75, w0, w1);
+                towerMember(u0, u1, 29.25, 31.75, w0, w1);
+                if (left) towerMember(.25, 2.75, COLUMN, 32 - COLUMN, w0, w1);
+                towerMember(29.25, 31.75, COLUMN, 32 - COLUMN, w0, w1);
+                for (var lane : lanes) {
+                    // Guides and lugs on a line that goes on straight through the cell: one turning out at mid-height bends
+                    // across them (a 28" line's bend comes within 2.3/32 of its centre of curvature, at the frame's corner).
+                    if ((lane.joined >> face & 1) == 0 || lane.arms != (1 << rack.front() | 1 << rack.back())) continue;
+                    double c = centre(position(lane.option), lane.width) / S, r = lane.diameter() / 2 / S;
+                    boolean base = plane == 0 && end;
+                    // Guide stops within the frame; at the tower's base, taller support lugs on top of it.
+                    double s0 = base ? w1 : w0, s1 = base ? w1 + 3 : w1, half = base ? .8 : .6;
+                    if (16 - r - .5 > 2.75) box(c - half, c + half, 2.75, 16 - r - .5, s0, s1);
+                    if (16 + r + .5 < 29.25) box(c - half, c + half, 16 + r + .5, 29.25, s0, s1);
+                }
+            }
+            boolean rising = rack.rising();
+            for (int side = 0; side < 2; side++) {
+                if (side == 0 && !left || (used >> (side == 0 ? rack.left() : rack.right()) & 1) != 0) continue;
+                double u = side == 0 ? 1.9 : 30.1, lo = foot + 4.5, hi = 27.5;
+                bar(new double[]{u, COLUMN, rising ? lo : hi}, new double[]{u, 32 - COLUMN, rising ? hi : lo}, 1.4);
+            }
+        }
+
+        /** A tower leg: an H column {@link #COLUMN} square at canonical corner (u0, y0), its flanges towards the sides, from {@code w0} up. */
+        private void leg(double u0, double y0, double w0) {
+            box(u0, u0 + FLANGE, y0, y0 + COLUMN, w0, 32);
+            box(u0 + COLUMN - FLANGE, u0 + COLUMN, y0, y0 + COLUMN, w0, 32);
+            box(u0 + FLANGE, u0 + COLUMN - FLANGE, y0 + COLUMN / 2 - .5, y0 + COLUMN / 2 + .5, w0, 32);
+            solid(u0, u0 + COLUMN, y0, y0 + COLUMN, w0, 32);
+        }
+
+        /** A beam of a tower's guide frame, drawn and collided with. */
+        private void towerMember(double u0, double u1, double y0, double y1, double w0, double w1) {
+            member(u0, u1, y0, y1, w0, w1, Material.STEELWORK);
         }
 
         void junction() {
