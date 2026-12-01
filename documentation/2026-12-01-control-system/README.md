@@ -20,6 +20,11 @@ Status: **Planned.** The design waits for the owner's decisions (plan section 15
 - 2026-12-01: owner, "all need physical connection": hack H7 withdrawn and D7 decided (no link without a cable); the
   substation redrawn with incomer and feeder terminals, each metered and switched, so it reads power only at itself.
 
+- 2026-12-01: owner, "Data cable" for a motor and its machine; then "start by prototyping the controller". Design sheets
+  of the controller's screen from `tools/heat-gui-renders/ControlPrototypes.java` (nothing built): the Program page in
+  the simulator's frame with case 1 and case 2, the small windows, the Simple page, the block list; both themes. The
+  sheets are in the worktree's `tmp/control-prototypes/` until the owner picks; no Gradle run, no test.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -30,6 +35,7 @@ Status: **Planned.** The design waits for the owner's decisions (plan section 15
 ## Open items
 
 - The owner's decisions D1 to D6, D8 and D9 (D7 decided 2026-12-01).
+- The owner's view of the controller's design sheets (the frame, the blocks' look, the panel, the Simple page).
 - Three statements marked *candidate* in the plan, checked before their package's brief: a column's drift band and
   solve on a set point change; a pure liquid's volume without a flash; a column member pump's duty on the data bus.
 - A detailed brief and an approval for each work package.
