@@ -14,15 +14,21 @@ against its family's cues before you show it. Reuse the named parts.
 - **Dry screw vacuum pump:** a long finned or ribbed rotor casing, a gear end, a silencer on the discharge.
 - **Motor (LV, TEFC):** fins along the frame, a fan cowl, feet and a terminal box. **Large motor:** an octagonal stator, a
   top-hat cooler, a terminal box on the side.
-- **Generator, 2-pole above 20 MW (turbo):** a long horizontal cylindrical stator (octagonal is fine) with dished end shields
-  carrying the bearings; finned coolers on top; a small exciter housing at the non-drive end; an HV terminal box
-  underneath; its shaft at the turbine's height. No black windows.
+- **Generator up to 20 MW (alternator; owner's references 2026-12-01, genset and steam-turbine alternators):** a smooth
+  rolled cylindrical frame (no ribs, no panels); a large terminal box on top with its lid, bolted side covers and meters;
+  the drive-end adaptor wider than the frame, louvred all round; the non-drive end bell with a round louvred grille and a
+  bearing cap; louvred inlet patches by that end; cast feet; lifting eyes.
+- **Generator above 20 MW (turbo-generator; owner's power-station references 2026-12-01):** a smooth stator barrel; end
+  housings round above the axis and square below, standing on the foundation; end shields with heavy radial ribs and a
+  bolt circle; nothing on top (a hydrogen-cooled stator keeps its coolers inside; owner 2026-12-01); stiffened skirt panels; an oil line along the flank; the HV bushing box
+  underneath with its bushings down; the exciter on a louvred pedestal ahead of the non-drive end, its drum ribbed. No
+  black windows, no ribbed sprite over the whole machine.
 - **Steam turbine:** a horizontally split casing with its bolted flange row; a steam chest with the trip-and-throttle valve
   and governor housing; the exhaust nozzle. **Large (tandem):** HP, MP and LP casings in a row, a crossover pipe above,
   and a double-flow LP visibly wider than the MP.
-- **Gas turbine, industrial or aeroderivative package:** an enclosure with louvre bars and roof vent fans; a filter house
-  on the compressor end with filter rows (not a black face); an exhaust plenum box, a rectangular-to-round transition
-  and a tall stack with an open dark top and a rim.
+- **Gas turbine, industrial or aeroderivative package:** exposed on an open skid at every rating (owner, batch
+  2026-11-21-gas-turbine-model: no enclosure); a filter house on the compressor end with filter rows (not a black face);
+  an exhaust plenum box, a rectangular-to-round transition and a tall stack with an open dark top and a rim.
 - **Gas turbine, heavy-duty frame:** an open casing with its horizontal joint flange; a ring of 8 to 14 combustor cans
   angled out round the middle; a narrower compressor in front; an exhaust diffuser widening into the plenum; the filter
   house on its own steel with an inlet duct (and silencer band) down to the inlet plenum; a stack about 2 to 3 times the

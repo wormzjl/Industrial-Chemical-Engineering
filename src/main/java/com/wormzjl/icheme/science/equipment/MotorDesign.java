@@ -211,8 +211,8 @@ final class MotorDesign extends UnitDesign {
             }
             front = .35 + exciter;
             drive = front + length;
-            if (turbo) u.turboGenerator(a, y, front, across, length, exciter, deck);
-            else if (generator) u.largeGenerator(a, y, front, across, length, deck);
+            if (turbo) u.turboGenerator(a, y, front, across, length, exciter, deck, kw);
+            else if (generator) u.largeGenerator(a, y, front, across, length, deck, kw);
             else u.largeMotor(a, y, front, across, length, deck);
         }
         double face = Math.ceil(drive + .2 + rs - 1e-9);

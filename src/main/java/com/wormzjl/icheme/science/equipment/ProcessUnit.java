@@ -194,6 +194,10 @@ public final class ProcessUnit {
     static final double MOTOR_LOW_VOLTAGE = 400;
     /** A two-pole generator above this, kW, is drawn as a turbo-generator (owner P9 A). */
     static final double TURBO_GENERATOR = 20000;
+    /** A generator up to this, kW, is drawn as an alternator; a four-pole one above it has a box frame (owner references 2026-12-01). */
+    static final double ALTERNATOR_MAX = 3000;
+    /** A generator up to this, kW, is air-cooled (a four-pole box frame, a two-pole long housing); above it hydrogen-cooled (owner references 2026-12-01). */
+    static final double AIR_COOLED_MAX = 300000;
     /** A motor's or generator's plinth at grade and its baseplate, m. */
     static final double DRIVER_PLINTH = .2, DRIVER_BASEPLATE = .08;
 
@@ -1048,6 +1052,395 @@ public final class ProcessUnit {
     }
 
     /**
+     * A low-voltage generator: an {@link #alternator} on frame {@code f} (its axis from the drive end), body radius
+     * {@code r} from {@code z0} (the drive end) to {@code z1}, on a steel pedestal down to {@code floor}.
+     */
+    void generator(Frame f,double r,double z0,double z1,double floor) {
+        var o=f.origin();
+        alternator(o[0],o[1],o[2]-z1,o[2]-z0,r,floor,false);
+    }
+
+    /**
+     * A large four-pole generator of {@code kw}: up to {@link #ALTERNATOR_MAX} an {@link #alternator} on the base frame's
+     * beams, up to {@link #AIR_COOLED_MAX} a {@link #boxFrame}, above it a hydrogen-cooled {@link #turboBody}. The frame
+     * keeps the room K-A gave its terminal side, so no shaft block moves.
+     */
+    void largeGenerator(double x,double y,double z0,double across,double length,double floor,double kw){
+        double r=across/2,terminal=Math.min(1.2,.3+.2*across);
+        if(kw>AIR_COOLED_MAX)turboBody(x,y,z0,z0+length,r,0,floor);
+        else if(kw>ALTERNATOR_MAX)boxFrame(x,y,z0,z0+length,r,floor);
+        else alternator(x,y,z0,z0+length,r,floor,true);
+        framePoints.add(new double[]{x-(r+.4*terminal),y-.35*r+.7*terminal,z0+length/2+terminal/2});
+    }
+
+    /**
+     * A two-pole turbo-generator of {@code kw} (batch 2026-11-10-prime-movers, owner review T1) with its exciter
+     * {@code exciter} long ahead of its non-drive end: up to {@link #AIR_COOLED_MAX} {@link #airCooled}, above it a
+     * hydrogen-cooled {@link #turboBody}.
+     */
+    void turboGenerator(double x, double y, double z0, double across, double length, double exciter, double floor, double kw) {
+        if (kw > AIR_COOLED_MAX) turboBody(x, y, z0, z0 + length, across / 2, exciter, floor);
+        else airCooled(x, y, z0, z0 + length, across / 2, exciter, floor);
+    }
+
+    /**
+     * An industrial alternator (owner references 2026-12-01: genset and steam-turbine alternators of the LSA and Stamford
+     * form) along z at (x, y) from its non-drive end {@code zN} to its drive end {@code zD}, frame radius {@code r}:
+     * <ul>
+     * <li>a smooth rolled frame;</li>
+     * <li>the drive-end adaptor wider than the frame, louvred all round where the cooling air leaves, its bolted flange face
+     * and bearing cap toward the coupling;</li>
+     * <li>the non-drive end bell with its round louvred grille (the air inlet) and the bearing cap in its middle, a louvred
+     * inlet patch on each flank by that end;</li>
+     * <li>the large terminal box on top with its lid, a bolted cover on each long side, two meters toward the service case's
+     * side (-x) and the cable gland plate low on that side ({@link #terminalBox});</li>
+     * <li>two lifting eyes; cast feet;</li>
+     * <li>on {@code beams} the base frame's beams and posts (a large set), else a steel pedestal down to {@code floor} where
+     * the feet stand above it.</li>
+     * </ul>
+     */
+    void alternator(double x, double y, double zN, double zD, double r, double floor, boolean beams) {
+        double length = zD - zN, ra = 1.07 * r, rb = .9 * r;
+        var ax = Frame.of(new double[]{x, y, 0}, 2, 1);
+        int n = Math.max(20, sides(2 * r));
+        double f0 = zN + .15 * length, f1 = zD - .17 * length;
+        // The frame.
+        mesh.prism(ax, r, f0, f1, n, Material.SHELL);
+        // The drive-end adaptor: its step up from the frame, the louvred ring, its flange with the bolts, the bearing cap.
+        mesh.annulus(ax, r, ra, f1, n, -1, Material.MOTOR_PLAIN);
+        mesh.prism(ax, ra, f1, zD - .06, n, Material.MOTOR_LOUVRE);
+        mesh.prism(ax, ra + .03, zD - .06, zD - .02, n, Material.MOTOR_PLAIN);
+        mesh.annulus(ax, ra, ra + .03, zD - .06, n, -1, Material.MOTOR_PLAIN);
+        mesh.disc(ax, ra + .03, zD - .02, n, 1, Material.MOTOR_SHIELD);
+        mesh.bolts(ax, .1, ra - .05, ra + .03, zD - .02, 1, 12, Material.BOLT);
+        mesh.cylinder(ax, .3 * r, zD - .02, zD + .03, 8, Material.MOTOR_PLAIN);
+        // The non-drive end: the bell, its round grille, the hub and the bearing cap.
+        mesh.frustum(ax, rb, r, zN + .05, f0, n, Material.SHELL);
+        mesh.annulus(ax, .38 * r, rb, zN + .05, n, -1, Material.MOTOR_LOUVRE);
+        mesh.prism(ax, .42 * r, zN + .02, zN + .05, 12, Material.MOTOR_PLAIN);
+        mesh.annulus(ax, .2 * r, .42 * r, zN + .02, 12, -1, Material.MOTOR_PLAIN);
+        mesh.cylinder(ax, .2 * r, Math.max(zN - .1, zN - .2 * r), zN + .02, 8, Material.MOTOR_PLAIN);
+        // The louvred inlet patches on the flanks by the non-drive end, 12 mm proud, their backs in the frame.
+        for (int side = -1; side <= 1; side += 2) {
+            double xi = x + side * .93 * r, xo = x + side * (r + .012);
+            box(new double[]{Math.min(xi, xo), y - .3 * r, f0 + .03}, new double[]{Math.max(xi, xo), y + .3 * r, f0 + .03 + .2 * length}, louvreFaces(side), Material.MOTOR_LOUVRE, false);
+        }
+        // The terminal box on top: its body, its lid, a bolted cover on each long side.
+        double t0 = zN + .34 * length, t1 = zD - .3 * length, tw = .8 * r, tb = y + .55 * r, tt = y + 1.36 * r;
+        box(new double[]{x - tw, tb, t0}, new double[]{x + tw, tt, t1}, ALL_FACES & ~4, Material.SHELL, true);
+        box(new double[]{x - tw - .025, tt, t0 - .025}, new double[]{x + tw + .025, tt + .04, t1 + .025}, Material.MOTOR_PLAIN, false);
+        double tm = (t0 + t1) / 2, hz = (t1 - t0) / 2 - .05, hy = (tt - tb) / 2 - .05;
+        for (int side = -1; side <= 1; side += 2)
+            mesh.fitted(new double[]{x + side * (tw + .003), (tb + tt) / 2 + .02, tm}, new double[]{side, 0, 0}, new double[]{0, 0, -side}, new double[]{0, 1, 0}, hz, hy, Material.MOTOR_PANEL);
+        // Two meters on the service case's side (-x), over the cover.
+        double meter = Math.min(.16, .3 * (tt - tb));
+        for (double zc : new double[]{tm - .55 * meter - .02, tm + .55 * meter + .02})
+            mesh.box(new double[]{x - tw - .045, tt - .1 - meter, zc - meter / 2}, new double[]{x - tw + .003, tt - .1, zc + meter / 2}, ALL_FACES & ~2, Material.MOTOR_PLAIN, 0, Material.GAUGE_SCALE);
+        // The cable gland plate low on that side; the feed from the case enters here.
+        double gz = Math.min(.25, .3 * (t1 - t0));
+        box(new double[]{x - tw - .03, tb + .03, tm - gz}, new double[]{x - tw + .003, tb + .03 + Math.min(.12, .25 * (tt - tb)), tm + gz}, ALL_FACES & ~2, Material.MOTOR_PLAIN, false);
+        terminalBox = new double[]{x - tw - .03, tb + .03 + Math.min(.06, .12 * (tt - tb)), tm};
+        // Lifting eyes on the drive-end adaptor and the non-drive end bell, in the plane of the axis.
+        double eye = Math.max(.04, .08 * r);
+        for (double ze : new double[]{(f1 + zD - .06) / 2, (zN + .05 + f0) / 2}) {
+            double top = ze > tm ? ra : .95 * r;
+            box(new double[]{x - .02, y + top - .02, ze - eye}, new double[]{x + .02, y + top + .015, ze + eye}, Material.MOTOR_PLAIN, false);
+            mesh.torus(new Frame(new double[]{x, y + top + eye + .01, ze}, new double[]{1, 0, 0}, new double[]{0, 1, 0}), eye, .012 + .01 * r, 0, 2 * Math.PI, 6, 4, Material.MOTOR_PLAIN);
+        }
+        // Cast feet: a bracket from the frame's flank down to its pad, two a side.
+        double yb = beams ? y - r : y - r - .02, ft = Math.max(.04, .06 * r);
+        for (int side = -1; side <= 1; side += 2)
+            for (double zc : new double[]{f0 + .1 * length, f1 - .1 * length}) {
+                extrude(feet(x, y, r, yb, side), zc - ft, zc + ft, Material.MOTOR_PLAIN);
+                box(new double[]{Math.min(x + side * .4 * r, x + side * 1.02 * r), yb, zc - 2.2 * ft}, new double[]{Math.max(x + side * .4 * r, x + side * 1.02 * r), yb + .035, zc + 2.2 * ft}, Material.MOTOR_PLAIN, false);
+            }
+        solids.add(Solid.rod(new double[]{x, y, 0}, 2, zN, zD, 1.04 * r, 0));
+        if (beams) {
+            volumes.add(Solid.rod(new double[]{x, y, 0}, 2, f0 + .05, f1 - .05, r - .02, 0));
+            generatorBase(x, y, r, zN, zD, floor, 0, .78);
+        } else if (yb > floor + .01) box(new double[]{x - .95 * r, floor, zN + .02}, new double[]{x + .95 * r, yb, zD - .02}, Material.STEELWORK, true);
+    }
+
+    /** A cast foot's outline across the axis on the {@code side} (-1, +1) of an alternator of radius {@code r} at (x, y): its pad at {@code yb}, its web up to the frame. */
+    private static List<double[]> feet(double x, double y, double r, double yb, int side) {
+        var outline = new ArrayList<double[]>();
+        for (double[] p : new double[][]{{.42, yb - y}, {1.0, yb - y}, {1.0, yb - y + .07 * r}, {.72, -.69 * r}, {.42, -.9 * r}})
+            outline.add(new double[]{x + side * p[0] * r, y + p[1]});
+        return outline;
+    }
+
+    /**
+     * A large generator's body (owner references 2026-12-01: power-station turbo-generators) along z at (x, y) from its
+     * non-drive end {@code zN} to its drive end {@code zD}, stator radius {@code r}:
+     * <ul>
+     * <li>the smooth stator barrel with a shallow ring at each end, its skirt panels below it;</li>
+     * <li>an end housing at each end, round above the axis and square below it, standing on the base frame;</li>
+     * <li>its end shields with heavy radial ribs, a bolt circle and the bearing cap;</li>
+     * <li>the oil drain line along its +x flank;</li>
+     * <li>the HV bushing box low on its -x side by the drive end ({@link #terminalBox}), its three bushings down;</li>
+     * <li>the exciter ahead of the non-drive end ({@code exciter} long, none at 0): its pedestal with louvred air inlets and
+     * the ribbed exciter drum;</li>
+     * <li>the base frame's beams, on posts down to {@code floor} where it stands high.</li>
+     * </ul>
+     */
+    void turboBody(double x, double y, double zN, double zD, double r, double exciter, double floor) {
+        double length = zD - zN, e = .13 * length, rh = 1.06 * r, b0 = zN + e, b1 = zD - e;
+        var ax = Frame.of(new double[]{x, y, 0}, 2, 1);
+        var back = Frame.of(new double[]{x, y, 0}, 2, -1);
+        int n = Math.max(24, sides(2 * r));
+        // The stator barrel and its end rings.
+        mesh.prism(ax, r, b0, b1, n, Material.SHELL);
+        double ring = Math.max(.06, .025 * length);
+        mesh.hoop(ax, r, 1.025 * r, b0, b0 + ring, n, Material.MOTOR_PLAIN);
+        mesh.hoop(ax, r, 1.025 * r, b1 - ring, b1, n, Material.MOTOR_PLAIN);
+        // The skirt panels under the barrel, between the end housings.
+        for (int side = -1; side <= 1; side += 2)
+            mesh.fitted(new double[]{x + side * .9 * r, y - .7 * r, (b0 + b1) / 2}, new double[]{side, 0, 0}, new double[]{0, 0, -side}, new double[]{0, 1, 0}, (b1 - b0) / 2, .3 * r, Material.GENERATOR_PANEL);
+        // The end housings: round above the axis, square below it.
+        for (double[] end : new double[][]{{zN, b0, -1}, {b1, zD, 1}}) {
+            double z0 = end[0], z1 = end[1];
+            int sign = (int) end[2];
+            var outline = new ArrayList<double[]>();
+            int m = Math.max(8, n / 2);
+            for (int k = 0; k <= m; k++) outline.add(new double[]{x + rh * DeterministicMath.cos(Math.PI * k / m), y + rh * DeterministicMath.sin(Math.PI * k / m)});
+            outline.add(new double[]{x - rh, y - r});
+            outline.add(new double[]{x + rh, y - r});
+            extrude(outline, z0, z1, Material.SHELL);
+            for (int side = -1; side <= 1; side += 2)
+                mesh.fitted(new double[]{x + side * (rh + .003), y - .5 * r, (z0 + z1) / 2}, new double[]{side, 0, 0}, new double[]{0, 0, -side}, new double[]{0, 1, 0}, (z1 - z0) / 2 - .03, .5 * r - .03, Material.MOTOR_PANEL);
+            solids.add(Solid.box(new double[]{x - rh, y - r, z0}, new double[]{x + rh, y, z1}));
+            // The end shield: proud of the housing's face, its ribs, its bolts, the bearing cap.
+            double face = sign > 0 ? z1 + .012 : z0 - .012, rib = Math.max(.05, .045 * r);
+            var f = sign > 0 ? ax : back;
+            double at = sign > 0 ? face : -face;
+            mesh.disc(f, .97 * rh, at, n, 1, Material.SHELL);
+            for (int k = 0; k < 12; k++) {
+                double a = Math.PI / 6 * k + Math.PI / 12;
+                var p0 = ax.at(a, .3 * rh, face + sign * rib / 2);
+                var p1 = ax.at(a, .9 * rh, face + sign * rib / 2);
+                mesh.bar(p0, p1, rib, new double[]{0, 0, 1}, Material.MOTOR_PLAIN);
+            }
+            mesh.bolts(f, .2, .9 * rh, .97 * rh, at, 1, 24, Material.BOLT);
+            mesh.cylinder(f, .24 * r, at, at + Math.max(.06, .05 * r), 12, Material.MOTOR_PLAIN);
+        }
+        solids.add(Solid.rod(new double[]{x, y, 0}, 2, zN, zD, 1.04 * r, 0));
+        volumes.add(Solid.rod(new double[]{x, y, 0}, 2, b0 + .05, b1 - .05, r - .02, 0));
+        // The oil drain line along the +x flank, from the drive-end bearing back to the exciter end, and down to the base.
+        double po = Math.max(.04, .02 * r), px = x + .96 * r, py = y - .8 * r;
+        var oil = Frame.of(new double[]{px, py, 0}, 2, 1);
+        mesh.prism(oil, po, b0, b1, 10, Material.PIPE);
+        for (double zp : new double[]{b0 + .15 + po, b1 - .15 - po}) mesh.prism(Frame.of(new double[]{px, 0, zp}, 1, 1), po, y - r, py, 10, Material.PIPE);
+        // The HV bushing box low on the -x side by the drive end: its three bushings down to the bus duct.
+        double terminal = Math.min(1.2, .3 + .4 * r), xt = x - r - .3 * terminal, zt1 = b1 - .02, zt0 = zt1 - Math.max(.6, .18 * length);
+        box(new double[]{xt, y - .7 * r, zt0}, new double[]{x - .8 * r, y - .2 * r, zt1}, Material.MOTOR_PLAIN, false);
+        mesh.fitted(new double[]{xt - .003, y - .45 * r, (zt0 + zt1) / 2}, new double[]{-1, 0, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0}, (zt1 - zt0) / 2 - .04, .25 * r - .04, Material.MOTOR_PANEL);
+        double bush = Math.max(.04, .04 * r), bx = (xt + x - .8 * r) / 2;
+        for (int k = 0; k < 3; k++) {
+            double zb = zt0 + (zt1 - zt0) * (k + 1) / 4;
+            mesh.cylinder(Frame.of(new double[]{bx, 0, zb}, 1, 1), bush, Math.max(y - r, y - .7 * r - .15 - .05 * r), y - .7 * r, 8, Material.GAUGE_SCALE);
+        }
+        terminalBox = new double[]{xt, y - .45 * r, (zt0 + zt1) / 2};
+        // The hydrogen gas control panel beside the non-drive end on the +x side, its gauges facing out.
+        double gp = x + rh + .05, gd = Math.max(.15, .4 * terminal - .06 * r - .02), g0 = b0 + .15, g1 = g0 + Math.min(1.4, .3 * length), gt = Math.min(y - r + 1.6, y + .4 * r);
+        box(new double[]{gp, y - r, g0}, new double[]{gp + gd, gt, g1}, ALL_FACES & ~4, Material.MOTOR_PLAIN, false);
+        for (int k = 0; k < 3; k++) {
+            double zg = g0 + (g1 - g0) * (k + 1) / 4, yg = gt - .3;
+            mesh.box(new double[]{gp + gd - .003, yg - .08, zg - .08}, new double[]{gp + gd + .04, yg + .08, zg + .08}, ALL_FACES & ~1, Material.MOTOR_PLAIN, 1, Material.GAUGE_SCALE);
+        }
+        exciter(x, y, zN, r, exciter, n);
+        generatorBase(x, y, r, zN, zD, floor, exciter, .8);
+    }
+
+    /**
+     * A four-pole generator of {@link #ALTERNATOR_MAX} to {@link #AIR_COOLED_MAX} (owner request 2026-12-01; references:
+     * ABB AMS 1400, an ELIN generator on a MAN steam turbine) along z at (x, y) from its non-drive end {@code zN} to its
+     * drive end {@code zD}, frame half-width {@code r}:
+     * <ul>
+     * <li>a welded box frame with a chamfered skirt, a ledge where the skirt starts, a bolted access cover low on each end,
+     * lifting lugs at its top corners, feet pads on the base frame's beams;</li>
+     * <li>the air-to-water cooler box on top as wide as the frame, its lid, two water headers with flanged stubs on its +x
+     * side, a bolted cover on its -x side;</li>
+     * <li>end-shield sleeve bearings, their oil drain down the drive end and along the +x skirt;</li>
+     * <li>the brushless exciter's round housing on the non-drive end with its cap and air hood;</li>
+     * <li>the terminal box low on the -x side, its cover and gland plate ({@link #terminalBox}).</li>
+     * </ul>
+     */
+    void boxFrame(double x, double y, double zN, double zD, double r, double floor) {
+        double length = zD - zN, bearing = Math.min(.35, .12 * length), f0 = zN + .1, f1 = zD - bearing, top = y + .95 * r;
+        var ax = Frame.of(new double[]{x, y, 0}, 2, 1);
+        var back = Frame.of(new double[]{x, y, 0}, 2, -1);
+        int n = Math.max(16, sides(r));
+        var outline = new ArrayList<double[]>();
+        for (double[] p : new double[][]{{1, .95}, {-1, .95}, {-1, -.45}, {-.82, -1}, {.82, -1}, {1, -.45}})
+            outline.add(new double[]{x + p[0] * r, y + p[1] * r});
+        extrude(outline, f0, f1, Material.SHELL);
+        solids.add(Solid.box(new double[]{x - r, y - r, f0}, new double[]{x + r, top, f1}));
+        volumes.add(Solid.rod(new double[]{x, y, 0}, 2, f0 + .05, f1 - .05, r - .02, 0));
+        // The ledge where the skirt starts; the end covers.
+        for (int side = -1; side <= 1; side += 2) {
+            double xi = x + side * r, xo = x + side * (r + .03);
+            box(new double[]{Math.min(xi, xo), y - .47 * r, f0}, new double[]{Math.max(xi, xo), y - .42 * r, f1}, ALL_FACES & ~(side > 0 ? 1 : 2), Material.MOTOR_PLAIN, false);
+        }
+        for (double[] end : new double[][]{{f0, -1}, {f1, 1}})
+            mesh.fitted(new double[]{x, y - .66 * r, end[0] + end[1] * .003}, new double[]{0, 0, end[1]}, new double[]{-end[1], 0, 0}, new double[]{0, 1, 0}, .42 * r, .2 * r, Material.MOTOR_PANEL);
+        // Lifting lugs at the top corners, outside the cooler's span.
+        double c0 = zN + .14 * length, c1 = zD - .14 * length, lug = Math.max(.06, .1 * r);
+        for (int side = -1; side <= 1; side += 2)
+            for (double zl : new double[]{(f0 + c0) / 2, (c1 + f1) / 2})
+                box(new double[]{Math.min(x + side * (r - .07), x + side * (r - .03)), top, zl - lug}, new double[]{Math.max(x + side * (r - .07), x + side * (r - .03)), top + 1.4 * lug, zl + lug}, Material.MOTOR_PLAIN, false);
+        // The cooler on top: its box and lid, the water headers on +x, the bolted cover on -x.
+        double ct = y + 1.6 * r, cw = .95 * r;
+        box(new double[]{x - cw, top, c0}, new double[]{x + cw, ct, c1}, ALL_FACES & ~4, Material.SHELL, true);
+        volumes.add(Solid.box(new double[]{x - cw + .05, top + .05, c0 + .05}, new double[]{x + cw - .05, ct - .05, c1 - .05}));
+        box(new double[]{x - cw - .02, ct, c0 - .02}, new double[]{x + cw + .02, ct + .035, c1 + .02}, Material.MOTOR_PLAIN, false);
+        double stub = Math.max(.05, .07 * r);
+        for (double zc : new double[]{c0 + .25 * (c1 - c0), c0 + .75 * (c1 - c0)}) {
+            box(new double[]{x + cw, top + .1 * r, zc - 2.2 * stub}, new double[]{x + cw + .04, ct - .08 * r, zc + 2.2 * stub}, ALL_FACES & ~1, Material.MOTOR_PLAIN, false);
+            for (double ys : new double[]{top + .25 * (ct - top), top + .72 * (ct - top)}) {
+                var out = new Frame(new double[]{x + cw + .04, ys, zc}, new double[]{1, 0, 0}, new double[]{0, 1, 0});
+                mesh.prism(out, stub, 0, 1.6 * stub, 10, Material.PIPE);
+                mesh.ring(out, 0, 1.6 * stub, 1.6 * stub, 1.6 * stub + .03, 10, 2, Material.FLANGE);
+                mesh.bolts(out, 2 * stub, 1.1 * stub, 1.6 * stub, 1.6 * stub + .03, 1, 4, Material.BOLT);
+            }
+        }
+        mesh.fitted(new double[]{x - cw - .003, (top + ct) / 2, (c0 + c1) / 2}, new double[]{-1, 0, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0}, (c1 - c0) / 2 - .08, (ct - top) / 2 - .06, Material.MOTOR_PANEL);
+        // The sleeve bearings in the end shields; the drive end's oil drain down and along the +x skirt.
+        double rb = Math.max(.12, .28 * r);
+        mesh.cylinder(ax, rb, f1, zD - .005, 14, Material.MOTOR_PLAIN);
+        mesh.hoop(ax, rb, rb + .04, f1, f1 + .04, 14, Material.MOTOR_PLAIN);
+        double po = Math.max(.025, .02 * r), zo = (f1 + zD) / 2, yo = y - .72 * r, xo = x + .97 * r;
+        mesh.prism(Frame.of(new double[]{x + .6 * rb, 0, zo}, 1, 1), po, yo, y - .8 * rb, 8, Material.PIPE);
+        mesh.prism(new Frame(new double[]{x + .6 * rb, yo, zo}, new double[]{1, 0, 0}, new double[]{0, 1, 0}), po, 0, xo - x - .6 * rb, 8, Material.PIPE);
+        mesh.prism(Frame.of(new double[]{xo, yo, 0}, 2, 1), po, f0 + .1, zo, 8, Material.PIPE);
+        // The exciter's round housing on the non-drive end, its cap and its air hood.
+        double re = .45 * r, e0 = Math.max(.05, zN - .25);
+        mesh.prism(ax, re, e0, f0, n, Material.SHELL);
+        mesh.disc(back, re, -e0, n, 1, Material.SHELL);
+        mesh.cylinder(back, .3 * re, -e0, -e0 + .05, 10, Material.MOTOR_PLAIN);
+        box(new double[]{x - .5 * re, y + .75 * re, e0 + .03}, new double[]{x + .5 * re, y + 1.15 * re, f0}, ALL_FACES & ~32, Material.MOTOR_PLAIN, false);
+        // The terminal box low on the -x side, its cover and gland plate.
+        double terminal = Math.min(1.2, .3 + .4 * r), tz = (zN + zD) / 2, tx = x - r - .3 * terminal;
+        box(new double[]{tx, y - .4 * r, tz - .45 * terminal}, new double[]{x - r, y + .15 * r, tz + .45 * terminal}, ALL_FACES & ~2, Material.MOTOR_PLAIN, false);
+        mesh.fitted(new double[]{tx - .003, y - .125 * r, tz}, new double[]{-1, 0, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0}, .45 * terminal - .04, .275 * r - .04, Material.MOTOR_PANEL);
+        box(new double[]{tx + .03, y - .4 * r - .06, tz - .3 * terminal}, new double[]{x - r, y - .4 * r, tz + .3 * terminal}, ALL_FACES & ~2, Material.MOTOR_PLAIN, false);
+        terminalBox = new double[]{tx, y - .3 * r, tz};
+        // Feet pads on the base frame's beams; the beams on posts where it stands high.
+        generatorBase(x, y, r, zN, zD, floor, 0, .78);
+        for (int side = -1; side <= 1; side += 2)
+            for (int k = 0; k < 4; k++) {
+                double zf = f0 + .1 + (f1 - f0 - .2) * k / 3, xa = x + side * .6 * r, xb = x + side * .9 * r;
+                box(new double[]{Math.min(xa, xb), y - r, zf - .08}, new double[]{Math.max(xa, xb), y - r + Math.max(.05, .06 * r), zf + .08}, Material.MOTOR_PLAIN, false);
+            }
+    }
+
+    /**
+     * A two-pole air-cooled turbo-generator of {@link #TURBO_GENERATOR} to {@link #AIR_COOLED_MAX} (owner request
+     * 2026-12-01; references: GE Vernova GEN-A, Siemens SGen-100A and 1000A, Brush DAX) along z at (x, y) from its
+     * non-drive end {@code zN} to its drive end {@code zD}, stator radius {@code r}:
+     * <ul>
+     * <li>a long rectangular housing, wider at its base, rows of bolted access covers and feet pads along it, lifting lugs;</li>
+     * <li>the stepped top: two cooler hoods with their covers and water headers;</li>
+     * <li>pedestal bearings outside the housing at both ends, their caps and oil drains;</li>
+     * <li>the HV bushing box low on the -x side by the drive end, its bushings down ({@link #terminalBox});</li>
+     * <li>the {@link #exciter} ahead of the non-drive end; the base frame's beams.</li>
+     * </ul>
+     */
+    void airCooled(double x, double y, double zN, double zD, double r, double exciter, double floor) {
+        double length = zD - zN, p = Math.min(1.2, .11 * length), h0 = zN + p, h1 = zD - p, wl = 1.12 * r, wu = .95 * r, step = y - .25 * r;
+        var ax = Frame.of(new double[]{x, y, 0}, 2, 1);
+        int n = Math.max(16, sides(r));
+        // The housing: its wide base, its upper box.
+        box(new double[]{x - wl, y - r, h0}, new double[]{x + wl, step, h1}, ALL_FACES & ~4, Material.SHELL, true);
+        box(new double[]{x - wu, step, h0}, new double[]{x + wu, y + r, h1}, ALL_FACES & ~4, Material.SHELL, true);
+        volumes.add(Solid.rod(new double[]{x, y, 0}, 2, h0 + .05, h1 - .05, r - .02, 0));
+        // Rows of bolted access covers on the base's flanks, feet pads below them, a cover on each end.
+        int covers = Math.max(3, (int) Math.round((h1 - h0) / 1.6));
+        double cell = (h1 - h0) / covers, ch = (step - (y - r)) / 2 - .06;
+        for (int side = -1; side <= 1; side += 2)
+            for (int k = 0; k < covers; k++) {
+                double zc = h0 + cell * (k + .5);
+                mesh.fitted(new double[]{x + side * (wl + .003), (y - r + step) / 2 + .03, zc}, new double[]{side, 0, 0}, new double[]{0, 0, -side}, new double[]{0, 1, 0}, cell / 2 - .1, ch, Material.MOTOR_PANEL);
+                double xa = x + side * wl, xb = x + side * (wl + .07);
+                box(new double[]{Math.min(xa, xb), y - r, zc - .12}, new double[]{Math.max(xa, xb), y - r + Math.max(.06, .07 * r), zc + .12}, Material.MOTOR_PLAIN, false);
+            }
+        for (double[] end : new double[][]{{h0, -1}, {h1, 1}})
+            mesh.fitted(new double[]{x, (step + y + r) / 2, end[0] + end[1] * .003}, new double[]{0, 0, end[1]}, new double[]{-end[1], 0, 0}, new double[]{0, 1, 0}, .55 * wu, .3 * r, Material.MOTOR_PANEL);
+        // The cooler hoods on top, their covers, water headers on +x; lifting lugs at the top corners.
+        double mid = (h0 + h1) / 2, ht = y + 1.32 * r, hw = .75 * r, gap = .06 * length;
+        for (double[] hood : new double[][]{{h0 + .06 * length, mid - gap / 2}, {mid + gap / 2, h1 - .06 * length}}) {
+            box(new double[]{x - hw, y + r, hood[0]}, new double[]{x + hw, ht, hood[1]}, ALL_FACES & ~4, Material.SHELL, true);
+            box(new double[]{x - hw - .02, ht, hood[0] - .02}, new double[]{x + hw + .02, ht + .035, hood[1] + .02}, Material.MOTOR_PLAIN, false);
+            for (int side = -1; side <= 1; side += 2)
+                mesh.fitted(new double[]{x + side * (hw + .003), (y + r + ht) / 2, (hood[0] + hood[1]) / 2}, new double[]{side, 0, 0}, new double[]{0, 0, -side}, new double[]{0, 1, 0}, (hood[1] - hood[0]) / 2 - .06, (ht - y - r) / 2 - .04, Material.MOTOR_PANEL);
+            double stub = Math.max(.05, .06 * r);
+            var out = new Frame(new double[]{x + hw, (y + r + ht) / 2, hood[0] + .15 + stub}, new double[]{1, 0, 0}, new double[]{0, 1, 0});
+            mesh.prism(out, stub, 0, 1.5 * stub, 10, Material.PIPE);
+            mesh.ring(out, 0, 1.6 * stub, 1.5 * stub, 1.5 * stub + .03, 10, 2, Material.FLANGE);
+        }
+        double lug = Math.max(.06, .08 * r);
+        for (int side = -1; side <= 1; side += 2)
+            for (double zl : new double[]{h0 + .03 * length, h1 - .03 * length})
+                box(new double[]{Math.min(x + side * (wu - .07), x + side * (wu - .03)), y + r, zl - lug}, new double[]{Math.max(x + side * (wu - .07), x + side * (wu - .03)), y + r + 1.4 * lug, zl + lug}, Material.MOTOR_PLAIN, false);
+        // The pedestal bearings at both ends: the pedestal, the bearing housing round the shaft with its cap, the oil drain.
+        double rb = Math.max(.15, .3 * r), po = Math.max(.03, .02 * r);
+        for (double[] ped : new double[][]{{zN, h0}, {h1, zD - .005}}) {
+            double q0 = ped[0] + .03, q1 = ped[1] - .03;
+            box(new double[]{x - .55 * r, y - r, q0}, new double[]{x + .55 * r, y - .9 * rb, q1}, ALL_FACES & ~4, Material.MOTOR_PLAIN, true);
+            mesh.prism(ax, rb, q0, q1, n, Material.MOTOR_PLAIN);
+            mesh.annulus(ax, .35 * rb, rb, q0, n, -1, Material.MOTOR_PLAIN);
+            mesh.annulus(ax, .35 * rb, rb, q1, n, 1, Material.MOTOR_PLAIN);
+            box(new double[]{x - .7 * rb, y + .85 * rb, q0 + .04}, new double[]{x + .7 * rb, y + 1.1 * rb, q1 - .04}, Material.MOTOR_PLAIN, false);
+            mesh.prism(Frame.of(new double[]{x + .55 * r + po + .01, 0, (q0 + q1) / 2}, 1, 1), po, y - r, y - .3 * r, 8, Material.PIPE);
+        }
+        // The HV bushing box low on the -x flank by the drive end, its bushings down.
+        double terminal = Math.min(1.2, .3 + .4 * r), xt = x - wl - .25 * terminal, zt1 = h1 - .1, zt0 = zt1 - Math.max(.6, .16 * length);
+        box(new double[]{xt, y - .85 * r, zt0}, new double[]{x - wl, y - .35 * r, zt1}, ALL_FACES & ~2, Material.MOTOR_PLAIN, false);
+        mesh.fitted(new double[]{xt - .003, y - .6 * r, (zt0 + zt1) / 2}, new double[]{-1, 0, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0}, (zt1 - zt0) / 2 - .04, .25 * r - .04, Material.MOTOR_PANEL);
+        double bush = Math.max(.04, .04 * r);
+        for (int k = 0; k < 3; k++)
+            mesh.cylinder(Frame.of(new double[]{(xt + x - wl) / 2, 0, zt0 + (zt1 - zt0) * (k + 1) / 4}, 1, 1), bush, y - r, y - .85 * r, 8, Material.GAUGE_SCALE);
+        terminalBox = new double[]{xt, y - .6 * r, (zt0 + zt1) / 2};
+        solids.add(Solid.rod(new double[]{x, y, 0}, 2, zN, zD, 1.04 * r, 0));
+        exciter(x, y, zN, r, exciter, n);
+        generatorBase(x, y, r, zN, zD, floor, exciter, .8);
+    }
+
+    /** A turbo-generator's exciter {@code exciter} long ahead of its non-drive end {@code zN} (none under 0.1 m): its pedestal with louvred inlets and bolted covers, the drum on it, its end ribbed. */
+    private void exciter(double x, double y, double zN, double r, double exciter, int n) {
+        if (exciter <= .1) return;
+        var ax = Frame.of(new double[]{x, y, 0}, 2, 1);
+        var back = Frame.of(new double[]{x, y, 0}, 2, -1);
+        double q0 = zN - exciter + .02, q1 = zN - .02;
+        box(new double[]{x - .5 * r, y - r, q0}, new double[]{x + .5 * r, y - .2 * r, q1}, ALL_FACES & ~4, Material.MOTOR_PLAIN, false);
+        for (int side = -1; side <= 1; side += 2) {
+            double xi = x + side * .5 * r, xo = xi + side * .012;
+            mesh.fitted(new double[]{x + side * (.5 * r + .003), y - .3 * r, (q0 + q1) / 2}, new double[]{side, 0, 0}, new double[]{0, 0, -side}, new double[]{0, 1, 0}, (q1 - q0) / 2 - .03, .08 * r, Material.MOTOR_PANEL);
+            box(new double[]{Math.min(xi, xo), y - .85 * r, q0 + .1 * exciter}, new double[]{Math.max(xi, xo), y - .45 * r, q1 - .1 * exciter}, louvreFaces(side), Material.MOTOR_LOUVRE, false);
+        }
+        double re = .5 * r, d = q0 + .04;
+        mesh.prism(ax, re, d, q1, n, Material.SHELL);
+        mesh.disc(back, re, -d, n, 1, Material.SHELL);
+        double rib = Math.max(.04, .035 * r);
+        for (int k = 0; k < 8; k++) {
+            double a = Math.PI / 4 * k + Math.PI / 8;
+            mesh.bar(ax.at(a, .25 * re, d - rib / 2), ax.at(a, .92 * re, d - rib / 2), rib, new double[]{0, 0, 1}, Material.MOTOR_PLAIN);
+        }
+        solids.add(Solid.box(new double[]{x - .6 * r, y - r, q0}, new double[]{x + .6 * r, y + .5 * r, q1}));
+    }
+
+    /** A large generator's base frame: its beams at {@code at} times {@code r} either side under the machine and its exciter ({@code exciter} long), on posts down to {@code floor} where it stands high. */
+    private void generatorBase(double x, double y, double r, double zN, double zD, double floor, double exciter, double at) {
+        double base = y - r, beam = Math.min(BEAM, base - floor);
+        for (int side = -1; side <= 1; side += 2) {
+            double xf = x + side * at * r;
+            if (beam > .02) box(new double[]{xf - FLANGE_BEAM, base - beam, zN - Math.max(0, exciter) - .05}, new double[]{xf + FLANGE_BEAM, base, zD + .05}, Material.STEELWORK, true);
+            if (base - beam - floor > .05)
+                for (double zp : new double[]{zN + .1, (zN + zD) / 2, zD - .1})
+                    box(new double[]{xf - POST / 2, floor, zp - POST / 2}, new double[]{xf + POST / 2, base - beam, zp + POST / 2}, Material.STEELWORK, true);
+        }
+    }
+
+    /**
      * A totally enclosed fan-cooled motor (NEMA MG 1 / IEC 60034 frames; its diameter from its power, {@link #motorDiameter})
      * on frame {@code f}, its shaft along the frame's axis through its origin, of body radius {@code r} from {@code z0} (the
      * drive end) to {@code z1}, its fan cowl over the last 18 %; drawn to {@code detail}, its fins, spigots and nameplate
@@ -1057,91 +1450,6 @@ public final class ProcessUnit {
      * fan's drive on its gearbox) it sits on its mounting flange at {@code z0}, its fins all round and its terminal box on
      * the front (frame -z).
      */
-    void generator(Frame f,double r,double z0,double z1,double floor) {
-        var o=f.origin();var ax=f.axis();var across=cross(new double[]{0,1,0},ax);double y=o[1],length=z1-z0;
-        // A broad alternator stator, enclosed end ventilation and bearing caps; no motor fins or external fan cowl.
-        motorBox(f,across,z0+.12*length,z1-.12*length,y-.80*r,y+.80*r,-1.05*r,1.05*r,Material.GENERATOR_PANEL,true);
-        for(double end:new double[]{z0,z1-.12*length}) {
-            // The vented discs close the casing; a closed cylinder would put plain caps in the same planes. The outer
-            // ones are louvred: the cooling air enters and leaves at the ends.
-            mesh.prism(f,.80*r,end,end+.12*length,12,Material.MOTOR_PLAIN);
-            mesh.disc(f,.80*r,end,12,-1,end==z0?Material.MOTOR_LOUVRE:Material.GENERATOR_PANEL);
-            mesh.disc(f,.80*r,end+.12*length,12,1,end==z0?Material.GENERATOR_PANEL:Material.MOTOR_LOUVRE);
-        }
-        mesh.cylinder(f,.30*r,z0-.04,z0,12,Material.MOTOR_PLAIN);
-        double terminal=z0+.3*length,tc=terminal+.275*r;
-        // The terminal box on the stator's -x side near the drive end, the side of the service case, so the feed from the
-        // case stays short ({@link EquipmentServices}); 0.1 m deep, inside the baseplate's width.
-        double side=across[0]>0?-1:1,w0=side*1.05*r,w1=side*(1.05*r+.1);
-        motorBox(f,across,terminal,terminal+.55*r,y-.30*r,y+.35*r,Math.min(w0,w1),Math.max(w0,w1),Material.MOTOR_PLAIN,false);
-        terminalBox=new double[]{o[0]+tc*ax[0]+w1*across[0],y+.025*r,o[2]+tc*ax[2]+w1*across[2]};
-        for(int sign:new int[]{-1,1})for(double z:new double[]{z0+.08,z1-.25})
-            motorBox(f,across,z,z+.17,y-r-.02,y-.55*r,Math.min(sign*.5*r,sign*.9*r),Math.max(sign*.5*r,sign*.9*r),Material.MOTOR_PLAIN,false);
-        if(y-r-.02>floor+.01)motorBox(f,across,z0+.02,z1-.02,floor,y-r-.02,-.95*r,.95*r,Material.STEELWORK,true);
-    }
-    private void generatorPanels(int first) {
-        var polygons=mesh.facets();
-        for(int i=first;i<polygons.size();i++) {var p=polygons.get(i);if(p.material()==Material.MOTOR_FRAME||p.material()==Material.MOTOR_PANEL)polygons.set(i,new Mesh.Facet(p.positions(),p.normal(),p.min(),p.max(),p.shading(),Material.GENERATOR_PANEL,p.u(),p.v(),p.part(),p.run()));}
-    }
-    /** A large generator: a {@link #largeMotor} body with the generator's frame panels, its terminal box on its -x side (the service case's). */
-    void largeGenerator(double x,double y,double z0,double across,double length,double floor){int first=mesh.facets().size();largeMotor(x,y,z0,across,length,floor,-1);generatorPanels(first);}
-
-    /**
-     * A two-pole turbo-generator (batch 2026-11-10-prime-movers, owner review T1) along z at (x, y) from {@code z0} (its
-     * non-drive end) for {@code length}: one long round stator (a ribbed frame, its end rings only), dished end shields with
-     * their bearings, the exciter's housing ahead of the non-drive end ({@code exciter} long), the coolers' box on top with
-     * its fins and louvred air ends, the HV terminal box low on its -x side at the drive end; its feet and the base frame's
-     * beams down to {@code floor}.
-     */
-    void turboGenerator(double x, double y, double z0, double across, double length, double exciter, double floor) {
-        double r = across / 2, z1 = z0 + length, dish = .16 * r, s0 = z0 + dish + .12, s1 = z1 - dish - .12;
-        var axis = Frame.of(new double[]{x, y, 0}, 2, 1);
-        var back = Frame.of(new double[]{x, y, 0}, 2, -1);
-        int n = Math.max(16, sides(across));
-        mesh.prism(axis, r, s0, s1, n, Material.GENERATOR_PANEL);
-        for (double zb : new double[]{s0 + .06, s1 - .06}) mesh.hoop(axis, r, r + .04, zb - .06, zb + .06, n, Material.MOTOR_PLAIN);
-        // The end shields: dished, closing the stator's ends, a bearing housing on each.
-        mesh.annulus(axis, .9 * r, r, s1, n, 1, Material.MOTOR_PLAIN);
-        mesh.head(axis, .9 * r, s1, dish, n, Material.MOTOR_PLAIN);
-        mesh.annulus(axis, .9 * r, r, s0, n, -1, Material.MOTOR_PLAIN);
-        mesh.head(back, .9 * r, -s0, dish, n, Material.MOTOR_PLAIN);
-        mesh.cylinder(axis, .2 * r, s1 + .8 * dish, z1, 12, Material.MOTOR_PLAIN);
-        mesh.cylinder(axis, .2 * r, z0, s0 - .8 * dish, 12, Material.MOTOR_PLAIN);
-        solids.add(Solid.rod(new double[]{x, y, 0}, 2, z0, z1, 1.04 * r, 0));
-        volumes.add(Solid.rod(new double[]{x, y, 0}, 2, s0 + .05, s1 - .05, r - .02, 0));
-        // The exciter's housing ahead of the non-drive end.
-        if (exciter > .1) box(new double[]{x - .3 * across, y - .5 * r, z0 - exciter + .02}, new double[]{x + .3 * across, y + .4 * r, z0 - .02}, Material.GENERATOR_PANEL, true);
-        // The coolers' box on top, fins along its sides and a rail round its top.
-        double c0 = s0 + .08 * length, c1 = s1 - .08 * length, cb = y + .92 * r, ct = y + 1.42 * r, cx = .62 * r;
-        box(new double[]{x - cx, cb, c0}, new double[]{x + cx, ct, c1}, 1 | 2 | 4 | 8, Material.GENERATOR_PANEL, true);
-        box(new double[]{x - cx, cb, c0}, new double[]{x + cx, ct, c1}, 16 | 32, Material.MOTOR_LOUVRE, false);
-        for (int side = -1; side <= 1; side += 2) {
-            double xf = x + side * cx, xo = xf + side * .05;
-            int fins = Math.max(4, (int) Math.floor((c1 - c0 - .2) / .3));
-            for (int k = 0; k < fins; k++) {
-                double z = c0 + .1 + (c1 - c0 - .2) * (k + .5) / fins;
-                box(new double[]{Math.min(xf, xo), cb + .12, z - .03}, new double[]{Math.max(xf, xo), ct - .08, z + .03}, Material.MOTOR_PLAIN, false);
-            }
-            box(new double[]{Math.min(xf, xo), ct - .08, c0}, new double[]{Math.max(xf, xo), ct, c1}, Material.MOTOR_PLAIN, false);
-        }
-        // The HV terminal box low on the stator's -x side at the drive end, beside the service case at the shaft end (the
-        // feed from it stays short), its back in the stator, its foot clear of the feet's tops.
-        double zt1 = s1 - .06 * length, zt0 = zt1 - Math.max(.6, .15 * length);
-        double terminal = Math.min(1.2, .3 + .2 * across), xt = x - r - .3 * terminal;
-        box(new double[]{xt, y - .65 * r, zt0}, new double[]{x - .75 * r, y - .15 * r, zt1}, Material.MOTOR_PLAIN, false);
-        // Feet on the base frame's beams, on posts when it stands high.
-        double base = y - r, beam = Math.min(BEAM, base - floor);
-        for (int side = -1; side <= 1; side += 2) {
-            double xf = x + side * .8 * r;
-            for (double zf : new double[]{s0 + .05, s1 - .05 - .12 * length})
-                box(new double[]{xf - .12 * r, base, zf}, new double[]{xf + .12 * r, y - .72 * r, zf + .12 * length}, Material.MOTOR_PLAIN, false);
-            if (beam > .02) box(new double[]{xf - FLANGE_BEAM, base - beam, z0 - .05}, new double[]{xf + FLANGE_BEAM, base, z1 + .05}, Material.STEELWORK, true);
-            if (base - beam - floor > .05)
-                for (double zp : new double[]{z0 + .1, (z0 + z1) / 2, z1 - .1})
-                    box(new double[]{xf - POST / 2, floor, zp - POST / 2}, new double[]{xf + POST / 2, base - beam, zp + POST / 2}, Material.STEELWORK, true);
-        }
-        terminalBox = new double[]{xt, y - .4 * r, (zt0 + zt1) / 2};
-    }
     void motor(Frame f, double r, double z0, double z1, double shaft, double floor, MotorDetail detail) {
         double fin = detail == MotorDetail.PLAIN ? .03 : .025 + .06 * r;
         motor(f, r, fin, z0, z1 - .18 * (z1 - z0), z1, sides(2 * r), shaft, floor, detail);

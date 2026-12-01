@@ -34,7 +34,9 @@ Labels:
 
 - R1, R3, R7: built by S2 (`ROTATING_TEXTURES_REVIEW.md`), merged 2026-12-01.
 - The service cases (owner, on this review): at the shaft end, on the machine, by S1 (`CASE_PLACEMENT_REVIEW.md`), merged 2026-12-01.
-- R2, R4, R5, R6: S3.
+- R3 again: the owner rejected S2's generators; rebuilt from references in the main thread (`GENERATOR_LOOK_REVIEW.md`).
+- R6: dropped, the owner chose exposed gas turbines (batch 2026-11-21-gas-turbine-model).
+- R2, R4, R5: S3 stopped; to be built from references in the main thread.
 
 ## Passing (seen)
 

@@ -59,9 +59,12 @@ Status: in progress since 2026-12-01. Items 1 to 5 built, compiled and rendered;
 - 2026-12-01: S2 (`ROTATING_TEXTURES_REVIEW.md`): R1 finish-only family sprites with doors, covers and arrows placed once; R3 generators without black windows, terminal boxes on -x; R7 the gearbox as a split casing; `textured.py` tiles sprites as the game does. Selected tests pass on its branch.
 - 2026-12-01: S1 and S2 merged on "Approve and merge" (the 43 rows and 50 moved blocks approved). Conflicts: the motor and generator layout revision (4 for both) and the generator rows; the four large-generator rows come from one `EquipmentLayoutGoldenTest` run on the merged tree (shell/interior 10 MW 64/3, 20 MW 110/3, 200 MW 299/64, 400 MW 403/104; boxes and terminals as S1 recorded them). The merged generators' renders show the case and the terminal box on the one -x side. No other test on the merge.
 
+- 2026-12-01: owner on S2's generators: "these generators looks horrible, are you serious", six reference photos, "You need all these details to make it interesting", no domes, "find more image references for generators up to 300MW". S3's look work stopped (owner rule: a model's look is built in the main thread from references); its R4 scene fix kept (1d888b362, on its branch); R6 dropped: the owner chose exposed gas turbines on 2026-11-21. Generators rebuilt in the main thread in four forms by size (`GENERATOR_LOOK_REVIEW.md`); three GENERATOR layout rows move, for the owner's approval; only the layout table run.
+
 ## Open items
 
-- S3 (R2 centrifugal compressor, R4 BB2 scene, R5 dry screw silencer, R6 gas turbine enclosure) after S1 and S2.
+- The owner's look check of the generators and approval of their three moved rows; their selected tests.
+- R2, R4 and R5 looks: from references in the main thread (S3's parked WIP 7bd9730a5 on `claude/rotating-textures-0d964c`, its R4 scene fix 1d888b362 not yet merged).
 - From S1 and S2: laying the one cable block between two machines' glands and the generator's feed into its -x box are not seen in a game; `MotorDesign.serviceAnchor` is now only a fallback; no fan scroll inspection door; the steam turbine pedestal reads as a plain box since its tiled flange went.
 
 - The final lane on the batch branch, when the owner calls it (it covers the four merged packages together).
