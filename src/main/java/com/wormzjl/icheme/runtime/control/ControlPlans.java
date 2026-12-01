@@ -56,17 +56,34 @@ final class ControlPlans {
         return columnFeedPlans.get(unit);
     }
 
-    /** Takes this cadence's column feed plans (W6.3). The column's cycle reads them at its own cadence: no island wakes. */
-    void commitColumnFeeds(Map<Long, Double> next) {
-        columnFeedPlans = Map.copyOf(next);
-    }
-
-    /** Takes this cadence's setpoints and returns the outputs whose setpoint changed. */
-    Set<Long> commit(
-            Map<Long, FlowControl.ControlValve> nextValves,
-            Map<Long, Double> nextHeat,
-            Map<Long, Double> nextFiring,
-            Map<Long, Double> nextReflux) {
+    /**
+     * Takes this cadence's handle writes and returns the outputs whose setpoint changed: each valve's law, heat outlet target
+     * and still firing and reflux by host, and each column's feed rate by unit, the lowest where two loops plan one column
+     * (W6.3; the column's cycle reads them at its own cadence: no island wakes, and they are not in the changed set). A
+     * diverter's outlet is an engine edit made at its decision, no plan.
+     */
+    Set<Long> commit(Map<ControlOutput, HandleWrite> next) {
+        var nextValves = new HashMap<Long, FlowControl.ControlValve>();
+        var nextHeat = new HashMap<Long, Double>();
+        var nextFiring = new HashMap<Long, Double>();
+        var nextReflux = new HashMap<Long, Double>();
+        var nextColumnFeed = new HashMap<Long, Double>();
+        for (var e : next.entrySet()) {
+            long host = e.getKey().host();
+            switch (e.getValue()) {
+                case HandleWrite.Valve valve -> nextValves.put(host, valve.law());
+                case HandleWrite.Value value -> {
+                    switch (e.getKey().kind()) {
+                        case HEAT_OUTLET -> nextHeat.put(host, value.value());
+                        case STILL_FIRING -> nextFiring.put(host, value.value());
+                        case STILL_REFLUX -> nextReflux.put(host, value.value());
+                        default -> throw new IllegalArgumentException("No value plan for " + e.getKey());
+                    }
+                }
+                case HandleWrite.Outlet outlet -> {}
+                case HandleWrite.Feed feed -> nextColumnFeed.merge(feed.unit(), feed.molPerSecond(), Math::min);
+            }
+        }
         var changed = changed(valvePlans, nextValves);
         changed.addAll(changed(heatPlans, nextHeat));
         changed.addAll(changed(firingPlans, nextFiring));
@@ -75,6 +92,7 @@ final class ControlPlans {
         heatPlans = Map.copyOf(nextHeat);
         firingPlans = Map.copyOf(nextFiring);
         refluxPlans = Map.copyOf(nextReflux);
+        columnFeedPlans = Map.copyOf(nextColumnFeed);
         return changed;
     }
 

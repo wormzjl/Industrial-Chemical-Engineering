@@ -15,56 +15,53 @@ import java.util.*;
  */
 final class ControlLaw {
     /**
-     * A controller's result this cadence: its status and the setpoint it asks for, if any: a valve
-     * law, a heat outlet target, a still's firing (0 to 1) or reflux ratio (+Infinity closed), or a
-     * diverter valve's outlet (0 to 2).
+     * A controller's result this cadence: its status, and the handle it writes with what it writes there, if anything
+     * ({@link HandleWrite}): a valve law, a heat outlet target, a still's firing (0 to 1) or reflux ratio (+Infinity closed),
+     * a diverter valve's outlet, or a column's feed rate.
      */
-    record Decision(
-            String status,
-            FlowControl.ControlValve valve,
-            Double heat,
-            Double firing,
-            Double reflux,
-            Integer outlet,
-            Double feed,
-            long unit) {
+    record Decision(String status, ControlOutput output, HandleWrite write) {
+        Decision {
+            Objects.requireNonNull(status);
+            if (write != null) Objects.requireNonNull(output);
+        }
+
         static Decision noSetpoint(String status) {
-            return new Decision(status, null, null, null, null, null, null, 0);
+            return new Decision(status, null, null);
         }
 
-        static Decision valveLaw(FlowControl.ControlValve law) {
-            return new Decision("CONTROLLING", law, null, null, null, null, null, 0);
+        static Decision valveLaw(ControlOutput output, FlowControl.ControlValve law) {
+            return new Decision("CONTROLLING", output, new HandleWrite.Valve(law));
         }
 
-        static Decision outletTarget(double target) {
-            return new Decision("CONTROLLING", null, target, null, null, null, null, 0);
+        static Decision outletTarget(ControlOutput output, double target) {
+            return new Decision("CONTROLLING", output, new HandleWrite.Value(target));
         }
 
-        static Decision stillFiring(double firing) {
-            return new Decision("CONTROLLING", null, null, firing, null, null, null, 0);
+        static Decision stillFiring(ControlOutput output, double firing) {
+            return new Decision("CONTROLLING", output, new HandleWrite.Value(firing));
         }
 
-        static Decision stillReflux(double reflux) {
-            return new Decision("CONTROLLING", null, null, null, reflux, null, null, 0);
+        static Decision stillReflux(ControlOutput output, double reflux) {
+            return new Decision("CONTROLLING", output, new HandleWrite.Value(reflux));
         }
 
-        static Decision divert(int outlet) {
-            return new Decision("CONTROLLING", null, null, null, null, outlet, null, 0);
+        static Decision divert(ControlOutput output, int outlet) {
+            return new Decision("CONTROLLING", output, new HandleWrite.Outlet(outlet));
         }
 
         /** An automated shutoff valve's law {@code law}, open or closed (W7): its status says which. */
-        static Decision onOff(FlowControl.ControlValve law, boolean open) {
-            return new Decision(open ? "OPEN" : "CLOSED", law, null, null, null, null, null, 0);
+        static Decision onOff(ControlOutput output, FlowControl.ControlValve law, boolean open) {
+            return new Decision(open ? "OPEN" : "CLOSED", output, new HandleWrite.Valve(law));
         }
 
         /** A column loop's planned feed rate for column unit {@code unit}, mol/s (W6.3). */
-        static Decision columnFeed(long unit, double feed) {
-            return new Decision("CONTROLLING", null, null, null, null, null, feed, unit);
+        static Decision columnFeed(ControlOutput output, long unit, double feed) {
+            return new Decision("CONTROLLING", output, new HandleWrite.Feed(unit, feed));
         }
 
         /** Whether it asks for a setpoint. */
         boolean sets() {
-            return valve != null || heat != null || firing != null || reflux != null || outlet != null || feed != null;
+            return write != null;
         }
     }
 
@@ -186,12 +183,13 @@ final class ControlLaw {
         if (s.unit() != reading.unit()
                 && reading.secondaryUnit().filter(u -> u == s.unit()).isEmpty())
             return Decision.noSetpoint("UNIT MISMATCH");
-        if (onOff) return onOff(panel, (FlowControl.ControlValve) device.control(), reading);
-        if (device.stillPot()) return still(panel, sensor, reading);
+        var handle = ControlOutputs.resolve(s, sensor, device, 0);
+        if (onOff) return onOff(panel, handle, (FlowControl.ControlValve) device.control(), reading);
+        if (device.stillPot()) return still(panel, handle, sensor, reading);
         // A diverter valve: its straight outlet while the reading stands below the target, its first
         // side outlet at or above it. Two in a line give three cuts.
         if (device.kind() == TopologyCompiler.Kind.DIVERTER_VALVE)
-            return Decision.divert(measured(s, reading) < s.target() ? 0 : 1);
+            return Decision.divert(handle, measured(s, reading) < s.target() ? 0 : 1);
         if (sensor.kind() == Sensor.Kind.TEMPERATURE) {
             // Native outlet control already solves bypass/fans/firing against the finite heat
             // curves.
@@ -200,7 +198,7 @@ final class ControlLaw {
                     || sensor.source() != s.output()
                     || sensor.physical() == null && !sensor.role().endsWith("OUTLET"))
                 return Decision.noSetpoint("SELECT HEAT OUTLET");
-            return Decision.outletTarget(s.target());
+            return Decision.outletTarget(handle, s.target());
         }
         if (!(record.device().control() instanceof FlowControl.ControlValve law))
             return Decision.noSetpoint("SELECT CONTROL VALVE");
@@ -270,7 +268,7 @@ final class ControlLaw {
         double p = source == FlowControl.ValveSource.PRESSURE ? target : law.targetPressure();
         double m = source == FlowControl.ValveSource.MASS_FLOW ? target : law.massTarget(),
                 v = source == FlowControl.ValveSource.VOLUME_FLOW ? target : law.volumeTarget();
-        return Decision.valveLaw(
+        return Decision.valveLaw(handle,
                 new FlowControl.ControlValve(source, p, m, v, sensor.instance(), panel.revision()));
     }
 
@@ -301,7 +299,7 @@ final class ControlLaw {
                     return Decision.noSetpoint("UNIT UNAVAILABLE");
                 mass = s.target() * reading.value() / reading.secondary();
             }
-            return Decision.columnFeed(unit, flowFeed(mass, molarMass));
+            return Decision.columnFeed(ControlOutput.of(s.output(), ControlOutput.Kind.COLUMN_FEED), unit, flowFeed(mass, molarMass));
         }
         if (s.action() != ControlSettings.Action.OUTLET) return Decision.noSetpoint("LEVEL: OUTLET ACTION");
         var level = world.levelRead(sensor.key().host());
@@ -316,7 +314,7 @@ final class ControlLaw {
         if (!(flow > 1e-12) || !(density > 0)) return Decision.noSetpoint("NO LEVEL BALANCE");
         // The valve's loop's law (level(...)): the balance over the booked volume through the feed valve between two samples.
         double requested = level(panel, sensor, reading, world.columnFeedValve(unit), volume, level.geometry().volumeAt(height), flow, true);
-        return Decision.columnFeed(unit, levelFeed(requested, density, molarMass));
+        return Decision.columnFeed(ControlOutput.of(s.output(), ControlOutput.Kind.COLUMN_FEED), unit, levelFeed(requested, density, molarMass));
     }
 
     /**
@@ -348,13 +346,13 @@ final class ControlLaw {
      * the settings' unit, its last switch kept between cadences. A first decision, or one after its output changed, starts
      * from the valve's own position, the one saved with it.
      */
-    private Decision onOff(ControlFacts.Panel panel, FlowControl.ControlValve base, Sensor.Reading reading) {
+    private Decision onOff(ControlFacts.Panel panel, ControlOutput output, FlowControl.ControlValve base, Sensor.Reading reading) {
         var s = panel.settings();
         var last = switches.get(panel.id());
         boolean was = last != null && last.output() == s.output() ? last.open() : base.massTarget() > 0;
         boolean open = s.onOff(was, measured(s, reading));
         switches.put(panel.id(), new Switch(s.output(), open));
-        return Decision.onOff(base.withMassTarget(open ? 1 : 0), open);
+        return Decision.onOff(output, base.withMassTarget(open ? 1 : 0), open);
     }
 
     /**
@@ -366,7 +364,7 @@ final class ControlLaw {
      * One correction per {@link Stills#RESPONSE_TICKS}, the time a change takes to show in the
      * distillate; a new target corrects at once.
      */
-    private Decision still(ControlFacts.Panel panel, ControlInput sensor, Sensor.Reading reading) {
+    private Decision still(ControlFacts.Panel panel, ControlOutput output, ControlInput sensor, Sensor.Reading reading) {
         var s = panel.settings();
         if (sensor.kind() != Sensor.Kind.FLOW) return Decision.noSetpoint("SELECT DISTILLATE FLOW");
         boolean firing = s.action() == ControlSettings.Action.INLET;
@@ -398,6 +396,6 @@ final class ControlLaw {
                                         : 0;
             stills.put(panel.id(), new StillSample(s.output(), firing, target, reading.tick(), next));
         }
-        return firing ? Decision.stillFiring(next) : Decision.stillReflux(next);
+        return firing ? Decision.stillFiring(output, next) : Decision.stillReflux(output, next);
     }
 }

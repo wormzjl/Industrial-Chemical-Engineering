@@ -562,11 +562,8 @@ public final class ControlService {
      */
     private void runControllers(
             Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
-        var nextValves = new HashMap<Long, FlowControl.ControlValve>();
-        var nextHeat = new HashMap<Long, Double>();
-        var nextFiring = new HashMap<Long, Double>();
-        var nextReflux = new HashMap<Long, Double>();
-        var nextColumnFeed = new HashMap<Long, Double>();
+        // Every handle's write this cadence; ControlPlans splits them into its plans (the column feeds: the lowest a unit).
+        var next = new HashMap<ControlOutput, HandleWrite>();
         var claims = new HashMap<Claim, Integer>();
         for (var panel : facts.panels())
             if (!panel.dcs() && panel.settings().enabled() && !facts.heldPanel(panel.id()))
@@ -595,38 +592,32 @@ public final class ControlService {
                             decision = ControlLaw.Decision.noSetpoint("INVALID SETTINGS");
                         }
                     state = decision.status();
-                    if (decision.valve() != null)
-                        nextValves.put(setting.output(), decision.valve());
-                    if (decision.heat() != null) nextHeat.put(setting.output(), decision.heat());
-                    if (decision.firing() != null)
-                        nextFiring.put(setting.output(), decision.firing());
-                    if (decision.reflux() != null)
-                        nextReflux.put(setting.output(), decision.reflux());
-                    if (decision.feed() != null) nextColumnFeed.merge(decision.unit(), decision.feed(), Math::min);
-                    if (decision.outlet() != null) {
-                        var refused = world.divert(setting.output(), decision.outlet());
+                    if (decision.write() != null) next.put(decision.output(), decision.write());
+                    if (decision.write() instanceof HandleWrite.Outlet outlet) {
+                        var refused = world.divert(setting.output(), outlet.outlet());
                         if (refused != null) state += " · " + refused.toUpperCase(Locale.ROOT);
                     }
                     if (!state.equals("OUTPUT RESERVED") && !decision.sets()) {
-                        var held = plans.valve(setting.output());
-                        var thermal = plans.heat(setting.output());
+                        long output = setting.output();
+                        var held = plans.valve(output);
+                        var thermal = plans.heat(output);
                         boolean firing = setting.action() == ControlSettings.Action.INLET;
-                        var still = firing ? plans.firing(setting.output()) : plans.reflux(setting.output());
+                        var still = firing ? plans.firing(output) : plans.reflux(output);
                         if (still != null) {
-                            (firing ? nextFiring : nextReflux).put(setting.output(), still);
+                            next.put(ControlOutput.of(output, firing ? ControlOutput.Kind.STILL_FIRING : ControlOutput.Kind.STILL_REFLUX),
+                                    new HandleWrite.Value(still));
                             state += " · LAST SETPOINT";
                         } else if (held != null) {
-                            nextValves.put(setting.output(), held);
+                            next.put(ControlOutput.of(output, ControlOutputs.valveKind(held)), new HandleWrite.Valve(held));
                             state += " · LAST SETPOINT";
                         } else if (thermal != null) {
-                            nextHeat.put(setting.output(), thermal);
+                            next.put(ControlOutput.of(output, ControlOutput.Kind.HEAT_OUTLET), new HandleWrite.Value(thermal));
                             state += " · LAST SETPOINT";
                         }
                     }
                 }
                 publication.status(panel.id(), state);
             }
-        world.controlInputsChanged(plans.commit(nextValves, nextHeat, nextFiring, nextReflux));
-        plans.commitColumnFeeds(nextColumnFeed);
+        world.controlInputsChanged(plans.commit(next));
     }
 }
