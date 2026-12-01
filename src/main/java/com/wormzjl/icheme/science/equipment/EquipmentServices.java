@@ -34,6 +34,8 @@ public final class EquipmentServices {
     static final double BRACKET_AT = .12, BRACKET = .041, BRACKET_OVER = .03;
     /** The post: its 60 mm square's half, its axis behind the case's back; its base plate's half width and thickness, m. */
     static final double POST = .03, POST_BACK = .07, PLATE = .1, PLATE_THICK = .012;
+    /** The farthest a case on a machine stands out from its post on the machine's base, on its channel arms, m. */
+    static final double MAX_ARM = .6;
     /** The lid: its inset from the body's edges and how far it stands proud; its screws' radius and inset; the tag plate, m. */
     static final double LID_INSET = .025, LID = .012, SCREW = .012, SCREW_INSET = .05, TAG_HALF_WIDTH = .14, TAG_HALF_HEIGHT = .026, TAG_DROP = .075, TAG = .004;
     /** The rain hood: its thickness, its overhang past the front and both sides, its front lip's depth, m. */
@@ -76,14 +78,32 @@ public final class EquipmentServices {
      * Where a case stands: its body's centre, its lid's face (2 to 5), and the point on its support behind it, or null where
      * it stands on its own post.
      */
-    record Place(double[] centre, int front, double[] support) {
+    record Place(double[] centre, int front, double[] support, boolean mirror, double foot, boolean end, double postBack) {
         Place {
             centre = centre.clone();
             support = support == null ? null : support.clone();
         }
 
+        /** A case with the data gland on the lid's left, its post (where it has one) from the ground. */
+        Place(double[] centre, int front, double[] support) {
+            this(centre, front, support, false, Double.NaN, false, POST_BACK);
+        }
+
         Place turn(Transform t) {
-            return new Place(t.point(centre), face(t.direction(LineGeometry.step(front))), support == null ? null : t.point(support));
+            return new Place(t.point(centre), face(t.direction(LineGeometry.step(front))), support == null ? null : t.point(support), mirror, foot, end, postBack);
+        }
+
+        /**
+         * The side of the data gland, seen facing the lid: -1 left (K-A), +1 right where it is mirrored so that it faces a
+         * driven machine's coupling ({@link #atShaftEnd}).
+         */
+        int dataSide() {
+            return mirror ? 1 : -1;
+        }
+
+        /** The height a post stands on: the ground under the case, or a machine's base ({@link #atShaftEnd}). */
+        double bottom() {
+            return Double.isNaN(foot) ? centre[1] - CASE_CENTRE : foot;
         }
 
         /** The lid's outward normal. */
@@ -174,6 +194,11 @@ public final class EquipmentServices {
         boolean inside(double[] world) {
             return cases.stream().anyMatch(c -> c.inside(world));
         }
+
+        /** The case's place in the shape's frame (its lid, its mirror, its post's foot); null without a case. */
+        Place place() {
+            return place;
+        }
     }
 
     /** The faces a case's brackets root on. */
@@ -214,16 +239,17 @@ public final class EquipmentServices {
         draw(mesh, surface, place);
         double side = CASE_WIDTH / 2 + SOCKET_OUT;
         var s = place.s();
-        var left = place.at(0, -side, 0);
-        var data = new SocketGeometry.Socket(left[0], left[1], left[2], face(neg(s)), false);
+        int ds = place.dataSide();
+        var at = place.at(0, ds * side, 0);
+        var data = new SocketGeometry.Socket(at[0], at[1], at[2], face(scale(s, ds)), false);
         SocketGeometry.Socket power = null;
         if (fe) {
-            var right = place.at(0, side, 0);
-            power = new SocketGeometry.Socket(right[0], right[1], right[2], face(s), false);
+            var other = place.at(0, -ds * side, 0);
+            power = new SocketGeometry.Socket(other[0], other[1], other[2], face(scale(s, -ds)), false);
         }
         feeds(mesh, north, unit, place);
         // The instruments' cable enters the case's back low on its data side (the wiring's no-top-entry rule).
-        var entry = place.at(-CASE_DEPTH / 2, -.09, -CASE_HEIGHT / 2 + .07);
+        var entry = place.at(-CASE_DEPTH / 2, ds * .09, -CASE_HEIGHT / 2 + .07);
         var body = place.box(-CASE_DEPTH / 2, CASE_DEPTH / 2, -CASE_WIDTH / 2, CASE_WIDTH / 2, -CASE_HEIGHT / 2, CASE_HEIGHT / 2);
         var enclosure = new Enclosure(Arrays.copyOfRange(body, 0, 3), Arrays.copyOfRange(body, 3, 6), place.front());
         return finish(enclosure, data, power, mesh, fromNorth, entry, place);
@@ -235,6 +261,8 @@ public final class EquipmentServices {
             case DESALTER, DRUM, COLUMN, TANK, SPHERE, STEEL_STACK, BRICK_CHIMNEY, FLARE_STACK, AIR_COOLER, EXCHANGER, KETTLE,
                     COMPRESSOR, VERTICAL_HEATER, CABIN_HEATER, PUMP, CENTRIFUGAL_COMPRESSOR, INDUCED_DRAFT_COOLING_TOWER,
                     NATURAL_DRAFT_COOLING_TOWER, STEAM_TURBINE, FLUID_CONVERTER, GAS_CONVERTER -> true;
+            // The vacuum and plunger pumps' channels (BuiltInInputs, as every mover's) take a data case at their shaft end.
+            case LIQUID_RING_PUMP, DRY_SCREW_PUMP, PLUNGER_PUMP -> true;
             case MOTOR, GENERATOR -> unit != null && unit.terminalBox != null;
             // Only the electric still takes a controller (owner, 2026-11-09).
             case BATCH_STILL -> electricStill(shape);
@@ -267,6 +295,10 @@ public final class EquipmentServices {
     private static Place place(EquipmentShape north, ProcessUnit unit, ServiceSurface surface, boolean fe) {
         var kind = north.kind();
         var fit = new Fit(north, surface, clearances(north, unit), necks(north), fe, 0);
+        if (rotating(kind)) {
+            var end = atShaftEnd(fit, north, unit, surface);
+            if (end != null) return end;
+        }
         double size = north.diameter(), y = CASE_CENTRE;
         int front = 5;
         double[] anchor = null, preferred = null;
@@ -344,6 +376,8 @@ public final class EquipmentServices {
                 var n = LineGeometry.step(front);
                 preferred = new double[] {(lo[0] + hi[0]) / 2 + .5 * n[0], y, (lo[2] + hi[2]) / 2 + .5 * n[2]};
             }
+            // Only where no place at the shaft end holds the case (the services gate names such a shape).
+            case LIQUID_RING_PUMP, DRY_SCREW_PUMP, PLUNGER_PUMP -> {}
             default -> throw new IllegalArgumentException("No service case for " + kind);
         }
         if (anchor != null) {
@@ -382,6 +416,109 @@ public final class EquipmentServices {
         fit.strict = false;
         posted = fit.onPost(preferred, front);
         return posted != null ? posted : new Place(preferred, front, null);
+    }
+
+    /** The rotating machines on the shaft trains: their case stands at their shaft end (batch 2026-12-01, case placement). */
+    static boolean rotating(EquipmentShape.Kind kind) {
+        return switch (kind) {
+            case PUMP, CENTRIFUGAL_COMPRESSOR, COMPRESSOR, MOTOR, GENERATOR, STEAM_TURBINE, LIQUID_RING_PUMP, DRY_SCREW_PUMP, PLUNGER_PUMP -> true;
+            default -> false;
+        };
+    }
+
+    /** Whether a machine of {@code kind} drives its train: its case on its own +x, a driven machine's on its own -x. */
+    static boolean driver(EquipmentShape.Kind kind) {
+        return kind == EquipmentShape.Kind.MOTOR || kind == EquipmentShape.Kind.STEAM_TURBINE;
+    }
+
+    /** The faces a case's post stands on when it stands on the machine: its baseplate, plinth, skid or frame. */
+    private static final Set<Material> BASE =
+            Set.of(Material.PUMP_BASE, Material.PUMP_CHANNEL, Material.CONCRETE, Material.STEELWORK, Material.SUPPORT, Material.COMPRESSOR_FRAME);
+
+    /** The faces a rotating machine's case's brackets root on: the supports', and its base's sides. */
+    private static final Set<Material> MACHINE_MOUNT = union(MOUNT, BASE);
+
+    private static Set<Material> union(Set<Material> a, Set<Material> b) {
+        var all = EnumSet.copyOf(a);
+        all.addAll(b);
+        return Set.copyOf(all);
+    }
+
+    /**
+     * A rotating machine's case at its shaft end (the owner's sketch, 2026-12-01): in the cell column beside the shaft, the
+     * driver's on its +x and the driven machine's on its -x, so that the two cases of a train laid back to back stand on one
+     * side of the shaft (on the left, seen from the driver toward the driven machine). The lid faces out, away from the shaft;
+     * the data gland faces along the shaft toward the coupling (a driven machine's case is mirrored: data on the lid's right,
+     * FE on its left), so its cable's first cell is the cell beside the shaft block beyond the coupling face, where the
+     * partner's data cable starts too: one cable joins both. The FE gland faces the machine's outboard end. The case stands on a
+     * short post on the machine's base, or on brackets onto a table or frame behind it; never on its own post from the ground.
+     * Null where no such place holds it.
+     */
+    private static Place atShaftEnd(Fit fit, EquipmentShape north, ProcessUnit unit, ServiceSurface surface) {
+        if (unit == null) return null;
+        var t = north.transform();
+        double[] face = null;
+        for (var end : unit.shaftEnds()) {
+            var v = new double[3];
+            v[end.axis()] = end.sign();
+            if (t.direction(v)[2] > .5) face = t.point(end.face());
+        }
+        if (face == null) return null;
+        var place = shaftEnd(fit, surface, face);
+        if (place != null) return place;
+        // A machine on a table whose deck crosses the case's height at grade: the case 1.2 m over the deck (owner, 2026-12-01).
+        var plate = attempt(() -> surface.bounds(Set.of(Material.PUMP_BASE)));
+        if (plate != null && Double.isFinite(plate[4]) && plate[4] > CASE_CENTRE - CASE_HEIGHT / 2 - .05)
+            return shaftEnd(new Fit(north, surface, fit.zones, fit.necks, fit.fe, plate[4]), surface, face);
+        return null;
+    }
+
+    /** The search behind {@link #atShaftEnd} on {@code fit}'s ground: the column beside the shaft, then the next one out. */
+    private static Place shaftEnd(Fit fit, ServiceSurface surface, double[] face) {
+        int side = driver(fit.north.kind()) ? 1 : -1, front = side > 0 ? 5 : 4, c = (int) Math.floor(face[0]);
+        double end = face[2], reach = CASE_WIDTH / 2 + SOCKET_OUT;
+        for (int k = 1; k <= 3; k++) {
+            int col = c + side * k;
+            // The gland as near the coupling face as its tip allows (its cable's first cell the one beyond the face,
+            // DataPorts.create), then back along the machine up to two cells, its cable then running straight on beside the
+            // machine to the face.
+            for (double zc = end - reach - GLAND_TIP - .01; zc + reach - .075 > end - 3 + 1e-6; zc -= .05)
+                for (int i = 0; i < 20; i++) {
+                    double cx = side > 0 ? col + .01 + .05 * i : col + 1 - .01 - .05 * i;
+                    var place = mounted(fit, surface, new double[] {cx, fit.ground + CASE_CENTRE, zc}, front, side < 0);
+                    if (place != null && fit.straight(col, zc + reach, end)) return place;
+                }
+        }
+        return null;
+    }
+
+    /** A case at {@code centre} with its lid to {@code front}: on brackets onto a face behind it, else on a post on the machine's base. */
+    private static Place mounted(Fit fit, ServiceSurface surface, double[] centre, int front, boolean mirror) {
+        var n = LineGeometry.step(front);
+        // Brackets onto a face of the machine behind the case at either bracket's height: a table's or frame's side, the
+        // baseplate's edge.
+        for (double y : new double[] {-BRACKET_AT, BRACKET_AT}) {
+            var back = new double[] {centre[0] - n[0] * CASE_DEPTH / 2, centre[1] + y, centre[2]};
+            var hit = nearest(surface, back, neg(n), MACHINE_MOUNT, MAX_STANDOFF);
+            if (hit == null || dot(sub(back, hit), n) < STANDOFF - 1e-9) continue;
+            var place = new Place(centre, front, hit, mirror, Double.NaN, true, POST_BACK);
+            if (fit.ok(place)) return place;
+            break;
+        }
+        // The post on the machine's base behind the case, as near the case as the base reaches; channel arms out to the case.
+        int tries = 0;
+        for (double arm = POST_BACK; arm <= MAX_ARM + 1e-9 && tries < 6; arm += .05) {
+            // From the case's mid-height: a post may stand on a ledge of the base a little above the case's bottom. At grade
+            // the base must rise off the ground (no post from the ground); on a table's deck the deck is the machine's base.
+            var post = new double[] {centre[0] - n[0] * (CASE_DEPTH / 2 + arm), centre[1], centre[2]};
+            var base = nearest(surface, post, new double[] {0, -1, 0}, BASE, centre[1]);
+            double lowest = fit.ground > 0 ? fit.ground - .01 : .05;
+            if (base == null || base[1] < lowest || base[1] > centre[1] - .1) continue;
+            tries++;
+            var place = new Place(centre, front, null, mirror, base[1], true, arm);
+            if (fit.ok(place)) return place;
+        }
+        return null;
     }
 
     private interface Attempt {
@@ -482,34 +619,51 @@ public final class EquipmentServices {
             return null;
         }
 
+        /**
+         * Whether the cells of column {@code col} at the case's height from the data gland's first cable cell (its datum at
+         * {@code gland} along z) to the coupling face at {@code end} are free of the equipment: its cable runs straight on.
+         */
+        boolean straight(int col, double gland, double end) {
+            int first = (int) Math.ceil(gland - .075), y = (int) Math.floor(ground + CASE_CENTRE);
+            for (int row = first; row < (int) Math.round(end); row++) {
+                double[] cell = {col + 1e-4, y + 1e-4, row + 1e-4, col + 1 - 1e-4, y + 1 - 1e-4, row + 1 - 1e-4};
+                for (int i = 0; i < low.size(); i++)
+                    if (overlap(boxes.get(i), cell) && touches(low.get(i).positions(), cell)) return false;
+            }
+            return true;
+        }
+
         boolean ok(Place p) {
             double sideReach = CASE_WIDTH / 2 + SOCKET_OUT + GLAND_TIP;
-            double back = p.support() == null ? CASE_DEPTH / 2 + POST_BACK + Math.max(POST, PLATE) : CASE_DEPTH / 2;
+            double back = p.support() == null ? CASE_DEPTH / 2 + p.postBack() + Math.max(POST, PLATE) : CASE_DEPTH / 2;
             var whole = p.box(-back, CASE_DEPTH / 2 + HOOD_OVER, -sideReach, sideReach,
                     -CASE_HEIGHT / 2, CASE_HEIGHT / 2 + HOOD);
-            if (p.support() == null) whole[1] = ground;
-            if (!fits(north, whole) || !clearOf(necks, whole) || !ServiceSurface.clear(p.centre(), zones)) return false;
+            if (p.support() == null) whole[1] = p.bottom();
+            if (!fits(north, whole)) return false;
+            if (!clearOf(necks, whole)) return false;
+            if (!ServiceSurface.clear(p.centre(), zones)) return false;
             var parts = new ArrayList<double[]>();
             parts.add(p.box(-CASE_DEPTH / 2, CASE_DEPTH / 2 + HOOD_OVER, -CASE_WIDTH / 2 - HOOD_OVER, CASE_WIDTH / 2 + HOOD_OVER,
                     -CASE_HEIGHT / 2, CASE_HEIGHT / 2 + HOOD));
             double reach = CASE_WIDTH / 2 + SOCKET_OUT + GLAND_TIP + GLAND_ROOM, across = GLAND_RADIUS + .01;
-            parts.add(p.box(-across, across, -reach, -CASE_WIDTH / 2, -across, across));
-            if (fe) parts.add(p.box(-across, across, CASE_WIDTH / 2, reach, -across, across));
+            int ds = p.dataSide();
+            parts.add(ds < 0 ? p.box(-across, across, -reach, -CASE_WIDTH / 2, -across, across) : p.box(-across, across, CASE_WIDTH / 2, reach, -across, across));
+            if (fe) parts.add(ds < 0 ? p.box(-across, across, CASE_WIDTH / 2, reach, -across, across) : p.box(-across, across, -reach, -CASE_WIDTH / 2, -across, across));
             if (p.support() == null) {
-                double y = CASE_CENTRE;
-                parts.add(p.box(-CASE_DEPTH / 2 - POST_BACK - POST, -CASE_DEPTH / 2, -CASE_WIDTH / 2 - BRACKET_OVER, CASE_WIDTH / 2 + BRACKET_OVER,
-                        -BRACKET_AT - BRACKET / 2, BRACKET_AT + BRACKET / 2));
-                parts.add(p.box(-CASE_DEPTH / 2 - POST_BACK - POST, -CASE_DEPTH / 2 - POST_BACK + POST, -POST, POST, PLATE_THICK - y, 0));
-                parts.add(p.box(-CASE_DEPTH / 2 - POST_BACK - PLATE, -CASE_DEPTH / 2 - POST_BACK + PLATE, -PLATE, PLATE, .001 - y, PLATE_THICK - y));
+                double y = p.centre()[1] - p.bottom();
+                parts.add(p.box(-CASE_DEPTH / 2 - p.postBack() - POST, -CASE_DEPTH / 2, -CASE_WIDTH / 2 - BRACKET_OVER, CASE_WIDTH / 2 + BRACKET_OVER,
+                        arms(p)[0] - BRACKET / 2, BRACKET_AT + BRACKET / 2));
+                parts.add(p.box(-CASE_DEPTH / 2 - p.postBack() - POST, -CASE_DEPTH / 2 - p.postBack() + POST, -POST, POST, (p.end() ? .001 : PLATE_THICK) - y, 0));
+                if (!p.end()) parts.add(p.box(-CASE_DEPTH / 2 - p.postBack() - PLATE, -CASE_DEPTH / 2 - p.postBack() + PLATE, -PLATE, PLATE, .001 - y, PLATE_THICK - y));
             }
             if (!strict) return true;
-            for (var part : parts)
+            for (int q = 0; q < parts.size(); q++)
                 for (int i = 0; i < low.size(); i++)
-                    if (overlap(boxes.get(i), part) && touches(low.get(i).positions(), part)) return false;
+                    if (overlap(boxes.get(i), parts.get(q)) && touches(low.get(i).positions(), parts.get(q))) return false;
             parts.clear();
             // A cable's lead runs from each gland out through the structure's own cells to the first free one
             // (DataPorts.create): nothing of the equipment on that line either.
-            for (int side : fe ? new int[] {-1, 1} : new int[] {-1}) {
+            for (int side : fe ? new int[] {ds, -ds} : new int[] {ds}) {
                 var socket = p.at(0, side * (CASE_WIDTH / 2 + SOCKET_OUT), 0);
                 var out = scale(p.s(), side);
                 int axis = Math.abs(out[0]) > .5 ? 0 : 2, sign = out[axis] > 0 ? 1 : -1;
@@ -538,6 +692,14 @@ public final class EquipmentServices {
                     if (overlap(boxes.get(i), part) && touches(low.get(i).positions(), part)) return false;
             return true;
         }
+    }
+
+    /**
+     * The heights of a case's two channel bars from its centre: low and high across its back; on a post on a machine's base,
+     * at mid-height and high, clear of a baseplate's deck at the case's foot.
+     */
+    static double[] arms(Place p) {
+        return p.end() && p.support() == null ? new double[] {0, BRACKET_AT} : new double[] {-BRACKET_AT, BRACKET_AT};
     }
 
     /** The box {x0, y0, z0, x1, y1, z1} round flat positions {@code p}. */
@@ -649,19 +811,21 @@ public final class EquipmentServices {
         var lip = p.box(d + HOOD_OVER - HOOD, d + HOOD_OVER, -w - HOOD_OVER, w + HOOD_OVER, h + HOOD - HOOD_LIP, h);
         mesh.box(lo(lip), hi(lip), ALL_FACES & ~(1 << 3), Material.SERVICE_CASE);
         // Two horizontal channel brackets across the back.
-        double depth = p.support() == null ? POST_BACK - POST : BRACKET / 2;
-        for (int b : new int[] {-1, 1}) {
-            double y = b * BRACKET_AT;
+        double depth = p.support() == null ? p.postBack() - POST : BRACKET / 2;
+        for (double y : arms(p)) {
             var bar = p.box(-d - depth, -d, -w - BRACKET_OVER, w + BRACKET_OVER, y - BRACKET / 2, y + BRACKET / 2);
             mesh.box(lo(bar), hi(bar), ALL_FACES, Material.STEELWORK);
             if (p.support() != null) legs(mesh, surface, p, y, d + depth);
         }
         if (p.support() == null) {
-            double y = CASE_CENTRE;
-            var post = p.box(-d - POST_BACK - POST, -d - POST_BACK + POST, -POST, POST, PLATE_THICK - y, h - .02);
+            double y = p.centre()[1] - p.bottom();
+            var post = p.box(-d - p.postBack() - POST, -d - p.postBack() + POST, -POST, POST, (p.end() ? 0 : PLATE_THICK) - y, h - .02);
             mesh.box(lo(post), hi(post), ALL_FACES & ~(1 << 2), Material.STEELWORK);
-            var plate = p.box(-d - POST_BACK - PLATE, -d - POST_BACK + PLATE, -PLATE, PLATE, -y, PLATE_THICK - y);
-            mesh.box(lo(plate), hi(plate), ALL_FACES & ~(1 << 2), Material.STEELWORK);
+            // A post on a machine's base is bolted to it; one on the ground stands on its base plate.
+            if (!p.end()) {
+                var plate = p.box(-d - p.postBack() - PLATE, -d - p.postBack() + PLATE, -PLATE, PLATE, -y, PLATE_THICK - y);
+                mesh.box(lo(plate), hi(plate), ALL_FACES & ~(1 << 2), Material.STEELWORK);
+            }
         }
     }
 
@@ -677,7 +841,7 @@ public final class EquipmentServices {
             var at = new ArrayList<Double>();
             for (double side : across == 0 ? new double[] {0} : new double[] {-across, across}) {
                 var from = p.at(-back, side, y);
-                var root = nearest(surface, from, behind, MOUNT, MAX_STANDOFF + .05);
+                var root = nearest(surface, from, behind, p.end() ? MACHINE_MOUNT : MOUNT, MAX_STANDOFF + .05);
                 if (root == null) break;
                 roots.add(root);
                 at.add(side);
@@ -727,13 +891,13 @@ public final class EquipmentServices {
      */
     private static void run(Mesh mesh, Place p, double[] target) {
         var offset = sub(target, p.centre());
-        double side = dot(offset, p.s()), ahead = dot(offset, p.n()), back = -CASE_DEPTH / 2 - FEED_OUT, up = target[1] - p.centre()[1];
+        double fs = -p.dataSide(), side = dot(offset, p.s()), ahead = dot(offset, p.n()), back = -CASE_DEPTH / 2 - FEED_OUT, up = target[1] - p.centre()[1];
         double over = Math.max(up, CASE_HEIGHT / 2 + HOOD + .15), under = Math.min(up, -CASE_HEIGHT / 2 - .15);
-        var start = List.of(p.at(-CASE_DEPTH / 2, .09, .1), p.at(back, .09, .1));
+        var start = List.of(p.at(-CASE_DEPTH / 2, fs * .09, .1), p.at(back, fs * .09, .1));
         var routes = new ArrayList<List<double[]>>();
-        if (ahead <= back) routes.add(List.of(p.at(back, .09, up), p.at(back, side, up), target));
+        if (ahead <= back) routes.add(List.of(p.at(back, fs * .09, up), p.at(back, side, up), target));
         for (double y : up < 0 ? new double[] {under, over} : new double[] {over, under})
-            routes.add(List.of(p.at(back, .09, y), p.at(ahead, .09, y), p.at(ahead, side, y), target));
+            routes.add(List.of(p.at(back, fs * .09, y), p.at(ahead, fs * .09, y), p.at(ahead, side, y), target));
         double reach = CASE_WIDTH / 2 + SOCKET_OUT + GLAND_TIP + GLAND_ROOM, across = GLAND_RADIUS + .01 + FEED;
         var rooms = List.of(p.box(-across, across, -reach, -CASE_WIDTH / 2, -across, across), p.box(-across, across, CASE_WIDTH / 2, reach, -across, across));
         var chosen = routes.getFirst();
@@ -883,7 +1047,8 @@ public final class EquipmentServices {
      * frame: a column's nozzle takes what its place clears ({@link NozzleBore}), so a column has none.
      */
     static List<double[]> necks(EquipmentShape north) {
-        if (north.kind() == EquipmentShape.Kind.COLUMN) return List.of();
+        // A plunger pump's nozzles also take what their place clears (NozzleBore searches its solid, this case in it).
+        if (north.kind() == EquipmentShape.Kind.COLUMN || north.kind() == EquipmentShape.Kind.PLUNGER_PUMP) return List.of();
         var result = new ArrayList<double[]>();
         var t = north.transform();
         for (int k = 0; k < north.nozzles().size(); k++) {

@@ -41,11 +41,12 @@ final class PlungerPumpDesign extends UnitDesign {
     }
 
     PlungerPumpDesign() {
+        // Layout 3: the service case at the shaft end, on the machine (batch 2026-12-01-equipment-visual-refinements, case placement).
         super(new Sizes(1, PlungerPump.MODELS.size(), 1,
                 1, 1,
                 0, 0,
                 Orientation.HORIZONTAL, "plunger_pump.model", null, null, true,
-                2));
+                3));
     }
 
     /** The model of {@code shape}: its size's number. */

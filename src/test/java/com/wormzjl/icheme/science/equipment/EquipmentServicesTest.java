@@ -86,6 +86,69 @@ class EquipmentServicesTest {
                 EquipmentShape.Kind.AIR_COOLER, EquipmentShape.Kind.TANK, EquipmentShape.Kind.CABIN_HEATER)), kinds.toString());
     }
 
+    /**
+     * The shaft trains' cases (the owner's sketch, 2026-12-01): every rotating machine's case stands at its shaft end, in the
+     * cell column beside the shaft, the driver's on its +x and the driven machine's on its -x (a train laid back to back has
+     * both on one side), its lid out; its data gland faces along the shaft toward the coupling, so its cable's first cell is
+     * the one beside the shaft block, where the partner's starts; its FE gland faces the outboard end; it stands on the machine
+     * (a post on its base, or brackets), never on a post from the ground. At every gated shape and constructor size, facing
+     * north.
+     */
+    @Test
+    void rotatingCasesStandAtTheShaftEndOnOneSideOfTheTrain() {
+        var shapes = new LinkedHashSet<EquipmentShape>(EquipmentLayoutGoldenTest.shapes());
+        shapes.addAll(ProcessUnitTest.everySize());
+        var failures = new ArrayList<String>();
+        var kinds = EnumSet.noneOf(EquipmentShape.Kind.class);
+        for (var any : shapes) {
+            if (!EquipmentServices.rotating(any.kind())) continue;
+            var shape = any.withFront(EquipmentShape.Heading.NORTH);
+            String name = shape.kind() + " d=" + shape.diameter() + " l=" + shape.tangentLength() + " P=" + shape.duty().power();
+            try {
+                var failure = shaftEndCase(shape, name);
+                if (failure != null) failures.add(failure);
+                else kinds.add(shape.kind());
+            } catch (RuntimeException e) {
+                failures.add(name + ": " + e);
+            }
+        }
+        assertTrue(failures.isEmpty(), failures.size() + " shapes:\n" + String.join("\n", failures));
+        assertTrue(kinds.containsAll(EnumSet.of(EquipmentShape.Kind.PUMP, EquipmentShape.Kind.MOTOR, EquipmentShape.Kind.GENERATOR,
+                EquipmentShape.Kind.STEAM_TURBINE, EquipmentShape.Kind.COMPRESSOR, EquipmentShape.Kind.CENTRIFUGAL_COMPRESSOR,
+                EquipmentShape.Kind.LIQUID_RING_PUMP, EquipmentShape.Kind.DRY_SCREW_PUMP, EquipmentShape.Kind.PLUNGER_PUMP)), kinds.toString());
+    }
+
+    /** The shaft-end rule at one north-facing rotating shape: null where it holds, else what fails. */
+    static String shaftEndCase(EquipmentShape shape, String name) {
+        var services = ShapeRasterizer.services(shape);
+        var data = services.data();
+        if (data == null) return name + ": no data socket";
+        var place = services.place();
+        if (place == null || !place.end()) return name + ": the case is not at the shaft end";
+        if (place.support() == null && !(place.bottom() > .05)) return name + ": the case stands on a post from the ground";
+        var end = ShapeRasterizer.shafts(shape).stream().filter(s -> s.dz() == 1).findFirst().orElse(null);
+        if (end == null) return name + ": no shaft end along +z";
+        int side = EquipmentServices.driver(shape.kind()) ? 1 : -1;
+        if (place.front() != (side > 0 ? 5 : 4)) return name + ": the lid faces " + place.front();
+        if (data.face() != 3) return name + ": the data gland faces " + data.face() + ", not along the shaft";
+        if (services.power() != null && services.power().face() != 2) return name + ": the FE gland faces " + services.power().face();
+        // The data cable's first cell (DataPorts.create): beside the shaft block, on the case's side, or up to two columns
+        // beyond where the machine's coupling end fills those; at most two cells back from the coupling face, the cells from it
+        // to the face free, so that the cable runs straight on beside the shaft.
+        int first = (int) Math.ceil(data.z() - .075), face = end.cell().z() + 1;
+        int column = (int) Math.floor(data.x()), near = end.cell().x() + side;
+        if ((column - near) * side < 0 || (column - near) * side > 2 || first > face || first < face - 2)
+            return name + ": the data cable starts in column " + column + " row " + first + ", not beside the shaft block (" + near + ", " + face + ")";
+        var layout = ShapeRasterizer.layout(shape);
+        int y = (int) Math.floor(data.y());
+        for (int row = first; row < face; row++) {
+            var cell = new ShapeRasterizer.Cell(column, y, row);
+            if (layout.shell().contains(cell) || layout.interior().contains(cell))
+                return name + ": the data cable's way to the coupling face is blocked at " + cell;
+        }
+        return null;
+    }
+
     /** The K-A gate at one shape: null where it holds or the shape has no socket, else what fails. */
     static String standardCase(EquipmentShape shape) {
         String name = shape.kind() + " d=" + shape.diameter() + " l=" + shape.tangentLength() + " P=" + shape.duty().power() + " " + shape.front();
@@ -120,12 +183,15 @@ class EquipmentServicesTest {
         for (var p : body)
             if (EquipmentServices.touches(p.positions(), inner))
                 return name + ": " + p.material() + " cuts into the case, " + Arrays.toString(EquipmentServices.bounds(p.positions()));
+        // The data gland on the lid's left, the FE gland on its right; mirrored on a driven machine's case at its shaft end, so
+        // that its data gland faces the coupling (the owner's sketch, 2026-12-01).
+        int ds = services.place() != null ? services.place().dataSide() : -1;
         for (int k = 0; k < sockets.size(); k++) {
             var socket = sockets.get(k);
-            int side = k == 0 ? -1 : 1;
+            int side = k == 0 ? ds : -ds;
             double[] out = {side * right[0] + 0., 0, side * right[2] + 0.}, faces = LineGeometry.step(socket.face());
             if (Math.abs(faces[0] - out[0]) + Math.abs(faces[1]) + Math.abs(faces[2] - out[2]) > 1e-9)
-                return name + ": " + (k == 0 ? "data" : "FE") + " gland faces " + socket.face() + ", not the case's " + (k == 0 ? "left" : "right");
+                return name + ": " + (k == 0 ? "data" : "FE") + " gland faces " + socket.face() + ", not the case's " + (side < 0 ? "left" : "right");
             double[] at = {socket.x(), socket.y(), socket.z()};
             for (int a = 0; a < 3; a++) {
                 double want = a == width ? centre[a] + out[a] * (.2 + .04) : centre[a];

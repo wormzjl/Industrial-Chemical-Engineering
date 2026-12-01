@@ -36,11 +36,12 @@ final class MotorDesign extends UnitDesign {
         // moves: The fan and the coupling's hub turn.
         // Computed in its overrides: minSize, maxSize, sizeRow.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
+        // Layout 4: the service case at the shaft end, on the machine (batch 2026-12-01-equipment-visual-refinements, case placement).
         super(new Sizes(Sizes.COMPUTED, Sizes.COMPUTED, .05,
                 1, 1,
                 0, 8,
                 Orientation.HORIZONTAL, null, null, "machine_table", true,
-                3));
+                4));
         this.generator = generator;
     }
 
@@ -213,17 +214,17 @@ final class MotorDesign extends UnitDesign {
             else if (generator) u.largeGenerator(a, y, front, across, length, deck);
             else u.largeMotor(a, y, front, across, length, deck);
         }
-        // The standard service case on its own post beside the machine's +x side, at its terminal box (K-A, batch
-        // 2026-12-01-equipment-visual-refinements): the post's base plate clear of the plinth, the frame holding the case and
-        // its glands; its FE feed runs from the case's back to the terminal box.
+        double face = Math.ceil(drive + .2 + rs - 1e-9);
+        // The frame keeps the width K-A gave it for the case beside the machine's +x side (no shaft block moves), its points
+        // at the drive end: the standard service case now stands at the shaft end (EquipmentServices.atShaftEnd, batch
+        // 2026-12-01-equipment-visual-refinements), its place found from the shaft end, not from the terminal box.
         double post = a + half + .1 + EquipmentServices.PLATE + .01,
-                x = post + EquipmentServices.POST_BACK + EquipmentServices.CASE_DEPTH / 2, zc = u.terminalBox[2];
+                x = post + EquipmentServices.POST_BACK + EquipmentServices.CASE_DEPTH / 2, zc = face - .5;
         u.serviceAnchor = new double[]{x, EquipmentServices.CASE_CENTRE, zc};
         double reach = EquipmentServices.CASE_WIDTH / 2 + EquipmentServices.SOCKET_OUT + EquipmentServices.GLAND_TIP,
                 top = EquipmentServices.CASE_CENTRE + EquipmentServices.CASE_HEIGHT / 2 + EquipmentServices.HOOD;
         for (int s : new int[]{-1, 1})
             u.framePoints.add(new double[]{x + EquipmentServices.CASE_DEPTH / 2 + EquipmentServices.HOOD_OVER, top, zc + s * reach});
-        double face = Math.ceil(drive + .2 + rs - 1e-9);
         u.coupling(a, y, drive, face, 1, rs, deck, ProcessUnit.shown(rpm), role);
         // The baseplate and the plinth or table under it.
         double z0 = front - .2, z1 = face - .2;

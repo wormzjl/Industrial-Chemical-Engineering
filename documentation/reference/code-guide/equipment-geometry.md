@@ -51,7 +51,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 | `InstrumentGeometry` | Dial housing, needle, process connectors; adapts `EquipmentInstruments` for mounts | 112 |
 | `EquipmentInstruments` | The probe locations and the manual or built-in policy, shared by placement and drawing | 585 |
 | `InstrumentWiring` | The instruments' wiring finish (roots, drops, surface runs); no network node | 766 |
-| `EquipmentServices` | The standard service case (K-A: 0.40 x 0.40 x 0.25 m, centre 1.2 m, data gland left, FE gland right, nothing within 0.3 m in front of either): its place on the kind's support or its own post (`Fit`, `necks`, `clearances`), the DATA and FE datums, the FE feed to the machine, the instrument entry | 806 |
+| `EquipmentServices` | The standard service case (K-A: 0.40 x 0.40 x 0.25 m, centre 1.2 m, data gland left, FE gland right, nothing within 0.3 m in front of either): its place on the kind's support or its own post (`Fit`, `necks`, `clearances`); on a rotating machine at its coupling-end shaft (`atShaftEnd`: a driver's on its +x, a driven machine's on its -x and mirrored, the data gland toward the coupling so both cases of a train share one cable block; on brackets or a short post on the machine's base); the DATA and FE datums, the FE feed to the machine, the instrument entry | 912 |
 | `ServiceSurface` | Queries on the native facets for mounting; never a bounding box | 201 |
 | `SurfaceSection`, `SurfaceJoints` | Sparse cross-section and facet graphs the wiring and mounts follow | 212, 228 |
 | `SocketGeometry` | Data and FE sockets: the datum a line enters at and the gland drawn there | 91 |
