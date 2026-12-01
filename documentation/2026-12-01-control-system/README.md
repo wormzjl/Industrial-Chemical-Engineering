@@ -489,6 +489,15 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   on waking. Not taken without the owner: a merge to `main`, a push, a version bump, merge preparation and the final
   lane, a second thread or a subagent, an in-game check.
 
+- 2026-12-02, 00:36: brief 9 written while brief 8 builds (`tmp/control-briefs/BRIEFS.md`), package 4's third part:
+  a heat unit's controllable side (an exchanger side, an air cooler, a kettle's tubes) and an in-line pump or
+  compressor host a controller and gain handles: beside the existing outlet temperature, a side's duty (W) and its
+  effort (0 to 1); a mover's run and its set flow. The plans overlay the device's own control for the slice, as the
+  outlet plan does now; a mover's failure and want of power win over a controller. Laws: an in-line pump's flow by
+  the valve's series ratio, a level by the inventory balance through the pump. A fired heater is not controllable
+  today and gets no handle; a column's, a still's, a converter's and a desalter's set points wait for a fourth part.
+  It is sent after brief 8's branch is reviewed and merged.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
