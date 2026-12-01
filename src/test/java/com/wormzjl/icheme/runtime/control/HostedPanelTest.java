@@ -361,7 +361,8 @@ class HostedPanelTest {
     private static com.wormzjl.icheme.runtime.fluid.ShaftUnit unit(long id, com.wormzjl.icheme.science.machine.ShaftNetwork.Kind kind) {
         var at = new com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position(WORLD, 3, 64, -2);
         return new com.wormzjl.icheme.runtime.fluid.ShaftUnit(id, kind, at, 0,
-                java.util.List.of(new com.wormzjl.icheme.runtime.fluid.ShaftUnit.End(at, 1, 0, 0, true)), 0, 11e3, 2950, 2,
+                java.util.List.of(new com.wormzjl.icheme.runtime.fluid.ShaftUnit.End(at, 1, 0, 0, true)),
+                kind == com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.STEAM_TURBINE || kind.primeMover() ? id + 100 : 0, 11e3, 2950, 2,
                 com.wormzjl.icheme.science.equipment.MachineDuty.Drive.VARIABLE, com.wormzjl.icheme.runtime.fluid.ShaftUnit.Settings.DEFAULT,
                 com.wormzjl.icheme.science.machine.ShaftTrain.Trip.NONE, null);
     }
@@ -385,13 +386,14 @@ class HostedPanelTest {
 
     @Test
     void aHandleNamesItsHolderByTheNamesGiven() {
-        // A built-in controller on its own unit's speed: AUTO, its name from the function (the host's label in the snapshot).
+        // A built-in controller holds its own unit (every handle of a host is one claim): AUTO, its name from the function (the
+        // host's label in the snapshot); another unit's handle stays HAND.
         long motor = 31;
         var own = new ControlFacts.Panel(ControlFacts.hosted(motor), WORLD, new BlockPos(3, 64, -2), false, 2, ControlSettings.EMPTY, null, motor);
         var speed = ControlOutput.of(motor, ControlOutput.Kind.DRIVE_SPEED);
-        var run = ControlOutput.of(motor, ControlOutput.Kind.DRIVE_RUN);
+        var other = ControlOutput.of(motor + 1, ControlOutput.Kind.DRIVE_RUN);
         var holders = java.util.Map.of(ControlService.Claim.of(speed), own);
-        var list = ControlPublication.handles(java.util.List.of(speed, run), holders, p -> "M-0031");
+        var list = ControlPublication.handles(java.util.List.of(speed, other), holders, p -> "M-0031");
         assertEquals("M-0031", list.getCompound(0).getString("holderName"));
         assertEquals("AUTO", list.getCompound(0).getString("mode"));
         assertEquals("HAND", list.getCompound(1).getString("mode"));
