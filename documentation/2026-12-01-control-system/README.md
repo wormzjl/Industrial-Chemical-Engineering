@@ -167,6 +167,15 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   readings) written with rule B and its expected numbers on a real three-phase state
   (`tmp/control-design/VolumeRuleB.java`), not sent.
 
+- 2026-12-01: brief 6 (the composition sensor's readings) built on `claude/control-analyser-a0e64d`, one commit a step
+  (9454d10c0 kind, unit, sample tap mount, `AT` label; 1cc8cf024 up to four channels a saved fact, accessory row of
+  `FORMATS.md` and a corpus image; 660088e29 the shares and rule B's partial volumes, section 6.3's tables reproduced;
+  811bf8f2e readings and one control input a channel, read in `FRACTION`; 193166ce0 the item; 0265df342 the lance on
+  the vessel, no device-screen row; dffc65493 a GameTest, compiled only). Partial volumes cost one evaluation a row and
+  committed state (`SolverDiagnostics.compositionEvaluations`), none on a repeat of the same tick. Not run: any
+  GameTest, the regression chain; nothing seen in a client. The simple form refuses a composition through
+  `ControlLaw.regulated`, as a power; the Program page's `ControlColumns.Variable` has no `COMPOSITION` (open).
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
