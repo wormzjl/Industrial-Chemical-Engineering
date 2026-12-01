@@ -252,6 +252,16 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   edits. Sent back, one commit: `ControlPublication.sensorLocation` finds a composition input's mount by its sensor's
   mount (it showed at the host block), and the unused `ProgramRun.SELECT_A_MEASUREMENT` goes.
 
+- 2026-12-01, 21:25: both follow-ups are in, both diffs read by the main thread.
+  `control-page`, `ecc75a690`: a Table's points are typed and shown in the client's units, each column by its
+  dimension, with a line naming both units (`x °C, y kg/s`), kept in SI; sheet `05-table` looked at; its 265 picks ran
+  recorded, 1690 tests, no failure. Its answer on undo: below 480 wide the footer leaves Undo and Redo out, Ctrl+Z and
+  Ctrl+Y still work for a player who may build, and nothing on that page says so (open: a hover that is drawn there).
+  `control-analyser`, `71a2d9fd8` and `75a791f8a`, now the branch's tip: `ControlPublication.mount` places a composition
+  channel at its sensor's sample tap, the unused status constant is gone; 34 picks ran recorded, 292 tests, one failure
+  in the new test's own made-up mounts (a probe depth of 0), fixed and that class rerun. Brief 6's branch is final; the
+  merge waits for the owner's word. Brief 5's branch waits for the subagent's review of its client classes.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
