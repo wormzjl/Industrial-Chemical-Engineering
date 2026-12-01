@@ -8,8 +8,8 @@ import java.util.regex.Pattern;
 /**
  * A function block of a control program (CONTROL_SYSTEM_PLAN.md section 6), one record a kind. Each has an id
  * ({@code [a-z0-9_]{1,16}}), a count of input and output pins, whether it keeps cells between scans ({@link #memory}), and its
- * cells and outputs before its first scan ({@link #initialCells}, {@link #initialOutput}). What each computes is
- * {@link Scan}'s; which wires and dimensions it accepts is {@link ProgramCompiler}'s.
+ * cells before its first scan ({@link #initialCells}) and the output its cells stand for ({@link #standing}). What each
+ * computes is {@link Scan}'s; which wires and dimensions it accepts is {@link ProgramCompiler}'s.
  */
 public sealed interface Block
         permits Block.Tag, Block.Entry, Block.Toggle, Block.Push, Block.Constant,
@@ -35,11 +35,12 @@ public sealed interface Block
     }
 
     /**
-     * What output {@code pin} gives before the block's first scan, in {@code dimension} (the compiler's): the signal a delayed
-     * wire's reader takes at the first scan. Bad unless the block says otherwise: a block without memory, a {@link Ramp} and a
-     * {@link Hold} have no value before they scan.
+     * The signal output {@code pin} stands at while the block holds {@code cells}, in {@code dimension} (the compiler's): what a
+     * delayed wire's reader takes where no scan before left an output (the first scan, or cells loaded without outputs). A
+     * compare's, a latch's and a timer's state, a totalizer's sum, a ramp's or a hold's last output where it is finite; a
+     * push is off. Bad for a block without memory.
      */
-    default Signal initialOutput(int pin, Dimension dimension) {
+    default Signal standing(int pin, double[] cells, Dimension dimension) {
         return Signal.bad(dimension);
     }
 
@@ -118,7 +119,8 @@ public sealed interface Block
         public int outputs() { return 1; }
         public boolean memory() { return true; }
         @Override public double[] initialCells() { return new double[] {0}; }
-        @Override public Signal initialOutput(int pin, Dimension dimension) { return Signal.state(false); }
+        /** Off: a pending press shows at its own block's next scan, never through a delayed wire before it. */
+        @Override public Signal standing(int pin, double[] cells, Dimension dimension) { return Signal.state(false); }
     }
 
     /** A fixed number. */
@@ -270,6 +272,7 @@ public sealed interface Block
         public int outputs() { return 1; }
         public boolean memory() { return true; }
         @Override public double[] initialCells() { return new double[] {Double.NaN}; }
+        @Override public Signal standing(int pin, double[] cells, Dimension dimension) { return Signal.of(cells[0], dimension); }
     }
 
     // ---- logic -------------------------------------------------------------------------------------------------------
@@ -277,8 +280,8 @@ public sealed interface Block
     /**
      * Whether x stands above (or below) limit, with a dead band on each side: ABOVE turns on above limit + band and off below
      * limit - band, and keeps its last state between. At the limit with no band it is on where {@code onAtLimit}, else it
-     * keeps its last state. BELOW is ABOVE inverted. Cell 0 is ABOVE's state, off before the first scan; the output before
-     * the first scan is off in either mode.
+     * keeps its last state. BELOW is ABOVE inverted. Cell 0 is ABOVE's state, off before the first scan (so ABOVE stands off
+     * and BELOW on).
      */
     record Compare(String id, Mode mode, double band, boolean onAtLimit) implements Block {
         public enum Mode { ABOVE, BELOW }
@@ -293,7 +296,10 @@ public sealed interface Block
         public int outputs() { return 1; }
         public boolean memory() { return true; }
         @Override public double[] initialCells() { return new double[] {0}; }
-        @Override public Signal initialOutput(int pin, Dimension dimension) { return Signal.state(false); }
+        /** Cell 0's ABOVE state, inverted for BELOW: what the block gives inside its band. */
+        @Override public Signal standing(int pin, double[] cells, Dimension dimension) {
+            return Signal.state(mode == Mode.ABOVE == (cells[0] != 0));
+        }
     }
 
     /** a and b. */
@@ -327,7 +333,7 @@ public sealed interface Block
         public int outputs() { return 1; }
         public boolean memory() { return true; }
         @Override public double[] initialCells() { return new double[] {0}; }
-        @Override public Signal initialOutput(int pin, Dimension dimension) { return Signal.state(false); }
+        @Override public Signal standing(int pin, double[] cells, Dimension dimension) { return Signal.state(cells[0] != 0); }
     }
 
     /**
@@ -348,7 +354,7 @@ public sealed interface Block
         public int outputs() { return 1; }
         public boolean memory() { return true; }
         @Override public double[] initialCells() { return new double[] {0, 0, 0}; }
-        @Override public Signal initialOutput(int pin, Dimension dimension) { return Signal.state(false); }
+        @Override public Signal standing(int pin, double[] cells, Dimension dimension) { return Signal.state(cells[1] != 0); }
     }
 
     /** a while which is on, b while it is off; only the chosen input's quality counts. Inputs: which, a, b. */
@@ -383,6 +389,7 @@ public sealed interface Block
         public int outputs() { return 1; }
         public boolean memory() { return true; }
         @Override public double[] initialCells() { return new double[] {Double.NaN, Double.NaN, Double.NaN}; }
+        @Override public Signal standing(int pin, double[] cells, Dimension dimension) { return Signal.of(cells[0], dimension); }
     }
 
     /** x * ratio, in x's dimension. Inputs: x, ratio. */
@@ -411,7 +418,7 @@ public sealed interface Block
         public int outputs() { return 1; }
         public boolean memory() { return true; }
         @Override public double[] initialCells() { return new double[] {0}; }
-        @Override public Signal initialOutput(int pin, Dimension dimension) { return Signal.of(0, Dimension.NUMBER); }
+        @Override public Signal standing(int pin, double[] cells, Dimension dimension) { return Signal.of(cells[0], Dimension.NUMBER); }
     }
 
     // ---- sinks -------------------------------------------------------------------------------------------------------

@@ -11,9 +11,10 @@ import java.util.UUID;
 
 /**
  * One pass of a compiled program (CONTROL_SYSTEM_PLAN.md sections 4 to 6, H5): each block in scan order, once, on its inputs'
- * signals; a delayed wire's reader takes the value its block gave at the last scan, and at the first scan the block's
- * {@linkplain Block#initialOutput initial output} (off for a compare, a latch, a timer and a push; 0 for a totalizer; bad for a
- * ramp and a hold, which have no value before they scan). An input that is bad
+ * signals; a delayed wire's reader takes the value its block gave at the last scan, and where no scan left one (the first
+ * scan, cells loaded without outputs) the output its block's present cells {@linkplain Block#standing stand for} (with initial
+ * cells: an ABOVE compare, a latch, a timer and a push off, a BELOW compare on, a totalizer 0, a ramp and a hold bad). An
+ * input that is bad
  * makes every output of its block bad, except where a block says otherwise ({@link Block.Select}). A {@link Block.Hold} asks
  * the regulator for its output. A refusal of the regulator is the scan's status (the first in scan order), and no handle fed
  * from that block, directly or through other blocks, is written. A status that is no refusal ({@code LIMITED LOW},
@@ -60,7 +61,7 @@ public final class Scan {
     /**
      * The cells each memory block keeps between scans, by block id, and the outputs a delayed wire reads at the next scan. An
      * immutable value: a scan returns the next one. A block with no cells yet starts from its {@linkplain Block#initialCells
-     * initial cells}; a delayed wire with no output yet reads its block's {@linkplain Block#initialOutput initial output}.
+     * initial cells}; a delayed wire with no output yet reads what its block's cells {@linkplain Block#standing stand for}.
      */
     public static final class Memory {
         public static final Memory EMPTY = new Memory(Map.of(), Map.of());
@@ -138,18 +139,13 @@ public final class Scan {
                 if (s.delayed()) {
                     var source = blocks.get(s.block());
                     var last = memory.output(source.id(), s.out());
-                    in[k] = last != null ? last : source.initialOutput(s.out(), compiled.dimensions().get(s.block()).get(s.out()));
+                    in[k] = last != null ? last : source.standing(s.out(), cells(source, memory), compiled.dimensions().get(s.block()).get(s.out()));
                 } else {
                     in[k] = out[s.block()][s.out()];
                     inRefused[k] = refusedOut[s.block()][s.out()];
                 }
             }
-            double[] cells = null;
-            if (block.memory()) {
-                cells = memory.cells(block.id());
-                var initial = block.initialCells();
-                if (cells == null || cells.length != initial.length) cells = initial;
-            }
+            double[] cells = block.memory() ? cells(block, memory) : null;
             var result = new Signal[block.outputs()];
             boolean tainted = false;
             for (boolean r : inRefused) tainted |= r;
@@ -267,6 +263,13 @@ public final class Scan {
         return new Result(Collections.unmodifiableMap(handles), List.copyOf(alarms), Collections.unmodifiableMap(published),
                 refusal != null ? refusal : notice, Collections.unmodifiableMap(values),
                 new Memory(Collections.unmodifiableMap(nextCells), Collections.unmodifiableMap(nextOutputs)));
+    }
+
+    /** Block {@code block}'s cells in {@code memory} (a copy), or its initial cells where the memory holds none of its size. */
+    private static double[] cells(Block block, Memory memory) {
+        var cells = memory.cells(block.id());
+        var initial = block.initialCells();
+        return cells == null || cells.length != initial.length ? initial : cells;
     }
 
     private static boolean good(Signal[] in) {

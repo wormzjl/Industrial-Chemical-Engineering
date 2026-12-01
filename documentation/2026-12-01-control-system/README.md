@@ -45,8 +45,9 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   `ScanTest` 22, `SearchLawTest` 7, `ControlPurityTest` 1, `ControlOutputsTest` 7, `ControlTemplatesTest` 4). The
   GameTests and the campaign (due: `ControlLaw` changed) are left to the final lane.
 
-- 2026-12-01: brief 2 built (same sub-thread and branch): `6c88578f3` a delayed wire reads its block's initial output at
-  the first scan (`Block.initialOutput` beside `initialCells`; a seal-in latch starts and holds); then the power channels
+- 2026-12-01: brief 2 built (same sub-thread and branch): `6c88578f3` a delayed wire with no stored output reads what its
+  block's cells stand for (refined in a follow-up commit to `Block.standing` on the present cells, so a BELOW compare stands
+  on and loaded cells are read; a seal-in latch starts and holds); `0405afcfd` the power channels
   (`Sensor.Kind.POWER`, `Sensor.Unit.WATT` appended; `shaft_power`, `shaft_demand` beside every shaft speed,
   `electric_power` beside a no power alarm with a store, on a generator and an in-line mover; `SELECT A MEASUREMENT` by
   `ControlLaw.regulated`; a beacon thresholds one in kW). No format number, packet layout or protocol change.

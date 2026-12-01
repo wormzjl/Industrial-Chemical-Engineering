@@ -132,7 +132,7 @@ class ProgramCompilerTest {
 
     /**
      * A loop through a latch compiles: the wire leaving the latch inside the loop is delayed, and its reader takes the latch's
-     * output of the scan before (at the first scan, the latch's initial output: off and good).
+     * output of the scan before (at the first scan, what its initial cells stand for: off and good).
      */
     @Test
     void aLoopThroughALatchCompilesAndItsDelayedWireReadsTheLastScan() {
@@ -154,7 +154,7 @@ class ProgramCompilerTest {
             public Signal tag(UUID tag) { return null; }
             public Scan.Regulator regulator() { return SearchLaw.LAW; }
         };
-        // The which toggle on at the first scan: the delayed wire has no last scan, so it reads the latch's initial output.
+        // The which toggle on at the first scan: the delayed wire has no last scan, so it reads what the latch's cells say.
         var reading = new Program(List.of(new Block.Toggle("set"), new Block.Toggle("which", true), blocks.get(2), blocks.get(3),
                 blocks.get(4), blocks.get(5)), wires);
         assertEquals(Signal.state(false), Scan.run(ProgramCompiler.compile(reading, CATALOG), inputs, Scan.Memory.EMPTY, 5)

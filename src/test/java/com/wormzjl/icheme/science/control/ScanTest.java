@@ -12,8 +12,8 @@ import org.junit.jupiter.api.Test;
 /**
  * One scan of a compiled program (batch 2026-12-01-control-system, brief 1 step 1): one test a block row, a bad signal's
  * passage, the select's quality rule, and the compare at its band's edges in both modes, with no band and its at-limit rule
- * both ways. Brief 2 step 1: each memory block's output before its first scan, which a delayed wire reads at the first scan
- * (a seal-in latch; a loop through a ramp).
+ * both ways. Brief 2 step 1: the output a memory block's cells stand for, which a delayed wire reads where no scan left one
+ * (a seal-in latch, also from loaded cells; a BELOW compare; a loop through a ramp).
  */
 class ScanTest {
     private static final UUID HANDLE = new UUID(3, 1);
@@ -430,18 +430,57 @@ class ScanTest {
         assertEquals(Signal.bad(Dimension.NUMBER), Signal.of(Double.NaN, Dimension.NUMBER));
     }
 
-    /** Before its first scan a compare, a latch, a timer and a push give off, a totalizer 0, all good; a ramp and a hold bad. */
+    /**
+     * The output a block's cells stand for. With its initial cells: an ABOVE compare, a latch, a timer and a push off, a BELOW
+     * compare on, a totalizer 0, all good; a ramp, a hold and a block without memory bad. With other cells: what they say.
+     */
     @Test
-    void eachMemoryBlockHasItsOutputBeforeItsFirstScan() {
-        for (var block : List.<Block>of(new Block.Compare("b", Block.Compare.Mode.ABOVE, 0, false),
-                new Block.Compare("b", Block.Compare.Mode.BELOW, 0, false), new Block.Latch("b"),
-                new Block.Timer("b", Block.Timer.Mode.OFF_DELAY, 1), new Block.Push("b")))
-            assertEquals(state(false), block.initialOutput(0, Dimension.STATE), block.toString());
-        assertEquals(n(0, Dimension.NUMBER), new Block.Totalizer("b").initialOutput(0, Dimension.NUMBER));
-        assertEquals(Signal.bad(Dimension.LEVEL), new Block.Ramp("b", 1).initialOutput(0, Dimension.LEVEL));
-        assertEquals(Signal.bad(Dimension.MASS_FLOW),
-                new Block.Hold("b", 0, 1, Block.Hold.Action.AUTO, Dimension.MASS_FLOW).initialOutput(0, Dimension.MASS_FLOW));
-        assertEquals(Signal.bad(Dimension.NUMBER), new Block.Add("b").initialOutput(0, Dimension.NUMBER));
+    void eachMemoryBlockStandsAtWhatItsCellsSay() {
+        var above = new Block.Compare("b", Block.Compare.Mode.ABOVE, 0, false);
+        var below = new Block.Compare("b", Block.Compare.Mode.BELOW, 0, false);
+        var latch = new Block.Latch("b");
+        var timer = new Block.Timer("b", Block.Timer.Mode.OFF_DELAY, 1);
+        var push = new Block.Push("b");
+        for (var block : List.<Block>of(above, latch, timer, push))
+            assertEquals(state(false), block.standing(0, block.initialCells(), Dimension.STATE), block.toString());
+        assertEquals(state(true), below.standing(0, below.initialCells(), Dimension.STATE), "BELOW: ABOVE's off inverted");
+        var totalizer = new Block.Totalizer("b");
+        assertEquals(n(0, Dimension.NUMBER), totalizer.standing(0, totalizer.initialCells(), Dimension.NUMBER));
+        var ramp = new Block.Ramp("b", 1);
+        assertEquals(Signal.bad(Dimension.LEVEL), ramp.standing(0, ramp.initialCells(), Dimension.LEVEL));
+        var hold = new Block.Hold("b", 0, 1, Block.Hold.Action.AUTO, Dimension.MASS_FLOW);
+        assertEquals(Signal.bad(Dimension.MASS_FLOW), hold.standing(0, hold.initialCells(), Dimension.MASS_FLOW));
+        assertEquals(Signal.bad(Dimension.NUMBER), new Block.Add("b").standing(0, new double[0], Dimension.NUMBER));
+
+        assertEquals(state(true), above.standing(0, new double[] {1}, Dimension.STATE));
+        assertEquals(state(false), below.standing(0, new double[] {1}, Dimension.STATE));
+        assertEquals(state(true), latch.standing(0, new double[] {1}, Dimension.STATE));
+        assertEquals(state(true), timer.standing(0, new double[] {0, 1, 0}, Dimension.STATE), "a timer's state is cell 1");
+        assertEquals(state(false), push.standing(0, new double[] {1}, Dimension.STATE), "a pending press shows at its own scan");
+        assertEquals(n(12.5, Dimension.NUMBER), totalizer.standing(0, new double[] {12.5}, Dimension.NUMBER));
+        assertEquals(n(3.5, Dimension.LEVEL), ramp.standing(0, new double[] {3.5}, Dimension.LEVEL));
+        assertEquals(n(.4, Dimension.MASS_FLOW), hold.standing(0, new double[] {.4, Double.NaN, Double.NaN}, Dimension.MASS_FLOW));
+    }
+
+    /** A BELOW compare read through a delayed wire stands on at the first scan: the select picks its first input. */
+    @Test
+    void aBelowCompareReadThroughADelayedWireIsOnAtTheFirstScan() {
+        var blocks = List.<Block>of(new Block.Entry("a", Dimension.LEVEL, 1), new Block.Entry("b", Dimension.LEVEL, 9),
+                new Block.Entry("lim", Dimension.LEVEL, 5), new Block.Select("sel"),
+                new Block.Compare("cmp", Block.Compare.Mode.BELOW, 0, false));
+        var wires = List.of(new Wire("cmp", 0, "sel", 0), new Wire("a", 0, "sel", 1), new Wire("b", 0, "sel", 2),
+                new Wire("sel", 0, "cmp", 0), new Wire("lim", 0, "cmp", 1));
+        var compiled = ProgramCompiler.compile(new Program(blocks, wires), new ProgramCompiler.Catalog() {
+            public Dimension tag(UUID tag) { return null; }
+            public Dimension handle(UUID handle) { return null; }
+        });
+        assertEquals(List.of(new Wire("cmp", 0, "sel", 0)), compiled.delayed());
+        var first = Scan.run(compiled, new Scan.Inputs() {
+            public Signal tag(UUID tag) { return null; }
+            public Scan.Regulator regulator() { return SearchLaw.LAW; }
+        }, Scan.Memory.EMPTY, 1);
+        assertEquals(n(1, Dimension.LEVEL), first.values().get("sel")[0], "the delayed BELOW compare stands on");
+        assertEquals(state(true), first.values().get("cmp")[0], "1 below 5");
     }
 
     /**
@@ -478,6 +517,11 @@ class ScanTest {
         memory[0] = memory[0].with("stop", new double[] {1});
         assertEquals(state(false), scan.get(), "the stop resets it");
         assertEquals(state(false), scan.get(), "and it stays off");
+
+        // Cells loaded without outputs (a saved program): the latch holds 1, so its delayed reader reads on at the first scan.
+        var loaded = Scan.run(compiled, inputs, Scan.Memory.EMPTY.with("run", new double[] {1}), 1);
+        assertEquals(state(true), loaded.values().get("seal")[0], "the seal reads the latch's cell");
+        assertEquals(state(true), loaded.published().get("run"), "and the latch stays on");
     }
 
     /**
