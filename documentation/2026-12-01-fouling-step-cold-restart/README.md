@@ -72,3 +72,7 @@ owner's test world; no final lane.
   hold). One run each: the hold with motors is measured once and its cause is not identified. So `review(SizedPlant)`
   keeps creative motors (its `motors` flag false) and the wiring waits behind the flag. Unit runs after the last edit:
   `test` 16 classes, 78 tests, 0 failed; `equipmentGates` 26 tests, 0 failed. The check step is seen in a world now.
+- 2026-12-01: the default wall budget of an island job is 5 s (owner: "set the default solver budget to 5s"), from 3 s:
+  `IslandCoordinator.Settings.DEFAULT_HARD_BUDGET_NANOS`, which `fluid.wallBudgetMilliseconds` and the test rigs read; the soft
+  budget follows at 75 % (3.75 s). A config file that exists keeps the value it holds. Compiled; the selected tests are not
+  run yet (they wait until the motor hold's diagnosis has finished its timed runs).
