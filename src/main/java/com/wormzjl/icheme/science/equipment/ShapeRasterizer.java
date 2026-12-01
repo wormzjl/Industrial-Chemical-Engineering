@@ -346,10 +346,11 @@ public final class ShapeRasterizer {
      * them: the roof's polygons where it lies landed (the client lifts them by {@link #underside} less {@code landed}), the
      * rolling ladder's relative to its {@code pivot}, drawn level along {@code along} (the client turns them down by
      * {@link #pitch} about {@code axis}); the sight glass's column at {@code glass} (x, z) from {@code glassLow} to
-     * {@code glassHigh}, its front facing {@code facing}. Heights are box y, a liquid {@code level} m deep over the floor.
+     * {@code glassHigh}, its front facing {@code facing}. Heights are box y, a liquid {@code level} m deep over the
+     * {@code floor} (a liquid converter's slab top, a storage tank's grade).
      */
     public record Floating(List<Polygon> roof, List<Polygon> ladder, double landed, double top, double deck, double[] pivot, double[] along, double[] axis,
-                           double length, double runway, double[] glass, double glassLow, double glassHigh, double[] facing) {
+                           double length, double runway, double[] glass, double glassLow, double glassHigh, double[] facing, double floor) {
         /** The roof's underside for a liquid {@code level} m deep: on the liquid, between its legs' height and the fill height. */
         public double underside(double level) {
             return frame().underside(level);
@@ -361,7 +362,7 @@ public final class ShapeRasterizer {
         }
 
         private ProcessUnit.Floating frame() {
-            return new ProcessUnit.Floating(landed, top, deck, pivot, along, axis, length, runway, glass, glassLow, glassHigh, facing);
+            return new ProcessUnit.Floating(landed, top, deck, pivot, along, axis, length, runway, glass, glassLow, glassHigh, facing, floor);
         }
     }
 
@@ -412,13 +413,14 @@ public final class ShapeRasterizer {
      * in box coordinates, kept on a dedicated server too: its axis ({@code x}, {@code z}), its outer {@code radius} and its
      * deck's {@code inner} one, the heights of the deck and of the pontoon ring's top over the roof's underside, where the
      * underside stands ({@link #underside}, as {@link Floating#underside}), and the rolling ladder: its hinge {@code
-     * pivot}, its level direction {@code along} and its {@code length}, turned down by {@link #pitch}.
+     * pivot}, its level direction {@code along} and its {@code length}, turned down by {@link #pitch}; the liquid's depth
+     * stands over the {@code floor}.
      */
     public record Roof(double x, double z, double radius, double inner, double deck, double pontoon, double landed, double top, double[] pivot,
-                       double[] along, double length) {
-        /** The roof's underside over the floor for a liquid {@code level} m deep: on the liquid, between its legs' and the fill height. */
+                       double[] along, double length, double floor) {
+        /** The roof's underside for a liquid {@code level} m deep over the floor: on the liquid, between its legs' and the fill height. */
         public double underside(double level) {
-            return Math.max(landed, Math.min(top, level));
+            return Math.max(landed, Math.min(top, floor + level));
         }
 
         /** The walking surface over the floor at {@code distance} m from the axis for a liquid {@code level} m deep: the deck
@@ -1863,7 +1865,7 @@ public final class ShapeRasterizer {
             var plan = unit.roofPlan;
             var centre = transform.point(plan.centre());
             return roof = new Roof(centre[0], centre[2], plan.radius(), plan.inner(), f.deck(), plan.pontoon(), f.landed(), f.top(),
-                    transform.point(f.pivot()), transform.direction(f.along()), f.length());
+                    transform.point(f.pivot()), transform.direction(f.along()), f.length(), f.floor());
         }
 
         /** A floating-roof tank's client-drawn parts in the box, drawn and cut once; null for any other shape. */
@@ -1886,7 +1888,7 @@ public final class ShapeRasterizer {
             var glass = transform.point(new double[]{f.glass()[0], 0, f.glass()[1]});
             floatingDrawing = null;
             return floating = new Floating(List.copyOf(roof), List.copyOf(ladder), f.landed(), f.top(), f.deck(), pivot, transform.direction(f.along()),
-                    transform.direction(f.axis()), f.length(), f.runway(), new double[]{glass[0], glass[2]}, f.glassLow(), f.glassHigh(), transform.direction(f.facing()));
+                    transform.direction(f.axis()), f.length(), f.runway(), new double[]{glass[0], glass[2]}, f.glassLow(), f.glassHigh(), transform.direction(f.facing()), f.floor());
         }
 
         /** Body rows along the axis and their texture classes: rows wholly in the cylinder, clear of supports, opening and nozzles. */

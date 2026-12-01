@@ -269,7 +269,7 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         com.wormzjl.icheme.runtime.instrument.InstrumentHosts.loaded(this);
         if (level == null) return;
         var roofs = FloatingRoofs.of(level);
-        if (shape != null && shape.kind() == EquipmentShape.Kind.TANK && cell().equals(ShapeRasterizer.fluidCell(shape)))
+        if (shape != null && shape.floatingRoof() && cell().equals(ShapeRasterizer.fluidCell(shape)))
             roofs.add(worldPosition, origin(), shape, () -> roofLevel);
         else roofs.remove(worldPosition);
     }

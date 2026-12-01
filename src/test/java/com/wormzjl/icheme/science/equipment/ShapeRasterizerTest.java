@@ -1213,10 +1213,10 @@ class ShapeRasterizerTest {
      */
     private static void innerRailFlanksTheLadder(EquipmentShape shape, ProcessUnit.Floating f) {
         double[] pivot = f.pivot(), along = f.along();
-        double inner = shape.diameter() / 2 - TankDesign.OVERHANG, cx = pivot[0] + inner * along[0], cz = pivot[2] + inner * along[2];
+        double inner = shape.diameter() / 2 - FloatingRoofParts.OVERHANG, cx = pivot[0] + inner * along[0], cz = pivot[2] + inner * along[2];
         double hinge = Math.atan2(-along[2], -along[0]), rho = inner + Access.RAIL_BAND / 2;
         for (int side : new int[]{-1, 1}) {
-            double t = hinge + side * (TankDesign.LADDER_OPENING + Access.RAIL_BAND) / 2 / inner;
+            double t = hinge + side * (FloatingRoofParts.LADDER_OPENING + Access.RAIL_BAND) / 2 / inner;
             assertTrue(in(shape, cx + rho * Math.cos(t), pivot[1] + .7, cz + rho * Math.sin(t)), shape + ": no inner rail on side " + side);
         }
     }
