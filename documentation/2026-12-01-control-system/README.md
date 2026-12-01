@@ -277,6 +277,23 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   with the missing Ctrl+Z hint, sent to `control-page` as a second review round: fix by group, check each first, report
   each as fixed, false or left. Brief 5 is not ready to merge.
 
+- 2026-12-01 (the `control-analyser` thread's own line): brief 6 (the composition sensor's readings) built on `claude/control-analyser-a0e64d`, one commit a step
+  (9454d10c0 kind, unit, sample tap mount, `AT` label; 1cc8cf024 up to four channels a saved fact, accessory row of
+  `FORMATS.md` and a corpus image; 660088e29 the shares and rule B's partial volumes, section 6.3's tables reproduced;
+  811bf8f2e readings and one control input a channel, read in `FRACTION`; 193166ce0 the item; 0265df342 the lance on
+  the vessel, no device-screen row; dffc65493 a GameTest, compiled only). Partial volumes cost one evaluation a row and
+  committed state (`SolverDiagnostics.compositionEvaluations`), none on a repeat of the same tick. Not run: any
+  GameTest, the regression chain; nothing seen in a client. The simple form refuses a composition through
+  `ControlLaw.regulated`, as a power, and the panel lists it (`ControlColumns.Variable.COMPOSITION`). Answers of
+  the same day: in a program a pair is native only on a kind the simple form regulates (`ProgramRun.pair`), so a
+  composition holds a still's reflux through the search law; the partial volumes moved out of the solver's files into
+  `runtime/instrument/PartialVolumes` (`FluidThermodynamics` and `SolverDiagnostics` as at 9454d10c0).
+
+- 2026-12-01, 21:25: owner, "Merge brief 6": `claude/control-analyser-a0e64d` at `75a791f8a` merged into the batch
+  branch (one conflict, this file's history, both sides kept). No test run on the merge; the merged tree compiled
+  (main, test and GameTest sources). The count of partial volume evaluations is `PartialVolumes.evaluations()` (the
+  thread's line above still names the first form's `SolverDiagnostics` counter, which does not exist).
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.

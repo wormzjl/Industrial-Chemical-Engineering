@@ -25,23 +25,74 @@ public final class Sensor {
         ANALYSER("Q"),
         /** A machine's power, W (batch 2026-12-01-control-system, brief 2; ISA-5.1's J): a shaft's power or demand, or an
          * electric draw or output; an equipment channel, never an installed sensor, never a loop's measured value. */
-        POWER("J");
+        POWER("J"),
+        /** A composition sensor, an analyser (batch 2026-12-01-control-system, brief 6; ISA-5.1's A, label {@code AT}): an
+         * installed sensor on a reservoir's sample tap or a straight pipe, its readings its channels' fractions. Not
+         * {@link #ANALYSER}, the pollution monitor's index. */
+        COMPOSITION("X");
         private final String symbol;
         Kind(String symbol){this.symbol=symbol;}
         public String symbol(){return symbol;}
     }
     /** Saved by name (controller settings). {@code INDEX} (WP10): a pollution hazard index, dimensionless. {@code WATT}
-     * (control system, brief 2): a power. */
-    public enum Unit { ABSOLUTE_PASCAL, KELVIN, KILOGRAM_PER_SECOND, CUBIC_METRE_PER_SECOND, METRE, HEIGHT_PERCENT, REVOLUTIONS_PER_MINUTE, STATE, INDEX, WATT }
-    public static Unit primaryUnit(Kind kind){return switch(kind){case PRESSURE->Unit.ABSOLUTE_PASCAL;case TEMPERATURE->Unit.KELVIN;case FLOW->Unit.KILOGRAM_PER_SECOND;case LEVEL->Unit.METRE;case SPEED->Unit.REVOLUTIONS_PER_MINUTE;case ALARM->Unit.STATE;case ANALYSER->Unit.INDEX;case POWER->Unit.WATT;};}
+     * (control system, brief 2): a power. {@code FRACTION} (brief 6): a composition channel's share, 0 to 1. */
+    public enum Unit { ABSOLUTE_PASCAL, KELVIN, KILOGRAM_PER_SECOND, CUBIC_METRE_PER_SECOND, METRE, HEIGHT_PERCENT, REVOLUTIONS_PER_MINUTE, STATE, INDEX, WATT, FRACTION }
+    public static Unit primaryUnit(Kind kind){return switch(kind){case PRESSURE->Unit.ABSOLUTE_PASCAL;case TEMPERATURE->Unit.KELVIN;case FLOW->Unit.KILOGRAM_PER_SECOND;case LEVEL->Unit.METRE;case SPEED->Unit.REVOLUTIONS_PER_MINUTE;case ALARM->Unit.STATE;case ANALYSER->Unit.INDEX;case POWER->Unit.WATT;case COMPOSITION->Unit.FRACTION;};}
     public static Optional<Unit> secondaryUnit(Kind kind){return switch(kind){case FLOW->Optional.of(Unit.CUBIC_METRE_PER_SECOND);case LEVEL->Optional.of(Unit.HEIGHT_PERCENT);default->Optional.empty();};}
     /** The speed pickup's mount on a steam turbine's coupling guard. */
     public static final String SPEED_PICKUP="speed_pickup";
-    public record Installed(Instrument.Key key,UUID instance,long revision,Kind kind) {
+    /** A reservoir's sample tap, a composition sensor's mount (brief 6): {@code EquipmentInstruments}' probe of that id. */
+    public static final String SAMPLE_TAP="sample_tap";
+    /** What a composition channel measures (brief 6); saved by name. */
+    public enum Subject { COMPOUND, PHASE, WATER_CUT }
+    /** A composition channel's phase, as the view's rows (brief 6); saved by name. {@code LIQUIDS}: the oil and the aqueous liquid. */
+    public enum Phase { OIL, AQUEOUS, GAS, LIQUIDS, OVERALL }
+    /** A composition channel's basis (brief 6); saved by name. A volume is at the contents' temperature and pressure. */
+    public enum Basis { MOLE, MASS, VOLUME }
+    /** The most channels one composition sensor holds. */
+    public static final int CHANNELS=4;
+    /**
+     * One number a composition sensor reads, a fraction from 0 to 1 (batch 2026-12-01-control-system, brief 6), a fact the
+     * player chose: {@code COMPOUND}, the share of {@code compound} (the view's component id) in {@code phase}, any of the
+     * five; {@code PHASE}, the share of {@code phase} (OIL, AQUEOUS or GAS) in all the contents, {@code compound} empty;
+     * {@code WATER_CUT}, the aqueous liquid's share of the two liquids, {@code phase} LIQUIDS, {@code compound} empty.
+     */
+    public record Channel(Subject subject,Phase phase,Basis basis,String compound) {
+        public Channel {
+            Objects.requireNonNull(subject);Objects.requireNonNull(phase);Objects.requireNonNull(basis);Objects.requireNonNull(compound);
+            boolean valid=switch(subject){
+                case COMPOUND->!compound.isBlank()&&compound.length()<=64&&compound.indexOf(':')<0&&compound.indexOf('#')<0;
+                case PHASE->compound.isEmpty()&&(phase==Phase.OIL||phase==Phase.AQUEOUS||phase==Phase.GAS);
+                case WATER_CUT->compound.isEmpty()&&phase==Phase.LIQUIDS;
+            };
+            if(!valid)throw new IllegalArgumentException("Invalid composition channel "+subject+" "+phase+" "+compound);
+        }
+        /** The channel's saved words, {@code SUBJECT:PHASE:BASIS:compound}: the content its tag names. */
+        public String words(){return subject+":"+phase+":"+basis+":"+compound;}
+        /**
+         * The channel's tag, a control input's identity: it names the sensor and the content, so a tag survives a reorder and
+         * the removal of another channel, and an edited channel is a new tag. The reading and the control input both use it.
+         */
+        public UUID tag(UUID sensor){return UUID.nameUUIDFromBytes(("icheme:composition:"+sensor+":"+words()).getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+        /** The channel in words, as a tag list shows it: {@code TOLUENE OIL VOL}, {@code GAS MASS}, {@code WATER CUT VOL}. */
+        public String label(){
+            String b=switch(basis){case MOLE->"MOL";case MASS->"MASS";case VOLUME->"VOL";};
+            return switch(subject){
+                case COMPOUND->compound.toUpperCase(Locale.ROOT)+" "+phase+" "+b;
+                case PHASE->phase+" "+b;
+                case WATER_CUT->"WATER CUT "+b;
+            };
+        }
+    }
+    public record Installed(Instrument.Key key,UUID instance,long revision,Kind kind,List<Channel> channels) {
         public Installed {
             Objects.requireNonNull(key);Objects.requireNonNull(instance);Objects.requireNonNull(kind);
             if(revision<=0||!supports(kind,key.mount()))throw new IllegalArgumentException("Invalid sensor mount");
+            channels=List.copyOf(channels);
+            if(channels.size()>CHANNELS||new HashSet<>(channels).size()!=channels.size()||!channels.isEmpty()&&kind!=Kind.COMPOSITION)throw new IllegalArgumentException("Invalid sensor channels");
         }
+        /** A sensor with no channels: every kind's but a composition sensor's, and a composition sensor's before the player chooses. */
+        public Installed(Instrument.Key key,UUID instance,long revision,Kind kind){this(key,instance,revision,kind,List.of());}
     }
     public record Reading(UUID instance,Kind kind,String mount,double value,double secondary,double span,long tick,Instrument.Availability availability) {
         public Unit unit(){return primaryUnit(kind);}
@@ -57,8 +108,11 @@ public final class Sensor {
         case FLOW->mount.equals("valve_sensor")||mount.startsWith("pipe_")&&!mount.equals("pipe_accessory");
         case LEVEL->mount.equals("level_body")||mount.equals("level_boot");
         case SPEED->mount.equals(SPEED_PICKUP);
+        case COMPOSITION->mount.equals(SAMPLE_TAP)||mount.startsWith("pipe_")&&!mount.equals("pipe_accessory");
         case ALARM,ANALYSER,POWER->false;
     };}
+    /** The places a sensor of {@code kind} may take on {@code host}. A composition sensor: a pipe's taps, as a temperature
+     * sensor's; a reservoir's sample tap. */
     public static List<Instrument.Mount> mounts(InstrumentHosts.Host host,Kind kind){
         if(kind==Kind.ANALYSER||kind==Kind.POWER)return List.of();
         if(host.pipe()){
@@ -72,12 +126,17 @@ public final class Sensor {
         }
         if(kind==Kind.FLOW||kind==Kind.ALARM)return List.of();
         if(kind==Kind.SPEED)return speedPickup(host);
-        if(kind!=Kind.LEVEL)return host.mounts().stream().filter(m->supports(kind,m.id())).toList();
+        if(kind!=Kind.LEVEL&&kind!=Kind.COMPOSITION)return host.mounts().stream().filter(m->supports(kind,m.id())).toList();
         if(!(host.entity() instanceof EquipmentShellBlockEntity shell)||shell.shape()==null||!shell.shape().reservoir())return List.of();
-        return levelMounts(shell.shape(),shell.origin());
+        return kind==Kind.LEVEL?levelMounts(shell.shape(),shell.origin()):sampleMounts(shell.shape(),shell.origin());
     }
-    static List<Instrument.Mount> levelMounts(EquipmentShape shape,net.minecraft.core.BlockPos origin){
-        return com.wormzjl.icheme.science.equipment.EquipmentInstruments.of(shape).probes().stream().filter(p->p.manual()&&p.quantity()==com.wormzjl.icheme.science.equipment.EquipmentInstruments.Quantity.LEVEL).map(p->InstrumentHosts.equipmentMount(p,origin)).toList();
+    static List<Instrument.Mount> levelMounts(EquipmentShape shape,net.minecraft.core.BlockPos origin){return probeMounts(shape,origin,com.wormzjl.icheme.science.equipment.EquipmentInstruments.Quantity.LEVEL);}
+    /** A reservoir's sample tap, the composition sensor's place (brief 6); none where the shape has no clear place for it. */
+    static List<Instrument.Mount> sampleMounts(EquipmentShape shape,net.minecraft.core.BlockPos origin){return probeMounts(shape,origin,com.wormzjl.icheme.science.equipment.EquipmentInstruments.Quantity.COMPOSITION);}
+    /** {@code host}'s sample tap: a reservoir's, none on a pipe (a pipe's taps are its own mounts). */
+    static List<Instrument.Mount> sampleMounts(InstrumentHosts.Host host){return host.pipe()?List.of():mounts(host,Kind.COMPOSITION);}
+    private static List<Instrument.Mount> probeMounts(EquipmentShape shape,net.minecraft.core.BlockPos origin,com.wormzjl.icheme.science.equipment.EquipmentInstruments.Quantity quantity){
+        return com.wormzjl.icheme.science.equipment.EquipmentInstruments.of(shape).probes().stream().filter(p->p.manual()&&p.quantity()==quantity).map(p->InstrumentHosts.equipmentMount(p,origin)).toList();
     }
 
     /** Rotating units expose their internal pickup through the equipment channel catalog. */
@@ -117,11 +176,61 @@ public final class Sensor {
         }
         return new Reading(sensor.instance(),sensor.kind(),sensor.key().mount(),value,second,span,tick,quality);
     }
+    /**
+     * A composition sensor's readings, one a channel (brief 6): {@code instance} the channel's tag, the value its fraction
+     * ({@link CompositionReading}), span 1. A vessel reads its state at the state's temperature and pressure; a pipe its
+     * passing contents at the pipe reading's, and without flow keeps each channel's last value as {@code NO_FLOW}, as a
+     * temperature sensor does. A channel whose last sample ({@code previous}, by tag) is available at the view's committed
+     * tick keeps it: no evaluation runs twice for one committed state. A volume channel's partial volumes are evaluated
+     * once a row for all the channels ({@link PartialVolumes#of}); a row the model refuses reads as
+     * unavailable. A sensor without channels gives no reading.
+     */
+    public static List<Reading> readComposition(Installed sensor,FluidView view,FluidWorldAuthority.InstrumentReading pipe,Map<UUID,Reading> previous,
+                                                com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model,List<String> axis){
+        if(sensor.kind()!=Kind.COMPOSITION||sensor.channels().isEmpty())return List.of();
+        long tick=view.committedTick();String mount=sensor.key().mount();
+        double[][] moles=null;double[] volumes=null;double t=0,p=0;boolean stopped=false;
+        if(mount.startsWith("pipe_")){
+            var info=view.pipeInfo();
+            if(pipe==null||!pipe.flowing()||info==null)stopped=true;
+            else{moles=info.contents().phaseMoles();volumes=info.contents().phaseVolumes();t=pipe.temperature();p=pipe.pressure();}
+        }else if(view.state()!=null){var state=view.state();moles=state.phaseMoles();volumes=state.phaseVolumes();t=state.temperature();p=state.pressure();}
+        if(moles!=null&&(moles.length!=3||moles[0].length!=axis.size()))moles=null;
+        double[] weights=moles==null?null:model.molecularWeights();
+        double[][] rows=moles,vbar=new double[3][];boolean[] asked=new boolean[3];double temperature=t,pressure=p;
+        java.util.function.IntFunction<double[]> partial=r->{
+            if(!asked[r]){asked[r]=true;try{vbar[r]=PartialVolumes.of(model,temperature,pressure,rows,r);}catch(IllegalArgumentException|ArithmeticException refused){vbar[r]=null;}}
+            return vbar[r];
+        };
+        var out=new ArrayList<Reading>();
+        for(var channel:sensor.channels()){
+            var tag=channel.tag(sensor.instance());var last=previous.get(tag);Reading reading;
+            if(stopped)reading=last!=null&&last.availability()!=Instrument.Availability.UNAVAILABLE?new Reading(tag,Kind.COMPOSITION,mount,last.value(),0,1,last.tick(),Instrument.Availability.NO_FLOW)
+                    :new Reading(tag,Kind.COMPOSITION,mount,0,0,1,tick,Instrument.Availability.UNAVAILABLE);
+            else if(last!=null&&last.availability()==Instrument.Availability.AVAILABLE&&last.tick()==tick)reading=last;
+            else{
+                double value=moles==null?Double.NaN:CompositionReading.value(channel,moles,volumes,weights,axis,partial);
+                reading=Double.isFinite(value)?new Reading(tag,Kind.COMPOSITION,mount,value,0,1,tick,Instrument.Availability.AVAILABLE)
+                        :new Reading(tag,Kind.COMPOSITION,mount,0,0,1,tick,Instrument.Availability.UNAVAILABLE);
+            }
+            out.add(reading);
+        }
+        return List.copyOf(out);
+    }
     static CompoundTag save(Installed value){
-        var t=new CompoundTag();t.putLong("host",value.key().host());t.putString("mount",value.key().mount());t.putUUID("instance",value.instance());t.putLong("revision",value.revision());t.putString("kind",value.kind().name());return t;
+        var t=new CompoundTag();t.putLong("host",value.key().host());t.putString("mount",value.key().mount());t.putUUID("instance",value.instance());t.putLong("revision",value.revision());t.putString("kind",value.kind().name());
+        // A composition sensor's channels (brief 6), written only when there are any: a sensor without them saves as before.
+        if(!value.channels().isEmpty()){var list=new net.minecraft.nbt.ListTag();for(var c:value.channels()){var r=new CompoundTag();r.putString("subject",c.subject().name());r.putString("phase",c.phase().name());r.putString("basis",c.basis().name());r.putString("compound",c.compound());list.add(r);}t.put("channels",list);}
+        return t;
     }
     static Installed load(CompoundTag tag){
-        var f=new AccessoryFacts.Fields(tag,"sensor");long host=f.i64("host");String mount=f.mount("mount");var id=f.uuid("instance");long rev=f.i64("revision");String name=f.text("kind");f.end();
-        return f.valid("sensor",()->new Installed(new Instrument.Key(host,mount),id,rev,Kind.valueOf(name)));
+        var f=new AccessoryFacts.Fields(tag,"sensor");long host=f.i64("host");String mount=f.mount("mount");var id=f.uuid("instance");long rev=f.i64("revision");String name=f.text("kind");
+        // Added after the baseline (brief 6): absent, no channels, the behaviour before the field.
+        var channels=new ArrayList<Channel>();for(var r:f.list("channels",List.of()))channels.add(channel(r));f.end();
+        return f.valid("sensor",()->new Installed(new Instrument.Key(host,mount),id,rev,Kind.valueOf(name),channels));
+    }
+    private static Channel channel(CompoundTag tag){
+        var f=new AccessoryFacts.Fields(tag,"composition channel");var subject=f.name("subject","subject",Subject.class);var phase=f.name("phase","phase",Phase.class);var basis=f.name("basis","basis",Basis.class);String compound=f.text("compound");f.end();
+        return f.valid("channel",()->new Channel(subject,phase,basis,compound));
     }
 }

@@ -73,7 +73,9 @@ public final class ControlColumns {
         /** A pollution monitor's index (WP10); the names follow {@code Sensor.Kind}, which the screen reads by name. */
         ANALYSER,
         /** A machine's power (control system, brief 2). */
-        POWER
+        POWER,
+        /** A composition sensor's channel (control system, brief 6): listed, and refused by the simple form as a power. */
+        COMPOSITION
     }
 
     public record View(

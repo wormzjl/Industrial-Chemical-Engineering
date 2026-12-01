@@ -109,7 +109,8 @@ final class ControlLaw implements ProgramRun.Plant {
     static boolean regulated(Sensor.Kind kind) {
         return switch (kind) {
             case PRESSURE, TEMPERATURE, FLOW, LEVEL, SPEED -> true;
-            case ALARM, ANALYSER, POWER -> false;
+            // A composition channel (brief 6) is read by a program, never regulated on by the simple form.
+            case ALARM, ANALYSER, POWER, COMPOSITION -> false;
         };
     }
 
