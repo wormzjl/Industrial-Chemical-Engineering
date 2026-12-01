@@ -503,7 +503,8 @@ final class ControlHosts {
                 .forEach(
                         s -> {
                             facts.identify(s);
-                            sensors.put(s.instance(), ControlInput.installed(s));
+                            // A composition sensor is read through its channels, each its own tag (brief 6).
+                            for (var input : ControlInput.of(s)) sensors.put(input.instance(), input);
                         });
         for (var binding : bindings.values())
             for (var input : BuiltInInputs.channels(binding)) sensors.put(input.instance(), input);

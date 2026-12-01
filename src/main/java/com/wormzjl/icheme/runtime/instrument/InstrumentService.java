@@ -216,7 +216,13 @@ public final class InstrumentService {
     public List<Sensor.Reading> sensorReadings(long host,FluidView view){var sensors=store.sensors(host);if(sensors.isEmpty())return List.of();var pipe=world.instrumentPipeReading(host);
         // A body level counts one dense fluid by its liquid-like weight on the server's own state (P2, DenseReadings).
         double dense=view.tank()!=null&&sensors.stream().anyMatch(s->s.kind()==Sensor.Kind.LEVEL)?world.denseWeight(host):Double.NaN;
-        return sensors.stream().map(s->{var reading=s.kind()==Sensor.Kind.SPEED?speedReading(s,view):Sensor.read(s,view,pipe,sensorSamples.get(s.instance()),dense);sensorSamples.put(s.instance(),reading);return reading;}).toList();}
+        var out=new ArrayList<Sensor.Reading>();
+        for(var s:sensors){
+            // A composition sensor gives one reading a channel, each by its channel's tag (brief 6): a read of committed state.
+            if(s.kind()==Sensor.Kind.COMPOSITION){for(var reading:Sensor.readComposition(s,view,pipe,sensorSamples,world.model(),world.components())){sensorSamples.put(reading.instance(),reading);out.add(reading);}continue;}
+            var reading=s.kind()==Sensor.Kind.SPEED?speedReading(s,view):Sensor.read(s,view,pipe,sensorSamples.get(s.instance()),dense);sensorSamples.put(s.instance(),reading);out.add(reading);
+        }
+        return List.copyOf(out);}
     /** A speed pickup reads its turbine's shaft speed, rpm, as the trains last decided it (W3): a read of engine state. */
     private Sensor.Reading speedReading(Sensor.Installed s,FluidView view){double rpm=world.shafts().speed(s.key().host());
         return new Sensor.Reading(s.instance(),s.kind(),s.key().mount(),Double.isFinite(rpm)?rpm:0,0,0,view.committedTick(),Double.isFinite(rpm)?Instrument.Availability.AVAILABLE:Instrument.Availability.UNAVAILABLE);}

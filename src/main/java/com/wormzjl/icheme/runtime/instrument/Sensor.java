@@ -176,6 +176,47 @@ public final class Sensor {
         }
         return new Reading(sensor.instance(),sensor.kind(),sensor.key().mount(),value,second,span,tick,quality);
     }
+    /**
+     * A composition sensor's readings, one a channel (brief 6): {@code instance} the channel's tag, the value its fraction
+     * ({@link CompositionReading}), span 1. A vessel reads its state at the state's temperature and pressure; a pipe its
+     * passing contents at the pipe reading's, and without flow keeps each channel's last value as {@code NO_FLOW}, as a
+     * temperature sensor does. A channel whose last sample ({@code previous}, by tag) is available at the view's committed
+     * tick keeps it: no evaluation runs twice for one committed state. A volume channel's partial volumes are evaluated
+     * once a row for all the channels ({@link com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics#partialMolarVolumes}); a row the model refuses reads as
+     * unavailable. A sensor without channels gives no reading.
+     */
+    public static List<Reading> readComposition(Installed sensor,FluidView view,FluidWorldAuthority.InstrumentReading pipe,Map<UUID,Reading> previous,
+                                                com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model,List<String> axis){
+        if(sensor.kind()!=Kind.COMPOSITION||sensor.channels().isEmpty())return List.of();
+        long tick=view.committedTick();String mount=sensor.key().mount();
+        double[][] moles=null;double[] volumes=null;double t=0,p=0;boolean stopped=false;
+        if(mount.startsWith("pipe_")){
+            var info=view.pipeInfo();
+            if(pipe==null||!pipe.flowing()||info==null)stopped=true;
+            else{moles=info.contents().phaseMoles();volumes=info.contents().phaseVolumes();t=pipe.temperature();p=pipe.pressure();}
+        }else if(view.state()!=null){var state=view.state();moles=state.phaseMoles();volumes=state.phaseVolumes();t=state.temperature();p=state.pressure();}
+        if(moles!=null&&(moles.length!=3||moles[0].length!=axis.size()))moles=null;
+        double[] weights=moles==null?null:model.molecularWeights();
+        double[][] rows=moles,vbar=new double[3][];boolean[] asked=new boolean[3];double temperature=t,pressure=p;
+        java.util.function.IntFunction<double[]> partial=r->{
+            if(!asked[r]){asked[r]=true;try{vbar[r]=model.partialMolarVolumes(temperature,pressure,rows,r);}catch(IllegalArgumentException|ArithmeticException refused){vbar[r]=null;}}
+            return vbar[r];
+        };
+        var out=new ArrayList<Reading>();
+        for(var channel:sensor.channels()){
+            var tag=channel.tag(sensor.instance());var last=previous.get(tag);Reading reading;
+            if(stopped)reading=last!=null&&last.availability()!=Instrument.Availability.UNAVAILABLE?new Reading(tag,Kind.COMPOSITION,mount,last.value(),0,1,last.tick(),Instrument.Availability.NO_FLOW)
+                    :new Reading(tag,Kind.COMPOSITION,mount,0,0,1,tick,Instrument.Availability.UNAVAILABLE);
+            else if(last!=null&&last.availability()==Instrument.Availability.AVAILABLE&&last.tick()==tick)reading=last;
+            else{
+                double value=moles==null?Double.NaN:CompositionReading.value(channel,moles,volumes,weights,axis,partial);
+                reading=Double.isFinite(value)?new Reading(tag,Kind.COMPOSITION,mount,value,0,1,tick,Instrument.Availability.AVAILABLE)
+                        :new Reading(tag,Kind.COMPOSITION,mount,0,0,1,tick,Instrument.Availability.UNAVAILABLE);
+            }
+            out.add(reading);
+        }
+        return List.copyOf(out);
+    }
     static CompoundTag save(Installed value){
         var t=new CompoundTag();t.putLong("host",value.key().host());t.putString("mount",value.key().mount());t.putUUID("instance",value.instance());t.putLong("revision",value.revision());t.putString("kind",value.kind().name());
         // A composition sensor's channels (brief 6), written only when there are any: a sensor without them saves as before.
