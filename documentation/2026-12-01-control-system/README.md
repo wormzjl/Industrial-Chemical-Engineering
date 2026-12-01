@@ -234,6 +234,24 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - 2026-12-01: owner, "Review it": a subagent (Opus high, fresh brief, read only, runs nothing) reviews the Program
   page's client classes line by line at `dfb2981ed`, from an export of that commit in `tmp/control-page-review/`.
 
+- 2026-12-01, 21:30: `control-analyser` reported brief 6 built: 12 commits on `claude/control-analyser-a0e64d`, head
+  `8f43c30b7`, not merged. Steps 1 to 8, then the main thread's three answers: `945f86305` (a pair is native only on a
+  kind the simple form regulates), `b6491ba7d` (`ControlColumns.Variable.COMPOSITION`), `7ef29836d` (the thermo files
+  back to their content, the evaluation in `runtime/instrument/PartialVolumes`), and `8f43c30b7` (the item's guide
+  line). Its runs (its report): section 6.3's tables hold within 1e-5 through the direct call; 357 classes, 2226 tests,
+  two failures: `LanguageFilesTest` (it waits for the translation commit) and `TutorialTextTest` (a guide line of 19
+  words, cut to 14, that class rerun alone and passing; the other 261 readers of `en_us.json` were not rerun, a cut by
+  hand that the final lane covers). A volume channel costs one evaluation a row (3 a vessel), none again at the same
+  committed tick. No test result moved with the `ProgramRun` change. Not proven: the simple form's refusal through
+  `ControlLaw.decide` (no unit test builds a live authority); no GameTest (compiled only), no regression step, nothing
+  seen in a client; the item's icon is the temperature probe's face.
+  The main thread's review: read in full, no finding: `CompositionReading` (rule B as decided), `PartialVolumes`, the
+  `Sensor` diff (channels, their saved form, `readComposition`: a pipe without flow keeps its value, the same tick is
+  not evaluated twice), `InstrumentService`, `ControlInput`, `ControlHosts`, the `ProgramRun` change, the renderer; the
+  thermo files' diff against the base is empty. Not read line by line: the tests, the GameTest, the screens' no-row
+  edits. Sent back, one commit: `ControlPublication.sensorLocation` finds a composition input's mount by its sensor's
+  mount (it showed at the host block), and the unused `ProgramRun.SELECT_A_MEASUREMENT` goes.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
