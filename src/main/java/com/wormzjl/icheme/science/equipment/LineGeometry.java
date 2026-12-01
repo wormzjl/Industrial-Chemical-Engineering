@@ -842,9 +842,13 @@ public final class LineGeometry {
      * casting, in pipe diameters (OD): flange to flange 3.1 OD + 40 mm, the body's flanges bolted to short spools whose
      * flanges meet the block faces; between them the pot standing across the line, 2.2 OD across, its top 0.8 OD above
      * the line's axis under a bolted cover with a domed middle and a vent plug, nuts standing on its face, its bottom
-     * 4 OD below the axis (0.5 m + 2.2 OD at most), dished to a drain plug. The nozzles flare from the flanges to 2 OD
-     * into the pot's head, a little wider than its body: their tops run nearly level, their undersides sweep down in a
-     * deep fillet into the wall. Beside a vertical line the
+     * 3.6 OD below the axis (0.5 m + 2.2 OD at most), dished to a drain plug. The shape follows the flow inside (owner:
+     * "you have to understand how it flows inside first"): the inlet feeds a chamber at the top of the pot, over the
+     * basket, whose rim sits on a seat 0.6 OD under the axis; the flow drops into the basket, leaves through its screen
+     * into the annulus round it and reaches the outer chamber under the seat, where the outlet takes it. So the inlet's
+     * nozzle runs nearly level into the pot's head (a little wider than the body, the inlet chamber) under the cover,
+     * which is wide enough to lift the basket out; the outlet's nozzle dips 1 OD as it goes in, an S down into the body
+     * under the seat, its underside bellying low. Beside a vertical line the
      * pot stands to the north. A line with no room for the spools takes the body's flanges at the block faces. The pot
      * may stand past the block.
      */
@@ -857,19 +861,22 @@ public final class LineGeometry {
         double real=3.1*od+.04,room=3*t+hub+.02,fit=Math.min(real,1-2*room);
         boolean evenFaces=(key.face(a)==0||key.face(a)==key.outside())&&(key.face(a^1)==0||key.face(a^1)==key.outside());
         boolean spools=fit>=.75*real||!evenFaces;
-        double end=spools?fit/2:.5,neck=.55*od,joint=od;
-        double rp=Math.min(1.1*od,(end-t-.2*od)/1.06),rh=1.06*rp,top=.95*od,depth=Math.min(4*od,.5+2.2*od);
-        joint=Math.min(joint,.9*rh);  // a short body at the block faces has a narrower pot: the nozzles stay inside its head
+        double end=spools?fit/2:.5,neck=.55*od;
+        double rp=Math.min(1.1*od,(end-t-.2*od)/1.06),rh=1.06*rp,top=.95*od,depth=Math.min(3.6*od,.5+2.2*od);
+        // The inlet's mouth into the head and the outlet's into the body under the seat, each inside its wall.
+        double inlet=Math.min(.9*od,.9*rh),outlet=Math.min(.75*od,.9*rp),inletDrop=.35*(inlet-neck),outletDrop=od;
         // Multiples of four sides, so the necks meet the flanges and the pot vertex to vertex.
         int n=(Math.max(16,PipeSizes.sides(1.7*od))+3)/4*4,np=(Math.max(20,PipeSizes.sides(2*rh))+3)/4*4;
         for(int s:new int[]{-1,1}) {
             castFlange(m,f,s,end,t,rf,neck,n,spools||key.connected(s>0?key.facing():key.facing()^1));
             if(!spools)m.flangeBolts(f,od,neck,rf,s*(end-t),-s,Material.BOLT);
-            // The nozzle (owner's crops of the photo): its top runs nearly level into the pot's head while its underside
-            // sweeps down in a deep fillet into the wall; carried on inside the wall where its rim is hidden.
-            double back=end-t,wall=rh,inside=Math.sqrt(Math.max(0,rh*rh-joint*joint))-.002,sink=.8;
-            if(back-wall>EPS)sweptFlare(m,run,up,w,s,back,wall,neck,joint,sink,6,n,Material.STRAINER_BODY);
-            var mouth=new Frame(plus(CENTRE,scale(up,-sink*(joint-neck))),run,up);
+            // The nozzle, carried on inside the wall where its rim is hidden. Upstream the inlet: nearly level into the
+            // head, its underside a fillet. Downstream the outlet: an S 1 OD down into the body under the seat.
+            boolean in=s<0;
+            double back=end-t,wall=in?rh:rp,joint=in?inlet:outlet,sink=in?inletDrop:outletDrop;
+            double inside=Math.sqrt(Math.max(0,wall*wall-joint*joint))-.002;
+            if(back-wall>EPS)sweptFlare(m,run,up,w,s,back,wall,neck,joint,sink,!in,6,n,Material.STRAINER_BODY);
+            var mouth=new Frame(plus(CENTRE,scale(up,-sink)),run,up);
             if(wall>inside)m.prism(mouth,joint,s*inside,s*Math.min(wall,back),n,Material.STRAINER_BODY);
             if(spools) {
                 // The spool's slip-on flange on the body's, a stud through both (one prism a bolt, its ends the two nuts),
@@ -882,10 +889,10 @@ public final class LineGeometry {
             }
         }
         if(spools)lineNozzles(m,key,end+t,od);
-        // The pot: its head round the nozzles a little wider, its shoulder down to the body (the maker's label on the body,
-        // towards a viewer beside the line), the dished bottom and the drain plug.
+        // The pot: its head, the inlet chamber, a little wider down to the seat; its shoulder to the body, the basket's
+        // chamber (the maker's label on it, towards a viewer beside the line); the dished bottom and the drain plug.
         var pot=new Frame(CENTRE,up,run);
-        double dish=.25*od,rb=.72*rp,head=-1.05*od,shoulder=-1.35*od;
+        double dish=.25*od,rb=.72*rp,head=-.6*od,shoulder=-.9*od;
         m.prism(pot,rh,head,top,np,Material.STRAINER_BODY);
         m.frustum(pot,rp,rh,shoulder,head,np,Material.STRAINER_BODY);
         m.band(pot,rp,rp,-depth,shoulder,np,Material.STRAINER_POT);
@@ -908,11 +915,12 @@ public final class LineGeometry {
     /**
      * A nozzle flaring along the run on side {@code s} from radius {@code r0} at {@code x0} to {@code r1} at {@code x1}
      * (distances from the middle), in {@code steps} rings: the radius r0 + (r1 - r0) q^2 a fraction q of the way, the
-     * centre lowered by {@code sink} times the widening, so the top rises only (1 - sink) of it and the underside drops
-     * (1 + sink): a cast nozzle's fillet into a pot. Each facet is the trapezoid between two rings (two parallel sides,
-     * so planar), smooth shaded from the rings' normals.
+     * centre lowered by {@code drop} in all, as q^2 (a fillet: the top nearly level, the underside sweeping down) or, where
+     * {@code dips}, as the smooth step 3q^2 - 2q^3 (an S: level at the flange, level into the pot, the passage going down
+     * between). Each facet is the trapezoid between two rings (two parallel sides, so planar), smooth shaded from the
+     * rings' normals.
      */
-    private static void sweptFlare(Mesh m, double[] run, double[] up, double[] w, int s, double x0, double x1, double r0, double r1, double sink, int steps, int n, Material material) {
+    private static void sweptFlare(Mesh m, double[] run, double[] up, double[] w, int s, double x0, double x1, double r0, double r1, double drop, boolean dips, int steps, int n, Material material) {
         n = m.detail().sides(n);
         var x = new double[steps + 1];
         var r = new double[steps + 1];
@@ -921,7 +929,7 @@ public final class LineGeometry {
             double q = (double) k / steps;
             x[k] = s * (x0 + (x1 - x0) * q);
             r[k] = r0 + (r1 - r0) * q * q;
-            c[k] = -sink * (r[k] - r0);
+            c[k] = -drop * (dips ? q * q * (3 - 2 * q) : q * q);
         }
         var point = new double[steps + 1][n + 1][];
         var normal = new double[steps + 1][n + 1][];
