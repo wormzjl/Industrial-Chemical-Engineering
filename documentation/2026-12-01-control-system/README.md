@@ -527,6 +527,15 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   Overview reads "Held by <name>: <word>" while an order is in force. Not proven: `DriveControlGameTests` is compiled
   only; a prime mover has no own speed channel, so its speed handle is a program's write only; nothing ran in a client.
 
+- 2026-12-02, 01:05: brief 10 written (`tmp/control-briefs/BRIEFS.md`), package 6's first part: the DCS console's
+  screen as pages under tabs. Loops: one faceplate a controller (target entry, Hand and Auto, Open, Reads and Output
+  meters, status; a program shows its first entry and push button), from a small `face` the server adds to each
+  listed row; Tags: every reading on the console's data network in a table, filtered and paged on the server by
+  kind and a find text; Alarms and Equipment: what the console shows today, under their tabs. The main thread's
+  choices: no tab for a page that is not built; the Handles page with a console's HAND override, alarm
+  acknowledgement, generated equipment pages and Power are later parts; Trends is brief 11 (sheet 13). It is sent
+  after brief 9.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
