@@ -99,6 +99,7 @@ final class ControlTemplates {
             case STATE -> Dimension.STATE;
             case INDEX -> Dimension.NUMBER;
             case WATT -> Dimension.POWER;
+            case FRACTION -> Dimension.FRACTION;
         };
     }
 }

@@ -25,18 +25,24 @@ public final class Sensor {
         ANALYSER("Q"),
         /** A machine's power, W (batch 2026-12-01-control-system, brief 2; ISA-5.1's J): a shaft's power or demand, or an
          * electric draw or output; an equipment channel, never an installed sensor, never a loop's measured value. */
-        POWER("J");
+        POWER("J"),
+        /** A composition sensor, an analyser (batch 2026-12-01-control-system, brief 6; ISA-5.1's A, label {@code AT}): an
+         * installed sensor on a reservoir's sample tap or a straight pipe, its readings its channels' fractions. Not
+         * {@link #ANALYSER}, the pollution monitor's index. */
+        COMPOSITION("X");
         private final String symbol;
         Kind(String symbol){this.symbol=symbol;}
         public String symbol(){return symbol;}
     }
     /** Saved by name (controller settings). {@code INDEX} (WP10): a pollution hazard index, dimensionless. {@code WATT}
-     * (control system, brief 2): a power. */
-    public enum Unit { ABSOLUTE_PASCAL, KELVIN, KILOGRAM_PER_SECOND, CUBIC_METRE_PER_SECOND, METRE, HEIGHT_PERCENT, REVOLUTIONS_PER_MINUTE, STATE, INDEX, WATT }
-    public static Unit primaryUnit(Kind kind){return switch(kind){case PRESSURE->Unit.ABSOLUTE_PASCAL;case TEMPERATURE->Unit.KELVIN;case FLOW->Unit.KILOGRAM_PER_SECOND;case LEVEL->Unit.METRE;case SPEED->Unit.REVOLUTIONS_PER_MINUTE;case ALARM->Unit.STATE;case ANALYSER->Unit.INDEX;case POWER->Unit.WATT;};}
+     * (control system, brief 2): a power. {@code FRACTION} (brief 6): a composition channel's share, 0 to 1. */
+    public enum Unit { ABSOLUTE_PASCAL, KELVIN, KILOGRAM_PER_SECOND, CUBIC_METRE_PER_SECOND, METRE, HEIGHT_PERCENT, REVOLUTIONS_PER_MINUTE, STATE, INDEX, WATT, FRACTION }
+    public static Unit primaryUnit(Kind kind){return switch(kind){case PRESSURE->Unit.ABSOLUTE_PASCAL;case TEMPERATURE->Unit.KELVIN;case FLOW->Unit.KILOGRAM_PER_SECOND;case LEVEL->Unit.METRE;case SPEED->Unit.REVOLUTIONS_PER_MINUTE;case ALARM->Unit.STATE;case ANALYSER->Unit.INDEX;case POWER->Unit.WATT;case COMPOSITION->Unit.FRACTION;};}
     public static Optional<Unit> secondaryUnit(Kind kind){return switch(kind){case FLOW->Optional.of(Unit.CUBIC_METRE_PER_SECOND);case LEVEL->Optional.of(Unit.HEIGHT_PERCENT);default->Optional.empty();};}
     /** The speed pickup's mount on a steam turbine's coupling guard. */
     public static final String SPEED_PICKUP="speed_pickup";
+    /** A reservoir's sample tap, a composition sensor's mount (brief 6): {@code EquipmentInstruments}' probe of that id. */
+    public static final String SAMPLE_TAP="sample_tap";
     public record Installed(Instrument.Key key,UUID instance,long revision,Kind kind) {
         public Installed {
             Objects.requireNonNull(key);Objects.requireNonNull(instance);Objects.requireNonNull(kind);
@@ -57,8 +63,11 @@ public final class Sensor {
         case FLOW->mount.equals("valve_sensor")||mount.startsWith("pipe_")&&!mount.equals("pipe_accessory");
         case LEVEL->mount.equals("level_body")||mount.equals("level_boot");
         case SPEED->mount.equals(SPEED_PICKUP);
+        case COMPOSITION->mount.equals(SAMPLE_TAP)||mount.startsWith("pipe_")&&!mount.equals("pipe_accessory");
         case ALARM,ANALYSER,POWER->false;
     };}
+    /** The places a sensor of {@code kind} may take on {@code host}. A composition sensor: a pipe's taps, as a temperature
+     * sensor's; a reservoir's sample tap. */
     public static List<Instrument.Mount> mounts(InstrumentHosts.Host host,Kind kind){
         if(kind==Kind.ANALYSER||kind==Kind.POWER)return List.of();
         if(host.pipe()){
@@ -72,12 +81,17 @@ public final class Sensor {
         }
         if(kind==Kind.FLOW||kind==Kind.ALARM)return List.of();
         if(kind==Kind.SPEED)return speedPickup(host);
-        if(kind!=Kind.LEVEL)return host.mounts().stream().filter(m->supports(kind,m.id())).toList();
+        if(kind!=Kind.LEVEL&&kind!=Kind.COMPOSITION)return host.mounts().stream().filter(m->supports(kind,m.id())).toList();
         if(!(host.entity() instanceof EquipmentShellBlockEntity shell)||shell.shape()==null||!shell.shape().reservoir())return List.of();
-        return levelMounts(shell.shape(),shell.origin());
+        return kind==Kind.LEVEL?levelMounts(shell.shape(),shell.origin()):sampleMounts(shell.shape(),shell.origin());
     }
-    static List<Instrument.Mount> levelMounts(EquipmentShape shape,net.minecraft.core.BlockPos origin){
-        return com.wormzjl.icheme.science.equipment.EquipmentInstruments.of(shape).probes().stream().filter(p->p.manual()&&p.quantity()==com.wormzjl.icheme.science.equipment.EquipmentInstruments.Quantity.LEVEL).map(p->InstrumentHosts.equipmentMount(p,origin)).toList();
+    static List<Instrument.Mount> levelMounts(EquipmentShape shape,net.minecraft.core.BlockPos origin){return probeMounts(shape,origin,com.wormzjl.icheme.science.equipment.EquipmentInstruments.Quantity.LEVEL);}
+    /** A reservoir's sample tap, the composition sensor's place (brief 6); none where the shape has no clear place for it. */
+    static List<Instrument.Mount> sampleMounts(EquipmentShape shape,net.minecraft.core.BlockPos origin){return probeMounts(shape,origin,com.wormzjl.icheme.science.equipment.EquipmentInstruments.Quantity.COMPOSITION);}
+    /** {@code host}'s sample tap: a reservoir's, none on a pipe (a pipe's taps are its own mounts). */
+    static List<Instrument.Mount> sampleMounts(InstrumentHosts.Host host){return host.pipe()?List.of():mounts(host,Kind.COMPOSITION);}
+    private static List<Instrument.Mount> probeMounts(EquipmentShape shape,net.minecraft.core.BlockPos origin,com.wormzjl.icheme.science.equipment.EquipmentInstruments.Quantity quantity){
+        return com.wormzjl.icheme.science.equipment.EquipmentInstruments.of(shape).probes().stream().filter(p->p.manual()&&p.quantity()==quantity).map(p->InstrumentHosts.equipmentMount(p,origin)).toList();
     }
 
     /** Rotating units expose their internal pickup through the equipment channel catalog. */

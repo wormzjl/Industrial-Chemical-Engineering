@@ -120,7 +120,8 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
             case HEIGHT_PERCENT -> "%";
             case REVOLUTIONS_PER_MINUTE -> "rpm";
             // A pollution monitor's hazard index is dimensionless (batch 2026-11-15-pollution-system, WP10).
-            case STATE, INDEX -> "";
+            // A composition channel's fraction (brief 6): 0 to 1, no unit.
+            case STATE, INDEX, FRACTION -> "";
             case WATT -> "kW";
         };
     }

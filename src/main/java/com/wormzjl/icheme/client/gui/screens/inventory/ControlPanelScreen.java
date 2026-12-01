@@ -340,6 +340,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 case INDEX -> "";
                 // A power, in SI as every reading here and its target entry (control system, brief 2).
                 case WATT -> "W";
+                case FRACTION -> "";
             };
         } catch (IllegalArgumentException e) {
             return "";
