@@ -11,7 +11,9 @@ import java.util.UUID;
 
 /**
  * One pass of a compiled program (CONTROL_SYSTEM_PLAN.md sections 4 to 6, H5): each block in scan order, once, on its inputs'
- * signals; a delayed wire's reader takes the value its block gave at the last scan (bad at the first). An input that is bad
+ * signals; a delayed wire's reader takes the value its block gave at the last scan, and at the first scan the block's
+ * {@linkplain Block#initialOutput initial output} (off for a compare, a latch, a timer and a push; 0 for a totalizer; bad for a
+ * ramp and a hold, which have no value before they scan). An input that is bad
  * makes every output of its block bad, except where a block says otherwise ({@link Block.Select}). A {@link Block.Hold} asks
  * the regulator for its output. A refusal of the regulator is the scan's status (the first in scan order), and no handle fed
  * from that block, directly or through other blocks, is written. A status that is no refusal ({@code LIMITED LOW},
@@ -57,7 +59,8 @@ public final class Scan {
 
     /**
      * The cells each memory block keeps between scans, by block id, and the outputs a delayed wire reads at the next scan. An
-     * immutable value: a scan returns the next one. A block with no cells yet starts from its initial cells.
+     * immutable value: a scan returns the next one. A block with no cells yet starts from its {@linkplain Block#initialCells
+     * initial cells}; a delayed wire with no output yet reads its block's {@linkplain Block#initialOutput initial output}.
      */
     public static final class Memory {
         public static final Memory EMPTY = new Memory(Map.of(), Map.of());
@@ -106,20 +109,6 @@ public final class Scan {
     public record Result(Map<UUID, Signal> handles, List<Raised> alarms, Map<String, Signal> published, String status,
                          Map<String, Signal[]> values, Memory memory) {}
 
-    /** Block {@code block}'s initial cells; empty for a block without memory. */
-    static double[] initial(Block block) {
-        return switch (block) {
-            case Block.Push p -> new double[] {0};
-            case Block.Ramp r -> new double[] {Double.NaN};
-            case Block.Compare c -> new double[] {0};
-            case Block.Latch l -> new double[] {0};
-            case Block.Timer t -> new double[] {0, 0, 0};
-            case Block.Hold h -> new double[] {Double.NaN, Double.NaN, Double.NaN};
-            case Block.Totalizer t -> new double[] {0};
-            default -> new double[0];
-        };
-    }
-
     public static Result run(ProgramCompiler.Compiled compiled, Inputs inputs, Memory memory, double seconds) {
         if (!(seconds >= 0) || !Double.isFinite(seconds)) throw new IllegalArgumentException("A scan's time is not negative");
         var blocks = compiled.program().blocks();
@@ -147,8 +136,9 @@ public final class Scan {
             for (int k = 0; k < in.length; k++) {
                 var s = sources.get(k);
                 if (s.delayed()) {
-                    var last = memory.output(blocks.get(s.block()).id(), s.out());
-                    in[k] = last != null ? last : Signal.bad(compiled.dimensions().get(s.block()).get(s.out()));
+                    var source = blocks.get(s.block());
+                    var last = memory.output(source.id(), s.out());
+                    in[k] = last != null ? last : source.initialOutput(s.out(), compiled.dimensions().get(s.block()).get(s.out()));
                 } else {
                     in[k] = out[s.block()][s.out()];
                     inRefused[k] = refusedOut[s.block()][s.out()];
@@ -157,7 +147,8 @@ public final class Scan {
             double[] cells = null;
             if (block.memory()) {
                 cells = memory.cells(block.id());
-                if (cells == null || cells.length != initial(block).length) cells = initial(block);
+                var initial = block.initialCells();
+                if (cells == null || cells.length != initial.length) cells = initial;
             }
             var result = new Signal[block.outputs()];
             boolean tainted = false;
