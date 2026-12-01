@@ -14,6 +14,8 @@ owner's test world; no final lane.
   first opening of the nitrogen line by flashing crude, its cost against the wall budget, proposals E, L and T.
 - [FOULING_STEP_CARRY_PLAN.md](FOULING_STEP_CARRY_PLAN.md): proposal A as it is to be built (a restated heat side keeps
   its line), the changes by file, the pitfalls, the four tests and their runs.
+- [STANDING_VALVE_START_PLAN.md](STANDING_VALVE_START_PLAN.md): why the line behind the desalter holds on its first crude
+  job (the feed valve starts shut against a column above the empty line), the traced replays, the fix and its build.
 
 ## Code areas
 
@@ -36,10 +38,9 @@ owner's test world; no final lane.
 - The final lane's steps the selection marks due (GameTest, campaigns: `IslandCoordinator` changed); a run of the
   owner's test world with the fix.
 - Whether a heat side's new control and a re-bored pipe keep their line too (plan section 8): an owner decision.
-- Motors on FE in the test world: diagnosed (`MOTOR_FEED_HOLD_REVIEW.md`): the line's first opening by the desalter's
-  first crude credit fails in the step solver for most credit sizes, and the motors draw a larger credit than creative
-  motors. The flag stays off until proposal E (the step solver on that job) is built; L (the hold ladder) and T wait for
-  the owner.
+- Motors on FE in the test world: the line behind the desalter holds `round deadline` when the crude first enters it
+  (tick 5388). Diagnosed (`MOTOR_FEED_HOLD_REVIEW.md`, `STANDING_VALVE_START_PLAN.md`); the fix is planned, not built. The
+  flag stays off until it is.
 - The first rebuild's trigger at tick 15 637.
 - The cold island's first job against the wall budget (likely the same weakness as the motor hold: proposal E); the coke
   jump after a restart; whether dropped junction contents are booked; the brine nozzle's `OVERDRAWN` crumbs.
@@ -85,8 +86,19 @@ owner's test world; no final lane.
   opening, not the motors. Runs: two offline replays (`tools/load-hold/MotorHoldScratchTest.java`), three review GameTests
   with a temporary probe (one crashed in the probe, one creative, one with the flag flipped in the worktree); probe and
   flip removed. Nothing under `src/` changed.
+- 2026-12-01: the default wall budget of an island job is 5 s (owner: "set the default solver budget to 5s"), from 3 s:
+  `IslandCoordinator.Settings.DEFAULT_HARD_BUDGET_NANOS`, which `fluid.wallBudgetMilliseconds` and the test rigs read; the soft
+  budget follows at 75 % (3.75 s). A config file that exists keeps the value it holds. Runs (`affected.mjs select`, one run):
+  `test` 258 classes selected, 257 result files, 1742 tests, 0 failed; `holdGates` 5 classes selected, 85 tests in the 9 stored
+  result files, 0 failed; `equipmentGates` 1 class, 26 tests, 0 failed. Due and not run: the GameTest and the campaigns.
 - 2026-12-01: the motor hold at a 5 s wall budget (the owner's new default; the parent's question): GameTest run 4, motors,
   `wallBudgetMilliseconds = 5000` in the run folder's config, the probe again. The hold stays: every rung of the ladder stops
   at 5000 ms (first credit 31.9 kg/s, committed 5488), so 5 s neither removes nor hides it; the creative run's 2399 ms
   first job gains margin (2.6 s). Island 1531 held twice beside it (candidate: answered late). Probe, flip and config
   restored; 4 of 4 GameTest runs used.
+- 2026-12-01: the motor hold's mechanism (owner: "Go ahead", "yes this need fixing"). A temporary trace of the pass loop on
+  the held save, one replay: the feed valve, a standing valve accepted `CLOSED`, is kept shut because `drivenBackward` reads
+  the column's void (270.9 kPa) above the line's placeholder (250.0 kPa); the crude valve then regulates 44.76 kg/s into a
+  dead end (148 MPa in the iterate, then a singular Jacobian of rank 368 of 369); 20 attempts, none accepted. A one-line
+  prototype (the backward test removed), one replay: 5 attempts, 3 accepted, and the five credits of the review all end
+  `FULL`. Trace and prototype reverted; nothing under `src/` changed. Plan: `STANDING_VALVE_START_PLAN.md`.
