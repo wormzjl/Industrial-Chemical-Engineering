@@ -49,9 +49,11 @@ Status: in progress since 2026-12-01. Items 1 to 5 built, compiled and rendered;
 - 2026-12-01: vertical pipe rack (`VERTICAL_RACK_PLAN.md`, `VERTICAL_RACK_REVIEW.md`): owner D1 L1, D2 S2, D3 every third block, D4 "Same item and add placement preview", D5 J-a, the plan's other picks accepted. Built (tower geometry, pitch placement with a client preview, routes up towers, schema 37 corpus image, FORMATS rows); selected tests pass after one fixed clearance failure; merged (366b1d75a). One rule breach reported by the thread: a 7 s Gradle run started beside two others.
 - 2026-12-01: the three merges compiled together (`compileTestJava`, `compileFluidGameTestJava`); no test run on the merges (owner rule). The cabin heater walkway (U walkway, front gallery to every port; owner: "1 m walkway round box", ports "A: front gallery") is still on its branch.
 
+- 2026-12-01: cabin heater (`CABIN_WALKWAY_REVIEW.md`): a 1 m convection walkway round three sides of the box, front galleries to every port and back galleries at every walkway level, no middle level on the large furnace (one 10 m ladder); then, on the owner's "remove that rule forbidding long ladders" and "Yes, all kinds", no rest platforms on any kind but columns (they keep their side-change landings). Selected tests pass on its branch; merged with the moved rows on 9 kinds approved ("Approve and merge"). One conflict, the pipe-reflection counts: the reactors' rows from the cabin branch, the fluid converter's from the converter branch (its tank ladder does not use the removed rest rule). Compiled; no test run on the merge (owner rule).
+
 ## Open items
 
-- Cabin heater walkway and front gallery: finish, check, merge on the owner's word.
+- The final lane on the batch branch, when the owner calls it (it covers the four merged packages together).
 - Follow-ups from the four: the dropped 50 mm OH2 loses its nameplate; the `PUMP_BB2` drawing scene shows an OH2 (0.4 m); the 4-pole 50 mm OH2 also drops (the owner named 2 poles); a horizontal rack raised on a tower draws concrete footings in the air; no GameTest lays a line up a tower; nothing of the four seen in a client.
 
 - Build K-A then S-A per the plan (owner's approval of the delegation pending).
