@@ -5,7 +5,7 @@ every set value a handle, every controller a program of function blocks; a compo
 substation; a graphical Program page; a tutorial chapter.
 
 Status: **In progress since 2026-12-01.** Briefs 1 to 3 of the core model are merged into the batch branch; brief 4
-(scan on change) is not designed yet. D1, D5 and D7 are decided; D2 to D4, D6, D8 and D9 (plan section 15) are open.
+(scan on change) is written and waits for the owner's approval. D1, D5 and D7 are decided; D2 to D4, D6, D8 and D9 (plan section 15) are open.
 
 Lane: flowsheet and control (`runtime/control`, the new `science/control`). Class of brief 1: STRUCTURE.
 
@@ -81,6 +81,12 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   stored results of the last run read (`ProgramRunTest` 11, `ProgramEditTest` 5, `ProgramFactsTest` 12, all passed) and
   the logs of the earlier runs. Owner, "Merge brief 3": `cc30dd9a5` merged into the batch branch, no test run on the
   merge. Not seen in a world.
+
+- 2026-12-01: brief 4 written, not sent: scan on change (H1). A box decides at the coordinator's decision point after
+  a commit of an island it reads or acts on (a third hook, `Controls`, before `shafts.decide()`); the 100-tick cadence
+  stays for edits, publications, beacons, equipment channels, time blocks and boxes that are not `CONTROLLING`. Plans
+  are kept by box. It touches two hot files of the runtime lane (`IslandCoordinator`, `FluidWorldAuthority`). Left out
+  on purpose: the output dead band (H4) and the level law's horizon floor, each the owner's option with numbers.
 
 ## Code areas (to change)
 
