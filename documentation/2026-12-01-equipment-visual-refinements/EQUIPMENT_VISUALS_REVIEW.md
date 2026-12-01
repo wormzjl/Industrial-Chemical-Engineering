@@ -105,7 +105,7 @@ Package K of [SIGNS_AND_SOCKETS_PLAN.md](SIGNS_AND_SOCKETS_PLAN.md), branch `cla
 | Drums, columns, tanks, spheres | The same supports at 1.2 m (skirt, legs, shell). The 0.5 m lying drum: on its saddle's web | The case moves from 1.3 to 1.5 m down to 1.2 m, at standard size, stood off round skirts and shells |
 | Exchangers, kettles | The saddle's end at 1.2 m. The 0.5 and 0.75 m sizes: on a saddle's web (the rear saddle with a tube-side bypass, whose risers drop at the channel end) | As for drums |
 | Compressor, heaters (vertical, cabin) | The same support at 1.2 m | The FE terminal moves one cell (the cabin heater's z by one) |
-| Steel stack, brick chimney, flare | On the foot's side at 1.2 m (before: a flush box at 0.5 m) | The small flares are open (see "Open" below) |
+| Steel stack, brick chimney, flare | On the foot's side at 1.2 m (before: a flush box at 0.5 m) | The flares of 0.1 to 0.4 m tip: frame 1 to 2 blocks wide; their inlet's pipe block moves at SOUTH and WEST (owner accepted) |
 | Cooling towers | Induced draft: on the tower panel, facing -z, at 1.2 m. Natural draft: on the shell at 1.2 m | The induced-draft FE terminal moves from the basin's back corner at grade to the case |
 | Pump, centrifugal compressor | On its own post beside the baseplate (data only). Where the baseplate's own deck stands in the case's height band at grade (the BB5 pumps of 0.25 and 0.6 m in the constructor sweep, deck tops 1.22 and 1.50 m), on its post on the deck, centre 1.2 m above the deck: 2.42 and 2.70 m above grade. A player standing on the ground reaches it (eye 1.62 m, block reach 4.5 m) | No pump pipe block moved (probe at every heading); no layout row moved |
 | Motor, generator (all sizes) | On its own post on the machine's +x side, at the terminal box (`MotorDesign` names the place and holds it in the frame) | One case for both glands (before: a case on the LV terminal box, or two cases on a large machine). The FE feed runs from the case's back to the terminal box. A generator's LV terminal box is now drawn (before, the case drew it). The 0.75 kW frames grow from 1 x 1 x 2 to 2 x 2 x 2 blocks |
@@ -114,21 +114,200 @@ Package K of [SIGNS_AND_SOCKETS_PLAN.md](SIGNS_AND_SOCKETS_PLAN.md), branch `cla
 
 ### Owner's rulings (2026-12-01, through the parent session)
 
-- Small flares: grow the frame by one block on the case's side, on the condition that no nozzle pipe block moves relative to the placement origin.
+- Small flares: grow the frame by one block on the case's side, on the condition that no nozzle pipe block moves relative to the placement origin. The inlet's pipe block does move at SOUTH and WEST; the owner accepted the moves ("Accept the moves", 2026-12-01), for the flares and for the motors' and generators' shafts. Built.
 - Pumps whose baseplate deck crosses the case at grade: the case on the deck, 1.2 m above it (the deck is the ground the pump stands on). Built.
 - The 0.75 kW motor and generator frames grow from 1 x 1 x 2 to 2 x 2 x 2: accepted ("Keep larger frames", 2026-12-01, also for the flares). So are the layout revision bumps.
 - The instrument entry on the case's back face: accepted (X10, no top entry, takes priority over the plan).
 
-### Open: small flares (tip 0.1 to 0.4 m)
+### Small flares (tip 0.1 to 0.4 m)
 
-Growing the flare's frame from 1 to 2 blocks wide on the case's side moves the gas inlet's pipe block one block relative to the origin. Measured with a probe at every heading: at SOUTH 0,1,2 becomes 1,1,2; at WEST -1,1,0 becomes -1,1,1; NORTH and EAST stay. The heading turn mirrors cells across the box (x' = sizeX - 1 - x), so growth on any side moves the pipe at some heading. This breaks the ruling's condition, so the frame change is not built and the question went back to the owner. Until then the 6 smallest flares keep a case that cuts into the plinth (the gate fails on them).
+`FlareStackDesign` holds the case in the frame on the foot's +x side: the frame grows from 1 to 2 blocks wide, and the case stands on the foot's side at 1.2 m. The gas inlet's pipe block then moves one block relative to the origin at SOUTH and WEST (the heading turn mirrors cells across the box). This broke the ruling's condition, so it went back to the owner, who accepted the moves ("Accept the moves", 2026-12-01). It is built.
 
-The same holds for the accepted motor growth: the shaft block of the 0.75 kW motor and generator moves one block at SOUTH (x 0 to 1) and at WEST (z 0 to 1). So does the 400 kW generator's (7 to 8 blocks wide). A placed SOUTH- or WEST-facing machine refreshes with its shaft one block over. This was reported with the flare; it is committed as accepted.
+A consequence: the two smallest gated flares (0.1 and 0.35 m tip) lose their plant nameplate. `Nameplate.of` centres its search on the box's middle, which the wider frame puts beside the 0.9 m plinth, not on it. `NameplateTest` lists them now. A search centred on the structure's body would bring the plate back; that is a follow-up outside K's files, since it can move other shapes' plates.
+
+### Moved pipe and shaft blocks (owner: "Accept the moves", 2026-12-01)
+
+Measured with a probe (`KaJoints`) at every heading, on every gated shape and constructor size, against the base commit 2a1686c84. Every nozzle's first pipe block and every shaft's free block was compared, relative to the placement origin: 168 moved, all at SOUTH or WEST, each by one block.
+
+- Flare (FLARE_GAS pipe), tip 0.1 to 0.4 m: 14.
+- Motor and generator shaft blocks: 154, at 77 sizes. These are the constructor sizes, listed below, whose frame grows on the case's side for the case's post beside the machine; that is most sizes, not only the gated 0.75 kW and 400 kW the earlier report named. The 10 and 20 MW machines' frames did not grow and their shafts did not move. A placed SOUTH- or WEST-facing machine of these sizes refreshes with its shaft one block over; its shaft line or coupling is laid again.
+- No other kind moved a pipe or a shaft block.
+
+| Kind | Size | Heading | Block | Old cell | New cell |
+|---|---|---|---|---|---|
+| FLARE_STACK | tip 0.1 m | SOUTH | pipe FLARE_GAS | 0,1,2 | 1,1,2 |
+| FLARE_STACK | tip 0.1 m | WEST | pipe FLARE_GAS | -1,1,0 | -1,1,1 |
+| FLARE_STACK | tip 0.15 m | SOUTH | pipe FLARE_GAS | 0,1,2 | 1,1,2 |
+| FLARE_STACK | tip 0.15 m | WEST | pipe FLARE_GAS | -1,1,0 | -1,1,1 |
+| FLARE_STACK | tip 0.2 m | SOUTH | pipe FLARE_GAS | 0,1,2 | 1,1,2 |
+| FLARE_STACK | tip 0.2 m | WEST | pipe FLARE_GAS | -1,1,0 | -1,1,1 |
+| FLARE_STACK | tip 0.25 m | SOUTH | pipe FLARE_GAS | 0,1,2 | 1,1,2 |
+| FLARE_STACK | tip 0.25 m | WEST | pipe FLARE_GAS | -1,1,0 | -1,1,1 |
+| FLARE_STACK | tip 0.3 m | SOUTH | pipe FLARE_GAS | 0,1,2 | 1,1,2 |
+| FLARE_STACK | tip 0.3 m | WEST | pipe FLARE_GAS | -1,1,0 | -1,1,1 |
+| FLARE_STACK | tip 0.35 m | SOUTH | pipe FLARE_GAS | 0,1,2 | 1,1,2 |
+| FLARE_STACK | tip 0.35 m | WEST | pipe FLARE_GAS | -1,1,0 | -1,1,1 |
+| FLARE_STACK | tip 0.4 m | SOUTH | pipe FLARE_GAS | 0,1,3 | 1,1,3 |
+| FLARE_STACK | tip 0.4 m | WEST | pipe FLARE_GAS | -1,1,0 | -1,1,1 |
+| GENERATOR | 0.75 kW | SOUTH | shaft DRIVEN_INPUT | 0,0,-1 | 1,0,-1 |
+| GENERATOR | 0.75 kW | WEST | shaft DRIVEN_INPUT | 2,0,0 | 2,0,1 |
+| GENERATOR | 1.1 kW | SOUTH | shaft DRIVEN_INPUT | 0,0,-1 | 1,0,-1 |
+| GENERATOR | 1.1 kW | WEST | shaft DRIVEN_INPUT | 2,0,0 | 2,0,1 |
+| GENERATOR | 1.5 kW | SOUTH | shaft DRIVEN_INPUT | 0,0,-1 | 1,0,-1 |
+| GENERATOR | 1.5 kW | WEST | shaft DRIVEN_INPUT | 2,0,0 | 2,0,1 |
+| GENERATOR | 11.0 kW | SOUTH | shaft DRIVEN_INPUT | 0,0,-1 | 1,0,-1 |
+| GENERATOR | 11.0 kW | WEST | shaft DRIVEN_INPUT | 3,0,0 | 3,0,1 |
+| GENERATOR | 1400.0 kW | SOUTH | shaft DRIVEN_INPUT | 1,1,-1 | 2,1,-1 |
+| GENERATOR | 1400.0 kW | WEST | shaft DRIVEN_INPUT | 4,1,1 | 4,1,2 |
+| GENERATOR | 15.0 kW | SOUTH | shaft DRIVEN_INPUT | 0,1,-1 | 1,1,-1 |
+| GENERATOR | 15.0 kW | WEST | shaft DRIVEN_INPUT | 3,1,0 | 3,1,1 |
+| GENERATOR | 1600.0 kW | SOUTH | shaft DRIVEN_INPUT | 1,1,-1 | 2,1,-1 |
+| GENERATOR | 1600.0 kW | WEST | shaft DRIVEN_INPUT | 4,1,1 | 4,1,2 |
+| GENERATOR | 18.5 kW | SOUTH | shaft DRIVEN_INPUT | 0,1,-1 | 1,1,-1 |
+| GENERATOR | 18.5 kW | WEST | shaft DRIVEN_INPUT | 3,1,0 | 3,1,1 |
+| GENERATOR | 1800.0 kW | SOUTH | shaft DRIVEN_INPUT | 1,1,-1 | 2,1,-1 |
+| GENERATOR | 1800.0 kW | WEST | shaft DRIVEN_INPUT | 4,1,1 | 4,1,2 |
+| GENERATOR | 2.2 kW | SOUTH | shaft DRIVEN_INPUT | 0,0,-1 | 1,0,-1 |
+| GENERATOR | 2.2 kW | WEST | shaft DRIVEN_INPUT | 2,0,0 | 2,0,1 |
+| GENERATOR | 2000.0 kW | SOUTH | shaft DRIVEN_INPUT | 1,1,-1 | 2,1,-1 |
+| GENERATOR | 2000.0 kW | WEST | shaft DRIVEN_INPUT | 4,1,1 | 4,1,2 |
+| GENERATOR | 22.0 kW | SOUTH | shaft DRIVEN_INPUT | 0,1,-1 | 1,1,-1 |
+| GENERATOR | 22.0 kW | WEST | shaft DRIVEN_INPUT | 3,1,0 | 3,1,1 |
+| GENERATOR | 2240.0 kW | SOUTH | shaft DRIVEN_INPUT | 1,1,-1 | 2,1,-1 |
+| GENERATOR | 2240.0 kW | WEST | shaft DRIVEN_INPUT | 4,1,1 | 4,1,2 |
+| GENERATOR | 2500.0 kW | SOUTH | shaft DRIVEN_INPUT | 1,1,-1 | 2,1,-1 |
+| GENERATOR | 2500.0 kW | WEST | shaft DRIVEN_INPUT | 4,1,1 | 4,1,2 |
+| GENERATOR | 250000.0 kW | SOUTH | shaft DRIVEN_INPUT | 3,3,-1 | 4,3,-1 |
+| GENERATOR | 250000.0 kW | WEST | shaft DRIVEN_INPUT | 10,3,3 | 10,3,4 |
+| GENERATOR | 2800.0 kW | SOUTH | shaft DRIVEN_INPUT | 1,1,-1 | 2,1,-1 |
+| GENERATOR | 2800.0 kW | WEST | shaft DRIVEN_INPUT | 4,1,1 | 4,1,2 |
+| GENERATOR | 280000.0 kW | SOUTH | shaft DRIVEN_INPUT | 3,3,-1 | 4,3,-1 |
+| GENERATOR | 280000.0 kW | WEST | shaft DRIVEN_INPUT | 10,3,3 | 10,3,4 |
+| GENERATOR | 3.0 kW | SOUTH | shaft DRIVEN_INPUT | 0,0,-1 | 1,0,-1 |
+| GENERATOR | 3.0 kW | WEST | shaft DRIVEN_INPUT | 2,0,0 | 2,0,1 |
+| GENERATOR | 30.0 kW | SOUTH | shaft DRIVEN_INPUT | 0,1,-1 | 1,1,-1 |
+| GENERATOR | 30.0 kW | WEST | shaft DRIVEN_INPUT | 3,1,0 | 3,1,1 |
+| GENERATOR | 3150.0 kW | SOUTH | shaft DRIVEN_INPUT | 1,1,-1 | 2,1,-1 |
+| GENERATOR | 3150.0 kW | WEST | shaft DRIVEN_INPUT | 4,1,1 | 4,1,2 |
+| GENERATOR | 315000.0 kW | SOUTH | shaft DRIVEN_INPUT | 3,3,-1 | 4,3,-1 |
+| GENERATOR | 315000.0 kW | WEST | shaft DRIVEN_INPUT | 10,3,3 | 10,3,4 |
+| GENERATOR | 3550.0 kW | SOUTH | shaft DRIVEN_INPUT | 1,1,-1 | 2,1,-1 |
+| GENERATOR | 3550.0 kW | WEST | shaft DRIVEN_INPUT | 4,1,1 | 4,1,2 |
+| GENERATOR | 355000.0 kW | SOUTH | shaft DRIVEN_INPUT | 3,3,-1 | 4,3,-1 |
+| GENERATOR | 355000.0 kW | WEST | shaft DRIVEN_INPUT | 11,3,3 | 11,3,4 |
+| GENERATOR | 37.0 kW | SOUTH | shaft DRIVEN_INPUT | 0,1,-1 | 1,1,-1 |
+| GENERATOR | 37.0 kW | WEST | shaft DRIVEN_INPUT | 3,1,0 | 3,1,1 |
+| GENERATOR | 4.0 kW | SOUTH | shaft DRIVEN_INPUT | 0,0,-1 | 1,0,-1 |
+| GENERATOR | 4.0 kW | WEST | shaft DRIVEN_INPUT | 2,0,0 | 2,0,1 |
+| GENERATOR | 4000.0 kW | SOUTH | shaft DRIVEN_INPUT | 1,1,-1 | 2,1,-1 |
+| GENERATOR | 4000.0 kW | WEST | shaft DRIVEN_INPUT | 4,1,1 | 4,1,2 |
+| GENERATOR | 40000.0 kW | SOUTH | shaft DRIVEN_INPUT | 2,2,-1 | 3,2,-1 |
+| GENERATOR | 40000.0 kW | WEST | shaft DRIVEN_INPUT | 7,2,2 | 7,2,3 |
+| GENERATOR | 400000.0 kW | SOUTH | shaft DRIVEN_INPUT | 3,3,-1 | 4,3,-1 |
+| GENERATOR | 400000.0 kW | WEST | shaft DRIVEN_INPUT | 11,3,3 | 11,3,4 |
+| GENERATOR | 45.0 kW | SOUTH | shaft DRIVEN_INPUT | 0,1,-1 | 1,1,-1 |
+| GENERATOR | 45.0 kW | WEST | shaft DRIVEN_INPUT | 3,1,0 | 3,1,1 |
+| GENERATOR | 4500.0 kW | SOUTH | shaft DRIVEN_INPUT | 1,1,-1 | 2,1,-1 |
+| GENERATOR | 4500.0 kW | WEST | shaft DRIVEN_INPUT | 5,1,1 | 5,1,2 |
+| GENERATOR | 45000.0 kW | SOUTH | shaft DRIVEN_INPUT | 2,2,-1 | 3,2,-1 |
+| GENERATOR | 45000.0 kW | WEST | shaft DRIVEN_INPUT | 7,2,2 | 7,2,3 |
+| GENERATOR | 5.5 kW | SOUTH | shaft DRIVEN_INPUT | 0,0,-1 | 1,0,-1 |
+| GENERATOR | 5.5 kW | WEST | shaft DRIVEN_INPUT | 3,0,0 | 3,0,1 |
+| GENERATOR | 5000.0 kW | SOUTH | shaft DRIVEN_INPUT | 1,1,-1 | 2,1,-1 |
+| GENERATOR | 5000.0 kW | WEST | shaft DRIVEN_INPUT | 5,1,1 | 5,1,2 |
+| GENERATOR | 50000.0 kW | SOUTH | shaft DRIVEN_INPUT | 2,2,-1 | 3,2,-1 |
+| GENERATOR | 50000.0 kW | WEST | shaft DRIVEN_INPUT | 7,2,2 | 7,2,3 |
+| GENERATOR | 55.0 kW | SOUTH | shaft DRIVEN_INPUT | 0,1,-1 | 1,1,-1 |
+| GENERATOR | 55.0 kW | WEST | shaft DRIVEN_INPUT | 3,1,0 | 3,1,1 |
+| GENERATOR | 5600.0 kW | SOUTH | shaft DRIVEN_INPUT | 1,1,-1 | 2,1,-1 |
+| GENERATOR | 5600.0 kW | WEST | shaft DRIVEN_INPUT | 5,1,1 | 5,1,2 |
+| GENERATOR | 56000.0 kW | SOUTH | shaft DRIVEN_INPUT | 2,2,-1 | 3,2,-1 |
+| GENERATOR | 56000.0 kW | WEST | shaft DRIVEN_INPUT | 7,2,2 | 7,2,3 |
+| GENERATOR | 6300.0 kW | SOUTH | shaft DRIVEN_INPUT | 1,1,-1 | 2,1,-1 |
+| GENERATOR | 6300.0 kW | WEST | shaft DRIVEN_INPUT | 5,1,1 | 5,1,2 |
+| GENERATOR | 63000.0 kW | SOUTH | shaft DRIVEN_INPUT | 2,2,-1 | 3,2,-1 |
+| GENERATOR | 63000.0 kW | WEST | shaft DRIVEN_INPUT | 7,2,2 | 7,2,3 |
+| GENERATOR | 7.5 kW | SOUTH | shaft DRIVEN_INPUT | 0,0,-1 | 1,0,-1 |
+| GENERATOR | 7.5 kW | WEST | shaft DRIVEN_INPUT | 3,0,0 | 3,0,1 |
+| GENERATOR | 7100.0 kW | SOUTH | shaft DRIVEN_INPUT | 1,1,-1 | 2,1,-1 |
+| GENERATOR | 7100.0 kW | WEST | shaft DRIVEN_INPUT | 5,1,1 | 5,1,2 |
+| GENERATOR | 71000.0 kW | SOUTH | shaft DRIVEN_INPUT | 2,2,-1 | 3,2,-1 |
+| GENERATOR | 71000.0 kW | WEST | shaft DRIVEN_INPUT | 8,2,2 | 8,2,3 |
+| GENERATOR | 8000.0 kW | SOUTH | shaft DRIVEN_INPUT | 1,1,-1 | 2,1,-1 |
+| GENERATOR | 8000.0 kW | WEST | shaft DRIVEN_INPUT | 5,1,1 | 5,1,2 |
+| GENERATOR | 80000.0 kW | SOUTH | shaft DRIVEN_INPUT | 2,2,-1 | 3,2,-1 |
+| GENERATOR | 80000.0 kW | WEST | shaft DRIVEN_INPUT | 8,2,2 | 8,2,3 |
+| GENERATOR | 90000.0 kW | SOUTH | shaft DRIVEN_INPUT | 2,2,-1 | 3,2,-1 |
+| GENERATOR | 90000.0 kW | WEST | shaft DRIVEN_INPUT | 8,2,2 | 8,2,3 |
+| MOTOR | 0.75 kW | SOUTH | shaft DRIVER_OUTPUT | 0,0,-1 | 1,0,-1 |
+| MOTOR | 0.75 kW | WEST | shaft DRIVER_OUTPUT | 2,0,0 | 2,0,1 |
+| MOTOR | 1.1 kW | SOUTH | shaft DRIVER_OUTPUT | 0,0,-1 | 1,0,-1 |
+| MOTOR | 1.1 kW | WEST | shaft DRIVER_OUTPUT | 2,0,0 | 2,0,1 |
+| MOTOR | 1.5 kW | SOUTH | shaft DRIVER_OUTPUT | 0,0,-1 | 1,0,-1 |
+| MOTOR | 1.5 kW | WEST | shaft DRIVER_OUTPUT | 2,0,0 | 2,0,1 |
+| MOTOR | 11.0 kW | SOUTH | shaft DRIVER_OUTPUT | 0,0,-1 | 1,0,-1 |
+| MOTOR | 11.0 kW | WEST | shaft DRIVER_OUTPUT | 3,0,0 | 3,0,1 |
+| MOTOR | 1400.0 kW | SOUTH | shaft DRIVER_OUTPUT | 1,1,-1 | 2,1,-1 |
+| MOTOR | 1400.0 kW | WEST | shaft DRIVER_OUTPUT | 4,1,1 | 4,1,2 |
+| MOTOR | 15.0 kW | SOUTH | shaft DRIVER_OUTPUT | 0,1,-1 | 1,1,-1 |
+| MOTOR | 15.0 kW | WEST | shaft DRIVER_OUTPUT | 3,1,0 | 3,1,1 |
+| MOTOR | 1600.0 kW | SOUTH | shaft DRIVER_OUTPUT | 1,1,-1 | 2,1,-1 |
+| MOTOR | 1600.0 kW | WEST | shaft DRIVER_OUTPUT | 4,1,1 | 4,1,2 |
+| MOTOR | 18.5 kW | SOUTH | shaft DRIVER_OUTPUT | 0,1,-1 | 1,1,-1 |
+| MOTOR | 18.5 kW | WEST | shaft DRIVER_OUTPUT | 3,1,0 | 3,1,1 |
+| MOTOR | 1800.0 kW | SOUTH | shaft DRIVER_OUTPUT | 1,1,-1 | 2,1,-1 |
+| MOTOR | 1800.0 kW | WEST | shaft DRIVER_OUTPUT | 4,1,1 | 4,1,2 |
+| MOTOR | 2.2 kW | SOUTH | shaft DRIVER_OUTPUT | 0,0,-1 | 1,0,-1 |
+| MOTOR | 2.2 kW | WEST | shaft DRIVER_OUTPUT | 2,0,0 | 2,0,1 |
+| MOTOR | 2000.0 kW | SOUTH | shaft DRIVER_OUTPUT | 1,1,-1 | 2,1,-1 |
+| MOTOR | 2000.0 kW | WEST | shaft DRIVER_OUTPUT | 4,1,1 | 4,1,2 |
+| MOTOR | 22.0 kW | SOUTH | shaft DRIVER_OUTPUT | 0,1,-1 | 1,1,-1 |
+| MOTOR | 22.0 kW | WEST | shaft DRIVER_OUTPUT | 3,1,0 | 3,1,1 |
+| MOTOR | 2240.0 kW | SOUTH | shaft DRIVER_OUTPUT | 1,1,-1 | 2,1,-1 |
+| MOTOR | 2240.0 kW | WEST | shaft DRIVER_OUTPUT | 4,1,1 | 4,1,2 |
+| MOTOR | 2500.0 kW | SOUTH | shaft DRIVER_OUTPUT | 1,1,-1 | 2,1,-1 |
+| MOTOR | 2500.0 kW | WEST | shaft DRIVER_OUTPUT | 4,1,1 | 4,1,2 |
+| MOTOR | 2800.0 kW | SOUTH | shaft DRIVER_OUTPUT | 1,1,-1 | 2,1,-1 |
+| MOTOR | 2800.0 kW | WEST | shaft DRIVER_OUTPUT | 4,1,1 | 4,1,2 |
+| MOTOR | 3.0 kW | SOUTH | shaft DRIVER_OUTPUT | 0,0,-1 | 1,0,-1 |
+| MOTOR | 3.0 kW | WEST | shaft DRIVER_OUTPUT | 2,0,0 | 2,0,1 |
+| MOTOR | 30.0 kW | SOUTH | shaft DRIVER_OUTPUT | 0,1,-1 | 1,1,-1 |
+| MOTOR | 30.0 kW | WEST | shaft DRIVER_OUTPUT | 3,1,0 | 3,1,1 |
+| MOTOR | 3150.0 kW | SOUTH | shaft DRIVER_OUTPUT | 1,1,-1 | 2,1,-1 |
+| MOTOR | 3150.0 kW | WEST | shaft DRIVER_OUTPUT | 4,1,1 | 4,1,2 |
+| MOTOR | 3550.0 kW | SOUTH | shaft DRIVER_OUTPUT | 1,1,-1 | 2,1,-1 |
+| MOTOR | 3550.0 kW | WEST | shaft DRIVER_OUTPUT | 4,1,1 | 4,1,2 |
+| MOTOR | 37.0 kW | SOUTH | shaft DRIVER_OUTPUT | 0,1,-1 | 1,1,-1 |
+| MOTOR | 37.0 kW | WEST | shaft DRIVER_OUTPUT | 3,1,0 | 3,1,1 |
+| MOTOR | 4.0 kW | SOUTH | shaft DRIVER_OUTPUT | 0,0,-1 | 1,0,-1 |
+| MOTOR | 4.0 kW | WEST | shaft DRIVER_OUTPUT | 2,0,0 | 2,0,1 |
+| MOTOR | 4000.0 kW | SOUTH | shaft DRIVER_OUTPUT | 1,1,-1 | 2,1,-1 |
+| MOTOR | 4000.0 kW | WEST | shaft DRIVER_OUTPUT | 4,1,1 | 4,1,2 |
+| MOTOR | 45.0 kW | SOUTH | shaft DRIVER_OUTPUT | 0,1,-1 | 1,1,-1 |
+| MOTOR | 45.0 kW | WEST | shaft DRIVER_OUTPUT | 3,1,0 | 3,1,1 |
+| MOTOR | 4500.0 kW | SOUTH | shaft DRIVER_OUTPUT | 1,1,-1 | 2,1,-1 |
+| MOTOR | 4500.0 kW | WEST | shaft DRIVER_OUTPUT | 4,1,1 | 4,1,2 |
+| MOTOR | 5.5 kW | SOUTH | shaft DRIVER_OUTPUT | 0,0,-1 | 1,0,-1 |
+| MOTOR | 5.5 kW | WEST | shaft DRIVER_OUTPUT | 3,0,0 | 3,0,1 |
+| MOTOR | 5000.0 kW | SOUTH | shaft DRIVER_OUTPUT | 1,1,-1 | 2,1,-1 |
+| MOTOR | 5000.0 kW | WEST | shaft DRIVER_OUTPUT | 5,1,1 | 5,1,2 |
+| MOTOR | 55.0 kW | SOUTH | shaft DRIVER_OUTPUT | 0,1,-1 | 1,1,-1 |
+| MOTOR | 55.0 kW | WEST | shaft DRIVER_OUTPUT | 3,1,0 | 3,1,1 |
+| MOTOR | 5600.0 kW | SOUTH | shaft DRIVER_OUTPUT | 1,1,-1 | 2,1,-1 |
+| MOTOR | 5600.0 kW | WEST | shaft DRIVER_OUTPUT | 5,1,1 | 5,1,2 |
+| MOTOR | 6300.0 kW | SOUTH | shaft DRIVER_OUTPUT | 1,1,-1 | 2,1,-1 |
+| MOTOR | 6300.0 kW | WEST | shaft DRIVER_OUTPUT | 5,1,1 | 5,1,2 |
+| MOTOR | 7.5 kW | SOUTH | shaft DRIVER_OUTPUT | 0,0,-1 | 1,0,-1 |
+| MOTOR | 7.5 kW | WEST | shaft DRIVER_OUTPUT | 3,0,0 | 3,0,1 |
+| MOTOR | 7100.0 kW | SOUTH | shaft DRIVER_OUTPUT | 1,1,-1 | 2,1,-1 |
+| MOTOR | 7100.0 kW | WEST | shaft DRIVER_OUTPUT | 5,1,1 | 5,1,2 |
+| MOTOR | 8000.0 kW | SOUTH | shaft DRIVER_OUTPUT | 1,1,-1 | 2,1,-1 |
+| MOTOR | 8000.0 kW | WEST | shaft DRIVER_OUTPUT | 5,1,1 | 5,1,2 |
 
 ### Tests (measured, with no dev client running; classes from `node tools/merge-lane/affected.mjs select --since 2a1686c84`)
 
 - Run with `--max-workers 4`: `equipmentGates` (38 classes, 357 tests), `test` (394 classes, 2509 tests) and `holdGates` (5 classes), without `LanguageFilesTest` and `UnitTextTest` (translation rule). `holdGates` passed.
-- New gate, `EquipmentServicesTest.everySocketSitsOnOneStandardCaseClearInFront`. It checks one standard case, centre 1.2 m (± 0.02) over its ground (a pump's deck where it stands on one), data gland left, FE gland right, nothing cutting into the case, and nothing within 0.3 m in front of either gland or on its lead. It fails on the 6 smallest flares (open above) and passes on the other 542 shapes.
+- New gate, `EquipmentServicesTest.everySocketSitsOnOneStandardCaseClearInFront`. It checks one standard case, centre 1.2 m (± 0.02) over its ground (a pump's deck where it stands on one), data gland left, FE gland right, nothing cutting into the case, and nothing within 0.3 m in front of either gland or on its lead. It passes on all 548 shapes.
 - Changed tests:
   - removed: the air cooler's, the flare's and the chimneys' bottom-block socket tests (the gate covers them);
   - the still's test keeps "only the electric still has sockets" and now calls the gate;
@@ -148,17 +327,18 @@ The same holds for the accepted motor growth: the shaft block of the 0.75 kW mot
   | Sphere | 36884 to 36896 | 24159 to 24171 |
 - One failure is not caused by K: `DrumSurfaceLightTest.normalDrumQuadsKeepPaintAndGeometryWithIdenticalLightAtSharedVertices` (item 1's new test: 208 against 219 at a shared vertex). It fails the same way on the base commit 2a1686c84 (measured in a scratch worktree, since removed).
 - Re-run after the last fixes: `EquipmentLayoutGoldenTest`, `EquipmentPipeReflectionTest`, `EquipmentServicesTest`, `InstrumentWiringTest`, `DesalterInstrumentsTest`, `DeterministicMathSourceTest`, `ReflectionMeshTest`, `DesalterFieldWorldTest`. All pass except the gate's open shapes.
-- After the pump-deck change (whole classes, left-out tests included): `ShapeRasterizerTest` 39 of 39 pass. `EquipmentServicesTest` 7 of 8 pass (the gate fails on the 6 smallest flares). `ProcessUnitTest` 29 of 31 pass. Its 2 failures, `everyUnitsDecksAreWalkedAndLaddersClimbed` (gas turbine) and `everyNozzleLeavesAFreeBlockForItsPipe` (combustion engine), are on the lane's left-out list as failing since 2026-11-23, a known task of their own. The change moved no layout row and no reflection count.
+- After the pump-deck change (whole classes, left-out tests included): `ShapeRasterizerTest` 39 of 39 pass. `EquipmentServicesTest` 7 of 8 pass (the gate then failed on the 6 smallest flares, since built). `ProcessUnitTest` 29 of 31 pass. Its 2 failures, `everyUnitsDecksAreWalkedAndLaddersClimbed` (gas turbine) and `everyNozzleLeavesAFreeBlockForItsPipe` (combustion engine), are on the lane's left-out list as failing since 2026-11-23, a known task of their own. The change moved no layout row and no reflection count.
+- After the flare frame (selector `--since HEAD`, the same three tasks, 38 + 373 + 5 classes): `holdGates` passed. `equipmentGates` had 1 failure, `NameplateTest` (the flares' lost nameplate, above; the test now lists them). `test` had 1 failure, item 1's `DrumSurfaceLightTest` (as before).
 - Probes (compiled classes, `tmp/ka-socket-case/probe/`): the instrument wiring resolves on all 100 instrumented shape and detail pairs. On 576 paired-exchanger shapes, no bypass station cell is a cell of the structure.
 
 ### Layout table
 
-98 rows moved; none added or removed.
+100 rows moved; none added or removed. The two smallest gated flares (0.1 and 0.35 m tip) moved last: box 1 x 12 x 2 to 2 x 12 x 2 (shell 13 to 14) and 1 x 39 x 2 to 2 x 39 x 2 (shell 40 to 41), stamps 762ed78c203d3fcf to 8ab57a71fb2df90d and 5a575d657071ae0a to f00356d549e1b4e8, revision 2 (the K bump). The tables below list the other 98.
 
 - Every placed structure of a kind with a case refreshes: the layout revision rises on each such kind (in the designs' `Sizes`; `DRUM_LAYOUT_REVISION` 2, `COLUMN_LAYOUT_REVISION` 3).
 - The desalter's step from 5 to 6 also covers item 5's transformer, whose 3 rows had already moved before K.
 - The 0.75 kW motor and generator grow from 1 x 1 x 2 to 2 x 2 x 2 blocks; the 400 kW generator from 7 x 8 x 11 to 8 x 8 x 11.
-- No nozzle pipe block moved: the pipes column is unchanged in every row.
+- The pipes column (NORTH) is unchanged in every row. At SOUTH and WEST the flares' inlet pipe and the motors' and generators' shafts move (section "Moved pipe and shaft blocks").
 
 Rows whose cells moved (29):
 
