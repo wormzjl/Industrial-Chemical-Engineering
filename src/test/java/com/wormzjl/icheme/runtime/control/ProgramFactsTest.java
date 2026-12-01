@@ -112,6 +112,12 @@ class ProgramFactsTest {
     }
 
     @Test
+    void theWireCapNeverRefusesAProgramWithinTheBlockLimit() {
+        int widest = everyKind().program().blocks().stream().mapToInt(Block::inputs).max().orElseThrow();
+        assertTrue(ProgramFacts.WIRES >= Program.LIMIT * widest, "every input of a full program of the widest kind wired");
+    }
+
+    @Test
     void everyBlockKindRoundTrips() {
         var facts = everyKind();
         assertEquals(ProgramFacts.Kind.values().length, facts.program().blocks().size() - 1, "every kind once, two tags");
