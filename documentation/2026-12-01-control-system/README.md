@@ -4,7 +4,7 @@ Purpose: one control system for sensors, actuators, local controllers, the DCS a
 every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
 substation; a graphical Program page; a tutorial chapter.
 
-Status: **In progress since 2026-12-01.** Brief 1 of the core model is with a sub-thread. The owner's decisions D1
+Status: **In progress since 2026-12-01.** Briefs 1 to 3 of the core model are built on the sub-thread's branch, not merged. The owner's decisions D1
 to D6, D8 and D9 (plan section 15) are open; brief 1 needs none of them.
 
 Lane: flowsheet and control (`runtime/control`, the new `science/control`). Class of brief 1: STRUCTURE.
@@ -51,6 +51,14 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   (`Sensor.Kind.POWER`, `Sensor.Unit.WATT` appended; `shaft_power`, `shaft_demand` beside every shaft speed,
   `electric_power` beside a no power alarm with a store, on a generator and an in-line mover; `SELECT A MEASUREMENT` by
   `ControlLaw.regulated`; a beacon thresholds one in kW). No format number, packet layout or protocol change.
+
+- 2026-12-01: brief 3 built (same sub-thread and branch): `cddba2300` a box's saved program (`ProgramFacts`);
+  `54afccc91` control store format 7 (the baseline; a panel's `program` and `cells`; corpus `control-7-*.snbt`, a new
+  `control-7-program`); `2c6c44c8c` a box runs its saved program (`ProgramRun`, claims shared with the simple form, the
+  valve write shared through `ControlLaw.write`; the compiler raises a plain number a later pass gives a dimension);
+  `355de9294` the queued program edit (one revision a cadence for a box's settings and program edits, live refusals in
+  words); then `ControlProgramGameTests` (compiled, not run) and this code guide update. Tests by `affected.mjs select`,
+  task `test` and one `equipmentGates` class, all passed; GameTests and the campaign left to the final lane.
 
 ## Code areas (to change)
 
