@@ -126,15 +126,17 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 ## Open items
 
 - The owner's decisions D4, D6, D8 and D9 (D1, D2, D3, D5 and D7 decided 2026-12-01).
-- Composition sensor, found while planning its brief (*read*): `CoefficientTranslations.pureLiquidVolume` gives the
-  untranslated EOS volume, and a pure light gas has no liquid root at process conditions; each compound's property
-  holds a reference liquid density (`property.density()`, which the volume translation is fitted to). So the volume
-  basis of D2 needs its pure volumes named: the reference density (as a refinery states liquid volume percent) or the
-  process temperature and pressure. The owner's choice.
-- Before package 2's and package 3's briefs: the composition sensor's page as a design sheet, real references for the
-  analyser's look (the model is the main thread's work), and the owner's word on the controller's sheets.
-- Control store format 7: `COLLABORATION.md` asks for a "reserved by" row in `FORMATS.md` on `main` before the first
-  code commit. Not done: it needs the owner's word (a documentation-only commit on `main`).
+- Composition sensor, the owner's answers of 2026-12-01: the volume basis uses volumes at the **process temperature
+  and pressure** (not the catalog's reference density); it mounts on a **dedicated sample tap** on every reservoir
+  shape from its first build (not on the temperature taps). Open from these: the rule for a compound with no liquid
+  root at process conditions (a dissolved light gas), which goes to the owner as options with numbers
+  (`CoefficientTranslations.pureLiquidVolume` gives the untranslated EOS volume, *read*); the tap's place and the
+  analyser's look, the main thread's work from real references, before the readings' brief.
+- The controller's design sheets 01 to 11: **approved** by the owner on 2026-12-01 as the basis of the real screens.
+  Still to draw and show before their packages: the DCS's Handles, Alarms, Equipment and Power pages, the substation's
+  page, the composition sensor's page.
+- Format and wire numbers: the owner **waived** the reservation on `main` for this batch (2026-12-01); the rows reach
+  `main` with the batch's merge.
 - The GameTests of the control law have not run since brief 1 (`ControlLaw` changed): due at the final lane, with
   the new `ControlProgramGameTests` (compiled, never run). Brief 4 moved when every loop decides and has no
   end-to-end test: the final lane is its first proof in a world. `LevelLoopGameTests` reads the level loop's decisions
@@ -143,7 +145,6 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   the level law now that it decides at each commit.
 - Brief 4's report, unsure: `controlWakes` does not count a still's fuel island woken through `Stills.replanned`; a
   sensor fitted after a cadence is seen at the next cadence only.
-- The owner's view of the controller's design sheets (the frame, the blocks' look, the panel, the Simple page).
 - Three statements marked *candidate* in the plan, checked before their package's brief: a column's drift band and
   solve on a set point change; a pure liquid's volume without a flash; a column member pump's duty on the data bus.
 - A detailed brief and an approval for each work package.
