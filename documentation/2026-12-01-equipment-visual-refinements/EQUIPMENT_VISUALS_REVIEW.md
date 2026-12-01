@@ -125,13 +125,14 @@ Package K of [SIGNS_AND_SOCKETS_PLAN.md](SIGNS_AND_SOCKETS_PLAN.md), branch `cla
 
 A consequence: the two smallest gated flares (0.1 and 0.35 m tip) lose their plant nameplate. `Nameplate.of` centres its search on the box's middle, which the wider frame puts beside the 0.9 m plinth, not on it. `NameplateTest` lists them now. A search centred on the structure's body would bring the plate back; that is a follow-up outside K's files, since it can move other shapes' plates.
 
-### Moved pipe and shaft blocks (owner: "Accept the moves", 2026-12-01)
+### Moved pipe and shaft blocks (owner: "Accept all moves", 2026-12-01)
 
 Measured with a probe (`KaJoints`) at every heading, on every gated shape and constructor size, against the base commit 2a1686c84. Every nozzle's first pipe block and every shaft's free block was compared, relative to the placement origin: 168 moved, all at SOUTH or WEST, each by one block.
 
 - Flare (FLARE_GAS pipe), tip 0.1 to 0.4 m: 14.
 - Motor and generator shaft blocks: 154, at 77 sizes. These are the constructor sizes, listed below, whose frame grows on the case's side for the case's post beside the machine; that is most sizes, not only the gated 0.75 kW and 400 kW the earlier report named. The 10 and 20 MW machines' frames did not grow and their shafts did not move. A placed SOUTH- or WEST-facing machine of these sizes refreshes with its shaft one block over; its shaft line or coupling is laid again.
 - No other kind moved a pipe or a shaft block.
+- Owner's ruling on the full list: all 168 moves accepted ("Accept all moves", 2026-12-01, through the parent session), after the earlier "Accept the moves" that named only the 0.75 kW and 400 kW machines and the flares.
 
 | Kind | Size | Heading | Block | Old cell | New cell |
 |---|---|---|---|---|---|
