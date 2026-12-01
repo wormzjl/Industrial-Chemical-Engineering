@@ -902,9 +902,15 @@ public final class EquipmentServices {
         var start = List.of(p.at(-CASE_DEPTH / 2, fs * .09, .1), p.at(back, fs * .09, .1));
         var routes = new ArrayList<List<double[]>>();
         if (ahead <= back && !fromBelow) routes.add(List.of(p.at(back, fs * .09, up), p.at(back, side, up), target));
+        double across = GLAND_RADIUS + .01 + FEED;
         for (double y : fromBelow ? new double[] {under} : up < 0 ? new double[] {under, over} : new double[] {over, under})
             routes.add(List.of(p.at(back, fs * .09, y), p.at(ahead, fs * .09, y), p.at(ahead, side, y), target));
-        double reach = CASE_WIDTH / 2 + SOCKET_OUT + GLAND_TIP + GLAND_ROOM, across = GLAND_RADIUS + .01 + FEED;
+        // A box over the glands' height fed from below: behind the case to the box's station, up behind it, across above the
+        // glands and their leads, and up into the box's gland plate; where the route under would rise through a lead.
+        if (fromBelow && up - .2 > across)
+            routes.add(List.of(p.at(back, side, .1), p.at(back, side, up - .2), p.at(ahead, side, up - .2), target));
+        // A box fed from below keeps both glands' leads clear the whole way out (EquipmentServicesTest: nothing on a lead).
+        double reach = fromBelow ? 8 : CASE_WIDTH / 2 + SOCKET_OUT + GLAND_TIP + GLAND_ROOM;
         var rooms = List.of(p.box(-across, across, -reach, -CASE_WIDTH / 2, -across, across), p.box(-across, across, CASE_WIDTH / 2, reach, -across, across));
         var chosen = routes.getFirst();
         search:

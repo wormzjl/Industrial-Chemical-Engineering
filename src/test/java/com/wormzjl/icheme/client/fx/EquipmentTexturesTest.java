@@ -139,8 +139,9 @@ class EquipmentTexturesTest {
             assertTrue(Files.isRegularFile(DIR.resolve(matcher.group(2) + ".png")), matcher.group(2) + " is missing");
             assertTrue(Files.isRegularFile(DIR.resolve(matcher.group(2) + "_n.png")), matcher.group(2) + " has no normal map");
         }
-        // 63: the six placed features and the generator frame (ROTATING_TEXTURES_REVIEW.md).
-        assertEquals(63, found, "the equipment shell binds each flat finish and normal map");
+        // 65: the six placed features and the generator frame (ROTATING_TEXTURES_REVIEW.md), the generator's top box and
+        // its round grille (GENERATOR_LOOK_REVIEW.md).
+        assertEquals(65, found, "the equipment shell binds each flat finish and normal map");
     }
 
     @Test

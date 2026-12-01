@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.client.gui.tutorial.cards;
 
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
+import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
@@ -121,6 +122,27 @@ public final class Contents implements Card {
         };
     }
 
+    /**
+     * Whether every row's name and value stand side by side in a drawing {@code width} px wide. Where they do not (a long
+     * name, written out in full, in the smallest window), the rows hold the names alone and the pressed row's line leads
+     * with its value ({@link #text}).
+     */
+    public boolean beside(int width, Measure m, Function<String, String> tr) {
+        int nameW = 0, valueW = 0;
+        for (var r : rows) {
+            nameW = Math.max(nameW, m.width(tr.apply(r.labelKey())) + 12);
+            valueW = Math.max(valueW, m.width(r.shown()));
+        }
+        return 4 + nameW + 4 + valueW <= width - 8;
+    }
+
+    /** The text under the table: the pressed row's line, led by its value where the rows hold no values; else the prompt. */
+    public String text(State state, boolean beside, Function<String, String> tr) {
+        if (state.hit() < 0 || state.hit() >= rows.size()) return tr.apply(KEY + ".press");
+        String line = line(state.hit(), state, tr);
+        return beside ? line : rows.get(state.hit()).shown() + ": " + line;
+    }
+
     @Override
     public void draw(Canvas c, Rect area, State state, Skin skin, Function<String, String> tr) {
         var m = c.measure();
@@ -129,6 +151,7 @@ public final class Contents implements Card {
             nameW = Math.max(nameW, m.width(tr.apply(r.labelKey())) + 12);
             valueW = Math.max(valueW, m.width(r.shown()));
         }
+        boolean beside = beside(area.w(), m, tr);
         int valueX = x + nameW + 4;
         var hits = hits(area, state.option());
         c.batch(() -> {
@@ -145,11 +168,11 @@ public final class Contents implements Card {
             var r = rows.get(i);
             int y = hits.get(i).rect().y() + 1;
             c.text(tr.apply(r.labelKey()), x + 9, y, Palette.TEXT);
-            c.text(r.shown(), valueX + valueW - m.width(r.shown()), y, Palette.ACCENT);
+            if (beside) c.text(r.shown(), valueX + valueW - m.width(r.shown()), y, Palette.ACCENT);
         }
         int y = hits.getLast().rect().bottom() + 4;
         boolean chosen = state.hit() >= 0 && state.hit() < rows.size();
-        String text = chosen ? line(state.hit(), state, tr) : tr.apply(KEY + ".press");
+        String text = text(state, beside, tr);
         for (var line : m.wrap(text, w)) {
             if (y + 8 > area.bottom()) break;
             c.text(line, x, y, chosen ? Palette.TEXT : Palette.MUTED);

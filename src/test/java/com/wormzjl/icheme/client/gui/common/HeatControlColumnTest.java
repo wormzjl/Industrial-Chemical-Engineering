@@ -228,10 +228,11 @@ class HeatControlColumnTest {
     @Test
     void eachSideHasItsSwitchItsTargetsAndItsSettings() {
         var texts = new Recording();
-        // An exchanger's tube side held at its outlet: the switch at On, four targets, the outlet's set point.
+        // An exchanger's tube side held at its outlet: the switch at On, three targets (no Column: a column takes its sides
+        // on its own, owner, 2026-12-01), the outlet's set point.
         var tube = new HeatControlColumn.Input(heat("EXCHANGER", "TUBE", true, "bypass", 0.25, null, List.of()), new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 330, 0, 0), true, true, HeatUnit.Mode.OUTLET_TEMPERATURE, true, TemperatureUnit.CELSIUS);
         var rows = HeatControlColumn.rows(tube, texts);
-        assertEquals(List.of("target:outlet_temperature", "target:duty", "target:ratio", "target:column"), choices(rows).stream().map(Column.Choice::action).toList());
+        assertEquals(List.of("target:outlet_temperature", "target:duty", "target:ratio"), choices(rows).stream().map(Column.Choice::action).toList());
         assertTrue(choices(rows).getFirst().selected());
         assertTrue(choices(rows).getFirst().hint().contains(texts.get("heat_actuator.bypass")), "a target's hover names what it works");
         assertEquals(List.of("side:0", "side:1", "power:on", "heatTemperature", "lowLimit"), keys(rows));

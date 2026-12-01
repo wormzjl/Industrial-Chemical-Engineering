@@ -464,7 +464,7 @@ public class OperationColumnTest {
 
         var well = OperationReadouts.compositionWell(OperationColumn.layout(304, 224).glass());
         var tabs = OperationReadouts.compositionTabs(well, Group.UTILITIES, t, M);
-        assertEquals(List.of("Input", "Output", "Pumparounds", "Utilities"), tabs.stream().map(tab -> tab.button().text()).toList());
+        assertEquals(List.of("Input", "Output", "Pumparound", "Utilities"), tabs.stream().map(tab -> tab.button().text()).toList());
         for (var tab : tabs) {
             assertTrue(tab.slot().inside(well));
             assertFalse(tab.slot().overlaps(OperationReadouts.compositionScroll(well)));

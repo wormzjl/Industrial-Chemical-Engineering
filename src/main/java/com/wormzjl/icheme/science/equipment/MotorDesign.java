@@ -51,6 +51,13 @@ final class MotorDesign extends UnitDesign {
     /** A generator's rated powers, kW: the list to 400 MW (batch 2026-11-10-prime-movers, owner P9 A). */
     static final List<Double> GENERATOR_POWERS = MachineDuty.GENERATOR_POWERS;
     /** A two-pole generator above this, kW, is drawn as a turbo-generator (owner P9 A). */
+    /** The room a generator's case column keeps beside its terminal box, m: the case's lid, depth and hood from the frame's -x edge and the FE lead's half-width (EquipmentServices). */
+    static final double CASE_COLUMN = .3;
+
+    /** Whether this machine is an air-cooled generator with its terminal box on its -x flank (ProcessUnit#alternator). */
+    private boolean sideBox(double kw) {
+        return generator && kw > LOW_VOLTAGE && kw >= ProcessUnit.COOLER_FROM && kw <= ProcessUnit.AIR_COOLED_MAX;
+    }
     static final double TURBO = ProcessUnit.TURBO_GENERATOR;
 
     /** This kind's ratings. */
@@ -179,6 +186,7 @@ final class MotorDesign extends UnitDesign {
         double floor = h == 0 ? PLINTH : h, deck = floor + BASEPLATE, front = .2;
         var role = generator ? EquipmentShape.ShaftEnd.Role.DRIVEN_INPUT : EquipmentShape.ShaftEnd.Role.DRIVER_OUTPUT;
         double a, y, drive, half, plinth = PLINTH;
+        boolean caseColumn = false;
         if (kw <= LOW_VOLTAGE) {
             // A TEFC motor: its fan cowl to the front, its drive end at the back, its shaft on the lowest cell centre
             // whose feet stand on the baseplate. At grade the concrete block rises to bring the baseplate up under its
@@ -201,8 +209,13 @@ final class MotorDesign extends UnitDesign {
             double across = (turbo ? .85 : 1) * frame(kw), r = across / 2, length = turbo ? 2.6 * across + .4 : 1.7 * across + .2, terminal = Math.min(1.2, .3 + .2 * across);
             double exciter = turbo ? .5 * across : 0;
             half = r + .4 * terminal + .05;
-            a = ProcessUnit.centre(half + .12);
             y = Math.ceil(deck + r + .1 - .5) + .5;
+            // An air-cooled generator's terminal box stands on its -x flank (r + .3 terminal out), and where it reaches down
+            // beside the case at the shaft end (its bottom under the case's top), the frame keeps the case's column clear of it,
+            // so the FE gland's cable lead back along the machine meets nothing (EquipmentServicesTest; the 7.1 and 8 MW frames
+            // had the box on the lead).
+            caseColumn = sideBox(kw) && y - .4 * r - .06 < EquipmentServices.CASE_CENTRE + EquipmentServices.CASE_HEIGHT / 2;
+            a = ProcessUnit.centre(caseColumn ? Math.max(half + .12, r + .3 * terminal + CASE_COLUMN) : half + .12);
             if (h == 0) {
                 // At grade the block rises to the base frame's beams under the feet, no posts.
                 plinth = Math.max(PLINTH, Math.min(y - r - ProcessUnit.BEAM, guarded(y, rs)) - BASEPLATE);
@@ -226,6 +239,11 @@ final class MotorDesign extends UnitDesign {
                 top = EquipmentServices.CASE_CENTRE + EquipmentServices.CASE_HEIGHT / 2 + EquipmentServices.HOOD;
         for (int s : new int[]{-1, 1})
             u.framePoints.add(new double[]{x + EquipmentServices.CASE_DEPTH / 2 + EquipmentServices.HOOD_OVER, top, zc + s * reach});
+        // A large generator's case column beside its terminal box at the shaft end: the frame holds it.
+        if (caseColumn) {
+            double across = frame(kw), terminal = Math.min(1.2, .3 + .2 * across);
+            u.framePoints.add(new double[]{a - across / 2 - .3 * terminal - CASE_COLUMN, EquipmentServices.CASE_CENTRE, face - .5});
+        }
         u.coupling(a, y, drive, face, 1, rs, deck, ProcessUnit.shown(rpm), role);
         // The baseplate and the plinth or table under it.
         double z0 = front - .2, z1 = face - .2;

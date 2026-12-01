@@ -1106,7 +1106,8 @@ public final class ProcessUnit {
      * </ul>
      */
     void alternator(double x, double y, double zN, double zD, double r, double floor, boolean beams, double kw) {
-        double t = Math.max(0, Math.min(1, (Math.log10(Math.max(1, kw)) - Math.log10(500)) / (Math.log10(30000) - Math.log10(500))));
+        double t = Math.max(0, Math.min(1, (DeterministicMath.log10(Math.max(1, kw)) - DeterministicMath.log10(500))
+                / (DeterministicMath.log10(30000) - DeterministicMath.log10(500))));
         double length = zD - zN, ra = 1.07 * r, rb = .9 * r;
         var ax = Frame.of(new double[]{x, y, 0}, 2, 1);
         var back = Frame.of(new double[]{x, y, 0}, 2, -1);

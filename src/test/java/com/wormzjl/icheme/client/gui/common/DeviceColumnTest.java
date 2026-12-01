@@ -293,7 +293,7 @@ class DeviceColumnTest {
                     for (var s : p.slots().values()) assertTrue(s.inside(p.rect()) && s.w() >= 40, c.name() + " a box at " + width + ": " + s);
                     if (p.row() instanceof Column.Group g) {
                         String what = c.name() + " plate at " + width + ": " + g.title();
-                        if (g.title().equals(texts.get("device_group.carry_over"))) assertEquals(g.title(), String.join(" ", p.texts()), what);
+                        if (g.title().equals(texts.get("device_group.carry_over")) || g.title().equals(texts.get("device_group.oil_water"))) assertEquals(g.title(), String.join(" ", p.texts()), what);
                         else assertEquals(1, p.texts().size(), what);
                     }
                     if (p.row() instanceof Column.Reading r) assertTrue(p.texts().contains(r.unit()), c.name() + " a unit whole at " + width + ": " + r.unit());
