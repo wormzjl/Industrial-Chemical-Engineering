@@ -158,7 +158,7 @@ The `Hold` block takes a measurement (PV), a target (SP) and one handle (MV). Th
 The direction (direct or reverse) is learned from the first two samples, or set by the player. A `Hold` whose MV sits at
 a limit says `LIMITED LOW` or `LIMITED HIGH` and holds no hidden state, so it leaves the limit at once.
 
-Hacks, each for approval:
+Hacks (H1 to H6 and H8 approved by the owner, 2026-12-01):
 
 - **H1. Scan on change.** Evaluate a program only when a tag it reads has a new accepted tick, an operator edit landed
   or a timer is due. The place is the coordinator's decision point after a round, beside `shafts.decide()` and
@@ -213,8 +213,9 @@ numeric pin. Latches, totalizers, hand values and `Entry` values are saved as fa
 - Measure lists the tags this controller can see, own equipment first, by ID with the location on hover.
 - A control valve with a level tag is a level valve, with a pressure probe a pressure valve, with a flowmeter a flow
   valve. The direction comes from the topology where one path joins valve and vessel (`controlAction`, *read*).
-- "Open as diagram" shows the same program on the Program page. A program that still matches a template opens in the
-  simple form; one that does not shows its diagram.
+- "Open as diagram" makes the form's loop a program on the Program page. A controller is in one form or the other:
+  its settings stay saved beside a program and act again when the program is dropped ("Simple", with a confirm). No
+  program is read back into the form.
 
 **Program page** (design size 464 by 254; drawn on the HMI glass; pan and zoom as the simulator's sheet):
 
@@ -351,8 +352,11 @@ package, owner 2026-11-24).
 
 ## 13. Formats, cost, tests
 
-- **Control store** (`ControlFacts.FORMAT` 6): a panel's `settings` becomes its `program`; a built-in controller's
-  program is a fact of its host. Proposal: a new baseline 7 (the mod is not released). This needs the owner's word.
+- **Control store** (`ControlFacts.FORMAT` 6): a new baseline 7 (the mod is not released; owner, 2026-12-01:
+  approved). A panel keeps its `settings` (the simple form) and gains an optional `program`: its blocks with their
+  places on the sheet, its wires, its run switch, and its memory cells. A handle is saved as its host and kind by
+  name, a tag as its id. While a panel holds a program its settings do not act. Where a built-in controller's
+  program is saved is decided with package 4.
 - **Accessory facts**: a new sensor kind and its channels, with defaults. **Fluid facts**: no field changes meaning;
   `ShaftUnit.Settings.mode` and the valve's `sensor` stay and are read as HAND values.
 - **Wire**: the control packets change freely (no compatibility work).
@@ -378,8 +382,9 @@ package, owner 2026-11-24).
 Package 1 is built in parts, each with its own brief to one sub-thread. Brief 1 (owner, 2026-12-01: "Build core
 model"): the pure model (`science/control`), the handle catalog and the control box's loop as a template program, on
 the present 100-tick cadence and the present saved format, every result exact. The later parts put the valve's own
-signal, the drive's regulation, the heat targets, the alarm beacon and the DCS's commands on the model. Scan on change
-(H1) and the control store baseline (D5) are in none of them until the owner gives the word.
+signal, the drive's regulation, the heat targets, the alarm beacon and the DCS's commands on the model. Brief 2: the
+first-scan rule of a delayed wire, and power readings as equipment channels. Scan on change (H1) and the control store
+baseline 7 (D5) have the owner's word since 2026-12-01 and come with brief 3: saved programs, then scan on change.
 
 Order: 1, then 2 and 3 side by side, then 4, 5, 6, then 7. Each package gets a detailed brief (files, classes, laws
 with numbers, pitfalls, test commands) after this design is validated, and its own approval. Read
@@ -389,11 +394,11 @@ with numbers, pitfalls, test commands) after this design is validated, and its o
 
 | # | Decision | Recommendation |
 |---|---|---|
-| D1 | The hacks H1 to H6 and H8 (H7 withdrawn) | Approve all |
+| D1 | The hacks H1 to H6 and H8 (H7 withdrawn) | **Decided 2026-12-01: approved** |
 | D2 | S1: a compound's liquid volume share by ideal mixing | Approve |
 | D3 | S2: no analyser delay | Approve |
 | D4 | S3: a substation with a rated power, no losses | Approve |
-| D5 | Control store baseline 7 | Approve (unreleased) |
+| D5 | Control store baseline 7 | **Decided 2026-12-01: approved** |
 | D6 | Case 3: the measurement the furnace set point follows | Owner names it |
 | D7 | Links without a cable (a valve on a vessel's nozzle line, a drive on its shaft, a substation on its circuit) | **Decided 2026-12-01: none.** Every link needs a physical connection |
 | D8 | Block limits: 64 a box, 16 built in | Approve |

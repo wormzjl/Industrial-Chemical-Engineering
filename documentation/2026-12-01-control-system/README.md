@@ -4,8 +4,8 @@ Purpose: one control system for sensors, actuators, local controllers, the DCS a
 every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
 substation; a graphical Program page; a tutorial chapter.
 
-Status: **In progress since 2026-12-01.** Brief 1 of the core model is with a sub-thread. The owner's decisions D1
-to D6, D8 and D9 (plan section 15) are open; brief 1 needs none of them.
+Status: **In progress since 2026-12-01.** Brief 1 of the core model is merged into the batch branch; brief 2 is with
+the sub-thread; brief 3 is written. D1, D5 and D7 are decided; D2 to D4, D6, D8 and D9 (plan section 15) are open.
 
 Lane: flowsheet and control (`runtime/control`, the new `science/control`). Class of brief 1: STRUCTURE.
 
@@ -45,6 +45,18 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   `ScanTest` 22, `SearchLawTest` 7, `ControlPurityTest` 1, `ControlOutputsTest` 7, `ControlTemplatesTest` 4). The
   GameTests and the campaign (due: `ControlLaw` changed) are left to the final lane.
 
+- 2026-12-01: owner, "Merge it": brief 1 merged into the batch branch (`8362e3f4a`, no test run on the merge). Owner,
+  "Send it": brief 2 to the same sub-thread (a delayed wire's reader at the first scan takes the output its source
+  block's cells stand for; shaft power, shaft demand and electric power as equipment channels, `Sensor.Kind.POWER`,
+  `Sensor.Unit.WATT`).
+
+- 2026-12-01: owner, "Approve both": D5 (control store baseline 7, saved programs) and D1 (the hacks H1 to H6 and
+  H8). Brief 3 written, not sent: a box's saved program (`ProgramFacts`, format 7, the cells saved with it), its run
+  beside the simple form (today's laws for a native pair, the search law for any other hold, one status a box), and
+  the queued program edit. No packet, no GUI, no cadence change; a box without a program stays exact. Design choices
+  of the main thread, open to the owner's veto: a box keeps its settings beside its program (no template matching);
+  a built-in controller's program gets its place with package 4; scan on change is brief 4.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -54,7 +66,10 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 
 ## Open items
 
-- The owner's decisions D1 to D6, D8 and D9 (D7 decided 2026-12-01).
+- The owner's decisions D2 to D4, D6, D8 and D9 (D1, D5 and D7 decided 2026-12-01).
+- Control store format 7: `COLLABORATION.md` asks for a "reserved by" row in `FORMATS.md` on `main` before the first
+  code commit. Not done: it needs the owner's word (a documentation-only commit on `main`).
+- The GameTests of the control law have not run since brief 1 (`ControlLaw` changed): due at the final lane.
 - The owner's view of the controller's design sheets (the frame, the blocks' look, the panel, the Simple page).
 - Three statements marked *candidate* in the plan, checked before their package's brief: a column's drift band and
   solve on a set point change; a pure liquid's volume without a flash; a column member pump's duty on the data bus.
