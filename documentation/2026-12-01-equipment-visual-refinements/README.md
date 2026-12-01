@@ -43,7 +43,16 @@ Status: in progress since 2026-12-01. Items 1 to 5 built, compiled and rendered;
 - 2026-12-01: owner on F13: "Keep it". Beside a vertical line the strainer's pot (or the tee's branch) stays to the north. Open: F14.
 - 2026-12-01: owner on F14: "Accept the overhang". The basket pot keeps its depth into the block below. Every review item of the strainer is decided.
 
+- 2026-12-01: owner's list of four (pump concrete, the large furnace's top platform, a vertical pipe rack, the fluid converter's floating roof), shown as an option sheet; four sub-threads started on the owner's "Start all four".
+- 2026-12-01: pump shafts (`PUMP_SHAFTS_REVIEW.md`): the premise failed (only the 50 mm OH2 fits a 0.5 m shaft); owner: "A: only the 50 mm OH2 drops". Built on its branch, selected tests pass; merged (eb7aa1d18) with the moved layout rows (two new 50 mm OH2 rows, pump layout revision 4) approved: "Approve and merge".
+- 2026-12-01: fluid converter (`CONVERTER_FLOATING_ROOF_REVIEW.md`): from 4 m the process tank is the floating-roof tank through the shared `FloatingRoofParts`, its deck on the real level; owner: "A: grating, as tanks" (no rolling ladder, no ring walkway). Selected tests pass; merged (c75e8d518) with the converter layout revision 3 rows approved.
+- 2026-12-01: vertical pipe rack (`VERTICAL_RACK_PLAN.md`, `VERTICAL_RACK_REVIEW.md`): owner D1 L1, D2 S2, D3 every third block, D4 "Same item and add placement preview", D5 J-a, the plan's other picks accepted. Built (tower geometry, pitch placement with a client preview, routes up towers, schema 37 corpus image, FORMATS rows); selected tests pass after one fixed clearance failure; merged (366b1d75a). One rule breach reported by the thread: a 7 s Gradle run started beside two others.
+- 2026-12-01: the three merges compiled together (`compileTestJava`, `compileFluidGameTestJava`); no test run on the merges (owner rule). The cabin heater walkway (U walkway, front gallery to every port; owner: "1 m walkway round box", ports "A: front gallery") is still on its branch.
+
 ## Open items
+
+- Cabin heater walkway and front gallery: finish, check, merge on the owner's word.
+- Follow-ups from the four: the dropped 50 mm OH2 loses its nameplate; the `PUMP_BB2` drawing scene shows an OH2 (0.4 m); the 4-pole 50 mm OH2 also drops (the owner named 2 poles); a horizontal rack raised on a tower draws concrete footings in the air; no GameTest lays a line up a tower; nothing of the four seen in a client.
 
 - Build K-A then S-A per the plan (owner's approval of the delegation pending).
 - Run the selected tests and the layout table once no dev client runs; report any moved layout row.
