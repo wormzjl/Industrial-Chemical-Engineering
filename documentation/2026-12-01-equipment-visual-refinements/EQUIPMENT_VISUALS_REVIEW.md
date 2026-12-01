@@ -58,6 +58,15 @@ Signs. The owner, on the first sheet: "Safety signs needs to be where the player
 
 Sockets. Today's ten forms are drawn above three standards: K-A (recommended), one standard case (0.40 x 0.40 x 0.25 m, centre 1.2 m) on every kind with data on its left and FE on its right; K-B, an instrument junction box and an FE isolator side by side; K-C, one look and one height for the data case, the FE gland on the machine's own terminal box. K-C was first recommended (it moves no FE terminal) and was dropped on the reach rule: the desalter's FE gland on its transformer is 5.3 m up on the 3.5 m desalter and about 7 m on the 5 m one. So the transformer gland built in item 4 stands until the owner picks; under K-A or K-B it moves to the grade case with a drawn conduit up to the transformers.
 
+### True scale (owner, 2026-12-01: "Are you drawing player at actual scale?", "and how about larger equipment?")
+
+The first sheets drew the player at 1.8 m but 0.28 m wide (a player is 0.6 m), and the equipment was not to scale: the desalter 1.5 m across on 0.8 m saddles instead of 3.5 m on 1 m, so its transformer looked 3.2 m up instead of 4.9 to 6.4 m. The sheet now carries panels rendered from the game's own exported geometry (), with a 0.6 x 1.8 m player, eye 1.62 m and a 4.5 m reach circle. Measured on them:
+
+- Desalter 3.5 m: the transformer's FE gland is 5.3 m up; from a player against the shell it is hidden by the shell (3.9 m away); in sight and reach only 0.3 m further out, 4.0 m away. Its data gland faces east at 1.3 m, the FE gland west: opposite sides.
+- Desalter 5 m: the FE gland is 6.9 m up; from no place on the ground west of the shell is it both in sight and within 4.5 m. Under K-C it would be out of reach; this confirms K-A or K-B for the desalter.
+- Larger equipment (cabin heater 8 x 16 m with decks at 3, 9 and 14 m; a 24 m floating-roof tank with its stair and 13 m roof platform; an induced-draft cooling tower with its 5.9 m fan deck): under S-A a plate at the foot of each stair or ladder and on each platform where a hazard is reached, 1.5 to 2.0 m above that deck. S-B and S-C sign at grade only.
+- The column's ladder foot is on its west side and its data case on its east side: approach and service point on opposite sides (a K-A point to settle).
+
 ## Not run
 
 Waiting for the dev client to close, then one run (classes from `node tools/merge-lane/affected.mjs select` after `testClasses`):
