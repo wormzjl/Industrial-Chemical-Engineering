@@ -121,3 +121,11 @@ test world; no final lane.
   GameTest's log) and merged into `claude/test-world-column-startup-53c7e0` on the owner's word (`d5e1f880f`). The failing
   `SimulationTimeTest` is fixed on the batch branch (`9bef3c2e7`: the hold report command's wait is an allowed site). No test
   run for the merge. Not seen: the 5 s default in a world (the review world's config says 3000 ms).
+- 2026-12-01: merge preparation (owner: "main merge"), with batch `2026-12-01-hold-report` on the same branch. Translation
+  commit `f0368c5b4` (the hold report's seven lines in four languages; `check.js` OK, 5437 keys a file; the lines
+  `stale-translations.js` still flags are earlier batches' wording changes, left). Code guide: `runtime-engine.md` (the
+  unsolvable hold and its test), `runtime-registry.md` and `integrity.md` (the new tests), `verification.md` (the test
+  world's check and its motors), and the snapshot lines of the five chapters the batches touched. Tutorial: no change (no
+  step, screen, block or number a player meets changed). Tool folder: `tools/load-hold/` (the readers,
+  `MotorHoldScratchTest`). `main-reach.pl`: 6 classes unreachable, none of this batch. `CHANGELOG.md` under
+  `[Unreleased]`. No test run (documents and lang files; `LanguageFilesTest` and `UnitTextTest` run in the final lane).

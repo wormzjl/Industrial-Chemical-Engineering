@@ -54,3 +54,7 @@ Status: **In progress since 2026-12-01.** Built and tested (`1767f0297`), merged
   message (server ticks over 20), found by the standing valve fix's selected run. The wait is a rate limit in play seconds,
   not a process duration, so the site is in the test's allowed list beside the two others. `SimulationTimeTest`: 3 tests,
   0 failed.
+- 2026-12-01: merge preparation with batch `2026-12-01-fouling-step-cold-restart` (one branch; owner: "main merge"): the
+  translation commit `f0368c5b4`, the code guide (`runtime-engine.md`: the unsolvable hold; `runtime-registry.md`: the
+  test row), the changelog entry. Tutorial: no change (the notice in chat names the command and the link; no step or
+  screen changed). No tool folder of its own.

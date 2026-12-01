@@ -108,6 +108,8 @@ The registrations, specs, joints, lanes, heat units, held identities and build f
 | Placement, removal, batching, fences | `PhysicalRegistryTest` (incl. `anEventDoesNotFenceAnAdjacentIslandItIsNotJoinedTo`, `aPipeBrokenInAHeldNetworkLeavesItAtOnce`), `WorldTopologyLedgerTest`, `QueuedRemovalWalkTest`, `PhysicalFluidTopologyTest`, `LoneBoundaryJoinTest` |
 | A vessel as a reservoir; a refresh's move or resize | `DrumReservoirTest`, `VesselRebuildTest` |
 | A replacement keeps its junctions | `JunctionSeedingGateTest.aFilterPlacedBeyondATankLeavesAnUnchangedVentHeaderItsState` |
+| A restated heat side keeps its line | `FoulingStepCarryTest` |
+| The hold report, its text and its notice | `HoldReportTest` |
 | Joints, lanes, transition pipes, drawn joints | `PhysicalFluidTopologyTest` (incl. `twoLinesLaidSideBySideStayTwoLines`, `aLaneMeetsOnlyATransitionPipe`, `anInLineMachineDrawsAsAPumpAlongItsAxisOnly`), GameTests `PipeLayingGameTests`, `DrawnJointGameTests`, `ChunkLoadGameTests` |
 | A line resized as one event | `PipeLineResizeTest` |
 | Fittings, check valves, flowmeter taps | `PipelineFittingTest`, `FlowmeterObservationTest` |
@@ -129,4 +131,4 @@ The registrations, specs, joints, lanes, heat units, held identities and build f
 - **`UNBOUND: saved inventory retained`** is a live consistency status, not compatibility: the registry holds a device where the world now has another block.
 - **The pump, compressor and filter blocks have no block item**: their item ids belong to the pipe fittings.
 
-**Snapshot:** `bfb1f9b4c`, 2026-11-30.
+**Snapshot:** `1767f0297`, 2026-12-01.

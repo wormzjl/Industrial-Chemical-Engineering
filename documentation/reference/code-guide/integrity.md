@@ -245,7 +245,8 @@ the answers' lines and the words; `EquipmentNetworkCodecTest` the four payloads;
 and their JSON; `DeviceColumnTest` and `ConstructorColumnTest` the groups and the Repair key at every width.
 `FoulingEffectTest` the films, the passage and each law against plan section 3.2's table; `HeatSideTopologyTest` the fouled
 compile and the levels from the facts; `IntegrityTest` one restate per step after the facts, none on a restore, the switch;
-`SheetSizingTest` a dirty service's design deposit; `IntegrityGameTests` a fouled air cooler moving less heat until its deposit is set back.
+`SheetSizingTest` a dirty service's design deposit; `IntegrityGameTests` a fouled air cooler moving less heat until its deposit is set back;
+`FoulingStepCarryTest` a deposit step that keeps its line (the junction states and the committed interval carried, no cold restart).
 `SurfaceCokingTest` the threshold law's benchmark, its calibration and factor; `HeatSideCokingTest` a hot crude side's
 deposit and its mass in the ledger, a fast side's fines, a distillate or cool side, the deposit never shrinking, the switch.
 
@@ -279,4 +280,4 @@ deposit and its mass in the ledger, a fast side's fines, a distillate or cool si
 - `Placement.edit` returns null for an unchanged registration: a recompile for a compile-only input goes through
   `FluidWorldAuthority.restate`, the flowmeter's way.
 
-**Snapshot:** `12fcece02`, 2026-11-29.
+**Snapshot:** `c23ede15a`, 2026-12-01.
