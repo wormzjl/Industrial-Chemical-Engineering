@@ -407,6 +407,23 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   and branch `claude/control-page-5f7d4a`, which first merges the batch branch at `d95bf90c9`). It reports at most
   every 50 minutes; its branch merges into the batch branch only on the owner's word.
 
+- 2026-12-01, 23:37: brief 7's final report read and its diff reviewed by the main thread: nine commits on
+  `claude/control-page-5f7d4a`, `5df05f9ea` to `5d4b1bed4` (34 files, 1171 lines added). The server, wire and client
+  diff read in full; sheets 08 (the Control tab at 464 by 254, the Program tab at 320 by 240) looked at. Its runs, as
+  it reports them (not rerun): steps 1 to 6 with 300, 257, 32, 64, 241 and 215 classes, one failure in step 1 and four
+  in step 6, all its own and fixed (33 classes, 271 tests after the fix); step 2 ran 257 classes a second time after it
+  wiped the stored results by a single-class rerun (its own breach, self-reported). The design is built as written:
+  `Panel.host`, `ControlFacts.hosted`, one bus endpoint (`ControlHosts.endpoint`), the yield rule
+  (`ControlService.yielding`, `stopped`), `Program.BUILT_IN_LIMIT`, `control_host` under `icheme-31`, the valve's
+  three tabs. Three findings sent back, not yet fixed: (1) *read*: `ControlPublication.view` asks an immutable bus
+  set whether it contains a null endpoint (an unwired DCS with its menu open, a hosted panel whose host has no port):
+  a throw in the server's tick; (2) a hosted panel whose host may no longer hold a controller refuses edits but still
+  runs: to check whether its plan can reach the valve, and to stop it if so; (3) sheet 08's Overview sample lists a
+  level sensor in the valve's own Sensor group, which `ValveSignal.choices` cannot list. Differences from sheet 09,
+  for the owner: one column on the Control tab; no Hand / Auto selector (the simple form's Off / On switch is it, and
+  the state line leads with Hand, Auto or Remote); the title reads "Valve controller" without the valve's ID. Not
+  proven: `HostedValveGameTests` is compiled only; nothing ran in a client.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
