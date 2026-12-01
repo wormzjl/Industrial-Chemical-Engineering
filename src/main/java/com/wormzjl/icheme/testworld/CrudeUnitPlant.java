@@ -1768,6 +1768,12 @@ public final class CrudeUnitPlant {
             return true;
         }
 
+        /** Checks the column's multistructure (the assembly's Check, stored with its report): whether it is complete. */
+        public boolean complete() {
+            var entry = AssemblyService.validate(plant.level, plant.controller());
+            return entry != null && entry.status() == AssemblyStore.Status.COMPLETE;
+        }
+
         /** Validates the plant complete and starts its column. */
         public void start(String[] failure) {
             var entry = AssemblyService.validate(plant.level, plant.controller());

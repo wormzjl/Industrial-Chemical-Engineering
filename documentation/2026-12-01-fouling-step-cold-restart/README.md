@@ -54,3 +54,9 @@ owner's test world; no final lane.
   -0.0096 % and the heater's -0.013 %.
 - 2026-12-01: `c23ede15a` reviewed (the commit's files, the stored results, the test's bounds) and, on the owner's word,
   fast-forwarded into `claude/test-world-column-startup-53c7e0`. No test run (a branch merge; documents only after it).
+- 2026-12-01: the column test world checks its column's multistructure before it starts anything (owner: "check first, then
+  auto-start"): a `CHECK` step after `SETTLE` in `ColumnTestWorld.Start` (`Rig.complete`, asked every 20 ticks until
+  complete or the step's 6000 ticks), where the check stood inside the drive step (tick 100 in the owner's log). Runs
+  (`affected.mjs select --since c23ede15a`): `test` 16 classes, 78 tests, 0 failed; `equipmentGates` 1 class, 26 tests,
+  0 failed. Not run: the GameTest `review-column-test-world` (due, the final lane's or the owner's), so the step is not
+  seen passing at tick 22 in a world.
