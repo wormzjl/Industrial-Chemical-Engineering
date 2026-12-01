@@ -6,15 +6,29 @@
 //                        test classes (8) share a JVM, and each takes the JVM's loads as its load set.
 // The logs are no declared output, so a recorded run never comes up to date or from the cache.
 // The filter file is read through providers.fileContents: its text is an input of the configuration cache.
+// With -PlaneTests, the build stops at configuration, before any test starts, where a line of the file is not
+// "<task> [!]<filter>" (one copied from select with its "PICK " kept), or where a test task in the graph has no line:
+// such a task would run every one of its tests.
 def lane = { String name -> gradle.startParameter.projectProperties[name] }
 if (lane('laneRecord') || lane('laneTests')) allprojects { p ->
     def record = p.providers.gradleProperty('laneRecord').getOrNull()
     def picksFile = p.providers.gradleProperty('laneTests').getOrNull()
     def group = (p.providers.gradleProperty('laneGroup').getOrElse('8')) as int
     def picks = [:]
-    if (picksFile) p.providers.fileContents(p.layout.projectDirectory.file(picksFile)).asText.get().readLines().each { line ->
-        def parts = line.trim().split(/\s+/, 2)
-        if (parts.size() == 2) picks.computeIfAbsent(parts[0]) { [] } << parts[1]
+    if (picksFile) {
+        def bad = []
+        p.providers.fileContents(p.layout.projectDirectory.file(picksFile)).asText.get().readLines().eachWithIndex { line, i ->
+            def text = line.trim()
+            if (!text) return
+            def m = text =~ /^([A-Za-z]\w*)\s+(!?[^\s!]\S*)$/
+            if (m.matches()) picks.computeIfAbsent(m.group(1)) { [] } << m.group(2)
+            else bad << "line ${i + 1}: \"${text}\""
+        }
+        if (bad) throw new GradleException("-PlaneTests=${picksFile}: ${bad.size()} line(s) not \"<task> [!]<filter>\" (a select line keeps no \"PICK \"): ${bad.take(3).join('; ')}")
+        if (p == p.rootProject) p.gradle.taskGraph.whenReady { graph ->
+            def bare = graph.allTasks.findAll { it instanceof Test && !picks[it.name] }.collect { it.path }
+            if (bare) throw new GradleException("-PlaneTests=${picksFile} has no line for test task(s) ${bare.join(', ')}: each would run all its tests. Ask only for the tasks the file names.")
+        }
     }
     p.tasks.withType(Test).configureEach { task ->
         def mine = picks[task.name]

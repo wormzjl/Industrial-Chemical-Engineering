@@ -32,6 +32,7 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     private final ControlMenuCommands commands = new ControlMenuCommands();
     private int controllerPage, devicePage;
     private long column;
+    private @org.jetbrains.annotations.Nullable UUID box;
     private long lastColumnRequest;
     private int outstandingColumnRequests;
     private final List<ColumnCommands.Reply> columnReplies = new ArrayList<>();
@@ -43,6 +44,18 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
 
     public void selectColumn(long host) {
         column = Math.max(0, host);
+    }
+
+    /**
+     * The box whose program and values this menu's view carries: a control box's own; a DCS's the one its screen selected
+     * ({@code control_select}), null before the first.
+     */
+    public @org.jetbrains.annotations.Nullable UUID box() {
+        return dcs ? box : panel;
+    }
+
+    public void selectBox(@org.jetbrains.annotations.Nullable UUID box) {
+        this.box = box;
     }
 
     public int controllerPage() {

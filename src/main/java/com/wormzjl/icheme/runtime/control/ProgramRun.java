@@ -89,8 +89,23 @@ final class ProgramRun {
     /** A plan put again: the handle it is kept under and its write. */
     record Put(ControlOutput key, HandleWrite write) {}
 
-    /** A run's outcome: the box's status line, its handle writes, and the memory after its scan (cells and delayed outputs). */
-    record Result(String status, Map<ControlOutput, HandleWrite> writes, Scan.Memory memory) {}
+    /**
+     * A run's outcome: the box's status line, its handle writes, the memory after its scan (cells and delayed outputs), and
+     * every block's outputs at that scan by block id (brief 5: the values the Program page shows on its wires); null where
+     * the program did not scan.
+     */
+    record Result(String status, Map<ControlOutput, HandleWrite> writes, Scan.Memory memory, Map<String, Signal[]> values) {}
+
+    /** The refusal of a press of a block that is no {@code Push} block of the box's running program. */
+    static final String NO_SUCH_BLOCK = "NO SUCH BLOCK";
+
+    /**
+     * {@code memory} with an operator's press of push block {@code block} of {@code facts} pending (brief 5): its cell 0 is 1, so
+     * its next scan gives it on and clears it. Null where {@code facts} holds no push block {@code block}.
+     */
+    static Scan.Memory press(ProgramFacts facts, Scan.Memory memory, String block) {
+        return facts.block(block) instanceof Block.Push ? memory.with(block, new double[] {1}) : null;
+    }
 
     /** A native pair: its tag, sensor and reading, the reading's unit for the tag, its handle, device, column unit and action. */
     private record Pair(Block.Tag tag, ControlInput sensor, Sensor.Reading reading, Sensor.Unit unit, ControlOutput output,
@@ -180,7 +195,7 @@ final class ProgramRun {
         boolean held = false;
         for (var block : facts.program().blocks())
             if (block instanceof Block.Handle h) held |= putAgain(plant, facts.handles().get(h.id()), writes);
-        return new Result(held ? status + LAST_SETPOINT : status, writes, memory);
+        return new Result(held ? status + LAST_SETPOINT : status, writes, memory, null);
     }
 
     /**
@@ -279,7 +294,7 @@ final class ProgramRun {
                 : invalid ? INVALID_SETTINGS
                 : result.status() != null ? result.status()
                 : CONTROLLING;
-        return new Result(held ? status + LAST_SETPOINT : status, writes, result.memory());
+        return new Result(held ? status + LAST_SETPOINT : status, writes, result.memory(), result.values());
     }
 
     /** Why handle {@code output} is closed for box {@code panel}'s scan, in this order; null where it is open. */

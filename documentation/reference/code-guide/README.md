@@ -71,7 +71,7 @@ Production code is under `src/main/java/com/wormzjl/icheme/`; `node tools/code-g
 | (the same) | Crystals and their onsets, the PH and UV searches, balance steps | [equilibrium-crystals-searches.md](equilibrium-crystals-searches.md) |
 | `science/thermo/` (14), `science/thermo/water/**` (8), `science/math/` (5) | The PR78 kernel and its mixing rule, stability, the water module, deterministic math | [thermo-kernel.md](thermo-kernel.md) |
 | `science/material/` (32), `material/` (2) | The material catalog: records, methods, packages, views, declared revisions and identities, datapack reload | [materials.md](materials.md) |
-| `client/` (43), `client/gui/common/` (55), `client/gui/common/kit/**` (22), `client/gui/screens/**` (24), `client/model/` (16), `science/display/DisplayUnit`, `src/mcpCompat` | The GUI kit and shared frame, client settings | [client-kit.md](client-kit.md) |
+| `client/` (43), `client/gui/common/` (55), `client/gui/common/kit/**` (22), `client/gui/control/` (12, the Program page), `client/gui/screens/**` (24), `client/model/` (16), `science/display/DisplayUnit`, `src/mcpCompat` | The GUI kit and shared frame, client settings | [client-kit.md](client-kit.md) |
 | (the same) | Device, heat, machine, dialog and controller screens | [client-screens.md](client-screens.md) |
 | (the same) | The constructor, the datasheet, the assembly screen and the column door (`CalculatorColumn`) | [client-equipment-screens.md](client-equipment-screens.md) |
 | (the same) | Equipment drawing, world-space displays and chunk models | [client-rendering.md](client-rendering.md) |

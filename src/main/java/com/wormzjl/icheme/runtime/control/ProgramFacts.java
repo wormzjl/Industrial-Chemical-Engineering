@@ -33,8 +33,11 @@ import java.util.UUID;
  * doubles (an infinite limit round-trips).
  */
 public record ProgramFacts(boolean enabled, Program program, Map<String, Place> places, Map<String, ControlOutput> handles) {
-    /** The most wires a box's program holds. */
-    public static final int WIRES = 256;
+    /**
+     * The most wires a box's program holds: an input takes at most one wire and no kind has more than 3 inputs, so a program of
+     * {@link Program#LIMIT} blocks is never refused for its wires.
+     */
+    public static final int WIRES = 3 * Program.LIMIT;
     /** The farthest a block's place stands from the sheet's origin, each way. */
     public static final int REACH = 32767;
 

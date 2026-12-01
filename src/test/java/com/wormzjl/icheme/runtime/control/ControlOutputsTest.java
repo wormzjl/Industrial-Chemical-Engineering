@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
  * and the handle a controller's settings mean today ({@link ControlOutputs#resolve}), branch by branch in the law's order.
  */
 class ControlOutputsTest {
-    private static final long HOST = 12;
+    static final long HOST = 12;
     private static final String DIM = "minecraft:overworld";
     private static final PipeResistance.Geometry PIPE = new PipeResistance.Geometry(1, .05, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0);
 
@@ -46,12 +46,12 @@ class ControlOutputsTest {
         return device(Kind.PIPE, law, null);
     }
 
-    private static final Device CONTROL_VALVE = valve(new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, 2, new UUID(5, 1), 3));
-    private static final Device SHUTOFF = valve(FlowControl.ControlValve.onOff());
-    private static final Device DIVERTER = device(Kind.DIVERTER_VALVE, new FlowControl.Passive(), null);
-    private static final Device EXCHANGER = device(Kind.HEAT_SIDE, new FlowControl.Passive(), new HeatUnit(HeatSides.Unit.EXCHANGER, HeatSides.Side.TUBE, 40, 13));
-    private static final Device HEATER = device(Kind.HEAT_SIDE, new FlowControl.Passive(), new HeatUnit(HeatSides.Unit.FIRED_HEATER, HeatSides.Side.RADIANT, 40, 13));
-    private static final Device POT = device(Kind.RESERVOIR, new FlowControl.Passive(), new HeatUnit(HeatSides.Unit.STILL, HeatSides.Side.POT, 2, 0));
+    static final Device CONTROL_VALVE = valve(new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, 2, new UUID(5, 1), 3));
+    static final Device SHUTOFF = valve(FlowControl.ControlValve.onOff());
+    static final Device DIVERTER = device(Kind.DIVERTER_VALVE, new FlowControl.Passive(), null);
+    static final Device EXCHANGER = device(Kind.HEAT_SIDE, new FlowControl.Passive(), new HeatUnit(HeatSides.Unit.EXCHANGER, HeatSides.Side.TUBE, 40, 13));
+    static final Device HEATER = device(Kind.HEAT_SIDE, new FlowControl.Passive(), new HeatUnit(HeatSides.Unit.FIRED_HEATER, HeatSides.Side.RADIANT, 40, 13));
+    static final Device POT = device(Kind.RESERVOIR, new FlowControl.Passive(), new HeatUnit(HeatSides.Unit.STILL, HeatSides.Side.POT, 2, 0));
 
     private static List<ControlOutput.Kind> kinds(List<ControlOutput> outputs) {
         assertTrue(outputs.stream().allMatch(o -> o.host() == HOST));
@@ -91,11 +91,11 @@ class ControlOutputsTest {
         assertEquals(List.of(), kinds(ControlOutputs.channels(HOST, null, false, false)));
     }
 
-    private static ControlSettings settings(Sensor.Unit unit, ControlSettings.Action action) {
+    static ControlSettings settings(Sensor.Unit unit, ControlSettings.Action action) {
         return new ControlSettings("LC-1", true, new UUID(9, 9), HOST, unit, 1, action);
     }
 
-    private static ControlInput input(Sensor.Kind kind, long source, String role) {
+    static ControlInput input(Sensor.Kind kind, long source, String role) {
         return ControlInput.builtIn(40, source, "channel", kind, role);
     }
 

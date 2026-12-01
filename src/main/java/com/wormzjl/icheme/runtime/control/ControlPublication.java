@@ -27,11 +27,76 @@ final class ControlPublication {
             Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<UUID, Published> published = new HashMap<>();
     private final Map<UUID, String> status = new HashMap<>();
+    /** Each box program's block outputs at its last scan ({@code ControlLaw#values}), null before its first. */
+    private final java.util.function.Function<UUID, Map<String, com.wormzjl.icheme.science.control.Signal[]>> values;
 
-    ControlPublication(FluidWorldAuthority world, ControlFacts facts, ControlHosts hosts) {
+    ControlPublication(FluidWorldAuthority world, ControlFacts facts, ControlHosts hosts,
+                       java.util.function.Function<UUID, Map<String, com.wormzjl.icheme.science.control.Signal[]>> values) {
         this.world = world;
         this.facts = facts;
         this.hosts = hosts;
+        this.values = values;
+    }
+
+    /** A box's name on the operator's screens where it has none of its own: {@code LC-} and its id's first eight digits. */
+    static String controllerId(UUID id) {
+        return "LC-" + id.toString().substring(0, 8).toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * The view of a box program's last scan (brief 5): for each block with outputs, {@code {block, out: [{v, good, dimension}]}}
+     * in program order of {@code last}.
+     */
+    static ListTag values(Map<String, com.wormzjl.icheme.science.control.Signal[]> last) {
+        var list = new ListTag();
+        for (var e : last.entrySet()) {
+            if (e.getValue().length == 0) continue;
+            var block = new CompoundTag();
+            block.putString("block", e.getKey());
+            var out = new ListTag();
+            for (var s : e.getValue()) {
+                var v = new CompoundTag();
+                v.putDouble("v", s.value());
+                v.putBoolean("good", s.good());
+                v.putString("dimension", s.dimension().name());
+                out.add(v);
+            }
+            block.put("out", out);
+            list.add(block);
+        }
+        return list;
+    }
+
+    /**
+     * Which box holds each claim now (brief 5): each box of {@code panels} that is not {@code held}, in id order, by its claims
+     * ({@link ControlService#claims}); the first holds a claim two hold.
+     */
+    static Map<ControlService.Claim, ControlFacts.Panel> holders(Collection<ControlFacts.Panel> panels, Set<UUID> held,
+                                                                 java.util.function.LongPredicate stillPot) {
+        var out = new HashMap<ControlService.Claim, ControlFacts.Panel>();
+        panels.stream().filter(p -> !held.contains(p.id())).sorted(Comparator.comparing(p -> p.id().toString()))
+                .forEach(p -> ControlService.claims(p, stillPot).forEach(claim -> out.putIfAbsent(claim, p)));
+        return out;
+    }
+
+    /**
+     * The handles a host offers, as an output entry of the view lists them (brief 5): each {@code {kind}}, and where a box holds
+     * it now its {@code holder} id and {@code holderName} (its name, else its {@link #controllerId}).
+     */
+    static ListTag handles(List<ControlOutput> channels, Map<ControlService.Claim, ControlFacts.Panel> holders) {
+        var list = new ListTag();
+        for (var output : channels) {
+            var tag = new CompoundTag();
+            tag.putString("kind", output.kind().name());
+            var holder = holders.get(ControlService.Claim.of(output));
+            if (holder != null) {
+                tag.putUUID("holder", holder.id());
+                var name = holder.settings().name();
+                tag.putString("holderName", name.isBlank() ? controllerId(holder.id()) : name);
+            }
+            list.add(tag);
+        }
+        return list;
     }
 
     void watch(ControlPanelMenu menu) {
@@ -143,6 +208,21 @@ final class ControlPublication {
         return view;
     }
 
+    /**
+     * A box's row of a menu's page, its inputs and outputs left for the page to add: every row says whether the box holds a
+     * program ({@code holdsProgram}); only the row of the box the menu shows ({@code shown}) carries the program and its values
+     * (brief 5 item 23: a page of 32 full programs exceeds the client's NBT quota).
+     */
+    static CompoundTag row(CompoundTag record, @org.jetbrains.annotations.Nullable UUID shown) {
+        var row = without(record, "inputs", "outputs");
+        row.putBoolean("holdsProgram", record.contains("program", Tag.TAG_COMPOUND));
+        if (!record.getUUID("id").equals(shown)) {
+            row.remove("program");
+            row.remove("values");
+        }
+        return row;
+    }
+
     private static CompoundTag pageView(ControlPanelMenu menu, Published cached) {
         var root = cached.view();
         var view = without(root, "controllers");
@@ -153,7 +233,7 @@ final class ControlPublication {
         var visible = new ListTag();
         for (var tag : page(controllers, menu.controllerPage(), 32, null)) {
             var record = (CompoundTag) tag;
-            var row = without(record, "inputs", "outputs");
+            var row = row(record, menu.box());
             var settings = ControlSettings.load(record.getCompound("settings"));
             var inputs = record.getList("inputs", Tag.TAG_COMPOUND);
             var outputs = record.getList("outputs", Tag.TAG_COMPOUND);
@@ -291,12 +371,29 @@ final class ControlPublication {
                                                                 && connected.contains(p.id())))
                         .sorted(Comparator.comparing(p -> p.position().toShortString()))
                         .toList();
+        // Who holds each handle now, for the pickers' "held by" (brief 5).
+        var holders = holders(facts.panels(), facts.heldPanels(), host -> {
+            var r = world.registrations().get(host);
+            return r != null && r.device().stillPot();
+        });
         for (var p : visible) {
+            // A box's saved record: its settings and, where it holds one, its program's saved form ("program").
             var row = p.save();
             row.putString("status", status.getOrDefault(p.id(), "WAITING"));
-            row.putString(
-                    "controllerId",
-                    "LC-" + p.id().toString().substring(0, 8).toUpperCase(Locale.ROOT));
+            row.putString("controllerId", controllerId(p.id()));
+            // The handle the law resolves for the box's settings, by kind: "Open as diagram" draws the form's loop on it. Absent
+            // where the law answers with a status instead (no heat outlet for that sensor, no control valve).
+            var settings = p.settings();
+            if (settings.output() != 0) {
+                var registration = world.registrations().get(settings.output());
+                var resolved = ControlOutputs.resolve(settings, settings.sensor() == null ? null : sensors.get(settings.sensor()),
+                        registration == null ? null : registration.device(), world.columnLoop(settings.output(), hosts.columnMaster(settings.output())));
+                if (resolved != null) row.putString("handle", resolved.kind().name());
+            }
+            if (p.program() != null) {
+                var last = values.apply(p.id());
+                if (last != null) row.put("values", values(last));
+            }
             var hostIds = hosts.visibleHosts(p.id());
             var inputChoices =
                     sensors.values().stream()
@@ -354,6 +451,7 @@ final class ControlPublication {
                 var out = new CompoundTag();
                 out.putLong("id", r.device().id());
                 out.putString("label", label(r.device().id()));
+                out.put("handles", handles(ControlOutputs.channels(world, hosts, r.device().id()), holders));
                 outputs.add(out);
             }
             // A column's host is an output too (W6.3): a loop on it plans the column's feed rate.
@@ -361,6 +459,7 @@ final class ControlPublication {
                 var out = new CompoundTag();
                 out.putLong("id", host);
                 out.putString("label", String.format(Locale.ROOT, "COL-%04d", host));
+                out.put("handles", handles(ControlOutputs.channels(world, hosts, host), holders));
                 outputs.add(out);
             }
             row.put("outputs", outputs);

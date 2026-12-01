@@ -4,8 +4,9 @@ Purpose: one control system for sensors, actuators, local controllers, the DCS a
 every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
 substation; a graphical Program page; a tutorial chapter.
 
-Status: **In progress since 2026-12-01.** Briefs 1 to 4 of the core model are merged into the batch branch; brief 5
-(the Program page) is with a second sub-thread. Nothing of the batch has run in a world. D1, D2, D3, D5 and D7 are decided; D4, D6, D8 and D9 (plan section 15) are open.
+Status: **In progress since 2026-12-01.** Briefs 1 to 6 are merged into the batch branch: the core model (1 to 4), the
+Program page (5), the composition sensor's sample tap and readings (6). Nothing of the batch has run in a world. Every
+decision D1 to D9 has the owner's word (plan section 15).
 
 Lane: flowsheet and control (`runtime/control`, the new `science/control`). Class of brief 1: STRUCTURE.
 
@@ -124,6 +125,35 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   Found for the composition sensor (*read*): `HydrocarbonModel` already gives each compound's partial molar volume in
   a phase, so a compound's volume share at process conditions can be `n_i V_i / V_phase`, exact in the model, with no
   rule for a dissolved gas and no ideal-mixing step. The main thread's choice for package 2, open to the owner's veto.
+- 2026-12-01: brief 5 built (sub-thread, branch `claude/control-page-5f7d4a`), the Program page, seven commits:
+  `caf5bfe4f` the wire (`ProgramEdit`, `ProgramPress`, protocol `icheme-31`) and the view's values and handle holders;
+  `dec23d431` the draft, the editor and the templates; `c9014e717` the diagram; `6b0e42c69` the frame, palette, panel
+  and pickers with their gate (`ProgramPanelColumnTest`); `3ec8f47e6` the page in `ControlPanelScreen`
+  (`ControlProgramPage`); `0d9cbd4b4` sheets 01 to 07 drawn from the shipped classes at four sizes, light and dark,
+  and the fixes they showed; then these documents. Differences from the approved sheets: no Power family and no
+  Alarms page (not in the batch); the Simple page keeps its one column with the page keys added; the pickers are the
+  panel's choices, not a table; the hold's law note is not shown. Tests: the classes
+  `affected.mjs select` picked, through a copy of it that strips comments (the icheme-31 bump otherwise picks
+  through `MachineDuty`'s javadoc); no GameTest run, no dev-client check.
+- 2026-12-01, brief 5 review fix: a Table block's points are typed and shown in the client's units, each column by its
+  dimension (x: what is wired to the input, a plain number while nothing is; y: the table's output), kept in SI; a
+  line over the points names both units. Sheet `05-table` shows it.
+- 2026-12-01, brief 5 second review: the page's defects fixed in six commits (e93e120e7 bugs 1 to 7 and 21, 07d1e4a52
+  draft safety 11 to 13 with 16, 17 and 20, 9808e862e pending and refusals 8 and 9, adeb080c1 per-frame cost 10,
+  0c3ac74c9 the resolved handle 14, 5400b0a40 items 18 and 19). Each visited box keeps its draft in `ProgramSession`;
+  the view carries the handle the law resolves for a box's settings (display only, no protocol change). Item 15 left:
+  the page takes edit rights as the simple form does (`mayBuild`); a CHANGED answer cannot tell no access from a moved
+  program without a new server word.
+- 2026-12-01, brief 5 item 22 (owner decision D8): a box's program holds 128 blocks (`Program.LIMIT`, was 64), and the
+  wire cap follows it, `ProgramFacts.WIRES` = 3 x 128 = 384 (256 refused full programs of 2- and 3-input blocks); limits,
+  no format number. A built-in controller's limit becomes 32 (not built yet; plan section 4 says so). A 128-block row of
+  the view is up to 47 kB on the wire and 233 kB by `readNbt`'s 2 MiB accounting; the 32-row page is the open item.
+  Sheet `07-full` shows a full program: Fit draws a block 21 px wide at 944 by 524 and 10 by 5.6 px at 464 by 254,
+  where the least zoom (0.2) leaves the program 110 px tall in an 88 px well.
+- 2026-12-01, brief 5 third review: item 25 `72db06b9a` (`record.init.gradle` stops a `-PlaneTests` run that would run a
+  whole task), item 24 `1478c264e` (Fit shows the whole program, down to zoom 0.08), item 23 (decision A): a DCS sends
+  its selected box (`control_select`, under `icheme-31`); only that row carries the program and values, every row
+  `holdsProgram`; the Program page shows the kept draft or waits until the program arrives.
 
 - 2026-12-01: owner, "Start it": a new sub-thread started on brief 5 (`control-page`, Opus high, its own worktree, cut
   from the batch branch).
@@ -348,6 +378,14 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   Fit stops at the least zoom: stale). Brief 5's branch is final; its merge waits for the owner's word. It will
   conflict with brief 6's merged changes in the control files both touched; the main thread resolves and compiles.
 
+- 2026-12-01, 22:50: owner, "Merge brief 5": `claude/control-page-5f7d4a` at `efa8007b0` merged into the batch
+  branch. Conflicts in five documents only (this file's status and open items, the plan, the two indexes' rows, a code
+  guide's snapshot line), each resolved with both branches' facts; the code files merged by themselves. The merged tree
+  did not compile at first: `ProgramReadings.dimension`, the Program page's switch over every `Sensor.Unit`, did not
+  know brief 6's `FRACTION`. One case added in the merge commit, the mirror of the server's
+  `ControlTemplates.dimension`; then the main, test and GameTest sources compile. No test run on the merge. The
+  reading picker's filter `A` takes fraction readings (*read*), so a composition channel can be picked in a program.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -357,10 +395,13 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 
 ## Open items
 
-- Every decision D1 to D9 has the owner's word (2026-12-01; the plan's section 15). From them, still to do: the
-  block limit of 128 in the model (sent to `control-page`); the DCS's Trends page (D9), whose sheet is drawn and shown
-  before its brief; the worked cases from real practice (D6), below.
-- Still for the owner, with numbers: the output dead band (H4) and a lower floor of the level law's horizon.
+- Every decision D1 to D9 has the owner's word (2026-12-01; the plan's section 15). From them, still to do: the DCS's
+  Trends page (D9), whose sheet is drawn and shown before its brief; the worked cases from real practice (D6) in the
+  tutorial chapter.
+- The Program page (brief 5, merged): nothing of it has run in a client, the box selection's round trip least of all;
+  `ControlProgramPage` is tested only through the logic moved into `ProgramSession`; edit rights are the simple form's
+  (`mayBuild`), and a CHANGED answer cannot tell no access from a moved program without a new server word (review
+  finding 15, left); a fraction reading shows as a plain number from 0 to 1; sheet `07-full`'s foot note is stale.
 - Composition sensor, the owner's answers of 2026-12-01: the volume basis uses volumes at the **process temperature
   and pressure** (not the catalog's reference density); it mounts on a **dedicated sample tap** on every reservoir
   shape from its first build (not on the temperature taps). The look (A, the lance) and the place (side, in the liquid)
@@ -373,8 +414,9 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   state alone.
 - The sample tap exists on drums, tanks and spheres. A desalter (its instruments are built in) and a cooling tower's
   basin are reservoirs without one: the owner's call whether they get one.
-- Brief 6 (the composition sensor's readings, package 2; `tmp/control-briefs/BRIEFS.md`) is with the `control-analyser`
-  sub-thread since 2026-12-01. Its choices, open to the owner's veto: a channel is a compound's share in
+- Brief 6 (the composition sensor's readings, package 2; `tmp/control-briefs/BRIEFS.md`) is merged. Still to do for the
+  sensor: its page (choosing the channels, the composition card; its sheet is drawn and shown first), its own item
+  icon (it wears the temperature probe's), a solute tag's content. The brief's choices, open to the owner's veto: a channel is a compound's share in
   a phase, a phase's share or the water cut (a solute tag's content is left for later); a channel's tag is named by its
   content; the label `AT-0003`; a composition tag is a program's tag only, not the simple form's; on a pipe the sensor
   looks as a temperature sensor (no lance); the device screens show no composition row until the sensor's page.

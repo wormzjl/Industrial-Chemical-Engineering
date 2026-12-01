@@ -9,7 +9,7 @@ import java.util.List;
  */
 public record Program(List<Block> blocks, List<Wire> wires) {
     /** The most blocks a control box's program holds. */
-    public static final int LIMIT = 64;
+    public static final int LIMIT = 128;
 
     public Program {
         blocks = List.copyOf(blocks);

@@ -94,6 +94,8 @@ final class ControlLaw implements ProgramRun.Plant {
     private final Map<UUID, Scan.Memory> memories = new HashMap<>();
     /** The online tick of each box program's last scan (brief 4). State, never saved: after a load the first scan covers 0 s. */
     private final Map<UUID, Long> scannedAt = new HashMap<>();
+    /** Each box program's block outputs at its last scan (brief 5), for the operator's view. State, never saved. */
+    private final Map<UUID, Map<String, Signal[]>> values = new HashMap<>();
 
     ControlLaw(FluidWorldAuthority world, ControlHosts hosts, ControlPlans plans) {
         this.world = world;
@@ -125,6 +127,7 @@ final class ControlLaw implements ProgramRun.Plant {
         programs.remove(panel);
         memories.remove(panel);
         scannedAt.remove(panel);
+        values.remove(panel);
         saved.remove(panel);
         var keys = holdKeys.remove(panel);
         if (keys != null)
@@ -158,7 +161,24 @@ final class ControlLaw implements ProgramRun.Plant {
         double seconds = last == null ? 0 : world.time().seconds(now - last);
         var result = ProgramRun.run(this, panel.id(), panel.revision(), panel.program(), compiled, sensors, readings, memory, seconds);
         memories.put(panel.id(), result.memory());
+        values.put(panel.id(), result.values());
         return result;
+    }
+
+    /** Box {@code panel}'s block outputs at its program's last scan, by block id; null before its first (brief 5). */
+    Map<String, Signal[]> values(UUID panel) {
+        return values.get(panel);
+    }
+
+    /**
+     * An operator's press of push block {@code block} of box {@code panel}'s program (brief 5): pending in the box's memory until
+     * its next scan; whether the program holds such a block.
+     */
+    boolean press(ControlFacts.Panel panel, String block) {
+        var next = ProgramRun.press(panel.program(), memories.getOrDefault(panel.id(), Scan.Memory.EMPTY), block);
+        if (next == null) return false;
+        memories.put(panel.id(), next);
+        return true;
     }
 
     /** Box {@code panel}'s program held at status {@code status} this cadence: no scan, its handles' plans in force put again. */
