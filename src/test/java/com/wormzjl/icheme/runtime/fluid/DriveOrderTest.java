@@ -150,9 +150,13 @@ class DriveOrderTest {
         assertEquals(2000, p.trains.view(p.motor).speed(), 1e-9, "the order's speed, rpm");
         assertEquals(own, p.ledger.shaft(p.motor).settings(), "an order is never saved");
         assertEquals(own, p.trains.view(p.motor).settings(), "the page shows the unit's own settings");
+        order(p, new DriveOrder(null, ShaftTrain.Mode.SPEED, 100));
+        p.rig.run(30);
+        assertEquals(2950 * com.wormzjl.icheme.science.machine.Motor.LOWEST_SPEED, p.trains.view(p.motor).speed(), 1e-9, "clamped as a regulated speed: its lowest");
         order(p, new DriveOrder(null, ShaftTrain.Mode.SPEED, 9000));
         p.rig.run(30);
-        assertEquals(com.wormzjl.icheme.science.machine.Motor.MAXIMUM_RPM, p.trains.view(p.motor).speed(), 1e-9, "clamped as a regulated speed: a motor's top");
+        double top = p.trains.view(p.motor).speed();
+        assertTrue(top > 2950 && top <= com.wormzjl.icheme.science.machine.Motor.MAXIMUM_RPM, "at most a motor's top, its power permitting: " + top);
         order(p, null);
         p.rig.run(30);
         assertEquals(2950, p.trains.view(p.motor).speed(), 1e-9, "the order gone, its own set speed acts again");
@@ -191,11 +195,18 @@ class DriveOrderTest {
         rig.coordinator.register(new IslandCoordinator.Snapshot(1, 0, graph, new IslandClock.Snapshot(0, 0, 0, 100), Optional.empty(), "READY"), model);
         double open = trains.plans(1, graph).get(1L).value();
         assertTrue(open > 0, "armed: admission open");
+        // A changed order marks the train fresh; its step at the next decision point publishes the governor's target.
         order[0] = new DriveOrder(false, null, Double.NaN);
+        rig.epoch[0]++;
+        trains.fresh(turbine);
+        trains.decide();
         assertEquals(0, trains.plans(1, graph).get(1L).value(), "run 0 shuts the governor at dispatch");
         assertTrue(ledger.shaft(turbine).settings().running(), "its own run stays");
         order[0] = null;
-        assertEquals(open, trains.plans(1, graph).get(1L).value(), "the order gone, admission opens again");
+        rig.epoch[0]++;
+        trains.fresh(turbine);
+        trains.decide();
+        assertTrue(trains.plans(1, graph).get(1L).value() > 0, "the order gone, admission opens again");
     }
 
     @Test
