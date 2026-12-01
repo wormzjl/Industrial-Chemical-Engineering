@@ -2,7 +2,7 @@
 
 Batch `2026-12-01-equipment-visual-refinements`, branch `claude/vertical-rack-8b76d5` (a sub-thread of the batch). Owner request 2026-12-01: "Vertical pipeline rack support". Shown three readings, the owner chose "A vertical rack": a rack block standing on end, a steel tower with guides, up which the pipe laying tool routes lines.
 
-Status: plan, waiting for the owner's choices D1 to D5 (section 7). Nothing built.
+Status: the owner answered D1 to D5 on 2026-12-01 (section 7): L1, S2, every third block, the same item with a placement preview (changed from the plan's separate item), J-a; the choices taken in the plan were all accepted. Build in progress on this branch.
 
 Drawings (scratch, `tmp/vertical-rack/` of this worktree; the generator is `draw.py`, PNGs beside each SVG):
 
@@ -70,20 +70,28 @@ The other form, S1, a frame at the back: two legs at the back corners, a back be
 
 Guide spacing (D3): every third block, 3 m, inside the read range for 2" lines and closer than needed for larger ones; it matches the horizontal rack's bents (every third block face). The alternatives: every block, or every second.
 
-### 3.4 Placing a tower and its facing (D4, `d4-placement.svg`)
+### 3.4 Placing a tower and its facing (D4, owner: "Same item and add placement preview")
 
-Recommended: a separate item, **Vertical pipe rack**, that places the same block (`PipeRackBlock`, shape `vertical`). The block, its block entity, its breaking rule (a rack with lanes is not broken, D9) and its lanes are the horizontal rack's. The block drops and picks as the vertical item.
+There is no separate item. The pipe rack item places a tower when the player looks steeply up or down, and a placement preview shows the rack it would place before the click.
 
-The facing, decided once at placement:
+The form, decided once at placement:
+
+1. The look is steep (more than 60 degrees above or below the horizon): a tower.
+2. Not sneaking, and a tower stands directly below or above the cell: a tower (the tower continues; standing beside a short tower the player looks only about 30 degrees down at its top).
+3. Otherwise a horizontal rack, shaped as now (`placed`). Sneaking on or under a tower is how a horizontal rack is put there.
+
+The threshold: placing a rack on the ground two blocks ahead looks about 39 degrees down (eye 1.62 m over the ground, 2 m away), one block ahead about 58 degrees at the face's centre; a tower's first block is placed with a deliberate look down at the feet or straight up, and later blocks continue by rule 2. Vanilla's 45 degrees (pistons, observers) would turn the common placement one block ahead into a tower. Near the threshold the preview decides for the player.
+
+A tower's facing:
 
 1. Sneaking: the look.
 2. A tower directly below (or else above): its facing, so the tower continues.
 3. A straight horizontal rack directly below (or else above): its facing, or the opposite where the look is the opposite, so that its positions meet the row.
 4. Otherwise the look.
 
-A horizontal rack placed with no feeds on or under a tower turns its run onto the tower's facing axis (the look where it lies on that axis, else the tower's facing), so that its risers meet the row. Horizontal racks never take a tower as a feed: a tower has no run through a side face.
+A horizontal rack with no feeds placed on or under a tower turns its run onto the tower's facing axis (the look where it lies on that axis, else the tower's facing), so that its risers meet the row; a sneaking placement there keeps this alignment and stays straight. Horizontal racks never take a tower as a feed: a tower has no run through a side face.
 
-The alternative: the same item, vertical when the player looks up or down more steeply than 60 degrees. It needs no new item, but placing a rack on the ground while looking down is common and would give towers by mistake.
+**The placement preview** (client only, computes no process state; `rules/engine-schedule.md`): while the player holds the pipe rack item and aims at a cell a rack could be placed in, the client draws a translucent ghost of the rack that click would place: its frame with the steel its neighbours give it, the four positions of its row as thin bars, position 0 marked, and an arrow along its facing. A cell the rack cannot take is drawn red. The client computes the shape with the same function the server places with (`PipeRackBlock.placed`), from the blocks it has loaded; the server decides again at the click. The ghost's polygons come from a Minecraft-free method (`RackGeometry.preview`), so the render tool draws the same ghost offline.
 
 ### 3.5 Joining horizontal racks, the ground and nozzles (D5, `d5-joining.svg`)
 
@@ -124,15 +132,16 @@ The alternative: the same item, vertical when the player looks up or down more s
 |---|---|---|
 | Geometry | `RackGeometry`: the vertical mapping, tier height, `takes`, `levels`, `runs`, canonical `aim`, the tower's steel bits, `Framing.tower`, the stops and clamps, the placing rules | 300 |
 | Route | `PipeRoute`: run axis in `Estimate` | 15 |
-| Block | `PipeRackBlock` (shape, placing, drops, `stateFor`), `PipeRackBlockEntity` (along y, frames, bare steel), new `VerticalRackItem` | 90 |
+| Block | `PipeRackBlock` (shape, placing by the look's pitch, `stateFor`), `PipeRackBlockEntity` (along y, frames, bare steel) | 80 |
+| Preview | new client `RackPlacementPreview` (tick: the cell and the state; render: the ghost), `RackGeometry.preview` | 150 |
 | Registry and anchors | `WorldTopologyLedger.RackShape`, `RegistryRealignment`, `PipeAnchor`/`LineAnchors` (checked) | 15 |
 | Client | `PipeRackModel` (the item's bare tower), `ConduitGeometry` (checked) | 20 |
-| Assets | blockstate variants `shape=vertical`, item model, loot table by shape, recipe, creative tab, `en_us.json` lines | data |
+| Assets | blockstate variants `shape=vertical` | data |
 | Tests | `PipeRackGeometryTest` (points meet risers and drops, options, `levels`, steel bits, clearances, aim, placing), `PipeRouteTest` (a route up a tower, the estimate's admissibility, search cost per block, the server's check), `FluidFactsCompatTest` (the image and the frame round-trip), `FormatsTableTest` | 300 |
 | Tools | `tools/pipe-laying-renders`: a `tower` scene with the clash check | 80 |
 | Documents | code guide `pipe-laying.md`, `FORMATS.md`, `VERTICAL_RACK_REVIEW.md` | |
 
-Production code about 450 lines, in the equipment lane; no lane hot file (`ProcessUnit`, `EquipmentShape`, `ShapeRasterizer`, `EquipmentStructure`) is touched. Shared append files: `en_us.json` (own block), `ModItems`, `ModCreativeTabs`.
+Production code about 580 lines, in the equipment and client lanes; no lane hot file (`ProcessUnit`, `EquipmentShape`, `ShapeRasterizer`, `EquipmentStructure`, `FluidDeviceScreen`) is touched. No new item and no new text.
 
 Risks:
 
@@ -145,22 +154,23 @@ Risks:
 
 ## 7. Decisions for the owner
 
-| # | Decision | Options (recommended first) | Drawing |
-|---|---|---|---|
-| D1 | Where the lines stand in a tower cell | **L1** one row of four, every line centred in the block (meets the horizontal risers straight); L2 a 2 x 2 grid; L3 the tier on end, lines resting on back steel | `d1-section.svg` |
-| D2 | The tower's steel | **S2** four legs round the row, guide frames, side bracing, weight on base clamps; S1 a frame at the back with brackets | `d2-structure.svg` |
-| D3 | Guide spacing | **every third block** (3 m, as the horizontal bents) and both ends; every block; every second block | `d2-structure.svg` |
-| D4 | How a player places a tower | **a separate item, Vertical pipe rack** (same block); the same rack item, vertical when looking up or down steeper than 60 degrees | `d4-placement.svg` |
-| D5 | Where lines pass between a horizontal rack and a tower | **J-a** the horizontal rack's own mid-block turn, up to four lines per cell; J-b a new elbow cell | `d5-joining.svg` |
+| # | Decision | Options (recommended first) | Drawing | Owner, 2026-12-01 |
+|---|---|---|---|---|
+| D1 | Where the lines stand in a tower cell | **L1** one row of four, every line centred in the block (meets the horizontal risers straight); L2 a 2 x 2 grid; L3 the tier on end, lines resting on back steel | `d1-section.svg` | "L1 row of four" |
+| D2 | The tower's steel | **S2** four legs round the row, guide frames, side bracing, weight on base clamps; S1 a frame at the back with brackets | `d2-structure.svg` | "S2 four-leg tower" |
+| D3 | Guide spacing | **every third block** (3 m, as the horizontal bents) and both ends; every block; every second block | `d2-structure.svg` | every third block, plus both ends |
+| D4 | How a player places a tower | a separate item, Vertical pipe rack (same block); the same rack item, vertical when looking up or down steeper than 60 degrees | `d4-placement.svg` | "Same item and add placement preview" (section 3.4) |
+| D5 | Where lines pass between a horizontal rack and a tower | **J-a** the horizontal rack's own mid-block turn, up to four lines per cell; J-b a new elbow cell | `d5-joining.svg` | "J-a mid-block turn" |
 
-Taken in this plan, open to veto: the weight at the base (not hung from the top); no crossing lanes in a tower; the facing rules of 3.4; a horizontal rack placed on a tower aligns with it; no new facts schema number.
+Taken in this plan and accepted by the owner: the weight at the base (not hung from the top); no crossing lanes in a tower; a horizontal rack placed on a tower lines up with it; `RackShape.VERTICAL` appended by name in schema 37, no new facts schema number.
 
 ## 8. Build steps (after the choices)
 
 1. `RackGeometry`: the vertical form, `levels`, `aim`, the steel; tests in `PipeRackGeometryTest` first for the horizontal results that must not move.
 2. `PipeRoute.Estimate`, tests in `PipeRouteTest`.
-3. Block, item, block entity, registry, model and assets; `en_us.json`.
+3. Block (placing by pitch), block entity, registry, model and blockstate.
+3a. The placement preview (`RackGeometry.preview`, client `RackPlacementPreview`).
 4. The corpus image and `FORMATS.md`.
-5. The `tower` render scene with the clash check; iso renders to the owner.
+5. The `tower` and `preview` render scenes with the clash check; iso renders to the owner.
 6. Tests: `./gradlew testClasses compileFluidGameTestJava --max-workers=4`, then `node tools/merge-lane/affected.mjs select --since 569e0c808`, then the selected classes with `-PlaneTests=<file> --init-script tools/merge-lane/record.init.gradle --max-workers=4`, at most two Gradle runs on the machine; not `LanguageFilesTest` or `UnitTextTest`.
 7. `VERTICAL_RACK_REVIEW.md` and the code guide; commits on this branch.
