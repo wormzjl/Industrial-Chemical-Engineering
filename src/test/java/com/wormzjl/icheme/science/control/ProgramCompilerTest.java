@@ -40,12 +40,13 @@ class ProgramCompilerTest {
     }
 
     @Test
-    void moreThanSixtyFourBlocksAreRefused() {
+    void moreThanTheLimitOfBlocksIsRefused() {
+        assertEquals(128, Program.LIMIT, "owner decision D8: a control box's program holds at most 128 blocks");
         var blocks = new ArrayList<Block>();
         for (int i = 0; i < Program.LIMIT; i++) blocks.add(new Block.Constant("c" + i, Dimension.NUMBER, i));
         assertEquals(Program.LIMIT, ProgramCompiler.compile(new Program(blocks, List.of()), CATALOG).order().size());
-        blocks.add(new Block.Constant("c64", Dimension.NUMBER, 64));
-        refuses(Reason.TOO_MANY_BLOCKS, "c64", blocks, List.of());
+        blocks.add(new Block.Constant("c" + Program.LIMIT, Dimension.NUMBER, Program.LIMIT));
+        refuses(Reason.TOO_MANY_BLOCKS, "c" + Program.LIMIT, blocks, List.of());
     }
 
     @Test

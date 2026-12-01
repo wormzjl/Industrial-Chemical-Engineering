@@ -203,10 +203,10 @@ class ProgramFactsTest {
         refused(t -> block(t, "cmp").putString("mode", "SIDEWAYS"));
         refused(t -> block(t, "t1").putString("dimension", "LENGTH"));
         refused(t -> block(t, "out").putString("handle", "VALVE_POSITION"));
-        // 65 blocks.
+        // One block above the limit.
         refused(t -> {
             var blocks = new ListTag();
-            for (int i = 0; i < 65; i++) {
+            for (int i = 0; i <= com.wormzjl.icheme.science.control.Program.LIMIT; i++) {
                 var b = new CompoundTag();
                 b.putString("kind", "TOGGLE");
                 b.putString("id", "b" + i);
