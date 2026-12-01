@@ -226,7 +226,7 @@ class ProgramPanelColumnTest {
             var l = ProgramPage.layout(size[0], size[1]);
             var keys = ProgramPage.keys(l, new ProgramPage.State(ProgramPage.Page.PROGRAM, true, 0, 0, false, false, false, false, true, "°C", "kPa", "/h", true), texts);
             assertEquals(List.of("page:overview", "page:simple", "page:program"), keys.subList(0, 3).stream().map(ProgramPage.Key::key).toList());
-            assertEquals("gui.icheme.control.program.control", keys.get(1).text(), "the simple form is named Control");
+            assertEquals("Control", keys.get(1).text(), "the simple form is named Control");
             var box = ProgramPage.keys(l, new ProgramPage.State(ProgramPage.Page.PROGRAM, true, 0, 0, false, false, false, false, true, "°C", "kPa", "/h"), texts);
             assertEquals("page:simple", box.getFirst().key(), "a control box has no Overview");
         }

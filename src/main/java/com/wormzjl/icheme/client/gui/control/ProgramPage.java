@@ -91,7 +91,8 @@ public final class ProgramPage {
     public static List<Key> keys(Layout l, State s, HeatControlColumn.Texts t) {
         var out = new ArrayList<Key>();
         boolean tiny = l.tiny();
-        int tw = tiny ? 56 : 84;
+        // A device's own controller has three page keys: at the least window they narrow to 52 so the title row keeps 4 px between keys (sheet 08).
+        int tw = tiny ? s.hosted() ? 52 : 56 : 84;
         // The page keys at the title row's foot: Simple and Program; the Program page's own keys at the right.
         // A reader goes back to the simple form too: only a builder's press drops a program.
         // A device's own controller (brief 7): its device's tabs, Overview first, the simple form named Control.
@@ -105,8 +106,7 @@ public final class ProgramPage {
         px += tw + 4;
         out.add(new Key("page:program", t.get(KEY + "program"), new Rect(px, 29, tw, 18),
                 s.page() == Page.PROGRAM ? Skin.Press.CURRENT : Skin.Press.REST, false, t.get(KEY + "program.hint")));
-        // A device's own controller at the least window has three page keys: its right keys narrow to keep an 8 px gap (sheet 08).
-        int kw = tiny ? s.hosted() ? 56 : 60 : 64, x = l.w() - 10 - 2 * kw - 4;
+        int kw = tiny ? 60 : 64, x = l.w() - 10 - 2 * kw - 4;
         out.add(new Key("templates", t.get(KEY + "templates"), new Rect(x, 29, kw, 18),
                 s.page() == Page.TEMPLATES ? Skin.Press.CURRENT : s.editor() ? Skin.Press.REST : Skin.Press.OFF, false, t.get(KEY + "templates.hint")));
         out.add(new Key("clear", t.get(KEY + "clear"), new Rect(x + kw + 4, 29, kw, 18),

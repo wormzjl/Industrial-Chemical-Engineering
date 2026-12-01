@@ -745,7 +745,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(datasheet!=null){tabs.add("datasheet");pages.add(Page.DATASHEET);}
         if(valveOnly()){tabs.clear();pages.clear();tabs.add("safety_valve");pages.add(Page.OVERVIEW);}
         // A valve that may hold a controller of its own (brief 7): Control and Program open that controller's screen (control_host).
-        else if(hostsController()){tabs.add("control");pages.add(null);tabs.add("program");pages.add(null);}
+        else if(hostsController())for(var door:DeviceTour.DOORS){tabs.add(door);pages.add(null);}
         var tabSlots=FluidGuiLayout.tabs(imageWidth,tabs.size());
         for(int i=0;i<tabs.size();i++){
             Page target=pages.get(i);var slot=tabSlots.get(i);
