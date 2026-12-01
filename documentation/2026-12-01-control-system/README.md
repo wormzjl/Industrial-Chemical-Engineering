@@ -527,7 +527,7 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   Overview reads "Held by <name>: <word>" while an order is in force. Not proven: `DriveControlGameTests` is compiled
   only; a prime mover has no own speed channel, so its speed handle is a program's write only; nothing ran in a client.
 
-- 2026-12-02, 01:05: brief 10 written (`tmp/control-briefs/BRIEFS.md`), package 6's first part: the DCS console's
+- 2026-12-02, 00:58: brief 10 written (`tmp/control-briefs/BRIEFS.md`), package 6's first part: the DCS console's
   screen as pages under tabs. Loops: one faceplate a controller (target entry, Hand and Auto, Open, Reads and Output
   meters, status; a program shows its first entry and push button), from a small `face` the server adds to each
   listed row; Tags: every reading on the console's data network in a table, filtered and paged on the server by
