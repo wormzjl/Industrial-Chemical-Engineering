@@ -183,7 +183,7 @@ public record ReliefValveGeometry(double[] foot, int up, int upSign, int side, i
         mesh.cylinder(inlet, pipe + .05 * k, 0, .04 * k, 16, Material.FLANGE);
         mesh.cylinder(inlet, pipe + .04 * k, .08 * k, .1 * k, 16, Material.FLANGE);
         // The body, the bonnet with its spring, the cap and the lifting lever, which points away from the outlet.
-        mesh.sphere(at(body, 0, 0), .09 * k, 12, Material.MACHINE);
+        mesh.sphere(at(body, 0, 0), .09 * k, 12, Material.VALVE_BODY);
         mesh.frustum(inlet, .07 * k, .05 * k, body + .05 * k, body + .24 * k, 14, Material.ACTUATOR);
         mesh.cylinder(inlet, .03 * k, body + .24 * k, cap, 10, Material.FLANGE);
         var lever = Frame.of(at(body + .2 * k, 0, 0), side, -sideSign);

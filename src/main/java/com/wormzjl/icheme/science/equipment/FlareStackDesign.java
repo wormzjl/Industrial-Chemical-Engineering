@@ -59,10 +59,10 @@ final class FlareStackDesign extends UnitDesign {
         u.stack(a, a, od, n, 3, top, Material.STEELWORK, null, false);
         // The tip: its windshield round the riser's mouth, the pilots up its side.
         double shield = r + .15;
-        u.mesh.prism(up, shield, top - .2, top + 1, n, Material.MACHINE);
-        u.mesh.annulus(up, r, shield, top - .2, n, -1, Material.MACHINE);
-        u.mesh.annulus(up, .9 * shield, shield, top + 1, n, 1, Material.MACHINE);
-        u.mesh.bore(up, .9 * shield, top, top + 1, n, Material.MACHINE);
+        u.mesh.prism(up, shield, top - .2, top + 1, n, Material.BURNER);
+        u.mesh.annulus(up, r, shield, top - .2, n, -1, Material.BURNER);
+        u.mesh.annulus(up, .9 * shield, shield, top + 1, n, 1, Material.BURNER);
+        u.mesh.bore(up, .9 * shield, top, top + 1, n, Material.BURNER);
         u.solids.add(Solid.rod(new double[]{a, 0, a}, 1, top - .2, top + 1, shield, 0));
         // The flame stands on the windshield's mouth (W3): its mark, the top centre of the tip.
         u.mouth("flare_tip", a, a, .9 * shield, top + 1);

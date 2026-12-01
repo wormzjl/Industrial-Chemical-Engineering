@@ -229,7 +229,7 @@ final class StirredReactorDesign extends UnitDesign {
         var f = Frame.of(new double[]{a, 0, a}, 1, 1);
         int n = ProcessUnit.sides(2 * fv);
         pipework.cylinder(f, fv, b0, b0 + .04, n, Material.FLANGE);
-        pipework.cylinder(f, rb, b0 + .04, b1, n, Material.MACHINE);
+        pipework.cylinder(f, rb, b0 + .04, b1, n, Material.VALVE_BODY);
         pipework.cylinder(f, fv, b1, b1 + .06, n, Material.FLANGE);
         pipework.flangeBolts(f, v, v / 2 + .01, fv, b1 + .06, 1, Material.BOLT);
         pipework.prism(f, v / 2 + .01, b1 + .06, p.yj + .05, n, Material.PIPE);

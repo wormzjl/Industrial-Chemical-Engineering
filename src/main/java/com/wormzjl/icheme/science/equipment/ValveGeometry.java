@@ -337,8 +337,8 @@ public final class ValveGeometry {
         double bonnet=Math.max(.075,.19*od),yoke=Math.max(.22,.42*od)+.14,casing=Math.min(.96,Math.max(.34,.30+.75*od));
         double shoulder=.82*r,seat=r+bonnet,top=seat+yoke,rc=casing/2;
         int n=Math.max(16,PipeSizes.sides(casing));
-        mesh.frustum(f,.48*r,.30*r,shoulder,seat,12,Material.MACHINE);
-        mesh.annulus(f,0,.30*r,seat,12,1,Material.MACHINE);
+        mesh.frustum(f,.48*r,.30*r,shoulder,seat,12,Material.VALVE_BODY);
+        mesh.annulus(f,0,.30*r,seat,12,1,Material.VALVE_BODY);
         mesh.ring(f,.28*r,.54*r,seat-.035,seat+.015,12,3,Material.FLANGE);
         mesh.bolts(f,od,.29*r,.54*r,seat+.015,1,Material.BOLT);
         double leg=Math.max(.016,.045*casing),spread=Math.max(.045,.28*r);var across=f.side();

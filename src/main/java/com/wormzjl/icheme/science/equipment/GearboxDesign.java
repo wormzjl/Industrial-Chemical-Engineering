@@ -119,24 +119,24 @@ final class GearboxDesign extends UnitDesign {
         // Along z: the output's coupling face at z 1 or 2 (the front), the housing behind it, the input's face behind that.
         double front = Math.ceil(.25 + rsFast + .1 - 1e-9), z0 = front + .15 + rsFast, z1 = z0 + length, back = Math.ceil(z1 + .2 + rsSlow - 1e-9);
         u.extrude(List.of(new double[]{x0, bottom}, new double[]{x1, bottom}, new double[]{x1, top - chamfer}, new double[]{x1 - chamfer, top},
-                new double[]{x0 + chamfer, top}, new double[]{x0, top - chamfer}), z0, z1, Material.MACHINE);
+                new double[]{x0 + chamfer, top}, new double[]{x0, top - chamfer}), z0, z1, Material.GEARBOX_CASING);
         u.solids.add(ProcessUnit.Solid.box(new double[]{x0, bottom, z0}, new double[]{x1, top, z1}));
         u.volumes.add(ProcessUnit.Solid.box(new double[]{x0 + .05, bottom + .05, z0 + .05}, new double[]{x1 - .05, top - .05, z1 - .05}));
         // The split flange on the shafts' line, the inspection cover and the breather on top, the feet along both sides.
         double sp = .02 + .01 * hh;
-        u.box(new double[]{x0 - .03, y - sp, z0 - .02}, new double[]{x1 + .03, y + sp, z1 + .02}, Material.MACHINE, false);
+        u.box(new double[]{x0 - .03, y - sp, z0 - .02}, new double[]{x1 + .03, y + sp, z1 + .02}, Material.GEARBOX_CASING, false);
         double xm = (x0 + x1) / 2, zm = (z0 + z1) / 2;
-        u.box(new double[]{xm - .25 * (x1 - x0), top, zm - .25 * length}, new double[]{xm + .25 * (x1 - x0), top + .03, zm + .25 * length}, Material.MACHINE, false);
+        u.box(new double[]{xm - .25 * (x1 - x0), top, zm - .25 * length}, new double[]{xm + .25 * (x1 - x0), top + .03, zm + .25 * length}, Material.GEARBOX_CASING, false);
         u.mesh.cylinder(Mesh.Frame.of(new double[]{xm + .3 * (x1 - x0), 0, zm}, 1, 1), .025 + .01 * hh, top, top + .08, 8, Material.PIPE);
         for (int side = -1; side <= 1; side += 2) {
             double xf0 = side < 0 ? x0 : x1, xf1 = xf0 + side * (.05 + .05 * hh);
-            u.box(new double[]{Math.min(xf0, xf1), deck, z0 + .03}, new double[]{Math.max(xf0, xf1), deck + .08 + .05 * hh, z1 - .03}, Material.MACHINE, false);
+            u.box(new double[]{Math.min(xf0, xf1), deck, z0 + .03}, new double[]{Math.max(xf0, xf1), deck + .08 + .05 * hh, z1 - .03}, Material.GEARBOX_CASING, false);
         }
         // The bearing caps where the shafts leave, and the shaft ends: the input at the back, the output at the front.
         for (double[] cap : new double[][]{{a, z1, 1, rsSlow}, {b, z0, -1, rsFast}}) {
             var f = Mesh.Frame.of(new double[]{cap[0], y, 0}, 2, 1);
             double rc = 2 * cap[3] + .06, c0 = cap[2] > 0 ? cap[1] : cap[1] - .06, c1 = cap[2] > 0 ? cap[1] + .06 : cap[1];
-            u.mesh.cylinder(f, rc, c0, c1, 12, Material.MACHINE);
+            u.mesh.cylinder(f, rc, c0, c1, 12, Material.GEARBOX_CASING);
         }
         u.coupling(a, y, z1 + .06, back, 1, rsSlow, deck, ProcessUnit.shown(SLOW), EquipmentShape.ShaftEnd.Role.DRIVEN_INPUT);
         u.coupling(b, y, z0 - .06, front, -1, rsFast, deck, ProcessUnit.shown(SLOW * RATIO), EquipmentShape.ShaftEnd.Role.DRIVER_OUTPUT);

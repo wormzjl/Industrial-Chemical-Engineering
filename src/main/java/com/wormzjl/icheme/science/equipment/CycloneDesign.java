@@ -315,19 +315,19 @@ final class CycloneDesign extends UnitDesign {
         if (count > 1) {
             double tw = trough(lock), yT1 = s - leg - 1.2 * lock, yT2 = yT1 - tw, half = tw / 2, sp = spout(lock) + chute(yT2 - spout(lock));
             double xs = x0 - Math.ceil(e + ps / 2 + .55 - 1e-9), xa = xs - half - .1, xb = xLast + e + ps / 2 + .2;
-            u.box(new double[]{xa, yT2, az - half}, new double[]{xb, yT1, az + half}, Material.MACHINE, true);
+            u.box(new double[]{xa, yT2, az - half}, new double[]{xb, yT1, az + half}, Material.DUCT, true);
             for (double xe : new double[]{xa - .03, xb})
-                u.box(new double[]{xe, yT2 - .02, az - half - .03}, new double[]{xe + .03, yT1 + .02, az + half + .03}, Material.MACHINE, false);
+                u.box(new double[]{xe, yT2 - .02, az - half - .03}, new double[]{xe + .03, yT1 + .02, az + half + .03}, Material.DUCT, false);
             for (double xr = xa + .5; xr < xb - .3; xr += 1)
                 u.box(new double[]{xr - .02, yT1, az - half - .02}, new double[]{xr + .02, yT1 + .025, az + half + .02}, ALL_FACES & ~4, Material.BOLT, false);
             // The drive: its bearing housing, the gearbox and a plain motor lying along +z off it (no feet: flange-mounted).
             double gb = .5 * tw + .1, yd = yT1 - half;
-            u.mesh.cylinder(Frame.of(new double[]{0, yd, az}, 0, 1), .15 * tw + .02, xb + .03, xb + .1, 12, Material.MACHINE);
-            u.box(new double[]{xb + .1, yd - gb / 2, az - gb / 2}, new double[]{xb + .1 + gb, yd + gb / 2, az + gb / 2}, Material.MACHINE, true);
+            u.mesh.cylinder(Frame.of(new double[]{0, yd, az}, 0, 1), .15 * tw + .02, xb + .03, xb + .1, 12, Material.GEARBOX_CASING);
+            u.box(new double[]{xb + .1, yd - gb / 2, az - gb / 2}, new double[]{xb + .1 + gb, yd + gb / 2, az + gb / 2}, Material.GEARBOX_CASING, true);
             u.motor(Frame.of(new double[]{xb + .1 + gb / 2, yd, 0}, 2, 1), .3 * gb, az + gb / 2, az + gb / 2 + 1.4 * gb, 0, yd, MotorDetail.PLAIN);
             var spoutAxis = Frame.of(new double[]{xs, 0, az}, 1, 1);
             double so = Math.min(PipeSizes.MAX_OUTSIDE, lock), yOut = yT2 - sp;
-            u.mesh.frustum(spoutAxis, so / 2, .45 * tw, yOut + .03, yT2, ProcessUnit.sides(so), Material.MACHINE);
+            u.mesh.frustum(spoutAxis, so / 2, .45 * tw, yOut + .03, yT2, ProcessUnit.sides(so), Material.DUCT);
             u.mesh.ring(spoutAxis, so / 2 - .01, PipeSizes.flange(so) / 2, yOut, yOut + .03, ProcessUnit.sides(so), 3, Material.FLANGE);
             u.solids.add(Solid.rod(new double[]{xs, 0, az}, 1, yOut, yT2, PipeSizes.flange(so) / 2, 0));
             double cd = .1 + .05 * d, cw = .08 + .03 * d;
@@ -487,7 +487,7 @@ final class CycloneDesign extends UnitDesign {
         }
         u.mesh.part(-1);
         u.motions.add(Motion.turning(new double[]{c0 + gap / 2, y, z}, new double[]{1, 0, 0}, AIRLOCK_SPEED, phase));
-        u.box(new double[]{g0, y - gs / 2, z - gs / 2}, new double[]{g0 + gs, y + gs / 2, z + gs / 2}, Material.MACHINE, true);
+        u.box(new double[]{g0, y - gs / 2, z - gs / 2}, new double[]{g0 + gs, y + gs / 2, z + gs / 2}, Material.GEARBOX_CASING, true);
         u.motor(Frame.of(new double[]{g0 + gs / 2, y, 0}, 2, 1), .26 * lock, z + gs / 2, z + gs / 2 + 1.1 * lock, 0, y, MotorDetail.PLAIN);
         u.solids.add(ProcessUnit.span(new double[]{x - half, bottom, z - half}, new double[]{x + half, top, z + half}));
     }

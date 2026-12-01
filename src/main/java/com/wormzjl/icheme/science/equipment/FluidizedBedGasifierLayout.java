@@ -269,7 +269,7 @@ final class FluidizedBedGasifierLayout {
             u.box(new double[]{x - .4 * rd - .1, frameTop + .4, zs - .3}, new double[]{x + .4 * rd + .1, ydr - .6 * rd, zs + .3}, Material.STEELWORK, true);
         }
         double xv = a - .15 * lr, yv = ydr + rd - .05;
-        u.pipeBox(new double[]{xv - .15, yv, zs - .15}, new double[]{xv + .15, yv + .4, zs + .15}, Material.MACHINE, false);
+        u.pipeBox(new double[]{xv - .15, yv, zs - .15}, new double[]{xv + .15, yv + .4, zs + .15}, Material.VALVE_BODY, false);
         u.mesh.pipework().prism(Frame.of(new double[]{xv, 0, zs}, 1, 1), .05, yv + .4, yv + 1.6, 8, Material.PIPE);
         u.mesh.pipework().cylinder(Frame.of(new double[]{xv, 0, zs}, 1, 1), .18, yv + 1.1, yv + 1.9, 10, Material.MACHINE);
         // The riser and the downcomer as single bars, on the cooler's right clear of the gas duct.
@@ -352,8 +352,8 @@ final class FluidizedBedGasifierLayout {
         var up = Frame.of(new double[]{x, 0, z}, 1, 1);
         pipework.cylinder(up, rb + .08, y, y + .1, 12, Material.FLANGE);
         pipework.cylinder(up, rb + .08, y + h - .1, y + h, 12, Material.FLANGE);
-        pipework.sphere(new double[]{x, ym, z}, rb, 12, Material.MACHINE);
-        pipework.cylinder(up, rn, y + .1, y + h - .1, 12, Material.MACHINE);
+        pipework.sphere(new double[]{x, ym, z}, rb, 12, Material.VALVE_BODY);
+        pipework.cylinder(up, rn, y + .1, y + h - .1, 12, Material.VALVE_BODY);
         u.solids.add(Solid.rod(new double[]{x, 0, z}, 1, y, y + h, rb + .08, 0));
         // The stem's bonnet out to the side, the cylinder beyond it, the rod moving in its guide.
         double b0 = x + side * rb, b1 = b0 + side * .2, c0 = b1 + side * (.2 + STROKE), c1 = c0 + side * (.5 + STROKE);
@@ -381,8 +381,8 @@ final class FluidizedBedGasifierLayout {
         for (int k = 0; k < screws; k++) {
             double x = screws == 1 ? a : a + (2 * k - 1) * .25 * dv, z1 = za - Math.sqrt(Math.max(0, r * r - (x - a) * (x - a))) + .1;
             var f = Frame.of(new double[]{x, ys, 0}, 2, 1);
-            u.mesh.cylinder(f, rsc, z0, z1, 12, Material.MACHINE);
-            u.mesh.annulus(f, 0, rsc, z0, 12, -1, Material.MACHINE);
+            u.mesh.cylinder(f, rsc, z0, z1, 12, Material.CONVEYOR);
+            u.mesh.annulus(f, 0, rsc, z0, 12, -1, Material.CONVEYOR);
             for (double z : new double[]{z0 + .05, z1 - .45}) u.mesh.hoop(f, rsc, rsc + .07, z, z + .1, 12, Material.FLANGE);
             u.solids.add(Solid.rod(new double[]{x, ys, 0}, 2, z0, z1, rsc + .07, 0));
             FluidizedBedParts.drive(u, x, ys, z0, rm, feedFloor + Access.DECK);
@@ -400,8 +400,8 @@ final class FluidizedBedGasifierLayout {
         var pipework = u.mesh.pipework();
         double z0 = za - .4, z1 = zal + .3, rs = dsa / 2;
         var f = Frame.of(new double[]{a, ysa, 0}, 2, 1);
-        u.mesh.cylinder(f, rs, z0, z1, 12, Material.MACHINE);
-        u.mesh.annulus(f, 0, rs, z1, 12, 1, Material.MACHINE);
+        u.mesh.cylinder(f, rs, z0, z1, 12, Material.CONVEYOR);
+        u.mesh.annulus(f, 0, rs, z1, 12, 1, Material.CONVEYOR);
         for (double z : new double[]{z0 + .05, z1 - .2}) u.mesh.hoop(f, rs, rs + .07, z, z + .1, 12, Material.FLANGE);
         u.solids.add(Solid.rod(new double[]{a, ysa, 0}, 2, z0, z1, rs + .07, 0));
         pipework.cylinder(Frame.of(new double[]{a, 0, za}, 1, 1), outlet(), ysa + rs - .05, yb - hd - .4, 12, Material.SHELL);
