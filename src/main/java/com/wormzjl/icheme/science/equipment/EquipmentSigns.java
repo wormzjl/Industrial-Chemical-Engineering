@@ -282,6 +282,9 @@ public final class EquipmentSigns {
             // signed at their stairs and ladders.
             var kind = shape.kind();
             boolean high = kind == EquipmentShape.Kind.TANK || kind == EquipmentShape.Kind.SPHERE || kind == EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER;
+            // An electric still's electricity sign on its terminal box (its service housing).
+            if (hazards.isEmpty() && EquipmentServices.electricStill(shape) && unit.serviceHousing != null)
+                hazards.add(new Hazard(Arrays.copyOfRange(unit.serviceHousing, 0, 3), Arrays.copyOfRange(unit.serviceHousing, 3, 6), Set.of(), true));
             if (hazards.isEmpty()) hazards.add(new Hazard(Arrays.copyOfRange(frame, 0, 3), Arrays.copyOfRange(frame, 3, 6), Set.of(), !high));
             for (var h : hazards) {
                 var carried = EnumSet.noneOf(Sign.class);
@@ -323,6 +326,7 @@ public final class EquipmentSigns {
             if (hi >= lo) {
                 var heights = band(lo, hi, s + PREFERRED);
                 for (int face : FACES) {
+                    if (shaftFace(face)) continue;
                     int a = LineGeometry.axis(face), b = a == 0 ? 2 : 0;
                     double sign = (face & 1) == 1 ? 1 : -1;
                     for (double u : spread(h.low()[b] + width / 2, h.high()[b] - width / 2, (h.low()[b] + h.high()[b]) / 2))
@@ -331,10 +335,21 @@ public final class EquipmentSigns {
             }
             // The part's face holds no plate in the band from this surface (a low part): a post in front of it.
             for (int face : FACES) {
+                if (shaftFace(face)) continue;
                 int a = LineGeometry.axis(face), b = a == 0 ? 2 : 0;
                 double sign = (face & 1) == 1 ? 1 : -1;
                 for (double u : spread(h.low()[b] + width / 2, h.high()[b] - width / 2, (h.low()[b] + h.high()[b]) / 2))
                     if (post(h, list, face, a, b, sign, u, s)) return true;
+            }
+            return false;
+        }
+
+        /** Whether a plate looking out of {@code face} would look along a shaft end, at the machine its shaft joins. */
+        boolean shaftFace(int face) {
+            for (var end : unit.shaftEnds()) {
+                var d = new double[3];
+                d[end.axis()] = end.sign();
+                if (snapAll(d) == face) return true;
             }
             return false;
         }
@@ -737,6 +752,10 @@ public final class EquipmentSigns {
             if (m + d <= hi + 1e-9) out.add(m + d);
         }
         return out;
+    }
+
+    private static int snapAll(double[] d) {
+        return Math.abs(d[1]) > .5 ? (d[1] > 0 ? 1 : 0) : snap(d);
     }
 
     private static int snap(double[] d) {
