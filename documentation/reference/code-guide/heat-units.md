@@ -206,7 +206,7 @@ The heat laws and their constants: [heat-exchangers.md](heat-exchangers.md). Her
 | The lines | `ExchangerBlueprint`, `ExchangerLines`, `AssemblyMatcher`, `lines`, `operate` | `ExchangerBlueprintTest`, `ExchangerChunkGameTests`, `ExchangerRestartReviewWorld` |
 | A running column's condenser and utilities | `ColumnOperation.heatRead`, `owe`; `ExchangerCoupling.owe` | `ColumnRunTest` ([column-run.md](column-run.md)) |
 | Facts, state | `HeatUnit`, `FluidFacts`, `FluidCheckpointCodec` | `FluidFactsCompatTest`, `FluidCheckpointCodecTest` |
-| What the screen receives and shows | `HeatPresentation`, `FluidView.Heat`, `HeatControlColumn`, `HeatDiagram` | `HeatPresentationTest`, `FluidPacketCodecTest`, `HeatControlColumnTest` (`theColumnsModeSetsNothingAndShowsTheFlowItsColumnSets`, `aKettlesTubesOfferTheColumnsModeAsAReboilersUtility`), `HeatDiagramTest` |
+| What the screen receives and shows | `HeatPresentation`, `FluidView.Heat`, `HeatControlColumn`, `HeatDiagram` | `HeatPresentationTest`, `FluidPacketCodecTest`, `HeatControlColumnTest` (`aSideAColumnServesSetsNothingAndShowsTheFlowItsColumnSets`, `aKettlesTubesAColumnServesAreAReboilersUtility`), `HeatDiagramTest` |
 
 Review world (not a gate): `HeatExchangerReviewWorld.theHeatUnitsStandRunning` (namespace `icheme_review`, run by
 `runReviewWorldServer`): five units on water lines, their status, outlet and duty logged as `review_heat` lines. Offline
@@ -230,4 +230,4 @@ studies: `tools/heat-exchanger-design/`.
 - Not built: the split-range pass valve, a LIMITED status for a saturated real valve, operating a valve outside the
   side's own island.
 
-**Snapshot:** `bfb1f9b4c`, 2026-11-30.
+**Snapshot:** `1da737731`, 2026-12-01.

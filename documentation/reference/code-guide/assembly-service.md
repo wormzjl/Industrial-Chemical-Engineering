@@ -39,7 +39,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | [`runtime/fluid/ColumnOperatorQueue`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnOperatorQueue.java) | Shared Assembly and DCS operator queue. Dispatches one action per physical column per scheduled bucket after the ledger and repair drains. | |
 | [`runtime/assembly/AssemblyWatch`](../../../src/main/java/com/wormzjl/icheme/runtime/assembly/AssemblyWatch.java) | The laying tool's watch within `RANGE`: `start`, `stop`, `tick`; `Host` | 81 |
 | `runtime/assembly/ColumnStarts` (pp) | `build(level, world, origin)` gives a `Built(request, refusal)`: the boundary valves of a complete report as `FluidWorldAuthority.PortSpot`s, the design's set points, the nozzles, the condenser's water sides, the air condenser's bare tube, the members (`ColumnUnit.Members`) and the shape's material of construction | 151 |
-| `runtime/assembly/ExchangerLines` (pp) | `design(world, origin)` reads each side's registered control. `publish(world, origin, entry)` resolves the valve and its signal and sets each side's `FluidWorldAuthority.Lines`. | |
+| `runtime/assembly/ExchangerLines` (pp) | `design(world, origin)` reads each side's asked lines (`FluidWorldAuthority.asked`: the column's feed station on a side a column serves, whatever its mode, else its control's). `publish(world, origin, entry)` resolves the valve and its signal and sets each side's `FluidWorldAuthority.Lines`. | |
 | [`network/AssemblyNetwork`](../../../src/main/java/com/wormzjl/icheme/network/AssemblyNetwork.java) | The packets on `NetworkProtocol.VERSION` (main thread); `open(player, vessel, cell)`, `target`, `closed`, `datasheet`, `presentationTick`, `forget`; the `VIEW` codec, `encodeOperation`/`decodeOperation` (also read by the DCS's column page), including booked compositions and condenser and ejector readings; `Action` START, STOP, APPLY; `REFUSALS` (each server's last refused Start per master, until the next press, not saved) | 875 |
 | [`world/inventory/AssemblyMenu`](../../../src/main/java/com/wormzjl/icheme/world/inventory/AssemblyMenu.java) | Menu `assembly`: origin, cell (a shell cell of the column), anchor, reach (`REACH` plus the clicked structure's largest size), selected member; client `view()`/`accept`; `removed` ends the session | 102 |
 | [`client/gui/screens/inventory/AssemblyScreen`](../../../src/main/java/com/wormzjl/icheme/client/gui/screens/inventory/AssemblyScreen.java) | The column's screen on the kit's door and glass: the drawing beside the parts list, Check parts, design specs for the selected member, Datasheet, the column's name in the title strip (saved by `EquipmentNetwork.rename`); tabs Structure and Operation (`OperationColumn`, when the report is complete and the view has an operation); its help tours (`LINES_STEP`) | 963 |
@@ -121,6 +121,10 @@ engine line. The ledger side has its own ([column-run.md](column-run.md)).
 - **Stops.** `revert` and `removed` call `stopColumn` first. A dismantle also calls `dismantled`
   (`FluidWorldAuthority.columnRemoved`): the unit leaves with its accounts booked as destroyed. A refresh calls `removed`
   alone, so its unit stays, stopped.
+- **Served sides.** A Start or a dismantle that changes the sides the columns serve (`FluidWorldAuthority.columnServed`:
+  each unit's condenser water, reboiler and pumparound cooler utilities, not while it leaves) drops those exchangers'
+  reports and queues their checks for the next tick (`served`, `redesigned`, `request`). A served side's mode change
+  redesigns nothing (`edited`): its asked lines stay the column's.
 - **Set points.** `setpoints(level, origin, values)` takes feed, condenser, reflux, reboiler, steam…, draws…,
   pumparounds…, holds the feed to the design rate and refuses a wrong count. A column that has not run yet takes them on
   its saved design's set points (a stopped unit with no stations), unless it has no operating point or is a vacuum column.
@@ -221,4 +225,4 @@ saves. The same run builds `HeatExchangerReviewWorld` (batch `review-heat`, [hea
   revision changes.
 - **A vacuum column does not start** in the world (`Refusal.VACUUM`), though its assembly checks.
 
-**Snapshot:** `bfb1f9b4c`, 2026-11-30.
+**Snapshot:** `1da737731`, 2026-12-01.

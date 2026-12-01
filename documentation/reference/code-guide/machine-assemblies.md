@@ -203,4 +203,4 @@ Filters: `--tests 'com.wormzjl.icheme.science.assembly.*'`, `--tests 'com.wormzj
 - **The exchanger's lines are not saved on the shell**: a change of control that asks for other lines makes a new
   design, and the old entry is forgotten ([assembly-service.md](assembly-service.md)).
 
-**Snapshot:** `9d6d0d82e`, 2026-11-15.
+**Snapshot:** `1da737731`, 2026-12-01.
