@@ -7,8 +7,8 @@ its sprites (baked albedo, and the LabPBR set of the flat albedo, which a fluid 
 - strainer_body (64 x 64, tiled by the metre): blue epoxy over cast iron, its orange peel and a faint casting texture.
 - strainer_leg (128 x 64, stretched once round the screen leg and once along it): the same coat with the maker's white
   label across the leg, as on the photographed strainers.
-- strainer_cover (64 x 64, stretched once over the cover's face): the cast cover, its raised rim, a recessed field and
-  the blow-off plug's hexagon in the middle (the cover's bolts are polygons or relief nuts of their own)."""
+- strainer_cover (64 x 64, stretched once over the crown of the cover's dome): the blow-off plug on its boss (the cover's
+  flange, dome and nuts are polygons)."""
 from pathlib import Path
 import sys
 
@@ -28,24 +28,24 @@ def strainer_body():
 
 def strainer_leg():
     f = Face(128, 64, BLUE, BLUE_FINISH, 311, grain=6.0)
-    # The label an eighth of the way round from the leg's reference side (across the line), between that side and the
-    # top: towards a viewer beside the line and above it. Two thirds of the way to the cover, clear of the outlet's elbow.
-    f.rect(4, 10, 28, 30, .3, LABEL, lab_finish(.6, 13), 0.8, .4)
-    f.rect(7, 13, 25, 15.5, .4, (40, 44, 90), None, 0, .2)              # the maker's name in blue
-    for k in range(3):
-        y = 18.5 + 3.2 * k
-        f.rect(7, y, 25 - 5 * (k % 2), y + 1.0, .35, INK, None, 0, .2)
+    # The label centred on the leg's reference side (across the line, towards a viewer beside it), split over the
+    # sprite's seam at u = 0; near the cover, clear of the outlet's elbow.
+    for shift in (0, 128):
+        f.rect(shift - 9, 6, shift + 9, 20, .3, LABEL, lab_finish(.6, 13), 0.6, .4)
+        f.rect(shift - 7, 8, shift + 7, 10, .4, (40, 44, 90), None, 0, .2)          # the maker's name in blue
+        for k in range(3):
+            y = 12 + 2.4 * k
+            f.rect(shift - 7, y, shift + 7 - 4 * (k % 2), y + .9, .35, INK, None, 0, .2)
     return f, (6.0, 6.0)
 
 
 def strainer_cover():
     f = Face(64, 64, BLUE, BLUE_FINISH, 317, grain=6.0)
-    f.disc(32, 32, 31.5, 1.6, None, None, 2)                          # the cover's face standing on its rim
-    f.disc(32, 32, 22, -.4, (30, 78, 156), None, 2)                    # the recessed field inside the bolt circle
-    f.disc(32, 32, 9.5, 1.4, None, None, 1.5)                          # the plug's boss
-    f.hexagon(32, 32, 6.5, 3.6, SCREW, STEEL)                         # the blow-off plug
-    f.hexagon(32, 32, 2.6, 2.8, (96, 100, 104), STEEL, .4)            # its square drive, worn round
-    return f, (3.0, 3.0)
+    f.disc(32, 32, 30, 1.0, None, None, 3)                            # the crown of the cover's dome
+    f.disc(32, 32, 19, 2.2, None, None, 2)                            # the plug's boss
+    f.hexagon(32, 32, 14, 5.0, SCREW, STEEL)                          # the blow-off plug
+    f.hexagon(32, 32, 5.5, 3.8, (96, 100, 104), STEEL, .6)            # its square drive, worn round
+    return f, (1.6, 1.6)
 
 
 SPRITES = {"strainer_body": (strainer_body, True), "strainer_leg": (strainer_leg, True), "strainer_cover": (strainer_cover, False)}
