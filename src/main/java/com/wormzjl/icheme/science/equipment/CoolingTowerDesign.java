@@ -17,7 +17,7 @@ final class CoolingTowerDesign extends UnitDesign {
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 0, 0,
                 Orientation.VERTICAL, null, null, null, false,
-                3));
+                4));
         this.natural=natural;
     }
     @Override public double minSize(){return natural?40:8;}
@@ -96,7 +96,7 @@ final class CoolingTowerDesign extends UnitDesign {
         // One ladder up the end wall to the deck's corner, where the stack leaves room to step off; a rest hangs off the wall.
         double level=t.deckHeight(),station=.85;
         double[] x={1,0,0},z={0,0,1},back={-1,0,0},up={0,0,-1};
-        u.climb(new Access.Line(new double[]{w,0,0},z,x,2*station),0,deck,station,station,0);
+        u.climb(new Access.Line(new double[]{w,0,0},z,x,2*station),0,deck,station);
         u.rails(new Access.Line(new double[]{w,0,0},z,x,l),level,0,false,false,station-Access.WALK_THROUGH,station+Access.WALK_THROUGH);
         u.railing(new Access.Line(new double[]{0,0,0},x,up,w),level,0);
         u.railing(new Access.Line(new double[]{w,0,l},back,z,w),level,0);

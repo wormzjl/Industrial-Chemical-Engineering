@@ -15,8 +15,8 @@ import static com.wormzjl.icheme.science.equipment.Mesh.*;
  * <ul>
  * <li>The regenerator: a squat shell with 2:1 heads on a concrete table of four columns on its diagonals, steel lugs at
  * its bottom tangent, tie beams front and back; two ring platforms (the lower 2 m over the bottom tangent, the upper at
- * about 0.45 of the shell) with a manway each, reached by caged ladders on the -x side between the table's columns, offset
- * at a rest platform wherever a climb would pass 9 m ({@link #rests}); the air line rising out of the start-up air heater
+ * about 0.45 of the shell) with a manway each, reached by caged ladders on the -x side between the table's columns
+ * ({@link #rests}); the air line rising out of the start-up air heater
  * in front and turning up into the bottom head, the flue gas line out of the crown.</li>
  * <li>The riser on its stand with bellows, the feed injectors pointing 30° up into it in a ring with their feed and
  * atomising steam ring headers, open towards the regenerated-catalyst standpipe; the stripper over it with its steam ring,
@@ -106,9 +106,8 @@ final class FccConverterBuilder {
 
     /**
      * The regenerator's ring platforms ({@link ProcessUnit#ringAccess}) round its wall, {@code wall} from the axis: from
-     * the ground to each walking level of {@code wanted} (whole metres, rising) a ring from {@code from} to {@code to}, and
-     * a rest platform wherever a caged ladder would climb more than {@link Access#MAX_CLIMB} ({@link Access#climbs}; owner
-     * decision C1 2026-10-18). The ladders alternate between two angles {@link #OFFSET} apart round their rung plane, so
+     * the ground to each walking level of {@code wanted} (whole metres, rising) a ring from {@code from} to {@code to}, with
+     * no rest platforms between (owner 2026-12-01, revoking decision C1). The ladders alternate between two angles {@link #OFFSET} apart round their rung plane, so
      * each section is offset from the next at its rest (the old OSHA 1910.27(d)(2)); the first, from the ground, and a rest
      * over it lie centred between the table's -x columns. A rest is a short arc from the ladder arriving on it to just past
      * the next one; under the shell's bottom tangent, with no wall to bracket to, it stands on a post under each bracket.

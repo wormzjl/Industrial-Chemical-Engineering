@@ -311,9 +311,9 @@ final class CabinHeaterDesign extends UnitDesign {
                     zGrade - Access.WALK_THROUGH - start, zGrade + Access.WALK_THROUGH - start);
             if (ahead.contains(floor)) toFront(u, wallX, side, walk, floor, zBack, start);
             toFront(u, wallX, side, walk, floor, start + length + .6, zRing);
-            // The climb from grade up the walkway's outer edge, resting on posts beyond it where the floor stands over 9 m.
+            // The climb from grade up the walkway's outer edge.
             double zRest = Math.min(zGrade, zGrade - in * 1.2) - .6;
-            u.climb(new Access.Line(new double[]{wallX + side * walk, 0, zRest}, along, outward, 2.4), 0, floor + Access.DECK, zGrade - in * 1.2 - zRest, zGrade - zRest, .15);
+            u.climb(new Access.Line(new double[]{wallX + side * walk, 0, zRest}, along, outward, 2.4), 0, floor + Access.DECK, zGrade - zRest);
             int top = floor;
             var ladderAt = new double[count];
             for (int i = 0; i < count; i++) {

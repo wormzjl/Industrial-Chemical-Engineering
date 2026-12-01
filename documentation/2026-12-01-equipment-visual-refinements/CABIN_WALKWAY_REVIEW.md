@@ -144,6 +144,31 @@ Owner, pointing at the 12 × 48 heater's middle back deck and then at its side: 
 
 Renders: `tmp/equipment-drawings/cabin-final/`, `tmp/cabin-walkway/tex-final/`, sheet `tmp/cabin-walkway/before-after-final.png`.
 
+### No rest platforms anywhere (fifth commit)
+
+Owner: "remove that rule forbidding long ladders", then "Yes, all kinds". Decision C1 (2026-10-18: a rest platform every 9 m of caged ladder, `Access.MAX_CLIMB`, the old OSHA 1910.27 30 ft rule) is revoked, except on columns (below).
+
+- `Access.MAX_CLIMB` is gone. `Access.climbs` returns only the wanted levels and the top. `ProcessUnit.climb` is one walk-through ladder (`climb(run, base, top, at)`); its rest deck, posts and beams went.
+- Callers simplified: adsorber, cabin heater, cooling tower, cyclone, gasifier feed floor, sphere and stirred reactor each lose their rest-platform supports. Also changed: the ebullated bed's bay level (always a metre over the bottom tangent), `HydroprocessingParts.offTangent` (no climb-length condition), and the gasifier's `rests()`, which was removed. Javadoc in the chimney, FCC, trickle bed and vertical heater was updated, and the code guide's `equipment-designs.md` and `cooling-towers.md`.
+- **Columns keep their landings** (owner's choice "Columns keep landings"). Without them, a 0.5 m × 22 m column's single ladder took one back diagonal over its whole height. The nozzle placer then lost every row on that side, and the reflux nozzle ended up against the vessel and past the box (`ShapeRasterizerTest` `nozzlesEndOnBlockFacesWithRoomForAPipe`, `vesselStandsOnTheGroundAndFillsItsBox`). `ColumnStructure.MAX_CLIMB` = 9 is now the column's own constant; the column layouts are as before.
+- Kept: service levels that serve something (column manways, the vertical heater's peep-door rows, the gasifier's decks every 8 m, the FCC's wanted rings). They are not rest platforms. Removing them, as on the cabin heater, would be the owner's call per kind.
+- Layout rows that moved (revisions bumped: adsorber 1 → 2, cyclone 1 → 2, ebullated bed 1 → 2, FCC 1 → 2, trickle bed 1 → 2, gasifier 1 → 2, cooling tower 3 → 4, chimney 2 → 3):
+
+| Kind | Rows moved | Box smaller | Pipe cells changed |
+|---|---|---|---|
+| ADSORBER | 1 | 1 (4.6 × 2: z 17 → 16) | 0 |
+| CYCLONE | 1 | 1 (2.0: x 7 → 5) | 1 (x −2, the box origin only) |
+| EBULLATED_BED_REACTOR | 2 | 0 | 0 |
+| FCC_CONVERTER | 3 | 0 | 0 |
+| FLUIDIZED_BED_GASIFIER | 3 | 0 | 0 |
+| INDUCED_DRAFT_COOLING_TOWER | 3 | 3 (x −2) | 0 |
+| STEEL_STACK | 3 | 0 | 0 |
+| TRICKLE_BED_REACTOR | 1 | 0 | 0 |
+
+The natural draft cooling tower, brick chimney and flare stack rows change only their revision number (same design as a moved kind).
+- Tests changed: `ProcessUnitTest.climbsRestAtMostNineMetresApart` became `climbsStopOnlyAtTheWantedLevels`, `aTallHeaterRestsItsClimbs` became `aTallHeaterClimbsToItsFloorInOne` (no deck under the floor), the per-ladder 9 m assertions were removed from `ProcessUnitTest` and `ShapeRasterizerTest`, and `ColumnStructureTest` reads `ColumnStructure.MAX_CLIMB`. Moved results in `pipe-reflections.csv` (body polygons without pipework, NORMAL / LOW; pipework counts unchanged): cyclone 8854 → 8554 / 8390 → 8090, adsorber 15204 → 14940 / 11532 → 11268, trickle bed 9842 → 9371 / 8077 → 7606, ebullated bed 39281 → 35508 / 30243 → 26334, FCC 62889 → 62208 / 62311 → 61630, gasifier 50956 → 48403 / 41194 → 38641.
+- Renders of the default sizes: `tmp/cabin-walkway/no-rests.png` (adsorber, cyclone, gasifier, induced draft tower, the 38 m steel stack on one ladder).
+
 Vertical heater (read from `VerticalHeaterDesign`, not rendered): RADIANT_OUTLET at floor + 0.5 is reached from the hearth ring, which stops 0.6 m either side of the front. CONVECTION_OUTLET, 0.5–1.5 m over the roof, is reached from the roof deck, whose rail is open at the front. RADIANT_INLET is about 1 m under the roof's edge: only from above. CONVECTION_INLET is 2 m or more over the roof: none. FUEL is from grade.
 
 ## Tests
@@ -165,6 +190,8 @@ Gallery run (layout revision 5, the table rewritten): `test` 2373/2373, `holdGat
 Back-gallery run (layout revision 6, the table rewritten): `test` 2373/2373, `holdGates` 57/57, `equipmentGates` 364/364, all pass.
 
 No-middle-level run (layout revision 7): `test` 2373/2373 and `holdGates` 57/57 pass. `equipmentGates` was 363/364: `ProcessUnitTest.heatersCarryWalkableDecksAndClimbableLadders` asserted the 9 m limit (C1) on the 12 × 40 heater's 10 m climb. The test now exempts the cabin heater as it does the tank, and the class then passes its selected methods. Running the class whole also ran three methods that `left-out.txt` keeps out of the selection. They failed on a gas turbine, a centrifugal compressor and a combustion engine, none of them a cabin heater. Not investigated.
+
+No-rest-platforms run (24 files changed since 569e0c808; selection test 395 classes): `test` 3177/3177, `holdGates` 61/61, `equipmentGates` 364/364, all pass. The first run failed in `ColumnStructureTest`, `ShapeRasterizerTest` (the slim column) and `EquipmentPipeReflectionTest` (the moved body counts). Columns then kept their landings and the counts were updated.
 
 Selection: `node tools/merge-lane/affected.mjs select --since 569e0c808` → test 374/684, holdGates 5/11, equipmentGates 39/39 (598 filter lines), less `LanguageFilesTest` and `UnitTextTest`. Run with `--max-workers=4 -PlaneTests=tmp/cabin-walkway/picks.txt --init-script tools/merge-lane/record.init.gradle`.
 

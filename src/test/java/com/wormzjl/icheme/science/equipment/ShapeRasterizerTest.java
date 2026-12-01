@@ -164,7 +164,7 @@ class ShapeRasterizerTest {
             // Storage (owner request 2026-10-21): the least tank, a mid one turned, the least sphere on its highest legs, the concept sheet's sphere.
             EquipmentShape.storage(Kind.TANK, 4, 4, Heading.NORTH, 0), EquipmentShape.storage(Kind.TANK, 20, 12, Heading.EAST, 0),
             EquipmentShape.storage(Kind.SPHERE, 4, 1, Heading.SOUTH, 8), EquipmentShape.storage(Kind.SPHERE, 14, 1, Heading.NORTH, 2),
-            // The ladder forms with their rest platforms (owner change 2026-10-21): two rests up a tall small tank, one beside a small sphere.
+            // The tall ladder forms (owner change 2026-10-21): up a tall small tank, beside a small sphere.
             EquipmentShape.storage(Kind.TANK, 5, 22, Heading.WEST, 0), EquipmentShape.storage(Kind.SPHERE, 9, 1, Heading.EAST, 8));
 
     /** The drums, columns, units and storage sampled here. */
@@ -1186,7 +1186,6 @@ class ShapeRasterizerTest {
             boolean tank = shape.kind() == Kind.TANK, stair = !tank && shape.diameter() >= SphereDesign.STAIR_SIZE;
             assertEquals(stair ? 1 : 0, unit.woundStairs().size(), shape.toString());
             assertEquals(stair, unit.ladders().isEmpty(), shape.toString());
-            if (!tank) for (var l : unit.ladders()) assertTrue(l.top() - Access.LANDING - l.base() <= Access.MAX_CLIMB + Access.DECK + 1e-9, shape + " climbs from " + l.base());
             if (tank) {
                 assertEquals(1, unit.ladders().size(), "one continuous external ladder: " + shape);
                 assertEquals(0, unit.ladders().getFirst().base(), 0, "tank ladder starts at grade: " + shape);

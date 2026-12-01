@@ -29,8 +29,7 @@ import static com.wormzjl.icheme.science.equipment.Mesh.scale;
  * conveyor on the structure's beams with its spout at the right (-x) end. Each cyclone hangs by four lugs at its
  * cylinder-cone joint on the beams of the row's structure (posts at its ends and between cyclones, X-braced at the back
  * and the ends, the front left open to reach the airlocks); from {@link #PLATFORM} a walkway runs along the front at roof
- * level over the inlet ducts, reached by caged ladders at its right end, a rest platform between them wherever one climb
- * would pass {@link Access#MAX_CLIMB} ({@link #climb}). A bolted hatch on the cylinder (a second from
+ * level over the inlet ducts, reached by a caged ladder at its right end ({@link #climb}). A bolted hatch on the cylinder (a second from
  * 1 m) and an explosion vent on the roof from 0.8 m. Nozzles: gas in at the transition's end or the inlet manifold's
  * front, 0.36 D √N (the inlet's area); gas out after the elbow or from the outlet header's back, 0.5 D √N, both at most
  * 1 m; solids down under the airlock's chute or the conveyor's spout.
@@ -63,7 +62,7 @@ final class CycloneDesign extends UnitDesign {
                 1, 4,
                 Sizes.COMPUTED, MAX_DUST_OUTLET,
                 Orientation.VERTICAL, "cyclone.body", "cyclone.count", "cyclone.dust_outlet", true,
-                1));
+                2));
     }
 
     /** The lowest dust outlet whose solids outlet keeps its pipe block over the ground. */
@@ -349,13 +348,11 @@ final class CycloneDesign extends UnitDesign {
     /**
      * The caged climb from the ground onto the roof walkway at {@code level} (its deck level), whose open end lies on the
      * structure's right-hand face at x {@code face} (the end posts' outer face): the kit's ({@link ProcessUnit#climb}),
-     * walked through onto that end at z; where it is longer than {@link Access#MAX_CLIMB}, its rest platform from 0.75 m
-     * in front of the ladder back to the corner post's back face {@code back}, on posts {@code ps} square, its sections a
-     * deck's width apart. A post behind each section carries it.
+     * walked through onto that end at z, however long (owner 2026-12-01: no rest platforms). A post behind it carries it.
      */
     private static void climb(ProcessUnit u, double face, double z, double back, double level, double ps) {
         var run = new Access.Line(new double[]{face, 0, z - .75}, new double[]{0, 0, 1}, new double[]{-1, 0, 0}, back - z + .75);
-        for (double rest : u.climb(run, 0, level + Access.DECK, .75, .75, ps)) u.post(face - Access.MIN_DECK + .05, z, 0, rest, .1, false);
+        u.climb(run, 0, level + Access.DECK, .75);
         u.post(face + .05, z, 0, level, .1, false);
     }
 

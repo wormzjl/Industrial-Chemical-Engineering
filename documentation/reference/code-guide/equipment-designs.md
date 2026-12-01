@@ -37,7 +37,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 | `ColumnDesign` | A design a simulator's column saved or sent: trays with components, operating point, diameter (`builtDiameter`); `layout`, `of`, `misfit`, `SideNozzle`, `sides` | 138 |
 | `ColumnOperatingPoint` | The input a design was solved at, a fact of the shape: `of`, `fits`, `input`; `MAX_ID` | 167 |
 | `ColumnStructure` | Cladding, platforms at manways, caged ladders, davit; the process nozzles in their stages' bands on their home sides, turning (`Rows`, `order`), `unplaced`, `sides`, `reboiled`; `plan` (`Rooms`); `davitTop`; `LAYOUTS` | 807 |
-| `Access` | Decks, rails, caged ladders and rests (`climbs`, `MAX_CLIMB`, `WALK_THROUGH`), `WoundStair`, player clearances (`PLAYER`, `MIN_DECK`) | 724 |
+| `Access` | Decks, rails, caged ladders (`climbs`, `WALK_THROUGH`), `WoundStair`, player clearances (`PLAYER`, `MIN_DECK`) | 724 |
 | `Manway` | A manway's neck, flange, cover and davit | 92 |
 | **Storage and converters** | | |
 | `TankDesign` | Floating-roof tank on a ringwall: fill height = shell less `FREEBOARD`, wind girder, walkway, stair (`STAIR_SIZE`), the gauge's place, fixed nozzles; `Plan` | 431 |
@@ -87,7 +87,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 - **Storage**: a tank registers open (vents, overflows at its fill height); a sphere is a closed reservoir with a drum's physics.
 - **Desalter on a sheet**: the simulator's `desalter` tile (`DesalterUnit`, `DesalterSizing`) reads the same law: the steady vessel's layers are the oil over a thin water layer (`DesalterField.WATER_LAYER`, 5 % of the volume, as its brine outlet drains the water), on the same `Separation.numbers`.
 - **Desalter**: a closed reservoir on the lying drum's fluid geometry without a boot; its oil outlet (`LIQUID_OUTLET`) registers as `BOOT_HC`, its brine outlet (`BOOT_DRAIN`) as `BOOT_WATER`, its feed as `BULK` (`StructureRegistration.ports`). Its data socket sits on the front saddle 0.2 m under the saddle top; the PSV has the front top flange (F2) and there is no blanketing flange. Its registration carries its grid plan area (`EquipmentShape.gridArea`, D L, into `FluidDeviceSpec.gridArea`), which makes it a desalter to the engine: its store is `ElectricStores.Kind.DESALTER`, rated at the field's power at 150 °C (`DesalterField.rated`), and every terminal cell (`ShapeRasterizer.terminals`, the first `terminal`) is an FE port of that one store. A terminal point must lie in a cell with a surface: a cell the tank fills whole is no block. Its transformer hums (`Noise.Kind.TRANSFORMER`, the `transformer_hum` loop) at 62 dB at 40 kW of field, 10 log10 of the power, silent with no field.
-- **Climbs** rest at most `Access.MAX_CLIMB` apart, columns and units alike (`Access.climbs` splits a longer one evenly).
+- **Climbs** have no rest platforms: a caged ladder runs from deck to deck however long (owner 2026-12-01). `Access.climbs` gives only the wanted levels. Columns alone keep a landing at least every `ColumnStructure.MAX_CLIMB` (9 m), where the ladder changes side, so a slim column keeps nozzle rows free.
 
 ## Laws and constants
 
@@ -110,7 +110,7 @@ In `equipmentGates` unless noted:
 
 | Test | Proves |
 |---|---|
-| `ProcessUnitTest` | Every size of every kind on its grid (`everySize`); nozzles face their fluid and each neck clears at its own largest pipe; free pipe blocks; moving parts are the still parts set going; piston rods hide their ends; decks walked and ladders climbed, a player (`PlayerWalk`) gets off at each landing; rests within `MAX_CLIMB`; the kit pieces; `designsShareOnlyTheKit` |
+| `ProcessUnitTest` | Every size of every kind on its grid (`everySize`); nozzles face their fluid and each neck clears at its own largest pipe; free pipe blocks; moving parts are the still parts set going; piston rods hide their ends; decks walked and ladders climbed, a player (`PlayerWalk`) gets off at each landing; the kit pieces; `designsShareOnlyTheKit` |
 | `ColumnStructureTest` | Platforms, fenced decks, alternating ladders, side nozzles in their bands on their home sides or turned, unplaced nozzles listed, decks and davit clear of the nozzles' rooms, the vapour return with a kettle, trays from a calculator |
 | `AirCoolerBayTest` | The larger bays rate as AIR_COOLER_BAY_PLAN.md says; every bay to 3 by 6 m keeps its face, support and fan speed; every listed bay builds, its fans in whole turns |
 | `ColumnComponentsTest` | What a design requires; member counts in range; the trim count; a design whose nozzle finds no row is not saved |

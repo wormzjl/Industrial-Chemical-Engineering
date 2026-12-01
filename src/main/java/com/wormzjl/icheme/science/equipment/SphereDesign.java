@@ -88,10 +88,8 @@ final class SphereDesign extends UnitDesign {
                 double bottomOd, double bottomDefault) {
         static Plan of(double d, int s) {
             double r = d / 2, wl = Math.max(LEAST_LEG, LEG * d), level = s + d + CROWN;
-            // A small sphere's box reaches past its ladder's cage, past its rest's outer ladder where it needs one.
-            boolean rest = Math.ceil(level - 1e-9) > Access.MAX_CLIMB;
-            double outer = d >= STAIR_SIZE ? r + wl + Access.GAP + Access.WOUND_WIDTH
-                    : Math.max(r + wl + Access.GAP, face(r) + (rest ? Access.MIN_DECK + Access.GAP : Access.GAP) + Access.Climb.REACH);
+            // A small sphere's box reaches past its ladder's cage.
+            double outer = d >= STAIR_SIZE ? r + wl + Access.GAP + Access.WOUND_WIDTH : Math.max(r + wl + Access.GAP, face(r) + Access.GAP + Access.Climb.REACH);
             int n = Math.max(4, 2 * (int) Math.round(Math.PI * d / (2 * LEG_SPACING)));
             double topOd = PipeSizes.od(.1 + .02 * d, .2, .6), bottomOd = PipeSizes.od(.1 + .015 * d, .2, .5);
             // The platform reaches out to where the stair stands half a metre under its walking level.
@@ -259,17 +257,13 @@ final class SphereDesign extends UnitDesign {
 
     /**
      * A small sphere's access ({@link #STAIR_SIZE}): the kit's caged climb ({@link ProcessUnit#climb}) up the back between
-     * two legs, its ladder on the face {@link Plan#face} out, on a post behind each section (and, over
-     * {@link Access#MAX_CLIMB}, its rest on four posts), walked through onto a bridge {@link #BRIDGE} wide from the face
+     * two legs, its ladder on the face {@link Plan#face} out, on a post behind it, walked through onto a bridge {@link #BRIDGE} wide from the face
      * in to the top platform's ring, railed both sides, on a brace from the sphere and the upper section's post.
      */
     private static void ladder(ProcessUnit u, Plan p) {
         double face = Plan.face(p.r), length = 1.5, out = p.a + face;
         var run = new Access.Line(new double[]{p.a + length / 2, 0, out}, new double[]{-1, 0, 0}, new double[]{0, 0, 1}, length);
-        for (double rest : u.climb(run, 0, p.level + Access.DECK, length / 2, length / 2, .15)) {
-            var back = run.at(length / 2, Access.MIN_DECK - .05, 0);
-            u.post(back[0], back[2], 0, rest, .1, false);
-        }
+        u.climb(run, 0, p.level + Access.DECK, length / 2);
         u.post(p.a, out - .05, 0, p.level, .1, false);
         // The bridge along +z from inside the ring's edge to the face; its deck's far side on the run line.
         double from = p.a + p.rp - Access.GAP, bridge = out - from;

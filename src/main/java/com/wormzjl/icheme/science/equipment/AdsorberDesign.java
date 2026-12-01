@@ -25,8 +25,8 @@ import java.util.List;
  * through an actuated ball valve (the survey's two per bed and header level) into a header: feed in at the top left and
  * product out at the bottom left, bare; regeneration gas in at the bottom right and out at the top right, lagged. The
  * platform ({@link ProcessUnit#squareDeck}) joins the beds at their top tangent: grating round a square opening per bed,
- * filled to the cladding, on beams bracketed off the shells, a caged ladder up its back walked through (from a rest
- * platform where the climb is over 9 m, owner decision C1 2026-10-18), portal frames on its edges carrying the top
+ * filled to the cladding, on beams bracketed off the shells, a caged ladder up its back walked through, portal frames
+ * on its edges carrying the top
  * headers. The nozzles are the header ends only (survey): FEED, VENT (0.04 D, to flare), PRODUCT and NITROGEN (purge)
  * at the front, REGENERATION_OUTLET, DRAIN and REGENERATION_INLET at the back, the top header's back end blind.
  */
@@ -44,7 +44,7 @@ final class AdsorberDesign extends UnitDesign {
                 1, 4,
                 Sizes.COMPUTED, 4,
                 Orientation.VERTICAL, "adsorber.diameter", "adsorber.beds", "adsorber.skirt", false,
-                1));
+                2));
     }
 
     /** A new set: two beds, one adsorbing while the other regenerates (survey default 1 + 1). */
@@ -388,17 +388,12 @@ final class AdsorberDesign extends UnitDesign {
     }
 
     /**
-     * The caged ladder up the platform's back, walked through onto it at the opening in its rail ({@link ProcessUnit#climb}):
-     * where it is longer than {@link Access#MAX_CLIMB} (the platform stands under 15 m: one rest at most), its rest
-     * platform behind the back edge from 0.6 m right of the upper section to 0.6 m left of the lower one, 1 m to the left,
-     * on brackets off a beam between two posts, which rise from the ground to that edge's beam.
+     * The caged ladder up the platform's back, walked through onto it at the opening in its rail ({@link ProcessUnit#climb}),
+     * however long (owner 2026-12-01: no rest platforms).
      */
     private static void climb(ProcessUnit u, Plan p) {
-        double a = p.a, z = p.zb, level = p.walk - Access.DECK, offset = 1, x0 = a - .6, x1 = a + offset + .6, post = ProcessUnit.FLANGE_BEAM;
-        for (double rest : u.climb(new Access.Line(new double[]{x0, 0, z}, X, Z, x1 - x0), 0, p.walk, offset + .6, .6, 0)) {
-            for (double x : new double[]{x0 + post / 2, x1 - post / 2}) u.post(x, z - post / 2, 0, level - beam(p.d), post, false);
-            u.beam(new double[]{x0 + post, rest - beam(p.d), z - post}, new double[]{x1 - post, rest, z});
-        }
+        double a = p.a, z = p.zb, x0 = a - .6, x1 = a + 1.6;
+        u.climb(new Access.Line(new double[]{x0, 0, z}, X, Z, x1 - x0), 0, p.walk, .6);
     }
 
     /**
