@@ -842,9 +842,9 @@ public final class LineGeometry {
      * casting, in pipe diameters (OD): flange to flange 3.1 OD + 40 mm, the body's flanges bolted to short spools whose
      * flanges meet the block faces; between them the pot standing across the line, 2.2 OD across, its top 0.8 OD above
      * the line's axis under a bolted cover with a domed middle and a vent plug, nuts standing on its face, its bottom
-     * 4 OD below the axis (0.5 m + 2.2 OD at most), dished to a drain plug. The nozzles flare from the flanges to 1.7 OD
-     * into the pot's head, a little wider than its body, their tops sweeping up to the pot's top and their bottoms down
-     * to its shoulder. Beside a vertical line the
+     * 4 OD below the axis (0.5 m + 2.2 OD at most), dished to a drain plug. The nozzles flare from the flanges to 2 OD
+     * into the pot's head, a little wider than its body: their tops run nearly level, their undersides sweep down in a
+     * deep fillet into the wall. Beside a vertical line the
      * pot stands to the north. A line with no room for the spools takes the body's flanges at the block faces. The pot
      * may stand past the block.
      */
@@ -852,12 +852,12 @@ public final class LineGeometry {
         double od=PipeSizes.outsideOf(key.outside()),t=PipeSizes.flangeThickness(od),hub=PipeSizes.hub(od),rf=PipeSizes.lineFlange(od)/2;
         int a=key.facing()&~1;
         double[] run=step(key.facing()),drop=axis(key.facing())==1?step(NORTH):step(0),up={-drop[0],-drop[1],-drop[2]};
-        var f=new Frame(CENTRE,run,drop);
+        var f=new Frame(CENTRE,run,drop);var w=unit(cross(run,drop));
         // The spools' own flanges are slip-on (no hub): the block face's flange keeps its neck.
         double real=3.1*od+.04,room=3*t+hub+.02,fit=Math.min(real,1-2*room);
         boolean evenFaces=(key.face(a)==0||key.face(a)==key.outside())&&(key.face(a^1)==0||key.face(a^1)==key.outside());
         boolean spools=fit>=.75*real||!evenFaces;
-        double end=spools?fit/2:.5,neck=.55*od,joint=.85*od;
+        double end=spools?fit/2:.5,neck=.55*od,joint=od;
         double rp=Math.min(1.1*od,(end-t-.2*od)/1.06),rh=1.06*rp,top=.95*od,depth=Math.min(4*od,.5+2.2*od);
         joint=Math.min(joint,.9*rh);  // a short body at the block faces has a narrower pot: the nozzles stay inside its head
         // Multiples of four sides, so the necks meet the flanges and the pot vertex to vertex.
@@ -865,15 +865,12 @@ public final class LineGeometry {
         for(int s:new int[]{-1,1}) {
             castFlange(m,f,s,end,t,rf,neck,n,spools||key.connected(s>0?key.facing():key.facing()^1));
             if(!spools)m.flangeBolts(f,od,neck,rf,s*(end-t),-s,Material.BOLT);
-            // The nozzle: a flare that widens slowly from the flange, then fast into the pot's side (the radius goes with
-            // the square of the way in), carried on inside the wall where its rim is hidden.
-            double back=end-t,wall=rh,inside=Math.sqrt(Math.max(0,rh*rh-joint*joint))-.002;
-            for(int k=0;k<4;k++) {
-                double x0=back-(back-wall)*k/4,x1=back-(back-wall)*(k+1)/4;
-                double r0=neck+(joint-neck)*k*k/16.0,r1=neck+(joint-neck)*(k+1)*(k+1)/16.0;
-                if(x0-x1>EPS)m.frustum(f,r0,r1,s*x0,s*x1,n,Material.STRAINER_BODY);
-            }
-            if(wall>inside)m.prism(f,joint,s*inside,s*wall,n,Material.STRAINER_BODY);
+            // The nozzle (owner's crops of the photo): its top runs nearly level into the pot's head while its underside
+            // sweeps down in a deep fillet into the wall; carried on inside the wall where its rim is hidden.
+            double back=end-t,wall=rh,inside=Math.sqrt(Math.max(0,rh*rh-joint*joint))-.002,sink=.8;
+            if(back-wall>EPS)sweptFlare(m,run,up,w,s,back,wall,neck,joint,sink,6,n,Material.STRAINER_BODY);
+            var mouth=new Frame(plus(CENTRE,scale(up,-sink*(joint-neck))),run,up);
+            if(wall>inside)m.prism(mouth,joint,s*inside,s*Math.min(wall,back),n,Material.STRAINER_BODY);
             if(spools) {
                 // The spool's slip-on flange on the body's, a stud through both (one prism a bolt, its ends the two nuts),
                 // then the arm to the block face's flange.
@@ -906,6 +903,59 @@ public final class LineGeometry {
         m.frustum(pot,.62*rc,.3*rc,lid,lid+dome,np,Material.STRAINER_BODY);
         m.disc(pot,.3*rc,lid+dome,np,1,Material.STRAINER_COVER);
         m.flangeBolts(pot,2*rh,.62*rc,.97*rc,lid,1,Material.BOLT);
+    }
+
+    /**
+     * A nozzle flaring along the run on side {@code s} from radius {@code r0} at {@code x0} to {@code r1} at {@code x1}
+     * (distances from the middle), in {@code steps} rings: the radius r0 + (r1 - r0) q^2 a fraction q of the way, the
+     * centre lowered by {@code sink} times the widening, so the top rises only (1 - sink) of it and the underside drops
+     * (1 + sink): a cast nozzle's fillet into a pot. Each facet is the trapezoid between two rings (two parallel sides,
+     * so planar), smooth shaded from the rings' normals.
+     */
+    private static void sweptFlare(Mesh m, double[] run, double[] up, double[] w, int s, double x0, double x1, double r0, double r1, double sink, int steps, int n, Material material) {
+        n = m.detail().sides(n);
+        var x = new double[steps + 1];
+        var r = new double[steps + 1];
+        var c = new double[steps + 1];
+        for (int k = 0; k <= steps; k++) {
+            double q = (double) k / steps;
+            x[k] = s * (x0 + (x1 - x0) * q);
+            r[k] = r0 + (r1 - r0) * q * q;
+            c[k] = -sink * (r[k] - r0);
+        }
+        var point = new double[steps + 1][n + 1][];
+        var normal = new double[steps + 1][n + 1][];
+        for (int k = 0; k <= steps; k++) {
+            int a = Math.max(0, k - 1), b = Math.min(steps, k + 1);
+            for (int i = 0; i <= n; i++) {
+                double angle = 2 * Math.PI * i / n, ca = DeterministicMath.cos(angle), sa = DeterministicMath.sin(angle);
+                double[] e = plus(scale(up, ca), scale(w, sa)), around = plus(scale(up, -sa), scale(w, ca));
+                point[k][i] = plus(CENTRE, plus(scale(run, x[k]), plus(scale(up, c[k]), scale(e, r[k]))));
+                double[] along = plus(scale(run, x[b] - x[a]), plus(scale(up, c[b] - c[a]), scale(e, r[b] - r[a])));
+                var nrm = unit(cross(around, along));
+                if (nrm[0] * e[0] + nrm[1] * e[1] + nrm[2] * e[2] < 0) nrm = scale(nrm, -1);
+                normal[k][i] = nrm;
+            }
+        }
+        for (int k = 0; k < steps; k++)
+            for (int i = 0; i < n; i++) {
+                double[][] corners = {point[k][i], point[k][i + 1], point[k + 1][i + 1], point[k + 1][i]};
+                double[][] normals = {normal[k][i], normal[k][i + 1], normal[k + 1][i + 1], normal[k + 1][i]};
+                double am = 2 * Math.PI * (i + .5) / n;
+                double[] outward = plus(scale(up, DeterministicMath.cos(am)), scale(w, DeterministicMath.sin(am)));
+                double[] face = cross(sub(corners[1], corners[0]), sub(corners[3], corners[0]));
+                if (face[0] * outward[0] + face[1] * outward[1] + face[2] * outward[2] < 0) {
+                    corners = new double[][]{corners[3], corners[2], corners[1], corners[0]};
+                    normals = new double[][]{normals[3], normals[2], normals[1], normals[0]};
+                }
+                double[][] uv = new double[3][];
+                for (int j = 0; j < 3; j++) {
+                    var p = corners[j];
+                    double along = Math.abs((p[0] - CENTRE[0]) * run[0] + (p[1] - CENTRE[1]) * run[1] + (p[2] - CENTRE[2]) * run[2]);
+                    uv[j] = new double[]{(i + (j == 1 || j == 2 ? 1 : 0)) * 2 * Math.PI * r1 / n / material.period(), along / material.period()};
+                }
+                m.imported(corners, new double[][]{corners[0], corners[1], corners[2]}, uv, new double[][]{normals[0], normals[1], normals[2]}, material);
+            }
     }
 
     /**

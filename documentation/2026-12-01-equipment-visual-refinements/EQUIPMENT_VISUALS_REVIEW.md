@@ -105,7 +105,7 @@ Polygons: 50 mm 583 and 150 mm 647, both unchanged; 450 mm 827 to 831. No cell, 
 
 ## 12. The in-line filter as a basket strainer
 
-Owner, 2026-12-01, with a photo of four blue ductile-iron Y-strainers: "refine the in-line filter model so it looks more like this, it can exceed 1 block size"; on two Y-strainer renders: "no you are not following the curves", "nope try harder"; then, with a photo of a blue basket strainer on a horizontal line standing on a concrete block: "make it something like this".
+Owner, 2026-12-01, with a photo of four blue ductile-iron Y-strainers: "refine the in-line filter model so it looks more like this, it can exceed 1 block size"; on two Y-strainer renders: "no you are not following the curves", "nope try harder"; then, with a photo of a blue basket strainer on a horizontal line standing on a concrete block: "make it something like this"; then two crops of the photo's nozzles where they meet the pot.
 
 What the code drew first (`LineGeometry.strainer`): a short grey barrel 1.24 OD across on the pipe through the block, a thin leg at 45 degrees with a small cover.
 
@@ -114,13 +114,13 @@ The photographed basket strainer, read off the photo in pipe diameters (OD): fla
 Change (`LineGeometry.strainer`, `castFlange`, `studs`; the Y-strainer's leg removed):
 
 - Flange to flange 3.1 OD + 40 mm, the body's flanges bolted to short spools with slip-on flanges whose pipes run to the block faces' flanges (one hexagonal prism a stud carries both nuts); where the spools have no room (from about 250 mm) the body's flanges are the block-face joints, with their nuts.
-- The nozzles: from 1.1 OD at the flange, a flare whose radius goes with the square of the way in, to 1.7 OD at the pot's head, carried on inside the wall.
+- The nozzles (the crops): from 1.1 OD at the flange to 2 OD at the pot's head, the radius going with the square of the way in and the centre sinking by 0.8 of the widening, so the top runs nearly level into the head and the underside sweeps down in a deep fillet into the wall (`sweptFlare`: trapezoids between rings, smooth shaded); carried on inside the wall.
 - The pot: its head 1.06 times its body round the nozzles, to 0.95 OD above the axis; a shoulder down to the body, 2.2 OD across (less where a short body leaves no neck), to 4 OD below the axis (0.5 m + 2.2 OD at most), its dished bottom and drain plug.
 - The cover: the pot's flange, a seam, the plate standing a little in, its domed middle with the vent plug (its sprite), its nuts standing on its face.
 - Beside a vertical line the pot stands to the north (the leg's old rule). The pot and its cover may stand past the block; the concrete block of the photo is not drawn (the line's height above the ground is not known to the fitting).
 - Three materials and sprites (`tools/pbr-textures/strainer_textures.py`): `strainer_body` blue epoxy tiled, `strainer_pot` round the pot's body with a small white label across the line, `strainer_cover` the vent plug on the dome's crown. `STRAINER_LEG` and its sprite are gone.
 
-Polygons: 50 mm 209 to 840, 150 mm 273 to 1026, 450 mm 467 to 855: the bolts (the block faces' 128, the spool joints' studs 128, the cover's 96 on 150 mm), the flared nozzles and the pot. No cell, port or layout moves; the pot overhangs the block. Renders: `tmp/equipment-visuals/filter-before-after.png` (before; after front, back and side; 50, 150 and 450 mm) and `tmp/equipment-visuals/filter-photo-view.png` (150 mm from the photo's angle). Compiled and exported; tests not run. Not seen in game.
+Polygons: 50 mm 209 to 910, 150 mm 273 to 1110, 450 mm 467 to 939: the bolts (the block faces' 128, the spool joints' studs 128, the cover's 96 on 150 mm), the flared nozzles and the pot. No cell, port or layout moves; the pot overhangs the block. Renders: `tmp/equipment-visuals/filter-before-after.png` (before; after front, back and side; 50, 150 and 450 mm) and `tmp/equipment-visuals/filter-photo-view.png` (150 mm from the photo's angle). Compiled and exported; tests not run. Not seen in game.
 
 ## 6 and 7. Options for the owner
 
@@ -143,7 +143,7 @@ The first sheets drew the player at 1.8 m but 0.28 m wide (a player is 0.6 m), a
 
 Waiting for the dev client to close, then one run (classes from `node tools/merge-lane/affected.mjs select` after `testClasses`):
 
-- `DrumSurfaceLightTest` (new test `aFacetInAShadedColumnTakesTheLightOfTheCellsItFaces`; the shared-vertex test checks the skin's continuity).
+- `DrumSurfaceLightTest` (new test `aFacetInAShadedColumnTakesTheLightOfTheCellsItFaces`; the shared-vertex test checks the skin's continuity). K-A's run on this branch's base failed `normalDrumQuadsKeepPaintAndGeometryWithIdenticalLightAtSharedVertices` (sky 208 against 219 at a vertex two cells share): item 1 took the skin's facing boost from the baking cell alone. Fixed: `DrumSurfaceLight.skin` now samples each cell's facing light through the same trilinear blend, so a shared vertex reads the same cells from either side. Not run yet.
 - `equipmentGates --tests EquipmentLayoutGoldenTest`: rows of `DESALTER`, `EXCHANGER` and `KETTLE` may move (expected: none for the desalter; the kettle's channel solid and the small exchangers' flanges can add a cell); any moved row is listed here with its old and new value.
 - `ShapeRasterizerTest`, `ProcessUnitTest`, `EquipmentShapeCompatTest`, the services, socket and power-port tests the selection names.
 - Item 10: the line geometry, valve and socket tests the selection names for `ValveGeometry` and `SocketGeometry`.

@@ -196,7 +196,7 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
         return relit(skin, (vertices, vertex) -> {
             int p = vertex + IQuadTransformer.POSITION, n = vertices[vertex + IQuadTransformer.NORMAL];
             return DrumSurfaceLight.skin(pos, Float.intBitsToFloat(vertices[p]), Float.intBitsToFloat(vertices[p + 1]),
-                    Float.intBitsToFloat(vertices[p + 2]), pos.getX(), pos.getY(), pos.getZ(), (byte) n, (byte) (n >> 8), (byte) (n >> 16), light);
+                    Float.intBitsToFloat(vertices[p + 2]), (byte) n, (byte) (n >> 8), (byte) (n >> 16), light);
         });
     }
 

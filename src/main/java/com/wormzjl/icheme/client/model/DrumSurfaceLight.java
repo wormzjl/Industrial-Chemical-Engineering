@@ -74,9 +74,14 @@ public final class DrumSurfaceLight {
         return false;
     }
 
-    /** A drum skin's light at a vertex: the trilinear {@link #sample} at its position, brightened by what its cell {@code (cx, cy, cz)} faces ({@link #facing}). */
-    public static int skin(BlockPos origin, double x, double y, double z, int cx, int cy, int cz, double nx, double ny, double nz, LongToIntFunction lightAt) {
-        return brighter(sample(origin, x, y, z, lightAt), facing(cx, cy, cz, nx, ny, nz, lightAt));
+    /**
+     * A drum skin's light at a vertex with normal (nx, ny, nz): the trilinear {@link #sample} at its position of each
+     * cell's light brightened by what that cell faces ({@link #facing}). Every cell sharing the vertex reads the same
+     * cells, so a shared vertex keeps one light (taking the boost from the baking cell alone split it, 208 against 219,
+     * DrumSurfaceLightTest); facing never darkens a cell, so this is never below {@link #sample}.
+     */
+    public static int skin(BlockPos origin, double x, double y, double z, double nx, double ny, double nz, LongToIntFunction lightAt) {
+        return sample(origin, x, y, z, pos -> facing(BlockPos.getX(pos), BlockPos.getY(pos), BlockPos.getZ(pos), nx, ny, nz, lightAt));
     }
 
     private static int brighter(int a, int b) {
