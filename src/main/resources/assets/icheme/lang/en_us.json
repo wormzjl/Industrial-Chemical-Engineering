@@ -4373,7 +4373,7 @@
   "gui.icheme.control.program.runs_program": "This box runs a program: the form below does not run. Program shows it.",
   "gui.icheme.control.program.empty": "No blocks yet. Pick a block on the palette below, then click the glass to place it. Click an output pin, then an input pin, to wire them.",
   "gui.icheme.control.program.empty_reader": "This box holds no program.",
-  "gui.icheme.control.program.reader": "You may read this program. Only a player who may build here changes it.",
+  "gui.icheme.control.program.reader": "Read only: you may not build here.",
   "gui.icheme.control.program.confirm_simple": "Simple removes this box's program. Press Simple again to remove it, or any other key to keep it.",
   "gui.icheme.control.program.refused": "Not applied: %s",
   "gui.icheme.control.program.moved": "The running program changed since this draft began. Apply replaces it; Revert shows it.",

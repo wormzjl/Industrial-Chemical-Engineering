@@ -490,17 +490,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         return loop;
     }
 
-    /**
-     * The simple form's page keys (brief 5): Simple, latched, and Program; where the box runs a program, a line says the form
-     * does not run.
-     */
+    /** The simple form's page keys (brief 5). */
     private static List<Column.Row> pageKeys(CompoundTag row) {
-        var rows = new ArrayList<Column.Row>();
-        rows.add(new Column.Buttons(List.of(
-                new Column.Button("page:simple", tr("control.program.simple"), true, tr("control.program.simple.hint"), true),
-                new Column.Button("page:program", tr("control.program.program"), true, tr("control.program.program.hint")))));
-        if (ControlProgramPage.holds(row)) rows.add(new Column.Paragraph(tr("control.program.runs_program"), Palette.WARN));
-        return rows;
+        return com.wormzjl.icheme.client.gui.control.ProgramPage.simpleKeys(ControlProgramPage.holds(row), ControlPanelScreen::tr);
     }
 
     private static String sensorHint(CompoundTag input) {

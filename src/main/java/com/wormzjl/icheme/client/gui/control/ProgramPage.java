@@ -2,6 +2,7 @@ package com.wormzjl.icheme.client.gui.control;
 
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
+import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter;
 import com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.Look;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
@@ -59,7 +60,9 @@ public final class ProgramPage {
         var palette = new Rect(5, bottom - paletteH, w - 10, paletteH);
         var glass = new Rect(5, 71, w - 10, Math.max(20, palette.y() - 4 - 71));
         int pw = Math.min(PANEL, glass.w() - 60);
-        var panel = new Rect(glass.right() + 3 - pw, glass.y() - 3, pw, glass.h() + 6);
+        // On the tiny page the panel reaches over the palette's right part too: the glass alone leaves it a few rows.
+        int panelBottom = arrangement == Arrangement.TINY ? palette.bottom() : glass.bottom() + 3;
+        var panel = new Rect(glass.right() + 3 - pw, glass.y() - 3, pw, panelBottom - (glass.y() - 3));
         int lw = arrangement == Arrangement.TINY ? 120 : 176;
         var list = new Rect(10, 72, lw, bottom - 72 - 4);
         var preview = new Rect(lw + 16, 71, w - lw - 21, Math.max(20, bottom - 71 - 34));
@@ -129,6 +132,19 @@ public final class ProgramPage {
     public static Rect panelArea(Layout l) {
         var p = l.panel();
         return new Rect(p.x() + 7, p.y() + 5, p.w() - 12, p.h() - 10);
+    }
+
+    /**
+     * The simple form's page keys, its column's first rows: Simple, latched, and Program; where the box runs a program
+     * ({@code holds}), a line says the form does not run.
+     */
+    public static List<Column.Row> simpleKeys(boolean holds, HeatControlColumn.Texts t) {
+        var rows = new ArrayList<Column.Row>();
+        rows.add(new Column.Buttons(List.of(
+                new Column.Button("page:simple", t.get(KEY + "simple"), true, t.get(KEY + "simple.hint"), true),
+                new Column.Button("page:program", t.get(KEY + "program"), true, t.get(KEY + "program.hint")))));
+        if (holds) rows.add(new Column.Paragraph(t.get(KEY + "runs_program"), Palette.WARN));
+        return rows;
     }
 
     /** The units' tray under the footer's display keys. */
@@ -226,5 +242,90 @@ public final class ProgramPage {
     /** Whether the tiles show their names: on the wide palette. */
     public static boolean captions(Layout l) {
         return l.arrangement() == Arrangement.WIDE;
+    }
+
+    // ---- painting: the screen draws these under its widgets, the renders of tools/heat-gui-renders/ the same ----------------
+
+    /** The status line, the footer's divider and the display keys' tray. */
+    public static void paintFrame(Canvas c, Skin s, Measure m, Layout l, String status, int tone) {
+        s.status(c, l.status(), m.cut(status, l.status().w() - 4), tone);
+        s.hDivider(c, 8, l.w() - 8, l.footer());
+        s.softKeys(c, unitTray(l));
+    }
+
+    /**
+     * The glass: its well, the grid, the program at {@code view}'s frame (the view laid over the well's inside, and fitted there where {@code fit}), {@code empty}'s
+     * lines where the program has no block (null: none), and the zoom keys' tray; returns the well's inside.
+     */
+    public static Rect paintGlass(Canvas c, Skin s, Measure m, Layout l, ProgramDiagram d, ProgramView view, @Nullable String empty, boolean fit) {
+        var box = s.well(c, l.glass());
+        view.layout(box);
+        if (fit) {
+            // The wide page fits left of the panel, so a block selected later is not under it; the view keeps the well's origin.
+            if (l.arrangement() == Arrangement.WIDE) view.layout(new Rect(box.x(), box.y(), box.w() - l.panel().w(), box.h()));
+            view.fit(d.bounds());
+            view.layout(box);
+        }
+        c.clip(box);
+        for (int gy = box.y() + 8; gy < box.bottom(); gy += 16)
+            for (int gx = box.x() + 8; gx < box.right(); gx += 16) c.fill(gx, gy, gx + 1, gy + 1, 0x24FFFFFF);
+        d.draw(c, view.frame());
+        if (d.parts().isEmpty() && empty != null) {
+            int ty = box.y() + 30;
+            for (var line : m.wrap(empty, box.w() - 20)) {
+                c.text(line, box.x() + 10, ty, Palette.MUTED);
+                ty += 10;
+            }
+        }
+        c.unclip();
+        s.softKeys(c, zoomTray(l));
+        return box;
+    }
+
+    /** The palette: an editor's tiles of {@code family} from {@code first} in their well; a reader's line {@code reader}. */
+    public static void paintPalette(Canvas c, Skin s, Measure m, Layout l, boolean editor, int family, int first, @Nullable BlockKinds.Kind armed,
+                                    String reader, HeatControlColumn.Texts t) {
+        if (editor) {
+            var well = s.well(c, tileWell(l));
+            drawTiles(c, m, tiles(l, well, family, first), captions(l), armed, t);
+            return;
+        }
+        var p = l.palette();
+        // Wrapped left of where the tiny page's panel reaches over the palette.
+        int width = (l.tiny() ? l.panel().x() - 4 : p.right()) - p.x() - 10;
+        var lines = m.wrap(reader, width);
+        int shown = Math.min(lines.size(), Math.max(1, (p.h() - 4) / 10)), y = p.y() + (p.h() - shown * 10) / 2;
+        for (int i = 0; i < shown; i++) s.text(c, i == shown - 1 && shown < lines.size() ? m.cut(lines.get(i) + " …", width) : lines.get(i), p.x() + 5, y + 10 * i, Palette.MUTED);
+    }
+
+    /** The panel's door over the glass's right end; its column is drawn after, in {@link #panelArea}. */
+    public static void paintPanel(Canvas c, Skin s, Layout l) {
+        var p = l.panel();
+        c.fill(p.x(), p.y(), p.right(), p.bottom(), 0xFF000000);
+        s.page(c, new Rect(p.x() + 1, p.y(), p.w() - 1, p.h()));
+    }
+
+    /** The templates' preview: the template {@code d} fitted in its well, its hint under it. */
+    public static void paintTemplate(Canvas c, Skin s, Measure m, Layout l, ProgramDiagram d, ProgramView preview, String hint) {
+        var box = s.well(c, l.preview());
+        preview.layout(box);
+        preview.fit(d.bounds());
+        c.clip(box);
+        d.draw(c, preview.frame());
+        c.unclip();
+        int ty = l.preview().bottom() + 6;
+        for (var line : m.wrap(hint, l.preview().w() - 4)) {
+            if (ty + 9 > l.footer() - 2) break;
+            s.text(c, line, l.preview().x() + 2, ty, Palette.TEXT);
+            ty += 10;
+        }
+    }
+
+    /** The frame's keys as the screen's buttons draw them: for a render, where no widget draws. */
+    public static void paintKeys(Canvas c, Skin s, List<Key> keys) {
+        for (var k : keys) {
+            if (k.soft()) s.softKey(c, k.rect(), k.text(), false);
+            else s.button(c, k.rect(), k.text(), k.press(), false);
+        }
     }
 }

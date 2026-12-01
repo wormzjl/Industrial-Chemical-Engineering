@@ -273,7 +273,7 @@ final class ControlProgramPage {
     private final ProgramDiagram.Names names = new ProgramDiagram.Names() {
         @Override
         public String reading(UUID tag) {
-            for (var in : tags(row, "inputs")) if (in.getUUID("id").equals(tag)) return in.getString("label");
+            for (var in : tags(row, "inputs")) if (in.getUUID("id").equals(tag)) return ProgramReadings.id(in.getString("label"));
             return "?";
         }
 
@@ -287,6 +287,12 @@ final class ControlProgramPage {
             return tr(key);
         }
     };
+
+    /** A reading's whole label ({@code L-0007 Hot tank level}), as the panel names it; {@code ?} where the view does not list it. */
+    private String readingLabel(UUID tag) {
+        for (var in : tags(row, "inputs")) if (in.getUUID("id").equals(tag)) return in.getString("label");
+        return "?";
+    }
 
     private String outputLabel(long host) {
         for (var out : tags(row, "outputs")) if (out.getLong("id") == host) return out.getString("label");
@@ -316,12 +322,6 @@ final class ControlProgramPage {
     /** Builds the page's widgets at {@code left}, {@code top}: the frame's keys, the panel's or the list's widgets. */
     void init(int left, int top) {
         var m = GuiCanvas.measure(host.font());
-        view.layout(layout.glass());
-        preview.layout(layout.preview());
-        if (!fitted) {
-            view.fit(diagram(host.font()).bounds());
-            fitted = true;
-        }
         for (var k : ProgramPage.keys(layout, state(), TEXTS)) {
             var r = k.rect();
             var b = new SkinButton(left + r.x(), top + r.y(), r.w(), r.h(), Component.literal(k.text()), p -> act(k.key()), ControlProgramPage::skin)
@@ -362,7 +362,7 @@ final class ControlProgramPage {
         String reading = "";
         List<Dimension> offered = List.of();
         if (node.block() instanceof Block.Tag t) {
-            reading = t.tag().equals(BlockKinds.UNPICKED) ? tr(ProgramPage.KEY + "pick_reading") : names.reading(t.tag());
+            reading = t.tag().equals(BlockKinds.UNPICKED) ? tr(ProgramPage.KEY + "pick_reading") : readingLabel(t.tag());
             for (var r : tags(row, "inputs")) if (r.getUUID("id").equals(t.tag())) offered = ProgramReadings.offered(r.getString("unit"), r.getString("secondUnit"));
         } else if (node.block() instanceof Block.Handle) reading = node.handle() == null ? tr(ProgramPage.KEY + "pick_handle") : names.handle(node.handle());
         var shown = new ArrayList<String>();
@@ -463,59 +463,24 @@ final class ControlProgramPage {
     @Nullable String draw(Canvas c, double x, double y) {
         var s = skin();
         var m = GuiCanvas.measure(host.font());
-        String status = status();
-        s.status(c, layout.status(), m.cut(status, layout.status().w() - 4), tone());
-        s.hDivider(c, 8, layout.w() - 8, layout.footer());
-        s.softKeys(c, ProgramPage.unitTray(layout));
-        String hint = null;
+        ProgramPage.paintFrame(c, s, m, layout, status(), tone());
         if (sub == ProgramPage.Page.TEMPLATES) {
-            hint = list.draw(c, s, x, y);
-            var box = s.well(c, layout.preview());
+            var hint = list.draw(c, s, x, y);
+            var shown = ProgramTemplates.Template.values()[template];
             // The template is drawn as it stands, not as a draft against the box's program.
-            var shownTemplate = ProgramTemplates.of(ProgramTemplates.Template.values()[template]);
-            var d = new ProgramDiagram(new ProgramDiagram.Input(shownTemplate, shownTemplate, Map.of(), names, units(), Set.of(), null, null), m);
-            preview.layout(box);
-            preview.fit(d.bounds());
-            c.clip(box);
-            d.draw(c, preview.frame());
-            c.unclip();
-            var hintText = tr(ProgramTemplates.Template.values()[template].key() + ".hint");
-            int ty = layout.preview().bottom() + 6;
-            for (var line : m.wrap(hintText, layout.preview().w() - 4)) {
-                if (ty + 9 > layout.footer() - 2) break;
-                c.text(line, layout.preview().x() + 2, ty, Palette.TEXT);
-                ty += 10;
-            }
+            var t = ProgramTemplates.of(shown);
+            ProgramPage.paintTemplate(c, s, m, layout, new ProgramDiagram(new ProgramDiagram.Input(t, t, Map.of(), names, units(), Set.of(), null, null), m),
+                    preview, tr(shown.key() + ".hint"));
             return hint;
         }
-        var box = s.well(c, layout.glass());
-        view.layout(box);
         var d = diagram(host.font());
-        c.clip(box);
-        for (int gy = box.y() + 8; gy < box.bottom(); gy += 16)
-            for (int gx = box.x() + 8; gx < box.right(); gx += 16) c.fill(gx, gy, gx + 1, gy + 1, 0x24FFFFFF);
-        d.draw(c, view.frame());
-        if (d.parts().isEmpty()) {
-            int ty = box.y() + 30;
-            for (var line : m.wrap(tr(ProgramPage.KEY + (editing() ? "empty" : "empty_reader")), box.w() - 20)) {
-                c.text(line, box.x() + 10, ty, Palette.MUTED);
-                ty += 10;
-            }
-        }
-        c.unclip();
-        s.softKeys(c, ProgramPage.zoomTray(layout));
-        if (editing()) {
-            var well = s.well(c, ProgramPage.tileWell(layout));
-            ProgramPage.drawTiles(c, m, ProgramPage.tiles(layout, well, family, first), ProgramPage.captions(layout), armed, TEXTS);
-        } else {
-            var p = layout.palette();
-            c.text(m.cut(tr(ProgramPage.KEY + "reader"), p.w() - 10), p.x() + 5, p.y() + p.h() / 2 - 4, Palette.MUTED);
-        }
-        if (panelRows() != null) {
-            var p = layout.panel();
-            c.fill(p.x(), p.y(), p.right(), p.bottom(), 0xFF000000);
-            s.page(c, new Rect(p.x() + 1, p.y(), p.w() - 1, p.h()));
-            panel.placeAll(List.of(panelRows()), m);
+        var box = ProgramPage.paintGlass(c, s, m, layout, d, view, tr(ProgramPage.KEY + (editing() ? "empty" : "empty_reader")), !fitted);
+        fitted = true;
+        ProgramPage.paintPalette(c, s, m, layout, editing(), family, first, armed, tr(ProgramPage.KEY + "reader"), TEXTS);
+        var rows = panelRows();
+        if (rows != null) {
+            ProgramPage.paintPanel(c, s, layout);
+            panel.placeAll(List.of(rows), m);
             var h = panel.draw(c, s, x, y);
             if (h != null) return h;
         }
@@ -526,7 +491,7 @@ final class ControlProgramPage {
                 if (node != null) return node.id() + " — " + tr(node.kind().key());
             }
         }
-        return hint;
+        return null;
     }
 
     /** The status line: an answer or a refusal, the pending Apply, a moved program, a draft's changes, else the box's state. */
@@ -749,7 +714,7 @@ final class ControlProgramPage {
                 var b = glassInside();
                 view.zoom(key.equals("zoom_in") ? ProgramView.STEP : 1 / ProgramView.STEP, b.x() + b.w() / 2.0, b.y() + b.h() / 2.0);
             }
-            case "fit" -> view.fit(diagram(host.font()).bounds());
+            case "fit" -> fitted = false;
             case "tiles:prev" -> first = Math.max(0, first - Math.max(1, ProgramPage.tiles(layout, inset(ProgramPage.tileWell(layout)), family, first).size()));
             case "tiles:next" -> {
                 int shown = ProgramPage.tiles(layout, inset(ProgramPage.tileWell(layout)), family, first).size();

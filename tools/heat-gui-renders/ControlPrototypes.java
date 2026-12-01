@@ -15,8 +15,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Design sheets of the controller's screen (batch 2026-12-01-control-system, CONTROL_SYSTEM_PLAN.md section 7; owner: "start
- * by prototyping the controller"). Nothing here is built: the frame, the glass, the palette and the selection's panel follow
+ * Sheets of the controller's screen (batch 2026-12-01-control-system, CONTROL_SYSTEM_PLAN.md section 7). Sheets 01 to 07 are
+ * the shipped Program page, drawn through the shipped classes by {@link ControlPageSheets} (brief 5). Sheets 08 to 11 are design
+ * sheets (owner: "start by prototyping the controller"), nothing of them built: the frame, the glass, the palette and the
+ * selection's panel follow
  * the process simulator's screen, drawn through the shipped kit in the game font; the program's blocks and wires are drawn
  * here. The readings are illustrative. Magenta numbers are notes for the owner, not part of the screens. Run from the
  * worktree root (JDK 22+ compiles the folder's files):
@@ -37,36 +39,8 @@ public final class ControlPrototypes {
         var jar = Path.of(args.length > 2 ? args[2] : "build/moddev/artifacts/neoforge-21.1.219-client-extra-aka-minecraft-resources.jar");
         HeatDiagramRender.font = Files.exists(jar) ? HeatDiagramRender.GameFont.load(jar) : null;
 
-        SimulatorPrototypes.both(out, "01-program", W, H, (d, s) -> program(d, Layout.WIDE, mix(), "holdTemp", 3, true),
-                "The Program page: a mix temperature held by two valves, the hot tank's level first",
-                List.of("1 Tabs: Simple, Program, Alarms. Simple is lit while the program is still one of the templates; Program always shows the same program as a diagram. 2 Templates: level, pressure and flow valve, cascade, ratio, split range, override, duty and standby, filter changeover.",
-                        "3 The one status display: the controller's state and what limits it. 4 A tag (teal): a reading this controller reaches over its data cables, by its ID; its name stands over it and its place is in its hover. 5 An entry (amber): a value the operator sets, here or on the DCS.",
-                        "6 A block: its inputs at the left, its outputs at the right. Hold has no tuning: under it stands the law it took (native, balance or search). 7 A wire carries a number with its unit, or a state; each shows its value at the last scan.",
-                        "8 Min takes the lower hot flow: the tank's level wins over the temperature. 9 A handle: a set value of an actuator this controller holds. 10 The selected block's panel, over the glass's right end as in the simulator: its entries first, its readings after.",
-                        "11 The palette: families over their blocks. Press a block, then the glass, to place it; press an output pin, then an input pin, to wire. 12 Apply compiles the draft and queues it; the running program stays until the engine answers. Revert drops the draft."));
-        SimulatorPrototypes.both(out, "02-program-logic", W, H, (d, s) -> program(d, Layout.WIDE, filter(), null, 2, false),
-                "Logic on the same page: a filter's pressure drop latches the changeover to the standby filter",
-                List.of("A state's wire is dashed: teal while on, grey while off. The latch stays set until the operator presses Reset, a push button the DCS shows on this controller's faceplate.",
-                        "One output may feed several inputs: the latch opens the standby pair, raises the alarm and, through Not, shuts the duty pair."));
-        var small = new ArrayList<BufferedImage>();
-        small.add(page(624, 344, PanelSkin.LIGHT, (d, s) -> program(d, Layout.COMPACT, mix(), null, 3, false)));
-        small.add(page(464, 254, PanelSkin.DARK, (d, s) -> program(d, Layout.TINY, mix(), null, 3, false)));
-        SimulatorPrototypes.stack(out.resolve("03-small-windows.png"), List.of("1280 by 720 window, scale 2: 624 by 344, the Fit view", "The design minimum, 464 by 254: zoomed in and panned to the temperature loop"), small,
-                List.of("The page takes the window, as the simulator's. Below 480 wide the families fold to one key that steps and the tiles lose their names. Fit shows the whole program; the wheel zooms and a drag on the grid pans."));
-        SimulatorPrototypes.both(out, "04-simple", 464, 254, (d, s) -> simple(d),
-                "The Simple page: the same engine, one loop, no diagram",
-                List.of("Measure and Acts on open a list of the tags and handles this controller reaches. The law is chosen by the engine and shown on the status display, never set. Pressing Program shows this loop as a diagram of one Hold block."));
-        SimulatorPrototypes.single(out, "05-blocks", W, 26 + FAMILIES.size() * 61 + 6, (d, s) -> blockSheet(d),
-                "The block list, by family", List.of());
-        var pickers = new ArrayList<BufferedImage>();
-        pickers.add(page(320, 230, PanelSkin.LIGHT, (d, s) -> picker(d, false)));
-        pickers.add(page(320, 230, PanelSkin.DARK, (d, s) -> picker(d, true)));
-        SimulatorPrototypes.stack(out.resolve("06-pickers.png"), List.of("Measure, or a Tag block: the readings this controller reaches", "Acts on, or a Handle block: the set values it reaches"), pickers,
-                List.of("Both lists hold only what this controller's data cables reach, its own equipment first. The keys filter by kind: pressure, temperature, flow, level, speed, analysis, power, state.",
-                        "A handle has one holder. One that another controller holds is listed with its holder and cannot be chosen."));
-        SimulatorPrototypes.both(out, "07-templates", 624, 344, (d, s) -> templates(d),
-                "Templates: a ready program that asks only for its readings and handles",
-                List.of("The yellow parts are still to pick: press one for its list. Use puts the template in place of the program; from there it is an ordinary program, and the Simple page shows it while it stays one loop."));
+        // Sheets 01 to 07 as shipped (brief 5): drawn through the shipped classes, at every size, light and dark.
+        ControlPageSheets.render(out);
         SimulatorPrototypes.both(out, "08-alarms", 464, 254, (d, s) -> alarms(d),
                 "The Alarms tab: what this controller's Alarm blocks raised",
                 List.of("An alarm is active, returned (the cause is gone, nobody acknowledged it) or acknowledged. Priority 1 is the highest. The same alarms stand on the DCS's Alarms page and drive the beacons on the data network."));
@@ -355,30 +329,6 @@ public final class ControlPrototypes {
         for (int i = 0; i < kinds.length; i++) d.skin.button(d.c, new Rect(10 + i * 30, y, 28, 16), kinds[i], i == 0 ? Skin.Press.CURRENT : Skin.Press.REST, false);
     }
 
-    // ---- The lists a Measure, an Acts on, a Tag or a Handle opens ----
-
-    static void picker(GuiPrototypes.Door d, boolean handles) {
-        d.skin.title(d.c, 10, 10, handles ? "Acts on" : "Measure");
-        kindKeys(d, 28);
-        var box = d.well(new Rect(5, 48, d.w - 10, d.h - 48 - DialogColumns.FOOTER - 22));
-        if (handles) {
-            var cols = List.of(new Col("Handle", 104, false), new Col("Now", 66, true), new Col("Mode", 52, false), new Col("Held by", 70, false));
-            var rows = List.of(new String[]{"FV-0004 flow", "5.14 kg/s", "HAND", "free"}, new String[]{"FV-0004 opening", "62 %", "HAND", "free"},
-                    new String[]{"FV-0005 flow", "2.86 kg/s", "HAND", "free"}, new String[]{"XV-0031 open", "on", "REMOTE", "XC-0005"},
-                    new String[]{"M-0003 speed", "1480 rpm", "AUTO", "M-0003"}, new String[]{"E-0002 outlet", "218.4 °C", "HAND", "free"},
-                    new String[]{"E-0002 duty", "25.3 MW", "HAND", "free"});
-            table(d, box, cols, rows, 0, new int[]{0, 0, 0, Palette.LINE, Palette.LINE, 0, 0});
-        } else {
-            var cols = List.of(new Col("ID", 50, false), new Col("Name", 110, false), new Col("Now", 66, true), new Col("On", 66, false));
-            var rows = List.of(new String[]{"L-0007", "Hot tank level", "34.2 %", "V-101"}, new String[]{"L-0008", "Cold tank level", "61.0 %", "V-102"},
-                    new String[]{"T-0012", "Mix temperature", "64.6 °C", "pipe"}, new String[]{"T-0013", "Hot supply", "90.1 °C", "pipe"},
-                    new String[]{"F-0031", "Hot valve flow", "5.14 kg/s", "FV-0004"}, new String[]{"P-0021", "Filter inlet", "4.82 bar", "pipe"},
-                    new String[]{"A-0002", "Water in crude", "0.42 %", "V-103"});
-            table(d, box, cols, rows, 2, null);
-        }
-        pages(d, d.h - DialogColumns.FOOTER - 19, "1 / 3");
-        GuiPrototypes.dialogFooter(d, "Cancel", "Choose");
-    }
 
     // ---- The Templates page ----
 
@@ -389,25 +339,6 @@ public final class ControlPrototypes {
                 Node.pick("out", "Pick a handle", "Controlled flow", 300, 48, true));
         var wires = List.of(wire("wild", 0, "ratioBlock", 0, 0, null), wire("ratio", 0, "ratioBlock", 1, 150, null), wire("ratioBlock", 0, "out", 0, 0, null));
         return new Program(nodes, wires, List.of(), 416, 110);
-    }
-
-    static void templates(GuiPrototypes.Door d) {
-        frame(d, -1, "FFIC-0006", "Templates: choose one, then give it its readings and handles.", Palette.ACCENT, true, false, 0);
-        int bottom = d.h - 38, lw = 176;
-        String[] names = {"Level valve", "Pressure valve", "Flow valve", "Cascade", "Ratio", "Split range", "Override", "Duty and standby", "Filter changeover", "High-level cut-off"};
-        var choices = new ArrayList<Column.Row>();
-        for (int i = 0; i < names.length; i++) choices.add(new Column.Choice(names[i], null, i == 4, "template:" + i));
-        d.column(List.of(new Column.Group("Templates", "Ready programs", choices)), 10, 72, lw, Map.of());
-        var box = d.well(new Rect(lw + 16, 71, d.w - lw - 21, bottom - 71 - 34));
-        var c = d.c;
-        c.clip(box);
-        for (int y = box.y() + 8; y < box.bottom(); y += 16) for (int x = box.x() + 8; x < box.right(); x += 16) c.fill(x, y, x + 1, y + 1, 0x24FFFFFF);
-        var g = ratio();
-        diagram(new FlowsheetPainter(c, box.x() + (box.w() - g.width()) / 2, box.y() + (box.h() - g.height()) / 2 - 10, 1, 1), g, null);
-        c.unclip();
-        d.skin.text(c, "Ratio: one flow follows another, times a ratio.", lw + 20, bottom - 28, Palette.TEXT);
-        d.skin.text(c, "Needs 1 flow reading and 1 flow handle.", lw + 20, bottom - 17, Palette.MUTED);
-        d.footer(2, "Close", "Use", "°C", "bar", "/s");
     }
 
     // ---- The Alarms tab ----
@@ -652,33 +583,4 @@ public final class ControlPrototypes {
         }
     }
 
-    static void blockSheet(GuiPrototypes.Door d) {
-        d.skin.title(d.c, 10, 10, "Blocks");
-        int y = 26, h = 61;
-        for (var family : FAMILIES) {
-            var box = d.well(new Rect(5, y, d.w - 10, h - 2));
-            d.c.text(family.name(), box.x() + 5, box.y() + box.h() / 2 - 4, Palette.TEXT);
-            for (int k = 0; k < family.tiles().size(); k++) tile(d, box.x() + 64 + k * 68, box.y(), 66, box.h(), family.tiles().get(k), true);
-            y += h;
-        }
-    }
-
-    // ---- The Simple page ----
-
-    static void simple(GuiPrototypes.Door d) {
-        frame(d, 0, "LIC-0002 Hot tank level", "Controlling. Law: balance.", Palette.ACCENT, true, true);
-        int top = 72, half = (d.w - 28) / 2;
-        var left = new ArrayList<Column.Row>();
-        left.add(new Column.Group("Mode", "Hand: the valve keeps the value set on its own page. Auto: this controller holds it.", List.of(
-                new Column.Selector("Mode", new Column.Button("hand", "Hand", true, null, false), new Column.Button("auto", "Auto", true, null, true)))));
-        left.add(new Column.Group("Measure", "The reading this loop holds", List.of(new Column.Buttons(List.of(new Column.Button("measure", "L-0007 Hot tank level", true, null))))));
-        left.add(new Column.Group("Target", "The value the reading is held at", List.of(new Column.Field("target", "Hold at", "%", null))));
-        var right = new ArrayList<Column.Row>();
-        right.add(new Column.Group("Acts on", "The set value this loop writes, and its range", List.of(new Column.Buttons(List.of(new Column.Button("output", "FV-0004 flow", true, null))),
-                new Column.Field("low", "Low", "kg/s", null), new Column.Field("high", "High", "kg/s", null))));
-        right.add(new Column.Group("Readings", "The last scan", List.of(SimulatorPrototypes.meter("Reads", "49.6", "%"), SimulatorPrototypes.meter("Output", "3.42", "kg/s"))));
-        d.column(left, 10, top, half, Map.of("target", "50.0"));
-        d.column(right, 18 + half, top, half, Map.of("low", "0.00", "high", "12.00"));
-        footer(d, true, false);
-    }
 }

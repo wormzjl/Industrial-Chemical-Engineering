@@ -55,6 +55,13 @@ public final class ProgramReadings {
         return List.copyOf(out);
     }
 
+    /** A reading's ID, its label's first word ({@code L-0007} of {@code L-0007 Hot tank level}): what a tag block shows on the glass. */
+    public static String id(String label) {
+        var s = label.strip();
+        int space = s.indexOf(' ');
+        return space < 0 ? s : s.substring(0, space);
+    }
+
     /** A handle kind's word key under {@code gui.icheme.}. */
     public static String kindKey(ControlOutput.Kind kind) {
         return ProgramPage.KEY + "output_kind." + kind.name().toLowerCase(Locale.ROOT);

@@ -132,7 +132,12 @@ public final class ProgramPanel {
             }
             rows.add(new Column.Group(t.get(KEY + "readings"), t.get(KEY + "readings.hint"), readings));
         }
-        return rows;
+        if (e) return rows;
+        // A reader's entries are meters showing what each entry holds.
+        var shown = fields(in.node(), u, in.in());
+        return rows.stream().map(row -> row instanceof Column.Group g ? new Column.Group(g.title(), g.hint(), g.rows().stream()
+                .map(r -> r instanceof Column.Reading m && m.value().isEmpty() && shown.containsKey(m.key())
+                        ? (Column.Row) new Column.Reading(m.key(), m.label(), shown.get(m.key()), m.unit(), m.hint()) : r).toList()) : row).toList();
     }
 
     private static String symbol(Input in) {

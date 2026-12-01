@@ -61,13 +61,6 @@ public final class ProgramPickers {
      */
     public static List<Column.Row> rows(boolean handles, List<Candidate> all, Filter filter, int page, int requested, int pages, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
-        var filters = Filter.values();
-        for (int i = 0; i < filters.length; i += 3) {
-            var keys = new ArrayList<Column.Button>();
-            for (int j = i; j < i + 3; j++)
-                keys.add(new Column.Button("filter:" + filters[j].name(), t.get(filters[j].key()), true, t.get(KEY + "filter.hint"), filters[j] == filter, true));
-            rows.add(new Column.Buttons(keys));
-        }
         var choices = new ArrayList<Column.Row>();
         for (var c : filtered(all, filter)) {
             if (c.holder() == null) choices.add(new Column.Choice(c.label(), c.hint(), c.chosen(), c.key()));
@@ -75,6 +68,14 @@ public final class ProgramPickers {
         }
         if (choices.isEmpty()) choices.add(new Column.Paragraph(t.get(handles ? KEY + "no_handles" : KEY + "no_readings"), Palette.TEXT));
         rows.add(new Column.Group(t.get(handles ? KEY + "pick_handle" : KEY + "pick_reading"), t.get(handles ? KEY + "pick_handle.hint" : KEY + "pick_reading.hint"), choices));
+        // The filter keys under the list: in a small panel the choices come first.
+        var filters = Filter.values();
+        for (int i = 0; i < filters.length; i += 3) {
+            var keys = new ArrayList<Column.Button>();
+            for (int j = i; j < i + 3; j++)
+                keys.add(new Column.Button("filter:" + filters[j].name(), t.get(filters[j].key()), true, t.get(KEY + "filter.hint"), filters[j] == filter, true));
+            rows.add(new Column.Buttons(keys));
+        }
         rows.addAll(ControlColumns.navigation(page, requested, pages, "devices", (k, a) -> t.get(k, a)));
         rows.add(new Column.Buttons(List.of(new Column.Button("back", t.get("control.back"), true, null))));
         return rows;
