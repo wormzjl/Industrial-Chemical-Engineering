@@ -30,6 +30,12 @@ Labels:
 | R6 | The industrial gas turbine package is drawn open (casing, combustors and filter house on legs). The cue asks for an enclosure with louvre bars and roof vent fans. | seen; candidate (an earlier owner decision may have chosen it open; not checked) | Check the prime mover batch's decisions. If none chose it open: an enclosure with louvres, roof fans and doors. |
 | R7 | The gearbox reads as a box: no fins or breather visible; the input and output guards are on one face. | seen; candidate (re-judge after R1) | The cue's split casing with fins and a breather; shafts at different heights or sides. |
 
+## Outcomes
+
+- R1, R3, R7: built by S2 (`ROTATING_TEXTURES_REVIEW.md`), merged 2026-12-01.
+- The service cases (owner, on this review): at the shaft end, on the machine, by S1 (`CASE_PLACEMENT_REVIEW.md`), merged 2026-12-01.
+- R2, R4, R5, R6: S3.
+
 ## Passing (seen)
 
 The motors (finned frame, fan cowl grille, terminal box; the large motor's top-hat cooler), the steam turbines (split
