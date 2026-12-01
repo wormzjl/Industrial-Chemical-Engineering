@@ -16,11 +16,11 @@ the code guide at `60f104f17`) or *candidate* (not yet checked; checked before t
   secant on the last two samples, settled in two to four scans). The player sets a measurement, a target and limits.
   There is no tuning.
 - **Fast and cheap.** A program is evaluated only when one of its inputs changed, at the engine's decision point after
-  a round, in one sorted pass of plain arithmetic. Section 5 lists the eight hacks this rests on, for approval.
+  a round, in one sorted pass of plain arithmetic. Section 5 lists the hacks this rests on, for approval.
 - **Two forms, one engine.** The **simple form** (Measure, Hold at, Acts on) is a template program with its parameters
   shown. "Open as diagram" shows the same program in the **Program page**, the graphical editor.
 - **New equipment.** A composition sensor on pipes and reservoirs (section 9). A constructable electrical substation
-  that dispatches producers and sheds loads on its power circuit (section 10).
+  that meters and switches the power lines on its terminals, dispatches producers and sheds feeders (section 10).
 - **Order.** Seven work packages (section 14): the core model first with every existing result exact, then the
   composition sensor, the editor, the built-in controllers, the substation, the DCS pages, the tutorial.
 - **Owner decisions** are in section 15: the hacks, three simplifications, one saved-format baseline, the unfinished
@@ -124,7 +124,7 @@ Sources: [Rosemount FOUNDATION Fieldbus blocks manual](https://s1-auth.emerson.c
   | Fluid converter | mode, rate, dead band, thresholds |
   | Desalter | interface level, pressure |
   | Alarm beacon | state |
-  | Substation | each producer's target, each consumer's switch |
+  | Substation | each terminal's breaker and priority; the dispatch rule |
 
 - **Handle modes.** HAND: the value on the equipment's own page, as today's saved setting. AUTO: written by the
   equipment's built-in controller. REMOTE: written by a control box. A handle has one holder. A second writer gets
@@ -138,9 +138,10 @@ Sources: [Rosemount FOUNDATION Fieldbus blocks manual](https://s1-auth.emerson.c
   running.
 - **Hosts.** A control box. Equipment with a built-in controller: control valve, shutoff valve, motor, creative motor,
   casing, generator, heat unit, column, still, converter, substation. The DCS and the beacon hold no program.
-- **Visibility.** A controller sees its own equipment's tags and handles always, and every host its data cables reach
-  (`DataBus`, as today). Two additions for approval (H7): a drive sees the machines on its own shaft; a substation
-  sees the members of its own power circuit.
+- **Visibility.** Every link is a physical connection (owner, 2026-12-01: "all need physical connection"). A controller
+  sees its own equipment's tags and handles, a sensor mounted on it included, and every host its data cables reach
+  (`DataBus`, as today). Nothing is read through a shaft, a pipe or a power cable. A substation reads power only at its
+  own terminals (section 10).
 - **Status words.** One set for every path: `OFF`, `HAND`, `CONTROLLING`, `LIMITED LOW`, `LIMITED HIGH`, `NO SIGNAL`,
   `NO DATA LINK`, `HELD BY ...`, `TRIPPED`, `HELD` (the box has no block). Equipment words (`STEAM LIMITED`, ...) stay.
 
@@ -173,8 +174,8 @@ Hacks, each for approval:
   which gives last scan's value. No iteration inside a scan.
 - **H6. Loops across islands.** A sensor on one island and a valve on another run on the balance or search law at
   scans. `NOT SAME PROCESS` goes. The status shows the law in use.
-- **H7. Links without a data cable.** A drive reads the machines on its shaft. A substation reads its power circuit.
-  Everything else needs a data cable.
+- **H7. Withdrawn** (owner, 2026-12-01). It let a drive read its shaft and a substation its power circuit without a
+  data cable. Every link needs a physical connection (section 4).
 - **H8. Readings are reads.** A composition, a power demand and every other new tag is taken from state the engine has
   already committed. No flash, no probe, no solve is run for a reading.
 
@@ -253,7 +254,7 @@ numeric pin. Latches, totalizers, hand values and `Entry` values are saved as fa
 | Handles | Every handle: value, mode, holder | Take to HAND and give back |
 | Alarms | Active and unacknowledged alarms by priority | Acknowledge |
 | Equipment | A generated page per equipment from its handle catalog; the column's Operation door stays | The handles; Start and Stop |
-| Power | Each substation: demand, supply, reserve, members | Priorities, dispatch rule |
+| Power | Each substation: demand, supply, reserve, its terminals | Feeder priorities and breakers, dispatch rule |
 
 One packet family replaces `ColumnCommand` and `ConverterCommand`: a handle write with a request sequence.
 
@@ -263,7 +264,7 @@ One packet family replaces `ColumnCommand` and `ConverterCommand`: a handle writ
 |---|---|---|
 | Control valve | Flow, pressure, level or any tag by search | Adds level (the box's law) and search; `ValveSignal` becomes its program |
 | Automated shutoff valve | Opens above or below a target, with a latch option | The on/off rule becomes `Compare` and `Latch` |
-| Motor, creative motor | Follows its machine's flow or discharge pressure target; or a remote tag (a drum level, a column member pump's required duty) | Reads its own shaft without a cable (H7); a column's member pumps through the column's data port |
+| Motor, creative motor | Follows its machine's flow or discharge pressure target; or a remote tag (a drum level, a column member pump's required duty) | A data cable to the machine, as today; a column's member pumps through the column's data port. Without a cable it runs at its set speed and carries the shaft's load, which needs no signal |
 | Turbine, prime mover | Speed, as now | Its speed and run become handles |
 | Generator | Power target: its circuit's demand, or the substation's share | New. Its driver follows through the shaft demand, as today's governors do (chain control) |
 | Heat unit | Outlet temperature or duty | `HeatControl` stays the native law; its targets become handles |
@@ -294,22 +295,28 @@ A built-in controller in AUTO holds its own handles. A control box that writes o
 
 - **Equipment.** A constructable kind (`rules/equipment.md`, the `models-and-sfx` skill): a transformer bay with a
   power terminal and a data socket, sized by its rated power with the 20 % spare of the design rule.
-- **Scope.** One substation regulates the power circuit it stands on (`PowerGrid`'s compiled circuit). A circuit without
-  one works as today. A second substation on a circuit is refused.
-- **Reads** (H8), for every member: a consumer's demand (the power its unit last booked plus the refill of its store,
-  from `ElectricStores`), a producer's capacity and output, each store's share. A block of another mod: the FE it took
-  or gave over the last period; it cannot be told what to do.
+- **Terminals.** The substation has several power terminals (their count from its size). The player sets each as an
+  **incomer** (a line from producers) or a **feeder** (a line to consumers). Each terminal has a meter and a breaker.
+  All FE passes through the substation: incomers, its bus, feeders. The lines on two terminals are separate circuits;
+  two terminals joined to one circuit are refused (`LOOP`). A circuit with no substation works as today.
+- **Reads at its own terminals** (H8): the FE each incomer gave and each feeder took over the last period, and the FE
+  each feeder asked for and did not get, all by-products of the transfer the grid already does. It reads nothing
+  behind a terminal: one feeder is one load to it, whatever stands on that line. A block of another mod on a line is
+  metered the same way.
 - **Dispatch.** Total demand goes to the producers by one rule: **priority** (the first to its capacity, then the
-  next), **share** (by capacity), or **program** (weights from tags, such as fuel tank levels). Each generator's power
-  target is a handle; its driver follows through its shaft.
-- **Shedding.** With supply below demand, consumers lose supply from the lowest priority up, in place of the rotation
-  that starves all of them. A shed unit says `NO POWER · SHED`.
-- **Transfer.** `PowerGrid.tick` keeps moving FE each tick; on a regulated circuit it follows the substation's table of
-  shares, renewed on the stores' cadence, not at every tick.
+  next), **share** (by capacity), or **program** (weights from tags, such as fuel tank levels). A generator's power
+  target is its own handle, reached over a data cable; its driver follows through its shaft. A producer with no data
+  cable to the substation is not dispatched: it gives what it gives.
+- **Shedding.** With supply below demand, the substation opens feeder breakers from the lowest priority up, in place of
+  the rotation that starves every consumer. The player groups loads by feeder, as in a real plant. Units on an open
+  feeder run their stores down and say `NO POWER`; the feeder says `SHED`.
+- **Transfer.** `PowerGrid.tick` keeps moving FE each tick; through a substation it follows the table of feeder shares,
+  renewed on the stores' cadence, not at every tick.
 - **Limit** (S3, for approval): the substation passes at most its rated power and says `OVERLOAD` above it. No
   transformer loss, no voltage, no reactive power.
 - **Control system.** The substation is a controller with a built-in program (`Dispatch`, `Shed`). It publishes total
-  demand, supply, reserve and each member's values as tags, and raises `OVERLOAD`, `SHEDDING` and `NO RESERVE`.
+  demand, supply, reserve and each terminal's power as tags, and raises `OVERLOAD`, `SHEDDING` and `NO RESERVE`. A
+  unit's own electric power is that unit's tag, read over its data cable.
 
 ## 11. Worked cases
 
@@ -330,7 +337,7 @@ A built-in controller in AUTO holds its own handles. A control box that writes o
    standby**: a pump's `NO POWER` or low discharge pressure for 10 s starts the standby. **Batch dose**: `Totalizer`
    closes a valve at 12 m3. **High-level cut-off**: a level above 90 % latches the feed valve shut.
 6. **Power**: a gas turbine first and a steam turbine second by priority; a generator's weight from its fuel tank
-   level; the air coolers shed before the charge pumps.
+   level; the air coolers' feeder opens before the charge pumps' feeder.
 
 ## 12. What the request did not mention
 
@@ -376,12 +383,12 @@ with numbers, pitfalls, test commands) after this design is validated, and its o
 
 | # | Decision | Recommendation |
 |---|---|---|
-| D1 | The eight hacks H1 to H8 | Approve all |
+| D1 | The hacks H1 to H6 and H8 (H7 withdrawn) | Approve all |
 | D2 | S1: a compound's liquid volume share by ideal mixing | Approve |
 | D3 | S2: no analyser delay | Approve |
 | D4 | S3: a substation with a rated power, no losses | Approve |
 | D5 | Control store baseline 7 | Approve (unreleased) |
 | D6 | Case 3: the measurement the furnace set point follows | Owner names it |
-| D7 | A valve's level without a data cable when it stands on the vessel's own nozzle line | No: a cable, as every other link |
+| D7 | Links without a cable (a valve on a vessel's nozzle line, a drive on its shaft, a substation on its circuit) | **Decided 2026-12-01: none.** Every link needs a physical connection |
 | D8 | Block limits: 64 a box, 16 built in | Approve |
 | D9 | Later batches of section 12 | Keep later |

@@ -17,6 +17,9 @@ Status: **Planned.** The design waits for the owner's decisions (plan section 15
 - 2026-12-01: review of `runtime/control`, `runtime/power`, `runtime/instrument`, the drives and the heat control;
   research; the design written. Branch `claude/controlling-system-standardize-fe51b9`. No code, no test run.
 
+- 2026-12-01: owner, "all need physical connection": hack H7 withdrawn and D7 decided (no link without a cable); the
+  substation redrawn with incomer and feeder terminals, each metered and switched, so it reads power only at itself.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -26,7 +29,7 @@ Status: **Planned.** The design waits for the owner's decisions (plan section 15
 
 ## Open items
 
-- The owner's decisions D1 to D9.
+- The owner's decisions D1 to D6, D8 and D9 (D7 decided 2026-12-01).
 - Three statements marked *candidate* in the plan, checked before their package's brief: a column's drift band and
   solve on a set point change; a pure liquid's volume without a flash; a column member pump's duty on the data bus.
 - A detailed brief and an approval for each work package.
