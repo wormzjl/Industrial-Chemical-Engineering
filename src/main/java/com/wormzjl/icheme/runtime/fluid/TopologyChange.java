@@ -106,11 +106,18 @@ final class TopologyChange {
             // identities and node ids) carries that island's committed junction states and interval endpoint, the warm carry
             // across the replacement, so nothing of it is balanced anew: a plant does not notice a filter placed on a dead-end
             // line beyond its tank. The mint's states are discarded; each carried junction's buffer is sized on its carried
-            // state by the mint's rule (t48's trace of bundled 145).
+            // state by the mint's rule (t48's trace of bundled 145). A heat side the batch restated (a deposit step, batch
+            // 2026-12-01-fouling-step-cold-restart) is the same line whatever its bore and its law's coefficients: the old graph
+            // and the carried interval take its new pipe, and only it, before the junctions and the interval are carried.
             PassiveNetwork graph=replacement.graph();Optional<PassiveIntervalSolver.Result> carried=Optional.empty();
-            var same=originals.stream().filter(old->old.lastResult.isPresent()&&PassiveNetwork.sameLines(old.graph,replacement.graph())).toList();
+            var same=originals.stream().filter(old->old.lastResult.isPresent()&&PassiveNetwork.sameLines(old.graph,replacement.graph(),replacement.restated())).toList();
             // The carry moves to the replacement's compound list by id (V2): its list holds the original's, so nothing is cut.
-            if(same.size()==1){var old=same.get(0);graph=PassiveNetwork.withJunctionStates(replacement.graph(),IslandSets.graph(old.graph,old.model,own),own);carried=old.lastResult.map(r->IslandSets.result(r,old.model,own));}
+            if(same.size()==1) {
+                var old=same.get(0);
+                var from=PassiveNetwork.onPipes(IslandSets.graph(old.graph,old.model,own),replacement.graph(),replacement.restated());
+                graph=PassiveNetwork.withJunctionStates(replacement.graph(),from,own);
+                carried=old.lastResult.map(r->IslandSets.result(r,old.model,own).onPipes(replacement.graph(),replacement.restated()));
+            }
             var island=coordinator.newIsland(new Snapshot(replacement.id(),revision,graph,new IslandClock.Snapshot(online,committed,0,cadence),carried,
                     replacement.held()==null?"WAITING: full solve after topology change":"HELD: "+replacement.held(),fences),own);
             if(replacement.held()!=null){island.capability=replacement.held();island.held=true;}

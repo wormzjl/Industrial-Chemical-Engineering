@@ -38,7 +38,7 @@ public final class PollutionCommands {
                 .then(add)
                 .then(Commands.literal("clear").executes(PollutionCommands::clear))
                 .then(Commands.literal("ledger").executes(PollutionCommands::ledger));
-        event.getDispatcher().register(Commands.literal("icheme").requires(source -> source.hasPermission(2)).then(pollution));
+        event.getDispatcher().register(Commands.literal("icheme").then(pollution.requires(source -> source.hasPermission(2))));
     }
 
     private static PollutionService service(CommandContext<CommandSourceStack> context) {

@@ -59,9 +59,11 @@ class SimulationTimeTest {
         assertTrue(found.isEmpty(),"tick-to-second conversions outside SimulationTime:\n"+String.join("\n",found));
     }
 
-    /** Sites that are not a duration: FE per tick, which stays at the play-time rate (owner T2), and an age in whole play seconds. */
+    /** Sites that are not a process duration: FE per tick, which stays at the play-time rate (owner T2), an age in whole play
+     * seconds, and a command's wait in whole play seconds (the hold report's rate limit counts server ticks). */
     private static final List<String> ALLOWED=List.of(
             "ElectricStores.java: return new FluidView.Power(draw, draw / joulesPerFE() / 20,",
             "ShaftTrains.java: return new View(unit, u.kind(), status, driverSpeed, speed, share, demand, shaft, power, power / jpf / 20,",
-            "ColumnOperation.java: :String.format(Locale.ROOT,\"the %s solve failed (%s), the table of %d s of play ago kept\"");
+            "ColumnOperation.java: :String.format(Locale.ROOT,\"the %s solve failed (%s), the table of %d s of play ago kept\"",
+            "HoldReportCommand.java: source.sendFailure(Component.translatable(\"message.icheme.hold.report.wait\"");
 }

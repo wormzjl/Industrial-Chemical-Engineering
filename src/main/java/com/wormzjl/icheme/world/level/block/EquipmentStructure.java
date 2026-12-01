@@ -572,9 +572,12 @@ public final class EquipmentStructure {
                     .then(Commands.argument("length", IntegerArgumentType.integer(1, (int) EquipmentShape.MAX_TANGENT_LENGTH)).then(support))));
         }
         var unit = Commands.literal("unit").then(at);
-        event.getDispatcher().register(Commands.literal("icheme").requires(source -> source.hasPermission(2))
-                .then(Commands.literal("equipment").then(place).then(column).then(unit))
-                .then(com.wormzjl.icheme.runtime.fluid.HeldDevicesCommand.node()));
+        // The root carries no requirement: Brigadier keeps the first registration's, and /icheme report also serves a
+        // single-player owner. Each operator node requires level 2 on its own (batch 2026-12-01-hold-report).
+        event.getDispatcher().register(Commands.literal("icheme")
+                .then(Commands.literal("equipment").requires(source -> source.hasPermission(2)).then(place).then(column).then(unit))
+                .then(com.wormzjl.icheme.runtime.fluid.HeldDevicesCommand.node().requires(source -> source.hasPermission(2)))
+                .then(com.wormzjl.icheme.runtime.fluid.HoldReportCommand.node()));
     }
 
     private static int place(CommandContext<CommandSourceStack> context, int rows, EquipmentShape.Orientation orientation, int support, EquipmentShape.Heading front, boolean boot,

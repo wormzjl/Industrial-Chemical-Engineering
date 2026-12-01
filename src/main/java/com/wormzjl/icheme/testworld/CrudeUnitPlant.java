@@ -832,8 +832,9 @@ public final class CrudeUnitPlant {
         IChemE.LOGGER.info("review_operation sizing layout condensers={} drum={} support={} reflux_pump={} pumps={} coolers={} charge_pump={} exchanger={} heater={} desalter={} wash_pump={} startup_heater={} below={} above={}",
                 condensers, drumAt.toShortString(), support, refluxAt.toShortString(), pumps, coolers, chargeAt.toShortString(), exchangerAt.toShortString(), heatersAt,
                 desalterAt.toShortString(), washAt.toShortString(), startupAt.toShortString(), layout.below().toShortString(), layout.above().toShortString());
-        // The tower's feed line is the charge line out of the heater.
-        return new Options(SIZED_SCALE, null, ColumnComponents.Condenser.EXCHANGER, s.condenser(), null, s.coolers().getFirst(), null, s.lines().get(CHARGE), steam, 0, 0, false, false, layout,
+        // The tower's feed line is the charge line out of the heater. The pumps turn on motors fed with FE (the flag after the two
+        // zeros; owner, 2026-12-01: no creative motor), each wired to a power source in the drive step (Rig#motorsWired).
+        return new Options(SIZED_SCALE, null, ColumnComponents.Condenser.EXCHANGER, s.condenser(), null, s.coolers().getFirst(), null, s.lines().get(CHARGE), steam, 0, 0, true, false, layout,
                 s.diameter(), s.refluxPump(), s.pumps(), s.coolers(), bores, s.lines(), BEND_COST, preheat, s.designSpecs());
     }
 
@@ -888,6 +889,9 @@ public final class CrudeUnitPlant {
         public final java.util.Map<String, Double> laidBores = new java.util.LinkedHashMap<>();
         /** The units as placed: the condenser's, the trim's, the receiver, the pumps (the reflux pump first), the coolers, the kettle. */
         public final List<Vessel> condensers = new ArrayList<>(), trims = new ArrayList<>(), pumps = new ArrayList<>(), coolers = new ArrayList<>(), motors = new ArrayList<>();
+        /** The sized plant's motors' power sources, one a motor in {@link #motors}' order; empty where the plant wires none. */
+        public final List<BlockPos> motorSources = new ArrayList<>();
+        private boolean motorsWired;
         public Vessel kettle;
         /** The feed line's last pipe where the feed comes from upstream units the caller builds ({@link #layout(boolean)}). */
         public BlockPos feedLine;
@@ -991,6 +995,9 @@ public final class CrudeUnitPlant {
                 bottomsLine = line(column, Role.BOTTOMS, 0, true, null, BOTTOMS);
                 sinks.add(line(exchanger, Role.SHELL_OUTLET, 0, true, sink, RESIDUE));
                 for (var h : heaters) power(h);
+                // The sized plant's motors (owner, 2026-12-01: motors on FE, no creative motor): a motor's terminal box stands
+                // inside its shell, so each gets a source nearby and a power cable to its socket ({@link #motorsWired}).
+                for (var m : motors) motorSources.add(source(m.origin(), 3));
                 // The desalter: fresh water into the wash pump, the brine out to its void, FE at its transformer's terminal box
                 // (every terminal feeds the one store, the field's).
                 if (desalter != null) {
@@ -1150,6 +1157,46 @@ public final class CrudeUnitPlant {
             return at;
         }
 
+        /** A creative power source on a free ground cell {@code distance} or more from {@code near}, its six neighbours free (its sockets). */
+        private BlockPos source(BlockPos near, int distance) {
+            for (int r = distance; r < distance + 24; r++)
+                for (var d : new Direction[]{Direction.WEST, Direction.SOUTH, Direction.NORTH, Direction.EAST}) {
+                    var at = new BlockPos(near.getX(), plant.base.getY(), near.getZ()).relative(d, r);
+                    if (!plant.inside(at) || !plant.level.getBlockState(at).isAir() || plant.reserved.contains(at) || plant.devices.contains(at)) continue;
+                    boolean clear = true;
+                    for (var q : Direction.values())
+                        if (q != Direction.DOWN) clear &= plant.level.getBlockState(at.relative(q)).isAir() && !plant.reserved.contains(at.relative(q)) && !plant.devices.contains(at.relative(q));
+                    if (!clear) continue;
+                    plant.level.setBlock(at, ModBlocks.CREATIVE_POWER.get().defaultBlockState(), Block.UPDATE_ALL);
+                    plant.devices.add(at.immutable());
+                    return at.immutable();
+                }
+            throw new IllegalStateException("No free cell for a power source near " + near.toShortString());
+        }
+
+        /**
+         * The motors' FE (sized plant): once every motor's power socket and every source's sockets are bound, one power cable
+         * from each motor's source to its socket, laid once. True when laid, or with no motor to wire.
+         */
+        public boolean motorsWired() {
+            if (motorsWired || motorSources.isEmpty()) return true;
+            var power = com.wormzjl.icheme.science.equipment.CableMedium.POWER;
+            for (var m : motors) if (PlantBuilder.port(plant, m.origin(), power) == null) return false;
+            for (var at : motorSources)
+                if (!(plant.level.getBlockEntity(at) instanceof com.wormzjl.icheme.world.level.block.entity.CreativePowerBlockEntity s) || s.powerPorts().size() < 6) return false;
+            for (int i = 0; i < motors.size(); i++) {
+                var target = java.util.Objects.requireNonNull(PlantBuilder.port(plant, motors.get(i).origin(), power));
+                var source = (com.wormzjl.icheme.world.level.block.entity.CreativePowerBlockEntity) plant.level.getBlockEntity(motorSources.get(i));
+                var face = source.powerPorts().stream().filter(f -> plant.level.getBlockState(f.cell()).isAir() && f.cell().getY() >= plant.base.getY())
+                        .min(java.util.Comparator.comparingDouble(f -> f.cell().distSqr(target.cell())))
+                        .orElseThrow(() -> new IllegalStateException("No free socket on the motor's power source at " + source.getBlockPos().toShortString()));
+                PlantBuilder.lay(plant, List.of(face, target), power);
+            }
+            motorsWired = true;
+            IChemE.LOGGER.info("review_operation motors wired={} sources={}", motors.size(), motorSources.size());
+            return true;
+        }
+
         /** A creative power source beside {@code vessel}'s terminal box, its burners' and fans' FE (as a player wires one). */
         public void power(Vessel vessel) {
             var cell = ShapeRasterizer.terminal(vessel.shape());
@@ -1162,7 +1209,13 @@ public final class CrudeUnitPlant {
                 plant.devices.add(at);
                 return;
             }
-            throw new IllegalStateException("No room for power beside the " + vessel.shape().kind() + "'s terminal box at " + box.toShortString());
+            var around = new StringBuilder();
+            for (var d : Direction.values()) {
+                var at = box.relative(d);
+                around.append(' ').append(d.getName()).append('=').append(plant.devices.contains(at) ? "device" : plant.reserved.contains(at) ? "reserved"
+                        : plant.level.getBlockState(at).getBlock().getDescriptionId());
+            }
+            throw new IllegalStateException("No room for power beside the " + vessel.shape().kind() + "'s terminal box at " + box.toShortString() + ":" + around);
         }
 
         /** Every heater's coils fire to the tower's feed temperature (FIRING), once their registrations have applied. */
@@ -1766,6 +1819,12 @@ public final class CrudeUnitPlant {
                     if (b == null || b.alarms().contains(com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.NO_POWER)) return false;
                 }
             return true;
+        }
+
+        /** Checks the column's multistructure (the assembly's Check, stored with its report): whether it is complete. */
+        public boolean complete() {
+            var entry = AssemblyService.validate(plant.level, plant.controller());
+            return entry != null && entry.status() == AssemblyStore.Status.COMPLETE;
         }
 
         /** Validates the plant complete and starts its column. */

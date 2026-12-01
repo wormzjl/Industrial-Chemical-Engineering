@@ -55,8 +55,8 @@ public final class IslandCoordinator {
                 throw new IllegalArgumentException("Invalid coordinator settings");
             Objects.requireNonNull(certificates);Objects.requireNonNull(time);
         }
-        /** A job's wall budget where nothing configures one (owner, 2026-11-18: 3 s; config {@code fluid.wallBudgetMilliseconds}), and the adaptive cadence's load measure, 75 % of it. */
-        public static final long DEFAULT_HARD_BUDGET_NANOS=3_000_000_000L,DEFAULT_SOFT_BUDGET_NANOS=DEFAULT_HARD_BUDGET_NANOS*3/4;
+        /** A job's wall budget where nothing configures one (owner, 2026-12-01: 5 s, from 3 s since 2026-11-18; config {@code fluid.wallBudgetMilliseconds}), and the adaptive cadence's load measure, 75 % of it. */
+        public static final long DEFAULT_HARD_BUDGET_NANOS=5_000_000_000L,DEFAULT_SOFT_BUDGET_NANOS=DEFAULT_HARD_BUDGET_NANOS*3/4;
         public static Settings defaults(){return new Settings(DEFAULT_HARD_BUDGET_NANOS,DEFAULT_SOFT_BUDGET_NANOS,64,true,100,CertificatePolicy.defaults());}
         public Settings withCertificates(CertificatePolicy policy){return new Settings(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,policy,time);}
         public Settings withTime(SimulationTime value){return new Settings(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,certificates,value);}
@@ -607,6 +607,15 @@ public final class IslandCoordinator {
     boolean retainsSolver(long id){owned();return require(id).retained!=null;}
     /** Whether a phase hold reproduced on its retry and the island now waits for an input change. For tests. */
     boolean waitsForInputs(long id){owned();return require(id).phaseParked;}
+    /**
+     * Whether the island's hold is unsolvable (batch 2026-12-01-hold-report, plan 2a): held, with no capability limit,
+     * not parked on a reproduced phase hold, and at the top of the retry ladder ({@link #MAXIMUM_RETRY_DOUBLINGS} holds in
+     * a row at the one-tick slice). Neither the player's to solve nor cleared by the retries. False for an unknown island.
+     */
+    public boolean unsolvable(long id) {
+        owned();var island=islands.get(id);
+        return island!=null&&island.held&&island.capability==null&&!island.phaseParked&&island.holdStreak>=MAXIMUM_RETRY_DOUBLINGS;
+    }
     /** Why the island's last closed interval did not certify it, or null; diagnostics only, never a decision. */
     public String certificationRefusal(long id){owned();return require(id).refusal;}
     /**
@@ -1041,12 +1050,16 @@ public final class IslandCoordinator {
      * A replacement island: its identity, its graph and the model it runs on, the network package on its own compound list
      * (batch 2026-11-04-refinery-compounds, V2; null: the change's model). {@code held} is a capability limit the island
      * cannot run past (an island of more than {@link IslandSets#MAXIMUM_COMPOUNDS} compounds, owner decision 2026-11-04): it
-     * holds with that status and solves nothing until a topology change replaces it; null for none.
+     * holds with that status and solves nothing until a topology change replaces it; null for none. {@code restated}: the
+     * pipe ids of the heat sides in its graph whose registrations the batch queued again unchanged (a restate at a deposit
+     * step, batch 2026-12-01-fouling-step-cold-restart), which keep their line ({@code TopologyChange}); empty for none.
+     * Neither saved nor sent.
      */
-    public record Replacement(long id,PassiveNetwork graph,FluidThermodynamics model,String held) {
+    public record Replacement(long id,PassiveNetwork graph,FluidThermodynamics model,String held,Set<Long> restated) {
         public Replacement(long id,PassiveNetwork graph){this(id,graph,null,null);}
         public Replacement(long id,PassiveNetwork graph,FluidThermodynamics model){this(id,graph,model,null);}
-        public Replacement {if(id<=0)throw new IllegalArgumentException("Invalid replacement identity");Objects.requireNonNull(graph);}
+        public Replacement(long id,PassiveNetwork graph,FluidThermodynamics model,String held){this(id,graph,model,held,Set.of());}
+        public Replacement {if(id<=0)throw new IllegalArgumentException("Invalid replacement identity");Objects.requireNonNull(graph);restated=Set.copyOf(restated);}
     }
     /**
      * A batch of events of one tick applied as one change: every affected island holds a fence of at least one of them,

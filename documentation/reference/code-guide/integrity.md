@@ -76,7 +76,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | `science/fluid/network/HeatCurve.Films.fouled`, `PipeResistance.Geometry.narrowed` | The deposit's effect: each film `h/(1 + h Rf)`; the passage less twice `FoulingLaw.thickness`, at least half its bore; the same instance at 0 |
 | `science/equipment/HeatSides.heatSide(..., fouling)`, `HeatUnit.heatSide(double)` | The fouled law of a side: an exchanger's, a kettle's tubes', a still's water side's films; an air cooler's `AirCooled.Air.process`; a convection coil's `1/U' = 1/U + Rf`; a radiant or exhaust coil's heat reads no film (passage only) |
 | `runtime/fluid/PhysicalRegistry.fouling`, `PhysicalFluidTopology.compile(..., fouling)` | The levels the compile reads, from the ledger's facts (`FoulingLaw.level`; none with `fouling.enabled` off); a fouled side's pipe carries the fouled law and the narrowed passage |
-| `Integrity.flushAndRestate`, `Host.restate`, `FluidWorldAuthority.restate` | When a side's level moves (cadence, `set`): the facts to the ledger, then the side's registration again, unchanged, at revision + 1, which recompiles its island |
+| `Integrity.flushAndRestate`, `Host.restate`, `FluidWorldAuthority.restate` | When a side's level moves (cadence, `set`): the facts to the ledger, then the side's registration again, unchanged, at revision + 1, which recompiles its island; the island carries its junctions and committed interval through the level step (`Replacement.restated`) |
 | `HeatControlColumn.deposit` | The heat page's Deposit group (fouling, UA left: the unit's UA over its clean UA), readings only; `FluidView.Heat.fouling`, `ua`, `uaClean`; `Integrity.fouled` says `FOULED` from 0.0005 m²K/W |
 
 ## Flow
@@ -111,7 +111,10 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    level its graph was compiled with (state; on a load, the facts' level, which the restored graph and its pending events
    carry). After the cadence or a `set`, `flushAndRestate` hands the facts to the ledger, then queues one
    `restate` for each side whose level moved; the registry's next compile of that island reads the level from the ledger
-   (`PhysicalRegistry.fouling`). Between steps nothing the solver reads changes; a clean side compiles as before.
+   (`PhysicalRegistry.fouling`). Between steps nothing the solver reads changes; a clean side compiles as before. A
+   restate is the same line: the registry gives each replacement the passages of the sides it restated
+   (`Replacement.restated`), and `TopologyChange` carries the island's junction states and committed interval across the
+   step, the passage's narrowed bore and fouled law swapped in (runtime-registry.md, step 4). The next job starts warm.
 6. The wall's salt: `Record.salt`, kg of salt per m² of the side's
    wetted wall, a fact (`IntegrityFacts.saltLoad`). `booked` moves it by each `DEPOSIT` boundary at the side's passage
    (`sideIdentity`, inverted to the device): the salt record's first used account's moles times the salt's molar mass over
@@ -242,7 +245,8 @@ the answers' lines and the words; `EquipmentNetworkCodecTest` the four payloads;
 and their JSON; `DeviceColumnTest` and `ConstructorColumnTest` the groups and the Repair key at every width.
 `FoulingEffectTest` the films, the passage and each law against plan section 3.2's table; `HeatSideTopologyTest` the fouled
 compile and the levels from the facts; `IntegrityTest` one restate per step after the facts, none on a restore, the switch;
-`SheetSizingTest` a dirty service's design deposit; `IntegrityGameTests` a fouled air cooler moving less heat until its deposit is set back.
+`SheetSizingTest` a dirty service's design deposit; `IntegrityGameTests` a fouled air cooler moving less heat until its deposit is set back;
+`FoulingStepCarryTest` a deposit step that keeps its line (the junction states and the committed interval carried, no cold restart).
 `SurfaceCokingTest` the threshold law's benchmark, its calibration and factor; `HeatSideCokingTest` a hot crude side's
 deposit and its mass in the ledger, a fast side's fines, a distillate or cool side, the deposit never shrinking, the switch.
 
@@ -276,4 +280,4 @@ deposit and its mass in the ledger, a fast side's fines, a distillate or cool si
 - `Placement.edit` returns null for an unchanged registration: a recompile for a compile-only input goes through
   `FluidWorldAuthority.restate`, the flowmeter's way.
 
-**Snapshot:** `12fcece02`, 2026-11-29.
+**Snapshot:** `c23ede15a`, 2026-12-01.

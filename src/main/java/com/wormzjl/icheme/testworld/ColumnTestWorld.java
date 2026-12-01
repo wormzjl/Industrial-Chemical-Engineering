@@ -239,7 +239,8 @@ public final class ColumnTestWorld {
 
     /**
      * The rig's start in its GameTest's order ({@code ColumnOperationReviewWorld.aCrudeColumnRuns}), one step a tick at most:
-     * the valves installed; 20 ticks; every nozzle joined; the charge pump's train compiled, then its set flow and drive held
+     * the valves installed; 20 ticks; every nozzle joined; the column's multistructure checked complete ({@link
+     * CrudeUnitPlant.Rig#complete}, before anything is started: owner, 2026-12-01); the motors' power cables laid ({@link CrudeUnitPlant.Rig#motorsWired}) and the charge pump's train compiled, then its set flow and drive held
      * ({@link CrudeUnitPlant.Rig#holdCharge}), the heaters at their design set points ({@link CrudeUnitPlant.Rig#light}: a
      * built fired heater fires at 300 °C until then, owner 2026-11-25), the plant validated complete and the column started
      * ({@link CrudeUnitPlant.Rig#start}), then the charge drive started and the crude opened ({@link CrudeUnitPlant.Rig#openCrude}):
@@ -256,7 +257,7 @@ public final class ColumnTestWorld {
      * takes about 4 300 ticks in the paced review (run 34), and in a game the ticks do not wait for the solves.
      */
     public static final class Start {
-        public enum Step { VALVES, SETTLE, DRIVE, FUEL, FILL, WARM, FED, DONE, STOPPED }
+        public enum Step { VALVES, SETTLE, CHECK, DRIVE, FUEL, FILL, WARM, FED, DONE, STOPPED }
 
         final CrudeUnitPlant.Rig rig;
         private final Consumer<Boolean> end;
@@ -298,11 +299,16 @@ public final class ColumnTestWorld {
                         if (waited >= 20) {
                             var unjoined = rig.plant.unjoined();
                             if (unjoined != null) failure[0] = "unjoined nozzles: " + unjoined;
-                            else next(Step.DRIVE);
+                            else next(Step.CHECK);
                         }
                     }
+                    case CHECK -> {
+                        // The column's multistructure checked before anything is started (owner, 2026-12-01): a start that
+                        // stops later leaves it checked. Asked again every 20 ticks while a part is not yet in place.
+                        if (waited % 20 == 1 && rig.complete()) next(Step.DRIVE);
+                    }
                     case DRIVE -> {
-                        if (rig.chargeDriven()) {
+                        if (rig.motorsWired() && rig.chargeDriven()) {
                             rig.holdCharge(failure);
                             if (failure[0] == null) rig.light(failure);
                             // The column before the crude: its feed line stands open to the tower from the first tick.
@@ -342,7 +348,7 @@ public final class ColumnTestWorld {
                 return true;
             }
             if (++waited > PATIENCE) {
-                var cold = step == Step.FED ? rig.cold() : null;
+                var cold = step == Step.FED ? rig.cold() : step == Step.CHECK ? "not complete: " + rig.plant.faults() : null;
                 if (cold != null) IChemE.LOGGER.info("column_test_world step={} not reached: {}", name(step), cold);
                 else IChemE.LOGGER.info("column_test_world step={} not reached", name(step));
                 tell(Component.translatable("message.icheme.column_test.stopped", name(step)));

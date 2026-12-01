@@ -122,6 +122,10 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public com.wormzjl.icheme.runtime.instrument.InstrumentService instruments(){owned();return instruments;}
     boolean closed;
     private long lastDebugChat=Long.MIN_VALUE;
+    /** This session's hold lines, the newest {@link HoldReport#HISTORY}, for a hold report; never saved. */
+    private final ArrayDeque<String> holdLines=new ArrayDeque<>();
+    /** The rate limit of the unsolvable-hold notice in chat (batch 2026-12-01-hold-report); never saved. */
+    private final HoldReport.Notice holdNotice=new HoldReport.Notice();
     private MaterialCatalog observedSolidData;
     private String solidPropertyHold;
     private java.util.function.BiConsumer<List<IslandCoordinator.Snapshot>,Map<Long,IslandCoordinator.Metrics>> observer;
@@ -2615,6 +2619,49 @@ public final class FluidWorldAuthority implements AutoCloseable {
         Object node=hold.node()==com.wormzjl.icheme.science.fluid.thermo.ThermoHold.NO_NODE?"unknown":hold.node();String device=where.isEmpty()?"unknown":where;
         IChemE.LOGGER.warn("fluid_island={} dimension={} node={} device={} status=PHASE_HOLD code={} package={} temperature={} pressure={} waits_for_inputs={} detail={} action=Change what the island mixes or the conditions it holds: the network carries one hydrocarbon liquid, one vapour, water and the package's crystals",
                 island,dimension,node,device,hold.reasonKey().substring(com.wormzjl.icheme.science.fluid.thermo.ThermoHold.REASON_PREFIX.length()),hold.packageId(),hold.temperature(),hold.pressure(),parked,hold.getMessage());
+        holdLine(island,runtime.coordinator().observe(island).clock().committedTick(),"PHASE_HOLD device="+device+" waits_for_inputs="+parked+" detail="+hold.getMessage());
+    }
+    /** One hold line into this session's history (a hold report's last section), the oldest dropped past {@link HoldReport#HISTORY}. */
+    private void holdLine(long island,long committed,String status) {
+        holdLines.addLast("fluid_island="+island+" committed_tick="+committed+" online_tick="+topology.onlineTick()+" status="+status);
+        while(holdLines.size()>HoldReport.HISTORY)holdLines.removeFirst();
+    }
+    /** Whether {@code player} may run {@code /icheme report} and is told of an unsolvable hold: level 2, or the single-player owner. */
+    public static boolean mayReport(net.minecraft.server.level.ServerPlayer player) {
+        return player.hasPermissions(2)||player.server.isSingleplayerOwner(player.getGameProfile());
+    }
+    /**
+     * The unsolvable-hold notice (batch 2026-12-01-hold-report, plan 2.1): when a changed island's hold is unsolvable
+     * ({@link IslandCoordinator#unsolvable}), one chat line to each player who may report it, at most once per
+     * {@link HoldReport#NOTICE_TICKS} online ticks for the whole world (island ids change at every replacement).
+     */
+    private void noticeUnsolvable(List<IslandCoordinator.Snapshot> changed) {
+        var coordinator=runtime.coordinator();
+        var held=changed.stream().filter(s->coordinator.unsolvable(s.id())).findFirst().orElse(null);
+        if(held==null)return;
+        var players=server.getPlayerList().getPlayers().stream().filter(FluidWorldAuthority::mayReport).toList();
+        if(players.isEmpty()||!holdNotice.due(topology.onlineTick()))return;
+        String status=held.status().length()>120?held.status().substring(0,120)+"...":held.status();
+        var command=net.minecraft.network.chat.Component.literal("/icheme report").withStyle(style->style.withUnderlined(true).withColor(net.minecraft.ChatFormatting.AQUA)
+                .withClickEvent(new net.minecraft.network.chat.ClickEvent(net.minecraft.network.chat.ClickEvent.Action.SUGGEST_COMMAND,"/icheme report")));
+        var text=net.minecraft.network.chat.Component.translatable("message.icheme.hold.notice",held.id(),status,command);
+        for(var player:players)player.sendSystemMessage(text);
+    }
+    /** An eligible player logged in: the next unsolvable hold is announced at once. */
+    public void holdNoticeReset(){owned();holdNotice.reset();}
+    /**
+     * A hold report of the fluid world now (plan 4.2a), prepared on the server thread for {@link HoldReport.Prepared#write}
+     * on an IO thread; empty, with nothing captured, when no island's hold is unsolvable. The capture is the save's own
+     * ({@link #capture}): it starts no solve and advances no time.
+     */
+    public Optional<HoldReport.Prepared> report(java.nio.file.Path folder,String name,List<String> environment) {
+        owned();var coordinator=runtime.coordinator();
+        var unsolvable=new TreeSet<Long>();for(var s:coordinator.observe())if(coordinator.unsolvable(s.id()))unsolvable.add(s.id());
+        if(unsolvable.isEmpty())return Optional.empty();
+        var captured=capture();
+        java.util.function.Function<Long,List<String>> members=id->{var labels=new ArrayList<String>();for(long device:registry.members(id))labels.add(deviceLabel(device));return labels;};
+        var text=HoldReport.text(environment,captured,unsolvable,id->{try{return coordinator.metrics(id);}catch(RuntimeException gone){return Optional.empty();}},members,List.copyOf(holdLines));
+        return Optional.of(HoldReport.prepare(folder,name,text,captured,this::model));
     }
     /** The world side of {@link FluidPresentation}: ownership, views, loaded block entities and menu delivery. */
     private final class PresentationHost implements FluidPresentation.Host<com.wormzjl.icheme.world.inventory.FluidDeviceMenu> {
@@ -2790,7 +2837,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
     private void published(List<IslandCoordinator.Snapshot> changed) {
         if(observer!=null){var timings=new HashMap<Long,IslandCoordinator.Metrics>();for(var island:changed)runtime.coordinator().metrics(island.id()).ifPresent(m->timings.put(island.id(),m));observer.accept(changed,Map.copyOf(timings));}
         // A phase hold has its own, rate-limited line with the full detail (phaseHeld); every other hold keeps this one.
-        data.setDirty();var ids=new HashSet<Long>();for(var snapshot:changed){ids.add(snapshot.id());if(snapshot.status().startsWith("HELD")&&!snapshot.status().startsWith(com.wormzjl.icheme.runtime.ProcessSolveJobs.PHASE_HOLD))IChemE.LOGGER.warn("fluid_island={} committed_tick={} status={}",snapshot.id(),snapshot.clock().committedTick(),snapshot.status());}
+        data.setDirty();var ids=new HashSet<Long>();for(var snapshot:changed){ids.add(snapshot.id());if(snapshot.status().startsWith("HELD")&&!snapshot.status().startsWith(com.wormzjl.icheme.runtime.ProcessSolveJobs.PHASE_HOLD)){IChemE.LOGGER.warn("fluid_island={} committed_tick={} status={}",snapshot.id(),snapshot.clock().committedTick(),snapshot.status());
+            holdLine(snapshot.id(),snapshot.clock().committedTick(),snapshot.status());}}
+        noticeUnsolvable(changed);
         // Only loaded devices are marked; their bucket presents them. A publication itself pushes nothing.
         for(long island:ids)for(long physical:registry.members(island))markDeviceAndExchangerPartner(physical);
         // A desalter unit's vessel is no island's member: it is presented with its port islands (batch 2026-11-26-desalter-unit).
