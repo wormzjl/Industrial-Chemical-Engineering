@@ -46,7 +46,7 @@
     "solenoid_body": "icheme:block/solenoid_body",
     "solenoid_coil": "icheme:block/solenoid_coil",
     "strainer_body": "icheme:block/strainer_body",
-    "strainer_leg": "icheme:block/strainer_leg",
+    "strainer_pot": "icheme:block/strainer_pot",
     "strainer_cover": "icheme:block/strainer_cover"
   }
 }

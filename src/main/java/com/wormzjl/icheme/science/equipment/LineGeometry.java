@@ -836,76 +836,76 @@ public final class LineGeometry {
 
     /** A Y-strainer: a body on the line, its screen leg 45° down and downstream (the facing), closed by a blind flange. */
     /**
-     * The in-line filter: a cast Y-strainer (batch 2026-12-01-equipment-visual-refinements; owner, with a photo of blue
-     * ductile-iron strainers on vertical lines: "refine the in-line filter model so it looks more like this, it can
-     * exceed 1 block size", then "you are not following the curves" and "try harder"). As the photographed casting: its
-     * body between its own flanges, face to face as EN 558-1 series 1 (2.45 OD + 80 mm), bolted to short spools whose
-     * flanges meet the block faces. The screen leg comes straight out of the inlet flange 30 degrees off the line,
-     * downstream and down (north beside a vertical line), 1.1 OD across and widening to 1.2 OD at its cover 2.15 OD + 30 mm
-     * from the inlet's face: a thick cast flange and cover 1.2 OD across, nuts standing on its face, its domed middle with
-     * the blow-off plug. Opposite the leg the casting draws in to a waist under the inlet and swells into the outlet's
-     * elbow, which turns 60 degrees off the line into the leg's side. A line with no room for the spools takes the body's
-     * flanges at the block faces. The leg and its cover may stand past the block.
+     * The in-line filter: a cast basket strainer (batch 2026-12-01-equipment-visual-refinements; owner, with photos of
+     * blue cast strainers: "refine the in-line filter model so it looks more like this, it can exceed 1 block size",
+     * then, with a photo of a basket strainer on a horizontal line, "make it something like this"). As the photographed
+     * casting, in pipe diameters (OD): flange to flange 3.1 OD + 40 mm, the body's flanges bolted to short spools whose
+     * flanges meet the block faces; between them the pot standing across the line, 2.2 OD across, its top 0.8 OD above
+     * the line's axis under a bolted cover with a domed middle and a vent plug, nuts standing on its face, its bottom
+     * 4 OD below the axis (0.5 m + 2.2 OD at most), dished to a drain plug. The nozzles flare from the flanges to 1.7 OD
+     * into the pot's head, a little wider than its body, their tops sweeping up to the pot's top and their bottoms down
+     * to its shoulder. Beside a vertical line the
+     * pot stands to the north. A line with no room for the spools takes the body's flanges at the block faces. The pot
+     * may stand past the block.
      */
     private static void strainer(Mesh m, Key key) {
         double od=PipeSizes.outsideOf(key.outside()),t=PipeSizes.flangeThickness(od),hub=PipeSizes.hub(od),rf=PipeSizes.lineFlange(od)/2;
-        // A multiple of four sides, so the bends, the leg and the necks meet vertex to vertex.
-        int a=key.facing()&~1,n=(Math.max(16,PipeSizes.sides(1.2*od))+3)/4*4;
-        double[] run=step(key.facing()),drop=axis(key.facing())==1?step(NORTH):step(0);
-        var f=new Frame(CENTRE,run,drop);var w=unit(cross(run,drop));
-        double real=2.45*od+.08,room=3*t+2*hub+.02,fit=Math.min(real,1-2*room);
+        int a=key.facing()&~1;
+        double[] run=step(key.facing()),drop=axis(key.facing())==1?step(NORTH):step(0),up={-drop[0],-drop[1],-drop[2]};
+        var f=new Frame(CENTRE,run,drop);
+        // The spools' own flanges are slip-on (no hub): the block face's flange keeps its neck.
+        double real=3.1*od+.04,room=3*t+hub+.02,fit=Math.min(real,1-2*room);
         boolean evenFaces=(key.face(a)==0||key.face(a)==key.outside())&&(key.face(a^1)==0||key.face(a^1)==key.outside());
         boolean spools=fit>=.75*real||!evenFaces;
-        double end=spools?fit/2:.5,neck=.5*od,throat=.5*od,waist=.4*od,swell=.66*od;
+        double end=spools?fit/2:.5,neck=.55*od,joint=.85*od;
+        double rp=Math.min(1.1*od,(end-t-.2*od)/1.06),rh=1.06*rp,top=.95*od,depth=Math.min(4*od,.5+2.2*od);
+        joint=Math.min(joint,.9*rh);  // a short body at the block faces has a narrower pot: the nozzles stay inside its head
+        // Multiples of four sides, so the necks meet the flanges and the pot vertex to vertex.
+        int n=(Math.max(16,PipeSizes.sides(1.7*od))+3)/4*4,np=(Math.max(20,PipeSizes.sides(2*rh))+3)/4*4;
         for(int s:new int[]{-1,1}) {
-            castFlange(m,f,s,end,t,rf,s<0?throat:neck,n,spools||key.connected(s>0?key.facing():key.facing()^1));
-            // At a block face the body's flange is the line's joint: its nuts stand on its back, as a line flange's do.
-            if(!spools)m.flangeBolts(f,od,s<0?throat:neck,rf,s*(end-t),-s,Material.BOLT);
-        }
-        // The side away from the leg: the throat under the inlet flange draws in to the waist, a third of the way down; the
-        // outlet's neck swells into the elbow, which turns back up the line and 60 degrees over into the leg's side.
-        double back=-(end-t),zWaist=-.34*end,zOut=end-t-Math.max(.02,.15*od),bend=.8*od,turn=Math.PI/3,tilt=Math.PI/6;
-        m.frustum(f,throat,waist,back,zWaist,n,Material.STRAINER_BODY);
-        if(zOut>zWaist)m.prism(f,waist,zWaist,zOut,n,Material.STRAINER_BODY);
-        m.frustum(f,swell,neck,zOut,end-t,n,Material.STRAINER_BODY);
-        m.torus(new Frame(plus(plus(CENTRE,scale(run,zOut)),scale(drop,bend)),scale(w,-1),scale(drop,-1)),bend,swell,0,turn,4,n,Material.STRAINER_BODY);
-        double ct=DeterministicMath.cos(turn),st=DeterministicMath.sin(turn),slope=DeterministicMath.sin(tilt)/DeterministicMath.cos(tilt);
-        double qz=zOut-bend*st,qy=bend*(1-ct),reach=(slope*(qz+end)-qy)/(st+slope*ct);
-        var into=unit(drop[0]*st-run[0]*ct,drop[1]*st-run[1]*ct,drop[2]*st-run[2]*ct);
-        if(reach>EPS)m.frustum(new Frame(plus(plus(CENTRE,scale(run,qz)),scale(drop,qy)),into,w),swell,.45*od,0,reach,n,Material.STRAINER_BODY);
-        if(spools) {
-            // Each spool's flange on the body's, a stud through both (one prism a bolt, its ends the two nuts), its neck,
-            // then the arm to the block face's flange.
-            for(int s:new int[]{-1,1}) {
-                double z0=s*end,z1=s*(end+t),z2=s*(end+t+hub);
-                double seam=s*(end+PipeSizes.FLANGE_SEAM/2);
+            castFlange(m,f,s,end,t,rf,neck,n,spools||key.connected(s>0?key.facing():key.facing()^1));
+            if(!spools)m.flangeBolts(f,od,neck,rf,s*(end-t),-s,Material.BOLT);
+            // The nozzle: a flare that widens slowly from the flange, then fast into the pot's side (the radius goes with
+            // the square of the way in), carried on inside the wall where its rim is hidden.
+            double back=end-t,wall=rh,inside=Math.sqrt(Math.max(0,rh*rh-joint*joint))-.002;
+            for(int k=0;k<4;k++) {
+                double x0=back-(back-wall)*k/4,x1=back-(back-wall)*(k+1)/4;
+                double r0=neck+(joint-neck)*k*k/16.0,r1=neck+(joint-neck)*(k+1)*(k+1)/16.0;
+                if(x0-x1>EPS)m.frustum(f,r0,r1,s*x0,s*x1,n,Material.STRAINER_BODY);
+            }
+            if(wall>inside)m.prism(f,joint,s*inside,s*wall,n,Material.STRAINER_BODY);
+            if(spools) {
+                // The spool's slip-on flange on the body's, a stud through both (one prism a bolt, its ends the two nuts),
+                // then the arm to the block face's flange.
+                double z0=s*end,z1=s*(end+t),seam=s*(end+PipeSizes.FLANGE_SEAM/2);
                 m.prism(f,rf,Math.min(z0,seam),Math.max(z0,seam),n,Material.OPENING);
                 m.prism(f,rf,Math.min(seam,z1),Math.max(seam,z1),n,Material.FLANGE);
                 m.annulus(f,od/2,rf,z1,n,s,Material.FLANGE);
-                m.prism(f,od/2,Math.min(z1,z2),Math.max(z1,z2),PipeSizes.sides(od),Material.PIPE);
-                studs(m,f,od,throat,rf,s*(end-t),s*(end+t));
+                studs(m,f,od,neck,rf,s*(end-t),s*(end+t));
             }
-            lineNozzles(m,key,end+t+hub,od);
         }
-        // The leg from the inlet flange's face (its far side starts at the flange), widening to the cover.
-        double ca=DeterministicMath.cos(tilt),sa=DeterministicMath.sin(tilt),rl=.55*od,rl1=.6*od,length=2.15*od+.03;
-        double tc=Math.max(.018,.1*od),tp=Math.max(.015,.08*od),rc=.6*od+.01,dome=Math.max(.008,.06*od);
-        // The cover and its nuts stay clear of the outlet flange's back (a short body, at the block faces, would meet it).
-        length=Math.min(length,(2*end-t-.04-rc*sa)/ca);
-        var legAxis=unit(run[0]*ca+drop[0]*sa,run[1]*ca+drop[1]*sa,run[2]*ca+drop[2]*sa);
-        var leg=new Frame(plus(CENTRE,scale(run,-end)),legAxis,w);
-        double flange=length-tc-tp;
-        m.band(leg,rl,rl1,rl*slope,flange,n,Material.STRAINER_LEG);
-        // The cover: the leg's cast flange, the seam, the cover plate standing a little in, its domed middle and plug.
-        m.annulus(leg,rl1,rc,flange,n,-1,Material.STRAINER_BODY);
-        m.prism(leg,rc,flange,flange+tc-.003,n,Material.STRAINER_BODY);
-        m.prism(leg,rc*.996,flange+tc-.003,flange+tc+.003,n,Material.OPENING);
-        m.prism(leg,rc*.97,flange+tc+.003,length,n,Material.STRAINER_BODY);
-        m.annulus(leg,.55*rc,.97*rc,length,n,1,Material.STRAINER_BODY);
-        m.frustum(leg,.55*rc,.38*rc,length,length+dome,n,Material.STRAINER_BODY);
-        m.disc(leg,.38*rc,length+dome,n,1,Material.STRAINER_COVER);
-        // Seen from the side as on the photographed strainers: the cover's nuts stand on its face.
-        m.flangeBolts(leg,2*rl1,.55*rc,.97*rc,length,1,Material.BOLT);
+        if(spools)lineNozzles(m,key,end+t,od);
+        // The pot: its head round the nozzles a little wider, its shoulder down to the body (the maker's label on the body,
+        // towards a viewer beside the line), the dished bottom and the drain plug.
+        var pot=new Frame(CENTRE,up,run);
+        double dish=.25*od,rb=.72*rp,head=-1.05*od,shoulder=-1.35*od;
+        m.prism(pot,rh,head,top,np,Material.STRAINER_BODY);
+        m.frustum(pot,rp,rh,shoulder,head,np,Material.STRAINER_BODY);
+        m.band(pot,rp,rp,-depth,shoulder,np,Material.STRAINER_POT);
+        m.frustum(pot,rb,rp,-depth-dish,-depth,np,Material.STRAINER_BODY);
+        m.annulus(pot,0,rb,-depth-dish,np,-1,Material.STRAINER_BODY);
+        double plug=Math.max(.012,.12*od);
+        m.cylinder(pot,plug,-depth-dish-.6*plug,-depth-dish,6,Material.BOLT);
+        // The cover: the pot's flange, the seam, the cover plate standing a little in, its domed middle and vent plug.
+        double tf=Math.max(.02,.12*od),rc=rh+Math.max(.03,.2*od),dome=Math.max(.012,.18*od),lid=top+2*tf;
+        m.annulus(pot,rh,rc,top,np,-1,Material.STRAINER_BODY);
+        m.prism(pot,rc,top,top+tf-.003,np,Material.STRAINER_BODY);
+        m.prism(pot,rc*.996,top+tf-.003,top+tf+.003,np,Material.OPENING);
+        m.prism(pot,rc*.97,top+tf+.003,lid,np,Material.STRAINER_BODY);
+        m.annulus(pot,.62*rc,.97*rc,lid,np,1,Material.STRAINER_BODY);
+        m.frustum(pot,.62*rc,.3*rc,lid,lid+dome,np,Material.STRAINER_BODY);
+        m.disc(pot,.3*rc,lid+dome,np,1,Material.STRAINER_COVER);
+        m.flangeBolts(pot,2*rh,.62*rc,.97*rc,lid,1,Material.BOLT);
     }
 
     /**

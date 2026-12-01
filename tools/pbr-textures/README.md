@@ -147,12 +147,12 @@ python -I tools/pbr-textures/actuator_textures.py tmp/equipment-visuals/tex/spri
 
 Copy the twelve `<name>.png` (no `_flat`) into `src/main/resources/assets/icheme/textures/block/`.
 
-### In-line filter (Y-strainer)
+### In-line filter (basket strainer)
 
 `strainer_textures.py` (batch `2026-12-01-equipment-visual-refinements`) writes the strainer's three sprites: the blue
-epoxy casting (tiled by the metre), the screen leg with the maker's label (128 x 64, once round the leg and along it)
-and the cover's face with its blow-off plug. It imports `Face` from `actuator_textures.py`. Only the baked sprites are
-installed.
+epoxy casting (tiled by the metre), the pot with the maker's small label (128 x 64, once round the pot's body and up it)
+and the crown of the cover's dome with its vent plug. It imports `Face` from `actuator_textures.py`. Only the baked
+sprites are installed.
 
 ```powershell
 python -I tools/pbr-textures/strainer_textures.py tmp/equipment-visuals/strainer-sprites

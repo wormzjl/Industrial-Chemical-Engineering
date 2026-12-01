@@ -107,11 +107,11 @@ public final class Mesh {
         SWITCH_BOX_LID(1, -1), SWITCH_BOX_SIDE(1, -1), SWITCH_BOX_FRONT(1, -1), POSITION_DOME(1, -1), POSITION_DOME_TOP(1, -1),
         SOLENOID_BODY(1, -1), SOLENOID_COIL(1, -1),
         /**
-         * The in-line filter's cast Y-strainer body in blue epoxy (owner's photo, batch 2026-12-01-equipment-visual-refinements):
-         * the casting tiled by the metre, its screen leg with the maker's label stretched round it ({@link Mesh#band}), its
-         * bolted cover's face with the blow-off plug ({@link Mesh#disc}).
+         * The in-line filter's cast basket strainer in blue epoxy (owner's photos, batch 2026-12-01-equipment-visual-refinements):
+         * the casting tiled by the metre, its pot with the maker's label stretched round it ({@link Mesh#band}), the crown of
+         * its cover's dome with the vent plug ({@link Mesh#disc}).
          */
-        STRAINER_BODY(1, -1), STRAINER_LEG(1, -1), STRAINER_COVER(1, -1);
+        STRAINER_BODY(1, -1), STRAINER_POT(1, -1), STRAINER_COVER(1, -1);
 
         private final double period;
         private final int channel;

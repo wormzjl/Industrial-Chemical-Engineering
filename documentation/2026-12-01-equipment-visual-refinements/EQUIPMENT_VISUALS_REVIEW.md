@@ -15,7 +15,7 @@ Batch `2026-12-01-equipment-visual-refinements`, branch `claude/equipment-visual
 | 8 | The desalter's head seam glitches when aimed at | Built: the outline's rims drawn outside the shell (read, test added) |
 | 9 | Drums and columns: outline across the head | Built: vessels on the units' outline framework (`RoundOutline`; read, tests added) |
 | 10 | The automated shutoff valve needs a better model, real references first | Built: the real package (bracket, rack-and-pinion or scotch yoke, switch box, NAMUR solenoid); rendered at 50, 150 and 450 mm |
-| 12 | The in-line filter should look like the owner's photo of Y-strainers, may exceed a block | Built: the photographed casting (30 degree leg out of the inlet flange, waist, outlet lobe, thick bolted cover), bolted to spools, blue epoxy |
+| 12 | The in-line filter should look like the owner's photos (Y-strainers, then a basket strainer), may exceed a block | Built: the photographed basket strainer (tall pot, flared nozzles into its head, bolted domed cover), bolted to spools, blue epoxy |
 | 11 | The valve's texture "looks too cheap" | Built: 12 own sprites (coat, grooves, nameplates, cast caps, die-cast switch box, position indicator, solenoid); rendered with the game's sprites |
 | 7 | Data and FE sockets made the same everywhere, suggested first with drawings | Options K-A, K-B, K-C drawn (K-A recommended: every gland in reach); owner to pick |
 
@@ -103,23 +103,24 @@ Change: twelve own sprites from one height field each (`tools/pbr-textures/actua
 
 Polygons: 50 mm 583 and 150 mm 647, both unchanged; 450 mm 827 to 831. No cell, port or layout moves. A new tool, `tools/equipment-drawings/textured.py`, renders exported geometry with the game's sprites at their own texture coordinates and NeoForge's normal shade, back faces culled; the drawing export now writes each polygon's texture coordinates and normals. Renders: `tmp/equipment-visuals/asv-textures-before-after.png` (before with the game's sprites, after front and back, per size). Compiled and exported; tests not run (another worktree's dev client is open). Not seen in game.
 
-## 12. The in-line filter as a Y-strainer
+## 12. The in-line filter as a basket strainer
 
-Owner, 2026-12-01, with a photo of four blue ductile-iron Y-strainers on vertical lines: "refine the in-line filter model so it looks more like this, it can exceed 1 block size"; on the first render (a straight barrel, a 45 degree leg): "no you are not following the curves"; on the second (a neck and a bend before a 45 degree leg): "nope try harder".
+Owner, 2026-12-01, with a photo of four blue ductile-iron Y-strainers: "refine the in-line filter model so it looks more like this, it can exceed 1 block size"; on two Y-strainer renders: "no you are not following the curves", "nope try harder"; then, with a photo of a blue basket strainer on a horizontal line standing on a concrete block: "make it something like this".
 
 What the code drew first (`LineGeometry.strainer`): a short grey barrel 1.24 OD across on the pipe through the block, a thin leg at 45 degrees with a small cover.
 
-The photographed casting, read off the photo in pipe diameters (OD): flange face to flange face about 2.6 OD (EN 558-1 series 1); the screen leg comes straight out of the inlet flange, about 30 degrees off the line, so its far side is one straight line from the inlet flange's rim to the cover; the leg about 1.1 OD across; the cover 1.2 OD across, its centre about 1.0 OD off the axis and 1.7 OD from the inlet, just clear of the outlet flange, thick (flange and plate), nuts standing on its face; opposite the leg the casting draws in to a waist under the inlet, narrower than the pipe, and swells into a rounded lobe, the outlet's elbow turning into the leg, before the outlet's neck; the body's flanges bolted to the pipes' flanges.
+The photographed basket strainer, read off the photo in pipe diameters (OD): flange to flange about 3.1 OD, bolted to the pipes' flanges; a tall pot across the line, about 2.2 OD across, its top about 0.8 OD above the line's axis, its bottom about 4 OD below it, dished to a drain plug; a thick bolted cover on top with a raised middle; the nozzles flare from the flanges into the pot's head, their tops sweeping up to the cover's flange and their bottoms curving down into the pot, which is a little wider round the nozzles than below.
 
-Change (`LineGeometry.strainer`, `castFlange`, `studs`):
+Change (`LineGeometry.strainer`, `castFlange`, `studs`; the Y-strainer's leg removed):
 
-- Face to face 2.45 OD + 80 mm (0.23 m on 50 mm; 0.49 m on 150 mm, drawn 0.44 m so its spools fit), the body's flanges bolted to short spools whose own flanges meet the block faces (one hexagonal prism a stud carries both nuts, half the facets of two nuts); from about 200 mm, with no room for the spools, the body's flanges are the block-face joints, with their nuts.
-- The leg straight out of the inlet flange's face at 30 degrees, 1.1 OD widening to 1.2 OD, its far side starting at the flange; 2.15 OD + 30 mm to the cover's face, cut short where the cover and its nuts would reach the outlet flange's back (the short body at the block faces, 450 mm).
-- The cover: the leg's cast flange, a seam, the plate standing a little in, its domed middle with the blow-off plug (its sprite), nuts as prisms on its face, as the photo shows them from the side.
-- Opposite the leg: the throat under the inlet flange 1.0 OD drawing in to a 0.8 OD waist a third of the way down; the outlet's neck swelling to 1.32 OD into an elbow (a torus, bend radius 0.8 OD) that turns 60 degrees off the line into the leg's side, tapering into the leg.
-- Three new materials and sprites (`tools/pbr-textures/strainer_textures.py`): `strainer_body` blue epoxy tiled, `strainer_leg` round the leg with the maker's white label on the side across the line, near the cover, `strainer_cover` the plug on the dome's crown.
+- Flange to flange 3.1 OD + 40 mm, the body's flanges bolted to short spools with slip-on flanges whose pipes run to the block faces' flanges (one hexagonal prism a stud carries both nuts); where the spools have no room (from about 250 mm) the body's flanges are the block-face joints, with their nuts.
+- The nozzles: from 1.1 OD at the flange, a flare whose radius goes with the square of the way in, to 1.7 OD at the pot's head, carried on inside the wall.
+- The pot: its head 1.06 times its body round the nozzles, to 0.95 OD above the axis; a shoulder down to the body, 2.2 OD across (less where a short body leaves no neck), to 4 OD below the axis (0.5 m + 2.2 OD at most), its dished bottom and drain plug.
+- The cover: the pot's flange, a seam, the plate standing a little in, its domed middle with the vent plug (its sprite), its nuts standing on its face.
+- Beside a vertical line the pot stands to the north (the leg's old rule). The pot and its cover may stand past the block; the concrete block of the photo is not drawn (the line's height above the ground is not known to the fitting).
+- Three materials and sprites (`tools/pbr-textures/strainer_textures.py`): `strainer_body` blue epoxy tiled, `strainer_pot` round the pot's body with a small white label across the line, `strainer_cover` the vent plug on the dome's crown. `STRAINER_LEG` and its sprite are gone.
 
-Polygons: 50 mm 209 to 735, 150 mm 273 to 927, 450 mm 467 to 767: the elbow (4 segments, about 130 on 150 mm), the spool joints' studs (128) and the cover's nuts. No cell, port or layout moves; the leg and cover overhang the block. Renders: `tmp/equipment-visuals/filter-before-after.png` (before; after front, back and side; 50, 150 and 450 mm) and `tmp/equipment-visuals/filter-photo-view.png` (150 mm turned to the photo's view: a vertical line, inlet at the top). Compiled and exported; tests not run. Not seen in game.
+Polygons: 50 mm 209 to 840, 150 mm 273 to 1026, 450 mm 467 to 855: the bolts (the block faces' 128, the spool joints' studs 128, the cover's 96 on 150 mm), the flared nozzles and the pot. No cell, port or layout moves; the pot overhangs the block. Renders: `tmp/equipment-visuals/filter-before-after.png` (before; after front, back and side; 50, 150 and 450 mm) and `tmp/equipment-visuals/filter-photo-view.png` (150 mm from the photo's angle). Compiled and exported; tests not run. Not seen in game.
 
 ## 6 and 7. Options for the owner
 
