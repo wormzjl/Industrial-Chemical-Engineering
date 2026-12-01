@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.wormzjl.icheme.fluid.support.FluidTestSupport;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
-import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.network.PipeTransfer;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
@@ -50,7 +49,7 @@ class CompositionSensorReadingTest {
 
     private static double expected(FluidThermodynamics.State s, Sensor.Channel c) {
         double[][] n = rows(s);
-        return CompositionReading.value(c, n, volumes(s), MODEL.molecularWeights(), AXIS, r -> MODEL.partialMolarVolumes(s.temperature(), s.pressure(), n, r));
+        return CompositionReading.value(c, n, volumes(s), MODEL.molecularWeights(), AXIS, r -> PartialVolumes.of(MODEL, s.temperature(), s.pressure(), n, r));
     }
 
     @Test
@@ -58,36 +57,30 @@ class CompositionSensorReadingTest {
         var s = flashed();
         var sensor = new Sensor.Installed(new Instrument.Key(5, Sensor.SAMPLE_TAP), new UUID(0x5e, 7), 2, Sensor.Kind.COMPOSITION, List.of(TOLUENE, GAS, CUT));
         Map<UUID, Sensor.Reading> samples = new HashMap<>();
-        boolean enabled = SolverDiagnostics.ENABLED;
-        SolverDiagnostics.ENABLED = true;
-        try {
-            SolverDiagnostics.compositionEvaluations.reset();
-            var readings = Sensor.readComposition(sensor, vessel(s, 100), null, samples, MODEL, AXIS);
-            assertEquals(3, readings.size());
-            assertEquals(3, SolverDiagnostics.compositionEvaluations.sum(), "one evaluation a row, shared by the channels");
-            var channels = List.of(TOLUENE, GAS, CUT);
-            for (int i = 0; i < 3; i++) {
-                var r = readings.get(i);
-                assertEquals(channels.get(i).tag(sensor.instance()), r.instance());
-                assertEquals(Sensor.Kind.COMPOSITION, r.kind());
-                assertEquals(Sensor.SAMPLE_TAP, r.mount());
-                assertEquals(Instrument.Availability.AVAILABLE, r.availability());
-                assertEquals(1, r.span());
-                assertEquals(0, r.secondary());
-                assertEquals(100, r.tick());
-                assertEquals(expected(s, channels.get(i)), r.value(), 0);
-                assertEquals(Sensor.Unit.FRACTION, r.unit());
-                samples.put(r.instance(), r);
-            }
-            SolverDiagnostics.compositionEvaluations.reset();
-            assertEquals(readings, Sensor.readComposition(sensor, vessel(s, 100), null, samples, MODEL, AXIS), "the same tick, the same readings");
-            assertEquals(0, SolverDiagnostics.compositionEvaluations.sum(), "no second evaluation of one committed state");
-            var later = Sensor.readComposition(sensor, vessel(s, 200), null, samples, MODEL, AXIS);
-            assertEquals(3, SolverDiagnostics.compositionEvaluations.sum());
-            assertEquals(200, later.getFirst().tick());
-        } finally {
-            SolverDiagnostics.ENABLED = enabled;
+        PartialVolumes.resetEvaluations();
+        var readings = Sensor.readComposition(sensor, vessel(s, 100), null, samples, MODEL, AXIS);
+        assertEquals(3, readings.size());
+        assertEquals(3, PartialVolumes.evaluations(), "one evaluation a row, shared by the channels");
+        var channels = List.of(TOLUENE, GAS, CUT);
+        for (int i = 0; i < 3; i++) {
+            var r = readings.get(i);
+            assertEquals(channels.get(i).tag(sensor.instance()), r.instance());
+            assertEquals(Sensor.Kind.COMPOSITION, r.kind());
+            assertEquals(Sensor.SAMPLE_TAP, r.mount());
+            assertEquals(Instrument.Availability.AVAILABLE, r.availability());
+            assertEquals(1, r.span());
+            assertEquals(0, r.secondary());
+            assertEquals(100, r.tick());
+            assertEquals(expected(s, channels.get(i)), r.value(), 0);
+            assertEquals(Sensor.Unit.FRACTION, r.unit());
+            samples.put(r.instance(), r);
         }
+        PartialVolumes.resetEvaluations();
+        assertEquals(readings, Sensor.readComposition(sensor, vessel(s, 100), null, samples, MODEL, AXIS), "the same tick, the same readings");
+        assertEquals(0, PartialVolumes.evaluations(), "no second evaluation of one committed state");
+        var later = Sensor.readComposition(sensor, vessel(s, 200), null, samples, MODEL, AXIS);
+        assertEquals(3, PartialVolumes.evaluations());
+        assertEquals(200, later.getFirst().tick());
         // An empty vessel, and a sensor without channels.
         assertEquals(Instrument.Availability.UNAVAILABLE, Sensor.readComposition(sensor, new FluidView(5, 0, 300, 300, "EMPTY", null, 0, List.of()), null, Map.of(), MODEL, AXIS).getFirst().availability());
         assertEquals(List.of(), Sensor.readComposition(new Sensor.Installed(sensor.key(), sensor.instance(), 2, Sensor.Kind.COMPOSITION), vessel(s, 100), null, Map.of(), MODEL, AXIS));

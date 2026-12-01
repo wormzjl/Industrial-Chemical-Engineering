@@ -174,7 +174,10 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   the vessel, no device-screen row; dffc65493 a GameTest, compiled only). Partial volumes cost one evaluation a row and
   committed state (`SolverDiagnostics.compositionEvaluations`), none on a repeat of the same tick. Not run: any
   GameTest, the regression chain; nothing seen in a client. The simple form refuses a composition through
-  `ControlLaw.regulated`, as a power; the Program page's `ControlColumns.Variable` has no `COMPOSITION` (open).
+  `ControlLaw.regulated`, as a power, and the panel lists it (`ControlColumns.Variable.COMPOSITION`). Answers of
+  the same day: in a program a pair is native only on a kind the simple form regulates (`ProgramRun.pair`), so a
+  composition holds a still's reflux through the search law; the partial volumes moved out of the solver's files into
+  `runtime/instrument/PartialVolumes` (`FluidThermodynamics` and `SolverDiagnostics` as at 9454d10c0).
 
 ## Code areas (to change)
 

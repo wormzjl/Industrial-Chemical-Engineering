@@ -7,6 +7,7 @@ import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
 import com.wormzjl.icheme.runtime.instrument.CompositionReading;
 import com.wormzjl.icheme.runtime.instrument.Instrument;
 import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
+import com.wormzjl.icheme.runtime.instrument.PartialVolumes;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
@@ -111,7 +112,7 @@ public final class CompositionSensorGameTests {
                         var channel = CHANNELS.get(i);
                         var r = readings.get(i);
                         double expected = CompositionReading.value(channel, n, state.phaseVolumes(), world.model().molecularWeights(), axis,
-                                row -> world.model().partialMolarVolumes(state.temperature(), state.pressure(), n, row));
+                                row -> PartialVolumes.of(world.model(), state.temperature(), state.pressure(), n, row));
                         if (!r.instance().equals(channel.tag(sensor[0])) || Math.abs(r.value() - expected) > 1e-12 || !(r.value() > 0 && r.value() < 1))
                             failure[0] = channel.label() + " reads " + r.value() + ", the state gives " + expected;
                     }

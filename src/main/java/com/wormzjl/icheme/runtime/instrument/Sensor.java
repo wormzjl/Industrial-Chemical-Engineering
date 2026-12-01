@@ -182,7 +182,7 @@ public final class Sensor {
      * passing contents at the pipe reading's, and without flow keeps each channel's last value as {@code NO_FLOW}, as a
      * temperature sensor does. A channel whose last sample ({@code previous}, by tag) is available at the view's committed
      * tick keeps it: no evaluation runs twice for one committed state. A volume channel's partial volumes are evaluated
-     * once a row for all the channels ({@link com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics#partialMolarVolumes}); a row the model refuses reads as
+     * once a row for all the channels ({@link PartialVolumes#of}); a row the model refuses reads as
      * unavailable. A sensor without channels gives no reading.
      */
     public static List<Reading> readComposition(Installed sensor,FluidView view,FluidWorldAuthority.InstrumentReading pipe,Map<UUID,Reading> previous,
@@ -199,7 +199,7 @@ public final class Sensor {
         double[] weights=moles==null?null:model.molecularWeights();
         double[][] rows=moles,vbar=new double[3][];boolean[] asked=new boolean[3];double temperature=t,pressure=p;
         java.util.function.IntFunction<double[]> partial=r->{
-            if(!asked[r]){asked[r]=true;try{vbar[r]=model.partialMolarVolumes(temperature,pressure,rows,r);}catch(IllegalArgumentException|ArithmeticException refused){vbar[r]=null;}}
+            if(!asked[r]){asked[r]=true;try{vbar[r]=PartialVolumes.of(model,temperature,pressure,rows,r);}catch(IllegalArgumentException|ArithmeticException refused){vbar[r]=null;}}
             return vbar[r];
         };
         var out=new ArrayList<Reading>();

@@ -23,7 +23,7 @@ class CompositionReadingTest {
         IntFunction<double[]> vbar(AtomicInteger asked) {
             return r -> {
                 asked.incrementAndGet();
-                return model.partialMolarVolumes(t, p, moles, r);
+                return PartialVolumes.of(model, t, p, moles, r);
             };
         }
     }
@@ -112,7 +112,7 @@ class CompositionReadingTest {
         boolean enabled = SolverDiagnostics.ENABLED;
         SolverDiagnostics.ENABLED = true;
         try {
-            SolverDiagnostics.compositionEvaluations.reset();
+            PartialVolumes.resetEvaluations();
             long tangents = SolverDiagnostics.jacobianTangentsBuilt.sum();
             var asked = new AtomicInteger();
             for (var basis : new Sensor.Basis[] {Sensor.Basis.MOLE, Sensor.Basis.MASS}) {
@@ -122,13 +122,13 @@ class CompositionReadingTest {
             }
             read(c, new Sensor.Channel(Sensor.Subject.PHASE, Sensor.Phase.GAS, Sensor.Basis.VOLUME, ""), asked);
             assertEquals(0, asked.get());
-            assertEquals(0, SolverDiagnostics.compositionEvaluations.sum());
+            assertEquals(0, PartialVolumes.evaluations());
             read(c, compound("Toluene", Sensor.Phase.OVERALL, Sensor.Basis.VOLUME), asked);
             assertEquals(3, asked.get(), "one a row");
-            assertEquals(3, SolverDiagnostics.compositionEvaluations.sum());
+            assertEquals(3, PartialVolumes.evaluations());
             read(c, compound("Water", Sensor.Phase.AQUEOUS, Sensor.Basis.VOLUME), asked);
             assertEquals(4, asked.get());
-            assertEquals(4, SolverDiagnostics.compositionEvaluations.sum());
+            assertEquals(4, PartialVolumes.evaluations());
             assertEquals(tangents, SolverDiagnostics.jacobianTangentsBuilt.sum(), "no solver counter moves");
         } finally {
             SolverDiagnostics.ENABLED = enabled;
