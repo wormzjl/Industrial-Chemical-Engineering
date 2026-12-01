@@ -74,5 +74,6 @@ owner's test world; no final lane.
   `test` 16 classes, 78 tests, 0 failed; `equipmentGates` 26 tests, 0 failed. The check step is seen in a world now.
 - 2026-12-01: the default wall budget of an island job is 5 s (owner: "set the default solver budget to 5s"), from 3 s:
   `IslandCoordinator.Settings.DEFAULT_HARD_BUDGET_NANOS`, which `fluid.wallBudgetMilliseconds` and the test rigs read; the soft
-  budget follows at 75 % (3.75 s). A config file that exists keeps the value it holds. Compiled; the selected tests are not
-  run yet (they wait until the motor hold's diagnosis has finished its timed runs).
+  budget follows at 75 % (3.75 s). A config file that exists keeps the value it holds. Runs (`affected.mjs select`, one run):
+  `test` 258 classes selected, 257 result files, 1742 tests, 0 failed; `holdGates` 5 classes selected, 85 tests in the 9 stored
+  result files, 0 failed; `equipmentGates` 1 class, 26 tests, 0 failed. Due and not run: the GameTest and the campaigns.
