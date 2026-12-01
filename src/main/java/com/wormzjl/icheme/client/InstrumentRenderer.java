@@ -108,8 +108,14 @@ public final class InstrumentRenderer {
             this.seen=seen;this.mount=mount;this.kind=kind;this.id=id;this.equipment=equipment;box=box(mount);light=BlockPos.containing(mount.centre());
             var f=frame(mount);body=new Posed().set(InstrumentGeometry.transmitter(kind==Sensor.Kind.LEVEL),f.centre(),f.normal());
         }
-        Posed connector(){if(connector==null){var f=frame(mount);connector=new Posed().set(connection(mount,kind==Sensor.Kind.TEMPERATURE),f.centre(),f.normal());}return connector;}
+        Posed connector(){if(connector==null){var f=frame(mount);connector=new Posed().set(stem(mount,kind,equipment),f.centre(),f.normal());}return connector;}
+        /** Whether its connector is drawn: on a pipe, and a composition sensor's lance on a vessel's side tap. */
+        boolean stemmed(){return !equipment||lanced(mount,kind,equipment);}
     }
+    /** A composition sensor on a vessel's side tap (brief 6): its lance stands out of the shell; on a top or pipe tap it has none. */
+    private static boolean lanced(Instrument.Mount mount,Sensor.Kind kind,boolean equipment){return kind==Sensor.Kind.COMPOSITION&&equipment&&!mount.bottomEntry();}
+    /** A transmitter's process connection: a composition sensor's lance on a side tap, else the probe's connector (a temperature's or a composition sensor's with its well). */
+    private static List<InstrumentGeometry.Quad> stem(Instrument.Mount mount,Sensor.Kind kind,boolean equipment){return lanced(mount,kind,equipment)?InstrumentGeometry.lance():connection(mount,kind==Sensor.Kind.TEMPERATURE||kind==Sensor.Kind.COMPOSITION);}
     /** An installed dial: its housings by tier, connector and needle, posed on first use. */
     private static final class Dial {
         final Seen seen;final Instrument.Mount mount;final net.minecraft.world.phys.AABB box;final BlockPos light;final GaugeSettings settings;final FluidNetwork.InstrumentTarget target;final boolean equipment;final Frame frame;
@@ -542,7 +548,7 @@ public final class InstrumentRenderer {
     private static void drawHead(PoseStack pose,MultiBufferSource buffers,Head head,Vec3 camera,int tier,boolean stems){
         var consumer=buffers.getBuffer(TYPE);int light=lightAt(head.light);
         submit(pose,consumer,head.body,camera,0,255,light);
-        if(!head.equipment&&stems)submit(pose,consumer,head.connector(),camera,0,255,light);
+        if(head.stemmed()&&stems)submit(pose,consumer,head.connector(),camera,0,255,light);
         // Font rendering may flush the shared geometry buffer. Finish every connector before requesting font buffers.
         if(tier<=PLAIN)text(pose,buffers,head.mount,camera,head.kind.symbol(),0,.038,.011f,.074,0xffa6d4d9);
         if(tier==FULL&&!head.id.isEmpty())text(pose,buffers,head.mount,camera,head.id,0,-.072,(float)Math.min(.0013,.15/Math.max(1,Minecraft.getInstance().font.width(head.id))),.074,0xff152126);
@@ -551,7 +557,7 @@ public final class InstrumentRenderer {
     private static void drawSensor(PoseStack pose,MultiBufferSource buffers,Instrument.Mount mount,Vec3 camera,Sensor.Kind kind,int alpha,boolean equipment){
         var consumer=buffers.getBuffer(alpha==255?TYPE:GHOST);var frame=frame(mount);int light=light(mount,0);
         submit(pose,consumer,SCRATCH.set(InstrumentGeometry.transmitter(kind==Sensor.Kind.LEVEL),frame.centre(),frame.normal()),camera,0,alpha,light);
-        if(!equipment)submit(pose,consumer,SCRATCH.set(connection(mount,kind==Sensor.Kind.TEMPERATURE),frame.centre(),frame.normal()),camera,0,alpha,light);
+        if(!equipment||lanced(mount,kind,equipment))submit(pose,consumer,SCRATCH.set(stem(mount,kind,equipment),frame.centre(),frame.normal()),camera,0,alpha,light);
     }
     /** An installed dial at {@code tier} of {@link #DIALS}: its housing, connector and text by tier, its needle always. */
     private static void drawDial(PoseStack pose,MultiBufferSource buffers,Dial dial,Vec3 camera,double ratio,int tier){
