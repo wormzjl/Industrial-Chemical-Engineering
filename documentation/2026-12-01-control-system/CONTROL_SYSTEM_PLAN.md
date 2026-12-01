@@ -395,8 +395,8 @@ with numbers, pitfalls, test commands) after this design is validated, and its o
 | # | Decision | Recommendation |
 |---|---|---|
 | D1 | The hacks H1 to H6 and H8 (H7 withdrawn) | **Decided 2026-12-01: approved** |
-| D2 | S1: a compound's liquid volume share by ideal mixing | Approve |
-| D3 | S2: no analyser delay | Approve |
+| D2 | S1: a compound's liquid volume share by ideal mixing | **Decided 2026-12-01: approved** |
+| D3 | S2: no analyser delay | **Decided 2026-12-01: approved** |
 | D4 | S3: a substation with a rated power, no losses | Approve |
 | D5 | Control store baseline 7 | **Decided 2026-12-01: approved** |
 | D6 | Case 3: the measurement the furnace set point follows | Owner names it |

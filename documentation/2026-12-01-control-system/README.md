@@ -5,7 +5,7 @@ every set value a handle, every controller a program of function blocks; a compo
 substation; a graphical Program page; a tutorial chapter.
 
 Status: **In progress since 2026-12-01.** Briefs 1 to 4 of the core model are merged into the batch branch. Nothing
-of the batch has run in a world. D1, D5 and D7 are decided; D2 to D4, D6, D8 and D9 (plan section 15) are open.
+of the batch has run in a world. D1, D2, D3, D5 and D7 are decided; D4, D6, D8 and D9 (plan section 15) are open.
 
 Lane: flowsheet and control (`runtime/control`, the new `science/control`). Class of brief 1: STRUCTURE.
 
@@ -125,7 +125,14 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 
 ## Open items
 
-- The owner's decisions D2 to D4, D6, D8 and D9 (D1, D5 and D7 decided 2026-12-01).
+- The owner's decisions D4, D6, D8 and D9 (D1, D2, D3, D5 and D7 decided 2026-12-01).
+- Composition sensor, found while planning its brief (*read*): `CoefficientTranslations.pureLiquidVolume` gives the
+  untranslated EOS volume, and a pure light gas has no liquid root at process conditions; each compound's property
+  holds a reference liquid density (`property.density()`, which the volume translation is fitted to). So the volume
+  basis of D2 needs its pure volumes named: the reference density (as a refinery states liquid volume percent) or the
+  process temperature and pressure. The owner's choice.
+- Before package 2's and package 3's briefs: the composition sensor's page as a design sheet, real references for the
+  analyser's look (the model is the main thread's work), and the owner's word on the controller's sheets.
 - Control store format 7: `COLLABORATION.md` asks for a "reserved by" row in `FORMATS.md` on `main` before the first
   code commit. Not done: it needs the owner's word (a documentation-only commit on `main`).
 - The GameTests of the control law have not run since brief 1 (`ControlLaw` changed): due at the final lane, with
