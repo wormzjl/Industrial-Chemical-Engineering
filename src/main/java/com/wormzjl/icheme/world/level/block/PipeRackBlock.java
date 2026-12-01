@@ -44,15 +44,19 @@ import java.util.Locale;
  * RACK_JUNCTION_PLAN J1 and J2; sneaking places it straight along the look), and never changes after: neighbours placed
  * or broken later redraw only its steel and joins. A rack that carries lanes is not broken (owner decision D9): its
  * pipes are dismantled first, with the laying tool.
+ *
+ * <p>A vertical rack (shape {@code vertical}, batch 2026-12-01-equipment-visual-refinements, VERTICAL_RACK_PLAN) is the
+ * same block: the rack item places one where the player looks steeply up or down, or on or under another, and the
+ * client shows the shape a click would place before it ({@code RackPlacementPreview}).</p>
  */
 public final class PipeRackBlock extends BaseEntityBlock {
     public static final MapCodec<PipeRackBlock> CODEC = simpleCodec(PipeRackBlock::new);
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final EnumProperty<Shape> SHAPE = EnumProperty.create("shape", Shape.class);
 
-    /** A rack cell's shape, in {@link RackGeometry}'s shape order: straight, a corner from an end to a side, or a tee. Saved by name: new shapes go last. */
+    /** A rack cell's shape, in {@link RackGeometry}'s shape order: straight, a corner from an end to a side, a tee, or vertical. Saved by name: new shapes go last. */
     public enum Shape implements StringRepresentable {
-        STRAIGHT, BACK_LEFT, BACK_RIGHT, FRONT_LEFT, FRONT_RIGHT, TEE;
+        STRAIGHT, BACK_LEFT, BACK_RIGHT, FRONT_LEFT, FRONT_RIGHT, TEE, VERTICAL;
 
         @Override
         public String getSerializedName() {
@@ -95,15 +99,28 @@ public final class PipeRackBlock extends BaseEntityBlock {
         return new WorldTopologyLedger.RackFrame(PhysicalFluidTopology.Direction.values()[rack.facing()], WorldTopologyLedger.RackShape.values()[rack.corner()]);
     }
 
-    /** Shaped once by the racks next door and the player's horizontal look; sneaking, straight along the look. */
+    /** Shaped once by the racks next door and the player's look, its pitch choosing a vertical rack; sneaking, plain along the look. */
     @Override
     public @Nullable BlockState getStateForPlacement(BlockPlaceContext context) {
-        return placed(context.getLevel(), context.getClickedPos(), context.getHorizontalDirection(), context.isSecondaryUseActive());
+        return placed(context.getLevel(), context.getClickedPos(), context.getHorizontalDirection(), steep(context.getPlayer()), context.isSecondaryUseActive());
+    }
+
+    /** Whether {@code player} looks steeply enough up or down to place a vertical rack ({@link RackGeometry#steep}); no player (a machine) never does. */
+    public static boolean steep(@Nullable Player player) {
+        return player != null && RackGeometry.steep(player.getXRot());
     }
 
     /** The state a rack placed at {@code position} with the player looking {@code look} takes ({@link RackGeometry#placed}). */
     public BlockState placed(BlockGetter level, BlockPos position, Direction look, boolean sneaking) {
-        var rack = RackGeometry.placed(neighbours(level, position), look.ordinal(), sneaking);
+        return placed(level, position, look, false, sneaking);
+    }
+
+    /**
+     * The state a rack placed at {@code position} with the player looking {@code look}, {@code steep}ly or not, takes
+     * ({@link RackGeometry#placed}): the server's placement and the client's preview both call it.
+     */
+    public BlockState placed(BlockGetter level, BlockPos position, Direction look, boolean steep, boolean sneaking) {
+        var rack = RackGeometry.placed(neighbours(level, position), look.ordinal(), steep, sneaking);
         return defaultBlockState().setValue(FACING, Direction.values()[rack.facing()]).setValue(SHAPE, Shape.values()[rack.corner()]);
     }
 

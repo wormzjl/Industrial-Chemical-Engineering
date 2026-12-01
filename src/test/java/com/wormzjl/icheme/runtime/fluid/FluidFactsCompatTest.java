@@ -162,7 +162,20 @@ class FluidFactsCompatTest {
         tagged(world);
         demisters(world);
         desalterUnit(world);
+        towerLane(world);
         world.runTo(world.ledger.onlineTick()+20);return world;
+    }
+    /**
+     * Fluid facts schema 37, appended (batch 2026-12-01-equipment-visual-refinements, VERTICAL_RACK_PLAN section 5): a 10"
+     * lane rising straight through a vertical rack facing north, on positions 1 and 2, and its rack frame, whose shape
+     * {@code VERTICAL} is saved by name.
+     */
+    private static void towerLane(EventPathWorld world) {
+        int along=1<<Direction.DOWN.ordinal()|1<<Direction.UP.ordinal();
+        var rack=new RackGeometry.Rack(2,RackGeometry.VERTICAL);
+        long points=RackGeometry.points(rack,new RackGeometry.Lane(RackGeometry.option(1,RackGeometry.TIER),2,along,along,PipeSizes.code(PipeSizes.outside(.25))));
+        long lane=world.placeLane(6,70,6,2,2,points,Direction.UP,.25,along);
+        world.ledger.rack(lane,new WorldTopologyLedger.RackFrame(Direction.NORTH,WorldTopologyLedger.RackShape.VERTICAL));
     }
     /**
      * Facts schema 37 (batch 2026-11-26-desalter-unit, option O-e (e1)): a desalter unit with no set pressure, so it takes and
@@ -1695,7 +1708,8 @@ class FluidFactsCompatTest {
     /** The build facts survive an exact load and a load from facts alone (batch 2026-11-03-save-corruption). */
     @Test void buildFactsSurviveBothExactAndFactsOnlyLoads() {
         var world=corpusWorld();var builds=world.ledger.snapshot().builds();var saved=image(world);
-        assertEquals(2,builds.paints().size());assertEquals(1,builds.structures().size());assertEquals(1,builds.racks().size());
+        assertEquals(2,builds.paints().size());assertEquals(1,builds.structures().size());assertEquals(2,builds.racks().size());
+        assertTrue(builds.racks().containsValue(new WorldTopologyLedger.RackFrame(Direction.NORTH,WorldTopologyLedger.RackShape.VERTICAL)),"a vertical rack's frame");
         for(var restored:List.of(load(saved,key->model,CATALOG),load(edited(saved,tag->tag.putInt("StateFormat",Integer.MAX_VALUE)),key->model,CATALOG)))
             assertEquals(builds,restored.world().orElseThrow().builds(),restored.route().toString());
     }

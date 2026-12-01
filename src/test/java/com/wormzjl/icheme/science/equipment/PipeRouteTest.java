@@ -14,7 +14,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The laying tool's route search and the server's route check (batch 2026-10-26-pipe-laying-system, plan 4.3 and 4.4, RACK_LAYERS_PLAN R3). */
+/** The laying tool's route search and the server's route check (batch 2026-10-26-pipe-laying-system, plan 4.3 and 4.4, RACK_LAYERS_PLAN R3); routes up a vertical rack (VERTICAL_RACK_PLAN). */
 class PipeRouteTest {
     private static final int DOWN = 0, UP = 1, NORTH = 2, SOUTH = 3, WEST = 4, EAST = 5;
     private static final Cell O = new Cell(0, 0, 0);
@@ -503,5 +503,48 @@ class PipeRouteTest {
         var beside = Map.of(new Cell(1, 0, 0), rack(EAST, RackGeometry.STRAIGHT,
                 new RackGeometry.Lane(RackGeometry.option(3, RackGeometry.TIER), 1, 1 << SOUTH | 1 << EAST, 1 << SOUTH, PipeSizes.code(SMALL))));
         assertEquals(-1, PipeRoute.blocked(line(3), through, start, EAST, new End(new Cell(2, 0, 0), -1), SMALL, with(beside)));
+    }
+
+    // ---- towers (batch 2026-12-01-equipment-visual-refinements, VERTICAL_RACK_PLAN section 4) --------------------------
+
+    /** A tower at x 2, z 0, from y 0 to {@code top}, its row across z (facing east), and a run facing east at y {@code top} + 1 from x 2 to 4. */
+    private static Map<Cell, Room> towerAndRun(int top) {
+        var rooms = new HashMap<Cell, Room>();
+        for (int y = 0; y <= top; y++) rooms.put(new Cell(2, y, 0), rack(EAST, RackGeometry.VERTICAL));
+        for (int x = 2; x <= 4; x++) rooms.put(new Cell(x, top + 1, 0), rack(EAST, RackGeometry.STRAIGHT));
+        return rooms;
+    }
+
+    @Test
+    void aLineRisesThroughATowerIntoTheRunAboveIt() {
+        // A pump's nozzle west of x 1 at the ground, a run six blocks up: a block up the tower costs 0.4 + 0.3 against 1 + 0.3
+        // in plain pipe, so the line enters the tower through its side, rises in it and turns into the run's drop.
+        var start = new End(new Cell(1, 0, 0), WEST);
+        var end = new End(new Cell(6, 6, 0), -1);
+        var rooms = towerAndRun(5);
+        var route = search(start, EAST, end, with(rooms));
+        assertTrue(route.found(), "" + route.refusal());
+        for (int y = 0; y <= 6; y++) assertEquals(route.cells().indexOf(new Cell(2, 0, 0)) + y, route.cells().indexOf(new Cell(2, y, 0)), "straight up the tower: " + route.cells());
+        for (int i = 0; i < route.cells().size(); i++)
+            assertEquals(rooms.containsKey(route.cells().get(i)), route.options().get(i) >= 0, "a lane in every rack cell it takes, none elsewhere");
+        assertNull(PipeRoute.check(route.cells(), route.options(), start, end, 128));
+        assertEquals(-1, PipeRoute.blocked(route.cells(), route.options(), start, EAST, end, SMALL, with(rooms)), "the server admits it as the search did");
+        // A tower turned across the run meets none of its drops with a 2" lane: the line cannot pass from it into the run.
+        var across = new HashMap<>(rooms);
+        for (int y = 0; y <= 5; y++) across.put(new Cell(2, y, 0), rack(NORTH, RackGeometry.VERTICAL));
+        var crossed = search(start, EAST, end, with(across));
+        assertTrue(crossed.found());
+        int over = crossed.cells().indexOf(new Cell(2, 6, 0));
+        assertTrue(over < 0 || !crossed.cells().get(over - 1).equals(new Cell(2, 5, 0)), "no step from the crossed tower into the run");
+    }
+
+    @Test
+    void aTallTowerCostsTheSearchAboutOneNodePerBlock() {
+        // The estimate knows the tower as one run box along y: the search climbs it once.
+        var rooms = new HashMap<Cell, Room>();
+        for (int y = 0; y <= 30; y++) rooms.put(new Cell(1, y, 0), rack(EAST, RackGeometry.VERTICAL));
+        var route = PipeRoute.search(new End(O, -1), EAST, new End(new Cell(1, 31, 0), -1), SMALL, with(rooms), new PipeRoute.Limits(128, 4 * 33, 8));
+        assertTrue(route.found(), "a 33-block climb within four expansions per block: " + route.refusal());
+        assertEquals(31, lanes(route).size(), "every tower cell carries the line");
     }
 }

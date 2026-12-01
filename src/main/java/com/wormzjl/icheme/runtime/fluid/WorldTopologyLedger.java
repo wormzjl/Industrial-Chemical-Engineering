@@ -148,10 +148,14 @@ public final class WorldTopologyLedger {
     }
     /** Whether {@code name} is a device's name as its rule writes it ({@link com.wormzjl.icheme.science.equipment.DeviceName#clean}), and not empty. */
     static boolean named(String name){return name!=null&&!name.isEmpty()&&com.wormzjl.icheme.science.equipment.DeviceName.clean(name).equals(name);}
-    /** A rack cell's shape (schema 9), in {@code RackGeometry}'s corner order, by {@code PipeRackBlock.Shape}'s names. Saved by name: new shapes go last. */
-    public enum RackShape { STRAIGHT, BACK_LEFT, BACK_RIGHT, FRONT_LEFT, FRONT_RIGHT, TEE }
     /**
-     * The frame of the rack cell a lane lies in (schema 9): its horizontal facing and its shape, decided once when the
+     * A rack cell's shape (schema 9), in {@code RackGeometry}'s corner order, by {@code PipeRackBlock.Shape}'s names. Saved by
+     * name: new shapes go last. {@code VERTICAL}, a vertical rack's (appended in schema 37, batch
+     * 2026-12-01-equipment-visual-refinements).
+     */
+    public enum RackShape { STRAIGHT, BACK_LEFT, BACK_RIGHT, FRONT_LEFT, FRONT_RIGHT, TEE, VERTICAL }
+    /**
+     * The frame of the rack cell a lane lies in (schema 9): its horizontal facing (a vertical rack's orders its row) and its shape, decided once when the
      * player placed it. A lane's face points do not fix it (a straight cell and a tee's leg give the same points), so the
      * registry keeps it to place a lost rack cell again. Kept per lane identity, so it leaves with its lane.
      */
