@@ -28,45 +28,65 @@ Labels: *seen* (renders), *read* (code), *measured* (test or count).
   - [Simmering 3](https://commons.wikimedia.org/wiki/File:Kraftwerk_Simmering_Block_3_Dampfturbosatz.JPG);
   - [GE Vernova GEN-H](https://www.gevernova.com/gas-power/products/generators/hydrogen-cooled).
 
-## The four forms (read)
+## The forms (read)
 
-| Size | Form (`ProcessUnit`) | Cues drawn |
-|---|---|---|
-| to 3 MW (`ALTERNATOR_MAX`) | `alternator` | smooth rolled frame; top terminal box with lid, bolted covers, two meters and a gland plate on the case's side (-x); drive-end adaptor wider than the frame, louvred, its flange bolted; non-drive end bell with a round louvred grille, hub and bearing cap; louvred inlet patches; cast feet; two lifting eyes |
-| four-pole to 300 MW (`AIR_COOLED_MAX`) | `boxFrame` | welded box frame with a chamfered skirt and its ledge; top cooler as wide as the frame with lid, two water headers with flanged stubs (+x), a bolted cover (-x); lifting lugs; end covers; sleeve bearing at the drive end with its oil drain; the exciter's round housing and air hood on the non-drive end; terminal box low on -x; feet pads on the base frame |
-| two-pole 20 to 300 MW | `airCooled` | long housing, wider at its base, rows of bolted covers and feet pads; two cooler hoods on top with covers and header stubs; lifting lugs; pedestal bearings at both ends with caps and oil drains; HV bushing box low on -x by the drive end; the exciter on its louvred pedestal |
-| above 300 MW | `turboBody` | smooth barrel with end rings; end housings round above the axis, square below; end shields with 12 cast ribs, a bolt circle and the bearing cap; stiffened skirt panels; oil line; HV bushing box low on -x; the hydrogen gas panel with three gauges on +x by the non-drive end; the exciter; no domes |
+Owner, on the first rebuild: "keep it round shaped", then "it should be a smooth transition from small to larger ones,
+look for more photos". More photos: [Leroy-Somer LSA 60 for steam and gas turbines](https://acim.nidec.com/generators/leroy-somer/products/power-alternators/alternatorsforsteamandgasturbines)
+(the top box grows into a cooler with water headers on its side). Every generator is round; its parts change with its size.
 
-- Large smooth surfaces take the `SHELL` sprite (painted_shell: 128 px over 4 m, deviation 2.4). The mottled 1 m
-  `motor_plain` quilted on the barrels (seen in the first render).
-- `generator_panel` (S2's ribbed sprite) now covers only the hydrogen-cooled machine's skirt panels.
-- The model cues (`.claude/skills/models-and-sfx/references/model-cues.md`) state the forms.
-- The gas turbine entry in the cues now matches the owner's exposed-turbine decision of 2026-11-21 (R6, found by S3).
+- **One round family to 300 MW, four-pole and low voltage** (`ProcessUnit.alternator`). Its size `t` runs from 0 at 500 kW
+  to 1 at 30 MW, by the logarithm of the power:
+  - frame: a smooth rolled frame; end rings from 1 MW; two lifting eyes; cast feet, two a side, three from t 0.5;
+  - top box: the alternator's terminal box (lid, bolted covers, two meters and a gland plate toward the case's side)
+    grows into the air-to-water cooler (from 0.36 L to 0.68 L long, from 1.36 r to 1.6 r high); water headers with
+    flanged stubs from t 0.35; from t 0.5 the terminal box is low on the -x flank;
+  - drive end: the adaptor is louvred to t 0.6, then plain; its bolted flange and bearing cap; above t 0.4 the face is a
+    plate with cast ribs; from t 0.5 a sleeve bearing's oil drain runs down and along the flank;
+  - non-drive end: the bell with its round louvred grille to t 0.4; then an end shield with six to ten cast ribs and the
+    exciter's round housing, its air hood from t 0.5;
+  - louvred inlet patches to t 0.6.
+- **Two-pole, 20 to 300 MW** (`airCooled`): a long round stator with end rings and a middle ring; end shields with 12
+  ribs and a bolt circle; skirt panels with bolted covers and feet pads; the cooler hood on top, one to 100 MW and two
+  above; pedestal bearings at both ends with caps and oil drains; the HV bushing box low on -x; the exciter on its
+  louvred pedestal.
+- **Above 300 MW** (`turboBody`): hydrogen-cooled. A smooth barrel; end housings round above the axis and square below;
+  ribbed end shields; the gas panel with three gauges; no domes and no hood (its coolers are inside).
+
+Large smooth surfaces take the `SHELL` sprite (painted_shell: 128 px over 4 m, deviation 2.4); the mottled 1 m
+`motor_plain` quilted on them. `generator_panel`, S2's ribbed sprite, covers only skirt panels. The model cues state
+the family. The gas turbine cue now matches the owner's exposed-turbine decision of 2026-11-21 (R6, found by S3).
+
+Drawing scenes: `GENERATOR_SMALL` (250 kW), `GENERATOR_LARGE` (2.5 MW), `GENERATOR_LARGEST` (200 MW four-pole),
+`GENERATOR_TURBO_AIR` (100 MW two-pole), `GENERATOR_TURBO` (400 MW), and the ladder `GENERATOR_LADDER_1000`, `_5000`,
+`_10000`, `_31500`, `GENERATOR_LADDER2_31500`, `_250000`. Sheet: `tmp/equipment-visuals/ladder-v2.png`.
 
 ## Polygons (measured, drawing scenes)
 
-| Scene | Before | After |
+| Scene | Before (batch start) | After |
 |---|---|---|
-| GENERATOR_SMALL (250 kW) | 305 | 622 |
-| GENERATOR_LARGE (2.5 MW) | 620 | 644 |
-| GENERATOR_LARGEST (200 MW, four-pole; new scene) | - | 598 |
-| GENERATOR_TURBO_AIR (100 MW, two-pole; new scene) | - | 699 |
-| GENERATOR_TURBO (400 MW) | 2,287 | 1,072 |
+| 250 kW | 305 | 622 |
+| 1 MW, 2.5 MW, 5 MW, 10 MW, 31.5 MW (four-pole) | -, 620, -, -, - | 766, 862, 993, 1,065, 1,134 |
+| 200 MW four-pole | - | 1,326 |
+| 31.5, 100, 250 MW two-pole | - | 1,199, 1,407, 1,543 |
+| 400 MW | 2,287 | 1,072 |
 
-The small alternator doubles, for the details the owner asked for. No generator has a pinned count.
+No generator has a pinned count.
 
 ## Layout rows (measured; for the owner's approval)
 
-`EquipmentLayoutGoldenTest`, one run. Three GENERATOR rows move. The revision stays 4: one rise from main's 3 in this
-batch. The 0.75 kW and 20 MW rows keep their cells, and no shaft block moves (`MotorDesign` keeps its frame points).
+`EquipmentLayoutGoldenTest`, three runs over the rebuild. Against the batch start (ba0cf995e), all five GENERATOR
+rows move; S1's case at the shaft end and S2's -x terminal box share in them. The revision is 4: one rise from main's
+3. No shaft block moves beyond S1's approved list (`MotorDesign` keeps its frame points).
 
 | Row | Box | Shell, interior | Terminal |
 |---|---|---|---|
-| 10 MW four-pole (box frame) | 5 4 5 | 64, 3 -> 64, 2 | 1,1,4 |
-| 200 MW four-pole (box frame) | 7 8 9 | 299, 64 -> 301, 78 | 2,1,8 -> 1,1,8 |
-| 400 MW four-pole (hydrogen-cooled) | 8 8 11 -> 8 7 11 | 403, 104 -> 387, 78 | 0,1,10 |
+| 0.75 kW | 2 2 2 -> 3 2 2 (S1, approved) | 5, 0 -> 4, 0 | 1,1,1 -> 0,1,1 |
+| 10 MW four-pole | 5 4 5 | 65, 3 -> 63, 2 | 4,1,2 -> 1,1,4 |
+| 20 MW four-pole | 5 5 6 | 107, 3 -> 107, 3 | 4,1,2 -> 0,1,5 |
+| 200 MW four-pole | 7 8 9 | 297, 64 -> 286, 54 | 6,1,4 -> 0,1,8 |
+| 400 MW four-pole (hydrogen-cooled) | 8 8 11 -> 8 7 11 | 402, 104 -> 387, 78 | 7,1,4 -> 0,1,10 |
 
-The 400 MW box loses its top row: the old top-hat cooler is gone. The bottom corner and the frame do not move.
+The 400 MW box loses its top row because the old top-hat cooler is gone. Its bottom corner does not move.
 
 ## Tests
 
@@ -75,7 +95,7 @@ The 400 MW box loses its top row: the old top-hat cooler is gone. The bottom cor
 
 ## Open
 
-- The owner's look check of the five scenes (`tmp/equipment-visuals/gen-v5.png`).
+- The owner's look check of the ladder (`tmp/equipment-visuals/ladder-v2.png`).
 - The selected tests.
 - In a game client: not seen.
 - S3's parked look work (R2, R4, R5; WIP 7bd9730a5 on `claude/rotating-textures-0d964c`) is to be redone the same

@@ -14,15 +14,14 @@ against its family's cues before you show it. Reuse the named parts.
 - **Dry screw vacuum pump:** a long finned or ribbed rotor casing, a gear end, a silencer on the discharge.
 - **Motor (LV, TEFC):** fins along the frame, a fan cowl, feet and a terminal box. **Large motor:** an octagonal stator, a
   top-hat cooler, a terminal box on the side.
-- **Generator up to 20 MW (alternator; owner's references 2026-12-01, genset and steam-turbine alternators):** a smooth
-  rolled cylindrical frame (no ribs, no panels); a large terminal box on top with its lid, bolted side covers and meters;
-  the drive-end adaptor wider than the frame, louvred all round; the non-drive end bell with a round louvred grille and a
-  bearing cap; louvred inlet patches by that end; cast feet; lifting eyes.
-- **Generator above 20 MW (turbo-generator; owner's power-station references 2026-12-01):** a smooth stator barrel; end
-  housings round above the axis and square below, standing on the foundation; end shields with heavy radial ribs and a
-  bolt circle; nothing on top (a hydrogen-cooled stator keeps its coolers inside; owner 2026-12-01); stiffened skirt panels; an oil line along the flank; the HV bushing box
-  underneath with its bushings down; the exciter on a louvred pedestal ahead of the non-drive end, its drum ribbed. No
-  black windows, no ribbed sprite over the whole machine.
+- **Generator (owner's references and words, 2026-12-01: "keep it round shaped", "a smooth transition from small to
+  larger ones"):** always round, its parts growing with size. A genset alternator: a smooth frame, a large top terminal
+  box with lid, covers and meters, louvred drive-end adaptor, round louvred grille on the non-drive end, cast feet,
+  lifting eyes. Growing: the top box becomes an air-to-water cooler with water headers; the ends become ribbed end
+  shields with the exciter's round housing; a sleeve bearing's oil drain; three feet a side. A two-pole machine above
+  20 MW: a long stator on pedestal bearings, a cooler hood on top, a separate exciter. Above 300 MW, hydrogen-cooled: a
+  smooth barrel, end housings and ribbed end shields, a gas panel, nothing on top. No black windows; no ribbed sprite
+  over a whole machine.
 - **Steam turbine:** a horizontally split casing with its bolted flange row; a steam chest with the trip-and-throttle valve
   and governor housing; the exhaust nozzle. **Large (tandem):** HP, MP and LP casings in a row, a crossover pipe above,
   and a double-flow LP visibly wider than the MP.

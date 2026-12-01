@@ -193,7 +193,7 @@ final class MotorDesign extends UnitDesign {
                 deck = floor + BASEPLATE;
             }
             drive = front + length;
-            if(generator)u.generator(Frame.of(new double[]{a,y,drive},2,-1),r,0,length,deck);
+            if(generator)u.generator(Frame.of(new double[]{a,y,drive},2,-1),r,0,length,deck,kw);
             else u.motor(Frame.of(new double[]{a, y, drive}, 2, -1), r, 0, length, 0, deck, ProcessUnit.MotorDetail.FULL);
         } else {
             // A two-pole generator above {@link #TURBO} is a turbo-generator (owner P9 A): a slimmer, longer stator, its exciter on the far end.
