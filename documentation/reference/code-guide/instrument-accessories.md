@@ -5,7 +5,7 @@ Up: [code guide](README.md)
 ## Read this when
 
 - You change a pressure or temperature gauge: its settings, where it mounts, what it reads, how a client gets the reading.
-- You change how a pipe fitting (sight glass, shutoff, check or pressure valve, Y-strainer, inline pump or compressor) is installed on a pipe, removed with the wrench, or refunded.
+- You change how a pipe fitting (sight glass, shutoff, check or pressure valve, in-line filter, inline pump or compressor) is installed on a pipe, removed with the wrench, or refunded.
 - A gauge shows "unavailable", a stale temperature, or no needle.
 
 The fittings' hydraulics (registry edits, checkpoint fields) are in [runtime-registry.md](runtime-registry.md). Their drawn shapes are in [equipment-geometry.md](equipment-geometry.md). Their screens and renderers are in [client-screens.md](client-screens.md) and [client-rendering.md](client-rendering.md).

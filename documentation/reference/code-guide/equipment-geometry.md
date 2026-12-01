@@ -7,7 +7,7 @@ Up: [code guide](README.md). The kinds' designs (units, columns, storage, machin
 - A vessel, column or unit is shaped, collided with or climbed wrong, or a pipe does not meet a nozzle.
 - A tool refuses a pipe at a column's or a plunger pump's nozzle as too large (the nozzle's largest pipe, `NozzleBore`).
 - You change cell keys, nozzle codes, the 1/8-block solids, ports, the fluid node cells, the outline, the flow arrows (`PortMarkings`), paint channels or the Low detail drawing.
-- You change the drawn shape of a pipe or a fitting (valves, sight glass, Y-strainer, in-line movers), a gauge dial, a drum's blanketing or safety valve, a tank's level gauge, the service housings, sockets or instrument wiring.
+- You change the drawn shape of a pipe or a fitting (valves, sight glass, basket strainer, in-line movers), a gauge dial, a drum's blanketing or safety valve, a tank's level gauge, the service housings, sockets or instrument wiring.
 - You change which heat sides a unit has (`HeatSides`), where a nameplate sits, or the name rule.
 
 ## What it does

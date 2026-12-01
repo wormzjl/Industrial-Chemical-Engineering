@@ -64,7 +64,7 @@ public final class ModBlocks {
     }
     private static DeferredBlock<com.wormzjl.icheme.world.level.block.FluidDeviceBlock> fluid(String name,java.util.function.Function<BlockBehaviour.Properties,com.wormzjl.icheme.world.level.block.FluidDeviceBlock> block) {
         var properties=BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.5F).sound(SoundType.METAL).pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK);
-        // Every device model (the inline filter too, a Y-strainer since 2026-10-16) leaves part of its block space open:
+        // Every device model (the inline filter too, a cast basket strainer since 2026-12-01) leaves part of its block space open:
         // none occludes the neighbouring block's faces in the chunk renderer, and light reaches inside each.
         properties.noOcclusion();
         return BLOCKS.registerBlock(name,block,properties);

@@ -35,6 +35,8 @@ Status: in progress since 2026-12-01. Items 1 to 5 built, compiled and rendered;
 - 2026-12-01: K-A final (claude/ka-socket-case-a67292, 5dce33ab1): its frame growth moves 168 shaft and inlet blocks at SOUTH and WEST (14 flare inlets; motors 0.75 kW to 8 MW and generators to 400 MW, 77 sizes), listed in its review. Owner: "Accept all moves". S-A merges K-A next. The two smallest flares lose their nameplate (follow-up in Nameplate).
 - 2026-12-01: package K (K-A) built on `claude/ka-socket-case-a67292`: one standard service case per kind at 1.2 m, data left and FE right, every FE terminal at the case, the desalter's transformers fed from it; selected tests run (gate passes on all 548 shapes; pumps with a high deck carry the case on the deck; the smallest flares' frames grow; owner accepted the moved flare inlet and machine shaft blocks at SOUTH and WEST, listed in the review); drawing scene `FLARE_STACK_SMALLEST` added; 98 layout rows moved. Review section "K-A as built".
 
+- 2026-12-01: owner: "use a fable subagent to review your model", then "gap?" on its sketch (none in the model: the outlet web meets the pot wall upright and runs on inside it). Built the review's fixes: level coaxial necks, an inlet fillet and a deep outlet web (`webbedNeck`), closed cover ledge, 2.5 OD + 115 mm face to face, studs at the flange corners, cast arrow and size boss in the sprites, the test updated (21 of 21 pass); 150 mm 1096 to 853 polygons. Open to the owner: F3 (large sizes), F6 (one joint a side), F13 (vertical lines), F14.
+
 ## Open items
 
 - Build K-A then S-A per the plan (owner's approval of the delegation pending).

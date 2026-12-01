@@ -235,8 +235,13 @@ class LineGeometryTest {
                         if(key.facing()<2&&i%3==2)lo=-1.2;
                         else if(key.facing()>=2&&i%3==1)hi=2.2;
                     }
-                    // The scalable filter body and diagonal service cover retain their decorative overhang.
-                    if(key.kind()==Kind.FILTER){lo=-1;hi=2;}
+                    // The basket strainer's pot and cover stand past the block by its size law: the pot's bottom and
+                    // drain plug at most 4 OD + 1 cm under the axis, the cover and its dome at most the pot's top
+                    // (0.95 OD, or the flange's rim + 15 mm) + 0.5 OD + 10 cm over it.
+                    if(key.kind()==Kind.FILTER) {
+                        double od=PipeSizes.outsideOf(key.outside()),top=Math.max(.95*od,PipeSizes.lineFlange(od)/2+.015);
+                        lo=Math.min(0,.5-(4*od+.01));hi=Math.max(1,.5+top+.5*od+.1);
+                    }
                     // A line past a nozzle's largest keeps its flanges and castings past the block, and the castings
                     // carry their actuators that much further out (owner 2026-11-28).
                     if(LineGeometry.beyond(key)){lo-=.2;hi+=.2;}
@@ -427,15 +432,19 @@ class LineGeometryTest {
                 double[] origin = {target[0] - 3 * dir[0], target[1] - 3 * dir[1], target[2] - 3 * dir[2]};
                 if (key.connected(entryFace(origin, dir))) continue;
                 double front = Double.POSITIVE_INFINITY, back = Double.POSITIVE_INFINITY;
+                Material behind = null;
                 for (var polygon : polygons) {
                     double t = hit(polygon, origin, dir);
                     if (Double.isNaN(t)) continue;
                     var n = newell(polygon);
                     if (n[0] * dir[0] + n[1] * dir[1] + n[2] * dir[2] < 0) front = Math.min(front, t);
-                    else back = Math.min(back, t);
+                    else if (t < back) {
+                        back = t;
+                        behind = polygon.material();
+                    }
                 }
                 if (back < front - 1e-7) {
-                    holes.add(key.kind() + " facing " + key.facing() + " outside " + key.outside() + " connections " + key.connections() + " towards " + round(target));
+                    holes.add(key.kind() + " facing " + key.facing() + " outside " + key.outside() + " connections " + key.connections() + " towards " + round(target) + " (" + behind + ")");
                     break;
                 }
             }
@@ -532,14 +541,35 @@ class LineGeometryTest {
 
     @Test
     void devicesStandAsPhotographed() {
-        // A control valve's actuator above a horizontal line and beside a vertical one; a strainer's leg below the line
-        // and downstream.
+        // A control valve's actuator above a horizontal line and beside a vertical one; a basket strainer's pot under
+        // the line's axis, the outlet's web (the rising passage) deeper than the inlet's fillet.
         assertTrue(centroid(LineGeometry.polygons(key(Kind.VALVE, EAST, .1, new int[0], 0, 0, false)), Material.ACTUATOR)[1] > .7);
         var vertical = centroid(LineGeometry.polygons(key(Kind.VALVE, UP, .1, new int[0], 0, 0, false)), Material.ACTUATOR);
         assertTrue(vertical[2] < .3 && Math.abs(vertical[1] - .5) < .1, List.of(vertical[0], vertical[1], vertical[2]).toString());
-        // The two connection flanges balance about the line; the service cover shifts their centre down/downstream.
-        var cover = centroid(LineGeometry.polygons(key(Kind.FILTER, EAST, .15, new int[0], 0, 0, false)), Material.FLANGE);
-        assertTrue(cover[0] > .5 && cover[1] < .5, "filter service cover lies below and downstream of the line");
+        var strainer = LineGeometry.polygons(key(Kind.FILTER, EAST, .15, new int[0], 0, 0, false));
+        double od = PipeSizes.outsideOf(PipeSizes.code(.15));
+        var pot = centroid(strainer, Material.STRAINER_POT);
+        assertTrue(pot[1] < .5 - od && Math.abs(pot[0] - .5) < .01 && Math.abs(pot[2] - .5) < .01, List.of(pot[0], pot[1], pot[2]).toString());
+        // The necks between the flanges' backs and the pot's wall: the pot's radius from its band, the flanges' face from
+        // the body's farthest point along the run (east, x), less one flange thickness.
+        double wall = 0, end = 0;
+        for (var polygon : strainer)
+            for (int i = 0; i < polygon.size(); i++) {
+                double x = polygon.positions()[3 * i] - .5, z = polygon.positions()[3 * i + 2] - .5;
+                if (polygon.material() == Material.STRAINER_POT) wall = Math.max(wall, Math.hypot(x, z));
+                if (polygon.material() == Material.STRAINER_BODY) end = Math.max(end, Math.abs(x));
+            }
+        double back = end - PipeSizes.flangeThickness(od), inlet = 1, outlet = 1;
+        for (var polygon : strainer) {
+            if (polygon.material() != Material.STRAINER_BODY) continue;
+            for (int i = 0; i < polygon.size(); i++) {
+                double x = polygon.positions()[3 * i] - .5, y = polygon.positions()[3 * i + 1];
+                if (Math.abs(x) <= wall + .003 || Math.abs(x) >= back - 1e-6) continue;
+                if (x > 0) outlet = Math.min(outlet, y);
+                else inlet = Math.min(inlet, y);
+            }
+        }
+        assertTrue(inlet < .5 - .55 * od && outlet < inlet - .2 * od, "inlet " + inlet + ", outlet " + outlet);
     }
 
     /** Largest distance from the line's centre of {@code material} vertices on the plane {@code axis} = {@code plane}. */

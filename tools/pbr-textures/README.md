@@ -150,8 +150,9 @@ Copy the twelve `<name>.png` (no `_flat`) into `src/main/resources/assets/icheme
 ### In-line filter (basket strainer)
 
 `strainer_textures.py` (batch `2026-12-01-equipment-visual-refinements`) writes the strainer's three sprites: the blue
-epoxy casting (tiled by the metre), the pot with the maker's small label (128 x 64, once round the pot's body and up it)
-and the crown of the cover's dome with its vent plug. It imports `Face` from `actuator_textures.py`. Only the baked
+epoxy over sand-cast iron (tiled by the metre), the pot with a raised cast arrow pointing downstream and a size boss on
+each side across the line (128 x 64, once round the pot's body and up it) and the crown of the cover's dome with its vent
+plug. It imports `Face` from `actuator_textures.py`. Only the baked
 sprites are installed.
 
 ```powershell

@@ -137,7 +137,7 @@ public class EngineeringExport {
   actuatedValve("AUTOMATED_SHUTOFF_VALVE",line,.15);
   actuatedValve("AUTOMATED_SHUTOFF_VALVE_SMALL",narrow,.05);
   var wide=new LineGeometry.Key(com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE,5,48,PipeSizes.code(PipeSizes.outside(.45)),0,0,false);actuatedValve("AUTOMATED_SHUTOFF_VALVE_LARGE",wide,.45);
-  // Batch 2026-12-01-equipment-visual-refinements: the in-line filter (a Y-strainer) on a 50, 150 and 450 mm line.
+  // Batch 2026-12-01-equipment-visual-refinements: the in-line filter (a cast basket strainer) on a 50, 150 and 450 mm line.
   extra("FILTER_SMALL",LineGeometry.filterPolygons(narrow),false,false);
   extra("FILTER",LineGeometry.filterPolygons(line),false,false);
   extra("FILTER_LARGE",LineGeometry.filterPolygons(wide),false,false);
