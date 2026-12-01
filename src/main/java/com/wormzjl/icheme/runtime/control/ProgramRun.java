@@ -40,8 +40,9 @@ import java.util.UUID;
  * valve as the simple form's; any other valve write of its handle's own source, a negative or non-finite target refused as
  * {@link #INVALID_SETTINGS}); a bad signal, or one a refusal left unwritten, takes the handle's fail action (VALUE its value,
  * RELEASE nothing, HOLD the plan in force). A closed handle holds its plan in force, unless it is reserved.</li>
- * <li>Status: the first closed handle's, else the first refusal, else {@link #INVALID_SETTINGS} where a write was refused,
- * else the scan's notice, else {@link #CONTROLLING}; with {@link #LAST_SETPOINT} where a plan in force was put again.</li>
+ * <li>Status: the first closed handle's, else the first refusal, else {@link #NO_SIGNAL} where a handle's signal was bad (brief
+ * 4: a dead tag reads as a simple loop's), else {@link #INVALID_SETTINGS} where a write was refused, else the scan's notice,
+ * else {@link #CONTROLLING}; with {@link #LAST_SETPOINT} where a plan in force was put again.</li>
  * </ol>
  */
 final class ProgramRun {
@@ -50,7 +51,7 @@ final class ProgramRun {
     static final String CONTROLLING = "CONTROLLING", MISSING_DEVICE = "MISSING DEVICE", OUTPUT_RESERVED = "OUTPUT RESERVED",
             NO_DATA_LINK = "NO DATA LINK", NO_SUCH_HANDLE = "NO SUCH HANDLE", NOT_SAME_PROCESS = "NOT SAME PROCESS",
             SELECT_A_MEASUREMENT = "SELECT A MEASUREMENT", UNIT_UNAVAILABLE = "UNIT UNAVAILABLE",
-            SELECT_FLOW_OR_LEVEL = "SELECT FLOW OR LEVEL", INVALID_SETTINGS = "INVALID SETTINGS",
+            SELECT_FLOW_OR_LEVEL = "SELECT FLOW OR LEVEL", INVALID_SETTINGS = "INVALID SETTINGS", NO_SIGNAL = "NO SIGNAL",
             OUTPUT_CONFLICT = "OUTPUT CONFLICT", LAST_SETPOINT = " · LAST SETPOINT";
 
     /** What a program's run reads of the plant: {@code ControlLaw} on the world. */
@@ -238,7 +239,7 @@ final class ProgramRun {
         var byHandle = new HashMap<ControlOutput, Pair>();
         for (var pair : pairs.values()) byHandle.put(pair.output(), pair);
         var writes = new LinkedHashMap<ControlOutput, HandleWrite>();
-        boolean held = false, invalid = false;
+        boolean held = false, invalid = false, bad = false;
         String firstClosed = null;
         for (var block : blocks) {
             if (!(block instanceof Block.Handle h)) continue;
@@ -259,7 +260,7 @@ final class ProgramRun {
                     continue;
                 }
                 invalid = true;
-            }
+            } else bad = true;
             switch (h.fail()) {
                 case VALUE -> {
                     var write = write(plant, output, h.failValue(), output.dimension(), identity, revision);
@@ -273,6 +274,7 @@ final class ProgramRun {
         // 6. Status.
         String status = firstClosed != null ? firstClosed
                 : regulator.refusal != null ? regulator.refusal
+                : bad ? NO_SIGNAL
                 : invalid ? INVALID_SETTINGS
                 : result.status() != null ? result.status()
                 : CONTROLLING;
