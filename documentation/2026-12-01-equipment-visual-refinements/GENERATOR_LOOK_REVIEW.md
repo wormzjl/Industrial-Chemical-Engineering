@@ -135,7 +135,7 @@ rendered:
 
 ## Open
 
-- The owner's look check of the ladder (`tmp/equipment-visuals/ladder-v2.png`).
+- The look: owner, "Looks right" (2026-12-01).
 - The selected tests.
 - In a game client: not seen.
 - S3's parked look work (R2, R4, R5; WIP 7bd9730a5 on `claude/rotating-textures-0d964c`) is to be redone the same
