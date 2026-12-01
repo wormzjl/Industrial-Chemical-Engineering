@@ -147,6 +147,17 @@ final class ProgramRun {
      * it is accepted.
      */
     static String refusal(Plant plant, UUID panel, ProgramFacts next, Map<UUID, ControlInput> sensors) {
+        return refusal(plant, panel, next, sensors, com.wormzjl.icheme.science.control.Program.LIMIT);
+    }
+
+    /**
+     * As {@link #refusal(Plant, UUID, ProgramFacts, Map)} for a panel whose program holds at most {@code limit} blocks (brief 7: a
+     * built-in controller's 32): a longer one is refused as the compiler refuses one over its own limit, naming the first block
+     * over it.
+     */
+    static String refusal(Plant plant, UUID panel, ProgramFacts next, Map<UUID, ControlInput> sensors, int limit) {
+        var blocks = next.program().blocks();
+        if (blocks.size() > limit) return words(ProgramCompiler.Reason.TOO_MANY_BLOCKS) + " " + blocks.get(limit).id();
         try {
             ProgramCompiler.compile(next.program(), live(plant, panel, next, sensors));
         } catch (ProgramCompiler.Refused refused) {

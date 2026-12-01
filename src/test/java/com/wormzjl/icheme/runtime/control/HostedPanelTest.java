@@ -203,6 +203,47 @@ class HostedPanelTest {
         assertEquals(2, ControlService.claimCounts(hosts, ControlService.stopped(hosts, Set.of(), host -> false), host -> false).get(ControlService.Claim.of(FLOW)));
     }
 
+    // ---- step 4: 32 blocks a built-in controller ------------------------------------------------------------------------
+
+    /** A plant with nothing on it: a program of constants reads none of it. */
+    private static final ProgramRun.Plant NOTHING = new ProgramRun.Plant() {
+        public boolean wired(UUID panel, long host) { return true; }
+        public com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Device device(long host) { return null; }
+        public long columnLoop(long host) { return 0; }
+        public boolean reserved(long host) { return false; }
+        public java.util.List<ControlOutput> channels(long host) { return java.util.List.of(); }
+        public boolean coupled(long source, long host) { return true; }
+        public ControlSettings.Action action(long sensorHost, long host) { return null; }
+        public com.wormzjl.icheme.science.control.Scan.Regulator nativeLaw(UUID key, ControlSettings s, ControlInput sensor,
+                com.wormzjl.icheme.runtime.instrument.Sensor.Reading reading, ControlOutput output, long unit) {
+            throw new AssertionError("no hold");
+        }
+        public ProgramRun.Put inForce(ControlOutput output) { return null; }
+    };
+
+    /** {@code n} constants. */
+    private static ProgramFacts constants(int n) {
+        var blocks = new java.util.ArrayList<com.wormzjl.icheme.science.control.Block>();
+        var places = new java.util.HashMap<String, ProgramFacts.Place>();
+        for (int i = 0; i < n; i++) {
+            blocks.add(new com.wormzjl.icheme.science.control.Block.Constant("c" + i, com.wormzjl.icheme.science.control.Dimension.NUMBER, i));
+            places.put("c" + i, new ProgramFacts.Place(0, 20 * i));
+        }
+        return new ProgramFacts(true, new com.wormzjl.icheme.science.control.Program(blocks, java.util.List.of()), places, java.util.Map.of());
+    }
+
+    @Test
+    void aBuiltInControllerHoldsThirtyTwoBlocksAndABoxKeepsItsHundredAndTwentyEight() {
+        var hosted = own(12, false, 12);
+        var box = box(1, "B", false, 12);
+        assertEquals(32, hosted.blockLimit());
+        assertEquals(com.wormzjl.icheme.science.control.Program.LIMIT, box.blockLimit());
+        assertNull(ProgramRun.refusal(NOTHING, hosted.id(), constants(32), java.util.Map.of(), hosted.blockLimit()), "32 accepted");
+        assertEquals("TOO MANY BLOCKS c32", ProgramRun.refusal(NOTHING, hosted.id(), constants(33), java.util.Map.of(), hosted.blockLimit()),
+                "the 33rd block named, as the compiler names one over its own limit");
+        assertNull(ProgramRun.refusal(NOTHING, box.id(), constants(com.wormzjl.icheme.science.control.Program.LIMIT), java.util.Map.of(), box.blockLimit()));
+    }
+
     @Test
     void aHostedPanelLeavesWithItsHostAndTheHostsSocketStays() throws Exception {
         var facts = image();

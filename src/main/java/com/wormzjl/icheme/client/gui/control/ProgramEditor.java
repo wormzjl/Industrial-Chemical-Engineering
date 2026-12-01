@@ -36,6 +36,7 @@ public final class ProgramEditor {
     /** The highest number used after each prefix, so a removed block's id never comes back. */
     private final HashMap<String, Integer> serial = new HashMap<>();
     private @Nullable ProgramDraft clipboard;
+    private int limit = Program.LIMIT;
 
     public ProgramEditor(ProgramDraft draft) {
         this.draft = draft;
@@ -132,7 +133,16 @@ public final class ProgramEditor {
 
     /** Whether the draft has room for {@code count} more blocks. */
     public boolean room(int count) {
-        return draft.nodes().size() + count <= Program.LIMIT;
+        return draft.nodes().size() + count <= limit;
+    }
+
+    /** The most blocks this draft may hold: a box's {@link Program#LIMIT}, a built-in controller's {@link Program#BUILT_IN_LIMIT}. */
+    public int limit() {
+        return limit;
+    }
+
+    public void limit(int most) {
+        limit = Math.clamp(most, 1, Program.LIMIT);
     }
 
     // ---- operations ------------------------------------------------------------------------------------------------------

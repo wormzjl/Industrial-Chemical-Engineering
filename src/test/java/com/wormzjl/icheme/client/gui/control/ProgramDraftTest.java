@@ -137,6 +137,12 @@ class ProgramDraftTest {
         while (e.room(1)) e.add(BlockKinds.Kind.NOT, 0, 0);
         assertNull(e.add(BlockKinds.Kind.NOT, 0, 0));
         assertEquals(com.wormzjl.icheme.science.control.Program.LIMIT, e.draft().nodes().size());
+        // A built-in controller's draft holds 32 (brief 7): the editor takes no 33rd.
+        var builtIn = editor();
+        builtIn.limit(com.wormzjl.icheme.science.control.Program.BUILT_IN_LIMIT);
+        while (builtIn.room(1)) builtIn.add(BlockKinds.Kind.NOT, 0, 0);
+        assertNull(builtIn.add(BlockKinds.Kind.NOT, 0, 0));
+        assertEquals(32, builtIn.draft().nodes().size());
         // An id an opened program holds is counted: the next of its prefix comes after it.
         var opened = new ProgramEditor(new ProgramDraft(true, List.of(new ProgramDraft.Node(new Block.Not("not7"), 0, 0, null)), List.of()));
         assertEquals("not8", opened.add(BlockKinds.Kind.NOT, 0, 0));

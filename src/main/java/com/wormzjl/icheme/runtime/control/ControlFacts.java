@@ -73,6 +73,11 @@ public final class ControlFacts extends SavedData {
             return host != 0;
         }
 
+        /** The most blocks its program may hold: a box's {@link Program#LIMIT}, a built-in controller's {@link Program#BUILT_IN_LIMIT}. */
+        public int blockLimit() {
+            return hosted() ? com.wormzjl.icheme.science.control.Program.BUILT_IN_LIMIT : com.wormzjl.icheme.science.control.Program.LIMIT;
+        }
+
         public Panel edit(ControlSettings next) {
             return edit(next, program);
         }

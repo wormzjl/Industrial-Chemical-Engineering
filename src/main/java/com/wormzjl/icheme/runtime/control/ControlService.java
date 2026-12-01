@@ -686,7 +686,7 @@ public final class ControlService {
             if (edit.program() != null) {
                 // A program edit (brief 3): its program compiles against what the box reaches now and holds each claim once.
                 var next = edit.program().next();
-                var refusal = next == null ? null : ProgramRun.refusal(law, panel.id(), next, sensors);
+                var refusal = next == null ? null : ProgramRun.refusal(law, panel.id(), next, sensors, panel.blockLimit());
                 if (refusal != null) commands.answer(edit.sequence(), panel.revision(), refusal);
                 else accepted.accept(edit.id(), panel.revision(), commands, edit.sequence(), prior.program(next));
                 continue;

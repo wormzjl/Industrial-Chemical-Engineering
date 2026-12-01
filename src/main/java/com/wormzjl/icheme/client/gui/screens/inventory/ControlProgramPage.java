@@ -149,6 +149,12 @@ final class ControlProgramPage {
         return row != null && row.contains("program", Tag.TAG_COMPOUND);
     }
 
+    /** The most blocks box {@code row}'s program may hold: a built-in controller's 32 (its row names its host), a box's 128. */
+    static int limit(@Nullable CompoundTag row) {
+        return row != null && row.getLong("host") != 0 ? com.wormzjl.icheme.science.control.Program.BUILT_IN_LIMIT
+                : com.wormzjl.icheme.science.control.Program.LIMIT;
+    }
+
     /** Whether the box holds a program, as every row says: what the simple form reads. */
     static boolean runs(@Nullable CompoundTag row) {
         return row != null && row.getBoolean("holdsProgram");
@@ -175,6 +181,7 @@ final class ControlProgramPage {
             sub = ProgramPage.Page.PROGRAM;
             fitted = false;
         }
+        editor().limit(limit(row));
         if (selected != null && editor().draft().node(selected) == null) selected = null;
     }
 
@@ -546,7 +553,7 @@ final class ControlProgramPage {
         String words = state.isEmpty() ? tr("control.waiting") : state.replace('_', ' ');
         if (!b.seen()) return tr("control.waiting");
         int n = editor().draft().nodes().size();
-        String count = tr(ProgramPage.KEY + "count", n, com.wormzjl.icheme.science.control.Program.LIMIT);
+        String count = tr(ProgramPage.KEY + "count", n, limit(row));
         if (b.dirty()) return tr(ProgramPage.KEY + "draft", count);
         if (running() == null) return tr(ProgramPage.KEY + "none", count);
         return words + ". " + count;

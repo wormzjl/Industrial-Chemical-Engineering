@@ -10,6 +10,8 @@ import java.util.List;
 public record Program(List<Block> blocks, List<Wire> wires) {
     /** The most blocks a control box's program holds. */
     public static final int LIMIT = 128;
+    /** The most blocks a built-in controller's program holds (owner decision D8); its edits are refused above it. */
+    public static final int BUILT_IN_LIMIT = 32;
 
     public Program {
         blocks = List.copyOf(blocks);
