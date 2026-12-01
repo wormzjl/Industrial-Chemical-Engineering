@@ -181,6 +181,7 @@ public final class EquipmentServices {
             Set.of(
                     Material.SUPPORT,
                     Material.STEELWORK,
+                    Material.FAN_GUARD,
                     Material.CONCRETE,
                     Material.SHELL,
                     Material.HEAD,

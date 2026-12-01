@@ -159,6 +159,41 @@ sprites are installed.
 python -I tools/pbr-textures/strainer_textures.py tmp/equipment-visuals/strainer-sprites
 ```
 
+### Component families (`family_textures.py`)
+
+`family_textures.py` (batch `2026-12-01-equipment-visual-refinements`, `TEXTURE_FAMILIES_REVIEW.md`) writes the sprites of
+the component families that shared the catch-all machine, cladding and steelwork sprites. Each is 64 x 64 for one metre,
+tiled (`Mesh.Material` period 1; `duct` 128 x 128 for two metres, period 2, as the cladding most ducts were drawn with,
+so no face splits into more pieces), with its LabPBR set; the equipment shell names both variants (`<material>`,
+`<material>_flat`). The painted sprites are neutral greys at mean 236 (`Paint.SPRITE_VALUE`; the guard mesh 200, its holes
+show), so the player's paint tints them as before. No weld seams: joints are bolted flanges, folded seams and cast parting
+lines. It imports `Face` from `actuator_textures.py`.
+
+| Sprite | Material | Paint | Relief |
+|---|---|---|---|
+| `duct` | `DUCT` | body | bolted angle flange along the top (bolts 125 mm), folded standing seam, cross-broken panel |
+| `conveyor` | `CONVEYOR` | body | 0.5 m plates on external bolted flanges, tread plate, hinged inspection cover with handle |
+| `fan_housing` | `FAN_HOUSING` | body | flat-bar stiffeners in a 0.5 m grid, bolted inspection door with wing handle, drain boss |
+| `fan_guard` | `FAN_GUARD` | structure | expanded metal (dark holes), rolled rim band |
+| `burner` | `BURNER` | body | louvred register band (8 blades) between bolted heat-shield rings |
+| `cabinet` | `CABINET` | body | door in its frame gap, hinges, handle and lock, louvre strip, nameplate |
+| `transformer` | `TRANSFORMER` | body | vertical cooling fins 125 mm apart, bolted top band |
+| `gearbox_casing` | `GEARBOX_CASING` | body | cast grain, split flange with hex bolts, tapered ribs, bolted inspection cover |
+| `turbine_casting` | `TURBINE_CASTING` | body | heavy split flange with close studs and nuts, jacking boss (was the pump casting sprite) |
+| `compressor_frame` | `COMPRESSOR_FRAME` | body | cast grain, crankcase door with a ring of 12 nuts, parting line, foot rib |
+| `valve_body` | `VALVE_BODY` | body | cast grain, parting line, raised flow arrow and size boss every 0.5 m |
+| `intake_screen` | `INTAKE_SCREEN` | none (line device) | stainless wedge-wire bars and slots, two hoop bands |
+
+`duct_bare` and `valve_body_bare` are the line devices' unpainted copies (`fluid_device.json`: the hopper, the gas intake
+and the valves), the same shading on `equipment_machine`'s colour. Only these and `intake_screen` are bound there.
+
+```powershell
+python -I tools/pbr-textures/family_textures.py tmp/texture-families/sprites
+```
+
+Copy every written PNG into `src/main/resources/assets/icheme/textures/block/`. `EquipmentTexturesTest` checks the maps,
+the neutral greys and the flat keys; `ReflectionClassTest` the finishes (paint, cast for the castings, steel for the screen).
+
 ### Gas turbine heat-recovery jacketing
 
 `recovery_textures.py` generates an opaque, tileable rolled metal jacket and an airtight service hatch.
