@@ -136,6 +136,21 @@ class HostedPanelTest {
         assertFalse(hosts.reaches(ControlFacts.hosted(10), ControlFacts.hosted(VALVE)), "host 20's socket has no cable");
     }
 
+    @Test
+    void aDcsWiredToNothingDoesNotListAHostedPanelWhoseHostHasNoSocket() throws Exception {
+        var facts = bus();
+        var hosts = new ControlHosts(null, facts);
+        // A socket in no component reaches itself alone, an immutable set that refuses a lookup of null.
+        var dcs = new UUID(8, 8);
+        var connected = hosts.reached(dcs);
+        assertEquals(Set.of(dcs), connected);
+        assertThrows(NullPointerException.class, () -> connected.contains(null));
+        // The view's filter (ControlPublication.snapshot): host 40 has no socket, so no endpoint, and is not listed.
+        assertFalse(hosts.within(connected, ControlFacts.hosted(40)));
+        assertFalse(hosts.within(connected, ControlFacts.hosted(VALVE)));
+        assertTrue(hosts.within(hosts.reached(ControlFacts.hosted(10)), ControlFacts.hosted(10)), "its own endpoint");
+    }
+
     // ---- step 3: modes by who holds the claim ---------------------------------------------------------------------------
 
     private static final ControlOutput FLOW = ControlOutput.of(12, ControlOutput.Kind.VALVE_MASS_FLOW);

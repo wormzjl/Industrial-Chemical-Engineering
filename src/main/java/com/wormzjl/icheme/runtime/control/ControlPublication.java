@@ -369,7 +369,7 @@ final class ControlPublication {
                                         !p.dcs()
                                                 && (p.id().equals(owner)
                                                         || station.dcs()
-                                                                && connected.contains(hosts.endpoint(p.id()))))
+                                                                && hosts.within(connected, p.id())))
                         .sorted(Comparator.comparing(p -> p.position().toShortString()))
                         .toList();
         // Who holds each handle now, for the pickers' "held by" (brief 5); a built-in controller that yields to a box holds none.

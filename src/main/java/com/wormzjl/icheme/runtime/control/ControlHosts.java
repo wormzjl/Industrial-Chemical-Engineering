@@ -501,8 +501,16 @@ final class ControlHosts {
 
     /** Whether panel {@code from}'s endpoint reaches panel {@code to}'s (a DCS and the boxes on its bus). */
     boolean reaches(UUID from, UUID to) {
-        var end = endpoint(to);
-        return end != null && reached(from).contains(end);
+        return within(reached(from), to);
+    }
+
+    /**
+     * Whether panel {@code panel}'s endpoint is among {@code reached} (a set {@link #reached} gave, often immutable): false for a
+     * built-in controller whose host has no socket, never a lookup of null.
+     */
+    boolean within(Set<UUID> reached, UUID panel) {
+        var end = endpoint(panel);
+        return end != null && reached.contains(end);
     }
 
     /** The host whose own controller panel {@code panel} is, or 0. */
