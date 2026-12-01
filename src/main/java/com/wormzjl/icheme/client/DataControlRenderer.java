@@ -306,10 +306,10 @@ public final class DataControlRenderer {
         boolean compact = !(level.getBlockEntity(port.owner()) instanceof EquipmentShellBlockEntity);
         if (level.getBlockEntity(port.owner()) instanceof EquipmentShellBlockEntity shell) {
             box = true;
-            var socket = shell.shape() == null ? null : SocketGeometry.of(shell.shape(), medium);
-            if (socket != null
-                    && DataPorts.at(socket, shell.origin()).distanceToSqr(port.centre()) < 1e-12)
-                box = socket.junctionBox();
+            if (shell.shape() != null)
+                for (var socket : SocketGeometry.all(shell.shape(), medium))
+                    if (DataPorts.at(socket, shell.origin()).distanceToSqr(port.centre()) < 1e-12)
+                        box = socket.junctionBox();
         }
         var outward = new double[] {out.getStepX(), out.getStepY(), out.getStepZ()};
         return new PortMesh(

@@ -15,8 +15,8 @@ import static com.wormzjl.icheme.science.equipment.Mesh.*;
  * <ul>
  * <li>The regenerator: a squat shell with 2:1 heads on a concrete table of four columns on its diagonals, steel lugs at
  * its bottom tangent, tie beams front and back; two ring platforms (the lower 2 m over the bottom tangent, the upper at
- * about 0.45 of the shell) with a manway each, reached by caged ladders on the -x side between the table's columns, offset
- * at a rest platform wherever a climb would pass 9 m ({@link #rests}); the air line rising out of the start-up air heater
+ * about 0.45 of the shell) with a manway each, reached by caged ladders on the -x side between the table's columns
+ * ({@link #rests}); the air line rising out of the start-up air heater
  * in front and turning up into the bottom head, the flue gas line out of the crown.</li>
  * <li>The riser on its stand with bellows, the feed injectors pointing 30° up into it in a ring with their feed and
  * atomising steam ring headers, open towards the regenerated-catalyst standpipe; the stripper over it with its steam ring,
@@ -106,9 +106,8 @@ final class FccConverterBuilder {
 
     /**
      * The regenerator's ring platforms ({@link ProcessUnit#ringAccess}) round its wall, {@code wall} from the axis: from
-     * the ground to each walking level of {@code wanted} (whole metres, rising) a ring from {@code from} to {@code to}, and
-     * a rest platform wherever a caged ladder would climb more than {@link Access#MAX_CLIMB} ({@link Access#climbs}; owner
-     * decision C1 2026-10-18). The ladders alternate between two angles {@link #OFFSET} apart round their rung plane, so
+     * the ground to each walking level of {@code wanted} (whole metres, rising) a ring from {@code from} to {@code to}, with
+     * no rest platforms between (owner 2026-12-01, revoking decision C1). The ladders alternate between two angles {@link #OFFSET} apart round their rung plane, so
      * each section is offset from the next at its rest (the old OSHA 1910.27(d)(2)); the first, from the ground, and a rest
      * over it lie centred between the table's -x columns. A rest is a short arc from the ladder arriving on it to just past
      * the next one; under the shell's bottom tangent, with no wall to bracket to, it stands on a post under each bracket.
@@ -212,7 +211,7 @@ final class FccConverterBuilder {
         }
         // The burner box and the fuel gas nozzle under it on the front.
         double box = Math.min(.4, .25 * hr + .15), yFuel = Math.floor(yt - .6) + .5, zBox = hz - hr - .45;
-        u.box(p(-box, yFuel - box, zBox), p(box, yFuel + box, hz - hr + .1), Material.MACHINE, true);
+        u.box(p(-box, yFuel - box, zBox), p(box, yFuel + box, hz - hr + .1), Material.BURNER, true);
         u.nozzles.add(ProcessUnit.front(Role.FUEL, O, yFuel, zBox + O, .1));
         // The air riser beside the heater: its nozzle low at the front, an elbow up, an elbow into the heater's side.
         double yLow = Math.ceil(ra - .35 - 1e-9) + .5, r1 = -ax - hr, r2 = a;
@@ -409,7 +408,7 @@ final class FccConverterBuilder {
         var pipework = u.mesh.pipework();
         double d = l.dsp;
         double[] c = p(x, y, 0), along = {ax, ay, 0}, across = {-ay, ax, 0};
-        pipework.block(c, scale(along, .8 * d), scale(across, .65 * d), new double[]{0, 0, 1.1 * d}, Material.MACHINE);
+        pipework.block(c, scale(along, .8 * d), scale(across, .65 * d), new double[]{0, 0, 1.1 * d}, Material.VALVE_BODY);
         int n = lineSides(d);
         for (int s = -1; s <= 1; s += 2) {
             var f = new Frame(plus(c, scale(along, s * .8 * d)), along, across);
@@ -417,7 +416,7 @@ final class FccConverterBuilder {
             pipework.prism(f, flange, -.05, .05, n, Material.FLANGE);
             pipework.annulus(f, l.asp, flange, s > 0 ? .05 : -.05, n, s, Material.FLANGE);
         }
-        pipework.block(plus(c, new double[]{0, 0, -1.4 * d}), scale(along, .5 * d), scale(across, .42 * d), new double[]{0, 0, .3 * d}, Material.MACHINE);
+        pipework.block(plus(c, new double[]{0, 0, -1.4 * d}), scale(along, .5 * d), scale(across, .42 * d), new double[]{0, 0, .3 * d}, Material.VALVE_BODY);
         pipework.block(plus(c, new double[]{0, 0, -1.12 * d}), scale(along, .62 * d), scale(across, .52 * d), new double[]{0, 0, .03}, Material.FLANGE);
         var stem = new Frame(plus(c, new double[]{0, 0, -1.7 * d}), MINUS_Z, PLUS_X);
         m.prism(stem, .12 * d, 0, 1.4 * d, 8, Material.ACTUATOR);

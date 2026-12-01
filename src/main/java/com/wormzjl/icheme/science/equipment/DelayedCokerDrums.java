@@ -133,9 +133,9 @@ final class DelayedCokerDrums {
         // The slide-gate valve: its body round the bore, the bonnet the gate retracts into, the end plate, the cylinders.
         double v1 = s - SPOOL, v0 = v1 - VALVE, length = Math.min(3.5 * 2 * BOTTOM, p.zb - p.zc - .4 + 1.3), back = z - 1.3 + length;
         double plate = back - .9;
-        u.pipeBox(new double[]{x - 1.3, v0, z - 1.3}, new double[]{x + 1.3, v1, z + 1.3}, Material.MACHINE, true);
-        u.box(pipework, new double[]{x - 1.1, v0 + .1, z + 1.3}, new double[]{x + 1.1, v1 - .1, plate}, ALL_FACES & ~16, Material.MACHINE, true);
-        u.pipeBox(new double[]{x - 1.2, v0 + .05, plate}, new double[]{x + 1.2, v1 - .05, plate + .1}, Material.MACHINE, true);
+        u.pipeBox(new double[]{x - 1.3, v0, z - 1.3}, new double[]{x + 1.3, v1, z + 1.3}, Material.VALVE_BODY, true);
+        u.box(pipework, new double[]{x - 1.1, v0 + .1, z + 1.3}, new double[]{x + 1.1, v1 - .1, plate}, ALL_FACES & ~16, Material.VALVE_BODY, true);
+        u.pipeBox(new double[]{x - 1.2, v0 + .05, plate}, new double[]{x + 1.2, v1 - .05, plate + .1}, Material.VALVE_BODY, true);
         for (int side = -1; side <= 1; side += 2) {
             var cylinder = Frame.of(new double[]{x + side * .55, (v0 + v1) / 2, 0}, 2, 1);
             u.mesh.cylinder(cylinder, .16, plate + .1, back, 12, Material.ACTUATOR);
@@ -182,7 +182,7 @@ final class DelayedCokerDrums {
         u.mesh.cylinder(up, p.topFlange / 2, deck - .25, deck - .1, ProcessUnit.sides(p.topFlange), Material.FLANGE);
         u.solids.add(ProcessUnit.Solid.rod(new double[]{x, 0, z}, 1, apex - .1, deck - .1, p.topFlange / 2, 0));
         double dl = Math.min(p.base / 2 - .15, 1.3 * p.topFlange), dw = .55 * p.topFlange;
-        u.box(new double[]{x - dl, deck - .1, z - dw}, new double[]{x + dl, deck + .5, z + dw}, Material.MACHINE, true);
+        u.box(new double[]{x - dl, deck - .1, z - dw}, new double[]{x + dl, deck + .5, z + dw}, Material.VALVE_BODY, true);
         for (int side = -1; side <= 1; side += 2)
             u.mesh.cylinder(Frame.of(new double[]{0, deck + .59, z + side * .5 * dw}, 0, 1), .09, x - .75 * dl, x + .75 * dl, 12, Material.ACTUATOR);
         u.mesh.annulus(up, 0, .13, deck + .505, 12, 1, Material.OPENING);
@@ -192,7 +192,7 @@ final class DelayedCokerDrums {
         pipework.cylinder(Frame.of(new double[]{xo, 0, z}, 1, 1), p.overheadOd / 2 + .08, shoulder + .3, shoulder + .4, ProcessUnit.sides(p.overheadOd + .16), Material.FLANGE);
         u.pipe(p.blowdownOd / 2, Material.PIPE, true, new double[]{xo, p.yVapour, z}, new double[]{xo, p.yVapour, p.zBlow});
         double zv = z + .55 * (p.zBlow - z), body = .8 * p.blowdownOd / 2 + .12;
-        u.pipeBox(new double[]{xo - body, p.yVapour - body, zv - .18}, new double[]{xo + body, p.yVapour + body, zv + .18}, Material.MACHINE, true);
+        u.pipeBox(new double[]{xo - body, p.yVapour - body, zv - .18}, new double[]{xo + body, p.yVapour + body, zv + .18}, Material.VALVE_BODY, true);
         u.mesh.cylinder(Frame.of(new double[]{xo, 0, zv}, 1, 1), .14, p.yVapour + body, p.yVapour + body + .35, 12, Material.ACTUATOR);
         // The relief valve: inlet neck, body, bonnet; its outlet to the relief header.
         double xr = x + p.rho, inlet = Math.max(.08, .3 * p.reliefOd);
@@ -219,7 +219,7 @@ final class DelayedCokerDrums {
         double s = p.support, yf = p.yFeed, zc = p.zc;
         for (int k = 0; k < p.pairs; k++) {
             double x = p.xp[k];
-            u.pipeBox(new double[]{x - .45, s - 2.15, zc - .5}, new double[]{x + .45, s - 1.05, zc + .5}, Material.MACHINE, true);
+            u.pipeBox(new double[]{x - .45, s - 2.15, zc - .5}, new double[]{x + .45, s - 1.05, zc + .5}, Material.VALVE_BODY, true);
             u.box(new double[]{x - .3, s - 2.75, zc - .3}, new double[]{x + .3, s - 2.15, zc + .3}, Material.ACTUATOR, true);
             for (int side = -1; side <= 1; side += 2) {
                 double xd = p.xd[2 * k + (side < 0 ? 0 : 1)];

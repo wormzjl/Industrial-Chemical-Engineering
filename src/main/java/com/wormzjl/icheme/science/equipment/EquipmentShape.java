@@ -1058,7 +1058,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
      * section 3.3), where its overflow stands; 0 for any other shape.
      */
     public double fillHeight() {
-        return kind == Kind.TANK ? tangentLength - TankDesign.FREEBOARD : 0;
+        return kind == Kind.TANK ? tangentLength - FloatingRoofParts.FREEBOARD : 0;
     }
 
     /**
@@ -1116,6 +1116,15 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
     /** A fluid converter's hidden high contact, in rows over its node (its process tank's top row inside the shell, at least one). */
     public int converterRise() {
         return ConverterDesign.rise(diameter, tangentLength, kind == Kind.GAS_CONVERTER);
+    }
+
+    /**
+     * Whether the shape holds an external floating roof ({@link FloatingRoofParts#floatingRoofTank}): a storage tank, and a liquid
+     * converter from {@link ConverterDesign#FLOATING_ROOF} across. Its interior cells are open and collide up to the roof,
+     * and its node cell enters the level's roofs ({@code FloatingRoofs}).
+     */
+    public boolean floatingRoof() {
+        return kind == Kind.TANK || kind == Kind.FLUID_CONVERTER && ConverterDesign.floatingRoof(diameter, false);
     }
 
     public double levelHeight() {

@@ -115,7 +115,7 @@ public final class ContentsTable {
         var cells = new ArrayList<String[]>();
         var hints = new ArrayList<String>();
         cells.add(new String[]{tr.apply(KEY + "heading", new Object[0]), tr.apply(KEY + "value", new Object[0]), tr.apply(KEY + "unit", new Object[0])});
-        hints.add(tr.apply(contents.stated() ? "contents.hint" : "contents.default_hint", new Object[0]));
+        hints.add(tr.apply(contents.stated() ? "contents.hint" : "contents.default_hint", new Object[0]) + "\n" + tr.apply("contents.fold.hint", new Object[0]));
         for (var row : rows) {
             cells.add(new String[]{tr.apply(KEY + row.key(), new Object[0]), row.value(), row.unit()});
             hints.add(tr.apply(KEY + row.key() + ".hint", new Object[0]));

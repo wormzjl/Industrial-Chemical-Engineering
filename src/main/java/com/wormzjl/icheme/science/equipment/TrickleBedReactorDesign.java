@@ -85,7 +85,7 @@ final class TrickleBedReactorDesign extends UnitDesign {
                 1, 4,
                 Sizes.COMPUTED, EquipmentShape.MAX_SUPPORT,
                 Orientation.VERTICAL, "trickle_bed_reactor.diameter", "trickle_bed_reactor.beds", "trickle_bed_reactor.skirt", false,
-                1));
+                2));
     }
 
     /**
@@ -115,9 +115,9 @@ final class TrickleBedReactorDesign extends UnitDesign {
 
     /**
      * The quench zones and the platforms of a reactor of inside diameter {@code d}, {@code beds} beds on a skirt {@code s}
-     * high: a full ring 1.2 m under each injection, part rings resting climbs over 9 m (Access.climbs). None on the
-     * bottom tangent, where its brackets would hang off the skirt's top: a metre lower onto the skirt, or higher where the
-     * climb over it would then be too long.
+     * high: a full ring 1.2 m under each injection (no rest platforms: owner 2026-12-01). None on the bottom tangent,
+     * where its brackets would hang off the skirt's top: a metre lower onto the skirt, or higher where the level under it
+     * is in the way.
      */
     private static Platforms platforms(double d, int beds, int s) {
         double hb = bed(d), zq = quenchZone(d), zt = topZone(d), yT = s + tangentLength(d, beds);

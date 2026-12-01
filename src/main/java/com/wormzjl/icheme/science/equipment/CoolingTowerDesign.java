@@ -12,11 +12,12 @@ final class CoolingTowerDesign extends UnitDesign {
     private final boolean natural;
     CoolingTowerDesign(boolean natural) {
         // Computed in its overrides: minSize, maxSize, sizeStep, minLength, maxLength, sizeRow, lengthRow, moves.
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(Sizes.COMPUTED, Sizes.COMPUTED, Sizes.COMPUTED,
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 0, 0,
                 Orientation.VERTICAL, null, null, null, false,
-                1));
+                4));
         this.natural=natural;
     }
     @Override public double minSize(){return natural?40:8;}
@@ -63,9 +64,6 @@ final class CoolingTowerDesign extends UnitDesign {
             panels(u,start,along,out,length,inlet,deck,4,Material.TOWER_PANEL);
         }
         u.fluidPoint=new double[]{.1,.1,.1};
-        // The bank's FE port (W5, reading A58): the basin rim's back corner at grade, away from the hot-water inlet on the front,
-        // the ladder on the end wall and the cold-water outlet mid-back; one store for every cell's fan (reading A71).
-        u.terminal=new double[]{-.1,.25,l+.1};
         double r=t.fanRadius(),flare=CoolingTower.BELL*r,mouth=1.06*r,top=t.height(),bell=deck+.25*(top-deck),floor=t.distributorHeight()+.4,arm=bell-.5;
         for(int x=0;x<bank.columns();x++)for(int z=0;z<bank.rows();z++){
             double a=x*d,b=z*d,cx=a+d/2,cz=b+d/2;
@@ -98,7 +96,7 @@ final class CoolingTowerDesign extends UnitDesign {
         // One ladder up the end wall to the deck's corner, where the stack leaves room to step off; a rest hangs off the wall.
         double level=t.deckHeight(),station=.85;
         double[] x={1,0,0},z={0,0,1},back={-1,0,0},up={0,0,-1};
-        u.climb(new Access.Line(new double[]{w,0,0},z,x,2*station),0,deck,station,station,0);
+        u.climb(new Access.Line(new double[]{w,0,0},z,x,2*station),0,deck,station);
         u.rails(new Access.Line(new double[]{w,0,0},z,x,l),level,0,false,false,station-Access.WALK_THROUGH,station+Access.WALK_THROUGH);
         u.railing(new Access.Line(new double[]{0,0,0},x,up,w),level,0);
         u.railing(new Access.Line(new double[]{w,0,l},back,z,w),level,0);

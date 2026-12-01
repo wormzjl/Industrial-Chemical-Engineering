@@ -26,13 +26,13 @@ public final class HopperGeometry {
     static Mesh mesh(LineGeometry.Key key, RenderDetail detail) {
         var m = new Mesh(detail);
         // The body: four sides and its floor; the funnel stands on its top.
-        m.box(new double[]{.5 - BODY, BOTTOM, .5 - BODY}, new double[]{.5 + BODY, SHOULDER, .5 + BODY}, 0b110111, Material.MACHINE);
+        m.box(new double[]{.5 - BODY, BOTTOM, .5 - BODY}, new double[]{.5 + BODY, SHOULDER, .5 + BODY}, 0b110111, Material.DUCT);
         // The funnel: per side an outer slope from the shoulder to the rim, a strip of rim, an inner slope down to the throat.
         double outRise = RIM_Y - SHOULDER, outRun = RIM - BODY, inRise = RIM_Y - THROAT_Y, inRun = LIP - THROAT;
         for (int side = 0; side < 4; side++) {
-            m.flat(side(side, BODY, SHOULDER, RIM, RIM_Y), outward(side, outRise, -outRun), Material.MACHINE);
-            m.flat(side(side, LIP, RIM_Y, RIM, RIM_Y), new double[]{0, 1, 0}, Material.MACHINE);
-            m.flat(side(side, THROAT, THROAT_Y, LIP, RIM_Y), outward(side, -inRise, inRun), Material.MACHINE);
+            m.flat(side(side, BODY, SHOULDER, RIM, RIM_Y), outward(side, outRise, -outRun), Material.DUCT);
+            m.flat(side(side, LIP, RIM_Y, RIM, RIM_Y), new double[]{0, 1, 0}, Material.DUCT);
+            m.flat(side(side, THROAT, THROAT_Y, LIP, RIM_Y), outward(side, -inRise, inRun), Material.DUCT);
         }
         m.flat(List.of(new double[]{.5 - THROAT, THROAT_Y, .5 - THROAT}, new double[]{.5 + THROAT, THROAT_Y, .5 - THROAT},
                 new double[]{.5 + THROAT, THROAT_Y, .5 + THROAT}, new double[]{.5 - THROAT, THROAT_Y, .5 + THROAT}), new double[]{0, 1, 0}, Material.OPENING);

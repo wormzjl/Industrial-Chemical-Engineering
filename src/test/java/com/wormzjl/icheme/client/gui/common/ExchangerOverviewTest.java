@@ -20,15 +20,16 @@ import static org.junit.jupiter.api.Assertions.*;
 class ExchangerOverviewTest {
     private static final Measure FONT = Measure.fixed(6);
     private static final HeatControlColumn.Texts KEYS = (key, args) -> key;
-    private static final ExchangerOverview.Readings WAITING = new ExchangerOverview.Readings(null, null, null, null, null, null);
-    private static final ExchangerOverview.Readings RUNNING = new ExchangerOverview.Readings(375.15, 419.95,
+    private static final ExchangerOverview.Readings WAITING = new ExchangerOverview.Readings(null, null, null, null, null, null, null);
+    private static final ExchangerOverview.Readings RUNNING = new ExchangerOverview.Readings(375.15, 419.95, 4.2,
             630_000.0, 22_000.0, .00018, new FluidView.Integrity(.012, .05, "sulfidation", null, "carbon_steel"));
 
     @Test
     void automaticTrimStaysOnTheFittedSideWhenInspectingTheOtherPassage() {
         var trim = new ExchangerOverview.Trim(Side.SHELL, true, true, Mode.OUTLET_TEMPERATURE, 1.08, .18, .55, null, null);
         var rows = rows(RUNNING, trim, KEYS);
-        assertEquals(List.of("overview.exchanger.trim", "overview.exchanger.tube_readings", "bypass",
+        // Individual sections (owner, 2026-12-01): Tube, Shell and the fitted side's bypass; Corrosion last.
+        assertEquals(List.of("overview.exchanger.trim", "overview.exchanger.tube", "overview.exchanger.shell", "overview.exchanger.shell_bypass",
                         "overview.exchanger.fouling", "overview.corrosion"),
                 rows.stream().map(Column.Group.class::cast).map(Column.Group::title).toList());
         var controls = group(rows, 0);
@@ -44,12 +45,24 @@ class ExchangerOverviewTest {
         assertEquals("trimTemperature", target.key());
         assertEquals("overview.exchanger.shell_temperature", target.label());
 
-        assertEquals(List.of("reading:outlet_temperature", "reading:inlet_temperature", "reading:duty", "reading:pressure_drop"),
+        assertEquals(List.of("tube:inlet_temperature", "tube:outlet_temperature", "tube:flow", "tube:duty", "tube:pressure_drop"),
                 group(rows, 1).stream().map(Column.Reading.class::cast).map(Column.Reading::key).toList());
-        assertEquals("146.8", reading(rows, "reading:outlet_temperature").value());
-        assertEquals("22.0000", reading(rows, "reading:pressure_drop").value());
+        assertEquals(List.of("shell:inlet_temperature", "shell:outlet_temperature", "shell:flow", "shell:duty", "shell:pressure_drop"),
+                group(rows, 2).stream().map(Column.Reading.class::cast).map(Column.Reading::key).toList());
+        assertEquals(List.of("bypass:total", "bypass:mixed_temperature", "bypass:flow", "bypass:share", "bypass:cv1", "bypass:cv2"),
+                group(rows, 3).stream().map(Column.Reading.class::cast).map(Column.Reading::key).toList());
+        assertEquals("146.8", reading(rows, "tube:outlet_temperature").value());
+        assertEquals("22.0000", reading(rows, "tube:pressure_drop").value());
+        assertEquals("552.0", reading(rows, "shell:flow").value(), "through the shell, the branch not counted");
+        assertEquals("630.0", reading(rows, "tube:duty").value(), "signed (owner, 2026-12-01): the tubes take up 630 kW");
+        assertEquals("-630.0", reading(rows, "shell:duty").value(), "the shell gives up 630 kW");
+        assertEquals("duty.cooled", reading(rows, "shell:duty").hint());
+        assertEquals("690.0", reading(rows, "bypass:total").value(), "the whole stream at the inlet tee");
+        assertEquals("142.0", reading(rows, "bypass:mixed_temperature").value());
         assertEquals("64.8", reading(rows, "bypass:flow").value());
         assertEquals("18.0", reading(rows, "bypass:share").value());
+        assertEquals(List.of("tube:wall:used", "tube:wall:rate", "shell:wall:used", "shell:wall:rate"),
+                group(rows, 5).stream().map(Column.Reading.class::cast).map(Column.Reading::key).toList());
     }
 
     @Test
@@ -65,11 +78,14 @@ class ExchangerOverviewTest {
         assertEquals("overview.exchanger.tube_share", target.label());
         assertEquals("0.0", reading(rows, "bypass:flow").value());
         assertEquals("—", reading(rows, "bypass:share").value());
-        assertEquals("—", reading(rows, "reading:outlet_temperature").value());
-        assertEquals("—", reading(rows, "reading:pressure_drop").value());
+        assertEquals("—", reading(rows, "tube:outlet_temperature").value());
+        assertEquals("—", reading(rows, "tube:flow").value());
+        assertEquals("—", reading(rows, "tube:pressure_drop").value());
+        assertEquals("—", reading(rows, "bypass:total").value());
+        assertEquals("—", reading(rows, "bypass:mixed_temperature").value());
 
         var unfitted = rows(WAITING, null, KEYS);
-        assertEquals(List.of("overview.exchanger.tube_readings", "overview.exchanger.fouling", "overview.corrosion"),
+        assertEquals(List.of("overview.exchanger.tube", "overview.exchanger.shell", "overview.exchanger.fouling", "overview.corrosion"),
                 unfitted.stream().map(Column.Group.class::cast).map(Column.Group::title).toList());
     }
 
@@ -202,8 +218,14 @@ class ExchangerOverviewTest {
         return new ExchangerFigure.Connection(key, side, inlet, Flow.IDLE, key, List.of(key));
     }
 
+    /** The shell's readings: 11.5 kg/s through it, cooled 630 kW. */
+    private static final ExchangerOverview.Readings SHELL = new ExchangerOverview.Readings(437.15, 410.15, 9.2,
+            -630_000.0, 31_000.0, .00009, new FluidView.Integrity(.03, .11, "uniform", null, "carbon_steel"));
+
+    /** Both sides as {@code readings} gives them (the tube's; the shell's running or waiting), the whole stream where a bypass is fitted. */
     private static List<Column.Row> rows(ExchangerOverview.Readings readings, ExchangerOverview.Trim trim, HeatControlColumn.Texts texts) {
-        return ExchangerOverview.rows(new ExchangerOverview.Input(Side.TUBE, readings, trim,
+        var stream = trim == null ? null : new ExchangerOverview.Stream(readings == WAITING ? null : 11.5, readings == WAITING ? null : 415.15);
+        return ExchangerOverview.rows(new ExchangerOverview.Input(readings, readings == WAITING ? WAITING : SHELL, stream, trim,
                 TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE), texts);
     }
 

@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-12-01-equipment-visual-refinements/](2026-12-01-equipment-visual-refinements/README.md) | Owner's visual list: the band under a block on the desalter, sensor ghosts on pipes, small exchanger bolts, the desalter's FE socket and transformer; options for safety signs and one socket standard | Merged into `main` 2026-12-02 as 0.38.4 (lane at 51db098e5, its 13 failures fixed in 10be85f5d; no second lane, owner) |
 | [2026-12-01-hold-report/](2026-12-01-hold-report/README.md) | A held network points the player to GitHub and `/icheme report` writes the file to attach | Merged into `main` 2026-12-01 as 0.38.3, `0c35441bc`, not pushed (`1767f0297`; final lane on `0442a3fff` with the fouling batch; not seen in a game) |
 | [2026-12-01-fouling-step-cold-restart/](2026-12-01-fouling-step-cold-restart/README.md) | The test world's column starves: a heater coil's deposit step restarts the crude feed line empty | Merged into `main` 2026-12-01 as 0.38.3, `0c35441bc`, not pushed (`c23ede15a`, `b21c35337`; final lane on `0442a3fff`: 3750 tests, chain-100 exact, 141 GameTests, no new campaign hold; not seen in the owner's test world) |
 | [2026-11-30-flow-difference-side/](2026-11-30-flow-difference-side/README.md) | A flow column of the step Jacobian differenced on the flow's own side, never across zero flow (cold 101, 803; bundled 241) | Merged into `main` 2026-11-30 as 0.38.2, `ff34cb81a`, not pushed (`b1de3cc1c`; cold 101, 803 and bundled 241 clean alone; merged on its selected run, no lane) |

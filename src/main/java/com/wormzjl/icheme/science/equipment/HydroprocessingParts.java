@@ -62,15 +62,15 @@ final class HydroprocessingParts {
 
     /**
      * Moves a platform level off the bottom tangent {@code tangent} (where its brackets would hang off the skirt's top):
-     * a metre lower onto the skirt, or a metre higher where the climb over it would then be too long; {@code level} is
-     * the top deck's.
+     * a metre lower onto the skirt, or a metre higher where the level under it is in the way; {@code level} is the top
+     * deck's.
      */
     static void offTangent(List<Integer> levels, int tangent, int level) {
         for (int j = 0; j < levels.size(); j++) {
             if (levels.get(j) != tangent) continue;
             int below = j == 0 ? 0 : levels.get(j - 1), above = j + 1 < levels.size() ? levels.get(j + 1) : level;
-            if (above - (tangent - 1) <= Access.MAX_CLIMB && tangent - 1 > below) levels.set(j, tangent - 1);
-            else if (tangent + 1 - below <= Access.MAX_CLIMB && tangent + 1 < above) levels.set(j, tangent + 1);
+            if (tangent - 1 > below) levels.set(j, tangent - 1);
+            else if (tangent + 1 < above) levels.set(j, tangent + 1);
         }
     }
 

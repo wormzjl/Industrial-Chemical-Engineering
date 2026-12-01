@@ -60,6 +60,14 @@ public final class TankOutlets {
     /** Each registered nozzle, paired to the accepted stream only where the compiled pipe ends at its exact contact. */
     static List<FluidView.VesselNozzle> nozzles(PhysicalFluidTopology.Device tank,int node,FluidWorldAuthority.ViewIndex index,
                                                Map<Long,PhysicalFluidTopology.Contact> contacts,Predicate<PhysicalFluidTopology.Contact> attached) {
+        return nozzles(tank,node,index,contacts,attached,null,null);
+    }
+
+    /** {@link #nozzles(PhysicalFluidTopology.Device,int,FluidWorldAuthority.ViewIndex,Map,Predicate)} with each stream's contents ({@link #nozzleSample}). */
+    static List<FluidView.VesselNozzle> nozzles(PhysicalFluidTopology.Device tank,int node,FluidWorldAuthority.ViewIndex index,
+                                               Map<Long,PhysicalFluidTopology.Contact> contacts,Predicate<PhysicalFluidTopology.Contact> attached,
+                                               com.wormzjl.icheme.science.solute.StockContents.@org.jetbrains.annotations.Nullable Axis axis,
+                                               @org.jetbrains.annotations.Nullable List<String> components) {
         if(tank.ports().isEmpty())return List.of();
         var graph=index.snapshot.graph();
         var pipesByContact=new HashMap<PhysicalFluidTopology.Contact,PassiveNetwork.Pipe>();
@@ -73,7 +81,7 @@ public final class TankOutlets {
             var contact=new PhysicalFluidTopology.Contact(port.cell(),port.face());
             var pipe=pipesByContact.get(contact);
             boolean connected=pipe!=null&&pipe.id()!=PhysicalFluidTopology.reliefIdentity(tank.id())||attached.test(contact);
-            readings.add(nozzleSample(contact, connected, port.port(), node, index, pipe, true));
+            readings.add(nozzleSample(contact, connected, port.port(), node, index, pipe, true, axis, components));
         }
         return List.copyOf(readings);
     }
@@ -81,6 +89,19 @@ public final class TankOutlets {
     static FluidView.VesselNozzle nozzleSample(PhysicalFluidTopology.Contact contact, boolean connected,
                                                 PassiveNetwork.PhasePort port, int node, FluidWorldAuthority.ViewIndex index,
                                                 PassiveNetwork.Pipe pipe, boolean pressureAtContact) {
+        return nozzleSample(contact, connected, port, node, index, pipe, pressureAtContact, null, null);
+    }
+
+    /**
+     * The accepted streams at a nozzle, each with its contents by the engine's donor rule ({@link #leaving}): a leaving
+     * stream carries node {@code node}'s stock's tags, an entering one its pipe's far end's (owner, 2026-12-01: "Can't see
+     * the stream tags except for reservoir inventory"). No contents without an axis or names.
+     */
+    static FluidView.VesselNozzle nozzleSample(PhysicalFluidTopology.Contact contact, boolean connected,
+                                                PassiveNetwork.PhasePort port, int node, FluidWorldAuthority.ViewIndex index,
+                                                PassiveNetwork.Pipe pipe, boolean pressureAtContact,
+                                                com.wormzjl.icheme.science.solute.StockContents.@org.jetbrains.annotations.Nullable Axis axis,
+                                                @org.jetbrains.annotations.Nullable List<String> components) {
         if (pipe == null) return unavailable(contact, connected);
         double seconds = index.snapshot.lastResult().map(PassiveIntervalSolver.Result::advancedSeconds).orElse(0.0);
         var transfers = seconds > 0 ? index.transfers.get(pipe.id()) : null;
@@ -88,24 +109,14 @@ public final class TankOutlets {
         boolean first = pipe.first() == node;
         var transfer = transfers.getFirst();
         var observation = index.observation(pipe.id());
-        return new FluidView.VesselNozzle(contact.cell(), contact.direction(), connected, true,
-                directionalSample(port, first ? transfer.reverse() : transfer.forward(), seconds, observation, !first, first, pressureAtContact),
-                directionalSample(port, first ? transfer.forward() : transfer.reverse(), seconds, observation, first, first, pressureAtContact));
-    }
-
-    /**
-     * {@code nozzles} with each leaving stream's contents ({@link #leaving}) on the vessel's stock {@code node}; as they are
-     * without an axis or names.
-     */
-    static List<FluidView.VesselNozzle> withContents(List<FluidView.VesselNozzle> nozzles,@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.StockContents.Axis axis,
-                                                     PassiveNetwork.Reservoir node,@org.jetbrains.annotations.Nullable List<String> components) {
-        if(axis==null||components==null)return nozzles;
-        var out=new ArrayList<FluidView.VesselNozzle>(nozzles.size());
-        for(var n:nozzles) {
-            var contents=n.leaving()==null?null:leaving(axis,node,n.leaving(),components);
-            out.add(contents==null?n:new FluidView.VesselNozzle(n.cell(),n.face(),n.connected(),n.sampled(),n.entering(),n.leaving().withContents(contents)));
+        var entering = directionalSample(port, first ? transfer.reverse() : transfer.forward(), seconds, observation, !first, first, pressureAtContact);
+        var leaving = directionalSample(port, first ? transfer.forward() : transfer.reverse(), seconds, observation, first, first, pressureAtContact);
+        if (axis != null && components != null) {
+            var nodes = index.snapshot.graph().reservoirs();
+            if (leaving != null) leaving = leaving.withContents(leaving(axis, nodes.get(node), leaving, components));
+            if (entering != null) entering = entering.withContents(leaving(axis, nodes.get(first ? pipe.second() : pipe.first()), entering, components));
         }
-        return List.copyOf(out);
+        return new FluidView.VesselNozzle(contact.cell(), contact.direction(), connected, true, entering, leaving);
     }
 
     /**

@@ -450,6 +450,14 @@ public final class VesselFigure {
             if (coversShell(candidate, rows) || steelwork.stream().anyMatch(candidate::overlaps)) continue;
             if (addLabel(labels, markers, area, candidate, text, ink, target)) return;
         }
+        // A marker crowded at a head, the pane's edge on one side and the shell on the other (a desalter's crude and wash
+        // inlets): its label over or under the shell, level with it.
+        if (rows.isEmpty()) return;
+        int top = rows.stream().mapToInt(Row::y).min().orElseThrow(), bottom = rows.stream().mapToInt(Row::y).max().orElseThrow() + 1;
+        for (var candidate : List.of(new Rect(centre, top - h - 3, width, h), new Rect(centre, bottom + 3, width, h))) {
+            if (steelwork.stream().anyMatch(candidate::overlaps)) continue;
+            if (addLabel(labels, markers, area, candidate, text, ink, target)) return;
+        }
     }
 
     private static boolean coversShell(Rect box, List<Row> rows) {

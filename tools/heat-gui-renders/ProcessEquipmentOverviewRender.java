@@ -55,7 +55,7 @@ final class ProcessEquipmentOverviewRender {
                         List.of("Overview", "Datasheet"), new String[]{"In"}, new String[]{"Out"}, false),
                 new Example("still-pot", "Batch still · Pot", ProcessEquipmentFigure.Kind.STILL,
                         List.of("Overview", "Datasheet"), new String[]{"Feed", "Fuel"},
-                        new String[]{"Gas", "Drain", "Prod."}, true),
+                        new String[]{"Gas", "Drain", "Product"}, true),
                 new Example("still-water", "Batch still · Condenser", ProcessEquipmentFigure.Kind.STILL,
                         List.of("Overview", "Datasheet"), new String[]{"Water"}, new String[]{"Water out"}, false),
                 new Example("ejector", "Steam ejector", ProcessEquipmentFigure.Kind.EJECTOR,

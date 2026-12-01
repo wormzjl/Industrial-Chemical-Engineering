@@ -210,6 +210,9 @@ public final class InstrumentRenderer {
         // A click on a vessel installs at its place out of reach too (InstrumentHosts.installable): the place it would take shows aimed.
         if(draft!=null&&selected==null)selected=InstrumentHosts.clickedMount(mc.player,draft.kind());
         var clicked=levelGauge||blanketValve||reliefValve?InstrumentHosts.clicked(mc.player):null;
+        // A pipe shows a sensor's ghost only on the tap a click would take, on the pipe aimed at (owner, 2026-12-01: the
+        // ghosts on every pipe in reach were everywhere); equipment keeps its ghosts within 8 m.
+        var pipeSensor=sensorDraft==null?null:InstrumentHosts.pipeSensor(mc.player,sensorDraft);
         boolean shadow=SHADOW.test(()->com.wormzjl.icheme.client.fx.FxCompat.iris().shadowPass(),false);
         SHOWN.clear();
         for(int h=0;h<hosts.size();h++) {
@@ -223,7 +226,7 @@ public final class InstrumentRenderer {
                 drawHead(pose,buffers,head,camera,tier,view.pixels(STEM,d2)>=1);
             }
             if(sensorDraft!=null)for(var mount:Sensor.mounts(host,sensorDraft)){
-                if(mount.centre().distanceToSqr(mc.player.getEyePosition())>64)continue;
+                if(host.pipe()?pipeSensor==null||pipeSensor.host().identity()!=host.identity()||!pipeSensor.mount().id().equals(mount.id()):mount.centre().distanceToSqr(mc.player.getEyePosition())>64)continue;
                 boolean occupied=host.metadata().sensors().stream().anyMatch(s->s.key().mount().equals(mount.id()))||host.metadata().installed().stream().anyMatch(s->s.key().mount().equals(mount.id()))||host.pipe()&&!mount.id().equals("valve_sensor")&&host.occupied(mount);
                 boolean blocked=occupied||!InstrumentHosts.clear(mc.level,host,mount);
                 if(!occupied){drawSensor(pose,buffers,mount,camera,sensorDraft,70,!host.pipe());drawRootGhost(pose,buffers,host,mount,camera,0x779ba9,70);}

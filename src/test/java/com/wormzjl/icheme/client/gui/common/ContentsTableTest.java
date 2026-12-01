@@ -109,10 +109,23 @@ class ContentsTableTest {
         for (int width = 120; width <= 520; width += 7) {
             boolean compact = CompositionCard.compactFor(width);
             var plain = OperationReadouts.vesselCard("inventory", "Inventory", true, inventory, null, units, texts, Function.identity(), order, compact);
-            var card = plain.withContents(table, id -> ContentsTable.carrierHint(contents, id, id, tr(texts)));
+            var card = plain.withContents(table, id -> ContentsTable.carrierHint(contents, id, id, tr(texts)), true);
             var bare = CompositionCard.layout(List.of(plain), width, M, compact);
             var layout = CompositionCard.layout(List.of(card), width, M, compact);
             assertTrue(layout.height() > bare.height(), width + ": the Contents add their rows under the card");
+            // Folded by default (owner, 2026-12-01: "tags display should be collapsed as default"): the heading alone, which opens them.
+            var folded = CompositionCard.layout(List.of(plain.withContents(table, id -> null)), width, M, compact);
+            assertTrue(folded.height() > bare.height() && folded.height() < layout.height(), width + ": folded, the heading alone");
+            var headingAt = new Rect(0, 0, width, folded.height());
+            CompositionCard.Action<String, CompositionPhase> fold = null;
+            for (int y = 0; y < folded.height() && fold == null; y++) {
+                var action = folded.actionAt(headingAt, 0, width / 2.0, y);
+                if (action != null && action.fold()) fold = action;
+            }
+            assertNotNull(fold, width + ": the folded heading opens the Contents");
+            assertEquals("inventory", fold.key());
+            for (int y = 0; y < folded.height(); y++)
+                assertFalse(texts.get("fluid.contents_sulfur.hint").equals(folded.rowHint(headingAt, 0, width / 2.0, y)), width + ": no row shows folded");
             for (var placed : layout.tables()) assertFalse(placed.cut(M), width + ": a cell cut");
             var viewport = new Rect(0, 0, width, layout.height());
             // Each row's text line answers with its hover: the decane's own tags, the water's, then the Contents rows'.
@@ -124,7 +137,7 @@ class ContentsTableTest {
             assertTrue(hovers.contains(ContentsTable.carrierHint(contents, "N-decane", "N-decane", tr(texts))), width + ": the decane row hovers its tags");
             assertTrue(hovers.contains(ContentsTable.carrierHint(contents, "Water", "Water", tr(texts))), width + ": the water row hovers its tags");
             assertTrue(hovers.contains(texts.get("fluid.contents_sulfur.hint")), width + ": a Contents row hovers its meaning");
-            assertTrue(hovers.contains(texts.get("fluid.contents.hint")), width + ": the Contents heading hovers the table's");
+            assertTrue(hovers.contains(texts.get("fluid.contents.hint") + "\n" + texts.get("fluid.contents.fold.hint")), width + ": the Contents heading hovers the table's");
             assertNull(layout.rowHint(viewport, 0, width / 2.0, 2), width + ": the card's heading has no row hover");
             assertEquals(bare.height(), CompositionCard.layout(List.of(plain.withContents(null, id -> null)), width, M, compact).height(), width + ": none, no change");
         }

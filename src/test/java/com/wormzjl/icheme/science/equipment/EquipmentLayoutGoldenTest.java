@@ -252,6 +252,10 @@ class EquipmentLayoutGoldenTest {
         // A multistage pump's BB5 barrel (WP7 step 2 of batch 2026-11-27-port-lines-and-desalter-unit): the smallest bore at two
         // stages, the hydrotreater's charge at nine, the largest at ten.
         shapes.addAll(ProcessUnitTest.barrels(2));
+        // The 50 mm OH2 with its shaft at 0.5 m on a thin foundation (batch 2026-12-01-equipment-visual-refinements, owner
+        // "A: only the 50 mm OH2 drops"): its lowest head and the highest head step that still drops.
+        for (double head : new double[]{5, 80})
+            shapes.add(EquipmentShape.unit(Kind.PUMP, .05, 1, Heading.NORTH, 0).withDuty(MachineDuty.pump(com.wormzjl.icheme.science.equipment.design.UnitRatings.pumpFlow(.05), head, 2)));
         // A desalter's default size and one long enough for its second transformer (batch 2026-11-16-solute-reaction-system, WP6).
         for (int length : new int[]{16, 24}) shapes.add(EquipmentShape.unit(Kind.DESALTER, 3.5, length, Heading.NORTH, 0));
         var turbineDesign = UnitDesign.of(Kind.GAS_TURBINE);

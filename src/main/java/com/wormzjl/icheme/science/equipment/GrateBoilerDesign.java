@@ -65,7 +65,7 @@ final class GrateBoilerDesign extends UnitDesign {
                 3, 10,
                 3, 6,
                 Orientation.VERTICAL, "grate_boiler.width", "grate_boiler.length", "grate_boiler.grate", true,
-                1));
+                2));
     }
 
     /** A new grate's length: 1.1 times its width (survey default clamp(1.1 Wg, 3, 10)). */
@@ -235,7 +235,7 @@ final class GrateBoilerDesign extends UnitDesign {
          * from 2.5 m over the grate, outlined along the roof's edges.
          */
         void furnace() {
-            u.box(new double[]{fx0, yL, zf}, new double[]{fx1, s, zb}, Mesh.ALL_FACES & ~8, Material.MACHINE, false);
+            u.box(new double[]{fx0, yL, zf}, new double[]{fx1, s, zb}, Mesh.ALL_FACES & ~8, Material.DUCT, false);
             int upper = Mesh.ALL_FACES & ~4 & ~(bi ? 2 : 32);
             u.box(new double[]{fx0, s, zf}, new double[]{fx1, yR, zb}, upper, Material.CLADDING, false);
             if (bi) u.mesh.flat(List.of(new double[]{fx1, s, zf}, new double[]{fx1, s, zb}, new double[]{fx1, yM, zb}, new double[]{fx1, yM, zf}), new double[]{1, 0, 0},
@@ -312,27 +312,27 @@ final class GrateBoilerDesign extends UnitDesign {
             for (int k = 0; k < plenums; k++)
                 for (int j = 0; j < across; j++) {
                     double x0 = inner0 + j * seg + .05, x1 = x0 + seg - .1, z0 = zg0 + k * pl + .05, z1 = z0 + pl - .1, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, yh = yL - hh;
-                    loft(new double[]{x0, x1, z0, z1}, yL, new double[]{cx - .15, cx + .15, cz - .15, cz + .15}, yh, Material.MACHINE);
-                    u.box(new double[]{cx - .18, yh - .22, cz - .18}, new double[]{cx + .18, yh, cz + .18}, Mesh.ALL_FACES, Material.MACHINE, true);
+                    loft(new double[]{x0, x1, z0, z1}, yL, new double[]{cx - .15, cx + .15, cz - .15, cz + .15}, yh, Material.DUCT);
+                    u.box(new double[]{cx - .18, yh - .22, cz - .18}, new double[]{cx + .18, yh, cz + .18}, Mesh.ALL_FACES, Material.DUCT, true);
                     u.box(new double[]{cx + .18, yh - .15, cz - .03}, new double[]{cx + .3, yh - .09, cz + .03}, Mesh.ALL_FACES, Material.ACTUATOR, false);
                     u.solids.add(ProcessUnit.Solid.box(new double[]{x0, yh, z0}, new double[]{x1, yL, z1}));
                 }
             // The ash drop.
             double c0 = zt - tw / 2 + .1, c1 = zt + tw / 2 - .1;
-            loft(new double[]{inner0, inner1, zg1, zb - WALL}, yL, new double[]{inner0, inner1, c0, c1}, th, Material.MACHINE);
+            loft(new double[]{inner0, inner1, zg1, zb - WALL}, yL, new double[]{inner0, inner1, c0, c1}, th, Material.DUCT);
             u.solids.add(ProcessUnit.Solid.box(new double[]{inner0, th, Math.min(c0, zg1)}, new double[]{inner1, yL, Math.max(c1, zb - WALL)}));
             // The air main, its branches and the riser behind the furnace.
             double y0 = yL, y1 = yL + am, zr0 = zb + .05, zr1 = zr0 + am, top = riserTop();
-            u.box(new double[]{xa0, y0, zg0 + .2}, new double[]{xa1, y1, zr0}, Mesh.ALL_FACES & ~32, Material.CLADDING, true);
-            u.box(new double[]{xa0, y0, zr0}, new double[]{xa1, top, zr1}, Mesh.ALL_FACES, Material.CLADDING, true);
+            u.box(new double[]{xa0, y0, zg0 + .2}, new double[]{xa1, y1, zr0}, Mesh.ALL_FACES & ~32, Material.DUCT, true);
+            u.box(new double[]{xa0, y0, zr0}, new double[]{xa1, top, zr1}, Mesh.ALL_FACES, Material.DUCT, true);
             for (int k = 0; k < plenums; k++) {
                 double z = zg0 + (k + .5) * pl;
-                u.box(new double[]{fx1, y0 + .1, z - .25}, new double[]{xa0, y1 - .1, z + .25}, Mesh.ALL_FACES & ~1 & ~2, Material.CLADDING, false);
+                u.box(new double[]{fx1, y0 + .1, z - .25}, new double[]{xa0, y1 - .1, z + .25}, Mesh.ALL_FACES & ~1 & ~2, Material.DUCT, false);
                 u.box(new double[]{fx1 + .1, y1 - .1, z - .08}, new double[]{fx1 + .25, y1 + .05, z + .08}, Mesh.ALL_FACES, Material.ACTUATOR, false);
             }
             // Into the air heater: a bi-drum's through its front, a back-pass unit's through its east side.
-            if (bi) u.box(new double[]{xa0, top - am, zr1}, new double[]{xa1, top, az0}, Mesh.ALL_FACES & ~16 & ~32, Material.CLADDING, true);
-            else u.box(new double[]{ax1, top - am, zr0}, new double[]{xa0, top, zr1}, Mesh.ALL_FACES & ~1 & ~2, Material.CLADDING, true);
+            if (bi) u.box(new double[]{xa0, top - am, zr1}, new double[]{xa1, top, az0}, Mesh.ALL_FACES & ~16 & ~32, Material.DUCT, true);
+            else u.box(new double[]{ax1, top - am, zr0}, new double[]{xa0, top, zr1}, Mesh.ALL_FACES & ~1 & ~2, Material.DUCT, true);
         }
 
         /** The hot-air riser's top: into the air heater over its hoppers, over the top over-fire air row. */
@@ -388,16 +388,16 @@ final class GrateBoilerDesign extends UnitDesign {
          */
         void trough() {
             double z0 = zt - tw / 2, z1 = zt + tw / 2, xt = fx0 + .1, cos = DeterministicMath.cos(RISE), sin = DeterministicMath.sin(RISE);
-            u.box(new double[]{xt, 0, z0}, new double[]{xr0, th, z1}, Mesh.ALL_FACES, Material.MACHINE, true);
+            u.box(new double[]{xt, 0, z0}, new double[]{xr0, th, z1}, Mesh.ALL_FACES, Material.CONVEYOR, true);
             // The tail: its shaft's bearings either side.
-            for (double z : new double[]{z0 - .08, z1}) u.mesh.cylinder(Frame.of(new double[]{xt + .35, th / 2, 0}, 2, 1), .13, z, z + .08, 10, Material.MACHINE);
+            for (double z : new double[]{z0 - .08, z1}) u.mesh.cylinder(Frame.of(new double[]{xt + .35, th / 2, 0}, 2, 1), .13, z, z + .08, 10, Material.GEARBOX_CASING);
             for (double x = xt + 1; x < xr0 - .3; x += 1.5)
                 for (double z : new double[]{z0 - .04, z1}) u.box(new double[]{x - .04, 0, z}, new double[]{x + .04, th, z + .04}, Mesh.ALL_FACES, Material.STEELWORK, false);
             // The rise, its length set so the discharge chute's centre line stands on a cell centre.
             double cw = clamp(.15 + .01 * w, .18, .3), yHead0 = 3.4 + .04 * w, sl0 = (yHead0 - th / 2) / sin;
             double xd = Math.ceil(xr0 + sl0 * cos + .45 - .5) + .5, xh = xd - .45, sl = (xh - xr0) / cos, yHead = th / 2 + sl * sin;
             double[] along = {cos * sl / 2, sin * sl / 2, 0}, normal = {-sin * th / 2, cos * th / 2, 0};
-            u.mesh.block(new double[]{xr0 + cos * sl / 2, th / 2 + sin * sl / 2, zt}, along, normal, new double[]{0, 0, tw / 2}, Material.MACHINE);
+            u.mesh.block(new double[]{xr0 + cos * sl / 2, th / 2 + sin * sl / 2, zt}, along, normal, new double[]{0, 0, tw / 2}, Material.CONVEYOR);
             int steps = (int) Math.ceil(sl / .5);
             for (int k = 0; k < steps; k++) {
                 double sa = sl * k / steps, sb = sl * (k + 1) / steps, xa = xr0 + sa * cos, xb = xr0 + sb * cos;
@@ -411,16 +411,16 @@ final class GrateBoilerDesign extends UnitDesign {
             }
             // The head and its discharge chute.
             double hy0 = yHead - th / 2 - .1, hy1 = yHead + th / 2 + .2;
-            u.box(new double[]{xh - .45, hy0, z0 - .05}, new double[]{xh + .75, hy1, z1 + .05}, Mesh.ALL_FACES, Material.MACHINE, true);
+            u.box(new double[]{xh - .45, hy0, z0 - .05}, new double[]{xh + .75, hy1, z1 + .05}, Mesh.ALL_FACES, Material.CONVEYOR, true);
             for (double z : new double[]{z0 - .1, z1 + .1}) u.post(xh - .3, z, 0, hy0, COLUMN, false);
             double face = outletFace(yHead);
-            u.box(new double[]{xd - cw, face + .3, zt - cw}, new double[]{xd + cw, hy0, zt + cw}, Mesh.ALL_FACES & ~8, Material.MACHINE, true);
+            u.box(new double[]{xd - cw, face + .3, zt - cw}, new double[]{xd + cw, hy0, zt + cw}, Mesh.ALL_FACES & ~8, Material.CONVEYOR, true);
             // The head shaft in its bearings, the gearbox and the motor on their stool.
             double rshaft = .05 + .004 * w, rm = clamp(.15 + .01 * w, .16, .28), gb0 = z1 + .3, gb1 = gb0 + .5, m0 = gb1 + .05, m1 = m0 + 3.2 * rm + .1;
-            u.box(new double[]{xh - .15, yHead - .15, z0 - .2}, new double[]{xh + .15, yHead + .15, z0 - .05}, Mesh.ALL_FACES, Material.MACHINE, false);
+            u.box(new double[]{xh - .15, yHead - .15, z0 - .2}, new double[]{xh + .15, yHead + .15, z0 - .05}, Mesh.ALL_FACES, Material.GEARBOX_CASING, false);
             var shaft = Frame.of(new double[]{xh, yHead, 0}, 2, 1);
             u.shaft(shaft, rshaft, new double[][]{{z1 + .05, gb0}}, (z1 + .05 + gb0) / 2);
-            u.box(new double[]{xh - .3, yHead - .35, gb0}, new double[]{xh + .3, yHead + .3, gb1}, Mesh.ALL_FACES, Material.MACHINE, true);
+            u.box(new double[]{xh - .3, yHead - .35, gb0}, new double[]{xh + .3, yHead + .3, gb1}, Mesh.ALL_FACES, Material.GEARBOX_CASING, true);
             double top = yHead - rm - .3;
             u.motor(shaft, rm, m0, m1, .8 * rshaft, top, ProcessUnit.MotorDetail.FULL);
             u.box(new double[]{xh - .45, top - .08, gb0}, new double[]{xh + .45, top, m1}, Mesh.ALL_FACES, Material.STEELWORK, true);
@@ -452,7 +452,7 @@ final class GrateBoilerDesign extends UnitDesign {
             double yb0 = y1 + .5, yb1 = yb0 + Math.max(.5, .45 * Math.min(bw, bd)), yb2 = yb1 + bh;
             for (int i = 0; i < feeders; i++) {
                 double x = fx0 + WALL + pitch * (i + .5), half = ram / 2;
-                u.box(new double[]{x - half, y0, hz0}, new double[]{x + half, y1, zf}, Mesh.ALL_FACES & ~32, Material.MACHINE, true);
+                u.box(new double[]{x - half, y0, hz0}, new double[]{x + half, y1, zf}, Mesh.ALL_FACES & ~32, Material.CONVEYOR, true);
                 u.box(new double[]{x - half - .04, y0 - .04, hz0 - .06}, new double[]{x + half + .04, y1 + .04, hz0}, Mesh.ALL_FACES & ~32, Material.FLANGE, true);
                 u.box(new double[]{x - half + .05, deck + Access.DECK, hz0 + .05}, new double[]{x + half - .05, y0, hz0 + .3}, Mesh.ALL_FACES, Material.STEELWORK, true);
                 // The guides and the cylinder with its flanges.
@@ -473,9 +473,9 @@ final class GrateBoilerDesign extends UnitDesign {
                 u.mesh.part(-1);
                 u.motions.add(new ProcessUnit.Motion(new double[]{x, yc, zc}, new double[]{0, 0, 1}, RAM_SPEED, (double) i / feeders, crank, 5 * crank));
                 // The chute, hopper and day bin, its legs.
-                u.box(new double[]{x - .3, y1, bc - .3}, new double[]{x + .3, yb0, bc + .3}, Mesh.ALL_FACES & ~4 & ~8, Material.MACHINE, true);
-                loft(new double[]{x - bw / 2, x + bw / 2, bz0, bz1}, yb1, new double[]{x - .3, x + .3, bc - .3, bc + .3}, yb0, Material.MACHINE);
-                u.box(new double[]{x - bw / 2, yb1, bz0}, new double[]{x + bw / 2, yb2, bz1}, Mesh.ALL_FACES & ~4, Material.MACHINE, true);
+                u.box(new double[]{x - .3, y1, bc - .3}, new double[]{x + .3, yb0, bc + .3}, Mesh.ALL_FACES & ~4 & ~8, Material.CONVEYOR, true);
+                loft(new double[]{x - bw / 2, x + bw / 2, bz0, bz1}, yb1, new double[]{x - .3, x + .3, bc - .3, bc + .3}, yb0, Material.CONVEYOR);
+                u.box(new double[]{x - bw / 2, yb1, bz0}, new double[]{x + bw / 2, yb2, bz1}, Mesh.ALL_FACES & ~4, Material.CONVEYOR, true);
                 u.solids.add(ProcessUnit.Solid.box(new double[]{x - bw / 2, yb0, bz0}, new double[]{x + bw / 2, yb1, bz1}));
                 for (int side = -1; side <= 1; side += 2) {
                     double lx = x + side * (bw / 2 - .06);
@@ -486,14 +486,14 @@ final class GrateBoilerDesign extends UnitDesign {
             // The conveyor over the bins, its inlet chute beyond the last bin.
             double cw = conveyorWidth(), ch = clamp(.4 + .02 * w, .4, .6), zi = conveyorLine(), yc0 = yb2 + .1, yc1 = yc0 + ch;
             double first = fx0 + WALL + pitch / 2 - bw / 2, last = fx0 + WALL + pitch * (feeders - .5) + bw / 2, xi = Math.ceil(last + .25 + cw / 2 - .5) + .5;
-            u.box(new double[]{first - .5, yc0, zi - cw / 2}, new double[]{xi + .4, yc1, zi + cw / 2}, Mesh.ALL_FACES, Material.MACHINE, true);
+            u.box(new double[]{first - .5, yc0, zi - cw / 2}, new double[]{xi + .4, yc1, zi + cw / 2}, Mesh.ALL_FACES, Material.CONVEYOR, true);
             for (int i = 0; i < feeders; i++) {
                 double x = fx0 + WALL + pitch * (i + .5);
-                u.box(new double[]{x - .2, yb2, zi - .2}, new double[]{x + .2, yc0, zi + .2}, Mesh.ALL_FACES & ~4 & ~8, Material.MACHINE, false);
+                u.box(new double[]{x - .2, yb2, zi - .2}, new double[]{x + .2, yc0, zi + .2}, Mesh.ALL_FACES & ~4 & ~8, Material.CONVEYOR, false);
             }
             // The drive: its gearbox on the conveyor's west end, the motor flanged on its front (no feet).
             double yd = (yc0 + yc1) / 2, zd = zi - cw / 2 - .3;
-            u.box(new double[]{first - .5, yc0 + .05, zd}, new double[]{first - .1, yc1 - .05, zi - cw / 2}, Mesh.ALL_FACES & ~32, Material.MACHINE, false);
+            u.box(new double[]{first - .5, yc0 + .05, zd}, new double[]{first - .1, yc1 - .05, zi - cw / 2}, Mesh.ALL_FACES & ~32, Material.GEARBOX_CASING, false);
             u.motor(Frame.of(new double[]{first - .3, yd, zd}, 2, -1), .14, 0, .45, 0, yd, ProcessUnit.MotorDetail.PLAIN);
             inlet = new double[]{xi, yc1, zi};
             fuelBase = yc1;
@@ -617,8 +617,8 @@ final class GrateBoilerDesign extends UnitDesign {
             var pipework = u.mesh.pipework();
             var up = Frame.of(new double[]{x, 0, z}, 1, 1);
             pipework.cylinder(up, .11, y - .05, y + .05, 10, Material.FLANGE);
-            pipework.prism(up, .09, y + .05, y + .4, 10, Material.MACHINE);
-            pipework.cylinder(up, .05, y + .4, y + .7, 8, Material.MACHINE);
+            pipework.prism(up, .09, y + .05, y + .4, 10, Material.VALVE_BODY);
+            pipework.cylinder(up, .05, y + .4, y + .7, 8, Material.VALVE_BODY);
             pipework.prism(up, .06, y + .4, y + 2.1, 8, Material.PIPE);
             pipework.cylinder(up, .2, y + 2.1, y + 2.9, 12, Material.CLADDING);
             pipework.prism(up, .06, y + 2.9, y + 3.2, 8, Material.PIPE);
@@ -680,25 +680,25 @@ final class GrateBoilerDesign extends UnitDesign {
         void fanAndStack() {
             double rw = clamp(.3 + .1 * w, .5, 1.5), r0 = 1.1 * rw, r1 = 1.55 * rw, rh = .55 * rw, width = .8 * rw + .2, yf = r1 + .35;
             double xf = (ax0 + ax1) / 2, dd = clamp(.6 + .05 * w, .6, 1.2), dw = 2 * rh + .3, z0 = az1 + .4 + dd, z1 = z0 + width, yd0 = ah0 + .1, yd1 = yd0 + dd;
-            u.box(new double[]{xf - dw / 2, yd0, az1}, new double[]{xf + dw / 2, yd1, z0 - dd}, Mesh.ALL_FACES & ~16 & ~32, Material.CLADDING, true);
-            u.box(new double[]{xf - dw / 2, yf - rh - .1, z0 - dd}, new double[]{xf + dw / 2, yd1, z0}, Mesh.ALL_FACES & ~32, Material.CLADDING, true);
+            u.box(new double[]{xf - dw / 2, yd0, az1}, new double[]{xf + dw / 2, yd1, z0 - dd}, Mesh.ALL_FACES & ~16 & ~32, Material.DUCT, true);
+            u.box(new double[]{xf - dw / 2, yf - rh - .1, z0 - dd}, new double[]{xf + dw / 2, yd1, z0}, Mesh.ALL_FACES & ~32, Material.DUCT, true);
             double rm = clamp(.2 + .025 * w, .25, .5), lm = 3.2 * rm + .1, m0 = z1 + .55, m1 = m0 + lm, shaft = .04 + .01 * w;
             u.box(new double[]{xf - r1 - .1, 0, z0 - .1}, new double[]{xf + r1 + .1, .3, m1 + .1}, Mesh.ALL_FACES, Material.CONCRETE, true);
             double zh = z1 - .3 * width;
             u.scroll(xf, yf, z0, z1, zh, rh, r0, r1);
             var f = Frame.of(new double[]{xf, yf, 0}, 2, 1);
-            u.mesh.prism(f, rh, zh, z1, 16, Material.MACHINE);
-            u.mesh.annulus(f, 0, rh, z1, 16, 1, Material.MACHINE);
+            u.mesh.prism(f, rh, zh, z1, 16, Material.FAN_HOUSING);
+            u.mesh.annulus(f, 0, rh, z1, 16, 1, Material.FAN_HOUSING);
             u.solids.add(ProcessUnit.Solid.rod(new double[]{xf, yf, 0}, 2, z0, z1, r1, 0));
             u.round(xf, yf, z0, z1, r1);
             // The bearing pedestal, the shaft and the motor.
-            u.box(new double[]{xf - .2, .3, z1 + .12}, new double[]{xf + .2, yf - shaft - .05, z1 + .35}, Mesh.ALL_FACES, Material.MACHINE, true);
-            u.mesh.cylinder(f, shaft + .08, z1 + .12, z1 + .35, 12, Material.MACHINE);
+            u.box(new double[]{xf - .2, .3, z1 + .12}, new double[]{xf + .2, yf - shaft - .05, z1 + .35}, Mesh.ALL_FACES, Material.GEARBOX_CASING, true);
+            u.mesh.cylinder(f, shaft + .08, z1 + .12, z1 + .35, 12, Material.GEARBOX_CASING);
             u.shaft(f, shaft, new double[][]{{z1, z1 + .12}, {z1 + .35, m0}}, z1 + .45);
             u.motor(f, rm, m0, m1, shaft, .3, ProcessUnit.MotorDetail.FULL);
             // The outlet duct off the scroll's top into the stack's base.
             double od = clamp(.2 * w + .6, 1, 3), half = od / 2 + .3, xs = xf + r1 + .4 + half, zs = (z0 + z1) / 2, base = yf + r1 + .4;
-            u.box(new double[]{xf - .05, yf + .99 * rh, z0}, new double[]{xs - half, yf + r1, z1}, Mesh.ALL_FACES & ~1 & ~2, Material.MACHINE, true);
+            u.box(new double[]{xf - .05, yf + .99 * rh, z0}, new double[]{xs - half, yf + r1, z1}, Mesh.ALL_FACES & ~1 & ~2, Material.DUCT, true);
             u.box(new double[]{xs - half, 0, zs - half}, new double[]{xs + half, base, zs + half}, Mesh.ALL_FACES & ~4 & ~8, Material.CLADDING, true);
             u.stack(xs, zs, od, ProcessUnit.sides(od), base, Math.min(60, yR + 10), Material.CLADDING, new ProcessUnit.Breeching(xs - half, xs + half, zs - half, zs + half), false);
         }
@@ -793,7 +793,7 @@ final class GrateBoilerDesign extends UnitDesign {
             u.nozzles.add(ProcessUnit.end(Role.DRAIN, new double[]{xd, 1.3, zd}, 1, -1, .05));
             // The start-up burner on the front wall over the conveyor, its windbox and register.
             double yb = Math.floor(fuelBase + 1.5) + .5, xb = Math.floor(fx0 + 1) + .5;
-            u.box(new double[]{xb - .4, yb - .4, zf - .4}, new double[]{xb + .4, yb + .4, zf}, Mesh.ALL_FACES & ~32, Material.MACHINE, true);
+            u.box(new double[]{xb - .4, yb - .4, zf - .4}, new double[]{xb + .4, yb + .4, zf}, Mesh.ALL_FACES & ~32, Material.BURNER, true);
             u.mesh.ring(Frame.of(new double[]{xb, yb, 0}, 2, -1), .15, .3, -(zf - .4), -(zf - .48), 12, 3, Material.FLANGE);
             u.nozzles.add(ProcessUnit.front(Role.FUEL, xb, yb, zf - .37, ColumnStructure.size(fuel, fuel)));
             // Fuel into the conveyor's end, ash out of the trough's chute.

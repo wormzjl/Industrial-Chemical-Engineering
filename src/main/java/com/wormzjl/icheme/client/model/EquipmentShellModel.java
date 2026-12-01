@@ -66,7 +66,7 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
     public static final ResourceLocation LOADER_ID = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "equipment_shell");
     public static final IGeometryLoader<Geometry> LOADER = (json, context) -> new Geometry();
     private static final int CACHE = 4096;
-    private static final ModelProperty<LitDrumSkin> DRUM_LIGHT = new ModelProperty<>();
+    private static final ModelProperty<LitCell> SURFACE_LIGHT = new ModelProperty<>();
     /** Resolve chunk passes once the renderer requests them; geometry baking only needs the atlas. */
     static final class RenderLayers {
         static final ChunkRenderTypeSet SOLID = ChunkRenderTypeSet.of(RenderType.solid());
@@ -145,10 +145,9 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
         var key = data.get(EquipmentShellBlockEntity.CELL);
         if (key == null) return data;
         var located = PipeMillFinish.at(data, pos);
-        if (!key.shape().saddles() || detail != com.wormzjl.icheme.science.equipment.RenderDetail.NORMAL) return located;
+        if (detail != com.wormzjl.icheme.science.equipment.RenderDetail.NORMAL) return located;
         var variant = variant();
-        var skin = baked(variant, key).skin();
-        if (skin.isEmpty()) return located;
+        var layers = baked(variant, key);
 
         var samples = new int[27];
         Arrays.fill(samples, -1);
@@ -159,7 +158,12 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
             if (samples[index] == -1) samples[index] = LevelRenderer.getLightColor(level, cursor.set(x, y, z));
             return samples[index];
         };
-        return located.derive().with(DRUM_LIGHT, new LitDrumSkin(variant, lightSkin(skin, pos, light))).build();
+        // Every cell's facets take the light of the cells they face where one is brighter (DrumSurfaceLight.facing); a lying
+        // drum's skin is lit continuously at every cell.
+        var solid = DrumSurfaceLight.brighterNeighbour(pos.getX(), pos.getY(), pos.getZ(), light) ? lightFacing(layers.solid(), pos, light) : null;
+        var skin = key.shape().saddles() && !layers.skin().isEmpty() ? lightSkin(layers.skin(), pos, light) : null;
+        if (solid == null && skin == null) return located;
+        return located.derive().with(SURFACE_LIGHT, new LitCell(variant, solid, skin)).build();
     }
 
     @Override
@@ -169,9 +173,10 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
         var variant = variant();
         var layers = baked(variant, key);
         if (renderType != null && renderType == RenderType.translucent()) return layers.glass();
-        var base = renderType == null ? layers.all() : layers.solid();
-        var lit = data.get(DRUM_LIGHT);
-        var skin = lit != null && lit.variant() == variant ? lit.quads() : layers.skin();
+        var lit = data.get(SURFACE_LIGHT);
+        boolean current = lit != null && lit.variant() == variant;
+        var base = renderType == null ? layers.all() : current && lit.solid() != null ? lit.solid() : layers.solid();
+        var skin = current && lit.skin() != null ? lit.skin() : layers.skin();
         var millSprite = mill.of(variant);
         boolean milled = !layers.mill().isEmpty() && millSprite != null;
         if (skin.isEmpty() && !milled) return base;
@@ -183,19 +188,35 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
         return Collections.unmodifiableList(out);
     }
 
-    private record LitDrumSkin(ShellVariant variant, List<BakedQuad> quads) {}
+    /** A cell's quads with their light baked for its place: its solid layer (null where flat light is right) and a lying drum's skin (null for none). */
+    private record LitCell(ShellVariant variant, @Nullable List<BakedQuad> solid, @Nullable List<BakedQuad> skin) {}
 
     /** Copy only the drum skin's lightmap. The geometry cache remains independent of world position and light. */
     static List<BakedQuad> lightSkin(List<BakedQuad> skin, BlockPos pos, LongToIntFunction light) {
-        var lit = new ArrayList<BakedQuad>(skin.size());
-        for (var quad : skin) {
+        return relit(skin, (vertices, vertex) -> {
+            int p = vertex + IQuadTransformer.POSITION, n = vertices[vertex + IQuadTransformer.NORMAL];
+            return DrumSurfaceLight.skin(pos, Float.intBitsToFloat(vertices[p]), Float.intBitsToFloat(vertices[p + 1]),
+                    Float.intBitsToFloat(vertices[p + 2]), (byte) n, (byte) (n >> 8), (byte) (n >> 16), light);
+        });
+    }
+
+    /** Copy a cell's quads with each vertex lit from the cells its normal faces ({@link DrumSurfaceLight#facing}). */
+    static List<BakedQuad> lightFacing(List<BakedQuad> quads, BlockPos pos, LongToIntFunction light) {
+        return relit(quads, (vertices, vertex) -> {
+            int n = vertices[vertex + IQuadTransformer.NORMAL];
+            return DrumSurfaceLight.facing(pos.getX(), pos.getY(), pos.getZ(), (byte) n, (byte) (n >> 8), (byte) (n >> 16), light);
+        });
+    }
+
+    private interface VertexLight {int at(int[] vertices, int vertex);}
+
+    /** The quads with each vertex's lightmap from {@code light}; the cached quads stay unlit. */
+    private static List<BakedQuad> relit(List<BakedQuad> quads, VertexLight light) {
+        var lit = new ArrayList<BakedQuad>(quads.size());
+        for (var quad : quads) {
             var vertices = quad.getVertices().clone();
-            for (int vertex = 0; vertex < vertices.length; vertex += IQuadTransformer.STRIDE) {
-                int p = vertex + IQuadTransformer.POSITION;
-                vertices[vertex + IQuadTransformer.UV2] = DrumSurfaceLight.sample(pos,
-                        Float.intBitsToFloat(vertices[p]), Float.intBitsToFloat(vertices[p + 1]),
-                        Float.intBitsToFloat(vertices[p + 2]), light);
-            }
+            for (int vertex = 0; vertex < vertices.length; vertex += IQuadTransformer.STRIDE)
+                vertices[vertex + IQuadTransformer.UV2] = light.at(vertices, vertex);
             lit.add(new BakedQuad(vertices, quad.getTintIndex(), quad.getDirection(), quad.getSprite(),
                     quad.isShade(), quad.hasAmbientOcclusion()));
         }
@@ -376,7 +397,15 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
     private static final Set<Mesh.Material> SHEEN = EnumSet.of(Mesh.Material.SHELL, Mesh.Material.HEAD, Mesh.Material.CLADDING, Mesh.Material.SUPPORT,
             Mesh.Material.HEATER, Mesh.Material.MACHINE, Mesh.Material.MOTOR, Mesh.Material.AC_HEADER, Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE,
             Mesh.Material.PUMP_FINS, Mesh.Material.PUMP_JOINT, Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN,
-            Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING, Mesh.Material.BODY_FLANGE);
+            Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING, Mesh.Material.BODY_FLANGE,
+            // The families split from the machine and cladding sprites keep their sheen (TEXTURE_FAMILIES_REVIEW.md).
+            Mesh.Material.DUCT, Mesh.Material.CONVEYOR, Mesh.Material.FAN_HOUSING, Mesh.Material.BURNER, Mesh.Material.CABINET,
+            Mesh.Material.TRANSFORMER, Mesh.Material.GEARBOX_CASING, Mesh.Material.COMPRESSOR_FRAME, Mesh.Material.VALVE_BODY,
+            Mesh.Material.INTAKE_SCREEN,
+            // Features placed once on their part, and the generator frame (ROTATING_TEXTURES_REVIEW.md).
+            Mesh.Material.GEARBOX_FINS, Mesh.Material.GEARBOX_FLANGE, Mesh.Material.GEARBOX_COVER, Mesh.Material.COMPRESSOR_DOOR,
+            Mesh.Material.CABINET_DOOR, Mesh.Material.VALVE_ARROW, Mesh.Material.GENERATOR_PANEL, Mesh.Material.GENERATOR_BOX,
+            Mesh.Material.GENERATOR_GRILLE);
 
     /**
      * A fixed highlight over the shade of a round body's vertex with normal (nx, nz): {@code k |nz|^8} and half as much

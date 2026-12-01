@@ -106,20 +106,46 @@ final class ExchangerOverviewData {
         return new Overview(new ExchangerFigure.Input(List.copyOf(connections), branch), List.copyOf(sources));
     }
 
+    /**
+     * Side {@code side} read at its own nozzles (owner, 2026-12-01: "Individual tube/shell/bypass sections"): what passes its
+     * tubes or its shell, the bypassed share not counted; the published nozzle samples, else the body's ports.
+     */
     ExchangerOverview.Readings readings(@Nullable FluidView view, Side side) {
         var heat = view == null ? null : view.heat();
         var published = publishedSide(heat, side);
-        var inlet = port(heat, side, true);
-        var outlet = port(heat, side, false);
+        var inlet = nozzle(heat, side, true);
+        var outlet = nozzle(heat, side, false);
         Double pressureDrop = null;
         if (inlet != null && outlet != null && inlet.pressure() != null && outlet.pressure() != null) {
             pressureDrop = inlet.massFlow() < 0 ? outlet.pressure() - inlet.pressure() : inlet.pressure() - outlet.pressure();
         }
         boolean openedSide = heat != null && heat.side().equals(side.name());
+        var flowing = inlet != null ? inlet : outlet;
         return new ExchangerOverview.Readings(inlet == null ? null : inlet.temperature(), outlet == null ? null : outlet.temperature(),
+                flowing == null ? null : Math.abs(flowing.massFlow()),
                 published == null ? openedSide ? Double.valueOf(heat.heatWatt()) : null : published.heatWatt(), pressureDrop,
                 published == null ? openedSide ? heat.fouling() : null : published.fouling(),
                 published == null ? openedSide ? view.integrity() : null : published.wall());
+    }
+
+    /** The fitted side's whole stream: its flow at the inlet tee and its mixed product at the outlet tee; null without a bypass. */
+    ExchangerOverview.@Nullable Stream stream(@Nullable FluidView view) {
+        var heat = view == null ? null : view.heat();
+        var fitted = fittedSide(heat);
+        var reading = fitted == null ? null : publishedSide(heat, fitted);
+        if (fitted == null) return null;
+        var feed = reading == null ? null : reading.inlet();
+        var mixed = reading == null ? null : reading.outlet();
+        return new ExchangerOverview.Stream(feed == null ? null : Math.abs(feed.massFlow()),
+                mixed == null || mixed.massFlow() == 0 ? null : mixed.temperature());
+    }
+
+    /** A side's nozzle sample: the published one, else the body's port. */
+    private static @Nullable FluidView.Port nozzle(@Nullable FluidView.Heat heat, Side side, boolean inlet) {
+        if (heat == null) return null;
+        var reading = publishedSide(heat, side);
+        if (reading != null) return inlet ? reading.nozzleInlet() : reading.nozzleOutlet();
+        return heat.port(portKey(side, inlet));
     }
 
     static @Nullable String trimStatus(@Nullable FluidView.ExchangerSide reading, Texts texts) {

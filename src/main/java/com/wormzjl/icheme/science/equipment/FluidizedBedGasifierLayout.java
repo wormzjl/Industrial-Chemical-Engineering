@@ -27,8 +27,7 @@ import static com.wormzjl.icheme.science.equipment.FluidizedBedParts.closedBox;
  * Under the vessel the water-cooled ash screw, its drive turning, into the ash lock hopper behind it. The open steel
  * structure round it all: columns fireproofed in concrete up to the support floor, girders at that floor, at the lock
  * valves' floors and at the top, X-bracing in the vessel bay's sides; grating decks round the vessel and the lock-hopper
- * stack (the kit's ring access), caged ladders on the right, rest platforms where a climb would be longer than 9 m
- * (owner decision C1 2026-10-18).
+ * stack (the kit's ring access), caged ladders on the right.
  */
 final class FluidizedBedGasifierLayout {
     /** The gap between the lock-hopper stack and the vessel, m: room for both decks and the screws' run. */
@@ -270,7 +269,7 @@ final class FluidizedBedGasifierLayout {
             u.box(new double[]{x - .4 * rd - .1, frameTop + .4, zs - .3}, new double[]{x + .4 * rd + .1, ydr - .6 * rd, zs + .3}, Material.STEELWORK, true);
         }
         double xv = a - .15 * lr, yv = ydr + rd - .05;
-        u.pipeBox(new double[]{xv - .15, yv, zs - .15}, new double[]{xv + .15, yv + .4, zs + .15}, Material.MACHINE, false);
+        u.pipeBox(new double[]{xv - .15, yv, zs - .15}, new double[]{xv + .15, yv + .4, zs + .15}, Material.VALVE_BODY, false);
         u.mesh.pipework().prism(Frame.of(new double[]{xv, 0, zs}, 1, 1), .05, yv + .4, yv + 1.6, 8, Material.PIPE);
         u.mesh.pipework().cylinder(Frame.of(new double[]{xv, 0, zs}, 1, 1), .18, yv + 1.1, yv + 1.9, 10, Material.MACHINE);
         // The riser and the downcomer as single bars, on the cooler's right clear of the gas duct.
@@ -353,8 +352,8 @@ final class FluidizedBedGasifierLayout {
         var up = Frame.of(new double[]{x, 0, z}, 1, 1);
         pipework.cylinder(up, rb + .08, y, y + .1, 12, Material.FLANGE);
         pipework.cylinder(up, rb + .08, y + h - .1, y + h, 12, Material.FLANGE);
-        pipework.sphere(new double[]{x, ym, z}, rb, 12, Material.MACHINE);
-        pipework.cylinder(up, rn, y + .1, y + h - .1, 12, Material.MACHINE);
+        pipework.sphere(new double[]{x, ym, z}, rb, 12, Material.VALVE_BODY);
+        pipework.cylinder(up, rn, y + .1, y + h - .1, 12, Material.VALVE_BODY);
         u.solids.add(Solid.rod(new double[]{x, 0, z}, 1, y, y + h, rb + .08, 0));
         // The stem's bonnet out to the side, the cylinder beyond it, the rod moving in its guide.
         double b0 = x + side * rb, b1 = b0 + side * .2, c0 = b1 + side * (.2 + STROKE), c1 = c0 + side * (.5 + STROKE);
@@ -382,8 +381,8 @@ final class FluidizedBedGasifierLayout {
         for (int k = 0; k < screws; k++) {
             double x = screws == 1 ? a : a + (2 * k - 1) * .25 * dv, z1 = za - Math.sqrt(Math.max(0, r * r - (x - a) * (x - a))) + .1;
             var f = Frame.of(new double[]{x, ys, 0}, 2, 1);
-            u.mesh.cylinder(f, rsc, z0, z1, 12, Material.MACHINE);
-            u.mesh.annulus(f, 0, rsc, z0, 12, -1, Material.MACHINE);
+            u.mesh.cylinder(f, rsc, z0, z1, 12, Material.CONVEYOR);
+            u.mesh.annulus(f, 0, rsc, z0, 12, -1, Material.CONVEYOR);
             for (double z : new double[]{z0 + .05, z1 - .45}) u.mesh.hoop(f, rsc, rsc + .07, z, z + .1, 12, Material.FLANGE);
             u.solids.add(Solid.rod(new double[]{x, ys, 0}, 2, z0, z1, rsc + .07, 0));
             FluidizedBedParts.drive(u, x, ys, z0, rm, feedFloor + Access.DECK);
@@ -401,8 +400,8 @@ final class FluidizedBedGasifierLayout {
         var pipework = u.mesh.pipework();
         double z0 = za - .4, z1 = zal + .3, rs = dsa / 2;
         var f = Frame.of(new double[]{a, ysa, 0}, 2, 1);
-        u.mesh.cylinder(f, rs, z0, z1, 12, Material.MACHINE);
-        u.mesh.annulus(f, 0, rs, z1, 12, 1, Material.MACHINE);
+        u.mesh.cylinder(f, rs, z0, z1, 12, Material.CONVEYOR);
+        u.mesh.annulus(f, 0, rs, z1, 12, 1, Material.CONVEYOR);
         for (double z : new double[]{z0 + .05, z1 - .2}) u.mesh.hoop(f, rs, rs + .07, z, z + .1, 12, Material.FLANGE);
         u.solids.add(Solid.rod(new double[]{a, ysa, 0}, 2, z0, z1, rs + .07, 0));
         pipework.cylinder(Frame.of(new double[]{a, 0, za}, 1, 1), outlet(), ysa + rs - .05, yb - hd - .4, 12, Material.SHELL);
@@ -509,49 +508,28 @@ final class FluidizedBedGasifierLayout {
      * and every 8 m or less to its top (between the ladders), round the stack under each lock valve; the feed floor
      * under the screws' drives. The ladders alternate either side of the right (-x), each from the deck the one before
      * reached: the vessel's from the ground, the stack's from the feed floor, the feed floor's walked through from grade.
-     * Rest platforms ({@link #rests}) break every climb longer than {@link Access#MAX_CLIMB}: arcs between the ladders
-     * round the vessel and the stack; under the feed floor (the highest support, 16 m, needs one at most) the kit's flat
-     * face climb ({@link ProcessUnit#climb}): a deck in front of its edge on four posts, the climb from grade walked
-     * through onto its front 1.2 m to the left, the next one up from its back onto the feed floor.
+     * The feed floor's climb from grade is the kit's flat face climb ({@link ProcessUnit#climb}). No rest platforms
+     * (owner 2026-12-01).
      */
     void access() {
         // The feed floor: against the vessel's front, under the screws' drives; its ladder lands at its front's right.
         double back = za - r - .5, depth = back - zFront, ladderX = a - xw + .6;
         u.platform(new Access.Line(new double[]{a + xw, 0, back}, new double[]{-1, 0, 0}, new double[]{0, 0, -1}, 2 * xw), feedFloor, depth, true, true,
                 a + xw - ladderX - Access.WALK_THROUGH, a + xw - ladderX + Access.WALK_THROUGH);
-        u.climb(new Access.Line(new double[]{ladderX - .6, 0, zFront}, new double[]{1, 0, 0}, new double[]{0, 0, -1}, 2.4), 0, feedFloor + Access.DECK, 1.8, .6, .15);
+        u.climb(new Access.Line(new double[]{ladderX - .6, 0, zFront}, new double[]{1, 0, 0}, new double[]{0, 0, -1}, 2.4), 0, feedFloor + Access.DECK, .6);
         // The vessel's decks and ladders, the stack's.
         round(a, za, r + .45, vesselLevels(), 0, true);
         round(a, zl, dv / 2, stackLevels(), feedFloor + Access.DECK, false);
     }
 
     /**
-     * The deck levels of caged climbs from walking level {@code base} (the ground 0, or a deck's) up through
-     * {@code levels} (deck levels, rising): each of them, and before each the rest platforms that split its climb where
-     * it would be longer than {@link Access#MAX_CLIMB} (owner decision C1 2026-10-18), {@link Access#climbs} over its
-     * whole metres: equal climbs of at most 9 m to the nearest metre, the last one's grating over it.
-     */
-    static List<Double> rests(double base, List<Double> levels) {
-        var out = new ArrayList<Double>();
-        double from = base;
-        for (double level : levels) {
-            var stops = Access.climbs(0, List.of(), (int) Math.ceil(level - from - 1e-9));
-            for (int i = 0; i + 1 < stops.size(); i++) out.add(from + stops.get(i) - Access.DECK);
-            out.add(level);
-            from = level + Access.DECK;
-        }
-        return out;
-    }
-
-    /**
-     * Decks round a standing body (axis at (x, z), {@code wall} its deck's inner edge) at {@code levels} and the rest
-     * platforms between them ({@link #rests}), by the kit's ring access ({@link ProcessUnit#ringAccess}): its ladders at
+     * Decks round a standing body (axis at (x, z), {@code wall} its deck's inner edge) at {@code levels}, by the kit's ring access ({@link ProcessUnit#ringAccess}): its ladders at
      * the right ± {@link #LADDER} alternately from {@code base}, every deck an arc from its arriving ladder round past the
      * right to the next one; the first of {@code levels} a whole ring open at its ladder when {@code ring}; the last half
      * a ring round the right from its ladder, closed at its far end.
      */
     void round(double x, double z, double wall, List<Double> levels, double base, boolean ring) {
-        var all = rests(base, levels);
+        var all = levels;
         double clear = Access.clearance(wall), span = 2 * LADDER;
         var rings = new ArrayList<Ring>();
         for (int k = 0; k < all.size(); k++) {

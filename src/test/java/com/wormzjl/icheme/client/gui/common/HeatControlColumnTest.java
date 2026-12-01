@@ -87,13 +87,14 @@ class HeatControlColumnTest {
         var out = new ArrayList<Case>();
         for (boolean edit : new boolean[]{true, false}) {
             for (var mode : HeatUnit.Mode.values()) {
-                if (mode == HeatUnit.Mode.FIRING) continue;
+                // COLUMN: no longer a player's mode (owner, 2026-12-01: "Automatic for columns"); the served sides follow.
+                if (mode == HeatUnit.Mode.FIRING || mode == HeatUnit.Mode.COLUMN) continue;
                 var applied = new HeatUnit.Control(mode, 330, 0, 0.25);
                 for (var side : List.of("TUBE", "SHELL")) {
-                    String actuator = mode == HeatUnit.Mode.RATIO || mode == HeatUnit.Mode.COLUMN ? "feed_valve" : "bypass";
+                    String actuator = mode == HeatUnit.Mode.RATIO ? "feed_valve" : "bypass";
                     out.add(new Case("exchanger " + side + " " + mode + (edit ? "" : " reader"), new HeatControlColumn.Input(heat("EXCHANGER", side, true, actuator, actuator.equals("feed_valve") ? null : 0.25, null, List.of()), applied, edit, true, mode, true, TemperatureUnit.CELSIUS)));
                 }
-                if (mode != HeatUnit.Mode.RATIO && mode != HeatUnit.Mode.COLUMN) {
+                if (mode != HeatUnit.Mode.RATIO) {
                     out.add(new Case("air cooler " + mode, new HeatControlColumn.Input(heat("AIR_COOLER", "PROCESS", false, "fans", 0.5, null, List.of()), applied, edit, true, mode, true, TemperatureUnit.CELSIUS)));
                     // W7 (reading A86): a fan unit's Power group, its store shown.
                     out.add(new Case("air cooler powered " + mode, new HeatControlColumn.Input(heat("AIR_COOLER", "PROCESS", false, "fans", 0.5, null, List.of()), applied, edit, true, mode, true, TemperatureUnit.CELSIUS,
@@ -102,10 +103,12 @@ class HeatControlColumnTest {
                         out.add(new Case("air cooler still", new HeatControlColumn.Input(heat("AIR_COOLER", "PROCESS", false, "fans", 0.0, null, List.of()), applied, edit, true, mode, false, TemperatureUnit.CELSIUS)));
                     out.add(new Case("kettle tubes " + mode, new HeatControlColumn.Input(heat("KETTLE", "TUBE", true, "bypass", 0.1, null, List.of()), applied, edit, true, mode, true, TemperatureUnit.KELVIN)));
                 }
-                // A kettle's tubes in the column's mode (W5 of batch 2026-11-10-column-failure-modes, step 4a): a reboiler's utility.
-                if (mode == HeatUnit.Mode.COLUMN)
-                    out.add(new Case("kettle tubes COLUMN" + (edit ? "" : " reader"), new HeatControlColumn.Input(heat("KETTLE", "TUBE", true, "feed_valve", null, null, List.of()), applied, edit, true, mode, true, TemperatureUnit.KELVIN)));
             }
+            // A side a column serves, its station complete and not: a condenser's water, a reboiler's utility (a kettle's tubes).
+            for (var unit : List.of("EXCHANGER", "KETTLE"))
+                for (var actuator : List.of("column_valve", "column"))
+                    out.add(new Case(unit + " served " + actuator + (edit ? "" : " reader"), new HeatControlColumn.Input(heat(unit, "TUBE", true, actuator, null, null, List.of()),
+                            new HeatUnit.Control(HeatUnit.Mode.OFF, 330, 0, 0.25), edit, true, HeatUnit.Mode.OFF, true, TemperatureUnit.KELVIN)));
             for (var side : List.of("CONVECTION", "RADIANT"))
                 for (boolean on : new boolean[]{true, false})
                     out.add(new Case("heater " + side + (on ? " firing" : " out"), new HeatControlColumn.Input(heat("FIRED_HEATER", side, true, "burners", 0.7, null, List.of()), null, edit, false, HeatUnit.Mode.OFF, on, TemperatureUnit.CELSIUS)));
@@ -225,10 +228,11 @@ class HeatControlColumnTest {
     @Test
     void eachSideHasItsSwitchItsTargetsAndItsSettings() {
         var texts = new Recording();
-        // An exchanger's tube side held at its outlet: the switch at On, four targets, the outlet's set point.
+        // An exchanger's tube side held at its outlet: the switch at On, three targets (no Column: a column takes its sides
+        // on its own, owner, 2026-12-01), the outlet's set point.
         var tube = new HeatControlColumn.Input(heat("EXCHANGER", "TUBE", true, "bypass", 0.25, null, List.of()), new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 330, 0, 0), true, true, HeatUnit.Mode.OUTLET_TEMPERATURE, true, TemperatureUnit.CELSIUS);
         var rows = HeatControlColumn.rows(tube, texts);
-        assertEquals(List.of("target:outlet_temperature", "target:duty", "target:ratio", "target:column"), choices(rows).stream().map(Column.Choice::action).toList());
+        assertEquals(List.of("target:outlet_temperature", "target:duty", "target:ratio"), choices(rows).stream().map(Column.Choice::action).toList());
         assertTrue(choices(rows).getFirst().selected());
         assertTrue(choices(rows).getFirst().hint().contains(texts.get("heat_actuator.bypass")), "a target's hover names what it works");
         assertEquals(List.of("side:0", "side:1", "power:on", "heatTemperature", "lowLimit"), keys(rows));
@@ -316,46 +320,62 @@ class HeatControlColumnTest {
     }
 
     /**
-     * U2: a column condenser's water in the column's mode: no set point and no low limit (the column sets the flow), its feed's
-     * flow on the feed valve's plate, and while its flow station is incomplete the station's own note.
+     * U2, automatic (owner, 2026-12-01: "Automatic for columns"): a side a column serves offers no switch, mode or set point
+     * (the column sets its flow, whatever the player's mode), whose Control says so; its feed's flow on the feed valve's
+     * plate, and while its flow station is incomplete the station's own note under Lines. No side offers a Column mode.
      */
     @Test
-    void theColumnsModeSetsNothingAndShowsTheFlowItsColumnSets() {
+    void aSideAColumnServesSetsNothingAndShowsTheFlowItsColumnSets() {
         var texts = new Recording();
         var ports = List.of(port("TUBE_INLET", 950.8), port("TUBE_OUTLET", 950.8), port("SHELL_INLET", 40), port("SHELL_OUTLET", 40));
         var lines = new FluidView.Lines("COMPLETE", 0, List.of());
-        var in = new HeatControlColumn.Input(heat("EXCHANGER", "TUBE", true, "feed_valve", null, lines, ports), new HeatUnit.Control(HeatUnit.Mode.COLUMN, 0, 0, 0), true, true, HeatUnit.Mode.COLUMN, true, TemperatureUnit.CELSIUS);
-        var column = HeatControlColumn.rows(in, texts);
-        assertTrue(choices(column).getLast().selected(), "the column's target, last");
-        assertEquals(List.of("side:0", "side:1", "power:on", "check_lines"), keys(column), "nothing to set");
-        assertTrue(flat(column).stream().anyMatch(r -> r instanceof Column.Line l && l.text().equals(texts.get("heat_effort.column", "950.8"))), "the flow its column sets");
-        assertTrue(groups(column).contains(texts.get("heat_acting.feed_valve")));
-        var checked = new HeatControlColumn.Input(in.heat().with("none", null, "NONE", ports, new FluidView.Lines("CHECKED", 1, List.of())), in.applied(), true, true, HeatUnit.Mode.COLUMN, true, TemperatureUnit.CELSIUS);
-        assertTrue(flat(HeatControlColumn.rows(checked, texts)).stream().anyMatch(r -> r instanceof Column.Paragraph p && p.text().equals(texts.get("lines_note.column.checked", 1))));
+        for (var mode : List.of(HeatUnit.Mode.OFF, HeatUnit.Mode.RATIO, HeatUnit.Mode.OUTLET_TEMPERATURE)) {
+            var in = new HeatControlColumn.Input(heat("EXCHANGER", "TUBE", true, "column_valve", null, lines, ports), new HeatUnit.Control(mode, 330, 0, 0), true, true, mode, true, TemperatureUnit.CELSIUS);
+            var column = HeatControlColumn.rows(in, texts);
+            assertEquals(List.of("side:0", "side:1", "check_lines"), keys(column), "nothing to set in " + mode);
+            assertTrue(choices(column).isEmpty(), "no mode");
+            var control = control(column, texts);
+            assertEquals(texts.get("heat_target.column.hint"), control.hint());
+            assertEquals(List.of(new Column.Paragraph(texts.get("heat_served"), Palette.TEXT)), control.rows());
+            assertTrue(flat(column).stream().anyMatch(r -> r instanceof Column.Line l && l.text().equals(texts.get("heat_effort.column_valve", "950.8"))), "the flow its column sets");
+            assertTrue(groups(column).contains(texts.get("heat_acting.column_valve")));
+        }
+        var unserved = new HeatControlColumn.Input(heat("EXCHANGER", "TUBE", true, "feed_valve", null, lines, ports), new HeatUnit.Control(HeatUnit.Mode.RATIO, 1, 0, 0), true, true, HeatUnit.Mode.RATIO, true, TemperatureUnit.CELSIUS);
+        assertEquals(List.of("outlet_temperature", "duty", "ratio"), HeatControlColumn.targets(unserved), "no Column mode");
+        var checked = new HeatControlColumn.Input(heat("EXCHANGER", "TUBE", true, "column", null, new FluidView.Lines("CHECKED", 1, List.of()), ports), new HeatUnit.Control(HeatUnit.Mode.OFF, 0, 0, 0), true, true, HeatUnit.Mode.OFF, true, TemperatureUnit.CELSIUS);
+        var rows = HeatControlColumn.rows(checked, texts);
+        assertTrue(flat(rows).stream().anyMatch(r -> r instanceof Column.Paragraph p && p.text().equals(texts.get("lines_note.column.checked", 1))));
+        assertTrue(groups(rows).contains(texts.get("heat_acting.column")), "its station's note under Flow station");
+        assertTrue(flat(rows).stream().anyMatch(r -> r instanceof Column.Line l && l.text().equals(texts.get("heat_effort.column", "950.8"))), "the flow its line lets through");
+        assertEquals(List.of("side:0", "side:1", "check_lines"), keys(rows));
     }
 
     /**
-     * Stage 4a of batch 2026-11-10-column-failure-modes: a kettle's tubes offer the column's mode as a condenser's water side
-     * does, last; in it they set nothing, and their hint and lines note speak of the reboiler's utility, not water.
+     * Stage 4a of batch 2026-11-10-column-failure-modes, automatic: a kettle's tubes a column serves as a reboiler's utility
+     * set nothing, and their hint and lines note speak of the reboiler's utility, not water; unserved, they offer no Column mode.
      */
     @Test
-    void aKettlesTubesOfferTheColumnsModeAsAReboilersUtility() {
+    void aKettlesTubesAColumnServesAreAReboilersUtility() {
         var texts = new Recording();
         var ports = List.of(port("TUBE_INLET", 2.5), port("TUBE_OUTLET", 2.5));
-        var lines = new FluidView.Lines("COMPLETE", 0, List.of());
         var off = new HeatControlColumn.Input(heat("KETTLE", "TUBE", true, "bypass", 0.1, null, List.of()), new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 400, 0, 0), true, true, HeatUnit.Mode.OUTLET_TEMPERATURE, true, TemperatureUnit.CELSIUS);
-        assertEquals(List.of("outlet_temperature", "duty", "column"), HeatControlColumn.targets(off), "the column's mode, last");
-        var choice = choices(HeatControlColumn.rows(off, texts)).getLast();
-        assertEquals(texts.get("heat_target.column_heating.hint", texts.get("heat_actuator.bypass")), choice.hint(), "the heating hint");
-        assertTrue(choice.hint().contains("utility") && !choice.hint().contains("water"), choice.hint());
-        var in = new HeatControlColumn.Input(heat("KETTLE", "TUBE", true, "feed_valve", null, lines, ports), new HeatUnit.Control(HeatUnit.Mode.COLUMN, 0, 0, 0), true, true, HeatUnit.Mode.COLUMN, true, TemperatureUnit.CELSIUS);
+        assertEquals(List.of("outlet_temperature", "duty"), HeatControlColumn.targets(off), "no Column mode");
+        var in = new HeatControlColumn.Input(heat("KETTLE", "TUBE", true, "column_valve", null, new FluidView.Lines("COMPLETE", 0, List.of()), ports), new HeatUnit.Control(HeatUnit.Mode.OFF, 0, 0, 0), true, true, HeatUnit.Mode.OFF, true, TemperatureUnit.CELSIUS);
         var column = HeatControlColumn.rows(in, texts);
-        assertTrue(choices(column).getLast().selected(), "the column's target, selected");
-        assertEquals(List.of("side:0", "side:1", "power:on", "check_lines"), keys(column), "nothing to set");
-        var checked = new HeatControlColumn.Input(in.heat().with("none", null, "NONE", ports, new FluidView.Lines("CHECKED", 1, List.of())), in.applied(), true, true, HeatUnit.Mode.COLUMN, true, TemperatureUnit.CELSIUS);
+        assertEquals(List.of("side:0", "side:1", "check_lines"), keys(column), "nothing to set");
+        String hint = control(column, texts).hint();
+        assertEquals(texts.get("heat_target.column_heating.hint"), hint, "the heating hint");
+        assertTrue(hint.contains("utility") && !hint.contains("water"), hint);
+        var checked = new HeatControlColumn.Input(in.heat().with("column", null, "NONE", ports, new FluidView.Lines("CHECKED", 1, List.of())), in.applied(), true, true, HeatUnit.Mode.OFF, true, TemperatureUnit.CELSIUS);
         String note = texts.get("lines_note.column_heating.checked", 1);
         assertTrue(flat(HeatControlColumn.rows(checked, texts)).stream().anyMatch(r -> r instanceof Column.Paragraph p && p.text().equals(note)), "the utility's lines note");
         assertTrue(note.contains("utility") && !note.contains("water"), note);
+    }
+
+    /** The Control group of {@code column}. */
+    private static Column.Group control(List<Column.Row> column, Recording texts) {
+        return column.stream().filter(Column.Group.class::isInstance).map(Column.Group.class::cast)
+                .filter(g -> g.title().equals(texts.get("heat_group.control"))).findFirst().orElseThrow();
     }
 
     @Test

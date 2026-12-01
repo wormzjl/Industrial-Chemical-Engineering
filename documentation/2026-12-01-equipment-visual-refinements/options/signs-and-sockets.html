@@ -1,0 +1,200 @@
+<!doctype html><meta charset="utf-8"><title>IChemE: safety signs and sockets, options</title>
+<style>
+ :root{--bg:#fff;--fg:#14171a;--mut:#5d6b7a;--line:#e3e8ef;--card:#f7f9fb;--accent:#c2410c}
+ @media (prefers-color-scheme:dark){:root{--bg:#0f1418;--fg:#eef2f6;--mut:#9aa8b6;--line:#243039;--card:#161d23;--accent:#fb923c}}
+ *{box-sizing:border-box}
+ body{margin:0;background:var(--bg);color:var(--fg);padding:32px 28px 80px;font:15px/1.5 ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif}
+ h1{font-size:24px;margin:0 0 4px} h2.board{font-size:20px;margin:42px 0 4px}
+ p.lede{margin:0 0 20px;color:var(--mut);max-width:90ch}
+ .grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+ .card{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:14px;display:flex;flex-direction:column;gap:8px}
+ .card svg{width:100%;display:block;border-radius:7px;border:1px solid var(--line);background:#fff}
+ h3{font-size:16px;margin:0} .angle{color:var(--mut);font-size:13.5px;margin:0;flex:1}
+ .rec{font-size:12px;color:#fff;background:#2f7d4f;border-radius:5px;padding:1px 7px;margin-left:6px;vertical-align:2px}
+ button{font:inherit;font-size:13.5px;padding:7px 12px;border-radius:7px;cursor:pointer;border:1px solid var(--accent);background:transparent;color:var(--accent);align-self:flex-start}
+ button:hover{background:var(--accent);color:var(--bg)}
+ table{border-collapse:collapse;font-size:13.5px;margin-top:14px;max-width:1100px}
+ td,th{border:1px solid var(--line);padding:5px 9px;text-align:left;vertical-align:middle} th{background:var(--card)}
+ td svg{width:30px;height:30px;vertical-align:middle;border:0}
+ .today{margin-top:6px}
+</style>
+<svg width="0" height="0" style="position:absolute">
+ <defs>
+  <!-- Simplified ISO 7010-style pictograms (drawn here, not the official artwork). Each in a 24 x 24 box centred at 0,0. -->
+  <symbol id="tri" viewBox="-12 -12 24 24"><path d="M0-10.5L11.2 9H-11.2Z" fill="#f6b400" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="W012" viewBox="-12 -12 24 24"><use href="#tri" x="-12" y="-12" width="24" height="24"/><path d="M1.5-5.5L-3 1.6h2.8L-1.8 6.8 3.4-0.8H.6L2.4-5.5Z" fill="#111"/></symbol>
+  <symbol id="W017" viewBox="-12 -12 24 24"><use href="#tri" x="-12" y="-12" width="24" height="24"/><path d="M-4.5 5.6h9" stroke="#111" stroke-width="1.6"/><path d="M-2.8 3.6c-1.2-1.4 1.2-2.4 0-3.8s1.2-2.4 0-3.8M0 3.6c-1.2-1.4 1.2-2.4 0-3.8s1.2-2.4 0-3.8M2.8 3.6c-1.2-1.4 1.2-2.4 0-3.8s1.2-2.4 0-3.8" stroke="#111" stroke-width="1.1" fill="none"/></symbol>
+  <symbol id="W018" viewBox="-12 -12 24 24"><use href="#tri" x="-12" y="-12" width="24" height="24"/><path d="M3.3 2.6A3.9 3.9 0 1 1 3.2-2.4" stroke="#111" stroke-width="1.5" fill="none"/><path d="M4.9-4.6L3.6-1.2 1.2-3.3Z" fill="#111"/><circle cx="-0.3" cy="0.6" r="1.3" fill="#111"/></symbol>
+  <symbol id="W021" viewBox="-12 -12 24 24"><use href="#tri" x="-12" y="-12" width="24" height="24"/><path d="M0-5.2c2.6 3 3.6 4.6 3.2 7.2C2.9 4.6 1.4 6 0 6S-3 4.6-3.2 2.2C-3.4.2-1.6-1.6-1.2-3.4-.2-1.9.2-.6 0 .6 1.2-1.2.8-3.3 0-5.2Z" fill="#111"/></symbol>
+  <symbol id="M003" viewBox="-12 -12 24 24"><circle r="10.6" fill="#1f5fae"/><circle cx="0" cy="-0.4" r="4.1" fill="#fff"/><path d="M-5.6 0.4A5.6 5.6 0 0 1 5.6 0.4" stroke="#fff" stroke-width="1.5" fill="none"/><rect x="-7" y="-0.6" width="2.6" height="4.4" rx="1" fill="#fff"/><rect x="4.4" y="-0.6" width="2.6" height="4.4" rx="1" fill="#fff"/><path d="M-2.4 3.3h4.8L1.8 6.4h-3.6Z" fill="#fff"/></symbol>
+  <symbol id="P003" viewBox="-12 -12 24 24"><circle r="9.8" fill="#fff" stroke="#c8102e" stroke-width="2.2"/><path d="M0-4.6c2 2.3 2.8 3.6 2.5 5.6C2.3 3 1.1 4 0 4S-2.3 3-2.5 1.2C-2.7-.4-1.3-1.8-.9-3.2-.1-2-.2-.6 0 .4.9-1 .6-2.6 0-4.6Z" fill="#111"/><path d="M-6.9-6.9L6.9 6.9" stroke="#c8102e" stroke-width="2.2"/></symbol>
+ </defs>
+</svg>
+
+<h1>Safety signs and data/FE sockets: options to pick</h1>
+<p class="lede">Two boards. Judge where things go and how many there are; the signs are drawn about twice their size so they read; the drawings are schematic front views at 40 px per metre, ground at the bottom line. Blue ring = data gland, orange ring = FE gland (the game's colours today). The sign pictograms are simplified ISO 7010 shapes, text-free, so they need no translation.</p>
+
+<h2 class="board">1 &middot; Safety signs</h2>
+<p class="lede"><b>Where they are in real plants</b> (owner, 2026-12-01: signs where the player can reach and interact; real placement first):</p>
+<ul class="lede" style="margin-top:-12px">
+ <li>Seen <b>before</b> the hazard is reached: at the approach, not behind it (OSHA 29 CFR 1910.145; ANSI Z535).</li>
+ <li><b>On or next to the hazard source</b>, where anyone approaching can read it: on the guard, door or casing that carries it (ANSI Z535.4, machinery labels).</li>
+ <li>At <b>eye level</b>: wall-fixed signs 1.7 to 2.0 m to the sign's base (BS 5499-4; BS 5499-10 gives eye-level viewing figures).</li>
+ <li>A hazard out of reach is signed where people get to it: a fenced HV area on its fence or gate; transformers and switchgear on their enclosure (an electrical code chapter, copy not verified).</li>
+</ul>
+<p class="lede">So in the game every sign stands <b>within block reach from the ground or a deck the player walks on</b>, mostly in the eye band (shaded, 1.5 to 2.0 m), on the side the player comes from. A hazard high up (the desalter's transformer on the crown) is signed at its approach at grade. <b>Click a sign</b>: a small card names the hazard and, where the game has one, the live value from the last published snapshot (no forced update), as the card below. The three options differ in <b>where the plates go</b>; the table is the coverage for all three. The player (1.8 m) is drawn for scale.</p>
+<svg id="card" viewBox="0 0 380 92" style="width:380px;max-width:100%;border:1px solid var(--line);border-radius:7px;background:#fff;margin:0 0 16px"></svg>
+<h3 style="margin:6px 0 8px">At true scale: the game's own geometry, a player 0.6 &times; 1.8 m (eye 1.62 m), the reach circle 4.5 m round the eye. Yellow squares are S-A plates, blue boxes S-B boards, green posts S-C.</h3>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(420px,1fr));margin-bottom:18px">
+<figure style="margin:0"><div style="padding:30px;border:1px dashed var(--line);color:var(--mut)">True-scale panel (image kept out of documentation/): Desalter 3.5 x 16 m from the east. Nothing on the transformer (4.9 to 6.4 m): its W012 is at grade.</div><figcaption style="font-size:12.5px;color:var(--mut)">Desalter 3.5 x 16 m from the east. Nothing on the transformer (4.9 to 6.4 m): its W012 is at grade.</figcaption></figure>
+<figure style="margin:0"><div style="padding:30px;border:1px dashed var(--line);color:var(--mut)">True-scale panel (image kept out of documentation/): Pump BB2: S-A on the coupling guard at 1.3 m, in reach from the floor.</div><figcaption style="font-size:12.5px;color:var(--mut)">Pump BB2: S-A on the coupling guard at 1.3 m, in reach from the floor.</figcaption></figure>
+<figure style="margin:0"><div style="padding:30px;border:1px dashed var(--line);color:var(--mut)">True-scale panel (image kept out of documentation/): Large cabin heater (8 x 16 m): S-A at the burner area at grade and on the casing beside the peep doors, read from the 3 m deck.</div><figcaption style="font-size:12.5px;color:var(--mut)">Large cabin heater (8 x 16 m): S-A at the burner area at grade and on the casing beside the peep doors, read from the 3 m deck.</figcaption></figure>
+<figure style="margin:0"><div style="padding:30px;border:1px dashed var(--line);color:var(--mut)">True-scale panel (image kept out of documentation/): Floating-roof tank 24 m: S-A at the stair foot and at the roof platform gate (13 m platform).</div><figcaption style="font-size:12.5px;color:var(--mut)">Floating-roof tank 24 m: S-A at the stair foot and at the roof platform gate (13 m platform).</figcaption></figure>
+<figure style="margin:0"><div style="padding:30px;border:1px dashed var(--line);color:var(--mut)">True-scale panel (image kept out of documentation/): Induced-draft cooling tower: S-A at the ladder foot and at the fan deck gate (5.9 m deck).</div><figcaption style="font-size:12.5px;color:var(--mut)">Induced-draft cooling tower: S-A at the ladder foot and at the fan deck gate (5.9 m deck).</figcaption></figure>
+</div>
+<p class="lede">Larger equipment follows the same rule with more access points: a plate at the foot of each stair or ladder, and on each platform where a hazard is reached (a heater's peep doors, a tank's roof gate, a tower's fan deck), at 1.5 to 2.0 m above that deck. S-B and S-C stay at grade only, so on a tall unit they sign nothing a player meets on its decks.</p>
+<div class="grid">
+ <div class="card">
+  <h3>S-A &mdash; a plate at each hazard, where it is reached <span class="rec">recommended</span></h3>
+  <p class="angle">The real rule: each pictogram on the part that carries it when that part has a face in reach (the pump's coupling guard, the heater's casing beside its firebox door, the burner fan's guard); when it has none, at its approach at grade (the transformer's W012 on a plate at the desalter's front saddle, 1.7 m, facing the path). A few plates an equipment, each telling you what is dangerous right there.</p>
+  <button onclick="navigator.clipboard.writeText('Signs: S-A');this.textContent='Copied, paste it back'">Pick S-A</button></div>
+ <div class="card">
+  <h3>S-B &mdash; one board at the service case</h3>
+  <p class="angle">Every equipment's pictograms in one row on a board over its service case (the data/FE case, 1.2 m), the board's centre at 1.75 m: the local station a player already walks up to and clicks for cables. One place per equipment, the same on every kind; the hazard itself stays bare.</p>
+  <button onclick="navigator.clipboard.writeText('Signs: S-B');this.textContent='Copied, paste it back'">Pick S-B</button></div>
+ <div class="card">
+  <h3>S-C &mdash; a sign post at the equipment's approach corner</h3>
+  <p class="angle">A free-standing post at the front corner of the equipment's footprint, its plates stacked from 1.4 to 2.0 m, as an area entry sign: seen from the path before you reach anything. Needs a free cell in the frame at that corner; an equipment without one gets the board of S-B.</p>
+  <button onclick="navigator.clipboard.writeText('Signs: S-C');this.textContent='Copied, paste it back'">Pick S-C</button></div>
+</div>
+<table>
+ <tr><th>Pictogram</th><th>Meaning</th><th>Families (proposed)</th></tr>
+ <tr><td><svg viewBox="-12 -12 24 24"><use href="#W012" x="-12" y="-12" width="24" height="24"/></svg> W012</td><td>Electricity</td><td>Desalter transformers; motors and generators above low voltage; the electric still's terminal box</td></tr>
+ <tr><td><svg viewBox="-12 -12 24 24"><use href="#W017" x="-12" y="-12" width="24" height="24"/></svg> W017</td><td>Hot surface</td><td>Fired heaters (cabin, vertical), boilers, steam and gas turbines, combustion engines, the fired still</td></tr>
+ <tr><td><svg viewBox="-12 -12 24 24"><use href="#W018" x="-12" y="-12" width="24" height="24"/></svg> W018</td><td>Automatic start-up</td><td>Pumps, compressors, motors, gearboxes, air cooler and cooling tower fans (a controller can start them)</td></tr>
+ <tr><td><svg viewBox="-12 -12 24 24"><use href="#M003" x="-12" y="-12" width="24" height="24"/></svg> M003</td><td>Wear ear protection</td><td>Compressors, steam and gas turbines, combustion engines</td></tr>
+ <tr><td><svg viewBox="-12 -12 24 24"><use href="#W021" x="-12" y="-12" width="24" height="24"/></svg> W021 + <svg viewBox="-12 -12 24 24"><use href="#P003" x="-12" y="-12" width="24" height="24"/></svg> P003</td><td>Flammable; no open flame</td><td>Storage tanks and spheres; the flare stack's foot (W021 only)</td></tr>
+</table>
+
+<h2 class="board">2 &middot; Data and FE sockets made the same everywhere</h2>
+<p class="lede">Today (read from <code>EquipmentServices</code>): the case's size scales with the equipment (0.28 to 0.5 m wide), its height is 0.5 m (stacks, flare), 1.0 m (cooling towers), 1.3 m (drums, desalter), 1.5 m (columns, tanks, spheres, exchangers, heaters) or on the machine (pumps, motors); data and FE sit on one case's opposite faces (low-voltage motors, heaters, the electric still), on two cases (high-voltage motors, air coolers), or apart (the desalter after this batch: data on the saddle, FE on each transformer). Three standards. The three sketches under them are schematic (heights labelled, sizes not to scale); the two panels here are true scale.</p>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(420px,1fr));margin-bottom:12px">
+<figure style="margin:0"><div style="padding:30px;border:1px dashed var(--line);color:var(--mut)">True-scale panel (image kept out of documentation/): Desalter 3.5 m, end view: the transformer's FE gland (5.3 m) is hidden by the shell from a player against it; in sight and reach 0.3 m further out, 4.0 m away.</div><figcaption style="font-size:12.5px;color:var(--mut)">Desalter 3.5 m, end view: the transformer's FE gland (5.3 m) is hidden by the shell from a player against it; in sight and reach 0.3 m further out, 4.0 m away.</figcaption></figure><figure style="margin:0"><div style="padding:30px;border:1px dashed var(--line);color:var(--mut)">True-scale panel (image kept out of documentation/): Desalter 5 m, end view: the FE gland is at 6.9 m; from no place on the ground is it both in sight and within 4.5 m.</div><figcaption style="font-size:12.5px;color:var(--mut)">Desalter 5 m, end view: the FE gland is at 6.9 m; from no place on the ground is it both in sight and within 4.5 m.</figcaption></figure>
+</div>
+<svg id="today" class="today" viewBox="0 0 1100 250" style="width:100%;max-width:1100px;border:1px solid var(--line);border-radius:7px;background:#fff"></svg>
+<div class="grid" style="margin-top:18px">
+ <div class="card"><svg id="kA" viewBox="0 0 380 250"></svg>
+  <h3>K-A &mdash; one standard case, one place <span class="rec">recommended</span></h3>
+  <p class="angle">Every equipment has the same case (0.40 &times; 0.40 &times; 0.25 m, centre 1.2 m over its ground or deck) on its front support; data gland on the case's left side, FE on its right. The FE moves off the motors' and transformers' own boxes onto this case (a drawn conduit joins them), so every gland is in reach from the ground or deck. Moves the FE terminal of motors, heaters, the still, air coolers, cooling towers and the desalter (pre-release: no old-world work).</p>
+  <button onclick="navigator.clipboard.writeText('Sockets: K-A');this.textContent='Copied, paste it back'">Pick K-A</button></div>
+ <div class="card"><svg id="kB" viewBox="0 0 380 250"></svg>
+  <h3>K-B &mdash; a junction box and an isolator, side by side</h3>
+  <p class="angle">Two standard boxes at 1.2 m wherever the equipment is: an instrument junction box (blue band, data gland) and a local FE isolator with its lockable rotary handle (orange band, FE gland), as every motor in a real plant has. Same pair, same spacing, same side on every kind.</p>
+  <button onclick="navigator.clipboard.writeText('Sockets: K-B');this.textContent='Copied, paste it back'">Pick K-B</button></div>
+ <div class="card"><svg id="kC" viewBox="0 0 380 250"></svg>
+  <h3>K-C &mdash; one look, each socket where its cable lands</h3>
+  <p class="angle">The data junction box is the same case at the same 1.2 m on every kind; the FE gland stays on the machine's own terminal box (motor, transformer LV box, heater fan motor), drawn as the same case and gland. Moves no FE terminal; only the data cases move. But a machine box high up stays high: the desalter's FE gland on its transformer is 5.3 m up on the 3.5 m desalter and about 7 m on the 5 m one, out of reach from the ground.</p>
+  <button onclick="navigator.clipboard.writeText('Sockets: K-C');this.textContent='Copied, paste it back'">Pick K-C</button></div>
+</div>
+
+<script>
+const NS='http://www.w3.org/2000/svg', S=40, G=232;           // px per metre, ground line
+const X=m=>m*S, Y=m=>G-m*S;
+function el(svg,tag,a,text){const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);if(text!=null)e.textContent=text;svg.appendChild(e);return e;}
+const ink='#3b4a55', body='#c9d2d8', steel='#aab6bd', dark='#7d8b94';
+function ground(s,w){el(s,'line',{x1:0,y1:G,x2:w||380,y2:G,stroke:ink,'stroke-width':1.2});}
+function box(s,x,y,w,h,fill,stroke){return el(s,'rect',{x:X(x),y:Y(y+h),width:X(w),height:X(h),fill:fill||body,stroke:stroke||ink,'stroke-width':1});}
+function label(s,x,y,t,anchor,size){el(s,'text',{x:X(x),y:Y(y),'font-size':size||9,fill:'#41525d','text-anchor':anchor||'middle','font-family':'sans-serif'},t);}
+function dim(s,x,y0,y1,t){el(s,'line',{x1:X(x),y1:Y(y0),x2:X(x),y2:Y(y1),stroke:'#8796a0','stroke-dasharray':'2 2'});el(s,'text',{x:X(x)+3,y:(Y(y0)+Y(y1))/2+3,'font-size':8.5,fill:'#5d6b7a','font-family':'sans-serif'},t);}
+function gland(s,x,y,kind,side){ // a gland on a case's side face (side -1 left, +1 right, 0 front)
+ const c=kind==='data'?'#1499b3':'#d9772b';const gx=X(x)+(side||0)*5;
+ el(s,'circle',{cx:gx,cy:Y(y),r:4.2,fill:'#e9eef1',stroke:ink,'stroke-width':.8});el(s,'circle',{cx:gx,cy:Y(y),r:2.6,fill:c});el(s,'circle',{cx:gx,cy:Y(y),r:1,fill:'#2b3a44'});}
+function scase(s,x,y,w,h,glands){ // a service case centred at x, bottom at y
+ box(s,x-w/2,y,w,h,'#9fb0ba');el(s,'rect',{x:X(x-w/2)+2.5,y:Y(y+h)+2.5,width:X(w)-5,height:X(h)-5,fill:'#b9c6cd',stroke:'#7d8b94','stroke-width':.6});
+ for(const g of glands||[]){const gx=g.side<0?x-w/2:g.side>0?x+w/2:x;gland(s,gx,y+h/2,g.kind,g.side);} }
+function sign(s,id,x,y,size){el(s,'use',{href:'#'+id,x:X(x)-size*S/2,y:Y(y)-size*S/2,width:size*S,height:size*S});}
+function plate(s,id,x,y){el(s,'line',{x1:X(x),y1:Y(y),x2:X(x),y2:Y(y)+8,stroke:dark,'stroke-width':1.4});sign(s,id,x,y+.3,.62);}
+// ---- equipment ----
+function desalter(s,x0,opts){ // side elevation, 6 m long, 1.6 m dia on saddles 0.8 m
+ const L=5.2,d=1.5,y0=.8;
+ for(const xs of [x0+1.3,x0+4.5]){el(s,'path',{d:`M${X(xs-.35)} ${G}L${X(xs-.2)} ${Y(y0+.3)}H${X(xs+.2)}L${X(xs+.35)} ${G}Z`,fill:steel,stroke:ink,'stroke-width':1});}
+ el(s,'rect',{x:X(x0+.4),y:Y(y0+d),width:X(L),height:X(d),rx:X(.45),fill:body,stroke:ink,'stroke-width':1.2});
+ // transformer
+ const tx=x0+3,tt=y0+d+.2;box(s,tx-.12,y0+d-.05,.24,.25,body);box(s,tx-.5,tt,1,.08,steel);box(s,tx-.45,tt+.08,.9,.62,'#b8c3ca');
+ for(let i=0;i<5;i++)box(s,tx-.42+i*.19,tt+.16,.07,.46,'#a9b5bc');box(s,tx-.15,tt+.74,.55,.14,'#b8c3ca');
+ label(s,x0+3,.25,'desalter');return {tx,tt};}
+function pumpSkid(s,x0){ // baseplate, pump, guard, motor
+ box(s,x0,0,2.3,.18,steel);el(s,'circle',{cx:X(x0+.45),cy:Y(.62),r:X(.36),fill:body,stroke:ink});box(s,x0+.85,.4,.35,.32,'#e2b52b');box(s,x0+1.25,.24,.85,.72,'#b8c3ca');
+ for(let i=0;i<6;i++)el(s,'line',{x1:X(x0+1.3+i*.13),y1:Y(.3),x2:X(x0+1.3+i*.13),y2:Y(.9),stroke:'#8d9aa2','stroke-width':.8});
+ box(s,x0+1.6,.96,.3,.2,'#9fb0ba');label(s,x0+1.1,-.0+.0- -0,' ');label(s,x0+1.15,.03- .0+0,'');label(s,x0+1.15,-.25,'pump and motor');}
+function heater(s,x0){ // cabin on legs with stack, firebox door, fans
+ box(s,x0+.15,0,.12,1.3,steel);box(s,x0+1.73,0,.12,1.3,steel);box(s,x0,1.3,2,2.2,body);box(s,x0+.7,3.5,.6,.5,body);box(s,x0+.85,4,.3,1.1,body);
+ box(s,x0+.75,1.6,.5,.7,'#9aa7af');el(s,'circle',{cx:X(x0+1.15),cy:Y(1.95),r:2,fill:ink});
+ for(const fx of [x0+.35,x0+1.65]){el(s,'circle',{cx:X(fx),cy:Y(.55),r:X(.22),fill:'#b8c3ca',stroke:ink});}
+ label(s,x0+1,-.25,'fired heater');}
+// ---- board 1: signs ----
+function person(s,x){const h=1.8;el(s,'circle',{cx:X(x),cy:Y(h-.13),r:X(.13),fill:'#6b7b86'});el(s,'rect',{x:X(x-.14),y:Y(h-.27),width:X(.28),height:X(.62),rx:3,fill:'#6b7b86'});
+ el(s,'rect',{x:X(x-.12),y:Y(1.0),width:X(.1),height:X(1.0),fill:'#6b7b86'});el(s,'rect',{x:X(x+.02),y:Y(1.0),width:X(.1),height:X(1.0),fill:'#6b7b86'});}
+function band(s){el(s,'rect',{x:0,y:Y(2.0),width:380,height:X(.5),fill:'#f6b400',opacity:.13});el(s,'text',{x:376,y:Y(2.0)+10,'font-size':8,fill:'#8a6d00','text-anchor':'end','font-family':'sans-serif'},'eye band 1.5-2.0 m');}
+function boardAt(s,x,y,ids){const w=.12+.5*ids.length;box(s,x-w/2,y-.29,w,.58,'#f4f6f7');ids.forEach((k,i)=>sign(s,k,x-w/2+.31+.5*i,y,.46));}
+function signScene(id,mode){const s=document.getElementById(id);band(s);ground(s);const d=desalter(s,0);skid(s,5.55);cab(s,7.4);person(s,3.35);
+ if(mode==='A'){
+  el(s,'line',{x1:X(1.3),y1:Y(1.1),x2:X(1.3),y2:Y(1.45),stroke:dark,'stroke-width':1.6});sign(s,'W012',1.3,1.72,.5);
+  el(s,'path',{d:'M'+X(1.3)+' '+Y(2.0)+'C'+X(1.6)+' '+Y(2.9)+' '+X(2.4)+' '+Y(3.0)+' '+X(d.tx-.5)+' '+Y(d.tt+.3),fill:'none',stroke:'#8796a0','stroke-dasharray':'2 3'});
+  sign(s,'W018',5.55+.72,.62,.34);sign(s,'M003',5.55+1.22,1.0,.3);
+  sign(s,'W017',7.4+1.5,1.75,.5);sign(s,'W018',7.4+1.45,.95,.3);}
+ if(mode==='B'){scase(s,1.72,1.0,.4,.4,[{kind:'data',side:-1}]);boardAt(s,1.72,1.75,['W012']);
+  el(s,'line',{x1:X(6.15),y1:Y(.14),x2:X(6.15),y2:Y(1.45),stroke:dark,'stroke-width':2});scase(s,6.15,1.0,.4,.4,[{kind:'data',side:-1}]);boardAt(s,6.15,1.75,['W018','M003']);
+  scase(s,8.35,1.0,.4,.4,[{kind:'data',side:-1}]);boardAt(s,8.35,1.75,['W017','W018']);}
+ if(mode==='C'){const post=(x,ids)=>{el(s,'line',{x1:X(x),y1:G,x2:X(x),y2:Y(2.05),stroke:'#5f6d76','stroke-width':2.2});ids.forEach((k,i)=>sign(s,k,x,1.78-.4*i,.38));};
+  post(.25,['W012']);post(5.35,['W018','M003']);post(9.35,['W017','W018']);}
+}
+function signBoard(){
+ const s=document.getElementById('card');el(s,'rect',{x:4,y:4,width:372,height:84,rx:6,fill:'#1d2a33'});
+ el(s,'use',{href:'#W017',x:14,y:18,width:56,height:56});
+ el(s,'text',{x:82,y:30,'font-size':14,fill:'#fff','font-family':'sans-serif','font-weight':'bold'},'Hot surface');
+ el(s,'text',{x:82,y:50,'font-size':12,fill:'#cfd8dd','font-family':'sans-serif'},'H-101 casing 312 °C  (last reading, 4 s ago)');
+ el(s,'text',{x:82,y:70,'font-size':11,fill:'#9fb0ba','font-family':'sans-serif'},'Keep clear of the firebox doors while it fires.');}
+function skid(s,x0){box(s,x0,0,1.65,.14,steel);el(s,'circle',{cx:X(x0+.3),cy:Y(.44),r:X(.26),fill:body,stroke:ink});box(s,x0+.6,.28,.25,.24,'#e2b52b');box(s,x0+.9,.16,.65,.55,'#b8c3ca');
+ for(let i=0;i<5;i++)el(s,'line',{x1:X(x0+.95+i*.12),y1:Y(.2),x2:X(x0+.95+i*.12),y2:Y(.66),stroke:'#8d9aa2','stroke-width':.8});label(s,x0+.82,-.25+.02,'');el(s,'text',{x:X(x0+.82),y:G+12,'font-size':9,fill:'#41525d','text-anchor':'middle','font-family':'sans-serif'},'pump + motor');}
+function cab(s,x0){box(s,x0+.1,0,.1,1.1,steel);box(s,x0+1.7,0,.1,1.1,steel);box(s,x0,1.1,1.9,2.4,body);box(s,x0+.7,3.5,.5,.45,body);box(s,x0+.82,3.95,.26,1.6,body);
+ box(s,x0+.25,1.9,.5,.65,'#9aa7af');for(const fx of [x0+.45,x0+1.45]){el(s,'circle',{cx:X(fx),cy:Y(.6),r:X(.2),fill:'#b8c3ca',stroke:ink});}
+ el(s,'text',{x:X(x0+.95),y:G+12,'font-size':9,fill:'#41525d','text-anchor':'middle','font-family':'sans-serif'},'fired heater');}
+// The desalter scene fills x 0..5.6 m; the pump skid 5.55..7.2; the heater 7.4..9.3 (viewBox 380 px = 9.5 m).
+function fix(s){s.querySelectorAll('text').forEach(t=>{if(!t.textContent.trim())t.remove();});}
+signBoard();
+// ---- board 2: sockets ----
+function socketScene(id,mode){const s=document.getElementById(id);ground(s);const d=desalter(s,0);skid(s,5.55);cab(s,7.4);
+ const std=(x,y,g)=>scase(s,x,y,.4,.4,g);
+ if(mode==='A'){std(1.3+.42,1.0,[{kind:'data',side:-1},{kind:'fe',side:1}]);dim(s,2.05,0,1.2,'1.2 m');
+  el(s,'path',{d:`M${X(1.92)} ${Y(1.2)}H${X(2.25)}V${Y(2.45)}H${X(d.tx-.5)}`,fill:'none',stroke:'#d9772b','stroke-width':1.3,'stroke-dasharray':'3 2'});
+  el(s,'line',{x1:X(5.75),y1:Y(.14),x2:X(5.75),y2:Y(1.0),stroke:dark,'stroke-width':2});std(5.75,1.0,[{kind:'data',side:-1},{kind:'fe',side:1}]);
+  std(7.4-.05,1.0,[{kind:'data',side:-1},{kind:'fe',side:1}]);}
+ if(mode==='B'){const pair=(x,y)=>{scase(s,x,y,.36,.4,[{kind:'data',side:0}]);el(s,'rect',{x:X(x-.18),y:Y(y+.4),width:X(.36),height:4,fill:'#1499b3'});
+   scase(s,x+.46,y,.36,.4,[{kind:'fe',side:1}]);el(s,'rect',{x:X(x+.28),y:Y(y+.4),width:X(.36),height:4,fill:'#d9772b'});
+   el(s,'circle',{cx:X(x+.46),cy:Y(y+.2),r:5,fill:'#c8102e',stroke:'#7a0b1d'});el(s,'rect',{x:X(x+.46)-7,y:Y(y+.2)-1.6,width:14,height:3.2,fill:'#f6b400'});};
+  pair(1.25,1.0);dim(s,2.25,0,1.2,'1.2 m');el(s,'line',{x1:X(5.85),y1:Y(.14),x2:X(5.85),y2:Y(1.0),stroke:dark,'stroke-width':2});pair(5.62,1.0);pair(6.95,1.0);}
+ if(mode==='C'){std(1.3+.42,1.0,[{kind:'data',side:-1}]);dim(s,2.05,0,1.2,'1.2 m');
+  scase(s,d.tx-.6,d.tt+.15,.18,.3,[{kind:'fe',side:-1}]);
+  el(s,'line',{x1:X(5.62),y1:Y(.14),x2:X(5.62),y2:Y(1.0),stroke:dark,'stroke-width':2});std(5.62,1.0,[{kind:'data',side:-1}]);
+  scase(s,5.55+1.22,.71,.3,.18,[{kind:'fe',side:1}]);
+  std(7.4-.05,1.0,[{kind:'data',side:-1}]);scase(s,7.4+.45+.3,.62,.22,.2,[{kind:'fe',side:1}]);}
+ fix(s);}
+['A','B','C'].forEach(m=>socketScene('k'+m,m));
+// ---- today strip ----
+(function(){const s=document.getElementById('today');const W=1100,S=70;el(s,'line',{x1:0,y1:200,x2:W,y2:200,stroke:ink});
+ const g=200, Yt=m=>g-m*S; const items=[
+  ['drum on saddle',1.3,.36,'one face'],['column skirt',1.5,.4,'one face'],['tank shell',1.5,.4,'one face'],['stack / flare foot',.5,.28,'flush box'],
+  ['cooling tower',1.0,.4,'one face'],['pump deck',.45,.3,'on baseplate'],['LV motor',1.0,.3,'data | FE opposite'],['HV motor',.9,.3,'two cases'],['air cooler',.6,.3,'two post boxes'],['desalter',1.3,.36,'saddle + transformer']];
+ items.forEach((it,i)=>{const cx=55+i*108;const [name,h,w,note]=it;const px=w*S;
+  el(s,'line',{x1:cx-38,y1:Yt(h)+px/2+18,x2:cx-38,y2:g,stroke:'#8796a0','stroke-dasharray':'2 2'});
+  el(s,'text',{x:cx-35,y:Yt(h)+14,'font-size':9,fill:'#5d6b7a','font-family':'sans-serif'},h.toFixed(1)+' m');
+  el(s,'rect',{x:cx-px/2,y:Yt(h)-px/2,width:px,height:px,fill:'#9fb0ba',stroke:ink});
+  el(s,'rect',{x:cx-px/2+3,y:Yt(h)-px/2+3,width:px-6,height:px-6,fill:'#b9c6cd',stroke:'#7d8b94','stroke-width':.6});
+  const two=note.includes('|')||note.includes('two')||note.includes('+');
+  const gl=(x,y,c)=>{el(s,'circle',{cx:x,cy:y,r:4.2,fill:'#e9eef1',stroke:ink,'stroke-width':.8});el(s,'circle',{cx:x,cy:y,r:2.6,fill:c});};
+  gl(cx-px/2,Yt(h),'#1499b3');if(two)gl(cx+px/2,Yt(h),'#d9772b');
+  el(s,'text',{x:cx,y:g+14,'font-size':10,fill:'#14171a','text-anchor':'middle','font-family':'sans-serif'},name);
+  el(s,'text',{x:cx,y:g+27,'font-size':9,fill:'#5d6b7a','text-anchor':'middle','font-family':'sans-serif'},note+', '+Math.round(w*100)/100+' m');});
+})();
+</script>

@@ -85,7 +85,11 @@ public final class Mesh {
         MOTOR_LOUVRE(1, Paint.BODY),
         /** Pleated aluminium fins and horizontal tubes in a combustion engine's end radiator. */
         RADIATOR_CORE(1, -1),
-        /** Paintable gas turbine skins with the relief atlas, and plain turbine fittings. */
+        /**
+         * Paintable gas turbine skins with the relief atlas, and turbine castings: a gas turbine's fittings, a steam
+         * turbine's casings, pedestals, bearing standards and governor (their own sprite: a heavy split flange with close
+         * studs, batch 2026-12-01-equipment-visual-refinements).
+         */
         TURBINE_CASING(1, Paint.BODY), TURBINE_CASTING(1, Paint.BODY),
         /** The machined screw ring on a heavy-frame combustor end cover. */
         TURBINE_END_COVER(1, -1),
@@ -96,7 +100,57 @@ public final class Mesh {
         /** Insulated heat-recovery jacketing and its removable access hatches. */
         HEAT_RECOVERY_PANEL(1, -1), HEAT_RECOVERY_HATCH(1, -1),
         /** A flange that samples the shell's paint finish and remains a fitting for surface routing. */
-        BODY_FLANGE(4, Paint.BODY);
+        BODY_FLANGE(4, Paint.BODY),
+        /**
+         * The automated shutoff valve's package (batch 2026-12-01-equipment-visual-refinements, {@code tools/pbr-textures/
+         * actuator_textures.py}), unpainted: the rack-and-pinion body stretched round its eight faces ({@link Mesh#band}), a
+         * scotch yoke's can, the coat and the graphite casting tiled, an end cap's face, the switch box's lid, side and
+         * front, the position indicator round its dome and on its crown, the solenoid's anodised body and its coil.
+         */
+        ACTUATOR_BODY(1, -1), ACTUATOR_CAN(1, -1), ACTUATOR_COAT(1, -1), ACTUATOR_CASTING(1, -1), ACTUATOR_CAP(1, -1),
+        SWITCH_BOX_LID(1, -1), SWITCH_BOX_SIDE(1, -1), SWITCH_BOX_FRONT(1, -1), POSITION_DOME(1, -1), POSITION_DOME_TOP(1, -1),
+        SOLENOID_BODY(1, -1), SOLENOID_COIL(1, -1),
+        /**
+         * The in-line filter's cast basket strainer in blue epoxy (owner's photos, batch 2026-12-01-equipment-visual-refinements):
+         * the casting tiled by the metre, its pot with the maker's label stretched round it ({@link Mesh#band}), the crown of
+         * its cover's dome with the vent plug ({@link Mesh#disc}).
+         */
+        STRAINER_BODY(1, -1), STRAINER_POT(1, -1), STRAINER_COVER(1, -1),
+        /**
+         * Safety sign plates' faces (batch 2026-12-01-equipment-visual-refinements, S-A), one pictogram a sprite stretched
+         * once over the face ({@code tools/safety-signs}): electricity, hot surface, automatic start-up, ear protection,
+         * flammable, no open flame. Printed enamel, never painted.
+         */
+        SIGN_W012(1, -1), SIGN_W017(1, -1), SIGN_W018(1, -1), SIGN_M003(1, -1), SIGN_W021(1, -1), SIGN_P003(1, -1),
+        /**
+         * The component families that shared the catch-all {@link #MACHINE}, {@link #CLADDING} and {@link #STEELWORK}
+         * sprites (batch 2026-12-01-equipment-visual-refinements, {@code TEXTURE_FAMILIES_REVIEW.md};
+         * {@code tools/pbr-textures/family_textures.py}), each a relief sprite tiled by the metre (ducts by two metres, as the
+         * cladding most of them were, so no face splits more) and the paint channel its
+         * sites took before: sheet-metal ducts, hoods, hoppers and chutes; conveyor and feeder casings, bins and trolleys;
+         * fan and blower housings and intake plenums; fan guards and shrouds (structure paint, as the steelwork they were);
+         * burner registers, mufflers, windboxes, combustor cans and flare tip shields; electrical cabinets and control boxes;
+         * a transformer's tank and radiators; gearbox and bearing housings; compressor frames, guides and cylinders; valve
+         * bodies; a water intake's screen (a line device's, unpainted). Turbine casings and pedestals take
+         * {@link #TURBINE_CASTING}.
+         */
+        DUCT(2, Paint.BODY), CONVEYOR(1, Paint.BODY), FAN_HOUSING(1, Paint.BODY), FAN_GUARD(1, Paint.STRUCTURE), BURNER(1, Paint.BODY),
+        CABINET(1, Paint.BODY), TRANSFORMER(1, Paint.BODY), GEARBOX_CASING(1, Paint.BODY), COMPRESSOR_FRAME(1, Paint.BODY),
+        VALVE_BODY(1, Paint.BODY), INTAKE_SCREEN(1, -1),
+        /**
+         * Features placed once on their part where the real machine has them, rather than tiled into the families' finish
+         * sprites (batch 2026-12-01-equipment-visual-refinements, {@code ROTATING_TEXTURES_REVIEW.md};
+         * {@code tools/pbr-textures/family_textures.py}): a gearbox's finned lower casing (tiled by the metre), its split
+         * flange's outer edge (tiled along it, stretched over its depth), its inspection cover; a compressor's crankcase and
+         * crosshead doors; a cabinet's door; a valve body's flow arrow ({@link Mesh#band}). All but the fins are stretched
+         * once over their face.
+         */
+        GEARBOX_FINS(1, Paint.BODY), GEARBOX_FLANGE(1, Paint.BODY), GEARBOX_COVER(1, Paint.BODY), COMPRESSOR_DOOR(1, Paint.BODY),
+        CABINET_DOOR(1, Paint.BODY), VALVE_ARROW(1, Paint.BODY),
+        /** Each face of a generator's top box, stretched once: its folded rim, pressed stiffeners, bolt row (GENERATOR_LOOK_REVIEW.md). */
+        GENERATOR_BOX(1, Paint.BODY),
+        /** An alternator's round air-inlet grille on its non-drive end, stretched once over its disc (GENERATOR_LOOK_REVIEW.md). */
+        GENERATOR_GRILLE(1, Paint.BODY);
 
         private final double period;
         private final int channel;
@@ -810,6 +864,15 @@ public final class Mesh {
      * do; a flange whose land is narrower than a nut shows none. The seat stays drawn: a large device's flange does not
      * cover it everywhere (LineGeometryTest found its inside seen from outside without it).
      */
+    /**
+     * The land a body flange of a shell {@code od} across needs beyond the shell for its nuts to show ({@link #bolts}
+     * draws none on a narrower one), m: a nut across its flats and 10 mm either side. A 0.5 m shell's is 66 mm, a shell
+     * of 1 m and more 81 mm (1.5" studs).
+     */
+    static double boltLand(double od) {
+        return Math.max(1.6 * PipeSizes.boltDiameter(od), MIN_NUT) + .02;
+    }
+
     void bolts(Frame f, double od, double inner, double outer, double z, int sign, Material material) {
         bolts(f, od, inner, outer, z, sign, PipeSizes.drawnBolts(od), material, false);
     }
@@ -942,12 +1005,27 @@ public final class Mesh {
         box(lo, hi, faces, material, -1, null);
     }
 
+    /**
+     * A rectangle facing {@code outward} about {@code centre}, {@code halfU} along the unit {@code u} and {@code halfV}
+     * along the unit {@code v}, its sprite stretched once over it: image right along {@code u}, image up along {@code v}
+     * (a cover on a part that turns with its line, such as a valve actuator's switch box).
+     */
+    void fitted(double[] centre, double[] outward, double[] u, double[] v, double halfU, double halfV, Material material) {
+        var polygon = new ArrayList<double[]>(4);
+        for (double[] k : new double[][]{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}})
+            polygon.add(new double[]{centre[0] + k[0] * halfU * u[0] + k[1] * halfV * v[0], centre[1] + k[0] * halfU * u[1] + k[1] * halfV * v[1],
+                    centre[2] + k[0] * halfU * u[2] + k[1] * halfV * v[2]});
+        var corner = polygon.getFirst();
+        flat(polygon, outward, material, new Uv(corner, u, 0, 2 * halfU), new Uv(corner, v, 0, 2 * halfV));
+    }
+
     /** A service case with one face using the whole cover sprite upright. {@code coverFace} indexes the box's face bits. */
     void boxWithCover(double[] lo, double[] hi, int faces, int coverFace, Material cover) {
         box(lo, hi, faces, Material.SERVICE_CASE, coverFace, cover);
     }
 
-    private void box(double[] lo, double[] hi, int faces, Material material, int coverFace, Material cover) {
+    /** A box of {@code material} whose face {@code coverFace} (a face bit's index) carries the whole {@code cover} sprite upright: a service case, a sign plate. */
+    void box(double[] lo, double[] hi, int faces, Material material, int coverFace, Material cover) {
         for (int axis = 0; axis < 3; axis++)
             for (int side = 0; side < 2; side++) {
                 int face = 2 * axis + side;

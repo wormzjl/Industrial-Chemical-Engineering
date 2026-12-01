@@ -35,10 +35,10 @@ public final class BoundaryOverview {
 
         var readings = readings(input.readings(), input.canEdit(), texts);
         if (!readings.isEmpty()) rows.add(readingsGroup(readings, texts));
+        rows.addAll(input.lead());
         if (input.wall() != null && corrosionUsedPercent != null) {
             rows.add(VesselOverview.corrosion(input.wall(), corrosionUsedPercent, texts));
         }
-        rows.addAll(input.lead());
         return VesselOverview.alignedUnits(rows);
     }
 

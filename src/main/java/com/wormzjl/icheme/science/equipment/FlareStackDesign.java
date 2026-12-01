@@ -17,11 +17,12 @@ import java.util.List;
  */
 final class FlareStackDesign extends UnitDesign {
     FlareStackDesign() {
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(Flare.MIN_TIP, Flare.MAX_TIP, Flare.TIP_STEP,
                 1, 1,
                 0, 0,
                 Orientation.VERTICAL, "flare_tip", null, null, false,
-                1));
+                3));
     }
 
     @Override
@@ -58,10 +59,10 @@ final class FlareStackDesign extends UnitDesign {
         u.stack(a, a, od, n, 3, top, Material.STEELWORK, null, false);
         // The tip: its windshield round the riser's mouth, the pilots up its side.
         double shield = r + .15;
-        u.mesh.prism(up, shield, top - .2, top + 1, n, Material.MACHINE);
-        u.mesh.annulus(up, r, shield, top - .2, n, -1, Material.MACHINE);
-        u.mesh.annulus(up, .9 * shield, shield, top + 1, n, 1, Material.MACHINE);
-        u.mesh.bore(up, .9 * shield, top, top + 1, n, Material.MACHINE);
+        u.mesh.prism(up, shield, top - .2, top + 1, n, Material.BURNER);
+        u.mesh.annulus(up, r, shield, top - .2, n, -1, Material.BURNER);
+        u.mesh.annulus(up, .9 * shield, shield, top + 1, n, 1, Material.BURNER);
+        u.mesh.bore(up, .9 * shield, top, top + 1, n, Material.BURNER);
         u.solids.add(Solid.rod(new double[]{a, 0, a}, 1, top - .2, top + 1, shield, 0));
         // The flame stands on the windshield's mouth (W3): its mark, the top centre of the tip.
         u.mouth("flare_tip", a, a, .9 * shield, top + 1);
@@ -71,6 +72,13 @@ final class FlareStackDesign extends UnitDesign {
         }
         // The vent gas enters the plinth 1.5 m up, towards the front, as a flare header arrives near grade.
         u.nozzles.add(ProcessUnit.radialSide(Role.FLARE_GAS, a, FLARE_INLET, a, plinth, m, -1, od));
+        // The standard service case on the foot's +x side, its glands along the foot (K-A, batch
+        // 2026-12-01-equipment-visual-refinements; owner, 2026-12-01: "Keep larger frames", "Accept the moves"): the frame
+        // holds it, two blocks wide on the smallest tips (their inlet's pipe block moves one block at SOUTH and WEST).
+        double x = a + plinth + EquipmentServices.STANDOFF + EquipmentServices.CASE_DEPTH + EquipmentServices.HOOD_OVER + .02,
+                reach = EquipmentServices.CASE_WIDTH / 2 + EquipmentServices.SOCKET_OUT + EquipmentServices.GLAND_TIP,
+                height = EquipmentServices.CASE_CENTRE + EquipmentServices.CASE_HEIGHT / 2 + EquipmentServices.HOOD;
+        for (int s : new int[]{-1, 1}) u.framePoints.add(new double[]{x, height, a + s * reach});
     }
 
     /**

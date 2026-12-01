@@ -26,7 +26,7 @@ public class EngineeringExport {
    }
    else if(kind.storage())s=new EquipmentShape(kind,size.diameter(),size.length(),UnitDesign.of(kind).orientation(),heading,UnitDesign.of(kind).minSupport(size.diameter(),size.length()),null,List.of(),ProcessUnit.Bank.ONE,false,0,TowerBank.ONE,MachineDuty.NONE);
    else {int support=UnitDesign.of(kind).minSupport(size.diameter(),size.length());s=EquipmentShape.unit(kind,size.diameter(),size.length(),heading,support);}
-   if(kind==EquipmentShape.Kind.MOTOR||kind==EquipmentShape.Kind.GENERATOR){emit(kind.name()+"_SMALL",EquipmentShape.unit(kind,250,1,heading,0));emit(kind.name()+"_LARGE",EquipmentShape.unit(kind,2500,1,heading,0));if(kind==EquipmentShape.Kind.GENERATOR)emit("GENERATOR_TURBO",EquipmentShape.unit(kind,400000,1,heading,0).withDuty(MachineDuty.generator(400000,2)));}
+   if(kind==EquipmentShape.Kind.MOTOR||kind==EquipmentShape.Kind.GENERATOR){emit(kind.name()+"_SMALL",EquipmentShape.unit(kind,250,1,heading,0));emit(kind.name()+"_LARGE",EquipmentShape.unit(kind,2500,1,heading,0));if(kind==EquipmentShape.Kind.GENERATOR){emit("GENERATOR_TURBO",EquipmentShape.unit(kind,400000,1,heading,0).withDuty(MachineDuty.generator(400000,2)));emit("GENERATOR_LARGEST",EquipmentShape.unit(kind,200000,1,heading,0));emit("GENERATOR_TURBO_AIR",EquipmentShape.unit(kind,100000,1,heading,0).withDuty(MachineDuty.generator(100000,2)));emit("GENERATOR_LADDER_1000",EquipmentShape.unit(kind,1000,1,heading,0));emit("GENERATOR_LADDER_5000",EquipmentShape.unit(kind,5000,1,heading,0));emit("GENERATOR_LADDER_10000",EquipmentShape.unit(kind,10000,1,heading,0));emit("GENERATOR_LADDER_31500",EquipmentShape.unit(kind,31500,1,heading,0));emit("GENERATOR_LADDER2_31500",EquipmentShape.unit(kind,31500,1,heading,0).withDuty(MachineDuty.generator(31500,2)));emit("GENERATOR_LADDER2_250000",EquipmentShape.unit(kind,250000,1,heading,0).withDuty(MachineDuty.generator(250000,2)));}}
    else if(kind==EquipmentShape.Kind.STEAM_TURBINE){emit("STEAM_TURBINE",EquipmentShape.unit(kind,1.6,1,heading,0).withDuty(MachineDuty.turbine(12800,MachineDuty.Steam.HP,10)));emit("STEAM_TURBINE_MP",EquipmentShape.unit(kind,1,1,heading,0).withDuty(MachineDuty.turbine(5000,MachineDuty.Steam.MP,10)));emit("STEAM_TURBINE_LP",EquipmentShape.unit(kind,1,1,heading,0).withDuty(MachineDuty.turbine(5000,MachineDuty.Steam.LP,10)));emit("STEAM_TURBINE_LP_TANDEM",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(63000,MachineDuty.Steam.LP,10)));emit("STEAM_TURBINE_LP_DOUBLE",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(150000,MachineDuty.Steam.LP,10)));emit("STEAM_TURBINE_TANDEM_80",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(80000,MachineDuty.Steam.MP,10)));emit("STEAM_TURBINE_TANDEM_300",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(300000,MachineDuty.Steam.HP,10)));}
    else if(kind==EquipmentShape.Kind.GAS_TURBINE){
     emit("GAS_TURBINE",s);
@@ -47,7 +47,7 @@ public class EngineeringExport {
      emit(ids.get(i)+"_LOW",engine,0,RenderDetail.LOW);
     }
    }
-   else if(kind==EquipmentShape.Kind.PUMP){emit("PUMP_OH2",EquipmentShape.unit(kind,.1,1,heading,0));emit("PUMP_BB2",EquipmentShape.unit(kind,.4,1,heading,0));for(double[] at:new double[][]{{.05,600},{.25,2411},{.6,3000}})emit(at[0]==.05?"PUMP_BB5_SMALLEST":at[0]==.25?"PUMP_BB5_HYDROTREATER":"PUMP_BB5_LARGEST",EquipmentShape.unit(kind,at[0],1,heading,0).withDuty(MachineDuty.pump(com.wormzjl.icheme.science.equipment.design.UnitRatings.pumpFlow(at[0]),at[1],2)));}
+   else if(kind==EquipmentShape.Kind.PUMP){emit("PUMP_OH2",EquipmentShape.unit(kind,.1,1,heading,0));for(double[] at:new double[][]{{.05,5},{.05,80},{.4,100}})emit(at[1]==5?"PUMP_OH2_SMALLEST":at[1]==80?"PUMP_OH2_LOW_LIMIT":"PUMP_OH2_LARGEST",EquipmentShape.unit(kind,at[0],1,heading,0).withDuty(MachineDuty.pump(com.wormzjl.icheme.science.equipment.design.UnitRatings.pumpFlow(at[0]),at[1],2)));emit("PUMP_BB2",EquipmentShape.unit(kind,.4,1,heading,0));for(double[] at:new double[][]{{.05,600},{.25,2411},{.6,3000}})emit(at[0]==.05?"PUMP_BB5_SMALLEST":at[0]==.25?"PUMP_BB5_HYDROTREATER":"PUMP_BB5_LARGEST",EquipmentShape.unit(kind,at[0],1,heading,0).withDuty(MachineDuty.pump(com.wormzjl.icheme.science.equipment.design.UnitRatings.pumpFlow(at[0]),at[1],2)));}
    else if(kind==EquipmentShape.Kind.BATCH_STILL){emit("BATCH_STILL",s);emit("BATCH_STILL_SMALL",EquipmentShape.unit(kind,100,1,heading,0));emit("BATCH_STILL_LIQUID_COLUMN",s.withStill(new BatchStillOptions(BatchStillOptions.Heater.LIQUID,BatchStillOptions.Condenser.BUILT_IN,5)));emit("BATCH_STILL_ELECTRIC_VAPOUR",s.withStill(new BatchStillOptions(BatchStillOptions.Heater.ELECTRIC,BatchStillOptions.Condenser.NONE,0)));emit("BATCH_STILL_LARGE_COLUMN",EquipmentShape.unit(kind,2000,1,heading,0).withStill(new BatchStillOptions(BatchStillOptions.Heater.SOLID,BatchStillOptions.Condenser.BUILT_IN,8)));}
    else if(kind==EquipmentShape.Kind.AIR_COOLER){
     var design=UnitDesign.of(kind);
@@ -68,6 +68,9 @@ public class EngineeringExport {
    else if (kind == EquipmentShape.Kind.EXCHANGER) {
     emit("EXCHANGER_STANDARD", s);
     emit("EXCHANGER_CROSSFLOW", s.withExchangerType(ExchangerType.CROSSFLOW));
+    // The body flanges' bolts at the small shells (batch 2026-12-01-equipment-visual-refinements).
+    emit("EXCHANGER_SMALLEST", EquipmentShape.unit(kind, .5, 2, heading, 2));
+    emit("EXCHANGER_1M", EquipmentShape.unit(kind, 1, 3, heading, 2));
     var small = EquipmentShape.unit(kind, .5, 2, heading, 2);
     var large = EquipmentShape.unit(kind, 2.5, 12, heading, 2);
     exchangerBypass("EXCHANGER_TUBE_PAIRED", s, EquipmentShape.ExchangerBypass.TUBE_PAIRED);
@@ -91,10 +94,11 @@ public class EngineeringExport {
     emit("CABIN_HEATER_SMALLEST",EquipmentShape.unit(kind,4,6,heading,3));
     emit("CABIN_HEATER_LARGEST",EquipmentShape.unit(kind,12,48,heading,3));
    }
-   else if(kind.converter()){emit(form.name(),s);emit(form.name()+"_SMALLEST",EquipmentShape.unit(kind,1,2,heading,0));emit(form.name()+"_LARGEST",EquipmentShape.unit(kind,20,24,heading,0));}
+   else if(kind.converter()){emit(form.name(),s);emit(form.name()+"_SMALLEST",EquipmentShape.unit(kind,1,2,heading,0));emit(form.name()+"_LARGEST",EquipmentShape.unit(kind,20,24,heading,0));if(kind==EquipmentShape.Kind.FLUID_CONVERTER){var cd=UnitDesign.of(kind);for(int cs:new int[]{3,4,5})emit(form.name()+"_"+cs+"M",EquipmentShape.unit(kind,cs,cd.defaultLength(cs),heading,0));}}
    else {emit(form.name(),s);if(kind==EquipmentShape.Kind.TANK){emit("TANK_COMPACT",new EquipmentShape(kind,4,4,s.orientation(),s.front(),0,null,List.of(),ProcessUnit.Bank.ONE,false,0,TowerBank.ONE,MachineDuty.NONE));emit("TANK_SLENDER",new EquipmentShape(kind,4,8,s.orientation(),s.front(),0,null,List.of(),ProcessUnit.Bank.ONE,false,0,TowerBank.ONE,MachineDuty.NONE));}if(kind==EquipmentShape.Kind.SPHERE)emit("SPHERE_SMALL",new EquipmentShape(kind,6,1,s.orientation(),s.front(),2,null,List.of(),ProcessUnit.Bank.ONE,false,0,TowerBank.ONE,MachineDuty.NONE));}
   }
   // The electric desalter (batch 2026-11-16-solute-reaction-system, WP6): its smallest, one with two transformers, its largest.
+  emit("DESALTER_DEFAULT",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,3.5,16,heading,0));emit("FLARE_STACK_SMALLEST",EquipmentShape.unit(EquipmentShape.Kind.FLARE_STACK,.1,1,heading,0));emit("KETTLE_SMALLEST",EquipmentShape.unit(EquipmentShape.Kind.KETTLE,.5,UnitDesign.of(EquipmentShape.Kind.KETTLE).minLength(.5),heading,2));
   emit("DESALTER_SMALLEST",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,2,6,heading,0));emit("DESALTER_LONG",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,3.5,24,heading,0));emit("DESALTER_LARGEST",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,5,32,heading,0));emit("DESALTER_V101",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,4.5,11,heading,0));emit("DESALTER_3M",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,3,10,heading,0));emit("DESALTER_2_5M",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,2.5,8,heading,0));
   var horizontal=ConstructorDefaults.sizes(VesselPlacement.Form.LENGTHWISE);double bd=horizontal.diameter(),bl=horizontal.length();int bs=EquipmentShape.minimumBootSupport(bd,bl);
   emit("LENGTHWISE_BOOT",EquipmentShape.drum(bd,bl,EquipmentShape.Orientation.HORIZONTAL,heading,bs,EquipmentShape.defaultConnections(bd,bl,EquipmentShape.Orientation.HORIZONTAL,bs,true),true));
@@ -130,8 +134,15 @@ public class EngineeringExport {
   var narrow=new LineGeometry.Key(com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE,5,48,PipeSizes.code(PipeSizes.outside(.05)),0,0,false);
   extra("ORIFICE_PLATE",OrificeGeometry.polygons(line,false),false,false);
   extra("ORIFICE_PLATE_SMALL",OrificeGeometry.polygons(narrow,false),false,false);
-  extra("AUTOMATED_SHUTOFF_VALVE",ValveGeometry.actuated(line,false),false,false);
-  extra("AUTOMATED_SHUTOFF_VALVE_SMALL",ValveGeometry.actuated(narrow,false),false,false);
+  actuatedValve("AUTOMATED_SHUTOFF_VALVE",line,.15);
+  actuatedValve("AUTOMATED_SHUTOFF_VALVE_SMALL",narrow,.05);
+  var wide=new LineGeometry.Key(com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE,5,48,PipeSizes.code(PipeSizes.outside(.45)),0,0,false);actuatedValve("AUTOMATED_SHUTOFF_VALVE_LARGE",wide,.45);
+  // Batch 2026-12-01-equipment-visual-refinements: the in-line filter (a cast basket strainer; a tee strainer from about 350 mm) on a 50, 150 and 450 mm line.
+  extra("FILTER_SMALL",LineGeometry.filterPolygons(narrow),false,false);
+  extra("FILTER",LineGeometry.filterPolygons(line),false,false);
+  extra("FILTER_LARGE",LineGeometry.filterPolygons(wide),false,false);
+  // The largest basket strainer (300 mm) and the tee strainer above it (owner 2026-12-01: "Tee strainer"), to the largest line.
+  for(var size:new double[][]{{.3,0},{.9,1}}){var key=new LineGeometry.Key(com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE,5,48,PipeSizes.code(PipeSizes.outside(size[0])),0,0,false);extra(size[1]==0?"FILTER_BASKET_LARGEST":"FILTER_HUGE",LineGeometry.filterPolygons(key),false,false);}
   for(boolean level:new boolean[]{false,true}){var sensor=new ArrayList<Mesh.Polygon>();for(var q:InstrumentGeometry.transmitter(level)){var v=q.vertices();double[] uv=new double[v.length/3*2],n=new double[v.length];sensor.add(new Mesh.Polygon(v,uv,n,Mesh.Material.MACHINE));}extra(level?"LEVEL_SENSOR_HOUSING":"SENSOR_HOUSING",sensor,false,false);}
   var instrumentAssets=new LinkedHashMap<String,Object>();
   for(boolean thermometer:new boolean[]{false,true})instrumentAssets.put(thermometer?"temperature_connection":"pressure_connection",InstrumentGeometry.connection(new double[]{0,-.4,0},true,thermometer).stream().map(q->Map.of("v",q.vertices(),"colour",q.colour())).toList());
@@ -147,9 +158,14 @@ public class EngineeringExport {
   emit(id, configured, 0, RenderDetail.NORMAL);
   emit(id + "_LOW", configured, 0, RenderDetail.LOW);
  }
+ /** The last {@link #raw} body's facets tiled as the game draws them, and how many leading whole polygons they replace. */
+ static List<Mesh.Polygon> tiled=List.of();static int tiledReplaces;
  static List<Mesh.Polygon> raw(EquipmentShape s,int pipeCode,RenderDetail detail,ExchangerBypassRoute bypass)throws Exception{
   var method=ShapeRasterizer.class.getDeclaredMethod("geometry",EquipmentShape.class,RenderDetail.class);method.setAccessible(true);var geometry=method.invoke(null,s,detail);var cls=geometry.getClass();var mf=cls.getDeclaredField("mesh");mf.setAccessible(true);var mesh=(Mesh)mf.get(geometry);
   var out=new ArrayList<Mesh.Polygon>();for(var f:mesh.facets())out.add(Mesh.whole(f));
+  // The body as the game tiles its sprites (Mesh.tiled: split where a texture repeats), for textured.py; the polygons above
+  // keep one whole facet each for the engineering sheets.
+  tiled=new ArrayList<>();for(var f:mesh.facets())tiled.addAll(Mesh.tiled(f));tiledReplaces=out.size();
   var nf=cls.getDeclaredField("nozzles");nf.setAccessible(true);var ns=(List<?>)nf.get(geometry);var nozzle=cls.getDeclaredMethod("nozzle",int.class,int.class);nozzle.setAccessible(true);
   double[] attached = bypass == null ? null : bypass.nozzleOutside(s);
   for (int i = 0; i < ns.size(); i++) {
@@ -157,7 +173,7 @@ public class EngineeringExport {
    for (var f : ((Mesh) nozzle.invoke(geometry, i, code)).facets()) out.add(Mesh.whole(f));
    if (s.kind() == EquipmentShape.Kind.EXCHANGER) out.addAll(PortMarkings.nozzlePreview(s, i, code));
   }
-  if(s.kind()==EquipmentShape.Kind.TANK){var floating=ShapeRasterizer.floating(s);double level=(s.tangentLength()-TankDesign.FREEBOARD)*.5,lift=floating.underside(level)-floating.landed();for(var p:floating.roof()){var v=p.positions().clone();for(int i=1;i<v.length;i+=3)v[i]+=lift;out.add(new Mesh.Polygon(v,p.uvs(),p.normals(),p.material()));}for(var p:floating.ladder()){var v=p.positions().clone();var ax=floating.axis();var along=floating.along();double down=ax[2]*along[0]-ax[0]*along[2]>0?-1:1,angle=down*floating.pitch(level),co=Math.cos(angle),si=Math.sin(angle);for(int i=0;i<v.length;i+=3){var q=new double[]{v[i],v[i+1],v[i+2]};var cross=Mesh.cross(ax,q);double dot=Mesh.dot(ax,q);for(int k=0;k<3;k++)v[i+k]=floating.pivot()[k]+q[k]*co+cross[k]*si+ax[k]*dot*(1-co);}out.add(new Mesh.Polygon(v,p.uvs(),p.normals(),p.material()));}}
+  var floating=ShapeRasterizer.floating(s);if(floating!=null){double level=s.levelHeight()*.5,lift=floating.underside(level)-floating.landed();for(var p:floating.roof()){var v=p.positions().clone();for(int i=1;i<v.length;i+=3)v[i]+=lift;out.add(new Mesh.Polygon(v,p.uvs(),p.normals(),p.material()));}for(var p:floating.ladder()){var v=p.positions().clone();var ax=floating.axis();var along=floating.along();double down=ax[2]*along[0]-ax[0]*along[2]>0?-1:1,angle=down*floating.pitch(level),co=Math.cos(angle),si=Math.sin(angle);for(int i=0;i<v.length;i+=3){var q=new double[]{v[i],v[i+1],v[i+2]};var cross=Mesh.cross(ax,q);double dot=Mesh.dot(ax,q);for(int k=0;k<3;k++)v[i+k]=floating.pivot()[k]+q[k]*co+cross[k]*si+ax[k]*dot*(1-co);}out.add(new Mesh.Polygon(v,p.uvs(),p.normals(),p.material()));}}
 
   // The optional tank gauge is not installed on a newly constructed native reference.
   return out;
@@ -178,8 +194,8 @@ public class EngineeringExport {
   if(id.contains("_BLANKET")||id.contains("_VALVES"))polygons.addAll(ShapeRasterizer.blanketValve(s));
   if(id.contains("_VALVES"))polygons.addAll(ShapeRasterizer.reliefValve(s));
   if(!wiring.unresolved().isEmpty())throw new IllegalStateException(id+" has unresolved native instrument wiring: "+wiring.unresolved());
-  System.out.println(id+" wiring "+wiring.runs().size()+" runs; unresolved="+wiring.unresolved());var data=base(id,polygons);data.put("instrumentPlan",probePlan);data.put("instrumentWiring",Map.of("runs",wiring.runs(),"unresolved",wiring.unresolved()));data.put("serviceEnclosures",ShapeRasterizer.services(s).enclosures());data.put("kind",s.kind().name());data.put("parameters",Map.of("size",s.diameter(),"length",s.tangentLength(),"support",s.support(),"orientation",s.orientation().name(),"heading",s.front().name(),"power_kw",s.duty().power()));
-  data.put("axis",s.axis());if(s.kind()==EquipmentShape.Kind.TANK)data.put("planAxis",TankDesign.Plan.of(s.diameter(),(int)s.tangentLength()).a());if(s.kind()==EquipmentShape.Kind.SPHERE)data.put("planAxis",SphereDesign.Plan.of(s.diameter(),s.support()).a());
+  System.out.println(id+" wiring "+wiring.runs().size()+" runs; unresolved="+wiring.unresolved());var data=base(id,polygons);data.put("tiled",tiled.stream().map(EngineeringExport::polygon).toList());data.put("tiledReplaces",tiledReplaces);data.put("instrumentPlan",probePlan);data.put("instrumentWiring",Map.of("runs",wiring.runs(),"unresolved",wiring.unresolved()));data.put("serviceEnclosures",ShapeRasterizer.services(s).enclosures());data.put("safetySigns",ShapeRasterizer.signs(s).plates());data.put("kind",s.kind().name());data.put("parameters",Map.of("size",s.diameter(),"length",s.tangentLength(),"support",s.support(),"orientation",s.orientation().name(),"heading",s.front().name(),"power_kw",s.duty().power()));
+  data.put("axis",s.axis());if(s.kind()==EquipmentShape.Kind.TANK)data.put("planAxis",FloatingRoofParts.Plan.of(s.diameter(),(int)s.tangentLength()).a());if(s.kind()==EquipmentShape.Kind.SPHERE)data.put("planAxis",SphereDesign.Plan.of(s.diameter(),s.support()).a());
   if(s.kind()==EquipmentShape.Kind.SPHERE){var plan=SphereDesign.Plan.of(s.diameter(),s.support());var legs=new ArrayList<double[]>();for(int i=0;i<plan.n();i++)legs.add(s.transform().point(plan.at(plan.legs(),plan.leg(i),0)));data.put("supportLegs",legs);data.put("legRadius",plan.wl()/2);}
   data.put("shaftPorts",ShapeRasterizer.shafts(s));
   data.put("processPorts",ShapeRasterizer.ports(s).stream().map(p->{var n=s.nozzles().get(p.nozzle());return Map.of("role",n.role().name(),"cell",p.cell(),"normal",new int[]{p.dx(),p.dy(),p.dz()},"face",s.transform().point(n.face()),"base",s.transform().point(n.base()),"outsideDiameter",pipeCode==0?n.defaultOd():PipeSizes.outsideOf(pipeCode));}).toList());
@@ -188,14 +204,13 @@ public class EngineeringExport {
   if(s.kind()==EquipmentShape.Kind.SPHERE){var plan=SphereDesign.Plan.of(s.diameter(),s.support());data.put("topPlatform",Map.of("centre",s.transform().point(new double[]{plan.a(),plan.level()+Access.DECK,plan.a()}),"radius",plan.rp()));}
   if(s.kind()==EquipmentShape.Kind.TANK){data.put("mechanicalLevelBounds",TankGaugeGeometry.bounds(s));data.put("optionalGaugePolygons",ShapeRasterizer.tankGauge(s).stream().map(p->Map.of("v",p.positions(),"m",p.material().name())).toList());}
   var access=new ArrayList<Object>();for(var climb:ShapeRasterizer.climbs(s)){double[] min={Double.POSITIVE_INFINITY,Double.POSITIVE_INFINITY,Double.POSITIVE_INFINITY},max={Double.NEGATIVE_INFINITY,Double.NEGATIVE_INFINITY,Double.NEGATIVE_INFINITY};for(var corner:climb.footprint())for(double y:new double[]{climb.base()-.1,climb.top()+1.8}){var point=s.transform().point(new double[]{corner[0],y,corner[1]});for(int a=0;a<3;a++){double room=a==1?0:.3+1.0/(2*ShapeRasterizer.SOLID_RESOLUTION);min[a]=Math.min(min[a],point[a]-room);max[a]=Math.max(max[a],point[a]+room);}}access.add(Map.of("min",min,"max",max,"basis","native climb footprint plus standing player body and half collision voxel"));}data.put("accessClearance",access);
-  if((s.kind()==EquipmentShape.Kind.MOTOR||s.kind()==EquipmentShape.Kind.GENERATOR)&&s.duty().power()<=MotorDesign.LOW_VOLTAGE){double r=ProcessUnit.motorDiameter(s.duty().power())/2;var c=s.transform().point(ProcessUnit.of(s).terminalBox);double y=ShapeRasterizer.shafts(s).getFirst().cell().y()+.5;data.put("nativeTerminalBounds",Map.of("min",new double[]{c[0]-.35*r,y+(s.kind()==EquipmentShape.Kind.GENERATOR?.76*r:r-.02),c[2]-.275*r},"max",new double[]{c[0]+.35*r,y+1.45*r,c[2]+.275*r}));}
-  data.put("power",Set.of(EquipmentShape.Kind.MOTOR,EquipmentShape.Kind.GENERATOR,EquipmentShape.Kind.AIR_COOLER,EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER).contains(s.kind()));
+  data.put("power",EquipmentServices.powered(s));
   data.put("builtIn",EquipmentInstruments.automatic(s.kind()));
   var socket=SocketGeometry.data(s);if(socket!=null)data.put("existingData",socket);
   var power=SocketGeometry.power(s);if(power!=null)data.put("existingPower",power);
   var taps=new ArrayList<InstrumentGeometry.Socket>();for(var node:ShapeRasterizer.fluidCells(s))taps.addAll(InstrumentGeometry.sockets(s,node));taps.addAll(InstrumentGeometry.levelSockets(s));data.put("sensorMounts",taps.stream().distinct().toList());
   if(s.designed()&&s.kind().unit()){var u=ProcessUnit.of(s);if(u.terminalBox!=null)data.put("terminal",s.transform().point(u.terminalBox));}
-  appendServiceGeometry(data,socket,power);
+  appendServiceGeometry(data,socket,power==null?List.of():List.of(power),false);
   finish(id,data);
  }
  static void pairedExchanger(Map<String,Object> data,EquipmentShape shape,ExchangerBypassRoute bypass) {
@@ -213,15 +228,20 @@ public class EngineeringExport {
     Map.of("id", "CV1", "cell", bypass.pipes().get(bypass.exchangerValveIndex()).cell()),
     Map.of("id", "CV2", "cell", bypass.pipes().get(bypass.valveIndex()).cell())));
  }
- static void appendServiceGeometry(Map<String,Object> data,SocketGeometry.Socket socket,SocketGeometry.Socket power){
+ // A one-block device's gland is the compact one, as the game draws it (DataControlRenderer.portMesh).
+ static void appendServiceGeometry(Map<String,Object> data,SocketGeometry.Socket socket,List<SocketGeometry.Socket> powers,boolean compact){
   var example=new ArrayList<Map<String,Object>>();
-  for(boolean electrical:new boolean[]{false,true}){var gland=electrical?power:socket;if(gland==null)continue;var q=new double[]{gland.x(),gland.y(),gland.z()};var n=LineGeometry.step(gland.face());var pieces=SocketGeometry.polygons(q,n,false,electrical?CableMedium.POWER:CableMedium.DATA,RenderDetail.NORMAL);
+  var glands=new ArrayList<SocketGeometry.Socket>();glands.add(socket);glands.addAll(powers);for(int g=0;g<glands.size();g++){boolean electrical=g>0;var gland=glands.get(g);if(gland==null)continue;var q=new double[]{gland.x(),gland.y(),gland.z()};var n=LineGeometry.step(gland.face());var pieces=SocketGeometry.polygons(q,n,false,electrical?CableMedium.POWER:CableMedium.DATA,RenderDetail.NORMAL,compact);
    @SuppressWarnings("unchecked") var body=(List<Map<String,Object>>)data.get("polygons");for(var p:pieces)body.add(Map.of("v",p.positions(),"m",p.material()==Mesh.Material.GUARD?"DATA":p.material()==Mesh.Material.ACTUATOR?"FE":p.material().name()));
    var away=Mesh.plus(q,Mesh.scale(n,.55));var down=away.clone();down[1]=Math.max(.18,q[1]-.65);var end=Mesh.plus(down,Mesh.scale(n,.65));for(var p:ConduitGeometry.path(List.of(q,away,down,end)))example.add(Map.of("v",p.positions(),"m",electrical?"CABLE_FE":"CABLE_DATA"));
   }data.put("cableExamplePolygons",example);
  }
- static void extra(String id,List<Mesh.Polygon> polygons,boolean power,boolean builtin)throws Exception{if(!selected.isEmpty()&&!selected.contains(id))return;var data=base(id,polygons);data.put("kind",id);data.put("parameters",Map.of("line_bore",.15));data.put("power",power);data.put("builtIn",builtin);if(Set.of("INLINE_PUMP","INLINE_COMPRESSOR","CONTROL_VALVE","AUTOMATED_SHUTOFF_VALVE").contains(id)){var key=new LineGeometry.Key(com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE,5,48,PipeSizes.code(PipeSizes.outside(.15)),0,0,false);var dataSocket=id.equals("CONTROL_VALVE")?ValveGeometry.socket(key):id.equals("AUTOMATED_SHUTOFF_VALVE")?ValveGeometry.actuatedSocket(key):InlineMoverGeometry.socket(key,id.equals("INLINE_COMPRESSOR"),false);var powerSocket=power?InlineMoverGeometry.socket(key,id.equals("INLINE_COMPRESSOR"),true):null;data.put("existingData",dataSocket);if(powerSocket!=null)data.put("existingPower",powerSocket);appendServiceGeometry(data,dataSocket,powerSocket);}finish(id,data);}
- static Map<String,Object> base(String id,List<Mesh.Polygon> polygons){var d=new LinkedHashMap<String,Object>();d.put("id",id);d.put("polygons",new ArrayList<>(polygons.stream().map(p->Map.of("v",p.positions(),"m",material(p))).toList()));return d;}
+ /** The automated shutoff valve on the line {@code key} of bore {@code bore}, with its data gland on the solenoid coil, at every drawn size. */
+ static void actuatedValve(String id,LineGeometry.Key key,double bore)throws Exception{if(!selected.isEmpty()&&!selected.contains(id))return;var data=base(id,ValveGeometry.actuated(key,false));data.put("kind",id);data.put("parameters",Map.of("line_bore",bore));data.put("power",false);data.put("builtIn",false);var socket=ValveGeometry.actuatedSocket(key);data.put("existingData",socket);appendServiceGeometry(data,socket,List.of(),true);finish(id,data);}
+ static void extra(String id,List<Mesh.Polygon> polygons,boolean power,boolean builtin)throws Exception{if(!selected.isEmpty()&&!selected.contains(id))return;var data=base(id,polygons);data.put("kind",id);data.put("parameters",Map.of("line_bore",.15));data.put("power",power);data.put("builtIn",builtin);if(Set.of("INLINE_PUMP","INLINE_COMPRESSOR","CONTROL_VALVE").contains(id)){var key=new LineGeometry.Key(com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE,5,48,PipeSizes.code(PipeSizes.outside(.15)),0,0,false);var dataSocket=id.equals("CONTROL_VALVE")?ValveGeometry.socket(key):InlineMoverGeometry.socket(key,id.equals("INLINE_COMPRESSOR"),false);var powerSocket=power?InlineMoverGeometry.socket(key,id.equals("INLINE_COMPRESSOR"),true):null;data.put("existingData",dataSocket);if(powerSocket!=null)data.put("existingPower",powerSocket);appendServiceGeometry(data,dataSocket,powerSocket==null?List.of():List.of(powerSocket),true);}finish(id,data);}
+ static Map<String,Object> base(String id,List<Mesh.Polygon> polygons){var d=new LinkedHashMap<String,Object>();d.put("id",id);d.put("polygons",new ArrayList<>(polygons.stream().map(EngineeringExport::polygon).toList()));return d;}
+ /** A polygon for the drawings: its corners, material and, for the textured views (textured.py), its sprite coordinates and normals. */
+ static Map<String,Object> polygon(Mesh.Polygon p){var m=new LinkedHashMap<String,Object>();m.put("v",p.positions());m.put("m",material(p));if(p.uvs()!=null)m.put("uv",p.uvs());if(p.normals()!=null)m.put("n",p.normals());return m;}
  // Flow badges sample one yellow or black texel from the atlas. Give those flat swatches their colour in the drawings.
  static String material(Mesh.Polygon polygon) {
   var material = polygon.material();

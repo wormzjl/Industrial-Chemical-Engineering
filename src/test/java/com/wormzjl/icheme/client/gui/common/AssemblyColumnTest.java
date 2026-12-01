@@ -71,7 +71,7 @@ class AssemblyColumnTest {
                 new AssemblyColumn.Input(29, 29, false, selected), new AssemblyColumn.Input(9, 1, true, selected));
     }
 
-    private static final List<String> NAMES = Arrays.asList(null, "Reflux pump", "Sour water valve", "PA 4 exchanger", "Flowmeter on the shell bypass valve");
+    private static final List<String> NAMES = Arrays.asList(null, "Reflux pump", "Sour water valve", "Pumparound 4 exchanger", "Flowmeter on the shell bypass valve");
 
     @Test
     void everyTextTheScreenNamesHasItsEnglishLine() {

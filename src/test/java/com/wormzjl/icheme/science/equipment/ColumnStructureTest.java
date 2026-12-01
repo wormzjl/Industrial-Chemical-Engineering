@@ -49,7 +49,7 @@ class ColumnStructureTest {
             int previous = 0, k = 0;
             for (var entry : levels.entrySet()) {
                 int level = entry.getKey();
-                assertTrue(level >= 1 && level - previous <= Access.MAX_CLIMB, shape + " climb to " + level);
+                assertTrue(level >= 1 && level - previous <= ColumnStructure.MAX_CLIMB, shape + " climb to " + level);
                 if (previous > 0) assertTrue(level - previous >= MIN_PITCH, shape + " platforms at " + previous + " and " + level);
                 previous = level;
                 var pieces = entry.getValue();

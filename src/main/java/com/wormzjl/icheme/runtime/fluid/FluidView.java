@@ -524,8 +524,12 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
                     String actuator,Double effort,String limit,List<Port> ports,Lines lines) {
             this(unit,side,paired,outletTemperature,heatWatt,fans,fanPowerWatt,burners,setPoint,maximumWatt,bypass,actuator,effort,limit,ports,lines,null);
         }
-        /** The actuators the screen names: an internal bypass, the real bypass valve, a ratio's feed valve, fans, burners, none. */
-        public static final Set<String> ACTUATORS=Set.of("none","bypass","bypass_valve","feed_valve","fans","louvers","burners");
+        /**
+         * The actuators the screen names: an internal bypass, the real bypass valve, a ratio's feed valve, fans, burners, none;
+         * on a side a column serves the feed valve the column sets ({@code column_valve}), or {@code column} while its flow
+         * station is not complete.
+         */
+        public static final Set<String> ACTUATORS=Set.of("none","bypass","bypass_valve","feed_valve","fans","louvers","burners","column_valve","column");
         /** An exchanger's four nozzles, a kettle's five; a little room for another unit's. */
         public static final int MAXIMUM_PORTS=8;
         public Heat(String unit,String side,boolean paired,double outletTemperature,double heatWatt,Double fans,Double fanPowerWatt,Double burners,Double setPoint,Double maximumWatt,Double bypass) {

@@ -87,6 +87,8 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
     private OperationReadouts.Page readout = OperationReadouts.Page.BASIC_INFO;
     private OperationReadouts.Group compositionGroup = OperationReadouts.Group.INPUT;
     private final Map<OperationReadouts.StreamKey, CompositionPhase> compositionPhases = new HashMap<>();
+    /** The streams whose Contents the player opened (owner, 2026-12-01: "tags display should be collapsed as default"). */
+    private final java.util.Set<OperationReadouts.StreamKey> openContents = new java.util.HashSet<>();
     private final Map<OperationView.Composition, ColumnComposition> compositionSamples = new IdentityHashMap<>();
     private @Nullable OperationReadouts.StreamKey revealComposition;
     private String copyFeedback = "";
@@ -692,7 +694,7 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
             }
             reading = OperationReadouts.layout(readout, operating, ClientConfig.operationUnits(), AssemblyScreen::lang,
                     lines.w(), measure, detail, compositionGroup, AssemblyScreen::componentName, diagram,
-                    compositionPhases, operationLayout().compact(), this::compositionSample);
+                    compositionPhases, openContents, operationLayout().compact(), this::compositionSample);
             readoutSnapshot = operating;
             readoutDetail = detail;
         }
@@ -806,6 +808,12 @@ public final class AssemblyScreen extends AbstractContainerScreen<AssemblyMenu> 
         var action = compositionAction(x, y);
         if (action == null) return false;
         if (!action.active()) return true;
+        // A Contents heading opens or closes its rows.
+        if (action.fold()) {
+            if (!openContents.remove(action.stream())) openContents.add(action.stream());
+            reading = null;
+            return true;
+        }
         if (action.copy()) {
             copyComposition(action.stream());
         } else if (compositionPhases.get(action.stream()) != action.phase()) {

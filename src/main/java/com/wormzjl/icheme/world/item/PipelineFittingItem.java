@@ -22,7 +22,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * Installs a pipe fitting without replacing the host pipe or its identity: an axis-locked shutoff, check or pressure
- * valve, Y-strainer (its original filter physics unchanged) or inline pump or compressor, or the static visual sight
+ * valve, in-line filter (drawn as a basket strainer; its original filter physics unchanged) or inline pump or compressor, or the static visual sight
  * glass, which edits no fluid registration.
  */
 public final class PipelineFittingItem extends Item {

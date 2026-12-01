@@ -28,6 +28,7 @@
     "acid_number": "simulator/materials",
     "wash_water": "unit/desalter",
     "interface": "unit/desalter",
+    "flow_station": "start/cooling",
     "sour_water_ph": "unit/wear",
     "coke_fines": "unit/wear"
   },

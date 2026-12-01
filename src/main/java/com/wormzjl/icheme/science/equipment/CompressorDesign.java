@@ -22,11 +22,13 @@ import java.util.List;
 final class CompressorDesign extends UnitDesign {
     CompressorDesign() {
         // Computed in its overrides: minSupport.
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
+        // Layout 4: the service case at the shaft end, on the machine (batch 2026-12-01-equipment-visual-refinements, case placement).
         super(new Sizes(.15, 1.2, ProcessUnit.SUCTION_STEP,
                 2, ProcessUnit.MAX_THROWS,
                 Sizes.COMPUTED, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "bore", "throws", "foundation", true,
-                1));
+                4));
     }
 
     @Override
@@ -124,28 +126,31 @@ final class CompressorDesign extends UnitDesign {
         for (int k = 1; k < throwCount; k += 2) lines.add((zs[k] + (k + 1 < throwCount ? zs[k + 1] : end - .1)) / 2);
         if (lines.getLast() < end - .4) lines.add(end - .1);
         steelTable(u, a, half, front - .1, end + .1, h, lines, c.rail());
-        u.box(new double[]{a - half, h, front}, new double[]{a + half, top, end}, Material.MACHINE, true);
+        u.box(new double[]{a - half, h, front}, new double[]{a + half, top, end}, Material.COMPRESSOR_FRAME, true);
         u.volumes.add(Solid.box(new double[]{a - half + .05, h + .05, front + .05}, new double[]{a + half - .05, top - .05, end - .05}));
         for (int k = 0; k < throwCount; k++) {
-            u.box(new double[]{a - half + .08, top, zs[k] - .38 * c.pitch()}, new double[]{a + half - .08, top + .03, zs[k] + .38 * c.pitch()}, Material.MACHINE, false);
+            // Each throw's crankcase door, its studs and handle on its face (once a throw, not tiled into the frame).
+            u.mesh.box(new double[]{a - half + .08, top, zs[k] - .38 * c.pitch()}, new double[]{a + half - .08, top + .03, zs[k] + .38 * c.pitch()}, Mesh.ALL_FACES,
+                    Material.COMPRESSOR_FRAME, 3, Material.COMPRESSOR_DOOR);
             u.mesh.bar(new double[]{a - .15, top + .05, zs[k]}, new double[]{a + .15, top + .05, zs[k]}, .03, new double[]{0, 1, 0}, Material.PIPE);
             // A rib on the side where this throw has no guide.
             double rx = a + (k % 2 == 0 ? 1 : -1) * half;
-            u.box(new double[]{rx - .04, h + .05, zs[k] - .05}, new double[]{rx + .04, top - .05, zs[k] + .05}, Material.MACHINE, false);
+            u.box(new double[]{rx - .04, h + .05, zs[k] - .05}, new double[]{rx + .04, top - .05, zs[k] + .05}, Material.COMPRESSOR_FRAME, false);
         }
-        u.mesh.cylinder(Frame.of(new double[]{a + .5 * half, 0, front + .3}, 1, 1), .06 + .06 * b, top, top + .15 + .1 * b, 10, Material.MACHINE);
-        u.mesh.cylinder(Frame.of(new double[]{a, yc, 0}, 2, 1), .25 + .15 * b, front - .06, front, ProcessUnit.sides(.5 + .3 * b), Material.MACHINE);
-        u.box(new double[]{a - .2, h + .15, front - .25}, new double[]{a + .2, h + .45, front}, Material.MACHINE, false);
-        u.box(new double[]{a + half, yc - .1, front + .05}, new double[]{a + half + .3, yc + .3, front + .45}, Material.MACHINE, false);
+        u.mesh.cylinder(Frame.of(new double[]{a + .5 * half, 0, front + .3}, 1, 1), .06 + .06 * b, top, top + .15 + .1 * b, 10, Material.COMPRESSOR_FRAME);
+        u.mesh.cylinder(Frame.of(new double[]{a, yc, 0}, 2, 1), .25 + .15 * b, front - .06, front, ProcessUnit.sides(.5 + .3 * b), Material.COMPRESSOR_FRAME);
+        u.box(new double[]{a - .2, h + .15, front - .25}, new double[]{a + .2, h + .45, front}, Material.COMPRESSOR_FRAME, false);
+        u.box(new double[]{a + half, yc - .1, front + .05}, new double[]{a + half + .3, yc + .3, front + .45}, Material.COMPRESSOR_FRAME, false);
         int n = ProcessUnit.sides(cyl), nb = ProcessUnit.sides(ds), nd = ProcessUnit.sides(dd), caps = b >= .45 ? 2 : 1;
         double neck = .25 * b + .04, cap = Math.min(.225, .1 + .2 * b), capHeight = .08 + .08 * b;
         for (int k = 0; k < throwCount; k++) {
             int sx = k % 2 == 0 ? -1 : 1;
             double z = zs[k], xb = a + sx * c.out(), g0 = a + sx * half, g1 = a + sx * (half + c.guideLength()), p1 = xb - sx * (lc / 2 + .06);
             // The crosshead guide and its door; the open distance piece between its flanges with the piston rod sliding in it.
-            u.box(new double[]{Math.min(g0, g1), yc - gh, z - gh}, new double[]{Math.max(g0, g1), yc + gh, z + gh}, Material.MACHINE, true);
+            u.box(new double[]{Math.min(g0, g1), yc - gh, z - gh}, new double[]{Math.max(g0, g1), yc + gh, z + gh}, Material.COMPRESSOR_FRAME, true);
             double d0 = g0 + sx * .15, d1 = g1 - sx * .15;
-            u.box(new double[]{Math.min(d0, d1), yc + gh, z - .7 * gh}, new double[]{Math.max(d0, d1), yc + gh + .025, z + .7 * gh}, Material.MACHINE, false);
+            u.mesh.box(new double[]{Math.min(d0, d1), yc + gh, z - .7 * gh}, new double[]{Math.max(d0, d1), yc + gh + .025, z + .7 * gh}, Mesh.ALL_FACES,
+                    Material.COMPRESSOR_FRAME, 3, Material.COMPRESSOR_DOOR);
             u.mesh.bar(new double[]{(d0 + d1) / 2 - .1, yc + gh + .06, z}, new double[]{(d0 + d1) / 2 + .1, yc + gh + .06, z}, .03, new double[]{0, 1, 0}, Material.PIPE);
             u.plate(g1 - sx * .05, g1, yc, z, piece + .06);
             // Balanced opposed: a pair's pistons move out together, the pairs' cranks spread over half a turn.
@@ -153,13 +158,13 @@ final class CompressorDesign extends UnitDesign {
             // The cylinder: crank-end flange, body, head flange with its studs, head cover; the clearance pocket and its wheel.
             var fx = Frame.of(new double[]{xb, yc, z}, 0, sx);
             u.mesh.cylinder(fx, cyl / 2 + .05, -lc / 2 - .06, -lc / 2 + .02, n, Material.FLANGE);
-            u.mesh.prism(fx, cyl / 2, -lc / 2 + .02, lc / 2, n, Material.MACHINE);
+            u.mesh.prism(fx, cyl / 2, -lc / 2 + .02, lc / 2, n, Material.COMPRESSOR_FRAME);
             u.mesh.cylinder(fx, cyl / 2 + .03, lc / 2, lc / 2 + .07, n, Material.FLANGE);
             u.mesh.bolts(fx, Math.min(cyl, PipeSizes.MAX_OUTSIDE), .35 * cyl, cyl / 2 + .03, lc / 2 + .07, 1, Material.BOLT);
-            u.mesh.cylinder(fx, .42 * cyl, lc / 2 + .07, lc / 2 + .12, n, Material.MACHINE);
+            u.mesh.cylinder(fx, .42 * cyl, lc / 2 + .07, lc / 2 + .12, n, Material.COMPRESSOR_FRAME);
             if (pocket > 0) {
                 double wheel = .12 + .1 * b, at = lc / 2 + .12 + pocket;
-                u.mesh.cylinder(fx, .25 * cyl, lc / 2 + .12, at, n, Material.MACHINE);
+                u.mesh.cylinder(fx, .25 * cyl, lc / 2 + .12, at, n, Material.COMPRESSOR_FRAME);
                 u.mesh.prism(fx, .02, at, at + .1, 6, Material.PIPE);
                 u.mesh.ring(fx, wheel - .025, wheel, at + .07, at + .1, 12, 3, Material.ACTUATOR);
                 u.mesh.bar(fx.at(0, wheel - .02, at + .085), fx.at(Math.PI, wheel - .02, at + .085), .02, new double[]{0, 0, 1}, Material.ACTUATOR);
@@ -239,18 +244,18 @@ final class CompressorDesign extends UnitDesign {
     private static void distancePiece(ProcessUnit u, double g, double p, int sx, double y, double z, double piece, int compartments, double bore, double stroke, double phase) {
         double x0 = Math.min(g, p), x1 = Math.max(g, p), t = .03 + .02 * bore, length = (x1 - x0) / compartments, win = .55 * piece;
         u.solids.add(Solid.box(new double[]{x0, y - piece, z - piece}, new double[]{x1, y + piece, z + piece}));
-        u.box(new double[]{x0, y + piece - t, z - piece}, new double[]{x1, y + piece, z + piece}, Material.MACHINE, false);
-        u.box(new double[]{x0, y - piece, z - piece}, new double[]{x1, y - piece + t, z + piece}, Material.MACHINE, false);
+        u.box(new double[]{x0, y + piece - t, z - piece}, new double[]{x1, y + piece, z + piece}, Material.COMPRESSOR_FRAME, false);
+        u.box(new double[]{x0, y - piece, z - piece}, new double[]{x1, y - piece + t, z + piece}, Material.COMPRESSOR_FRAME, false);
         for (int face = -1; face <= 1; face += 2) {
             double za = face < 0 ? z - piece : z + piece - t, zb = za + t, from = x0;
-            u.box(new double[]{x0, y - piece + t, za}, new double[]{x1, y - win, zb}, Material.MACHINE, false);
-            u.box(new double[]{x0, y + win, za}, new double[]{x1, y + piece - t, zb}, Material.MACHINE, false);
+            u.box(new double[]{x0, y - piece + t, za}, new double[]{x1, y - win, zb}, Material.COMPRESSOR_FRAME, false);
+            u.box(new double[]{x0, y + win, za}, new double[]{x1, y + piece - t, zb}, Material.COMPRESSOR_FRAME, false);
             for (int j = 0; j < compartments; j++) {
                 double mid = x0 + length * (j + .5);
-                u.box(new double[]{from, y - win, za}, new double[]{mid - .3 * length, y + win, zb}, Material.MACHINE, false);
+                u.box(new double[]{from, y - win, za}, new double[]{mid - .3 * length, y + win, zb}, Material.COMPRESSOR_FRAME, false);
                 from = mid + .3 * length;
             }
-            u.box(new double[]{from, y - win, za}, new double[]{x1, y + win, zb}, Material.MACHINE, false);
+            u.box(new double[]{from, y - win, za}, new double[]{x1, y + win, zb}, Material.COMPRESSOR_FRAME, false);
         }
         for (int j = 1; j < compartments; j++) u.plate(x0 + length * j - .025, x0 + length * j + .025, y, z, piece - t);
         var f = Frame.of(new double[]{0, y, z}, 0, 1);

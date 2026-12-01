@@ -33,6 +33,10 @@ final class HeatPresentation {
         /** The island device {@code device} belongs to, as last presented, or null for none. */
         @Nullable IslandCoordinator.Snapshot island(long device);
         @Nullable FluidWorldAuthority.Lines lines(long side);
+        /** The lines side {@code side} asks for ({@link FluidWorldAuthority#asked}): its control's, unless a column serves it. */
+        default ExchangerBlueprint.Lines asked(long side){var r=registration(side);return r==null||r.device().heat()==null?ExchangerBlueprint.Lines.NONE:r.device().heat().lines();}
+        /** Whether a column sets side {@code side}'s flow (owner, 2026-12-01: "Automatic for columns"). */
+        default boolean columnServed(long side){return false;}
         default @Nullable ExchangerTrim trim(long side){return null;}
         default List<PhysicalFluidTopology.View> pipeViews(long device){return List.of();}
         default @Nullable FluidView.Integrity wall(long side){return null;}
@@ -40,6 +44,8 @@ final class HeatPresentation {
         @Nullable WorldTopologyLedger.Registration at(PhysicalFluidTopology.Position position);
         /** The view of a device on an exchanger's lines (a tee, a valve, a metered pipe), for the stream at it. */
         FluidView view(long device);
+        /** What {@code stream} carries of {@code donor}'s stock's tags by the engine's donor rule; null where it reads none. */
+        default FluidView.@Nullable Contents contents(PassiveNetwork.Reservoir donor, FluidView.Port stream){return null;}
         /** The menu axis' molecular weights, kg/mol. */
         double[] weights();
         /** The pressure at port {@code port} of {@code node}: its state's, plus the condensed head at a bottom port. */
@@ -63,7 +69,10 @@ final class HeatPresentation {
             case AIR_COOLER->{actuator="louvers";effort=law instanceof AirCooled cooled?cooled.draught():heat.fans();}
             default->{
                 if(unit.pool()){actuator="none";effort=null;}
-                else if(unit.control().mode()==HeatUnit.Mode.RATIO||unit.control().mode()==HeatUnit.Mode.COLUMN){actuator=complete?"feed_valve":"none";effort=null;}
+                // A side a column serves: the column sets its flow through its feed station, whatever the player's mode; "column"
+                // until the station is complete (its water flows as its line lets it).
+                else if(source.columnServed(id)){actuator=complete?"column_valve":"column";effort=null;}
+                else if(unit.control().mode()==HeatUnit.Mode.RATIO){actuator=complete?"feed_valve":"none";effort=null;}
                 else if(complete&&unit.lines()==ExchangerBlueprint.Lines.BYPASS) {
                     // The real bypass valve: the share of the side's feed it passes around the unit.
                     actuator="bypass_valve";
@@ -227,7 +236,9 @@ final class HeatPresentation {
         double scale=mass>0?Math.abs(flow)/mass:0;
         for(var phase:moles)for(int c=0;c<phase.length;c++)phase[c]*=scale;
         for(int p=0;p<3;p++)volumes[p]*=scale;
-        return new FluidView.Port(role,state.temperature(),state.pressure(),flow,moles,volumes);
+        // The stream's tags, the node's it reads (owner, 2026-12-01: every stream shows its contents).
+        var port=new FluidView.Port(role,state.temperature(),state.pressure(),flow,moles,volumes);
+        return port.withContents(source.contents(node,port));
     }
 
     /**
@@ -264,7 +275,9 @@ final class HeatPresentation {
                     var n=stream.phaseMoles();var v=stream.phaseVolumes();
                     for(int p=0;p<3;p++){volumes[p]=v[p]/seconds;for(int c=0;c<components&&c<n[p].length;c++)moles[p][c]=n[p][c]/seconds;}
                 }
-                ports.add(new FluidView.Port(role,temperature,pressure,feed?-out:out,moles,volumes));
+                // The stream's tags: the shell's stock's for an outflow, the far end's for an inflow.
+                var stream=new FluidView.Port(role,temperature,pressure,feed?-out:out,moles,volumes);
+                ports.add(stream.withContents(source.contents(out>=0?shell:far,stream)));
             }
         }
         return ports;
@@ -277,7 +290,7 @@ final class HeatPresentation {
      */
     private static @Nullable FluidView.Lines lines(long id,HeatUnit unit,@Nullable HeatUnit partner,Source source) {
         if(unit.unit()!=HeatSides.Unit.EXCHANGER)return null;
-        var own=unit.lines();var other=partner==null?ExchangerBlueprint.Lines.NONE:partner.lines();
+        var own=source.asked(id);var other=partner==null?ExchangerBlueprint.Lines.NONE:source.asked(unit.partner());
         var design=unit.side()==HeatSides.Side.TUBE?new ExchangerBlueprint.Design(own,other):new ExchangerBlueprint.Design(other,own);
         if(!design.any())return null;
         var reported=source.lines(id);var otherReported=unit.partner()==0?null:source.lines(unit.partner());

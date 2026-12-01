@@ -38,6 +38,29 @@ class DrumSurfaceLightTest {
         }
     }
 
+    /**
+     * A block at (0, 10, 0) over a shell leaves the column under it at sky light 14, the open air round it at 15 (the
+     * desalter's band, owner 2026-12-01). A facet facing sideways in the column takes the 15 beside it, a facet facing the
+     * block keeps the column's 14, one facing the ground keeps its cell's light, and a cell with no brighter face neighbour
+     * keeps its own light everywhere.
+     */
+    @Test
+    void aFacetInAShadedColumnTakesTheLightOfTheCellsItFaces() {
+        LongToIntFunction light = pos -> BlockPos.getX(pos) == 0 && BlockPos.getZ(pos) == 0
+                ? BlockPos.getY(pos) == 10 ? 0 : BlockPos.getY(pos) < 2 ? 0 : LightTexture.pack(0, 14)
+                : BlockPos.getY(pos) < 2 ? 0 : LightTexture.pack(0, 15);
+        assertEquals(LightTexture.pack(0, 15), DrumSurfaceLight.facing(0, 5, 0, 0, 0, 1, light));
+        assertEquals(LightTexture.pack(0, 15), DrumSurfaceLight.facing(0, 5, 0, -1, 0, 0, light));
+        assertEquals(LightTexture.pack(0, 14), DrumSurfaceLight.facing(0, 9, 0, 0, 1, 0, light));
+        assertEquals(LightTexture.pack(0, 14), DrumSurfaceLight.facing(0, 2, 0, 0, -1, 0, light));
+        // Half way between the column above and the open side: the mean of 14 and 15 in the lightmap's sixteenths.
+        assertEquals((14 * 16 + 15 * 16) / 2, DrumSurfaceLight.facing(0, 5, 0, 0, .7071, .7071, light) >>> 16);
+        assertTrue(DrumSurfaceLight.brighterNeighbour(0, 5, 0, light));
+        assertFalse(DrumSurfaceLight.brighterNeighbour(3, 5, 3, light));
+        for (var n : new double[][]{{1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {.6, .8, 0}})
+            assertEquals(LightTexture.pack(0, 15), DrumSurfaceLight.facing(3, 5, 3, n[0], n[1], n[2], light));
+    }
+
     @Test
     void normalDrumQuadsKeepPaintAndGeometryWithIdenticalLightAtSharedVertices() {
         var shape = EquipmentShape.drum(4, 10, EquipmentShape.Orientation.HORIZONTAL, EquipmentShape.Heading.NORTH, 6,

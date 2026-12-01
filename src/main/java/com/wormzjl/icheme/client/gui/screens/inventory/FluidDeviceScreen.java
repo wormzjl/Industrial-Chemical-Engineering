@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 
 import com.wormzjl.icheme.client.ClientConfig;
+import com.wormzjl.icheme.client.gui.common.StreamNames;
 import com.wormzjl.icheme.client.gui.common.*;
 import com.wormzjl.icheme.client.gui.common.DeviceMeters.PhaseRatioBasis;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
@@ -162,6 +163,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private Rect overviewFigureGlass, overviewTableGlass, overviewTable;
     private final ScrollView overviewScroll = new ScrollView();
     private CompositionCard.Layout<String, CompositionPhase> overviewCards;
+    /** The cards whose Contents the player opened (owner, 2026-12-01: "tags display should be collapsed as default"). */
+    private final java.util.Set<String> openContents = new java.util.HashSet<>();
     private SkinButton previousSample, nextSample;
     private int overviewCardWidth;
     private boolean overviewShowReadings, jumpToSamplePending, revealSamplePhase;
@@ -372,7 +375,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                     ||coolingKind==EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER&&tower())
                     ||page==Page.OVERVIEW&&(blanket()||relief());
         }
-        return (data.kind()!=TopologyCompiler.Kind.RESERVOIR||blanket()||relief()||still()!=null||converter()!=null)
+        // A desalter's set points are sent with Apply (batch 2026-11-24-test-world-desalter, D3; found missing 2026-12-01).
+        return (data.kind()!=TopologyCompiler.Kind.RESERVOIR||blanket()||relief()||still()!=null||converter()!=null||desalterSets()!=null)
                 &&data.kind()!=TopologyCompiler.Kind.FILTER
                 &&(data.kind()!=TopologyCompiler.Kind.HEAT_SIDE||page==Page.OVERVIEW&&controllable());
     }
@@ -1368,7 +1372,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                         this::overviewComponentName, order, compact);
                 var contents = overviewContents(option);
                 card = card.withContents(ContentsTable.table(contents, FluidDeviceScreen::tr),
-                        id -> ContentsTable.carrierHint(contents, id, overviewComponentName(id), FluidDeviceScreen::tr));
+                        id -> ContentsTable.carrierHint(contents, id, overviewComponentName(id), FluidDeviceScreen::tr),
+                        openContents.contains(option.key()));
                 if (exchanger()) return card.withHeaderColour(ExchangerFigure.colour(ExchangerOverviewData.side(option.key())));
                 if (processOverview != null && option.sampled() && option.key().equals(ProcessOverviewData.THROUGHFLOW))
                     return card.withHeaderHint(tr("throughput.hint"));
@@ -1479,6 +1484,12 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private boolean overviewClick(double x, double y) {
         var action = overviewCards == null ? null : overviewCards.actionAt(overviewTable, overviewScroll.offset(), x, y);
         if (action != null) {
+            // A Contents heading opens or closes its rows.
+            if (action.fold()) {
+                if (!openContents.remove(action.key())) openContents.add(action.key());
+                overviewCards = null;
+                return true;
+            }
             var source = OverviewSample.find(overviewSources(), action.key());
             if (action.active() && source != null) {
                 if (action.copy()) copyOverviewSample(source);
@@ -1576,9 +1587,13 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private @Nullable FluidNetwork.DesalterSets desalterSets(){var data=menu.clientData();return data==null?null:data.controls().desalter();}
     /** The desalter's Controls group's texts: each set point its valve holds, and the interface the published state reads. */
     private DeviceColumn.DesalterControls desalterControls(){
-        var s=desalterSets();var view=menu.clientData().view();var state=view.state();var tank=view.tank();
-        String reading=state==null||tank==null?"—":value(tank.geometry().heightAt(Math.min(state.phaseVolumes()[1],tank.geometry().capacity())));
-        return new DeviceColumn.DesalterControls(pressureUnit.number(s.pressure()),value(s.interfaceHeight()),reading,value(s.feedRate()),value(100*s.washRatio()));
+        var s=desalterSets();
+        return new DeviceColumn.DesalterControls(pressureUnit.number(s.pressure()),value(s.interfaceHeight()),value(s.feedRate()),value(100*s.washRatio()));
+    }
+    /** The interface's height the published state reads, m: the water's volume at the bottom of the vessel. */
+    private String desalterInterface(){
+        var view=menu.clientData().view();var state=view.state();var tank=view.tank();
+        return state==null||tank==null?"—":value(tank.geometry().heightAt(Math.min(state.phaseVolumes()[1],tank.geometry().capacity())));
     }
     /** The desalter's set points to send (D3): the entries as they stand. */
     private @Nullable FluidNetwork.DesalterSets desalterForm(){
@@ -1629,12 +1644,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         String junction=pipe()&&view.pipeInfo().junction()?tr("junction",view.pipeInfo().connections().size()):null;
         // A paired heat side leads with its side selector.
         var lead=converter()!=null?hopper()?ConverterDoor.plant(converterInput(),FluidDeviceScreen::tr,false):ConverterDoor.rows(converterInput(),FluidDeviceScreen::tr):still()!=null?StillDoor.rows(stillInput(),FluidDeviceScreen::tr):tower()?DeviceColumn.towerControl(menu.clientData().controls().tower().draft()==com.wormzjl.icheme.science.fluid.network.CoolingTower.Draft.INDUCED,towerAuto,canEdit(),temperatureUnit.symbol(),FluidDeviceScreen::tr):heat()!=null?HeatControlColumn.sideSelector(controlInput(),FluidDeviceScreen::tr)
-            :sensors!=null?DeviceColumn.sensors(sensorChoices(sensors),canEdit()&&!fixed(),FluidDeviceScreen::tr)
-            :desalterSets()!=null?DeviceColumn.desalterControls(desalterControls(),canEdit(),pressureUnit.symbol(),FluidDeviceScreen::tr):List.<Column.Row>of();
+            :sensors!=null?DeviceColumn.sensors(sensorChoices(sensors),canEdit()&&!fixed(),FluidDeviceScreen::tr):List.<Column.Row>of();
         var m=deviceMeters();var input=new DeviceColumn.Input(data.kind(),canEdit()&&!fixed(),switchable(),powerOn,pressureUnit.symbol(),temperatureUnit.symbol(),flowRateUnit.suffix(),valve,opening,
             view.filter()!=null&&!view.filter().captured().empty(),m.level(),junction,lead,boundaryKind==null&&processOverview==null?m.phases():null,m.meters(),m.drive(),m.power(),m.suction())
             // The wall and the trim (batch 2026-11-16-fouling-corrosion, WP4); the names are lines under gui.icheme.
-            .withIntegrity(m.wall(FluidDeviceScreen::assemblyText),m.trim(FluidDeviceScreen::assemblyText)).withCarried(m.carried()).withDesalting(m.desalting());
+            .withIntegrity(m.wall(FluidDeviceScreen::assemblyText),m.trim(FluidDeviceScreen::assemblyText)).withCarried(m.carried());
         return data.controls().fixedMover()?input.withFixedDuty(tr(data.kind()==TopologyCompiler.Kind.PUMP?"inline.pump_rating":"inline.compressor_rating",value(data.controls().volumeFlow()*3600))):input;
     }
     /** The selected sensor among the valve's published choices (the draft), or null: a law whose sensor is not linked shows none selected. */
@@ -1694,11 +1708,13 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var outlets=menu.clientData().view().outlets();int x=tableX(),w=tableWidth();
         text(canvas,tr("outlets"),x,82,ACCENT,w);if(mx>=x&&mx<x+w&&my>=80&&my<92)hovered=tr("outlets.hint");
         configureScroll(outlets.size());
+        var names=StreamNames.distinct(outlets.stream().map(this::outletName).toList(),
+            outlets.stream().map(o->tr("face."+o.face().name().toLowerCase(Locale.ROOT))).toList(),FluidDeviceScreen::tr);
         for(int i=scroll.value();i<Math.min(outlets.size(),scroll.value()+visibleRows());i++){
             var outlet=outlets.get(i);int y=tableTop()+(i-scroll.value())*rowHeight();
             // No row tooltip: a screen opens with the cursor at the window centre, inside these rows at GUI scale 2 and
             // above, and a tooltip there would cover them. The hint is on the page title and on the tab button.
-            text(canvas,outletName(outlet),x,y,MUTED,w-4);text(canvas,outletState(outlet),x,y+11,TEXT,w-4);canvas.hLine(x,x+w,y+21,LINE);
+            text(canvas,names.get(i),x,y,MUTED,w-4);text(canvas,outletState(outlet),x,y+11,TEXT,w-4);canvas.hLine(x,x+w,y+21,LINE);
         }
         if(outlets.isEmpty())text(canvas,tr("outlets.none"),x,tableTop()+8,MUTED,w);
     }
@@ -1714,14 +1730,23 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var box=new Rect(x-3,tableTop()-2,w-1,visibleRows()*rowHeight()+2);
         canvas.clip(box);com.wormzjl.icheme.client.gui.common.DialogColumns.draw(canvas,glass,box,scroll.value()*rowHeight());canvas.unclip();
     }
+    /**
+     * A connection by what it carries, not where it joins (owner, 2026-12-01): a receiving one an Inlet, a drawing one by the
+     * phase it draws, an idle one by the phase its port draws first; its face only where two share a name.
+     */
     private String outletName(com.wormzjl.icheme.runtime.fluid.FluidView.Outlet outlet){
-        String face=tr("face."+outlet.face().name().toLowerCase(Locale.ROOT));
-        return switch(outlet.port()){
-            case VAPOR->tr("outlet.top",face);
-            case SPRAY,BULK->tr("outlet.side",face);
-            case LIQUID,BOOT_WATER,BOOT_HC->outlet.head()>0?tr("outlet.bottom_head",face,pressureUnit.format(outlet.head())):tr("outlet.bottom",face);
-            case OVERFLOW->tr("outlet.overflow",face);
+        var port=outlet.port();
+        if(outlet.massFlow()<0)return tr("stream.mixed_inlet");
+        String name;
+        if(port==com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.OVERFLOW)name=tr("stream.overflow");
+        else if(outlet.massFlow()>0&&port!=com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.BULK&&outlet.drawn()>=0&&outlet.drawn()<3)
+            name=tr(StreamNames.key(StreamNames.Fluid.values()[outlet.drawn()],false));
+        else name=switch(port){
+            case VAPOR->tr("stream.gas_outlet");
+            case LIQUID,BOOT_WATER,BOOT_HC->tr("stream.liquid_outlet");
+            case SPRAY,BULK,OVERFLOW->tr("stream.mixed_outlet");
         };
+        return outlet.head()>0&&port!=com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.VAPOR?tr("stream.head",name,pressureUnit.format(outlet.head())):name;
     }
     private String outletState(com.wormzjl.icheme.runtime.fluid.FluidView.Outlet outlet){
         double flow=flowRateUnit.display(mass?outlet.massFlow():outlet.moleFlow()/1000);String unit=" "+flowUnit();
@@ -1911,14 +1936,16 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             return rows;
         }
         if (equipmentOverviewPage() && processOverview != null) {
-            var rows = new ArrayList<Column.Row>();
+            List<Column.Row> rows = new ArrayList<>();
             var in = deviceInput();
             if (valveOnly()) rows.addAll(accessoryRows());
             else if (heatControls()) rows.addAll(HeatControlColumn.overview(DeviceColumn.rows(in, FluidDeviceScreen::tr), controlInput(), FluidDeviceScreen::tr));
             else rows.addAll(DeviceColumn.rows(in, FluidDeviceScreen::tr));
+            // The route, the captured sizes and the instruments stand above the pane's Corrosion, which closes it.
+            var extra = new ArrayList<Column.Row>();
             if (processOverview.isDiverter()) {
                 String route = diverterOutlet();
-                rows.add(new Column.Group(tr("overview.diverter_route"), null,
+                extra.add(new Column.Group(tr("overview.diverter_route"), null,
                         List.of(new Column.Paragraph(route == null ? tr("overview.waiting") : route, MUTED,
                                 tr("overview.diverter_route.hint")))));
             }
@@ -1929,9 +1956,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                     sizes.add(new Column.Reading("particle:" + particle.material().id(), solidName(particle.material()),
                             number(particle.size().diameterMetres() * 1e6), "µm", null));
                 }
-                rows.add(new Column.Group(tr("overview.particle_size"), null, sizes));
+                extra.add(new Column.Group(tr("overview.particle_size"), null, sizes));
             }
-            rows.addAll(instrumentRows());
+            extra.addAll(instrumentRows());
+            rows = new ArrayList<>(DeviceColumn.beforeWall(rows, extra, FluidDeviceScreen::tr));
             // A control valve's Trim closes the pane, as a vessel's Corrosion does.
             if (!valveOnly()) rows.addAll(DeviceColumn.closing(in, FluidDeviceScreen::tr));
             return VesselOverview.alignedUnits(rows);
@@ -1962,6 +1990,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var meters = deviceMeters();
             var settings = VesselOverview.accessories(canEdit(), blanket() ? data.controls().blanket() : null,
                     relief() ? data.controls().relief() : null, data.view().relief(), pressureUnit, flowRateUnit, FluidDeviceScreen::tr);
+            // A desalter's set points lead its pane, apart from its readings (owner, 2026-12-01).
+            if (desalterSets() != null)
+                return VesselOverview.desalter(meters, DeviceColumn.desalterControls(desalterControls(), canEdit(), pressureUnit.symbol(),
+                        FluidDeviceScreen::tr), desalterInterface(), settings, meters.power(), meters.wall(FluidDeviceScreen::assemblyText),
+                        FluidDeviceScreen::tr);
             return VesselOverview.rows(meters, settings, meters.wall(FluidDeviceScreen::assemblyText), FluidDeviceScreen::tr);
         }
         return List.of();
@@ -1992,8 +2025,6 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
      * nothing; a button acts through {@code action}.
      */
     private List<Column.Row> exchangerRows() {
-        Side side = heat() == null ? Side.TUBE : selectedSample.equals(VesselOverviewData.INVENTORY)
-                ? sideKind() : ExchangerOverviewData.side(selectedSample);
         var data = menu.clientData();
         var installed = exchangerOverview.fittedSide(heat());
         ExchangerOverview.Trim trim = null;
@@ -2004,8 +2035,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                     branch == null ? null : branch.valvePosition(), ExchangerOverviewData.trimStatus(branch, FluidDeviceScreen::tr),
                     branch == null ? null : branch.exchangerValvePosition());
         }
-        return ExchangerOverview.rows(new ExchangerOverview.Input(side, exchangerOverview.readings(data == null ? null : data.view(), side),
-                trim, temperatureUnit, pressureUnit, flowRateUnit), FluidDeviceScreen::tr);
+        // Both sides at once, each at its own nozzles, and the fitted bypass's whole stream (owner, 2026-12-01).
+        var view = data == null ? null : data.view();
+        return ExchangerOverview.rows(new ExchangerOverview.Input(exchangerOverview.readings(view, Side.TUBE),
+                exchangerOverview.readings(view, Side.SHELL), exchangerOverview.stream(view), trim, temperatureUnit, pressureUnit,
+                flowRateUnit), FluidDeviceScreen::tr);
     }
 
     private void keepWidgets(java.util.function.Consumer<String> action){

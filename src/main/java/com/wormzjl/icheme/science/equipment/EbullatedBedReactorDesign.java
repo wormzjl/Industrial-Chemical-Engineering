@@ -45,9 +45,8 @@ import static com.wormzjl.icheme.science.equipment.ProcessUnit.tangential;
  * <p>Drawn besides: the clad shell with flashing bands every 3.5 m (a band a fitting would cross left out); the effluent's
  * forged top nozzle with its Class 2500 flange pair and studs ({@link HydroprocessingParts#topNozzle}) and elbow to the front; the square top
  * deck with its handrail, the caged ladder coming up through it, and a pipe davit ({@link HydroprocessingParts#topDeck}); a part ring a metre
- * over the bottom tangent (in a bay over 8 m a rest on the skirt under it, 9 m up at most), one full platform ring at mid
- * height, part rings resting longer climbs ({@link Access#climbs}; none on the tangent, those under it laid round the
- * skirt on their brackets), all part rings over the front; caged ladders left and right, the ground one on the right
+ * over the bottom tangent, one full platform ring at mid height ({@link Access#climbs}; none on the tangent, those under
+ * it laid round the skirt on their brackets), all part rings over the front; caged ladders left and right, the ground one on the right
  * clear of the withdrawal vessel
  * ({@link ProcessUnit#ringAccess}); five nuclear density-gauge detectors in a row up the front left tracking the bed level
  * (0.4 to 0.8 of the tangent length); three thermowells at the back right; two lifting trunnions under the top deck; the
@@ -127,7 +126,7 @@ final class EbullatedBedReactorDesign extends UnitDesign {
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 Sizes.COMPUTED, EquipmentShape.MAX_SUPPORT,
                 Orientation.VERTICAL, "ebullated_bed_reactor.diameter", "ebullated_bed_reactor.tangent_length", "ebullated_bed_reactor.bay", false,
-                1));
+                2));
     }
 
     @Override
@@ -322,11 +321,10 @@ final class EbullatedBedReactorDesign extends UnitDesign {
             u.pipe(.03, Material.PIPE, true, new double[]{xc, yc + .1, z}, new double[]{xc, y, z}, new double[]{a + dm / 2 - .02, y, z});
         }
 
-        // ---- Platforms: a part ring a metre over the bottom tangent, on the shell, or in a bay over 8 m a rest on the skirt
-        // under the tangent, 9 m up at most (it crosses the front opening); a full ring at mid height, part rings resting
-        // climbs over 9 m (Access.climbs). None on the tangent itself, where its brackets would hang off the skirt's top: a
-        // metre lower onto the skirt, or higher where the climb over it would then be too long.
-        int mid = (int) Math.floor(yB + length / 2.0), bay = s + 1 <= Access.MAX_CLIMB ? s + 1 : Math.min(s - 1, Access.MAX_CLIMB);
+        // ---- Platforms: a part ring a metre over the bottom tangent, on the shell; a full ring at mid height (no rest
+        // platforms: owner 2026-12-01). None on the tangent itself, where its brackets would hang off the skirt's top: a
+        // metre lower onto the skirt, or higher where nothing is under it.
+        int mid = (int) Math.floor(yB + length / 2.0), bay = s + 1;
         var levels = Access.climbs(0, List.of(bay, mid), level);
         levels.removeLast();
         offTangent(levels, s, level);

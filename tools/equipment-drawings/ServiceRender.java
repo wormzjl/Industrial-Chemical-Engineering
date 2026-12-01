@@ -22,7 +22,7 @@ public final class ServiceRender {
         for(var item:cases.entrySet())for(var detail:RenderDetail.values()){
             var shape=item.getValue();var polygons=new ArrayList<>(ShapeRasterizer.renderPreview(shape,detail));var plan=EquipmentInstruments.of(shape);var ids=new HashSet<String>();for(var p:plan.probes())if(p.manual())ids.add(p.id());if(!ids.isEmpty())polygons.addAll(com.wormzjl.icheme.science.equipment.InstrumentWiring.atlas(ShapeRasterizer.instrumentWiring(shape,ids,detail).polygons()));
             var service=ShapeRasterizer.services(shape);var socket=service.data();var n=LineGeometry.step(socket.face());var q=new double[]{socket.x(),socket.y(),socket.z()};polygons.addAll(SocketGeometry.polygons(q,n,false,CableMedium.DATA,detail));
-            if(service.power()!=null){var p=service.power();polygons.addAll(SocketGeometry.polygons(new double[]{p.x(),p.y(),p.z()},LineGeometry.step(p.face()),false,CableMedium.POWER,detail));}
+            var fe=service.power();if(fe!=null)polygons.addAll(SocketGeometry.polygons(new double[]{fe.x(),fe.y(),fe.z()},LineGeometry.step(fe.face()),false,CableMedium.POWER,detail));
             var triangles=new ArrayList();for(var polygon:polygons)add.invoke(null,triangles,polygon,0,0,0);
             System.setProperty("focus",q[0]+","+q[1]+","+q[2]+",.85");var camera=Mesh.unit(new double[]{-n[0],-.55,-n[2]+.35});
             for(var paint:List.of("light","dark")){System.setProperty("paint",paint.equals("light")?"AAB4B8":"445260");render.invoke(null,triangles,shape,camera,sprites,out.resolve(item.getKey()+"-"+detail.name().toLowerCase(Locale.ROOT)+"-"+paint+".png").toString());}

@@ -394,7 +394,7 @@ public final class RegistryRealignment {
             if (c != null) lanes.add(c);
         }
         for (var c : lanes) if (c.frame() != null) return c.frame();
-        for (int corner = RackGeometry.STRAIGHT; corner <= RackGeometry.TEE; corner++)
+        for (int corner = RackGeometry.STRAIGHT; corner <= RackGeometry.VERTICAL; corner++)
             for (int facing = 2; facing < 6; facing++) {
                 var rack = new RackGeometry.Rack(facing, corner);
                 boolean takes = !lanes.isEmpty();
