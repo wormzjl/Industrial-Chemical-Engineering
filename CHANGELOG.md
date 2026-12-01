@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.38.3] - 2026-12-01
+
 ### Added
 
 - The hold report: a fluid network held past its retries with no capability limit (an unsolvable hold) is announced in chat with a link to the GitHub issues, and `/icheme report` (operators, or the owner of a single-player world) writes `icheme-reports/<name>.zip`: the held network as a self-contained save, the hold lines of the session, the versions, the settings, the operating system and the processor's model, all listed first in `report.txt` and in chat before anything is sent; an issue form with a consent checkbox; the `/icheme` root carries no permission of its own any more, each operator command keeps level 2 (owner, 2026-12-01; `1767f0297`, `9bef3c2e7`, `2026-12-01-hold-report`).

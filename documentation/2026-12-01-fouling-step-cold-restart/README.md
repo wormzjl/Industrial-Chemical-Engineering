@@ -129,3 +129,18 @@ test world; no final lane.
   step, screen, block or number a player meets changed). Tool folder: `tools/load-hold/` (the readers,
   `MotorHoldScratchTest`). `main-reach.pl`: 6 classes unreachable, none of this batch. `CHANGELOG.md` under
   `[Unreleased]`. No test run (documents and lang files; `LanguageFilesTest` and `UnitTextTest` run in the final lane).
+- 2026-12-01: the final lane at `0442a3fff`, one run in a sub-thread (`tmp/merge-lane/head`), read against the stored
+  `trace-floor-lane` (stamp `9876fb827`). `test` 576 of 685 classes, `holdGates` 8 of 11, `equipmentGates` 13 of 38, no
+  `columnGates` class selected: 3750 tests, 0 failed. Chain-100 exact. 141 GameTests passed. Campaigns, `refused=0` in all
+  three: cold 15 of 18 clean (holds 226, 473, 514), bundled 13 of 14 (579, wall deadline), coking 31 of 36 (6, 246, 279,
+  431, 621); the baseline had 13, 11 and 28 clean and holds every one of these seeds, so none is new. Coking 6 holds on a
+  Newton iteration limit where the baseline held on the wall deadline (the same island 40 and end 1702; both forms are in
+  the stored lanes). No replay was run. The 5 s budget is a candidate for the fewer wall-deadline holds (6 to 2), not
+  verified. The 33 junction lines: every integer counter equal, `MIXED_GAS_COST` 310 Newton solves on both sides, 10 lines
+  differ in residuals of 1e-16 to 3e-15. Printed lines that moved against that baseline, which is older than main's
+  `4b8d543ff` and `b1de3cc1c` (merged with no lane): `PortLineFirstOpeningTest` roles 28 to 29 Newton solves and 88 to 135
+  iterations; `StagnantJunctionTest` interval 9 from 4 substeps and 5 rejections to 1 and 0; `PhysicalFluidTopologyTest`
+  upperP 103442.118 to 103441.814 Pa. Measured for the first and the third: stored results of trees with `b1de3cc1c` and
+  without this branch print the new values. A candidate for `StagnantJunctionTest` and `PhasePortPriorityTest`, which have
+  no other stored result. No assertion moved.
+- 2026-12-01: version 0.38.3 (the owner's choice; 0.39.0 was proposed) and the changelog heading.

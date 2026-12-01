@@ -58,3 +58,5 @@ Status: **In progress since 2026-12-01.** Built and tested (`1767f0297`), merged
   translation commit `f0368c5b4`, the code guide (`runtime-engine.md`: the unsolvable hold; `runtime-registry.md`: the
   test row), the changelog entry. Tutorial: no change (the notice in chat names the command and the link; no step or
   screen changed). No tool folder of its own.
+- 2026-12-01: the final lane at `0442a3fff` passed with the fouling batch (its README has the counts): 3750 tests, 0
+  failed, 141 GameTests, no new campaign hold. Version 0.38.3 (the owner's choice).
