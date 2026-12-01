@@ -1,0 +1,33 @@
+# Control system: review and standard model (2026-12-01)
+
+Purpose: one control system for sensors, actuators, local controllers, the DCS and plant power: every reading a tag,
+every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
+substation; a graphical Program page; a tutorial chapter.
+
+Status: **Planned.** The design waits for the owner's decisions (plan section 15). Nothing is built.
+
+## Documents
+
+- [CONTROL_SYSTEM_PLAN.md](CONTROL_SYSTEM_PLAN.md): the review of the nine existing control paths, the research on real
+  DCS practice, the standard model, regulation without PID and its hacks, the block library, the user interaction, the
+  built-in controllers, the composition sensor, the substation, the worked cases, the work packages, the decisions.
+
+## History
+
+- 2026-12-01: review of `runtime/control`, `runtime/power`, `runtime/instrument`, the drives and the heat control;
+  research; the design written. Branch `claude/controlling-system-standardize-fe51b9`. No code, no test run.
+
+## Code areas (to change)
+
+- `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
+- `runtime/fluid/ShaftTrains` (drive regulation), `ElectricStores` (power tags), `science/fluid/network/HeatControl`.
+- `client/gui/screens/inventory/ControlPanelScreen`, `client/gui/common/ControlColumns`, a new Program page.
+- A new equipment kind (substation) and a new sensor item (composition).
+
+## Open items
+
+- The owner's decisions D1 to D9.
+- Three statements marked *candidate* in the plan, checked before their package's brief: a column's drift band and
+  solve on a set point change; a pure liquid's volume without a flash; a column member pump's duty on the data bus.
+- A detailed brief and an approval for each work package.
+- Read `documentation/reference/COLLABORATION.md` before packages run side by side.
