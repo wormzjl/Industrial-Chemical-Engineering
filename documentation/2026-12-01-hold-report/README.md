@@ -3,7 +3,7 @@
 Purpose: a player who meets a held fluid network is pointed to the project's GitHub issues and can write one file that
 holds what a developer needs to replay the hold.
 
-Status: **In progress since 2026-12-01.** Planned; not built.
+Status: **In progress since 2026-12-01.** Built and tested on branch `claude/hold-report-b589df`, not merged.
 
 ## Documents
 
@@ -16,10 +16,14 @@ Status: **In progress since 2026-12-01.** Planned; not built.
 - `runtime/fluid/FluidCheckpointStore` (`directory`, `prepare`, `commit`), `FluidSavedData.prepare`.
 - `runtime/fluid/HeldDevicesCommand` and the four `/icheme` root registrations.
 - `src/main/templates/META-INF/neoforge.mods.toml`.
+- Built: `runtime/fluid/HoldReport`, `HoldReportCommand`, `IslandCoordinator.unsolvable`, `FluidWorldAuthority.report`,
+  the notice in `published`, `IChemE.onPlayerLoggedIn`, `en_us.json`, `.github/ISSUE_TEMPLATE/hold-report.yml`.
 
 ## Open items
 
-- The build of the plan.
+- The saved topology holds player UUIDs (a pending filter-solid recovery, a queued event's recovery): the zip carries
+  them, and `report.written` says so. No player name is saved.
+- The issue form's `hold` label must exist on the repository for GitHub to apply it.
 - The owner's veto on plan section 9.
 - An in-game check of the chat lines and the command.
 
@@ -28,3 +32,18 @@ Status: **In progress since 2026-12-01.** Planned; not built.
 - 2026-12-01: the owner asked for the pointer and the report after the test world's hold (batch
   `2026-12-01-fouling-step-cold-restart`). Plan written from the code on branch
   `claude/test-world-column-startup-53c7e0`. No test run (documents only).
+- 2026-12-01: built on branch `claude/hold-report-b589df` as the plan says, with the owner's addition (the processor's
+  model in `report.txt`, read with oshi on the IO task; what the report holds listed first in `report.txt`, in
+  `report.written` and above the issue form's upload field, with a required consent checkbox), written into the plan's
+  sections 2, 4, 5 and 6. `IslandCoordinator.unsolvable`, `HoldReport`, `HoldReportCommand`, the notice and hold lines in
+  `FluidWorldAuthority`, `report`, the `/icheme` root's requirement moved to each operator node, `issueTrackerURL`,
+  `en_us.json`, `.github/ISSUE_TEMPLATE/hold-report.yml`; `HoldReportTest` (3 tests), `IslandCoordinatorTest`
+  `aHoldIsUnsolvableOnlyAtTheTopOfItsRetries`; code guide `runtime-registry.md`, `tools/load-hold/README.md`. Runs
+  (`affected.mjs select --since d272d5f63`, `-PlaneTests`, `LanguageFilesTest` and `UnitTextTest` left out): `test` 429
+  classes, 2670 tests, 2 failed, both in `HoldReportTest` (the test's game version and a null compound list in the
+  text); `holdGates` 8 classes (12 result files), 95 tests, 0 failed; `equipmentGates` 12 classes, 164 tests, 0 failed;
+  `fluidSolverRegression` not due. After the fixes and the owner's addition `HoldReportTest` 3 tests, 0 failed (only
+  it loads `HoldReport`'s changed code; the language file's new values are read by no selected test).
+  Printed lines against the last stored lane (`trace-floor-lane/head`, before the fouling package; that package kept no
+  `test` results): the 33 junction lines' counters identical, `MIXED_GAS_COST` 310 Newton solves in both; floats moved
+  only in their last digits (ledgers of 1e-16 against the 1e-12 bound, `LiquidFullTankOutletsTest` at 1e-15 relative).

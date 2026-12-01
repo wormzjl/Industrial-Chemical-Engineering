@@ -322,6 +322,46 @@ class IslandCoordinatorTest {
         hold(dispatch.attempts.values().iterator().next(),"HELD: Substep refinement exhausted: test");
         assertEquals(100,nextAttempt().getKey(),"the count restarted");
     }
+    /**
+     * An unsolvable hold (batch 2026-12-01-hold-report, plan 2a): held, no capability limit, not parked on a reproduced
+     * phase hold, and at the top of the retry ladder. A parked phase hold and a capability hold are the player's, never
+     * unsolvable; a missing result is not while the slice halves, nor below six holds in a row at one tick, and an
+     * accepted interval or an input change (a fence) clears it.
+     */
+    @Test void aHoldIsUnsolvableOnlyAtTheTopOfItsRetries() {
+        assertFalse(coordinator.unsolvable(99),"an unknown island");
+        // A phase hold reproduced on its retry: parked, the player's to change.
+        register(1,1_000_000,0);coordinator.pump();
+        phaseHold(dispatch.attempts.values().iterator().next(),violation(260.12,1));
+        phaseHold(nextAttempt().getValue(),violation(258.4,1));
+        assertTrue(coordinator.waitsForInputs(1));assertFalse(coordinator.unsolvable(1),"a parked phase hold");
+        // A capability limit, as a merge past the compound cap leaves one (MixedSetMergeTest): held from its formation.
+        register(2,200,0);coordinator.pump();
+        hold(dispatch.attempts.values().stream().filter(a->a.islandId()==2).findFirst().orElseThrow(),"HELD: test refusal");
+        var before=coordinator.snapshot(2).graph();var event=UUID.randomUUID();coordinator.fence(event,150,List.of(2L));
+        assertTrue(coordinator.aligned(event,List.of(2L)));
+        repartition(coordinator,event,Set.of(2L),List.of(new IslandCoordinator.Replacement(7,before,model,"an island carries at most 2 compounds and water; test")));
+        assertTrue(coordinator.snapshot(7).status().startsWith("HELD"),coordinator.snapshot(7).status());
+        assertFalse(coordinator.unsolvable(7),"a capability hold");
+        assertTrue(dispatch.attempts.isEmpty(),"neither dispatches");
+        // Missing results in a row: 7 holds halve the slice to one tick (the 7th is the first at one tick), 5 more reach streak 6.
+        register(3,1_000_000,0);coordinator.pump();
+        assertFalse(coordinator.unsolvable(3),"a running island");
+        for(int k=0;k<12;k++) {
+            hold(nextAttempt().getValue(),"HELD: Substep refinement exhausted: test");
+            assertEquals(k==11,coordinator.unsolvable(3),"after hold "+(k+1));
+        }
+        hold(nextAttempt().getValue(),"HELD: Substep refinement exhausted: test");
+        assertTrue(coordinator.unsolvable(3),"it stays at the top");
+        var attempt=nextAttempt().getValue();dispatch.finish(attempt.slice().requestId());coordinator.pump();
+        assertFalse(coordinator.snapshot(3).status().startsWith("HELD"),coordinator.snapshot(3).status());
+        assertFalse(coordinator.unsolvable(3),"an accepted interval clears it");
+        for(int k=0;k<30&&!coordinator.unsolvable(3);k++)hold(nextAttempt().getValue(),"HELD: Substep refinement exhausted: test");
+        assertTrue(coordinator.unsolvable(3),"back at the top of the ladder");
+        long committed=coordinator.snapshot(3).clock().committedTick();
+        coordinator.fence(UUID.randomUUID(),committed+10_000,List.of(3L));coordinator.pump();
+        assertFalse(coordinator.unsolvable(3),"an input change clears it");
+    }
     /** A wall-budget hold halves the slice the same way, and its retry runs on a fresh solver too. */
     @Test void aBudgetHoldHalvesTheSliceAndReplacesTheSolver() {
         register(1,1_000,0);coordinator.pump();var first=dispatch.attempts.values().iterator().next();var solver=dispatch.commands.get(first.slice().requestId()).retained();

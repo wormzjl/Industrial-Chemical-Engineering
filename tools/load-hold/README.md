@@ -27,6 +27,13 @@ Run as above: copy into `src/test/java/com/wormzjl/icheme/runtime/fluid/`, then
 `./gradlew --offline --max-workers 4 test --tests com.wormzjl.icheme.runtime.fluid.RunTwoCoolersReadbackScratchTest`,
 read the lines from `build/test-results/test/`, and remove the copy.
 
+## A player's hold report (batch `2026-12-01-hold-report`)
+
+`/icheme report` writes `icheme-reports/icheme-hold-report-<yyyyMMdd-HHmmss>.zip` in the game folder. Unzipped, its
+`data/` folder is the readers' `data/` folder (the core record and the packs, self-contained, taken at the command), and
+`report.txt` names the mod version, the Minecraft and NeoForge versions, the data packs, the fluid options (the time
+factor and the wall budget among them) and the unsolvable island, which the replay needs.
+
 ## History
 
 - 2026-11-17: `LoadHoldScratchTest`, the crude island's round-deadline hold (batch `2026-11-16-review-plant-sizing`).

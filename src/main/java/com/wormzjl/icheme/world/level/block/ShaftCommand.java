@@ -46,7 +46,7 @@ public final class ShaftCommand {
                 .then(Commands.literal("regulate").then(Commands.argument("unit", LongArgumentType.longArg(1))
                         .then(Commands.literal("flow").executes(c -> settings(c, s -> new ShaftUnit.Settings(s.running(), ShaftTrain.Mode.REGULATE_FLOW, s.setPoint(), s.powerLimit(), s.ratio()))))
                         .then(Commands.literal("pressure").executes(c -> settings(c, s -> new ShaftUnit.Settings(s.running(), ShaftTrain.Mode.REGULATE_PRESSURE, s.setPoint(), s.powerLimit(), s.ratio()))))));
-        event.getDispatcher().register(Commands.literal("icheme").requires(source -> source.hasPermission(2)).then(shaft));
+        event.getDispatcher().register(Commands.literal("icheme").then(shaft.requires(source -> source.hasPermission(2))));
     }
 
     private static int list(CommandContext<CommandSourceStack> context) {

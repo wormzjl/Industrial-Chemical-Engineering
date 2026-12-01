@@ -14,7 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
-| [2026-12-01-hold-report/](2026-12-01-hold-report/README.md) | A held network points the player to GitHub and `/icheme report` writes the file to attach | In progress since 2026-12-01 (planned, not built) |
+| [2026-12-01-hold-report/](2026-12-01-hold-report/README.md) | A held network points the player to GitHub and `/icheme report` writes the file to attach | In progress since 2026-12-01 (built and tested on its branch, not merged) |
 | [2026-12-01-fouling-step-cold-restart/](2026-12-01-fouling-step-cold-restart/README.md) | The test world's column starves: a heater coil's deposit step restarts the crude feed line empty | In progress since 2026-12-01 (diagnosed; proposal A built and tested on the batch branch, not in main) |
 | [2026-11-30-flow-difference-side/](2026-11-30-flow-difference-side/README.md) | A flow column of the step Jacobian differenced on the flow's own side, never across zero flow (cold 101, 803; bundled 241) | Merged into `main` 2026-11-30 as 0.38.2, `ff34cb81a`, not pushed (`b1de3cc1c`; cold 101, 803 and bundled 241 clean alone; merged on its selected run, no lane) |
 | [2026-11-30-trace-floor/](2026-11-30-trace-floor/README.md) | Three gaps between the solver's trace rules: a trace's balance row, a rounding negative, solids never flushed | Merged into `main` 2026-11-30 as 0.38.2, `ff34cb81a`, not pushed (final lane on `9876fb827`: 2,892 tests, chain-100 exact, GameTests 141 of 141, bundled 241 and coking 441 past their holds); bundled 241's later hold traced 2026-11-30; balance-row floor at 1e-5 (`4b8d543ff`, after the lane): bundled 241 clean alone |

@@ -607,6 +607,15 @@ public final class IslandCoordinator {
     boolean retainsSolver(long id){owned();return require(id).retained!=null;}
     /** Whether a phase hold reproduced on its retry and the island now waits for an input change. For tests. */
     boolean waitsForInputs(long id){owned();return require(id).phaseParked;}
+    /**
+     * Whether the island's hold is unsolvable (batch 2026-12-01-hold-report, plan 2a): held, with no capability limit,
+     * not parked on a reproduced phase hold, and at the top of the retry ladder ({@link #MAXIMUM_RETRY_DOUBLINGS} holds in
+     * a row at the one-tick slice). Neither the player's to solve nor cleared by the retries. False for an unknown island.
+     */
+    public boolean unsolvable(long id) {
+        owned();var island=islands.get(id);
+        return island!=null&&island.held&&island.capability==null&&!island.phaseParked&&island.holdStreak>=MAXIMUM_RETRY_DOUBLINGS;
+    }
     /** Why the island's last closed interval did not certify it, or null; diagnostics only, never a decision. */
     public String certificationRefusal(long id){owned();return require(id).refusal;}
     /**

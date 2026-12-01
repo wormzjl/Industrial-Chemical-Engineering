@@ -1,0 +1,55 @@
+name: Hold report
+description: A fluid network stays held past its retries. Attach the report that /icheme report wrote.
+labels: [hold]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a hold. In game, `/icheme report` writes `icheme-reports/icheme-hold-report-<date>-<time>.zip` in your game folder.
+  - type: textarea
+    id: before
+    attributes:
+      label: What was built or changed before the hold
+      description: The equipment, pipes or settings you placed or changed just before the network held.
+    validations:
+      required: true
+  - type: dropdown
+    id: reload
+    attributes:
+      label: Does it hold again after a reload?
+      description: Save and quit to the title screen, open the world again and wait about two minutes.
+      options:
+        - "Yes, it holds again"
+        - "No, it runs after the reload"
+        - "Not tried"
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        **What the report zip holds** (report.txt inside lists it):
+        - your plant's fluid network, as a save writes it: devices, positions, contents and the names you gave
+        - the game id (UUID) of any player still owed solids from a removed filter, as the save keeps it
+        - the game's, the mods' and Java's versions
+        - the enabled data packs
+        - the fluid settings
+        - the operating system
+        - the processor's model and core counts
+        - the heap size
+
+        It does not hold: no log file, no world seed, no chunk data. An issue is public.
+  - type: textarea
+    id: report
+    attributes:
+      label: The report zip
+      description: Drag the zip from icheme-reports into this field.
+      placeholder: Attach icheme-hold-report-<date>-<time>.zip here.
+    validations:
+      required: true
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: What the report holds
+      options:
+        - label: I have read what the report file holds (report.txt lists it) and I agree to post it publicly.
+          required: true
