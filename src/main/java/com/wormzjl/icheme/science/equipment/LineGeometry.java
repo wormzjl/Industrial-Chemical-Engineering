@@ -838,6 +838,15 @@ public final class LineGeometry {
     private static double strainerLength(double od) { return 2.5 * od + .115; }
 
     /**
+     * Whether the filter on a line of outside diameter {@code od} is drawn as a fabricated tee strainer: where a basket
+     * strainer's full pot (2.2 OD across, its head 1.06 times that, 0.2 OD clear of the flange's back) no longer fits
+     * between flanges at the block faces, from about 0.35 m (owner 2026-12-01, review item F3: "Tee strainer").
+     */
+    private static boolean teeStrainer(double od) {
+        return 1.1 * od * 1.06 > .5 - PipeSizes.flangeThickness(od) - .2 * od;
+    }
+
+    /**
      * The in-line filter: a cast basket strainer (batch 2026-12-01-equipment-visual-refinements; owner, with a photo of a
      * blue basket strainer on a horizontal line: "make it something like this", two crops of its nozzles, then "you have
      * to understand how it flows inside first, then redo the design"; reviewed against the Eaton Model 72 section).
@@ -854,6 +863,9 @@ public final class LineGeometry {
      * <p>Face to face {@link #strainerLength}; the body's flanges bolt to short spools with slip-on flanges whose pipes run
      * to the block faces' flanges, or, where a line has no room for them (from about 250 mm), are the block faces' joints.
      * Beside a vertical line the pot stands to the north. The pot and its cover may stand past the block.
+     *
+     * <p>From about 0.35 m ({@link #teeStrainer}) a basket strainer would not fit one block, and the filter is a
+     * fabricated tee strainer ({@link #teeBody}): the basket goes in through an equal tee's branch.
      */
     private static void strainer(Mesh m, Key key) {
         double od=PipeSizes.outsideOf(key.outside()),t=PipeSizes.flangeThickness(od),hub=PipeSizes.hub(od),rf=PipeSizes.lineFlange(od)/2;
@@ -869,8 +881,9 @@ public final class LineGeometry {
         boolean spools=fit>=.75*real||!evenFaces;
         double end=spools?fit/2:.5,inletWeb=1.05*od,outletWeb=1.85*od;
         double rp=Math.min(1.1*od,(end-t-.2*od)/1.06),rh=1.06*rp,top=Math.max(.95*od,rf+.015),depth=Math.min(3.6*od,.5+2.2*od);
-        // The neck is 1.1 OD across, inside the pot's wall; from about 0.55 m the pot one block allows is narrower, and
-        // the neck narrows with it (review item F3: the large lines' form is the owner's to choose).
+        boolean tee=teeStrainer(od);
+        // The neck is 1.1 OD across, inside the pot's wall; where spools leave a short body (a neighbour of another size)
+        // the pot is narrower, and the neck narrows with it.
         double neck=Math.min(.55*od,.9*rp);
         // The flanges match the line's (its sides); the cast necks and the pot are rounder, in multiples of four sides.
         int nf=PipeSizes.sides(od),n=(Math.max(12,PipeSizes.sides(1.2*od))+3)/4*4,np=(Math.max(16,PipeSizes.sides(2*rh))+3)/4*4;
@@ -879,7 +892,7 @@ public final class LineGeometry {
             if(!spools)m.flangeBolts(f,od,.55*od,rf,s*(end-t),-s,Material.BOLT);
             // The neck from the flange's back to the pot, its fillet (upstream) or its rising passage's web (downstream).
             double back=end-t;
-            if(back>rp+EPS)webbedNeck(m,run,up,w,s,back,rp,neck,s<0?inletWeb:outletWeb,low,n,Material.STRAINER_BODY);
+            if(!tee&&back>rp+EPS)webbedNeck(m,run,up,w,s,back,rp,neck,s<0?inletWeb:outletWeb,low,n,Material.STRAINER_BODY);
             if(spools) {
                 // The spool's slip-on flange on the body's, a stud through both (one prism a bolt, its ends the two nuts),
                 // then the arm to the block face's flange.
@@ -891,6 +904,10 @@ public final class LineGeometry {
             }
         }
         if(spools)lineNozzles(m,key,end+t,od);
+        if(tee) {
+            teeBody(m,f,run,up,w,od,t,rf,end-t,nf,axis(key.facing())!=1,low);
+            return;
+        }
         // The pot: its head, the inlet chamber, a little wider; its shoulder to the body, the basket's chamber (the maker's
         // plate on it, towards a viewer beside the line); the chamfered bottom and the drain plug.
         var pot=new Frame(CENTRE,up,run);
@@ -914,6 +931,76 @@ public final class LineGeometry {
         m.frustum(pot,.62*rc,.3*rc,lid,lid+dome,np,Material.STRAINER_BODY);
         m.disc(pot,.3*rc,lid+dome,np,1,Material.STRAINER_COVER);
         m.bolts(pot,od,.62*rc,plate,lid,1,8,Material.BOLT);
+    }
+
+    /**
+     * A fabricated tee strainer's body between its run flanges' backs at {@code back} either side of the middle: the run
+     * as the line's own pipe; an equal branch (the line's diameter) standing up from it to its flange, whose face is
+     * 1.2 OD over the axis, under a bolted blind flange, the cover through which the basket comes out, with a lifting eye
+     * and a vent plug; a drain under the run; and beside a horizontal line the davit that lifts the cover (a post at the
+     * cover's rim, behind the line, its arm bent over to the eye; the proportions from memory of fabricated tee strainers'
+     * drawings, not read). Beside a vertical line the branch stands to the north, without a davit. The branch meets the
+     * run along a saddle inside the run's wall: the run is drawn round the line's circle (its facets touching it), the
+     * branch's foot 0.9 of the way down to that circle, so no edge of it shows.
+     */
+    private static void teeBody(Mesh m, Frame f, double[] run, double[] up, double[] w, double od, double t, double rf, double back, int nf, boolean davit, boolean low) {
+        double r=od/2,hf=1.2*od,cover=1.5*t,seam=PipeSizes.FLANGE_SEAM/2,lid=hf+cover;
+        int n=m.detail().sides(Math.max(16,PipeSizes.sides(od)));
+        // The run, its facets touching the line's circle.
+        m.prism(f,r/DeterministicMath.cos(Math.PI/n),-back,back,n,Material.STRAINER_BODY);
+        // The branch: vertical facets from the saddle to the flange's back, each its own texture's least values onwards.
+        var branch=new Frame(CENTRE,up,run);
+        double foot=.9*r,top=hf-t,span=Math.max(Material.STRAINER_BODY.period(),top+.001);
+        int nb=n;
+        for(int i=0;i<nb;i++) {
+            double a0=2*Math.PI*i/nb,a1=2*Math.PI*(i+1)/nb;
+            double z0=foot*Math.abs(DeterministicMath.cos(a0)),z1=foot*Math.abs(DeterministicMath.cos(a1));
+            var p=new double[][]{branch.at(a0,r,z0),branch.at(a1,r,z1),branch.at(a1,r,top),branch.at(a0,r,top)};
+            double[] n0=sub(branch.at(a0,1,0),CENTRE),n1=sub(branch.at(a1,1,0),CENTRE);
+            var uv=new double[][]{{0,z0/span},{r*(a1-a0)/Material.STRAINER_BODY.period(),z1/span},{r*(a1-a0)/Material.STRAINER_BODY.period(),top/span}};
+            m.imported(p,new double[][]{p[0],p[1],p[2]},uv,new double[][]{n0,n1,n1},Material.STRAINER_BODY);
+        }
+        // The branch's flange, the gasket's line and the blind flange over it, studs through both.
+        m.annulus(branch,0,rf,top,nf,-1,Material.STRAINER_BODY);
+        m.prism(branch,rf,top,hf-seam,nf,Material.STRAINER_BODY);
+        m.prism(branch,rf,hf-seam,hf+seam,nf,Material.OPENING);
+        m.prism(branch,rf,hf+seam,lid,nf,Material.STRAINER_BODY);
+        m.annulus(branch,0,rf,lid,nf,1,Material.STRAINER_BODY);
+        if(!low)studs(m,branch,od,r,rf,nf,top,lid);
+        // The vent plug on the cover and the drain plug under the run.
+        double plug=Math.max(.012,.03*od);
+        m.cylinder(new Frame(plus(CENTRE,scale(run,.55*rf)),up,run),plug,lid,lid+.015+.02*od,6,Material.BOLT);
+        var drain=new Frame(CENTRE,scale(up,-1),run);
+        double boss=Math.max(.015,.04*od);
+        m.cylinder(drain,boss,.97*r,r+.03+.04*od,8,Material.STRAINER_BODY);
+        m.cylinder(drain,1.2*boss,r+.03+.04*od,r+.05+.06*od,6,Material.BOLT);
+        // The lifting eye, a plate on the cover's middle.
+        double eye=.05+.05*od,lug=.06+.1*od;
+        box(m,run,w,up,-lug/2,lug/2,-.01,.01,lid,lid+eye,Material.STRAINER_BODY);
+        if(!davit||low)return;
+        // The davit behind the line: a post beside the cover's rim on two brackets from the branch, bent over in an arm
+        // whose hook hangs over the eye.
+        double post=Math.max(.02,.035*od),reach=rf+post+.03,bend=Math.max(.06,.15*od),foot0=top-.5*od,head=lid+.55*od;
+        double[] behind=scale(w,-1);
+        m.cylinder(new Frame(plus(CENTRE,scale(behind,reach)),up,run),post,foot0,head,8,Material.STRAINER_BODY);
+        double bracket=.04+.04*od,wall=r*DeterministicMath.cos(Math.PI/nb)-.01;
+        for(double z:new double[]{foot0+.04*od,top-.06*od-bracket})
+            box(m,run,w,up,-.0125,.0125,-reach,-wall,z,z+bracket,Material.STRAINER_BODY);
+        var turn=plus(CENTRE,plus(scale(behind,reach-bend),scale(up,head)));
+        m.torus(new Frame(turn,scale(run,-1),behind),bend,post,0,Math.PI/2,3,8,Material.STRAINER_BODY);
+        m.cylinder(new Frame(plus(turn,scale(up,bend)),w,up),post,0,reach-bend,8,Material.STRAINER_BODY);
+        double rod=Math.max(.006,.012*od);
+        m.cylinder(new Frame(plus(CENTRE,scale(up,head+bend)),scale(up,-1),run),rod,0,head+bend-lid-eye,6,Material.BOLT);
+    }
+
+    /** An axis-aligned box spanning {@code [a0, a1]} along {@code run}, {@code [b0, b1]} along {@code w}, {@code [c0, c1]} along {@code up}, from the middle. */
+    private static void box(Mesh m, double[] run, double[] w, double[] up, double a0, double a1, double b0, double b1, double c0, double c1, Material material) {
+        double[] lo={Double.POSITIVE_INFINITY,Double.POSITIVE_INFINITY,Double.POSITIVE_INFINITY},hi={Double.NEGATIVE_INFINITY,Double.NEGATIVE_INFINITY,Double.NEGATIVE_INFINITY};
+        for(double a:new double[]{a0,a1})for(double b:new double[]{b0,b1})for(double c:new double[]{c0,c1}) {
+            var p=plus(CENTRE,plus(scale(run,a),plus(scale(w,b),scale(up,c))));
+            for(int k=0;k<3;k++){lo[k]=Math.min(lo[k],p[k]);hi[k]=Math.max(hi[k],p[k]);}
+        }
+        m.box(lo,hi,ALL_FACES,material);
     }
 
     /**

@@ -237,10 +237,11 @@ class LineGeometryTest {
                     }
                     // The basket strainer's pot and cover stand past the block by its size law: the pot's bottom and
                     // drain plug at most 4 OD + 1 cm under the axis, the cover and its dome at most the pot's top
-                    // (0.95 OD, or the flange's rim + 15 mm) + 0.5 OD + 10 cm over it.
+                    // (0.95 OD, or the flange's rim + 15 mm) + 0.5 OD + 10 cm over it; the tee strainer's cover and
+                    // davit at most 1.9 OD + 20 cm over it.
                     if(key.kind()==Kind.FILTER) {
                         double od=PipeSizes.outsideOf(key.outside()),top=Math.max(.95*od,PipeSizes.lineFlange(od)/2+.015);
-                        lo=Math.min(0,.5-(4*od+.01));hi=Math.max(1,.5+top+.5*od+.1);
+                        lo=Math.min(0,.5-(4*od+.01));hi=Math.max(1,.5+Math.max(top+.5*od+.1,1.9*od+.2));
                     }
                     // A line past a nozzle's largest keeps its flanges and castings past the block, and the castings
                     // carry their actuators that much further out (owner 2026-11-28).
@@ -570,6 +571,14 @@ class LineGeometryTest {
             }
         }
         assertTrue(inlet < .5 - .55 * od && outlet < inlet - .2 * od, "inlet " + inlet + ", outlet " + outlet);
+        // From about 0.35 m a tee strainer: no pot under the line, the branch's cover over it (owner 2026-12-01).
+        var tee = LineGeometry.polygons(key(Kind.FILTER, EAST, .5, new int[0], 0, 0, false));
+        double big = PipeSizes.outsideOf(PipeSizes.code(.5)), high = 0;
+        assertTrue(tee.stream().noneMatch(p -> p.material() == Material.STRAINER_POT), "a tee strainer has no pot");
+        for (var polygon : tee)
+            if (polygon.material() == Material.STRAINER_BODY)
+                for (int i = 0; i < polygon.size(); i++) high = Math.max(high, polygon.positions()[3 * i + 1]);
+        assertTrue(high > .5 + 1.2 * big, "the tee strainer's cover over the line: " + high);
     }
 
     /** Largest distance from the line's centre of {@code material} vertices on the plane {@code axis} = {@code plane}. */

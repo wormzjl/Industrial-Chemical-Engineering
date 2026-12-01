@@ -37,6 +37,8 @@ Status: in progress since 2026-12-01. Items 1 to 5 built, compiled and rendered;
 
 - 2026-12-01: owner: "use a fable subagent to review your model", then "gap?" on its sketch (none in the model: the outlet web meets the pot wall upright and runs on inside it). Built the review's fixes: level coaxial necks, an inlet fillet and a deep outlet web (`webbedNeck`), closed cover ledge, 2.5 OD + 115 mm face to face, studs at the flange corners, cast arrow and size boss in the sprites, the test updated (21 of 21 pass); 150 mm 1096 to 853 polygons. Open to the owner: F3 (large sizes), F6 (one joint a side), F13 (vertical lines), F14.
 
+- 2026-12-01: owner on F3: "Tee strainer". From about 0.35 m (where the basket's full pot no longer fits the block) the filter is a fabricated tee strainer: equal branch up to a bolted blind cover 1.2 OD over the axis, a davit beside horizontal lines, a drain; 450 mm 549 polygons. `LineGeometryTest` 21 of 21. Open: F6, F13, F14.
+
 ## Open items
 
 - Build K-A then S-A per the plan (owner's approval of the delegation pending).
