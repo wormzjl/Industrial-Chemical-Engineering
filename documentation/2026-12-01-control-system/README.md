@@ -124,6 +124,16 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   Found for the composition sensor (*read*): `HydrocarbonModel` already gives each compound's partial molar volume in
   a phase, so a compound's volume share at process conditions can be `n_i V_i / V_phase`, exact in the model, with no
   rule for a dissolved gas and no ideal-mixing step. The main thread's choice for package 2, open to the owner's veto.
+- 2026-12-01: brief 5 built (sub-thread, branch `claude/control-page-5f7d4a`), the Program page, seven commits:
+  `caf5bfe4f` the wire (`ProgramEdit`, `ProgramPress`, protocol `icheme-31`) and the view's values and handle holders;
+  `dec23d431` the draft, the editor and the templates; `c9014e717` the diagram; `6b0e42c69` the frame, palette, panel
+  and pickers with their gate (`ProgramPanelColumnTest`); `3ec8f47e6` the page in `ControlPanelScreen`
+  (`ControlProgramPage`); `0d9cbd4b4` sheets 01 to 07 drawn from the shipped classes at four sizes, light and dark,
+  and the fixes they showed; then these documents. Differences from the approved sheets: no Power family and no
+  Alarms page (not in the batch); the Simple page keeps its one column with the page keys added; the pickers are the
+  panel's choices, not a table; a table's points are typed in SI; the hold's law note is not shown. Tests: the classes
+  `affected.mjs select` picked, through a copy of it that strips comments (the icheme-31 bump otherwise picks
+  through `MachineDuty`'s javadoc); no GameTest run, no dev-client check.
 
 ## Code areas (to change)
 
