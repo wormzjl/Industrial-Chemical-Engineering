@@ -1,3 +1,4 @@
+import com.wormzjl.icheme.client.gui.common.DialogColumns;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter;
@@ -57,6 +58,31 @@ public final class ControlPrototypes {
                 List.of("Measure and Acts on open a list of the tags and handles this controller reaches. The law is chosen by the engine and shown on the status display, never set. Pressing Program shows this loop as a diagram of one Hold block."));
         SimulatorPrototypes.single(out, "05-blocks", W, 26 + FAMILIES.size() * 61 + 6, (d, s) -> blockSheet(d),
                 "The block list, by family", List.of());
+        var pickers = new ArrayList<BufferedImage>();
+        pickers.add(page(320, 230, PanelSkin.LIGHT, (d, s) -> picker(d, false)));
+        pickers.add(page(320, 230, PanelSkin.DARK, (d, s) -> picker(d, true)));
+        SimulatorPrototypes.stack(out.resolve("06-pickers.png"), List.of("Measure, or a Tag block: the readings this controller reaches", "Acts on, or a Handle block: the set values it reaches"), pickers,
+                List.of("Both lists hold only what this controller's data cables reach, its own equipment first. The keys filter by kind: pressure, temperature, flow, level, speed, analysis, power, state.",
+                        "A handle has one holder. One that another controller holds is listed with its holder and cannot be chosen."));
+        SimulatorPrototypes.both(out, "07-templates", 624, 344, (d, s) -> templates(d),
+                "Templates: a ready program that asks only for its readings and handles",
+                List.of("The yellow parts are still to pick: press one for its list. Use puts the template in place of the program; from there it is an ordinary program, and the Simple page shows it while it stays one loop."));
+        SimulatorPrototypes.both(out, "08-alarms", 464, 254, (d, s) -> alarms(d),
+                "The Alarms tab: what this controller's Alarm blocks raised",
+                List.of("An alarm is active, returned (the cause is gone, nobody acknowledged it) or acknowledged. Priority 1 is the highest. The same alarms stand on the DCS's Alarms page and drive the beacons on the data network."));
+        var builtIn = new ArrayList<BufferedImage>();
+        builtIn.add(page(464, 254, PanelSkin.LIGHT, (d, s) -> builtIn(d, false)));
+        builtIn.add(page(464, 254, PanelSkin.DARK, (d, s) -> builtIn(d, true)));
+        SimulatorPrototypes.stack(out.resolve("09-built-in.png"), List.of("A control valve's own controller: with a level reading it is a level valve", "A motor's own controller, with no data cable to the pump it drives"), builtIn,
+                List.of("Equipment with a built-in controller gains two tabs: Control, the Simple page for its own set values, and Program, the same editor with 16 blocks. No control box is needed for one loop.",
+                        "Every link is a data cable: the valve reads the tank's level over one, and the motor reads its pump over one. Without it the motor keeps its last speed and says so."));
+        SimulatorPrototypes.both(out, "10-dcs-loops", W, H, (d, s) -> dcsLoops(d),
+                "The DCS's Loops page: one faceplate for each controller its data cables reach",
+                List.of("A faceplate shows a controller's reading, target and output, its mode and its status. The DCS runs nothing: a change here is queued to the controller that owns it. Open shows that controller's own screen.",
+                        "A program with no single loop (XC-0005) shows its entries and push buttons instead. A controller's own trouble stands on its faceplate: LIC-0020 lost the data cable to its level sensor."));
+        SimulatorPrototypes.both(out, "11-dcs-tags", 624, 344, (d, s) -> dcsTags(d),
+                "The DCS's Tags page: every reading on its data network",
+                List.of("ID letters: P pressure, T temperature, F flow, L level, N speed, A analysis (the composition sensor), W power, X state. Read by names the controllers that use the tag."));
     }
 
     static BufferedImage page(int w, int h, Skin skin, java.util.function.BiConsumer<GuiPrototypes.Door, Skin> body) {
@@ -65,7 +91,8 @@ public final class ControlPrototypes {
 
     // ---- The program's parts ----
 
-    enum Kind { TAG, ENTRY, BLOCK, HANDLE, ALARM }
+    /** {@code PICK}: a template's reading or handle the player has still to choose. */
+    enum Kind { TAG, ENTRY, BLOCK, HANDLE, ALARM, PICK }
 
     enum Signal { NUMBER, ON, OFF }
 
@@ -83,6 +110,10 @@ public final class ControlPrototypes {
 
         static Node handle(String id, String text, String caption, int x, int y) {
             return new Node(id, Kind.HANDLE, text, caption, x, y, 62, List.of(""), List.of(), null);
+        }
+
+        static Node pick(String id, String text, String caption, int x, int y, boolean sink) {
+            return new Node(id, Kind.PICK, text, caption, x, y, 86, sink ? List.of("") : List.of(), sink ? List.of() : List.of(""), null);
         }
 
         static Node alarm(String id, String text, int x, int y) {
@@ -193,6 +224,7 @@ public final class ControlPrototypes {
             case ENTRY -> new Look(FlowsheetPainter.BODY, Palette.WARN, Palette.WARN);
             case HANDLE -> new Look(FlowsheetPainter.BODY, Palette.ACCENT, Palette.TEXT);
             case ALARM -> Look.RED;
+            case PICK -> Look.YELLOW;
             case BLOCK -> new Look(FlowsheetPainter.BODY, Palette.LINE, Palette.TEXT);
         };
     }
@@ -250,6 +282,11 @@ public final class ControlPrototypes {
     // ---- The frame, as the simulator's ----
 
     static void frame(GuiPrototypes.Door d, int tab, String name, String status, int tone, boolean narrow, boolean template) {
+        frame(d, tab, name, status, tone, narrow, template, -1);
+    }
+
+    /** {@code key}: the key at the right that stands latched (the Templates page), or -1. */
+    static void frame(GuiPrototypes.Door d, int tab, String name, String status, int tone, boolean narrow, boolean template, int key) {
         d.title("Controller");
         d.name(name, true);
         String[] tabs = {"Simple", "Program", "Alarms"};
@@ -258,8 +295,224 @@ public final class ControlPrototypes {
             d.skin.button(d.c, new Rect(10 + i * (tw + 4), 29, tw, 18), tabs[i], i == tab ? Skin.Press.CURRENT : i == 0 && !template ? Skin.Press.OFF : Skin.Press.REST, false);
         String[] keys = {"Templates", "Clear"};
         int kw = narrow ? 56 : 64, x = d.w - 10 - keys.length * kw - (keys.length - 1) * 4;
-        for (int i = 0; i < keys.length; i++) d.skin.button(d.c, new Rect(x + i * (kw + 4), 29, kw, 18), keys[i], Skin.Press.REST, false);
+        for (int i = 0; i < keys.length; i++) d.skin.button(d.c, new Rect(x + i * (kw + 4), 29, kw, 18), keys[i], i == key ? Skin.Press.CURRENT : Skin.Press.REST, false);
         d.skin.status(d.c, new Rect(10, 59, d.w - 20, 9), d.m.cut(status, d.w - 24), tone);
+    }
+
+    /** A footer of plain push buttons, each as wide as its text asks; the display keys at the right when {@code units}. */
+    static void plainFooter(GuiPrototypes.Door d, boolean units, String... texts) {
+        d.skin.hDivider(d.c, 8, d.w - 8, d.h - 35);
+        int x = 10, y = d.h - 27;
+        for (var text : texts) {
+            int bw = Math.max(50, d.m.width(text) + 16);
+            d.skin.button(d.c, new Rect(x, y, bw, 18), text, Skin.Press.REST, false);
+            x += bw + 4;
+        }
+        if (!units) return;
+        String[] keys = {"°C", "bar", "/s"};
+        int kw = 40, strip = keys.length * kw + (keys.length - 1) * 6, kx = d.w - 10 - strip;
+        d.skin.softKeys(d.c, new Rect(kx - 4, d.h - 31, strip + 8, 26));
+        for (int i = 0; i < keys.length; i++) d.skin.softKey(d.c, new Rect(kx + i * (kw + 6), y, kw, 18), keys[i], false);
+    }
+
+    /** A table's column: its header, its width, and whether it holds numbers (right-aligned, lit). */
+    record Col(String title, int width, boolean number) {
+    }
+
+    /** A table on the glass: a header, then banded rows; row {@code selected} ringed; a row's {@code tones} colour (0: the columns' own). */
+    static void table(GuiPrototypes.Door d, Rect box, List<Col> cols, List<String[]> rows, int selected, int[] tones) {
+        var c = d.c;
+        int y = box.y() + 3, x = box.x() + 4;
+        for (var col : cols) {
+            c.text(col.title(), col.number() ? x + col.width() - 10 - d.m.width(col.title()) : x, y, Palette.MUTED);
+            x += col.width();
+        }
+        c.hLine(box.x() + 2, box.right() - 3, y + 10, Palette.LINE);
+        y += 14;
+        for (int r = 0; r < rows.size() && y + 10 <= box.bottom(); r++, y += 12) {
+            if (r % 2 == 1) c.fill(box.x() + 1, y - 2, box.right() - 1, y + 10, DialogColumns.BAND);
+            if (r == selected) c.outline(box.x() + 1, y - 2, box.w() - 2, 12, Palette.ACCENT);
+            x = box.x() + 4;
+            for (int i = 0; i < cols.size(); i++) {
+                var col = cols.get(i);
+                String cell = d.m.cut(rows.get(r)[i], col.width() - 6);
+                int colour = tones != null && tones[r] != 0 ? tones[r] : i == 0 ? Palette.TEXT : col.number() ? Palette.ACCENT : Palette.MUTED;
+                c.text(cell, col.number() ? x + col.width() - 10 - d.m.width(cell) : x, y, colour);
+                x += col.width();
+            }
+        }
+    }
+
+    /** The page line and its two keys under a table. */
+    static void pages(GuiPrototypes.Door d, int y, String page) {
+        d.skin.text(d.c, page, 12, y + 5, Palette.TEXT);
+        d.skin.button(d.c, new Rect(d.w - 10 - 124, y, 60, 16), "Previous", Skin.Press.OFF, false);
+        d.skin.button(d.c, new Rect(d.w - 10 - 60, y, 60, 16), "Next", Skin.Press.REST, false);
+    }
+
+    static void kindKeys(GuiPrototypes.Door d, int y) {
+        String[] kinds = {"All", "P", "T", "F", "L", "N", "A", "W", "X"};
+        for (int i = 0; i < kinds.length; i++) d.skin.button(d.c, new Rect(10 + i * 30, y, 28, 16), kinds[i], i == 0 ? Skin.Press.CURRENT : Skin.Press.REST, false);
+    }
+
+    // ---- The lists a Measure, an Acts on, a Tag or a Handle opens ----
+
+    static void picker(GuiPrototypes.Door d, boolean handles) {
+        d.skin.title(d.c, 10, 10, handles ? "Acts on" : "Measure");
+        kindKeys(d, 28);
+        var box = d.well(new Rect(5, 48, d.w - 10, d.h - 48 - DialogColumns.FOOTER - 22));
+        if (handles) {
+            var cols = List.of(new Col("Handle", 104, false), new Col("Now", 66, true), new Col("Mode", 52, false), new Col("Held by", 70, false));
+            var rows = List.of(new String[]{"FV-0004 flow", "5.14 kg/s", "HAND", "free"}, new String[]{"FV-0004 opening", "62 %", "HAND", "free"},
+                    new String[]{"FV-0005 flow", "2.86 kg/s", "HAND", "free"}, new String[]{"XV-0031 open", "on", "REMOTE", "XC-0005"},
+                    new String[]{"M-0003 speed", "1480 rpm", "AUTO", "M-0003"}, new String[]{"E-0002 outlet", "218.4 °C", "HAND", "free"},
+                    new String[]{"E-0002 duty", "25.3 MW", "HAND", "free"});
+            table(d, box, cols, rows, 0, new int[]{0, 0, 0, Palette.LINE, Palette.LINE, 0, 0});
+        } else {
+            var cols = List.of(new Col("ID", 50, false), new Col("Name", 110, false), new Col("Now", 66, true), new Col("On", 66, false));
+            var rows = List.of(new String[]{"L-0007", "Hot tank level", "34.2 %", "V-101"}, new String[]{"L-0008", "Cold tank level", "61.0 %", "V-102"},
+                    new String[]{"T-0012", "Mix temperature", "64.6 °C", "pipe"}, new String[]{"T-0013", "Hot supply", "90.1 °C", "pipe"},
+                    new String[]{"F-0031", "Hot valve flow", "5.14 kg/s", "FV-0004"}, new String[]{"P-0021", "Filter inlet", "4.82 bar", "pipe"},
+                    new String[]{"A-0002", "Water in crude", "0.42 %", "V-103"});
+            table(d, box, cols, rows, 2, null);
+        }
+        pages(d, d.h - DialogColumns.FOOTER - 19, "1 / 3");
+        GuiPrototypes.dialogFooter(d, "Cancel", "Choose");
+    }
+
+    // ---- The Templates page ----
+
+    /** The ratio template before its picks: a wild flow times a ratio is another flow's set value. */
+    static Program ratio() {
+        var nodes = List.of(Node.pick("wild", "Pick a reading", "Wild flow", 30, 48, false), Node.entry("ratio", "0.050", "Ratio", 30, 78),
+                Node.block("ratioBlock", "Ratio", 180, 36, 62, List.of("in", "ratio"), List.of("out"), null),
+                Node.pick("out", "Pick a handle", "Controlled flow", 300, 48, true));
+        var wires = List.of(wire("wild", 0, "ratioBlock", 0, 0, null), wire("ratio", 0, "ratioBlock", 1, 150, null), wire("ratioBlock", 0, "out", 0, 0, null));
+        return new Program(nodes, wires, List.of(), 416, 110);
+    }
+
+    static void templates(GuiPrototypes.Door d) {
+        frame(d, -1, "FFIC-0006", "Templates: choose one, then give it its readings and handles.", Palette.ACCENT, true, false, 0);
+        int bottom = d.h - 38, lw = 176;
+        String[] names = {"Level valve", "Pressure valve", "Flow valve", "Cascade", "Ratio", "Split range", "Override", "Duty and standby", "Filter changeover", "High-level cut-off"};
+        var choices = new ArrayList<Column.Row>();
+        for (int i = 0; i < names.length; i++) choices.add(new Column.Choice(names[i], null, i == 4, "template:" + i));
+        d.column(List.of(new Column.Group("Templates", "Ready programs", choices)), 10, 72, lw, Map.of());
+        var box = d.well(new Rect(lw + 16, 71, d.w - lw - 21, bottom - 71 - 34));
+        var c = d.c;
+        c.clip(box);
+        for (int y = box.y() + 8; y < box.bottom(); y += 16) for (int x = box.x() + 8; x < box.right(); x += 16) c.fill(x, y, x + 1, y + 1, 0x24FFFFFF);
+        var g = ratio();
+        diagram(new FlowsheetPainter(c, box.x() + (box.w() - g.width()) / 2, box.y() + (box.h() - g.height()) / 2 - 10, 1, 1), g, null);
+        c.unclip();
+        d.skin.text(c, "Ratio: one flow follows another, times a ratio.", lw + 20, bottom - 28, Palette.TEXT);
+        d.skin.text(c, "Needs 1 flow reading and 1 flow handle.", lw + 20, bottom - 17, Palette.MUTED);
+        d.footer(2, "Close", "Use", "°C", "bar", "/s");
+    }
+
+    // ---- The Alarms tab ----
+
+    static void alarms(GuiPrototypes.Door d) {
+        frame(d, 2, "TIC-0003 Mix temperature", "1 alarm active, 1 returned and not acknowledged.", Palette.WARN, true, false);
+        var box = d.well(new Rect(5, 71, d.w - 10, d.h - 38 - 71));
+        var cols = List.of(new Col("Pr.", 26, false), new Col("Alarm", 170, false), new Col("From", 96, false), new Col("Now", 60, true), new Col("State", 90, false));
+        var rows = List.of(new String[]{"1", "Hot tank low level", "Tank guard", "19.4 %", "ACTIVE"}, new String[]{"2", "Mix temperature low", "T mix", "64.6 °C", "RETURNED"},
+                new String[]{"3", "Hot supply: no signal", "T-0013", "-", "ACKNOWLEDGED"});
+        table(d, box, cols, rows, 0, new int[]{Palette.RED, Palette.WARN, 0});
+        plainFooter(d, true, "Close", "Acknowledge", "Acknowledge all");
+    }
+
+    // ---- Equipment with its own controller ----
+
+    static void builtIn(GuiPrototypes.Door d, boolean motor) {
+        d.title(motor ? "Motor" : "Control valve");
+        d.name(motor ? "M-0003" : "FV-0004", true);
+        d.tabs(1, "Overview", "Control", "Program");
+        if (motor) d.status("NO DATA LINK to P-101: lay a data cable. Last speed held.", Palette.WARN);
+        else d.status("Level valve. Controlling. Law: balance.", Palette.ACCENT);
+        int top = 72, half = (d.w - 28) / 2;
+        var left = new ArrayList<Column.Row>();
+        left.add(new Column.Group("Mode", "Hand: the value set on the Overview holds. Auto: this controller holds it.", List.of(
+                new Column.Selector("Mode", new Column.Button("hand", "Hand", true, null, false), new Column.Button("auto", "Auto", true, null, true)))));
+        left.add(new Column.Group("Measure", "The reading this loop holds", List.of(new Column.Buttons(List.of(
+                new Column.Button("measure", motor ? "P-101 discharge pressure" : "L-0007 Hot tank level", true, null))))));
+        left.add(new Column.Group("Target", "The value the reading is held at", List.of(new Column.Field("target", "Hold at", motor ? "bar" : "%", null))));
+        var right = new ArrayList<Column.Row>();
+        right.add(new Column.Group("Acts on", "This equipment's own set value, and its range", List.of(new Column.Buttons(List.of(
+                new Column.Button("output", motor ? "This motor's speed" : "This valve's flow", true, null))),
+                new Column.Field("low", "Low", motor ? "rpm" : "kg/s", null), new Column.Field("high", "High", motor ? "rpm" : "kg/s", null))));
+        right.add(new Column.Group("Readings", "The last scan", motor
+                ? List.of(SimulatorPrototypes.meter("Reads", "-", "bar"), SimulatorPrototypes.meter("Output", "1480", "rpm"))
+                : List.of(SimulatorPrototypes.meter("Reads", "49.6", "%"), SimulatorPrototypes.meter("Output", "3.42", "kg/s"))));
+        d.column(left, 10, top, half, Map.of("target", motor ? "8.50" : "50.0"));
+        d.column(right, 18 + half, top, half, motor ? Map.of("low", "890", "high", "2950") : Map.of("low", "0.00", "high", "12.00"));
+        d.footer(2, "Close", "Apply", "°C", "bar", "/s");
+    }
+
+    // ---- The DCS ----
+
+    static void dcsFrame(GuiPrototypes.Door d, int tab, String status, int tone, boolean narrow) {
+        d.title("DCS");
+        d.name("Control room 1", true);
+        String[] tabs = {"Loops", "Tags", "Handles", "Alarms", "Equipment", "Power"};
+        int tw = narrow ? 62 : 84;
+        for (int i = 0; i < tabs.length; i++) d.skin.button(d.c, new Rect(10 + i * (tw + 4), 29, tw, 18), tabs[i], i == tab ? Skin.Press.CURRENT : Skin.Press.REST, false);
+        d.skin.status(d.c, new Rect(10, 59, d.w - 20, 9), d.m.cut(status, d.w - 24), tone);
+    }
+
+    /** A controller as the DCS shows it: mode 0 Hand, 1 Auto, -1 a program with a push button and no single loop. */
+    record Face(String tag, String name, String reads, String value, String unit, String entry, String target, String output, String outputUnit, int mode, String push, String status, int tone) {
+    }
+
+    static void dcsLoops(GuiPrototypes.Door d) {
+        dcsFrame(d, 0, "8 controllers on this data network. 1 alarm active. LIC-0020 has no data link to its reading.", Palette.WARN, false);
+        var faces = List.of(
+                new Face("TIC-0003", "Mix temperature", "Reads", "64.6", "°C", "Hold at", "65.0", "0.643", "", 1, null, "CONTROLLING", Palette.ACCENT),
+                new Face("LIC-0002", "Hot tank level", "Reads", "49.6", "%", "Hold at", "50.0", "3.42", "kg/s", 1, null, "CONTROLLING", Palette.ACCENT),
+                new Face("XC-0005", "Filter changeover", "Drop", "0.51", "bar", "Limit", "0.50", null, "", -1, "Reset", "LATCHED: STANDBY IN LINE", Palette.WARN),
+                new Face("FIC-0011", "Crude charge", "Reads", "50.1", "kg/s", "Hold at", "50.0", "50.0", "kg/s", 1, null, "CONTROLLING", Palette.ACCENT),
+                new Face("PIC-0007", "Drum pressure", "Reads", "2.52", "bar", "Hold at", "2.40", "0.00", "kg/s", 1, null, "LIMITED LOW", Palette.WARN),
+                new Face("M-0003", "P-101 drive", "Reads", "8.48", "bar", "Hold at", "8.50", "1480", "rpm", 1, null, "CONTROLLING", Palette.ACCENT),
+                new Face("TIC-0015", "Heater outlet", "Reads", "362.0", "°C", "Hold at", "365.0", "71.0", "%", 0, null, "HAND", Palette.MUTED),
+                new Face("LIC-0020", "Reflux drum", "Reads", "-", "%", "Hold at", "45.0", "-", "kg/s", 1, null, "NO DATA LINK", Palette.RED));
+        int columns = 4, gap = 6, fw = (d.w - 20 - (columns - 1) * gap) / columns, y = 72, tallest = 0;
+        for (int i = 0; i < faces.size(); i++) {
+            var f = faces.get(i);
+            if (i > 0 && i % columns == 0) {
+                y += tallest + gap;
+                tallest = 0;
+            }
+            var rows = new ArrayList<Column.Row>();
+            rows.add(new Column.Line(f.name(), Palette.TEXT));
+            rows.add(new Column.Field("target", f.entry(), f.unit(), null));
+            rows.add(f.mode() < 0
+                    ? new Column.Buttons(List.of(new Column.Button("push", f.push(), true, null), new Column.Button("open", "Open", true, null)))
+                    : new Column.Buttons(List.of(SimulatorPrototypes.key("hand", "Hand", f.mode() == 0), SimulatorPrototypes.key("auto", "Auto", f.mode() == 1), new Column.Button("open", "Open", true, null))));
+            rows.add(SimulatorPrototypes.meter(f.reads(), f.value(), f.unit()));
+            if (f.output() != null) rows.add(SimulatorPrototypes.meter("Output", f.output(), f.outputUnit()));
+            rows.add(new Column.Line(f.status(), f.tone()));
+            var column = d.column(List.of(new Column.Group(f.tag(), null, rows)), 10 + (i % columns) * (fw + gap), y, fw, Map.of("target", f.target()));
+            tallest = Math.max(tallest, column.bounds().h());
+        }
+        plainFooter(d, true, "Close");
+    }
+
+    static void dcsTags(GuiPrototypes.Door d) {
+        dcsFrame(d, 1, "96 tags on this data network. 1 without a signal.", Palette.WARN, true);
+        int bottom = d.h - 38;
+        kindKeys(d, 72);
+        d.skin.field(d.c, new Rect(d.w - 10 - 170, 72, 170, 16), "", "Find an ID or a name", false);
+        var box = d.well(new Rect(5, 91, d.w - 10, bottom - 91 - 22));
+        var cols = List.of(new Col("ID", 54, false), new Col("Name", 150, false), new Col("Now", 78, true), new Col("Quality", 70, false), new Col("On", 90, false), new Col("Read by", 150, false));
+        var rows = List.of(new String[]{"A-0002", "Water in crude", "0.42 %", "GOOD", "V-103", ""}, new String[]{"F-0031", "Hot valve flow", "5.14 kg/s", "GOOD", "FV-0004", ""},
+                new String[]{"F-0032", "Cold valve flow", "2.86 kg/s", "GOOD", "FV-0005", ""}, new String[]{"L-0007", "Hot tank level", "34.2 %", "GOOD", "V-101", "LIC-0002, TIC-0003"},
+                new String[]{"L-0008", "Cold tank level", "61.0 %", "GOOD", "V-102", ""}, new String[]{"N-0003", "P-101 speed", "1480 rpm", "GOOD", "M-0003", ""},
+                new String[]{"P-0021", "Filter inlet", "4.82 bar", "GOOD", "pipe", "XC-0005"}, new String[]{"P-0022", "Filter outlet", "4.31 bar", "GOOD", "pipe", "XC-0005"},
+                new String[]{"T-0012", "Mix temperature", "64.6 °C", "GOOD", "pipe", "TIC-0003"}, new String[]{"T-0013", "Hot supply", "90.1 °C", "GOOD", "pipe", ""},
+                new String[]{"T-0019", "Stripper feed", "-", "NO SIGNAL", "pipe", "TIC-0015"}, new String[]{"W-0003", "P-101 power", "37.2 kW", "GOOD", "M-0003", ""});
+        table(d, box, cols, rows, -1, new int[]{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Palette.RED, 0});
+        pages(d, bottom - 19, "1 / 8");
+        plainFooter(d, true, "Close");
     }
 
     /** The footer: Close, Apply, Revert, Undo and Redo; the display keys on their tray at the right. */

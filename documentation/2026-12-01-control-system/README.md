@@ -25,6 +25,10 @@ Status: **Planned.** The design waits for the owner's decisions (plan section 15
   the simulator's frame with case 1 and case 2, the small windows, the Simple page, the block list; both themes. The
   sheets are in the worktree's `tmp/control-prototypes/` until the owner picks; no Gradle run, no test.
 
+- 2026-12-01: owner on the first five sheets, "Yes, continue". Sheets 06 to 11 drawn: the reading and handle lists, the
+  Templates page, the Alarms tab, a control valve's and a motor's own Control tab, the DCS's Loops and Tags pages. Not
+  drawn: the DCS's Handles, Alarms, Equipment and Power pages, the substation's page, the composition sensor's page.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
