@@ -471,6 +471,19 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   `BuiltInInputs`' shaft channels. *Candidate*, for the thread to confirm first: shaft units and fluid devices share
   one identity space. Not started: the sub-thread waits for the owner's approval.
 
+- 2026-12-02 (the `control-page` thread's own line): brief 8 (drives and generators, package 4 part 2) built on
+  `claude/control-page-5f7d4a`, one commit a step (two where a step's own tests were fixed): `c1a8f44ea` and
+  `cf8939838` the handle kinds (a run handle takes no loop template); `411cc82c0` and `c432e0900` orders
+  (`DriveOrder`, `ShaftTrains.settings`, `Host.order`, `ControlPlans.driveWrites`); `167533266` the laws
+  (`HoldLaws.drive`, `ControlOutputs.drive`, `ShaftTrains.machine`, `ProgramRun.pair` on a unit; it also holds step 4's
+  world edits, `controlReserved` and `columnTrain`); `4bb40d4a5` the hosts (`BuiltInHosts.drive`, `openHosted` for a
+  unit); `8f07560ea` `control_host` from a machine page and back; `9f86ebf79` and `4bb7e13c4` the screens (the machine
+  page's three tabs, `Held by <name>: <word>`, a valve's tabs off under a running column, a hosted controller named by
+  its host's label, the title by host kind; sheet 12 rendered at 464x254 and 320x240 and looked at; sheet 08's invented
+  holder line dropped); `606fcaffa` `DriveControlGameTests` (compiled, not run); this line and the code guide. The
+  identity space is one (read: one allocator). Every step's picks run recorded and saved (private map); no final
+  lane, no dev client.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -483,12 +496,14 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - Every decision D1 to D9 has the owner's word (2026-12-01; the plan's section 15). From them, still to do: the DCS's
   Trends page (D9), whose sheet is drawn and shown before its brief; the worked cases from real practice (D6) in the
   tutorial chapter.
-- A valve's own controller (brief 7, merged): `HostedValveGameTests` is compiled only and nothing ran in a client.
-  For package 4's next part: on a running column's boundary valve the client still shows the Control and Program
-  tabs, and a press opens nothing; an unnamed valve controller shows on a DCS as `LC-` and eight hex digits, not its
-  valve's ID, and its own screen does not name its valve; a DCS lists a valve controller that was opened and never
-  enabled as an off row. Later parts: drives and the generator's chain; heat units and the pages whose set points
-  become handles.
+- A valve's own controller (brief 7, merged): `HostedValveGameTests` is compiled only and nothing ran in a client. A
+  DCS lists a valve controller that was opened and never enabled as an off row. Its other two open items closed in
+  brief 8.
+- Drives and generators (brief 8, on `claude/control-page-5f7d4a`): `DriveControlGameTests` is compiled only and
+  nothing ran in a client. A prime mover has no own `shaft_speed` channel, so its DRIVE_SPEED is a program's write
+  only; a creative motor's speed order is capped at its own set speed; a run order does not reset a trip or start a
+  gas turbine's stop recovery as the page's Configure does. Later parts: heat units and in-line movers; the pages
+  whose set points become handles.
 - The Program page (brief 5, merged): nothing of it has run in a client, the box selection's round trip least of all;
   `ControlProgramPage` is tested only through the logic moved into `ProgramSession`; edit rights are the simple form's
   (`mayBuild`), and a CHANGED answer cannot tell no access from a moved program without a new server word (review
