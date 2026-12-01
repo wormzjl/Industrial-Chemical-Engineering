@@ -208,6 +208,14 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   expected), run once, recorded, and saved into its private map. The 261 of the closing run keep no load set. The
   briefs' common rules now say: record every larger run and save it into a private map copy.
 
+- 2026-12-01, 20:53: `control-analyser` had steps 1 to 7 committed (`dffc65493`) and none of the main thread's answers:
+  a message to a session whose turn is running waits until that turn ends, and its brief told it not to end its turn.
+  So it ran steps 2 and 3's 628 picks with the thermo edits in (3924 tests, one failure, `EquipmentInfoCoverageTest`
+  wanting a tutorial line for the item model of step 5, since added: its report) and was about to run 362 more. The
+  main thread stopped its turn (`stop_session`; its work was committed) so the three queued answers run: the simple
+  form and the native pair rule, the thermo files back to their content, then one select and one run for all of it.
+  Lesson for briefs: a thread that needs a decision sends the question and ends its turn.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
