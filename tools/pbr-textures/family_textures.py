@@ -29,7 +29,7 @@ faces and up a band, image up is world up. One height field in millimetres per s
   until now the pump's casting sprite). Smooth cast grain only: the split flanges are drawn.
 - compressor_frame: compressor crankcases, crosshead guides, distance pieces and cylinders. Sand-cast grain only.
 - valve_body: valve bodies cast in one piece. Sand-cast grain only.
-- generator_panel: a generator's frame. Flat-bar ribs 250 mm apart, no openings or labels.
+- generator_panel: the stiffened skirt panels of large generators. Flat-bar ribs 250 mm apart, no openings or labels.
 
 Tiled sprites carry only the finish their part has all over: a feature drawn into a sprite tiled by the metre comes back
 on every metre of every face (ROTATING_TEXTURES_REVIEW.md, R1). Features the real part has once are their own sprites,
@@ -43,6 +43,8 @@ stretched once over the face the design places them on (wrap off; their relief l
   foot, a nameplate.
 - valve_arrow (128 x 64, once round a body and once along it, Mesh.band): one raised flow arrow pointing down the
   image, a size boss opposite.
+- generator_box: each face of a generator's top box (terminal box or cooler enclosure), stretched once: the panel's folded
+  rim, two pressed stiffener channels, a bolt row along the rim.
 - intake_screen (bare only): a water intake's wedge-wire screen. Vertical bars with dark slots, two hoop bands."""
 import math
 from pathlib import Path
@@ -311,6 +313,21 @@ def generator_panel():
     return f, True
 
 
+def generator_box():
+    """Stretched once over each face of a generator's top box (its terminal box, or its cooler's enclosure): the panel's
+    folded rim, the panel pressed in from it, two pressed stiffener channels up it, a bolt row along the rim."""
+    f = Face(N, N, GREY, PAINT, 393, grain=2.5)
+    f.rect(1, 1, 63, 63, 2.2, None, None, 1.0, 1.0)              # the folded rim
+    f.rect(5, 5, 59, 59, .6, None, None, 1.5, 1.2)               # the panel, pressed in from it
+    for x0 in (20.0, 41.0):                                      # the stiffener channels
+        f.rect(x0, 6, x0 + 3, 58, 3.4, None, None, .8, 1.0)
+    for k in range(9):                                           # the bolt row along the rim
+        t = 4 + 7 * k
+        for x, y in ((t, 3.0), (t, 61.0), (3.0, t), (61.0, t)):
+            round_bolt(f, x, y, .9, 2.2, grey(214))
+    return f, False
+
+
 def intake_screen():
     f = Face(N, N, SCREEN, STEEL, 383, grain=3.0)
     for y in range(N):
@@ -345,6 +362,7 @@ SPRITES = {
     "valve_body": (valve_body, NEUTRAL, True),
     "valve_arrow": (valve_arrow, NEUTRAL, False, (7.0, 4.7)),
     "generator_panel": (generator_panel, NEUTRAL, False),
+    "generator_box": (generator_box, NEUTRAL, False, (31.0, 31.0)),
     "intake_screen": (intake_screen, None, False),
 }
 

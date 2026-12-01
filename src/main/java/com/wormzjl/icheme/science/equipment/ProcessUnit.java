@@ -587,6 +587,8 @@ public final class ProcessUnit {
     double @org.jetbrains.annotations.Nullable [] serviceAnchor;
     /** The last terminal box a motor drawing drew ({@link #motor}, {@link #largeMotor}): its centre in the frame. */
     double @org.jetbrains.annotations.Nullable [] terminalBox;
+    /** Whether the feed enters {@link #terminalBox} from below, through a gland plate under the box (a generator's terminal box low on its flank). */
+    boolean terminalFromBelow;
     /** Existing governor/service enclosure, in the unit frame; a DATA socket reuses it. */
     double @org.jetbrains.annotations.Nullable [] serviceHousing;
     /**
@@ -1172,6 +1174,8 @@ public final class ProcessUnit {
         box(new double[]{x - tw, tb, t0}, new double[]{x + tw, tt, t1}, ALL_FACES & ~4, Material.SHELL, true);
         if (cooler) volumes.add(Solid.box(new double[]{x - tw + .05, y + r, t0 + .05}, new double[]{x + tw - .05, tt - .05, t1 - .05}));
         box(new double[]{x - tw - .025, tt, t0 - .025}, new double[]{x + tw + .025, tt + .04, t1 + .025}, Material.MOTOR_PLAIN, false);
+        boxPanels(new double[]{x - tw, tb, t0}, new double[]{x + tw, tt, t1}, cooler ? 2 | 16 | 32 : 16 | 32);
+        boxPanels(new double[]{x - tw - .025, tt, t0 - .025}, new double[]{x + tw + .025, tt + .04, t1 + .025}, 8);
         double hz = (t1 - t0) / 2 - .05, cy = (Math.max(tb, y + .75 * r) + tt) / 2, hy = (tt - Math.max(tb, y + .75 * r)) / 2 - .04;
         mesh.fitted(new double[]{x - tw - .003, cy, tm}, new double[]{-1, 0, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0}, hz, hy, Material.MOTOR_PANEL);
         if (!cooler) mesh.fitted(new double[]{x + tw + .003, cy, tm}, new double[]{1, 0, 0}, new double[]{0, 0, -1}, new double[]{0, 1, 0}, hz, hy, Material.MOTOR_PANEL);
@@ -1202,7 +1206,8 @@ public final class ProcessUnit {
             box(new double[]{tx, y - .4 * r, tz - .45 * terminal}, new double[]{x - .85 * r, y + .15 * r, tz + .45 * terminal}, ALL_FACES & ~2, Material.MOTOR_PLAIN, false);
             mesh.fitted(new double[]{tx - .003, y - .125 * r, tz}, new double[]{-1, 0, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0}, .45 * terminal - .04, .275 * r - .04, Material.MOTOR_PANEL);
             box(new double[]{tx + .03, y - .4 * r - .06, tz - .3 * terminal}, new double[]{x - .9 * r, y - .4 * r, tz + .3 * terminal}, ALL_FACES & ~2, Material.MOTOR_PLAIN, false);
-            terminalBox = new double[]{tx, y - .3 * r, tz};
+            terminalBox = new double[]{tx + .08, y - .4 * r - .06, tz};
+            terminalFromBelow = true;
         }
         // The sleeve bearing's oil drain from the drive end, down and along the +x flank.
         if (sleeve) {
@@ -1223,14 +1228,20 @@ public final class ProcessUnit {
         double[] feetAt = t < .5 ? new double[]{f0 + .1 * length, f1 - .1 * length} : new double[]{f0 + .1 * length, (f0 + f1) / 2, f1 - .1 * length};
         for (int side = -1; side <= 1; side += 2)
             for (double zc : feetAt) {
-                extrude(feet(x, y, r, yb, side), zc - ft, zc + ft, Material.MOTOR_PLAIN);
-                box(new double[]{Math.min(x + side * .4 * r, x + side * 1.02 * r), yb, zc - 2.2 * ft}, new double[]{Math.max(x + side * .4 * r, x + side * 1.02 * r), yb + .035, zc + 2.2 * ft}, Material.MOTOR_PLAIN, false);
+                extrude(feet(x, y, r, yb, side), zc - ft, zc + ft, Material.GEARBOX_CASING);
+                box(new double[]{Math.min(x + side * .4 * r, x + side * 1.02 * r), yb, zc - 2.2 * ft}, new double[]{Math.max(x + side * .4 * r, x + side * 1.02 * r), yb + .035, zc + 2.2 * ft}, Material.GEARBOX_CASING, false);
+                for (int k = -1; k <= 1; k += 2)
+                    mesh.nut(Frame.of(new double[]{x + side * .9 * r, yb + .035, zc + k * 1.5 * ft}, 1, 1), Math.max(.015, .025 * r), 0, Math.max(.02, .03 * r), 6, Material.BOLT);
             }
         solids.add(Solid.rod(new double[]{x, y, 0}, 2, zN, zD, 1.04 * r, 0));
         if (beams) {
             volumes.add(Solid.rod(new double[]{x, y, 0}, 2, f0 + .05, f1 - .05, r - .02, 0));
             generatorBase(x, y, r, zN, zD, floor, 0, .78);
-        } else if (yb > floor + .01) box(new double[]{x - .95 * r, floor, zN + .02}, new double[]{x + .95 * r, yb, zD - .02}, Material.STEELWORK, true);
+        } else if (yb > floor + .01) {
+            solids.add(Solid.box(new double[]{x - .95 * r, floor, zN + .02}, new double[]{x + .95 * r, yb, zD - .02}));
+            for (int side = -1; side <= 1; side += 2) iBeam(x + side * .71 * r, Math.min(.15, .3 * r), floor, yb, zN + .02, zD - .02);
+            for (double zc : new double[]{zN + .09, zD - .09}) iBeam(x, .04, floor, yb, zc, zc, .95 * r);
+        }
     }
 
     /** A cast foot's outline across the axis on the {@code side} (-1, +1) of an alternator of radius {@code r} at (x, y): its pad at {@code yb}, its web up to the frame. */
@@ -1311,7 +1322,8 @@ public final class ProcessUnit {
             double zb = zt0 + (zt1 - zt0) * (k + 1) / 4;
             mesh.cylinder(Frame.of(new double[]{bx, 0, zb}, 1, 1), bush, Math.max(y - r, y - .7 * r - .15 - .05 * r), y - .7 * r, 8, Material.GAUGE_SCALE);
         }
-        terminalBox = new double[]{xt, y - .45 * r, (zt0 + zt1) / 2};
+        terminalBox = new double[]{xt + .08, y - .7 * r, zt0 + .1 * (zt1 - zt0)};
+        terminalFromBelow = true;
         // The hydrogen gas control panel beside the non-drive end on the +x side, its gauges facing out.
         double gp = x + rh + .05, gd = Math.max(.15, .4 * terminal - .06 * r - .02), g0 = b0 + .15, g1 = g0 + Math.min(1.4, .3 * length), gt = Math.min(y - r + 1.6, y + .4 * r);
         box(new double[]{gp, y - r, g0}, new double[]{gp + gd, gt, g1}, ALL_FACES & ~4, Material.MOTOR_PLAIN, false);
@@ -1375,6 +1387,8 @@ public final class ProcessUnit {
         else for (double[] hood : new double[][]{{c0, c1}}) {
             box(new double[]{x - hw, hb, hood[0]}, new double[]{x + hw, ht, hood[1]}, ALL_FACES & ~4, Material.SHELL, true);
             box(new double[]{x - hw - .02, ht, hood[0] - .02}, new double[]{x + hw + .02, ht + .035, hood[1] + .02}, Material.MOTOR_PLAIN, false);
+            boxPanels(new double[]{x - hw, hb, hood[0]}, new double[]{x + hw, ht, hood[1]}, 16 | 32);
+            boxPanels(new double[]{x - hw - .02, ht, hood[0] - .02}, new double[]{x + hw + .02, ht + .035, hood[1] + .02}, 8);
             for (int side = -1; side <= 1; side += 2)
                 mesh.fitted(new double[]{x + side * (hw + .003), (y + r + ht) / 2, (hood[0] + hood[1]) / 2}, new double[]{side, 0, 0}, new double[]{0, 0, -side}, new double[]{0, 1, 0}, (hood[1] - hood[0]) / 2 - .06, (ht - y - r) / 2 - .02, Material.MOTOR_PANEL);
             double stub = Math.max(.05, .06 * r);
@@ -1406,7 +1420,8 @@ public final class ProcessUnit {
         double bush = Math.max(.04, .04 * r);
         for (int k = 0; k < 3; k++)
             mesh.cylinder(Frame.of(new double[]{(xt + x - .8 * r) / 2, 0, zt0 + (zt1 - zt0) * (k + 1) / 4}, 1, 1), bush, y - r, y - .85 * r, 8, Material.GAUGE_SCALE);
-        terminalBox = new double[]{xt, y - .6 * r, (zt0 + zt1) / 2};
+        terminalBox = new double[]{xt + .08, y - .85 * r, zt0 + .1 * (zt1 - zt0)};
+        terminalFromBelow = true;
         exciter(x, y, zN, r, exciter, n);
         generatorBase(x, y, r, zN, zD, floor, exciter, .8);
     }
@@ -1423,6 +1438,32 @@ public final class ProcessUnit {
                 mesh.bolts(out, 2 * stub, 1.1 * stub, 1.6 * stub, 1.6 * stub + .03, 1, 4, Material.BOLT);
             }
         }
+    }
+
+    /** A generator box's enclosure panels ({@link Material#GENERATOR_BOX}, stretched once) on its {@code faces} (bits -x, +x, -y, +y, -z, +z), 2 mm proud. */
+    private void boxPanels(double[] lo, double[] hi, int faces) {
+        double xm = (lo[0] + hi[0]) / 2, ym = (lo[1] + hi[1]) / 2, zm = (lo[2] + hi[2]) / 2, hx = (hi[0] - lo[0]) / 2, hy = (hi[1] - lo[1]) / 2, hz = (hi[2] - lo[2]) / 2;
+        if ((faces & 1) != 0) mesh.fitted(new double[]{lo[0] - .002, ym, zm}, new double[]{-1, 0, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0}, hz, hy, Material.GENERATOR_BOX);
+        if ((faces & 2) != 0) mesh.fitted(new double[]{hi[0] + .002, ym, zm}, new double[]{1, 0, 0}, new double[]{0, 0, -1}, new double[]{0, 1, 0}, hz, hy, Material.GENERATOR_BOX);
+        if ((faces & 8) != 0) mesh.fitted(new double[]{xm, hi[1] + .002, zm}, new double[]{0, 1, 0}, new double[]{0, 0, 1}, new double[]{1, 0, 0}, hz, hx, Material.GENERATOR_BOX);
+        if ((faces & 16) != 0) mesh.fitted(new double[]{xm, ym, lo[2] - .002}, new double[]{0, 0, -1}, new double[]{1, 0, 0}, new double[]{0, 1, 0}, hx, hy, Material.GENERATOR_BOX);
+        if ((faces & 32) != 0) mesh.fitted(new double[]{xm, ym, hi[2] + .002}, new double[]{0, 0, 1}, new double[]{-1, 0, 0}, new double[]{0, 1, 0}, hx, hy, Material.GENERATOR_BOX);
+    }
+
+    /** A steel I-beam along z at {@code xc}, its flanges {@code half} either side, from {@code y0} to {@code y1} and {@code z0} to {@code z1}; drawn only. */
+    private void iBeam(double xc, double half, double y0, double y1, double z0, double z1) {
+        double f = Math.min(.03, (y1 - y0) / 6), w = Math.max(.012, .12 * half);
+        box(new double[]{xc - half, y1 - f, z0}, new double[]{xc + half, y1, z1}, Material.STEELWORK, false);
+        box(new double[]{xc - half, y0, z0}, new double[]{xc + half, y0 + f, z1}, ALL_FACES & ~4, Material.STEELWORK, false);
+        box(new double[]{xc - w, y0 + f, z0}, new double[]{xc + w, y1 - f, z1}, ALL_FACES & ~(4 | 8), Material.STEELWORK, false);
+    }
+
+    /** A steel I-beam across x at z from {@code z0} to {@code z1} (its flange width), {@code reach} either side of {@code xc}, from {@code y0} to {@code y1}; drawn only. */
+    private void iBeam(double xc, double web, double y0, double y1, double z0, double z1, double reach) {
+        double f = Math.min(.03, (y1 - y0) / 6), zm = (z0 + z1) / 2;
+        box(new double[]{xc - reach, y1 - f, zm - .07}, new double[]{xc + reach, y1, zm + .07}, Material.STEELWORK, false);
+        box(new double[]{xc - reach, y0, zm - .07}, new double[]{xc + reach, y0 + f, zm + .07}, ALL_FACES & ~4, Material.STEELWORK, false);
+        box(new double[]{xc - reach, y0 + f, zm - web / 3}, new double[]{xc + reach, y1 - f, zm + web / 3}, ALL_FACES & ~(4 | 8), Material.STEELWORK, false);
     }
 
     /** A turbo-generator's exciter {@code exciter} long ahead of its non-drive end {@code zN} (none under 0.1 m): its pedestal with louvred inlets and bolted covers, the drum on it, its end ribbed. */
@@ -1453,7 +1494,10 @@ public final class ProcessUnit {
         double base = y - r, beam = Math.min(BEAM, base - floor);
         for (int side = -1; side <= 1; side += 2) {
             double xf = x + side * at * r;
-            if (beam > .02) box(new double[]{xf - FLANGE_BEAM, base - beam, zN - Math.max(0, exciter) - .05}, new double[]{xf + FLANGE_BEAM, base, zD + .05}, Material.STEELWORK, true);
+            if (beam > .02) {
+                solids.add(Solid.box(new double[]{xf - FLANGE_BEAM, base - beam, zN - Math.max(0, exciter) - .05}, new double[]{xf + FLANGE_BEAM, base, zD + .05}));
+                iBeam(xf, FLANGE_BEAM, base - beam, base, zN - Math.max(0, exciter) - .05, zD + .05);
+            }
             if (base - beam - floor > .05)
                 for (double zp : new double[]{zN + .1, (zN + zD) / 2, zD - .1})
                     box(new double[]{xf - POST / 2, floor, zp - POST / 2}, new double[]{xf + POST / 2, base - beam, zp + POST / 2}, Material.STEELWORK, true);

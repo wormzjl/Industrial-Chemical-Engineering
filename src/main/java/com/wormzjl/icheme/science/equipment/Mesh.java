@@ -146,7 +146,9 @@ public final class Mesh {
          * once over their face.
          */
         GEARBOX_FINS(1, Paint.BODY), GEARBOX_FLANGE(1, Paint.BODY), GEARBOX_COVER(1, Paint.BODY), COMPRESSOR_DOOR(1, Paint.BODY),
-        CABINET_DOOR(1, Paint.BODY), VALVE_ARROW(1, Paint.BODY);
+        CABINET_DOOR(1, Paint.BODY), VALVE_ARROW(1, Paint.BODY),
+        /** Each face of a generator's top box, stretched once: its folded rim, pressed stiffeners, bolt row (GENERATOR_LOOK_REVIEW.md). */
+        GENERATOR_BOX(1, Paint.BODY);
 
         private final double period;
         private final int channel;

@@ -146,6 +146,7 @@
     "compressor_door": "icheme:block/compressor_door",
     "cabinet_door": "icheme:block/cabinet_door",
     "valve_arrow": "icheme:block/valve_arrow",
+    "generator_box": "icheme:block/generator_box",
     "duct_flat": "icheme:block/duct_flat",
     "conveyor_flat": "icheme:block/conveyor_flat",
     "fan_housing_flat": "icheme:block/fan_housing_flat",
@@ -163,6 +164,7 @@
     "compressor_door_flat": "icheme:block/compressor_door_flat",
     "cabinet_door_flat": "icheme:block/cabinet_door_flat",
     "valve_arrow_flat": "icheme:block/valve_arrow_flat",
+    "generator_box_flat": "icheme:block/generator_box_flat",
     "generator_panel_flat": "icheme:block/generator_panel_flat",
     "particle": "icheme:block/vessel_shell"
   }

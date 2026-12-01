@@ -83,8 +83,8 @@ rows move; S1's case at the shaft end and S2's -x terminal box share in them. Th
 |---|---|---|---|
 | 0.75 kW | 2 2 2 -> 3 2 2 (S1, approved) | 5, 0 -> 4, 0 | 1,1,1 -> 0,1,1 |
 | 10 MW four-pole | 5 4 5 | 65, 3 -> 63, 2 | 4,1,2 -> 1,1,4 |
-| 20 MW four-pole | 5 5 6 | 107, 3 -> 107, 3 | 4,1,2 -> 0,1,5 |
-| 200 MW four-pole | 7 8 9 -> 7 7 9 | 297, 64 -> 242, 45 | 6,1,4 -> 0,1,8 |
+| 20 MW four-pole | 5 5 6 | 107, 3 -> 105, 3 | 4,1,2 -> 0,1,5 |
+| 200 MW four-pole | 7 8 9 -> 7 7 9 | 297, 64 -> 239, 45 | 6,1,4 -> 0,1,8 |
 | 400 MW four-pole (hydrogen-cooled) | 8 8 11 -> 8 7 11 | 402, 104 -> 387, 78 | 7,1,4 -> 0,1,10 |
 
 The 200 and 400 MW boxes lose their top row: their coolers are in the frame. Their bottom corner does not move.
@@ -96,6 +96,18 @@ enclosure, two coolers); in the frame (Siemens SGen-1000A, 180 to 370 MVA) or un
 pass the ~4.5 m transport height. With the game's frames the height with the box is 1.3 frame diameters (four-pole) and
 1.16 stator diameters (two-pole): 4.5 m at about 63 MW and 190 MW. Owner: "ok" to 5 MW, 80 MW four-pole, 200 MW two-pole,
 one box.
+
+## Support, box texture and the feed (owner: "support and the box needs better texture", "and a glitch")
+
+- The top box (terminal box or cooler) and the two-pole hood: `GENERATOR_BOX`, a new sprite stretched once over each
+  face (`tools/pbr-textures/family_textures.py`: the panel's folded rim, two pressed stiffener channels, a bolt row),
+  on the top and the ends, and on the cooler's +x side behind its headers; the -x side keeps its bolted cover.
+- The feet: the cast finish (`GEARBOX_CASING`, sand-cast grain) and two anchor nuts on each pad.
+- The base frame's beams and the small set's stool: steel I-beams (flanges and web), the collision boxes unchanged.
+- The glitch: the FE feed from the service case climbed the terminal box's face and crossed its bolted cover. A
+  generator's terminal box low on its flank now takes the feed from below through its gland plate
+  (`ProcessUnit.terminalFromBelow`, `EquipmentServices.run`: the route under the case only, its last leg up into the
+  plate). The 20 and 200 MW rows lose two and three cells of the old feed.
 
 ## Tests
 

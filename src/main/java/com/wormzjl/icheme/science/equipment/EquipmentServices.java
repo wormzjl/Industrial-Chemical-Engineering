@@ -874,7 +874,7 @@ public final class EquipmentServices {
                     for (int i = 1; i < points.size(); i++) tube(mesh, points.get(i - 1), points.get(i));
                 }
             }
-            case MOTOR, GENERATOR -> run(mesh, p, t.point(unit.terminalBox));
+            case MOTOR, GENERATOR -> run(mesh, p, t.point(unit.terminalBox), unit.terminalFromBelow);
             case STEAM_TURBINE, BATCH_STILL, FLUID_CONVERTER, GAS_CONVERTER -> {
                 var b = unit.serviceHousing;
                 var lo = t.point(Arrays.copyOfRange(b, 0, 3));
@@ -885,18 +885,24 @@ public final class EquipmentServices {
         }
     }
 
+    /** A conduit from the case's back to {@code target}, by the first free route ({@link #run(Mesh, Place, double[], boolean)}). */
+    private static void run(Mesh mesh, Place p, double[] target) {
+        run(mesh, p, target, false);
+    }
+
     /**
      * A conduit from the case's back, high on its FE side, to {@code target}: straight back, then behind the case, under it
-     * or over it to the target's station and across to it, the first of these that stays out of both glands' room.
+     * or over it to the target's station and across to it, the first of these that stays out of both glands' room. Where
+     * {@code fromBelow} (a gland plate under a terminal box) it runs under, below the target, and rises into it.
      */
-    private static void run(Mesh mesh, Place p, double[] target) {
+    private static void run(Mesh mesh, Place p, double[] target, boolean fromBelow) {
         var offset = sub(target, p.centre());
         double fs = -p.dataSide(), side = dot(offset, p.s()), ahead = dot(offset, p.n()), back = -CASE_DEPTH / 2 - FEED_OUT, up = target[1] - p.centre()[1];
-        double over = Math.max(up, CASE_HEIGHT / 2 + HOOD + .15), under = Math.min(up, -CASE_HEIGHT / 2 - .15);
+        double over = Math.max(up, CASE_HEIGHT / 2 + HOOD + .15), under = Math.min(fromBelow ? up - .2 : up, -CASE_HEIGHT / 2 - .15);
         var start = List.of(p.at(-CASE_DEPTH / 2, fs * .09, .1), p.at(back, fs * .09, .1));
         var routes = new ArrayList<List<double[]>>();
-        if (ahead <= back) routes.add(List.of(p.at(back, fs * .09, up), p.at(back, side, up), target));
-        for (double y : up < 0 ? new double[] {under, over} : new double[] {over, under})
+        if (ahead <= back && !fromBelow) routes.add(List.of(p.at(back, fs * .09, up), p.at(back, side, up), target));
+        for (double y : fromBelow ? new double[] {under} : up < 0 ? new double[] {under, over} : new double[] {over, under})
             routes.add(List.of(p.at(back, fs * .09, y), p.at(ahead, fs * .09, y), p.at(ahead, side, y), target));
         double reach = CASE_WIDTH / 2 + SOCKET_OUT + GLAND_TIP + GLAND_ROOM, across = GLAND_RADIUS + .01 + FEED;
         var rooms = List.of(p.box(-across, across, -reach, -CASE_WIDTH / 2, -across, across), p.box(-across, across, CASE_WIDTH / 2, reach, -across, across));
