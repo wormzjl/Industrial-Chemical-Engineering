@@ -45,11 +45,13 @@ package com.wormzjl.icheme.network;
  * {@code icheme-29} (batch 2026-11-28-engine-equipment-tweaks; {@code icheme-28} is the port-lines batch's, on its branch): the heat page's Clean payload ({@code fluid_clean}) and the
  * column Operation page's {@code CLEAN} action are removed.
  * {@code icheme-30} (the merge of {@code main} 0.37.3 into batch 2026-11-27-port-lines-and-desalter-unit): the two together,
- * the desalter's design and commands of {@code icheme-28} without the Clean payload and action of {@code icheme-29}.</p>
+ * the desalter's design and commands of {@code icheme-28} without the Clean payload and action of {@code icheme-29}.
+ * {@code icheme-31} (batch 2026-12-01-control-system, brief 5; the owner waived its reservation on {@code main}): a control
+ * box's program edit ({@code control_program_edit}) and a push block's press ({@code control_program_press}).</p>
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-30";
+    public static final String VERSION = "icheme-31";
 
     private NetworkProtocol() {
     }

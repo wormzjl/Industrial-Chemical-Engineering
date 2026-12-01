@@ -5,9 +5,11 @@ import com.wormzjl.icheme.runtime.fluid.*;
 import com.wormzjl.icheme.runtime.instrument.*;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.world.inventory.AlarmBeaconMenu;
+import com.wormzjl.icheme.world.inventory.ControlMenuCommands;
 import com.wormzjl.icheme.world.inventory.ControlPanelMenu;
 import com.wormzjl.icheme.world.level.block.entity.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 
 import java.util.*;
@@ -40,6 +42,8 @@ public final class ControlService {
     private final ControlAlarms alarms;
     private long driveRevision = -1;
     private final ArrayDeque<Edit> edits = new ArrayDeque<>();
+    /** The boxes an operator pressed a push block of at this cadence's edits: due at it (brief 5). */
+    private final Set<UUID> pressed = new HashSet<>();
     /** The cadence's inputs, kept for the decision points until the next cadence (the bus changes only there); null before the first. */
     private Map<UUID, ControlInput> inputs;
     /** The islands that committed since the last decision point ({@link #committed}); the boxes on them are due there (brief 4). */
@@ -64,8 +68,12 @@ public final class ControlService {
         }
     };
 
-    /** A queued edit of a box: its settings form, or (brief 3) its program change. */
-    private record Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program) {}
+    /**
+     * A queued edit of a box: its settings form, or (brief 3) its program change, or (brief 5) an operator's press of a push
+     * block ({@code press}, its block id), which checks no revision.
+     */
+    private record Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program,
+                        String press) {}
 
     /** A program edit's program: {@code next}, null to drop it. */
     private record Change(ProgramFacts next) {}
@@ -114,7 +122,7 @@ public final class ControlService {
         hosts = new ControlHosts(world, facts);
         plans = new ControlPlans(world);
         law = new ControlLaw(world, hosts, plans);
-        publication = new ControlPublication(world, facts, hosts);
+        publication = new ControlPublication(world, facts, hosts, law::values);
         alarms = new ControlAlarms(world::serverLevel, facts, hosts);
     }
 
@@ -413,7 +421,44 @@ public final class ControlService {
     }
 
     public void edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings) {
-        admit(new Edit(menu, sequence, id, revision, settings, null));
+        admit(new Edit(menu, sequence, id, revision, settings, null, null));
+    }
+
+    /**
+     * Box {@code id}'s program edit as the wire carries it (brief 5): {@code program} its saved form, null to drop the program. A
+     * tag that does not load is answered {@link #DAMAGED_PROGRAM} at once, never thrown.
+     */
+    public void programTag(ControlPanelMenu menu, long sequence, UUID id, long revision, CompoundTag program) {
+        if (program == null) program(menu, sequence, id, revision, (ProgramFacts) null);
+        else {
+            var next = read(menu.commands(), sequence, revision, program);
+            if (next != null) program(menu, sequence, id, revision, next);
+        }
+    }
+
+    /** The answer to a program edit whose tag does not load. */
+    public static final String DAMAGED_PROGRAM = "DAMAGED PROGRAM";
+
+    /**
+     * The program a wire's tag holds ({@link ProgramFacts#load}); where it does not load, null, and request {@code sequence} is
+     * answered {@link #DAMAGED_PROGRAM} through {@code commands}.
+     */
+    static ProgramFacts read(ControlMenuCommands commands, long sequence, long revision, CompoundTag program) {
+        try {
+            return ProgramFacts.load(program);
+        } catch (IllegalArgumentException damaged) {
+            if (commands.begin(sequence)) commands.answer(sequence, revision, DAMAGED_PROGRAM);
+            return null;
+        }
+    }
+
+    /**
+     * An operator's press of push block {@code block} of box {@code id}'s running program (brief 5): queued with the edits; at the
+     * cadence it is pending in the box's memory and the box is due, answered {@code APPLIED}, or {@link ProgramRun#NO_SUCH_BLOCK}
+     * where the box runs no program holding that push block.
+     */
+    public void press(ControlPanelMenu menu, long sequence, UUID id, String block) {
+        admit(new Edit(menu, sequence, id, -1, null, null, block));
     }
 
     /**
@@ -422,7 +467,7 @@ public final class ControlService {
      * compile against what the box's cables reach now, and hold each claim once.
      */
     public void program(ControlPanelMenu menu, long sequence, UUID id, long revision, ProgramFacts next) {
-        admit(new Edit(menu, sequence, id, revision, null, new Change(next)));
+        admit(new Edit(menu, sequence, id, revision, null, new Change(next), null));
     }
 
     /** Queues {@code edit}, or answers it at once: CHANGED where its menu may not edit that box, BUSY where the queue is full. */
@@ -579,9 +624,15 @@ public final class ControlService {
         started = true;
         knownPanels = panels;
         knownHeld = held;
-        var boxes = ControlDue.atCadence(facts.panels(), held, sensors, statuses, changed, due);
+        var boxes = new ArrayList<>(ControlDue.atCadence(facts.panels(), held, sensors, statuses, changed, due));
         var ids = new HashSet<UUID>();
         for (var panel : boxes) ids.add(panel.id());
+        // A box an operator pressed a push block of is due at this cadence too (brief 5).
+        for (var id : pressed) {
+            var panel = facts.panel(id);
+            if (panel != null && ids.add(id) && ControlDue.running(panel, held.contains(id))) boxes.add(panel);
+        }
+        pressed.clear();
         var readings = readings(sensors, boxes, true);
         runControllers(sensors, readings, ids, true);
         alarms.run(sensors, readings);
@@ -597,9 +648,16 @@ public final class ControlService {
             var edit = edits.removeFirst();
             var panel = facts.panel(edit.id());
             var commands = edit.menu().commands();
-            if (!accessible(edit.menu().panel(), edit.id()) || panel == null || panel.dcs()
-                    || facts.heldPanel(edit.id()) || !commands.matches(edit.id(), edit.revision(), panel.revision())) {
+            if (!accessible(edit.menu().panel(), edit.id()) || panel == null || panel.dcs() || facts.heldPanel(edit.id())
+                    || edit.press() == null && !commands.matches(edit.id(), edit.revision(), panel.revision())) {
                 commands.answer(edit.sequence(), panel == null ? -1 : panel.revision(), ColumnCommands.CHANGED);
+                continue;
+            }
+            if (edit.press() != null) {
+                // An operator's press (brief 5): pending in the box's memory, the box due at this cadence.
+                boolean held = panel.program() != null && law.press(panel, edit.press());
+                if (held) pressed.add(panel.id());
+                commands.answer(edit.sequence(), panel.revision(), held ? ColumnCommands.APPLIED : ProgramRun.NO_SUCH_BLOCK);
                 continue;
             }
             var prior = accepted.settings(edit.id());

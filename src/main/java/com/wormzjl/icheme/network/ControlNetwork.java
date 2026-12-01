@@ -59,6 +59,59 @@ public final class ControlNetwork {
         }
     }
 
+    /**
+     * A box's program edit from its Program page (control system brief 5): the program's saved form
+     * ({@code ProgramFacts.save()}), absent to drop the program so the settings act again. Queued and answered as {@link Edit}.
+     */
+    public record ProgramEdit(int menu, long sequence, UUID panel, long revision, @org.jetbrains.annotations.Nullable CompoundTag program)
+            implements CustomPacketPayload {
+        public static final Type<ProgramEdit> TYPE = ControlNetwork.type("control_program_edit");
+        public static final StreamCodec<RegistryFriendlyByteBuf, ProgramEdit> CODEC =
+                StreamCodec.of(
+                        (b, p) -> {
+                            b.writeVarInt(p.menu);
+                            b.writeVarLong(p.sequence);
+                            b.writeUUID(p.panel);
+                            b.writeLong(p.revision);
+                            b.writeBoolean(p.program != null);
+                            if (p.program != null) b.writeNbt(p.program);
+                        },
+                        b -> {
+                            int menu = b.readVarInt();
+                            long sequence = b.readVarLong();
+                            var panel = b.readUUID();
+                            long revision = b.readLong();
+                            var program = b.readBoolean() ? Objects.requireNonNull(b.readNbt()) : null;
+                            return new ProgramEdit(menu, sequence, panel, revision, program);
+                        });
+
+        @Override
+        public Type<ProgramEdit> type() {
+            return TYPE;
+        }
+    }
+
+    /** An operator's press of a push block of a box's running program (control system brief 5), by the block's id. */
+    public record ProgramPress(int menu, long sequence, UUID panel, String block) implements CustomPacketPayload {
+        /** The longest block id ({@code Block.checkId}). */
+        public static final int MAX_BLOCK = 16;
+        public static final Type<ProgramPress> TYPE = ControlNetwork.type("control_program_press");
+        public static final StreamCodec<RegistryFriendlyByteBuf, ProgramPress> CODEC =
+                StreamCodec.of(
+                        (b, p) -> {
+                            b.writeVarInt(p.menu);
+                            b.writeVarLong(p.sequence);
+                            b.writeUUID(p.panel);
+                            b.writeUtf(p.block, MAX_BLOCK);
+                        },
+                        b -> new ProgramPress(b.readVarInt(), b.readVarLong(), b.readUUID(), b.readUtf(MAX_BLOCK)));
+
+        @Override
+        public Type<ProgramPress> type() {
+            return TYPE;
+        }
+    }
+
     public record View(int menu, UUID panel, CompoundTag data) implements CustomPacketPayload {
         public static final Type<View> TYPE = ControlNetwork.type("control_view");
         public static final StreamCodec<RegistryFriendlyByteBuf, View> CODEC =
@@ -239,6 +292,26 @@ public final class ControlNetwork {
                                                                 p.revision,
                                                                 p.settings));
                 });
+        // The Program page (control system brief 5, icheme-31): a program edit and a push block's press, queued as Edit is.
+        r.playToServer(
+                ProgramEdit.TYPE,
+                ProgramEdit.CODEC,
+                (p, c) -> {
+                    if (c.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof ControlPanelMenu menu
+                            && menu.containerId == p.menu)
+                        FluidWorldAuthority.find(player.server)
+                                .ifPresent(w -> w.controls().programTag(menu, p.sequence, p.panel, p.revision, p.program));
+                });
+        r.playToServer(
+                ProgramPress.TYPE,
+                ProgramPress.CODEC,
+                (p, c) -> {
+                    if (c.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof ControlPanelMenu menu
+                            && menu.containerId == p.menu)
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().press(menu, p.sequence, p.panel, p.block));
+                });
         r.playToServer(
                 Browse.TYPE,
                 Browse.CODEC,
@@ -319,6 +392,15 @@ public final class ControlNetwork {
 
     public static void edit(int menu, long sequence, UUID panel, long revision, ControlSettings settings) {
         PacketDistributor.sendToServer(new Edit(menu, sequence, panel, revision, settings));
+    }
+
+    /** Sends a box's program edit: {@code program} its saved form, null to drop it. */
+    public static void program(int menu, long sequence, UUID panel, long revision, @org.jetbrains.annotations.Nullable CompoundTag program) {
+        PacketDistributor.sendToServer(new ProgramEdit(menu, sequence, panel, revision, program));
+    }
+
+    public static void press(int menu, long sequence, UUID panel, String block) {
+        PacketDistributor.sendToServer(new ProgramPress(menu, sequence, panel, block));
     }
 
     public static void selectColumn(int menu, long host) {
