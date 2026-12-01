@@ -491,8 +491,24 @@ public class OperationColumnTest {
                 List.of(new OperationView.Carrier("crude_pc11", List.of(new OperationView.Share("sulfur", .031), new OperationView.Share("nickel", 7e-5)), false)));
         var view = loaded(designs().getLast()).withReadings(List.of(distillate, bottoms), null, null).withContents(List.of(tagged));
         int width = 420;
+        java.util.function.Function<String, String> names = id -> ProcessUi.materialName(catalog.name(id), InformationDetail.NORMAL);
+        var bottomsKey = new OperationReadouts.StreamKey(OperationView.CompositionKind.BOTTOMS, 0);
+        // Folded by default (owner, 2026-12-01): the heading alone until the player opens it.
+        var folded = OperationReadouts.layout(Page.COMPOSITIONS, view, UNITS.getFirst(), t, width, M, InformationDetail.NORMAL, Group.OUTPUT, names);
+        var foldedBox = new Rect(0, 0, width, folded.height());
+        var foldedWords = new Painted(foldedBox);
+        folded.draw(foldedWords, foldedBox, 0, M);
+        assertEquals(1, foldedWords.words.stream().filter(word -> word.text().equals("Contents")).count(), "the bottoms' Contents heading");
+        assertFalse(foldedWords.has("Sulfur"), "no Contents row while folded");
+        OperationReadouts.StreamAction opens = null;
+        for (int y = 0; y < folded.height() && opens == null; y++) {
+            var action = folded.actionAt(foldedBox, 0, 20, y);
+            if (action != null && action.fold()) opens = action;
+        }
+        assertNotNull(opens, "its heading opens it");
+        assertEquals(bottomsKey, opens.stream());
         var reading = OperationReadouts.layout(Page.COMPOSITIONS, view, UNITS.getFirst(), t, width, M,
-                InformationDetail.NORMAL, Group.OUTPUT, id -> ProcessUi.materialName(catalog.name(id), InformationDetail.NORMAL));
+                InformationDetail.NORMAL, Group.OUTPUT, names, null, java.util.Map.of(), java.util.Set.of(bottomsKey), false, ColumnComposition::of);
         var box = new Rect(0, 0, width, reading.height());
         var painted = new Painted(box);
         reading.draw(painted, box, 0, M);
@@ -1153,7 +1169,7 @@ public class OperationColumnTest {
         assertEquals(view.bottom(), view.withReadings(List.of(), null, null).bottom());
 
         var drawn = draw(Page.INTEGRITY, view, u, t);
-        assertTrue(drawn.y("Wall attack") < drawn.y("Reactions"), "the reactions after the corrosion");
+        assertTrue(drawn.y("Reactions") < drawn.y("Wall attack"), "the corrosion closes the page (owner, 2026-12-01)");
         assertTrue(drawn.has("Chloride hydrolysis") && drawn.has("Sump residence"));
         assertFalse(draw(Page.INTEGRITY, idle, u, t).has("Reactions"), "no Reactions table without a unit");
         for (var page : Page.values()) if (page != Page.INTEGRITY) assertFalse(draw(page, view, u, t).has("Reactions"), page + " holds no Reactions table");

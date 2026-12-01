@@ -22,7 +22,7 @@ public final class ExchangerOverview {
     public record Input(Side inspected, Readings readings, @Nullable Trim trim, TemperatureUnit temperature,
                         PressureUnit pressure, FlowRateUnit flow) {}
 
-    public record Readings(@Nullable Double inletKelvin, @Nullable Double outletKelvin, @Nullable Double dutyWatt,
+    public record Readings(@Nullable Double inletKelvin, @Nullable Double outletKelvin, @Nullable Double massFlow, @Nullable Double dutyWatt,
                            @Nullable Double pressureDropPa, @Nullable Double fouling, @Nullable FluidView.Integrity wall) {}
 
     /** Selector and mode follow the draft. Bypass readings refer to the last accepted interval. */
@@ -46,6 +46,10 @@ public final class ExchangerOverview {
         rows.add(new Column.Group(texts.get(KEY + sideKey(input.inspected(), "readings")), null, List.of(
                 temperature("outlet_temperature", readings.outletKelvin(), temperature, texts),
                 temperature("inlet_temperature", readings.inletKelvin(), temperature, texts),
+                // The side's flow beside its temperatures (owner, 2026-12-01).
+                new Column.Reading("reading:flow", texts.get("overview.flow_rate"),
+                        present(readings.massFlow(), rate -> DeviceMeters.value(input.flow().display(rate))), input.flow().unit("kg"),
+                        texts.get("overview.flow_rate.hint")),
                 new Column.Reading("reading:duty", texts.get("heat_target.duty"),
                         present(readings.dutyWatt(), watts -> DeviceMeters.value(watts / 1000)), "kW", dutyHint),
                 new Column.Reading("reading:pressure_drop", texts.get(KEY + "pressure_drop"),

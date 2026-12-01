@@ -40,7 +40,7 @@ class CoolingOverviewTest {
         assertEquals(List.of("heat_group.control", "overview.cooling.key_data", "device_group.readings",
                 "heat_acting.fans", "overview.cooling.fouling", "overview.corrosion"),
                 manual.stream().map(Column.Group.class::cast).map(Column.Group::title).toList());
-        assertEquals(List.of("reading:inlet_temperature", "reading:outlet_temperature", "reading:inlet_pressure", "reading:duty",
+        assertEquals(List.of("reading:inlet_temperature", "reading:outlet_temperature", "reading:flow", "reading:inlet_pressure", "reading:duty",
                         "reading:pressure_drop", "reading:fan_speed_actual", "reading:fan_power",
                         "fouling:rf", "wall:rate", "wall:used", "wall:life"),
                 readingKeys(manual));

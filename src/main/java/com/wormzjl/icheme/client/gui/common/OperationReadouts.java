@@ -151,15 +151,19 @@ public final class OperationReadouts {
         }
     }
 
-    /** A slot in readout content coordinates. A non-Copy action with no phase selects the whole sample. */
-    public record StreamAction(@Nullable StreamKey stream, @Nullable CompositionPhase phase, boolean copy, boolean active, Rect slot, String hint) {
+    /**
+     * A slot in readout content coordinates. A non-Copy action with no phase selects the whole sample; {@code fold} opens or
+     * closes the stream's Contents.
+     */
+    public record StreamAction(@Nullable StreamKey stream, @Nullable CompositionPhase phase, boolean copy, boolean active, Rect slot, String hint,
+                               boolean fold) {
         private static @Nullable StreamAction from(@Nullable CompositionCard.Action<StreamKey, CompositionPhase> action) {
             return action == null ? null : new StreamAction(action.key(), action.phase(), action.copy(),
-                    action.active(), action.slot(), action.hint());
+                    action.active(), action.slot(), action.hint(), action.fold());
         }
 
         private CompositionCard.Action<StreamKey, CompositionPhase> cardAction() {
-            return new CompositionCard.Action<>(stream, phase, copy, active, slot, hint);
+            return new CompositionCard.Action<>(stream, phase, copy, active, slot, hint, fold);
         }
     }
 
@@ -287,6 +291,14 @@ public final class OperationReadouts {
                                  InformationDetail detail, Group group, Function<String, String> componentName,
                                  @Nullable AssemblyDiagram diagram, Map<StreamKey, CompositionPhase> selections,
                                  boolean compact, Function<Composition, ColumnComposition> samples) {
+        return layout(page, v, u, t, width, m, detail, group, componentName, diagram, selections, java.util.Set.of(), compact, samples);
+    }
+
+    /** {@code open}: the streams whose Contents the player opened; every other stream's stand folded. */
+    public static Reading layout(Page page, OperationView v, Units u, Texts t, int width, Measure m,
+                                 InformationDetail detail, Group group, Function<String, String> componentName,
+                                 @Nullable AssemblyDiagram diagram, Map<StreamKey, CompositionPhase> selections,
+                                 java.util.Set<StreamKey> open, boolean compact, Function<Composition, ColumnComposition> samples) {
         var tables = new ArrayList<Table>();
         String hint = "";
         switch (page) {
@@ -310,8 +322,9 @@ public final class OperationReadouts {
                 // The whole stream's Contents under each stream's composition, a carrier's own tags on its row's hover (the owner, 2026-11-22).
                 var cards = streams.map(samples).map(sample -> {
                     var contents = ContentsTable.of(v.contents(sample.stream().kind(), sample.stream().index()));
-                    return composition(sample, u, t, componentName, componentOrder, diagram, selections)
-                            .withContents(ContentsTable.table(contents, tr), id -> ContentsTable.carrierHint(contents, id, componentName.apply(id), tr));
+                    var card = composition(sample, u, t, componentName, componentOrder, diagram, selections);
+                    return card.withContents(ContentsTable.table(contents, tr), id -> ContentsTable.carrierHint(contents, id, componentName.apply(id), tr),
+                            open.contains(card.key()));
                 }).toList();
                 if (!cards.isEmpty()) return new Reading(CompositionCard.layout(cards, width, m, compact), hint);
                 tables.add(new Table(List.<String[]>of(new String[]{t.get(KEY + "composition.no_streams")})));
@@ -325,12 +338,13 @@ public final class OperationReadouts {
                 hint = t.get(KEY + "readout.integrity.hint");
                 tables.add(new Table(OperationColumn.fouling(v, t)));
                 addConditionTable(tables, v.conditions().stream().filter(a -> a.condition() == Condition.TRAYS_FOULED).toList(), t);
-                tables.add(new Table(OperationColumn.corrosion(v, t)));
-                addConditionTable(tables, v.conditions().stream()
-                        .filter(a -> a.condition() != Condition.TRAYS_FOULED && page(a.condition()) == page).toList(), t);
                 // The column's reactions (WP9 P3 of batch 2026-11-16-solute-reaction-system): the sour water's pH, the bottom's site.
                 var reactions = OperationColumn.reactions(v, t);
                 if (!reactions.isEmpty()) tables.add(new Table(reactions));
+                // The wall closes the page, as Corrosion closes every pane (owner, 2026-12-01).
+                tables.add(new Table(OperationColumn.corrosion(v, t)));
+                addConditionTable(tables, v.conditions().stream()
+                        .filter(a -> a.condition() != Condition.TRAYS_FOULED && page(a.condition()) == page).toList(), t);
             }
             case SOLVER -> {
                 hint = t.get(KEY + "readout.solver.hint");

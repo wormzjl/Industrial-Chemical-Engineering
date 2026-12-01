@@ -20,8 +20,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class ExchangerOverviewTest {
     private static final Measure FONT = Measure.fixed(6);
     private static final HeatControlColumn.Texts KEYS = (key, args) -> key;
-    private static final ExchangerOverview.Readings WAITING = new ExchangerOverview.Readings(null, null, null, null, null, null);
-    private static final ExchangerOverview.Readings RUNNING = new ExchangerOverview.Readings(375.15, 419.95,
+    private static final ExchangerOverview.Readings WAITING = new ExchangerOverview.Readings(null, null, null, null, null, null, null);
+    private static final ExchangerOverview.Readings RUNNING = new ExchangerOverview.Readings(375.15, 419.95, 4.2,
             630_000.0, 22_000.0, .00018, new FluidView.Integrity(.012, .05, "sulfidation", null, "carbon_steel"));
 
     @Test
@@ -44,7 +44,7 @@ class ExchangerOverviewTest {
         assertEquals("trimTemperature", target.key());
         assertEquals("overview.exchanger.shell_temperature", target.label());
 
-        assertEquals(List.of("reading:outlet_temperature", "reading:inlet_temperature", "reading:duty", "reading:pressure_drop"),
+        assertEquals(List.of("reading:outlet_temperature", "reading:inlet_temperature", "reading:flow", "reading:duty", "reading:pressure_drop"),
                 group(rows, 1).stream().map(Column.Reading.class::cast).map(Column.Reading::key).toList());
         assertEquals("146.8", reading(rows, "reading:outlet_temperature").value());
         assertEquals("22.0000", reading(rows, "reading:pressure_drop").value());
@@ -66,6 +66,7 @@ class ExchangerOverviewTest {
         assertEquals("0.0", reading(rows, "bypass:flow").value());
         assertEquals("—", reading(rows, "bypass:share").value());
         assertEquals("—", reading(rows, "reading:outlet_temperature").value());
+        assertEquals("—", reading(rows, "reading:flow").value());
         assertEquals("—", reading(rows, "reading:pressure_drop").value());
 
         var unfitted = rows(WAITING, null, KEYS);

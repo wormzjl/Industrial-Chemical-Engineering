@@ -370,9 +370,9 @@ final class ViewBuilder {
             var tank=TankOutlets.tank(authority.model,snapshot.graph(),nodeIndex,result);
             if(active!=null) {
                 var device=active.device();
-                // Each leaving stream's contents by the engine's donor rule (the contents display): the committed stock and the accepted stream, no flash.
-                tank=tank.withNozzles(TankOutlets.withContents(TankOutlets.nozzles(device,nodeIndex,ix,contacts,contact->authority.registry.nozzleAttached(device,contact)),
-                        authority.contentsAxis,snapshot.graph().reservoirs().get(nodeIndex),authority.componentNames));
+                // Each stream's contents by the engine's donor rule (the contents display): the committed stock and the accepted stream, no flash.
+                tank=tank.withNozzles(TankOutlets.nozzles(device,nodeIndex,ix,contacts,contact->authority.registry.nozzleAttached(device,contact),
+                        authority.contentsAxis,authority.componentNames));
             }
             view=view.withOutlets(TankOutlets.of(authority.model,snapshot.graph(),nodeIndex,result,PhysicalFluidTopology.faces(contacts)))
                     .withTank(tank).withStatus(withVesselReleases(status,tank));
@@ -546,7 +546,7 @@ final class ViewBuilder {
             PassiveNetwork.Pipe line=null;int end=-1;
             if(at!=null)for(int i:ix.incident(at)){line=ix.snapshot.graph().pipes().get(i);end=line.first()==at?0:1;break;}
             if(line==null){nozzles.add(TankOutlets.unavailable(contact,authority.registry.nozzleAttached(device,contact)));continue;}
-            nozzles.add(TankOutlets.nozzleSample(contact,true,end==0?line.firstPort():line.secondPort(),at,ix,line,true));
+            nozzles.add(TankOutlets.nozzleSample(contact,true,end==0?line.firstPort():line.secondPort(),at,ix,line,true,authority.contentsAxis,authority.componentNames));
             var outlet=TankOutlets.outlet(line,end,ix.snapshot.lastResult().orElse(null),weights,head,port.face());
             outlets.add(outlet);flow+=outlet.massFlow();
         }
@@ -576,7 +576,8 @@ final class ViewBuilder {
                 if (contact == null) continue;
                 var port = pipe.first() == node ? pipe.firstPort() : pipe.secondPort();
                 // The hydraulic end of a stack is its tip. Its inlet has no published pressure of its own.
-                samples.put(contact, TankOutlets.nozzleSample(contact, true, port, node, index, pipe, !device.atmospheric()));
+                samples.put(contact, TankOutlets.nozzleSample(contact, true, port, node, index, pipe, !device.atmospheric(),
+                        authority.contentsAxis, authority.componentNames));
             }
         }
         var nozzles = new ArrayList<FluidView.VesselNozzle>();

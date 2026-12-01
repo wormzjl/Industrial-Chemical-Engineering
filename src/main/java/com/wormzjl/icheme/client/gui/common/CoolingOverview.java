@@ -93,6 +93,8 @@ public final class CoolingOverview {
         return new Column.Group(texts.get(KEY + "key_data"), null, List.of(
                 temperature("inlet_temperature", KEY + "inlet_temperature", flowingTemperature(inlet), unit, texts),
                 temperature("outlet_temperature", KEY + "outlet_temperature", flowingTemperature(outlet), unit, texts),
+                // The process stream's flow beside its temperatures (owner, 2026-12-01).
+                processFlow(inlet != null ? inlet : outlet, meters.flowRateUnit(), texts),
                 new Column.Reading("reading:inlet_pressure", texts.get(KEY + "inlet_pressure"),
                         inletPressure == null ? UNAVAILABLE : pressureUnit.number(inletPressure), pressureUnit.symbol(), null)));
     }
@@ -146,6 +148,12 @@ public final class CoolingOverview {
             if (sample != null && sample.role().equals(PhasePort.SPRAY.name())) return sample;
         }
         return null;
+    }
+
+    private static Column.Reading processFlow(@Nullable FluidView.Port port, FlowRateUnit unit, HeatControlColumn.Texts texts) {
+        return new Column.Reading("reading:flow", texts.get("overview.flow_rate"),
+                port == null ? UNAVAILABLE : DeviceMeters.value(unit.display(Math.abs(port.massFlow()))), unit.unit("kg"),
+                texts.get("overview.flow_rate.hint"));
     }
 
     private static @Nullable Double flowingTemperature(@Nullable FluidView.Port port) {

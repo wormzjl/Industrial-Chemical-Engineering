@@ -55,12 +55,6 @@ class DeviceColumnTest {
                 new DeviceColumn.Meter("carried_oil", "100.0", "%", "a hint", true), gas) : List.of(gas);
     }
 
-    /** A desalter's Desalting meters (WP6 P4): the brief's running desalter, or every reading empty (not known). */
-    private static List<DeviceColumn.Meter> desalting(boolean known) {
-        return List.of(new DeviceColumn.Meter("desalt_wash", known ? "5.0" : "—", "%", "a hint"), new DeviceColumn.Meter("desalt_salt_in", known ? "150.0" : "—", "mg/kg", "a hint"),
-                new DeviceColumn.Meter("desalt_salt_out", known ? "24.9" : "—", "mg/kg", "a hint"), new DeviceColumn.Meter("desalt_removed", known ? "83.4" : "—", "%", "a hint"));
-    }
-
     /** A vessel's levels of separation (batch 2026-11-17-dynamic-settling): gas, oil and water; gas and oil; the gas's alone. */
     private static List<DeviceColumn.Phase> separation(int phases) {
         var all = List.of(new DeviceColumn.Phase("separation_gas", 1, "100.0", "a hint"), new DeviceColumn.Phase("separation_oil", .55, "55.0", "a hint"),
@@ -90,11 +84,6 @@ class DeviceColumnTest {
                     var in = input(Kind.RESERVOIR, edit, false, DeviceColumn.Valve.NONE, 6, "", "volume").withSeparation(separation(phases));
                     out.add(new Case("RESERVOIR separation " + phases + (carry ? " carry-over" : "") + (edit ? "" : " reader"), carry ? in.withCarried(carried(phases == 3)) : in));
                 }
-        // A desalter (batch 2026-11-16-solute-reaction-system, WP6 P4): its Desalting group, known and empty, with its separation and carry-over.
-        for (boolean edit : new boolean[]{true, false})
-            for (boolean known : new boolean[]{true, false})
-                out.add(new Case("RESERVOIR desalter " + (known ? "known" : "empty") + (edit ? "" : " reader"), input(Kind.RESERVOIR, edit, false, DeviceColumn.Valve.NONE, 6, "", "volume")
-                        .withSeparation(separation(3)).withCarried(carried(true)).withDesalting(desalting(known))));
         return out;
     }
 
@@ -241,15 +230,12 @@ class DeviceColumnTest {
                 rows.addAll(DeviceColumn.closing(in, texts));
                 String what = kind + (edit ? "" : " reader");
                 String title = texts.get(kind == Kind.VALVE ? "device_group.trim" : "device_group.integrity");
-                int at = -1, phases = -1;
+                int at = -1;
                 for (int i = 0; i < rows.size(); i++)
-                    if (rows.get(i) instanceof Column.Group g) {
-                        if (g.title().equals(title)) at = i;
-                        if (g.title().equals(texts.get("device_group.phases"))) phases = i;
-                    }
+                    if (rows.get(i) instanceof Column.Group g && g.title().equals(title)) at = i;
                 assertTrue(at >= 0, what + ": its group");
-                if (kind == Kind.VALVE) assertEquals(rows.size() - 1, at, what + ": the Trim closes the column, so its words move no widget");
-                else assertTrue(phases < 0 || at == phases + 1, what + ": after the Phases' basis key, so its wrapped names move no widget");
+                // Corrosion closes every column (owner, 2026-12-01: "put corrosion section to the bottom"), the Trim a valve's.
+                assertEquals(rows.size() - 1, at, what + ": its group closes the column, so its wrapped names move no widget");
                 for (int width = 300; width <= 790; width += 7) {
                     var column = Column.place(rows, 10, 74, FluidGuiLayout.side(width) - 10, M, Column.Metrics.COMPACT);
                     for (var p : column.rows()) {
@@ -394,44 +380,6 @@ class DeviceColumnTest {
         assertEquals(carrying.carried(), carrying.withFixedDuty("x").carried());
         assertEquals(carrying.carried(), carrying.withIntegrity(null, null).carried());
         assertEquals(carrying.carried(), carrying.withSuction(null).carried());
-    }
-
-    /**
-     * Batch 2026-11-16-solute-reaction-system, WP6 P4 (the owner's pick A, meters on the door): a desalter's Desalting group
-     * stands between Readings and the separation groups (release 0.36.0's Overview order), its four meters in order, empty
-     * ones as well; no other device has it. It moves no widget, and the other inputs carry it along.
-     */
-    @Test
-    void aDesaltersGroupStandsBetweenTheReadingsAndTheSeparation() {
-        var texts = new HeatControlColumnTest.Recording();
-        var plain = input(Kind.RESERVOIR, true, false, DeviceColumn.Valve.NONE, 6, "", "volume");
-        for (var row : DeviceColumn.rows(plain, texts)) assertFalse(row instanceof Column.Group g && g.title().equals(texts.get("device_group.desalting")), "no group without meters");
-        for (boolean known : new boolean[]{true, false}) {
-            var in = plain.withCarried(carried(true)).withDesalting(desalting(known));
-            var rows = DeviceColumn.rows(in, texts);
-            int group = -1, readings = -1, separation = -1;
-            for (int i = 0; i < rows.size(); i++)
-                if (rows.get(i) instanceof Column.Group g) {
-                    if (g.title().equals(texts.get("device_group.desalting"))) group = i;
-                    if (g.title().equals(texts.get("device_group.readings"))) readings = i;
-                    if (g.title().equals(texts.get("device_group.carry_over"))) separation = i;
-                }
-            assertTrue(group >= 0 && readings == group - 1 && separation == group + 1, "the group stands between Readings and the separation: " + readings + ", " + group + ", " + separation);
-            var desalter = (Column.Group) rows.get(group);
-            assertEquals(texts.get("desalting.hint"), desalter.hint());
-            assertEquals(List.of("desalting:desalt_wash", "desalting:desalt_salt_in", "desalting:desalt_salt_out", "desalting:desalt_removed"),
-                    desalter.rows().stream().map(r -> ((Column.Reading) r).key()).toList());
-            assertEquals(List.of("%", "mg/kg", "mg/kg", "%"), desalter.rows().stream().map(r -> ((Column.Reading) r).unit()).toList());
-            if (!known) for (var r : desalter.rows()) assertEquals("—", ((Column.Reading) r).value(), "an empty meter");
-            for (int width : new int[]{300, 464, 790})
-                assertEquals(widgets(place(plain.withCarried(carried(true)), texts, width)), widgets(place(in, texts, width)), "no widget moves at " + width);
-        }
-        var desalter = plain.withDesalting(desalting(true));
-        assertEquals(desalter.desalting(), desalter.withFixedDuty("x").desalting());
-        assertEquals(desalter.desalting(), desalter.withIntegrity(null, null).desalting());
-        assertEquals(desalter.desalting(), desalter.withCarried(carried(true)).desalting());
-        assertEquals(desalter.desalting(), desalter.withSeparation(separation(3)).desalting());
-        assertEquals(desalter.desalting(), desalter.withSuction(null).desalting());
     }
 
     /**
@@ -691,41 +639,4 @@ class DeviceColumnTest {
         assertEquals(Set.of(), texts.missing);
     }
 
-    /** A desalter's page led by its Controls group (batch 2026-11-24-test-world-desalter, D3), as FluidDeviceScreen builds it. */
-    private static DeviceColumn.Input desalter(boolean edit, int readings, HeatControlColumn.Texts t) {
-        var controls = new DeviceColumn.DesalterControls("1421", "0.455", readings > 4 ? "0.452" : "—", "167", "5");
-        return new DeviceColumn.Input(Kind.RESERVOIR, edit, false, true, "kPa", "°C", "/min", DeviceColumn.Valve.NONE, null,
-                false, null, null, DeviceColumn.desalterControls(controls, edit, "kPa", t), phases("volume", false), meters(readings));
-    }
-
-    /**
-     * A desalter's Controls group (D3): for an editor both set points as entries (prefilled with the set each valve holds)
-     * and the interface it reads; for a reader meters alone. It leads the page; it fits the door at every width, its words whole
-     * and its boxes in line; and the readings move no widget.
-     */
-    @Test
-    void aDesalterLeadsWithItsControls() {
-        var texts = new HeatControlColumnTest.Recording();
-        for (boolean edit : new boolean[]{true, false}) {
-            String what = edit ? "editor" : "reader";
-            var group = (Column.Group) DeviceColumn.rows(desalter(edit, 6, texts), texts).getFirst();
-            assertEquals("Controls", group.title(), what + ": the Controls group leads");
-            if (edit) {
-                assertEquals(List.of("desalter_pressure", "interface_height", "feed_rate", "wash_ratio"), group.rows().stream().filter(r -> r instanceof Column.Field).map(r -> ((Column.Field) r).key()).toList());
-                assertEquals(5, group.rows().size(), what + ": four entries and the interface, no default or reset rows");
-            } else assertTrue(group.rows().stream().allMatch(r -> r instanceof Column.Reading), what + ": meters alone");
-            for (int width = 300; width <= 790; width += 7) {
-                var column = place(desalter(edit, 6, texts), texts, width);
-                for (var p : column.rows()) {
-                    for (var t : p.texts()) assertTrue(M.width(t) <= p.rect().w(), what + " a text cut at " + width + ": " + t);
-                    for (var slot : p.slots().values()) assertTrue(slot.inside(p.rect()) && slot.w() >= 40, what + " a box at " + width + ": " + slot);
-                    if (p.row() instanceof Column.Group g) assertEquals(1, p.texts().size(), what + " a plate in one line at " + width + ": " + g.title());
-                }
-                assertInLine(column, what + " at " + width);
-            }
-            for (int width : new int[]{300, 464, 790})
-                assertEquals(widgets(place(desalter(edit, 2, texts), texts, width)), widgets(place(desalter(edit, 14, texts), texts, width)), what + ": the readings move no widget at " + width);
-        }
-        assertEquals(Set.of(), texts.missing);
-    }
 }

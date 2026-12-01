@@ -183,6 +183,7 @@ final class ExchangerOverviewPrototypes {
         if (flowing) pressureDrop = inlet.massFlow() > 0 ? inlet.pressure() - outlet.pressure() : outlet.pressure() - inlet.pressure();
         var wall = new FluidView.Integrity(.012, .05, "sulfidation", null, "carbon_steel");
         return new ExchangerOverview.Readings(inlet == null ? null : inlet.temperature(), outlet == null ? null : outlet.temperature(),
+                inlet == null ? null : Math.abs(inlet.massFlow()),
                 sampled ? (flowing ? side == Side.TUBE ? 630_000.0 : -630_000.0 : 0.0) : null,
                 pressureDrop, sampled ? .00018 : null, sampled ? wall : null);
     }

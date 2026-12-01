@@ -116,7 +116,9 @@ final class ExchangerOverviewData {
             pressureDrop = inlet.massFlow() < 0 ? outlet.pressure() - inlet.pressure() : inlet.pressure() - outlet.pressure();
         }
         boolean openedSide = heat != null && heat.side().equals(side.name());
+        var flowing = inlet != null ? inlet : outlet;
         return new ExchangerOverview.Readings(inlet == null ? null : inlet.temperature(), outlet == null ? null : outlet.temperature(),
+                flowing == null ? null : Math.abs(flowing.massFlow()),
                 published == null ? openedSide ? Double.valueOf(heat.heatWatt()) : null : published.heatWatt(), pressureDrop,
                 published == null ? openedSide ? heat.fouling() : null : published.fouling(),
                 published == null ? openedSide ? view.integrity() : null : published.wall());

@@ -118,29 +118,24 @@ public final class DeviceColumn {
      */
     public record Input(Kind kind, boolean canEdit, boolean switchable, boolean powerOn, String pressureUnit, String temperatureUnit, String flowTime,
                         Valve valve, @Nullable Opening opening, boolean recoverable, @Nullable Level level, @Nullable String junction,
-                        List<Column.Row> lead, @Nullable Phases phases, List<Meter> readings, @Nullable Drive drive, @Nullable Power power, @Nullable Suction suction,@Nullable String fixedDuty,@Nullable Wall wall,@Nullable Trim trim,List<Meter> carried,List<Phase> separation,List<Meter> desalting) {
-        /** A device that is no desalter: no Desalting group (batch 2026-11-16-solute-reaction-system, WP6 P4). */
-        public Input(Kind kind,boolean canEdit,boolean switchable,boolean powerOn,String pressureUnit,String temperatureUnit,String flowTime,Valve valve,@Nullable Opening opening,boolean recoverable,@Nullable Level level,@Nullable String junction,List<Column.Row> lead,@Nullable Phases phases,List<Meter> readings,@Nullable Drive drive,@Nullable Power power,@Nullable Suction suction,@Nullable String fixedDuty,@Nullable Wall wall,@Nullable Trim trim,List<Meter> carried,List<Phase> separation) {this(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,fixedDuty,wall,trim,carried,separation,List.of());}
-        /** This input with a desalter's meters: the Desalting group, under the Phases (the owner's pick A). */
-        public Input withDesalting(List<Meter> value){return new Input(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,fixedDuty,wall,trim,carried,separation,value);}
+                        List<Column.Row> lead, @Nullable Phases phases, List<Meter> readings, @Nullable Drive drive, @Nullable Power power, @Nullable Suction suction,@Nullable String fixedDuty,@Nullable Wall wall,@Nullable Trim trim,List<Meter> carried,List<Phase> separation) {
         /** A vessel without a level of separation: no Separation group (batch 2026-11-17-dynamic-settling). */
         public Input(Kind kind,boolean canEdit,boolean switchable,boolean powerOn,String pressureUnit,String temperatureUnit,String flowTime,Valve valve,@Nullable Opening opening,boolean recoverable,@Nullable Level level,@Nullable String junction,List<Column.Row> lead,@Nullable Phases phases,List<Meter> readings,@Nullable Drive drive,@Nullable Power power,@Nullable Suction suction,@Nullable String fixedDuty,@Nullable Wall wall,@Nullable Trim trim,List<Meter> carried) {this(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,fixedDuty,wall,trim,carried,List.of());}
         /** The vessel's phase separation gauges, between Readings and Gas–liquid separation. */
-        public Input withSeparation(List<Phase> value){return new Input(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,fixedDuty,wall,trim,carried,value,desalting);}
+        public Input withSeparation(List<Phase> value){return new Input(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,fixedDuty,wall,trim,carried,value);}
         /** A device without carry-over readings. */
         public Input(Kind kind,boolean canEdit,boolean switchable,boolean powerOn,String pressureUnit,String temperatureUnit,String flowTime,Valve valve,@Nullable Opening opening,boolean recoverable,@Nullable Level level,@Nullable String junction,List<Column.Row> lead,@Nullable Phases phases,List<Meter> readings,@Nullable Drive drive,@Nullable Power power,@Nullable Suction suction,@Nullable String fixedDuty,@Nullable Wall wall,@Nullable Trim trim) {this(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,fixedDuty,wall,trim,List.of());}
         /** The vessel's outlet carry-over readings, shown under Gas–liquid separation. */
-        public Input withCarried(List<Meter> value){return new Input(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,fixedDuty,wall,trim,value,separation,desalting);}
+        public Input withCarried(List<Meter> value){return new Input(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,fixedDuty,wall,trim,value,separation);}
         public Input(Kind kind,boolean canEdit,boolean switchable,boolean powerOn,String pressureUnit,String temperatureUnit,String flowTime,Valve valve,@Nullable Opening opening,boolean recoverable,@Nullable Level level,@Nullable String junction,List<Column.Row> lead,@Nullable Phases phases,List<Meter> readings,@Nullable Drive drive,@Nullable Power power,@Nullable Suction suction) {this(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,null,null,null);}
-        public Input withFixedDuty(String text){return new Input(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,text,wall,trim,carried,separation,desalting);}
+        public Input withFixedDuty(String text){return new Input(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,text,wall,trim,carried,separation);}
         /** This input with a constructed device's wall and a control valve's trim (batch 2026-11-16-fouling-corrosion, WP4). */
-        public Input withIntegrity(@Nullable Wall w,@Nullable Trim v){return new Input(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,fixedDuty,w,v,carried,separation,desalting);}
+        public Input withIntegrity(@Nullable Wall w,@Nullable Trim v){return new Input(kind,canEdit,switchable,powerOn,pressureUnit,temperatureUnit,flowTime,valve,opening,recoverable,level,junction,lead,phases,readings,drive,power,suction,fixedDuty,w,v,carried,separation);}
         public Input {
             lead = List.copyOf(lead);
             readings = List.copyOf(readings);
             carried = List.copyOf(carried);
             separation = List.copyOf(separation);
-            desalting = List.copyOf(desalting);
         }
 
         /** A device that is no pump: no Suction and Health groups. */
@@ -152,7 +147,7 @@ public final class DeviceColumn {
 
         /** This input with a pump's readings. */
         public Input withSuction(@Nullable Suction value) {
-            return new Input(kind, canEdit, switchable, powerOn, pressureUnit, temperatureUnit, flowTime, valve, opening, recoverable, level, junction, lead, phases, readings, drive, power, value,fixedDuty,wall,trim,carried,separation,desalting);
+            return new Input(kind, canEdit, switchable, powerOn, pressureUnit, temperatureUnit, flowTime, valve, opening, recoverable, level, junction, lead, phases, readings, drive, power, value,fixedDuty,wall,trim,carried,separation);
         }
 
         /** A device with no driver and no fans. */
@@ -287,9 +282,6 @@ public final class DeviceColumn {
         // fixed height whatever they read, so the Phases' basis key keeps its slot.
         if (in.suction() != null) rows.addAll(suction(in.suction(), t));
         if (in.phases() != null) rows.add(phases(in.phases(), t));
-        // The wall (WP4): after the Phases' basis key, as the names wrap with what they read at a narrow door. A valve's trim
-        // closes the column instead ({@link #closing}).
-        if (in.wall() != null) rows.add(integrity(in.wall(), t));
         // From here the texts follow the plant: these groups hold no widget.
         if (in.level() != null) {
             var level = in.level();
@@ -312,11 +304,12 @@ public final class DeviceColumn {
             readings.add(new Column.Reading("meter:" + i, t.get(m.key()), m.value(), m.unit(), m.hint()));
         }
         if (!readings.isEmpty()) rows.add(new Column.Group(t.get("device_group.readings"), null, readings));
-        // A desalter's readings (WP6 P4, the owner's pick A): between Readings and the separation groups.
-        if (!in.desalting().isEmpty()) rows.add(desalting(in.desalting(), t));
         if (!in.separation().isEmpty()) rows.add(separation(in.separation(), t));
         if (!in.carried().isEmpty()) rows.add(gasLiquidSeparation(in.carried(), t));
         if (in.power() != null) rows.add(power(in.power(), t));
+        // The wall (WP4) closes the column on every page (owner, 2026-12-01: "put corrosion section to the bottom"); nothing
+        // follows it, so its wrapped names move no widget. A valve's trim closes it instead ({@link #closing}).
+        if (in.wall() != null) rows.add(integrity(in.wall(), t));
         return rows;
     }
 
@@ -383,27 +376,18 @@ public final class DeviceColumn {
     }
 
     /**
-     * A desalter's Desalting group (batch 2026-11-16-solute-reaction-system, WP6 P4, the owner's pick A): the wash water's
-     * share of the oil, the salt in and out with the oil (mg of sodium chloride per kg) and the share removed, each empty where
-     * not known.
-     */
-    static Column.Group desalting(List<Meter> meters, HeatControlColumn.Texts t) {
-        var rows = new ArrayList<Column.Row>();
-        for (var m : meters) rows.add(new Column.Reading("desalting:" + m.key(), t.get(m.key()), m.value(), m.unit(), m.hint()));
-        return new Column.Group(t.get("device_group.desalting"), t.get("desalting.hint"), rows);
-    }
-
-    /**
      * A desalter's built-in valves as its page shows them (batch 2026-11-24-test-world-desalter, D3): each set point it
-     * holds (the player's, else its default), and the interface's height the state reads, m.
+     * holds (the player's, else its default).
      */
-    public record DesalterControls(String pressureSet, String interfaceSet, String interfaceReading, String feedSet, String ratioSet) {
+    public record DesalterControls(String pressureSet, String interfaceSet, String feedSet, String ratioSet) {
     }
 
     /**
-     * A desalter's Controls group (D3): its pressure control's set point, its interface valve's set point and the
-     * interface it reads. Entries for an editor, prefilled with the set point the valve holds (its default until the
-     * player sets another); meters for a reader. The set points lead, so no widget moves while the readings change.
+     * A desalter's Controls group (D3): its pressure control's, its interface valve's, its crude valve's and its wash
+     * valve's set points, set points only (owner, 2026-12-01: the controls and the readings "shouldn't be put together";
+     * the interface it reads stands in the Readings). Entries for an editor, prefilled with the set point the valve holds
+     * (its default until the player sets another); meters for a reader. The set points lead, so no widget moves while
+     * the readings change.
      */
     public static List<Column.Row> desalterControls(DesalterControls c, boolean canEdit, String pressureUnit, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
@@ -411,7 +395,6 @@ public final class DeviceColumn {
                 : new Column.Reading("meter:desalter_pressure_set", t.get("device_field.desalter_pressure"), c.pressureSet(), pressureUnit, t.get("device_field.desalter_pressure.hint")));
         rows.add(canEdit ? field("interface_height", t, "interface_height", "m")
                 : new Column.Reading("meter:interface_set", t.get("device_field.interface_height"), c.interfaceSet(), "m", t.get("device_field.interface_height.hint")));
-        rows.add(new Column.Reading("meter:interface", t.get("interface_reading"), c.interfaceReading(), "m", t.get("interface_reading.hint")));
         // D7: its crude valve's feed rate and its wash valve's ratio.
         rows.add(canEdit ? field("feed_rate", t, "feed_rate", "kg/s")
                 : new Column.Reading("meter:feed_rate", t.get("device_field.feed_rate"), c.feedSet(), "kg/s", t.get("device_field.feed_rate.hint")));

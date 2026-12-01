@@ -45,12 +45,19 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
     }
 
     /**
-     * The same sample with the whole stream's Contents under its other tables ({@link ContentsTable#table}; null: none) and
-     * each component row's hover from {@code hint} by component id (a carrier's own tags; null or "" for none).
+     * The same sample with the whole stream's Contents under its other tables ({@link ContentsTable#table}; null: none),
+     * folded under its heading (owner, 2026-12-01: "tags display should be collapsed as default"), and each component row's
+     * hover from {@code hint} by component id (a carrier's own tags; null or "" for none).
      */
     public CompositionCard<K, P> withContents(@Nullable CompositionTable contents, java.util.function.Function<String, String> hint) {
+        return withContents(contents, hint, false);
+    }
+
+    /** {@link #withContents(CompositionTable, java.util.function.Function)} with its Contents open where the player opened them. */
+    public CompositionCard<K, P> withContents(@Nullable CompositionTable contents, java.util.function.Function<String, String> hint,
+                                              boolean open) {
         var extras = new ArrayList<>(extraTables);
-        if (contents != null) extras.add(contents);
+        if (contents != null) extras.add(contents.folding(open));
         return new CompositionCard<>(key, header, phases, selectedPhase, phaseNotice, copy, table.withComponentHints(hint), extras);
     }
 
@@ -64,8 +71,14 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
     public record Copy(String label, String hint, boolean available) {
     }
 
-    /** A control in content coordinates. Copy and phase actions use the identifiers supplied by the caller. */
-    public record Action<K, P>(@Nullable K key, @Nullable P phase, boolean copy, boolean active, Rect slot, String hint) {
+    /**
+     * A control in content coordinates. Copy and phase actions use the identifiers supplied by the caller; {@code fold} opens
+     * or closes the card's Contents.
+     */
+    public record Action<K, P>(@Nullable K key, @Nullable P phase, boolean copy, boolean active, Rect slot, String hint, boolean fold) {
+        public Action(@Nullable K key, @Nullable P phase, boolean copy, boolean active, Rect slot, String hint) {
+            this(key, phase, copy, active, slot, hint, false);
+        }
     }
 
     /** Percentage number for a phase share. The caller supplies the suffix or a localized hint. */
@@ -165,7 +178,7 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
             return null;
         }
 
-        /** Includes disabled controls so the caller can still show their hints. */
+        /** Includes disabled controls so the caller can still show their hints; a folding table's heading opens or closes it. */
         public @Nullable Action<K, P> actionAt(Rect viewport, int offset, double x, double y) {
             if (!viewport.contains(x, y)) return null;
             double contentY = y - viewport.y() + offset;
@@ -173,6 +186,14 @@ public record CompositionCard<K, P>(@Nullable K key, Header header, List<Phase<P
                 if (contentY < card.y()) break;
                 if (contentY < card.y() + card.frameHeight())
                     return card.band().actionAt(x - viewport.x(), contentY);
+                int top = card.y() + card.frameHeight();
+                for (var extra : card.extraTables()) {
+                    top += CompositionTable.GAP;
+                    if (extra.mark() != CompositionTable.Mark.NONE && contentY >= top - 2 && contentY < top - 2 + extra.headingHeight())
+                        return new Action<>(card.band().copy().key(), null, false, true,
+                                new Rect(0, top - 2, viewport.w(), extra.headingHeight()), "", true);
+                    top += extra.height();
+                }
             }
             return null;
         }

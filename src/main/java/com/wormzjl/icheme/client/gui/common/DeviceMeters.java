@@ -9,7 +9,6 @@ import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import com.wormzjl.icheme.science.fluid.network.Chimney;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
-import com.wormzjl.icheme.science.solute.TagUnits;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -92,6 +91,9 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
     private boolean fans(){return data.view().heat()!=null&&data.view().heat().fans()!=null;}
     /** A fired heater's coil. */
     private boolean burners(){return data.view().heat()!=null&&data.view().heat().burners()!=null;}
+    /** A heat side read on its own page: its outlet temperature and flow stand beside its inlet temperature. */
+    private boolean heatSide(){return data.kind()==TopologyCompiler.Kind.HEAT_SIDE&&data.view().heat()!=null&&!burners();}
+    private DeviceColumn.Meter throughput(){return new DeviceColumn.Meter(tank()?"net_flow":"throughput",value(displayedFlow()),flowUnit(),tr(tank()?"net_flow.hint":"throughput.hint"));}
     private FluidView.Converter converter(){return data.view().converter();}
     private FluidView.Port selectedPort(){return port;}
     private String flowUnit(){return flowRateUnit.unit(mass?"kg":"kmol");}
@@ -158,10 +160,13 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
         }else if(!pipe()&&!burners()&&data.kind()!=TopologyCompiler.Kind.FILTER){
             boolean side=data.kind()==TopologyCompiler.Kind.HEAT_SIDE;
             if(data.kind()!=TopologyCompiler.Kind.VOID)rows.add(meter(side?"inlet_temperature":"temperature",state==null?"—":temperatureValue(state.temperature()),t));
+            // A heat side's outlet temperature and flow beside its inlet temperature (owner, 2026-12-01: "add Furnace and heat
+            // equipment flowrate beside the temperature").
+            if(heatSide()){rows.add(meter("outlet_temperature",temperatureValue(view.heat().outletTemperature()),t));rows.add(throughput());}
             String key=data.kind()==TopologyCompiler.Kind.PUMP||data.kind()==TopologyCompiler.Kind.COMPRESSOR?"suction_pressure":data.kind()==TopologyCompiler.Kind.VALVE||side?"inlet_pressure":"pressure";
             rows.add(meter(key,pressureValue(state==null?null:state.pressure()),p));
         }
-        if (!burners()) rows.add(new DeviceColumn.Meter(tank()?"net_flow":"throughput",value(displayedFlow()),flowUnit(),tr(tank()?"net_flow.hint":"throughput.hint")));
+        if (!burners() && !heatSide()) rows.add(throughput());
         if(pipe()){
             var connections=view.pipeInfo().connections();
             range(rows,"velocity",connections,com.wormzjl.icheme.runtime.fluid.FluidView.PipeConnection::velocityMetresPerSecond,DeviceMeters::value,"m/s",tr("velocity.hint"));
@@ -192,7 +197,7 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
             rows.add(new DeviceColumn.Meter("efficiency",drive.shaftPower()>0&&fluid>0&&data.kind()==TopologyCompiler.Kind.PUMP?value(100*fluid/drive.shaftPower()):"—","%",tr("efficiency.hint")));
         }
         if(view.heat()!=null){var heat=view.heat();
-            if (!burners()) rows.add(meter("outlet_temperature",temperatureValue(heat.outletTemperature()),t));
+            if (!burners() && !heatSide()) rows.add(meter("outlet_temperature",temperatureValue(heat.outletTemperature()),t));
             if (!burners()) rows.add(new DeviceColumn.Meter("duty",value(Math.abs(heat.heatWatt())/1000),"kW",tr(heat.burners()!=null?"duty.fired":heat.heatWatt()<0?"duty.cooled":"duty.heated")));
             // The unit's overall UA (batch 2026-11-16-fouling-corrosion, D16): both sides' films and deposits, its whole surface.
             if(heat.ua()!=null)rows.add(new DeviceColumn.Meter("ua",value(heat.ua()/1000),"kW/K",tr("ua.hint")));
@@ -324,22 +329,6 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
         if(oil!=null)rows.add(new DeviceColumn.Phase("separation_oil",oil,value(100*oil),tr("separation_oil.hint")));
         if(water!=null)rows.add(new DeviceColumn.Phase("separation_water",water,value(100*water),tr("separation_water.hint")));
         return List.copyOf(rows);
-    }
-    /**
-     * A desalter's Desalting meters (batch 2026-11-16-solute-reaction-system, WP6 P4) from {@link FluidView.Tank#desalter()}:
-     * the wash water (% of the oil), the salt in and out (mg of sodium chloride per kg of oil, {@link TagUnits#SALT}), the share
-     * removed (%); a reading not known is empty. None for
-     * a device that is no desalter.
-     */
-    public List<DeviceColumn.Meter> desalting(){
-        var tank=data.view().tank();
-        if(tank==null||tank.desalter()==null)return List.of();
-        var d=tank.desalter();
-        return List.of(desaltMeter("desalt_wash",d.wash()==null?null:100*d.wash(),"%"),desaltMeter("desalt_salt_in",d.saltIn(),TagUnits.SALT.unit()),
-                desaltMeter("desalt_salt_out",d.saltOut(),TagUnits.SALT.unit()),desaltMeter("desalt_removed",d.removed()==null?null:100*d.removed(),"%"));
-    }
-    private DeviceColumn.Meter desaltMeter(String key,@Nullable Double value,String unit){
-        return new DeviceColumn.Meter(key,value==null?"—":String.format(Locale.ROOT,"%.1f",value),unit,tr(key+".hint"));
     }
     /** Outlet carry-over from the cached vessel view ({@link FluidView.Tank#carried()}). */
     public List<DeviceColumn.Meter> carried(){

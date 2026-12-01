@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.client.gui.screens.inventory;
 
+import com.wormzjl.icheme.client.gui.common.StreamNames;
 import com.wormzjl.icheme.client.gui.common.BoundaryFigure;
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
 import com.wormzjl.icheme.network.FluidNetwork;
@@ -46,6 +47,20 @@ final class BoundaryOverviewData {
         var instruments = new ArrayList<BoundaryFigure.Instrument>();
         boolean active = false;
         var view = data == null ? null : data.view();
+        // The streams by what they carry, a face only where two share a name (owner, 2026-12-01).
+        var streams = new ArrayList<StreamNames.Stream>();
+        if (view != null) for (var nozzle : view.boundaryNozzles()) {
+            if (!nozzle.connected()) continue;
+            var cell = nozzle.cell();
+            String key = cell.x() + "," + cell.y() + "," + cell.z() + "/" + nozzle.face().name();
+            String where = texts.get("face." + nozzle.face().name().toLowerCase(Locale.ROOT));
+            var weights = data.molecularWeights();
+            if (nozzle.entering() != null)
+                streams.add(new StreamNames.Stream(key + "/in", StreamNames.fluid(nozzle.entering().phaseMoles(), weights), true, where));
+            if (nozzle.leaving() != null)
+                streams.add(new StreamNames.Stream(key + "/out", StreamNames.fluid(nozzle.leaving().phaseMoles(), weights), false, where));
+        }
+        var named = StreamNames.names(streams, texts);
         if (view != null) {
             for (var nozzle : view.boundaryNozzles()) {
                 if (!nozzle.connected()) continue;
@@ -59,12 +74,14 @@ final class BoundaryOverviewData {
                 String outlet = texts.get("overview.boundary_outlet", faceName);
                 var hint = new ArrayList<String>();
                 if (incoming != null) {
-                    sources.add(new OverviewSample(key + "/in", key, inlet, false, true, incoming));
-                    hint.add(texts.get("overview.boundary_reading", inlet, quantity(time.display(incoming.massFlow()), time.unit("kg"))));
+                    String name = named.get(key + "/in");
+                    sources.add(new OverviewSample(key + "/in", key, name, false, true, incoming));
+                    hint.add(texts.get("overview.boundary_reading", name, quantity(time.display(incoming.massFlow()), time.unit("kg"))));
                 }
                 if (outgoing != null) {
-                    sources.add(new OverviewSample(key + "/out", key, outlet, false, true, outgoing));
-                    hint.add(texts.get("overview.boundary_reading", outlet, quantity(time.display(outgoing.massFlow()), time.unit("kg"))));
+                    String name = named.get(key + "/out");
+                    sources.add(new OverviewSample(key + "/out", key, name, false, true, outgoing));
+                    hint.add(texts.get("overview.boundary_reading", name, quantity(time.display(outgoing.massFlow()), time.unit("kg"))));
                 }
                 if (hint.isEmpty()) {
                     String name = source(kind) ? outlet : inlet;

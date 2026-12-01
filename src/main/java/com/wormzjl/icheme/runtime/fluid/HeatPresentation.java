@@ -40,6 +40,8 @@ final class HeatPresentation {
         @Nullable WorldTopologyLedger.Registration at(PhysicalFluidTopology.Position position);
         /** The view of a device on an exchanger's lines (a tee, a valve, a metered pipe), for the stream at it. */
         FluidView view(long device);
+        /** What {@code stream} carries of {@code donor}'s stock's tags by the engine's donor rule; null where it reads none. */
+        default FluidView.@Nullable Contents contents(PassiveNetwork.Reservoir donor, FluidView.Port stream){return null;}
         /** The menu axis' molecular weights, kg/mol. */
         double[] weights();
         /** The pressure at port {@code port} of {@code node}: its state's, plus the condensed head at a bottom port. */
@@ -227,7 +229,9 @@ final class HeatPresentation {
         double scale=mass>0?Math.abs(flow)/mass:0;
         for(var phase:moles)for(int c=0;c<phase.length;c++)phase[c]*=scale;
         for(int p=0;p<3;p++)volumes[p]*=scale;
-        return new FluidView.Port(role,state.temperature(),state.pressure(),flow,moles,volumes);
+        // The stream's tags, the node's it reads (owner, 2026-12-01: every stream shows its contents).
+        var port=new FluidView.Port(role,state.temperature(),state.pressure(),flow,moles,volumes);
+        return port.withContents(source.contents(node,port));
     }
 
     /**
@@ -264,7 +268,9 @@ final class HeatPresentation {
                     var n=stream.phaseMoles();var v=stream.phaseVolumes();
                     for(int p=0;p<3;p++){volumes[p]=v[p]/seconds;for(int c=0;c<components&&c<n[p].length;c++)moles[p][c]=n[p][c]/seconds;}
                 }
-                ports.add(new FluidView.Port(role,temperature,pressure,feed?-out:out,moles,volumes));
+                // The stream's tags: the shell's stock's for an outflow, the far end's for an inflow.
+                var stream=new FluidView.Port(role,temperature,pressure,feed?-out:out,moles,volumes);
+                ports.add(stream.withContents(source.contents(out>=0?shell:far,stream)));
             }
         }
         return ports;

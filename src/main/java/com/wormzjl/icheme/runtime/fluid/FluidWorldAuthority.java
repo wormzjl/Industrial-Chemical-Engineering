@@ -2389,7 +2389,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public FluidView.Port instrumentMoverPort(long id,boolean outlet){
         owned();Long owner=registry.owner(id);if(owner==null)return null;var snapshot=presentation(owner);var result=snapshot.lastResult().orElse(null);if(result==null)return null;
         var graph=snapshot.graph();for(int i=0;i<graph.pipes().size();i++){var pipe=graph.pipes().get(i);if(graph.reservoirs().get(pipe.first()).id()!=id||!(pipe.control() instanceof FlowControl.Mover||pipe.control() instanceof FlowControl.Turbine))continue;
-            var port=HeatPresentation.port(outlet?"outlet":"inlet",graph.reservoirs().get(outlet?pipe.second():pipe.first()),result.averageMassFlows()[i],heatSource(new HashMap<>()));if(outlet)for(var observation:result.observations())if(observation.pipe()==pipe.id())return new FluidView.Port(port.role(),port.temperature(),observation.firstPressure(),port.massFlow(),port.phaseMoles(),port.phaseVolumes());return port;}
+            var port=HeatPresentation.port(outlet?"outlet":"inlet",graph.reservoirs().get(outlet?pipe.second():pipe.first()),result.averageMassFlows()[i],heatSource(new HashMap<>()));if(outlet)for(var observation:result.observations())if(observation.pipe()==pipe.id())return new FluidView.Port(port.role(),port.temperature(),observation.firstPressure(),port.massFlow(),port.phaseMoles(),port.phaseVolumes(),port.solids(),port.contents());return port;}
         return null;
     }
     /** Accepted inlet/outlet readings for a basin; no inferred temperature or fresh property evaluation. */
@@ -2454,6 +2454,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
             @Override public Double fouling(long id){return integrity.kindOf(id)==Integrity.Kind.HEAT_SIDE?integrity.fouling(id):null;}
             @Override public WorldTopologyLedger.Registration at(PhysicalFluidTopology.Position position){return registry.at(position).orElse(null);}
             @Override public FluidView view(long device){return views.view(device,islands);}
+            @Override public FluidView.Contents contents(PassiveNetwork.Reservoir donor,FluidView.Port stream){return contentsAxis==null?null:TankOutlets.leaving(contentsAxis,donor,stream,componentNames);}
             @Override public double[] weights(){return model.molecularWeights();}
             @Override public double portPressure(PassiveNetwork.Reservoir node,PassiveNetwork.PhasePort port){return node.state().pressure()+com.wormzjl.icheme.science.fluid.network.PortStreams.portHead(model,node,port,node.state());}
         };
