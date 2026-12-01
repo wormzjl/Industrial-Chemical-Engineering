@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.wormzjl.icheme.client.gui.control.ProgramTemplates;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
-import com.wormzjl.icheme.science.control.Dimension;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -40,21 +39,43 @@ class ProgramLoopDraftTest {
     }
 
     @Test
-    void theLoopsHandleIsTheOneTheServerResolves() {
-        var valve = List.of(ControlOutput.Kind.VALVE_MASS_FLOW, ControlOutput.Kind.VALVE_VOLUME_FLOW, ControlOutput.Kind.VALVE_PRESSURE);
-        assertEquals(ControlOutput.Kind.VALVE_MASS_FLOW, ProgramTemplates.loopHandle(valve, "FLOW", Dimension.MASS_FLOW, false));
-        assertEquals(ControlOutput.Kind.VALVE_VOLUME_FLOW, ProgramTemplates.loopHandle(valve, "FLOW", Dimension.VOLUME_FLOW, false));
-        assertEquals(ControlOutput.Kind.VALVE_PRESSURE, ProgramTemplates.loopHandle(valve, "PRESSURE", Dimension.PRESSURE, true));
-        assertEquals(ControlOutput.Kind.VALVE_VOLUME_FLOW, ProgramTemplates.loopHandle(valve, "LEVEL", Dimension.LEVEL_SHARE, false));
-        assertNull(ProgramTemplates.loopHandle(valve, "SPEED", Dimension.SPEED, false));
-        assertEquals(ControlOutput.Kind.VALVE_SWITCH, ProgramTemplates.loopHandle(List.of(ControlOutput.Kind.VALVE_SWITCH), "LEVEL", Dimension.LEVEL, false));
-        assertEquals(ControlOutput.Kind.STILL_FIRING, ProgramTemplates.loopHandle(List.of(ControlOutput.Kind.STILL_FIRING), "TEMPERATURE", Dimension.TEMPERATURE, true));
-        assertEquals(ControlOutput.Kind.STILL_REFLUX, ProgramTemplates.loopHandle(List.of(ControlOutput.Kind.STILL_FIRING, ControlOutput.Kind.STILL_REFLUX), "FLOW", Dimension.MASS_FLOW, false));
-        assertEquals(ControlOutput.Kind.HEAT_OUTLET, ProgramTemplates.loopHandle(List.of(ControlOutput.Kind.HEAT_OUTLET), "TEMPERATURE", Dimension.TEMPERATURE, false));
-        assertEquals(ControlOutput.Kind.COLUMN_FEED, ProgramTemplates.loopHandle(List.of(ControlOutput.Kind.VALVE_MASS_FLOW, ControlOutput.Kind.COLUMN_FEED), "FLOW", Dimension.MASS_FLOW, false));
-        // The same choice as the server's resolve on a control valve's device: flow by its unit, pressure, level by volume.
-        for (var unit : List.of(Sensor.Unit.KILOGRAM_PER_SECOND, Sensor.Unit.CUBIC_METRE_PER_SECOND))
-            assertEquals(ProgramTemplates.loopHandle(valve, "FLOW", ControlTemplates.dimension(unit), false),
-                    unit == Sensor.Unit.CUBIC_METRE_PER_SECOND ? ControlOutput.Kind.VALVE_VOLUME_FLOW : ControlOutput.Kind.VALVE_MASS_FLOW);
+    void openAsDiagramTakesTheHandleTheServerResolves() {
+        record Case(ControlSettings s, ControlInput sensor, com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Device device) {}
+        var flow = ControlOutputsTest.input(Sensor.Kind.FLOW, 40, "MOVER:OUTLET");
+        var level = ControlOutputsTest.input(Sensor.Kind.LEVEL, 40, "LEVEL");
+        var cases = List.of(
+                new Case(ControlOutputsTest.settings(Sensor.Unit.KILOGRAM_PER_SECOND, ControlSettings.Action.OUTLET), flow, ControlOutputsTest.CONTROL_VALVE),
+                new Case(ControlOutputsTest.settings(Sensor.Unit.CUBIC_METRE_PER_SECOND, ControlSettings.Action.OUTLET), flow, ControlOutputsTest.CONTROL_VALVE),
+                new Case(ControlOutputsTest.settings(Sensor.Unit.ABSOLUTE_PASCAL, ControlSettings.Action.INLET),
+                        ControlOutputsTest.input(Sensor.Kind.PRESSURE, 40, "MOVER:INLET"), ControlOutputsTest.CONTROL_VALVE),
+                new Case(ControlOutputsTest.settings(Sensor.Unit.HEIGHT_PERCENT, ControlSettings.Action.OUTLET), level, ControlOutputsTest.CONTROL_VALVE),
+                new Case(ControlOutputsTest.settings(Sensor.Unit.HEIGHT_PERCENT, ControlSettings.Action.OUTLET), level, ControlOutputsTest.SHUTOFF),
+                new Case(ControlOutputsTest.settings(Sensor.Unit.METRE, ControlSettings.Action.OUTLET), level, ControlOutputsTest.DIVERTER),
+                new Case(ControlOutputsTest.settings(Sensor.Unit.KELVIN, ControlSettings.Action.OUTLET),
+                        ControlOutputsTest.input(Sensor.Kind.TEMPERATURE, ControlOutputsTest.HOST, "HEAT:TUBE_OUTLET"), ControlOutputsTest.EXCHANGER),
+                // The review's case: a heater is offered, but the sensor reads its inlet: the law answers with a status.
+                new Case(ControlOutputsTest.settings(Sensor.Unit.KELVIN, ControlSettings.Action.OUTLET),
+                        ControlOutputsTest.input(Sensor.Kind.TEMPERATURE, ControlOutputsTest.HOST, "HEAT:TUBE_INLET"), ControlOutputsTest.EXCHANGER),
+                new Case(ControlOutputsTest.settings(Sensor.Unit.REVOLUTIONS_PER_MINUTE, ControlSettings.Action.OUTLET),
+                        ControlOutputsTest.input(Sensor.Kind.SPEED, 40, "SPEED"), ControlOutputsTest.CONTROL_VALVE));
+        int none = 0;
+        for (var k : cases) {
+            // The settings name the case's sensor, as a box's settings name the reading it was set on.
+            var c = new Case(new ControlSettings(k.s().name(), k.s().enabled(), k.sensor().instance(), k.s().output(), k.s().unit(), k.s().target(), k.s().action()),
+                    k.sensor(), k.device());
+            var resolved = ControlOutputs.resolve(c.s(), c.sensor(), c.device(), 0);
+            // What the view carries (ControlPublication's row "handle") and the page reads.
+            var output = ProgramTemplates.loopOutput(c.s().output(), resolved == null ? "" : resolved.kind().name());
+            assertEquals(resolved, output, c.toString());
+            var draft = ProgramTemplates.loop(c.s().sensor(), ControlTemplates.dimension(c.s().unit()), c.s().target(), output,
+                    c.s().action() == ControlSettings.Action.INLET);
+            if (resolved == null) {
+                none++;
+                assertTrue(draft.unpicked().contains(ControlTemplates.OUT), "no handle resolved: the handle stays to pick");
+            } else assertEquals(ControlTemplates.of(resolved, c.s(), c.sensor()), draft.program(), resolved.kind().name());
+        }
+        assertEquals(2, none, "the heater's inlet and the speed sensor resolve to none");
+        assertNull(ProgramTemplates.loopOutput(12, ""));
+        assertNull(ProgramTemplates.loopOutput(12, "NO_SUCH_KIND"));
     }
 }

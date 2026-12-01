@@ -361,6 +361,15 @@ final class ControlPublication {
             var row = p.save();
             row.putString("status", status.getOrDefault(p.id(), "WAITING"));
             row.putString("controllerId", controllerId(p.id()));
+            // The handle the law resolves for the box's settings, by kind: "Open as diagram" draws the form's loop on it. Absent
+            // where the law answers with a status instead (no heat outlet for that sensor, no control valve).
+            var settings = p.settings();
+            if (settings.output() != 0) {
+                var registration = world.registrations().get(settings.output());
+                var resolved = ControlOutputs.resolve(settings, settings.sensor() == null ? null : sensors.get(settings.sensor()),
+                        registration == null ? null : registration.device(), world.columnLoop(settings.output(), hosts.columnMaster(settings.output())));
+                if (resolved != null) row.putString("handle", resolved.kind().name());
+            }
             if (p.program() != null) {
                 var last = values.apply(p.id());
                 if (last != null) row.put("values", values(last));

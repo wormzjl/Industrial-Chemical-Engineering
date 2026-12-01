@@ -199,16 +199,8 @@ final class ControlProgramPage {
             var s = ControlSettings.load(row.getCompound("settings"));
             if (s.sensor() == null) return ProgramDraft.EMPTY;
             var dimension = ProgramReadings.dimension(s.unit());
-            String sensorKind = "";
-            for (var in : tags(row, "inputs")) if (in.getUUID("id").equals(s.sensor())) sensorKind = in.getString("kind");
-            ControlOutput output = null;
-            for (var out : tags(row, "outputs"))
-                if (out.getLong("id") == s.output()) {
-                    var kinds = new ArrayList<ControlOutput.Kind>();
-                    for (var h : tags(out, "handles")) kinds.add(ControlOutput.Kind.valueOf(h.getString("kind")));
-                    var kind = ProgramTemplates.loopHandle(kinds, sensorKind, dimension, s.action() == ControlSettings.Action.INLET);
-                    if (kind != null) output = ControlOutput.of(s.output(), kind);
-                }
+            // The handle the server resolves for these settings; none where its law answers with a status: the part to pick.
+            var output = ProgramTemplates.loopOutput(s.output(), row.getString("handle"));
             return withEnabled(ProgramTemplates.loop(s.sensor(), dimension, s.target(), output, s.action() == ControlSettings.Action.INLET), s.enabled());
         } catch (IllegalArgumentException unreadable) {
             return ProgramDraft.EMPTY;

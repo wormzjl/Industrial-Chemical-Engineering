@@ -183,23 +183,15 @@ public final class ProgramTemplates {
     }
 
     /**
-     * The handle the simple form's settings mean on an output offering {@code kinds}, as the server resolves it: a column's feed;
-     * a shutoff valve's switch; a still's firing ({@code inlet}) or reflux; a diverter's outlet; a heat side's outlet for a
-     * temperature; a control valve by the reading's kind ({@code sensorKind}, a {@code Sensor.Kind} name) and unit (a flow in
-     * volume where {@code dimension} is one, else mass; a pressure; a level by volume). Null where none fits.
+     * The handle of a simple form's loop on output {@code host}: the kind the server resolves for the box's settings, as the view
+     * carries it ({@code ControlPublication}, the box row's {@code handle}; empty or unknown: none, the part stays to pick).
      */
-    public static @Nullable ControlOutput.Kind loopHandle(List<ControlOutput.Kind> kinds, String sensorKind, Dimension dimension, boolean inlet) {
-        if (kinds.contains(ControlOutput.Kind.COLUMN_FEED)) return ControlOutput.Kind.COLUMN_FEED;
-        if (kinds.contains(ControlOutput.Kind.VALVE_SWITCH)) return ControlOutput.Kind.VALVE_SWITCH;
-        if (kinds.contains(ControlOutput.Kind.STILL_FIRING)) return inlet ? ControlOutput.Kind.STILL_FIRING : ControlOutput.Kind.STILL_REFLUX;
-        if (kinds.contains(ControlOutput.Kind.DIVERTER_OUTLET)) return ControlOutput.Kind.DIVERTER_OUTLET;
-        if (sensorKind.equals("TEMPERATURE")) return kinds.contains(ControlOutput.Kind.HEAT_OUTLET) ? ControlOutput.Kind.HEAT_OUTLET : null;
-        if (!kinds.contains(ControlOutput.Kind.VALVE_MASS_FLOW)) return null;
-        return switch (sensorKind) {
-            case "FLOW" -> dimension == Dimension.VOLUME_FLOW ? ControlOutput.Kind.VALVE_VOLUME_FLOW : ControlOutput.Kind.VALVE_MASS_FLOW;
-            case "PRESSURE" -> ControlOutput.Kind.VALVE_PRESSURE;
-            case "LEVEL" -> ControlOutput.Kind.VALVE_VOLUME_FLOW;
-            default -> null;
-        };
+    public static @Nullable ControlOutput loopOutput(long host, String handle) {
+        if (handle.isEmpty()) return null;
+        try {
+            return ControlOutput.of(host, ControlOutput.Kind.valueOf(handle));
+        } catch (IllegalArgumentException unknown) {
+            return null;
+        }
     }
 }
