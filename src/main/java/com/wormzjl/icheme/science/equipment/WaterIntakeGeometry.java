@@ -44,19 +44,19 @@ public final class WaterIntakeGeometry {
         switch (option) {
             case BELL -> {
                 // The bell-mouth flares down from its throat; the cage of screen bars stands round it on a ring, under a top plate.
-                m.frustum(up, MOUTH_R, THROAT_R, MOUTH_Y, THROAT_Y, SIDES, Material.MACHINE);
-                m.bore(up, THROAT_R * .9, THROAT_Y, THROAT_Y + .02, SIDES, Material.MACHINE);
-                m.annulus(up, 0, CAGE_R, CAGE_TOP, SIDES, 1, Material.MACHINE);
-                m.annulus(up, 0, CAGE_R, CAGE_TOP - .04, SIDES, -1, Material.MACHINE);
-                m.prism(up, CAGE_R, CAGE_TOP - .04, CAGE_TOP, SIDES, Material.MACHINE);
-                m.hoop(up, CAGE_R - BAR, CAGE_R + .01, CAGE_BOTTOM, CAGE_BOTTOM + .04, SIDES, Material.MACHINE);
+                m.frustum(up, MOUTH_R, THROAT_R, MOUTH_Y, THROAT_Y, SIDES, Material.INTAKE_SCREEN);
+                m.bore(up, THROAT_R * .9, THROAT_Y, THROAT_Y + .02, SIDES, Material.INTAKE_SCREEN);
+                m.annulus(up, 0, CAGE_R, CAGE_TOP, SIDES, 1, Material.INTAKE_SCREEN);
+                m.annulus(up, 0, CAGE_R, CAGE_TOP - .04, SIDES, -1, Material.INTAKE_SCREEN);
+                m.prism(up, CAGE_R, CAGE_TOP - .04, CAGE_TOP, SIDES, Material.INTAKE_SCREEN);
+                m.hoop(up, CAGE_R - BAR, CAGE_R + .01, CAGE_BOTTOM, CAGE_BOTTOM + .04, SIDES, Material.INTAKE_SCREEN);
                 m.disc(up, CAGE_R - BAR, CAGE_BOTTOM + .01, SIDES, 1, Material.GRATING);
                 m.prism(up, THROAT_R, THROAT_Y, CAGE_TOP - .04, SIDES, Material.PIPE);
                 for (int k = 0; k < BARS; k++) {
                     double a = 2 * Math.PI * (k + .5) / BARS;
                     var lo = up.at(a, CAGE_R - BAR / 2, CAGE_BOTTOM + .04);
                     var hi = up.at(a, CAGE_R - BAR / 2, CAGE_TOP - .04);
-                    m.bar(lo, hi, BAR, new double[]{0, 0, 1}, Mesh.NO_ENDS, Material.MACHINE);
+                    m.bar(lo, hi, BAR, new double[]{0, 0, 1}, Mesh.NO_ENDS, Material.INTAKE_SCREEN);
                 }
                 from = new double[]{.5 - CAGE_BOTTOM, CAGE_TOP - .5, CAGE_R, CAGE_R, CAGE_R, CAGE_R};
             }
@@ -65,9 +65,9 @@ public final class WaterIntakeGeometry {
                 var along = Mesh.Frame.of(new double[]{0, TEE_Y, .5}, 0, 1);
                 m.prism(along, TEE_R, .04, .40, SIDES, Material.GRATING);
                 m.prism(along, TEE_R, .60, .96, SIDES, Material.GRATING);
-                m.cylinder(along, TEE_R + .02, .40, .60, SIDES, Material.MACHINE);
-                m.ring(along, 0, TEE_R + .015, .02, .04, SIDES, 3, Material.MACHINE);
-                m.ring(along, 0, TEE_R + .015, .96, .98, SIDES, 3, Material.MACHINE);
+                m.cylinder(along, TEE_R + .02, .40, .60, SIDES, Material.INTAKE_SCREEN);
+                m.ring(along, 0, TEE_R + .015, .02, .04, SIDES, 3, Material.INTAKE_SCREEN);
+                m.ring(along, 0, TEE_R + .015, .96, .98, SIDES, 3, Material.INTAKE_SCREEN);
                 // The riser to the block's centre.
                 m.prism(up, .09, TEE_Y + TEE_R, .5, SIDES, Material.PIPE);
                 from = new double[]{.5 - TEE_Y + TEE_R, 0, .1, .1, .1, .1};
@@ -75,10 +75,10 @@ public final class WaterIntakeGeometry {
             default -> {
                 // The basket: a perforated drum, a solid floor, a lid with its rim, bands at top and bottom.
                 m.prism(up, BASKET_R, BASKET_BOTTOM + .04, BASKET_TOP - .04, SIDES, Material.GRATING);
-                m.hoop(up, BASKET_R - .01, BASKET_R + .02, BASKET_BOTTOM, BASKET_BOTTOM + .05, SIDES, Material.MACHINE);
-                m.hoop(up, BASKET_R - .01, BASKET_R + .02, BASKET_TOP - .05, BASKET_TOP, SIDES, Material.MACHINE);
-                m.disc(up, BASKET_R, BASKET_BOTTOM, SIDES, -1, Material.MACHINE);
-                m.disc(up, BASKET_R, BASKET_TOP, SIDES, 1, Material.MACHINE);
+                m.hoop(up, BASKET_R - .01, BASKET_R + .02, BASKET_BOTTOM, BASKET_BOTTOM + .05, SIDES, Material.INTAKE_SCREEN);
+                m.hoop(up, BASKET_R - .01, BASKET_R + .02, BASKET_TOP - .05, BASKET_TOP, SIDES, Material.INTAKE_SCREEN);
+                m.disc(up, BASKET_R, BASKET_BOTTOM, SIDES, -1, Material.INTAKE_SCREEN);
+                m.disc(up, BASKET_R, BASKET_TOP, SIDES, 1, Material.INTAKE_SCREEN);
                 from = new double[]{.5 - BASKET_BOTTOM, BASKET_TOP - .5, BASKET_R, BASKET_R, BASKET_R, BASKET_R};
             }
         }

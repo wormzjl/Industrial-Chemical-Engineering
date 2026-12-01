@@ -272,8 +272,8 @@ final class AdsorberDesign extends UnitDesign {
         int n = ProcessUnit.sides(2 * fl);
         pipework.cylinder(f, fl, at - half, at - half + .06, n, Material.FLANGE);
         pipework.cylinder(f, fl, at + half - .06, at + half, n, Material.FLANGE);
-        pipework.cylinder(f, body, at - half + .06, at + half - .06, n, Material.MACHINE);
-        pipework.cylinder(f, 1.15 * body, at - .35 * half, at + .35 * half, n, Material.MACHINE);
+        pipework.cylinder(f, body, at - half + .06, at + half - .06, n, Material.VALVE_BODY);
+        pipework.cylinder(f, 1.15 * body, at - .35 * half, at + .35 * half, n, Material.VALVE_BODY);
         double top = c[1] + 1.15 * body, yoke = .08 + .15 * od, box = .12 + .3 * od, y0 = top + yoke, y1 = y0 + .8 * box;
         var vertical = Frame.of(new double[]{c[0], 0, c[2]}, 1, 1);
         pipework.cylinder(vertical, .3 * body + .02, top - .02, y0, 10, Material.MACHINE);

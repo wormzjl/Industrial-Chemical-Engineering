@@ -211,7 +211,7 @@ final class FccConverterBuilder {
         }
         // The burner box and the fuel gas nozzle under it on the front.
         double box = Math.min(.4, .25 * hr + .15), yFuel = Math.floor(yt - .6) + .5, zBox = hz - hr - .45;
-        u.box(p(-box, yFuel - box, zBox), p(box, yFuel + box, hz - hr + .1), Material.MACHINE, true);
+        u.box(p(-box, yFuel - box, zBox), p(box, yFuel + box, hz - hr + .1), Material.BURNER, true);
         u.nozzles.add(ProcessUnit.front(Role.FUEL, O, yFuel, zBox + O, .1));
         // The air riser beside the heater: its nozzle low at the front, an elbow up, an elbow into the heater's side.
         double yLow = Math.ceil(ra - .35 - 1e-9) + .5, r1 = -ax - hr, r2 = a;
@@ -408,7 +408,7 @@ final class FccConverterBuilder {
         var pipework = u.mesh.pipework();
         double d = l.dsp;
         double[] c = p(x, y, 0), along = {ax, ay, 0}, across = {-ay, ax, 0};
-        pipework.block(c, scale(along, .8 * d), scale(across, .65 * d), new double[]{0, 0, 1.1 * d}, Material.MACHINE);
+        pipework.block(c, scale(along, .8 * d), scale(across, .65 * d), new double[]{0, 0, 1.1 * d}, Material.VALVE_BODY);
         int n = lineSides(d);
         for (int s = -1; s <= 1; s += 2) {
             var f = new Frame(plus(c, scale(along, s * .8 * d)), along, across);
@@ -416,7 +416,7 @@ final class FccConverterBuilder {
             pipework.prism(f, flange, -.05, .05, n, Material.FLANGE);
             pipework.annulus(f, l.asp, flange, s > 0 ? .05 : -.05, n, s, Material.FLANGE);
         }
-        pipework.block(plus(c, new double[]{0, 0, -1.4 * d}), scale(along, .5 * d), scale(across, .42 * d), new double[]{0, 0, .3 * d}, Material.MACHINE);
+        pipework.block(plus(c, new double[]{0, 0, -1.4 * d}), scale(along, .5 * d), scale(across, .42 * d), new double[]{0, 0, .3 * d}, Material.VALVE_BODY);
         pipework.block(plus(c, new double[]{0, 0, -1.12 * d}), scale(along, .62 * d), scale(across, .52 * d), new double[]{0, 0, .03}, Material.FLANGE);
         var stem = new Frame(plus(c, new double[]{0, 0, -1.7 * d}), MINUS_Z, PLUS_X);
         m.prism(stem, .12 * d, 0, 1.4 * d, 8, Material.ACTUATOR);

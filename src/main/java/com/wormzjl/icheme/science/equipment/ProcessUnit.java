@@ -922,9 +922,9 @@ public final class ProcessUnit {
         solids.add(Solid.box(new double[]{x0, y0, z0}, new double[]{x1, y1, z1}));
     }
 
-    /** A pump's volute as {@link #scroll(double, double, double, double, double, double, double, double, Material, Material)} draws it, all of the machine's material. */
+    /** A fan's or blower's scroll as {@link #scroll(double, double, double, double, double, double, double, double, Material, Material)} draws it, all of {@link Material#FAN_HOUSING}. */
     void scroll(double x, double y, double z0, double z1, double zh, double rh, double r0, double r1) {
-        scroll(x, y, z0, z1, zh, rh, r0, r1, Material.MACHINE, Material.MACHINE);
+        scroll(x, y, z0, z1, zh, rh, r0, r1, Material.FAN_HOUSING, Material.FAN_HOUSING);
     }
 
     /**
@@ -1703,11 +1703,11 @@ public final class ProcessUnit {
         var opening = new ArrayList<double[]>(sides);
         for (int i = 0; i < sides; i++) opening.add(f.at(2 * Math.PI * i / sides, r, panelStation));
         for (var panel : Mesh.subtract(shroud, opening, f.axis())) mesh.flat(panel, f.axis(), Material.MOTOR_PLAIN);
-        mesh.prism(f, r + .05, panelStation, face, n, Material.STEELWORK);
-        mesh.bore(f, r, face - depth, face, n, Material.STEELWORK);
-        mesh.annulus(f, r, r + .05, face, n, 1, Material.STEELWORK);
+        mesh.prism(f, r + .05, panelStation, face, n, Material.FAN_GUARD);
+        mesh.bore(f, r, face - depth, face, n, Material.FAN_GUARD);
+        mesh.annulus(f, r, r + .05, face, n, 1, Material.FAN_GUARD);
         // This blade pitch exhausts air out of the radiator when the rotor turns clockwise viewed from the guard.
-        fanRotorAndGrille(f, r, face, depth, n, -FAN_SPEED, Material.SHAFT, Material.STEELWORK, true);
+        fanRotorAndGrille(f, r, face, depth, n, -FAN_SPEED, Material.SHAFT, Material.FAN_GUARD, true);
     }
 
     /** An open axial-flow fan with a metal cowl, rather than a motor fan's closed backing plate. */
@@ -2007,12 +2007,12 @@ public final class ProcessUnit {
         double muffler = 1.3 * register, low = y0 - BURNER_DROP;
         for (var p : at) {
             var up = Frame.of(new double[]{p[0], 0, p[1]}, 1, 1);
-            mesh.cylinder(up, register, y0 - .45, y0, 12, Material.MACHINE);
+            mesh.cylinder(up, register, y0 - .45, y0, 12, Material.BURNER);
             mesh.ring(up, register, register + .03, y0 - .32, y0 - .2, 12, 3, Material.FLANGE);
             mesh.bar(up.at(0, register + .02, y0 - .26), up.at(0, register + .2, y0 - .16), .03, new double[]{0, 0, 1}, Material.ACTUATOR);
-            mesh.prism(up, muffler, low, y0 - .45, 12, Material.MACHINE);
-            mesh.annulus(up, register, muffler, y0 - .45, 12, 1, Material.MACHINE);
-            mesh.annulus(up, .55 * muffler, muffler, low, 12, -1, Material.MACHINE);
+            mesh.prism(up, muffler, low, y0 - .45, 12, Material.BURNER);
+            mesh.annulus(up, register, muffler, y0 - .45, 12, 1, Material.BURNER);
+            mesh.annulus(up, .55 * muffler, muffler, low, 12, -1, Material.BURNER);
             mesh.annulus(up, 0, .55 * muffler, low + .05, 12, -1, Material.OPENING);
             solids.add(Solid.rod(new double[]{p[0], 0, p[1]}, 1, low, y0, muffler, 0));
         }
@@ -3061,7 +3061,7 @@ public final class ProcessUnit {
         var pipework = mesh.pipework();
         var up = Frame.of(new double[]{x, 0, z}, 1, 1);
         double body = 1.6 * r + .03, fr = Math.max(body + .02, PipeSizes.flange(2 * r) / 2), cap = .1 + r;
-        pipework.cylinder(up, body, y - body, y + body, 12, Material.MACHINE);
+        pipework.cylinder(up, body, y - body, y + body, 12, Material.VALVE_BODY);
         pipework.cylinder(up, fr, y - body - .04, y - body, 12, Material.FLANGE);
         pipework.cylinder(up, fr, y + body, y + body + .04, 12, Material.FLANGE);
         double[] c0 = {x + out[0] * body, y, z + out[2] * body}, c1 = {x + out[0] * (body + .25), y, z + out[2] * (body + .25)};

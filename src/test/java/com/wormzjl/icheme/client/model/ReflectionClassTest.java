@@ -21,7 +21,8 @@ class ReflectionClassTest {
     private static final Path SHELL = Path.of("src/main/resources/assets/icheme/models/block/equipment_shell.json");
     /** The relief sprites keep their own LabPBR maps ({@code EquipmentTexturesTest}). */
     private static final Set<String> RELIEF = Set.of("heat_recovery_panel", "heat_recovery_hatch", "equipment_bolt_face", "motor_louvre", "equipment_cladding", "painted_cladding",
-            "turbine_casing_relief", "turbine_end_cover_relief");
+            "turbine_casing_relief", "turbine_end_cover_relief", "duct", "conveyor", "fan_housing", "burner", "cabinet", "transformer",
+            "gearbox_casing", "turbine_casting", "compressor_frame", "valve_body", "intake_screen");
 
     @Test
     void theClassesUseTheSatinFinishTable() {
@@ -51,12 +52,14 @@ class ReflectionClassTest {
     void eachMaterialUsesItsOwnFinish() {
         var painted = EnumSet.of(Mesh.Material.SHELL, Mesh.Material.HEAD, Mesh.Material.SUPPORT, Mesh.Material.HEATER, Mesh.Material.MACHINE, Mesh.Material.MOTOR,
                 Mesh.Material.AC_HEADER, Mesh.Material.PUMP_JOINT, Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN,
-                Mesh.Material.HANDRAIL, Mesh.Material.BODY_FLANGE);
+                Mesh.Material.HANDRAIL, Mesh.Material.BODY_FLANGE, Mesh.Material.DUCT, Mesh.Material.CONVEYOR, Mesh.Material.FAN_HOUSING,
+                Mesh.Material.BURNER, Mesh.Material.CABINET, Mesh.Material.TRANSFORMER);
         var cast = EnumSet.of(Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE, Mesh.Material.PUMP_FINS,
-                Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING);
+                Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING, Mesh.Material.GEARBOX_CASING, Mesh.Material.COMPRESSOR_FRAME,
+                Mesh.Material.VALVE_BODY);
         var steel = EnumSet.of(Mesh.Material.PIPE, Mesh.Material.FLANGE, Mesh.Material.BOLT, Mesh.Material.BOLT_FACE, Mesh.Material.SHAFT,
                 Mesh.Material.STAINLESS, Mesh.Material.CARBON_STEEL, Mesh.Material.STAINLESS_LINE, Mesh.Material.CARBON_STEEL_LINE,
-                Mesh.Material.TURBINE_END_COVER, Mesh.Material.HEAT_RECOVERY_PANEL, Mesh.Material.HEAT_RECOVERY_HATCH);
+                Mesh.Material.TURBINE_END_COVER, Mesh.Material.HEAT_RECOVERY_PANEL, Mesh.Material.HEAT_RECOVERY_HATCH, Mesh.Material.INTAKE_SCREEN);
         for (var m : Mesh.Material.values()) {
             var expected = painted.contains(m) ? ReflectionClass.PAINT : cast.contains(m) ? ReflectionClass.CAST
                     : steel.contains(m) ? ReflectionClass.STEEL : m == Mesh.Material.CLADDING ? ReflectionClass.CLADDING
@@ -96,7 +99,8 @@ class ReflectionClassTest {
                 }
             checked++;
         }
-        assertEquals(26, checked, "every plain material, including the flange that shares the shell sprite");
+        // 25: the turbine casting left the pump's plain casting sprite for its own relief (TEXTURE_FAMILIES_REVIEW.md).
+        assertEquals(25, checked, "every plain material, including the flange that shares the shell sprite");
     }
 
     @Test

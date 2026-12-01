@@ -47,6 +47,9 @@
     "solenoid_coil": "icheme:block/solenoid_coil",
     "strainer_body": "icheme:block/strainer_body",
     "strainer_pot": "icheme:block/strainer_pot",
-    "strainer_cover": "icheme:block/strainer_cover"
+    "strainer_cover": "icheme:block/strainer_cover",
+    "duct": "icheme:block/duct_bare",
+    "valve_body": "icheme:block/valve_body_bare",
+    "intake_screen": "icheme:block/intake_screen"
   }
 }

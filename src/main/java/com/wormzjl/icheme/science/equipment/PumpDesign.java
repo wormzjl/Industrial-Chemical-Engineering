@@ -458,7 +458,7 @@ final class PumpDesign extends UnitDesign {
 
     /** A hand valve on a line along z at (x, y, z): its body, its stem up and its handwheel. */
     private static void handValve(ProcessUnit u, double x, double y, double z) {
-        u.mesh.pipework().cylinder(Frame.of(new double[]{x, y, 0}, 2, 1), .045, z - .05, z + .05, 8, Material.MACHINE);
+        u.mesh.pipework().cylinder(Frame.of(new double[]{x, y, 0}, 2, 1), .045, z - .05, z + .05, 8, Material.VALVE_BODY);
         u.line(.01, Material.PIPE, new double[]{x, y + .04, z}, new double[]{x, y + .13, z});
         u.mesh.ring(Frame.of(new double[]{x, 0, z}, 1, 1), .03, .06, y + .13, y + .145, 8, 3, Material.STEELWORK);
     }

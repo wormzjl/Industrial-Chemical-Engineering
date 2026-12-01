@@ -116,6 +116,7 @@ public final class InstrumentWiring {
                     Material.BODY_FLANGE,
                     Material.SUPPORT,
                     Material.STEELWORK,
+                    Material.FAN_GUARD,
                     Material.CONCRETE,
                     Material.GRATING,
                     Material.SERVICE_CASE);
@@ -554,7 +555,7 @@ public final class InstrumentWiring {
             var path = joints[0].route(a, b);
             for (var edge : path) {
                 boolean concealed =
-                        Set.of(Material.SUPPORT, Material.STEELWORK, Material.CONCRETE)
+                        Set.of(Material.SUPPORT, Material.STEELWORK, Material.FAN_GUARD, Material.CONCRETE)
                                 .contains(edge.material());
                 if (concealed) {
                     add(runs, "concealed:" + source, List.of(edge.a(), edge.b()), width, cables);

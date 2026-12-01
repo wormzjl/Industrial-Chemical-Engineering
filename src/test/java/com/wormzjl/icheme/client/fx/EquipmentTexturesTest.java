@@ -27,7 +27,15 @@ class EquipmentTexturesTest {
     private static final Path MODELS = Path.of("src/main/resources/assets/icheme/models/block");
     private static final Path SHELL = MODELS.resolve("equipment_shell.json");
     /** Relief sprites and their size. */
-    private static final Map<String, Integer> RELIEF = Map.of("equipment_bolt_face", 32, "motor_louvre", 64, "equipment_cladding", 64, "painted_cladding", 64);
+    private static final Map<String, Integer> RELIEF = Map.ofEntries(Map.entry("equipment_bolt_face", 32), Map.entry("motor_louvre", 64),
+            Map.entry("equipment_cladding", 64), Map.entry("painted_cladding", 64),
+            // The component families' sprites (batch 2026-12-01-equipment-visual-refinements, tools/pbr-textures/family_textures.py).
+            Map.entry("duct", 128), Map.entry("conveyor", 64), Map.entry("fan_housing", 64), Map.entry("fan_guard", 64), Map.entry("burner", 64),
+            Map.entry("cabinet", 64), Map.entry("transformer", 64), Map.entry("gearbox_casing", 64), Map.entry("turbine_casting", 64),
+            Map.entry("compressor_frame", 64), Map.entry("valve_body", 64), Map.entry("intake_screen", 64));
+    /** The families' painted sprites: neutral grey, so the player's paint tints them. */
+    private static final String[] FAMILIES = {"duct", "conveyor", "fan_housing", "fan_guard", "burner", "cabinet", "transformer",
+            "gearbox_casing", "turbine_casting", "compressor_frame", "valve_body"};
     /**
      * The mean colour of each changed baked sprite before the relief (2026-11-15, eada8e57d), per channel; the relief
      * nut's darker on purpose (owner 2026-11-15, R-W4: "Darken the relief nut?" "yes"; BOLT_FACE_MEAN of the tool).
@@ -94,7 +102,12 @@ class EquipmentTexturesTest {
 
     @Test
     void paintedSpritesStayNeutralGrey() throws IOException {
-        for (var name : new String[]{"painted_cladding", "painted_cladding_flat", "painted_shell", "painted_head", "motor_louvre", "motor_louvre_flat"}) {
+        var names = new java.util.ArrayList<>(java.util.List.of("painted_cladding", "painted_cladding_flat", "painted_shell", "painted_head", "motor_louvre", "motor_louvre_flat"));
+        for (var family : FAMILIES) {
+            names.add(family);
+            names.add(family + "_flat");
+        }
+        for (var name : names) {
             var image = ImageIO.read(DIR.resolve(name + ".png").toFile());
             for (int y = 0; y < image.getHeight(); y++)
                 for (int x = 0; x < image.getWidth(); x++) {
@@ -115,7 +128,7 @@ class EquipmentTexturesTest {
             assertTrue(Files.isRegularFile(DIR.resolve(matcher.group(2) + ".png")), matcher.group(2) + " is missing");
             assertTrue(Files.isRegularFile(DIR.resolve(matcher.group(2) + "_n.png")), matcher.group(2) + " has no normal map");
         }
-        assertEquals(45, found, "the equipment shell binds each flat finish and normal map");
+        assertEquals(56, found, "the equipment shell binds each flat finish and normal map");
     }
 
     @Test

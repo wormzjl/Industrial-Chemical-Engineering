@@ -250,8 +250,8 @@ final class DesalterDesign extends UnitDesign {
         // The skid and the tank, the cover's rim 30 mm proud along the sides (the tank's ends stay on the old box's).
         double rim = .03 * k, skid = t0 + .08 * k, lid = skid + 1.05 * k, cover = lid + .05 * k, end = half - rim;
         u.box(new double[]{a - width - rim, t0, z - half}, new double[]{a + width + rim, skid, z + half}, Material.STEELWORK, false);
-        u.box(new double[]{a - width, skid, z - end}, new double[]{a + width, lid, z + end}, Material.MACHINE, false);
-        u.box(new double[]{a - width - rim, lid, z - half}, new double[]{a + width + rim, cover, z + half}, Material.MACHINE, false);
+        u.box(new double[]{a - width, skid, z - end}, new double[]{a + width, lid, z + end}, Material.TRANSFORMER, false);
+        u.box(new double[]{a - width - rim, lid, z - half}, new double[]{a + width + rim, cover, z + half}, Material.TRANSFORMER, false);
         u.solids.add(ProcessUnit.span(new double[]{a - width - rim, t0, z - half}, new double[]{a + width + rim, cover, z + half}));
         for (int sx : new int[]{-1, 1})
             for (int sz : new int[]{-1, 1}) {
@@ -267,12 +267,12 @@ final class DesalterDesign extends UnitDesign {
         // its front end, a silica-gel cylinder (orange) under a short pipe from the end cap.
         double rc = .12 * k, xc = a + width - .25 * k, yc = cover + .08 * k + rc, lc = .525 * k;
         var conservator = new Frame(new double[]{xc, yc, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0});
-        u.mesh.cylinder(conservator, rc, z - lc, z + lc, ProcessUnit.sides(2 * rc), Material.MACHINE);
+        u.mesh.cylinder(conservator, rc, z - lc, z + lc, ProcessUnit.sides(2 * rc), Material.TRANSFORMER);
         for (int s : new int[]{-1, 1})
             u.box(new double[]{xc - .05 * k, cover, z + s * .35 * k - .02 * k}, new double[]{xc + .05 * k, yc - .6 * rc, z + s * .35 * k + .02 * k}, Material.STEELWORK, false);
         var riser = new Frame(new double[]{xc - .09 * k, 0, z + .15 * k}, new double[]{0, 1, 0}, new double[]{1, 0, 0});
         u.mesh.cylinder(riser, .022 * k, cover, yc - .7 * rc, 6, Material.PIPE);
-        u.box(new double[]{xc - .125 * k, cover + .02 * k, z + .115 * k}, new double[]{xc - .055 * k, cover + .07 * k, z + .185 * k}, Material.MACHINE, false);
+        u.box(new double[]{xc - .125 * k, cover + .02 * k, z + .115 * k}, new double[]{xc - .055 * k, cover + .07 * k, z + .185 * k}, Material.CABINET, false);
         double zb = z - .61 * k;
         u.mesh.cylinder(new Frame(new double[]{xc, yc, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0}), .016 * k, zb, z - lc, 6, Material.PIPE);
         var breather = new Frame(new double[]{xc, 0, zb}, new double[]{0, 1, 0}, new double[]{1, 0, 0});
@@ -290,12 +290,12 @@ final class DesalterDesign extends UnitDesign {
         double sign = Math.signum(depth), x0 = wall + sign * .02 * k, x1 = x0 + depth, xh = (x0 + x1) / 2, header = .045 * k;
         for (int i = from; i < to; i++) {
             double zp = z + pitch * (i - 2.5);
-            u.box(new double[]{Math.min(x0, x1), low, zp - .025 * k}, new double[]{Math.max(x0, x1), high, zp + .025 * k}, Material.MACHINE, false);
+            u.box(new double[]{Math.min(x0, x1), low, zp - .025 * k}, new double[]{Math.max(x0, x1), high, zp + .025 * k}, Material.TRANSFORMER, false);
         }
         double z0 = z + pitch * (from - 2.7), z1 = z + pitch * (to - 1 - 2.3), stub = z + pitch * ((from + to) / 2 - 3);
         for (double y : new double[]{low + header, high - header}) {
-            u.mesh.cylinder(new Frame(new double[]{xh, y, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0}), header, z0, z1, 8, Material.MACHINE);
-            u.mesh.cylinder(new Frame(new double[]{0, y, stub}, new double[]{1, 0, 0}, new double[]{0, 1, 0}), .8 * header, Math.min(wall, xh), Math.max(wall, xh), 8, Material.MACHINE);
+            u.mesh.cylinder(new Frame(new double[]{xh, y, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0}), header, z0, z1, 8, Material.TRANSFORMER);
+            u.mesh.cylinder(new Frame(new double[]{0, y, stub}, new double[]{1, 0, 0}, new double[]{0, 1, 0}), .8 * header, Math.min(wall, xh), Math.max(wall, xh), 8, Material.TRANSFORMER);
         }
     }
 

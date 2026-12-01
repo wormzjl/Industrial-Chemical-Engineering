@@ -85,7 +85,11 @@ public final class Mesh {
         MOTOR_LOUVRE(1, Paint.BODY),
         /** Pleated aluminium fins and horizontal tubes in a combustion engine's end radiator. */
         RADIATOR_CORE(1, -1),
-        /** Paintable gas turbine skins with the relief atlas, and plain turbine fittings. */
+        /**
+         * Paintable gas turbine skins with the relief atlas, and turbine castings: a gas turbine's fittings, a steam
+         * turbine's casings, pedestals, bearing standards and governor (their own sprite: a heavy split flange with close
+         * studs, batch 2026-12-01-equipment-visual-refinements).
+         */
         TURBINE_CASING(1, Paint.BODY), TURBINE_CASTING(1, Paint.BODY),
         /** The machined screw ring on a heavy-frame combustor end cover. */
         TURBINE_END_COVER(1, -1),
@@ -117,7 +121,22 @@ public final class Mesh {
          * once over the face ({@code tools/safety-signs}): electricity, hot surface, automatic start-up, ear protection,
          * flammable, no open flame. Printed enamel, never painted.
          */
-        SIGN_W012(1, -1), SIGN_W017(1, -1), SIGN_W018(1, -1), SIGN_M003(1, -1), SIGN_W021(1, -1), SIGN_P003(1, -1);
+        SIGN_W012(1, -1), SIGN_W017(1, -1), SIGN_W018(1, -1), SIGN_M003(1, -1), SIGN_W021(1, -1), SIGN_P003(1, -1),
+        /**
+         * The component families that shared the catch-all {@link #MACHINE}, {@link #CLADDING} and {@link #STEELWORK}
+         * sprites (batch 2026-12-01-equipment-visual-refinements, {@code TEXTURE_FAMILIES_REVIEW.md};
+         * {@code tools/pbr-textures/family_textures.py}), each a relief sprite tiled by the metre (ducts by two metres, as the
+         * cladding most of them were, so no face splits more) and the paint channel its
+         * sites took before: sheet-metal ducts, hoods, hoppers and chutes; conveyor and feeder casings, bins and trolleys;
+         * fan and blower housings and intake plenums; fan guards and shrouds (structure paint, as the steelwork they were);
+         * burner registers, mufflers, windboxes, combustor cans and flare tip shields; electrical cabinets and control boxes;
+         * a transformer's tank and radiators; gearbox and bearing housings; compressor frames, guides and cylinders; valve
+         * bodies; a water intake's screen (a line device's, unpainted). Turbine casings and pedestals take
+         * {@link #TURBINE_CASTING}.
+         */
+        DUCT(2, Paint.BODY), CONVEYOR(1, Paint.BODY), FAN_HOUSING(1, Paint.BODY), FAN_GUARD(1, Paint.STRUCTURE), BURNER(1, Paint.BODY),
+        CABINET(1, Paint.BODY), TRANSFORMER(1, Paint.BODY), GEARBOX_CASING(1, Paint.BODY), COMPRESSOR_FRAME(1, Paint.BODY),
+        VALVE_BODY(1, Paint.BODY), INTAKE_SCREEN(1, -1);
 
         private final double period;
         private final int channel;

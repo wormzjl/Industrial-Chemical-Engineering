@@ -209,7 +209,7 @@ final class ConverterDesign extends UnitDesign {
         double z0 = Math.min(zc - r, zc - flange - .1 - k * CABINET_DEPTH), z1 = z0 + k * CABINET_DEPTH, y0 = SLAB + .35 * k, y1 = SLAB + k * CABINET_TOP;
         for (int s = -1; s <= 1; s += 2)
             u.box(new double[]{xm + s * (cab - .08 * k) - .04 * k, SLAB, z0 + .1 * k}, new double[]{xm + s * (cab - .08 * k) + .04 * k, y0, z1 - .1 * k}, Material.STEELWORK, true);
-        u.box(new double[]{xm - cab, y0, z0}, new double[]{xm + cab, y1, z1}, Material.MACHINE, true);
+        u.box(new double[]{xm - cab, y0, z0}, new double[]{xm + cab, y1, z1}, Material.CABINET, true);
         // The cabinet is the converter's service enclosure (W4): its data socket on its side toward the process tank.
         u.serviceHousing = new double[]{xm - cab, y0, z0, xm + cab, y1, z1};
         u.box(new double[]{xm - cab - .1 * k, y1, z0 - .25 * k}, new double[]{xm + cab + .1 * k, y1 + .05, z1 + .05 * k}, Material.STEELWORK, false);
@@ -252,7 +252,7 @@ final class ConverterDesign extends UnitDesign {
         u.box(new double[]{xl - port, py, face}, new double[]{xl + port, py + 2 * port, zc - r + .1}, Material.FLANGE, true);
         // Its capability answers on this face only (W3).
         u.forgePort = new double[]{xl, py + port, face, 0, 0, -1};
-        u.mesh.box(new double[]{xl - .7 * port, py + .3 * port, face - .02}, new double[]{xl + .7 * port, py + 1.7 * port, face}, Mesh.ALL_FACES, Material.MACHINE);
+        u.mesh.box(new double[]{xl - .7 * port, py + .3 * port, face - .02}, new double[]{xl + .7 * port, py + 1.7 * port, face}, Mesh.ALL_FACES, Material.CABINET);
         for (int sx = -1; sx <= 1; sx += 2)
             for (int sy = -1; sy <= 1; sy += 2)
                 u.mesh.cylinder(Frame.of(new double[]{xl + sx * .85 * port, py + port + sy * .85 * port, face}, 2, -1), .08 * port + .01, 0, .03, 6, Material.BOLT);

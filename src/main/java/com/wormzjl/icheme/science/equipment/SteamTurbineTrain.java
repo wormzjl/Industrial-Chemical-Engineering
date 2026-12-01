@@ -213,11 +213,11 @@ final class SteamTurbineTrain {
 
         // The front standard over the front bearing and its cap; the governor actuator and the overspeed trip on its face.
         double sx = Math.max(.2, .32 * d), top = shaft + Math.max(.12, .2 * d), ga = Math.max(.06, .1 * d);
-        u.box(new double[]{a - sx, base, z0}, new double[]{a + sx, top, zs}, Material.MACHINE, true);
-        u.box(new double[]{a - .6 * sx, top, z0 + .25 * standard}, new double[]{a + .6 * sx, top + .02 + .04 * d, zs - .25 * standard}, Material.MACHINE, false);
+        u.box(new double[]{a - sx, base, z0}, new double[]{a + sx, top, zs}, Material.TURBINE_CASTING, true);
+        u.box(new double[]{a - .6 * sx, top, z0 + .25 * standard}, new double[]{a + .6 * sx, top + .02 + .04 * d, zs - .25 * standard}, Material.TURBINE_CASTING, false);
         u.box(new double[]{a - ga, shaft + .02, z0 - .8 * ga}, new double[]{a + ga, shaft + .02 + 1.8 * ga, z0}, Material.ACTUATOR, true);
         u.serviceHousing=new double[]{a-ga,shaft+.02,z0-.8*ga,a+ga,shaft+.02+1.8*ga,z0};
-        m.cylinder(Frame.of(new double[]{a + .55 * sx, shaft - .05 * d - .05, 0}, 2, 1), .04 * d + .02, z0 - .05 * d - .03, z0, 10, Material.MACHINE);
+        m.cylinder(Frame.of(new double[]{a + .55 * sx, shaft - .05 * d - .05, 0}, 2, 1), .04 * d + .02, z0 - .05 * d - .03, z0, 10, Material.TURBINE_CASTING);
 
         if (hood > 0) {
             // An LP turbine above one casing (W6): its LP casing and the pedestal the tandem casings have; no HP steam chest
@@ -230,8 +230,8 @@ final class SteamTurbineTrain {
 
         // The rear bearing pedestal and its cap.
         double px = Math.max(.15, .25 * d), p0 = z0 + pedestal0, p1 = z0 + pedestal1, pt = shaft + .15 * d;
-        u.box(new double[]{a - px, base, p0}, new double[]{a + px, pt, p1}, Material.MACHINE, true);
-        u.box(new double[]{a - .6 * px, pt, p0 + .2 * (p1 - p0)}, new double[]{a + .6 * px, pt + .02 + .03 * d, p1 - .2 * (p1 - p0)}, Material.MACHINE, false);
+        u.box(new double[]{a - px, base, p0}, new double[]{a + px, pt, p1}, Material.TURBINE_CASTING, true);
+        u.box(new double[]{a - .6 * px, pt, p0 + .2 * (p1 - p0)}, new double[]{a + .6 * px, pt + .02 + .03 * d, p1 - .2 * (p1 - p0)}, Material.TURBINE_CASTING, false);
 
         steamChest(u, a, base + chestAxis(), z0 + chest);
         tripThrottle(u, a, xv, yv, zv, base + chestAxis(), z0 + chest);
@@ -291,19 +291,19 @@ final class SteamTurbineTrain {
         if (doubleFlowHood()) hood(u, a, base, shaft, zh, ze, hood, true, d);
         else {
             double rb = .32 * d, rf = .6 * d, zb = zh + beltLength(), th = Math.max(.05, .1 * d);
-            m.prism(f, .1 * d + .02, zs, zh, n, Material.MACHINE);
+            m.prism(f, .1 * d + .02, zs, zh, n, Material.TURBINE_CASTING);
             m.annulus(f, 0, rb, zh, n, -1, Material.CLADDING);
             m.prism(f, rb, zh, zb, n, Material.CLADDING);
             m.frustum(f, rb, rf, zb, zc, n, Material.CLADDING);
             for (int k = 1; k <= 2; k++) {
                 double z = zb + (zc - zb) * k / 3, r = rb + (rf - rb) * k / 3, w = .02 + .005 * d;
-                m.hoop(f, r, r + .025 * d, z - w, z + w, n, Material.MACHINE);
+                m.hoop(f, r, r + .025 * d, z - w, z + w, n, Material.TURBINE_CASTING);
             }
             for (int side = -1; side <= 1; side += 2) {
                 ProcessUnit.ledge(m, a, side, zh, rb, zb, rb, shaft - th / 2, shaft + th / 2, flange, true, false, Material.CLADDING);
                 ProcessUnit.ledge(m, a, side, zb, rb, zc, rf, shaft - th / 2, shaft + th / 2, flange, false, true, Material.CLADDING);
             }
-            u.box(new double[]{a - .2 * d, base, zh + beltLength() / 4}, new double[]{a + .2 * d, shaft - rb, zh + .75 * beltLength()}, Material.MACHINE, true);
+            u.box(new double[]{a - .2 * d, base, zh + beltLength() / 4}, new double[]{a + .2 * d, shaft - rb, zh + .75 * beltLength()}, Material.TURBINE_CASTING, true);
             u.solids.add(ProcessUnit.Solid.rod(new double[]{a, shaft, 0}, 2, zh, zc, rf, 0));
             u.round(a, shaft, zh, zb, rb);
             hood(u, a, base, shaft, zc, ze, hood, false, d, false);
@@ -325,22 +325,22 @@ final class SteamTurbineTrain {
         m.annulus(f, 0, hp / 2, zh, n, -1, Material.CLADDING);
         for (int k = 0; k <= last; k++) {
             double s = z0 + barrelStart[k], t = z0 + barrelEnd[k], rk = barrelRadius[k];
-            m.prism(f, rk, s, t, n, k == last ? Material.MACHINE : Material.CLADDING);
+            m.prism(f, rk, s, t, n, k == last ? Material.TURBINE_CASTING : Material.CLADDING);
             if (k < last && barrelRadius[k + 1] > rk) m.frustum(f, rk, barrelRadius[k + 1], t, z0 + barrelStart[k + 1], n, Material.CLADDING);
             else if (k < last) m.prism(f, rk, t, z0 + barrelStart[k + 1], n, Material.CLADDING);
             u.round(a, shaft, s, t, rk);
         }
-        m.annulus(f, 0, r, ze, n, 1, Material.MACHINE);
+        m.annulus(f, 0, r, ze, n, 1, Material.TURBINE_CASTING);
         m.hoop(f, r, r + .02 + .01 * d, z2, z2 + .04, n, Material.CLADDING);
         if (d >= 1) {
             int ribs = Math.max(1, (int) Math.round((exhaustEnd - coneEnd) / (.35 * d))); // as many as one section's exhaust barrel had
             for (int k = 1; k <= ribs; k++) {
                 double z = z2 + (ze - z2) * k / (ribs + 1), w = .02 + .005 * d;
-                m.hoop(f, r, r + .025 * d, z - w, z + w, n, Material.MACHINE);
+                m.hoop(f, r, r + .025 * d, z - w, z + w, n, Material.TURBINE_CASTING);
             }
         }
-        m.prism(f, .1 * d + .02, zs, zh, n, Material.MACHINE);
-        m.prism(f, .1 * d + .02, ze, z0 + pedestal0, n, Material.MACHINE);
+        m.prism(f, .1 * d + .02, zs, zh, n, Material.TURBINE_CASTING);
+        m.prism(f, .1 * d + .02, ze, z0 + pedestal0, n, Material.TURBINE_CASTING);
         u.solids.add(ProcessUnit.Solid.rod(new double[]{a, shaft, 0}, 2, zh, ze, r, 0));
         u.volumes.add(ProcessUnit.Solid.rod(new double[]{a, shaft, 0}, 2, zh + .05, ze - .05, .9 * hp / 2, 0));
 
@@ -350,7 +350,7 @@ final class SteamTurbineTrain {
         for (int side = -1; side <= 1; side += 2) {
             for (int k = 0; k <= last; k++) {
                 double s = z0 + barrelStart[k], t = z0 + barrelEnd[k], rk = barrelRadius[k];
-                ProcessUnit.ledge(m, a, side, s, rk, t, rk, shaft - th / 2, shaft + th / 2, e, k == 0, k == last, k == last ? Material.MACHINE : Material.CLADDING);
+                ProcessUnit.ledge(m, a, side, s, rk, t, rk, shaft - th / 2, shaft + th / 2, e, k == 0, k == last, k == last ? Material.TURBINE_CASTING : Material.CLADDING);
                 if (k < last) ProcessUnit.ledge(m, a, side, t, rk, z0 + barrelStart[k + 1], barrelRadius[k + 1], shaft - th / 2, shaft + th / 2, e, false, false, Material.CLADDING);
             }
             if (d >= 1) {
@@ -363,7 +363,7 @@ final class SteamTurbineTrain {
             // The feet, solids, stand where one section placed them (at its cone's end, on its profile), so the stepped
             // casing keeps the cells a placed turbine has.
             double zf1 = z0 + coneEnd - .06, zf0 = Math.max(zh + .02, zf1 - .2 * d), x = a + side * (oneSection((zf0 + zf1) / 2 - z0) + .55 * e), w = .02 + .02 * d;
-            u.box(new double[]{x - w, base, zf0}, new double[]{x + w, shaft - th / 2, zf1}, Material.MACHINE, true);
+            u.box(new double[]{x - w, base, zf0}, new double[]{x + w, shaft - th / 2, zf1}, Material.TURBINE_CASTING, true);
         }
     }
 
@@ -407,31 +407,31 @@ final class SteamTurbineTrain {
         // The cover set in 0.06 Dc, but no further than the cell its end stands in: a unit's cells are those its facets
         // reach, and a placed hood keeps its cells (W6).
         double c1 = Math.min(z1 + .06 * d, Math.floor(z1) + 1 - 1e-3), c2 = Math.max(z2 - .06 * d, Math.ceil(z2) - 1 + 1e-3), th = Math.max(.05, .1 * d), e = .04 * d;
-        u.box(new double[]{a - half, base, z1}, new double[]{a + half, shaft, z2}, Material.MACHINE, true);
-        vault(m, axis, half, c1, c2, n, 0, Math.PI, Material.MACHINE);
+        u.box(new double[]{a - half, base, z1}, new double[]{a + half, shaft, z2}, Material.DUCT, true);
+        vault(m, axis, half, c1, c2, n, 0, Math.PI, Material.DUCT);
         u.solids.add(ProcessUnit.Solid.rod(new double[]{a, shaft, 0}, 2, z1, z2, half, 0));
         int count = Math.max(1, (int) Math.round(n / 2.0));
         for (double z : new double[]{c1, c2}) {
             var cap = new java.util.ArrayList<double[]>();
             for (int i = 0; i <= count; i++) cap.add(axis.at(Math.PI * i / count, half, z));
-            m.flat(cap, new double[]{0, 0, z == c1 ? -1 : 1}, Material.MACHINE);
+            m.flat(cap, new double[]{0, 0, z == c1 ? -1 : 1}, Material.DUCT);
         }
         for (int side = -1; side <= 1; side += 2) {
-            ProcessUnit.ledge(m, a, side, z1, half, z2, half, shaft - th / 2, shaft + th / 2, e, true, true, Material.MACHINE);
+            ProcessUnit.ledge(m, a, side, z1, half, z2, half, shaft - th / 2, shaft + th / 2, e, true, true, Material.DUCT);
             // The side wall's stiffening ribs, evenly spaced: silhouette parts, no more than this count.
             int ribs = Math.max(1, (int) Math.round((z2 - z1) / (.5 * d)) - 1);
             double w = (.02 + .01 * d) / 2, x0 = side < 0 ? a - half - .06 * d : a + half, x1 = side < 0 ? a - half : a + half + .06 * d;
             for (int k = 1; k <= ribs; k++) {
                 double z = z1 + (z2 - z1) * k / (ribs + 1);
-                m.box(new double[]{x0, base, z - w}, new double[]{x1, shaft - th / 2, z + w}, ALL_FACES & ~(side < 0 ? 2 : 1), Material.MACHINE);
+                m.box(new double[]{x0, base, z - w}, new double[]{x1, shaft - th / 2, z + w}, ALL_FACES & ~(side < 0 ? 2 : 1), Material.DUCT);
             }
         }
         // The glands: a cone from each end wall out to the shaft's gland, 0.08 Dc long but within the end wall's cell.
         double g1 = Math.min(.08 * d, z1 - Math.floor(z1) - 1e-3), g2 = Math.min(.08 * d, Math.floor(z2) + 1 - z2 - 1e-3);
-        if (frontGland && g1 > .02) m.frustum(axis, .1 * d + .02, .35 * half, z1 - g1, z1, n, Material.MACHINE);
-        if (g2 > .02) m.frustum(axis, .35 * half, .1 * d + .02, z2, z2 + g2, n, Material.MACHINE);
+        if (frontGland && g1 > .02) m.frustum(axis, .1 * d + .02, .35 * half, z1 - g1, z1, n, Material.DUCT);
+        if (g2 > .02) m.frustum(axis, .35 * half, .1 * d + .02, z2, z2 + g2, n, Material.DUCT);
         if (doubleFlow) {
-            m.hoop(axis, half, half + .04 * d, (z1 + z2) / 2 - .05 * d, (z1 + z2) / 2 + .05 * d, n, Material.CLADDING);
+            m.hoop(axis, half, half + .04 * d, (z1 + z2) / 2 - .05 * d, (z1 + z2) / 2 + .05 * d, n, Material.DUCT);
             m.cylinder(Frame.of(new double[]{a, 0, z1 + .2 * (z2 - z1)}, 1, 1), .12 * d, shaft + half - .02, shaft + half + .03 + .01 * d, ProcessUnit.sides(.24 * d), Material.FLANGE);
         }
         u.round(a, shaft, z1, z2, half);
@@ -446,15 +446,15 @@ final class SteamTurbineTrain {
         var m = u.mesh;
         double px = Math.max(.15, .25 * d), cap = .15 * d, foot = Math.max(.05, .06 * d);
         u.solids.add(ProcessUnit.Solid.box(new double[]{a - px, base, p0}, new double[]{a + px, shaft + cap, p1}));
-        m.box(new double[]{a - px, base, p0}, new double[]{a + px, base + foot, p1}, ALL_FACES & ~4, Material.MACHINE);
-        m.box(new double[]{a - cap, base + foot, p0}, new double[]{a + cap, shaft, p1}, ALL_FACES & ~12, Material.MACHINE);
+        m.box(new double[]{a - px, base, p0}, new double[]{a + px, base + foot, p1}, ALL_FACES & ~4, Material.TURBINE_CASTING);
+        m.box(new double[]{a - cap, base + foot, p0}, new double[]{a + cap, shaft, p1}, ALL_FACES & ~12, Material.TURBINE_CASTING);
         var axis = Frame.of(new double[]{a, shaft, 0}, 2, 1);
         int n = ProcessUnit.sides(2 * cap), count = Math.max(1, (int) Math.round(n / 2.0));
-        vault(m, axis, cap, p0, p1, n, 0, Math.PI, Material.MACHINE);
+        vault(m, axis, cap, p0, p1, n, 0, Math.PI, Material.TURBINE_CASTING);
         for (double z : new double[]{p0, p1}) {
             var end = new java.util.ArrayList<double[]>();
             for (int i = 0; i <= count; i++) end.add(axis.at(Math.PI * i / count, cap, z));
-            m.flat(end, new double[]{0, 0, z == p0 ? -1 : 1}, Material.MACHINE);
+            m.flat(end, new double[]{0, 0, z == p0 ? -1 : 1}, Material.TURBINE_CASTING);
         }
     }
 
@@ -503,22 +503,22 @@ final class SteamTurbineTrain {
         double ct = yc + rc, bar = ct + .2 * d, w = Math.max(.04, .05 * d), xs = xl - cap - .03 - .065 * d, rs = Math.max(.04, .065 * d), st = bar + .08 * d;
         // The servo on its bracket beyond the -x end, its piston rod.
         m.cylinder(Frame.of(new double[]{xs, 0, zc}, 1, 1), rs, yc - .06 * d, st, 12, Material.ACTUATOR);
-        m.bar(new double[]{xl - cap, yc, zc}, new double[]{xs, yc, zc}, Math.max(.04, .04 * d), new double[]{0, 1, 0}, Material.MACHINE);
+        m.bar(new double[]{xl - cap, yc, zc}, new double[]{xs, yc, zc}, Math.max(.04, .04 * d), new double[]{0, 1, 0}, Material.TURBINE_CASTING);
         m.cylinder(Frame.of(new double[]{xs, 0, zc}, 1, 1), .015 + .006 * d, st, st + .06 * d + .02, 6, Material.PIPE);
         u.solids.add(ProcessUnit.Solid.rod(new double[]{xs, 0, zc}, 1, yc - .06 * d, st, rs, 0));
         double lever = st + .06 * d + .02;
         if (stages >= 2) {
             for (int k = 0; k < valves; k++) spindle(m, a - .28 * d + .56 * d * (k + .5) / valves, ct, bar, zc);
             for (int s = -1; s <= 1; s += 2)
-                m.bar(new double[]{a + s * .34 * d, ct - .02, zc}, new double[]{a + s * .34 * d, bar + w / 2, zc}, w, new double[]{0, 0, 1}, Material.MACHINE);
-            m.bar(new double[]{a - .37 * d, bar, zc}, new double[]{a + .37 * d, bar, zc}, 1.2 * w, new double[]{0, 1, 0}, Material.MACHINE);
-            m.bar(new double[]{xs, lever, zc}, new double[]{a - .37 * d, bar + .6 * w, zc}, .8 * w, new double[]{0, 0, 1}, Material.MACHINE);
+                m.bar(new double[]{a + s * .34 * d, ct - .02, zc}, new double[]{a + s * .34 * d, bar + w / 2, zc}, w, new double[]{0, 0, 1}, Material.TURBINE_CASTING);
+            m.bar(new double[]{a - .37 * d, bar, zc}, new double[]{a + .37 * d, bar, zc}, 1.2 * w, new double[]{0, 1, 0}, Material.TURBINE_CASTING);
+            m.bar(new double[]{xs, lever, zc}, new double[]{a - .37 * d, bar + .6 * w, zc}, .8 * w, new double[]{0, 0, 1}, Material.TURBINE_CASTING);
             u.solids.add(ProcessUnit.Solid.box(new double[]{a - .37 * d, ct, zc - .6 * w}, new double[]{a + .37 * d, bar + .6 * w, zc + .6 * w}));
             return;
         }
         double xg = a - .15 * d, gTop = ct + .12 * d;
         spindle(m, xg, ct, gTop, zc);
-        m.bar(new double[]{xs, lever, zc}, new double[]{xg, gTop, zc}, .8 * w, new double[]{0, 0, 1}, Material.MACHINE);
+        m.bar(new double[]{xs, lever, zc}, new double[]{xg, gTop, zc}, .8 * w, new double[]{0, 0, 1}, Material.TURBINE_CASTING);
         int hand = d < 1.2 ? 1 : d < 2.2 ? 2 : 3;
         double hw = Math.max(.15, Math.min(.25, .08 * d + .1)) / 2;
         for (int k = 0; k < hand; k++) {
@@ -535,7 +535,7 @@ final class SteamTurbineTrain {
     private void spindle(Mesh m, double x, double from, double to, double zc) {
         var up = Frame.of(new double[]{x, 0, zc}, 1, 1);
         double bonnet = from + .06 * d + .02;
-        m.cylinder(up, .04 * d + .015, from - .02, bonnet, 10, Material.MACHINE);
+        m.cylinder(up, .04 * d + .015, from - .02, bonnet, 10, Material.TURBINE_CASTING);
         m.cylinder(up, Math.max(.012, .01 * d + .006), bonnet, to, 6, Material.PIPE);
     }
 
@@ -550,25 +550,25 @@ final class SteamTurbineTrain {
         var m = u.mesh;
         double rb = valveBody(), od = steamLine(), rf = PipeSizes.flange(od) / 2 + .02, neck = .55 * rb, hw = handwheel();
         int nv = ProcessUnit.sides(2 * rb);
-        pipework.sphere(new double[]{xv, yv, zv}, rb, nv, Material.MACHINE);
+        pipework.sphere(new double[]{xv, yv, zv}, rb, nv, Material.VALVE_BODY);
         var fx = Frame.of(new double[]{0, yv, zv}, 0, 1);
-        pipework.prism(fx, neck, xv - rb - .05, xv - .5 * rb, 12, Material.MACHINE);
+        pipework.prism(fx, neck, xv - rb - .05, xv - .5 * rb, 12, Material.VALVE_BODY);
         pipework.cylinder(fx, rf, xv - rb - .08, xv - rb - .05, 12, Material.FLANGE);
-        pipework.prism(fx, neck, xv + .5 * rb, xv + rb + .05, 12, Material.MACHINE);
+        pipework.prism(fx, neck, xv + .5 * rb, xv + rb + .05, 12, Material.VALVE_BODY);
         pipework.cylinder(fx, rf, xv + rb + .05, xv + rb + .08, 12, Material.FLANGE);
         double yB = yv + rb + .08 * d + .03, yY = yB + .3 * d + .1, arm = .03 * d + .02, head = .04 + .02 * d, yH = yY + head + .08;
         var up = Frame.of(new double[]{xv, 0, zv}, 1, 1);
-        pipework.cylinder(up, .6 * rb, yv + .5 * rb, yB, nv, Material.MACHINE);
+        pipework.cylinder(up, .6 * rb, yv + .5 * rb, yB, nv, Material.VALVE_BODY);
         for (int s = -1; s <= 1; s += 2)
-            m.bar(new double[]{xv, yB - .01, zv + s * .5 * rb}, new double[]{xv, yY, zv + s * .5 * rb}, arm, new double[]{1, 0, 0}, Material.MACHINE);
-        u.box(new double[]{xv - .25 * rb - .02, yY, zv - .5 * rb - arm}, new double[]{xv + .25 * rb + .02, yY + head, zv + .5 * rb + arm}, Material.MACHINE, false);
+            m.bar(new double[]{xv, yB - .01, zv + s * .5 * rb}, new double[]{xv, yY, zv + s * .5 * rb}, arm, new double[]{1, 0, 0}, Material.TURBINE_CASTING);
+        u.box(new double[]{xv - .25 * rb - .02, yY, zv - .5 * rb - arm}, new double[]{xv + .25 * rb + .02, yY + head, zv + .5 * rb + arm}, Material.VALVE_BODY, false);
         m.cylinder(up, .015 + .006 * d, yB, yH + .05, 6, Material.PIPE);
         m.ring(up, hw / 2 - .03, hw / 2, yH - .02, yH + .02, 16, 3, Material.ACTUATOR);
         m.bar(new double[]{xv - hw / 2 + .02, yH, zv}, new double[]{xv + hw / 2 - .02, yH, zv}, .025, new double[]{0, 1, 0}, Material.ACTUATOR);
         m.bar(new double[]{xv, yH, zv - hw / 2 + .02}, new double[]{xv, yH, zv + hw / 2 - .02}, .025, new double[]{0, 1, 0}, Material.ACTUATOR);
         double rt = .045 * d + .025, zt = zv + .5 * rb + arm + rt + .03;
         m.cylinder(Frame.of(new double[]{xv, 0, zt}, 1, 1), rt, yB - .02, yB + .2 * d + .12, 12, Material.ACTUATOR);
-        m.bar(new double[]{xv, yB + .1 * d + .05, zv + .5 * rb}, new double[]{xv, yB + .1 * d + .05, zt - rt}, Math.max(.04, .03 * d), new double[]{0, 1, 0}, Material.MACHINE);
+        m.bar(new double[]{xv, yB + .1 * d + .05, zv + .5 * rb}, new double[]{xv, yB + .1 * d + .05, zt - rt}, Math.max(.04, .03 * d), new double[]{0, 1, 0}, Material.TURBINE_CASTING);
         u.solids.add(ProcessUnit.Solid.box(new double[]{xv - rb, yv - rb, zv - rb}, new double[]{xv + rb, yY + head, zt + rt}));
         u.solids.add(ProcessUnit.Solid.box(new double[]{xv - hw / 2, yH - .02, zv - hw / 2}, new double[]{xv + hw / 2, yH + .02, zv + hw / 2}));
         // The outlet line to the chest's +x cover ({@link ProcessUnit#pipe}, which leaves out a jog of no length): its legs
