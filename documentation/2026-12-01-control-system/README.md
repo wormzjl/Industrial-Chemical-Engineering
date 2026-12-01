@@ -262,6 +262,21 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   in the new test's own made-up mounts (a probe depth of 0), fixed and that class rerun. Brief 6's branch is final; the
   merge waits for the owner's word. Brief 5's branch waits for the subagent's review of its client classes.
 
+- 2026-12-01, 21:20: the subagent's review of the Program page's client classes (at `dfb2981ed`; it read the eleven
+  builder classes and `ControlProgramPage` whole) returned 20 findings; most sit in `ControlProgramPage`, the class with
+  no test. Confirmed in the code by the main thread (*read*): a pick on an unpicked Tag takes the reading's first
+  dimension and not the template's (a level template's 50 % becomes 50 m); the client's check before Apply lets a
+  template's unpicked placeholder through; the Simple key is off for a reader, who cannot go back; typed text is kept
+  across a unit key and a box change; numbers between 0.001 and 1 show one or two significant figures and write the
+  rounded value back; Revert drops the undo history without a confirm; a click on a connected input pin unwires it.
+  The reviewer's reading, to be checked by the thread: the tiles are hit-tested in another rectangle than they are
+  drawn in; Limit, Compare and Ramp entries lose their unit while any part of the draft does not compile; a press and
+  a pending Apply show no pending state; the switch to Simple hides a refusal; the diagram, the catalog and a full
+  compile are built every frame; a DCS's change of box discards a draft; "Open as diagram" picks a heater's outlet
+  where the server's law would run nothing; edit rights by `mayBuild()`; four small ones; and the tests' gaps. All 20,
+  with the missing Ctrl+Z hint, sent to `control-page` as a second review round: fix by group, check each first, report
+  each as fixed, false or left. Brief 5 is not ready to merge.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
