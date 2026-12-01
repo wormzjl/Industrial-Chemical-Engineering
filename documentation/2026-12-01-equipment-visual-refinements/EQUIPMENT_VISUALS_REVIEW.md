@@ -74,3 +74,192 @@ Waiting for the dev client to close, then one run (classes from `node tools/merg
 - `DrumSurfaceLightTest` (new test `aFacetInAShadedColumnTakesTheLightOfTheCellsItFaces`; the shared-vertex test checks the skin's continuity).
 - `equipmentGates --tests EquipmentLayoutGoldenTest`: rows of `DESALTER`, `EXCHANGER` and `KETTLE` may move (expected: none for the desalter; the kettle's channel solid and the small exchangers' flanges can add a cell); any moved row is listed here with its old and new value.
 - `ShapeRasterizerTest`, `ProcessUnitTest`, `EquipmentShapeCompatTest`, the services, socket and power-port tests the selection names.
+
+## K-A as built
+
+Package K of [SIGNS_AND_SOCKETS_PLAN.md](SIGNS_AND_SOCKETS_PLAN.md), branch `claude/ka-socket-case-a67292`. "Measured" means a test run or a probe on compiled classes; "read" means taken from the code. Nothing here was seen in a game client.
+
+### What every case is now (read, renders)
+
+- One standard case on every kind with a socket (`EquipmentServices`): body 0.40 x 0.40 x 0.25 m, centre 1.2 m above the frame's ground, never scaled. The lid stands 12 mm proud, inset 25 mm, with four `BOLT_FACE` screws (flush relief discs) and a tag plate (the converter's plate finish, `GAUGE_SCALE`). A 5 mm rain hood reaches 30 mm past the front and the sides, with a 40 mm front lip. The case hangs on two 41 mm channel brackets with legs to the support, or stands on a 60 mm post with a 0.2 m base plate.
+- The data gland is on the case's left side and the FE gland on its right (seen facing the lid), both at mid-height. `Plan.power()` is the one FE socket. `Plan.powers`, `SocketGeometry.powers` and `SocketGeometry.power(shape, cell)` are removed.
+- The place search (`EquipmentServices.place`, `Fit`) tries these places in order:
+  1. the kind's anchor search at 1.2 m (`support`, `mountingPoint`, `ray`), standing up to 0.3 m off a curved carrier, then slid along it;
+  2. on a lying vessel in a narrow frame, a saddle's web, the case facing along the vessel;
+  3. its own post, at the nearest free place to a preferred point, inside the frame (10 mm margin).
+- Every place keeps clear of the nozzles' necks and the ladders' clearances. Nothing of the equipment cuts into the case, its post or its plate. Nothing lies within 0.3 m in front of either gland. Nothing lies on a gland's cable lead, out through the structure's own cells to its first free cell (the walk `DataPorts.create` makes).
+- FE terminal: for every powered kind, the cell inside the case behind its FE gland (`ShapeRasterizer`; the fired heaters' rule, now for every kind).
+  - Removed from `ProcessUnit`: `terminal`, `moreTerminals` and `terminalBoxes`. Added: `feeds` (the bottoms of a desalter's LV boxes) and `serviceAnchor` (a place the design names). `terminalBox` stays, for drawing.
+  - `PowerPorts.eligible`, `PowerTerminals` and `EquipmentShellBlockEntity` read the one terminal cell.
+  - `PowerNetwork` is unchanged. A generator's port stays `POWER_OUTPUT` (`PowerPorts.create`, by kind). A motor's shaft-unit lookup (`PowerTerminals.terminal(ShaftUnit)`) keys on the structure's origin, so only the cell moved.
+- Feeds leave the case's back (on the desalter, its top at the back). Each takes the first route behind, under or over the case that stays out of both glands' room.
+- The instrument raceway enters the case's back, low on its data side. The plan asked for a top entry; the wiring's no-top-entry rule (`noInstrumentEntryIsOnATopFace`) forbids it.
+- `InstrumentWiring` drops to a case that faces along the vessel at the case's back plane, or at the end of the shell where the case stands beyond it.
+- Saves: no saved field changed (`FORMATS.md` unchanged). Saved data ports remount (`DataPorts.remount`). The mod is unreleased, so there is no old-world work.
+
+### Per kind (measured on every gated shape and constructor size, 548 shapes; renders in `tmp/equipment-drawings/ka-4/`)
+
+| Kind | Where the case went | What moved |
+|---|---|---|
+| Desalter | On the front saddle's east end. Where the 3-block frame leaves no room (2.5 and 3 m), on the saddle's web, facing along the vessel | Data and FE glands both on the case at 1.2 m. `DesalterDesign` draws the transformers' LV boxes (no gland). One conduit feeds them: from the case's top, up and round the shell 35 mm off it in the case's section, along the crown on the boxes' line, and up into each box (`DesalterDesign.feed`). The FE terminal moves from the transformer (4.9 to 6.4 m up) to the case's cell |
+| Drums, columns, tanks, spheres | The same supports at 1.2 m (skirt, legs, shell). The 0.5 m lying drum: on its saddle's web | The case moves from 1.3 to 1.5 m down to 1.2 m, at standard size, stood off round skirts and shells |
+| Exchangers, kettles | The saddle's end at 1.2 m. The 0.5 and 0.75 m sizes: on a saddle's web (the rear saddle with a tube-side bypass, whose risers drop at the channel end) | As for drums |
+| Compressor, heaters (vertical, cabin) | The same support at 1.2 m | The FE terminal moves one cell (the cabin heater's z by one) |
+| Steel stack, brick chimney, flare | On the foot's side at 1.2 m (before: a flush box at 0.5 m) | The small flares are open (see "Open" below) |
+| Cooling towers | Induced draft: on the tower panel, facing -z, at 1.2 m. Natural draft: on the shell at 1.2 m | The induced-draft FE terminal moves from the basin's back corner at grade to the case |
+| Pump, centrifugal compressor | On its own post beside the baseplate (data only) | Pumps on a 1 m table are open (see "Open" below) |
+| Motor, generator (all sizes) | On its own post on the machine's +x side, at the terminal box (`MotorDesign` names the place and holds it in the frame) | One case for both glands (before: a case on the LV terminal box, or two cases on a large machine). The FE feed runs from the case's back to the terminal box. A generator's LV terminal box is now drawn (before, the case drew it). The 0.75 kW frames grow from 1 x 1 x 2 to 2 x 2 x 2 blocks |
+| Air cooler | On the front corner leg's inner face, the lid facing into the bay (before: two boxes at 0.5 m) | The FE terminal moves from the leg's foot to the case |
+| Steam turbine, electric still, converters | On its own post beside the governor housing, the terminal box or the cabinet, fed from the case's back | The native housings keep no gland |
+
+### Open: two groups of shapes have no clean place (owner's decision)
+
+- Flares with a 0.1 to 0.35 m tip (frame 1 x N x 2): the plinth fills the 1 m frame, so the case has no place inside it. The case stands where it is least in the way, and the gate fails on these 6 shapes. Options:
+  - (a, recommended) grow the flare's frame by one block on the case's side (`FlareStackDesign` frame points);
+  - (b) let the case stand 0.3 m outside the frame;
+  - (c) a flush box set into the plinth (its glands buried).
+- Pumps on a 1 m machine table (2 gated shapes): the baseplate deck at 1.22 m crosses the case's height band, and the table fills the frame. Options:
+  - (a, recommended) the case on a post on the deck, centre 1.2 m above the deck (2.4 m above grade, in reach);
+  - (b) grow the pump's frame for a post beside the table.
+
+### Tests (measured, with no dev client running; classes from `node tools/merge-lane/affected.mjs select --since 2a1686c84`)
+
+- Run with `--max-workers 4`: `equipmentGates` (38 classes, 357 tests), `test` (394 classes, 2509 tests) and `holdGates` (5 classes), without `LanguageFilesTest` and `UnitTextTest` (translation rule). `holdGates` passed.
+- New gate, `EquipmentServicesTest.everySocketSitsOnOneStandardCaseClearInFront`. It checks one standard case, centre 1.2 m (± 0.02), data gland left, FE gland right, nothing cutting into the case, and nothing within 0.3 m in front of either gland or on its lead. It fails on the 8 open shapes above and passes on the other 540.
+- Changed tests:
+  - removed: the air cooler's, the flare's and the chimneys' bottom-block socket tests (the gate covers them);
+  - the still's test keeps "only the electric still has sockets" and now calls the gate;
+  - `aFanUnitsTerminalIsAnOutsideCellAtTheCaseClearOfItsNozzles`: the terminal at the case's height;
+  - `largeMotorPortsShareTheStandardCase`;
+  - `DesalterFieldWorldTest.theTerminalCellIsAPortOfTheOneStore`: one terminal, the cell behind the FE gland.
+- Moved references in `pipe-reflections.csv`, column "reflective body polygons without pipework" (the cases and feeds add them). The pipework columns are unchanged.
+
+  | Kind | Normal | Low |
+  |---|---|---|
+  | Compressor | 4581 to 4593 | 4241 to 4253 |
+  | Pump | 6363 to 6391 | 4090 to 4118 |
+  | Steam turbine | 12016 to 12268 | 10600 to 10852 |
+  | Fluid converter | 7684 to 7768 | 5172 to 5256 |
+  | Gas converter | 21361 to 21445 | 6018 to 6102 |
+  | Flare | 716 to 728 | 716 to 728 |
+  | Sphere | 36884 to 36896 | 24159 to 24171 |
+- One failure is not caused by K: `DrumSurfaceLightTest.normalDrumQuadsKeepPaintAndGeometryWithIdenticalLightAtSharedVertices` (item 1's new test: 208 against 219 at a shared vertex). It fails the same way on the base commit 2a1686c84 (measured in a scratch worktree, since removed).
+- Re-run after the last fixes: `EquipmentLayoutGoldenTest`, `EquipmentPipeReflectionTest`, `EquipmentServicesTest`, `InstrumentWiringTest`, `DesalterInstrumentsTest`, `DeterministicMathSourceTest`, `ReflectionMeshTest`, `DesalterFieldWorldTest`. All pass except the gate's 8 open shapes.
+- Probes (compiled classes, `tmp/ka-socket-case/probe/`): the instrument wiring resolves on all 100 instrumented shape and detail pairs. On 576 paired-exchanger shapes, no bypass station cell is a cell of the structure.
+
+### Layout table
+
+98 rows moved; none added or removed.
+
+- Every placed structure of a kind with a case refreshes: the layout revision rises on each such kind (in the designs' `Sizes`; `DRUM_LAYOUT_REVISION` 2, `COLUMN_LAYOUT_REVISION` 3).
+- The desalter's step from 5 to 6 also covers item 5's transformer, whose 3 rows had already moved before K.
+- The 0.75 kW motor and generator grow from 1 x 1 x 2 to 2 x 2 x 2 blocks; the 400 kW generator from 7 x 8 x 11 to 8 x 8 x 11.
+- No nozzle pipe block moved: the pipes column is unchanged in every row.
+
+Rows whose cells moved (29):
+
+| Shape | Box | Shell, interior | Cell digest | Terminal | Revision |
+|---|---|---|---|---|---|
+| DRUM 5.0 x 10.0, support 1 | 5 7 14 | 244 interior 95 -> 245 interior 95 | b97c4b1d9c732d87 -> 22ad0725979ad537 | - | 1 -> 2 |
+| COLUMN 0.5 x 16.0, support 2 | 5 22 5 | 145 interior 0 -> 146 interior 0 | 5525b93fe1c3dd9e -> 31bacee305429e7e | - | 2 -> 3 |
+| AIR_COOLER 1.5 x 3.0, support 4 | 3 5 4 | 35 interior 0 -> 36 interior 0 | ec376c6d877b0ec7 -> 63b7b04902e16be7 | 0,0,0 -> 1,1,0 | 1 -> 2 |
+| AIR_COOLER 6.0 x 12.0, support 6 | 7 8 13 | 355 interior 38 -> 356 interior 38 | e0ff6f254024a759 -> 1bcb3fdebe503299 | 0,0,0 -> 0,1,0 | 1 -> 2 |
+| AIR_COOLER 6.0 x 6.0, support 5 | 7 7 7 | 157 interior 8 -> 158 interior 8 | 12f9048bfba532db -> 852fcbbf55aea8b | 0,0,0 -> 0,1,0 | 1 -> 2 |
+| PUMP 0.05 x 1.0, support 0 | 3 3 2 | 9 interior 0 -> 10 interior 0 | 180eaff0c9680e1b -> ef66371a39cb7049 | - | 1 -> 2 |
+| PUMP 0.6 x 1.0, support 0 | 3 3 5 | 32 interior 0 | df9ce1604fc4e22c -> a36b292c52782c3e | - | 1 -> 2 |
+| VERTICAL_HEATER 2.5 x 5.0, support 3 | 7 19 7 | 216 interior 6 -> 218 interior 6 | 5fcfb19a5c768c1b -> e9fa1d196ade1c8a | 4,1,4 | 1 -> 2 |
+| VERTICAL_HEATER 7.5 x 15.0, support 3 | 11 38 11 | 1223 interior 451 -> 1224 interior 451 | b478f044a05672c5 -> 47c1124b82f62183 | 8,1,7 | 1 -> 2 |
+| VERTICAL_HEATER 12.0 x 20.0, support 3 | 17 48 17 | 2513 interior 1826 -> 2514 interior 1826 | 8323691049237084 -> 23ae0dd484b70c5d | 14,1,7 | 1 -> 2 |
+| CENTRIFUGAL_COMPRESSOR 0.9 x 2.0, support 0 | 5 4 7 | 59 interior 1 -> 61 interior 1 | c88ca4be93c34bac -> fcfb1ae302f6e40d | - | 1 -> 2 |
+| STEAM_TURBINE 3.0 x 1.0, support 0, P 45000.0 | 6 7 8 | 181 interior 3 -> 183 interior 3 | c4e895d8e981ff52 -> a2844b7c3acf4423 | - | 2 -> 3 |
+| MOTOR 0.75 x 1.0, support 0, P 0.75 | 1 1 2 -> 2 2 2 | 2 interior 0 -> 5 interior 0 | 39df36d92521486e -> 6752b1fbb81b5d6f | 0,0,1 -> 1,1,1 | 1 -> 2 |
+| MOTOR 10000.0 x 1.0, support 0, P 10000.0 | 5 4 5 | 64 interior 3 -> 65 interior 3 | 7363995523bfbfea -> 32321e575a15288d | 3,1,2 -> 4,1,2 | 1 -> 2 |
+| MOTOR 20000.0 x 1.0, support 0, P 20000.0 | 5 5 6 | 108 interior 3 -> 107 interior 3 | ec0fed01cfbcc66d -> 711e3f4049a2a07d | 3,2,2 -> 4,1,2 | 1 -> 2 |
+| GENERATOR 0.75 x 1.0, support 0, P 0.75 | 1 1 2 -> 2 2 2 | 2 interior 0 -> 5 interior 0 | 39df36d92521486e -> 6752b1fbb81b5d6f | 0,0,1 -> 1,1,1 | 1 -> 2 |
+| GENERATOR 200000.0 x 1.0, support 0, P 200000.0 | 7 8 9 | 298 interior 64 -> 297 interior 64 | 2e246ea3cf00e12d -> 50dbd992842d059f | 6,3,4 -> 6,1,4 | 1 -> 2 |
+| GENERATOR 400000.0 x 1.0, support 0, P 400000.0 | 7 8 11 -> 8 8 11 | 399 interior 104 -> 402 interior 104 | 7d124457e5b2785f -> b6992a19053a523 | 6,2,5 -> 7,1,4 | 1 -> 2 |
+| STEEL_STACK 0.4 x 12.0, support 0 | 5 14 5 | 104 interior 0 -> 106 interior 0 | 4756ebb169221e8 -> 926c8359b62324c9 | - | 1 -> 2 |
+| BRICK_CHIMNEY 1.0 x 38.0, support 0 | 5 40 5 | 362 interior 0 -> 363 interior 0 | 5e13373393943a7f -> 6a28999bfde500d0 | - | 1 -> 2 |
+| DESALTER 2.0 x 6.0, support 0 | 3 6 12 | 71 interior 0 -> 70 interior 0 | 17c8601e8936d59f -> f0a3cc5d22785f3c | 1,3,5 -> 2,1,3 | 5 -> 6 |
+| DESALTER 5.0 x 6.0, support 0 | 5 9 13 | 193 interior 56 -> 203 interior 56 | 209adf161d425047 -> fe17375d1b99ef48 | 1,6,5 -> 4,1,3 | 5 -> 6 |
+| BATCH_STILL 500.0 x 1.0, support 0, electric | 4 3 3 | 12 interior 0 -> 15 interior 0 | 30d7d095c559a5c5 -> 64436df11c122984 | 0,0,1 -> 0,1,0 | 1 -> 2 |
+| DESALTER 3.5 x 24.0, support 0 | 5 7 30 | 423 interior 96 -> 413 interior 96 | cbc033b6cd940eb6 -> 41037a0247a51462 | 1,5,8 -> 4,1,6 | 5 -> 6 |
+| STEAM_TURBINE 3.0 x 1.0, support 0, P 300000.0 | 7 8 24 | 588 interior 6 -> 592 interior 6 | 34f7f9e07685ebbe -> 47866a03f98ffc6e | - | 2 -> 3 |
+| STEAM_TURBINE 3.0 x 1.0, support 0, P 150000.0 | 6 8 12 | 262 interior 2 -> 264 interior 2 | 78b90c886d871c30 -> afa725b004d5411 | - | 2 -> 3 |
+| STEAM_TURBINE 3.0 x 1.0, support 0, P 80000.0 | 5 8 16 | 371 interior 6 -> 373 interior 6 | 4f2a91cbc12d05c0 -> e0dd0f06c699c361 | - | 2 -> 3 |
+| GENERATOR 10000.0 x 1.0, support 0, P 10000.0 | 5 4 5 | 64 interior 3 -> 65 interior 3 | 7363995523bfbfea -> 32321e575a15288d | 3,1,2 -> 4,1,2 | 1 -> 2 |
+| GENERATOR 20000.0 x 1.0, support 0, P 20000.0 | 5 5 6 | 108 interior 3 -> 107 interior 3 | ec0fed01cfbcc66d -> 711e3f4049a2a07d | 3,2,2 -> 4,1,2 | 1 -> 2 |
+
+Rows whose cells did not move, only the revision or the terminal (69):
+
+| Shape | Box | Shell, interior | Cell digest | Terminal | Revision |
+|---|---|---|---|---|---|
+| DRUM 0.5 x 1.0, support 2 | 1 4 2 | 6 interior 0 | same | - | 1 -> 2 |
+| DRUM 5.0 x 10.0, support 3 | 7 15 7 | 292 interior 92 | same | - | 1 -> 2 |
+| DRUM 10.0 x 20.0, support 4 | 11 27 11 | 1287 interior 1372 | same | - | 1 -> 2 |
+| DRUM 0.5 x 1.0, support 1 | 1 2 2 | 4 interior 0 | same | - | 1 -> 2 |
+| DRUM 10.0 x 20.0, support 1 | 11 12 27 | 1165 interior 1347 | same | - | 1 -> 2 |
+| COLUMN 8.0 x 17.0, support 4 | 13 25 13 | 1133 interior 715 | same | - | 2 -> 3 |
+| COLUMN 15.0 x 21.0, support 6 | 19 33 19 | 2874 interior 3910 | same | - | 2 -> 3 |
+| COLUMN 7.5 x 29.0, support 4 | 11 37 11 | 1480 interior 1134 | same | - | 2 -> 3 |
+| TANK 4.0 x 4.0, support 0 | 6 6 6 | 97 interior 20 | same | - | 1 -> 2 |
+| TANK 22.0 x 13.0, support 0 | 27 15 26 | 1686 interior 4328 | same | - | 1 -> 2 |
+| TANK 40.0 x 24.0, support 0 | 45 26 44 | 4828 interior 28247 | same | - | 1 -> 2 |
+| SPHERE 4.0 x 1.0, support 2 | 5 9 7 | 164 interior 10 | same | - | 1 -> 2 |
+| SPHERE 14.0 x 1.0, support 2 | 18 19 17 | 1435 interior 1028 | same | - | 1 -> 2 |
+| SPHERE 24.0 x 1.0, support 2 | 29 29 29 | 4376 interior 5966 | same | - | 1 -> 2 |
+| EXCHANGER 0.5 x 2.0, support 2 | 1 3 3 | 7 interior 0 | same | - | 1 -> 2 |
+| EXCHANGER 1.5 x 5.0, support 2 | 3 4 8 | 68 interior 0 | same | - | 1 -> 2 |
+| EXCHANGER 2.5 x 8.0, support 2 | 3 5 11 | 112 interior 9 | same | - | 1 -> 2 |
+| KETTLE 0.5 x 2.0, support 2 | 1 3 4 | 10 interior 0 | same | - | 1 -> 2 |
+| KETTLE 1.25 x 4.0, support 2 | 3 5 8 | 57 interior 0 | same | - | 1 -> 2 |
+| KETTLE 2.0 x 6.0, support 2 | 5 6 10 | 141 interior 13 | same | - | 1 -> 2 |
+| AIR_COOLER 2.5 x 4.0, support 4 | 3 5 5 | 52 interior 0 | same | 0,0,0 -> 0,1,0 | 1 -> 2 |
+| AIR_COOLER 3.0 x 4.0, support 4 | 3 5 5 | 52 interior 0 | same | 0,0,0 -> 0,1,0 | 1 -> 2 |
+| AIR_COOLER 3.0 x 12.0, support 4 | 3 5 13 | 140 interior 4 | same | 0,0,0 -> 0,1,0 | 1 -> 2 |
+| PUMP 0.35 x 1.0, support 0 | 3 3 4 | 22 interior 0 | same | - | 1 -> 2 |
+| COMPRESSOR 0.15 x 2.0, support 1 | 7 4 4 | 51 interior 0 | same | - | 1 -> 2 |
+| COMPRESSOR 0.65 x 2.0, support 3 | 9 7 5 | 141 interior 0 | same | - | 1 -> 2 |
+| COMPRESSOR 1.2 x 2.0, support 3 | 13 9 7 | 265 interior 1 | same | - | 1 -> 2 |
+| CABIN_HEATER 4.0 x 6.0, support 3 | 9 20 9 | 464 interior 72 | same | 6,1,7 -> 6,1,6 | 1 -> 2 |
+| CABIN_HEATER 8.0 x 28.0, support 3 | 23 26 18 | 2788 interior 1632 | same | 20,1,16 -> 20,1,15 | 1 -> 2 |
+| CABIN_HEATER 12.0 x 48.0, support 3 | 31 34 28 | 6182 interior 7062 | same | 28,1,26 -> 28,1,25 | 1 -> 2 |
+| CENTRIFUGAL_COMPRESSOR 0.3 x 2.0, support 0 | 3 2 6 | 21 interior 0 | same | - | 1 -> 2 |
+| CENTRIFUGAL_COMPRESSOR 1.5 x 2.0, support 0 | 5 5 8 | 100 interior 3 | same | - | 1 -> 2 |
+| STEAM_TURBINE 0.3 x 1.0, support 0, P 449.99999999999994 | 2 3 3 | 9 interior 0 | same | - | 2 -> 3 |
+| STEAM_TURBINE 1.6 x 1.0, support 0, P 12800.0 | 4 5 6 | 66 interior 0 | same | - | 2 -> 3 |
+| INDUCED_DRAFT_COOLING_TOWER 8.0 x 2.0, support 0 | 12 12 12 | 604 interior 0 | same | 0,0,10 -> 8,1,1 | 1 -> 2 |
+| INDUCED_DRAFT_COOLING_TOWER 12.0 x 2.0, support 0 | 16 14 16 | 1032 interior 0 | same | 0,0,14 -> 12,1,1 | 1 -> 2 |
+| INDUCED_DRAFT_COOLING_TOWER 14.0 x 2.0, support 0 | 18 17 18 | 1462 interior 0 | same | 0,0,16 -> 14,1,1 | 1 -> 2 |
+| NATURAL_DRAFT_COOLING_TOWER 40.0 x 52.0, support 0 | 41 52 45 | 10200 interior 0 | same | - | 1 -> 2 |
+| NATURAL_DRAFT_COOLING_TOWER 60.0 x 78.0, support 0 | 61 78 65 | 22947 interior 0 | same | - | 1 -> 2 |
+| NATURAL_DRAFT_COOLING_TOWER 80.0 x 104.0, support 0 | 81 104 85 | 41371 interior 0 | same | - | 1 -> 2 |
+| FLARE_STACK 0.1 x 1.0, support 0 | 1 12 2 | 13 interior 0 | same | - | 1 -> 2 |
+| FLARE_STACK 0.35 x 1.0, support 0 | 1 39 2 | 40 interior 0 | same | - | 1 -> 2 |
+| FLARE_STACK 0.6 x 1.0, support 0 | 3 67 3 | 91 interior 0 | same | - | 1 -> 2 |
+| BATCH_STILL 100.0 x 1.0, support 0 | 4 4 3 | 29 interior 0 | same | - | 1 -> 2 |
+| BATCH_STILL 1000.0 x 1.0, support 0 | 4 4 3 | 35 interior 0 | same | - | 1 -> 2 |
+| BATCH_STILL 2000.0 x 1.0, support 0 | 4 6 3 | 43 interior 0 | same | - | 1 -> 2 |
+| STEEL_STACK 1.7 x 38.0, support 0 | 5 40 5 | 453 interior 0 | same | - | 1 -> 2 |
+| STEEL_STACK 3.0 x 38.0, support 0 | 7 40 7 | 722 interior 0 | same | - | 1 -> 2 |
+| BRICK_CHIMNEY 4.5 x 38.0, support 0 | 9 40 9 | 1180 interior 0 | same | - | 1 -> 2 |
+| BRICK_CHIMNEY 8.0 x 38.0, support 0 | 15 40 15 | 1998 interior 0 | same | - | 1 -> 2 |
+| FLUID_CONVERTER 1.0 x 2.0, support 0 | 6 3 3 | 45 interior 0 | same | - | 1 -> 2 |
+| FLUID_CONVERTER 11.0 x 13.0, support 0 | 29 15 13 | 2230 interior 0 | same | - | 1 -> 2 |
+| FLUID_CONVERTER 20.0 x 24.0, support 0 | 47 27 22 | 5544 interior 0 | same | - | 1 -> 2 |
+| GAS_CONVERTER 1.0 x 2.0, support 0 | 6 4 3 | 44 interior 0 | same | - | 1 -> 2 |
+| GAS_CONVERTER 11.0 x 13.0, support 0 | 29 18 13 | 2536 interior 0 | same | - | 1 -> 2 |
+| GAS_CONVERTER 20.0 x 24.0, support 0 | 47 32 22 | 5987 interior 0 | same | - | 1 -> 2 |
+| DESALTER 3.5 x 6.0, support 0 | 5 7 12 | 142 interior 24 | same | 1,5,5 -> 4,1,3 | 5 -> 6 |
+| EXCHANGER 0.5 x 2.0, support 2 | 1 3 3 | 7 interior 0 | same | - | 1 -> 2 |
+| EXCHANGER 1.5 x 5.0, support 2 | 3 4 8 | 74 interior 0 | same | - | 1 -> 2 |
+| EXCHANGER 2.5 x 8.0, support 2 | 3 5 11 | 115 interior 9 | same | - | 1 -> 2 |
+| BATCH_STILL 500.0 x 1.0, support 0 | 4 6 3 | 42 interior 0 | same | - | 1 -> 2 |
+| BATCH_STILL 500.0 x 1.0, support 0 | 4 4 3 | 36 interior 0 | same | - | 1 -> 2 |
+| PUMP 0.05 x 1.0, support 0 | 3 3 5 | 29 interior 0 | same | - | 1 -> 2 |
+| PUMP 0.25 x 1.0, support 0 | 3 3 7 | 44 interior 0 | same | - | 1 -> 2 |
+| PUMP 0.6 x 1.0, support 0 | 3 4 9 | 95 interior 0 | same | - | 1 -> 2 |
+| DESALTER 3.5 x 16.0, support 0 | 5 7 22 | 294 interior 64 | same | 1,5,10 -> 4,1,5 | 5 -> 6 |
+| STEAM_TURBINE 3.0 x 1.0, support 0, P 63000.0 | 6 8 14 | 303 interior 3 | same | - | 2 -> 3 |
+| STEAM_TURBINE 3.0 x 1.0, support 0, P 63000.0 | 5 7 10 | 225 interior 10 | same | - | 2 -> 3 |
+| STEAM_TURBINE 3.0 x 1.0, support 0, P 150000.0 | 7 8 10 | 306 interior 38 | same | - | 2 -> 3 |
