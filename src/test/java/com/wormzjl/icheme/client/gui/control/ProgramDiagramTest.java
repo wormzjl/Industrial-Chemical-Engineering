@@ -1,0 +1,208 @@
+package com.wormzjl.icheme.client.gui.control;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.wormzjl.icheme.client.gui.common.kit.Canvas;
+import com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter;
+import com.wormzjl.icheme.client.gui.common.kit.Measure;
+import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.runtime.control.ControlOutput;
+import com.wormzjl.icheme.science.control.Block;
+import com.wormzjl.icheme.science.control.Dimension;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The Program page's glass (batch 2026-12-01-control-system, brief 5 step 3), gated as a drawing: every block inside the glass
+ * at Fit, no text wider than its block at any zoom the view allows, pins hit where they draw, a wire's value never covering a
+ * block, and the colours of a draft that differs from the running program.
+ */
+class ProgramDiagramTest {
+    static final Measure M = Measure.fixed(6);
+
+    /** A canvas that keeps each text with its box. */
+    static final class Texts implements Canvas {
+        record Drawn(String text, float x, float y, float scale) {
+            double width() {
+                return M.width(text) * scale;
+            }
+        }
+
+        final List<Drawn> drawn = new ArrayList<>();
+
+        public Measure measure() { return M; }
+        public void fill(int x0, int y0, int x1, int y1, int argb) {}
+        public void text(String text, int x, int y, int argb) { drawn.add(new Drawn(text, x, y, 1)); }
+        public void text(String text, float x, float y, float scale, int argb) { drawn.add(new Drawn(text, x, y, scale)); }
+        public void clip(Rect area) {}
+        public void unclip() {}
+    }
+
+    static final ProgramDiagram.Names NAMES = new ProgramDiagram.Names() {
+        public String reading(UUID tag) { return "T-" + tag.getLeastSignificantBits(); }
+        public String handle(ControlOutput output) { return "CV-" + output.host() + " " + output.kind().name().toLowerCase(); }
+        public String text(String key) { return key.substring(key.lastIndexOf('.') + 1); }
+    };
+
+    /** Every template with its parts picked, and the filter changeover with nothing picked. */
+    static List<ProgramDraft> drafts() {
+        var out = new ArrayList<ProgramDraft>();
+        for (var t : ProgramTemplates.Template.values()) {
+            var e = new ProgramEditor(ProgramTemplates.of(t));
+            long n = 1000;
+            for (var id : e.draft().unpicked()) {
+                if (e.draft().node(id).block() instanceof Block.Tag tag) e.pickTag(id, new UUID(0, n++), tag.dimension());
+                else e.pickHandle(id, ControlOutput.of(n++, t == ProgramTemplates.Template.FILTER || t == ProgramTemplates.Template.CUTOFF
+                        ? ControlOutput.Kind.VALVE_SWITCH : ControlOutput.Kind.VALVE_MASS_FLOW));
+            }
+            out.add(e.draft());
+        }
+        out.add(ProgramTemplates.of(ProgramTemplates.Template.FILTER));
+        return out;
+    }
+
+    /** A value on every output of {@code d}: a state on for a state's block, else a number. */
+    static Map<String, List<ProgramDiagram.Value>> values(ProgramDraft d) {
+        var out = new HashMap<String, List<ProgramDiagram.Value>>();
+        for (var node : d.nodes()) {
+            var list = new ArrayList<ProgramDiagram.Value>();
+            for (int i = 0; i < node.block().outputs(); i++)
+                list.add(ProgramDiagram.STATES.contains(node.kind()) ? new ProgramDiagram.Value(1, true, Dimension.STATE)
+                        : new ProgramDiagram.Value(1234.5678, true, Dimension.PRESSURE));
+            out.put(node.id(), list);
+        }
+        return out;
+    }
+
+    static ProgramDiagram diagram(ProgramDraft d, ProgramDraft running) {
+        return new ProgramDiagram(new ProgramDiagram.Input(d, running, values(d), NAMES, ProgramUnits.SI, Set.of(), null, null), M);
+    }
+
+    @Test
+    void everyBlockStandsInsideTheGlassAtFit() {
+        for (var glass : List.of(new Rect(5, 71, 454, 100), new Rect(5, 71, 614, 175), new Rect(5, 71, 310, 70))) {
+            for (var d : drafts()) {
+                var diagram = diagram(d, d);
+                var view = new ProgramView();
+                view.layout(glass);
+                view.fit(diagram.bounds());
+                var f = view.frame();
+                for (var part : diagram.parts().values())
+                    assertTrue(ProgramDiagram.canvasRect(f, part).inside(glass), part.id() + " inside " + glass);
+            }
+        }
+    }
+
+    @Test
+    void noTextIsWiderThanItsBlockAtAnyZoom() {
+        var zooms = new ArrayList<Double>();
+        for (double z : ProgramView.steps()) zooms.add(z);
+        zooms.addAll(List.of(.37, .5, .61, .83));
+        for (var d : drafts()) {
+            var diagram = diagram(d, d);
+            for (double z : zooms) {
+                var f = new ProgramDiagram.Frame(10, 20, z);
+                var c = new Texts();
+                diagram.draw(c, f);
+                var p = new FlowsheetPainter(c, 10, 20, z, 1);
+                if (!p.labels()) {
+                    assertTrue(c.drawn.isEmpty(), "no text below the least font, zoom " + z);
+                    continue;
+                }
+                for (var part : diagram.parts().values()) {
+                    double w = ProgramDiagram.canvasRect(f, part).w();
+                    assertTrue(M.width(part.text()) * p.fontScale() <= w - 2, part.id() + " text at " + z);
+                    assertTrue(M.width(part.caption()) * p.fontScale() <= w + 1, part.id() + " caption at " + z);
+                    int widestIn = part.ins().stream().mapToInt(M::width).max().orElse(0);
+                    int widestOut = part.outs().stream().mapToInt(M::width).max().orElse(0);
+                    assertTrue((widestIn + widestOut + 10) * p.fontScale() <= w, part.id() + " pins at " + z);
+                }
+                for (var drawn : c.drawn) assertEquals(p.fontScale(), drawn.scale(), 1e-6, drawn.text());
+            }
+        }
+    }
+
+    @Test
+    void pinsHitWhereTheyDraw() {
+        for (var d : drafts())
+            for (double z : ProgramView.steps()) {
+                var diagram = diagram(d, d);
+                var f = new ProgramDiagram.Frame(3, 7, z);
+                for (var part : diagram.parts().values()) {
+                    for (int i = 0; i < part.outs().size(); i++) {
+                        var r = ProgramDiagram.pinRect(f, part, true, i);
+                        assertEquals(new ProgramDiagram.Pin(part.id(), true, i), diagram.hit(f, f.x(part.x() + part.w()), f.y(part.pinY(i))).pin(), part.id());
+                        assertTrue(r.contains(f.x(part.x() + part.w()), f.y(part.pinY(i))));
+                    }
+                    for (int i = 0; i < part.ins().size(); i++)
+                        assertEquals(new ProgramDiagram.Pin(part.id(), false, i), diagram.hit(f, f.x(part.x()), f.y(part.pinY(i))).pin(), part.id());
+                    var r = ProgramDiagram.canvasRect(f, part);
+                    // The block's middle, away from its pins, hits the block.
+                    assertEquals(new ProgramDiagram.Hit(part.id(), null), diagram.hit(f, r.x() + r.w() / 2.0, r.y() + r.h() / 2.0), part.id());
+                }
+                assertEquals(new ProgramDiagram.Hit(null, null), diagram.hit(f, -500, -500));
+            }
+    }
+
+    @Test
+    void aWiresValueNeverCoversABlock() {
+        for (var d : drafts()) {
+            var diagram = diagram(d, d);
+            for (double z : List.of(.5, .8, 1.0, 1.25, 2.0)) {
+                var f = new ProgramDiagram.Frame(0, 0, z);
+                var placed = diagram.values(new FlowsheetPainter(new Texts(), 0, 0, z, 1), f);
+                if (z >= 1) assertFalse(placed.isEmpty(), "values show at zoom " + z);
+                for (var label : placed)
+                    for (var part : diagram.parts().values())
+                        assertFalse(label.box().overlaps(ProgramDiagram.canvasRect(f, part)), label.text() + " over " + part.id() + " at " + z);
+            }
+        }
+    }
+
+    @Test
+    void aDraftThatDiffersFromTheRunningProgramIsAmberAndShowsNoValue() {
+        var running = drafts().get(2);
+        var e = new ProgramEditor(running);
+        var added = e.add(BlockKinds.Kind.NOT, 300, 100);
+        e.set("sp", new Block.Constant("sp", Dimension.MASS_FLOW, 2), null);
+        var diagram = new ProgramDiagram(new ProgramDiagram.Input(e.draft(), running, values(running), NAMES, ProgramUnits.SI, Set.of(), null, null), M);
+        assertTrue(diagram.differs(added));
+        assertTrue(diagram.differs("sp"), "a changed entry");
+        assertFalse(diagram.differs("hold"));
+        assertNull(diagram.value("sp", 0), "a changed block has no value");
+        assertNotNull(diagram.value("hold", 0));
+        var spWire = e.draft().into("hold", 1);
+        assertEquals(com.wormzjl.icheme.client.gui.common.kit.Palette.WARN, diagram.colour(spWire));
+        assertEquals(ProgramDiagram.NUMBER, diagram.colour(e.draft().into("out", 0)));
+        // A bad signal is red, a state on teal and off grey, dashed (a state).
+        var bad = new HashMap<>(values(running));
+        bad.put("hold", List.of(new ProgramDiagram.Value(0, false, Dimension.MASS_FLOW)));
+        var red = new ProgramDiagram(new ProgramDiagram.Input(running, running, bad, NAMES, ProgramUnits.SI, Set.of(), null, null), M);
+        assertEquals(com.wormzjl.icheme.client.gui.common.kit.Palette.RED, red.colour(running.into("out", 0)));
+        assertEquals("bad", red.valueText(red.value("hold", 0)));
+        var cut = drafts().get(8);
+        var logic = diagram(cut, cut);
+        assertTrue(logic.state("lat", 0));
+        assertEquals(com.wormzjl.icheme.client.gui.common.kit.Palette.TEAL, logic.colour(cut.into("inv", 0)));
+        assertEquals("on", logic.valueText(logic.value("lat", 0)));
+    }
+
+    @Test
+    void aValueReadsInTheClientsUnits() {
+        var u = new ProgramUnits(com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit.CELSIUS,
+                com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.BAR, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_HOUR);
+        assertEquals("64.60 °C", u.format(337.75, Dimension.TEMPERATURE, "on", "off"));
+        assertEquals("4.82 bar", u.format(4.82e5, Dimension.PRESSURE, "on", "off"));
+        assertEquals("3600 kg/h", u.format(1, Dimension.MASS_FLOW, "on", "off"));
+        assertEquals(1.0, u.parse("3600", Dimension.MASS_FLOW), 1e-12);
+        assertEquals(273.15 + 65, u.parse("65", Dimension.TEMPERATURE), 1e-9);
+        assertTrue(Double.isNaN(u.parse("abc", Dimension.NUMBER)));
+        assertEquals(Double.POSITIVE_INFINITY, u.parse("∞", Dimension.MASS_FLOW));
+    }
+}
