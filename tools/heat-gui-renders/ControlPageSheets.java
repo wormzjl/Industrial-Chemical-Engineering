@@ -93,7 +93,7 @@ final class ControlPageSheets {
                             "A table's points are typed and shown in the client's units, each column by its dimension: x by what is wired to its input, y by its output; kept in SI."));
             SimulatorPrototypes.both(out, "07-full-" + px, w, h, (d, s) -> page(d, full()),
                     "Sheet 07, shipped: a full program of " + Program.LIMIT + " blocks, fitted, at " + px, List.of(
-                            "Eight loops of sixteen blocks: a reading through lines and sums to a handle, each sum taking the loop above. Fit never goes below the least zoom."));
+                            "Eight loops of sixteen blocks: a reading through lines and sums to a handle, each sum taking the loop above. Fit shows it whole, below the wheel's least zoom where it must: an overview with no text, a block at least 4 px wide."));
             SimulatorPrototypes.both(out, "06-pickers-" + px, w, h, (d, s) -> page(d, mix(false, "level", "reading", 0)),
                     "Sheet 06, shipped: the reading picker at " + px, List.of(
                             "The panel lists the readings this box's data cables reach, filtered by what they read. A handle another box holds is listed with its holder and cannot be chosen."));

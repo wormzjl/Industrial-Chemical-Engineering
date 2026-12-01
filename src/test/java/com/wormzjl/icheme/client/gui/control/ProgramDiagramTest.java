@@ -100,6 +100,44 @@ class ProgramDiagramTest {
     }
 
     @Test
+    void fitShowsAFullProgramWholeInTheSmallestWells() {
+        // Eight rows of sixteen blocks, as sheet 07-full: a constant and fifteen sums, each sum but the first row's taking the row above.
+        int rows = 8, cols = com.wormzjl.icheme.science.control.Program.LIMIT / rows;
+        var nodes = new ArrayList<ProgramDraft.Node>();
+        var wires = new ArrayList<com.wormzjl.icheme.science.control.Wire>();
+        for (int r = 0; r < rows; r++)
+            for (int c = 0; c < cols; c++) {
+                String id = "b" + r + "_" + c;
+                Block block = c == 0 ? new Block.Constant(id, Dimension.NUMBER, r) : new Block.Add(id);
+                nodes.add(new ProgramDraft.Node(block, c * 110, r * 70, null));
+                if (c > 0) wires.add(new com.wormzjl.icheme.science.control.Wire("b" + r + "_" + (c - 1), 0, id, 0));
+                if (c > 0 && r > 0) wires.add(new com.wormzjl.icheme.science.control.Wire("b" + (r - 1) + "_" + c, 0, id, 1));
+            }
+        var d = new ProgramDraft(true, nodes, wires);
+        var diagram = diagram(d, d);
+        // The wells inside the glass at 464 by 254 and 320 by 240 (ProgramPage.layout, the skin's well: x+6, y+6, w-12, h-13).
+        for (var glass : List.of(new Rect(11, 77, 442, 88), new Rect(11, 77, 298, 74))) {
+            var view = new ProgramView();
+            view.layout(glass);
+            view.fit(diagram.bounds());
+            assertTrue(view.zoom() < ProgramView.LEAST && view.zoom() >= ProgramView.FIT_LEAST, "below the wheel's least, at " + view.zoom());
+            var f = view.frame();
+            for (var part : diagram.parts().values()) {
+                var r = ProgramDiagram.canvasRect(f, part);
+                assertTrue(r.inside(glass), part.id() + " inside " + glass + " at zoom " + view.zoom());
+                assertTrue(r.y() >= glass.y() + ProgramView.TOP - 1, part.id() + " clear of the zoom keys");
+                assertTrue(r.w() >= 4, part.id() + " still 4 px wide");
+            }
+            // The wheel out stays at the fitted zoom; in, it climbs back.
+            double fitted = view.zoom();
+            view.wheel(-1, glass.x() + 50, glass.y() + 40);
+            assertEquals(fitted, view.zoom(), 1e-12);
+            view.wheel(1, glass.x() + 50, glass.y() + 40);
+            assertEquals(fitted * ProgramView.STEP, view.zoom(), 1e-12);
+        }
+    }
+
+    @Test
     void noTextIsWiderThanItsBlockAtAnyZoom() {
         var zooms = new ArrayList<Double>();
         for (double z : ProgramView.steps()) zooms.add(z);

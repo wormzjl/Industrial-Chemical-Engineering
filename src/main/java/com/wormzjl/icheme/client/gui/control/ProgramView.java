@@ -6,10 +6,12 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Pan and zoom over the Program page's glass (batch 2026-12-01-control-system, brief 5), as the process simulator's sheet keeps
  * them ({@code SheetView}): one zoom step a wheel notch about the pointer, a drag pans, Fit shows the whole program never
- * above zoom 1. No Minecraft class.
+ * above zoom 1, below the wheel's least where it must (an overview, with no text). No Minecraft class.
  */
 public final class ProgramView {
     public static final double LEAST = .2, MOST = 2, STEP = 1.25;
+    /** Fit's least zoom: the narrowest block still 4 px wide. Below the wheel's least only Fit goes; the wheel comes back up. */
+    public static final double FIT_LEAST = 4.0 / ProgramDiagram.BLOCK_MIN;
     /** Fit leaves this much room round a program, canvas px; the top more, for the zoom keys' tray. */
     public static final int ROOM = 6, TOP = 24;
 
@@ -38,10 +40,13 @@ public final class ProgramView {
         y += dy;
     }
 
-    /** Zooms by {@code factor} about canvas point ({@code cx}, {@code cy}), held in its limits. */
+    /**
+     * Zooms by {@code factor} about canvas point ({@code cx}, {@code cy}), held in its limits; from a fitted zoom below the least
+     * the wheel zooms out no further, and in from there.
+     */
     public void zoom(double factor, double cx, double cy) {
         double dx = (cx - box.x() - x) / zoom, dy = (cy - box.y() - y) / zoom;
-        zoom = Math.clamp(zoom * factor, LEAST, MOST);
+        zoom = Math.clamp(zoom * factor, Math.min(LEAST, zoom), MOST);
         x = cx - box.x() - dx * zoom;
         y = cy - box.y() - dy * zoom;
     }
@@ -50,7 +55,10 @@ public final class ProgramView {
         zoom(delta > 0 ? STEP : 1 / STEP, cx, cy);
     }
 
-    /** Shows {@code sheet} (design px) whole, never above zoom 1; an empty program at the glass's top left. */
+    /**
+     * Shows {@code sheet} (design px) whole, clear of the zoom keys' tray, never above zoom 1 nor below {@link #FIT_LEAST}; an empty
+     * program at the glass's top left.
+     */
     public void fit(@Nullable Rect sheet) {
         if (sheet == null) {
             zoom = 1;
@@ -59,7 +67,7 @@ public final class ProgramView {
             return;
         }
         double wide = (double) (box.w() - 2 * ROOM) / Math.max(1, sheet.w()), tall = (double) (box.h() - ROOM - TOP) / Math.max(1, sheet.h());
-        zoom = Math.clamp(Math.min(wide, tall), LEAST, 1);
+        zoom = Math.clamp(Math.min(wide, tall), FIT_LEAST, 1);
         x = (box.w() - sheet.w() * zoom) / 2 - sheet.x() * zoom;
         y = TOP + (box.h() - TOP - ROOM - sheet.h() * zoom) / 2 - sheet.y() * zoom;
     }
