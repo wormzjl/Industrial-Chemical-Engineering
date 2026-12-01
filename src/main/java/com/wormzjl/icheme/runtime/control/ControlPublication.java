@@ -180,6 +180,15 @@ final class ControlPublication {
      * Structural location only; a cached menu publication never loads a chunk or samples the
      * process.
      */
+    /**
+     * The mount of {@code mounts} an installed sensor's input stands on: its physical sensor's mount (a composition channel's
+     * own key names the channel, {@code sample_tap#...}), else its key's; null where none is.
+     */
+    static Instrument.Mount mount(ControlInput sensor, List<Instrument.Mount> mounts) {
+        String id = sensor.physical() != null ? sensor.physical().key().mount() : sensor.key().mount();
+        return mounts.stream().filter(m -> m.id().equals(id)).findFirst().orElse(null);
+    }
+
     private void sensorLocation(CompoundTag tag, ControlInput sensor) {
         if (sensor.physical() == null) {
             var binding = hosts.binding(sensor);
@@ -216,11 +225,7 @@ final class ControlPublication {
                                 != com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind
                                         .PIPE) tag.putLong("equipment", identity);
         if (host != null) {
-            var mount =
-                    Sensor.mounts(host, sensor.kind()).stream()
-                            .filter(m -> m.id().equals(sensor.key().mount()))
-                            .findFirst()
-                            .orElse(null);
+            var mount = mount(sensor, Sensor.mounts(host, sensor.kind()));
             var cell =
                     mount == null
                             ? host.entity().getBlockPos()

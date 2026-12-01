@@ -77,4 +77,25 @@ class CompositionInputTest {
         assertFalse(ControlLaw.regulated(Sensor.Kind.COMPOSITION));
         assertFalse(ControlLaw.regulated(Sensor.Kind.POWER));
     }
+
+    private static Instrument.Mount mountAt(String id, double x) {
+        var at = new net.minecraft.world.phys.Vec3(x, 64.5, 0.5);
+        return new Instrument.Mount(id, at, net.minecraft.core.Direction.NORTH, java.util.Set.of(), false, at, false, 0, new net.minecraft.world.phys.Vec3(0, 0, -1));
+    }
+
+    /** The panel places a channel at its sensor's sample tap (ControlPublication.sensorLocation), a pressure sensor where it was. */
+    @Test
+    void aChannelIsPlacedAtItsSensorsSampleTapAndAPressureSensorWhereItWas() {
+        var mounts = List.of(mountAt("level_side", 2.5), mountAt(Sensor.SAMPLE_TAP, 5.5), mountAt("temperature_side", 7.5));
+        for (var channel : List.of(TOLUENE, GAS, CUT)) {
+            var input = ControlInput.channel(SENSOR, channel);
+            assertEquals(mounts.get(1), ControlPublication.mount(input, mounts), channel.label());
+        }
+        var pressure = ControlInput.installed(new Sensor.Installed(new Instrument.Key(11, "pipe_north"), new UUID(3, 3), 1, Sensor.Kind.PRESSURE));
+        var pipe = List.of(mountAt("pipe_south", 1.5), mountAt("pipe_north", 3.5));
+        assertEquals(pipe.get(1), ControlPublication.mount(pressure, pipe));
+        assertNull(ControlPublication.mount(pressure, mounts), "no such mount: the host block, as before");
+        var builtIn = ControlInput.builtIn(40, 40, "outlet_flow", Sensor.Kind.FLOW, "MOVER:OUTLET");
+        assertNull(ControlPublication.mount(builtIn, pipe), "a built-in input names no mount of these");
+    }
 }
