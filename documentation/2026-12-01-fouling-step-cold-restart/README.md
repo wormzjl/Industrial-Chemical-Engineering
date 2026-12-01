@@ -10,6 +10,8 @@ owner's test world; no final lane.
 
 - [FOULING_STEP_COLD_RESTART_REVIEW.md](FOULING_STEP_COLD_RESTART_REVIEW.md): expected, what the code did, what is not
   identified, proposals A and B.
+- [MOTOR_FEED_HOLD_REVIEW.md](MOTOR_FEED_HOLD_REVIEW.md): the line behind the desalter holds on motors fed with FE: the
+  first opening of the nitrogen line by flashing crude, its cost against the wall budget, proposals E, L and T.
 - [FOULING_STEP_CARRY_PLAN.md](FOULING_STEP_CARRY_PLAN.md): proposal A as it is to be built (a restated heat side keeps
   its line), the changes by file, the pitfalls, the four tests and their runs.
 
@@ -34,11 +36,15 @@ owner's test world; no final lane.
 - The final lane's steps the selection marks due (GameTest, campaigns: `IslandCoordinator` changed); a run of the
   owner's test world with the fix.
 - Whether a heat side's new control and a re-bored pipe keep their line too (plan section 8): an owner decision.
-- Motors on FE in the test world: the line behind the desalter holds `round deadline` when the crude first enters it
-  (tick 5388); not diagnosed. The flag stays off until it is.
+- Motors on FE in the test world: diagnosed (`MOTOR_FEED_HOLD_REVIEW.md`): the line's first opening by the desalter's
+  first crude credit fails in the step solver for most credit sizes, and the motors draw a larger credit than creative
+  motors. The flag stays off until proposal E (the step solver on that job) is built; L (the hold ladder) and T wait for
+  the owner.
 - The first rebuild's trigger at tick 15 637.
-- The cold island's first job against the wall budget; the coke jump after a restart; whether dropped junction
-  contents are booked; the brine nozzle's `OVERDRAWN` crumbs.
+- The cold island's first job against the wall budget (likely the same weakness as the motor hold: proposal E); the coke
+  jump after a restart; whether dropped junction contents are booked; the brine nozzle's `OVERDRAWN` crumbs.
+- The 45 s pause of the creative-motor start at the desalter's cycle tick 5488 (no fluid job then; candidate: a column or
+  desalter job at the process solver's 45 s deadline).
 - The run folder's `wallBudgetMilliseconds = 2000` against the default of 3 s.
 
 ## History
@@ -72,3 +78,10 @@ owner's test world; no final lane.
   hold). One run each: the hold with motors is measured once and its cause is not identified. So `review(SizedPlant)`
   keeps creative motors (its `motors` flag false) and the wiring waits behind the flag. Unit runs after the last edit:
   `test` 16 classes, 78 tests, 0 failed; `equipmentGates` 26 tests, 0 failed. The check step is seen in a world now.
+- 2026-12-01: the motor hold diagnosed (`MOTOR_FEED_HOLD_REVIEW.md`), branch `claude/motor-feed-hold-ce8040`. All runs start
+  the line's first crude job at committed 5388; creative motors draw a first credit of 18.97 kg/s and pass in 2399 ms,
+  motors 36.2 and 44.8 kg/s and stop at the 3 s wall budget on every rung of the retry ladder. On the held save the job
+  fails without a clock too (singular Jacobian), and of five credit rates only 18.97 kg/s converges: the line's first
+  opening, not the motors. Runs: two offline replays (`tools/load-hold/MotorHoldScratchTest.java`), three review GameTests
+  with a temporary probe (one crashed in the probe, one creative, one with the flag flipped in the worktree); probe and
+  flip removed. Nothing under `src/` changed.
