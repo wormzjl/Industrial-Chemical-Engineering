@@ -158,9 +158,14 @@ public class EngineeringExport {
   emit(id, configured, 0, RenderDetail.NORMAL);
   emit(id + "_LOW", configured, 0, RenderDetail.LOW);
  }
+ /** The last {@link #raw} body's facets tiled as the game draws them, and how many leading whole polygons they replace. */
+ static List<Mesh.Polygon> tiled=List.of();static int tiledReplaces;
  static List<Mesh.Polygon> raw(EquipmentShape s,int pipeCode,RenderDetail detail,ExchangerBypassRoute bypass)throws Exception{
   var method=ShapeRasterizer.class.getDeclaredMethod("geometry",EquipmentShape.class,RenderDetail.class);method.setAccessible(true);var geometry=method.invoke(null,s,detail);var cls=geometry.getClass();var mf=cls.getDeclaredField("mesh");mf.setAccessible(true);var mesh=(Mesh)mf.get(geometry);
   var out=new ArrayList<Mesh.Polygon>();for(var f:mesh.facets())out.add(Mesh.whole(f));
+  // The body as the game tiles its sprites (Mesh.tiled: split where a texture repeats), for textured.py; the polygons above
+  // keep one whole facet each for the engineering sheets.
+  tiled=new ArrayList<>();for(var f:mesh.facets())tiled.addAll(Mesh.tiled(f));tiledReplaces=out.size();
   var nf=cls.getDeclaredField("nozzles");nf.setAccessible(true);var ns=(List<?>)nf.get(geometry);var nozzle=cls.getDeclaredMethod("nozzle",int.class,int.class);nozzle.setAccessible(true);
   double[] attached = bypass == null ? null : bypass.nozzleOutside(s);
   for (int i = 0; i < ns.size(); i++) {
@@ -189,7 +194,7 @@ public class EngineeringExport {
   if(id.contains("_BLANKET")||id.contains("_VALVES"))polygons.addAll(ShapeRasterizer.blanketValve(s));
   if(id.contains("_VALVES"))polygons.addAll(ShapeRasterizer.reliefValve(s));
   if(!wiring.unresolved().isEmpty())throw new IllegalStateException(id+" has unresolved native instrument wiring: "+wiring.unresolved());
-  System.out.println(id+" wiring "+wiring.runs().size()+" runs; unresolved="+wiring.unresolved());var data=base(id,polygons);data.put("instrumentPlan",probePlan);data.put("instrumentWiring",Map.of("runs",wiring.runs(),"unresolved",wiring.unresolved()));data.put("serviceEnclosures",ShapeRasterizer.services(s).enclosures());data.put("safetySigns",ShapeRasterizer.signs(s).plates());data.put("kind",s.kind().name());data.put("parameters",Map.of("size",s.diameter(),"length",s.tangentLength(),"support",s.support(),"orientation",s.orientation().name(),"heading",s.front().name(),"power_kw",s.duty().power()));
+  System.out.println(id+" wiring "+wiring.runs().size()+" runs; unresolved="+wiring.unresolved());var data=base(id,polygons);data.put("tiled",tiled.stream().map(EngineeringExport::polygon).toList());data.put("tiledReplaces",tiledReplaces);data.put("instrumentPlan",probePlan);data.put("instrumentWiring",Map.of("runs",wiring.runs(),"unresolved",wiring.unresolved()));data.put("serviceEnclosures",ShapeRasterizer.services(s).enclosures());data.put("safetySigns",ShapeRasterizer.signs(s).plates());data.put("kind",s.kind().name());data.put("parameters",Map.of("size",s.diameter(),"length",s.tangentLength(),"support",s.support(),"orientation",s.orientation().name(),"heading",s.front().name(),"power_kw",s.duty().power()));
   data.put("axis",s.axis());if(s.kind()==EquipmentShape.Kind.TANK)data.put("planAxis",FloatingRoofParts.Plan.of(s.diameter(),(int)s.tangentLength()).a());if(s.kind()==EquipmentShape.Kind.SPHERE)data.put("planAxis",SphereDesign.Plan.of(s.diameter(),s.support()).a());
   if(s.kind()==EquipmentShape.Kind.SPHERE){var plan=SphereDesign.Plan.of(s.diameter(),s.support());var legs=new ArrayList<double[]>();for(int i=0;i<plan.n();i++)legs.add(s.transform().point(plan.at(plan.legs(),plan.leg(i),0)));data.put("supportLegs",legs);data.put("legRadius",plan.wl()/2);}
   data.put("shaftPorts",ShapeRasterizer.shafts(s));

@@ -67,7 +67,7 @@ python tools/equipment-drawings/exchanger_trim_proposal.py --installed --geometr
 
 ## Textured views
 
-`textured.py` renders exported geometry with the game's own sprites: each polygon samples its material's sprite at its own texture coordinates (nearest texel), shaded by its vertex normals as NeoForge shades chunk quads, back faces culled. No tint, light map or shader pack. The export writes `uv` and `n` beside `v` and `m` for it. Batch `2026-12-01-equipment-visual-refinements` (the automated shutoff valve's sprites).
+`textured.py` renders exported geometry with the game's own sprites: each polygon samples its material's sprite at its own texture coordinates (nearest texel), shaded by its vertex normals as NeoForge shades chunk quads, back faces culled. No tint, light map or shader pack. The export writes `uv` and `n` beside `v` and `m` for it, and `tiled`: the body's facets split where their sprite repeats, as the game tiles them (`Mesh.tiled`), which `textured.py` draws in place of the first `tiledReplaces` polygons (whole facets with one sprite each, which the engineering sheets keep). Batch `2026-12-01-equipment-visual-refinements` (the automated shutoff valve's sprites).
 
 ```powershell
 .\tools\equipment-drawings\update.ps1 -Only AUTOMATED_SHUTOFF_VALVE -OutputDirectory tmp/equipment-drawings/<run>
