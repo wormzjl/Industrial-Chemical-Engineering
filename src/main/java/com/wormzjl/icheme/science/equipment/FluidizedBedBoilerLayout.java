@@ -313,7 +313,8 @@ final class FluidizedBedBoilerLayout {
         for (int j = 4; j <= top; j += 2) {
             double level = landing(j) - Access.DECK, y = level + Access.DECK + 1.2;
             if (!decked(j) || !backPassDeck(level)) continue;
-            u.box(new double[]{x0 - .08, level + Access.DECK + .1, zb0 + .35}, new double[]{x0, level + Access.DECK + 1.6, zb0 + .95}, Material.CABINET, false);
+            u.mesh.box(new double[]{x0 - .08, level + Access.DECK + .1, zb0 + .35}, new double[]{x0, level + Access.DECK + 1.6, zb0 + .95}, Mesh.ALL_FACES,
+                    Material.CABINET, 0, Material.CABINET_DOOR);
             for (double z = zb0 + 1.4; z < zb1 - .3; z += 1.6) {
                 u.box(new double[]{x0 - .12, y - .2, z - .2}, new double[]{x0, y + .2, z + .2}, Material.CABINET, false);
                 u.box(new double[]{x0 - .3, y - .12, z - .12}, new double[]{x0 - .12, y + .12, z + .12}, Material.ACTUATOR, false);

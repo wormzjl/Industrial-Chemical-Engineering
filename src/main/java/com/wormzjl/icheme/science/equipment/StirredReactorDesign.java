@@ -229,7 +229,12 @@ final class StirredReactorDesign extends UnitDesign {
         var f = Frame.of(new double[]{a, 0, a}, 1, 1);
         int n = ProcessUnit.sides(2 * fv);
         pipework.cylinder(f, fv, b0, b0 + .04, n, Material.FLANGE);
-        pipework.cylinder(f, rb, b0 + .04, b1, n, Material.VALVE_BODY);
+        // The cast body with its one flow arrow pointing down the line, on its side facing -z (its sprite once round it;
+        // ref +x puts a quarter turn at -z), clear of the actuator at +x.
+        var body = new Frame(new double[]{a, 0, a}, new double[]{0, 1, 0}, new double[]{1, 0, 0});
+        pipework.band(body, rb, rb, b0 + .04, b1, n, Material.VALVE_ARROW);
+        pipework.annulus(f, 0, rb, b0 + .04, n, -1, Material.VALVE_BODY);
+        pipework.annulus(f, 0, rb, b1, n, 1, Material.VALVE_BODY);
         pipework.cylinder(f, fv, b1, b1 + .06, n, Material.FLANGE);
         pipework.flangeBolts(f, v, v / 2 + .01, fv, b1 + .06, 1, Material.BOLT);
         pipework.prism(f, v / 2 + .01, b1 + .06, p.yj + .05, n, Material.PIPE);

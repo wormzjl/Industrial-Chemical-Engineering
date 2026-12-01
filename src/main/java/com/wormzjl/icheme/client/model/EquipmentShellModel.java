@@ -401,7 +401,10 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
             // The families split from the machine and cladding sprites keep their sheen (TEXTURE_FAMILIES_REVIEW.md).
             Mesh.Material.DUCT, Mesh.Material.CONVEYOR, Mesh.Material.FAN_HOUSING, Mesh.Material.BURNER, Mesh.Material.CABINET,
             Mesh.Material.TRANSFORMER, Mesh.Material.GEARBOX_CASING, Mesh.Material.COMPRESSOR_FRAME, Mesh.Material.VALVE_BODY,
-            Mesh.Material.INTAKE_SCREEN);
+            Mesh.Material.INTAKE_SCREEN,
+            // Features placed once on their part, and the generator frame (ROTATING_TEXTURES_REVIEW.md).
+            Mesh.Material.GEARBOX_FINS, Mesh.Material.GEARBOX_FLANGE, Mesh.Material.GEARBOX_COVER, Mesh.Material.COMPRESSOR_DOOR,
+            Mesh.Material.CABINET_DOOR, Mesh.Material.VALVE_ARROW, Mesh.Material.GENERATOR_PANEL);
 
     /**
      * A fixed highlight over the shade of a round body's vertex with normal (nx, nz): {@code k |nz|^8} and half as much

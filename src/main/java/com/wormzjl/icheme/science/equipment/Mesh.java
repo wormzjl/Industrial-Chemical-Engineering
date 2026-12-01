@@ -136,7 +136,17 @@ public final class Mesh {
          */
         DUCT(2, Paint.BODY), CONVEYOR(1, Paint.BODY), FAN_HOUSING(1, Paint.BODY), FAN_GUARD(1, Paint.STRUCTURE), BURNER(1, Paint.BODY),
         CABINET(1, Paint.BODY), TRANSFORMER(1, Paint.BODY), GEARBOX_CASING(1, Paint.BODY), COMPRESSOR_FRAME(1, Paint.BODY),
-        VALVE_BODY(1, Paint.BODY), INTAKE_SCREEN(1, -1);
+        VALVE_BODY(1, Paint.BODY), INTAKE_SCREEN(1, -1),
+        /**
+         * Features placed once on their part where the real machine has them, rather than tiled into the families' finish
+         * sprites (batch 2026-12-01-equipment-visual-refinements, {@code ROTATING_TEXTURES_REVIEW.md};
+         * {@code tools/pbr-textures/family_textures.py}): a gearbox's finned lower casing (tiled by the metre), its split
+         * flange's outer edge (tiled along it, stretched over its depth), its inspection cover; a compressor's crankcase and
+         * crosshead doors; a cabinet's door; a valve body's flow arrow ({@link Mesh#band}). All but the fins are stretched
+         * once over their face.
+         */
+        GEARBOX_FINS(1, Paint.BODY), GEARBOX_FLANGE(1, Paint.BODY), GEARBOX_COVER(1, Paint.BODY), COMPRESSOR_DOOR(1, Paint.BODY),
+        CABINET_DOOR(1, Paint.BODY), VALVE_ARROW(1, Paint.BODY);
 
         private final double period;
         private final int channel;
