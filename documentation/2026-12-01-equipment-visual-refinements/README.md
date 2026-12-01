@@ -11,6 +11,7 @@ Status: in progress since 2026-12-01. Items 1 to 5 built, compiled and rendered;
 ## Documents
 
 - [EQUIPMENT_VISUALS_REVIEW.md](EQUIPMENT_VISUALS_REVIEW.md): each item's expected look, what the code did, the change, and what is not run yet.
+- [SIGNS_AND_SOCKETS_PLAN.md](SIGNS_AND_SOCKETS_PLAN.md): the build plan of the owner's picks S-A and K-A.
 - [options/signs-and-sockets.html](options/signs-and-sockets.html): the option sheet for safety signs (S-A, S-B, S-C) and sockets (K-A, K-B, K-C).
 
 ## History
@@ -18,8 +19,10 @@ Status: in progress since 2026-12-01. Items 1 to 5 built, compiled and rendered;
 - 2026-12-01: items 1 to 5 built on `claude/equipment-visual-refinements-c123e6`; option sheets for items 6 and 7 (`tmp/equipment-visuals/options.html`, renders in `tmp/equipment-visuals/`); drawing scenes `EXCHANGER_SMALLEST`, `EXCHANGER_1M`, `KETTLE_SMALLEST`, `DESALTER_DEFAULT` added.
 - 2026-12-01: owner on the first sheet: signs where the player can reach and interact, real placement first. Sign options redrawn on real placement (seen before the hazard, at the hazard, eye level) and reach, with a click card; socket recommendation moved from K-C to K-A (the desalter's transformer gland is out of reach on large sizes). Sheet kept as [options/signs-and-sockets.html](options/signs-and-sockets.html).
 
+- 2026-12-01: owner picked S-A and K-A; the standard case rendered on game geometry (owner: the first conduit on the FE gland was blocking the socket; the feed now leaves through the case top); plan written.
+
 ## Open items
 
-- Owner: pick a sign option (S-A, S-B, S-C) and a socket option (K-A, K-B, K-C); then build them.
+- Build K-A then S-A per the plan (owner's approval of the delegation pending).
 - Run the selected tests and the layout table once no dev client runs; report any moved layout row.
 - In-game look of items 1, 2 and 4 (the band, the ghosts, the gland and its cable) is not seen; an in-game check only if the owner asks.
