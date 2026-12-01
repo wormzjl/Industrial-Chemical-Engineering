@@ -5262,7 +5262,7 @@
   "tutorial.icheme.item.temperature_probe.serves": "Measures temperature and reports it to the screens and controllers.",
   "tutorial.icheme.item.flowmeter.serves": "Measures the flow in a pipe and reports it to the screens and controllers.",
   "tutorial.icheme.item.digital_level_meter.serves": "Measures how full a vessel is and reports it to controllers.",
-  "tutorial.icheme.item.composition_sensor.serves": "Measures the shares of chosen compounds and phases in a vessel or a pipe and reports them to control programs.",
+  "tutorial.icheme.item.composition_sensor.serves": "Measures chosen compound and phase shares in a vessel or pipe for control programs.",
   "tutorial.icheme.item.speed_sensor.serves": "Measures a steam turbine's speed for its speed control.",
   "tutorial.icheme.item.liquid_level_gauge.serves": "Shows how full a floating-roof tank is.",
   "tutorial.icheme.item.gas_blanketing_valve.serves": "Keeps a cushion of gas over the liquid in a drum.",
