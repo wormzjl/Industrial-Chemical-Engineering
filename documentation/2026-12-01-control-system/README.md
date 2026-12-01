@@ -378,8 +378,8 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   Fit stops at the least zoom: stale). Brief 5's branch is final; its merge waits for the owner's word. It will
   conflict with brief 6's merged changes in the control files both touched; the main thread resolves and compiles.
 
-- 2026-12-01, 22:50: owner, "Merge brief 5": `claude/control-page-5f7d4a` at `efa8007b0` merged into the batch
-  branch. Conflicts in five documents only (this file's status and open items, the plan, the two indexes' rows, a code
+- 2026-12-01, 22:34: owner, "Merge brief 5": `claude/control-page-5f7d4a` at `efa8007b0` merged into the batch
+  branch as `8884bd384`. Conflicts in five documents only (this file's status and open items, the plan, the two indexes' rows, a code
   guide's snapshot line), each resolved with both branches' facts; the code files merged by themselves. The merged tree
   did not compile at first: `ProgramReadings.dimension`, the Program page's switch over every `Sensor.Unit`, did not
   know brief 6's `FRACTION`. One case added in the merge commit, the mirror of the server's
