@@ -51,6 +51,8 @@ Status: in progress since 2026-12-01. Items 1 to 5 built, compiled and rendered;
 
 - 2026-12-01: cabin heater (`CABIN_WALKWAY_REVIEW.md`): a 1 m convection walkway round three sides of the box, front galleries to every port and back galleries at every walkway level, no middle level on the large furnace (one 10 m ladder); then, on the owner's "remove that rule forbidding long ladders" and "Yes, all kinds", no rest platforms on any kind but columns (they keep their side-change landings). Selected tests pass on its branch; merged with the moved rows on 9 kinds approved ("Approve and merge"). One conflict, the pipe-reflection counts: the reactors' rows from the cabin branch, the fluid converter's from the converter branch (its tank ladder does not use the removed rest rule). Compiled; no test run on the merge (owner rule).
 
+- 2026-12-01: owner: "Various components on equipment needs to look at least slightly different from each other", then "dedicated textures". A read-only audit (Sonnet subagent, approved) sorted the 907 catch-all material call sites; the owner picked seven families (ducts and hoods, conveyors and feeders, fan housings, burners, cabinets and transformer, the cast casings split, intake screens; not the reassignments). Built by a sub-thread (`TEXTURE_FAMILIES_REVIEW.md`): 11 materials with their own relief sprites (`tools/pbr-textures/family_textures.py`), the turbine casting's own sprite, 239 call sites, `textured.py --paint`; geometry and layouts unchanged; four pinned polygon counts lower; selected tests pass. Merged (72711bc91, owner: "Merge it"); compiled, no test run on the merge.
+
 ## Open items
 
 - The final lane on the batch branch, when the owner calls it (it covers the four merged packages together).
