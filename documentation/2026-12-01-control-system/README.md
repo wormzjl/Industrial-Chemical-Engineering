@@ -216,7 +216,7 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   form and the native pair rule, the thermo files back to their content, then one select and one run for all of it.
   Lesson for briefs: a thread that needs a decision sends the question and ends its turn.
 
-- 2026-12-01, 21:10: `control-page` reported brief 5 finished: 8 commits on `claude/control-page-5f7d4a`, tip
+- 2026-12-01, 21:02: `control-page` reported brief 5 finished: 8 commits on `claude/control-page-5f7d4a`, tip
   `dfb2981ed` (steps 1 to 7, then the selector fix), not merged. Its runs: step 1, 345 classes, 2143 tests; the closing
   run, 261 classes, 1636 tests; the 188 classes with no stored pass, 1184 tests, recorded and saved into its private
   map; no failure. No GameTest ran and nothing was seen in a client. Its stated differences from the approved sheets:
@@ -234,7 +234,7 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - 2026-12-01: owner, "Review it": a subagent (Opus high, fresh brief, read only, runs nothing) reviews the Program
   page's client classes line by line at `dfb2981ed`, from an export of that commit in `tmp/control-page-review/`.
 
-- 2026-12-01, 21:30: `control-analyser` reported brief 6 built: 12 commits on `claude/control-analyser-a0e64d`, head
+- 2026-12-01, 21:12: `control-analyser` reported brief 6 built: 12 commits on `claude/control-analyser-a0e64d`, head
   `8f43c30b7`, not merged. Steps 1 to 8, then the main thread's three answers: `945f86305` (a pair is native only on a
   kind the simple form regulates), `b6491ba7d` (`ControlColumns.Variable.COMPOSITION`), `7ef29836d` (the thermo files
   back to their content, the evaluation in `runtime/instrument/PartialVolumes`), and `8f43c30b7` (the item's guide
