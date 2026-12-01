@@ -5,7 +5,7 @@ every set value a handle, every controller a program of function blocks; a compo
 substation; a graphical Program page; a tutorial chapter.
 
 Status: **In progress since 2026-12-01.** Briefs 1 to 3 of the core model are merged into the batch branch; brief 4
-(scan on change) is written and waits for the owner's approval. D1, D5 and D7 are decided; D2 to D4, D6, D8 and D9 (plan section 15) are open.
+(scan on change) is with the sub-thread (owner, 2026-12-01: "Send brief 4"). D1, D5 and D7 are decided; D2 to D4, D6, D8 and D9 (plan section 15) are open.
 
 Lane: flowsheet and control (`runtime/control`, the new `science/control`). Class of brief 1: STRUCTURE.
 
