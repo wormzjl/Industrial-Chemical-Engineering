@@ -25,6 +25,11 @@ public final class ControlFacts extends SavedData {
      * A control box or a DCS console: its identity, cell, kind, revision and settings, and a box's saved program (null: the
      * simple form, its settings' one loop). While a box holds a program its settings stay saved and do not act. A console
      * holds no program. The program's running cells are not part of the record ({@link ControlFacts#cells}).
+     * <p>
+     * {@code host}: the device whose own controller this panel is (brief 7, a built-in controller; 0: a control box or a
+     * console). A hosted panel's identity is {@link ControlFacts#hosted}, its cell its host's; it has no block and no socket
+     * of its own (its bus endpoint is its host's equipment port), is never held, and leaves with its host. Saved as
+     * {@code host} only where not 0; a record without it is a box.
      */
     public record Panel(
             UUID id,
@@ -33,7 +38,8 @@ public final class ControlFacts extends SavedData {
             boolean dcs,
             long revision,
             ControlSettings settings,
-            ProgramFacts program) {
+            ProgramFacts program,
+            long host) {
         private static final Set<String> FIELDS = Set.of("id", "dimension", "position", "dcs", "revision", "settings");
 
         public Panel {
@@ -46,13 +52,25 @@ public final class ControlFacts extends SavedData {
                     || dimension.isBlank()
                     || dimension.length() > 128
                     || revision < 0
+                    || host < 0
+                    || host != 0 && (dcs || !id.equals(ControlFacts.hosted(host)))
                     || dcs && (settings.enabled() || program != null))
                 throw new IllegalArgumentException("Invalid control panel");
+        }
+
+        /** A control box's or a console's panel. */
+        public Panel(UUID id, String dimension, BlockPos position, boolean dcs, long revision, ControlSettings settings, ProgramFacts program) {
+            this(id, dimension, position, dcs, revision, settings, program, 0);
         }
 
         /** A panel without a program. */
         public Panel(UUID id, String dimension, BlockPos position, boolean dcs, long revision, ControlSettings settings) {
             this(id, dimension, position, dcs, revision, settings, null);
+        }
+
+        /** Whether its equipment hosts it (a built-in controller), not a block of its own. */
+        public boolean hosted() {
+            return host != 0;
         }
 
         public Panel edit(ControlSettings next) {
@@ -61,7 +79,7 @@ public final class ControlFacts extends SavedData {
 
         /** This panel with settings {@code next} and program {@code nextProgram} (null: the simple form), one revision on. */
         public Panel edit(ControlSettings next, ProgramFacts nextProgram) {
-            return new Panel(id, dimension, position, dcs, Math.addExact(revision, 1), next, nextProgram);
+            return new Panel(id, dimension, position, dcs, Math.addExact(revision, 1), next, nextProgram, host);
         }
 
         public CompoundTag save() {
@@ -73,13 +91,15 @@ public final class ControlFacts extends SavedData {
             t.putLong("revision", revision);
             t.put("settings", settings.save());
             if (program != null) t.put("program", program.save());
+            if (host != 0) t.putLong("host", host);
             return t;
         }
 
-        /** A panel's saved tag; {@code program} and {@code cells} (read by {@link ControlFacts#load}) are its only optional keys. */
+        /** A panel's saved tag; {@code program}, {@code host} and {@code cells} (read by {@link ControlFacts#load}) are its only optional keys. */
         public static Panel load(CompoundTag t) {
             var keys = new HashSet<>(t.getAllKeys());
             keys.remove("program");
+            keys.remove("host");
             keys.remove("cells");
             if (!keys.equals(FIELDS)
                     || !t.hasUUID("id")
@@ -89,6 +109,7 @@ public final class ControlFacts extends SavedData {
                     || !t.contains("revision", 4)
                     || !t.contains("settings", 10)
                     || t.contains("program") && !t.contains("program", 10)
+                    || t.contains("host") && !t.contains("host", 4)
                     || t.contains("cells") && !t.contains("cells", 9))
                 throw new IllegalArgumentException("Damaged control panel facts");
             return new Panel(
@@ -98,8 +119,14 @@ public final class ControlFacts extends SavedData {
                     t.getBoolean("dcs"),
                     t.getLong("revision"),
                     ControlSettings.load(t.getCompound("settings")),
-                    t.contains("program") ? ProgramFacts.load(t.getCompound("program")) : null);
+                    t.contains("program") ? ProgramFacts.load(t.getCompound("program")) : null,
+                    t.getLong("host"));
         }
+    }
+
+    /** The identity of device {@code host}'s own controller (brief 7): one a host, the same in every world. */
+    public static UUID hosted(long host) {
+        return UUID.nameUUIDFromBytes(("icheme:built-in:" + host).getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     /**
@@ -606,14 +633,16 @@ public final class ControlFacts extends SavedData {
         var positions = new HashSet<String>();
         for (var value : boxes) {
             var panel = Panel.load((CompoundTag) value);
+            // A hosted panel stands in its host's cell, never a block's: its key is its host.
             if (facts.panels.put(panel.id(), panel) != null
-                    || !positions.add(panel.dimension() + ":" + panel.position()))
+                    || !positions.add(panel.hosted() ? "host:" + panel.host() : panel.dimension() + ":" + panel.position()))
                 throw new IllegalArgumentException("Duplicate controller facts");
             var box = (CompoundTag) value;
             var held = box.contains("cells") ? ProgramFacts.loadCells(panel.program(), (ListTag) box.get("cells")) : Map.<String, double[]>of();
             if (!held.isEmpty()) facts.cells.put(panel.id(), new HashMap<>(held));
         }
         for (var panel : facts.panels.values()) {
+            if (panel.hosted()) continue;
             var port = facts.port(panel.id());
             if (port == null
                     || port.kind() != (panel.dcs() ? DataPort.Kind.DCS : DataPort.Kind.CONTROLLER)

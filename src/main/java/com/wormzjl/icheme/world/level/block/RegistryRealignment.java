@@ -304,12 +304,20 @@ public final class RegistryRealignment {
         return new Check(outcome, held);
     }
 
+    /**
+     * Whether the realignment checks panel {@code panel}'s block: a box's or a console's, never a built-in controller's (brief 7),
+     * which has no block: its host's own check and removal govern it, and it is never held.
+     */
+    public static boolean realigns(com.wormzjl.icheme.runtime.control.ControlFacts.Panel panel) {
+        return panel != null && !panel.hosted();
+    }
+
     /** Re-aligns the cell of controller or console {@code id} of {@code level}'s dimension to its facts (W5c C3). */
     public static Check panel(ServerLevel level, FluidWorldAuthority world, java.util.UUID id) {
         var facts = world.controls().facts();
         var panel = facts.panel(id);
         var port = facts.port(id);
-        if (panel == null || port == null || !panel.dimension().equals(level.dimension().location().toString())) return Check.NONE;
+        if (!realigns(panel) || port == null || !panel.dimension().equals(level.dimension().location().toString())) return Check.NONE;
         var at = panel.position();
         if (!level.hasChunkAt(at)) return Check.NONE;
         var block = panel.dcs() ? ModBlocks.DCS.get() : ModBlocks.LOCAL_CONTROLLER.get();

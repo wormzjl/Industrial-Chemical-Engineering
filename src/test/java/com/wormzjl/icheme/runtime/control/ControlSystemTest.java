@@ -189,11 +189,14 @@ class ControlSystemTest {
                     if (!key.equals("format"))
                         assertEquals(tag.get(key), saved.get(key), path + " / " + key);
                 assertEquals(saved, ControlFacts.load(saved).save(new CompoundTag(), null));
-                if (!read.panels().isEmpty()) {
-                    var panel = read.panels().iterator().next();
+                // A box's socket reaches the sensor; a built-in controller has no socket of its own (brief 7).
+                var boxes = read.panels().stream().filter(p -> !p.hosted()).toList();
+                if (!boxes.isEmpty()) {
+                    var panel = boxes.getFirst();
+                    // A host's socket on a cable (the hosted image's valve socket has none).
                     var sensor =
                             read.ports().values().stream()
-                                    .filter(p -> p.host() > 0)
+                                    .filter(p -> p.host() > 0 && read.wired(p.id()))
                                     .findFirst()
                                     .orElseThrow();
                     assertTrue(

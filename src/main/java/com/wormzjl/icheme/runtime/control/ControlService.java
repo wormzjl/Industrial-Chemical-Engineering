@@ -262,7 +262,9 @@ public final class ControlService {
                 facts.panels().stream()
                         .filter(
                                 p ->
-                                        p.dimension().equals(dim)
+                                        // A built-in controller stands in its host's cell: never taken for a box (brief 7).
+                                        !p.hosted()
+                                                && p.dimension().equals(dim)
                                                 && p.position().equals(box.getBlockPos()))
                         .findFirst()
                         .orElse(null);
@@ -404,8 +406,10 @@ public final class ControlService {
         return hosts.connectedHosts(host);
     }
 
+    /** A removed device: its bindings, and its own controller (brief 7: a built-in controller leaves with its host). */
     public void removeHost(long host) {
         hosts.removeHost(host);
+        if (host > 0 && facts.panel(ControlFacts.hosted(host)) != null) removePanel(ControlFacts.hosted(host));
     }
 
     public void watch(ControlPanelMenu menu) {
