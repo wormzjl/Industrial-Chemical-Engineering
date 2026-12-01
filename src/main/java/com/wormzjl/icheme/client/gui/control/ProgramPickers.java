@@ -49,20 +49,17 @@ public final class ProgramPickers {
      */
     public record Candidate(String key, String label, String hint, List<Dimension> offered, @Nullable String holder, boolean chosen) {}
 
-    /** Choices a page. */
-    public static final int PAGE = 8;
-
     /** The candidates {@code filter} admits. */
     public static List<Candidate> filtered(List<Candidate> all, Filter filter) {
         return all.stream().filter(c -> filter.admits(c.offered())).toList();
     }
 
-    public static int pages(List<Candidate> all, Filter filter) {
-        return Math.max(1, (filtered(all, filter).size() + PAGE - 1) / PAGE);
-    }
-
-    /** The picker's rows: {@code handles} picks a handle, else a reading. */
-    public static List<Column.Row> rows(boolean handles, List<Candidate> all, Filter filter, int page, HeatControlColumn.Texts t) {
+    /**
+     * The picker's rows: {@code handles} picks a handle, else a reading; {@code all} the server's page {@code page} of
+     * {@code pages} (its paging keys {@code devices:prev} and {@code devices:next}, as the simple form's lists page),
+     * {@code requested} the page asked for.
+     */
+    public static List<Column.Row> rows(boolean handles, List<Candidate> all, Filter filter, int page, int requested, int pages, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
         var filters = Filter.values();
         for (int i = 0; i < filters.length; i += 3) {
@@ -71,17 +68,14 @@ public final class ProgramPickers {
                 keys.add(new Column.Button("filter:" + filters[j].name(), t.get(filters[j].key()), true, t.get(KEY + "filter.hint"), filters[j] == filter, true));
             rows.add(new Column.Buttons(keys));
         }
-        var shown = filtered(all, filter);
-        int pages = Math.max(1, (shown.size() + PAGE - 1) / PAGE);
-        int p = Math.clamp(page, 0, pages - 1);
         var choices = new ArrayList<Column.Row>();
-        for (var c : shown.subList(Math.min(shown.size(), p * PAGE), Math.min(shown.size(), (p + 1) * PAGE))) {
+        for (var c : filtered(all, filter)) {
             if (c.holder() == null) choices.add(new Column.Choice(c.label(), c.hint(), c.chosen(), c.key()));
             else choices.add(new Column.Choice(t.get(KEY + "held_by", c.label(), c.holder()), c.hint(), c.chosen(), c.chosen() ? c.key() : null));
         }
         if (choices.isEmpty()) choices.add(new Column.Paragraph(t.get(handles ? KEY + "no_handles" : KEY + "no_readings"), Palette.TEXT));
         rows.add(new Column.Group(t.get(handles ? KEY + "pick_handle" : KEY + "pick_reading"), t.get(handles ? KEY + "pick_handle.hint" : KEY + "pick_reading.hint"), choices));
-        rows.addAll(ControlColumns.navigation(p, pages, "browse", (k, a) -> t.get(k, a)));
+        rows.addAll(ControlColumns.navigation(page, requested, pages, "devices", (k, a) -> t.get(k, a)));
         rows.add(new Column.Buttons(List.of(new Column.Button("back", t.get("control.back"), true, null))));
         return rows;
     }

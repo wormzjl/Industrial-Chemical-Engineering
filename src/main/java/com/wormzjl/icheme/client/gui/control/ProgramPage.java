@@ -125,6 +125,12 @@ public final class ProgramPage {
         return out;
     }
 
+    /** The panel's column area inside the panel (its view's; a tall column leaves the scroll bar's room at its right). */
+    public static Rect panelArea(Layout l) {
+        var p = l.panel();
+        return new Rect(p.x() + 7, p.y() + 5, p.w() - 12, p.h() - 10);
+    }
+
     /** The units' tray under the footer's display keys. */
     public static Rect unitTray(Layout l) {
         int uw = l.tiny() ? 30 : 40, strip = 3 * uw + 12;

@@ -55,6 +55,11 @@ public final class ProgramEditor {
         count(next);
     }
 
+    /** Replaces the whole draft with {@code next} as one undo step (a template's Use, Clear). */
+    public boolean replace(ProgramDraft next) {
+        return apply(next, null);
+    }
+
     public boolean canUndo() {
         return !undo.isEmpty();
     }

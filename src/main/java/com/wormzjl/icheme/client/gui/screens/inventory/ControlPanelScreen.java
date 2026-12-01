@@ -36,6 +36,57 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     private final Map<Long, LoopSubmission> submittedLoops = new LinkedHashMap<>();
     private final SequencedMap<Long, ConverterSubmission> submittedConverters = new LinkedHashMap<>();
 
+    /** The box's Program page (batch 2026-12-01-control-system, brief 5): it takes the window while it shows. */
+    private final ControlProgramPage program = new ControlProgramPage(new ControlProgramPage.Host() {
+        @Override
+        public int menu() {
+            return menu.containerId;
+        }
+
+        @Override
+        public boolean mayBuild() {
+            return menu.player().mayBuild();
+        }
+
+        @Override
+        public net.minecraft.client.gui.Font font() {
+            return font;
+        }
+
+        @Override
+        public <T extends AbstractWidget> T add(T widget) {
+            return addRenderableWidget(widget);
+        }
+
+        @Override
+        public void rebuild() {
+            rebuildWidgets();
+        }
+
+        @Override
+        public long nextSequence() {
+            return ++requestSequence;
+        }
+
+        @Override
+        public void simple() {
+            page = "loop";
+            door.reset();
+            rebuildWidgets();
+        }
+
+        @Override
+        public void close() {
+            onClose();
+        }
+
+        @Override
+        public void browse(int devicePage) {
+            requestedDevicePage = devicePage;
+            ControlNetwork.browse(menu.containerId, requestedControllerPage, devicePage);
+        }
+    });
+
     private record LoopSubmission(UUID target, long generation) {}
     private record ConverterSubmission(long target, ConverterUnit.Mode mode, long generation, Set<String> fields) {}
     /** The page's help tour (batch 2026-11-12-tutorial-system, P6), opened by the ? key at the title row's right; none before the first view. */
@@ -48,6 +99,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             case "controllers" -> true;
             case "column" -> operation != null;
             case "converter" -> converterTag() != null;
+            case "program" -> false;
             default -> draft() != null;
         };
     }
@@ -417,7 +469,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 input == null
                         ? ControlColumns.Variable.UNKNOWN
                         : ControlColumns.Variable.valueOf(input.getString("kind"));
-        return ControlColumns.loop(
+        var loop = new ArrayList<Column.Row>(pageKeys(row));
+        loop.addAll(ControlColumns.loop(
                 new ControlColumns.View(
                         d.enabled,
                         primary,
@@ -433,7 +486,21 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                         variable),
                 sensorHint(input),
                 menu.player().mayBuild(),
-                ControlPanelScreen::tr);
+                ControlPanelScreen::tr));
+        return loop;
+    }
+
+    /**
+     * The simple form's page keys (brief 5): Simple, latched, and Program; where the box runs a program, a line says the form
+     * does not run.
+     */
+    private static List<Column.Row> pageKeys(CompoundTag row) {
+        var rows = new ArrayList<Column.Row>();
+        rows.add(new Column.Buttons(List.of(
+                new Column.Button("page:simple", tr("control.program.simple"), true, tr("control.program.simple.hint"), true),
+                new Column.Button("page:program", tr("control.program.program"), true, tr("control.program.program.hint")))));
+        if (ControlProgramPage.holds(row)) rows.add(new Column.Paragraph(tr("control.program.runs_program"), Palette.WARN));
+        return rows;
     }
 
     private static String sensorHint(CompoundTag input) {
@@ -514,6 +581,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     private void receiveCommandResults() {
         for (var result : menu.commands().take()) {
+            if (program.answer(result)) continue;
             var loop = submittedLoops.remove(result.sequence());
             boolean applied = ColumnCommands.APPLIED.equals(result.text());
             if (loop != null) {
@@ -566,11 +634,27 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             selected = controllers.isEmpty() ? null : controllers.getFirst().getUUID("id");
             if (!page.equals("column") && !page.equals("converter")) page = "loop";
         }
+        var row = selected();
+        if (row != null) program.receive(selected, row);
     }
 
     @Override
     protected void init() {
         layout = ControlColumns.layout(width, height, menu.dcs());
+        if (page.equals("program")) {
+            var l = program.layout(width, height);
+            imageWidth = l.w();
+            imageHeight = l.h();
+            super.init();
+            receive();
+            if (!page.equals("program")) {
+                rebuildWidgets();
+                return;
+            }
+            program.init(leftPos, topPos);
+            signature = signature();
+            return;
+        }
         imageWidth = layout.width();
         imageHeight = layout.height();
         if (layout.split() && page.equals("controllers")) page = "loop";
@@ -694,7 +778,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 + converters.stream().map(c -> c.getLong("id")).toList()
                 + "/" + (converterTag() == null ? "" : converterFields(converterTag()))
                 + "/" + (converterTag() == null ? "" : converterMode(converterTag()))
-                + "/" + converterPending() + "/" + loopPending(selected) + "/" + menu.player().mayBuild();
+                + "/" + converterPending() + "/" + loopPending(selected) + "/" + menu.player().mayBuild()
+                + "/" + (page.equals("program") ? program.signature() : ControlProgramPage.holds(selected()));
     }
 
     private static List<Object> converterFields(CompoundTag view) {
@@ -785,6 +870,10 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             door.reset();
         } else if (key.equals("input") || key.equals("output")) page = key;
         else if (key.equals("back")) page = "loop";
+        else if (key.equals("page:program")) {
+            if (selected() == null) return;
+            page = "program";
+        } else if (key.equals("page:simple")) return;
         else if (key.equals("on") || key.equals("off")) {
             if (d == null || !menu.player().mayBuild()) return;
             d.changed();
@@ -928,7 +1017,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         long priorColumn = column, priorConverter = converter;
         receive();
         if (!signature.equals(signature())) {
-            if (priorPage.equals(page) && Objects.equals(priorPanel, selected)
+            if (page.equals("program") && priorPage.equals(page)) program.rebuildKeepingEntry(this, this::rebuildWidgets);
+            else if (priorPage.equals(page) && Objects.equals(priorPanel, selected)
                     && priorColumn == column && priorConverter == converter)
                 door.rebuildKeepingEntry(this, this::rebuildWidgets);
             else rebuildWidgets();
@@ -937,7 +1027,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     @Override
     public void render(GuiGraphics g, int x, int y, float partial) {
-        door.place(leftPos, topPos);
+        if (page.equals("program")) program.place(leftPos, topPos);
+        else door.place(leftPos, topPos);
         // An open tour takes the pointer: the page under it shows no hover.
         int px = tour.pointer(x), py = tour.pointer(y);
         // The whole frame, widgets too, in one batch, as the simulator draws its own (finding C4): its fills go out in runs.
@@ -959,6 +1050,10 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     protected void renderLabels(GuiGraphics g, int x, int y) {
         var canvas = new GuiCanvas(g, font, leftPos, topPos);
         skin().title(canvas, 10, 10, font.plainSubstrByWidth(title.getString(), ScreenTours.titleRoom(imageWidth)));
+        if (page.equals("program")) {
+            hovered = program.draw(canvas, x - leftPos, y - topPos);
+            return;
+        }
         door.placeAll(rows(), GuiCanvas.measure(font));
         hovered = door.draw(canvas, skin(), x - leftPos, y - topPos);
     }
@@ -967,6 +1062,12 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     public boolean mouseClicked(double x, double y, int button) {
         if (tour.mouseClicked(font, width, height, x, y)) return true;
         SkinField.clickOutside(this, x, y);
+        if (page.equals("program")) {
+            // The page's own parts first (the glass, the tiles, the panel's choices); its widgets through the screen.
+            for (var child : children())
+                if (child.isMouseOver(x, y)) return super.mouseClicked(x, y, button);
+            return program.mouseClicked(x - leftPos, y - topPos, button) || super.mouseClicked(x, y, button);
+        }
         // A choice first, then the door's bar: this screen's own order (DoorInput.press tries the bar first).
         double rx = x - leftPos, ry = y - topPos;
         if (button == 0) {
@@ -981,17 +1082,20 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     @Override
     public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if (page.equals("program")) return program.mouseDragged(x - leftPos, y - topPos, button, dx, dy) || super.mouseDragged(x, y, button, dx, dy);
         return door.drag(y - topPos) || super.mouseDragged(x, y, button, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(double x, double y, int button) {
+        if (page.equals("program")) program.mouseReleased();
         door.release();
         return super.mouseReleased(x, y, button);
     }
 
     @Override
     public boolean mouseScrolled(double x, double y, double h, double v) {
+        if (page.equals("program")) return tour.isOpen() || program.mouseScrolled(x - leftPos, y - topPos, v) || super.mouseScrolled(x, y, h, v);
         return DoorInput.wheel(tour, door, x, y, leftPos, topPos, v) || super.mouseScrolled(x, y, h, v);
     }
 
@@ -1002,6 +1106,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
-        return tour.keyPressed(key) || ProcessUi.textKeyPressed(this, key, scan, mods) || super.keyPressed(key, scan, mods);
+        return tour.keyPressed(key) || ProcessUi.textKeyPressed(this, key, scan, mods)
+                || page.equals("program") && program.keyPressed(key) || super.keyPressed(key, scan, mods);
     }
 }

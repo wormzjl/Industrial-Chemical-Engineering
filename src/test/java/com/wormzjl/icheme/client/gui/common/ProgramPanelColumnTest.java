@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.client.gui.control.BlockKinds;
 import com.wormzjl.icheme.client.gui.control.ProgramDraft;
 import com.wormzjl.icheme.client.gui.control.ProgramPage;
@@ -61,9 +62,14 @@ class ProgramPanelColumnTest {
         return List.of(v, v);
     }
 
-    /** The panel's column as the screen places it: inside the panel at the glass's right end. */
-    private static Column place(List<Column.Row> rows, Rect panel) {
-        return Column.place(rows, panel.x() + 5, panel.y() + 5, panel.w() - 10, M, Column.Metrics.COMPACT);
+    /** The panel's column as the screen places it: in the panel's area at the glass's right end, the scroll bar's room left. */
+    private static Column place(List<Column.Row> rows, ProgramPage.Layout l, boolean bar) {
+        var a = ProgramPage.panelArea(l);
+        return Column.place(rows, a.x(), a.y(), a.w() - (bar ? ScrollView.BAR + 4 : 0), M, Column.Metrics.COMPACT);
+    }
+
+    private static Column place(List<Column.Row> rows, ProgramPage.Layout l) {
+        return place(rows, l, false);
     }
 
     private static List<Candidate> candidates() {
@@ -85,8 +91,8 @@ class ProgramPanelColumnTest {
         var out = new ArrayList<List<Column.Row>>();
         for (boolean handles : new boolean[] {true, false})
             for (var f : ProgramPickers.Filter.values())
-                for (int page = 0; page < 2; page++) out.add(ProgramPickers.rows(handles, all, f, page, t));
-        out.add(ProgramPickers.rows(true, List.of(), ProgramPickers.Filter.ALL, 0, t));
+                for (int page = 0; page < 2; page++) out.add(ProgramPickers.rows(handles, all, f, page, page, 2, t));
+        out.add(ProgramPickers.rows(true, List.of(), ProgramPickers.Filter.ALL, 0, 0, 1, t));
         return out;
     }
 
@@ -128,14 +134,14 @@ class ProgramPanelColumnTest {
     void thePanelFitsAtEveryPageSize() {
         var texts = new HeatControlColumnTest.Recording("gui.icheme.");
         for (var size : SIZES) {
-            var panel = ProgramPage.layout(size[0], size[1]).panel();
+            var panel = ProgramPage.layout(size[0], size[1]);
             for (var in : cases(values("12 345.6 m³/h"))) {
                 String what = in.node().kind() + (in.editor() ? "" : " reader") + " " + in.node().block() + " at " + size[0];
-                assertFits(place(ProgramPanel.rows(in, texts), panel), what);
+                for (boolean bar : new boolean[] {false, true}) assertFits(place(ProgramPanel.rows(in, texts), panel, bar), what + (bar ? " with its bar" : ""));
             }
-            for (var rows : pickers(texts)) assertFits(place(rows, panel), "a picker at " + size[0]);
+            for (var rows : pickers(texts)) for (boolean bar : new boolean[] {false, true}) assertFits(place(rows, panel, bar), "a picker at " + size[0] + (bar ? " with its bar" : ""));
             var l = ProgramPage.layout(size[0], size[1]);
-            assertFits(Column.place(ProgramPickers.templates(2, texts), l.list().x(), l.list().y(), l.list().w(), M, Column.Metrics.COMPACT),
+            assertFits(Column.place(ProgramPickers.templates(2, texts), l.list().x(), l.list().y(), l.list().w() - ScrollView.BAR - 4, M, Column.Metrics.COMPACT),
                     "the templates at " + size[0]);
         }
     }
@@ -143,7 +149,7 @@ class ProgramPanelColumnTest {
     @Test
     void aReaderHasNoWidget() {
         var texts = new HeatControlColumnTest.Recording("gui.icheme.");
-        var panel = ProgramPage.layout(464, 254).panel();
+        var panel = ProgramPage.layout(464, 254);
         for (var in : cases(values("1.0 kg/h"))) {
             if (in.editor()) continue;
             var column = place(ProgramPanel.rows(in, texts), panel);
@@ -158,7 +164,7 @@ class ProgramPanelColumnTest {
     void aWidgetKeepsItsSlotWhileTheValuesChange() {
         var texts = new HeatControlColumnTest.Recording("gui.icheme.");
         for (var size : SIZES) {
-            var panel = ProgramPage.layout(size[0], size[1]).panel();
+            var panel = ProgramPage.layout(size[0], size[1]);
             var before = cases(values("1"));
             var after = cases(values("12 345 678.9 kg/h"));
             for (int i = 0; i < before.size(); i++) {

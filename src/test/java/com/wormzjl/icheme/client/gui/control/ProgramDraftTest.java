@@ -74,6 +74,21 @@ class ProgramDraftTest {
         assertFalse(e.canRedo());
     }
 
+    /** A template's Use and Clear replace the whole draft as one step: Undo brings the draft back. */
+    @Test
+    void aReplacedDraftComesBackOnUndo() {
+        var e = editor();
+        var before = e.draft();
+        assertTrue(e.replace(ProgramTemplates.of(ProgramTemplates.Template.RATIO)));
+        assertEquals(ProgramTemplates.of(ProgramTemplates.Template.RATIO).nodes().size(), e.draft().nodes().size());
+        assertTrue(e.undo());
+        assertEquals(before, e.draft());
+        assertTrue(e.redo());
+        assertTrue(e.replace(new ProgramDraft(true, List.of(), List.of())));
+        assertTrue(e.draft().nodes().isEmpty());
+        assertFalse(e.replace(new ProgramDraft(true, List.of(), List.of())), "the same draft is no step");
+    }
+
     @Test
     void aSecondWireToAPinReplacesTheFirstAndAWrongPinIsRefused() {
         var e = editor();
