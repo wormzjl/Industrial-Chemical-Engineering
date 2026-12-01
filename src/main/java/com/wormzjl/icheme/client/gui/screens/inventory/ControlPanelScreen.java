@@ -26,7 +26,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     private int requestedControllerPage, requestedDevicePage;
     private ControlColumns.Layout layout;
     private final KitDoor door = new KitDoor();
-    private UUID selected;
+    private UUID selected, sentSelection;
     private String page = "loop", hovered, signature = "";
     private long sequence = -1;
     private List<CompoundTag> controllers = List.of();
@@ -492,7 +492,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     /** The simple form's page keys (brief 5), with the drop to the form pending or refused. */
     private List<Column.Row> pageKeys(CompoundTag row) {
-        return com.wormzjl.icheme.client.gui.control.ProgramPage.simpleKeys(ControlProgramPage.holds(row), program.simpleNote(), program.simpleNoteRefused(),
+        return com.wormzjl.icheme.client.gui.control.ProgramPage.simpleKeys(ControlProgramPage.runs(row), program.simpleNote(), program.simpleNoteRefused(),
                 ControlPanelScreen::tr);
     }
 
@@ -627,8 +627,16 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             selected = controllers.isEmpty() ? null : controllers.getFirst().getUUID("id");
             if (!page.equals("column") && !page.equals("converter")) page = "loop";
         }
+        sendSelection();
         var row = selected();
         if (row != null) program.receive(selected, row);
+    }
+
+    /** A DCS tells the server the selected box when it changes (brief 5 item 23): only that box's row carries its program. */
+    private void sendSelection() {
+        if (!menu.dcs() || selected == null || selected.equals(sentSelection)) return;
+        sentSelection = selected;
+        ControlNetwork.selectBox(menu.containerId, selected);
     }
 
     @Override
@@ -772,7 +780,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 + "/" + (converterTag() == null ? "" : converterFields(converterTag()))
                 + "/" + (converterTag() == null ? "" : converterMode(converterTag()))
                 + "/" + converterPending() + "/" + loopPending(selected) + "/" + menu.player().mayBuild()
-                + "/" + (page.equals("program") ? program.signature() : ControlProgramPage.holds(selected()) + ":" + program.simpleNote());
+                + "/" + (page.equals("program") ? program.signature() : ControlProgramPage.runs(selected()) + ":" + program.simpleNote());
     }
 
     private static List<Object> converterFields(CompoundTag view) {
@@ -857,6 +865,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             return;
         } else if (key.startsWith("controller:")) {
             selected = UUID.fromString(key.substring(11));
+            sendSelection();
             page = "loop";
         } else if (key.equals("controller_list")) {
             page = page.equals("controllers") ? "loop" : "controllers";

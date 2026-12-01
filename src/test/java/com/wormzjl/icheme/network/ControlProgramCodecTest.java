@@ -11,7 +11,7 @@ import net.minecraft.network.codec.StreamCodec;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** The Program page's two payloads (batch 2026-12-01-control-system, brief 5): each round-trips on {@code icheme-31}. */
+/** The Program page's payloads (batch 2026-12-01-control-system, brief 5): each round-trips on {@code icheme-31}. */
 class ControlProgramCodecTest {
     private static <T> T roundTrip(StreamCodec<? super RegistryFriendlyByteBuf, T> codec, T payload) {
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
@@ -43,5 +43,11 @@ class ControlProgramCodecTest {
     void aPressNamesABlockOfAtMostSixteenCharacters() {
         var press = new ControlNetwork.ProgramPress(7, 44, new UUID(3, 4), "a_block_id_too_long");
         assertThrows(RuntimeException.class, () -> roundTrip(ControlNetwork.ProgramPress.CODEC, press));
+    }
+
+    @Test
+    void aBoxSelectionRoundTrips() {
+        var select = new ControlNetwork.BoxSelect(7, new UUID(3, 4));
+        assertEquals(select, roundTrip(ControlNetwork.BoxSelect.CODEC, select));
     }
 }

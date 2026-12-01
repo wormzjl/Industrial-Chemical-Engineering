@@ -136,4 +136,24 @@ class ProgramSessionTest {
         s.box().clearTyped();
         assertEquals("1", s.box().typed("c:value", "1"));
     }
+
+    @Test
+    void aDraftSurvivesSelectingAnotherBoxAndComingBack() {
+        // A DCS: a row carries its program only once the selection reached the server; before that the box is only chosen.
+        var s = session();
+        s.receive(A, view(program(1), 1), () -> ProgramDraft.EMPTY);
+        edit(s, 5);
+        assertTrue(s.chosen(B), "another box");
+        assertFalse(s.box().seen(), "B waits for its program and edits nothing");
+        assertTrue(s.box().draft().nodes().isEmpty());
+        s.receive(B, view(program(2), 7), () -> ProgramDraft.EMPTY);
+        assertTrue(s.box().seen());
+        assertEquals(program(2), s.box().draft());
+        assertTrue(s.chosen(A), "back to A, its program not carried yet");
+        assertTrue(s.box().seen() && s.box().dirty(), "A shows its kept draft at once");
+        assertEquals(program(5), s.box().draft());
+        s.receive(A, view(program(1), 1), () -> ProgramDraft.EMPTY);
+        assertEquals(program(5), s.box().draft(), "and keeps it when its program arrives");
+        assertFalse(s.box().moved(), "the program did not move");
+    }
 }

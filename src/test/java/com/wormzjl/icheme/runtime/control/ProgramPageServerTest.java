@@ -144,4 +144,75 @@ class ProgramPageServerTest {
         assertEquals("FIC-7", ControlPublication.handles(List.of(MASS), ControlPublication.holders(List.of(named), Set.of(), host -> false))
                 .getCompound(0).getString("holderName"));
     }
+
+    /** A full program at its worst for size: a constant and 127 tables of 8 points, 16-character ids, chained. */
+    private static ProgramFacts full() {
+        var blocks = new java.util.ArrayList<Block>();
+        var wires = new java.util.ArrayList<Wire>();
+        double[] x = {0, 1, 2, 3, 4, 5, 6, 7}, y = {.1, .2, .3, .4, .5, .6, .7, .8};
+        for (int i = 0; i < Program.LIMIT; i++) {
+            String id = String.format("table_block_%04d", i);
+            blocks.add(i == 0 ? new Block.Constant(id, Dimension.NUMBER, 1) : new Block.Table(id, x, y, Dimension.NUMBER));
+            if (i > 0) wires.add(new Wire(String.format("table_block_%04d", i - 1), 0, id, 0));
+        }
+        return facts(blocks, wires, Map.of());
+    }
+
+    @Test
+    void aPageOfThirtyTwoFullProgramsCarriesOnlyTheShownBoxsAndStaysUnderTheClientsQuota() throws java.io.IOException {
+        var program = full();
+        var values = new net.minecraft.nbt.ListTag();
+        for (var block : program.program().blocks()) {
+            var out = new CompoundTag();
+            out.putDouble("v", 123.456);
+            out.putBoolean("good", true);
+            out.putString("dimension", "VOLUME_FLOW");
+            var outs = new net.minecraft.nbt.ListTag();
+            outs.add(out);
+            var entry = new CompoundTag();
+            entry.putString("block", block.id());
+            entry.put("out", outs);
+            values.add(entry);
+        }
+        var records = new java.util.ArrayList<CompoundTag>();
+        for (int i = 0; i < 32; i++) {
+            var record = new ControlFacts.Panel(new UUID(9, i), "minecraft:overworld", BlockPos.ZERO, false, 3, ControlSettings.EMPTY, program).save();
+            record.put("values", values.copy());
+            records.add(record);
+        }
+        var shown = new UUID(9, 5);
+        for (var box : java.util.Arrays.asList(shown, null)) {
+            var page = new net.minecraft.nbt.ListTag();
+            for (var record : records) {
+                var row = ControlPublication.row(record, box);
+                boolean mine = record.getUUID("id").equals(box);
+                assertTrue(row.getBoolean("holdsProgram"), "every row says the box holds a program");
+                assertEquals(mine, row.contains("program"), "the program only in the shown box's row");
+                assertEquals(mine, row.contains("values"));
+                if (mine) assertEquals(program.save(), row.getCompound("program"));
+                page.add(row);
+            }
+            var view = new CompoundTag();
+            view.put("controllers", page);
+            // As FriendlyByteBuf.readNbt reads the view: one tag, a 2 MiB quota.
+            var bytes = new java.io.ByteArrayOutputStream();
+            net.minecraft.nbt.NbtIo.write(view, new java.io.DataOutputStream(bytes));
+            var quota = net.minecraft.nbt.NbtAccounter.create(2097152);
+            assertEquals(view, net.minecraft.nbt.NbtIo.read(new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray())), quota));
+            System.out.println("32 boxes of " + Program.LIMIT + " blocks, shown " + box + ": " + bytes.size() + " B on the wire, " + quota.getUsage() + " B counted of 2097152");
+            assertTrue(quota.getUsage() < 2097152 / 4, "a page counts " + quota.getUsage());
+        }
+        // A box with no program says so.
+        var simple = new ControlFacts.Panel(new UUID(9, 40), "minecraft:overworld", BlockPos.ZERO, false, 3, ControlSettings.EMPTY).save();
+        assertFalse(ControlPublication.row(simple, new UUID(9, 40)).getBoolean("holdsProgram"));
+    }
+
+    @Test
+    void aDcsSelectsOnlyABoxItReaches() {
+        var a = new UUID(9, 1);
+        var b = new UUID(9, 2);
+        assertEquals(b, ControlService.selection(a, b, box -> true));
+        assertEquals(a, ControlService.selection(a, b, box -> false), "a box the menu does not reach (or one gone): the selection stays");
+        assertNull(ControlService.selection(null, b, box -> false));
+    }
 }

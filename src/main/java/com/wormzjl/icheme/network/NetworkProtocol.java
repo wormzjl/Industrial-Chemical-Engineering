@@ -47,7 +47,8 @@ package com.wormzjl.icheme.network;
  * {@code icheme-30} (the merge of {@code main} 0.37.3 into batch 2026-11-27-port-lines-and-desalter-unit): the two together,
  * the desalter's design and commands of {@code icheme-28} without the Clean payload and action of {@code icheme-29}.
  * {@code icheme-31} (batch 2026-12-01-control-system, brief 5; the owner waived its reservation on {@code main}): a control
- * box's program edit ({@code control_program_edit}) and a push block's press ({@code control_program_press}).</p>
+ * box's program edit ({@code control_program_edit}), a push block's press ({@code control_program_press}) and a DCS menu's choice
+ * of box ({@code control_select}).</p>
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */

@@ -125,8 +125,9 @@ final class ControlProgramPage {
         return new ProgramUnits(ClientConfig.temperature(), ClientConfig.pressure(), ClientConfig.flowTime());
     }
 
+    /** Whether the player may edit: one who may build here, once the shown box's program has arrived. */
     private boolean editing() {
-        return host.mayBuild();
+        return host.mayBuild() && b().seen();
     }
 
     private ProgramSession.Box b() {
@@ -143,9 +144,14 @@ final class ControlProgramPage {
 
     // ---- the view ---------------------------------------------------------------------------------------------------------
 
-    /** Whether box {@code id}'s row holds a program. */
+    /** Whether box {@code id}'s row carries its program (only the row of the box the view shows does). */
     static boolean holds(@Nullable CompoundTag row) {
         return row != null && row.contains("program", Tag.TAG_COMPOUND);
+    }
+
+    /** Whether the box holds a program, as every row says: what the simple form reads. */
+    static boolean runs(@Nullable CompoundTag row) {
+        return row != null && row.getBoolean("holdsProgram");
     }
 
     /**
@@ -156,7 +162,9 @@ final class ControlProgramPage {
     void receive(UUID id, CompoundTag row) {
         this.row = row;
         var tag = holds(row) ? row.getCompound("program") : null;
-        boolean other = session.receive(id, new ProgramSession.View(tag, draftOf(tag), row.getLong("revision")), () -> simpleLoop(row));
+        // A row that holds a program it does not carry: the selection has not reached the server yet; the box keeps its draft.
+        boolean other = runs(row) && tag == null ? session.chosen(id)
+                : session.receive(id, new ProgramSession.View(tag, draftOf(tag), row.getLong("revision")), () -> simpleLoop(row));
         if (other) {
             selected = null;
             picker = null;
@@ -198,7 +206,7 @@ final class ControlProgramPage {
      * unapplied entries where it has some ({@code entered}; null: the saved settings).
      */
     void opened(@Nullable ControlSettings entered) {
-        if (running() != null || b().dirty() || session.current() == null) return;
+        if (running() != null || b().dirty() || session.current() == null || runs(row)) return;
         editor().reset(simpleLoop(row, entered));
         fitted = false;
     }
@@ -339,7 +347,7 @@ final class ControlProgramPage {
         var u = units();
         // A box with no program yet shows its loop as a draft: Apply makes it the box's program.
         boolean draft = b().dirty() || running() == null && !editor().draft().nodes().isEmpty();
-        return new ProgramPage.State(sub, editing(), family, first, editor().canUndo(), editor().canRedo(), draft, session.applying(), holds(row),
+        return new ProgramPage.State(sub, editing(), family, first, editor().canUndo(), editor().canRedo(), draft, session.applying(), runs(row),
                 u.temperature().symbol(), u.pressure().symbol(), u.time().unit(""));
     }
 
@@ -534,9 +542,10 @@ final class ControlProgramPage {
         if (session.pressing() != null) return tr(ProgramPage.KEY + "press_pending", session.pressing());
         if (notice != null) return notice;
         if (b.moved()) return tr(ProgramPage.KEY + "moved");
-        int n = editor().draft().nodes().size();
         var state = row.getString("status");
         String words = state.isEmpty() ? tr("control.waiting") : state.replace('_', ' ');
+        if (!b.seen()) return tr("control.waiting");
+        int n = editor().draft().nodes().size();
         String count = tr(ProgramPage.KEY + "count", n, com.wormzjl.icheme.science.control.Program.LIMIT);
         if (b.dirty()) return tr(ProgramPage.KEY + "draft", count);
         if (running() == null) return tr(ProgramPage.KEY + "none", count);
@@ -748,7 +757,7 @@ final class ControlProgramPage {
         var node = selected == null ? null : editor().draft().node(selected);
         switch (key) {
             case "page:simple" -> {
-                if (!holds(row) || !editing()) {
+                if (!runs(row) || !editing()) {
                     host.simple();
                     return;
                 }

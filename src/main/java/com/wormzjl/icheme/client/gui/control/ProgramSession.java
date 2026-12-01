@@ -51,6 +51,11 @@ public final class ProgramSession {
             return dirty;
         }
 
+        /** Whether a view has brought this box's program (or said it has none): before that the page waits and edits nothing. */
+        public boolean seen() {
+            return seen;
+        }
+
         /** Whether the box's program moved under a draft with changes (another player's Apply, a refused Apply). */
         public boolean moved() {
             return moved;
@@ -174,6 +179,17 @@ public final class ProgramSession {
             b.revision = v.revision();
             b.moved = false;
         }
+        return other;
+    }
+
+    /**
+     * Shows box {@code id} from a row that does not carry its program (a DCS's view before its selection reached the server);
+     * whether the page now shows another box. The box keeps its draft; one never seen waits ({@link Box#seen}).
+     */
+    public boolean chosen(UUID id) {
+        boolean other = !id.equals(current);
+        current = id;
+        boxes.computeIfAbsent(id, k -> new Box());
         return other;
     }
 

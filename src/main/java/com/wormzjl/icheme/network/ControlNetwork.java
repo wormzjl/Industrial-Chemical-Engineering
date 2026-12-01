@@ -167,6 +167,23 @@ public final class ControlNetwork {
         }
     }
 
+    /** A DCS menu's choice of box (brief 5 item 23): the view then carries that box's program and values. */
+    public record BoxSelect(int menu, UUID box) implements CustomPacketPayload {
+        public static final Type<BoxSelect> TYPE = ControlNetwork.type("control_select");
+        public static final StreamCodec<RegistryFriendlyByteBuf, BoxSelect> CODEC =
+                StreamCodec.of(
+                        (b, p) -> {
+                            b.writeVarInt(p.menu);
+                            b.writeUUID(p.box);
+                        },
+                        b -> new BoxSelect(b.readVarInt(), b.readUUID()));
+
+        @Override
+        public Type<BoxSelect> type() {
+            return TYPE;
+        }
+    }
+
     /** A DCS's column command and its request number within the menu. */
     public record ColumnCommand(int menu, long sequence, ColumnCommands.Command command) implements CustomPacketPayload {
         public static final Type<ColumnCommand> TYPE = ControlNetwork.type("control_column_command");
@@ -339,6 +356,17 @@ public final class ControlNetwork {
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().selectColumn(menu, p.host));
                 });
         r.playToServer(
+                BoxSelect.TYPE,
+                BoxSelect.CODEC,
+                (p, c) -> {
+                    if (c.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof ControlPanelMenu menu
+                            && menu.containerId == p.menu
+                            && menu.dcs()
+                            && menu.stillValid(player))
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().selectBox(menu, p.box));
+                });
+        r.playToServer(
                 ColumnCommand.TYPE,
                 ColumnCommand.CODEC,
                 (p, c) -> {
@@ -405,6 +433,10 @@ public final class ControlNetwork {
 
     public static void selectColumn(int menu, long host) {
         PacketDistributor.sendToServer(new ColumnSelect(menu, host));
+    }
+
+    public static void selectBox(int menu, UUID box) {
+        PacketDistributor.sendToServer(new BoxSelect(menu, box));
     }
 
     public static void column(int menu, long sequence, ColumnCommands.Command command) {

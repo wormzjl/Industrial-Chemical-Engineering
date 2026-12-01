@@ -149,6 +149,10 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   the view is up to 47 kB on the wire and 233 kB by `readNbt`'s 2 MiB accounting; the 32-row page is the open item.
   Sheet `07-full` shows a full program: Fit draws a block 21 px wide at 944 by 524 and 10 by 5.6 px at 464 by 254,
   where the least zoom (0.2) leaves the program 110 px tall in an 88 px well.
+- 2026-12-01, brief 5 third review: item 25 `72db06b9a` (`record.init.gradle` stops a `-PlaneTests` run that would run a
+  whole task), item 24 `1478c264e` (Fit shows the whole program, down to zoom 0.08), item 23 (decision A): a DCS sends
+  its selected box (`control_select`, under `icheme-31`); only that row carries the program and values, every row
+  `holdsProgram`; the Program page shows the kept draft or waits until the program arrives.
 
 ## Code areas (to change)
 
@@ -160,10 +164,6 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 ## Open items
 
 - The owner's decisions D4, D6 and D9 (D1, D2, D3, D5, D7 and D8 decided 2026-12-01).
-- The DCS view page: each of its 32 box rows carries the box's program and last values, read in one `readNbt` with a 2 MiB
-  accounting quota. Worst case (8-point tables, 16-character ids) a row counts 116 kB at 64 blocks and 233 kB at 128, so
-  a page of full programs exceeds the quota (about 9 such rows fit) and the client cannot decode it. Fewer rows a page,
-  or the program only for the box the page shows, is the parent's or owner's choice.
 - Composition sensor, the owner's answers of 2026-12-01: the volume basis uses volumes at the **process temperature
   and pressure** (not the catalog's reference density); it mounts on a **dedicated sample tap** on every reservoir
   shape from its first build (not on the temperature taps). Open from these: the rule for a compound with no liquid

@@ -208,6 +208,21 @@ final class ControlPublication {
         return view;
     }
 
+    /**
+     * A box's row of a menu's page, its inputs and outputs left for the page to add: every row says whether the box holds a
+     * program ({@code holdsProgram}); only the row of the box the menu shows ({@code shown}) carries the program and its values
+     * (brief 5 item 23: a page of 32 full programs exceeds the client's NBT quota).
+     */
+    static CompoundTag row(CompoundTag record, @org.jetbrains.annotations.Nullable UUID shown) {
+        var row = without(record, "inputs", "outputs");
+        row.putBoolean("holdsProgram", record.contains("program", Tag.TAG_COMPOUND));
+        if (!record.getUUID("id").equals(shown)) {
+            row.remove("program");
+            row.remove("values");
+        }
+        return row;
+    }
+
     private static CompoundTag pageView(ControlPanelMenu menu, Published cached) {
         var root = cached.view();
         var view = without(root, "controllers");
@@ -218,7 +233,7 @@ final class ControlPublication {
         var visible = new ListTag();
         for (var tag : page(controllers, menu.controllerPage(), 32, null)) {
             var record = (CompoundTag) tag;
-            var row = without(record, "inputs", "outputs");
+            var row = row(record, menu.box());
             var settings = ControlSettings.load(record.getCompound("settings"));
             var inputs = record.getList("inputs", Tag.TAG_COMPOUND);
             var outputs = record.getList("outputs", Tag.TAG_COMPOUND);

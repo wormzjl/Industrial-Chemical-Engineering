@@ -582,6 +582,22 @@ public final class ControlService {
         publication.replay(menu);
     }
 
+    /**
+     * A DCS screen's choice of box (brief 5 item 23): its view then carries that box's program and values. A box the menu does
+     * not reach, or one that is gone, is ignored and the selection stays. A replay of the cached view, no process update.
+     */
+    public void selectBox(ControlPanelMenu menu, UUID id) {
+        if (!menu.dcs()) return;
+        menu.selectBox(selection(menu.box(), id, box -> facts.panel(box) != null && accessible(menu.panel(), box)));
+        publication.replay(menu);
+    }
+
+    /** The box a menu shows after it asks for {@code asked}: that box where the menu reaches it, else {@code shown}. */
+    static @org.jetbrains.annotations.Nullable UUID selection(@org.jetbrains.annotations.Nullable UUID shown, UUID asked,
+                                                              java.util.function.Predicate<UUID> reaches) {
+        return reaches.test(asked) ? asked : shown;
+    }
+
     public void browse(ControlPanelMenu menu, int controllers, int devices) {
         menu.browse(controllers, devices);
         publication.replay(menu);
