@@ -40,6 +40,7 @@ Status: in progress since 2026-12-01. Items 1 to 5 built, compiled and rendered;
 - 2026-12-01: owner on F3: "Tee strainer". From about 0.35 m (where the basket's full pot no longer fits the block) the filter is a fabricated tee strainer: equal branch up to a bolted blind cover 1.2 OD over the axis, a davit beside horizontal lines, a drain; 450 mm 549 polygons. `LineGeometryTest` 21 of 21. Open: F6, F13, F14.
 
 - 2026-12-01: owner on F6: "Yes, one joint". To 0.25 m the strainer bolts to spools whose arms weld to the line at the block faces (`strainerSpools`; the filter is then no boundary fitting, as the small in-line movers); larger ones flange at the faces with their body. 150 mm 853 to 659 polygons. `LineGeometryTest` 21 of 21; the 255 classes and GameTests the change reaches wait for the final lane. Open: F13, F14.
+- 2026-12-01: owner on F13: "Keep it". Beside a vertical line the strainer's pot (or the tee's branch) stays to the north. Open: F14.
 
 ## Open items
 

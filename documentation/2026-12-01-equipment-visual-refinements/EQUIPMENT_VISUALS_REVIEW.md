@@ -132,7 +132,7 @@ The review read the code and the renders against the Eaton Model 72 section and 
 |---|---|---|
 | F3 | A basket strainer is about 3 OD face to face, so one block holds it only to about 0.3 m. Above, the pot shrank against the line: pot/OD 2.2 to 0.34 m, 1.39 at 0.5 m, 0.49 at 0.95 m. | Decided (owner, 2026-12-01: "Tee strainer"): a fabricated tee strainer from about 0.35 m, built (above) |
 | F6 | Two bolted joints per side (spool joint and block face, 21 cm apart at 150 mm); the photo has one. Spools, their studs and the face flanges are 436 polygons at 150 mm. | Decided (owner, 2026-12-01: "Yes, one joint"): in spool form the filter is no boundary fitting, its arms weld to the line; built (above), 150 mm 853 to 659 polygons |
-| F13 | On a vertical line the pot lies horizontal to the north, the cover to the south. Basket strainers go in horizontal lines. | Keep; the tee form of F3 there; or refuse the filter on a vertical pipe |
+| F13 | On a vertical line the pot lies horizontal to the north, the cover to the south. Basket strainers go in horizontal lines. | Decided (owner, 2026-12-01: "Keep it"): the pot (or the tee's branch) stands to the north beside a vertical line |
 | F14 | The pot reaches 0.17 m into the block below at 150 mm. | Accept (overhang allowed) or a 2.5 OD depth above 0.2 m |
 
 ## 6 and 7. Options for the owner
