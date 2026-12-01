@@ -1,0 +1,274 @@
+package com.wormzjl.icheme.runtime.fluid;
+
+import com.wormzjl.icheme.fluid.support.FluidTestSupport;
+import com.wormzjl.icheme.runtime.ProcessSolveJobs;
+import com.wormzjl.icheme.science.equipment.MachineDuty;
+import com.wormzjl.icheme.science.fluid.network.*;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.machine.CentrifugalPump;
+import com.wormzjl.icheme.science.machine.ElectricStore;
+import com.wormzjl.icheme.science.machine.ShaftNetwork;
+import com.wormzjl.icheme.science.machine.ShaftTrain;
+import com.wormzjl.icheme.science.machine.SteamTurbine;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * A controller's order to a shaft unit (control system brief 8, step 2): a slice input over the unit's own settings, read
+ * through {@code ShaftTrains.settings} at the step, the driver, the generators, the dispatch plans and the view. With no
+ * order every train steps as today (the existing shaft tests are the proof). An order is never saved: the unit's own
+ * settings stay, and act again when the order goes.
+ */
+class DriveOrderTest {
+    private static final PipeResistance.Geometry FAT = new PipeResistance.Geometry(1, .1, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0);
+    private static final CentrifugalPump PUMP = new CentrifugalPump(.01, 50, .7);
+    private static final ShaftTrain.Trip NONE = ShaftTrain.Trip.NONE;
+    private final FluidThermodynamics model = FluidTestSupport.networkModel();
+
+    private FluidThermodynamics.State water(double pressure) {
+        var n = new double[model.componentCount()];
+        n[n.length - 1] = 1;
+        return model.flashTP(298.15, pressure, n, () -> {
+        });
+    }
+
+    private static PhysicalFluidTopology.Position cell(int x) {
+        return new PhysicalFluidTopology.Position(EventPathWorld.DIM, x, 64, 0);
+    }
+
+    /** The islands' coordinator with an inline solver (as ShaftCouplingTest's). */
+    private static final class Rig {
+        final long[] epoch = {0};
+        final Map<Long, IslandCoordinator.Attempt> attempts = new LinkedHashMap<>();
+        final Map<Long, ProcessSolveJobs.FluidIslandCommand> commands = new HashMap<>();
+        final IslandCoordinator coordinator;
+        long requests;
+
+        Rig() {
+            coordinator = new IslandCoordinator(new IslandCoordinator.Dispatcher() {
+                public int availableWorkers() {
+                    return 64 - attempts.size();
+                }
+
+                public long nextRequestId() {
+                    return ++requests;
+                }
+
+                public boolean submit(IslandCoordinator.Attempt attempt, ProcessSolveJobs.FluidIslandCommand command) {
+                    attempts.put(attempt.slice().requestId(), attempt);
+                    commands.put(attempt.slice().requestId(), command);
+                    return true;
+                }
+
+                public void cancel(long request) {
+                    throw new AssertionError("no deadlines here");
+                }
+            }, changed -> {
+            }, () -> 0L, new IslandCoordinator.Settings(30_000_000_000L, 20_000_000_000L, 64, false, 100, CertificatePolicy.defaults()), () -> epoch[0]);
+        }
+
+        void run(double seconds) {
+            long ticks = Math.round(seconds * 20);
+            for (long i = 0; i < ticks; i++) {
+                epoch[0]++;
+                coordinator.tick();
+                while (!attempts.isEmpty()) {
+                    for (long request : List.copyOf(attempts.keySet())) {
+                        var attempt = attempts.remove(request);
+                        var command = commands.remove(request);
+                        coordinator.completed(attempt, Optional.of((ProcessSolveJobs.FluidIslandSolveResult) command.solve(FluidTestSupport.NEVER)));
+                    }
+                    coordinator.pump();
+                }
+            }
+        }
+    }
+
+    /** A host whose order is {@code order[0]} for unit {@code unit}, linking the motor to the casing's fluid device 1. */
+    private static ShaftTrains.Host host(long unit, DriveOrder[] order) {
+        return new ShaftTrains.Host() {
+            public void edit(long device, FlowControl.ControlValve control) {
+            }
+
+            public UUID speedSensor(long turbine) {
+                return null;
+            }
+
+            public void resize(PhysicalFluidTopology.Position shaft, int pixels) {
+            }
+
+            public Set<Long> linked(long motor) {
+                return Set.of(1L);
+            }
+
+            public DriveOrder order(long id) {
+                return id == unit ? order[0] : null;
+            }
+        };
+    }
+
+    /** An 11 kW variable motor at 2950 rpm with {@code own} settings, a shaft and a pump casing on fluid device 1. */
+    private record Pump(Rig rig, ShaftTrains trains, WorldTopologyLedger ledger, long motor, DriveOrder[] order) {}
+
+    private Pump pump(ShaftUnit.Settings own, double setFlow) {
+        var rig = new Rig();
+        var ledger = new WorldTopologyLedger(WorldTopologyLedger.Snapshot.empty(EventPathWorld.CATALOG));
+        long first = ledger.reserve(3);
+        ledger.shaft(new ShaftUnit(first, ShaftNetwork.Kind.MOTOR, cell(0), 0, List.of(new ShaftUnit.End(cell(0), 1, 0, 0, true)), 0,
+                11e3, 2950, 2, MachineDuty.Drive.VARIABLE, own, NONE, null));
+        ledger.shaft(ShaftUnit.shaft(first + 1, cell(1), 0));
+        ledger.shaft(new ShaftUnit(first + 2, ShaftNetwork.Kind.CASING, cell(2), 0, List.of(new ShaftUnit.End(cell(2), -1, 0, 0, false)), 1,
+                0, 2950, 0, MachineDuty.Drive.FIXED, ShaftUnit.Settings.DEFAULT, NONE, null));
+        var trains = new ShaftTrains(ledger, device -> device == 1 ? 1L : null, rig.coordinator);
+        rig.coordinator.shafts(trains);
+        var order = new DriveOrder[1];
+        trains.host(host(first, order));
+        var supply = water(101325);
+        double rho = supply.mass() / supply.volume(), rise = PUMP.rise(.008, .8, rho, supply.pressure(), 1.4);
+        var line = new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1, 0, supply, PassiveNetwork.NodeKind.GENERATOR),
+                new PassiveNetwork.Reservoir(2, 0, water(101325 + rise), PassiveNetwork.NodeKind.VOID)),
+                List.of(new PassiveNetwork.Pipe(10, 0, 1, FAT, new FlowControl.Machine(PUMP, 0, true, setFlow, 0))));
+        rig.coordinator.register(new IslandCoordinator.Snapshot(1, 0, line, new IslandClock.Snapshot(0, 0, 0, 100), Optional.empty(), "READY"), model);
+        return new Pump(rig, trains, ledger, first, order);
+    }
+
+    /** Sets the order and marks the train fresh, as {@code FluidWorldAuthority.controlInputsChanged} does. */
+    private static void order(Pump p, DriveOrder order) {
+        p.order[0] = order;
+        p.trains.fresh(p.motor);
+    }
+
+    @Test
+    void aSpeedOrderWinsOverTheSetPointAndTheSetPointActsAgainWhenItGoes() {
+        var own = ShaftUnit.Settings.DEFAULT;
+        var p = pump(own, 0);
+        p.rig.run(30);
+        assertEquals(2950, p.trains.view(p.motor).speed(), 1e-9, "its own set speed: the design speed");
+        order(p, new DriveOrder(null, ShaftTrain.Mode.SPEED, 2000));
+        p.rig.run(30);
+        assertEquals(2000, p.trains.view(p.motor).speed(), 1e-9, "the order's speed, rpm");
+        assertEquals(own, p.ledger.shaft(p.motor).settings(), "an order is never saved");
+        assertEquals(own, p.trains.view(p.motor).settings(), "the page shows the unit's own settings");
+        order(p, new DriveOrder(null, ShaftTrain.Mode.SPEED, 9000));
+        p.rig.run(30);
+        assertEquals(com.wormzjl.icheme.science.machine.Motor.MAXIMUM_RPM, p.trains.view(p.motor).speed(), 1e-9, "clamped as a regulated speed: a motor's top");
+        order(p, null);
+        p.rig.run(30);
+        assertEquals(2950, p.trains.view(p.motor).speed(), 1e-9, "the order gone, its own set speed acts again");
+    }
+
+    @Test
+    void runZeroStopsAMotorAndTheSetRunActsAgainWhenItGoes() {
+        var p = pump(ShaftUnit.Settings.DEFAULT, 0);
+        p.rig.run(30);
+        assertTrue(p.trains.view(p.motor).speed() > 0);
+        order(p, new DriveOrder(false, null, Double.NaN));
+        p.rig.run(30);
+        assertEquals(0, p.trains.view(p.motor).speed(), "run 0 stops it");
+        assertTrue(p.ledger.shaft(p.motor).settings().running(), "its own run stays");
+        order(p, null);
+        p.rig.run(30);
+        assertEquals(2950, p.trains.view(p.motor).speed(), 1e-9, "the order gone, it runs again");
+    }
+
+    @Test
+    void runZeroShutsATurbinesGovernorAtDispatch() {
+        var rig = new Rig();
+        var ledger = new WorldTopologyLedger(WorldTopologyLedger.Snapshot.empty(EventPathWorld.CATALOG));
+        var trains = new ShaftTrains(ledger, device -> null, rig.coordinator);
+        var kind = ShaftNetwork.Kind.STEAM_TURBINE;
+        trains.queue(new ShaftTrains.Put(cell(0), kind, id -> new ShaftUnit(id, kind, cell(0), 0,
+                List.of(new ShaftUnit.End(cell(0), 1, 0, 0, true)), 1, 1e6, 6000, 0, MachineDuty.Drive.FIXED, ShaftUnit.Settings.DEFAULT, NONE, null)));
+        trains.apply();
+        long turbine = trains.unitAt(cell(0)).id();
+        var order = new DriveOrder[1];
+        trains.host(host(turbine, order));
+        var supply = water(101325);
+        var graph = new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1, 0, supply, PassiveNetwork.NodeKind.GENERATOR),
+                new PassiveNetwork.Reservoir(2, 0, water(101325), PassiveNetwork.NodeKind.VOID)),
+                List.of(new PassiveNetwork.Pipe(10, 0, 1, FAT, new FlowControl.Turbine(SteamTurbine.rated(1e6)))));
+        rig.coordinator.register(new IslandCoordinator.Snapshot(1, 0, graph, new IslandClock.Snapshot(0, 0, 0, 100), Optional.empty(), "READY"), model);
+        double open = trains.plans(1, graph).get(1L).value();
+        assertTrue(open > 0, "armed: admission open");
+        order[0] = new DriveOrder(false, null, Double.NaN);
+        assertEquals(0, trains.plans(1, graph).get(1L).value(), "run 0 shuts the governor at dispatch");
+        assertTrue(ledger.shaft(turbine).settings().running(), "its own run stays");
+        order[0] = null;
+        assertEquals(open, trains.plans(1, graph).get(1L).value(), "the order gone, admission opens again");
+    }
+
+    @Test
+    void aFlowOrderGivesTheSpeedTheSameSetFlowGave() {
+        // A: the casing's own set flow, the motor regulating flow. B: another set flow, the motor in speed mode, and an order of
+        // A's set flow: the same speeds, double for double (one inversion of the curve: Duty.flowShare).
+        var a = pump(new ShaftUnit.Settings(true, ShaftTrain.Mode.REGULATE_FLOW, 0, 0, 0), .006);
+        var b = pump(ShaftUnit.Settings.DEFAULT, .004);
+        order(b, new DriveOrder(null, ShaftTrain.Mode.REGULATE_FLOW, .006));
+        for (int i = 0; i < 8; i++) {
+            a.rig.run(15);
+            b.rig.run(15);
+            assertEquals(a.trains.view(a.motor).speed(), b.trains.view(b.motor).speed(), 0, "at " + 15 * (i + 1) + " s");
+        }
+        var status = b.trains.view(b.motor).status();
+        for (var word : List.of("NO DATA LINK", "MULTIPLE DUTIES", "NO DUTY TARGET", "LAST SPEED")) assertFalse(status.contains(word), status);
+        assertTrue(b.trains.view(b.motor).speed() < 2950, "it regulates below its design speed");
+    }
+
+    /** A creative motor turning a 500 kW generator at its design speed, the generator's store holding {@code content} J. */
+    private record Generator(Rig rig, ShaftTrains trains, ElectricStores stores, long id, DriveOrder[] order) {}
+
+    private Generator generator(double room) {
+        var rig = new Rig();
+        var ledger = new WorldTopologyLedger(WorldTopologyLedger.Snapshot.empty(EventPathWorld.CATALOG));
+        long first = ledger.reserve(3);
+        ledger.shaft(new ShaftUnit(first, ShaftNetwork.Kind.CREATIVE_MOTOR, cell(0), 0, List.of(new ShaftUnit.End(cell(0), 1, 0, 0, true)), 0,
+                0, 3000, 0, MachineDuty.Drive.FIXED, ShaftUnit.Settings.DEFAULT, NONE, null));
+        ledger.shaft(ShaftUnit.shaft(first + 1, cell(1), 0));
+        long id = first + 2;
+        ledger.shaft(new ShaftUnit(id, ShaftNetwork.Kind.GENERATOR, cell(2), 0, List.of(new ShaftUnit.End(cell(2), -1, 0, 0, false)), 0,
+                500e3, 3000, 2, MachineDuty.Drive.FIXED, ShaftUnit.Settings.DEFAULT, NONE, null));
+        var probe = new ElectricStores(ledger, device -> null, rig.coordinator, () -> ElectricStores.Settings.DEFAULT);
+        double seconds = ElectricStores.CADENCE * rig.coordinator.time().tickSeconds(), capacity = probe.view(id).capacity();
+        assertTrue(capacity > room * seconds, "the store can hold the room: " + capacity);
+        ledger.stores(Map.of(id, new ElectricStore.Facts(capacity - room * seconds, true)));
+        var stores = new ElectricStores(ledger, device -> null, rig.coordinator, () -> ElectricStores.Settings.DEFAULT);
+        var trains = new ShaftTrains(ledger, device -> null, rig.coordinator);
+        trains.electric(stores);
+        var order = new DriveOrder[1];
+        trains.host(host(id, order));
+        return new Generator(rig, trains, stores, id, order);
+    }
+
+    /** The load generator {@code g} takes at its first step on speed, W. */
+    private static double firstLoad(Generator g) {
+        for (int tick = 1; tick <= 20; tick++) {
+            g.rig.epoch[0] = tick;
+            g.rig.coordinator.tick();
+            g.trains.fresh(g.id);
+            g.trains.decide();
+            var view = g.trains.view(g.id);
+            if (!view.status().contains("OFF SPEED") && view.electricPower() > 0) return view.electricPower();
+        }
+        throw new AssertionError("never on speed: " + g.trains.view(g.id).status());
+    }
+
+    @Test
+    void aPowerOrderCapsTheLoadTheStoreHasRoomFor() {
+        assertEquals(450e3, firstLoad(generator(450e3)), 1e-6, "no order: the room, under the 500 kW rating");
+        var ordered = generator(450e3);
+        ordered.order[0] = new DriveOrder(null, null, 300e3);
+        assertEquals(300e3, firstLoad(ordered), 0, "a 300 kW order loads 300 kW");
+        var stopped = generator(450e3);
+        stopped.order[0] = new DriveOrder(false, null, Double.NaN);
+        for (int tick = 1; tick <= 20; tick++) {
+            stopped.rig.epoch[0] = tick;
+            stopped.rig.coordinator.tick();
+            stopped.trains.fresh(stopped.id);
+            stopped.trains.decide();
+        }
+        assertEquals(0, stopped.trains.view(stopped.id).electricPower(), "run 0 takes no load");
+        assertEquals("STOPPED", stopped.trains.view(stopped.id).status(), "the view's word reads the order");
+        assertTrue(stopped.trains.view(stopped.id).settings().running(), "its own run stays");
+    }
+}

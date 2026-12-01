@@ -2,6 +2,7 @@ package com.wormzjl.icheme.runtime.control;
 
 import com.wormzjl.icheme.runtime.fluid.*;
 import com.wormzjl.icheme.science.fluid.network.*;
+import com.wormzjl.icheme.science.machine.ShaftTrain;
 
 import java.util.*;
 
@@ -18,6 +19,9 @@ final class ControlPlans {
     private Map<Long, Double> firingPlans = Map.of(), refluxPlans = Map.of();
     /** By column unit: the feed rate a control loop plans, mol/s (W6.3). */
     private Map<Long, Double> columnFeedPlans = Map.of();
+    /** By shaft unit (brief 8): its handles' writes in the order written, and the order they give. */
+    private Map<Long, Map<ControlOutput, HandleWrite>> driveWrites = Map.of();
+    private Map<Long, DriveOrder> drivePlans = Map.of();
     /**
      * Each running box's handle writes from its last scan, in the boxes' id order (brief 4): a box scans when it is due, so
      * the plans are the union of every box's last writes, in that order (a later box's write of one handle replaces an
@@ -35,12 +39,14 @@ final class ControlPlans {
                 && firingPlans.isEmpty()
                 && refluxPlans.isEmpty()
                 && columnFeedPlans.isEmpty()
+                && drivePlans.isEmpty()
                 && boxes.isEmpty();
     }
 
     /** Box {@code box}'s writes from the scan it just made, in place of its last ones; the plans move at {@link #commit()}. */
     void scanned(UUID box, Map<ControlOutput, HandleWrite> writes) {
-        boxes.put(box, Map.copyOf(writes));
+        // In the order written: the last of a drive's speed, flow and pressure gives its mode (brief 8).
+        boxes.put(box, Collections.unmodifiableMap(new LinkedHashMap<>(writes)));
     }
 
     /** Drops the writes of every box but the {@code running} ones: a box off, held, removed or a DCS keeps no plan. */
@@ -50,7 +56,7 @@ final class ControlPlans {
 
     /** Commits the union of every box's last writes ({@link #commit(Map)}) and returns the hosts whose plan changed. */
     Set<Long> commit() {
-        var next = new HashMap<ControlOutput, HandleWrite>();
+        var next = new LinkedHashMap<ControlOutput, HandleWrite>();
         for (var writes : boxes.values()) next.putAll(writes);
         return commit(next);
     }
@@ -75,6 +81,40 @@ final class ControlPlans {
         return refluxPlans.get(pot);
     }
 
+    /** The order the last cadence planned for shaft unit {@code unit}, or null: its own settings act (brief 8). */
+    DriveOrder drive(long unit) {
+        return drivePlans.get(unit);
+    }
+
+    /** The handle writes shaft unit {@code unit}'s order came from, in the order written; empty for none. */
+    Map<ControlOutput, HandleWrite> driveWrites(long unit) {
+        return driveWrites.getOrDefault(unit, Map.of());
+    }
+
+    /**
+     * The order a shaft unit's handle writes give (brief 8): its run where one is written (not 0: run); the last of its speed,
+     * flow and pressure written gives the mode and the target; a generator's power its target. A value that is not finite
+     * orders nothing.
+     */
+    static DriveOrder order(Map<ControlOutput, HandleWrite> writes) {
+        Boolean running = null;
+        ShaftTrain.Mode mode = null;
+        double target = Double.NaN;
+        for (var e : writes.entrySet()) {
+            double v = ((HandleWrite.Value) e.getValue()).value();
+            if (!Double.isFinite(v)) continue;
+            switch (e.getKey().kind()) {
+                case DRIVE_RUN, GENERATOR_RUN -> running = v != 0;
+                case DRIVE_SPEED -> { mode = ShaftTrain.Mode.SPEED; target = v; }
+                case DRIVE_FLOW -> { mode = ShaftTrain.Mode.REGULATE_FLOW; target = v; }
+                case DRIVE_PRESSURE -> { mode = ShaftTrain.Mode.REGULATE_PRESSURE; target = v; }
+                case GENERATOR_POWER -> target = v;
+                default -> throw new IllegalArgumentException("No drive order for " + e.getKey());
+            }
+        }
+        return new DriveOrder(running, mode, target);
+    }
+
     /** The feed rate the last cadence planned for column unit {@code unit}, mol/s, or null (W6.3). */
     Double columnFeed(long unit) {
         return columnFeedPlans.get(unit);
@@ -83,8 +123,9 @@ final class ControlPlans {
     /**
      * Takes this cadence's handle writes and returns the outputs whose setpoint changed: each valve's law, heat outlet target
      * and still firing and reflux by host, and each column's feed rate by unit, the lowest where two loops plan one column
-     * (W6.3; the column's cycle reads them at its own cadence: no island wakes, and they are not in the changed set). A
-     * diverter's outlet is an engine edit made at its decision, no plan.
+     * (W6.3; the column's cycle reads them at its own cadence: no island wakes, and they are not in the changed set), and each
+     * shaft unit's order (brief 8: the world marks its train fresh). A diverter's outlet is an engine edit made at its
+     * decision, no plan.
      */
     Set<Long> commit(Map<ControlOutput, HandleWrite> next) {
         var nextValves = new HashMap<Long, FlowControl.ControlValve>();
@@ -92,6 +133,7 @@ final class ControlPlans {
         var nextFiring = new HashMap<Long, Double>();
         var nextReflux = new HashMap<Long, Double>();
         var nextColumnFeed = new HashMap<Long, Double>();
+        var nextDrive = new LinkedHashMap<Long, Map<ControlOutput, HandleWrite>>();
         for (var e : next.entrySet()) {
             long host = e.getKey().host();
             switch (e.getValue()) {
@@ -101,6 +143,8 @@ final class ControlPlans {
                         case HEAT_OUTLET -> nextHeat.put(host, value.value());
                         case STILL_FIRING -> nextFiring.put(host, value.value());
                         case STILL_REFLUX -> nextReflux.put(host, value.value());
+                        case DRIVE_RUN, DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_RUN, GENERATOR_POWER ->
+                                nextDrive.computeIfAbsent(host, h -> new LinkedHashMap<>()).put(e.getKey(), value);
                         default -> throw new IllegalArgumentException("No value plan for " + e.getKey());
                     }
                 }
@@ -112,6 +156,13 @@ final class ControlPlans {
         changed.addAll(changed(heatPlans, nextHeat));
         changed.addAll(changed(firingPlans, nextFiring));
         changed.addAll(changed(refluxPlans, nextReflux));
+        var nextOrders = new HashMap<Long, DriveOrder>();
+        nextDrive.forEach((unit, writes) -> nextOrders.put(unit, order(writes)));
+        changed.addAll(changed(drivePlans, nextOrders));
+        drivePlans = Map.copyOf(nextOrders);
+        var writes = new HashMap<Long, Map<ControlOutput, HandleWrite>>();
+        nextDrive.forEach((unit, w) -> writes.put(unit, Collections.unmodifiableMap(w)));
+        driveWrites = Map.copyOf(writes);
         valvePlans = Map.copyOf(nextValves);
         heatPlans = Map.copyOf(nextHeat);
         firingPlans = Map.copyOf(nextFiring);

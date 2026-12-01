@@ -402,6 +402,11 @@ public final class ControlService {
     }
 
     /** Connected physical host IDs, independent of chunk loading and menu subscriptions. */
+    /** Shaft unit {@code unit}'s controller's order in force, or null: its own settings act (brief 8). */
+    public DriveOrder order(long unit) {
+        return plans.drive(unit);
+    }
+
     public Set<Long> connectedHosts(long host) {
         return hosts.connectedHosts(host);
     }
@@ -985,7 +990,12 @@ public final class ControlService {
             var thermal = plans.heat(output);
             boolean firing = setting.action() == ControlSettings.Action.INLET;
             var still = firing ? plans.firing(output) : plans.reflux(output);
-            if (still != null) {
+            var drive = plans.driveWrites(output);
+            if (!drive.isEmpty()) {
+                // A drive's order (brief 8) stays as a valve's law does.
+                next.putAll(drive);
+                state += " · LAST SETPOINT";
+            } else if (still != null) {
                 next.put(ControlOutput.of(output, firing ? ControlOutput.Kind.STILL_FIRING : ControlOutput.Kind.STILL_REFLUX),
                         new HandleWrite.Value(still));
                 state += " · LAST SETPOINT";

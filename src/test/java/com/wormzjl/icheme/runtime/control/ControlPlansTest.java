@@ -71,4 +71,28 @@ class ControlPlansTest {
         plans.commit();
         assertEquals(2, plans.valve(10).massTarget(), "B after A, as one map of every box's writes in id order");
     }
+
+    /**
+     * A shaft unit's writes give one order (brief 8): its run where written, the last of speed, flow and pressure written its
+     * mode and target, a generator's power its target; a changed order names its unit, and the order goes with its writes.
+     */
+    @Test
+    void aDrivesWritesGiveOneOrderTheLastOfSpeedFlowAndPressureItsMode() {
+        var plans = new ControlPlans(null);
+        var writes = new java.util.LinkedHashMap<ControlOutput, HandleWrite>();
+        writes.put(ControlOutput.of(7, ControlOutput.Kind.DRIVE_RUN), new HandleWrite.Value(0));
+        writes.put(ControlOutput.of(7, ControlOutput.Kind.DRIVE_FLOW), new HandleWrite.Value(.01));
+        writes.put(ControlOutput.of(7, ControlOutput.Kind.DRIVE_SPEED), new HandleWrite.Value(1500));
+        plans.scanned(A, writes);
+        assertEquals(Set.of(7L), plans.commit());
+        assertEquals(new com.wormzjl.icheme.runtime.fluid.DriveOrder(false, com.wormzjl.icheme.science.machine.ShaftTrain.Mode.SPEED, 1500), plans.drive(7));
+        assertEquals(writes, plans.driveWrites(7));
+        plans.scanned(A, writes);
+        assertEquals(Set.of(), plans.commit(), "the same order: no change");
+        var generator = Map.<ControlOutput, HandleWrite>of(ControlOutput.of(8, ControlOutput.Kind.GENERATOR_POWER), new HandleWrite.Value(3e5));
+        plans.scanned(A, generator);
+        assertEquals(Set.of(7L, 8L), plans.commit());
+        assertNull(plans.drive(7), "no write: its own settings act");
+        assertEquals(new com.wormzjl.icheme.runtime.fluid.DriveOrder(null, null, 3e5), plans.drive(8));
+    }
 }

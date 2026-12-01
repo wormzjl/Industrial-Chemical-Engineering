@@ -244,8 +244,11 @@ final class ControlLaw implements ProgramRun.Plant {
             case STILL_REFLUX -> value(output, plans.reflux(host));
             // A diverter stays where it was set; a column without a plan runs at its own set rate.
             case DIVERTER_OUTLET, COLUMN_FEED -> null;
-            // A shaft unit's handles take orders from brief 8's step 2.
-            case DRIVE_RUN, DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_RUN, GENERATOR_POWER -> null;
+            // A shaft unit's handles: the write its order came from.
+            case DRIVE_RUN, DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_RUN, GENERATOR_POWER -> {
+                var write = plans.driveWrites(host).get(output);
+                yield write == null ? null : new ProgramRun.Put(output, write);
+            }
         };
     }
 
@@ -380,8 +383,9 @@ final class ControlLaw implements ProgramRun.Plant {
             case STILL_FIRING -> Decision.stillFiring(output, value);
             case STILL_REFLUX -> Decision.stillReflux(output, value);
             case COLUMN_FEED -> Decision.columnFeed(output, unit, value);
-            // A shaft unit's handles take orders from brief 8's step 2.
-            case DRIVE_RUN, DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_RUN, GENERATOR_POWER -> Decision.noSetpoint(ProgramRun.NO_SUCH_HANDLE);
+            // A shaft unit's handle: an order (brief 8), a run 1 or 0.
+            case DRIVE_RUN, GENERATOR_RUN -> new Decision("CONTROLLING", output, new HandleWrite.Value(value != 0 ? 1 : 0));
+            case DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_POWER -> new Decision("CONTROLLING", output, new HandleWrite.Value(value));
         };
     }
 

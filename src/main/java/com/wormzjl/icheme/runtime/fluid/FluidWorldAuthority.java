@@ -2355,7 +2355,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** Marks a device for its next bucket (a test or tool asking for a refresh gets it on the engine's schedule). */
     public com.wormzjl.icheme.runtime.instrument.InstrumentHosts.Host instrumentHost(long id){owned();var r=registrations().get(id);if(r==null)return null;var p=r.device().position();var level=server.getLevel(dimension(p.dimension()));if(level==null)return null;var h=com.wormzjl.icheme.runtime.instrument.InstrumentHosts.at(level,new BlockPos(p.x(),p.y(),p.z()));return h!=null&&h.identity()==id?h:null;}
     public void controlInputsChanged(java.util.Collection<Long> devices){owned();runtime.coordinator().controlsMoved(devices.stream().map(registry::owner).filter(java.util.Objects::nonNull).distinct().toList());
-        for(long d:devices)if(topology.still(d)!=null)stills.replanned(d);}
+        for(long d:devices){if(topology.still(d)!=null)stills.replanned(d);shafts.fresh(d);}}
     public boolean controlCoupled(long sensor,long output){owned();var a=registry.owner(sensor);return a!=null&&a.equals(registry.owner(output));}
     public boolean controlReserved(long output){
         owned();var r=registrations().get(output);if(r==null)return false;
@@ -2712,6 +2712,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     private final class ShaftHost implements ShaftTrains.Host {
         @Override public Set<Long> linked(long motor){return controls().connectedHosts(motor);}
         @Override public void removed(long id){controls().removeHost(id);}
+        @Override public DriveOrder order(long unit){return controls().order(unit);}
         @Override public void output(PhysicalFluidTopology.Position port,double rpm,double watts) {
             var level=server.getLevel(dimension(port.dimension()));if(level==null)return;
             var pos=new BlockPos(port.x(),port.y(),port.z());if(!level.hasChunkAt(pos))return;
