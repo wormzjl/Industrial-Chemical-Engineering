@@ -3,7 +3,8 @@
 Purpose: a player who meets a held fluid network is pointed to the project's GitHub issues and can write one file that
 holds what a developer needs to replay the hold.
 
-Status: **In progress since 2026-12-01.** Built and tested on branch `claude/hold-report-b589df`, not merged.
+Status: **In progress since 2026-12-01.** Built and tested (`1767f0297`), merged into the batch branch
+`claude/test-world-column-startup-53c7e0` on the owner's word (2026-12-01). Not in main; not seen in a game; no final lane.
 
 ## Documents
 
@@ -47,3 +48,5 @@ Status: **In progress since 2026-12-01.** Built and tested on branch `claude/hol
   Printed lines against the last stored lane (`trace-floor-lane/head`, before the fouling package; that package kept no
   `test` results): the 33 junction lines' counters identical, `MIXED_GAS_COST` 310 Newton solves in both; floats moved
   only in their last digits (ledgers of 1e-16 against the 1e-12 bound, `LiquidFullTankOutletsTest` at 1e-15 relative).
+- 2026-12-01: `1767f0297` reviewed (the commit's files, the stored results) and merged into
+  `claude/test-world-column-startup-53c7e0` on the owner's word (`1d936e8e0`). No test run (a branch merge).
