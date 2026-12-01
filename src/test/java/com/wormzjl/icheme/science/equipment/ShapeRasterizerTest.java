@@ -53,12 +53,13 @@ class ShapeRasterizerTest {
     }
 
     /**
-     * W5 (batch 2026-11-03-rotating-machinery, reading A58): an air cooler's and an induced-draft tower's terminal box, its
-     * FE port, is a cell of its layout at grade on an outside face, with one free block between it and every nozzle's pipe
-     * block, in every size, bank and heading.
+     * W5 (batch 2026-11-03-rotating-machinery, reading A58; K-A, batch 2026-12-01-equipment-visual-refinements): an air
+     * cooler's and an induced-draft tower's FE port, the cell inside its service case behind the FE gland, is a cell of its
+     * layout at the case's height (1.2 m) on an outside face, with one free block between it and every nozzle's pipe block,
+     * in every size, bank and heading.
      */
     @Test
-    void aFanUnitsTerminalIsAnOutsideCellAtGradeClearOfItsNozzles() {
+    void aFanUnitsTerminalIsAnOutsideCellAtTheCaseClearOfItsNozzles() {
         var shapes = new java.util.ArrayList<EquipmentShape>();
         for (var heading : Heading.values()) {
             var cooler = UnitDesign.of(Kind.AIR_COOLER);
@@ -79,7 +80,7 @@ class ShapeRasterizerTest {
             var occupied = new HashSet<ShapeRasterizer.Cell>(layout.shell());
             occupied.addAll(layout.interior());
             assertTrue(layout.shell().contains(terminal), shape + ": its terminal " + terminal + " is a shell cell");
-            assertEquals(0, terminal.y(), shape + ": at grade");
+            assertEquals(1, terminal.y(), shape + ": at the standard case's height");
             boolean outside = false;
             for (int[] d : new int[][]{{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}})
                 outside |= !occupied.contains(new ShapeRasterizer.Cell(terminal.x() + d[0], terminal.y(), terminal.z() + d[2]));

@@ -14,11 +14,12 @@ final class ExchangerDesign extends UnitDesign {
     ExchangerDesign() {
         // minSupport: The shell's bottom 2 m up leaves a block under its bottom nozzles for their pipes.
         // Computed in its overrides: minLength.
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(.5, 2.5, ProcessUnit.SHELL_STEP,
                 Sizes.COMPUTED, 12,
                 2, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "shell", "tubes", "shell_bottom", false,
-                1));
+                2));
     }
 
     @Override

@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.equipment.Mesh.Frame;
 import com.wormzjl.icheme.science.equipment.Mesh.Material;
 import com.wormzjl.icheme.science.equipment.ProcessUnit.Solid;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
+import com.wormzjl.icheme.science.math.DeterministicMath;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -52,12 +53,13 @@ final class DesalterDesign extends UnitDesign {
     DesalterDesign() {
         // Support fixed: the design draws its own saddles SADDLE high. Layout 2: transformers in proportion (owner, 2026-11-18); 3: the FE terminal;
         // 4: the built-in control valves, the oil outlet's run across the crown (batch 2026-11-24-test-world-desalter, D5);
-        // 5: the feed inlet's static mixer, tee, crude and wash valves and the wash water inlet (D7).
+        // 5: the feed inlet's static mixer, tee, crude and wash valves and the wash water inlet (D7); 6: the dressed transformer
+        // and the standard service case on the front saddle, its FE feed to the transformers (batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(2, 5, .5,
                 6, 32,
                 0, 0,
                 Orientation.HORIZONTAL, "desalter.diameter", "desalter.length", null, false,
-                5));
+                6));
     }
 
     @Override
@@ -164,15 +166,14 @@ final class DesalterDesign extends UnitDesign {
         double k = transformerScale(d, length), width = TANK_HALF_WIDTH * k, t0 = top + BUSHING_HEIGHT * k;
         for (double z : stations) {
             transformer(u, a, top, z, k);
-            // Its LV terminal box (the services plan draws it as a service case with the FE gland on its west face).
-            u.terminalBoxes.add(new double[]{a - width - .2 * k, t0 + .1 * k, z - .4 * k, a - width, t0 + .7 * k, z});
+            // Its LV terminal box on the west side, fed from below by the conduit from the service case at grade (K-A, batch
+            // 2026-12-01-equipment-visual-refinements: the FE gland is the case's, in reach; feed).
+            double[] lo = {a - width - .2 * k, t0 + .1 * k, z - .4 * k}, hi = {a - width, t0 + .7 * k, z};
+            u.mesh.boxWithCover(lo, hi, Mesh.ALL_FACES & ~2, 0, Material.SERVICE_COVER);
+            u.feeds.add(new double[]{(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2});
         }
-        // The FE ports (WP6 P2): the centre of each transformer's terminal box, the front one's first; both feed the one
-        // store. (A point inside the tank can fall in a cell the tank fills whole: a cell with no surface is no block.)
-        u.terminal = new double[]{a - width - .1 * k, t0 + .4 * k, stations[0] - .2 * k};
-        for (int i = 1; i < stations.length; i++) u.moreTerminals.add(new double[]{a - width - .1 * k, t0 + .4 * k, stations[i] - .2 * k});
 
-        // Saddles 0.3 m wide at every size: the data socket's case sits on the front one.
+        // Saddles 0.3 m wide at every size: the service case sits on the front one.
         double w = SADDLE_WIDTH;
         double frontSaddle = ProcessUnit.saddleAt(z0 + .2 * length, w, z0, z1);
         u.saddle(frontSaddle, a, y, r, w, 0);
@@ -183,13 +184,56 @@ final class DesalterDesign extends UnitDesign {
     }
 
     /**
+     * The FE feed from the service case to the transformers (owner's pick K-A, 2026-12-01; render desalter-case-whole): from
+     * {@code start}, on the case's top at its back, straight up to the shell (or up clear of the case and across to it where
+     * the shell's underside is lower), round the shell {@link #FEED_OFFSET} off it in the case's section, over the crown to the terminal boxes'
+     * line, along the crown to the nearest box and up into its bottom; from there along the crown to each further box. Every
+     * point in the frame; the shell's axis and radius come from the diameter as {@link #build} draws them. {@code boxes}: the
+     * bottom centre of each box ({@link ProcessUnit#feeds}), all on one line along the vessel.
+     */
+    static List<List<double[]>> feed(EquipmentShape shape, double[] start, List<double[]> boxes) {
+        double r = shape.diameter() / 2, y = SADDLE + r, a = ProcessUnit.centre(r), ring = r + FEED_OFFSET;
+        double z = start[2], xw = boxes.getFirst()[0], dx = start[0] - a, rise = start[1] + .1, from;
+        var up = new java.util.ArrayList<double[]>();
+        up.add(start.clone());
+        if (Math.abs(dx) < ring && y - Math.sqrt(ring * ring - dx * dx) >= rise) from = DeterministicMath.atan2(-Math.sqrt(ring * ring - dx * dx), dx);
+        else {
+            // The shell's underside is lower than the case's top here: up clear of the case, then across to the shell.
+            from = DeterministicMath.asin(Math.clamp((rise - y) / ring, -1, 1));
+            up.add(new double[]{start[0], rise, z});
+        }
+        double to = DeterministicMath.acos(Math.clamp((xw - a) / ring, -1, 1));
+        int steps = Math.max(2, (int) Math.ceil((to - from) / Math.toRadians(10)));
+        for (int i = 0; i <= steps; i++) {
+            double phi = from + (to - from) * i / steps;
+            up.add(new double[]{a + ring * DeterministicMath.cos(phi), y + ring * DeterministicMath.sin(phi), z});
+        }
+        double crown = up.getLast()[1];
+        var sorted = new java.util.ArrayList<>(boxes);
+        sorted.sort(java.util.Comparator.comparingDouble(b -> Math.abs(b[2] - z)));
+        var first = sorted.getFirst();
+        up.add(new double[]{xw, crown, first[2]});
+        up.add(first.clone());
+        var lines = new java.util.ArrayList<List<double[]>>();
+        lines.add(up);
+        for (int i = 1; i < sorted.size(); i++) {
+            var box = sorted.get(i);
+            lines.add(List.of(new double[]{xw, crown, first[2]}, new double[]{xw, crown, box[2]}, box.clone()));
+        }
+        return lines;
+    }
+
+    /** The FE feed's axis off the shell, m: a 50 mm conduit on 10 mm spacers. */
+    static final double FEED_OFFSET = .035;
+
+    /**
      * A desalter's transformer at station {@code z} on the crown at height {@code top} of a vessel whose axis is at x =
      * {@code a}, drawn at scale {@code k} (owner, 2026-12-01: "Desalter transformer looks too bare"). The real package is a
      * step-up transformer and its current-limiting reactor in one oil-filled tank, mounted on the vessel over the high-voltage
      * entrance bushing, with an oil conservator and radiators. Its cues here: the bushing housing, a flanged nozzle on the
      * crown; a steel skid; the tank under a cover with four lifting lugs; a bank of six radiator panels on its east side
      * between a top and a bottom header; the conservator on two legs on the cover, with its relay pipe and its silica-gel
-     * breather. Its LV terminal box on the west side is the services plan's ({@link ProcessUnit#terminalBoxes}). Every part
+     * breather. Its LV terminal box on the west side is drawn by {@link #build}, fed by {@link #feed}. Every part
      * stays inside the box the plain tank, fins and terminal box filled before (1.5 k high over the bushing housing, the
      * tank 1.4 k along the vessel), so the transformer takes no cell it did not take.
      */

@@ -33,11 +33,12 @@ final class CentrifugalCompressorDesign extends UnitDesign {
     static final int MAX_SUPPORT = 7;
 
     CentrifugalCompressorDesign() {
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(.3, 1.5, .1,
                 2, 9,
                 0, MAX_SUPPORT,
                 Orientation.HORIZONTAL, "centrifugal_compressor.impeller", "centrifugal_compressor.impellers", "centrifugal_compressor.table", true,
-                1));
+                2));
     }
 
     @Override

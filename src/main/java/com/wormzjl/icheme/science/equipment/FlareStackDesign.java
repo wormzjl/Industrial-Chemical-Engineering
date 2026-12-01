@@ -17,11 +17,12 @@ import java.util.List;
  */
 final class FlareStackDesign extends UnitDesign {
     FlareStackDesign() {
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(Flare.MIN_TIP, Flare.MAX_TIP, Flare.TIP_STEP,
                 1, 1,
                 0, 0,
                 Orientation.VERTICAL, "flare_tip", null, null, false,
-                1));
+                2));
     }
 
     @Override
@@ -71,6 +72,13 @@ final class FlareStackDesign extends UnitDesign {
         }
         // The vent gas enters the plinth 1.5 m up, towards the front, as a flare header arrives near grade.
         u.nozzles.add(ProcessUnit.radialSide(Role.FLARE_GAS, a, FLARE_INLET, a, plinth, m, -1, od));
+        // The standard service case on the foot's +x side, its glands along the foot (K-A, batch
+        // 2026-12-01-equipment-visual-refinements; owner, 2026-12-01: "Keep larger frames", "Accept the moves"): the frame
+        // holds it, two blocks wide on the smallest tips (their inlet's pipe block moves one block at SOUTH and WEST).
+        double x = a + plinth + EquipmentServices.STANDOFF + EquipmentServices.CASE_DEPTH + EquipmentServices.HOOD_OVER + .02,
+                reach = EquipmentServices.CASE_WIDTH / 2 + EquipmentServices.SOCKET_OUT + EquipmentServices.GLAND_TIP,
+                height = EquipmentServices.CASE_CENTRE + EquipmentServices.CASE_HEIGHT / 2 + EquipmentServices.HOOD;
+        for (int s : new int[]{-1, 1}) u.framePoints.add(new double[]{x, height, a + s * reach});
     }
 
     /**

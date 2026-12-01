@@ -572,8 +572,12 @@ public final class ProcessUnit {
     final List<Nozzle> nozzles = new ArrayList<>();
     /** The machine's shaft ends ({@link EquipmentShape#shaftEnds}), in its frame. */
     final List<EquipmentShape.ShaftEnd> shaftEnds = new ArrayList<>();
-    /** The centre of an electric machine's terminal box, its RF port (W5), in the frame; null without one. The motor drawings set it. */
-    double @org.jetbrains.annotations.Nullable [] terminal;
+    /**
+     * Where the design names its service case's place ({@link EquipmentServices}, batch 2026-12-01-equipment-visual-refinements),
+     * in the frame: an air cooler's front corner leg's axis at the case's height (the case on the leg's inner face), a motor's
+     * or generator's case centre on its post beside the machine; null where the services search the support.
+     */
+    double @org.jetbrains.annotations.Nullable [] serviceAnchor;
     /** The last terminal box a motor drawing drew ({@link #motor}, {@link #largeMotor}): its centre in the frame. */
     double @org.jetbrains.annotations.Nullable [] terminalBox;
     /** Existing governor/service enclosure, in the unit frame; a DATA socket reuses it. */
@@ -673,20 +677,11 @@ public final class ProcessUnit {
         return List.copyOf(shaftEnds);
     }
 
-    /** The terminal box's centre in the frame (an electric machine's RF port), or null. */
-    double @org.jetbrains.annotations.Nullable [] terminal() {
-        return terminal == null ? null : terminal.clone();
-    }
-
-    /** Further terminal cells' centres in the frame, each a port of the same store as {@link #terminal} (a desalter's second transformer, WP6 P2). */
-    final List<double[]> moreTerminals = new ArrayList<>();
-
     /**
-     * Terminal boxes the services plan draws as service cases, each {x0, y0, z0, x1, y1, z1} in the frame round one of the
-     * terminals ({@link #terminal} first, then {@link #moreTerminals}), its FE gland on its -x face (a desalter's
-     * transformers: batch 2026-12-01-equipment-visual-refinements).
+     * Where the service case's FE feed ends on the machine, in the frame: the bottom of each of a desalter's transformers' LV
+     * terminal boxes (batch 2026-12-01-equipment-visual-refinements). The FE port is the case's ({@link EquipmentServices}).
      */
-    final List<double[]> terminalBoxes = new ArrayList<>();
+    final List<double[]> feeds = new ArrayList<>();
 
     /**
      * The parts that carry a hazard a safety sign names ({@link EquipmentSigns}; batch 2026-12-01-equipment-visual-refinements,
@@ -1081,24 +1076,12 @@ public final class ProcessUnit {
         }
         mesh.cylinder(f,.30*r,z0-.04,z0,12,Material.MOTOR_PLAIN);
         double terminal=z0+.3*length,tc=terminal+.275*r;
+        // The terminal box on the stator's top, fed from the service case ({@link EquipmentServices}).
+        motorBox(f,across,terminal,terminal+.55*r,y+.80*r,y+1.45*r,-.35*r,.35*r,Material.MOTOR_PLAIN,false);
         terminalBox=new double[]{o[0]+tc*ax[0],y+1.215*r,o[2]+tc*ax[2]};
-        serviceCase(ax,across,y+EquipmentServices.caseFloor(EquipmentShape.Kind.GENERATOR,r));
         for(int sign:new int[]{-1,1})for(double z:new double[]{z0+.08,z1-.25})
             motorBox(f,across,z,z+.17,y-r-.02,y-.55*r,Math.min(sign*.5*r,sign*.9*r),Math.max(sign*.5*r,sign*.9*r),Material.MOTOR_PLAIN,false);
         if(y-r-.02>floor+.01)motorBox(f,across,z0+.02,z1-.02,floor,y-r-.02,-.95*r,.95*r,Material.STEELWORK,true);
-    }
-    /**
-     * A low-voltage motor's or generator's service case ({@link EquipmentServices}) stands on its frame over the terminal
-     * box's point from {@code floor} up: the services draw it after the frame box is set, so its top corners hold the box
-     * round it, as a large machine's terminal cabinet does ({@link #largeMotor}).
-     */
-    private void serviceCase(double[] ax, double[] across, double floor) {
-        double top = floor + EquipmentServices.CASE_HEIGHT;
-        for (int s = -1; s <= 1; s += 2)
-            for (int t = -1; t <= 1; t += 2) {
-                double w = s * EquipmentServices.CASE_ACROSS / 2, l = t * EquipmentServices.CASE_ALONG / 2;
-                framePoints.add(new double[]{terminalBox[0] + w * across[0] + l * ax[0], top, terminalBox[2] + w * across[2] + l * ax[2]});
-            }
     }
     private void generatorPanels(int first) {
         var polygons=mesh.facets();
@@ -1204,12 +1187,12 @@ public final class ProcessUnit {
             return;
         }
         double y = o[1];
-        if(shape.kind()!=EquipmentShape.Kind.MOTOR)motorBox(f, across, terminal, terminal + .55 * r, y + r - .02, y + 1.45 * r, -.35 * r, .35 * r, Material.MOTOR_PLAIN, false);
+        motorBox(f, across, terminal, terminal + .55 * r, y + r - .02, y + 1.45 * r, -.35 * r, .35 * r, Material.MOTOR_PLAIN, false);
         double tc = terminal + .275 * r;
         terminalBox = new double[]{o[0] + tc * ax[0], y + 1.215 * r, o[2] + tc * ax[2]};
-        if (shape.kind() == EquipmentShape.Kind.MOTOR) serviceCase(ax, across, y + EquipmentServices.caseFloor(EquipmentShape.Kind.MOTOR, r));
         if (full) {
             double[] conduit = {o[0] + (terminal + .27 * r) * ax[0], y + 1.2 * r, o[2] + (terminal + .27 * r) * ax[2]};
+            // A motor unit's terminal box is fed from its service case ({@link EquipmentServices}); a driver's has its own entry.
             if(shape.kind()!=EquipmentShape.Kind.MOTOR)mesh.cylinder(new Frame(conduit, across, top), .06 * r + .01, .35 * r, .35 * r + .05, 8, Material.MOTOR_PLAIN);
             for (double z : new double[]{z0 + .12 * (z1 - z0), cowl - .1 * (z1 - z0)})
                 mesh.ring(new Frame(new double[]{o[0], y + rc + .02 + .02 * r, o[2]}, ax, ref), .02 + .02 * r, .04 + .03 * r, z - .01, z + .01, 8, 3, Material.MOTOR_PLAIN);

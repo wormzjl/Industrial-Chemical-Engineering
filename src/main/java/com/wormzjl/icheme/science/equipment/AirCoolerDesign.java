@@ -24,11 +24,12 @@ final class AirCoolerDesign extends UnitDesign {
         // minSupport: The bundle 3 m up (owner request 2026-10-16) keeps the fans' ring inlets at least 0.6 fan
         // diameters above grade, more than the half diameter of free air a forced-draft fan usually takes.
         // Computed in its overrides: minLength.
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(1.5, 6, .5,
                 Sizes.COMPUTED, ProcessUnit.MAX_BAY_LENGTH,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "bay", null, "bundle_height", true,
-                1));
+                2));
     }
 
     /** The shortest bay of width {@code size} whose fans cover {@link ProcessUnit#FAN_COVERAGE} of its bundle face. */
@@ -253,9 +254,9 @@ final class AirCoolerDesign extends UnitDesign {
         u.mesh.run(previousRun);
         var outline = new double[][]{{x0 + .05, high, .5 - h / 2}, {x1 - .05, high, .5 - h / 2}, {x1 - .05, high, end - .5 + h / 2}, {x0 + .05, high, end - .5 + h / 2}};
         for (int k = 0; k < 4; k++) u.segment(outline[k], outline[(k + 1) % 4]);
-        // The bank's FE port (W5, reading A58): the foot of its front corner leg, at grade, on the bank's outside faces, the
-        // inlet above and the outlet at the back far from it; the fans' motors share it (one feeder per bay, reading A71).
-        u.terminal = new double[]{legX.getFirst(), .25, legZ.getFirst()};
+        // The bank's service case (K-A, batch 2026-12-01-equipment-visual-refinements) on its front corner leg's inner face at
+        // the case's height; its FE gland feeds the fans' motors (one feeder per bay, reading A71).
+        u.serviceAnchor = new double[]{legX.getFirst(), EquipmentServices.CASE_CENTRE, legZ.getFirst()};
     }
 
     /** Start the reducer inside the flat header or on the axis of the round pipe it branches from. */

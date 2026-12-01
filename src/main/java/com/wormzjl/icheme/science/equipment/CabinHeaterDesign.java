@@ -20,11 +20,12 @@ final class CabinHeaterDesign extends UnitDesign {
     CabinHeaterDesign() {
         // minSupport: The floor 3 m up: room to stand under the burners.
         // Computed in its overrides: minLength.
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         super(new Sizes(4, 12, 1,
                 Sizes.COMPUTED, 2 * ProcessUnit.MAX_CABIN_CELL,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "radiant_width", null, "heater_floor", false,
-                1));
+                2));
     }
 
     @Override
