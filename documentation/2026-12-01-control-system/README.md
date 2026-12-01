@@ -4,8 +4,8 @@ Purpose: one control system for sensors, actuators, local controllers, the DCS a
 every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
 substation; a graphical Program page; a tutorial chapter.
 
-Status: **In progress since 2026-12-01.** Briefs 1 to 4 of the core model are merged into the batch branch. Nothing
-of the batch has run in a world. D1, D2, D3, D5 and D7 are decided; D4, D6, D8 and D9 (plan section 15) are open.
+Status: **In progress since 2026-12-01.** Briefs 1 to 4 of the core model are merged into the batch branch; brief 5
+(the Program page) is with a second sub-thread. Nothing of the batch has run in a world. D1, D2, D3, D5 and D7 are decided; D4, D6, D8 and D9 (plan section 15) are open.
 
 Lane: flowsheet and control (`runtime/control`, the new `science/control`). Class of brief 1: STRUCTURE.
 
@@ -124,6 +124,9 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   Found for the composition sensor (*read*): `HydrocarbonModel` already gives each compound's partial molar volume in
   a phase, so a compound's volume share at process conditions can be `n_i V_i / V_phase`, exact in the model, with no
   rule for a dissolved gas and no ideal-mixing step. The main thread's choice for package 2, open to the owner's veto.
+
+- 2026-12-01: owner, "Start it": a new sub-thread started on brief 5 (`control-page`, Opus high, its own worktree, cut
+  from the batch branch).
 
 ## Code areas (to change)
 
