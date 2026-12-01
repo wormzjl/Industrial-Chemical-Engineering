@@ -136,6 +136,40 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
     /** {@link #sameStructure} whatever a flow valve's set point or a column's plan on its boundary valves. */
     public static boolean sameLines(PassiveNetwork a,PassiveNetwork b){return PassiveStepSolver.sameLines(a,b);}
     /**
+     * {@link #sameLines(PassiveNetwork,PassiveNetwork)}, a pipe whose id {@code restated} holds also the same line when it is the
+     * same fitting ({@link Pipe.Identity#sameFitting}): a heat side whose registration was queued again unchanged (a restate,
+     * {@code Integrity.flushAndRestate}) keeps its line through its deposit step, its bore narrowed and its law's coefficients
+     * fouled (batch 2026-12-01-fouling-step-cold-restart). With an empty set it is {@link #sameLines(PassiveNetwork,PassiveNetwork)}.
+     */
+    public static boolean sameLines(PassiveNetwork a,PassiveNetwork b,Set<Long> restated) {
+        if(restated.isEmpty())return sameLines(a,b);
+        if(a.reservoirs.size()!=b.reservoirs.size()||a.pipes.size()!=b.pipes.size())return false;
+        for(int i=0;i<a.reservoirs.size();i++)if(a.reservoirs.get(i).id()!=b.reservoirs.get(i).id())return false;
+        for(int i=0;i<a.pipes.size();i++) {
+            var x=a.pipes.get(i).identity();var y=b.pipes.get(i).identity();
+            if(!x.sameLine(y)&&!(restated.contains(x.id())&&x.sameFitting(y)))return false;
+        }
+        return true;
+    }
+    /**
+     * {@code graph} with each pipe whose id {@code ids} holds replaced by {@code from}'s pipe at the same index (their ids
+     * equal); its nodes and scheduled transfers kept. {@code graph} itself when {@code ids} is empty. A replacement that
+     * carries a restated heat side's island swaps its new pipes into the old graph and the committed result
+     * ({@link #sameLines(PassiveNetwork,PassiveNetwork,Set)}); the other pipes keep what they were dispatched with.
+     */
+    public static PassiveNetwork onPipes(PassiveNetwork graph,PassiveNetwork from,Set<Long> ids) {
+        if(ids.isEmpty())return graph;
+        if(graph.pipes.size()!=from.pipes.size())throw new IllegalArgumentException("Not one set of pipes");
+        List<Pipe> pipes=null;
+        for(int i=0;i<graph.pipes.size();i++) {
+            var pipe=graph.pipes.get(i);if(!ids.contains(pipe.id))continue;
+            var other=from.pipes.get(i);if(other.id!=pipe.id)throw new IllegalArgumentException("Pipe "+pipe.id+" is "+other.id+" in the other graph");
+            if(pipes==null)pipes=new ArrayList<>(graph.pipes);
+            pipes.set(i,other);
+        }
+        return pipes==null?graph:new PassiveNetwork(graph.reservoirs,pipes,graph.scheduledTransfers);
+    }
+    /**
      * {@code graph} with every junction's state taken from the node of the same id in {@code from}, one structure with it,
      * and its buffer sized on that state ({@link #sizeJunctionHoldups}): an island replaced by one of the same graph carries
      * its junctions (owner decision of 2026-10-19, t46's trace of bundled fuzz seed 483, where a filter placed beyond a tank
@@ -380,6 +414,22 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
                 if(ShaftPlan.planned(a.control(),b.control())&&a.controlled(b.control()).equals(b))return true;
                 return a.control() instanceof FlowControl.Valve x&&b.control() instanceof FlowControl.Valve y&&x.targetPressure()==y.targetPressure()
                         &&(worked(x)||worked(y))&&a.controlled(y).equals(b);
+            }
+            /**
+             * The same fitting as {@code other}: everything of {@link #sameLine} but a section's diameter and the heat law's
+             * coefficients. The sections pair one to one, equal in length, roughness, minor loss and channels; the heat law is
+             * absent on both or of one class on both. A restated heat side's deposit step (batch 2026-12-01-fouling-step-cold-restart)
+             * narrows its bore and fouls its law's films, and is this and nothing more ({@link PassiveNetwork#sameLines(PassiveNetwork,PassiveNetwork,Set)}).
+             */
+            boolean sameFitting(Identity other) {
+                if(id!=other.id||first!=other.first||second!=other.second||!control.equals(other.control)||blockedDirections!=other.blockedDirections
+                        ||!Objects.equals(filter,other.filter)||firstPort!=other.firstPort||secondPort!=other.secondPort||forbiddenDirections!=other.forbiddenDirections
+                        ||Double.compare(actuatorArea,other.actuatorArea)!=0||sections.size()!=other.sections.size())return false;
+                for(int i=0;i<sections.size();i++) {
+                    var a=sections.get(i);var b=other.sections.get(i);
+                    if(Double.compare(a.length(),b.length())!=0||Double.compare(a.roughness(),b.roughness())!=0||Double.compare(a.minorLoss(),b.minorLoss())!=0||a.channels()!=b.channels())return false;
+                }
+                return heat==null?other.heat==null:other.heat!=null&&heat.getClass()==other.heat.getClass();
             }
             private static boolean worked(FlowControl.Valve valve){return valve instanceof FlowControl.ControlValve c&&PortPlan.COLUMN_SENSOR.equals(c.sensor());}
             private Identity controlled(FlowControl value){return new Identity(id,first,second,sections,value,blockedDirections,filter,firstPort,secondPort,forbiddenDirections,actuatorArea,heat);}

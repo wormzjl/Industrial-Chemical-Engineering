@@ -320,7 +320,10 @@ public final class IChemE {
      * lists them.
      */
     private static void onPlayerLoggedIn(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event) {
-        if(!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player)||!player.server.isSameThread()||!player.hasPermissions(2))return;
+        if(!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player)||!player.server.isSameThread())return;
+        // A player who may report a hold makes the next unsolvable hold announce again (batch 2026-12-01-hold-report).
+        if(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority.mayReport(player))com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority.find(player.server).ifPresent(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority::holdNoticeReset);
+        if(!player.hasPermissions(2))return;
         com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority.find(player.server).ifPresent(world->{
             int held=world.heldCount();
             if(held>0)player.sendSystemMessage(held==1?net.minecraft.network.chat.Component.translatable("message.icheme.device_held")

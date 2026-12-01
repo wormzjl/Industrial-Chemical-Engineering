@@ -15,6 +15,20 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.38.3] - 2026-12-01
+
+### Added
+
+- The hold report: a fluid network held past its retries with no capability limit (an unsolvable hold) is announced in chat with a link to the GitHub issues, and `/icheme report` (operators, or the owner of a single-player world) writes `icheme-reports/<name>.zip`: the held network as a self-contained save, the hold lines of the session, the versions, the settings, the operating system and the processor's model, all listed first in `report.txt` and in chat before anything is sent; an issue form with a consent checkbox; the `/icheme` root carries no permission of its own any more, each operator command keeps level 2 (owner, 2026-12-01; `1767f0297`, `9bef3c2e7`, `2026-12-01-hold-report`).
+
+### Fixed
+
+- The column test world starved its column after the start, and held on motors: a heater coil's deposit step restated its heat side and the crude feed line restarted cold and empty, where it now keeps its junction states and its committed interval (`c23ede15a`); and the line behind the desalter held on its first crude, because the column's feed valve, a standing valve, was kept shut when the column stood above the empty line's pressure and the crude valve regulated into a dead end: a standing valve now starts open on a line that is not shut, with no start pressure read (`b21c35337`; owner, 2026-12-01; `2026-12-01-fouling-step-cold-restart`).
+
+### Changed
+
+- The default wall budget of a fluid island job is 5 s, from 3 s (`fluid.wallBudgetMilliseconds`; a config file that exists keeps its value; `7fd8eed1f`); the column test world checks its column's multistructure before it starts anything (`ee6f020eb`) and turns its pumps on motors fed with FE, each wired to a power source (`f3f10453f`, `b21c35337`) (owner, 2026-12-01; `2026-12-01-fouling-step-cold-restart`).
+
 ## [0.38.2] - 2026-11-30
 
 ### Fixed

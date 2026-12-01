@@ -637,6 +637,15 @@ public final class PhysicalRegistry {
             for(long device:island.physicalIds()){if(fixedDevice(device))continue;Long holder=owners.get(device);if(holder!=null&&affected.contains(holder))partsOf.computeIfAbsent(holder,x->new HashSet<>()).add(k);}
         }
         var split=new HashSet<Long>();partsOf.forEach((holder,parts)->{if(parts.size()>1)split.add(holder);});
+        // The heat sides this batch restates (queued again unchanged at a deposit step, Integrity.flushAndRestate), by their
+        // passages' pipe ids: each keeps its line in its replacement, its bore and its law's coefficients aside (batch
+        // 2026-12-01-fouling-step-cold-restart). A placement, a removal, a move or any other edit is not a restate.
+        var restated=new HashSet<Long>();
+        for(var entry:changed.entrySet()) {
+            var before=active.get(entry.getKey());var after=entry.getValue().orElse(null);
+            if(before!=null&&after!=null&&after.device().equals(before.device())&&after.spec().equals(before.spec())&&Integrity.kind(after)==Integrity.Kind.HEAT_SIDE)
+                restated.add(PhysicalFluidTopology.sideIdentity(entry.getKey()));
+        }
         var replacements=new ArrayList<IslandCoordinator.Replacement>();var replacementMembers=new LinkedHashMap<Long,List<Long>>();long nextId=topology.nextIdentity();
         var replacementContacts = new HashMap<Long, Map<PhysicalFluidTopology.BoundaryEnd, PhysicalFluidTopology.Contact>>();
         var replacementPorts=new HashMap<Long,Long>();
@@ -656,7 +665,8 @@ public final class PhysicalRegistry {
             String held=carried>compoundCap?"an island carries at most "+compoundCap+" compounds and water; joined, this one would carry "+carried
                     +": separate its parts to run it":null;
             var own=model.island(compounds);
-            long id=nextId++;replacements.add(new IslandCoordinator.Replacement(id,PassiveNetwork.mintJunctions(IslandSets.onto(island.graph(),model,own,origins),own),own,held));replacementMembers.put(id,island.physicalIds().stream().sorted().toList());
+            var restatedHere=new HashSet<Long>();if(!restated.isEmpty())for(var pipe:island.graph().pipes())if(restated.contains(pipe.id()))restatedHere.add(pipe.id());
+            long id=nextId++;replacements.add(new IslandCoordinator.Replacement(id,PassiveNetwork.mintJunctions(IslandSets.onto(island.graph(),model,own,origins),own),own,held,restatedHere));replacementMembers.put(id,island.physicalIds().stream().sorted().toList());
             for(var node:island.graph().reservoirs())if(DesalterCut.port(node.id())!=null)replacementPorts.put(node.id(),id);
             if (!island.boundaryContacts().isEmpty()) replacementContacts.put(id, island.boundaryContacts());
         }
