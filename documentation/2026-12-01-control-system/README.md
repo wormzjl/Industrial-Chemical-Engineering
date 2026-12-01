@@ -128,6 +128,14 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - 2026-12-01: owner, "Start it": a new sub-thread started on brief 5 (`control-page`, Opus high, its own worktree, cut
   from the batch branch).
 
+- 2026-12-01: the composition sensor's look, from references (an in-process Raman probe's product render, Endress+Hauser
+  Rxn-41, looked at; retractable assemblies through a ball valve and extractive analysers, text only). Three sketched
+  directions shown (`tmp/control-design/analyser-pick.html`). Owner: **A, the retractable lance** (flange, ball valve
+  with its lever, retraction tube, head), and the tap **on the shell's side, in the liquid** (drums: front, low,
+  reachable from the ground; floating-roof tank: its grade-level service area; sphere: a dip probe on the top platform).
+  Cue list: a long slender line; a round flange; a ball valve body with a lever; a retraction tube with two collars and
+  a tie rod; the family's head with the letter A; one cable from the head's bottom entry.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
