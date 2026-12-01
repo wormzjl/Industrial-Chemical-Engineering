@@ -116,6 +116,15 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   statement that a headless world rig exists was the main thread's error: it had searched for the class name and not
   read the tests. Owner, "Merge brief 4": `be6e79e52` merged into the batch branch, no test run on the merge.
 
+- 2026-12-01: owner, "Approve both": D2 and D3. Then four answers (recorded under Open items): volumes at the process
+  temperature and pressure, a dedicated sample tap now, the sheets approved, the reservation waived. Brief 5 written,
+  not sent: the Program page (package 3) for a new sub-thread: the program edit and press payloads on a new wire
+  number, the view's program with the last scan's values, the draft with undo, the diagram, the panel, the palette,
+  the pickers, nine templates, the two forms in `ControlPanelScreen`, the renders from the shipped classes.
+  Found for the composition sensor (*read*): `HydrocarbonModel` already gives each compound's partial molar volume in
+  a phase, so a compound's volume share at process conditions can be `n_i V_i / V_phase`, exact in the model, with no
+  rule for a dissolved gas and no ideal-mixing step. The main thread's choice for package 2, open to the owner's veto.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
