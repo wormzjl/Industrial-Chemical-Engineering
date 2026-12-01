@@ -471,6 +471,10 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   `BuiltInInputs`' shaft channels. *Candidate*, for the thread to confirm first: shaft units and fluid devices share
   one identity space. Not started: the sub-thread waits for the owner's approval.
 
+- 2026-12-02, 00:02: owner, "Start it": brief 8 sent to the live `control-page` thread (Opus high, its own worktree
+  and branch `claude/control-page-5f7d4a`, which first merges the batch branch at `9a6d36e74`). It reports at most
+  every 50 minutes; its branch merges into the batch branch only on the owner's word.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
