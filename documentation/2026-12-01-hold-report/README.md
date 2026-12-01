@@ -3,8 +3,9 @@
 Purpose: a player who meets a held fluid network is pointed to the project's GitHub issues and can write one file that
 holds what a developer needs to replay the hold.
 
-Status: **In progress since 2026-12-01.** Built and tested (`1767f0297`), merged into the batch branch
-`claude/test-world-column-startup-53c7e0` on the owner's word (2026-12-01). Not in main; not seen in a game; no final lane.
+Status: **Merged into `main` 2026-12-01 as 0.38.3, `0c35441bc`, not pushed.** Built and tested (`1767f0297`), the scan
+test's allowed site (`9bef3c2e7`), translated (`f0368c5b4`); final lane at `0442a3fff` with the fouling batch. Not seen
+in a game.
 
 ## Documents
 
@@ -60,3 +61,4 @@ Status: **In progress since 2026-12-01.** Built and tested (`1767f0297`), merged
   screen changed). No tool folder of its own.
 - 2026-12-01: the final lane at `0442a3fff` passed with the fouling batch (its README has the counts): 3750 tests, 0
   failed, 141 GameTests, no new campaign hold. Version 0.38.3 (the owner's choice).
+- 2026-12-01: merged into `main` as 0.38.3 (`0c35441bc`; owner: "main merge"). Not pushed.
