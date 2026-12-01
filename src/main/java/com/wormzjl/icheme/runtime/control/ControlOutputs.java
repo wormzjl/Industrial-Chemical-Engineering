@@ -5,6 +5,7 @@ import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
+import com.wormzjl.icheme.science.machine.ShaftNetwork;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,9 +20,30 @@ final class ControlOutputs {
     /** The handles host {@code host} offers. */
     static List<ControlOutput> channels(FluidWorldAuthority world, ControlHosts hosts, long host) {
         var record = world.registrations().get(host);
+        if (record == null) {
+            // A shaft unit is a host of its own (brief 8): its handles, no fluid device's.
+            var unit = world.shafts().unit(host);
+            if (unit != null) return drive(host, unit.kind());
+        }
         var device = record == null ? null : record.device();
         boolean refluxes = device != null && device.stillPot() && world.stills().refluxes(host);
         return channels(host, device, refluxes, world.columnLoop(host, hosts.columnMaster(host)) != 0);
+    }
+
+    /**
+     * The handles of shaft unit {@code host} of kind {@code kind} (brief 8): a driver's run and set speed (a motor, a creative
+     * motor, a steam turbine, a combustion engine, a gas turbine), and a motor's and a creative motor's casing flow and
+     * discharge pressure; a generator's run and power; none for a shaft, a gearbox, a casing or a Create coupling.
+     */
+    static List<ControlOutput> drive(long host, ShaftNetwork.Kind kind) {
+        return switch (kind) {
+            case MOTOR, CREATIVE_MOTOR -> List.of(ControlOutput.of(host, ControlOutput.Kind.DRIVE_RUN), ControlOutput.of(host, ControlOutput.Kind.DRIVE_SPEED),
+                    ControlOutput.of(host, ControlOutput.Kind.DRIVE_FLOW), ControlOutput.of(host, ControlOutput.Kind.DRIVE_PRESSURE));
+            case STEAM_TURBINE, COMBUSTION_ENGINE, GAS_TURBINE ->
+                    List.of(ControlOutput.of(host, ControlOutput.Kind.DRIVE_RUN), ControlOutput.of(host, ControlOutput.Kind.DRIVE_SPEED));
+            case GENERATOR -> List.of(ControlOutput.of(host, ControlOutput.Kind.GENERATOR_RUN), ControlOutput.of(host, ControlOutput.Kind.GENERATOR_POWER));
+            case SHAFT, GEARBOX, CASING, CREATE_COUPLING -> List.of();
+        };
     }
 
     /**

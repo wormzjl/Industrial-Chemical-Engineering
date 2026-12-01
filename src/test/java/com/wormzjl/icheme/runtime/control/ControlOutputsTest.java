@@ -91,6 +91,32 @@ class ControlOutputsTest {
         assertEquals(List.of(), kinds(ControlOutputs.channels(HOST, null, false, false)));
     }
 
+    @Test
+    void eachShaftUnitKindOffersItsHandles() {
+        var drive = List.of(ControlOutput.Kind.DRIVE_RUN, ControlOutput.Kind.DRIVE_SPEED);
+        var pump = List.of(ControlOutput.Kind.DRIVE_RUN, ControlOutput.Kind.DRIVE_SPEED, ControlOutput.Kind.DRIVE_FLOW, ControlOutput.Kind.DRIVE_PRESSURE);
+        var expected = new java.util.EnumMap<com.wormzjl.icheme.science.machine.ShaftNetwork.Kind, List<ControlOutput.Kind>>(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.class);
+        for (var kind : com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.values()) expected.put(kind, List.of());
+        expected.put(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR, pump);
+        expected.put(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR, pump);
+        expected.put(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.STEAM_TURBINE, drive);
+        expected.put(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.COMBUSTION_ENGINE, drive);
+        expected.put(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.GAS_TURBINE, drive);
+        expected.put(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.GENERATOR, List.of(ControlOutput.Kind.GENERATOR_RUN, ControlOutput.Kind.GENERATOR_POWER));
+        for (var e : expected.entrySet()) {
+            var offered = ControlOutputs.drive(HOST, e.getKey());
+            assertEquals(e.getValue(), kinds(offered), e.getKey() + ": a casing, a gearbox, a shaft and a Create coupling offer none");
+            for (var o : offered) {
+                assertEquals(HOST, o.host());
+                assertTrue(o.kind().shaft());
+            }
+        }
+        assertEquals(com.wormzjl.icheme.science.control.Dimension.SPEED, ControlOutput.of(HOST, ControlOutput.Kind.DRIVE_SPEED).dimension());
+        assertEquals(com.wormzjl.icheme.science.control.Dimension.POWER, ControlOutput.of(HOST, ControlOutput.Kind.GENERATOR_POWER).dimension());
+        for (var kind : ControlOutput.Kind.values())
+            assertEquals(kind.name().startsWith("DRIVE_") || kind.name().startsWith("GENERATOR_"), kind.shaft(), kind.name());
+    }
+
     static ControlSettings settings(Sensor.Unit unit, ControlSettings.Action action) {
         return new ControlSettings("LC-1", true, new UUID(9, 9), HOST, unit, 1, action);
     }

@@ -244,6 +244,8 @@ final class ControlLaw implements ProgramRun.Plant {
             case STILL_REFLUX -> value(output, plans.reflux(host));
             // A diverter stays where it was set; a column without a plan runs at its own set rate.
             case DIVERTER_OUTLET, COLUMN_FEED -> null;
+            // A shaft unit's handles take orders from brief 8's step 2.
+            case DRIVE_RUN, DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_RUN, GENERATOR_POWER -> null;
         };
     }
 
@@ -378,6 +380,8 @@ final class ControlLaw implements ProgramRun.Plant {
             case STILL_FIRING -> Decision.stillFiring(output, value);
             case STILL_REFLUX -> Decision.stillReflux(output, value);
             case COLUMN_FEED -> Decision.columnFeed(output, unit, value);
+            // A shaft unit's handles take orders from brief 8's step 2.
+            case DRIVE_RUN, DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_RUN, GENERATOR_POWER -> Decision.noSetpoint(ProgramRun.NO_SUCH_HANDLE);
         };
     }
 

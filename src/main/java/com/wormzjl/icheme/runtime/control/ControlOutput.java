@@ -32,12 +32,29 @@ public record ControlOutput(UUID id, long host, Kind kind) {
         /** A batch still's reflux ratio (+Infinity closed). */
         STILL_REFLUX(Dimension.NUMBER),
         /** A running column's feed rate, mol/s. */
-        COLUMN_FEED(Dimension.NUMBER);
+        COLUMN_FEED(Dimension.NUMBER),
+        /** A driver's run: armed to run (1) or stopped (0) (brief 8). */
+        DRIVE_RUN(Dimension.STATE),
+        /** A driver's set speed, rpm at its own shaft. */
+        DRIVE_SPEED(Dimension.SPEED),
+        /** A motor's or a creative motor's regulated casing's flow, m3/s: mode REGULATE_FLOW with this target. */
+        DRIVE_FLOW(Dimension.VOLUME_FLOW),
+        /** A motor's or a creative motor's regulated casing's discharge pressure, Pa: mode REGULATE_PRESSURE with this target. */
+        DRIVE_PRESSURE(Dimension.PRESSURE),
+        /** A generator's run: takes load (1) or none (0). */
+        GENERATOR_RUN(Dimension.STATE),
+        /** The most electric power a generator gives, W. */
+        GENERATOR_POWER(Dimension.POWER);
 
         final Dimension dimension;
 
         Kind(Dimension dimension) {
             this.dimension = dimension;
+        }
+
+        /** Whether it is a shaft unit's handle, a drive's or a generator's (brief 8): its write is an order, not a law. */
+        public boolean shaft() {
+            return ordinal() >= DRIVE_RUN.ordinal();
         }
     }
 

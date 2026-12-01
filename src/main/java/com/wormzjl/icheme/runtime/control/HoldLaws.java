@@ -75,6 +75,8 @@ final class HoldLaws implements Scan.Regulator {
             case COLUMN_FEED -> column(sp.value());
             case VALVE_MASS_FLOW, VALVE_VOLUME_FLOW, VALVE_PRESSURE -> valve(pv.value(), sp.value());
             case VALVE_SWITCH, DIVERTER_OUTLET -> throw new IllegalStateException("No hold acts on " + output.kind());
+            // A shaft unit's handles take their laws from brief 8's step 3.
+            case DRIVE_RUN, DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_RUN, GENERATOR_POWER -> refusal(ProgramRun.NO_SUCH_HANDLE);
         };
     }
 
