@@ -272,6 +272,9 @@ public class DeviceTourTest {
             assertTrue(DeviceTour.TABS.contains(matcher.group(1)), matcher.group(1) + " is in DeviceTour.TABS");
         }
         assertTrue(found >= DeviceTour.TABS.size(), "the screen's tabs are read: " + found);
+        // The tabs that open another screen are added from DeviceTour.DOORS, apart from the pages.
+        assertTrue(source.contains("DeviceTour.DOORS"), "the screen adds its door tabs from DeviceTour.DOORS");
+        for (var door : DeviceTour.DOORS) assertFalse(DeviceTour.TABS.contains(door), door + " is a door, not a page");
     }
 
     @Test

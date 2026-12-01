@@ -4,8 +4,9 @@ Purpose: one control system for sensors, actuators, local controllers, the DCS a
 every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
 substation; a graphical Program page; a tutorial chapter.
 
-Status: **In progress since 2026-12-01.** Briefs 1 to 6 are merged into the batch branch: the core model (1 to 4), the
-Program page (5), the composition sensor's sample tap and readings (6). Nothing of the batch has run in a world. Every
+Status: **In progress since 2026-12-01.** Briefs 1 to 7 are merged into the batch branch: the core model (1 to 4), the
+Program page (5), the composition sensor's sample tap and readings (6), a valve's own controller (7, package 4's
+first part). Nothing of the batch has run in a world. Every
 decision D1 to D9 has the owner's word (plan section 15).
 
 Lane: flowsheet and control (`runtime/control`, the new `science/control`). Class of brief 1: STRUCTURE.
@@ -438,6 +439,21 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   a DCS as `LC-` and eight hex digits, not its valve's ID, and its own screen does not name its valve. Brief 7's
   branch is final; its merge waits for the owner's word.
 
+- 2026-12-01 (the `control-page` thread's own line): brief 7 (a valve's own controller, package 4 part 1) built on
+  `claude/control-page-5f7d4a`, one commit a step: `5df05f9ea` `Panel.host`, `ControlFacts.hosted`, the corpus image
+  `control-7-hosted` (format 7 kept); `7c1c16563` one bus endpoint (`ControlHosts.endpoint`); `3dddc2e0f` HAND, AUTO
+  and REMOTE (a box wins: `ControlService.yielding`, "HELD BY <box>"); `f49e0882d` 32 blocks (`Program.BUILT_IN_LIMIT`);
+  `a0aeac56a` `control_host` (`ControlNetwork.HostOpen`, `ControlService.openHosted`); `3546d7c70` and `6386d0a81` the
+  screens (the valve's Overview | Control | Program, sheet 08 rendered at 464x254 and 320x240 and looked at; one column
+  where sheet 09 drew two); `fe23c905a` `HostedValveGameTests` (compiled, not run); this line and the code guide.
+  Every step's picks run recorded and saved (private map); no final lane, no dev client. Open to the owner's veto: a
+  DCS lists a valve's controller opened and never enabled as an off row; the automated shutoff valve hosts one where
+  its source is `ON_OFF` and its sensor is not a column's (read as "no equipment works it").
+
+- 2026-12-01, 23:53: owner, "Merge brief 7": `claude/control-page-5f7d4a` at `bea1229f0` merged into the batch
+  branch. One conflict, in this file's history (both sides' lines kept); the code merged by itself. The main, test and
+  GameTest sources of the merged tree compile; no test run on the merge.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -450,6 +466,12 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - Every decision D1 to D9 has the owner's word (2026-12-01; the plan's section 15). From them, still to do: the DCS's
   Trends page (D9), whose sheet is drawn and shown before its brief; the worked cases from real practice (D6) in the
   tutorial chapter.
+- A valve's own controller (brief 7, merged): `HostedValveGameTests` is compiled only and nothing ran in a client.
+  For package 4's next part: on a running column's boundary valve the client still shows the Control and Program
+  tabs, and a press opens nothing; an unnamed valve controller shows on a DCS as `LC-` and eight hex digits, not its
+  valve's ID, and its own screen does not name its valve; a DCS lists a valve controller that was opened and never
+  enabled as an off row. Later parts: drives and the generator's chain; heat units and the pages whose set points
+  become handles.
 - The Program page (brief 5, merged): nothing of it has run in a client, the box selection's round trip least of all;
   `ControlProgramPage` is tested only through the logic moved into `ProgramSession`; edit rights are the simple form's
   (`mayBuild`), and a CHANGED answer cannot tell no access from a moved program without a new server word (review

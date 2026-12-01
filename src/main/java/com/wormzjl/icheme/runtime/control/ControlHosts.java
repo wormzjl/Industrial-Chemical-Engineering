@@ -481,14 +481,70 @@ final class ControlHosts {
         return busRevision;
     }
 
+    /**
+     * Panel {@code panel}'s bus endpoint (brief 7): a box's, a console's (and an alarm beacon's, or any id that is no panel) is
+     * its own id, its socket's; a built-in controller's is its host's equipment port, null where the host has none. Every
+     * reach of a panel goes through it.
+     */
+    UUID endpoint(UUID panel) {
+        var p = facts.panel(panel);
+        if (p == null || !p.hosted()) return panel;
+        var port = equipmentPorts.get(aliases.getOrDefault(p.host(), p.host()));
+        return port == null ? null : port.id();
+    }
+
+    /** The bus sockets panel {@code panel}'s endpoint reaches, its own among them; none for a built-in controller with no port. */
+    Set<UUID> reached(UUID panel) {
+        var end = endpoint(panel);
+        return end == null ? Set.of() : bus().connected(end);
+    }
+
+    /** Whether panel {@code from}'s endpoint reaches panel {@code to}'s (a DCS and the boxes on its bus). */
+    boolean reaches(UUID from, UUID to) {
+        return within(reached(from), to);
+    }
+
+    /**
+     * Whether panel {@code panel}'s endpoint is among {@code reached} (a set {@link #reached} gave, often immutable): false for a
+     * built-in controller whose host has no socket, never a lookup of null.
+     */
+    boolean within(Set<UUID> reached, UUID panel) {
+        var end = endpoint(panel);
+        return end != null && reached.contains(end);
+    }
+
+    /** The host whose own controller panel {@code panel} is, or 0. */
+    private long ownHost(UUID panel) {
+        var p = facts.panel(panel);
+        return p == null ? 0 : p.host();
+    }
+
+    /** Whether {@code host} is {@code own} or one of its aliases. */
+    private boolean same(long own, long host) {
+        return own != 0 && aliases.getOrDefault(host, host) == aliases.getOrDefault(own, own);
+    }
+
+    /** Whether {@code controller} reaches host {@code host}: by its bus endpoint, or, a built-in controller, its own host always. */
     boolean wired(UUID controller, long host) {
+        if (same(ownHost(controller), host)) return true;
+        var end = endpoint(controller);
+        if (end == null) return false;
         for (var entry : columnMembers.entrySet())
             if (entry.getValue().contains(host)) {
                 var primary = equipmentPorts.get(entry.getKey());
-                if (primary != null && bus().connected(controller, primary.id())) return true;
+                if (primary != null && bus().connected(end, primary.id())) return true;
             }
         var port = equipmentPorts.get(aliases.getOrDefault(host, host));
-        return port != null && bus().connected(controller, port.id());
+        return port != null && bus().connected(end, port.id());
+    }
+
+    /** The hosts whose sockets panel {@code panel}'s bus reaches, and a built-in controller's own host, cable or not. */
+    Set<Long> busHosts(UUID panel) {
+        var end = endpoint(panel);
+        var out = new HashSet<Long>(end == null ? Set.of() : bus().hosts(end, facts::port));
+        long own = ownHost(panel);
+        if (own != 0) out.add(own);
+        return out;
     }
 
     /**
@@ -532,7 +588,7 @@ final class ControlHosts {
      * The hosts a controller's bus reaches, with the aliases of each unit and a column's members.
      */
     Set<Long> visibleHosts(UUID controller) {
-        var hostIds = new HashSet<>(bus().hosts(controller, facts::port));
+        var hostIds = busHosts(controller);
         for (var a : aliases.entrySet())
             if (hostIds.contains(a.getValue())) hostIds.add(a.getKey());
         for (var entry : columnMembers.entrySet())
@@ -566,6 +622,29 @@ final class ControlHosts {
     PhysicalFluidTopology.Position columnMaster(long host) {
         var binding = bindings.get(host);
         return binding != null && binding.shape().kind() == EquipmentShape.Kind.COLUMN ? binding.origin() : null;
+    }
+
+    /**
+     * Whether a device of control {@code control} may host a controller of its own (brief 7): a control valve that
+     * {@link ValveSignal#exempt} does not exempt (no equipment or column works it), or an automated shutoff valve that no
+     * column works. Nothing else in this part.
+     */
+    static boolean hostsController(Object control) {
+        return control instanceof FlowControl.ControlValve valve && BuiltInHosts.valve(valve.source(), valve.sensor());
+    }
+
+    /** {@link #hostsController(Object)} of device {@code device}; false for none. */
+    static boolean hostsController(PhysicalFluidTopology.Device device) {
+        return device != null && hostsController(device.control());
+    }
+
+    /**
+     * Whether registered host {@code host} may hold a controller of its own now: its law allows one, and no running column
+     * works it as a boundary valve (its law stays the player's there, but the column sets its flow).
+     */
+    boolean hostsController(long host) {
+        var r = world.registrations().get(host);
+        return r != null && hostsController(r.device()) && !world.columnBoundary(host);
     }
 
     /** The data port registered for an equipment host, or null. */

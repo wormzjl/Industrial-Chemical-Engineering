@@ -69,6 +69,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         }
 
         @Override
+        public void overview() {
+            ControlPanelScreen.this.overview();
+        }
+
+        @Override
         public void simple() {
             page = "loop";
             door.reset();
@@ -430,6 +435,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                     ControlColumns.choices(
                             tr("control.output"),
                             tags(row, "outputs").stream()
+                                    // A device's own controller acts on its own handles only (brief 7).
+                                    .filter(t -> row.getLong("host") == 0 || t.getLong("id") == row.getLong("host"))
                                     .map(
                                             t ->
                                                     new ControlColumns.Choice(
@@ -466,6 +473,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                         ? tr("control.pending")
                         : !d.reply.isBlank() ? d.reply : row.getString("status");
         if (state.isBlank()) state = tr("control.waiting");
+        // A device's own controller says who holds its handles: Hand, Auto or Remote (brief 7).
+        var mode = mode(row);
+        if (mode != null) state = mode + ". " + state;
         var variable =
                 input == null
                         ? ControlColumns.Variable.UNKNOWN
@@ -491,10 +501,30 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         return loop;
     }
 
-    /** The simple form's page keys (brief 5), with the drop to the form pending or refused. */
+    /** The simple form's page keys (brief 5), with the drop to the form pending or refused; a device's own controller's tabs (brief 7). */
     private List<Column.Row> pageKeys(CompoundTag row) {
-        return com.wormzjl.icheme.client.gui.control.ProgramPage.simpleKeys(ControlProgramPage.runs(row), program.simpleNote(), program.simpleNoteRefused(),
-                ControlPanelScreen::tr);
+        return com.wormzjl.icheme.client.gui.control.ProgramPage.simpleKeys(row.getLong("host") != 0, ControlProgramPage.runs(row), program.simpleNote(),
+                program.simpleNoteRefused(), ControlPanelScreen::tr);
+    }
+
+    /** A device's own controller's Overview tab (brief 7): the server opens the device's page again. */
+    private void overview() {
+        var row = selected();
+        if (row != null && row.getLong("host") != 0) ControlNetwork.openHost(menu.containerId, row.getLong("host"), true);
+    }
+
+    /**
+     * The mode word of a device's own controller (brief 7): its host's handles' modes as the view lists them, HAND, AUTO or
+     * REMOTE; null for a box.
+     */
+    private String mode(CompoundTag row) {
+        long host = row.getLong("host");
+        if (host == 0) return null;
+        var modes = new ArrayList<String>();
+        for (var t : tags(row, "outputs"))
+            if (t.getLong("id") == host)
+                for (var h : t.getList("handles", 10)) modes.add(((CompoundTag) h).getString("mode"));
+        return tr("control.mode." + com.wormzjl.icheme.client.gui.control.ProgramPage.mode(modes));
     }
 
     private static String sensorHint(CompoundTag input) {
@@ -886,6 +916,10 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 }
             program.opened(entered);
         } else if (key.equals("page:simple")) return;
+        else if (key.equals("page:overview")) {
+            overview();
+            return;
+        }
         else if (key.equals("on") || key.equals("off")) {
             if (d == null || !menu.player().mayBuild()) return;
             d.changed();

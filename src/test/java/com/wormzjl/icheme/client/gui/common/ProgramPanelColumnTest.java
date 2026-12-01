@@ -122,12 +122,15 @@ class ProgramPanelColumnTest {
                 for (int family = 0; family < BlockKinds.Family.values().length; family++)
                     ProgramPage.keys(l, new ProgramPage.State(page, true, family, 0, true, true, true, false, true, "°C", "kPa", "/h"), texts);
             ProgramPage.keys(l, new ProgramPage.State(ProgramPage.Page.PROGRAM, true, 0, 0, true, true, true, false, false, "°C", "kPa", "/h"), texts);
+            ProgramPage.keys(l, new ProgramPage.State(ProgramPage.Page.PROGRAM, true, 0, 0, true, true, true, false, true, "°C", "kPa", "/h", true), texts);
         }
         for (var kind : BlockKinds.Kind.values()) texts.get(kind.key());
         for (var d : Dimension.values()) texts.get("control.program.dimension." + d.name().toLowerCase(java.util.Locale.ROOT));
         for (var key : List.of("on", "off", "push", "bad", "pick_reading", "pick_handle", "press_pending", "drop_pending", "drop_refused", "unwired"))
             texts.get("control.program." + key);
         ProgramPage.simpleKeys(true, "note", true, texts);
+        ProgramPage.simpleKeys(true, true, "note", true, texts);
+        for (var mode : List.of("HAND", "AUTO", "REMOTE")) texts.get("control.mode." + mode);
         assertEquals(Set.of(), texts.missing);
         assertTrue(texts.asked.size() > 150, "the cases ask for the page's texts: " + texts.asked.size());
     }
@@ -195,19 +198,51 @@ class ProgramPanelColumnTest {
                 assertTrue(l.glass().h() >= 20 && l.glass().bottom() < l.palette().y(), "the glass above the palette at " + w + "x" + h);
                 assertTrue(l.palette().bottom() < l.footer(), "the palette above the footer at " + w + "x" + h);
                 for (var page : ProgramPage.Page.values())
-                    for (boolean editor : new boolean[] {true, false}) {
-                        var keys = ProgramPage.keys(l, new ProgramPage.State(page, editor, 2, 0, true, true, true, true, true, "°C", "kPa", "/h"), texts);
+                    for (boolean editor : new boolean[] {true, false})
+                        for (boolean hosted : new boolean[] {false, true}) {
+                        var keys = ProgramPage.keys(l, new ProgramPage.State(page, editor, 2, 0, true, true, true, true, true, "°C", "kPa", "/h", hosted), texts);
                         var page_ = new Rect(0, 0, l.w(), l.h());
                         var seen = new java.util.HashSet<String>();
                         for (var k : keys) {
-                            String what = k.key() + " " + page + (editor ? "" : " reader") + " at " + w + "x" + h;
+                            String what = k.key() + " " + page + (editor ? "" : " reader") + (hosted ? " hosted" : "") + " at " + w + "x" + h;
                             assertTrue(seen.add(k.key()), what + ": one key a widget");
                             assertTrue(k.rect().inside(page_), what + ": inside the page");
                             assertTrue(M.width(k.text()) <= k.rect().w() - 4, what + ": its word fits: " + k.text());
                             for (var o : keys) if (o != k) assertFalse(k.rect().overlaps(o.rect()), what + " over " + o.key());
+                            // The title row's keys stand apart: at least 4 px between neighbours (a device's own controller has five).
+                            if (k.rect().y() == 29)
+                                for (var o : keys)
+                                    if (o != k && o.rect().y() == 29 && o.rect().x() >= k.rect().right())
+                                        assertTrue(o.rect().x() - k.rect().right() >= 4, what + " touches " + o.key());
                         }
                     }
             }
+    }
+
+    @Test
+    void aDevicesOwnControllerLeadsWithItsDevicesTabs() {
+        var texts = new HeatControlColumnTest.Recording("gui.icheme.");
+        for (var size : SIZES) {
+            var l = ProgramPage.layout(size[0], size[1]);
+            var keys = ProgramPage.keys(l, new ProgramPage.State(ProgramPage.Page.PROGRAM, true, 0, 0, false, false, false, false, true, "°C", "kPa", "/h", true), texts);
+            assertEquals(List.of("page:overview", "page:simple", "page:program"), keys.subList(0, 3).stream().map(ProgramPage.Key::key).toList());
+            assertEquals("Control", keys.get(1).text(), "the simple form is named Control");
+            var box = ProgramPage.keys(l, new ProgramPage.State(ProgramPage.Page.PROGRAM, true, 0, 0, false, false, false, false, true, "°C", "kPa", "/h"), texts);
+            assertEquals("page:simple", box.getFirst().key(), "a control box has no Overview");
+        }
+        var simple = ProgramPage.simpleKeys(true, false, null, false, texts);
+        var row = (Column.Buttons) simple.getFirst();
+        assertEquals(List.of("page:overview", "page:simple", "page:program"), row.buttons().stream().map(Column.Button::key).toList());
+        assertTrue(row.buttons().get(1).latched(), "Control is the page shown");
+        var box = (Column.Buttons) ProgramPage.simpleKeys(false, false, null, false, texts).getFirst();
+        assertEquals(List.of("page:simple", "page:program"), box.buttons().stream().map(Column.Button::key).toList());
+    }
+
+    @Test
+    void theModeIsWhoHoldsTheHandles() {
+        assertEquals("HAND", ProgramPage.mode(List.of()));
+        assertEquals("AUTO", ProgramPage.mode(List.of("AUTO", "HAND")));
+        assertEquals("REMOTE", ProgramPage.mode(List.of("AUTO", "REMOTE")), "a box holding any of the valve's handles");
     }
 
     /** A canvas that keeps nothing: the palette's painting for its returned tiles. */

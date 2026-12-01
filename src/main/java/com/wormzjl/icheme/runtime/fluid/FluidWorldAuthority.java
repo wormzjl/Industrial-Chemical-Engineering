@@ -1746,6 +1746,11 @@ public final class FluidWorldAuthority implements AutoCloseable {
         for(var u:topology.columns().values())if(u.running()){var s=u.station(com.wormzjl.icheme.science.plant.column.Port.FEED,0);if(s!=null&&s.valve()==output)return u.id();}
         return 0;
     }
+    /** Whether {@code valve} is a running column's boundary valve, at any port: the column works it whatever its own law (brief 7). */
+    public boolean columnBoundary(long valve){
+        owned();for(var u:topology.columns().values())if(u.running())for(var s:u.stations())if(s.valve()==valve)return true;
+        return false;
+    }
     /** The molar mass column unit {@code unit}'s feed inlet meters by, kg/mol, or NaN (W6.3). */
     public double columnFeedMolarMass(long unit){owned();return columns.feedMolarMass(unit);}
     /** The feed boundary valve of column unit {@code unit}, or 0 (W6.3). */

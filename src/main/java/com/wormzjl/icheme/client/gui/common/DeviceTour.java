@@ -26,6 +26,12 @@ public final class DeviceTour {
             "datasheet", "safety_valve", "performance");
 
     /**
+     * The tabs that open another screen instead of a page here: a valve's own controller's Control and Program (brief 7,
+     * {@code control_host}). The screen never shows them as its page, so they have no tour of their own.
+     */
+    public static final List<String> DOORS = List.of("control", "program");
+
+    /**
      * The Overview's door layouts, by what leads the device column ({@code DeviceColumn.Input.lead}) and what the glass
      * draws: a batch still (with a column and its condenser: its reflux valve), a fluid converter, a cooling tower, a heat
      * unit's side, a built pump whose glass draws its curve, the other movers (pumps and compressors), a control valve, a

@@ -81,7 +81,9 @@ final class ControlPublication {
 
     /**
      * The handles a host offers, as an output entry of the view lists them (brief 5): each {@code {kind}}, and where a box holds
-     * it now its {@code holder} id and {@code holderName} (its name, else its {@link #controllerId}).
+     * it now its {@code holder} id and {@code holderName} (its name, else its {@link #controllerId}); and its {@code mode}
+     * (brief 7): {@code HAND} where no panel holds it (the registry setting acts), {@code AUTO} where its host's own built-in
+     * controller does, {@code REMOTE} where a control box does (or another host's built-in controller).
      */
     static ListTag handles(List<ControlOutput> channels, Map<ControlService.Claim, ControlFacts.Panel> holders) {
         var list = new ListTag();
@@ -94,9 +96,16 @@ final class ControlPublication {
                 var name = holder.settings().name();
                 tag.putString("holderName", name.isBlank() ? controllerId(holder.id()) : name);
             }
+            tag.putString("mode", mode(output, holder));
             list.add(tag);
         }
         return list;
+    }
+
+    /** Who holds handle {@code output}: {@code holder} null HAND, its host's own built-in controller AUTO, else REMOTE. */
+    static String mode(ControlOutput output, ControlFacts.Panel holder) {
+        if (holder == null) return "HAND";
+        return holder.hosted() && holder.host() == output.host() ? "AUTO" : "REMOTE";
     }
 
     void watch(ControlPanelMenu menu) {
@@ -130,11 +139,7 @@ final class ControlPublication {
 
     /** Adds the hosts each watched menu's bus reaches: the publication shows their readings. */
     void watchedHosts(Set<Long> needed) {
-        for (var menu : watchers)
-            for (var id : hosts.bus().connected(menu.panel())) {
-                var p = facts.port(id);
-                if (p != null && p.host() > 0) needed.add(p.host());
-            }
+        for (var menu : watchers) needed.addAll(hosts.busHosts(menu.panel()));
     }
 
     void publish(Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
@@ -330,11 +335,7 @@ final class ControlPublication {
      * whose reading is 1, by label, with its equipment's place. Read from the readings this publication already took.
      */
     private ListTag alarms(UUID owner, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
-        var reached = new HashSet<Long>();
-        for (var id : hosts.bus().connected(owner)) {
-            var port = facts.port(id);
-            if (port != null && port.host() > 0) reached.add(port.host());
-        }
+        var reached = hosts.busHosts(owner);
         var out = new ListTag();
         sensors.values().stream()
                 .filter(s -> s.kind() == Sensor.Kind.ALARM && s.role().startsWith("ALARM:") && reached.contains(s.key().host()))
@@ -360,7 +361,7 @@ final class ControlPublication {
         var controllers = new ListTag();
         var station = facts.panel(owner);
         if (station == null) return root;
-        var connected = hosts.bus().connected(owner);
+        var connected = hosts.reached(owner);
         var visible =
                 facts.panels().stream()
                         .filter(
@@ -368,14 +369,15 @@ final class ControlPublication {
                                         !p.dcs()
                                                 && (p.id().equals(owner)
                                                         || station.dcs()
-                                                                && connected.contains(p.id())))
+                                                                && hosts.within(connected, p.id())))
                         .sorted(Comparator.comparing(p -> p.position().toShortString()))
                         .toList();
-        // Who holds each handle now, for the pickers' "held by" (brief 5).
-        var holders = holders(facts.panels(), facts.heldPanels(), host -> {
+        // Who holds each handle now, for the pickers' "held by" (brief 5); a built-in controller that yields to a box holds none.
+        java.util.function.LongPredicate stillPot = host -> {
             var r = world.registrations().get(host);
             return r != null && r.device().stillPot();
-        });
+        };
+        var holders = holders(facts.panels(), ControlService.stopped(facts.panels(), facts.heldPanels(), stillPot, hosts::hostsController), stillPot);
         for (var p : visible) {
             // A box's saved record: its settings and, where it holds one, its program's saved form ("program").
             var row = p.save();

@@ -76,6 +76,9 @@ final class ControlProgramPage {
         /** Shows the simple form's page. */
         void simple();
 
+        /** A device's own controller (brief 7): opens its device's page again. */
+        void overview();
+
         void close();
 
         /** Asks the server for device page {@code page} of the box's readings and outputs. */
@@ -149,6 +152,12 @@ final class ControlProgramPage {
         return row != null && row.contains("program", Tag.TAG_COMPOUND);
     }
 
+    /** The most blocks box {@code row}'s program may hold: a built-in controller's 32 (its row names its host), a box's 128. */
+    static int limit(@Nullable CompoundTag row) {
+        return row != null && row.getLong("host") != 0 ? com.wormzjl.icheme.science.control.Program.BUILT_IN_LIMIT
+                : com.wormzjl.icheme.science.control.Program.LIMIT;
+    }
+
     /** Whether the box holds a program, as every row says: what the simple form reads. */
     static boolean runs(@Nullable CompoundTag row) {
         return row != null && row.getBoolean("holdsProgram");
@@ -175,6 +184,7 @@ final class ControlProgramPage {
             sub = ProgramPage.Page.PROGRAM;
             fitted = false;
         }
+        editor().limit(limit(row));
         if (selected != null && editor().draft().node(selected) == null) selected = null;
     }
 
@@ -348,7 +358,7 @@ final class ControlProgramPage {
         // A box with no program yet shows its loop as a draft: Apply makes it the box's program.
         boolean draft = b().dirty() || running() == null && !editor().draft().nodes().isEmpty();
         return new ProgramPage.State(sub, editing(), family, first, editor().canUndo(), editor().canRedo(), draft, session.applying(), runs(row),
-                u.temperature().symbol(), u.pressure().symbol(), u.time().unit(""));
+                u.temperature().symbol(), u.pressure().symbol(), u.time().unit(""), row.getLong("host") != 0);
     }
 
     /** Builds the page's widgets at {@code left}, {@code top}: the frame's keys, the panel's or the list's widgets. */
@@ -546,7 +556,7 @@ final class ControlProgramPage {
         String words = state.isEmpty() ? tr("control.waiting") : state.replace('_', ' ');
         if (!b.seen()) return tr("control.waiting");
         int n = editor().draft().nodes().size();
-        String count = tr(ProgramPage.KEY + "count", n, com.wormzjl.icheme.science.control.Program.LIMIT);
+        String count = tr(ProgramPage.KEY + "count", n, limit(row));
         if (b.dirty()) return tr(ProgramPage.KEY + "draft", count);
         if (running() == null) return tr(ProgramPage.KEY + "none", count);
         return words + ". " + count;
@@ -771,6 +781,10 @@ final class ControlProgramPage {
                 return;
             }
             case "page:program" -> sub = ProgramPage.Page.PROGRAM;
+            case "page:overview" -> {
+                host.overview();
+                return;
+            }
             case "templates" -> sub = sub == ProgramPage.Page.TEMPLATES ? ProgramPage.Page.PROGRAM : ProgramPage.Page.TEMPLATES;
             case "clear" -> {
                 if (editor().replace(new ProgramDraft(editor().draft().enabled(), List.of(), List.of()))) {

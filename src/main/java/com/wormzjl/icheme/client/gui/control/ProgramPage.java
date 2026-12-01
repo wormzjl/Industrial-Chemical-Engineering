@@ -75,21 +75,36 @@ public final class ProgramPage {
     /**
      * What the frame's keys show: the page; whether the player may edit; the palette's family and its first tile (the tiny
      * palette's step); undo and redo; whether the draft differs from the running program; whether an Apply waits for its answer
-     * (Apply stays usable); whether the box holds a program; the display keys' words.
+     * (Apply stays usable); whether the box holds a program; the display keys' words; whether the panel is a device's own
+     * controller (brief 7: its page keys are the device's tabs, Overview, Control and Program).
      */
     public record State(Page page, boolean editor, int family, int first, boolean undo, boolean redo, boolean draft, boolean pending,
-                        boolean program, String temperature, String pressure, String time) {}
+                        boolean program, String temperature, String pressure, String time, boolean hosted) {
+        /** A control box's page. */
+        public State(Page page, boolean editor, int family, int first, boolean undo, boolean redo, boolean draft, boolean pending,
+                     boolean program, String temperature, String pressure, String time) {
+            this(page, editor, family, first, undo, redo, draft, pending, program, temperature, pressure, time, false);
+        }
+    }
 
     /** Every key the frame shows in {@code state}, at {@code l}. */
     public static List<Key> keys(Layout l, State s, HeatControlColumn.Texts t) {
         var out = new ArrayList<Key>();
         boolean tiny = l.tiny();
-        int tw = tiny ? 56 : 84;
+        // A device's own controller has three page keys: at the least window they narrow to 52 so the title row keeps 4 px between keys (sheet 08).
+        int tw = tiny ? s.hosted() ? 52 : 56 : 84;
         // The page keys at the title row's foot: Simple and Program; the Program page's own keys at the right.
         // A reader goes back to the simple form too: only a builder's press drops a program.
-        out.add(new Key("page:simple", t.get(KEY + "simple"), new Rect(10, 29, tw, 18), Skin.Press.REST, false,
+        // A device's own controller (brief 7): its device's tabs, Overview first, the simple form named Control.
+        int px = 10;
+        if (s.hosted()) {
+            out.add(new Key("page:overview", t.get(KEY + "overview"), new Rect(px, 29, tw, 18), Skin.Press.REST, false, t.get(KEY + "overview.hint")));
+            px += tw + 4;
+        }
+        out.add(new Key("page:simple", t.get(KEY + (s.hosted() ? "control" : "simple")), new Rect(px, 29, tw, 18), Skin.Press.REST, false,
                 t.get(KEY + (s.program() ? "simple.drop_hint" : "simple.hint"))));
-        out.add(new Key("page:program", t.get(KEY + "program"), new Rect(14 + tw, 29, tw, 18),
+        px += tw + 4;
+        out.add(new Key("page:program", t.get(KEY + "program"), new Rect(px, 29, tw, 18),
                 s.page() == Page.PROGRAM ? Skin.Press.CURRENT : Skin.Press.REST, false, t.get(KEY + "program.hint")));
         int kw = tiny ? 60 : 64, x = l.w() - 10 - 2 * kw - 4;
         out.add(new Key("templates", t.get(KEY + "templates"), new Rect(x, 29, kw, 18),
@@ -143,13 +158,31 @@ public final class ProgramPage {
      * refused ({@code refused}, red).
      */
     public static List<Column.Row> simpleKeys(boolean holds, @Nullable String note, boolean refused, HeatControlColumn.Texts t) {
+        return simpleKeys(false, holds, note, refused, t);
+    }
+
+    /**
+     * As {@link #simpleKeys(boolean, String, boolean, HeatControlColumn.Texts)}; for a device's own controller ({@code hosted},
+     * brief 7) the keys are its device's tabs: Overview, Control (latched) and Program.
+     */
+    public static List<Column.Row> simpleKeys(boolean hosted, boolean holds, @Nullable String note, boolean refused, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
-        rows.add(new Column.Buttons(List.of(
-                new Column.Button("page:simple", t.get(KEY + "simple"), true, t.get(KEY + "simple.hint"), true),
-                new Column.Button("page:program", t.get(KEY + "program"), true, t.get(KEY + "program.hint")))));
+        var keys = new ArrayList<Column.Button>();
+        if (hosted) keys.add(new Column.Button("page:overview", t.get(KEY + "overview"), true, t.get(KEY + "overview.hint")));
+        keys.add(new Column.Button("page:simple", t.get(KEY + (hosted ? "control" : "simple")), true, t.get(KEY + "simple.hint"), true));
+        keys.add(new Column.Button("page:program", t.get(KEY + "program"), true, t.get(KEY + "program.hint")));
+        rows.add(new Column.Buttons(keys));
         if (note != null) rows.add(new Column.Paragraph(note, refused ? Palette.RED : Palette.WARN));
         if (holds) rows.add(new Column.Paragraph(t.get(KEY + "runs_program"), Palette.WARN));
         return rows;
+    }
+
+    /**
+     * The mode word of a device's own controller (brief 7), from its host's handles' modes as the view lists them: REMOTE
+     * where a box holds one, else AUTO where its own controller does, else HAND (the registry setting acts).
+     */
+    public static String mode(java.util.Collection<String> modes) {
+        return modes.contains("REMOTE") ? "REMOTE" : modes.contains("AUTO") ? "AUTO" : "HAND";
     }
 
     /** The units' tray under the footer's display keys. */

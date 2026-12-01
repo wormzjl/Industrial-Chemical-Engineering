@@ -1,5 +1,7 @@
 import com.wormzjl.icheme.client.gui.common.ControlColumns;
+import com.wormzjl.icheme.client.gui.common.DeviceColumn;
 import com.wormzjl.icheme.client.gui.common.DialogColumns;
+import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
@@ -23,6 +25,7 @@ import com.wormzjl.icheme.science.control.Dimension;
 import com.wormzjl.icheme.science.control.Program;
 import com.wormzjl.icheme.science.control.ProgramCompiler;
 import com.wormzjl.icheme.science.display.DisplayUnit;
+import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -103,6 +106,71 @@ final class ControlPageSheets {
                     "Sheet 07, shipped: the Templates page at " + px, List.of(
                             "Use replaces the draft with the template, one undo step. The yellow parts are still to pick; Apply refuses until each is picked."));
         }
+        valveSheets(out);
+    }
+
+    /**
+     * Sheet 08 (brief 7 step 6): a level valve's three tabs, Overview | Control | Program, at 464 by 254 and 320 by 240. The Overview
+     * is FluidDeviceScreen's page (DeviceColumn's rows, FluidGuiLayout's tabs); Control and Program are the control panel screen on
+     * the valve's own controller (ProgramPage.simpleKeys and keys with the hosted tabs, ControlColumns.loop, ProgramPage's page).
+     */
+    static void valveSheets(Path out) throws Exception {
+        for (var size : new int[][] {{464, 254}, {320, 240}}) {
+            int w = size[0], h = size[1];
+            String px = w + "x" + h;
+            SimulatorPrototypes.both(out, "08-valve-overview-" + px, w, h, (d, s) -> valveOverview(d),
+                    "Sheet 08, shipped: a level valve's Overview at " + px + ", with its Control and Program tabs", List.of(
+                            "A control valve no equipment works, or an automated shutoff valve, gains Control and Program. Each opens the control panel screen on the valve's own controller (control_host); Overview there comes back here."));
+            var simple = ControlColumns.layout(w + 8, h + 8, false);
+            SimulatorPrototypes.both(out, "08-valve-control-" + px, simple.width(), simple.height(), (d, s) -> valveControl(d),
+                    "Sheet 08, shipped: the valve's Control tab at " + px, List.of(
+                            "The Simple page of the valve's own controller: its first row is Overview | Control | Program, its state leads with the mode (Hand, Auto, Remote). One column: sheet 09 drew two."));
+            SimulatorPrototypes.both(out, "08-valve-program-" + px, w, h, (d, s) -> page(d, valveProgram(), TEXTS.get("control.built_in"), true),
+                    "Sheet 08, shipped: the valve's Program tab at " + px, List.of(
+                            "The same editor as a control box's, with Overview before its tabs and " + Program.BUILT_IN_LIMIT + " blocks at most."));
+        }
+    }
+
+    /** The valve's Overview as FluidDeviceScreen draws it: title, the three tabs, the status, the door column (Sensor, Valve, Readings). */
+    static void valveOverview(GuiPrototypes.Door d) {
+        d.title("Control valve");
+        d.name("LV-0020", true);
+        String[] tabs = {"fluid.overview", "fluid.control", "fluid.program"};
+        var slots = FluidGuiLayout.tabs(d.w, tabs.length);
+        for (int i = 0; i < tabs.length; i++)
+            d.skin.button(d.c, new Rect(slots.get(i).x(), 29, slots.get(i).width(), 18), TEXTS.get(tabs[i]), i == 0 ? Skin.Press.CURRENT : Skin.Press.REST, false);
+        d.status("Holding 3.42 kg/s for LIC-0020.", Palette.ACCENT);
+        // The valve's own Sensor group lists what ValveSignal.choices sends: its pressure probes and flowmeters, "<label> / <KIND>".
+        // None is selected: the valve's own law stands open and its own controller (Auto) holds the level through its plan.
+        var lead = DeviceColumn.sensors(List.of(new DeviceColumn.SensorChoice("FT-0021 / FLOW", null, false, DeviceColumn.SENSOR_KEY + FLOW)), true, GuiPrototypes.TEXTS);
+        var in = new DeviceColumn.Input(TopologyCompiler.Kind.VALVE, true, false, true, "bar", "°C", "/s", DeviceColumn.Valve.UNCONFIGURED,
+                new DeviceColumn.Opening(0.43, "CONTROLLING"), false, null, null, lead, null,
+                List.of(GuiPrototypes.meter("temperature", "64.6", "°C"), GuiPrototypes.meter("throughput", "3.42", "kg/s")), null, null);
+        GuiPrototypes.device(d, in, DeviceColumn.rows(in, GuiPrototypes.TEXTS), Map.of());
+        SimulatorPrototypes.unitFooter(d, "Apply");
+    }
+
+    /** The Control tab: the control panel screen's Simple page on the valve's own controller, in Auto. */
+    static void valveControl(GuiPrototypes.Door d) {
+        var layout = ControlColumns.layout(d.w + 8, d.h + 8, false);
+        d.skin.title(d.c, 10, 10, TEXTS.get("control.built_in"));
+        var rows = new ArrayList<Column.Row>(ProgramPage.simpleKeys(true, false, null, false, TEXTS));
+        rows.addAll(ControlColumns.loop(new ControlColumns.View(true, "%", "m", false, "L-0007 Hot tank level", "49.6",
+                "LV-0020 " + TEXTS.get(ProgramReadings.kindKey(ControlOutput.Kind.VALVE_MASS_FLOW)),
+                TEXTS.get("control.mode." + ProgramPage.mode(List.of("AUTO"))) + ". CONTROLLING", true, ControlColumns.Variable.LEVEL), null, true,
+                (k, a) -> TEXTS.get(k, a)));
+        column(d, rows, layout.areas().getFirst(), Map.of("name", "LIC-0020", "target", "50.0"));
+        var footer = DialogColumns.footer(d.w, d.h, 2);
+        d.skin.button(d.c, footer.get(0), TEXTS.get("control.close"), Skin.Press.REST, false);
+        d.skin.button(d.c, footer.get(1), TEXTS.get("control.apply"), Skin.Press.PRIMARY, false);
+    }
+
+    /** The Program tab: the level loop ProgramTemplates.loop builds on the valve's own handle, its hold selected. */
+    static Scene valveProgram() {
+        var d = ProgramTemplates.loop(LEVEL, Dimension.LEVEL_SHARE, 50, ControlOutput.of(20, ControlOutput.Kind.VALVE_MASS_FLOW), false);
+        var v = values(ProgramTemplates.PV, 49.6, Dimension.LEVEL_SHARE, ProgramTemplates.SP, 50, Dimension.LEVEL_SHARE, ProgramTemplates.HOLD, 3.42, Dimension.MASS_FLOW);
+        return new Scene("LIC-0020", d, d, v, true, ProgramTemplates.HOLD, null, ProgramPage.Page.PROGRAM, 0, 0, false,
+                TEXTS.get("control.mode.AUTO") + ". CONTROLLING. " + TEXTS.get(ProgramPage.KEY + "count", d.nodes().size(), Program.BUILT_IN_LIMIT), Palette.ACCENT, true);
     }
 
     static List<String> notes01() {
@@ -226,12 +294,17 @@ final class ControlPageSheets {
 
     /** The Program page or the Templates page of {@code s}, as ControlProgramPage.draw and its widgets draw it. */
     static void page(GuiPrototypes.Door d, Scene s) {
+        page(d, s, "Control Box", false);
+    }
+
+    /** As {@link #page(GuiPrototypes.Door, Scene)} titled {@code title}; {@code hosted}: a device's own controller, its Overview key first. */
+    static void page(GuiPrototypes.Door d, Scene s, String title, boolean hosted) {
         var c = d.c;
         var m = d.m;
         var l = ProgramPage.layout(d.w + 8, d.h + 8);
-        d.skin.title(c, 10, 10, "Control Box");
+        d.skin.title(c, 10, 10, title);
         var state = new ProgramPage.State(s.sub(), s.editor(), s.family(), 0, s.dirty(), false, s.dirty(), false, true, UNITS.temperature().symbol(),
-                UNITS.pressure().symbol(), UNITS.time().unit(""));
+                UNITS.pressure().symbol(), UNITS.time().unit(""), hosted);
         ProgramPage.paintFrame(c, d.skin, m, l, s.status(), s.tone());
         if (s.sub() == ProgramPage.Page.TEMPLATES) {
             column(d, ProgramPickers.templates(s.template(), TEXTS), l.list(), Map.of());
