@@ -13,6 +13,7 @@ Batch `2026-12-01-equipment-visual-refinements`, branch `claude/equipment-visual
 | 5 | The desalter's transformer looks too bare | Built: bushing housing, skid, cover and lugs, two radiator banks, conservator, relay pipe, breather |
 | 6 | Safety signs where they belong, suggested first with drawings | Options S-A, S-B, S-C redrawn on real placement and reach (owner's note); owner to pick |
 | 8 | The desalter's head seam glitches when aimed at | Built: the outline's rims drawn outside the shell (read, test added) |
+| 9 | Drums and columns: outline across the head | Built: vessels on the units' outline framework (`RoundOutline`; read, tests added) |
 | 7 | Data and FE sockets made the same everywhere, suggested first with drawings | Options K-A, K-B, K-C drawn (K-A recommended: every gland in reach); owner to pick |
 
 Tests: none run yet. The owner's dev client was running the whole session (AGENTS.md: no test suite then). Main and test sources compile (`compileTestJava`). The drawings tool compiled and rendered every changed kind.
@@ -60,6 +61,14 @@ Expected: the highlight (the whole structure's outline, `EquipmentClient.highlig
 What the code did: a unit's round body (`ProcessUnit.round`) outlined each rim as a 24-step circle inscribed in the body's radius. The shell is drawn with `ProcessUnit.sides(d)` facets (48 on the 3.5 m desalter) at another phase, so the ring's chord middles stood about 1 cm under the shell surface (r cos(pi/24) against r cos(pi/48)): hidden between its corners, visible near them, a jagged band. Every unit with a round body shared it (76 calls of `round`).
 
 Change: the rim circumscribes the circle, 48 steps at r / cos(pi/48): every point of it on or outside any drawn polygon of radius r, its corners 0.21 % of r out (3.7 mm on the desalter). Silhouette lines were already on the true circle (on or outside the facets) and are unchanged. Only the highlight lines move; no mesh, cell or layout. Test: `ShapeRasterizerTest.aUnitsRoundRimNeverDipsUnderItsShell` (the old rim fails it); compiled, not run (dev client). Not seen in game.
+
+## 9. Drums' and columns' outlines over their heads (read)
+
+Owner, 2026-12-01, with a screenshot of a drum seen from below: "equipment like drum and column has weird outline like this, try use the same outline framework": a line across the head.
+
+What the code did: a vessel's silhouette (`ShapeRasterizer` `Geometry.silhouette`) drew two meridians at the shell vertices nearest the tangent points, from the vessel's foot over the top head to its apex. Over a head the silhouette is not on that meridian, so seen from below or close the line cut across the dome; from inside the cross-section it drew only the rim nearer the eye, an inscribed n-gon on the surface.
+
+Change: one framework, `RoundOutline`, for the units and the vessels: a round body's rims at its ends as fixed edges, circumscribing the circle (item 8), and its two silhouette lines between them at the exact tangent points; nothing over a head. A vessel registers its shell from tangent line to tangent line (at its outer radius, a column's cladding) and, with a skirt, the skirt from its base plate to the bottom tangent (silhouette only; the base ring stays as it was). `ProcessUnit.round` and `ProcessUnit.silhouette` call the same helper. Only highlight lines move. Tests: `outlineFollowsTheViewer` (now exact angles, lines from tangent to tangent), new `aDrumsOutlineRimsItsTangentLinesAndCrossesNoHead`; compiled, not run (dev client). Not seen in game.
 
 ## 6 and 7. Options for the owner
 

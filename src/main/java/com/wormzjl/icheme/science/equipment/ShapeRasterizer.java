@@ -2070,9 +2070,9 @@ public final class ShapeRasterizer {
         }
 
         /**
-         * The meridians on the silhouette seen from a box point: where the line from the eye touches the shell's
-         * cross-section, at the shell vertices nearest the two tangent points; from inside that cross-section (looking
-         * along the axis) the shell's rim at the tangent line nearer the eye.
+         * The silhouette seen from a box point ({@link RoundOutline}, as a unit's round bodies): the two lines along the
+         * shell between its tangent lines, and along a skirt, where the sight lines touch them; nothing over a head, and
+         * nothing from inside the cross-section (the rims, fixed edges, show the body there).
          */
         void silhouette(double[] eye, List<double[]> out) {
             var e = transform.local(eye);
@@ -2082,25 +2082,11 @@ public final class ShapeRasterizer {
                 for (var l : lines) segment(out, new double[]{l[0], l[1], l[2]}, new double[]{l[3], l[4], l[5]});
                 return;
             }
-            double dx = e[0] - axis, dz = e[2] - axis, d = Math.sqrt(dx * dx + dz * dz);
-            if (d <= outer) {
-                double y = e[1] >= (shape.bottomTangent() + shape.topTangent()) / 2 ? shape.topTangent() : shape.bottomTangent();
-                for (int i = 0; i < n; i++) segment(out, shell(i, y), shell(i + 1, y));
-                return;
-            }
-            double towards = DeterministicMath.atan2(dz, dx), spread = DeterministicMath.acos(outer / d);
-            for (double angle : new double[]{towards - spread, towards + spread})
-                meridian(Math.floorMod((int) Math.round(angle * n / (2 * Math.PI)), n), out);
-        }
-
-        /** Meridian {@code i} from the vessel's foot (a skirt's base, or the bottom apex) over the top head to its apex. */
-        private void meridian(int i, List<double[]> out) {
-            double yB = shape.bottomTangent(), yT = shape.topTangent();
-            var points = new ArrayList<double[]>();
-            if (shape.skirt()) points.add(ring(i, EquipmentShape.PLATE));
-            else for (int k = bottomRings.length - 1; k >= 0; k--) points.add(head(bottomRings, i, k, yB, -1));
-            for (int k = 0; k < rings.length; k++) points.add(head(rings, i, k, yT, 1));
-            for (int p = 0; p + 1 < points.size(); p++) segment(out, points.get(p), points.get(p + 1));
+            var lines = new ArrayList<double[]>();
+            var centre = new double[]{axis, 0, axis};
+            RoundOutline.silhouette(centre, 1, shape.bottomTangent(), shape.topTangent(), outer, e, lines);
+            if (shape.skirt()) RoundOutline.silhouette(centre, 1, EquipmentShape.PLATE, shape.bottomTangent(), radius, e, lines);
+            for (var l : lines) segment(out, new double[]{l[0], l[1], l[2]}, new double[]{l[3], l[4], l[5]});
         }
 
         private List<double[]> buildEdges() {
@@ -2119,6 +2105,9 @@ public final class ShapeRasterizer {
             if (unit != null) for (var edge : unit.edges()) segment(segments, new double[]{edge[0], edge[1], edge[2]}, new double[]{edge[3], edge[4], edge[5]});
             if (shape.skirt())
                 for (int i = 0; i < n; i++) segment(segments, rim(i, plate), rim(i + 1, plate));
+            // The shell's rims at its tangent lines (RoundOutline, as a unit's round bodies), outside its drawn polygon.
+            if (unit == null)
+                RoundOutline.rims(new double[]{axis, 0, axis}, 1, shape.bottomTangent(), shape.topTangent(), outer, (p, q) -> segment(segments, p, q));
             double deck = ground + plate;
             for (double c : saddles) {
                 double y0 = c - EquipmentShape.SADDLE_WIDTH / 2, y1 = c + EquipmentShape.SADDLE_WIDTH / 2;

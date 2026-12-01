@@ -1010,8 +1010,9 @@ class ShapeRasterizerTest {
 
     @Test
     void outlineFollowsTheViewer() {
-        // Owner report 2026-10-16: a fixed meridian down the drum's front cut it in half. The silhouette's two meridians
-        // stand where the sight lines touch the shell, within a facet of φ ± acos(R / d), and turn with the viewer.
+        // Owner report 2026-10-16: a fixed meridian down the drum's front cut it in half. The silhouette's two lines stand
+        // where the sight lines touch the shell, at φ ± acos(R / d), and turn with the viewer; they run between the tangent
+        // lines and never over a head (owner, 2026-12-01: "weird outline" across a drum's head; RoundOutline).
         var standing = drum(3, 4, Orientation.VERTICAL, Heading.EAST, 4);
         double a = standing.axis(), facet = 360.0 / standing.facets();
         for (double[] eye : new double[][]{{0, -20}, {20, 0}, {-14, 14}}) {
@@ -1019,7 +1020,7 @@ class ShapeRasterizerTest {
             var p = standing.transform().point(new double[]{a + eye[0], 3, a + eye[1]});
             var meridians = new java.util.ArrayList<Double>();
             for (var s : ShapeRasterizer.outline(standing, p[0], p[1], p[2]))
-                if (Math.abs(s[4] - s[1]) >= standing.tangentLength()) {
+                if (Math.abs(s[4] - s[1]) >= standing.tangentLength() - 1e-9) {
                     var f = standing.transform().local(new double[]{s[0], s[1], s[2]});
                     meridians.add(Math.toDegrees(Math.atan2(f[2] - a, f[0] - a)));
                 }
@@ -1541,5 +1542,28 @@ class ShapeRasterizerTest {
             assertTrue(middle >= r - 1e-7, "a rim chord's middle " + middle + " m from the axis, under the shell's " + r + " m");
         }
         assertTrue(rims >= 96, "both rims found: " + rims);
+    }
+
+    /** A drum's outline has the units' framework: rims at its tangent lines outside its shell, no line over a head. */
+    @Test
+    void aDrumsOutlineRimsItsTangentLinesAndCrossesNoHead() {
+        var standing = drum(3, 4, Orientation.VERTICAL, Heading.EAST, 4);
+        double a = standing.axis(), r = standing.outerRadius(), yB = standing.bottomTangent(), yT = standing.topTangent();
+        int rims = 0;
+        for (double[] eye : new double[][]{{a + 20, 1, a}, {a, yT + 6, a}, {a - 3, -2, a + 3}}) {
+            var w = standing.transform().point(eye);
+            for (var s : ShapeRasterizer.outline(standing, w[0], w[1], w[2])) {
+                var p = standing.transform().local(new double[]{s[0], s[1], s[2]});
+                var q = standing.transform().local(new double[]{s[3], s[4], s[5]});
+                double rp = Math.hypot(p[0] - a, p[2] - a), rq = Math.hypot(q[0] - a, q[2] - a);
+                if (rp > 1.05 * r || rq > 1.05 * r) continue; // the skirt's base ring, nozzle flanges
+                if (Math.abs(p[1] - q[1]) > 1.2) assertTrue(Math.max(p[1], q[1]) <= yT + 1e-9, "an outline line above the top tangent line, over the head: " + java.util.Arrays.toString(s));
+                if (Math.abs(p[1] - q[1]) < 1e-9 && (Math.abs(p[1] - yB) < 1e-9 || Math.abs(p[1] - yT) < 1e-9)) {
+                    rims++;
+                    assertTrue(Math.hypot((p[0] + q[0]) / 2 - a, (p[2] + q[2]) / 2 - a) >= r - 1e-7, "a rim chord under the shell");
+                }
+            }
+        }
+        assertTrue(rims >= 3 * 96, "both rims from every eye: " + rims);
     }
 }

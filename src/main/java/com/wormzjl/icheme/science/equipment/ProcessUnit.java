@@ -772,22 +772,7 @@ public final class ProcessUnit {
 
     /** The round bodies' outlines seen from frame point {@code eye}: the two lines along each body where it turns away. */
     void silhouette(double[] eye, List<double[]> out) {
-        for (var r : rounds) {
-            int ax = (int) r[3], u = (ax + 1) % 3, v = (ax + 2) % 3;
-            double radius = r[4], du = eye[u] - r[u], dv = eye[v] - r[v], d = Math.sqrt(du * du + dv * dv);
-            if (d <= radius) continue;
-            double towards = DeterministicMath.atan2(dv, du), spread = DeterministicMath.acos(radius / d);
-            for (double angle : new double[]{towards - spread, towards + spread}) {
-                double[] p = {r[0], r[1], r[2]}, q = {r[0], r[1], r[2]};
-                p[u] += radius * DeterministicMath.cos(angle);
-                p[v] += radius * DeterministicMath.sin(angle);
-                q[u] = p[u];
-                q[v] = p[v];
-                p[ax] = r[5];
-                q[ax] = r[6];
-                out.add(new double[]{p[0], p[1], p[2], q[0], q[1], q[2]});
-            }
-        }
+        for (var r : rounds) RoundOutline.silhouette(new double[]{r[0], r[1], r[2]}, (int) r[3], r[5], r[6], r[4], eye, out);
     }
 
     static boolean within(Map<Long, List<Solid>> cells, List<Solid> large, double[] p) {
@@ -2332,24 +2317,7 @@ public final class ProcessUnit {
     /** A round body along frame axis {@code axis} through {@code centre} (its {@code axis} coordinate unused), from {@code lo} to {@code hi}. */
     void round(double[] centre, int axis, double lo, double hi, double r) {
         rounds.add(new double[]{centre[0], centre[1], centre[2], axis, r, lo, hi});
-        // The rim circumscribes the circle (its chords' middles at r): every point of it stands on or just outside the
-        // body's drawn polygon, whatever its facets and phase. A rim inscribed in r, 24 steps, dipped about 1 cm under a
-        // 48-facet shell between its corners, and the highlight drew it as a broken dark band (owner, 2026-12-01: the
-        // desalter's head seam "had some glitch when being pointed at"). 48 steps: its corners 0.21 % of r past the circle.
-        int u = (axis + 1) % 3, v = (axis + 2) % 3, steps = 48;
-        double rim = r / DeterministicMath.cos(Math.PI / steps);
-        for (double at : new double[]{lo, hi})
-            for (int k = 0; k < steps; k++) {
-                double a0 = 2 * Math.PI * k / steps, a1 = 2 * Math.PI * (k + 1) / steps;
-                double[] p = centre.clone(), q = centre.clone();
-                p[axis] = at;
-                q[axis] = at;
-                p[u] += rim * DeterministicMath.cos(a0);
-                p[v] += rim * DeterministicMath.sin(a0);
-                q[u] += rim * DeterministicMath.cos(a1);
-                q[v] += rim * DeterministicMath.sin(a1);
-                segment(p, q);
-            }
+        RoundOutline.rims(centre, axis, lo, hi, r, this::segment);
     }
 
     /**
