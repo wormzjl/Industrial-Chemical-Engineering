@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.equipment.Mesh.Frame;
 import com.wormzjl.icheme.science.equipment.Mesh.Material;
 import com.wormzjl.icheme.science.equipment.ProcessUnit.Solid;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
+import com.wormzjl.icheme.science.math.DeterministicMath;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -191,17 +192,17 @@ final class DesalterDesign extends UnitDesign {
         double z = start[2], xw = boxes.getFirst()[0], dx = start[0] - a, rise = start[1] + .1, from;
         var up = new java.util.ArrayList<double[]>();
         up.add(start.clone());
-        if (Math.abs(dx) < ring && y - Math.sqrt(ring * ring - dx * dx) >= rise) from = Math.atan2(-Math.sqrt(ring * ring - dx * dx), dx);
+        if (Math.abs(dx) < ring && y - Math.sqrt(ring * ring - dx * dx) >= rise) from = DeterministicMath.atan2(-Math.sqrt(ring * ring - dx * dx), dx);
         else {
             // The shell's underside is lower than the case's top here: up clear of the case, then across to the shell.
-            from = Math.asin(Math.clamp((rise - y) / ring, -1, 1));
+            from = DeterministicMath.asin(Math.clamp((rise - y) / ring, -1, 1));
             up.add(new double[]{start[0], rise, z});
         }
-        double to = Math.acos(Math.clamp((xw - a) / ring, -1, 1));
+        double to = DeterministicMath.acos(Math.clamp((xw - a) / ring, -1, 1));
         int steps = Math.max(2, (int) Math.ceil((to - from) / Math.toRadians(10)));
         for (int i = 0; i <= steps; i++) {
             double phi = from + (to - from) * i / steps;
-            up.add(new double[]{a + ring * Math.cos(phi), y + ring * Math.sin(phi), z});
+            up.add(new double[]{a + ring * DeterministicMath.cos(phi), y + ring * DeterministicMath.sin(phi), z});
         }
         double crown = up.getLast()[1];
         var sorted = new java.util.ArrayList<>(boxes);

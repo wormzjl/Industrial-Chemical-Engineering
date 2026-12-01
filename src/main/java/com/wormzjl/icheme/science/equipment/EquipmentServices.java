@@ -629,7 +629,7 @@ public final class EquipmentServices {
                 mesh.disc(new Frame(p.at(d + LID, a * (w - SCREW_INSET), b * (h - SCREW_INSET)), n, new double[] {0, 1, 0}),
                         SCREW, .0004, 6, 1, Material.BOLT_FACE);
         var tag = p.box(d + LID, d + LID + TAG, -TAG_HALF_WIDTH, TAG_HALF_WIDTH, h - TAG_DROP - TAG_HALF_HEIGHT, h - TAG_DROP + TAG_HALF_HEIGHT);
-        mesh.box(lo(tag), hi(tag), ALL_FACES & ~(1 << (front ^ 1)), Material.SHAFT);
+        mesh.box(lo(tag), hi(tag), ALL_FACES & ~(1 << (front ^ 1)), Material.GAUGE_SCALE);
         // The rain hood over the top, past the front and both sides, and its front lip.
         var hood = p.box(-d, d + HOOD_OVER, -w - HOOD_OVER, w + HOOD_OVER, h, h + HOOD);
         mesh.box(lo(hood), hi(hood), ALL_FACES, Material.SERVICE_CASE);
