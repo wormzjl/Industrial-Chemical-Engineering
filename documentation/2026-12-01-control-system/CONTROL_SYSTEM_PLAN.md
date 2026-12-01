@@ -132,8 +132,8 @@ Sources: [Rosemount FOUNDATION Fieldbus blocks manual](https://s1-auth.emerson.c
   The saved setting stays underneath and resumes when the holder lets go, as today.
 - **Quality.** GOOD or BAD (no cable, no signal, unavailable, unit mismatch). BAD passes through math blocks. A handle
   written BAD takes its **fail action**: hold the last value (default), go to a set value, or release to HAND.
-- **Program.** Blocks, wires and block memory, owned by one controller. One per control box (at most 64 blocks), one
-  per built-in controller (at most 16). Compiled at Apply: every input wired or defaulted, dimensions agree, no loop
+- **Program.** Blocks, wires and block memory, owned by one controller. One per control box (at most 128 blocks), one
+  per built-in controller (at most 32; owner, D8). Compiled at Apply: every input wired or defaulted, dimensions agree, no loop
   without a memory block. A program that does not compile is refused with the block named; the last good one keeps
   running.
 - **Hosts.** A control box. Equipment with a built-in controller: control valve, shutoff valve, motor, creative motor,
@@ -285,10 +285,11 @@ A built-in controller in AUTO holds its own handles. A control box that writes o
 - **Tags**: up to four channels a sensor. A channel is one number: a compound's fraction in a phase or overall, a
   phase's share of the whole, or a solute tag's content (sulfur, salt, water cut). Basis mol, mass or vol; unit
   fraction, shown as % or ppm. A loop or an alarm takes a channel as any tag.
-- **Volume basis** (simplification S1, for approval): a phase's share by the phase volumes the state holds, exact. A
-  compound's volume share inside a gas equals its mole share. Inside a liquid it is the ideal mix of the pure liquids'
-  volumes; excess volume is ignored, typically under 3 % for hydrocarbon mixtures (*candidate*: the pure liquid volume
-  must be available from the package without a flash).
+- **Volume basis** (owner, 2026-12-01; it replaces S1): volumes at the process temperature and pressure. A phase's
+  share by the phase volumes the state holds, exact. A compound's volume in a phase, rule B: its moles times the
+  equation of state's partial molar volume, for every compound but water; water takes the rest of the phase's volume,
+  which also holds the model's water volume correction. One property evaluation a phase a reading, none for a mole,
+  mass or phase-share channel.
 - **No analyser delay** (S2): a real chromatograph answers in minutes; this one reads the committed state.
 - Format: `Sensor.Kind` gains a kind and the accessory facts a sensor's channel list, absent meaning none.
 
@@ -329,8 +330,16 @@ A built-in controller in AUTO holds its own handles. A control box that writes o
 2. **Filter changeover.** `Subtract` (inlet pressure − outlet pressure), or the filter's own drop channel. `Compare`
    above the target. `Latch`, reset by an `Entry` push button on the DCS. The latch opens the standby pair of shutoff
    valves and, through `Not`, closes the duty pair. `Alarm` "FILTER CHANGED".
-3. **Furnace set point by a linear correlation.** `Tag` (the correlated measurement) to `Linear` to `Limit` to the
-   heater's outlet temperature handle. The request's sentence stops at "with": the measurement is the owner's to name.
+3. **A set point by a linear correlation: the pressure-compensated temperature** (owner, 2026-12-01: "I'm only making
+   an example, research about real control cases"). A tray temperature shows composition only at one pressure, so real
+   columns hold a temperature corrected to a base pressure by a straight line: `Tag` (column pressure) to `Linear`
+   (slope in K per bar, about 3 K/bar at a light column's top) gives the correction, `Add` puts it on the operator's
+   `Entry`, and the `Hold` on the tray temperature takes that as its set point and writes the reflux flow handle. The
+   furnace of the request follows the same pattern where its outlet temperature must follow the flash zone's pressure:
+   `Tag` to `Linear` to `Limit` to the heater's outlet temperature handle. Real fired heaters (sources in the batch
+   README): the outlet temperature controller sets a fuel flow or pressure controller, feed flow feeds forward, and
+   low and high fuel pressure overrides act through low and high selectors (`Min`, `Max`); in the game the heater's
+   native law does the firing, so the case shows the selectors on a valve pair (case 1).
 4. **A column on a downstream level.** `Tag` (level %) to one `Table` per set point (feed rate, reflux ratio, draws,
    pumparounds), each to its column handle. One Apply a scan (section 5).
 5. **Cascade**: `Hold` (tray temperature) writes a reflux flow handle. **Ratio**: wash water = 5 % of the crude flow at
@@ -346,7 +355,10 @@ Proposed inside this batch: signal quality and fail actions; handle modes and on
 buttons on the DCS; latches with reset; timers; a totalizer; a ramp; loops across islands; standard alarms with
 priorities; templates; one editor at a time; block limits; a rate limit on column set points; the power tags.
 
-Proposed as later batches, not built here: trends on the DCS; sequences (`Sequence` block); copying a program onto an
+Pulled into this batch by the owner (D9, 2026-12-01): trends on the DCS (a page that plots chosen tags over time; a
+history store on the server and a display packet; its sheet is drawn and shown first).
+
+Proposed as later batches, not built here: sequences (`Sequence` block); copying a program onto an
 item; redstone in and out of a control box; forcing a tag for a test; rated design pressure and trips (its own
 package, owner 2026-11-24).
 
@@ -360,7 +372,7 @@ package, owner 2026-11-24).
 - **Accessory facts**: a new sensor kind and its channels, with defaults. **Fluid facts**: no field changes meaning;
   `ShaftUnit.Settings.mode` and the valve's `sensor` stay and are read as HAND values.
 - **Wire**: the control packets change freely (no compatibility work).
-- **Cost.** A scan is one pass over at most 64 blocks of plain arithmetic, run only on change. Counters, not timing:
+- **Cost.** A scan is one pass over at most 128 blocks of plain arithmetic, run only on change. Counters, not timing:
   scans a round, blocks evaluated, handle writes sent, islands woken by a write.
 - **Results that move.** Package 1 moves code only: every existing loop, as a template program, gives the same plans,
   and every reference stays exact. Later packages state each moved result.
@@ -376,7 +388,7 @@ package, owner 2026-11-24).
 | 3 | Program page and simple form | The editor, the templates, the Control tabs | Hard | yes |
 | 4 | Built-in controllers | Valve, shutoff valve, drives, generator, heat units; search and balance laws for new pairs | Hard | yes |
 | 5 | Substation and power | The equipment kind, power tags, dispatch, shedding | Hard | yes |
-| 6 | DCS pages | Loops, Tags, Handles, Alarms, generated Equipment pages, Power | Standard | yes |
+| 6 | DCS pages | Loops, Tags, Handles, Alarms, generated Equipment pages, Power, Trends (D9) | Standard | yes |
 | 7 | Tutorial and merge | A guide chapter on the control system with the cases as steps; merge preparation | Standard | yes |
 
 Package 1 is built in parts, each with its own brief to one sub-thread. Brief 1 (owner, 2026-12-01: "Build core
@@ -395,11 +407,11 @@ with numbers, pitfalls, test commands) after this design is validated, and its o
 | # | Decision | Recommendation |
 |---|---|---|
 | D1 | The hacks H1 to H6 and H8 (H7 withdrawn) | **Decided 2026-12-01: approved** |
-| D2 | S1: a compound's liquid volume share by ideal mixing | **Decided 2026-12-01: approved** |
+| D2 | S1: a compound's liquid volume share by ideal mixing | Approved 2026-12-01, then **replaced the same day**: volumes at the process temperature and pressure, rule B (section 9) |
 | D3 | S2: no analyser delay | **Decided 2026-12-01: approved** |
-| D4 | S3: a substation with a rated power, no losses | Approve |
+| D4 | S3: a substation with a rated power, no losses | **Decided 2026-12-01: rated power only** |
 | D5 | Control store baseline 7 | **Decided 2026-12-01: approved** |
-| D6 | Case 3: the measurement the furnace set point follows | Owner names it |
+| D6 | Case 3: the measurement the furnace set point follows | **Owner 2026-12-01: an example only, from real control cases.** Case 3 is the pressure-compensated temperature (section 11) |
 | D7 | Links without a cable (a valve on a vessel's nozzle line, a drive on its shaft, a substation on its circuit) | **Decided 2026-12-01: none.** Every link needs a physical connection |
-| D8 | Block limits: 64 a box, 16 built in | Approve |
-| D9 | Later batches of section 12 | Keep later |
+| D8 | Block limits: 64 a box, 16 built in | **Decided 2026-12-01: 128 a box, 32 built in** |
+| D9 | Later batches of section 12 | **Decided 2026-12-01: DCS trends come into this batch; the others stay later** |

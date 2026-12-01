@@ -294,6 +294,27 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   (main, test and GameTest sources). The count of partial volume evaluations is `PartialVolumes.evaluations()` (the
   thread's line above still names the first form's `SolverDiagnostics` counter, which does not exist).
 
+- 2026-12-01, 21:40: the owner's four last decisions. D4: the substation's only limit is its rated power. D8: **128**
+  blocks a box and **32** a built-in controller (the plan had 64 and 16; the Program page is built on 64: the change is
+  sent to `control-page`). D9: **the DCS's trends come into this batch**; the Sequence block, the program copy item,
+  redstone in and out, forcing a tag, and design pressure with trips stay later. D6: "I'm only making an example,
+  research about real control cases": three searches, kept short. What real plants do, with the sources:
+  a fired heater's outlet temperature controller sets a fuel gas flow or pressure controller (a cascade), the feed
+  flow feeds forward, and low and high fuel pressure overrides act through low and high selectors
+  (https://www.chemengonline.com/fired-heaters-best-practices-for-the-control-of-fuel-gas/ ,
+  https://www.thechemicalengineer.com/features/practical-process-control-part-18-fired-heaters-part-2/ );
+  a tray temperature is corrected to a base pressure by a straight line, the pressure-compensated temperature, about
+  3 °C/bar at a column's top in the worked example
+  (https://www.thechemicalengineer.com/features/practical-process-control-part-14-pressure-compensated-temperatures/ ,
+  https://www.ogj.com/home/article/17241555/technology-new-simpler-equations-calculate-pressure-compensated-temperatures );
+  on a crude unit the furnace's outlet temperature is a constrained or economic variable of a multivariable controller
+  and cut points are inferred from the flash zone's temperature, pressure and steam
+  (https://www.ogj.com/general-interest/companies/article/17233746/japan-refiner-implements-crude-unit-multivariable-controller ).
+  Not found: a published scheme that resets a furnace's outlet set point by one straight line. So case 3 of the plan
+  is now the pressure-compensated temperature, the sourced linear correlation, with the furnace as its variant (the
+  outlet set point following the flash zone's pressure, the main thread's reading of the same physics, not a cited
+  scheme). The plan's sections 4, 9, 11, 12, 14 and 15 carry the decisions and rule B.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -303,7 +324,10 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 
 ## Open items
 
-- The owner's decisions D4, D6, D8 and D9 (D1, D2, D3, D5 and D7 decided 2026-12-01).
+- Every decision D1 to D9 has the owner's word (2026-12-01; the plan's section 15). From them, still to do: the
+  block limit of 128 in the model (sent to `control-page`); the DCS's Trends page (D9), whose sheet is drawn and shown
+  before its brief; the worked cases from real practice (D6), below.
+- Still for the owner, with numbers: the output dead band (H4) and a lower floor of the level law's horizon.
 - Composition sensor, the owner's answers of 2026-12-01: the volume basis uses volumes at the **process temperature
   and pressure** (not the catalog's reference density); it mounts on a **dedicated sample tap** on every reservoir
   shape from its first build (not on the temperature taps). The look (A, the lance) and the place (side, in the liquid)
