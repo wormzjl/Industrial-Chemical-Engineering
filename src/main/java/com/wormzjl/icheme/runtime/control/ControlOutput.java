@@ -12,9 +12,9 @@ import java.util.UUID;
  * CONTROL_SYSTEM_PLAN.md section 4). Its identity derives from its host and kind, as an equipment channel's does; it is
  * never saved.
  */
-record ControlOutput(UUID id, long host, Kind kind) {
+public record ControlOutput(UUID id, long host, Kind kind) {
     /** What a handle sets, with its dimension. */
-    enum Kind {
+    public enum Kind {
         /** A control valve's mass flow target. */
         VALVE_MASS_FLOW(Dimension.MASS_FLOW),
         /** A control valve's volume flow target. */
@@ -41,20 +41,20 @@ record ControlOutput(UUID id, long host, Kind kind) {
         }
     }
 
-    ControlOutput {
+    public ControlOutput {
         Objects.requireNonNull(id);
         Objects.requireNonNull(kind);
         if (host <= 0) throw new IllegalArgumentException("Invalid control output");
     }
 
     /** Host {@code host}'s handle of kind {@code kind}. */
-    static ControlOutput of(long host, Kind kind) {
+    public static ControlOutput of(long host, Kind kind) {
         var id = UUID.nameUUIDFromBytes(("icheme:equipment-output:" + host + ":" + kind.name().toLowerCase(Locale.ROOT))
                 .getBytes(StandardCharsets.UTF_8));
         return new ControlOutput(id, host, kind);
     }
 
-    Dimension dimension() {
+    public Dimension dimension() {
         return kind.dimension;
     }
 }
