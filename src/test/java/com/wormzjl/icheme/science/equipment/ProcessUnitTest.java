@@ -978,6 +978,8 @@ class ProcessUnitTest {
         }
         owners.put("FluidizedBedParts", EnumSet.of(Kind.FLUIDIZED_BED_BOILER, Kind.FLUIDIZED_BED_GASIFIER));
         owners.put("HydroprocessingParts", EnumSet.of(Kind.TRICKLE_BED_REACTOR, Kind.EBULLATED_BED_REACTOR));
+        // The external floating-roof tank: the storage tank's, and a liquid converter's process tank from 4 m.
+        owners.put("FloatingRoofParts", EnumSet.of(Kind.TANK, Kind.FLUID_CONVERTER));
         var crossings = new ArrayList<String>();
         for (var file : owners.entrySet()) {
             // The code only: a comment naming another design (a cross-reference in prose) uses none of it.

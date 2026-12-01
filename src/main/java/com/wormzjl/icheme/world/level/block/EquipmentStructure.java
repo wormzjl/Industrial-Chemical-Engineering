@@ -418,7 +418,7 @@ public final class EquipmentStructure {
      * skirt shows its inside lets skylight through ({@link ShapeRasterizer#skylight}).
      */
     static net.minecraft.world.level.block.state.BlockState interior(EquipmentShape shape) {
-        return ModBlocks.EQUIPMENT_INTERIOR.get().defaultBlockState().setValue(EquipmentInteriorBlock.OPEN, shape.kind() == EquipmentShape.Kind.TANK)
+        return ModBlocks.EQUIPMENT_INTERIOR.get().defaultBlockState().setValue(EquipmentInteriorBlock.OPEN, shape.floatingRoof())
                 .setValue(EquipmentInteriorBlock.SKYLIGHT, ShapeRasterizer.skylight(shape));
     }
 

@@ -67,7 +67,7 @@ public final class EquipmentShellBlock extends BaseEntityBlock {
     @Override
     protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos position, CollisionContext context) {
         var solid = getShape(state, level, position, context);
-        if (!(level.getBlockEntity(position) instanceof EquipmentShellBlockEntity shell) || shell.shape() == null || shell.shape().kind() != EquipmentShape.Kind.TANK)
+        if (!(level.getBlockEntity(position) instanceof EquipmentShellBlockEntity shell) || shell.shape() == null || !shell.shape().floatingRoof())
             return solid;
         var world = FloatingRoofs.level(level, context);
         return world == null ? solid : FloatingRoofs.join(solid, FloatingRoofs.of(world).rim(position, world.getGameTime()));

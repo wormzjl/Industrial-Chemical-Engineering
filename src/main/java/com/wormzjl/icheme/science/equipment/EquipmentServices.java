@@ -288,7 +288,7 @@ public final class EquipmentServices {
                 anchor = attempt(() -> mountingPoint(surface, 0, new double[] {0, y, z}, 1, Set.of(Material.SUPPORT), a));
             }
             case TANK -> {
-                double x = TankDesign.Plan.of(size, (int) north.tangentLength()).a() + Math.min(1.7, .65 * size / 2);
+                double x = FloatingRoofParts.Plan.of(size, (int) north.tangentLength()).a() + Math.min(1.7, .65 * size / 2);
                 front = 2;
                 carrier = Set.of(Material.SHELL);
                 anchor = attempt(() -> surface.ray(2, north.transform().point(new double[] {x, y, 0}), -1, Set.of(Material.SHELL)));

@@ -543,13 +543,14 @@ public final class ProcessUnit {
      * height); its deck's top stands {@code deck} over its underside. The rolling ladder, {@code length} long, is drawn
      * level from its {@code pivot} along {@code along} (towards the axis) and turns down about {@code axis} (horizontal,
      * along the gauger's platform) until its foot rests on the runway, which runs {@code runway} along the deck from the
-     * rim. The sight glass stands at {@code glass} (x, z) from {@code glassLow} to {@code glassHigh}, facing {@code facing}.
+     * rim. The sight glass stands at {@code glass} (x, z) from {@code glassLow} to {@code glassHigh}, facing {@code facing}. The
+     * liquid's depth stands over the tank's {@code floor}: grade for a storage tank, the slab's top for a liquid converter's.
      */
     record Floating(double landed, double top, double deck, double[] pivot, double[] along, double[] axis, double length, double runway, double[] glass,
-                    double glassLow, double glassHigh, double[] facing) {
-        /** The roof's underside over the floor for a liquid {@code level} m deep: on the liquid, between its legs' and the fill height. */
+                    double glassLow, double glassHigh, double[] facing, double floor) {
+        /** The roof's underside for a liquid {@code level} m deep over the floor: on the liquid, between its legs' and the fill height. */
         double underside(double level) {
-            return Math.max(landed, Math.min(top, level));
+            return Math.max(landed, Math.min(top, floor + level));
         }
 
         /** The ladder's turn down from level, radians, with its foot on the roof's deck at {@code level}: straight down where it cannot reach. */
