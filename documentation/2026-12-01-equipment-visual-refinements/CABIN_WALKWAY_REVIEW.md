@@ -57,7 +57,50 @@ All cabin ports are on the front face, normal −z. The radiant header boxes sta
 | CONVECTION_OUTLET | 14.5 | 0.4 m over the convection walkway, but 1.6–3.3 m sideways of its front end: **none** in front |
 | CONVECTION_INLET | 16.5 | 2.4 m over the convection walkway (2.0 m on the twin): **none** |
 
-Decks in front of the ports must stand past the front face (z < 0). That is the brief's stop condition, so it went to the parent as a decision with a drawing (`tmp/cabin-walkway/ports-decision.png`): A, a front gallery past the footprint, one per port level, stopping 0.45 m beside each pipe column; B, inside the footprint only (convection landings on the twins); C, move the ports (not this thread's call). Nothing is built for it yet.
+Decks in front of the ports must stand past the front face (z < 0). That is the brief's stop condition, so it went to the parent as a decision with a drawing (`tmp/cabin-walkway/ports-decision.png`): A, a front gallery past the footprint; B, inside the footprint only; C, move the ports. **The owner chose A.**
+
+### The front gallery (second commit)
+
+- `GALLERY` = 1.3 m deep. The hearth, eave and own-level galleries stand from 0.05 m to 1.35 m in front of the most forward port face, on posts.
+- Level, per port (fuel from grade): the highest side walkway level (hearth, side walkway) whose deck top lies 0.3 to 1.5 m under the port. Otherwise the port gets a level of its own, 1.375 m under it, on the port's side of its pipe column, reached by a ladder (walked through, caged above 2.7 m) from the walkway under it.
+- The convection section's two ports are stacked 2 m apart at one column. They share **one deck** across the front header box, at the convection walkway's level and joined flush to both convection walkways. It stands against the header box on brackets off it, with no posts and no ladders. The outlet is 0.38 m over the deck top. The inlet is 2.38 m over it, reached by jumping (owner: "player can jump"). Owner, in this session: the first render of two decks at different heights on 14 m posts "doesn't look good". The owner chose "One deck, brackets", then "One deck 1 m up" (the step beside the inlet fitted only the large heaters), then "Deck at walkway level".
+- Pieces: each gallery leaves out every port column whose block row it fills (its deck's row and its handrail's row). The pieces stop `CLEAR` = 0.06 m short of the column's block faces, because the cells a facet reaches belong to the unit, and the end rails' posts stand half a bar (1/32 m) past the piece. The player's pipe runs straight out between closed piece ends.
+- Joins: each side walkway at a gallery's level comes forward to the gallery's back edge with a piece railed on both edges. Its closed front end opens, or, where a side-step ladder stands at the front, the piece starts beside the ladder. The convection walkways come forward to the header box face.
+- Rails: front edge and closed ends on every piece. The back edge is railed except where the walkways join or a ladder lands, and except along the header box on the convection deck.
+- Supports for the lower galleries: 0.2 m posts from grade at both edges, inside the side walls' lines (the ends over the walkway bands cantilever, clear of the grade climbs at the corners), every 3 m or less, none in a port's column, with a 0.2 m beam under each deck there. Solids and collision come from `platform`, `rails`, `post` and `beam`, as for the back landing.
+
+| Port | SMALLEST 4 × 6 | SINGLE 8 × 16 | twin 8 × 28 | LARGEST 12 × 48 |
+|---|---|---|---|---|
+| FUEL | grade (1.5) | grade | grade | grade |
+| RADIANT_OUTLET | hearth gallery 3 (0.38) | hearth 3 (0.38) | hearth 3, both pieces (0.38) | hearth 3 (0.38) |
+| RADIANT_INLET | own level 5 (1.38), caged ladder from the right hearth walkway | eave gallery 9 (1.38) | eave 9, both pieces (1.38) | eave 13 (1.38) |
+| CONVECTION_OUTLET | convection deck 9 (0.38) | 14 (0.38) | 14 (0.38) | 19 (0.38) |
+| CONVECTION_INLET | convection deck 9 (2.38, jump) | 14 (2.38, jump) | 14 (2.38, jump) | 19 (2.38, jump) |
+
+In brackets: the port's height over the deck top, m. Every port is reached. The convection inlet is above the 0.3 to 1.5 m band; the owner accepts reaching it by jumping.
+
+Drawn extents in the export frame (front port face to the back): all four sizes run from z 0.64, which is 1.36 m in front of the radiant faces at z 2.0. Back ends: SMALLEST 12.24, SINGLE 22.11, CABIN_HEATER 21.11, LARGEST 31.24. The box grows 2 blocks at the front (owner: overhang accepted) and 2 at the back.
+
+Layout rows, revision 4 → 5:
+
+| Row | rev 4 | rev 5 |
+|---|---|---|
+| 4 × 6 | box 9 20 11, shell 531, pipes z −1, terminal 7,1,9 | box 9 20 13, shell 591, pipes z +1, terminal 7,1,11 |
+| 8 × 28 | box 23 26 20, shell 2577, pipes z 0/−1, terminal 20,1,15 | box 23 26 22, shell 2889, pipes z 2/1, terminal 20,1,17 |
+| 12 × 48 | box 31 34 30, shell 5527, pipes z 0/−1, terminal 29,1,28 | box 31 34 32, shell 6099, pipes z 2/1, terminal 29,1,30 |
+
+The ports keep their place on the furnace. Their pipe cells and the terminals move +2 in z relative to the box origin only because the box now starts 2 blocks further front. The pipe cells now lie inside the drawn box, in the gallery's gaps, and stay free (`ShapeRasterizerTest.nozzlesEndOnBlockFacesWithRoomForAPipe`).
+
+Gallery polygons (U walkway → gallery):
+
+| Size | Total | GRATING | HANDRAIL | STEELWORK |
+|---|---|---|---|---|
+| SMALLEST | 3642 → 4346 | 48 → 93 | 1137 → 1685 | 484 → 595 |
+| SINGLE | 6838 → 7698 | 58 → 118 | 1965 → 2573 | 1124 → 1316 |
+| CABIN_HEATER | 9386 → 10446 | 58 → 118 | 1961 → 2649 | 1198 → 1510 |
+| LARGEST | 14937 → 16181 | 68 → 128 | 2769 → 3521 | 2094 → 2526 |
+
+No other material changed. Renders: `tmp/equipment-drawings/cabin-gallery/`, `tmp/cabin-walkway/tex-gallery/`, sheet `tmp/cabin-walkway/before-after-gallery.png` (before | U walkway and gallery).
 
 Vertical heater (read from `VerticalHeaterDesign`, not rendered): RADIANT_OUTLET at floor + 0.5 is reached from the hearth ring, which stops 0.6 m either side of the front. CONVECTION_OUTLET, 0.5–1.5 m over the roof, is reached from the roof deck, whose rail is open at the front. RADIANT_INLET is about 1 m under the roof's edge: only from above. CONVECTION_INLET is 2 m or more over the roof: none. FUEL is from grade.
 
@@ -72,6 +115,10 @@ U walkway run (code at revision 3): `test` 2373/2373 pass, `holdGates` 57/57 pas
 | 12 × 48 | box 31 34 28, shell 6182, terminal 28,1,25 | box 31 34 30, shell 5527, terminal 29,1,28 |
 
 The pipes are unchanged in all three rows, and interior is unchanged.
+
+Gallery run (layout revision 5, the table rewritten): `test` 2373/2373, `holdGates` 57/57, `equipmentGates` 364/364, all pass. Two gates failed on the first gallery draft and were fixed before this run:
+- `ShapeRasterizerTest.nozzlesEndOnBlockFacesWithRoomForAPipe`: the end rails reached 1/32 m into the pipe cells, so `CLEAR` was added.
+- `EquipmentServicesTest`: the service case moved onto the outermost gallery post, and its cable lead hit the hearth grade ladder. Posts now stay inside the wall lines.
 
 Selection: `node tools/merge-lane/affected.mjs select --since 569e0c808` → test 374/684, holdGates 5/11, equipmentGates 39/39 (598 filter lines), less `LanguageFilesTest` and `UnitTextTest`. Run with `--max-workers=4 -PlaneTests=tmp/cabin-walkway/picks.txt --init-script tools/merge-lane/record.init.gradle`.
 
