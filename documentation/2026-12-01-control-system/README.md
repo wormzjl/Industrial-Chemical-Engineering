@@ -216,6 +216,21 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   form and the native pair rule, the thermo files back to their content, then one select and one run for all of it.
   Lesson for briefs: a thread that needs a decision sends the question and ends its turn.
 
+- 2026-12-01, 21:10: `control-page` reported brief 5 finished: 8 commits on `claude/control-page-5f7d4a`, tip
+  `dfb2981ed` (steps 1 to 7, then the selector fix), not merged. Its runs: step 1, 345 classes, 2143 tests; the closing
+  run, 261 classes, 1636 tests; the 188 classes with no stored pass, 1184 tests, recorded and saved into its private
+  map; no failure. No GameTest ran and nothing was seen in a client. Its stated differences from the approved sheets:
+  no Power family and no Alarms page (not this batch's brief); the Simple page keeps one column with page keys; the
+  pickers are choices in the panel with server paging; a tag shows its ID only; below 480 wide the panel lies over the
+  palette; no hold law note. The main thread's review: the wire and the server's side read in full (`ControlNetwork`,
+  `NetworkProtocol` icheme-31, `ControlService`, `ControlLaw`, `ProgramRun`, `ControlPublication`), no finding: an edit
+  and a press are queued with the edits and answered on the cadence; a press is pending in the box's memory and makes
+  the box due. Sheets 01, 04, 05 and 06 looked at from 320 to 944 wide (copies in `tmp/control-design/page-sheets/`,
+  four shown to the owner). The client's classes (about 3300 lines) were judged by their tests and the sheets, not
+  read line by line; `ControlProgramPage` (919 lines) has no test. One finding sent back to the thread: a Table's
+  points are typed in SI while every other entry is in the client's units. One question to it: below 480 wide the
+  footer has no Undo and Redo keys.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
