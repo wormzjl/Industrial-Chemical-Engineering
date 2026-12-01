@@ -199,6 +199,28 @@ final class ControlLaw implements ProgramRun.Plant {
         return record == null ? null : record.device();
     }
 
+    /** Host {@code host}'s shaft unit where it is one and no registration (brief 8), else null. */
+    @Override
+    public ShaftUnit shaft(long host) {
+        return world.registrations().containsKey(host) ? null : world.shafts().unit(host);
+    }
+
+    /**
+     * A drive loop's checks before its law (brief 8), the valve's order without the valve's: its sensor, a reserved unit, the
+     * data links, the reading, the unit. The coupling is the law's, on the regulated casing. Null where it may act.
+     */
+    private String driveChecks(ControlFacts.Panel panel, ControlInput sensor, Sensor.Reading reading) {
+        var s = panel.settings();
+        if (sensor == null) return ProgramRun.MISSING_DEVICE;
+        if (world.controlReserved(s.output())) return ProgramRun.OUTPUT_RESERVED;
+        if (!hosts.wired(panel.id(), sensor.key().host()) || !hosts.wired(panel.id(), s.output())) return ProgramRun.NO_DATA_LINK;
+        if (reading == null || reading.availability() != Instrument.Availability.AVAILABLE) return ProgramRun.NO_SIGNAL;
+        if (sensor.physical() == null && s.unit() == Sensor.Unit.CUBIC_METRE_PER_SECOND && !BuiltInInputs.volumeAvailable(sensor))
+            return ProgramRun.UNIT_UNAVAILABLE;
+        if (s.unit() != reading.unit() && reading.secondaryUnit().filter(u -> u == s.unit()).isEmpty()) return "UNIT MISMATCH";
+        return null;
+    }
+
     @Override
     public long columnLoop(long host) {
         return world.columnLoop(host, hosts.columnMaster(host));
@@ -267,7 +289,12 @@ final class ControlLaw implements ProgramRun.Plant {
         // rate at the cadence (its sensor may stand on another island), before the valve's own checks.
         long unit = world.columnLoop(s.output(), hosts.columnMaster(s.output()));
         PhysicalFluidTopology.Device device = null;
-        if (unit != 0) {
+        // A shaft unit's loop (brief 8): branched on the host's kind first, no valve's branch reads a device it has not.
+        var shaft = unit == 0 ? shaft(s.output()) : null;
+        if (shaft != null) {
+            var refused = driveChecks(panel, sensor, reading);
+            if (refused != null) return Decision.noSetpoint(refused);
+        } else if (unit != 0) {
             if (sensor == null) return Decision.noSetpoint("MISSING DEVICE");
             if (!hosts.wired(panel.id(), sensor.key().host()) || !hosts.wired(panel.id(), s.output()))
                 return Decision.noSetpoint("NO DATA LINK");
@@ -306,9 +333,9 @@ final class ControlLaw implements ProgramRun.Plant {
                 return Decision.noSetpoint("UNIT MISMATCH");
         }
         // The handle the settings mean; where there is none, the status the law gave there.
-        var output = ControlOutputs.resolve(s, sensor, device, unit);
+        var output = shaft != null ? ControlOutputs.drive(s, sensor, shaft) : ControlOutputs.resolve(s, sensor, device, unit);
         if (output == null)
-            return Decision.noSetpoint(sensor.kind() == Sensor.Kind.TEMPERATURE ? "SELECT HEAT OUTLET"
+            return Decision.noSetpoint(shaft != null ? "SELECT A MEASUREMENT" : sensor.kind() == Sensor.Kind.TEMPERATURE ? "SELECT HEAT OUTLET"
                     : !(device.control() instanceof FlowControl.ControlValve) ? "SELECT CONTROL VALVE" : "READ ONLY SENSOR");
         var compiled = program(panel, output, sensor);
         var memory = memories.getOrDefault(panel.id(), Scan.Memory.EMPTY);

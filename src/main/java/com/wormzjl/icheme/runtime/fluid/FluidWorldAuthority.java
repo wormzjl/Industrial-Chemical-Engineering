@@ -1747,6 +1747,11 @@ public final class FluidWorldAuthority implements AutoCloseable {
         return 0;
     }
     /** Whether {@code valve} is a running column's boundary valve, at any port: the column works it whatever its own law (brief 7). */
+    /** Whether a running column works shaft unit {@code unit}'s train: a pump of its members turns on it (brief 8). */
+    public boolean columnTrain(long unit){
+        owned();for(var c:topology.columns().values())if(c.running()){var m=c.members();for(long p:m.reflux())if(shafts.sameTrain(unit,p))return true;for(var pa:m.pumparounds())for(long p:pa)if(shafts.sameTrain(unit,p))return true;}
+        return false;
+    }
     public boolean columnBoundary(long valve){
         owned();for(var u:topology.columns().values())if(u.running())for(var s:u.stations())if(s.valve()==valve)return true;
         return false;
@@ -2358,19 +2363,19 @@ public final class FluidWorldAuthority implements AutoCloseable {
         for(long d:devices){if(topology.still(d)!=null)stills.replanned(d);shafts.fresh(d);}}
     public boolean controlCoupled(long sensor,long output){owned();var a=registry.owner(sensor);return a!=null&&a.equals(registry.owner(output));}
     public boolean controlReserved(long output){
-        owned();var r=registrations().get(output);if(r==null)return false;
+        owned();var r=registrations().get(output);if(r==null){var u=shafts.unit(output);return u!=null&&(u.held()||columnTrain(output));}
         if(r.device().control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve valve
                 &&(valve.source().planned()||com.wormzjl.icheme.science.fluid.network.PortPlan.COLUMN_SENSOR.equals(valve.sensor())))return true;
         var heat=r.device().heat();if(heat!=null&&(heat.control().mode()==HeatUnit.Mode.COLUMN||heat.control().mode()==HeatUnit.Mode.RATIO))return true;
         for(var entry:lines.entrySet())if(entry.getValue().status()==Lines.Status.COMPLETE&&entry.getValue().valve()==output){var side=registrations().get(entry.getKey());if(side!=null&&side.device().heat()!=null&&side.device().heat().lines()!=com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE)return true;}
         return false;
     }
-    /** A valve separated from a vessel by a single hydraulic path has an unambiguous inlet/outlet action. */
+    /** A valve, or a mover (brief 8: a casing's pump), separated from a vessel by a single hydraulic path has an unambiguous inlet/outlet action. */
     public com.wormzjl.icheme.runtime.control.ControlSettings.Action controlAction(long sensor,long output){
         owned();var owner=registry.owner(output);if(owner==null)return null;var graph=runtime.coordinator().observe(owner).graph();
         int source=-1;for(int n=0;n<graph.reservoirs().size();n++)if(graph.reservoirs().get(n).id()==sensor)source=n;
         if(source<0)return null;
-        for(int e=0;e<graph.pipes().size();e++){var p=graph.pipes().get(e);if(!(p.control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve)||graph.reservoirs().get(p.first()).id()!=output)continue;
+        for(int e=0;e<graph.pipes().size();e++){var p=graph.pipes().get(e);if(!(p.control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve||p.control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.Mover)||graph.reservoirs().get(p.first()).id()!=output)continue;
             var seen=new java.util.BitSet();var queue=new java.util.ArrayDeque<Integer>();queue.add(p.first());seen.set(p.first());
             while(!queue.isEmpty()){int n=queue.removeFirst();for(int k=0;k<graph.pipes().size();k++)if(k!=e){var link=graph.pipes().get(k);int next=link.first()==n?link.second():link.second()==n?link.first():-1;if(next>=0&&!seen.get(next)){seen.set(next);queue.addLast(next);}}}
             if(seen.get(p.second()))return null;

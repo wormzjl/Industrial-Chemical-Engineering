@@ -1199,18 +1199,17 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         // A controller's order (brief 8): the settings in force, and a speed or duty target in place of the unit's own.
         var own=settings(d);var order=host.order(d.id());
         if((d.kind()==ShaftNetwork.Kind.MOTOR||d.kind()==ShaftNetwork.Kind.CREATIVE_MOTOR)&&own.mode()!=ShaftTrain.Mode.SPEED) {
-            var linked=host.linked(d.id());
-            var candidates=train.driven().stream().map(m->topology.shaft(m.id())).filter(Objects::nonNull).filter(u->u.fluid()>0&&linked.contains(u.fluid())).toList();
-            automatic=candidates.isEmpty()?"NO DATA LINK":candidates.size()>1?"MULTIPLE DUTIES":null;
+            var regulated=regulated(d,train);var casing=regulated.casing();
+            automatic=regulated.word();
             if(automatic==null) {
-                var sample=run.duty(candidates.getFirst().id());boolean flow=own.mode()==ShaftTrain.Mode.REGULATE_FLOW;
+                var sample=run.duty(casing.id());boolean flow=own.mode()==ShaftTrain.Mode.REGULATE_FLOW;
                 run.measured=sample==null?Double.NaN:flow?sample.flow():sample.pressure();
                 run.target=sample==null?Double.NaN:order!=null&&order.mode()!=null?order.target():flow?sample.setFlow():sample.setPressure();
                 if(!(run.target>0))automatic="NO DUTY TARGET";
-                else if(sample!=null){double share=flow?sample.flowSpeed(run.target):sample.pressureSpeed(run.target);var member=train.driven().stream().filter(m->m.id()==candidates.getFirst().id()).findFirst().orElseThrow();
+                else if(sample!=null){double share=flow?sample.flowSpeed(run.target):sample.pressureSpeed(run.target);var member=train.driven().stream().filter(m->m.id()==casing.id()).findFirst().orElseThrow();
                     double trim=flow?sample.trimSpeed():Double.NaN;shut=flow&&sample.valveShut();
-                    if(Double.isFinite(trim)) {share=trimmed(trim,state.speed()*member.ratio()/candidates.getFirst().designSpeed());trimmed=true;}
-                    requestedRpm=share*candidates.getFirst().designSpeed()/member.ratio();}
+                    if(Double.isFinite(trim)) {share=trimmed(trim,state.speed()*member.ratio()/casing.designSpeed());trimmed=true;}
+                    requestedRpm=share*casing.designSpeed()/member.ratio();}
             }
         }
         // A prime mover's supply is the net shaft power its last fired fuel gave; fuel arriving holds an unloaded set at speed.
@@ -1337,6 +1336,47 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
     private ShaftUnit.Settings settings(ShaftUnit u) {
         var order = host.order(u.id());
         return order == null ? u.settings() : order.over(u.settings(), u.kind() == ShaftNetwork.Kind.GENERATOR);
+    }
+
+    /** A driver's regulated machine (brief 8): the one driven casing its data cables reach, or the word why there is none. */
+    private record Regulated(ShaftUnit casing, String word) {}
+
+    /**
+     * The machine motor or creative motor {@code d} regulates on {@code train} (part C of PUMP_SPEED_SHUT_VALVE_REVIEW.md):
+     * the one driven casing whose fluid device its data cables reach; none {@code NO DATA LINK}, several {@code MULTIPLE
+     * DUTIES}. {@code step} and the control law ({@link #machine}) share it.
+     */
+    private Regulated regulated(ShaftUnit d, ShaftNetwork.Train train) {
+        var linked=host.linked(d.id());
+        var candidates=train.driven().stream().map(m->topology.shaft(m.id())).filter(Objects::nonNull).filter(u->u.fluid()>0&&linked.contains(u.fluid())).toList();
+        return candidates.size()==1?new Regulated(candidates.getFirst(),null):new Regulated(null,candidates.isEmpty()?"NO DATA LINK":"MULTIPLE DUTIES");
+    }
+
+    /**
+     * The machine a motor's or creative motor's controller regulates (brief 8; read only): its casing's unit and fluid device,
+     * and at its last booking (the duty sample its own regulation measures; NaN with none) its flow, m3/s, discharge
+     * pressure, Pa, and suction density, kg/m3; or the word why there is none ({@code NO DATA LINK}, {@code MULTIPLE DUTIES}).
+     */
+    public record Machine(long casing, long fluid, double flow, double pressure, double density, String word) {}
+
+    /** The machine driver {@code driver} regulates, or null where it is no motor or creative motor. */
+    public Machine machine(long driver) {
+        var d = topology.shaft(driver);
+        if (d == null || d.kind() != ShaftNetwork.Kind.MOTOR && d.kind() != ShaftNetwork.Kind.CREATIVE_MOTOR) return null;
+        Long key = trainOf.get(driver);
+        var run = key == null ? null : runs.get(key);
+        var regulated = run == null || run.train.driver() != driver ? new Regulated(null, "NO DATA LINK") : regulated(d, run.train);
+        if (regulated.word() != null) return new Machine(0, 0, Double.NaN, Double.NaN, Double.NaN, regulated.word());
+        var sample = run.duty(regulated.casing().id());
+        return new Machine(regulated.casing().id(), regulated.casing().fluid(), sample == null ? Double.NaN : sample.flow(),
+                sample == null ? Double.NaN : sample.pressure(), sample == null ? Double.NaN : sample.density, null);
+    }
+
+    /** Whether shaft unit {@code unit} and the casing of fluid device {@code device} turn on one train (brief 8). */
+    public boolean sameTrain(long unit, long device) {
+        Long part = unitOfDevice.get(device);
+        Long key = part == null ? null : trainOf.get(part);
+        return key != null && key.equals(trainOf.get(unit));
     }
 
     /** The step's driver for unit {@code d}. */

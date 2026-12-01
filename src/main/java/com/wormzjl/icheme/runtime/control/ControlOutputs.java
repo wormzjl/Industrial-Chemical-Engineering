@@ -107,6 +107,34 @@ final class ControlOutputs {
         };
     }
 
+    /**
+     * The handle a loop on shaft unit {@code unit} means, by its sensor's kind (brief 8): FLOW and LEVEL a motor's or a creative
+     * motor's casing flow, PRESSURE its discharge pressure; SPEED a driver's speed on its own {@code shaft_speed} only; on a
+     * generator POWER its power on its own {@code electric_power} only. Anything else null: SELECT A MEASUREMENT.
+     */
+    static ControlOutput drive(ControlSettings s, ControlInput sensor, com.wormzjl.icheme.runtime.fluid.ShaftUnit unit) {
+        if (sensor == null || unit == null) return null;
+        long host = s.output();
+        var kind = unit.kind();
+        boolean pump = kind == ShaftNetwork.Kind.MOTOR || kind == ShaftNetwork.Kind.CREATIVE_MOTOR;
+        if (kind == ShaftNetwork.Kind.GENERATOR)
+            return sensor.kind() == Sensor.Kind.POWER && sensor.channel().equals("electric_power") && own(sensor, unit)
+                    ? ControlOutput.of(host, ControlOutput.Kind.GENERATOR_POWER) : null;
+        if (!kind.driver() || kind == ShaftNetwork.Kind.CREATE_COUPLING) return null;
+        return switch (sensor.kind()) {
+            case FLOW, LEVEL -> pump ? ControlOutput.of(host, ControlOutput.Kind.DRIVE_FLOW) : null;
+            case PRESSURE -> pump ? ControlOutput.of(host, ControlOutput.Kind.DRIVE_PRESSURE) : null;
+            case SPEED -> sensor.channel().equals("shaft_speed") && own(sensor, unit) ? ControlOutput.of(host, ControlOutput.Kind.DRIVE_SPEED) : null;
+            default -> null;
+        };
+    }
+
+    /** Whether built-in channel {@code sensor} is unit {@code unit}'s own: hosted by it, or by or on its fluid device (a turbine). */
+    private static boolean own(ControlInput sensor, com.wormzjl.icheme.runtime.fluid.ShaftUnit unit) {
+        return sensor.physical() == null && (sensor.host() == unit.id()
+                || unit.fluid() != 0 && (sensor.host() == unit.fluid() || sensor.source() == unit.fluid()));
+    }
+
     /** The valve handle a planned law answers, by its source: the key of a valve plan kept as the last setpoint. */
     static ControlOutput.Kind valveKind(FlowControl.ControlValve law) {
         return switch (law.source()) {

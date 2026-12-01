@@ -388,7 +388,9 @@ final class ControlPublication {
             var settings = p.settings();
             if (settings.output() != 0) {
                 var registration = world.registrations().get(settings.output());
-                var resolved = ControlOutputs.resolve(settings, settings.sensor() == null ? null : sensors.get(settings.sensor()),
+                var shaft = registration == null ? world.shafts().unit(settings.output()) : null;
+                var sensor = settings.sensor() == null ? null : sensors.get(settings.sensor());
+                var resolved = shaft != null ? ControlOutputs.drive(settings, sensor, shaft) : ControlOutputs.resolve(settings, sensor,
                         registration == null ? null : registration.device(), world.columnLoop(settings.output(), hosts.columnMaster(settings.output())));
                 if (resolved != null) row.putString("handle", resolved.kind().name());
             }
