@@ -39,9 +39,9 @@ public final class EquipmentSigns {
             this.material = material;
         }
 
-        /** The sign's language key stem: {@code sign.icheme.<id>} (name) and {@code sign.icheme.<id>.advice}. */
+        /** The sign's language key: {@code gui.icheme.sign.<id>} (its name), and {@code .advice} after it (one line of advice). */
         public String key() {
-            return "sign.icheme." + name().toLowerCase(Locale.ROOT);
+            return "gui.icheme.sign." + name().toLowerCase(Locale.ROOT);
         }
     }
 

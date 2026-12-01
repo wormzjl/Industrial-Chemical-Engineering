@@ -5428,5 +5428,22 @@
   "tutorial.icheme.film.page_desalter.s1": "Crude and wash water enter low; the oil leaves on top and the salty water at the bottom of the front head.",
   "tutorial.icheme.equipment.desalter.serves": "Washes salt out of crude oil with water, then lets the water settle out.",
   "tutorial.icheme.equipment.desalter.needs": "Crude and wash water, each to its own inlet; pipes for oil and brine.",
-  "tutorial.icheme.equipment.desalter.place": "Before the crude's furnace, after the first heat exchangers."
+  "tutorial.icheme.equipment.desalter.place": "Before the crude's furnace, after the first heat exchangers.",
+  "gui.icheme.sign.w012": "Danger: electricity",
+  "gui.icheme.sign.w012.advice": "Live equipment. Keep clear unless it is isolated.",
+  "gui.icheme.sign.w017": "Hot surface",
+  "gui.icheme.sign.w017.advice": "Do not touch. Walls and casings burn on contact.",
+  "gui.icheme.sign.w018": "Automatic start-up",
+  "gui.icheme.sign.w018.advice": "A controller can start this machine at any time.",
+  "gui.icheme.sign.m003": "Wear ear protection",
+  "gui.icheme.sign.m003.advice": "Loud machine. Protect your ears near it.",
+  "gui.icheme.sign.w021": "Flammable material",
+  "gui.icheme.sign.w021.advice": "Holds or burns flammable fluid.",
+  "gui.icheme.sign.p003": "No open flame",
+  "gui.icheme.sign.p003.advice": "No fire, sparks or smoking near this vessel.",
+  "gui.icheme.sign.live.flue": "Flue gas: %s %s",
+  "gui.icheme.sign.live.flame_lit": "The flame is lit.",
+  "gui.icheme.sign.live.flame_out": "The flame is out.",
+  "gui.icheme.sign.live.firing": "The fire is lit.",
+  "gui.icheme.sign.live.cold": "The fire is out."
 }

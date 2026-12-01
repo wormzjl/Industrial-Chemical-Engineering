@@ -74,6 +74,12 @@ class EquipmentSignsTest {
                 var front = new double[] {c[0] + .01 * n[0], c[1], c[2] + .01 * n[2]};
                 if (Mesh.dot(Mesh.sub(eye, c), n) <= 0) failures.add(at + ": read from behind");
                 if (!EquipmentSigns.clear(body, eye, front)) failures.add(at + ": out of sight");
+                // The click card finds the plate its reader looks at (the same plan).
+                var look = Mesh.sub(c, eye);
+                double l = Math.sqrt(Mesh.dot(look, look));
+                var hit = plan.hit(eye, new double[] {look[0] / l, look[1] / l, look[2] / l}, EquipmentSigns.REACH + 1);
+                if (hit == null || hit.sign() != p.sign() || Math.abs(hit.centre()[0] - c[0]) + Math.abs(hit.centre()[2] - c[2]) > 1e-9)
+                    failures.add(at + ": the card finds another plate");
             }
         }
         assertEquals(List.of(), failures);
