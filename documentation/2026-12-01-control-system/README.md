@@ -170,6 +170,15 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - 2026-12-01: owner, "Start it": a new sub-thread started on brief 6 (`control-analyser`, Opus high, its own worktree,
   cut from the batch branch at `f8bb41a51` or later). Two sub-threads now hold the machine's two Gradle lanes
   (`control-page`, `control-analyser`): the main thread runs no Gradle until one of them is idle.
+  Its first finding: brief 6 said the simple form offers no POWER tag; it lists one and refuses it when it runs
+  (`ControlLaw.regulated`), and `ControlPanelScreen` reads the kind into `ControlColumns.Variable` by name, so a new kind
+  without its constant there throws in the screen (*read*, checked by the main thread). Answered: a composition tag is
+  listed and refused in the simple form as a POWER tag is; the thread adds the constant; a test holds every kind's name.
+  Found beside it (*read*, `ProgramRun.pair`, `ControlOutputs.resolve`): on a still's pot and a column's feed a Hold is
+  a native pair whatever the tag's kind, so a composition (or a power) held there was refused. The main thread's rule,
+  open to the owner's veto: in a program a pair is native only where the simple form's law regulates the tag's kind;
+  any other tag is held by the search law on any handle. The thread makes that one change in `ProgramRun` and states
+  the tests that move.
 
 ## Code areas (to change)
 
