@@ -424,6 +424,20 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   the state line leads with Hand, Auto or Remote); the title reads "Valve controller" without the valve's ID. Not
   proven: `HostedValveGameTests` is compiled only; nothing ran in a client.
 
+- 2026-12-01, 23:52: brief 7's review round checked by the main thread against the diff (`61fec7957`, `f141d4876`,
+  `6e94d859b`, `bea1229f0`; branch head `bea1229f0`): the three findings are fixed. (1) the view's filter and
+  `reaches` share `ControlHosts.within`, false where there is no endpoint; a test shows the unwired DCS's set throws
+  on a null lookup and the filter does not ask it (its run: 41 classes, 333 tests, no failure). (2) the thread found
+  the case by reading: a valve that becomes a running column's boundary valve keeps the player's law, so its own
+  controller's loop took the column branch and wrote the column's feed. Now `hostsController(host)` is false there
+  (`FluidWorldAuthority.columnBoundary`), and one rule, `ControlService.reserved` inside `stopped`, keeps such a panel
+  from running: no claim, the status `OUTPUT RESERVED`, running again when its host may hold one (its run: 155
+  classes, 1027 tests, no failure). A valve its equipment takes was already safe (`controlReserved`). (3) sheet 08's
+  Overview sample lists `FT-0021 / FLOW`. Left open, for package 4's next part: on a running column's boundary valve
+  the client still shows the Control and Program tabs, and a press opens nothing; an unnamed valve controller shows on
+  a DCS as `LC-` and eight hex digits, not its valve's ID, and its own screen does not name its valve. Brief 7's
+  branch is final; its merge waits for the owner's word.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
