@@ -1,7 +1,7 @@
 # Hold report: plan
 
 2026-12-01. Owner: "In case that the user encountered a hold, point to github and enable providing sufficient
-information (for reproducing the issue) for the report". Branch `claude/test-world-column-startup-53c7e0`.
+information (for reproducing the issue) for the report"; then "only report unsolvable holds". Branch `claude/test-world-column-startup-53c7e0`.
 Read in the code at `83ab6e9c0`; nothing here was run.
 
 ## 1. Today (read)
@@ -21,18 +21,19 @@ Read in the code at `83ab6e9c0`; nothing here was run.
 
 ## 2. What the player gets
 
-1. **A chat line when an island is held**, on the engine's schedule (in `published`): the island, its status, and
-   `/icheme report` as a click (suggests the command). To each online player who may run the command. At most one line per
-   6000 online ticks; an eligible player's login makes the next held publication announce again.
+1. **A chat line when an island's hold is unsolvable** (section 2a), on the engine's schedule (in `published`): the
+   island, its status, and `/icheme report` as a click (suggests the command). To each online player who may run the
+   command. At most one line per 6000 online ticks; an eligible player's login makes the next such publication announce
+   again. A hold the player can solve, or one the retries may still clear, gets no line.
 2. **`/icheme report`**: for permission level 2, and for the owner of a single-player world (no cheats needed). It answers at
    once ("writing"), then writes `<game folder>/icheme-reports/icheme-hold-report-<yyyyMMdd-HHmmss>.zip` and answers with
-   the path (click copies it) and the link to a new GitHub issue (click opens it). It writes a report whether or not an
-   island is held.
+   the path (click copies it) and the link to a new GitHub issue (click opens it). With no unsolvable hold standing it
+   writes nothing and says so (`report.none`).
 3. **The zip** (GitHub takes a zip up to 25 MB in an issue):
    - `report.txt`: what the zip holds; mod, Minecraft, NeoForge and Java versions, OS, processor count, heap; every mod's
      id and version; the enabled data packs; the fluid options (cadence, wall budget, time factor, adaptive cadence,
      velocity limit, trace cutoff, certificate policy); the online tick; every island on one line (id, dimension, status,
-     committed tick, cadence, nodes, pipes); each held island in full (status, clock, the last job's metrics, its member
+     committed tick, cadence, nodes, pipes, `UNSOLVABLE` where it is); each unsolvable island in full (status, clock, the last job's metrics, its member
      devices as `deviceLabel` writes them, at most 100); the last 100 hold lines of this session (island, committed tick,
      online tick, status).
    - `data/icheme_fluid_core.dat` and `data/icheme_fluid/fluid-<n>.pack`: the fluid world as a save writes it,
@@ -41,6 +42,25 @@ Read in the code at `83ab6e9c0`; nothing here was run.
 4. **The mod list's issue button**: `issueTrackerURL` in `neoforge.mods.toml`.
 5. **An issue form** in the repository, `.github/ISSUE_TEMPLATE/hold-report.yml`: what was built or changed before the
    hold, whether it holds again after a reload, the zip (required).
+
+## 2a. An unsolvable hold (owner, 2026-12-01)
+
+Read in `IslandCoordinator` (900 to 906, `hold` 946 to 978): a held attempt is one of
+
+| Hold | Status | Whose | Reported |
+|---|---|---|---|
+| A capability limit (`island.capability`, 486) | `HELD: an island carries at most ...` | the player's: the status says what to change | no |
+| A phase hold, parked when reproduced (963) | `HELD (phases): ...` | the player's: change what the island mixes | no |
+| A refused candidate (`refusal`, 890) | `HELD: candidate identity or interval mismatch` | the engine's, off the ladder, retried | no |
+| A missing result (round deadline, wall budget, a worker's exception) or a numerical hold | `HELD: ...` | the engine's: the retry ladder | at the ladder's top |
+
+The ladder: the slice halves to one tick, then each hold at one tick waits `cadence << holdStreak` and raises
+`holdStreak`, up to `MAXIMUM_RETRY_DOUBLINGS` (6). **Unsolvable**: the island is held, has no capability limit, is not
+phase-parked, and `holdStreak` has reached `MAXIMUM_RETRY_DOUBLINGS`: six retries at one tick failed in a row and the
+wait stands at 64 cadences. At a cadence of 20 ticks that is 1260 online ticks (63 s) of failed retries after the slice
+reached one tick. Anything that changes the island's inputs clears the count (`inputsChanged`, 986), and an accepted
+interval too (908): the island is then no longer unsolvable. The count is not saved: after a reload a hold is announced
+when its retries reach the top again.
 
 ## 3. Rules it rests on
 
@@ -68,18 +88,22 @@ Read in the code at `83ab6e9c0`; nothing here was run.
      `icheme-hold-report-*.zip` of `folder` (only names of that pattern). Returns the zip's path and size.
    - `static final class Notice`: `boolean due(long onlineTick)` (first time, or `NOTICE_TICKS` since the last),
      `void reset()`.
-2. `runtime/fluid/FluidWorldAuthority.java`:
+2. `runtime/fluid/IslandCoordinator.java`: `public boolean unsolvable(long id)`: `owned()`; false for an unknown id;
+   `island.held&&island.capability==null&&!island.phaseParked&&island.holdStreak>=MAXIMUM_RETRY_DOUBLINGS`. No new state.
+2a. `runtime/fluid/FluidWorldAuthority.java`:
    - in `published` (2765): each logged hold line also goes into an `ArrayDeque<String>` capped at `HISTORY` (ephemeral);
-     a phase hold's line from `phaseHeld` too. When a changed snapshot is `HELD` and `notice.due(onlineTick)`: the
+     a phase hold's line from `phaseHeld` too. When a changed snapshot's island is `unsolvable` and `notice.due(onlineTick)`: the
      translatable line to each eligible player (`player.hasPermissions(2)||server.isSingleplayerOwner(profile)`).
      `debugChat` stays as it is.
-   - `public HoldReport.Prepared report(Path folder,String name,List<String> environment)`: `owned()`, `capture()`, the
-     text, `HoldReport.prepare`. `public void holdNoticeReset()`.
+   - `public Optional<HoldReport.Prepared> report(Path folder,String name,List<String> environment)`: `owned()`; empty
+     when no island is `unsolvable` (asked before `capture()`, so a refused report captures nothing); else `capture()`,
+     the text (the unsolvable ids marked), `HoldReport.prepare`. `public void holdNoticeReset()`.
 3. New `runtime/fluid/HoldReportCommand.java` (as `HeldDevicesCommand`): `node()` = `Commands.literal("report")` requiring
    level 2 or the single-player owner. Runs on the server thread: refuses within `REPORT_TICKS` server ticks of the last
    report (`report.wait`, naming it); else gathers the environment lines (`ModList`, `SharedConstants`,
    `server.getPackRepository().getSelectedIds()`, `IChemE.fluidOptions`, `Runtime`), `world.report(FMLPaths.GAMEDIR.get()
-   .resolve(HoldReport.FOLDER),name,environment)`, answers `report.writing`, then `IOUtilities.withIOWorker(()->...)`:
+   .resolve(HoldReport.FOLDER),name,environment)`; empty: answers `report.none` and writes nothing; else answers
+   `report.writing`, then `IOUtilities.withIOWorker(()->...)`:
    `write()`, and `server.execute` the answer: `report.written` (path; `ClickEvent.Action.COPY_TO_CLIPBOARD`) and
    `report.issue` (`OPEN_URL`, `HoldReport.NEW_ISSUE`), or `report.failed` with the exception's message and an ERROR log.
 4. The `/icheme` root: Brigadier merges a repeated literal onto the first registration and keeps that one's requirement
@@ -93,7 +117,8 @@ Read in the code at `83ab6e9c0`; nothing here was run.
 7. `en_us.json`: `message.icheme.hold.notice` ("IChemE: fluid network %s is held: %s. If your plant should run, %s writes
    a report for a GitHub issue."), `message.icheme.hold.report.writing`, `.written` ("IChemE: report written: %s (%s kB).
    It holds your plant's fluid network (devices, positions, contents, the names you gave) and the game's versions and
-   settings. Click to copy the path."), `.issue` ("Open a GitHub issue and attach the file: %s"), `.failed`, `.wait`.
+   settings. Click to copy the path."), `.issue` ("Open a GitHub issue and attach the file: %s"), `.failed`, `.wait`, `.none` ("IChemE: no fluid network is
+   held past its retries, so there is nothing to report. A held network's status says what to change.").
    The status inside the notice is the engine's English text, cut to 120 characters.
 8. `.github/ISSUE_TEMPLATE/hold-report.yml` (an issue form: `name`, `description`, `labels: [hold]`, `body` with the
    three fields of section 2 item 5).
@@ -121,6 +146,11 @@ New `src/test/java/com/wormzjl/icheme/runtime/fluid/HoldReportTest.java` (`@Temp
 2. `theNoticeIsDueOncePerFiveMinutes`: due at the first call, not 5999 ticks later, due at 6000; due again after `reset()`.
 3. `onlyTheTenNewestReportsAreKept`: 11 writes leave the 10 newest zips and touch no other file of the folder.
 
+In `IslandCoordinatorTest` (its rig completes attempts by hand), one test, `aHoldIsUnsolvableOnlyAtTheTopOfItsRetries`:
+missing results in a row: false while the slice halves and while `holdStreak` is below 6, true at 6; false again after
+an accepted interval, and after a fence changes its inputs; false for a parked phase hold (as the class's phase hold
+test makes one, 387) and for a capability hold (as `MixedSetMergeTest` 93).
+
 Runs, each alone, never a test task while a dev client runs (check for the `fml.modFolders` java process first):
 `./gradlew --offline --max-workers 4 testClasses`; `node tools/merge-lane/affected.mjs select`; the selection by task, each
 `--tests` filter after its own task (the lane's `-PlaneTests` way, as batch `2026-12-01-fouling-step-cold-restart` ran it);
@@ -137,7 +167,7 @@ No GameTest, no campaign, no lane. Nothing printed is expected to move.
 
 ## 8. Done
 
-- The three tests and the selection pass; `git status` holds only the files of sections 4, 6 and 7.
+- The four tests and the selection pass; `git status` holds only the files of sections 4, 6 and 7.
 - One commit on the package's branch, not pushed; no merge, version or changelog.
 - Reported: the commit, each run's command and counts, anything that moved, what the player-identity read found.
 
@@ -145,7 +175,8 @@ No GameTest, no campaign, no lane. Nothing printed is expected to move.
 
 - The command also serves a single-player owner without cheats, so the `/icheme` root loses its level-2 requirement (each
   operator command keeps it on its own node).
-- Every held island is announced, capability and phase holds too; the line says "if your plant should run".
+- "Unsolvable" is read as section 2a: not the player's to solve and not cleared by the retries. A refused candidate is
+  not reported. The command refuses while no hold is unsolvable, also in the first minute of one.
 - `.github/` is a new top-level folder (repository settings, no document or script).
 - The device screen's status line is unchanged; a hint there is GUI work for another package.
 - The zip leaves out `icheme_control.dat`, `icheme_assemblies.dat` and `icheme_accessories.dat`: the held island's state
