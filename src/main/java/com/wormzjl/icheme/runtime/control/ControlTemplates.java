@@ -98,6 +98,7 @@ final class ControlTemplates {
             case REVOLUTIONS_PER_MINUTE -> Dimension.SPEED;
             case STATE -> Dimension.STATE;
             case INDEX -> Dimension.NUMBER;
+            case WATT -> Dimension.POWER;
         };
     }
 }

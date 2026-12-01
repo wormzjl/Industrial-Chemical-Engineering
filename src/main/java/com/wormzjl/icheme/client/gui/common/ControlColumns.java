@@ -71,7 +71,9 @@ public final class ControlColumns {
         SPEED,
         ALARM,
         /** A pollution monitor's index (WP10); the names follow {@code Sensor.Kind}, which the screen reads by name. */
-        ANALYSER
+        ANALYSER,
+        /** A machine's power (control system, brief 2). */
+        POWER
     }
 
     public record View(

@@ -338,6 +338,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 case STATE -> "";
                 // A pollution index is dimensionless (WP10).
                 case INDEX -> "";
+                // A power, in SI as every reading here and its target entry (control system, brief 2).
+                case WATT -> "W";
             };
         } catch (IllegalArgumentException e) {
             return "";

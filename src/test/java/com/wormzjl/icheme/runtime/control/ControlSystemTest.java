@@ -770,6 +770,23 @@ class ControlSystemTest {
         assertNotNull(facts.port(linked.id()), "the socket stays a fact");
     }
 
+    /**
+     * A loop on a power reading (control system, brief 2) answers SELECT A MEASUREMENT, as one on an alarm or a pollution
+     * index: a power is read and shown, never regulated on. The measurements stay regulated; a power is in W, a POWER in the
+     * program's dimensions, with the label JT.
+     */
+    @Test
+    void aLoopOnAPowerReadingAnswersSelectAMeasurement() {
+        for (var kind : List.of(Sensor.Kind.POWER, Sensor.Kind.ALARM, Sensor.Kind.ANALYSER))
+            assertFalse(ControlLaw.regulated(kind), kind.name());
+        for (var kind : List.of(Sensor.Kind.PRESSURE, Sensor.Kind.TEMPERATURE, Sensor.Kind.FLOW, Sensor.Kind.LEVEL, Sensor.Kind.SPEED))
+            assertTrue(ControlLaw.regulated(kind), kind.name());
+        assertEquals(Sensor.Unit.WATT, Sensor.primaryUnit(Sensor.Kind.POWER));
+        assertEquals(com.wormzjl.icheme.science.control.Dimension.POWER, ControlTemplates.dimension(Sensor.Unit.WATT));
+        assertEquals("JT-0007", new SensorId(new UUID(0, 9), 7, Sensor.Kind.POWER).label());
+        assertFalse(Sensor.supports(Sensor.Kind.POWER, "pipe_top"), "never an installed sensor");
+    }
+
     /** A monitor channel's reading (WP10): the index of its kind, or the alarm's level; 0 and unavailable while pollution is off. */
     @Test
     void aPollutionMonitorReadsItsCubesIndices() {
