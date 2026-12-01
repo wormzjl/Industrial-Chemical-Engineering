@@ -99,7 +99,7 @@ public final class VesselOverview {
         rows.addAll(accessories);
         rows.addAll(plant);
         var carried = meters.carried();
-        if (!carried.isEmpty()) rows.add(DeviceColumn.gasLiquidSeparation(carried, texts));
+        rows.addAll(DeviceColumn.carryOver(carried, texts));
         var integrity = meters.data().view().integrity();
         if (wall != null && integrity != null) {
             rows.add(corrosion(wall, 100 * integrity.usedShare(), texts));

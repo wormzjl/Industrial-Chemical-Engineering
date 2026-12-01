@@ -79,7 +79,7 @@ public final class ExchangerOverview {
                         present(readings.massFlow(), rate -> DeviceMeters.value(input.flow().display(rate))), input.flow().unit("kg"),
                         texts.get(KEY + "passage_flow.hint")),
                 new Column.Reading(name + ":duty", texts.get("heat_target.duty"),
-                        present(readings.dutyWatt(), watts -> DeviceMeters.value(Math.abs(watts) / 1000)), "kW", dutyHint),
+                        present(readings.dutyWatt(), watts -> DeviceMeters.value(watts / 1000)), "kW", dutyHint),
                 new Column.Reading(name + ":pressure_drop", texts.get(KEY + "pressure_drop"),
                         present(readings.pressureDropPa(), pressure::number), pressure.symbol(),
                         texts.get(KEY + "pressure_drop.hint"))));

@@ -132,7 +132,8 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
             var rate=view.tower().rates();
             rows.add(meter("inlet_temperature",rate==null||rate.inletFlow()==0?"—":temperatureValue(rate.inletTemperature()),t));
             rows.add(meter("tower_basin_temperature",state==null?"—":temperatureValue(state.temperature()),t));
-            rows.add(meter("tower_cooling_duty",rate==null?"—":value(rate.coolingDutyWatt()/1000),"kW"));
+            // The heat the water gives up: negative, as every duty that cools its stream reads (owner, 2026-12-01).
+            rows.add(meter("tower_cooling_duty",rate==null?"—":value(-rate.coolingDutyWatt()/1000),"kW"));
             rows.add(meter("tower_return",rate==null?"—":value(flowRateUnit.display(rate.inletFlow())),flowRateUnit.unit("kg")));
             rows.add(meter("tower_evaporation",rate==null?"—":value(flowRateUnit.display(rate.waterLoss())),flowRateUnit.unit("kg")));
             // What else leaves for the air (gas, flash vapour, volatile compounds, less the air dissolved): only when there is any.
@@ -198,7 +199,8 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
         }
         if(view.heat()!=null){var heat=view.heat();
             if (!burners() && !heatSide()) rows.add(meter("outlet_temperature",temperatureValue(heat.outletTemperature()),t));
-            if (!burners()) rows.add(new DeviceColumn.Meter("duty",value(Math.abs(heat.heatWatt())/1000),"kW",tr(heat.burners()!=null?"duty.fired":heat.heatWatt()<0?"duty.cooled":"duty.heated")));
+            // Signed (owner, 2026-12-01: "duty should have a sign"): heat into the stream positive, out of it negative.
+            if (!burners()) rows.add(new DeviceColumn.Meter("duty",value(heat.heatWatt()/1000),"kW",tr(heat.burners()!=null?"duty.fired":heat.heatWatt()<0?"duty.cooled":"duty.heated")));
             // The unit's overall UA (batch 2026-11-16-fouling-corrosion, D16): both sides' films and deposits, its whole surface.
             if(heat.ua()!=null)rows.add(new DeviceColumn.Meter("ua",value(heat.ua()/1000),"kW/K",tr("ua.hint")));
             // The control itself (mode, set point, low limit) is in HeatControlColumn; these readings keep what the actuator does.

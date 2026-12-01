@@ -63,7 +63,14 @@ Labels: *read* (code), *seen* (software renders, `tools/heat-gui-renders/`), *me
    `stream` at the tees). Render: `exchanger-overview-built-shell-manual-full` (the pane in one view: shell 552 kg/min
    through it of 690 at the tee, 138 in the branch). My earlier word that the sheet's numbers disagreed was wrong: its
    bypass is on the shell (138 of 690 is 20 %).
-7. The vessel drawing gives a marker crowded at a head (the pane's edge one side, the shell the other) its label over or
+7. **Owner, 2026-12-01:** "only put equipment relevant info" (the desalter showed Gas–liquid separation): the carry-over
+   splits into Oil–water separation (water in oil, oil in water) and Gas–liquid separation (liquid in gas), each only
+   where the vessel has its readings (`DeviceColumn.carryOver`); the desalter, liquid-full, publishes no liquid-in-gas and
+   shows the first alone. "'target' renamed to control mode": the heat side's plate. "duty should have a sign": every
+   duty reading signs the heat into its stream positive and out of it negative (exchanger sides, a heat side's page, the
+   air cooler, the cooling tower's water, `tower_cooling_duty` now "Duty"); the duty set points stay sizes (the controller
+   holds a size; the side gives the direction).
+8. The vessel drawing gives a marker crowded at a head (the pane's edge one side, the shell the other) its label over or
    under the shell (`VesselFigure.placeLabel`).
 
 ## Renders (seen)

@@ -54,7 +54,8 @@ class ExchangerOverviewTest {
         assertEquals("146.8", reading(rows, "tube:outlet_temperature").value());
         assertEquals("22.0000", reading(rows, "tube:pressure_drop").value());
         assertEquals("552.0", reading(rows, "shell:flow").value(), "through the shell, the branch not counted");
-        assertEquals("630.0", reading(rows, "shell:duty").value(), "the shell's duty as a size; its hover says cooled");
+        assertEquals("630.0", reading(rows, "tube:duty").value(), "signed (owner, 2026-12-01): the tubes take up 630 kW");
+        assertEquals("-630.0", reading(rows, "shell:duty").value(), "the shell gives up 630 kW");
         assertEquals("duty.cooled", reading(rows, "shell:duty").hint());
         assertEquals("690.0", reading(rows, "bypass:total").value(), "the whole stream at the inlet tee");
         assertEquals("142.0", reading(rows, "bypass:mixed_temperature").value());

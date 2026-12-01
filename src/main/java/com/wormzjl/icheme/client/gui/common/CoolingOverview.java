@@ -56,11 +56,11 @@ public final class CoolingOverview {
         var readings = new ArrayList<Column.Row>();
         var accepted = meters.meters();
         if (airCooler) {
-            addReading(readings, accepted, "duty", "tower_cooling_duty", "kW", texts);
+            addReading(readings, accepted, "duty", "heat_target.duty", "kW", texts);
             addReading(readings, accepted, "pressure_drop", "pressure_drop", meters.pressureUnit().symbol(), texts);
         } else {
             String flowUnit = meters.flowRateUnit().unit("kg");
-            addReading(readings, accepted, "tower_cooling_duty", "tower_cooling_duty", "kW", texts);
+            addReading(readings, accepted, "tower_cooling_duty", "heat_target.duty", "kW", texts);
             addReading(readings, accepted, "tower_evaporation", "tower_evaporation", flowUnit, texts);
             if (accepted.stream().anyMatch(meter -> meter.key().equals("tower_other_losses"))) {
                 addReading(readings, accepted, "tower_other_losses", "tower_other_losses", flowUnit, texts);

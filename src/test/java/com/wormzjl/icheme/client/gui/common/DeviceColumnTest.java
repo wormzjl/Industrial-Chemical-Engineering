@@ -345,37 +345,48 @@ class DeviceColumnTest {
                 }
     }
 
-    /** Gas–liquid separation lists each measured outlet and highlights every positive share. */
+    /**
+     * The carry-over under Readings in a group for what it separates, only the readings the vessel has (owner, 2026-12-01:
+     * "only put equipment relevant info"): Oil–water separation for the liquids, Gas–liquid separation for the liquid in the
+     * gas; each measured outlet listed, every positive share highlighted.
+     */
     @Test
     void aVesselTheLawActsOnShowsItsCarryOverUnderReadings() {
         var texts = new HeatControlColumnTest.Recording();
         var plain = input(Kind.RESERVOIR, true, false, DeviceColumn.Valve.NONE, 6, "", "volume");
-        for (var row : DeviceColumn.rows(plain, texts)) assertFalse(row instanceof Column.Group g && g.title().equals(texts.get("device_group.carry_over")), "no group without meters");
+        for (var row : DeviceColumn.rows(plain, texts))
+            assertFalse(row instanceof Column.Group g && (g.title().equals(texts.get("device_group.carry_over")) || g.title().equals(texts.get("device_group.oil_water"))), "no group without meters");
         for (boolean liquids : new boolean[]{true, false}) {
             var rows = DeviceColumn.rows(plain.withCarried(carried(liquids)), texts);
-            int readings = -1, group = -1;
+            int readings = -1, oilWater = -1, gas = -1;
             for (int i = 0; i < rows.size(); i++)
                 if (rows.get(i) instanceof Column.Group g) {
                     if (g.title().equals(texts.get("device_group.readings"))) readings = i;
-                    if (g.title().equals(texts.get("device_group.carry_over"))) group = i;
+                    if (g.title().equals(texts.get("device_group.oil_water"))) oilWater = i;
+                    if (g.title().equals(texts.get("device_group.carry_over"))) gas = i;
                 }
-            assertTrue(readings >= 0 && group == readings + 1, "the group stands right under Readings: " + readings + ", " + group);
-            var carry = (Column.Group) rows.get(group);
-            assertEquals("Gas–liquid separation", carry.title());
-            assertEquals(texts.get("carry_over.hint"), carry.hint());
+            assertEquals(liquids ? readings + 1 : -1, oilWater, "Oil–water separation right under Readings, where the vessel has its readings");
+            assertEquals(readings + (liquids ? 2 : 1), gas, "then Gas–liquid separation");
             var expected = carried(liquids);
-            var meters = carry.rows().stream().filter(Column.Reading.class::isInstance).map(Column.Reading.class::cast).toList();
+            var meters = new java.util.ArrayList<Column.Reading>();
+            var issues = new java.util.ArrayList<Column.Paragraph>();
+            for (int at : liquids ? new int[]{oilWater, gas} : new int[]{gas}) {
+                var carry = (Column.Group) rows.get(at);
+                assertEquals(texts.get("carry_over.hint"), carry.hint());
+                carry.rows().stream().filter(Column.Reading.class::isInstance).map(Column.Reading.class::cast).forEach(meters::add);
+                carry.rows().stream().filter(Column.Paragraph.class::isInstance).map(Column.Paragraph.class::cast).forEach(issues::add);
+            }
             assertEquals(expected.stream().map(meter -> "carried:" + meter.key()).toList(), meters.stream().map(Column.Reading::key).toList());
             assertEquals(expected.stream().map(DeviceColumn.Meter::value).toList(), meters.stream().map(Column.Reading::value).toList());
             for (var meter : meters) assertEquals("%", meter.unit());
-            var issues = carry.rows().stream().filter(Column.Paragraph.class::isInstance).map(Column.Paragraph.class::cast).toList();
             assertEquals(expected.stream().map(meter -> new Column.Paragraph(texts.get(meter.key() + ".issue"), Palette.WARN, meter.hint())).toList(), issues);
             for (int width : new int[]{300, 464, 790})
                 assertEquals(widgets(place(plain, texts, width)), widgets(place(plain.withCarried(carried(liquids)), texts, width)), "no widget moves at " + width);
         }
-        var clean = DeviceColumn.gasLiquidSeparation(List.of(new DeviceColumn.Meter("carried_liquid", "0.0", "%", "a hint")), texts);
-        assertEquals(new Column.Reading("carried:carried_liquid", texts.get("carried_liquid"), "0.0", "%", "a hint"), clean.rows().getFirst());
-        assertEquals(1, clean.rows().size());
+        var clean = DeviceColumn.carryOver(List.of(new DeviceColumn.Meter("carried_liquid", "0.0", "%", "a hint")), texts);
+        assertEquals(1, clean.size(), "the gas's alone: one group");
+        assertEquals(new Column.Reading("carried:carried_liquid", texts.get("carried_liquid"), "0.0", "%", "a hint"), clean.getFirst().rows().getFirst());
+        assertEquals(1, clean.getFirst().rows().size());
         var carrying = plain.withCarried(carried(true));
         assertEquals(carrying.carried(), carrying.withFixedDuty("x").carried());
         assertEquals(carrying.carried(), carrying.withIntegrity(null, null).carried());
@@ -404,7 +415,7 @@ class DeviceColumnTest {
                     if (rows.get(i) instanceof Column.Group g) {
                         if (g.title().equals(texts.get("device_group.readings"))) readings = i;
                         if (g.title().equals(texts.get("device_group.separation"))) group = i;
-                        if (g.title().equals(texts.get("device_group.carry_over"))) carryOver = i;
+                        if (carryOver < 0 && (g.title().equals(texts.get("device_group.oil_water")) || g.title().equals(texts.get("device_group.carry_over")))) carryOver = i;
                     }
                 assertTrue(readings >= 0 && group == readings + 1, "the group stands right under Readings: " + readings + ", " + group);
                 assertEquals(carry ? group + 1 : -1, carryOver, "Gas–liquid separation right under it");

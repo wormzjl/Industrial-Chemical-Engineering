@@ -133,7 +133,7 @@ class VesselOverviewTest {
     void aDesaltersSetPointsLeadApartFromItsReadingsAndCorrosionClosesThePane() {
         var view = new FluidView(1, 1, 1, 1, "OPERATING", null, 0, List.of())
                 .withTank(new FluidView.Tank(2, false, 0, 0, 3, 1_420_000.0, 1_440_000.0,
-                        VesselGeometry.prism(3, 2), new FluidView.CarryOver(.02, .03, .04)))
+                        VesselGeometry.prism(3, 2), new FluidView.CarryOver(.02, .03, null)))
                 .withIntegrity(new FluidView.Integrity(.12, .08, "", null, "steel"), null);
         var data = new DeviceMeters.Data(TopologyCompiler.Kind.RESERVOIR, view, List.of("Water"), List.of(.018),
                 true, null, false, List.of());
@@ -152,7 +152,7 @@ class VesselOverviewTest {
             var rows = pane.apply("0.452");
             var groups = rows.stream().map(Column.Group.class::cast).toList();
             assertEquals(List.of(texts.get("device_group.desalter_controls"), texts.get("device_group.readings"),
-                    texts.get("accessory.relief.group"), texts.get("device_group.power"), texts.get("device_group.carry_over"),
+                    texts.get("accessory.relief.group"), texts.get("device_group.power"), texts.get("device_group.oil_water"),
                     texts.get("overview.corrosion")), groups.stream().map(Column.Group::title).toList(), what);
             var setPoints = groups.getFirst().rows();
             assertEquals(4, setPoints.size(), what + ": the four set points alone");

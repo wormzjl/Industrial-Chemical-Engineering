@@ -305,7 +305,7 @@ public final class DeviceColumn {
         }
         if (!readings.isEmpty()) rows.add(new Column.Group(t.get("device_group.readings"), null, readings));
         if (!in.separation().isEmpty()) rows.add(separation(in.separation(), t));
-        if (!in.carried().isEmpty()) rows.add(gasLiquidSeparation(in.carried(), t));
+        rows.addAll(carryOver(in.carried(), t));
         if (in.power() != null) rows.add(power(in.power(), t));
         // The wall (WP4) closes the column on every page (owner, 2026-12-01: "put corrosion section to the bottom"); nothing
         // follows it, so its wrapped names move no widget. A valve's trim closes it instead ({@link #closing}).
@@ -404,13 +404,27 @@ public final class DeviceColumn {
     }
 
     /** One percentage reading per measured outlet, with a visible warning for each carry-over issue. */
-    static Column.Group gasLiquidSeparation(List<Meter> carried, HeatControlColumn.Texts t) {
+    /**
+     * The outlets' carry-over in a group for what it separates, only the readings the vessel has (owner, 2026-12-01: "only
+     * put equipment relevant info"): Oil–water separation for the water in the oil and the oil in the water, Gas–liquid
+     * separation for the liquid in the gas. A desalter, liquid-full, has the first alone; none for a vessel without them.
+     */
+    static List<Column.Group> carryOver(List<Meter> carried, HeatControlColumn.Texts t) {
+        var groups = new ArrayList<Column.Group>(2);
+        var liquids = carried.stream().filter(m -> !m.key().equals("carried_liquid")).toList();
+        var gas = carried.stream().filter(m -> m.key().equals("carried_liquid")).toList();
+        if (!liquids.isEmpty()) groups.add(carryOver(liquids, "device_group.oil_water", t));
+        if (!gas.isEmpty()) groups.add(carryOver(gas, "device_group.carry_over", t));
+        return groups;
+    }
+
+    private static Column.Group carryOver(List<Meter> meters, String plate, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
-        for (var meter : carried) {
+        for (var meter : meters) {
             rows.add(new Column.Reading("carried:" + meter.key(), t.get(meter.key()), meter.value(), meter.unit(), meter.hint()));
             if (meter.issue()) rows.add(new Column.Paragraph(t.get(meter.key() + ".issue"), Palette.WARN, meter.hint()));
         }
-        return new Column.Group(t.get("device_group.carry_over"), t.get("carry_over.hint"), rows);
+        return new Column.Group(t.get(plate), t.get("carry_over.hint"), rows);
     }
 
     /** What the player sets on the device: its set points, a mover's limit, a valve's target, a pipe's bore. */

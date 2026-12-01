@@ -233,7 +233,10 @@ final class VesselOverviewRender {
                 marker("pressure", INSTRUMENT, .30, .95, TOP, IDLE, "PT"),
                 marker("level", INSTRUMENT, .70, .13, RIGHT, IDLE, "LT"),
                 marker("relief", ACCESSORY, .64, 1, TOP, IDLE, "PSV"));
-        var s = new Sample("Desalter", "D-101", g, view(g, oil, water, 0, moles, 393.15, 1_420_000, 1_440_000, .05, false),
+        var desalterView = view(g, oil, water, 0, moles, 393.15, 1_420_000, 1_440_000, .05, false);
+        desalterView = desalterView.withTank(new FluidView.Tank(g.height(), false, 0, 0, g.capacity(), 1_420_000.0, 1_440_000.0, g,
+                new FluidView.CarryOver(.002, .0001, null)));
+        var s = new Sample("Desalter", "D-101", g, desalterView,
                 g.height(), .5, Double.NaN, markers, List.of(), true);
         d.title(s.title());
         d.name(s.tag(), false);
