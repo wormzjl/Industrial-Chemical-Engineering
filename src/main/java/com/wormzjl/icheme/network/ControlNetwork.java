@@ -149,6 +149,33 @@ public final class ControlNetwork {
         }
     }
 
+    /**
+     * A tile's place on a console's plant sheet (control system brief 13): the menu, a request sequence, the console's revision,
+     * the tile's key and its place in design px, or, with {@code reset}, the key alone to give it back to the default rule. The
+     * decoder takes a key of at most {@link #MAX_KEY} characters.
+     */
+    public record TilePlace(int menu, long sequence, long revision, String key, boolean reset, int x, int y) implements CustomPacketPayload {
+        public static final int MAX_KEY = 96;
+        public static final Type<TilePlace> TYPE = ControlNetwork.type("control_place");
+        public static final StreamCodec<RegistryFriendlyByteBuf, TilePlace> CODEC =
+                StreamCodec.of(
+                        (b, p) -> {
+                            b.writeVarInt(p.menu);
+                            b.writeVarLong(p.sequence);
+                            b.writeVarLong(p.revision);
+                            b.writeUtf(p.key, MAX_KEY);
+                            b.writeBoolean(p.reset);
+                            b.writeVarInt(p.x);
+                            b.writeVarInt(p.y);
+                        },
+                        b -> new TilePlace(b.readVarInt(), b.readVarLong(), b.readVarLong(), b.readUtf(MAX_KEY), b.readBoolean(), b.readVarInt(), b.readVarInt()));
+
+        @Override
+        public Type<TilePlace> type() {
+            return TYPE;
+        }
+    }
+
     public record View(int menu, UUID panel, CompoundTag data) implements CustomPacketPayload {
         public static final Type<View> TYPE = ControlNetwork.type("control_view");
         public static final StreamCodec<RegistryFriendlyByteBuf, View> CODEC =
@@ -419,6 +446,15 @@ public final class ControlNetwork {
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().trends(menu, p.sequence, p.revision, p.readings));
                 });
         r.playToServer(
+                TilePlace.TYPE,
+                TilePlace.CODEC,
+                (p, c) -> {
+                    if (c.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof ControlPanelMenu menu
+                            && menu.containerId == p.menu)
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().place(menu, p.sequence, p.revision, p.key, p.reset, p.x, p.y));
+                });
+        r.playToServer(
                 Browse.TYPE,
                 Browse.CODEC,
                 (p, c) -> {
@@ -573,6 +609,11 @@ public final class ControlNetwork {
     /** A console's chosen readings (brief 11), in the order chosen. */
     public static void trends(int menu, long sequence, long revision, List<UUID> readings) {
         PacketDistributor.sendToServer(new TrendEdit(menu, sequence, revision, readings));
+    }
+
+    /** A tile's place on a console's plant sheet (brief 13), sent when a drag ends; {@code reset} gives it back to the default rule. */
+    public static void place(int menu, long sequence, long revision, String key, boolean reset, int x, int y) {
+        PacketDistributor.sendToServer(new TilePlace(menu, sequence, revision, key, reset, x, y));
     }
 
     public static void selectColumn(int menu, long host) {

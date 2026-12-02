@@ -604,7 +604,7 @@ final class ControlPublication {
             var reached = hosts.visibleHosts(owner);
             var cache = plants.computeIfAbsent(owner, k -> new PlantSheet.Cache());
             root.put("plant", cache.get(facts.topologyRevision(), 31L * reached.hashCode() + station.revision(), PlantSources.entries(world, hosts, reached),
-                    () -> PlantSources.sheet(world, hosts, reached, this::label, Map.of())).save());
+                    () -> PlantSources.sheet(world, hosts, reached, this::label, station.places())).save());
         }
         return root;
     }

@@ -75,11 +75,23 @@ public final class ControlService {
      * block ({@code press}, its block id), which checks no revision.
      */
     private record Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program,
-                        String press, List<UUID> trends) {
+                        String press, List<UUID> trends, PlaceEdit place) {
         Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program, String press) {
-            this(menu, sequence, id, revision, settings, program, press, null);
+            this(menu, sequence, id, revision, settings, program, press, null, null);
+        }
+
+        Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program, String press, List<UUID> trends) {
+            this(menu, sequence, id, revision, settings, program, press, trends, null);
+        }
+
+        /** A console's own edit: its chosen readings or a tile's place. */
+        boolean console() {
+            return trends != null || place != null;
         }
     }
+
+    /** A tile's place edit (brief 13): its key and place, or the key alone ({@code place} null) to give it back to the default. */
+    record PlaceEdit(String key, ControlFacts.Place place) {}
 
     /** The answer to a console's trend edit with more readings than a console plots (brief 11). */
     public static final String TOO_MANY_READINGS = "TOO MANY READINGS";
@@ -91,26 +103,35 @@ public final class ControlService {
      * A box's latest valid intent in one cadence (brief 3): its settings form (null: as saved) and, where a program edit set it,
      * its program (null: none, the simple form). The edits of one box in a cadence fold into one: each facet keeps its latest.
      */
-    record Intent(ControlSettings settings, boolean programSet, ProgramFacts program, List<UUID> trends) {
-        static final Intent NONE = new Intent(null, false, null, null);
+    record Intent(ControlSettings settings, boolean programSet, ProgramFacts program, List<UUID> trends, List<PlaceEdit> places) {
+        static final Intent NONE = new Intent(null, false, null, null, List.of());
 
         Intent settings(ControlSettings next) {
-            return new Intent(next, programSet, program, trends);
+            return new Intent(next, programSet, program, trends, places);
         }
 
         Intent program(ProgramFacts next) {
-            return new Intent(settings, true, next, trends);
+            return new Intent(settings, true, next, trends, places);
         }
 
         /** A console's chosen readings (brief 11): {@code next}, in the order chosen. */
         Intent trends(List<UUID> next) {
-            return new Intent(settings, programSet, program, List.copyOf(next));
+            return new Intent(settings, programSet, program, List.copyOf(next), places);
+        }
+
+        /** A console's tile place (brief 13), after the cadence's earlier ones. */
+        Intent place(PlaceEdit next) {
+            var all = new ArrayList<>(places);
+            all.add(next);
+            return new Intent(settings, programSet, program, trends, List.copyOf(all));
         }
 
         /** Box {@code panel} after this intent, one revision on. */
         ControlFacts.Panel apply(ControlFacts.Panel panel) {
+            var nextPlaces = panel.places();
+            for (var p : places) nextPlaces = ControlFacts.Panel.placed(nextPlaces, p.key(), p.place());
             return panel.edit(settings != null ? settings : panel.settings(), programSet ? program : panel.program(),
-                    trends != null ? trends : panel.trends());
+                    trends != null ? trends : panel.trends(), nextPlaces);
         }
 
         /**
@@ -617,6 +638,21 @@ public final class ControlService {
         admit(new Edit(menu, sequence, menu.panel(), revision, null, null, null, List.copyOf(readings)));
     }
 
+    /**
+     * A tile's place on a console's plant sheet (brief 13): {@code key} at {@code x}, {@code y}, or, with {@code reset}, given back
+     * to the default rule. Queued as the console's own edit and answered as a trend edit is: CHANGED on a stale revision or a key
+     * the sheet cannot hold.
+     */
+    public void place(ControlPanelMenu menu, long sequence, long revision, String key, boolean reset, int x, int y) {
+        boolean valid = key != null && !key.isBlank() && key.length() <= ControlFacts.Panel.KEY_LENGTH
+                && Math.abs(x) <= ControlFacts.Panel.REACH && Math.abs(y) <= ControlFacts.Panel.REACH;
+        if (!valid) {
+            if (menu.commands().begin(sequence)) menu.commands().answer(sequence, -1, ColumnCommands.CHANGED);
+            return;
+        }
+        admit(new Edit(menu, sequence, menu.panel(), revision, null, null, null, null, new PlaceEdit(key, reset ? null : new ControlFacts.Place(x, y))));
+    }
+
     /** Queues {@code edit}, or answers it at once: CHANGED where its menu may not edit that box, BUSY where the queue is full. */
     private void admit(Edit edit) {
         var menu = edit.menu();
@@ -625,7 +661,7 @@ public final class ControlService {
         if (!menu.commands().begin(sequence)) return;
         var panel = facts.panel(id);
         // A console edits only its own chosen readings (brief 11); a box's settings, program or press never a console's.
-        if (!menu.canEdit() || !accessible(menu.panel(), id) || panel == null || panel.dcs() != (edit.trends() != null)
+        if (!menu.canEdit() || !accessible(menu.panel(), id) || panel == null || panel.dcs() != edit.console()
                 || facts.heldPanel(id)) {
             menu.commands().answer(sequence, panel == null ? -1 : panel.revision(), ColumnCommands.CHANGED);
         } else if (edits.size() >= 4096) {
@@ -827,7 +863,7 @@ public final class ControlService {
             var edit = edits.removeFirst();
             var panel = facts.panel(edit.id());
             var commands = edit.menu().commands();
-            if (!accessible(edit.menu().panel(), edit.id()) || panel == null || panel.dcs() != (edit.trends() != null) || facts.heldPanel(edit.id())
+            if (!accessible(edit.menu().panel(), edit.id()) || panel == null || panel.dcs() != edit.console() || facts.heldPanel(edit.id())
                     // A built-in controller whose host may no longer hold one (brief 7).
                     || panel.hosted() && !hosts.hostsController(panel.host())
                     || edit.press() == null && !commands.matches(edit.id(), edit.revision(), panel.revision())) {
@@ -843,6 +879,10 @@ public final class ControlService {
             }
             var prior = accepted.settings(edit.id());
             if (prior == null) prior = Intent.NONE;
+            if (edit.place() != null) {
+                accepted.accept(edit.id(), panel.revision(), commands, edit.sequence(), prior.place(edit.place()));
+                continue;
+            }
             if (edit.trends() != null) {
                 var refusal = trendRefusal(panel, edit.trends(), sensors, hosts.visibleHosts(panel.id()));
                 if (refusal != null) commands.answer(edit.sequence(), panel.revision(), refusal);
