@@ -28,6 +28,7 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     private final UUID panel;
     private final boolean dcs;
     private final long host;
+    private final double reach;
     private CompoundTag snapshot = new CompoundTag();
     private long sequence;
     private final ControlMenuCommands commands = new ControlMenuCommands();
@@ -182,12 +183,23 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
 
     /** {@code host}: the device whose own controller this menu shows (brief 7; the server's menu only), 0 for a box or a console. */
     private ControlPanelMenu(int id, Inventory inv, BlockPos pos, UUID panel, boolean dcs, long host) {
+        this(id, inv, pos, panel, dcs, host, 0);
+    }
+
+    /** {@code reach}: a built-in controller's reach from where its page was opened (the one reach rule, brief 14, 6.1; server only), 0 for none. */
+    private ControlPanelMenu(int id, Inventory inv, BlockPos pos, UUID panel, boolean dcs, long host, double reach) {
         super(ModMenus.CONTROL_PANEL.get(), id);
         this.player = inv.player;
         this.pos = pos.immutable();
         this.panel = panel;
         this.dcs = dcs;
         this.host = host;
+        this.reach = reach;
+    }
+
+    /** A built-in controller's reach from where its page was opened (server only; 0 for a box, a console, and on the client). */
+    public double reach() {
+        return reach;
     }
 
     public static void open(ServerPlayer player, BlockPos pos) {
@@ -227,8 +239,10 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
         var world = FluidWorldAuthority.find(player.server).orElse(null);
         if (world == null || !panel.hosted()) return;
         var pos = panel.position();
+        // The one reach rule (brief 14, 6.1): its host's own test, or 8 blocks from where the player stands (opened from afar).
+        double reach = FluidDeviceMenu.reach(0, player, pos);
         player.openMenu(
-                new SimpleMenuProvider((id, inv, p) -> new ControlPanelMenu(id, inv, pos, panel.id(), false, panel.host()),
+                new SimpleMenuProvider((id, inv, p) -> new ControlPanelMenu(id, inv, pos, panel.id(), false, panel.host(), reach),
                         Component.translatable(titleKey)),
                 b -> {
                     b.writeBlockPos(pos);
@@ -309,9 +323,11 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
         // server a shaft unit at that cell (brief 8), within a machine page's reach.
         if (host != 0) {
             if (p.isSpectator() || !p.level().hasChunkAt(pos)) return false;
+            // Within the reach it had where it opened (server only), or its host's own test.
+            boolean far = reach > 0 && p.distanceToSqr(pos.getCenter()) <= reach * reach;
             if (p.level().getBlockEntity(pos) instanceof com.wormzjl.icheme.runtime.fluid.FluidView.Receiver device && device.fluidIdentity() == host)
-                return p.canInteractWithBlock(pos, 4);
-            if (!p.canInteractWithBlock(pos, MachineMenu.REACH)) return false;
+                return far || p.canInteractWithBlock(pos, 4);
+            if (!far && !p.canInteractWithBlock(pos, MachineMenu.REACH)) return false;
             if (!(p instanceof ServerPlayer server)) return true;
             var dimension = p.level().dimension().location().toString();
             return FluidWorldAuthority.find(server.server).map(w -> unitStands(w.shafts().unit(host), dimension, pos)).orElse(false);

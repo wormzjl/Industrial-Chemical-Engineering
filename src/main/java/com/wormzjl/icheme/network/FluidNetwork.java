@@ -586,6 +586,8 @@ public final class FluidNetwork {
         if(menu==null)return;
         FluidWorldAuthority.find(player.server).ifPresent(world->{
             if(!allowed(world,player,menu,payload.command))return;
+            // The solids go to the player's inventory: only at the equipment (brief 14, 6.1), not from a page opened from afar.
+            if(!menu.atEquipment(player)){world.input(menu,payload.command,null,FluidDeviceMenu.AT_EQUIPMENT,null);return;}
             queue(world,menu,payload.command,done->{
                 var record=registration(world,menu,payload.command,payload.revision);
                 var event=world.recoverFilter(payload.identity,record.revision(),player);
@@ -605,6 +607,8 @@ public final class FluidNetwork {
         if(menu==null)return;
         FluidWorldAuthority.find(player.server).ifPresent(world->{
             if(!allowed(world,player,menu,payload.command))return;
+            // Fuel moves between the player's inventory and the slot: only at the equipment (brief 14, 6.1).
+            if(!menu.atEquipment(player)){world.input(menu,payload.command,null,FluidDeviceMenu.AT_EQUIPMENT,null);return;}
             var cell=player.serverLevel().getBlockEntity(payload.position);
             var slot=cell instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity shell&&shell.fluidIdentity()==payload.identity?shell.fuel():null;
             if(slot==null){world.input(menu,payload.command,null,"This still has no solid-fuel slot",null);return;}
