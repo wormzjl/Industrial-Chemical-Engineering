@@ -203,10 +203,14 @@ public final class ControlNetwork {
      * else reads as 5 minutes) and whether its reading picker is open (brief 11). A box's and the alarm beacon's menus read the
      * first two.
      */
-    public record Browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking)
+    public record Browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking, UUID pick)
             implements CustomPacketPayload {
         public Browse(int menu, int controllers, int devices) {
-            this(menu, controllers, devices, 0, 0, "", 0, 0, false);
+            this(menu, controllers, devices, 0, 0, "", 0, 0, false, null);
+        }
+
+        public Browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking) {
+            this(menu, controllers, devices, tab, kind, find, tagPage, span, picking, null);
         }
 
         public Browse {
@@ -226,9 +230,13 @@ public final class ControlNetwork {
                             b.writeVarInt(p.tagPage);
                             b.writeVarInt(p.span);
                             b.writeBoolean(p.picking);
+                            // The Flowsheet page's picked reading (brief 13): a flag, then its id.
+                            b.writeBoolean(p.pick != null);
+                            if (p.pick != null) b.writeUUID(p.pick);
                         },
                         b -> new Browse(b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(),
-                                b.readUtf(com.wormzjl.icheme.runtime.control.DcsView.FIND_LIMIT * 4), b.readVarInt(), b.readVarInt(), b.readBoolean()));
+                                b.readUtf(com.wormzjl.icheme.runtime.control.DcsView.FIND_LIMIT * 4), b.readVarInt(), b.readVarInt(), b.readBoolean(),
+                                b.readBoolean() ? b.readUUID() : null));
 
         @Override
         public Type<Browse> type() {
@@ -466,7 +474,7 @@ public final class ControlNetwork {
                             if (menu.dcs())
                                 w.controls().browse(menu, p.controllers, p.devices, com.wormzjl.icheme.runtime.control.DcsView.Tab.of(p.tab),
                                         com.wormzjl.icheme.runtime.control.DcsView.TagKind.of(p.kind), p.find, p.tagPage,
-                                        com.wormzjl.icheme.runtime.control.DcsView.Span.of(p.span), p.picking);
+                                        com.wormzjl.icheme.runtime.control.DcsView.Span.of(p.span), p.picking, p.pick);
                             else w.controls().browse(menu, p.controllers, p.devices);
                         });
                     else if (c.player() instanceof ServerPlayer player
@@ -643,7 +651,12 @@ public final class ControlNetwork {
 
     /** A console's browse (brief 10): its pages, tab, the Tags page's kind, find text and page; the Trends page's span and picker (brief 11). */
     public static void browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking) {
-        PacketDistributor.sendToServer(new Browse(menu, controllers, devices, tab, kind, find, tagPage, span, picking));
+        browse(menu, controllers, devices, tab, kind, find, tagPage, span, picking, null);
+    }
+
+    /** As {@link #browse(int, int, int, int, int, String, int, int, boolean)}, with the Flowsheet page's picked reading (brief 13), null for none. */
+    public static void browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking, UUID pick) {
+        PacketDistributor.sendToServer(new Browse(menu, controllers, devices, tab, kind, find, tagPage, span, picking, pick));
     }
 
     public static void sendAlarm(ServerPlayer p, int menu, UUID alarm, CompoundTag data) {

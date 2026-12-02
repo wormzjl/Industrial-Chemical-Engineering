@@ -792,9 +792,9 @@ public final class ControlService {
      * whether its picker is open (brief 11); then a replay of cached data.
      */
     public void browse(ControlPanelMenu menu, int controllers, int devices, DcsView.Tab tab, DcsView.TagKind kind, String find, int tagPage,
-                       DcsView.Span span, boolean picking) {
+                       DcsView.Span span, boolean picking, UUID pick) {
         menu.browse(controllers, devices);
-        menu.dcs(tab, kind, find, tagPage, span, picking);
+        menu.dcs(tab, kind, find, tagPage, span, picking, pick);
         publication.replay(menu);
     }
 

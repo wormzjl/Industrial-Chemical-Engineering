@@ -2559,6 +2559,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public IslandCoordinator.Snapshot presentedIsland(long device){owned();Long owner=registry.owner(device);return owner==null?null:presentation(owner);}
     /** Tank {@code tank}'s compiled pipes and the nozzle cell and outward face each meets it at (brief 13's plant sheet). */
     public Map<Long,PhysicalFluidTopology.Contact> tankContacts(long tank){owned();return registry.tankContacts(tank);}
+    /** The compiled pipes device {@code device} lies on (brief 13: where a sensor on a pipe stands on the plant sheet). */
+    public List<Long> pipeIds(long device){owned();var out=new ArrayList<Long>();for(var v:registry.pipeViews(device))out.add(v.pipeId());return out;}
     private IslandCoordinator.Snapshot onWorldList(long island,IslandCoordinator.Snapshot snapshot){return IslandSets.presented(snapshot,runtime.coordinator().model(island),model);}
     /** {@code islands} caches island reads, so one bucket reads each island once however many of its devices it presents. */
     /**

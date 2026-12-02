@@ -33,9 +33,14 @@ import org.jetbrains.annotations.Nullable;
  * stream on; one with one ends it open. A run with both ends in one tile (a column's footprint, a heater's crossover) is no
  * stream; a run that meets a tile at no model port ends open there.
  *
- * @param hidden how many tiles and streams the plant had past {@link #MAX_TILES} and {@link #MAX_STREAMS}, not drawn
+ * @param hidden   how many tiles, streams and bubbles the plant had past {@link #MAX_TILES}, {@link #MAX_STREAMS} and {@code
+ *                 PlantBubbles.MAX}, not drawn
+ * @param bubbles  its instruments and controllers (5.3)
+ * @param streamOf each compiled pipe a drawn stream folds, to that stream's id: where a sensor on a pipe stands (server only)
+ * @param inner    each compiled pipe inside one tile (a column's footprint) with the two nodes its run joins (server only)
  */
-public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden) {
+public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, List<PlantBubbles.Bubble> bubbles, Map<Long, String> streamOf,
+                         Map<Long, Inner> inner) {
     public static final int MAX_TILES = 256, MAX_STREAMS = 512;
     /** The default place's scale (design px a block) and its snap, {@code SheetLayout.PITCH}. */
     public static final int BLOCK = 12, SNAP = 14;
@@ -44,6 +49,21 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden) {
     public PlantSheet {
         tiles = List.copyOf(tiles);
         streams = List.copyOf(streams);
+        bubbles = List.copyOf(bubbles);
+        streamOf = Map.copyOf(streamOf);
+        inner = Map.copyOf(inner);
+    }
+
+    public PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden) {
+        this(tiles, streams, hidden, List.of(), Map.of(), Map.of());
+    }
+
+    /** A pipe inside tile {@code tile}: the node ids at its run's two ends. */
+    public record Inner(String tile, long a, long b) {}
+
+    /** This sheet with {@code bubbles}, and what they did not draw counted. */
+    public PlantSheet with(PlantBubbles.Result bubbles) {
+        return new PlantSheet(tiles, streams, hidden + bubbles.hidden(), bubbles.bubbles(), streamOf, inner);
     }
 
     /**
@@ -143,7 +163,7 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden) {
         var builder = new Builder(bySpec);
         for (var island : islands) builder.island(island);
         hidden += builder.hidden;
-        return new PlantSheet(builder.tiles(places), builder.streams, hidden);
+        return new PlantSheet(builder.tiles(places), builder.streams, hidden, List.of(), builder.streamOf, builder.inner);
     }
 
     public static PlantSheet build(List<Spec> specs, List<Island> islands) {
@@ -155,6 +175,8 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden) {
         final Set<String> tees = new HashSet<>();
         final Map<String, List<String>> neighbours = new HashMap<>();
         final List<Stream> streams = new ArrayList<>();
+        final Map<Long, String> streamOf = new HashMap<>();
+        final Map<Long, Inner> inner = new HashMap<>();
         int hidden;
         int teeCount;
 
@@ -163,7 +185,11 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden) {
         }
 
         /** A walked chain's end: a tile key and port (port null: the tile at no model port), a tee's node, or open with a name. */
-        record Raw(@Nullable String key, @Nullable String port, String name, int tee) {
+        record Raw(@Nullable String key, @Nullable String port, String name, int tee, long node) {
+            Raw(@Nullable String key, @Nullable String port, String name, int tee) {
+                this(key, port, name, tee, 0);
+            }
+
             boolean open() {
                 return key == null && tee < 0;
             }
@@ -229,11 +255,11 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden) {
 
         Raw raw(List<Node> nodes, int index, @Nullable String runPort, int[] tee) {
             var n = nodes.get(index);
-            if (tee[index] >= 0) return new Raw(null, null, "", index);
-            if (n.tile() == null || n.tile().isEmpty()) return new Raw(null, null, n.name(), -1);
+            if (tee[index] >= 0) return new Raw(null, null, "", index, n.id());
+            if (n.tile() == null || n.tile().isEmpty()) return new Raw(null, null, n.name(), -1, n.id());
             // A tile past the bound: its streams end open there.
-            if (!specs.containsKey(n.tile())) return new Raw(null, null, "", -1);
-            return new Raw(n.tile(), n.port() != null ? n.port() : runPort, "", -1);
+            if (!specs.containsKey(n.tile())) return new Raw(null, null, "", -1, n.id());
+            return new Raw(n.tile(), n.port() != null ? n.port() : runPort, "", -1, n.id());
         }
 
         /** +1 where {@code port} of {@code key}'s model takes flow in, -1 where it sends flow out, 0 where its direction is free. */
@@ -268,7 +294,10 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden) {
             var directed = new ArrayList<Chain>();
             for (var c : chains) {
                 // A run inside one tile is no stream: a column's footprint, a heater's crossover, a valve's two ends.
-                if (c.a().key() != null && Objects.equals(c.a().key(), c.b().key())) continue;
+                if (c.a().key() != null && Objects.equals(c.a().key(), c.b().key())) {
+                    for (long pipe : c.pipes()) inner.put(pipe, new Inner(specs.get(c.a().key()).id(), c.a().node(), c.b().node()));
+                    continue;
+                }
                 // A tile met at no model port: the stream ends open there.
                 if (c.a().key() != null && c.a().port() == null) c = new Chain(new Raw(null, null, "", -1), c.b(), c.pipes(), c.flow());
                 if (c.b().key() != null && c.b().port() == null) c = new Chain(c.a(), new Raw(null, null, "", -1), c.pipes(), c.flow());
@@ -363,6 +392,7 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden) {
                 long pipe = c.pipes().isEmpty() ? 0 : c.pipes().getFirst();
                 String id = pipe != 0 ? Long.toString(pipe) : specs.get(c.a().key() != null && tees.contains(c.a().key()) ? c.a().key() : c.b().key()).id() + ":" + streams.size();
                 streams.add(new Stream(id, end(c.a()), end(c.b()), pipe));
+                for (long p : c.pipes()) streamOf.put(p, id);
             }
         }
 
@@ -479,6 +509,7 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden) {
         }
         root.put("streams", s);
         if (hidden > 0) root.putInt("hidden", hidden);
+        if (!bubbles.isEmpty()) root.put("bubbles", PlantBubbles.save(bubbles));
         return root;
     }
 
@@ -522,7 +553,7 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden) {
             var q = (CompoundTag) e;
             streams.add(new Stream(q.getString("id"), end(q.getCompound("from")), end(q.getCompound("to")), q.getLong("pipe")));
         }
-        return new PlantSheet(tiles, streams, root.getInt("hidden"));
+        return new PlantSheet(tiles, streams, root.getInt("hidden"), PlantBubbles.load(root.getList("bubbles", Tag.TAG_COMPOUND)), Map.of(), Map.of());
     }
 
     private static End end(CompoundTag t) {

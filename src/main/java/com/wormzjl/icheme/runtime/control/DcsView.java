@@ -26,7 +26,9 @@ public final class DcsView {
 
     /** A console's tabs, in order; Loops first. Pages not built (Handles, Power) have no tab. */
     public enum Tab {
-        LOOPS, TAGS, ALARMS, TRENDS, EQUIPMENT;
+        LOOPS, TAGS, ALARMS, TRENDS, EQUIPMENT,
+        /** The plant sheet (brief 13). */
+        FLOWSHEET;
 
         public static Tab of(int ordinal) {
             var all = values();

@@ -276,7 +276,24 @@ final class ControlPublication {
 
     private static CompoundTag pageView(ControlPanelMenu menu, Published cached) {
         var root = cached.view();
-        var view = without(root, "controllers", "tags", "trendInfo", "trendRevision", "plant");
+        var view = without(root, "controllers", "tags", "trendInfo", "trendRevision", "plant", "bubbles");
+        // The Flowsheet page (brief 13): the plant sheet and its instruments' values only while it shows; a picked recorded
+        // reading's last 30 minutes as the Trends page's form.
+        if (menu.dcs() && menu.dcsTab() == DcsView.Tab.FLOWSHEET) {
+            if (root.contains("plant")) view.put("plant", root.getCompound("plant"));
+            if (root.contains("bubbles")) view.put("bubbles", root.getList("bubbles", Tag.TAG_COMPOUND));
+            var pick = menu.pick();
+            if (pick != null) {
+                var info = new ListTag();
+                for (var t : root.getList("trendInfo", Tag.TAG_COMPOUND))
+                    if (((CompoundTag) t).hasUUID("instance") && ((CompoundTag) t).getUUID("instance").equals(pick)) info.add(t);
+                if (!info.isEmpty()) {
+                    var trend = DcsView.trends(info, cached.history(), cached.trendTick(), DcsView.Span.THIRTY_MINUTES);
+                    trend.putUUID("pick", pick);
+                    view.put("pickTrend", trend);
+                }
+            }
+        }
         // A console's Tags page (brief 10): filtered and paged here from the cached list, only while the page is shown, or while
         // the Trends page's reading picker, which is the Tags table, is open (brief 11).
         if (menu.dcs() && (menu.dcsTab() == DcsView.Tab.TAGS || menu.dcsTab() == DcsView.Tab.TRENDS && menu.picking()))
@@ -603,8 +620,48 @@ final class ControlPublication {
             // console's revision, which its places move) or a drawn column's stored assembly entry moves (7a), from cached data.
             var reached = hosts.visibleHosts(owner);
             var cache = plants.computeIfAbsent(owner, k -> new PlantSheet.Cache());
-            root.put("plant", cache.get(facts.topologyRevision(), 31L * reached.hashCode() + station.revision(), PlantSources.entries(world, hosts, reached),
-                    () -> PlantSources.sheet(world, hosts, reached, this::label, station.places())).save());
+            // Its instruments (an installed sensor of a reached host, one a sensor) and the controllers it lists (5.3).
+            var instruments = new ArrayList<PlantBubbles.Instrument>();
+            var seenSensors = new HashSet<UUID>();
+            for (var s : sensors.values())
+                if (s.physical() != null && reached.contains(s.key().host()) && seenSensors.add(s.physical().instance()))
+                    instruments.add(new PlantBubbles.Instrument(s.instance().toString(), s.tagId(facts), s.tagName(), s.key().host()));
+            instruments.sort(Comparator.comparing(PlantBubbles.Instrument::key));
+            var listed = new ArrayList<PlantBubbles.Controller>();
+            for (var p : visible) {
+                var settings = p.settings();
+                var tags = new ArrayList<String>();
+                var handles = new ArrayList<Long>();
+                if (p.program() != null) PlantBubbles.program(p.program(), tags, handles);
+                var sensor = settings.sensor() == null ? null : sensors.get(settings.sensor());
+                listed.add(new PlantBubbles.Controller(p.id().toString(), p.hosted() ? label(p.host()) : controllerId(p.id()), name(p),
+                        settings.sensor() == null ? null : settings.sensor().toString(), sensor == null ? null : sensor.tagId(facts), p.program() != null, tags, handles,
+                        settings.output()));
+            }
+            // Built again when the topology, what the bus reaches, the console (its places), the listed controllers or the drawn
+            // instruments move, or a drawn column's stored entry is another object (7a).
+            long key = Objects.hash(reached, station.revision(), listed, instruments);
+            var sheet = cache.get(facts.topologyRevision(), key, PlantSources.entries(world, hosts, reached),
+                    () -> {
+                        var built = PlantSources.sheet(world, hosts, reached, this::label, station.places());
+                        return built.with(PlantBubbles.of(built, instruments, listed, world::pipeIds));
+                    });
+            root.put("plant", sheet.save());
+            // The drawn instruments' values, every publication.
+            var values = new ListTag();
+            for (var b : sheet.bubbles()) {
+                if (b.controller()) continue;
+                var row = new CompoundTag();
+                row.putString("key", b.key());
+                var r = readings.get(UUID.fromString(b.key()));
+                if (r != null) {
+                    row.putDouble("value", r.value());
+                    row.putString("unit", r.unit().name());
+                    row.putString("quality", r.availability().name());
+                }
+                values.add(row);
+            }
+            root.put("bubbles", values);
         }
         return root;
     }

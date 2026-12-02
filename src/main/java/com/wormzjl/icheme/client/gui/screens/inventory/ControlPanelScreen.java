@@ -647,6 +647,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     private List<List<Column.Row>> dcsRows() {
         var m = GuiCanvas.measure(font);
         return switch (tab) {
+            // The Flowsheet page (brief 13) draws on its own glass (step 6): no rows here until then.
+            case FLOWSHEET -> List.of(List.of());
             case LOOPS -> {
                 if (!open)
                     yield DcsColumns.loops(faces(), menu.player().mayBuild(), frame.faces(), frame.face(), controllerPage, requestedControllerPage,
