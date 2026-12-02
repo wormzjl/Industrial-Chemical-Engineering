@@ -938,6 +938,18 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   in the red tone is now red on every message display (`PanelSkin.status`; the simulator's ERROR lines).
   The thread's report file was not found; its message holds the same items. No brief is approved after this one.
 
+- 2026-12-02, 19:50: owner, told what remained: **"continue building, also the substation act as a power
+  buffer and needs to be connected to the power network to function"**. The substation (plan section 10) so holds
+  energy on its bus (producers charge it, consumers draw from it) and does nothing unless its power terminals
+  are cabled into a power circuit. The main thread's reading, not the owner's words: D4 (its rated power as its
+  only transfer limit) and the plan's terminals, dispatch and shedding stand; the buffer's size is not given and
+  goes to the owner as options. *Read*: the grid has no central store today (`PowerGrid.tick` moves FE from
+  each source to the sinks in rotation; a consumer's own store holds 10 s of its rated energy). The order the
+  main thread proposes: brief 16 (the labels in full, the two failing layout tests, the console's help tour;
+  written, `tmp/control-briefs/BRIEF-16.md`, not started), then the set points of a column, a still, a converter
+  and a desalter as handles, then the substation (its look built by the main thread from real references
+  first), then the tutorial chapter. Each start needs the owner's named approval.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
