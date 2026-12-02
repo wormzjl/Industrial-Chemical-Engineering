@@ -98,6 +98,14 @@ public final class ControlFacts extends SavedData {
             this(id, dimension, position, dcs, revision, settings, null);
         }
 
+        /**
+         * Whether it holds a hand value (brief 15): a box or a built-in controller with no program, switched off, its settings
+         * holding one. Such a loop claims and writes its output as an enabled loop does. A panel with a program never acts on it.
+         */
+        public boolean holdsHand() {
+            return !dcs && program == null && !settings.enabled() && settings.hand() != null;
+        }
+
         /** Whether its equipment hosts it (a built-in controller), not a block of its own. */
         public boolean hosted() {
             return host != 0;
@@ -474,7 +482,7 @@ public final class ControlFacts extends SavedData {
                 if (!p.dcs() && p.program().enabled() && !held.contains(p.id()))
                     for (var handle : p.program().handles().values())
                         if (handle.host() == output) return true;
-            } else if (!p.dcs() && p.settings().enabled() && !held.contains(p.id()) && p.settings().output() == output) return true;
+            } else if (!p.dcs() && (p.settings().enabled() || p.holdsHand()) && !held.contains(p.id()) && p.settings().output() == output) return true;
         }
         return false;
     }

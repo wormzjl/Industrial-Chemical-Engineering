@@ -300,6 +300,28 @@ final class ControlLaw implements ProgramRun.Plant {
         return value == null ? null : new ProgramRun.Put(output, new HandleWrite.Value(value));
     }
 
+    /** Panel {@code panel}'s held hand value at a scan (brief 15): {@link #hand(ProgramRun.Plant, ControlFacts.Panel)} on this plant. */
+    Decision hand(ControlFacts.Panel panel) {
+        return hand(this, panel);
+    }
+
+    /**
+     * Panel {@code panel}'s held hand value (brief 15), a value no law computed: the handle its settings' output and hand kind
+     * name, closed as a program's handle is ({@link ProgramRun#closure}: its word), else written by the one rule a program's
+     * write takes ({@link ProgramRun#write}: {@code INVALID SETTINGS} where refused), status {@code HAND}.
+     */
+    static Decision hand(ProgramRun.Plant plant, ControlFacts.Panel panel) {
+        var s = panel.settings();
+        var output = ControlOutput.of(s.output(), s.hand().kind());
+        var closed = ProgramRun.closure(plant, panel.id(), output);
+        if (closed != null) return Decision.noSetpoint(closed);
+        var write = ProgramRun.write(plant, output, s.hand().value(), output.dimension(), output.id(), panel.revision());
+        return write == null ? Decision.noSetpoint(ProgramRun.INVALID_SETTINGS) : new Decision(HAND, output, write);
+    }
+
+    /** A held hand value's status (brief 15). */
+    static final String HAND = "HAND";
+
     /** Level controller {@code panel}'s last decision, or null. */
     ControlService.LevelDecision levelDecision(UUID panel) {
         return samples.levelDecisions().get(panel);

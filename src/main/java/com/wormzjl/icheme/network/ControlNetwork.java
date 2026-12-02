@@ -34,7 +34,11 @@ public final class ControlNetwork {
                 ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, path));
     }
 
-    public record Edit(int menu, long sequence, UUID panel, long revision, ControlSettings settings)
+    /**
+     * A controller's settings edit; {@code holdOutput} (control system brief 15): a loop it switches off keeps its output where its
+     * last write put it, as its hand value.
+     */
+    public record Edit(int menu, long sequence, UUID panel, long revision, ControlSettings settings, boolean holdOutput)
             implements CustomPacketPayload {
         public static final Type<Edit> TYPE = ControlNetwork.type("control_edit");
         public static final StreamCodec<RegistryFriendlyByteBuf, Edit> CODEC =
@@ -45,6 +49,7 @@ public final class ControlNetwork {
                             b.writeUUID(p.panel);
                             b.writeLong(p.revision);
                             b.writeNbt(p.settings.save());
+                            b.writeBoolean(p.holdOutput);
                         },
                         b ->
                                 new Edit(
@@ -52,7 +57,8 @@ public final class ControlNetwork {
                                         b.readVarLong(),
                                         b.readUUID(),
                                         b.readLong(),
-                                        ControlSettings.load(Objects.requireNonNull(b.readNbt()))));
+                                        ControlSettings.load(Objects.requireNonNull(b.readNbt())),
+                                        b.readBoolean()));
 
         @Override
         public Type<Edit> type() {
@@ -487,7 +493,8 @@ public final class ControlNetwork {
                                                                 p.sequence,
                                                                 p.panel,
                                                                 p.revision,
-                                                                p.settings));
+                                                                p.settings,
+                                                                p.holdOutput));
                 });
         // The Program page (control system brief 5, icheme-31): a program edit and a push block's press, queued as Edit is.
         r.playToServer(
@@ -696,7 +703,12 @@ public final class ControlNetwork {
     }
 
     public static void edit(int menu, long sequence, UUID panel, long revision, ControlSettings settings) {
-        PacketDistributor.sendToServer(new Edit(menu, sequence, panel, revision, settings));
+        edit(menu, sequence, panel, revision, settings, false);
+    }
+
+    /** A settings edit that, with {@code holdOutput}, keeps a loop's output where it stands as it switches to Hand (brief 15). */
+    public static void edit(int menu, long sequence, UUID panel, long revision, ControlSettings settings, boolean holdOutput) {
+        PacketDistributor.sendToServer(new Edit(menu, sequence, panel, revision, settings, holdOutput));
     }
 
     /** Sends a box's program edit: {@code program} its saved form, null to drop it. */

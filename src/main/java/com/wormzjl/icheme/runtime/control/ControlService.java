@@ -72,16 +72,17 @@ public final class ControlService {
 
     /**
      * A queued edit of a box: its settings form, or (brief 3) its program change, or (brief 5) an operator's press of a push
-     * block ({@code press}, its block id), which checks no revision.
+     * block ({@code press}, its block id), which checks no revision. {@code holdOutput} (brief 15): a loop this settings edit
+     * switches off keeps its output where its last write put it.
      */
     private record Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program,
-                        String press, List<UUID> trends, PlaceEdit place) {
+                        String press, List<UUID> trends, PlaceEdit place, boolean holdOutput) {
         Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program, String press) {
-            this(menu, sequence, id, revision, settings, program, press, null, null);
+            this(menu, sequence, id, revision, settings, program, press, null, null, false);
         }
 
         Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program, String press, List<UUID> trends) {
-            this(menu, sequence, id, revision, settings, program, press, trends, null);
+            this(menu, sequence, id, revision, settings, program, press, trends, null, false);
         }
 
         /** A console's own edit: its chosen readings or a tile's place. */
@@ -608,7 +609,15 @@ public final class ControlService {
     }
 
     public void edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings) {
-        admit(new Edit(menu, sequence, id, revision, settings, null, null));
+        edit(menu, sequence, id, revision, settings, false);
+    }
+
+    /**
+     * Box {@code id}'s settings edit (brief 15): with {@code holdOutput}, a loop it switches off keeps its last write as its hand
+     * value; a hand value sent is checked at the cadence (NO DATA LINK, NO SUCH HANDLE, INVALID SETTINGS).
+     */
+    public void edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, boolean holdOutput) {
+        admit(new Edit(menu, sequence, id, revision, settings, null, null, null, null, holdOutput));
     }
 
     /**
@@ -678,7 +687,7 @@ public final class ControlService {
             if (menu.commands().begin(sequence)) menu.commands().answer(sequence, -1, ColumnCommands.CHANGED);
             return;
         }
-        admit(new Edit(menu, sequence, menu.panel(), revision, null, null, null, null, new PlaceEdit(key, reset ? null : new ControlFacts.Place(x, y))));
+        admit(new Edit(menu, sequence, menu.panel(), revision, null, null, null, null, new PlaceEdit(key, reset ? null : new ControlFacts.Place(x, y)), false));
     }
 
     /** Queues {@code edit}, or answers it at once: CHANGED where its menu may not edit that box, BUSY where the queue is full. */
@@ -927,6 +936,19 @@ public final class ControlService {
                 continue;
             }
             var after = edit.settings();
+            // A manual output (brief 15): a hand value sent is checked; a switch to Hand that asks keeps the last write. Both read
+            // the panel as it stands (this cadence's earlier intent applied), before the run retains the box's writes.
+            var standing = prior.apply(panel);
+            if (after.hand() != null) {
+                var refusal = handRefusal(law, standing, after);
+                if (refusal != null) {
+                    commands.answer(edit.sequence(), panel.revision(), refusal);
+                    continue;
+                }
+            } else if (edit.holdOutput() && !after.enabled()) {
+                var captured = capture(standing, after, plans.last(panel.id()));
+                if (captured != null) after = after.withHand(captured);
+            }
             var sensor = sensors.get(after.sensor());
             if (after.enabled()
                     && (sensor == null
@@ -946,6 +968,42 @@ public final class ControlService {
             any[0] = true;
         });
         return any[0];
+    }
+
+    /**
+     * Why panel {@code panel} (as it stands this cadence) may not hold settings {@code after}'s hand value (brief 15), or null: a
+     * console or a panel with a program ({@link ProgramRun#INVALID_SETTINGS}), its output not on its cables ({@link
+     * ProgramRun#NO_DATA_LINK}), a handle its output's host does not offer ({@link ProgramRun#NO_SUCH_HANDLE}), a value the
+     * write refuses ({@link ProgramRun#INVALID_SETTINGS}). {@code plant}: {@code ControlLaw} on the world.
+     */
+    static String handRefusal(ProgramRun.Plant plant, ControlFacts.Panel panel, ControlSettings after) {
+        if (panel.dcs() || panel.program() != null) return ProgramRun.INVALID_SETTINGS;
+        var output = ControlOutput.of(after.output(), after.hand().kind());
+        if (!plant.wired(panel.id(), after.output())) return ProgramRun.NO_DATA_LINK;
+        if (!plant.channels(after.output()).contains(output)) return ProgramRun.NO_SUCH_HANDLE;
+        if (ProgramRun.write(plant, output, after.hand().value(), output.dimension(), output.id(), panel.revision()) == null)
+            return ProgramRun.INVALID_SETTINGS;
+        return null;
+    }
+
+    /**
+     * The hand value a switch to Hand keeps (brief 15): where panel {@code standing} runs its loop in Auto on the output settings
+     * {@code after} keep, its last write to that output's host ({@code last}, the box's writes from its last scan) as a hand value
+     * ({@link ControlSettings.Hand#of}); a run handle's write only where it wrote no other. Null: no write, another output, a
+     * loop not in Auto, or a value a hand value refuses: the edit is a plain switch-off.
+     */
+    static ControlSettings.Hand capture(ControlFacts.Panel standing, ControlSettings after, Map<ControlOutput, HandleWrite> last) {
+        var before = standing.settings();
+        if (last == null || standing.program() != null || !before.enabled() || before.output() != after.output()) return null;
+        Map.Entry<ControlOutput, HandleWrite> pick = null;
+        for (var e : last.entrySet())
+            if (e.getKey().host() == after.output() && (pick == null || !isRun(e.getKey().kind()) && isRun(pick.getKey().kind()))) pick = e;
+        return pick == null ? null : ControlSettings.Hand.of(pick.getKey(), pick.getValue());
+    }
+
+    /** Whether {@code kind} is a run handle (a drive's, a generator's, an in-line mover's). */
+    private static boolean isRun(ControlOutput.Kind kind) {
+        return kind == ControlOutput.Kind.DRIVE_RUN || kind == ControlOutput.Kind.GENERATOR_RUN || kind == ControlOutput.Kind.MOVER_RUN;
     }
 
     /**
@@ -999,7 +1057,8 @@ public final class ControlService {
                         var s = sensors.get(tag.tag());
                         if (s != null && hosts.wired(panel.id(), s.key().host())) needed.add(s.key().host());
                     }
-            } else {
+            } else if (!panel.holdsHand()) {
+                // A held hand value (brief 15) reads nothing.
                 var s = sensors.get(panel.settings().sensor());
                 if (s != null && hosts.wired(panel.id(), s.key().host()))
                     needed.add(s.key().host());
@@ -1064,6 +1123,8 @@ public final class ControlService {
             return out;
         }
         var s = panel.settings();
+        // A held hand value (brief 15) claims its handle as an enabled loop does: a still's firing and reflux two claims.
+        if (panel.holdsHand()) return Set.of(Claim.of(ControlOutput.of(s.output(), s.hand().kind())));
         return s.enabled() ? Set.of(new Claim(s.output(), stillPot.test(s.output()) ? s.action() : null)) : Set.of();
     }
 
@@ -1192,17 +1253,43 @@ public final class ControlService {
             } catch (IllegalArgumentException invalid) {
                 decision = ControlLaw.Decision.noSetpoint("INVALID SETTINGS");
             }
+        return settle(setting.output(), setting.action() == ControlSettings.Action.INLET, decision, next);
+    }
+
+    /**
+     * Box {@code panel}'s held hand value at one scan (brief 15): {@code OUTPUT CONFLICT} where another holds its claim, else
+     * {@link ControlLaw#hand}; then as a loop's decision ({@link #settle}): a diverter's outlet set, and where it writes nothing
+     * and is not reserved, the output's plan in force put again.
+     */
+    private String runHand(ControlFacts.Panel panel, Map<Claim, Integer> claims, Map<ControlOutput, HandleWrite> next) {
+        var s = panel.settings();
+        var output = ControlOutput.of(s.output(), s.hand().kind());
+        ControlLaw.Decision decision;
+        if (claims.getOrDefault(Claim.of(output), 0) > 1) decision = ControlLaw.Decision.noSetpoint(ProgramRun.OUTPUT_CONFLICT);
+        else
+            try {
+                decision = law.hand(panel);
+            } catch (IllegalArgumentException invalid) {
+                decision = ControlLaw.Decision.noSetpoint(ProgramRun.INVALID_SETTINGS);
+            }
+        return settle(s.output(), s.hand().kind() == ControlOutput.Kind.STILL_FIRING, decision, next);
+    }
+
+    /**
+     * A loop's or a held hand value's decision on output host {@code output} at one scan: its status line; its write goes to
+     * {@code next}, a diverter's outlet set as an engine edit. One that cannot act keeps the output's last setpoint (a still's
+     * firing where {@code firing}, else its reflux), unless the output is reserved.
+     */
+    private String settle(long output, boolean firing, ControlLaw.Decision decision, Map<ControlOutput, HandleWrite> next) {
         var state = decision.status();
         if (decision.write() != null) next.put(decision.output(), decision.write());
         if (decision.write() instanceof HandleWrite.Outlet outlet) {
-            var refused = world.divert(setting.output(), outlet.outlet());
+            var refused = world.divert(output, outlet.outlet());
             if (refused != null) state += " · " + refused.toUpperCase(Locale.ROOT);
         }
         if (!state.equals("OUTPUT RESERVED") && !decision.sets()) {
-            long output = setting.output();
             var held = plans.valve(output);
             var thermal = plans.heat(output);
-            boolean firing = setting.action() == ControlSettings.Action.INLET;
             var still = firing ? plans.firing(output) : plans.reflux(output);
             var drive = plans.driveWrites(output);
             var mover = plans.moverWrites(output);
@@ -1279,6 +1366,7 @@ public final class ControlService {
             try {
                 // A box with a saved program runs it in place of its loop (brief 3); its settings stay saved and do not act.
                 state = panel.program() != null ? runProgram(panel, sensors, readings, claims, next)
+                        : panel.holdsHand() ? runHand(panel, claims, next)
                         : runLoop(panel, sensors, readings, claims, next);
             } catch (RuntimeException failed) {
                 if (cadence) throw failed;

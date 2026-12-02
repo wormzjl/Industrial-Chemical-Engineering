@@ -321,8 +321,11 @@ final class ProgramRun {
         return new Result(held ? status + LAST_SETPOINT : status, writes, result.memory(), result.values());
     }
 
-    /** Why handle {@code output} is closed for box {@code panel}'s scan, in this order; null where it is open. */
-    private static String closure(Plant plant, UUID panel, ControlOutput output) {
+    /**
+     * Why handle {@code output} is closed for box {@code panel}'s scan, in this order; null where it is open. A held hand value
+     * (brief 15) is closed by the same rule.
+     */
+    static String closure(Plant plant, UUID panel, ControlOutput output) {
         long host = output.host();
         if (plant.device(host) == null && plant.columnLoop(host) == 0 && plant.shaft(host) == null) return MISSING_DEVICE;
         if (plant.reserved(host)) return OUTPUT_RESERVED;
@@ -435,8 +438,11 @@ final class ProgramRun {
         return asked == Dimension.NUMBER && ControlTemplates.dimension(reading.unit()).numeric() ? reading.unit() : null;
     }
 
-    /** The write of {@code value} to open handle {@code output}; null where it is refused (a valve's target below 0 or not finite). */
-    private static HandleWrite write(Plant plant, ControlOutput output, double value, Dimension dimension, UUID identity, long revision) {
+    /**
+     * The write of {@code value} to open handle {@code output}; null where it is refused (a valve's target below 0 or not finite).
+     * A held hand value (brief 15) is written by this one rule too.
+     */
+    static HandleWrite write(Plant plant, ControlOutput output, double value, Dimension dimension, UUID identity, long revision) {
         var kind = output.kind();
         boolean valve = kind == ControlOutput.Kind.VALVE_MASS_FLOW || kind == ControlOutput.Kind.VALVE_VOLUME_FLOW
                 || kind == ControlOutput.Kind.VALVE_PRESSURE;
