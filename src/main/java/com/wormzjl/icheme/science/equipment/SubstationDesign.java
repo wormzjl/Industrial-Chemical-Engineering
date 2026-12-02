@@ -9,7 +9,8 @@ import java.util.List;
 /**
  * An electrical substation (batch 2026-12-01-control-system, plan section 10; owner, 2026-12-02: it buffers power, works
  * only on a power circuit, and is a scalable kind with one fixed energy capacity a size). Its main size is its rated
- * power, kW, from {@link #POWERS}; each size has its energy capacity ({@link #capacity}). It has one power socket
+ * power, kW, from {@link #POWERS}; each size has its energy capacity, 5 min of play at its rated power
+ * ({@link com.wormzjl.icheme.science.machine.ElectricStore#bufferCapacity}, brief 18). It has one power socket
  * (owner, 2026-12-02: "One power socket is enough"): its standard service case's FE gland, beside the data gland.
  *
  * <p>The yard, from its front (frame -z): a switchgear kiosk of breaker cubicles and a control cubicle, the service case
@@ -18,8 +19,8 @@ import java.util.List;
  * pipe and breather, a cabinet on its end); beside the transformer the energy buffer. The transformer grows with the
  * fourth root of the rated power; the kiosk with its cubicles; the buffer with the capacity.
  *
- * <p>The buffer is battery cabinets (owner's pick, 2026-12-02: "A, battery cabinets"; SUBSTATION_LOOK_REVIEW.md). The
- * bus store and the rule that it works only on a power circuit are the substation's logic brief.
+ * <p>The buffer is battery cabinets (owner's pick, 2026-12-02: "A, battery cabinets"; SUBSTATION_LOOK_REVIEW.md). Its
+ * store is a ledger unit of its own ({@code runtime.fluid.BufferUnit}) on its one power socket (brief 18).
  */
 final class SubstationDesign extends UnitDesign {
     /** The rated powers, kW: every fourth step of the R10 series, 1 to 630 MW. */
@@ -28,8 +29,6 @@ final class SubstationDesign extends UnitDesign {
     private static final int[] CUBICLES = {2, 3, 4, 4, 6, 6, 8, 8};
     /** Each size's buffer modules (battery cabinets, capacitor tiers). */
     private static final int[] MODULES = {1, 2, 3, 4, 6, 8, 12, 16};
-    /** The seconds of rated power a size's buffer holds (proposed to the owner). */
-    static final double BUFFER_SECONDS = 60;
     /** The yard's slab, the kiosk's base frame and body, m. */
     static final double SLAB = .1, BASE = .15, KIOSK_HEIGHT = 2.3, KIOSK_DEPTH = 1.4, KIOSK_FRONT = .12, AISLE = 1;
 
@@ -57,14 +56,15 @@ final class SubstationDesign extends UnitDesign {
         return MachineDuty.step(POWERS, size, steps);
     }
 
+    /** Its size reads in MW, one decimal (the R10 steps 2.5 and 6.3; 630,000 kW is wider than the box); the fact stays in kW. */
     @Override
     public String sizeUnit() {
-        return "kW";
+        return "MW";
     }
 
     @Override
     public String sizeText(double size) {
-        return whole(size);
+        return number(size / 1000);
     }
 
     private static int index(double kw) {
@@ -81,15 +81,15 @@ final class SubstationDesign extends UnitDesign {
         return MODULES[index(kw)];
     }
 
-    /** The energy a substation of {@code kw} holds, kJ: {@link #BUFFER_SECONDS} of its rated power. */
-    static double capacity(double kw) {
-        return BUFFER_SECONDS * kw;
-    }
-
+    /**
+     * Its rated power and the play minutes its buffer carries it (brief 18): the capacity's law is
+     * {@link com.wormzjl.icheme.science.machine.ElectricStore#bufferCapacity}, and its joules, which follow the time factor,
+     * are on the equipment's own screen.
+     */
     @Override
     public Line held(EquipmentShape shape) {
         double kw = shape.diameter();
-        return new Line("substation.rating", sizeText(kw), whole(capacity(kw) / 1000));
+        return new Line("substation.rating", sizeText(kw), whole(com.wormzjl.icheme.science.machine.ElectricStore.bufferMinutes()));
     }
 
     @Override
@@ -127,7 +127,9 @@ final class SubstationDesign extends UnitDesign {
         u.box(new double[]{kx0 + .3, SLAB, kz1 + .25}, new double[]{Math.max(kx1 - .3, bx + buffer[0] - .3), SLAB + .02, kz1 + .65}, Mesh.ALL_FACES & ~4, Material.GRATING, false);
         u.box(new double[]{xt - .2, SLAB, kz1 + .65}, new double[]{xt + .2, SLAB + .02, bz0}, Mesh.ALL_FACES & ~4, Material.GRATING, false);
         // The service case's post by the control cubicle's end, its lid away from the kiosk; its FE feed enters the end wall.
-        u.serviceAnchor = new double[]{kx1 + .55, EquipmentServices.CASE_CENTRE, kz0 + .6};
+        // One cell further than the first past the kiosk's end: a facet in a cell's boundary plane marks both cells
+        // (ShapeRasterizer.cells), so the cell beside the end wall is a shell cell and a lead through it reaches the battery.
+        u.serviceAnchor = new double[]{Math.ceil(kx1 - 1e-9) + 1.5, EquipmentServices.CASE_CENTRE, kz0 + .6};
         u.terminalBox = new double[]{kx1, SLAB + BASE + .35, kz0 + .6};
         // The live parts a sign names: the kiosk.
         u.hazard(new double[]{kx0, 0, kz0}, new double[]{kx1, SLAB + BASE + KIOSK_HEIGHT, kz1}, true, EquipmentSigns.Sign.W012);

@@ -115,7 +115,9 @@ public final class ConstructorColumn {
         FLUIDIZED_BED_GASIFIER(Category.SOLID_FUEL), FIXED_BED_GASIFIER(Category.SOLID_FUEL),
 
         EJECTOR(Category.UTILITIES), FLARE_STACK(Category.UTILITIES), STEEL_STACK(Category.UTILITIES), BRICK_CHIMNEY(Category.UTILITIES),
-        FLUID_CONVERTER(Category.UTILITIES), GAS_CONVERTER(Category.UTILITIES);
+        FLUID_CONVERTER(Category.UTILITIES), GAS_CONVERTER(Category.UTILITIES),
+        // The electrical substation (batch 2026-12-01-control-system, brief 18): a power circuit's energy buffer.
+        SUBSTATION(Category.UTILITIES);
 
         public final Category category;
         public final VesselPlacement.Form form;

@@ -6025,5 +6025,19 @@
   "gui.icheme.sign.live.flame_lit": "The flame is lit.",
   "gui.icheme.sign.live.flame_out": "The flame is out.",
   "gui.icheme.sign.live.firing": "The fire is lit.",
-  "gui.icheme.sign.live.cold": "The fire is out."
+  "gui.icheme.sign.live.cold": "The fire is out.",
+  "gui.icheme.equipment_constructor.equipment.substation": "Electrical substation",
+  "gui.icheme.equipment_constructor.equipment.substation.short": "Substation",
+  "gui.icheme.equipment_constructor.equipment.substation.hint": "A switchgear kiosk, a power transformer and battery cabinets in one yard: its one power socket, on the service case, takes and gives electric power, so it buffers its power circuit, charging from what the generators make beyond the load and giving back a shortfall, at most its rated power each way",
+  "gui.icheme.equipment_constructor.substation.power": "Rated power",
+  "gui.icheme.equipment_constructor.substation.power.hint": "The most it takes in or gives out, 1 to 630 MW in eight sizes; its full buffer carries this power for 5 minutes of play",
+  "gui.icheme.equipment_constructor.substation.rating": "%s MW, %s min at rated power",
+  "gui.icheme.equipment_constructor.substation.rating.hint": "Rated power, and how long its full buffer carries it in play time",
+  "gui.icheme.vessel.title.substation": "Electrical substation",
+  "gui.icheme.vessel.kind.substation": "Outdoor substation: switchgear kiosk, oil-filled power transformer and battery cabinets",
+  "gui.icheme.vessel.substation.rating": "%s MW rated power; its full buffer carries it for %s min of play",
+  "gui.icheme.vessel.unit_support.substation": "On a concrete slab at grade",
+  "tutorial.icheme.equipment.substation.serves": "Stores spare electric power and gives it back when generators fall short.",
+  "tutorial.icheme.equipment.substation.needs": "A power cable from its power socket to a circuit with generators.",
+  "tutorial.icheme.equipment.substation.place": "On the power circuit, at the edge of the plant."
 }

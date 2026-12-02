@@ -43,7 +43,9 @@ public record VesselPlacement(int forward, int right, int up) {
         // The plunger pump (batch 2026-11-15-supercritical-fluids, S8).
         PLUNGER_PUMP(EquipmentShape.Kind.PLUNGER_PUMP),
         // The electric desalter (batch 2026-11-16-solute-reaction-system, WP6).
-        DESALTER(EquipmentShape.Kind.DESALTER);
+        DESALTER(EquipmentShape.Kind.DESALTER),
+        // The electrical substation (batch 2026-12-01-control-system, brief 18).
+        SUBSTATION(EquipmentShape.Kind.SUBSTATION);
 
         private final EquipmentShape.Kind kind;
 
