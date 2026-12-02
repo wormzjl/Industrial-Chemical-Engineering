@@ -716,6 +716,9 @@ final class ControlFlowsheetPage {
             if (r instanceof Column.Buttons b) for (var k : b.buttons()) sb.append(k.key()).append(k.active()).append(k.latched()).append(';');
             if (r instanceof Column.Field f) sb.append(f.key()).append(f.unit());
             if (r instanceof Column.Choice c) sb.append(c.action());
+            // A Hand position's selector (brief 15): its keys and which position is latched.
+            if (r instanceof Column.Selector s)
+                for (var k : List.of(s.off(), s.on())) sb.append(k.key()).append(k.active()).append(k.latched()).append(';');
             if (r instanceof Column.Group g) {
                 sb.append('[');
                 shape(g.rows(), sb);

@@ -100,6 +100,49 @@ public final class ControlColumns {
             boolean outlet,
             Variable variable) {}
 
+    /**
+     * A loop's manual output in Hand (control system brief 15), for an editor where its handle is known: {@code unit} the
+     * output's unit (the client's), {@code positions} the two positions' words of a state handle (null: a number), {@code
+     * position} the position it holds or stands at (0 or 1), {@code held} whether a hand value is held.
+     */
+    public record Manual(String unit, @org.jetbrains.annotations.Nullable List<String> positions, int position, boolean held) {
+        public Manual {
+            if (positions != null) {
+                positions = List.copyOf(positions);
+                if (positions.size() != 2) throw new IllegalArgumentException("A state handle has two positions");
+            }
+        }
+    }
+
+    /**
+     * The Output rows in Hand (brief 15), keys of controller {@code id}: an entry ({@code out:<id>}, label {@code label}, in
+     * {@code m}'s unit), or for a state handle a two-position selector ({@code out0:<id>}, {@code out1:<id>}; a press sends its
+     * position); then, while a hand value is held, Release ({@code release:<id>}) on its own row. {@code text} gives a key's
+     * English line.
+     */
+    public static List<Column.Row> manual(String id, Manual m, String label, java.util.function.Function<String, String> text) {
+        var rows = new ArrayList<Column.Row>();
+        if (m.positions() != null) {
+            String hint = text.apply("control.dcs.output.position.hint");
+            rows.add(new Column.Selector(label,
+                    new Column.Button("out0:" + id, m.positions().get(0), m.position() != 0, hint, m.position() == 0),
+                    new Column.Button("out1:" + id, m.positions().get(1), m.position() == 0, hint, m.position() != 0)));
+        } else rows.add(new Column.Field("out:" + id, label, m.unit(), text.apply("control.dcs.output.entry.hint")));
+        if (m.held())
+            rows.add(new Column.Buttons(List.of(new Column.Button("release:" + id, text.apply("control.release"), true, text.apply("control.release.hint")))));
+        return rows;
+    }
+
+    /** The two positions' words of a state handle of kind {@code kind} (by name), or null for a handle that takes a number. */
+    public static @org.jetbrains.annotations.Nullable List<String> positions(String kind, java.util.function.Function<String, String> text) {
+        return switch (kind) {
+            case "VALVE_SWITCH" -> List.of(text.apply("control.position.closed"), text.apply("control.position.open"));
+            case "DIVERTER_OUTLET" -> List.of(text.apply("control.position.straight"), text.apply("control.position.side"));
+            case "DRIVE_RUN", "GENERATOR_RUN", "MOVER_RUN" -> List.of(text.apply("control.position.stop"), text.apply("control.position.run"));
+            default -> null;
+        };
+    }
+
     public static List<Column.Row> navigation(
             int page, int pages, String key, BiFunction<String, Object[], String> text) {
         return navigation(page, page, pages, key, text);
@@ -191,6 +234,16 @@ public final class ControlColumns {
 
     public static List<Column.Row> loop(
             View v, String sensorHint, boolean canEdit, BiFunction<String, Object[], String> text) {
+        return loop(v, sensorHint, canEdit, null, null, text);
+    }
+
+    /**
+     * The loop's page; in Hand (brief 15), for an editor with {@code manual} (null: no handle known), the Output group holds
+     * {@link #manual} for controller {@code id}. The switch reads Hand and Auto (its keys stay {@code off} and {@code on}).
+     */
+    public static List<Column.Row> loop(
+            View v, String sensorHint, boolean canEdit, @org.jetbrains.annotations.Nullable String id, @org.jetbrains.annotations.Nullable Manual manual,
+            BiFunction<String, Object[], String> text) {
         java.util.function.Function<String, String> t =
                 k -> text.apply("control." + k, new Object[0]);
         var input = new ArrayList<Column.Row>();
@@ -224,8 +277,8 @@ public final class ControlColumns {
                                 new Column.Line(t.apply("name"), Palette.TEXT),
                                 new Column.Wide("name", t.apply("name")),
                                 new Column.Selector(t.apply("settings"),
-                                        new Column.Button("off", t.apply("off"), canEdit && v.enabled(), null, !v.enabled()),
-                                        new Column.Button("on", t.apply("on"), canEdit && !v.enabled(), null, v.enabled())),
+                                        new Column.Button("off", t.apply("dcs.hand"), canEdit && v.enabled(), t.apply("dcs.hand.hint"), !v.enabled()),
+                                        new Column.Button("on", t.apply("dcs.auto"), canEdit && !v.enabled(), t.apply("dcs.auto.hint"), v.enabled())),
                                 new Column.Field(
                                         "target",
                                         t.apply("target"),
@@ -233,14 +286,12 @@ public final class ControlColumns {
                                         v.variable() == Variable.LEVEL
                                                 ? t.apply("level_target_hint")
                                                 : null)));
-        var output =
-                new Column.Group(
-                        t.apply("output"),
-                        null,
-                        List.of(
-                                new Column.Buttons(
-                                        List.of(button("output", t.apply("choose_output"), false))),
-                                new Column.Paragraph(v.output(), Palette.TEXT)));
+        var outputRows = new ArrayList<Column.Row>(List.of(
+                new Column.Buttons(List.of(button("output", t.apply("choose_output"), false))),
+                new Column.Paragraph(v.output(), Palette.TEXT)));
+        if (canEdit && !v.enabled() && manual != null && id != null)
+            outputRows.addAll(manual(id, manual, t.apply("dcs.output"), k -> text.apply(k, new Object[0])));
+        var output = new Column.Group(t.apply("output"), null, outputRows);
         var rows =
                 new ArrayList<Column.Row>(
                         List.of(

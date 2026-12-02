@@ -20,6 +20,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 
@@ -245,6 +246,12 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         CompoundTag chosenInput;
         Sensor.Unit unit;
         ControlSettings.Action action;
+        /** A switched-off loop's held output (brief 15), as the server last sent it or the player last set it; else null. */
+        ControlSettings.Hand hand;
+        /** The Output entry as the player types it, in the client's unit; else null (it follows the held value). */
+        String out;
+        /** Set by the own page's Hand press: Apply captures the output where it stands. */
+        boolean holdOutput;
 
         Draft(ControlSettings s, long revision) {
             name = s.name();
@@ -254,6 +261,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             output = s.output();
             unit = s.unit();
             action = s.action();
+            hand = s.hand();
             this.revision = revision;
         }
 
@@ -264,7 +272,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
         ControlSettings settings() {
             return new ControlSettings(
-                    name, enabled, sensor, output, unit, Double.parseDouble(target), action);
+                    name, enabled, sensor, output, unit, Double.parseDouble(target), action, enabled || output == 0 ? null : hand);
         }
     }
 
@@ -630,6 +638,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                         variable),
                 sensorHint(input),
                 menu.player().mayBuild(),
+                selected.toString(),
+                manual(d, row),
                 ControlPanelScreen::tr));
         return loop;
     }
@@ -854,6 +864,64 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         }
     }
 
+    /** The controller a selector acts on: a Hand position's ({@code out1:<id>}, brief 15), else the selected one. */
+    private UUID selectorLoop(Column.Selector spec) {
+        return spec.key().startsWith("out1:") ? UUID.fromString(spec.key().substring(5)) : selected;
+    }
+
+    /** The listed row of controller {@code id}; else null. */
+    private @Nullable CompoundTag row(UUID id) {
+        for (var t : controllers) if (t.getUUID("id").equals(id)) return t;
+        return null;
+    }
+
+    /** The handle kind a loop's manual output sets (brief 15): its held value's, else the handle its output resolves to; else null. */
+    private static ControlOutput.@Nullable Kind handKind(Draft d, @Nullable CompoundTag row) {
+        if (d.hand != null) return d.hand.kind();
+        // A drafted output other than the one the row resolves: its handle is not known yet.
+        if (row == null || d.output == 0 || row.getCompound("settings").getLong("output") != d.output) return null;
+        try {
+            return ControlOutput.Kind.valueOf(row.getString("handle"));
+        } catch (IllegalArgumentException none) {
+            return null;
+        }
+    }
+
+    /** The output where it stands, as the faceplate's Output meter shows it in SI; else NaN (not known: a box's own page). */
+    private static double standing(@Nullable CompoundTag row) {
+        if (row == null || !row.getCompound("face").contains("output")) return Double.NaN;
+        return row.getCompound("face").getCompound("output").getDouble("value");
+    }
+
+    /** A hand value as the Output entry shows it: in the client's unit, a closed reflux as ∞. */
+    private static String handText(ControlSettings.Hand hand) {
+        return hand.value() == Double.POSITIVE_INFINITY ? "∞" : ProgramUnits.number(units().display(hand.value(), hand.kind().dimension()));
+    }
+
+    /** The Output entry's text: as typed, else the held value, else the output where it stands, else empty. */
+    private static String outText(Draft d, @Nullable CompoundTag row) {
+        if (d.out != null) return d.out;
+        if (d.hand != null) return handText(d.hand);
+        var kind = handKind(d, row);
+        double at = standing(row);
+        if (kind == null || Double.isNaN(at)) return "";
+        return at == Double.POSITIVE_INFINITY ? "∞" : ProgramUnits.number(units().display(at, kind.dimension()));
+    }
+
+    /**
+     * A loop's manual output in Hand (brief 15) for its faceplate and its own page: its handle's unit, a state handle's two
+     * positions and the one it holds (else stands at), and whether a hand value is held (as the server last sent it); null where
+     * no handle is known.
+     */
+    private static ControlColumns.@Nullable Manual manual(Draft d, @Nullable CompoundTag row) {
+        var kind = handKind(d, row);
+        if (kind == null) return null;
+        double at = d.hand != null ? d.hand.value() : standing(row);
+        boolean held = row != null && row.getCompound("settings").contains("hand");
+        return new ControlColumns.Manual(units().symbol(kind.dimension()), ControlColumns.positions(kind.name(), ControlPanelScreen::tr),
+                !Double.isNaN(at) && at != 0 ? 1 : 0, held);
+    }
+
     /**
      * The Loops page's faceplates, from the listed rows' {@code face} and the drafts: a program's entry and push; a loop's
      * reading, Hold at's unit, its switch as drafted, its meters in the client's units; the status as the box form shows it
@@ -893,7 +961,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             var output = face.contains("output") ? face.getCompound("output") : null;
             var outDim = output == null ? null : dimensionNamed(output.getString("dimension"));
             out.add(new DcsColumns.Loop(id.toString(), name, tag, reading, null, u.symbol(unit), d.enabled, value,
-                    output == null ? "—" : shown(output.getDouble("value"), outDim, u), outDim == null ? "" : u.symbol(outDim), status, tone));
+                    output == null ? "—" : shown(output.getDouble("value"), outDim, u), outDim == null ? "" : u.symbol(outDim), status, tone,
+                    manual(d, t)));
         }
         return out;
     }
@@ -1158,7 +1227,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                         addRenderableWidget(
                                 SkinButton.of(spec, slot, this::act, ControlPanelScreen::skin)),
                 (spec, slot) -> addRenderableWidget(RotarySwitchWidget.of(spec, slot, ControlPanelScreen::skin,
-                        () -> loopPending(selected), this::act)));
+                        () -> loopPending(selectorLoop(spec)), this::act)));
         if (menu.dcs()) {
             var tabs = DcsColumns.tabs(tab.ordinal(), T);
             for (int i = 0; i < tabs.size(); i++)
@@ -1286,13 +1355,16 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                                                 + ":"
                                                 + tags(t, "outputs").stream()
                                                         .map(x -> x.getLong("id"))
-                                                        .toList())
+                                                        .toList()
+                                                // A loop's manual output in Hand (brief 15): its handle and whether a value is held.
+                                                + ":" + t.getString("handle")
+                                                + ":" + t.getCompound("settings").contains("hand"))
                         .toList()
                 + "/"
                 + (d == null
                         ? ""
                         : d.enabled + ":" + d.sensor + ":" + d.output + ":" + d.unit + ":"
-                                + d.action)
+                                + d.action + ":" + (d.hand == null ? "" : d.hand.kind() + "=" + (d.hand.value() != 0)))
                 + "/"
                 + column
                 + ":"
@@ -1330,6 +1402,22 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 requestedTagPage = 0;
                 findTicks = 0;
             });
+            return addRenderableWidget(box);
+        }
+        if (f.key().startsWith("out:")) {
+            // A loop's Output in Hand (brief 15): typed in the client's unit, sent with Apply like Hold at.
+            var id = UUID.fromString(f.key().substring(4));
+            var d = drafts.get(id);
+            var box = new SkinField(font, r.x(), r.y(), r.w(), r.h(), Component.literal(f.label()), ControlPanelScreen::skin);
+            box.setMaxLength(32);
+            box.setValue(d == null ? "" : outText(d, row(id)));
+            box.setEditable(d != null && menu.player().mayBuild());
+            if (d != null)
+                box.setResponder(v -> {
+                    if (v.equals(outText(d, row(id)))) return;
+                    d.out = v;
+                    d.changed();
+                });
             return addRenderableWidget(box);
         }
         if (menu.dcs() && f.key().startsWith("hold:")) {
@@ -1390,7 +1478,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     }
 
     private void act(String key) {
-        if (menu.dcs() && dcsAct(key)) {
+        if (handAct(key) || menu.dcs() && dcsAct(key)) {
             rebuildWidgets();
             return;
         }
@@ -1457,6 +1545,13 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             if (d == null || !menu.player().mayBuild()) return;
             d.changed();
             d.enabled = key.equals("on");
+            // Hand from Auto (brief 15): Apply holds the output where it stands; Auto drops any held value.
+            var row = selected();
+            d.holdOutput = !d.enabled && row != null && row.getCompound("settings").getBoolean("enabled");
+            if (d.enabled || d.holdOutput) {
+                d.hand = null;
+                d.out = null;
+            }
         } else if (d != null) {
             d.changed();
             if (key.startsWith("sensor:")) {
@@ -1474,7 +1569,13 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 }
                 page = "loop";
             } else if (key.startsWith("device:")) {
-                d.output = Long.parseLong(key.substring(7));
+                long chosen = Long.parseLong(key.substring(7));
+                // A held value sets the handle of the output it was taken on.
+                if (chosen != d.output) {
+                    d.hand = null;
+                    d.out = null;
+                }
+                d.output = chosen;
                 page = "loop";
             } else if (key.equals("inlet") || key.equals("outlet"))
                 d.action =
@@ -1492,6 +1593,29 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             }
         }
         rebuildWidgets();
+    }
+
+    /**
+     * A loop's manual output keys in Hand (brief 15), on a faceplate and on the own page: a state handle's position ({@code
+     * out0:<id>}, {@code out1:<id>}) and Release ({@code release:<id>}), each that controller's edit sent at once; false for any
+     * other key.
+     */
+    private boolean handAct(String key) {
+        boolean position = key.startsWith("out0:") || key.startsWith("out1:");
+        if (!position && !key.startsWith("release:")) return false;
+        var id = UUID.fromString(key.substring(key.indexOf(':') + 1));
+        var d = drafts.get(id);
+        if (d == null || !menu.player().mayBuild() || d.enabled) return true;
+        d.out = null;
+        d.holdOutput = false;
+        if (position) {
+            var kind = handKind(d, row(id));
+            if (kind == null) return true;
+            d.hand = new ControlSettings.Hand(kind, key.startsWith("out1:") ? 1 : 0);
+        } else d.hand = null;
+        d.changed();
+        submit(id);
+        return true;
     }
 
     /**
@@ -1574,6 +1698,10 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             var d = drafts.get(id);
             if (d == null || !menu.player().mayBuild()) return true;
             d.enabled = key.startsWith("auto:");
+            // Hand holds the output where it stands (brief 15); Auto drops any held value.
+            d.holdOutput = !d.enabled;
+            d.hand = null;
+            d.out = null;
             d.changed();
             submit(id);
             return true;
@@ -1703,12 +1831,24 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             return;
         }
         try {
+            // The Output entry in Hand (brief 15): taken into the hand value, in SI; ∞ a closed reflux. Empty keeps the value held.
+            if (d.out != null && !d.enabled) {
+                String typed = d.out.replace(",", "").strip();
+                if (!typed.isEmpty()) {
+                    var kind = handKind(d, row(id));
+                    if (kind == null) throw new IllegalArgumentException("No handle known");
+                    d.hand = new ControlSettings.Hand(kind, typed.equals("∞") ? Double.POSITIVE_INFINITY : units().si(Double.parseDouble(typed), kind.dimension()));
+                    d.holdOutput = false;
+                }
+                d.out = null;
+            }
             var settings = d.settings();
             long request = ++requestSequence;
             d.lastRequest = request;
             d.reply = "";
             submittedLoops.put(request, new LoopSubmission(id, d.generation));
-            ControlNetwork.edit(menu.containerId, request, id, d.revision, settings);
+            ControlNetwork.edit(menu.containerId, request, id, d.revision, settings, d.holdOutput);
+            d.holdOutput = false;
         } catch (IllegalArgumentException invalid) {
             d.reply = tr("control.invalid");
         }
