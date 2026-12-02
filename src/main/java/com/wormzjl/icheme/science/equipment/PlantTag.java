@@ -30,6 +30,7 @@ public final class PlantTag {
             case INDUCED_DRAFT_COOLING_TOWER, NATURAL_DRAFT_COOLING_TOWER -> "CT";
             case FLARE_STACK, STEEL_STACK, BRICK_CHIMNEY -> "FL";
             case MOTOR, GENERATOR, GEARBOX, STEAM_TURBINE, COMBUSTION_ENGINE, GAS_TURBINE -> "M";
+            case SUBSTATION -> "SS";
         };
     }
 
