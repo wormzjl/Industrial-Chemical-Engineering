@@ -106,6 +106,14 @@ final class TrendStore {
         return c == null ? null : c.rings.get(reading);
     }
 
+    /** Console {@code console}'s histories, oldest first, by reading in its order; empty where it plots nothing. */
+    Map<UUID, float[]> histories(UUID console) {
+        var c = consoles.get(console);
+        var out = new LinkedHashMap<UUID, float[]>();
+        if (c != null) for (var e : c.rings.entrySet()) out.put(e.getKey(), e.getValue().history());
+        return out;
+    }
+
     /** The online tick of console {@code console}'s newest sample, -1 before its first. */
     long newest(UUID console) {
         var c = consoles.get(console);

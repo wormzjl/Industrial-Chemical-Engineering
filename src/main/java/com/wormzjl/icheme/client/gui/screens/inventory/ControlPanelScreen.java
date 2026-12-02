@@ -42,6 +42,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     // (Open); the Equipment tab's page while another tab shows; the Tags page's kind, find text and page as the player set
     // them, and the list as the last view gave it; the frame; the faceplates' pushes waiting for their answer.
     private DcsView.Tab tab = DcsView.Tab.LOOPS;
+    /** The Trends page's span and whether its reading picker is open (brief 11). */
+    private DcsView.Span span = DcsView.Span.FIVE_MINUTES;
+    private boolean picking;
     private boolean open;
     private String equipmentPage = "loop", find = "";
     private int kind, requestedTagPage, tagPage, tagPages = 1, tagCount, tagTotal, tagSilent;
@@ -645,6 +648,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 yield List.of(DcsColumns.tags(view, table, width, m, T));
             }
             case ALARMS -> List.of(alarmRows());
+            case TRENDS -> List.of(List.of());
             case EQUIPMENT -> {
                 var list = new ArrayList<>(columnRows());
                 list.addAll(converterRows());
@@ -801,7 +805,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         if (menu.dcs()) {
             sentKind = kind;
             sentFind = find;
-            ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage, tab.ordinal(), kind, find, requestedTagPage);
+            ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage, tab.ordinal(), kind, find, requestedTagPage, span.ordinal(), picking);
         }
         else ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage);
     }

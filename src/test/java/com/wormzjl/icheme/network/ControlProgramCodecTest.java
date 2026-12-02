@@ -56,10 +56,10 @@ class ControlProgramCodecTest {
     /** A console's browse (brief 10): its tab, the Tags page's kind, find text and page; the find text cut to its bound. */
     @Test
     void aConsolesBrowseRoundTrips() {
-        var browse = new ControlNetwork.Browse(7, 2, 1, 1, 3, "hot tank", 4);
+        var browse = new ControlNetwork.Browse(7, 2, 1, 1, 3, "hot tank", 4, 2, true);
         assertEquals(browse, roundTrip(ControlNetwork.Browse.CODEC, browse));
-        assertEquals(new ControlNetwork.Browse(7, 2, 1, 0, 0, "", 0), roundTrip(ControlNetwork.Browse.CODEC, new ControlNetwork.Browse(7, 2, 1)));
-        assertEquals(32, new ControlNetwork.Browse(7, 0, 0, 1, 0, "x".repeat(40), 0).find().length());
+        assertEquals(new ControlNetwork.Browse(7, 2, 1, 0, 0, "", 0, 0, false), roundTrip(ControlNetwork.Browse.CODEC, new ControlNetwork.Browse(7, 2, 1)));
+        assertEquals(32, new ControlNetwork.Browse(7, 0, 0, 1, 0, "x".repeat(40), 0, 0, false).find().length());
     }
 
     @Test

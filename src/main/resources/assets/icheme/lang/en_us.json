@@ -4155,6 +4155,8 @@
   "gui.icheme.control.dcs.tab.tags.hint": "Every reading on this console's data network, with who reads it.",
   "gui.icheme.control.dcs.tab.alarms": "Alarms",
   "gui.icheme.control.dcs.tab.alarms.hint": "The raised alarms of the equipment on this console's data network.",
+  "gui.icheme.control.dcs.tab.trends": "Trends",
+  "gui.icheme.control.dcs.tab.trends.hint": "Up to eight readings of this console's data network plotted over the last 5 minutes, 30 minutes or 2 hours.",
   "gui.icheme.control.dcs.tab.equipment": "Equipment",
   "gui.icheme.control.dcs.tab.equipment.hint": "The columns and converters this console reaches, with their pages.",
   "gui.icheme.control.dcs.hold_at": "Hold at",

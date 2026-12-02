@@ -172,11 +172,14 @@ public final class ControlNetwork {
 
     /**
      * A menu's pages: its controllers' and devices' pages; a console's tab, and its Tags page's kind key, find text (at most
-     * {@code DcsView.FIND_LIMIT} characters) and page (brief 10). A box's and the alarm beacon's menus read the first two.
+     * {@code DcsView.FIND_LIMIT} characters) and page (brief 10); the Trends page's span ({@code DcsView.Span} ordinal; anything
+     * else reads as 5 minutes) and whether its reading picker is open (brief 11). A box's and the alarm beacon's menus read the
+     * first two.
      */
-    public record Browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage) implements CustomPacketPayload {
+    public record Browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking)
+            implements CustomPacketPayload {
         public Browse(int menu, int controllers, int devices) {
-            this(menu, controllers, devices, 0, 0, "", 0);
+            this(menu, controllers, devices, 0, 0, "", 0, 0, false);
         }
 
         public Browse {
@@ -194,9 +197,11 @@ public final class ControlNetwork {
                             b.writeVarInt(p.kind);
                             b.writeUtf(p.find, com.wormzjl.icheme.runtime.control.DcsView.FIND_LIMIT * 4);
                             b.writeVarInt(p.tagPage);
+                            b.writeVarInt(p.span);
+                            b.writeBoolean(p.picking);
                         },
                         b -> new Browse(b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(),
-                                b.readUtf(com.wormzjl.icheme.runtime.control.DcsView.FIND_LIMIT * 4), b.readVarInt()));
+                                b.readUtf(com.wormzjl.icheme.runtime.control.DcsView.FIND_LIMIT * 4), b.readVarInt(), b.readVarInt(), b.readBoolean()));
 
         @Override
         public Type<Browse> type() {
@@ -424,7 +429,8 @@ public final class ControlNetwork {
                         FluidWorldAuthority.find(player.server).ifPresent(w -> {
                             if (menu.dcs())
                                 w.controls().browse(menu, p.controllers, p.devices, com.wormzjl.icheme.runtime.control.DcsView.Tab.of(p.tab),
-                                        com.wormzjl.icheme.runtime.control.DcsView.TagKind.of(p.kind), p.find, p.tagPage);
+                                        com.wormzjl.icheme.runtime.control.DcsView.TagKind.of(p.kind), p.find, p.tagPage,
+                                        com.wormzjl.icheme.runtime.control.DcsView.Span.of(p.span), p.picking);
                             else w.controls().browse(menu, p.controllers, p.devices);
                         });
                     else if (c.player() instanceof ServerPlayer player
@@ -594,9 +600,9 @@ public final class ControlNetwork {
         PacketDistributor.sendToServer(new Browse(menu, controllers, devices));
     }
 
-    /** A console's browse (brief 10): its pages, tab, and the Tags page's kind, find text and page. */
-    public static void browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage) {
-        PacketDistributor.sendToServer(new Browse(menu, controllers, devices, tab, kind, find, tagPage));
+    /** A console's browse (brief 10): its pages, tab, the Tags page's kind, find text and page; the Trends page's span and picker (brief 11). */
+    public static void browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking) {
+        PacketDistributor.sendToServer(new Browse(menu, controllers, devices, tab, kind, find, tagPage, span, picking));
     }
 
     public static void sendAlarm(ServerPlayer p, int menu, UUID alarm, CompoundTag data) {

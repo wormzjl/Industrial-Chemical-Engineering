@@ -18,7 +18,8 @@ import java.util.function.Predicate;
  * menus.
  */
 final class ControlPublication {
-    private record Published(CompoundTag view, long topology, Map<Long, byte[]> columns) {}
+    /** A cached publication; a console's plotted histories copied at its cadence with the online tick of their newest sample (brief 11). */
+    private record Published(CompoundTag view, long topology, Map<Long, byte[]> columns, Map<UUID, float[]> history, long trendTick) {}
 
     private final FluidWorldAuthority world;
     private final ControlFacts facts;
@@ -31,15 +32,17 @@ final class ControlPublication {
     private final java.util.function.Function<UUID, Map<String, com.wormzjl.icheme.science.control.Signal[]>> values;
     /** The write in force on a handle ({@code ControlLaw#inForce}), for a faceplate's Output (brief 10). */
     private final java.util.function.Function<ControlOutput, ProgramRun.Put> inForce;
+    private final TrendStore trends;
 
     ControlPublication(FluidWorldAuthority world, ControlFacts facts, ControlHosts hosts,
                        java.util.function.Function<UUID, Map<String, com.wormzjl.icheme.science.control.Signal[]>> values,
-                       java.util.function.Function<ControlOutput, ProgramRun.Put> inForce) {
+                       java.util.function.Function<ControlOutput, ProgramRun.Put> inForce, TrendStore trends) {
         this.world = world;
         this.facts = facts;
         this.hosts = hosts;
         this.values = values;
         this.inForce = inForce;
+        this.trends = trends;
     }
 
     /** A box's name on the operator's screens where it has none of its own: {@code LC-} and its id's first eight digits. */
@@ -161,7 +164,7 @@ final class ControlPublication {
                 var previous = published.get(owner);
                 long topology = facts.topologyRevision();
                 var selected = previous != null && previous.topology() == topology ? previous.columns() : new HashMap<Long, byte[]>();
-                published.put(owner, new Published(snapshot(owner, sensors, readings), topology, selected));
+                published.put(owner, new Published(snapshot(owner, sensors, readings), topology, selected, trends.histories(owner), trends.newest(owner)));
             }
             var current = published.get(owner);
             if (menu.column() > 0) updateColumnView(current, menu.column());
@@ -270,10 +273,14 @@ final class ControlPublication {
 
     private static CompoundTag pageView(ControlPanelMenu menu, Published cached) {
         var root = cached.view();
-        var view = without(root, "controllers", "tags");
-        // A console's Tags page (brief 10): filtered and paged here from the cached list, only while the page is shown.
-        if (menu.dcs() && menu.dcsTab() == DcsView.Tab.TAGS)
+        var view = without(root, "controllers", "tags", "trendInfo");
+        // A console's Tags page (brief 10): filtered and paged here from the cached list, only while the page is shown, or while
+        // the Trends page's reading picker, which is the Tags table, is open (brief 11).
+        if (menu.dcs() && (menu.dcsTab() == DcsView.Tab.TAGS || menu.dcsTab() == DcsView.Tab.TRENDS && menu.picking()))
             DcsView.page(view, root.getList("tags", Tag.TAG_COMPOUND), menu.tagKind(), menu.tagFind(), menu.tagPage());
+        // Its Trends page (brief 11): the chosen readings' points over the menu's span, from the histories cached at the cadence.
+        if (menu.dcs() && menu.dcsTab() == DcsView.Tab.TRENDS)
+            view.put("trends", DcsView.trends(root.getList("trendInfo", Tag.TAG_COMPOUND), cached.history(), cached.trendTick(), menu.trendSpan()));
         var controllers = root.getList("controllers", Tag.TAG_COMPOUND);
         int pageCount = pageCount(controllers, 32);
         view.putInt("controllerPages", pageCount);
@@ -396,6 +403,47 @@ final class ControlPublication {
         return out;
     }
 
+    /** A reading's row (brief 10): {@code instance}, {@code id}, {@code name}, {@code kind}, {@code unit}, its value and quality where it reads, {@code on}. */
+    private CompoundTag tagRow(ControlInput s, Map<UUID, Sensor.Reading> readings) {
+        var tag = new CompoundTag();
+        tag.putUUID("instance", s.instance());
+        tag.putString("id", s.tagId(facts));
+        tag.putString("name", s.tagName());
+        tag.putString("kind", s.kind().name());
+        tag.putString("unit", Sensor.primaryUnit(s.kind()).name());
+        var r = readings.get(s.instance());
+        if (r != null) {
+            tag.putDouble("value", r.value());
+            tag.putString("unit", r.unit().name());
+            tag.putString("quality", r.availability().name());
+        }
+        var location = new CompoundTag();
+        sensorLocation(location, s);
+        if (location.contains("equipment", Tag.TAG_LONG)) tag.putString("on", label(location.getLong("equipment")));
+        return tag;
+    }
+
+    /**
+     * A console's chosen readings' rows (brief 11), in their order: a reading its bus reaches as the Tags page's row; one no
+     * longer reached without its value (no data link); one gone with its {@code instance} only.
+     */
+    private ListTag trendInfo(ControlFacts.Panel station, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
+        var list = new ListTag();
+        var reached = station.trends().isEmpty() ? Set.<Long>of() : hosts.visibleHosts(station.id());
+        for (var id : station.trends()) {
+            var s = sensors.get(id);
+            CompoundTag row;
+            if (s == null) {
+                row = new CompoundTag();
+                row.putUUID("instance", id);
+            } else {
+                row = tagRow(s, reached.contains(s.key().host()) ? readings : Map.of());
+            }
+            list.add(row);
+        }
+        return list;
+    }
+
     private CompoundTag snapshot(
             UUID owner,
             Map<UUID, ControlInput> sensors,
@@ -423,6 +471,7 @@ final class ControlPublication {
         var holders = holders(facts.panels(), ControlService.stopped(facts.panels(), facts.heldPanels(), stillPot, hosts::hostsController), stillPot);
         // Who reads each tag, for a console's Tags page (brief 10): once a snapshot, from the facts.
         var readBy = station.dcs() ? DcsView.readBy(facts.panels(), this::name) : Map.<UUID, List<String>>of();
+        if (station.dcs() && !station.trends().isEmpty()) root.put("trendInfo", trendInfo(station, sensors, readings));
         for (var p : visible) {
             // A box's saved record: its settings and, where it holds one, its program's saved form ("program").
             var row = p.save();
@@ -555,21 +604,7 @@ final class ControlPublication {
         var rows = new ArrayList<CompoundTag>();
         for (var s : sensors.values()) {
             if (!hostIds.contains(s.key().host())) continue;
-            var tag = new CompoundTag();
-            tag.putUUID("instance", s.instance());
-            tag.putString("id", s.tagId(facts));
-            tag.putString("name", s.tagName());
-            tag.putString("kind", s.kind().name());
-            tag.putString("unit", Sensor.primaryUnit(s.kind()).name());
-            var r = readings.get(s.instance());
-            if (r != null) {
-                tag.putDouble("value", r.value());
-                tag.putString("unit", r.unit().name());
-                tag.putString("quality", r.availability().name());
-            }
-            var location = new CompoundTag();
-            sensorLocation(location, s);
-            if (location.contains("equipment", Tag.TAG_LONG)) tag.putString("on", label(location.getLong("equipment")));
+            var tag = tagRow(s, readings);
             var names = readBy.get(s.instance());
             if (names != null && !names.isEmpty()) tag.put("readBy", DcsView.names(names));
             rows.add(tag);

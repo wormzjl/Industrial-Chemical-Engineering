@@ -24,13 +24,39 @@ public final class DcsView {
     /** The find text's bound, characters. */
     public static final int FIND_LIMIT = 32;
 
-    /** A console's tabs, in order; Loops first. Pages not built (Trends, Handles, Power) have no tab. */
+    /** A console's tabs, in order; Loops first. Pages not built (Handles, Power) have no tab. */
     public enum Tab {
-        LOOPS, TAGS, ALARMS, EQUIPMENT;
+        LOOPS, TAGS, ALARMS, TRENDS, EQUIPMENT;
 
         public static Tab of(int ordinal) {
             var all = values();
             return ordinal >= 0 && ordinal < all.length ? all[ordinal] : LOOPS;
+        }
+    }
+
+    /**
+     * The Trends page's spans (brief 11): how many points it plots and how many samples of a cadence each point averages. 5
+     * minutes: 60 points of 1 sample; 30 minutes: 180 of 2; 2 hours: 240 of 6, the whole ring of {@link TrendStore#SAMPLES}.
+     */
+    public enum Span {
+        FIVE_MINUTES(60, 1), THIRTY_MINUTES(180, 2), TWO_HOURS(240, 6);
+
+        public final int points, per;
+
+        Span(int points, int per) {
+            this.points = points;
+            this.per = per;
+        }
+
+        /** The span in seconds of play: its samples times a cadence's {@code ControlService.CADENCE} ticks of 0.05 s. */
+        public int seconds() {
+            return points * per * ControlService.CADENCE / 20;
+        }
+
+        /** The span of ordinal {@code ordinal}; anything else reads as 5 minutes. */
+        public static Span of(int ordinal) {
+            var all = values();
+            return ordinal >= 0 && ordinal < all.length ? all[ordinal] : FIVE_MINUTES;
         }
     }
 
@@ -200,6 +226,65 @@ public final class DcsView {
     /** Whether a cached tag has a signal: a reading whose instrument is not unavailable. */
     public static boolean signal(CompoundTag tag) {
         return tag.contains("value", Tag.TAG_DOUBLE) && !tag.getString("quality").equals("UNAVAILABLE");
+    }
+
+    /**
+     * The points a span plots of history {@code history} (oldest first): {@code span.points} points, oldest first, the last
+     * ending at the newest sample; each the mean of its {@code span.per} samples that have a signal, {@code NaN} where none has
+     * (a gap, and before the history began).
+     */
+    public static float[] points(float[] history, Span span) {
+        var out = new float[span.points];
+        int end = history.length;
+        for (int j = span.points - 1; j >= 0; j--) {
+            double sum = 0;
+            int n = 0;
+            for (int k = 0; k < span.per; k++) {
+                int i = end - (span.points - j) * span.per + k;
+                if (i < 0 || i >= end || Float.isNaN(history[i])) continue;
+                sum += history[i];
+                n++;
+            }
+            out[j] = n == 0 ? Float.NaN : (float) (sum / n);
+        }
+        return out;
+    }
+
+    /**
+     * A console's Trends page (brief 11): {@code span} (ordinal), {@code seconds}, {@code tick} (the online tick of the newest
+     * sample) and {@code readings}, per chosen reading in its order: its cached row ({@code info}: {@code instance}, {@code id},
+     * {@code name}, {@code on}, {@code unit}, {@code quality}, {@code value}; no value where it has no data link), {@code least}
+     * and {@code most} of its points with a signal (absent where none), and {@code points} (float bits, oldest first, {@code NaN}
+     * a gap).
+     */
+    public static CompoundTag trends(ListTag info, Map<UUID, float[]> history, long tick, Span span) {
+        var out = new CompoundTag();
+        out.putInt("span", span.ordinal());
+        out.putInt("seconds", span.seconds());
+        out.putLong("tick", tick);
+        var readings = new ListTag();
+        for (var t : info) {
+            var row = ((CompoundTag) t).copy();
+            row.remove("readBy");
+            var h = history.get(row.getUUID("instance"));
+            var points = points(h == null ? new float[0] : h, span);
+            var bits = new int[points.length];
+            float least = Float.POSITIVE_INFINITY, most = Float.NEGATIVE_INFINITY;
+            for (int i = 0; i < points.length; i++) {
+                bits[i] = Float.floatToRawIntBits(points[i]);
+                if (Float.isNaN(points[i])) continue;
+                least = Math.min(least, points[i]);
+                most = Math.max(most, points[i]);
+            }
+            if (least <= most) {
+                row.putFloat("least", least);
+                row.putFloat("most", most);
+            }
+            row.putIntArray("points", bits);
+            readings.add(row);
+        }
+        out.put("readings", readings);
+        return out;
     }
 
     /** A tag's Read by list as the view carries it. */
