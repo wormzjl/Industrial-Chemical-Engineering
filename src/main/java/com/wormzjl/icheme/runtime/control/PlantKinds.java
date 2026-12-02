@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.runtime.control;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
@@ -119,10 +120,23 @@ public final class PlantKinds {
         return tee("splitter", 4);
     }
 
-    /** A tee of {@code runs} runs as a {@code mixer} (inlets) or a {@code splitter} (outlets): one way out or in, the rest the other. */
+    /**
+     * A tee of {@code runs} runs as a {@code mixer} or a {@code splitter}: one way out or in, the rest the other. A mixer counts its
+     * inlets ({@code inlets}); a splitter lists its outlets as rows ({@code outlets}, each row's {@code id} its port's number).
+     */
     public static Params tee(String type, int runs) {
         var json = new JsonObject();
-        json.addProperty(type.equals("mixer") ? "inlets" : "outlets", Math.max(2, runs - 1));
+        int branches = Math.max(2, runs - 1);
+        if (type.equals("mixer")) json.addProperty("inlets", branches);
+        else {
+            var rows = new JsonArray();
+            for (int i = 1; i <= branches; i++) {
+                var row = new JsonObject();
+                row.addProperty("id", String.valueOf(i));
+                rows.add(row);
+            }
+            json.add("outlets", rows);
+        }
         return new Params(json);
     }
 
