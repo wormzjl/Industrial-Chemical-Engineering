@@ -5232,7 +5232,7 @@
   "tutorial.icheme.card.contents.press": "Press a row to see where it bites.",
   "tutorial.icheme.card.contents.salt": "Heat makes acid water at the sample column's top: pH %s, %s mm/y on carbon steel; desalt it.",
   "tutorial.icheme.card.contents.hydrolysable": "Bound in the oil, it makes the same acid; ammonia or caustic at the column's top answer it.",
-  "tutorial.icheme.card.contents.sulfur": "Above %s it bites steel, %s mm/y at the sample's bottom; burnt, %s kg of sulfur dioxide per kg.",
+  "tutorial.icheme.card.contents.sulfur": "Above %s it bites steel, %s mm/y at the bottom; burnt, %s kg of sulfur dioxide per kg.",
   "tutorial.icheme.card.contents.asphaltenes": "Above %s they coke hot walls as the oil cracks.",
   "tutorial.icheme.card.contents.resins": "They hold the asphaltenes in the oil and coke with them above %s.",
   "tutorial.icheme.card.contents.metals": "Never boils: rides the heaviest cuts into the residue.",
