@@ -231,7 +231,10 @@ class AnalyserColumnsTest {
                 assertEquals(pick, AnalyserColumns.pickAt(shown, card, ring.x() + ring.w() / 2, ring.y() + ring.h() / 2), width + ": the pick at the ring's centre");
             }
             assertNull(AnalyserColumns.pickAt(shown, card, width - 10, 4), "the header is no cell");
-            assertNull(AnalyserColumns.pickAt(shown, card, 4, AnalyserColumns.ring(shown, card, expected.getFirst()).y() + 5), "a name is no cell");
+            // A name is no cell: beside its numbers where it stands in its column, on its own line above them where the table stacks.
+            var first = AnalyserColumns.ring(shown, card, expected.getFirst());
+            assertNull(shown.table().stacked() ? AnalyserColumns.pickAt(shown, card, shown.rights()[0] - 4, first.y() - DialogColumns.PITCH + 5)
+                    : AnalyserColumns.pickAt(shown, card, 4, first.y() + 5), width + ": a name is no cell");
             var cut = AnalyserColumns.ring(shown, card, AnalyserColumns.Pick.of(CUT));
             assertNull(AnalyserColumns.pickAt(shown, card, shown.rights()[0] - 4, cut.y() + 5), "the water cut stands under Water alone");
         }
