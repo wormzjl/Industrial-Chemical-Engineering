@@ -138,6 +138,22 @@ public final class DesalterCut implements IslandCoordinator.Ports {
     }
     /** The unit cycles: where their tables are solved and their fields draw power. */
     public DesalterOperation operation(){return operation;}
+    /**
+     * A control loop's plans for a desalter (control system brief 17): its pressure control set (Pa absolute), its interface
+     * height (m over its body bottom), its crude feed (kg/s) and its wash ratio; NaN for none. The saved spec does not change.
+     */
+    public interface Plans{double pressure(long id);double interfaceHeight(long id);double feed(long id);double ratio(long id);}
+    private static final Plans NO_PLANS=new Plans(){public double pressure(long id){return Double.NaN;}public double interfaceHeight(long id){return Double.NaN;}public double feed(long id){return Double.NaN;}public double ratio(long id){return Double.NaN;}};
+    private Plans controlPlans=NO_PLANS;
+    public void controlPlans(Plans value){controlPlans=Objects.requireNonNull(value);}
+    /** Desalter {@code id}'s pressure control set in force, Pa: a plan inside the valve's range and below a fitted safety valve's set, else its spec's. */
+    double pressureSet(long id,FluidDeviceSpec spec){double p=controlPlans.pressure(id);if(!(p>0))return spec.controlPressure();p=Math.clamp(p,FluidDeviceSpec.MIN_RELIEF,FluidDeviceSpec.MAX_RELIEF);return spec.relief()>0?Math.min(p,Math.nextDown(spec.relief())):p;}
+    /** Desalter {@code id}'s interface height in force, m: a plan inside the vessel's range ({@link FluidDeviceSpec#interfaceTakes}), else its spec's. */
+    double interfaceSet(long id,FluidDeviceSpec spec){double h=controlPlans.interfaceHeight(id);return h>0?Math.min(h,Math.nextDown(.9*spec.geometry().height())):spec.interfaceSet();}
+    /** Desalter {@code id}'s crude feed in force, kg/s: a plan of 0 to the crude valve's most, else its spec's. */
+    double feedSet(long id,FluidDeviceSpec spec){double f=controlPlans.feed(id);return f>=0?Math.min(f,com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_FEED_RATE):spec.feedSet();}
+    /** Desalter {@code id}'s wash ratio in force: a plan of 0 to the wash valve's most, else its spec's. */
+    double ratioSet(long id,FluidDeviceSpec spec){double w=controlPlans.ratio(id);return w>=0?Math.min(w,com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_WASH_RATIO):spec.ratioSet();}
     /** Components given beyond what an account held (logged OVERDRAWN): 0 in a sound run. */
     public long overdrawn(){return overdrawn+operation.overdrawn();}
     /** The moles the accounts' clamps at 0 made, summed over every account: 0 in a sound run (the gates assert it). */
@@ -311,10 +327,10 @@ public final class DesalterCut implements IslandCoordinator.Ports {
             double target=0;
             if(cut(r)&&r.spec().controlPressure()>0) {
                 var spec=r.spec();
-                if(p.nozzle==Nozzle.CRUDE)target=spec.feedSet()*room(island,new Key(d,Nozzle.CRUDE),s,dt);
+                if(p.nozzle==Nozzle.CRUDE)target=feedSet(d,spec)*room(island,new Key(d,Nozzle.CRUDE),s,dt);
                 else {
                     var crude=new Key(d,Nozzle.CRUDE);double arriving=rate(crude,s,true);reads.put(new Read(island,crude),mass(asOf(d,Nozzle.CRUDE,s).moles));
-                    target=spec.ratioSet()*arriving*room(island,new Key(d,Nozzle.WASH),s,dt);
+                    target=ratioSet(d,spec)*arriving*room(island,new Key(d,Nozzle.WASH),s,dt);
                 }
             }
             return new PortPlan(node.id(),node.id(),Double.isFinite(target)?Math.max(0,target):0,0,null);

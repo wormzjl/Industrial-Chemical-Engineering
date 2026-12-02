@@ -136,6 +136,65 @@ class DesalterControlsTest {
     }
 
     /**
+     * Set points as handles (control system brief 17, step 4): a control loop's plans stand in a desalter's four sets inside
+     * the ranges its page admits, and its saved spec does not change. On the unit at 20 kg/s and 5 % wash, plans of 10 kg/s
+     * and 10 % move the crude and wash valves, a planned interface height moves the brine valve's set volume and a planned
+     * pressure the vessel's; the accounts stay exact.
+     */
+    @Test
+    void aControlLoopsPlansMoveTheDesaltersSetsAndItsSpecStays() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        long id = DesalterOperationTest.desalter(w, .05, 14e5, 20, .05, 14e5);
+        var spec = w.registry.registrations().get(id).spec();
+        double[] plan = {Double.NaN, Double.NaN, Double.NaN, Double.NaN};
+        w.cut.controlPlans(new DesalterCut.Plans() {
+            public double pressure(long x) { return plan[0]; }
+            public double interfaceHeight(long x) { return plan[1]; }
+            public double feed(long x) { return plan[2]; }
+            public double ratio(long x) { return plan[3]; }
+        });
+        // No plan: the spec's sets. A plan outside a range: its bound.
+        assertEquals(spec.controlPressure(), w.cut.pressureSet(id, spec));
+        assertEquals(spec.interfaceSet(), w.cut.interfaceSet(id, spec));
+        assertEquals(spec.feedSet(), w.cut.feedSet(id, spec));
+        assertEquals(spec.ratioSet(), w.cut.ratioSet(id, spec));
+        plan[0] = 1;
+        assertEquals(FluidDeviceSpec.MIN_RELIEF, w.cut.pressureSet(id, spec), "the pressure valve's least");
+        plan[0] = 2e6;
+        assertEquals(Math.nextDown(1.2e6), w.cut.pressureSet(id, spec.withRelief(1.2e6, null)), "below a fitted safety valve's set");
+        plan[1] = spec.geometry().height();
+        assertEquals(Math.nextDown(.9 * spec.geometry().height()), w.cut.interfaceSet(id, spec), "inside the vessel's range");
+        assertTrue(spec.interfaceTakes(w.cut.interfaceSet(id, spec)));
+        plan[2] = 1e5;
+        assertEquals(com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_FEED_RATE, w.cut.feedSet(id, spec), "the crude valve's most");
+        plan[3] = .5;
+        assertEquals(com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_WASH_RATIO, w.cut.ratioSet(id, spec), "the wash valve's most");
+        java.util.Arrays.fill(plan, Double.NaN);
+        w.runTo(20000);
+        assertEquals(DesalterOperationTest.SET, w.cut.operation().reading(id).pressure(), DesalterOperationTest.SET * 1e-9);
+        plan[0] = .8 * DesalterOperationTest.SET;
+        plan[1] = .8 * spec.interfaceSet();
+        plan[2] = 10;
+        plan[3] = .10;
+        w.runTo(w.ledger.onlineTick() + 8000);
+        var fed = feeds(w, id);
+        var reading = w.cut.operation().reading(id);
+        System.out.println("DESALTER_PLANS crude=" + fed[0] + " ratio=" + fed[1] / fed[0] + " pressure=" + reading.pressure() + " water=" + reading.volumes()[2]
+                + " set=" + spec.geometry().volumeAt(plan[1]));
+        assertEquals(10, fed[0], 10 * 1e-3, "the crude valve holds the planned feed");
+        assertEquals(.10, fed[1] / fed[0], .10 * 1e-2, "the wash valve holds the planned ratio");
+        assertEquals(plan[0], reading.pressure(), plan[0] * 1e-9, "the vessel at the planned pressure");
+        assertEquals(spec.geometry().volumeAt(plan[1]), reading.volumes()[2], .01 * spec.geometry().volumeAt(plan[1]), "the layer at the planned height's volume");
+        var saved = w.registry.registrations().get(id).spec();
+        assertEquals(spec.controlPressure(), saved.controlPressure(), "the saved sets do not change");
+        assertEquals(spec.interfaceSet(), saved.interfaceSet());
+        assertEquals(spec.feedSet(), saved.feedSet());
+        assertEquals(spec.ratioSet(), saved.ratioSet());
+        DesalterCutTest.keptUp(w, "a desalter on a control loop's plans");
+    }
+
+    /**
      * D1: a desalter's pressure safety valve stands above its pressure control's set, so it never lifts in normal running.
      * A valve fitted on the unit starts at 1.1 times the control pressure, rounded up to 1 kPa, where that is above
      * {@link FluidDeviceSpec#DEFAULT_RELIEF}; a set at or below the control pressure is refused, one above it taken.

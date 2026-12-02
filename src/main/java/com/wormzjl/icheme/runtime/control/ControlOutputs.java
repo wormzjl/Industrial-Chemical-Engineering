@@ -48,7 +48,7 @@ final class ControlOutputs {
         var column = master != null ? world.column(master) : unit != 0 ? world.columnUnit(unit) : null;
         long host = record == null ? 0 : record.device().id();
         return new Sets(column != null && column.running() ? column.setpoints() : null,
-                host != 0 && world.converters().unit(host) != null, record != null && record.spec().desalterControls());
+                host != 0 && world.converters().unit(host) != null && !world.converters().unit(host).hopper(), record != null && record.spec().desalterControls());
     }
 
     /**

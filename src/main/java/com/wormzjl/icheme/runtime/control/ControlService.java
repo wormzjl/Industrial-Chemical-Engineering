@@ -182,6 +182,12 @@ public final class ControlService {
         return p.isEmpty() ? null : ControlPlans.planned(saved, p);
     }
 
+    /** The plan the controllers hold for host {@code host}'s set point of kind {@code kind} (a converter's, a desalter's) at the last cadence, SI, NaN for none (brief 17). */
+    public double setPlan(long host, ControlOutput.Kind kind) {
+        var v = plans.setPlan(ControlOutput.of(host, kind));
+        return v == null ? Double.NaN : v;
+    }
+
     /** A controller's name on the operator's screens ({@link ControlPublication#name}). */
     private String name(ControlFacts.Panel p) {
         return publication.name(p);
