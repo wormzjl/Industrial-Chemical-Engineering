@@ -938,7 +938,7 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   in the red tone is now red on every message display (`PanelSkin.status`; the simulator's ERROR lines).
   The thread's report file was not found; its message holds the same items. No brief is approved after this one.
 
-- 2026-12-02, 19:50: owner, told what remained: **"continue building, also the substation act as a power
+- 2026-12-02, 19:38: owner, told what remained: **"continue building, also the substation act as a power
   buffer and needs to be connected to the power network to function"**. The substation (plan section 10) so holds
   energy on its bus (producers charge it, consumers draw from it) and does nothing unless its power terminals
   are cabled into a power circuit. The main thread's reading, not the owner's words: D4 (its rated power as its
@@ -950,7 +950,7 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   and a desalter as handles, then the substation (its look built by the main thread from real references
   first), then the tutorial chapter. Each start needs the owner's named approval.
 
-- 2026-12-02, 19:57: two owner answers. Brief 16: "Live thread": it is sent to the thread that built brief
+- 2026-12-02, 19:43: two owner answers. Brief 16: "Live thread": it is sent to the thread that built brief
   15 (`control-build-15`, Opus high; the brief is sized Opus medium, the owner chose the warm thread), delivered.
   The substation's buffer, asked as seconds of rated power (60 s, 10 s, 10 min, a design figure): **"scalable
   equipment with fixed capacitance per size"**. So the substation is a constructable kind with sizes, and each
