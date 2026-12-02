@@ -4239,6 +4239,8 @@
   "gui.icheme.control.dcs.tab.trends.hint": "Up to eight readings of this console's data network plotted over the last 5 minutes, 30 minutes or 2 hours.",
   "gui.icheme.control.dcs.tab.equipment": "Equipment",
   "gui.icheme.control.dcs.tab.equipment.hint": "The columns and converters this console reaches, with their pages.",
+  "gui.icheme.control.dcs.tab.flowsheet": "Flowsheet",
+  "gui.icheme.control.dcs.tab.flowsheet.hint": "The plant this console's data cables reach, drawn as a flowsheet, with what its instruments read and its controllers.",
   "gui.icheme.control.dcs.hold_at": "Hold at",
   "gui.icheme.control.dcs.hold_at.hint": "The value this loop holds its reading at. Then press Apply.",
   "gui.icheme.control.dcs.hand": "Hand",
