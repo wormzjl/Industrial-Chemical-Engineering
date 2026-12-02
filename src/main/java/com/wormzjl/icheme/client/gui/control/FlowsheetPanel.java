@@ -97,6 +97,30 @@ public final class FlowsheetPanel {
      */
     public static List<Column.Row> equipment(String title, @Nullable String partOf, int unit, int units, List<Reading> readings, @Nullable String state,
                                              DcsColumns.@Nullable Face face, boolean editor, boolean page, Measure m, HeatControlColumn.Texts t) {
+        return equipment(title, partOf, unit, units, readings, state, face, editor, page, Own.NONE, m, t);
+    }
+
+    /**
+     * A value a controller may set on the equipment (brief 14, 6.4): its {@code kind} (a {@code ControlOutput.Kind} name), who sets
+     * it ({@code word}: held, column, ratio, hand), and for a held one its holder's bubble key and ID.
+     */
+    public record Output(String kind, String word, String holderKey, String holderId) {}
+
+    /**
+     * What brief 14 adds to the equipment view: Open page (its own page, {@code openPage}), its Outputs, and Add controller where it
+     * may hold its own controller and has none ({@code addController}).
+     */
+    public record Own(boolean openPage, List<Output> outputs, boolean addController) {
+        public static final Own NONE = new Own(false, List.of(), false);
+
+        public Own {
+            outputs = List.copyOf(outputs);
+        }
+    }
+
+    /** {@link #equipment(String, String, int, int, List, String, DcsColumns.Face, boolean, boolean, Measure, HeatControlColumn.Texts)} with {@code own}'s rows. */
+    public static List<Column.Row> equipment(String title, @Nullable String partOf, int unit, int units, List<Reading> readings, @Nullable String state,
+                                             DcsColumns.@Nullable Face face, boolean editor, boolean page, Own own, Measure m, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
         rows.add(new Column.Line(title, Palette.TEXT));
         if (partOf != null) {
@@ -119,10 +143,29 @@ public final class FlowsheetPanel {
         if (list.isEmpty()) list.add(new Column.Line(t.get(columnNone ? "control.flowsheet.readings.column_none" : "control.flowsheet.readings.none"), Palette.MUTED));
         rows.add(new Column.Group(t.get("control.flowsheet.readings"), t.get("control.flowsheet.readings.hint"), list));
         if (state != null && !state.isEmpty()) rows.add(new Column.Line(state, Palette.TEAL));
+        // Outputs (brief 14, 6.4): each value a controller may set, and who sets it; a held one picks its controller.
+        if (!own.outputs().isEmpty()) {
+            var outputs = new ArrayList<Column.Row>();
+            for (var o : own.outputs()) {
+                String value = t.get("control.flowsheet.output." + o.kind().toLowerCase(java.util.Locale.ROOT));
+                if (o.word().equals("held"))
+                    outputs.add(new Column.Choice(t.get("control.flowsheet.output.held", value, o.holderId()), t.get("control.flowsheet.output.held.hint", o.holderId()),
+                            false, "pick:controller:" + o.holderKey()));
+                else outputs.add(new Column.Line(t.get("control.flowsheet.output." + switch (o.word()) {
+                    case "column", "ratio" -> o.word();
+                    default -> "hand";
+                }, value), Palette.MUTED));
+            }
+            rows.add(new Column.Group(t.get("control.flowsheet.outputs"), t.get("control.flowsheet.outputs.hint"), outputs));
+        }
         if (face != null) rows.add(DcsColumns.face(face, editor, WIDTH - 16, DcsColumns.suffix(List.of(face), m), m, t));
         var keys = new ArrayList<Column.Button>();
         if (partOf != null) keys.add(new Column.Button("column", partOf, true, t.get("control.flowsheet.column.hint")));
         if (page) keys.add(new Column.Button("page", t.get("control.flowsheet.page"), true, t.get("control.flowsheet.page.hint")));
+        // Its own page, as at the equipment (a plain push key: it shows, it does not confirm); a reader opens it too.
+        if (own.openPage()) keys.add(new Column.Button("open_page", t.get("control.flowsheet.open_page"), true, t.get("control.flowsheet.open_page.hint")));
+        if (own.addController() && face == null)
+            keys.add(new Column.Button("add_controller", t.get("control.flowsheet.add_controller"), editor, t.get("control.flowsheet.add_controller.hint")));
         if (!keys.isEmpty()) rows.add(new Column.Buttons(keys));
         return rows;
     }
