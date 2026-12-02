@@ -115,7 +115,7 @@ class CompositionCardTest {
 
     @Test
     void aPipeWithoutFlowShowsItsLastCardMarkedNoFlow() {
-        var tap = new Sensor.Installed(new Instrument.Key(5, "pipe_sample"), INSTANCE, 2, Sensor.Kind.COMPOSITION, List.of(CUT));
+        var tap = new Sensor.Installed(new Instrument.Key(5, "pipe_north"), INSTANCE, 2, Sensor.Kind.COMPOSITION, List.of(CUT));
         var first = CompositionCard.of(tap, 3, "AT-0003", none(1), none(1), vessel(100), null, MODEL, AXIS, new PartialVolumes.Cache(), null);
         assertEquals("UNAVAILABLE", first.availability(), "no pipe reading and no card before: nothing to show");
         var shown = card(sensor(List.of(CUT)), vessel(100), new PartialVolumes.Cache(), null);
