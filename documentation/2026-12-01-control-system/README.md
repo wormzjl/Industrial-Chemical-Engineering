@@ -910,6 +910,10 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   ring with no fill, no blinking; Acknowledge all exists. Not in it: instrument alarm limits, shelving, a
   journal, a hand value for a program, entries for an equipment's own values.
 
+- 2026-12-02, 18:01: owner, "Start brief 15": brief 15 started on a new build thread (`control-build-15`,
+  Opus high, its own worktree cut from the batch branch at `a4650c58c`; the thread that built briefs 5 to 14 is
+  retired, its context expired). Its step 1 is reading with five candidates; a failed one is a decision.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
