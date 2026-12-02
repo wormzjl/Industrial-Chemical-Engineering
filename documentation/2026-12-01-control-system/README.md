@@ -787,6 +787,16 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - 2026-12-02, 13:58: owner, "Start 14 after 13": brief 14 goes to the `control-build` thread as written (no entries
   for an equipment's own values in the console's panel) after brief 13 is reviewed and merged, Opus high.
 
+- 2026-12-02, 14:17: brief 13's server side (steps 1 to 4, branch head `4d601c980`; the thread's run 8, 196 classes,
+  passed, *measured* by it) read by the main thread while the client steps are built: `PlantSheet`, `PlantSources`,
+  `PlantBubbles` and the publication's part. Accepted in structure; five fixes asked before step 6. *Read*: a
+  column's fittings (its valves, an in-line pump, the tee) are folded into the column's tile but are given no
+  device, so their parts are empty; an inner pipe's ends are node ids that a fitting's ends never match, so a
+  sensor between two valves anchors at the tower; a tile's state, name and ID are built inside the cached sheet
+  and go stale where the cache's key does not move; the state word reads a mover's switch, so a pump with no
+  power reads running; the cache's key is a 32-bit hash. Two questions go with them (which end of a heat side's
+  pipe is its inlet; a tee's ID from list order). Nothing of brief 13 is merged.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
