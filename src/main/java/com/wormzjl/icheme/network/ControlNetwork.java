@@ -402,6 +402,15 @@ public final class ControlNetwork {
                             && FluidWorldAuthority.find(player.server).map(w -> w.shafts().unit(p.host) == null).orElse(true)
                             && player.level().getBlockEntity(menu.pos()) instanceof com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity block)
                         block.open(player, false);
+                    // A heat side's own controller (brief 9): its equipment's page, on the side its cell is.
+                    else if (p.overview
+                            && player.containerMenu instanceof ControlPanelMenu menu
+                            && menu.containerId == p.menu
+                            && menu.host() == p.host
+                            && menu.stillValid(player)
+                            && player.level().getBlockEntity(menu.pos()) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity shell
+                            && shell.fluidIdentity() == p.host)
+                        shell.open(player, false);
                     // Overview from a unit's own controller: its machine page again.
                     else if (p.overview
                             && player.containerMenu instanceof ControlPanelMenu menu

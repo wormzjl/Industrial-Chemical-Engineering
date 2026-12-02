@@ -526,12 +526,23 @@ public final class ElectricStores {
         return s != null && now - s.bookedTick < CADENCE;
     }
 
+    /**
+     * An in-line mover's control as it stands in force (control system brief 9): its registration's, with a controller's order
+     * over it where one holds it; the registration's alone until the world sets it ({@link #designs}).
+     */
+    private LongFunction<FlowControl> designs;
+
+    /** Sets where the in-line movers' controls in force are read (brief 9: FluidWorldAuthority#moverInForce). */
+    public void designs(LongFunction<FlowControl> value) {
+        designs = Objects.requireNonNull(value);
+    }
+
     /** Each fan unit's slice input at dispatch: its fans' limit, 0 unpowered, 1 otherwise (reading A61). Reads only. */
     void plans(PassiveNetwork graph, Map<Long, ShaftPlan> out) {
         for (var pipe : graph.pipes()) {
             long moverId=graph.reservoirs().get(pipe.first()).id();var moverStore=pipe.control() instanceof FlowControl.Mover||pipe.heat() instanceof AirCooled?store(moverId):stores.get(moverId);
             if(moverStore!=null&&moverStore.kind==Kind.INLINE){
-                var registration=topology.active().get(moverId);var design=registration==null?null:registration.device().control();
+                FlowControl design;if(designs!=null)design=designs.apply(moverId);else{var registration=topology.active().get(moverId);design=registration==null?null:registration.device().control();}
                 boolean running=powered(moverId)&&design instanceof FlowControl.Mover mover&&mover.enabled();
                 out.put(moverId,new ShaftPlan(design instanceof FlowControl.Machine?ShaftPlan.Kind.SPEED:ShaftPlan.Kind.FAILED,running?1:0));continue;
             }

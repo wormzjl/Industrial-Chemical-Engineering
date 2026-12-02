@@ -184,7 +184,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         runtime.coordinator().controls(g->controls().apply(g));
         instruments.reconcileLegacyValves();
         shafts=new ShaftTrains(topology,registry::owner,runtime.coordinator());runtime.coordinator().shafts(shafts);shafts.host(new ShaftHost());
-        electric=new ElectricStores(topology,registry::owner,runtime.coordinator(),()->new ElectricStores.Settings(IChemE.joulesPerFE(),IChemE.machinesNeedPower()));shafts.electric(electric);
+        electric=new ElectricStores(topology,registry::owner,runtime.coordinator(),()->new ElectricStores.Settings(IChemE.joulesPerFE(),IChemE.machinesNeedPower()));shafts.electric(electric);electric.designs(this::moverInForce);
         electric.supply(id->com.wormzjl.icheme.runtime.power.PowerNetwork.of(server).supplied(shafts.unit(id)));
         // A running column's members draw from their own stores and trains (W5 of batch 2026-11-10-column-failure-modes).
         columns.power(new ColumnPower(topology,electric,shafts));
@@ -245,7 +245,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // A control loop's planned column feed (W6.3): the control service's last cadence; the cycle takes it below the set rate.
         columns.feedPlans(unit->controls==null?Double.NaN:controls.columnFeed(unit));
         health=new MachineHealth(topology,registry::owner,runtime.coordinator(),id->MachineHealth.tracked(topology.active().get(id))
-                || MachineHealth.turbineFuel(topology.active().get(id)) && shafts.primeMovers().gasTurbineFuel(id),id->{var r=topology.active().get(id);return r==null?null:r.device().control();},IChemE::wearSettings,IChemE::integritySettings);shafts.health(health);
+                || MachineHealth.turbineFuel(topology.active().get(id)) && shafts.primeMovers().gasTurbineFuel(id),this::moverInForce,IChemE::wearSettings,IChemE::integritySettings);shafts.health(health);
         // The walls of constructed equipment (batch 2026-11-16-fouling-corrosion, WP2): booked at the health's cadence.
         integrity=new Integrity(topology,registry::owner,runtime.coordinator(),health,IChemE::integritySettings,new IntegrityHost(corrosionStandards(catalog,model)));shafts.integrity(integrity);
         desalters.operation().integrity(integrity);
@@ -2126,6 +2126,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     private final Map<PhysicalFluidTopology.Position,ExchangerTrim.Owned> ownedTrim=new HashMap<>();
     private final Map<PhysicalFluidTopology.Position,ExchangerTrim.Owned> trimTies=new HashMap<>();
     private final Map<Long,ExchangerTrim> trimBranches=new HashMap<>();
+    /** The fitted sides whose bypass operate() found ready (branch available, feed and product tied): engine state, rebuilt each operate(). */
+    private final java.util.Set<Long> trimReady=new java.util.HashSet<>();
     private final Map<Long,Integer> exchangerPipeConnections=new HashMap<>();
 
     /** Owned station terminal markings and paired package pipe restrictions, including incomplete paired layouts. */
@@ -2258,7 +2260,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 case NONE->{}
             }
         });
-        trimBranches.clear();
+        trimBranches.clear();trimReady.clear();
         for(var built:ownedTrim.values()) {
             var shape=structure(built.origin()).shape();
             for(long id:com.wormzjl.icheme.world.level.block.EquipmentStructure.heatSides(this,built.origin(),shape)) {
@@ -2273,16 +2275,23 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 var feed=ExchangerTrim.tie(branch.feed(),branch.feedFace(),true,graph,registry.pipeViews(branch.feed()));
                 var product=ExchangerTrim.tie(branch.product(),branch.productFace(),false,graph,registry.pipeViews(branch.product()));
                 boolean ready=branch.available()&&feed!=null&&product!=null;
+                if(ready)trimReady.add(id);
                 if(feed!=null) {
                     long key=PhysicalFluidTopology.sideIdentity(id);
                     var bypass=new com.wormzjl.icheme.science.fluid.network.ExchangerRelay.PhysicalBypass(branch.valve(),
-                            ready?heat.trimController():null,feed.flow(),product==null?null:product.flow(),branch.exchangerValve());
+                            ready?trimControl(id,heat):null,feed.flow(),product==null?null:product.flow(),branch.exchangerValve());
                     next.put(key,com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Operation.withPhysicalBypass(next.get(key),bypass));
                 }
             }
         }
         runtime.coordinator().operations(next);
     }
+    /** Device {@code id}'s registered control as it stands in force: a controller's order over an in-line mover's (brief 9), else its own. */
+    com.wormzjl.icheme.science.fluid.network.FlowControl moverInForce(long id){var r=topology.active().get(id);if(r==null)return null;var order=controls==null?null:controls.moverOrder(id);return order==null?r.device().control():order.over(r.device().control());}
+    /** Whether fitted side {@code id}'s bypass was ready at the last operate() (control system brief 9): its trim, or a controller's order, works the valves. */
+    public boolean trimReady(long id){owned();return trimReady.contains(id);}
+    /** Fitted side {@code id}'s bypass controller: a controller's order where one holds the side (control system brief 9), else its own trim. */
+    private com.wormzjl.icheme.science.fluid.network.HeatControl trimControl(long id,HeatUnit heat){var order=controls==null?null:controls.heatOrder(id);return order==null?heat.trimController():order.trim(heat);}
     /** The status a side's lines add (W8), ending in " / ", or nothing for a side without lines. */
     String linesStatus(long id,HeatUnit heat) {
         var asked=asked(id);if(asked==com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE)return "";
@@ -2385,13 +2394,17 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** Marks a device for its next bucket (a test or tool asking for a refresh gets it on the engine's schedule). */
     public com.wormzjl.icheme.runtime.instrument.InstrumentHosts.Host instrumentHost(long id){owned();var r=registrations().get(id);if(r==null)return null;var p=r.device().position();var level=server.getLevel(dimension(p.dimension()));if(level==null)return null;var h=com.wormzjl.icheme.runtime.instrument.InstrumentHosts.at(level,new BlockPos(p.x(),p.y(),p.z()));return h!=null&&h.identity()==id?h:null;}
     public void controlInputsChanged(java.util.Collection<Long> devices){owned();runtime.coordinator().controlsMoved(devices.stream().map(registry::owner).filter(java.util.Objects::nonNull).distinct().toList());
-        for(long d:devices){if(topology.still(d)!=null)stills.replanned(d);shafts.ordered(d);}}
+        boolean trim=false;for(long d:devices){if(topology.still(d)!=null)stills.replanned(d);shafts.ordered(d);var r=registrations().get(d);trim|=r!=null&&r.device().heat()!=null&&r.device().heat().fittedBypass();}
+        // A fitted bypass's order moved (brief 9): its valves' operation is planned again, which wakes the side's island.
+        if(trim)operate();}
     public boolean controlCoupled(long sensor,long output){owned();var a=registry.owner(sensor);return a!=null&&a.equals(registry.owner(output));}
     public boolean controlReserved(long output){
         owned();var r=registrations().get(output);if(r==null){var u=shafts.unit(output);return u!=null&&(u.held()||columnTrain(output));}
         if(r.device().control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve valve
                 &&(valve.source().planned()||com.wormzjl.icheme.science.fluid.network.PortPlan.COLUMN_SENSOR.equals(valve.sensor())))return true;
         var heat=r.device().heat();if(heat!=null&&(heat.control().mode()==HeatUnit.Mode.RATIO||asked(output)==com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.FEED))return true;
+        // A running column's members (brief 9): its air condenser's fan sides, whose fan speed it sets, and its reflux and pumparound pumps.
+        for(var c:topology.columns().values())if(c.running()&&c.members().reserves(output))return true;
         for(var entry:lines.entrySet())if(entry.getValue().status()==Lines.Status.COMPLETE&&entry.getValue().valve()==output&&asked(entry.getKey())!=com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE)return true;
         return false;
     }

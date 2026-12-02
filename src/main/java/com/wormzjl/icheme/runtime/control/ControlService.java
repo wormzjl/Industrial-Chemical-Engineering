@@ -422,9 +422,8 @@ public final class ControlService {
         // A shaft unit (brief 8) is checked above; a valve by its law.
         var r = world.registrations().get(host);
         var dimension = player.level().dimension().location().toString();
-        var panel = r == null ? hostedPanel(facts, host, true, dimension, position)
-                : hostedPanel(facts, host, r.device().control(), dimension, position);
-        if (panel != null) ControlPanelMenu.openHosted(player, panel, titleKey(r == null ? world.shafts().unit(host) : null));
+        var panel = hostedPanel(facts, host, true, dimension, position);
+        if (panel != null) ControlPanelMenu.openHosted(player, panel, r == null ? titleKey(world.shafts().unit(host)) : deviceTitleKey(r.device()));
     }
 
     /**
@@ -461,6 +460,25 @@ public final class ControlService {
         };
     }
 
+    /** The hosted screen's title of a registered host (brief 9): a heat side's, a pump's, a compressor's; else a valve's. */
+    static String deviceTitleKey(com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Device device) {
+        String key = "gui.icheme.control.built_in";
+        if (device.heat() != null && !(device.control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve)) return key + ".heat";
+        return key + switch (device.control()) {
+            case com.wormzjl.icheme.science.fluid.network.FlowControl.Pump p -> ".pump";
+            case com.wormzjl.icheme.science.fluid.network.FlowControl.Compressor c -> ".compressor";
+            default -> "";
+        };
+    }
+
+    /**
+     * What a heat side's or an in-line mover's screen shows of its own controller (brief 9, {@link ControlHosts#hostWord}): null
+     * for another kind, "" where it may hold one now, else the word why not.
+     */
+    public String hostWord(long host) {
+        return hosts.hostWord(host);
+    }
+
     /** Whether host {@code host} may hold a controller of its own now ({@link ControlHosts#hostsController(long)}). */
     public boolean hostsController(long host) {
         return hosts.hostsController(host);
@@ -471,14 +489,29 @@ public final class ControlService {
      * empty: none, or its own settings act.
      */
     public String holder(long unit) {
-        if (plans.drive(unit) == null) return "";
+        // A shaft unit's order (brief 8), a heat side's or an in-line mover's (brief 9).
+        boolean heat = plans.heat(unit) != null, mover = plans.mover(unit) != null;
+        if (plans.drive(unit) == null && !heat && !mover) return "";
         var holders = ControlPublication.holders(facts.panels(), stopped(), this::stillPot);
         for (var kind : ControlOutput.Kind.values()) {
-            if (!kind.shaft()) continue;
+            if (!(heat ? kind.heat() : mover ? kind.mover() : kind.shaft())) continue;
             var holder = holders.get(Claim.of(ControlOutput.of(unit, kind)));
             if (holder != null) return publication.name(holder);
         }
         return "";
+    }
+
+    /**
+     * The order a controller holds on heat side {@code side} (brief 9: an exchanger side's fitted bypass reads it where it
+     * plans its valves, FluidWorldAuthority#operate), or null: its own control acts.
+     */
+    public com.wormzjl.icheme.runtime.fluid.HeatOrder heatOrder(long side) {
+        return plans.heat(side);
+    }
+
+    /** The order a controller holds on in-line mover {@code device} (brief 9), or null: its own settings act. */
+    public com.wormzjl.icheme.runtime.fluid.MoverOrder moverOrder(long device) {
+        return plans.mover(device);
     }
 
     /** A removed device: its bindings, and its own controller (brief 7: a built-in controller leaves with its host). */
@@ -1030,7 +1063,12 @@ public final class ControlService {
             boolean firing = setting.action() == ControlSettings.Action.INLET;
             var still = firing ? plans.firing(output) : plans.reflux(output);
             var drive = plans.driveWrites(output);
-            if (!drive.isEmpty()) {
+            var mover = plans.moverWrites(output);
+            if (!mover.isEmpty()) {
+                // An in-line mover's order (brief 9) stays as a valve's law does.
+                next.putAll(mover);
+                state += " · LAST SETPOINT";
+            } else if (!drive.isEmpty()) {
                 // A drive's order (brief 8) stays as a valve's law does.
                 next.putAll(drive);
                 state += " · LAST SETPOINT";
@@ -1042,7 +1080,7 @@ public final class ControlService {
                 next.put(ControlOutput.of(output, ControlOutputs.valveKind(held)), new HandleWrite.Valve(held));
                 state += " · LAST SETPOINT";
             } else if (thermal != null) {
-                next.put(ControlOutput.of(output, ControlOutput.Kind.HEAT_OUTLET), new HandleWrite.Value(thermal));
+                next.put(ControlOutput.of(output, ControlPlans.heatKind(thermal.target())), new HandleWrite.Value(thermal.value()));
                 state += " · LAST SETPOINT";
             }
         }

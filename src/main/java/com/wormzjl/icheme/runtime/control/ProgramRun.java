@@ -54,7 +54,9 @@ final class ProgramRun {
             NO_DATA_LINK = "NO DATA LINK", NO_SUCH_HANDLE = "NO SUCH HANDLE", NOT_SAME_PROCESS = "NOT SAME PROCESS",
             UNIT_UNAVAILABLE = "UNIT UNAVAILABLE",
             SELECT_FLOW_OR_LEVEL = "SELECT FLOW OR LEVEL", INVALID_SETTINGS = "INVALID SETTINGS", NO_SIGNAL = "NO SIGNAL",
-            OUTPUT_CONFLICT = "OUTPUT CONFLICT", LAST_SETPOINT = " · LAST SETPOINT";
+            OUTPUT_CONFLICT = "OUTPUT CONFLICT", LAST_SETPOINT = " · LAST SETPOINT",
+            // Brief 9: an exchanger side with no bypass; a fitted bypass whose valves or ties are not in place (the trim's word).
+            NO_BYPASS_FITTED = "NO BYPASS FITTED", BYPASS_CONTROL_UNAVAILABLE = "BYPASS CONTROL UNAVAILABLE";
 
     /** What a program's run reads of the plant: {@code ControlLaw} on the world. */
     interface Plant {
@@ -74,6 +76,11 @@ final class ProgramRun {
 
         /** Whether host {@code host}'s control is reserved by its equipment. */
         boolean reserved(long host);
+
+        /** Whether heat side {@code host}'s fitted bypass cannot act now (brief 9); false where it has none. */
+        default boolean trimUnavailable(long host) {
+            return false;
+        }
 
         /** The handles host {@code host} offers now ({@link ControlOutputs#channels}). */
         List<ControlOutput> channels(long host);
@@ -320,7 +327,10 @@ final class ProgramRun {
         if (plant.device(host) == null && plant.columnLoop(host) == 0 && plant.shaft(host) == null) return MISSING_DEVICE;
         if (plant.reserved(host)) return OUTPUT_RESERVED;
         if (!plant.wired(panel, host)) return NO_DATA_LINK;
+        // An exchanger side with no bypass (brief 9, owner decision of 2026-12-02): nothing a controller may work there.
+        if (output.kind().heat() && ControlOutputs.noBypass(plant.device(host))) return NO_BYPASS_FITTED;
         if (!plant.channels(host).contains(output)) return NO_SUCH_HANDLE;
+        if (output.kind().heat() && plant.trimUnavailable(host)) return BYPASS_CONTROL_UNAVAILABLE;
         return null;
     }
 
@@ -356,7 +366,7 @@ final class ProgramRun {
         }
         // A pair is native only where the simple form's law regulates the tag's kind; any other tag (a composition, a power,
         // an index, an alarm) is held by the search law on any handle (brief 6: a still's reflux held by a composition).
-        if (!ControlLaw.regulated(sensor.kind())) return null;
+        if (!ControlLaw.regulated(sensor.kind()) && !ControlOutputs.ownDuty(sensor, output.host())) return null;
         long host = output.host();
         var device = plant.device(host);
         long column = plant.columnLoop(host);

@@ -27,7 +27,11 @@ final class ControlOutputs {
         }
         var device = record == null ? null : record.device();
         boolean refluxes = device != null && device.stillPot() && world.stills().refluxes(host);
-        return channels(host, device, refluxes, world.columnLoop(host, hosts.columnMaster(host)) != 0);
+        // A heat side or an in-line mover that a column or a ratio works (brief 9: world.controlReserved) offers none; a mover
+        // that is a shaft unit's casing is its drive's.
+        boolean served = device != null && (device.heat() != null || device.control() instanceof FlowControl.Mover);
+        return channels(host, device, refluxes, world.columnLoop(host, hosts.columnMaster(host)) != 0,
+                served && world.controlReserved(host), device != null && world.shafts().unitOf(host));
     }
 
     /**
@@ -53,6 +57,17 @@ final class ControlOutputs {
      * running column's feed rate where it is a column's host or feed valve ({@code column}).
      */
     static List<ControlOutput> channels(long host, PhysicalFluidTopology.Device device, boolean refluxes, boolean column) {
+        return channels(host, device, refluxes, column, false, false);
+    }
+
+    /**
+     * The same, where a heat side or an in-line mover is {@code reserved} (a column or a ratio works it: no handle) and where the
+     * device is a shaft unit's casing ({@code shaftUnit}: a mover there is its drive's). A heat side with an actuator a
+     * controller may work ({@link BuiltInHosts#heat}) offers its outlet temperature, its duty and its effort (brief 9); an
+     * in-line pump or compressor ({@link BuiltInHosts#mover}) its run and its set flow.
+     */
+    static List<ControlOutput> channels(long host, PhysicalFluidTopology.Device device, boolean refluxes, boolean column,
+                                        boolean reserved, boolean shaftUnit) {
         var out = new ArrayList<ControlOutput>();
         if (device != null) {
             if (device.control() instanceof FlowControl.ControlValve valve) {
@@ -63,7 +78,13 @@ final class ControlOutputs {
                         out.add(ControlOutput.of(host, kind));
             }
             if (device.kind() == TopologyCompiler.Kind.DIVERTER_VALVE) out.add(ControlOutput.of(host, ControlOutput.Kind.DIVERTER_OUTLET));
-            if (device.heat() != null && device.heat().controllable()) out.add(ControlOutput.of(host, ControlOutput.Kind.HEAT_OUTLET));
+            if (!reserved && BuiltInHosts.heat(device.heat()))
+                for (var kind : List.of(ControlOutput.Kind.HEAT_OUTLET, ControlOutput.Kind.HEAT_DUTY, ControlOutput.Kind.HEAT_EFFORT))
+                    out.add(ControlOutput.of(host, kind));
+            if (!reserved && BuiltInHosts.mover(device.control(), !device.ports().isEmpty(), shaftUnit)) {
+                out.add(ControlOutput.of(host, ControlOutput.Kind.MOVER_RUN));
+                out.add(ControlOutput.of(host, ControlOutput.Kind.MOVER_FLOW));
+            }
             if (device.stillPot()) {
                 out.add(ControlOutput.of(host, ControlOutput.Kind.STILL_FIRING));
                 if (refluxes) out.add(ControlOutput.of(host, ControlOutput.Kind.STILL_REFLUX));
@@ -92,11 +113,17 @@ final class ControlOutputs {
                     ? ControlOutput.Kind.STILL_FIRING : ControlOutput.Kind.STILL_REFLUX);
         if (device.kind() == TopologyCompiler.Kind.DIVERTER_VALVE) return ControlOutput.of(host, ControlOutput.Kind.DIVERTER_OUTLET);
         if (sensor.kind() == Sensor.Kind.TEMPERATURE)
-            return device.heat() != null
-                    && device.heat().controllable()
+            return BuiltInHosts.heat(device.heat())
                     && sensor.source() == host
                     && (sensor.physical() != null || sensor.role().endsWith("OUTLET"))
                     ? ControlOutput.of(host, ControlOutput.Kind.HEAT_OUTLET) : null;
+        // A heat side's own duty reading gives its duty handle (brief 9); any other power is read, never held by the simple form.
+        if (sensor.kind() == Sensor.Kind.POWER)
+            return BuiltInHosts.heat(device.heat()) && ownDuty(sensor, host) ? ControlOutput.of(host, ControlOutput.Kind.HEAT_DUTY) : null;
+        // An in-line pump or compressor (brief 9): a flow or a level held by its set flow.
+        if (BuiltInHosts.mover(device.control(), !device.ports().isEmpty(), false))
+            return sensor.kind() == Sensor.Kind.FLOW || sensor.kind() == Sensor.Kind.LEVEL
+                    ? ControlOutput.of(host, ControlOutput.Kind.MOVER_FLOW) : null;
         if (!(device.control() instanceof FlowControl.ControlValve)) return null;
         return switch (sensor.kind()) {
             case FLOW -> ControlOutput.of(host, s.unit() == Sensor.Unit.CUBIC_METRE_PER_SECOND
@@ -133,6 +160,20 @@ final class ControlOutputs {
     private static boolean own(ControlInput sensor, com.wormzjl.icheme.runtime.fluid.ShaftUnit unit) {
         return sensor.physical() == null && (sensor.host() == unit.id()
                 || unit.fluid() != 0 && (sensor.host() == unit.fluid() || sensor.source() == unit.fluid()));
+    }
+
+    /** Whether built-in channel {@code sensor} is heat side {@code host}'s own duty (brief 9). */
+    static boolean ownDuty(ControlInput sensor, long host) {
+        return sensor != null && sensor.physical() == null && sensor.source() == host && BuiltInInputs.HEAT_DUTY.equals(sensor.role());
+    }
+
+    /**
+     * Whether {@code device} is an exchanger side with no bypass fitted (owner decision of 2026-12-02): nothing a controller may
+     * work, NO BYPASS FITTED; its other side whose partner holds the bypass too.
+     */
+    static boolean noBypass(PhysicalFluidTopology.Device device) {
+        var heat = device == null ? null : device.heat();
+        return heat != null && heat.physicalBypassOnly() && !heat.fittedBypass();
     }
 
     /** The valve handle a planned law answers, by its source: the key of a valve plan kept as the last setpoint. */

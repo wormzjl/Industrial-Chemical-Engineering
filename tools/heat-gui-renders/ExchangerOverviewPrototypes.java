@@ -26,6 +26,7 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.ExchangerPlantPorts;
 import com.wormzjl.icheme.science.equipment.HeatSides.Side;
 import java.util.Comparator;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -89,8 +90,23 @@ final class ExchangerOverviewPrototypes {
     }
 
     private static GuiPrototypes.Prototype overview(String name, State state, int width, int height, boolean editor, boolean diagram, boolean served) {
-        return new GuiPrototypes.Prototype(BUILT + name, width, height, (d, skin) -> {
-            frame(d, state, editor);
+        return new GuiPrototypes.Prototype(BUILT + name, width, height, (d, skin) -> draw(d, state, editor, diagram, served, null), !diagram);
+    }
+
+    /**
+     * An exchanger side's Overview with its own controller's tabs (control system brief 9, ControlPageSheets' sheet 15): on the
+     * fitted shell side (SHELL_MANUAL), Overview | Datasheet | Control | Program, its status naming the controller whose order
+     * is in force; on the tube side of an exchanger with no bypass (NO_BYPASS), Control and Program off, their hover saying why.
+     */
+    static void hosted(GuiPrototypes.Door d, boolean fitted) {
+        var texts = GuiPrototypes.TEXTS;
+        draw(d, fitted ? State.SHELL_MANUAL : State.NO_BYPASS, true, false, false,
+                fitted ? texts.get("held", "TIC-0104", texts.get("status_base.local_steady")) : "");
+    }
+
+    private static void draw(GuiPrototypes.Door d, State state, boolean editor, boolean diagram, boolean served, String held) {
+        {
+            frame(d, state, editor, held);
             var places = ExchangerOverview.layout(d.w, d.h);
             var texts = GuiPrototypes.TEXTS;
             if (places.compact()) {
@@ -113,10 +129,27 @@ final class ExchangerOverviewPrototypes {
                 ExchangerFigure.draw(d.c, drawing, selected.role().name());
             }
             composition(d, places, streams, selected, diagram || state == State.SHELL_DUTY, state.paired());
-        }, !diagram);
+            if (held != null && held.isEmpty()) {
+                // The off tabs' hover, over the Control tab, as the game draws it.
+                // Tooltip.create wraps at 170 px; the game keeps the hover on the screen.
+                var lines = new ArrayList<String>();
+                var line = new StringBuilder();
+                for (var word : texts.get("control.no_bypass").split(" ")) {
+                    if (line.length() > 0 && d.m.width(line + " " + word) > 170) { lines.add(line.toString()); line.setLength(0); }
+                    if (line.length() > 0) line.append(' ');
+                    line.append(word);
+                }
+                lines.add(line.toString());
+                int wide = 0;
+                for (var l : lines) wide = Math.max(wide, d.m.width(l));
+                int x = Math.min(FluidGuiLayout.tabs(d.w, 4).get(2).x() + 6, d.w - wide - 8);
+                GuiPrototypes.hover(d, String.join("\n", lines), x, 52);
+            }
+        }
     }
 
-    private static void frame(GuiPrototypes.Door d, State state, boolean editor) {
+    /** The exchanger page's frame; {@code held} null for the page without its own controller's tabs (see {@link #hosted}). */
+    private static void frame(GuiPrototypes.Door d, State state, boolean editor, String held) {
         var texts = GuiPrototypes.TEXTS;
         String title = GuiPrototypes.Door.tr("gui.icheme.vessel.title.exchanger");
         d.strip = TitleStrip.placeKeys(d.w, 2, title, d.m);
@@ -125,8 +158,16 @@ final class ExchangerOverviewPrototypes {
         d.skin.iconKey(d.c, keys.getFirst(), Skin.Icon.THEME, false);
         d.skin.iconKey(d.c, keys.getLast(), Skin.Icon.HELP, false);
         d.name("E-104", editor);
-        d.tabs(0, texts.get("overview"), texts.get("datasheet"));
-        d.status(texts.get(state == State.NO_BYPASS ? "overview.no_flow" : "status_base.local_steady"), Palette.MUTED);
+        if (held == null) d.tabs(0, texts.get("overview"), texts.get("datasheet"));
+        else {
+            String[] names = {texts.get("overview"), texts.get("datasheet"), texts.get("control"), texts.get("program")};
+            // FluidDeviceScreen's slots: FluidGuiLayout.tabs over the page's width.
+            var slots = FluidGuiLayout.tabs(d.w, names.length);
+            for (int i = 0; i < names.length; i++)
+                d.skin.button(d.c, new Rect(slots.get(i).x(), 29, slots.get(i).width(), 18), names[i],
+                        i == 0 ? Skin.Press.CURRENT : i >= 2 && held.isEmpty() ? Skin.Press.OFF : Skin.Press.REST, false);
+        }
+        d.status(held != null && !held.isEmpty() ? held : texts.get(state == State.NO_BYPASS ? "overview.no_flow" : "status_base.local_steady"), Palette.MUTED);
         d.skin.hDivider(d.c, 8, d.w - 8, d.h - 49);
         d.skin.softKeys(d.c, FluidGuiLayout.softKeys(d.w, d.h));
         String[] labels = {texts.get("close"), texts.get("apply"), texts.get("mass_basis_short"),

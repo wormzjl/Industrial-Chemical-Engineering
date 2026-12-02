@@ -160,6 +160,19 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
   (`AssemblyService.metered`). Changing the type of lines a side needs drops its report (`AssemblyService.redesigned`);
   a served side's mode change does not.
   Data-bus topology changes recheck reports whose valves rely on a remote sensor.
+- **A controller's order over the trim** (control system brief 9; owner decision of 2026-12-02). An exchanger side has a
+  heat handle only where its bypass is fitted (`HeatUnit.fittedBypass`; `BuiltInHosts.heat`); the partner side and an
+  exchanger with no bypass offer none. A loop's order on that side (`HeatOrder`, never saved: target and value) takes the
+  trim's place in the operation: `operate` builds the `PhysicalBypass` with `trimControl` = `HeatOrder.trim` (the order's
+  target and value with the trim's own low limit and manual share 1 − share) in place of `trimController`, and a changed
+  order re-runs `operate` (`controlInputsChanged`), which wakes the island through `ExchangerCoupling.operations`. The
+  exchanger's own heat side never takes a controller from a plan (`ControlPlans.heatControl` keeps `controller()`, null);
+  a kettle's tubes and an air cooler take the order over their own control (`HeatOrder.over`, an outlet order equal to
+  the record the side's own OUTLET_TEMPERATURE gives). HEAT_EFFORT is `HeatControl`'s manual share: on a trim, the share
+  through the exchanger. With the order gone the trim's own controller stands again. A side a running column works (its
+  air condenser's fan sides, a served side's feed) or a side in RATIO is reserved (`FluidWorldAuthority.controlReserved`).
+  The fired heater has no handle: one would need a set point on `HeatUnit.Control` in FIRING read by `FiredHeaters` and
+  the burners' plans, and a reserve rule for a column's reboiler furnace.
 - **Status lines**, prefixed to the island's status in this order: the lines (`LINES NOT CHECKED: …`,
   `LINES NOT COMPLETE: n parts not in place; …`, `LINES NOT COMPLETE: the bypass (feed) valve needs its flowmeter to
   regulate; …`, `LINES COMPLETE: …`, with the fallback after `;`), then `LIMITED: the bypass is fully open` / `closed`,
@@ -206,6 +219,7 @@ The heat laws and their constants: [heat-exchangers.md](heat-exchangers.md). Her
 | The lines | `ExchangerBlueprint`, `ExchangerLines`, `AssemblyMatcher`, `lines`, `operate` | `ExchangerBlueprintTest`, `ExchangerChunkGameTests`, `ExchangerRestartReviewWorld` |
 | A running column's condenser and utilities | `ColumnOperation.heatRead`, `owe`; `ExchangerCoupling.owe` | `ColumnRunTest` ([column-run.md](column-run.md)) |
 | Facts, state | `HeatUnit`, `FluidFacts`, `FluidCheckpointCodec` | `FluidFactsCompatTest`, `FluidCheckpointCodecTest` |
+| A controller's order on a heat side (brief 9) | `HeatOrder`, `ControlPlans.heatControl`, `FluidWorldAuthority.trimControl` | `HeatOrderTest`, `HeatMoverLawTest`, `HeatMoverControlGameTests` (compiled only) |
 | What the screen receives and shows | `HeatPresentation`, `FluidView.Heat`, `HeatControlColumn`, `HeatDiagram` | `HeatPresentationTest`, `FluidPacketCodecTest`, `HeatControlColumnTest` (`aSideAColumnServesSetsNothingAndShowsTheFlowItsColumnSets`, `aKettlesTubesAColumnServesAreAReboilersUtility`), `HeatDiagramTest` |
 
 Review world (not a gate): `HeatExchangerReviewWorld.theHeatUnitsStandRunning` (namespace `icheme_review`, run by

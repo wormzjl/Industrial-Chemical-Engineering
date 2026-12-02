@@ -52,6 +52,19 @@ class ControlOutputsTest {
     static final Device EXCHANGER = device(Kind.HEAT_SIDE, new FlowControl.Passive(), new HeatUnit(HeatSides.Unit.EXCHANGER, HeatSides.Side.TUBE, 40, 13));
     static final Device HEATER = device(Kind.HEAT_SIDE, new FlowControl.Passive(), new HeatUnit(HeatSides.Unit.FIRED_HEATER, HeatSides.Side.RADIANT, 40, 13));
     static final Device POT = device(Kind.RESERVOIR, new FlowControl.Passive(), new HeatUnit(HeatSides.Unit.STILL, HeatSides.Side.POT, 2, 0));
+    /** An exchanger whose tube side has its bypass fitted (brief 9: the Thermal trim's two valves). */
+    static final Device FITTED = device(Kind.HEAT_SIDE, new FlowControl.Passive(), new HeatUnit(HeatSides.Unit.EXCHANGER, HeatSides.Side.TUBE, 40, 13)
+            .withExchangerBypass(com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass.TUBE_PAIRED));
+    /** The shell side of the same exchanger: the bypass is on the tubes. */
+    static final Device FITTED_SHELL = device(Kind.HEAT_SIDE, new FlowControl.Passive(), new HeatUnit(HeatSides.Unit.EXCHANGER, HeatSides.Side.SHELL, 40, 13)
+            .withExchangerBypass(com.wormzjl.icheme.science.equipment.EquipmentShape.ExchangerBypass.TUBE_PAIRED));
+    static final Device AIR_COOLER = device(Kind.HEAT_SIDE, new FlowControl.Passive(), new HeatUnit(HeatSides.Unit.AIR_COOLER, HeatSides.Side.TUBE, 40, 0));
+    static final Device KETTLE_TUBES = device(Kind.HEAT_SIDE, new FlowControl.Passive(), new HeatUnit(HeatSides.Unit.KETTLE, HeatSides.Side.TUBE, 40, 13));
+    /** An in-line pump and compressor: a pipe carrying the mover's control. */
+    static final Device PUMP = device(Kind.PIPE, new FlowControl.Pump(.006, 3e5), null);
+    static final Device COMPRESSOR = device(Kind.PIPE, new FlowControl.Compressor(.5, 3), null);
+    static final List<ControlOutput.Kind> HEAT = List.of(ControlOutput.Kind.HEAT_OUTLET, ControlOutput.Kind.HEAT_DUTY, ControlOutput.Kind.HEAT_EFFORT);
+    static final List<ControlOutput.Kind> MOVER = List.of(ControlOutput.Kind.MOVER_RUN, ControlOutput.Kind.MOVER_FLOW);
 
     private static List<ControlOutput.Kind> kinds(List<ControlOutput> outputs) {
         assertTrue(outputs.stream().allMatch(o -> o.host() == HOST));
@@ -80,8 +93,9 @@ class ControlOutputsTest {
         assertEquals(List.of(), kinds(ControlOutputs.channels(HOST, valve(FlowControl.ControlValve.blanket()), false, false)),
                 "a valve its fitting works (a gas blanketing valve): none");
         assertEquals(List.of(ControlOutput.Kind.DIVERTER_OUTLET), kinds(ControlOutputs.channels(HOST, DIVERTER, false, false)));
-        assertEquals(List.of(ControlOutput.Kind.HEAT_OUTLET), kinds(ControlOutputs.channels(HOST, EXCHANGER, false, false)),
-                "a controllable heat side: its outlet temperature");
+        // Brief 9 (owner decision of 2026-12-02): an exchanger side with no bypass has no actuator, so no handle (before: its
+        // outlet temperature, which worked an internal bypass the exchanger has not had since 84eee721d, 2026-11-21).
+        assertEquals(List.of(), kinds(ControlOutputs.channels(HOST, EXCHANGER, false, false)), "an exchanger side with no bypass: none");
         assertEquals(List.of(), kinds(ControlOutputs.channels(HOST, HEATER, false, false)), "a fired heater's coil: none");
         assertEquals(List.of(ControlOutput.Kind.STILL_FIRING), kinds(ControlOutputs.channels(HOST, POT, false, false)));
         assertEquals(List.of(ControlOutput.Kind.STILL_FIRING, ControlOutput.Kind.STILL_REFLUX),
@@ -89,6 +103,35 @@ class ControlOutputsTest {
         assertEquals(List.of(ControlOutput.Kind.COLUMN_FEED), kinds(ControlOutputs.channels(HOST, null, false, true)),
                 "a column's host, no registration of its own");
         assertEquals(List.of(), kinds(ControlOutputs.channels(HOST, null, false, false)));
+    }
+
+    @Test
+    void aHeatSideWithAnActuatorAndAnInLineMoverOfferTheirHandles() {
+        assertEquals(HEAT, kinds(ControlOutputs.channels(HOST, FITTED, false, false)), "the exchanger side whose bypass is fitted");
+        assertEquals(List.of(), kinds(ControlOutputs.channels(HOST, FITTED_SHELL, false, false)), "its other side: the bypass is not on it");
+        assertEquals(HEAT, kinds(ControlOutputs.channels(HOST, AIR_COOLER, false, false)), "an air cooler: its fans");
+        assertEquals(HEAT, kinds(ControlOutputs.channels(HOST, KETTLE_TUBES, false, false)), "a kettle's tubes: their bypass");
+        assertFalse(BuiltInHosts.heat(new HeatUnit(HeatSides.Unit.KETTLE, HeatSides.Side.SHELL, 40, 13)), "a kettle's shell (a vessel): none");
+        assertFalse(BuiltInHosts.heat(null));
+        assertEquals(MOVER, kinds(ControlOutputs.channels(HOST, PUMP, false, false)), "an in-line pump: its run and set flow");
+        assertEquals(MOVER, kinds(ControlOutputs.channels(HOST, COMPRESSOR, false, false)), "an in-line compressor");
+        assertEquals(List.of(), kinds(ControlOutputs.channels(HOST, PUMP, false, false, false, true)), "a shaft unit's casing: its drive's");
+        assertFalse(BuiltInHosts.mover(new FlowControl.Compressor(.5, 3), true, false), "a constructed frame, with ports of its own: none");
+        assertFalse(BuiltInHosts.mover(new FlowControl.Passive(), false, false), "no mover: none");
+        for (var kind : HEAT) assertTrue(kind.heat() && !kind.mover() && !kind.shaft(), kind.name());
+        for (var kind : MOVER) assertTrue(kind.mover() && !kind.heat() && !kind.shaft(), kind.name());
+        assertEquals(Dimension.POWER, ControlOutput.of(HOST, ControlOutput.Kind.HEAT_DUTY).dimension());
+        assertEquals(Dimension.FRACTION, ControlOutput.of(HOST, ControlOutput.Kind.HEAT_EFFORT).dimension());
+        assertEquals(Dimension.STATE, ControlOutput.of(HOST, ControlOutput.Kind.MOVER_RUN).dimension());
+        assertEquals(Dimension.VOLUME_FLOW, ControlOutput.of(HOST, ControlOutput.Kind.MOVER_FLOW).dimension());
+    }
+
+    @Test
+    void aReservedSideOrMoverOffersNone() {
+        for (var device : List.of(FITTED, AIR_COOLER, KETTLE_TUBES, PUMP))
+            assertEquals(List.of(), kinds(ControlOutputs.channels(HOST, device, false, false, true, false)), "a column or a ratio works it");
+        assertEquals(List.of(ControlOutput.Kind.VALVE_MASS_FLOW, ControlOutput.Kind.VALVE_VOLUME_FLOW, ControlOutput.Kind.VALVE_PRESSURE),
+                kinds(ControlOutputs.channels(HOST, CONTROL_VALVE, false, false, true, false)), "a valve keeps its own rule");
     }
 
     @Test
@@ -156,9 +199,11 @@ class ControlOutputsTest {
     @Test
     void aTemperatureSensorResolvesToItsOwnHeatOutletOnly() {
         var s = settings(Sensor.Unit.KELVIN, ControlSettings.Action.OUTLET);
-        assertEquals(ControlOutput.Kind.HEAT_OUTLET, resolve(s, input(Sensor.Kind.TEMPERATURE, HOST, "HEAT:TUBE_OUTLET"), EXCHANGER, 0));
-        assertNull(resolve(s, input(Sensor.Kind.TEMPERATURE, HOST, "HEAT:TUBE_INLET"), EXCHANGER, 0), "its inlet");
-        assertNull(resolve(s, input(Sensor.Kind.TEMPERATURE, HOST + 1, "HEAT:TUBE_OUTLET"), EXCHANGER, 0), "another side's outlet");
+        assertEquals(ControlOutput.Kind.HEAT_OUTLET, resolve(s, input(Sensor.Kind.TEMPERATURE, HOST, "HEAT:TUBE_OUTLET"), FITTED, 0));
+        assertNull(resolve(s, input(Sensor.Kind.TEMPERATURE, HOST, "HEAT:TUBE_INLET"), FITTED, 0), "its inlet");
+        assertNull(resolve(s, input(Sensor.Kind.TEMPERATURE, HOST + 1, "HEAT:TUBE_OUTLET"), FITTED, 0), "another side's outlet");
+        // Brief 9 (owner decision of 2026-12-02): an exchanger side with no bypass fitted has no actuator, so no handle.
+        assertNull(resolve(s, input(Sensor.Kind.TEMPERATURE, HOST, "HEAT:TUBE_OUTLET"), EXCHANGER, 0), "no bypass fitted");
         assertNull(resolve(s, input(Sensor.Kind.TEMPERATURE, HOST, "HEAT:RADIANT_OUTLET"), HEATER, 0), "a side it cannot control");
         assertNull(resolve(s, input(Sensor.Kind.TEMPERATURE, HOST, "HEAT:TUBE_OUTLET"), CONTROL_VALVE, 0), "no heat side");
     }

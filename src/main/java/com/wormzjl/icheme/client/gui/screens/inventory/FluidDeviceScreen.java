@@ -199,6 +199,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private List<String> tabIds=List.of();private List<Page> tabPages=List.of();
     /** Whether a running column works this valve now, as its last data says (brief 8): its Control and Program tabs are off. */
     private boolean valveReserved;
+    /** The key of a heat side's or an in-line mover's off tabs' hover (brief 9), or null: see hostOff(). */
+    private String hostOff;
     /**
      * Overview tours can start from the placed equipment's frame before its first publication.
      */
@@ -482,8 +484,14 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private boolean accessory(){return tank()&&(blanket()||relief());}
     /** A pipe's pressure safety valve: the pipe's screen is the valve's own, its one page (owner: "PSV on pipe get a standalone GUI"). */
     /** Whether this device may hold a controller of its own (brief 7): a control valve no equipment works, an automated shutoff valve. */
-    private boolean hostsController(){var data=menu.clientData();return data!=null&&data.valve()!=null&&data.controls()!=null
+    private boolean hostsController(){var data=menu.clientData();if(data!=null&&data.host()!=null)return true;return data!=null&&data.valve()!=null&&data.controls()!=null
             &&com.wormzjl.icheme.runtime.control.BuiltInHosts.valve(data.controls().valveSource(),data.controls().sensor());}
+    /**
+     * Why a heat side's or an in-line mover's own controller may not open now (brief 9; the server's word, display data), as the
+     * key of the tabs' hover, or null where it may: a column or a ratio works it, or an exchanger side has no bypass.
+     */
+    private String hostOff(){var data=menu.clientData();var host=data==null?null:data.host();if(host==null||host.word().isEmpty())return null;
+        return "control."+(host.word().equals("reserved")?(heat()!=null?"reserved_heat":"reserved_mover"):host.word());}
     private boolean valveOnly(){return processOverview != null && processOverview.isSafetyValve();}
     private com.wormzjl.icheme.runtime.fluid.FluidView.Heat heat(){var data=menu.clientData();return data==null?null:data.view().heat();}
     private com.wormzjl.icheme.science.equipment.HeatSides.Unit unitKind(){return com.wormzjl.icheme.science.equipment.HeatSides.Unit.valueOf(heat().unit());}
@@ -510,6 +518,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var data=menu.clientData();if(data==null)return;
         boolean reserved=data.valve()!=null&&data.valve().reserved();
         if(reserved!=valveReserved){valveReserved=reserved;rebuildNext=true;}
+        String off=hostOff();
+        if(!java.util.Objects.equals(off,hostOff)){hostOff=off;rebuildNext=true;}
         boolean performance = curve();
         if (hasPerformance != performance) {
             hasPerformance = performance;
@@ -763,6 +773,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 // Off while a running column works the valve (brief 8), its hover saying why.
                 var door=doorAction(label,slot.x(),29,slot.width(),()->com.wormzjl.icheme.network.ControlNetwork.openHost(menu.containerId,menu.identity(),false));
                 if(valveReserved){door.active=false;door.setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.control.reserved")));}
+                // A heat side or an in-line mover that may not hold one now (brief 9): off, its hover saying why.
+                else if(hostOff!=null){door.active=false;door.setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid."+hostOff)));}
                 continue;
             }
             doorAction(label,slot.x(),29,slot.width(),()->changePage(target)).latched(page == target).active = page != target;
@@ -1123,6 +1135,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(noSignal)words=tr("valve_no_signal");
         // A heat side's control in words, in the player's unit (its controls stand on the Overview).
         if(equipmentOverviewPage()&&heatControls())words=controlStatus(status);
+        // A controller's order in force on a heat side or an in-line mover (brief 9): who holds it, then the words chosen above.
+        if(data.host()!=null&&!data.host().holder().isEmpty())words=tr("held",data.host().holder(),words);
         var firing = furnace() ? FurnaceStatus.read(view, data.controls().power() == FluidNetwork.Power.ON,
                 temperatureUnit, FluidDeviceScreen::tr) : null;
         if (firing != null) words = firing.text();

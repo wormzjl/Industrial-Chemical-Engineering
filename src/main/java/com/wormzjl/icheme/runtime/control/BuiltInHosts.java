@@ -22,6 +22,26 @@ public final class BuiltInHosts {
     }
 
     /**
+     * Whether a heat side {@code heat} has an actuator a controller may work (brief 9, owner decision of 2026-12-02): a kettle's
+     * tubes (their bypass), an air cooler (its fans and louvers), and an exchanger's side only where its bypass is fitted (the
+     * two valves of its Thermal trim; an exchanger passes no part of a stream round its cells otherwise). Never a fired
+     * heater's coil, a kettle's shell or an exchanger's other side. Null: none.
+     */
+    public static boolean heat(com.wormzjl.icheme.runtime.fluid.HeatUnit heat) {
+        return heat != null && heat.controllable() && (!heat.physicalBypassOnly() || heat.fittedBypass());
+    }
+
+    /**
+     * Whether a mover {@code control} may host one (brief 9): an in-line pump ({@link FlowControl.Pump}) or an in-line
+     * compressor ({@link FlowControl.Compressor} with no ports of its own, {@code ported} false); never a casing's machine, a
+     * constructed frame or an ejector, nor a mover that is a shaft unit's ({@code shaftUnit}: its drive's handles act there).
+     */
+    public static boolean mover(Object control, boolean ported, boolean shaftUnit) {
+        if (shaftUnit) return false;
+        return control instanceof FlowControl.Pump || control instanceof FlowControl.Compressor && !ported;
+    }
+
+    /**
      * Whether a shaft unit of {@code kind} may host one (brief 8): a motor, a creative motor, a steam turbine, a combustion
      * engine, a gas turbine and a generator; never a shaft, a gearbox, a casing or a Create coupling (no handles of its own).
      */

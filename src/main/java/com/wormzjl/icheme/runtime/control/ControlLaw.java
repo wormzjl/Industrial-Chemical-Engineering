@@ -221,6 +221,18 @@ final class ControlLaw implements ProgramRun.Plant {
         return null;
     }
 
+    /**
+     * Whether heat side {@code host}'s fitted bypass cannot act now (brief 9): its trim's published status is UNAVAILABLE, the
+     * word the exchanger's page shows ("Bypass control unavailable"). False for a side with no fitted bypass.
+     */
+    @Override
+    public boolean trimUnavailable(long host) {
+        var record = world.registrations().get(host);
+        if (record == null || record.device().heat() == null || !record.device().heat().fittedBypass()) return false;
+        // The fact operate() keeps (the branch available, feed and product tied), not the view's word.
+        return !world.trimReady(host);
+    }
+
     @Override
     public long columnLoop(long host) {
         return world.columnLoop(host, hosts.columnMaster(host));
@@ -261,7 +273,12 @@ final class ControlLaw implements ProgramRun.Plant {
                 yield held == null ? null
                         : new ProgramRun.Put(ControlOutput.of(host, ControlOutputs.valveKind(held)), new HandleWrite.Valve(held));
             }
-            case HEAT_OUTLET -> value(output, plans.heat(host));
+            // A side's order (brief 9): the handle its target answers, one claim of the three.
+            case HEAT_OUTLET, HEAT_DUTY, HEAT_EFFORT -> {
+                var order = plans.heat(host);
+                yield order == null ? null : new ProgramRun.Put(ControlOutput.of(host, ControlPlans.heatKind(order.target())),
+                        new HandleWrite.Value(order.value()));
+            }
             case STILL_FIRING -> value(output, plans.firing(host));
             case STILL_REFLUX -> value(output, plans.reflux(host));
             // A diverter stays where it was set; a column without a plan runs at its own set rate.
@@ -269,6 +286,11 @@ final class ControlLaw implements ProgramRun.Plant {
             // A shaft unit's handles: the write its order came from.
             case DRIVE_RUN, DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_RUN, GENERATOR_POWER -> {
                 var write = plans.driveWrites(host).get(output);
+                yield write == null ? null : new ProgramRun.Put(output, write);
+            }
+            // An in-line mover's handles (brief 9): the write its order came from.
+            case MOVER_RUN, MOVER_FLOW -> {
+                var write = plans.moverWrites(host).get(output);
                 yield write == null ? null : new ProgramRun.Put(output, write);
             }
         };
@@ -322,7 +344,7 @@ final class ControlLaw implements ProgramRun.Plant {
                 return Decision.noSetpoint("NOT SAME PROCESS");
             if (reading == null || reading.availability() != Instrument.Availability.AVAILABLE)
                 return Decision.noSetpoint("NO SIGNAL");
-            if (!regulated(sensor.kind()))
+            if (!regulated(sensor.kind()) && !ControlOutputs.ownDuty(sensor, s.output()))
                 return Decision.noSetpoint("SELECT A MEASUREMENT");
             if (sensor.physical() == null
                     && s.unit() == Sensor.Unit.CUBIC_METRE_PER_SECOND
@@ -335,8 +357,12 @@ final class ControlLaw implements ProgramRun.Plant {
         // The handle the settings mean; where there is none, the status the law gave there.
         var output = shaft != null ? ControlOutputs.drive(s, sensor, shaft) : ControlOutputs.resolve(s, sensor, device, unit);
         if (output == null)
-            return Decision.noSetpoint(shaft != null ? "SELECT A MEASUREMENT" : sensor.kind() == Sensor.Kind.TEMPERATURE ? "SELECT HEAT OUTLET"
+            return Decision.noSetpoint(shaft != null ? "SELECT A MEASUREMENT" : unit == 0 && ControlOutputs.noBypass(device) ? ProgramRun.NO_BYPASS_FITTED
+                    : sensor.kind() == Sensor.Kind.TEMPERATURE ? "SELECT HEAT OUTLET"
+                    : unit == 0 && (BuiltInHosts.heat(device.heat()) || BuiltInHosts.mover(device.control(), !device.ports().isEmpty(), false)) ? "SELECT A MEASUREMENT"
                     : !(device.control() instanceof FlowControl.ControlValve) ? "SELECT CONTROL VALVE" : "READ ONLY SENSOR");
+        // A fitted bypass whose valves or ties are not in place says what the trim shows there (brief 9).
+        if (output.kind().heat() && trimUnavailable(output.host())) return Decision.noSetpoint(ProgramRun.BYPASS_CONTROL_UNAVAILABLE);
         var compiled = program(panel, output, sensor);
         var memory = memories.getOrDefault(panel.id(), Scan.Memory.EMPTY);
         // An on/off loop's first decision, or one after the loop was forgotten (applyEdits forgets it when its output
@@ -406,13 +432,26 @@ final class ControlLaw implements ProgramRun.Plant {
             // A diverter valve: its straight outlet while the reading stands below the target, its first
             // side outlet at or above it. Two in a line give three cuts.
             case DIVERTER_OUTLET -> Decision.divert(output, value != 0 ? 1 : 0);
-            case HEAT_OUTLET -> Decision.outletTarget(output, value);
+            // A heat side's order (brief 9): an effort clamped to 0 to 1 and a duty to 0 and above before the order is built; an
+            // outlet temperature that is not above 0 K, or a value that is not finite, the order refuses (a status, never a throw
+            // in the engine's slice).
+            case HEAT_OUTLET, HEAT_DUTY, HEAT_EFFORT -> {
+                double held = output.kind() == ControlOutput.Kind.HEAT_EFFORT ? Math.clamp(value, 0, 1)
+                        : output.kind() == ControlOutput.Kind.HEAT_DUTY ? Math.max(0, value) : value;
+                yield Decision.outletTarget(output, ControlPlans.heatOrder(output.kind(), held).value());
+            }
             case STILL_FIRING -> Decision.stillFiring(output, value);
             case STILL_REFLUX -> Decision.stillReflux(output, value);
             case COLUMN_FEED -> Decision.columnFeed(output, unit, value);
             // A shaft unit's handle: an order (brief 8), a run 1 or 0.
             case DRIVE_RUN, GENERATOR_RUN -> new Decision("CONTROLLING", output, new HandleWrite.Value(value != 0 ? 1 : 0));
             case DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_POWER -> new Decision("CONTROLLING", output, new HandleWrite.Value(value));
+            // A set flow inside what the mover's own page admits (brief 9); one that is not finite orders nothing.
+            case MOVER_FLOW -> {
+                if (Double.isNaN(value)) throw new IllegalArgumentException("Invalid mover flow");
+                yield new Decision("CONTROLLING", output, new HandleWrite.Value(MoverOrder.admitted(value)));
+            }
+            case MOVER_RUN -> new Decision("CONTROLLING", output, new HandleWrite.Value(value != 0 ? 1 : 0));
         };
     }
 

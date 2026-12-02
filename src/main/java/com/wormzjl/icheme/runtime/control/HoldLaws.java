@@ -71,12 +71,17 @@ final class HoldLaws implements Scan.Regulator {
         return switch (output.kind()) {
             // Native outlet control already solves bypass/fans/firing against the finite heat curves.
             case HEAT_OUTLET -> Scan.Regulated.of(Signal.of(sp.value(), Dimension.TEMPERATURE));
+            // A side's own duty (brief 9): the target, as the outlet's; the side's own law solves its effort.
+            case HEAT_DUTY -> Scan.Regulated.of(Signal.of(sp.value(), Dimension.POWER));
+            case MOVER_FLOW -> mover(pv.value(), sp.value());
             case STILL_FIRING, STILL_REFLUX -> still(pv.value(), sp.value());
             case COLUMN_FEED -> column(sp.value());
             case VALVE_MASS_FLOW, VALVE_VOLUME_FLOW, VALVE_PRESSURE -> valve(pv.value(), sp.value());
             case DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_POWER -> drive(pv.value(), sp.value());
             // A run takes a program's state wire only (brief 8).
-            case VALVE_SWITCH, DIVERTER_OUTLET, DRIVE_RUN, GENERATOR_RUN -> throw new IllegalStateException("No hold acts on " + output.kind());
+            // An effort is held by the search law in a program (no native pair resolves to it).
+            case VALVE_SWITCH, DIVERTER_OUTLET, DRIVE_RUN, GENERATOR_RUN, HEAT_EFFORT, MOVER_RUN ->
+                    throw new IllegalStateException("No hold acts on " + output.kind());
         };
     }
 
@@ -188,6 +193,37 @@ final class HoldLaws implements Scan.Regulator {
                 // vessel, as the topology gives it, else as the settings say.
                 boolean outlet = (side != null ? side : s.action()) == ControlSettings.Action.OUTLET;
                 yield Scan.Regulated.of(Signal.of(level(machine.fluid(), volume, level.geometry().volumeAt(height), Math.max(0, machine.flow()), outlet),
+                        Dimension.VOLUME_FLOW));
+            }
+            default -> refusal("READ ONLY SENSOR");
+        };
+    }
+
+    /**
+     * An in-line mover's law (brief 9), each line the valve's with the mover's own pipe in the valve's place: FLOW its set flow
+     * corrected for the series line ({@link #driveFlow}, on the pipe's own volume flow and density); LEVEL the balancing volume
+     * flow through the mover's pipe ({@link #level}, its booked volume as a valve's), on the action the topology gives.
+     */
+    private Scan.Regulated mover(double measured, double goal) {
+        var s = settings;
+        long host = output.host();
+        var pipe = world.instrumentPipeReading(host);
+        var side = world.controlAction(sensor.key().host(), host);
+        return switch (sensor.kind()) {
+            case FLOW -> {
+                if (pipe == null || pipe.volumeFlow() == null) yield refusal(ProgramRun.NO_SIGNAL);
+                double volume = pipe.volumeFlow(), density = ControlLaw.feedDensity(pipe.massFlow(), volume);
+                yield driveFlow(reading.value(), measured, goal, s.unit(), volume, density);
+            }
+            case LEVEL -> {
+                var level = world.levelRead(sensor.key().host());
+                if (level == null || pipe == null || pipe.volumeFlow() == null || sensor.key().mount().equals("level_boot"))
+                    yield refusal("NO LEVEL BALANCE");
+                double height = s.unit() == Sensor.Unit.HEIGHT_PERCENT ? goal * reading.span() / 100 : goal;
+                if (height > reading.span()) yield refusal("TARGET OUT OF RANGE");
+                double volume = DenseReadings.levelVolume(level.state(), world.denseWeight(sensor.key().host()));
+                boolean outlet = (side != null ? side : s.action()) == ControlSettings.Action.OUTLET;
+                yield Scan.Regulated.of(Signal.of(level(host, volume, level.geometry().volumeAt(height), Math.max(0, pipe.volumeFlow()), outlet),
                         Dimension.VOLUME_FLOW));
             }
             default -> refusal("READ ONLY SENSOR");
