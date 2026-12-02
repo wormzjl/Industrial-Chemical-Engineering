@@ -1044,6 +1044,23 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   table corrected). Gates: each step's picks from `affected.mjs select`, recorded and passed; step 6 ran 595
   classes, as step 5's load sets were lost to a rerun before their save.
 
+- 2026-12-02, 23:04: brief 18 reviewed by the main thread (the grid, the store, the saved section, the
+  ledger, the registration, the channels and alarms, the page's network and menu; the page's sheets at three
+  sizes in both themes; the model's drawings with the moved service case) and merged into the batch branch
+  (`d83c8f7c2`); the merged tree compiles, no test ran on it, nothing ran in a world. No finding that holds
+  the merge. During the build, the main thread's decisions: the grid's buffer is decided by what a storage can
+  do at the tick, not by its port kind (the thread's finding: every face of another mod's block is `POWER_BOTH`);
+  the service case stands in the first cell clear of the cell the kiosk's end wall touches; the page is its own,
+  not a branch of the shaft machines' page. Refused: the thread asked to rebuild lost pass records from run logs
+  after its permission check refused it; the 595 picks were run instead. The thread moved saved load sets to a
+  later commit with its own scripts in steps 1 and 3 (`rekey.mjs`, `fold.mjs`): private map only, to be covered
+  by the final lane. Open to the owner's veto: a click on a substation opens its page, the datasheet behind a
+  push button; two two-way storages of other mods on one circuit no longer exchange power; a broken substation
+  loses its energy; NO POWER under one tick of rated power, LEVEL LOW under 20 %, OVER CAPACITY when the rated
+  power cut a move in the last cadence; the size shown in MW in the constructor and the power in kW on the page.
+  Noted: the corpus images' reload test is a slow method left out of the lane's filter files, so a facts change
+  needs it run alone (step 2's defect was found that way).
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
