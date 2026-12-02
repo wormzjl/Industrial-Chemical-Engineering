@@ -651,6 +651,18 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   two exchanger cases on the fitted side), `ControlTemplatesTest` (MOVER_RUN among the run handles). Moved
   behaviour: a box's loop on a running column's fan side, reflux pump or pumparound pump answers OUTPUT RESERVED.
 
+- 2026-12-02 (the `control-build` thread's own line): brief 10 (the DCS's pages part 1, package 6) built on
+  `claude/control-build-2a0bee`, one commit a step: `7f3430613` the view (`DcsView`: each row's `face`, the
+  `tags` list filtered and paged on the server at 64, Read by from the facts, `control_browse` with the tab, kind,
+  find text and page, display data under `icheme-31`); `fbc559647` the builders (`DcsColumns`: the frame in whole
+  faceplate columns, the faceplates, the Tags rows and table; `DcsColumnsTest`); `6e4a1f6b6` the screen
+  (`ControlPanelScreen`: tabs Loops, Tags, Alarms, Equipment; Hold at in the client's unit, Hand and Auto as the
+  controller's edit, Open with Back; one submit for the box form and the faceplates); `ab488f680` the sheets
+  (`tools/heat-gui-renders/DcsSheets.java`, 464x254, 320x240 and 944x524, light and dark, looked at) and, from them,
+  a shorter Tags page; this line and the code guide. Departures from sheets 10 and 11, by the brief: no Handles or
+  Power tab, the kind keys written out, a sensor's Name is what it reads (a sensor has no name of its own). Every
+  step's picks ran recorded and saved (private map, runs 1 to 4; run 4, the last, 206 classes, all passing); no final lane, no dev client.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -659,6 +671,10 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - A new equipment kind (substation) and a new sensor item (composition).
 
 ## Open items
+
+- The DCS's pages part 1 (brief 10, built, not merged): nothing run in a world or a client; the faceplates' status
+  keeps two lines (a longer status grows its faceplate); `ControlPanelScreen` is now 1516 lines for a box, a built-in
+  controller and a console.
 
 - Every decision D1 to D9 has the owner's word (2026-12-01; the plan's section 15). From them, still to do: the DCS's
   Trends page (D9), whose sheet is drawn and shown before its brief; the worked cases from real practice (D6) in the
