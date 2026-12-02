@@ -24,6 +24,8 @@ final class ControlPublication {
     private final FluidWorldAuthority world;
     private final ControlFacts facts;
     private final ControlHosts hosts;
+    /** Each console's plant sheet, kept until its revisions move (brief 13). */
+    private final Map<UUID, PlantSheet.Cache> plants = new HashMap<>();
     private final Set<ControlPanelMenu> watchers =
             Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<UUID, Published> published = new HashMap<>();
@@ -147,6 +149,7 @@ final class ControlPublication {
     void forget(UUID panel) {
         status.remove(panel);
         published.remove(panel);
+        plants.remove(panel);
     }
 
     /** Adds the hosts each watched menu's bus reaches: the publication shows their readings. */
@@ -273,7 +276,7 @@ final class ControlPublication {
 
     private static CompoundTag pageView(ControlPanelMenu menu, Published cached) {
         var root = cached.view();
-        var view = without(root, "controllers", "tags", "trendInfo", "trendRevision");
+        var view = without(root, "controllers", "tags", "trendInfo", "trendRevision", "plant");
         // A console's Tags page (brief 10): filtered and paged here from the cached list, only while the page is shown, or while
         // the Trends page's reading picker, which is the Tags table, is open (brief 11).
         if (menu.dcs() && (menu.dcsTab() == DcsView.Tab.TAGS || menu.dcsTab() == DcsView.Tab.TRENDS && menu.picking()))
@@ -596,6 +599,12 @@ final class ControlPublication {
             columns(root, owner);
             converters(root, owner);
             root.put("tags", tags(owner, sensors, readings, readBy));
+            // The plant sheet (brief 13): built again only when the topology or what the bus reaches moves (the reached hosts and the
+            // console's revision), from cached data.
+            var reached = hosts.visibleHosts(owner);
+            var cache = plants.computeIfAbsent(owner, k -> new PlantSheet.Cache());
+            root.put("plant", cache.get(facts.topologyRevision(), 31L * reached.hashCode() + station.revision(),
+                    () -> PlantSources.sheet(world, hosts, reached, this::label)).save());
         }
         return root;
     }

@@ -2555,6 +2555,10 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** Island {@code island} as a presentation reads it, on the world list (V2 stage 5): every view, display and wire vector
      * stays on the network package's whole list whatever the island carries. */
     IslandCoordinator.Snapshot presentation(long island){return onWorldList(island,runtime.coordinator().presentation(island));}
+    /** Device {@code device}'s island as last presented, or null where it lies in none: a DCS's plant sheet (batch 2026-12-01-control-system, brief 13). */
+    public IslandCoordinator.Snapshot presentedIsland(long device){owned();Long owner=registry.owner(device);return owner==null?null:presentation(owner);}
+    /** Tank {@code tank}'s compiled pipes and the nozzle cell and outward face each meets it at (brief 13's plant sheet). */
+    public Map<Long,PhysicalFluidTopology.Contact> tankContacts(long tank){owned();return registry.tankContacts(tank);}
     private IslandCoordinator.Snapshot onWorldList(long island,IslandCoordinator.Snapshot snapshot){return IslandSets.presented(snapshot,runtime.coordinator().model(island),model);}
     /** {@code islands} caches island reads, so one bucket reads each island once however many of its devices it presents. */
     /**

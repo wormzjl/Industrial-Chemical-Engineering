@@ -579,6 +579,11 @@ final class ControlHosts {
     }
 
     /** The equipment binding a built-in input reads: its source's unit, else its host's. */
+    /** Host {@code host}'s equipment binding (an alias's too), or null where it has none: the plant sheet's structures (brief 13). */
+    BuiltInInputs.Binding hostBinding(long host) {
+        return bindings.get(aliases.getOrDefault(host, host));
+    }
+
     BuiltInInputs.Binding binding(ControlInput input) {
         return bindings.getOrDefault(
                 aliases.getOrDefault(input.source(), input.source()), bindings.get(input.host()));
