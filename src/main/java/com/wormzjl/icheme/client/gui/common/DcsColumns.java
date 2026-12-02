@@ -116,10 +116,16 @@ public final class DcsColumns {
 
     /**
      * A loop's faceplate: its name and tag; its reading's name and hover; the unit of its reading and of its Hold at entry (the client's);
-     * whether it is on (Auto); the meters' values (Reads in {@code unit}, Output in {@code outputUnit}); its status text and tone.
+     * whether it is on (Auto); the meters' values (Reads in {@code unit}, Output in {@code outputUnit}); its status text and tone;
+     * {@code manual} (brief 15): its Output in Hand where its handle is known (null: Output stays a meter).
      */
     public record Loop(String id, String name, String tag, String reading, @Nullable String readingHint, String unit, boolean enabled, String reads,
-                       String output, String outputUnit, String status, int tone) implements Face {
+                       String output, String outputUnit, String status, int tone, ControlColumns.@Nullable Manual manual) implements Face {
+        /** A loop's faceplate with no manual output (its handle not known). */
+        public Loop(String id, String name, String tag, String reading, @Nullable String readingHint, String unit, boolean enabled, String reads,
+                    String output, String outputUnit, String status, int tone) {
+            this(id, name, tag, reading, readingHint, unit, enabled, reads, output, outputUnit, status, tone, null);
+        }
     }
 
     /**
@@ -132,14 +138,15 @@ public final class DcsColumns {
 
     /**
      * A status's tone: pending in the text tone; controlling (or a valve standing open or closed) in teal; waiting or off
-     * muted; held in the warning tone; anything else (a fault the player must clear) red.
+     * muted; held, or a hand value held (brief 15: not in automatic), in the warning tone; anything else (a fault the player
+     * must clear) red.
      */
     public static int tone(String status, boolean pending) {
         if (pending) return Palette.TEXT;
         var s = status.toUpperCase(Locale.ROOT);
         if (s.isBlank() || s.equals("WAITING") || s.equals("OFF")) return Palette.MUTED;
         if (s.equals("CONTROLLING") || s.equals("OPEN") || s.equals("CLOSED")) return Palette.TEAL;
-        if (s.startsWith("HELD") || s.equals("OUTPUT RESERVED")) return Palette.WARN;
+        if (s.startsWith("HELD") || s.equals("OUTPUT RESERVED") || s.equals("HAND") || s.startsWith("HAND ")) return Palette.WARN;
         return Palette.RED;
     }
 
@@ -168,7 +175,9 @@ public final class DcsColumns {
                         new Column.Button("auto:" + l.id(), t.get("control.dcs.auto"), editor && !l.enabled(), t.get("control.dcs.auto.hint"), l.enabled()),
                         new Column.Button("open:" + l.id(), t.get("control.dcs.open"), true, t.get("control.dcs.open.hint")))));
                 rows.add(new Column.Reading("reads:" + l.id(), t.get("control.dcs.reads"), l.reads(), l.unit(), l.readingHint()));
-                rows.add(new Column.Reading("output:" + l.id(), t.get("control.dcs.output"), l.output(), l.outputUnit(), t.get("control.dcs.output.hint")));
+                // In Hand, for an editor where the handle is known (brief 15): Output is the entry or the selector, and Release.
+                if (editor && !l.enabled() && l.manual() != null) rows.addAll(ControlColumns.manual(l.id(), l.manual(), t.get("control.dcs.output"), t::get));
+                else rows.add(new Column.Reading("output:" + l.id(), t.get("control.dcs.output"), l.output(), l.outputUnit(), t.get("control.dcs.output.hint")));
                 status = l.status();
                 tone = l.tone();
             }
@@ -195,7 +204,8 @@ public final class DcsColumns {
         int widest = Column.UNIT;
         for (var f : faces)
             switch (f) {
-                case Loop l -> widest = Math.max(widest, Math.max(m.width(l.unit()), m.width(l.outputUnit())) + 2);
+                case Loop l -> widest = Math.max(widest, Math.max(Math.max(m.width(l.unit()), m.width(l.outputUnit())),
+                        l.manual() == null ? 0 : m.width(l.manual().unit())) + 2);
                 case Program p -> widest = Math.max(widest, m.width(p.unit()) + 2);
             }
         return widest;

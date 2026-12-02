@@ -269,6 +269,11 @@ final class ControlPageSheets {
                     "Sheet 08, shipped: a level valve's Overview at " + px + ", with its Control and Program tabs", List.of(
                             "A control valve no equipment works, or an automated shutoff valve, gains Control and Program. Each opens the control panel screen on the valve's own controller (control_host); Overview there comes back here."));
             var simple = ControlColumns.layout(w + 8, h + 8, false);
+            SimulatorPrototypes.both(out, "08-valve-hand-" + px, simple.width(), simple.height(), (d, s) -> valveHand(d),
+                    "Sheet 08, brief 15: the valve's own controller in Hand at " + px + ", its output held at 3.42 kg/s",
+                    List.of("ControlColumns.loop with a Manual: the switch reads Hand and Auto, Output takes the held value, Release under it."));
+            if (px.startsWith("464")) SimulatorPrototypes.both(out, "08-valve-hand-tall", 464, 640, (d, s) -> valveHand(d),
+                    "Sheet 08, brief 15: the Hand page whole (464 by 640, a window taller than any shipped one)", List.of("The same rows as 08-valve-hand, unscrolled."));
             SimulatorPrototypes.both(out, "08-valve-control-" + px, simple.width(), simple.height(), (d, s) -> valveControl(d),
                     "Sheet 08, shipped: the valve's Control tab at " + px, List.of(
                             "The Simple page of the valve's own controller: its first row is Overview | Control | Program, its state leads with the mode (Hand, Auto, Remote). One column: sheet 09 drew two."));
@@ -307,6 +312,20 @@ final class ControlPageSheets {
                 TEXTS.get("control.mode." + ProgramPage.mode(List.of("AUTO"))) + ". CONTROLLING", true, ControlColumns.Variable.LEVEL), null, true,
                 (k, a) -> TEXTS.get(k, a)));
         column(d, rows, layout.areas().getFirst(), Map.of("name", "LIC-0020", "target", "50.0"));
+        var footer = DialogColumns.footer(d.w, d.h, 2);
+        d.skin.button(d.c, footer.get(0), TEXTS.get("control.close"), Skin.Press.REST, false);
+        d.skin.button(d.c, footer.get(1), TEXTS.get("control.apply"), Skin.Press.PRIMARY, false);
+    }
+
+    /** Brief 15: the valve's own controller in Hand, its output held at 3.42 kg/s (ControlColumns.loop with a Manual). */
+    static void valveHand(GuiPrototypes.Door d) {
+        var layout = ControlColumns.layout(d.w + 8, d.h + 8, false);
+        d.skin.title(d.c, 10, 10, TEXTS.get("control.built_in"));
+        var rows = new ArrayList<Column.Row>(ProgramPage.simpleKeys(true, false, null, false, TEXTS));
+        rows.addAll(ControlColumns.loop(new ControlColumns.View(false, "%", "m", false, "L-0007 Hot tank level", "49.6",
+                "LV-0020 " + TEXTS.get(ProgramReadings.kindKey(ControlOutput.Kind.VALVE_MASS_FLOW)), "HAND", true, ControlColumns.Variable.LEVEL), null, true,
+                "lic", new ControlColumns.Manual("kg/s", null, 1, true), (k, a) -> TEXTS.get(k, a)));
+        column(d, rows, layout.areas().getFirst(), Map.of("name", "LIC-0020", "target", "50.0", "out:lic", "3.42"));
         var footer = DialogColumns.footer(d.w, d.h, 2);
         d.skin.button(d.c, footer.get(0), TEXTS.get("control.close"), Skin.Press.REST, false);
         d.skin.button(d.c, footer.get(1), TEXTS.get("control.apply"), Skin.Press.PRIMARY, false);

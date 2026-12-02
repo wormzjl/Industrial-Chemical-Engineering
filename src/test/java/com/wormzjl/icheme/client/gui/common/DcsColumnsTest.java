@@ -235,6 +235,80 @@ class DcsColumnsTest {
         assertEquals("TIC-101", DcsColumns.face(faces().getFirst(), true, PANEL, Column.UNIT, M, texts).title());
     }
 
+    /** Loops in Hand (brief 15): a flow valve held at a value, one not yet held, a shutoff valve open, a drive stopped; one in Auto. */
+    private static List<DcsColumns.Face> handFaces(boolean held, HeatControlColumnTest.Recording texts) {
+        var valve = ControlColumns.positions("VALVE_SWITCH", texts::get);
+        var drive = ControlColumns.positions("DRIVE_RUN", texts::get);
+        return List.of(
+                new DcsColumns.Loop("m", "FIC-201", "FIC-201", "Mass flow", null, "kg/s", false, "3.42", "4.00", "kg/s", "HAND", Palette.WARN,
+                        new ControlColumns.Manual("kg/s", null, 1, held)),
+                new DcsColumns.Loop("n", "FIC-202", "FIC-202", "Mass flow", null, "kg/s", false, "3.42", "4.00", "kg/s", "HAND", Palette.WARN,
+                        new ControlColumns.Manual("kg/s", null, 1, false)),
+                new DcsColumns.Loop("s", "XV-203", "XV-203", "Pressure", null, "kPa", false, "180", "On", "", "HAND", Palette.WARN,
+                        new ControlColumns.Manual("", valve, 1, held)),
+                new DcsColumns.Loop("r", "P-0204", "P-0204", "Speed", null, "rpm", false, "0", "Off", "", "HAND", Palette.WARN,
+                        new ControlColumns.Manual("", drive, 0, held)),
+                new DcsColumns.Loop("u", "FIC-205", "FIC-205", "Mass flow", null, "kg/s", true, "3.42", "4.00", "kg/s", "CONTROLLING", Palette.TEAL,
+                        new ControlColumns.Manual("kg/s", null, 1, held)));
+    }
+
+    /**
+     * In Hand an editor sets the output on the faceplate (brief 15): a number handle's Output entry in its unit, a state handle's
+     * two positions with the one it holds latched and the other a key, Release while a value is held; a reader and a loop in Auto
+     * keep the Output meter. Everything fits the panel, the boxes in line, every text with its English line, and no widget above
+     * Release moves when a value comes to be held.
+     */
+    @Test
+    void aLoopInHandTakesItsOutputOnTheFaceplate() {
+        var texts = new HeatControlColumnTest.Recording("gui.icheme.");
+        assertEquals(Palette.WARN, DcsColumns.tone("HAND", false));
+        for (boolean editor : new boolean[]{true, false})
+            for (boolean held : new boolean[]{true, false}) {
+                String at = (editor ? "editor" : "reader") + (held ? ", held" : ", not held");
+                var faces = handFaces(held, texts);
+                var columns = placeFaces(faces, editor, texts);
+                // gate: the boxes in line and every unit within the faceplate's own unit place (DcsColumns.suffix).
+                for (var c : columns) gate(c, at);
+                var rows = new LinkedHashMap<String, Column.Row>();
+                var buttons = new LinkedHashMap<String, Column.Button>();
+                for (var face : faces)
+                    for (var row : DcsColumns.face(face, editor, PANEL, Column.UNIT, M, texts).rows()) {
+                        if (row instanceof Column.Field f) rows.put(f.key(), f);
+                        if (row instanceof Column.Reading r) rows.put(r.key(), r);
+                        if (row instanceof Column.Selector s) rows.put(s.key(), s);
+                        if (row instanceof Column.Buttons b) for (var button : b.buttons()) buttons.put(button.key(), button);
+                    }
+                assertEquals(editor, rows.get("out:m") instanceof Column.Field f && f.unit().equals("kg/s"), at + ": the entry in its unit");
+                assertEquals(!editor, rows.containsKey("output:m"), at + ": a reader keeps the meter");
+                assertTrue(rows.containsKey("output:u") && !rows.containsKey("out:u") && !buttons.containsKey("release:u"), at + ": Auto keeps the meter");
+                assertEquals(editor && held, buttons.containsKey("release:m"), at + ": Release while held");
+                assertFalse(buttons.containsKey("release:n"), at + ": nothing held, nothing to release");
+                if (editor) {
+                    var valve = (Column.Selector) rows.get("out1:s");
+                    assertEquals(List.of("Closed", "Open"), List.of(valve.off().text(), valve.on().text()));
+                    assertTrue(valve.on().latched() && !valve.off().latched(), at);
+                    assertEquals("out0:s", valve.target().key(), at + ": the other position is the key");
+                    assertTrue(valve.target().active(), at);
+                    var drive = (Column.Selector) rows.get("out1:r");
+                    assertEquals(List.of("Stop", "Run"), List.of(drive.off().text(), drive.on().text()));
+                    assertTrue(drive.off().latched() && drive.target().key().equals("out1:r"), at);
+                    if (held) assertTrue(buttons.get("release:m").active(), at);
+                } else assertTrue(rows.keySet().stream().noneMatch(k -> k.startsWith("out:") || k.startsWith("out1:")), at);
+            }
+        // A value coming to be held adds Release under Output: nothing above it moves.
+        var before = placeFaces(handFaces(false, texts), true, texts);
+        var after = placeFaces(handFaces(true, texts), true, texts);
+        for (int i = 0; i < before.size(); i++) {
+            var b = before.get(i).slots();
+            var a = after.get(i).slots();
+            for (var e : b.entrySet()) assertEquals(e.getValue(), a.get(e.getKey()), "faceplate " + i + ": " + e.getKey());
+        }
+        for (var key : List.of("control.position.closed", "control.position.open", "control.position.straight", "control.position.side",
+                "control.position.stop", "control.position.run"))
+            texts.get(key);
+        assertEquals(Set.of(), texts.missing);
+    }
+
     /** One browse a burst: the find text goes once it stood FIND_SETTLE ticks, and only where it differs from the text sent, as the server takes it. */
     @Test
     void theFindTextGoesOnceItSettles() {

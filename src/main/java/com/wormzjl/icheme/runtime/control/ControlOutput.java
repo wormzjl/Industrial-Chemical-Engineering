@@ -60,6 +60,11 @@ public record ControlOutput(UUID id, long host, Kind kind) {
             this.dimension = dimension;
         }
 
+        /** The dimension of the value its write takes. */
+        public Dimension dimension() {
+            return dimension;
+        }
+
         /** Whether it is a shaft unit's handle, a drive's or a generator's (brief 8): its write is an order, not a law. */
         public boolean shaft() {
             return switch (this) {

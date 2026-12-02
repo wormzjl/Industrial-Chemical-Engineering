@@ -105,9 +105,14 @@ final class ProgramRun {
     /**
      * A run's outcome: the box's status line, its handle writes, the memory after its scan (cells and delayed outputs), and
      * every block's outputs at that scan by block id (brief 5: the values the Program page shows on its wires); null where
-     * the program did not scan.
+     * the program did not scan; {@code alarms} its {@code Alarm} blocks raised at that scan (brief 15), empty where it did not scan.
      */
-    record Result(String status, Map<ControlOutput, HandleWrite> writes, Scan.Memory memory, Map<String, Signal[]> values) {}
+    record Result(String status, Map<ControlOutput, HandleWrite> writes, Scan.Memory memory, Map<String, Signal[]> values,
+                  List<Scan.Raised> alarms) {
+        Result {
+            alarms = List.copyOf(alarms);
+        }
+    }
 
     /** The refusal of a press of a block that is no {@code Push} block of the box's running program. */
     static final String NO_SUCH_BLOCK = "NO SUCH BLOCK";
@@ -219,7 +224,7 @@ final class ProgramRun {
         boolean held = false;
         for (var block : facts.program().blocks())
             if (block instanceof Block.Handle h) held |= putAgain(plant, facts.handles().get(h.id()), writes);
-        return new Result(held ? status + LAST_SETPOINT : status, writes, memory, null);
+        return new Result(held ? status + LAST_SETPOINT : status, writes, memory, null, List.of());
     }
 
     /**
@@ -318,11 +323,14 @@ final class ProgramRun {
                 : invalid ? INVALID_SETTINGS
                 : result.status() != null ? result.status()
                 : CONTROLLING;
-        return new Result(held ? status + LAST_SETPOINT : status, writes, result.memory(), result.values());
+        return new Result(held ? status + LAST_SETPOINT : status, writes, result.memory(), result.values(), result.alarms());
     }
 
-    /** Why handle {@code output} is closed for box {@code panel}'s scan, in this order; null where it is open. */
-    private static String closure(Plant plant, UUID panel, ControlOutput output) {
+    /**
+     * Why handle {@code output} is closed for box {@code panel}'s scan, in this order; null where it is open. A held hand value
+     * (brief 15) is closed by the same rule.
+     */
+    static String closure(Plant plant, UUID panel, ControlOutput output) {
         long host = output.host();
         if (plant.device(host) == null && plant.columnLoop(host) == 0 && plant.shaft(host) == null) return MISSING_DEVICE;
         if (plant.reserved(host)) return OUTPUT_RESERVED;
@@ -435,8 +443,11 @@ final class ProgramRun {
         return asked == Dimension.NUMBER && ControlTemplates.dimension(reading.unit()).numeric() ? reading.unit() : null;
     }
 
-    /** The write of {@code value} to open handle {@code output}; null where it is refused (a valve's target below 0 or not finite). */
-    private static HandleWrite write(Plant plant, ControlOutput output, double value, Dimension dimension, UUID identity, long revision) {
+    /**
+     * The write of {@code value} to open handle {@code output}; null where it is refused (a valve's target below 0 or not finite).
+     * A held hand value (brief 15) is written by this one rule too.
+     */
+    static HandleWrite write(Plant plant, ControlOutput output, double value, Dimension dimension, UUID identity, long revision) {
         var kind = output.kind();
         boolean valve = kind == ControlOutput.Kind.VALVE_MASS_FLOW || kind == ControlOutput.Kind.VALVE_VOLUME_FLOW
                 || kind == ControlOutput.Kind.VALVE_PRESSURE;

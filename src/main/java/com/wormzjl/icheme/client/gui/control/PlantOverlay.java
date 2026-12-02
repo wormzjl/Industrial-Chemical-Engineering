@@ -329,7 +329,10 @@ public final class PlantOverlay {
         return null;
     }
 
-    /** What a bubble shows beside it: its value's text (a dash with no signal) and its tone (0 good, 1 no signal, 2 alarm). */
+    /**
+     * What a bubble shows beside it: its value's text (a dash with no signal) and its tone (0 good, 1 no signal, 2 in alarm not
+     * acknowledged, 3 in alarm acknowledged: brief 15).
+     */
     public record Shown(String value, int tone) {}
 
     /** The dashed signal lines' colour. */
@@ -353,6 +356,8 @@ public final class PlantOverlay {
                 com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED, com.wormzjl.icheme.client.gui.common.kit.Palette.TEXT);
         var alarm = new com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.Look(com.wormzjl.icheme.client.gui.common.kit.Palette.RED_FILL,
                 com.wormzjl.icheme.client.gui.common.kit.Palette.RED, 0xFFFFB4B0);
+        // Acknowledged (brief 15): the red ring and letters with no fill. No blinking.
+        var acknowledged = new com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.Look(com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.BODY, com.wormzjl.icheme.client.gui.common.kit.Palette.RED, 0xFFFFB4B0);
         var loop = new com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.Look(com.wormzjl.icheme.client.gui.common.kit.Palette.TEAL_FILL,
                 com.wormzjl.icheme.client.gui.common.kit.Palette.TEAL, com.wormzjl.icheme.client.gui.common.kit.Palette.ACCENT);
         // Three passes in one batch: the signal and leader lines, then the bubbles' shapes, then every text. No fill then lies over
@@ -364,10 +369,10 @@ public final class PlantOverlay {
             if (!dots)
                 for (var b : overlay.bubbles())
                     if (!b.bubble().controller())
-                        p.line(p.x(b.ax()), p.y(b.ay()), p.x(b.x()), p.y(b.y()), look(b.bubble(), shown, good, alarm, loop).stroke());
+                        p.line(p.x(b.ax()), p.y(b.ay()), p.x(b.x()), p.y(b.y()), look(b.bubble(), shown, good, alarm, acknowledged, loop).stroke());
             for (var b : overlay.bubbles()) {
                 var bubble = b.bubble();
-                var look = look(bubble, shown, good, alarm, loop);
+                var look = look(bubble, shown, good, alarm, acknowledged, loop);
                 int cx = p.x(b.x()), cy = p.y(b.y());
                 if (dots) {
                     c.fill(cx - r, cy - r, cx + r, cy + r, look.stroke());
@@ -393,11 +398,11 @@ public final class PlantOverlay {
             for (var b : overlay.bubbles()) {
                 var bubble = b.bubble();
                 var value = shown.getOrDefault(bubble.key(), new Shown("", 0));
-                if (p.labels()) p.label(bubble.letters(), b.x(), b.y(), .5f, look(bubble, shown, good, alarm, loop).text());
+                if (p.labels()) p.label(bubble.letters(), b.x(), b.y(), .5f, look(bubble, shown, good, alarm, acknowledged, loop).text());
                 int lx = b.label().x();
                 if (ids) p.label(bubble.id(), lx, b.y() - 5, 0f, com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED);
                 if (!value.value().isEmpty())
-                    p.label(value.value(), lx, b.y() + (ids ? 5 : 0), 0f, value.tone() == 2 ? 0xFFFF8A80 : value.tone() == 1 ? com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED
+                    p.label(value.value(), lx, b.y() + (ids ? 5 : 0), 0f, value.tone() >= 2 ? 0xFFFF8A80 : value.tone() == 1 ? com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED
                             : com.wormzjl.icheme.client.gui.common.kit.Palette.ACCENT);
             }
         });
@@ -406,10 +411,10 @@ public final class PlantOverlay {
     /** A bubble's look: a controller's teal, an instrument in alarm red, else the plain one. */
     private static com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.Look look(PlantBubbles.Bubble bubble, Map<String, Shown> shown,
             com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.Look good, com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.Look alarm,
-            com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.Look loop) {
+            com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.Look acknowledged, com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.Look loop) {
         if (bubble.controller()) return loop;
         var value = shown.get(bubble.key());
-        return value != null && value.tone() == 2 ? alarm : good;
+        return value == null ? good : value.tone() == 2 ? alarm : value.tone() == 3 ? acknowledged : good;
     }
 
     /** The plant's tiles by id, for the panel. */

@@ -124,12 +124,15 @@ public record PanelSkin(Door door, Face legend, Face key, Face lit, Face confirm
         legendPlate(c, new Rect(x - 4, y - 4, c.measure().width(text) + 8, 16), List.of(text));
     }
 
-    /** The status on a message display; a warning in the display's alarm colour. */
+    /** The status on a message display; a warning in the display's alarm colour, an alarm (red, brief 15) in red. */
     @Override
     public void status(Canvas c, Rect r, String text, int palette) {
         window(c, new Rect(r.x() - 4, r.y() - 5, r.w() + 8, 15), display.glass());
-        c.text(text, r.x(), r.y() - 2, palette == Palette.WARN ? alarm : display.on());
+        c.text(text, r.x(), r.y() - 2, palette == Palette.RED ? DISPLAY_RED : palette == Palette.WARN ? alarm : display.on());
     }
+
+    /** A message display's red, lit on its dark glass. */
+    static final int DISPLAY_RED = 0xFFFF5A4A;
 
     private void window(Canvas c, Rect r, int glass) {
         c.fill(r.x() + 1, r.y(), r.right() - 1, r.bottom(), bezel);

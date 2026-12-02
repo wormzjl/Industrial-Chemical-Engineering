@@ -43,7 +43,8 @@ final class FlowsheetPageSheets {
 
     static final int[][] SIZES = {{944, 524}, {464, 254}, {320, 240}};
     static final HeatControlColumn.Texts T = ControlPageSheets.TEXTS;
-    static final List<String> CASES = List.of("nothing", "controller", "instrument", "equipment", "column", "member", "valve", "placeholder", "forty", "refusal");
+    static final List<String> CASES = List.of("nothing", "controller", "instrument", "equipment", "column", "member", "valve", "placeholder", "forty", "refusal",
+            "hand", "hand-state", "alarms", "acknowledged");
 
     static void render(Path out) throws Exception {
         for (var size : SIZES) {
@@ -61,6 +62,10 @@ final class FlowsheetPageSheets {
                             case "valve" -> "a column's valve picked (the reflux valve, a fitting)";
                             case "placeholder" -> "a placeholder tile picked (a column not assembled)";
                             case "refusal" -> "Open page refused: its area is not loaded (P-101)";
+                            case "hand" -> "brief 15: a controller in Hand, its output held at 3.42 kg/s, with Release (LIC-0107)";
+                            case "hand-state" -> "brief 15: a shutoff valve's controller in Hand, Closed or Open (XIC-0108)";
+                            case "alarms" -> "brief 15: nothing picked, three alarms: one not acknowledged, one acknowledged, a program alarm";
+                            case "acknowledged" -> "brief 15: an instrument in an acknowledged alarm (PT-0011, No power)";
                             default -> "a plant of 40 tiles, fitted";
                         }, List.of("Drawn by the shipped PlantOverlay, PlantGlass and FlowsheetPanel on the crude unit example as a PlantSheet. Names and values are illustrative."));
         }
@@ -189,11 +194,14 @@ final class FlowsheetPageSheets {
     /** The page with {@code which} picked, as {@code ControlPanelScreen} draws its Flowsheet tab. */
     static void page(GuiPrototypes.Door d, DcsColumns.Frame f, String which) {
         var plant = which.equals("forty") ? forty() : crude(which.equals("placeholder"));
+        // Brief 15: in the alarm cases PT-0011 is in an acknowledged alarm (the red ring, no fill).
+        if (which.equals("alarms") || which.equals("acknowledged")) plant.shown().put("PT-0011", new PlantOverlay.Shown("0.00 bar", 3));
         var sheet = PlantOverlay.sheet(plant.sheet(), d.m);
         var layout = SheetLayout.of(sheet, d.m);
         var overlay = PlantOverlay.place(layout, plant.sheet().bubbles(), b -> Math.max(d.m.width(b.id()), 40));
         var picked = switch (which) {
-            case "controller" -> new PlantOverlay.Pick("controller", "LIC-0107", "");
+            case "controller", "hand", "hand-state" -> new PlantOverlay.Pick("controller", "LIC-0107", "");
+            case "acknowledged" -> new PlantOverlay.Pick("instrument", "PT-0011", "");
             case "instrument" -> new PlantOverlay.Pick("instrument", "LT-0107", "");
             case "equipment", "refusal" -> new PlantOverlay.Pick("tile", "P-101", "");
             case "column" -> new PlantOverlay.Pick("tile", "T-101", "");
@@ -227,8 +235,12 @@ final class FlowsheetPageSheets {
         }
         var state = new SheetState(sheet, null, null, 0, null);
         String reply = which.equals("refusal") ? T.get("control.console.unloaded") : "";
-        var drawn = PlantGlass.draw(d.c, d.skin, statusLine, status(plant.sheet(), picked, reply),
-                picked == null || which.equals("instrument") || !reply.isEmpty() ? Palette.WARN : Palette.MUTED,
+        // Brief 15: an alarm not acknowledged turns the status line red with its count (ControlFlowsheetPage.statusTone).
+        String alarmed = " " + T.get("control.flowsheet.status.alarm", "LT-0107 " + T.get("control.alarm.level_high"));
+        String line = which.equals("alarms") ? T.get("control.flowsheet.status.unacknowledged", "LT-0107 " + T.get("control.alarm.level_high")) + " "
+                + status(plant.sheet(), null, "").replace(alarmed, "") : status(plant.sheet(), picked, reply);
+        var drawn = PlantGlass.draw(d.c, d.skin, statusLine, line,
+                which.equals("alarms") ? Palette.RED : picked == null || which.equals("instrument") || !reply.isEmpty() ? Palette.WARN : Palette.MUTED,
                 glass, view, new PlantGlass.Sheet(layout, state, overlay, plant.shown()), picked, null, panel, T);
         var keys = List.of("out", "in", "fit");
         var zoom = SimulatorFrame.zoomKeys(drawn);
@@ -238,9 +250,9 @@ final class FlowsheetPageSheets {
         if (!panel) return;
         var rows = new ArrayList<Column.Row>();
         if (!wide) rows.add(FlowsheetPanel.back(T));
-        rows.addAll(panelRows(plant.sheet(), plant.shown(), picked, editor, d));
+        rows.addAll(panelRows(plant.sheet(), plant.shown(), picked, editor, d, which));
         var area = PlantGlass.panelArea(drawn);
-        var values = Map.of("hold:lic", "60.0");
+        var values = Map.of("hold:lic", "60.0", "out:lic", "3.42");
         var column = Column.place(rows, area.x(), area.y(), area.w(), d.m, Column.Metrics.COMPACT);
         d.c.clip(area);
         DcsSheets.column(d, rows, area.x(), area.y(), area.w(), values);
@@ -288,7 +300,8 @@ final class FlowsheetPageSheets {
         if (!reply.isEmpty()) return reply;
         if (p != null)
             return switch (p.kind()) {
-                case "instrument" -> T.get("control.flowsheet.status.instrument", "LT-0107", "81.0 %");
+                case "instrument" -> p.key().equals("PT-0011") ? T.get("control.flowsheet.status.instrument", "PT-0011", "0.00 bar")
+                        : T.get("control.flowsheet.status.instrument", "LT-0107", "81.0 %");
                 case "controller" -> T.get("control.flowsheet.status.controller", "LIC-0107", "Column bottom level");
                 case "member" -> T.get("control.flowsheet.status.member", p.slot().startsWith("reflux_valve") ? "CV-0014" : "P-0011", "T-101");
                 default -> {
@@ -307,8 +320,52 @@ final class FlowsheetPageSheets {
         return new DcsColumns.Loop("lic", "LIC-0107 Column bottom level", "LIC-0107", "LT-0107 Column bottom level", null, "%", true, "81.0", "38.5", "%", "CONTROLLING", Palette.TEAL);
     }
 
+    /** Brief 15: LIC-0107 in Hand, its valve's mass flow held at 3.42 kg/s (Release under Output). */
+    static DcsColumns.Loop licHand() {
+        return new DcsColumns.Loop("lic", "LIC-0107 Column bottom level", "LIC-0107", "LT-0107 Column bottom level", null, "%", false, "81.0", "3.42", "kg/s", "HAND",
+                DcsColumns.tone("HAND", false), new com.wormzjl.icheme.client.gui.common.ControlColumns.Manual("kg/s", null, 1, true));
+    }
+
+    /** Brief 15: a shutoff valve's controller in Hand, Open (its two positions on the selector). */
+    static DcsColumns.Loop xicHand() {
+        return new DcsColumns.Loop("xic", "XIC-0108 Bottoms shutoff", "XIC-0108", "LT-0107 Column bottom level", null, "%", false, "81.0", T.get("control.on"), "", "HAND",
+                DcsColumns.tone("HAND", false), new com.wormzjl.icheme.client.gui.common.ControlColumns.Manual("",
+                        com.wormzjl.icheme.client.gui.common.ControlColumns.positions("VALVE_SWITCH", k -> T.get(k)), 1, true));
+    }
+
+    /** Brief 15's three alarms: LT-0107 not acknowledged, PT-0011 acknowledged, PDIC-101's program alarm acknowledged. */
+    static List<FlowsheetPanel.Alarm> threeAlarms() {
+        return List.of(new FlowsheetPanel.Alarm("LT-0107", "LT-0107", T.get("control.alarm.level_high"), "a1", false, "pick:instrument:LT-0107"),
+                new FlowsheetPanel.Alarm("PT-0011", "EQ-0011", T.get("control.alarm.no_power"), "a2", true, "pick:instrument:PT-0011"),
+                new FlowsheetPanel.Alarm("pdic", "PDIC-101", "Differential pressure high", "a3", true, "pick:controller:pdic"));
+    }
+
     /** The panel's rows as ControlFlowsheetPage.rows builds them from the view. */
     static List<Column.Row> panelRows(PlantSheet plant, Map<String, PlantOverlay.Shown> shown, PlantOverlay.Pick p, boolean editor, GuiPrototypes.Door d) {
+        return panelRows(plant, shown, p, editor, d, "");
+    }
+
+    static List<Column.Row> panelRows(PlantSheet plant, Map<String, PlantOverlay.Shown> shown, PlantOverlay.Pick p, boolean editor, GuiPrototypes.Door d, String which) {
+        // Brief 15's cases (ControlFlowsheetPage.panelRows on the view's alarm rows).
+        switch (which) {
+            case "alarms" -> {
+                return FlowsheetPanel.nothing(threeAlarms(), List.of(new FlowsheetPanel.Listed("FIC-0101", "FIC-0101", T.get("control.dcs.auto") + " 42.0 kg/s"),
+                        new FlowsheetPanel.Listed("LIC-0107", "LIC-0107", T.get("control.dcs.hand") + " 81.0 %")), List.of("LT-0107", "TT-0102"), editor, java.util.Set.of(), T);
+            }
+            case "hand" -> {
+                return FlowsheetPanel.controller(licHand(), editor, null, d.m, T);
+            }
+            case "hand-state" -> {
+                return FlowsheetPanel.controller(xicHand(), editor, null, d.m, T);
+            }
+            case "acknowledged" -> {
+                var rows = new ArrayList<>(FlowsheetPanel.instrument("PT-0011 Reflux discharge", "0.00", "bar", T.get("control.dcs.quality.available"), null,
+                        T.get("control.flowsheet.where", "T-101"), false, false, editor, List.of(), d.m, T));
+                rows.addAll(FlowsheetPanel.raised(threeAlarms().subList(1, 2), editor, java.util.Set.of(), T));
+                return rows;
+            }
+            default -> {}
+        }
         if (p == null) {
             if (plant.bubbles().isEmpty()) return FlowsheetPanel.nothing(List.of(), List.of(), List.of(), T);
             return FlowsheetPanel.nothing(List.of(new FlowsheetPanel.Alarm("LT-0107", "LT-0107", T.get("control.alarm.level_high"))),

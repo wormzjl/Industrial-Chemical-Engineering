@@ -32,25 +32,32 @@ final class ControlDue {
         boolean diverter(long host);
     }
 
-    /** The statuses after which a box needs no heartbeat: a plain decision, with nothing that may clear without a commit. */
-    static final Set<String> SETTLED = Set.of("CONTROLLING", "OPEN", "CLOSED");
+    /**
+     * The statuses after which a box needs no heartbeat: a plain decision, with nothing that may clear without a commit. HAND
+     * (brief 15): a held hand value, a constant write.
+     */
+    static final Set<String> SETTLED = Set.of("CONTROLLING", "OPEN", "CLOSED", "HAND");
 
     private static final Comparator<ControlFacts.Panel> ORDER = Comparator.comparing(p -> p.id().toString());
 
-    /** Whether box {@code panel} runs: no DCS, not {@code held}, its program enabled, or with no program its loop. */
+    /**
+     * Whether box {@code panel} runs: no DCS, not {@code held}, its program enabled, or with no program its loop enabled or
+     * holding a hand value (brief 15).
+     */
     static boolean running(ControlFacts.Panel panel, boolean held) {
         if (panel.dcs() || held) return false;
-        return panel.program() != null ? panel.program().enabled() : panel.settings().enabled();
+        return panel.program() != null ? panel.program().enabled() : panel.settings().enabled() || panel.holdsHand();
     }
 
     /**
      * The devices box {@code panel} reads or acts on: for the simple form its sensor's host, its sensor's source where it has
-     * one, and its output's host; for a program every tag's input's host and source and every handle's host. An input
-     * {@code inputs} does not hold adds nothing.
+     * one, and its output's host; for a program every tag's input's host and source and every handle's host; for a held hand
+     * value (brief 15) its output's host only. An input {@code inputs} does not hold adds nothing.
      */
     static Set<Long> devices(ControlFacts.Panel panel, Map<UUID, ControlInput> inputs) {
         var out = new LinkedHashSet<Long>();
-        if (panel.program() != null) {
+        if (panel.holdsHand()) out.add(panel.settings().output());
+        else if (panel.program() != null) {
             for (var block : panel.program().program().blocks())
                 if (block instanceof Block.Tag tag) input(inputs.get(tag.tag()), out);
             for (var output : panel.program().handles().values()) out.add(output.host());
@@ -75,9 +82,12 @@ final class ControlDue {
         return false;
     }
 
-    /** Rule 1 for running box {@code panel}: an island of {@code islands} owns one of its devices, and it writes no diverter. */
+    /**
+     * Rule 1 for running box {@code panel}: an island of {@code islands} owns one of its devices, and it writes no diverter. A
+     * held hand value (brief 15) never is: a constant write has nothing to decide at a commit.
+     */
     static boolean committed(ControlFacts.Panel panel, Map<UUID, ControlInput> inputs, Set<Long> islands, Plant plant) {
-        if (diverts(panel, plant)) return false;
+        if (panel.holdsHand() || diverts(panel, plant)) return false;
         for (long device : devices(panel, inputs)) {
             var owner = plant.owner(device);
             if (owner != null && islands.contains(owner)) return true;
@@ -88,6 +98,8 @@ final class ControlDue {
     /** Rule 3 for running box {@code panel}, whose last status was {@code last} (null: none yet). */
     static boolean heartbeat(ControlFacts.Panel panel, Map<UUID, ControlInput> inputs, String last, Plant plant) {
         if (last == null || !SETTLED.contains(last) || diverts(panel, plant)) return true;
+        // A held hand value (brief 15) reads nothing.
+        if (panel.holdsHand()) return false;
         if (panel.program() == null) {
             var input = inputs.get(panel.settings().sensor());
             return input != null && input.physical() == null;

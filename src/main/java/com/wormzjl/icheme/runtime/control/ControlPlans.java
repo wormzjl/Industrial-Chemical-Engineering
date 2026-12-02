@@ -54,6 +54,11 @@ final class ControlPlans {
         boxes.put(box, Collections.unmodifiableMap(new LinkedHashMap<>(writes)));
     }
 
+    /** Box {@code box}'s writes from its last scan, in the order written; null where it kept none (brief 15: a switch to Hand keeps them). */
+    Map<ControlOutput, HandleWrite> last(UUID box) {
+        return boxes.get(box);
+    }
+
     /** Drops the writes of every box but the {@code running} ones: a box off, held, removed or a DCS keeps no plan. */
     void retain(Set<UUID> running) {
         boxes.keySet().retainAll(running);

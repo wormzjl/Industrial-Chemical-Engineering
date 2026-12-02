@@ -96,6 +96,8 @@ final class ControlLaw implements ProgramRun.Plant {
     private final Map<UUID, Long> scannedAt = new HashMap<>();
     /** Each box program's block outputs at its last scan (brief 5), for the operator's view. State, never saved. */
     private final Map<UUID, Map<String, Signal[]>> values = new HashMap<>();
+    /** Each box program's alarms raised at its last scan (brief 15). State, never saved; absent where none is raised. */
+    private final Map<UUID, List<Scan.Raised>> raised = new HashMap<>();
 
     ControlLaw(FluidWorldAuthority world, ControlHosts hosts, ControlPlans plans) {
         this.world = world;
@@ -128,6 +130,7 @@ final class ControlLaw implements ProgramRun.Plant {
         memories.remove(panel);
         scannedAt.remove(panel);
         values.remove(panel);
+        raised.remove(panel);
         saved.remove(panel);
         var keys = holdKeys.remove(panel);
         if (keys != null)
@@ -162,7 +165,28 @@ final class ControlLaw implements ProgramRun.Plant {
         var result = ProgramRun.run(this, panel.id(), panel.revision(), panel.program(), compiled, sensors, readings, memory, seconds);
         memories.put(panel.id(), result.memory());
         values.put(panel.id(), result.values());
+        keepRaised(panel.id(), result.alarms());
         return result;
+    }
+
+    /** Box {@code panel}'s alarms raised at its program's scan, {@code alarms}: kept until its next scan (brief 15). */
+    void keepRaised(UUID panel, List<Scan.Raised> alarms) {
+        if (alarms.isEmpty()) raised.remove(panel);
+        else raised.put(panel, alarms);
+    }
+
+    /**
+     * Box {@code panel}'s alarms raised at its program's last scan (brief 15); empty where none is, or it does not run (a box
+     * that stops running drops them, {@link #retainRaised}). A program held at OUTPUT CONFLICT or INVALID SETTINGS ({@link
+     * #hold}) does not scan: its last scan's alarms stand while it is held, as its last setpoint does.
+     */
+    List<Scan.Raised> raised(UUID panel) {
+        return raised.getOrDefault(panel, List.of());
+    }
+
+    /** Drops the raised alarms of every box {@code running} does not hold: a box that does not run raises nothing (brief 15). */
+    void retainRaised(Set<UUID> running) {
+        raised.keySet().retainAll(running);
     }
 
     /** Box {@code panel}'s block outputs at its program's last scan, by block id; null before its first (brief 5). */
@@ -299,6 +323,28 @@ final class ControlLaw implements ProgramRun.Plant {
     private static ProgramRun.Put value(ControlOutput output, Double value) {
         return value == null ? null : new ProgramRun.Put(output, new HandleWrite.Value(value));
     }
+
+    /** Panel {@code panel}'s held hand value at a scan (brief 15): {@link #hand(ProgramRun.Plant, ControlFacts.Panel)} on this plant. */
+    Decision hand(ControlFacts.Panel panel) {
+        return hand(this, panel);
+    }
+
+    /**
+     * Panel {@code panel}'s held hand value (brief 15), a value no law computed: the handle its settings' output and hand kind
+     * name, closed as a program's handle is ({@link ProgramRun#closure}: its word), else written by the one rule a program's
+     * write takes ({@link ProgramRun#write}: {@code INVALID SETTINGS} where refused), status {@code HAND}.
+     */
+    static Decision hand(ProgramRun.Plant plant, ControlFacts.Panel panel) {
+        var s = panel.settings();
+        var output = ControlOutput.of(s.output(), s.hand().kind());
+        var closed = ProgramRun.closure(plant, panel.id(), output);
+        if (closed != null) return Decision.noSetpoint(closed);
+        var write = ProgramRun.write(plant, output, s.hand().value(), output.dimension(), output.id(), panel.revision());
+        return write == null ? Decision.noSetpoint(ProgramRun.INVALID_SETTINGS) : new Decision(HAND, output, write);
+    }
+
+    /** A held hand value's status (brief 15). */
+    static final String HAND = "HAND";
 
     /** Level controller {@code panel}'s last decision, or null. */
     ControlService.LevelDecision levelDecision(UUID panel) {

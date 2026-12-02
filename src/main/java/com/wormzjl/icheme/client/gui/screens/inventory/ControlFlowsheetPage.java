@@ -72,6 +72,9 @@ final class ControlFlowsheetPage {
 
         /** Add controller (brief 14, 6.4): host {@code host}'s own controller; a refusal answers {@code sequence}. */
         void consoleController(long sequence, long host);
+
+        /** Acknowledge (brief 15): alarm {@code alarm}, null for every alarm the console lists; answered on {@code sequence}. */
+        void acknowledge(long sequence, @Nullable UUID alarm);
     }
 
     /** What the panel shows besides the sheet, from the screen's last view. */
@@ -108,6 +111,8 @@ final class ControlFlowsheetPage {
     /** Places sent and not yet in the plant, by tile key; the sequences waiting for their answer. */
     private final Map<String, int[]> local = new HashMap<>();
     private final Map<Long, String> submitted = new HashMap<>();
+    /** Acknowledge keys pressed and not yet answered (brief 15), by sequence: each reads Pending and stays live. */
+    private final Map<Long, String> acknowledging = new HashMap<>();
     private PlantOverlay.@Nullable Pick picked;
     private @Nullable String wanted;
     private int unit;
@@ -321,6 +326,11 @@ final class ControlFlowsheetPage {
     /** A place's answer: a refusal takes the tile back and says why on the status line. True where the sequence was a place's. */
     boolean answer(long sequence, String text, boolean applied, Measure m) {
         // Open page's or Add controller's refusal (brief 14): its line, translated where it is one of the console's.
+        // An Acknowledge's answer (brief 15): its key reads as before; the next view shows the alarms' state.
+        if (acknowledging.remove(sequence) != null) {
+            host.rebuild();
+            return true;
+        }
         if (asked.remove(sequence)) {
             if (!applied) {
                 reply = text.startsWith("control.") ? host.text(text) : text;
@@ -450,6 +460,22 @@ final class ControlFlowsheetPage {
             if (tile(what) != null) pick(new PlantOverlay.Pick("tile", what, ""), true);
             return true;
         }
+        if (key.startsWith("ack:")) {
+            // Acknowledge (brief 15): sent at once, pending until answered; the other keys stay live.
+            if (!host.mayBuild()) return true;
+            UUID alarm = null;
+            if (!key.equals("ack:all"))
+                try {
+                    alarm = UUID.fromString(key.substring(4));
+                } catch (IllegalArgumentException notAnAlarm) {
+                    return true;
+                }
+            long sequence = host.nextSequence();
+            acknowledging.put(sequence, key);
+            host.acknowledge(sequence, alarm);
+            host.rebuild();
+            return true;
+        }
         if (picked == null) return false;
         switch (key) {
             case "previous", "next" -> {
@@ -533,11 +559,10 @@ final class ControlFlowsheetPage {
     private List<Column.Row> panelRows(Data d, Measure m, HeatControlColumn.Texts t) {
         var p = picked;
         boolean editor = host.mayBuild();
+        var pending = new java.util.HashSet<>(acknowledging.values());
         if (p == null) {
             var alarms = new ArrayList<FlowsheetPanel.Alarm>();
-            for (var a : d.alarms())
-                alarms.add(new FlowsheetPanel.Alarm(a.hasUUID("instance") ? a.getUUID("instance").toString() : "", a.getString("label"),
-                        t.get("control.alarm." + a.getString("alarm").toLowerCase(Locale.ROOT))));
+            for (var a : d.alarms()) alarms.add(alarm(a, t));
             var listed = new ArrayList<FlowsheetPanel.Listed>();
             for (var f : d.faces())
                 listed.add(new FlowsheetPanel.Listed(f.id(), f.tag(), switch (f) {
@@ -546,7 +571,7 @@ final class ControlFlowsheetPage {
                 }));
             var recorded = new ArrayList<String>();
             for (var r : d.recorded()) recorded.add(r.contains("id") ? r.getString("id") : "—");
-            return FlowsheetPanel.nothing(alarms, listed, recorded, t);
+            return FlowsheetPanel.nothing(alarms, listed, recorded, editor, pending, t);
         }
         switch (p.kind()) {
             case "controller" -> {
@@ -554,7 +579,9 @@ final class ControlFlowsheetPage {
                 var b = bubble(p.key());
                 if (face == null || b == null) return List.of(new Column.Paragraph(t.get("control.waiting"), Palette.MUTED));
                 String output = b.outputs().isEmpty() || b.outputs().getFirst().tile().isEmpty() ? null : b.outputs().getFirst().tile();
-                return FlowsheetPanel.controller(face, editor, output, m, t);
+                var rows = new ArrayList<>(FlowsheetPanel.controller(face, editor, output, m, t));
+                rows.addAll(FlowsheetPanel.raised(alarms(d, a -> a.hasUUID("panel") && a.getUUID("panel").toString().equals(p.key()), t), editor, pending, t));
+                return rows;
             }
             case "instrument" -> {
                 var b = bubble(p.key());
@@ -563,16 +590,14 @@ final class ControlFlowsheetPage {
                 var value = row == null ? new String[]{"—", ""} : host.reading(row);
                 String q = row == null ? "" : row.getString("quality");
                 String quality = t.get("control.dcs.quality." + (q.isEmpty() || value[0].equals("—") ? "unavailable" : q.toLowerCase(Locale.ROOT)));
-                String alarm = null;
-                for (var a : d.alarms())
-                    if (a.hasUUID("instance") && a.getUUID("instance").toString().equals(b.key()))
-                        alarm = t.get("control.alarm." + a.getString("alarm").toLowerCase(Locale.ROOT));
                 var readers = new ArrayList<String>();
                 for (var c : plant.bubbles()) if (c.controller() && c.reads().contains(b.key())) readers.add(c.id());
                 String where = b.at().tile().isEmpty() ? null : t.get("control.flowsheet.where", b.at().tile());
                 boolean recorded = recorded(b.key());
-                return FlowsheetPanel.instrument((b.id() + " " + b.name()).strip(), value[0], value[1], quality, alarm, where, recorded,
-                        host.recorded().size() >= DcsColumns.TRENDS, editor, readers, m, t);
+                var rows = new ArrayList<>(FlowsheetPanel.instrument((b.id() + " " + b.name()).strip(), value[0], value[1], quality, null, where,
+                        recorded, host.recorded().size() >= DcsColumns.TRENDS, editor, readers, m, t));
+                rows.addAll(FlowsheetPanel.raised(alarms(d, a -> a.hasUUID("instance") && a.getUUID("instance").toString().equals(b.key()), t), editor, pending, t));
+                return rows;
             }
             case "member" -> {
                 var tile = tile(p.key());
@@ -580,16 +605,45 @@ final class ControlFlowsheetPage {
                 if (tile == null || part == null) return List.of();
                 int i = Math.clamp(unit, 0, Math.max(0, part.labels().size() - 1));
                 String label = part.labels().isEmpty() ? part.part() : part.labels().get(i);
-                return FlowsheetPanel.equipment(label, tile.id(), i + 1, part.devices().size(), readings(tile, p.slot()), state(part.state(), t),
-                        hosted(d, label), editor, false, own(d), m, t);
+                var rows = new ArrayList<>(FlowsheetPanel.equipment(label, tile.id(), i + 1, part.devices().size(), readings(tile, p.slot()),
+                        state(part.state(), t), hosted(d, label), editor, false, own(d), m, t));
+                rows.addAll(equipmentAlarms(d, editor, pending, t));
+                return rows;
             }
             default -> {
                 var tile = tile(p.key());
                 if (tile == null) return List.of();
-                return FlowsheetPanel.equipment((tile.id() + " " + tile.name()).strip(), null, 1, 1, readings(tile, null), state(tile.state(), t),
-                        hosted(d, tile.id()), editor, pageKey(d) != null, own(d), m, t);
+                var rows = new ArrayList<>(FlowsheetPanel.equipment((tile.id() + " " + tile.name()).strip(), null, 1, 1, readings(tile, null),
+                        state(tile.state(), t), hosted(d, tile.id()), editor, pageKey(d) != null, own(d), m, t));
+                rows.addAll(equipmentAlarms(d, editor, pending, t));
+                return rows;
             }
         }
+    }
+
+    /**
+     * A view's alarm row as the panel lists it (brief 15): a channel's instrument key, label and alarm word, picking its bubble; a
+     * program alarm's controller key, label and text, picking its controller.
+     */
+    private static FlowsheetPanel.Alarm alarm(CompoundTag a, HeatControlColumn.Texts t) {
+        boolean program = a.hasUUID("panel");
+        String key = program ? a.getUUID("panel").toString() : a.hasUUID("instance") ? a.getUUID("instance").toString() : "";
+        String words = program ? a.getString("text") : t.get("control.alarm." + a.getString("alarm").toLowerCase(Locale.ROOT));
+        return new FlowsheetPanel.Alarm(key, a.getString("label"), words, a.hasUUID("id") ? a.getUUID("id").toString() : "", a.getBoolean("acknowledged"),
+                (program ? "pick:controller:" : "pick:instrument:") + key);
+    }
+
+    /** The view's alarm rows {@code which} accepts, as the panel lists them. */
+    private static List<FlowsheetPanel.Alarm> alarms(Data d, java.util.function.Predicate<CompoundTag> which, HeatControlColumn.Texts t) {
+        var out = new ArrayList<FlowsheetPanel.Alarm>();
+        for (var a : d.alarms()) if (which.test(a)) out.add(alarm(a, t));
+        return out;
+    }
+
+    /** The picked equipment's raised alarm channels, each with its Acknowledge (brief 15). */
+    private List<Column.Row> equipmentAlarms(Data d, boolean editor, java.util.Set<String> pending, HeatControlColumn.Texts t) {
+        var devices = pickedDevices();
+        return FlowsheetPanel.raised(alarms(d, a -> a.hasUUID("instance") && devices.contains(a.getLong("host")), t), editor, pending, t);
     }
 
     /** The picked equipment's devices: a tile's hosts, or the member unit's shown (Previous and Next move it). */
@@ -713,9 +767,12 @@ final class ControlFlowsheetPage {
     private static void shape(List<Column.Row> rows, StringBuilder sb) {
         for (var r : rows) {
             sb.append(r.getClass().getSimpleName()).append(',');
-            if (r instanceof Column.Buttons b) for (var k : b.buttons()) sb.append(k.key()).append(k.active()).append(k.latched()).append(';');
+            if (r instanceof Column.Buttons b) for (var k : b.buttons()) sb.append(k.key()).append(k.text()).append(k.active()).append(k.latched()).append(';');
             if (r instanceof Column.Field f) sb.append(f.key()).append(f.unit());
-            if (r instanceof Column.Choice c) sb.append(c.action());
+            if (r instanceof Column.Choice c) sb.append(c.action()).append(c.colour());
+            // A Hand position's selector (brief 15): its keys and which position is latched.
+            if (r instanceof Column.Selector s)
+                for (var k : List.of(s.off(), s.on())) sb.append(k.key()).append(k.active()).append(k.latched()).append(';');
             if (r instanceof Column.Group g) {
                 sb.append('[');
                 shape(g.rows(), sb);
@@ -759,17 +816,29 @@ final class ControlFlowsheetPage {
         var sb = new StringBuilder(host.text("control.flowsheet.status.network", plant.tiles().size(), instruments, controllers));
         if (plant.hidden() > 0) sb.append(' ').append(host.text("control.flowsheet.status.hidden", plant.hidden()));
         if (!d.alarms().isEmpty()) {
-            // The list is in the order of the instruments' labels: the first stands for the others.
+            // The list holds the alarms not acknowledged first (brief 15): the first stands for the others; with one not
+            // acknowledged, the count of those.
             var first = d.alarms().getFirst();
-            String words = first.getString("label") + " " + host.text("control.alarm." + first.getString("alarm").toLowerCase(Locale.ROOT));
-            sb.append(' ').append(d.alarms().size() == 1 ? host.text("control.flowsheet.status.alarm", words)
+            String words = first.getString("label") + " " + (first.hasUUID("panel") ? first.getString("text")
+                    : host.text("control.alarm." + first.getString("alarm").toLowerCase(Locale.ROOT)));
+            long open = unacknowledged(d);
+            // Not acknowledged: that sentence leads, so a narrow line cuts the network's count and not the alarm.
+            if (open > 0) sb.insert(0, (open == 1 ? host.text("control.flowsheet.status.unacknowledged", words)
+                    : host.text("control.flowsheet.status.unacknowledged.many", open, words)) + " ");
+            else sb.append(' ').append(d.alarms().size() == 1 ? host.text("control.flowsheet.status.alarm", words)
                     : host.text("control.flowsheet.status.alarms", d.alarms().size(), words));
         }
         return sb.toString();
     }
 
-    /** The status line's tone: amber with an alarm or a reply, else muted. */
+    /** How many of the view's alarms are not acknowledged (brief 15). */
+    private static long unacknowledged(Data d) {
+        return d.alarms().stream().filter(a -> !a.getBoolean("acknowledged")).count();
+    }
+
+    /** The status line's tone: red with an alarm not acknowledged (brief 15), amber with an acknowledged one or a reply, else muted. */
     int statusTone(Data d) {
+        if (reply.isEmpty() && picked == null && unacknowledged(d) > 0) return Palette.RED;
         return !reply.isEmpty() || picked == null && !d.alarms().isEmpty() ? Palette.WARN : Palette.MUTED;
     }
 
@@ -784,9 +853,11 @@ final class ControlFlowsheetPage {
                 if (b.controller()) continue;
                 var row = live.get(b.key());
                 var value = row == null ? new String[]{"—", ""} : host.reading(row);
-                boolean alarm = false;
-                for (var a : d.alarms()) alarm |= a.hasUUID("instance") && a.getUUID("instance").toString().equals(b.key());
-                shown.put(b.key(), new PlantOverlay.Shown((value[0] + " " + value[1]).strip(), alarm ? 2 : value[0].equals("—") ? 1 : 0));
+                // In alarm: 2 not acknowledged (the red fill), 3 acknowledged (the red ring and letters, no fill; brief 15).
+                int alarm = 0;
+                for (var a : d.alarms())
+                    if (a.hasUUID("instance") && a.getUUID("instance").toString().equals(b.key())) alarm = a.getBoolean("acknowledged") ? 3 : 2;
+                shown.put(b.key(), new PlantOverlay.Shown((value[0] + " " + value[1]).strip(), alarm > 0 ? alarm : value[0].equals("—") ? 1 : 0));
             }
             sheet = new PlantGlass.Sheet(layout, state, overlay, shown);
         }
