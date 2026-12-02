@@ -536,7 +536,17 @@ final class ControlProgramPage {
             var hit = d.hit(view.frame(), x, y);
             if (hit.block() != null && hit.pin() == null) {
                 var node = editor().draft().node(hit.block());
-                if (node != null) return node.id() + " — " + tr(node.kind().key());
+                if (node != null) {
+                    // A block named by its kind says it once (brief 16); a name given to it stands beside its kind.
+                    String shown = BlockKinds.shown(node.id(), node.kind(), ControlProgramPage::tr);
+                    return shown.equals(node.id()) ? node.id() + " — " + tr(node.kind().key()) : shown;
+                }
+            }
+            if (hit.pin() != null) {
+                // An acronym pin (the Hold's PV and SP) says what it is.
+                var node = editor().draft().node(hit.pin().id());
+                var key = node == null ? null : node.kind().pinKey(hit.pin().out(), hit.pin().index());
+                if (key != null) return tr(key);
             }
         }
         return null;
@@ -657,7 +667,9 @@ final class ControlProgramPage {
                     edited();
                     var to = editor().draft().node(pin.id());
                     String inName = to == null || pin.index() >= to.kind().ins.size() ? String.valueOf(pin.index()) : to.kind().ins.get(pin.index());
-                    notice = tr(ProgramPage.KEY + "unwired", wire.from(), pin.id() + " " + inName);
+                    var from = editor().draft().node(wire.from());
+                    notice = tr(ProgramPage.KEY + "unwired", from == null ? wire.from() : BlockKinds.shown(wire.from(), from.kind(), ControlProgramPage::tr),
+                            (to == null ? pin.id() : BlockKinds.shown(pin.id(), to.kind(), ControlProgramPage::tr)) + " " + inName);
                 }
             }
         } else if (hit.block() != null) {

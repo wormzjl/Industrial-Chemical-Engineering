@@ -22,7 +22,7 @@ public final class ProgramPickers {
 
     static final String KEY = ProgramPage.KEY;
 
-    /** The filter keys, three a row: what a reading or a handle carries. */
+    /** The filter keys, two a row: what a reading or a handle carries. */
     public enum Filter {
         ALL(Set.of()), P(Set.of(Dimension.PRESSURE)), T(Set.of(Dimension.TEMPERATURE)), F(Set.of(Dimension.MASS_FLOW, Dimension.VOLUME_FLOW)),
         L(Set.of(Dimension.LEVEL, Dimension.LEVEL_SHARE)), N(Set.of(Dimension.SPEED)), A(Set.of(Dimension.FRACTION)), W(Set.of(Dimension.POWER)),
@@ -68,11 +68,12 @@ public final class ProgramPickers {
         }
         if (choices.isEmpty()) choices.add(new Column.Paragraph(t.get(handles ? KEY + "no_handles" : KEY + "no_readings"), Palette.TEXT));
         rows.add(new Column.Group(t.get(handles ? KEY + "pick_handle" : KEY + "pick_reading"), t.get(handles ? KEY + "pick_handle.hint" : KEY + "pick_reading.hint"), choices));
-        // The filter keys under the list: in a small panel the choices come first.
+        // The filter keys under the list: in a small panel the choices come first. Two a row (brief 16: the words written out),
+        // a row stacking where one does not fit.
         var filters = Filter.values();
-        for (int i = 0; i < filters.length; i += 3) {
+        for (int i = 0; i < filters.length; i += 2) {
             var keys = new ArrayList<Column.Button>();
-            for (int j = i; j < i + 3; j++)
+            for (int j = i; j < Math.min(filters.length, i + 2); j++)
                 keys.add(new Column.Button("filter:" + filters[j].name(), t.get(filters[j].key()), true, t.get(KEY + "filter.hint"), filters[j] == filter, true));
             rows.add(new Column.Buttons(keys));
         }

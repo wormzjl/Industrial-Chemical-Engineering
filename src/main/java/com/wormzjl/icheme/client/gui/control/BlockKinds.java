@@ -2,6 +2,7 @@ package com.wormzjl.icheme.client.gui.control;
 
 import com.wormzjl.icheme.science.control.Block;
 import com.wormzjl.icheme.science.control.Dimension;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,10 +28,10 @@ public final class BlockKinds {
     public enum Shape { SOURCE, BLOCK, SINK }
 
     public enum Kind {
-        TAG(Family.SOURCES, "tag", "TAG", Shape.SOURCE, List.of(), List.of("out"), id -> new Block.Tag(id, UNPICKED, Dimension.NUMBER)),
+        TAG(Family.SOURCES, "tag", null, Shape.SOURCE, List.of(), List.of("out"), id -> new Block.Tag(id, UNPICKED, Dimension.NUMBER)),
         ENTRY(Family.SOURCES, "entry", "12.0", Shape.SOURCE, List.of(), List.of("out"), id -> new Block.Entry(id, Dimension.NUMBER, 0)),
-        TOGGLE(Family.SOURCES, "switch", "ON", Shape.SOURCE, List.of(), List.of("out"), Block.Toggle::new),
-        PUSH(Family.SOURCES, "push", "PUSH", Shape.SOURCE, List.of(), List.of("out"), Block.Push::new),
+        TOGGLE(Family.SOURCES, "switch", null, Shape.SOURCE, List.of(), List.of("out"), Block.Toggle::new),
+        PUSH(Family.SOURCES, "push", null, Shape.SOURCE, List.of(), List.of("out"), Block.Push::new),
         CONSTANT(Family.SOURCES, "const", "1.0", Shape.SOURCE, List.of(), List.of("out"), id -> new Block.Constant(id, Dimension.NUMBER, 1)),
         ADD(Family.MATH, "add", "+", Shape.BLOCK, List.of("a", "b"), List.of("out"), Block.Add::new),
         SUBTRACT(Family.MATH, "sub", "-", Shape.BLOCK, List.of("a", "b"), List.of("out"), Block.Subtract::new),
@@ -39,40 +40,41 @@ public final class BlockKinds {
         LINEAR(Family.MATH, "linear", "ax+b", Shape.BLOCK, List.of("x"), List.of("out"), id -> new Block.Linear(id, 1, 0, Dimension.NUMBER)),
         TABLE(Family.MATH, "table", "f(x)", Shape.BLOCK, List.of("x"), List.of("out"),
                 id -> new Block.Table(id, new double[] {0, 1}, new double[] {0, 1}, Dimension.NUMBER)),
-        MIN(Family.MATH, "min", "MIN", Shape.BLOCK, List.of("a", "b"), List.of("out"), Block.Min::new),
-        MAX(Family.MATH, "max", "MAX", Shape.BLOCK, List.of("a", "b"), List.of("out"), Block.Max::new),
-        LIMIT(Family.MATH, "limit", "LIM", Shape.BLOCK, List.of("in"), List.of("out"), id -> new Block.Limit(id, 0, 1)),
-        RAMP(Family.MATH, "ramp", "RAMP", Shape.BLOCK, List.of("in"), List.of("out"), id -> new Block.Ramp(id, 1)),
+        MIN(Family.MATH, "min", null, Shape.BLOCK, List.of("a", "b"), List.of("out"), Block.Min::new),
+        MAX(Family.MATH, "max", null, Shape.BLOCK, List.of("a", "b"), List.of("out"), Block.Max::new),
+        LIMIT(Family.MATH, "limit", null, Shape.BLOCK, List.of("in"), List.of("out"), id -> new Block.Limit(id, 0, 1)),
+        RAMP(Family.MATH, "ramp", null, Shape.BLOCK, List.of("in"), List.of("out"), id -> new Block.Ramp(id, 1)),
         COMPARE(Family.LOGIC, "cmp", ">", Shape.BLOCK, List.of("in", "limit"), List.of("out"),
                 id -> new Block.Compare(id, Block.Compare.Mode.ABOVE, 0, false)),
         AND(Family.LOGIC, "and", "&", Shape.BLOCK, List.of("a", "b"), List.of("out"), Block.And::new),
         OR(Family.LOGIC, "or", ">=1", Shape.BLOCK, List.of("a", "b"), List.of("out"), Block.Or::new),
-        NOT(Family.LOGIC, "not", "NOT", Shape.BLOCK, List.of("in"), List.of("out"), Block.Not::new),
-        LATCH(Family.LOGIC, "latch", "SR", Shape.BLOCK, List.of("set", "reset"), List.of("q"), Block.Latch::new),
-        TIMER(Family.LOGIC, "timer", "TMR", Shape.BLOCK, List.of("in"), List.of("out"), id -> new Block.Timer(id, Block.Timer.Mode.ON_DELAY, 10)),
-        SELECT(Family.LOGIC, "select", "SEL", Shape.BLOCK, List.of("which", "a", "b"), List.of("out"), Block.Select::new),
-        HOLD(Family.REGULATE, "hold", "HOLD", Shape.BLOCK, List.of("PV", "SP"), List.of("out"),
+        NOT(Family.LOGIC, "not", null, Shape.BLOCK, List.of("in"), List.of("out"), Block.Not::new),
+        LATCH(Family.LOGIC, "latch", null, Shape.BLOCK, List.of("set", "reset"), List.of("q"), Block.Latch::new),
+        TIMER(Family.LOGIC, "timer", null, Shape.BLOCK, List.of("in"), List.of("out"), id -> new Block.Timer(id, Block.Timer.Mode.ON_DELAY, 10)),
+        SELECT(Family.LOGIC, "select", null, Shape.BLOCK, List.of("which", "a", "b"), List.of("out"), Block.Select::new),
+        HOLD(Family.REGULATE, "hold", null, Shape.BLOCK, List.of("PV", "SP"), List.of("out"),
                 id -> new Block.Hold(id, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, Block.Hold.Action.AUTO, Dimension.NUMBER)),
         RATIO(Family.REGULATE, "ratio", "A:B", Shape.BLOCK, List.of("in", "ratio"), List.of("out"), Block.Ratio::new),
         SPLIT(Family.REGULATE, "split", "1>2", Shape.BLOCK, List.of("share", "total"), List.of("a", "b"), Block.Split::new),
-        TOTALIZER(Family.REGULATE, "total", "SUM", Shape.BLOCK, List.of("flow", "reset"), List.of("out"), Block.Totalizer::new),
-        HANDLE(Family.SINKS, "handle", "SET", Shape.SINK, List.of("in"), List.of(), id -> new Block.Handle(id, UNPICKED, Block.Handle.Fail.HOLD, 0)),
-        ALARM(Family.SINKS, "alarm", "ALM", Shape.SINK, List.of("in"), List.of(), id -> new Block.Alarm(id, 2, "Alarm")),
-        PUBLISH(Family.SINKS, "pub", "PUB", Shape.SINK, List.of("in"), List.of(), id -> new Block.Publish(id, "value"));
+        TOTALIZER(Family.REGULATE, "total", null, Shape.BLOCK, List.of("flow", "reset"), List.of("out"), Block.Totalizer::new),
+        HANDLE(Family.SINKS, "handle", null, Shape.SINK, List.of("in"), List.of(), id -> new Block.Handle(id, UNPICKED, Block.Handle.Fail.HOLD, 0)),
+        ALARM(Family.SINKS, "alarm", null, Shape.SINK, List.of("in"), List.of(), id -> new Block.Alarm(id, 2, "Alarm")),
+        PUBLISH(Family.SINKS, "pub", null, Shape.SINK, List.of("in"), List.of(), id -> new Block.Publish(id, "value"));
 
         public final Family family;
         /** A new block's id: this prefix and a number ({@code hold1}). */
         public final String prefix;
-        /** What a palette tile shows inside its box. */
-        public final String sign;
+        /** A sign that is notation ({@code ax+b}, {@code >}, {@code 12.0}), drawn as it stands; null: a word, from {@link #signKey}. */
+        @Nullable
+        public final String notation;
         public final Shape shape;
         public final List<String> ins, outs;
         private final Function<String, Block> make;
 
-        Kind(Family family, String prefix, String sign, Shape shape, List<String> ins, List<String> outs, Function<String, Block> make) {
+        Kind(Family family, String prefix, @Nullable String notation, Shape shape, List<String> ins, List<String> outs, Function<String, Block> make) {
             this.family = family;
             this.prefix = prefix;
-            this.sign = sign;
+            this.notation = notation;
             this.shape = shape;
             this.ins = ins;
             this.outs = outs;
@@ -88,6 +90,36 @@ public final class BlockKinds {
         public String key() {
             return "control.program.block." + name().toLowerCase(Locale.ROOT);
         }
+
+        /** The key under {@code gui.icheme.} of its sign written out (brief 16: no abbreviation), null where the sign is notation. */
+        @Nullable
+        public String signKey() {
+            return notation == null ? "control.program.sign." + name().toLowerCase(Locale.ROOT) : null;
+        }
+
+        /** What a palette tile shows inside its box: its notation, else its word through {@code text} (a key under {@code gui.icheme.}). */
+        public String sign(Function<String, String> text) {
+            return notation != null ? notation : text.apply(signKey());
+        }
+
+        /** The key under {@code gui.icheme.} of input or output pin {@code i}'s hover, null where its name says it (the Hold's PV and SP are acronyms). */
+        @Nullable
+        public String pinKey(boolean out, int i) {
+            var names = out ? outs : ins;
+            return this == HOLD && !out && i < names.size() ? "control.program.pin." + names.get(i).toLowerCase(Locale.ROOT) : null;
+        }
+    }
+
+    /**
+     * How the screens name block {@code id} of {@code kind} (brief 16): an id its kind's prefix gave, with a number ({@code cmp1}), as the
+     * kind's name and the number ("Compare 1"); the bare prefix ({@code mul}) as the name; a name the player or a template gave stays.
+     * The saved id does not change. {@code text}: a key under {@code gui.icheme.}.
+     */
+    public static String shown(String id, Kind kind, Function<String, String> text) {
+        if (!id.startsWith(kind.prefix)) return id;
+        String number = id.substring(kind.prefix.length());
+        if (number.isEmpty()) return text.apply(kind.key());
+        return number.charAt(0) != '0' && number.chars().allMatch(c -> c >= '0' && c <= '9') ? text.apply(kind.key()) + " " + number : id;
     }
 
     /** The kind of {@code block}. */
