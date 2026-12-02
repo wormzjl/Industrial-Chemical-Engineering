@@ -52,10 +52,11 @@ class ProgramLoopDraftTest {
                 new Case(ControlOutputsTest.settings(Sensor.Unit.HEIGHT_PERCENT, ControlSettings.Action.OUTLET), level, ControlOutputsTest.SHUTOFF),
                 new Case(ControlOutputsTest.settings(Sensor.Unit.METRE, ControlSettings.Action.OUTLET), level, ControlOutputsTest.DIVERTER),
                 new Case(ControlOutputsTest.settings(Sensor.Unit.KELVIN, ControlSettings.Action.OUTLET),
-                        ControlOutputsTest.input(Sensor.Kind.TEMPERATURE, ControlOutputsTest.HOST, "HEAT:TUBE_OUTLET"), ControlOutputsTest.EXCHANGER),
+                        ControlOutputsTest.input(Sensor.Kind.TEMPERATURE, ControlOutputsTest.HOST, "HEAT:TUBE_OUTLET"), ControlOutputsTest.FITTED),
+                // Brief 9: an exchanger side has a heat handle only where its bypass is fitted, so both cases use the fitted side.
                 // The review's case: a heater is offered, but the sensor reads its inlet: the law answers with a status.
                 new Case(ControlOutputsTest.settings(Sensor.Unit.KELVIN, ControlSettings.Action.OUTLET),
-                        ControlOutputsTest.input(Sensor.Kind.TEMPERATURE, ControlOutputsTest.HOST, "HEAT:TUBE_INLET"), ControlOutputsTest.EXCHANGER),
+                        ControlOutputsTest.input(Sensor.Kind.TEMPERATURE, ControlOutputsTest.HOST, "HEAT:TUBE_INLET"), ControlOutputsTest.FITTED),
                 new Case(ControlOutputsTest.settings(Sensor.Unit.REVOLUTIONS_PER_MINUTE, ControlSettings.Action.OUTLET),
                         ControlOutputsTest.input(Sensor.Kind.SPEED, 40, "SPEED"), ControlOutputsTest.CONTROL_VALVE));
         int none = 0;

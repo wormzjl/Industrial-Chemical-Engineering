@@ -221,6 +221,20 @@ final class ControlLaw implements ProgramRun.Plant {
         return null;
     }
 
+    /**
+     * Whether heat side {@code host}'s fitted bypass cannot act now (brief 9): its trim's published status is UNAVAILABLE, the
+     * word the exchanger's page shows ("Bypass control unavailable"). False for a side with no fitted bypass.
+     */
+    @Override
+    public boolean trimUnavailable(long host) {
+        var record = world.registrations().get(host);
+        if (record == null || record.device().heat() == null || !record.device().heat().fittedBypass()) return false;
+        var view = world.view(host);
+        var exchanger = view == null || view.heat() == null ? null : view.heat().exchanger();
+        var side = exchanger == null ? null : exchanger.side(record.device().heat().side().name());
+        return side == null || "UNAVAILABLE".equals(side.trimStatus());
+    }
+
     @Override
     public long columnLoop(long host) {
         return world.columnLoop(host, hosts.columnMaster(host));
@@ -332,7 +346,7 @@ final class ControlLaw implements ProgramRun.Plant {
                 return Decision.noSetpoint("NOT SAME PROCESS");
             if (reading == null || reading.availability() != Instrument.Availability.AVAILABLE)
                 return Decision.noSetpoint("NO SIGNAL");
-            if (!regulated(sensor.kind()))
+            if (!regulated(sensor.kind()) && !ControlOutputs.ownDuty(sensor, s.output()))
                 return Decision.noSetpoint("SELECT A MEASUREMENT");
             if (sensor.physical() == null
                     && s.unit() == Sensor.Unit.CUBIC_METRE_PER_SECOND
@@ -345,8 +359,12 @@ final class ControlLaw implements ProgramRun.Plant {
         // The handle the settings mean; where there is none, the status the law gave there.
         var output = shaft != null ? ControlOutputs.drive(s, sensor, shaft) : ControlOutputs.resolve(s, sensor, device, unit);
         if (output == null)
-            return Decision.noSetpoint(shaft != null ? "SELECT A MEASUREMENT" : sensor.kind() == Sensor.Kind.TEMPERATURE ? "SELECT HEAT OUTLET"
+            return Decision.noSetpoint(shaft != null ? "SELECT A MEASUREMENT" : unit == 0 && ControlOutputs.noBypass(device) ? ProgramRun.NO_BYPASS_FITTED
+                    : sensor.kind() == Sensor.Kind.TEMPERATURE ? "SELECT HEAT OUTLET"
+                    : unit == 0 && (BuiltInHosts.heat(device.heat()) || BuiltInHosts.mover(device.control(), !device.ports().isEmpty(), false)) ? "SELECT A MEASUREMENT"
                     : !(device.control() instanceof FlowControl.ControlValve) ? "SELECT CONTROL VALVE" : "READ ONLY SENSOR");
+        // A fitted bypass whose valves or ties are not in place says what the trim shows there (brief 9).
+        if (output.kind().heat() && trimUnavailable(output.host())) return Decision.noSetpoint(ProgramRun.BYPASS_CONTROL_UNAVAILABLE);
         var compiled = program(panel, output, sensor);
         var memory = memories.getOrDefault(panel.id(), Scan.Memory.EMPTY);
         // An on/off loop's first decision, or one after the loop was forgotten (applyEdits forgets it when its output

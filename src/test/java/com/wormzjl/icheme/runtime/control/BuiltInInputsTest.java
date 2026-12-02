@@ -26,11 +26,12 @@ class BuiltInInputsTest {
                         EquipmentShape.Kind.EXCHANGER, 1, 6, EquipmentShape.Heading.NORTH, 2);
         var a = BuiltInInputs.channels(binding(shape, 10, 11));
         var b = BuiltInInputs.channels(binding(shape, 20, 21));
-        assertEquals(12, a.size());
+        // Each side's inlet and outlet pressure, temperature and flow rate, and its duty (brief 9).
+        assertEquals(14, a.size());
         assertEquals(
                 a.stream().map(ControlInput::instance).toList(),
                 b.stream().map(ControlInput::instance).toList());
-        assertEquals(12, a.stream().map(ControlInput::instance).distinct().count());
+        assertEquals(14, a.stream().map(ControlInput::instance).distinct().count());
         assertEquals(
                 Set.of(10L, 11L),
                 a.stream().map(ControlInput::source).collect(java.util.stream.Collectors.toSet()));
@@ -42,6 +43,9 @@ class BuiltInInputsTest {
                         .orElseThrow();
         assertEquals(11, p.source());
         assertEquals("HEAT:SHELL_OUTLET", p.role());
+        var duty = a.stream().filter(i -> i.channel().equals("shell_duty")).findFirst().orElseThrow();
+        assertEquals(11, duty.source());
+        assertEquals(BuiltInInputs.HEAT_DUTY, duty.role());
     }
 
     @Test

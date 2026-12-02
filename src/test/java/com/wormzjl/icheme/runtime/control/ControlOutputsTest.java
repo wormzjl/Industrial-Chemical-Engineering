@@ -199,9 +199,11 @@ class ControlOutputsTest {
     @Test
     void aTemperatureSensorResolvesToItsOwnHeatOutletOnly() {
         var s = settings(Sensor.Unit.KELVIN, ControlSettings.Action.OUTLET);
-        assertEquals(ControlOutput.Kind.HEAT_OUTLET, resolve(s, input(Sensor.Kind.TEMPERATURE, HOST, "HEAT:TUBE_OUTLET"), EXCHANGER, 0));
-        assertNull(resolve(s, input(Sensor.Kind.TEMPERATURE, HOST, "HEAT:TUBE_INLET"), EXCHANGER, 0), "its inlet");
-        assertNull(resolve(s, input(Sensor.Kind.TEMPERATURE, HOST + 1, "HEAT:TUBE_OUTLET"), EXCHANGER, 0), "another side's outlet");
+        assertEquals(ControlOutput.Kind.HEAT_OUTLET, resolve(s, input(Sensor.Kind.TEMPERATURE, HOST, "HEAT:TUBE_OUTLET"), FITTED, 0));
+        assertNull(resolve(s, input(Sensor.Kind.TEMPERATURE, HOST, "HEAT:TUBE_INLET"), FITTED, 0), "its inlet");
+        assertNull(resolve(s, input(Sensor.Kind.TEMPERATURE, HOST + 1, "HEAT:TUBE_OUTLET"), FITTED, 0), "another side's outlet");
+        // Brief 9 (owner decision of 2026-12-02): an exchanger side with no bypass fitted has no actuator, so no handle.
+        assertNull(resolve(s, input(Sensor.Kind.TEMPERATURE, HOST, "HEAT:TUBE_OUTLET"), EXCHANGER, 0), "no bypass fitted");
         assertNull(resolve(s, input(Sensor.Kind.TEMPERATURE, HOST, "HEAT:RADIANT_OUTLET"), HEATER, 0), "a side it cannot control");
         assertNull(resolve(s, input(Sensor.Kind.TEMPERATURE, HOST, "HEAT:TUBE_OUTLET"), CONTROL_VALVE, 0), "no heat side");
     }

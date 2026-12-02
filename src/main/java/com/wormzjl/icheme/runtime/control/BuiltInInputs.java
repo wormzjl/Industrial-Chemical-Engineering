@@ -92,6 +92,10 @@ final class BuiltInInputs {
                             "HEAT:" + role.name(),
                             kind == EquipmentShape.Kind.EXCHANGER
                                     || kind == EquipmentShape.Kind.KETTLE);
+            // Each side's duty (brief 9): the heat it moves, whichever way, W; a heat side holds it by its own duty handle.
+            for (int i = 0; i < sides.size(); i++)
+                out.add(ControlInput.builtIn(host, binding.node(i), sides.get(i).side().name().toLowerCase(Locale.ROOT) + "_duty",
+                        Sensor.Kind.POWER, HEAT_DUTY));
             if (kind == EquipmentShape.Kind.KETTLE)
                 for (var role :
                         List.of(
@@ -172,6 +176,8 @@ final class BuiltInInputs {
     }
 
     /** The role of a machine's shaft power channel (W). */
+    /** A heat side's duty channel (brief 9): its view's heat, W, as a magnitude. */
+    static final String HEAT_DUTY = "HEAT:DUTY";
     static final String SHAFT_POWER = "POWER:SHAFT";
     /** The role of a machine's train demand channel (W). */
     static final String SHAFT_DEMAND = "POWER:DEMAND";
@@ -533,7 +539,13 @@ final class BuiltInInputs {
                 }
         } else {
             FluidView.Port port = null;
-            if (input.role().startsWith("HEAT:") && view != null && view.heat() != null)
+            if (input.role().equals(HEAT_DUTY)) {
+                // A side's duty (brief 9): the heat its last slice moved, whichever way.
+                if (view != null && view.heat() != null && tick > 0 && Double.isFinite(view.heat().heatWatt())) {
+                    value = Math.abs(view.heat().heatWatt());
+                    quality = Instrument.Availability.AVAILABLE;
+                }
+            } else if (input.role().startsWith("HEAT:") && view != null && view.heat() != null)
                 port = view.heat().port(input.role().substring(5));
             else if (input.role().startsWith("MOVER:"))
                 port = world.instrumentMoverPort(input.source(), input.role().endsWith("OUTLET"));
