@@ -67,6 +67,35 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
         return devicePage;
     }
 
+    /** A console's tab and its Tags page's kind, find text and page (brief 10): the menu's state on the server, as the pages are. */
+    private com.wormzjl.icheme.runtime.control.DcsView.Tab dcsTab = com.wormzjl.icheme.runtime.control.DcsView.Tab.LOOPS;
+    private com.wormzjl.icheme.runtime.control.DcsView.TagKind tagKind = com.wormzjl.icheme.runtime.control.DcsView.TagKind.ALL;
+    private String tagFind = "";
+    private int tagPage;
+
+    public com.wormzjl.icheme.runtime.control.DcsView.Tab dcsTab() {
+        return dcsTab;
+    }
+
+    public com.wormzjl.icheme.runtime.control.DcsView.TagKind tagKind() {
+        return tagKind;
+    }
+
+    public String tagFind() {
+        return tagFind;
+    }
+
+    public int tagPage() {
+        return tagPage;
+    }
+
+    public void dcs(com.wormzjl.icheme.runtime.control.DcsView.Tab tab, com.wormzjl.icheme.runtime.control.DcsView.TagKind kind, String find, int page) {
+        dcsTab = java.util.Objects.requireNonNull(tab);
+        tagKind = java.util.Objects.requireNonNull(kind);
+        tagFind = com.wormzjl.icheme.runtime.control.DcsView.find(find);
+        tagPage = Math.max(0, page);
+    }
+
     public void browse(int controllers, int devices) {
         controllerPage = Math.max(0, controllers);
         devicePage = Math.max(0, devices);

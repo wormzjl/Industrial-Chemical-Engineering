@@ -122,7 +122,7 @@ public final class ControlService {
         hosts = new ControlHosts(world, facts);
         plans = new ControlPlans(world);
         law = new ControlLaw(world, hosts, plans);
-        publication = new ControlPublication(world, facts, hosts, law::values);
+        publication = new ControlPublication(world, facts, hosts, law::values, law::inForce);
         alarms = new ControlAlarms(world::serverLevel, facts, hosts);
     }
 
@@ -712,6 +712,13 @@ public final class ControlService {
 
     public void browse(ControlPanelMenu menu, int controllers, int devices) {
         menu.browse(controllers, devices);
+        publication.replay(menu);
+    }
+
+    /** A console's browse (brief 10): its pages, its tab and the Tags page's kind, find text and page, then a replay of cached data. */
+    public void browse(ControlPanelMenu menu, int controllers, int devices, DcsView.Tab tab, DcsView.TagKind kind, String find, int tagPage) {
+        menu.browse(controllers, devices);
+        menu.dcs(tab, kind, find, tagPage);
         publication.replay(menu);
     }
 
