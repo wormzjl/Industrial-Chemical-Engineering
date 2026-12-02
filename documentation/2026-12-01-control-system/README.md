@@ -713,6 +713,22 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   of sheet 16) goes to the `control-build` thread after briefs 11 and 12 are reviewed and merged, Opus high. Its
   removal of the Loops, Alarms and Equipment tabs was stated to the owner with the sheet.
 
+- 2026-12-02 (the `control-build` thread's own line): brief 11 (the DCS's pages part 2, Trends, from sheet 13) built
+  on `claude/control-build-2a0bee`, one commit a step. Step 0 `fd2e256af`, `e3a1417c0`: the Tags table's ID column
+  at the widest sensor ID form, a longer ID wrapping in it (2 tags whole and a third's first line before a scroll at
+  464x254, the header and one tag's first line at 320x240: *measured* on the renders). `3dea8c52d` the fact
+  (`Panel.trends`, at most 8, format 7 kept, corpus `control-7-trends`), its edit and `control_trend`;
+  `0d71655cd` `TrendStore` and the sampling; `5860210fc` the view and the spans (`Tab.TRENDS`, `control_browse`'s
+  `span` and `picking`), with `8bfb2fc0b` (five tabs in the shared tab row, the span's seconds through
+  `SimulationTime`) and `f121db301` (at 320x240 the tabs take their texts' widths: an equal fifth cut "Equipment");
+  `7b3ef409e` `TrendPlot`, the Trends table and rows, the picker, `Table.entryAt`; `892dcda3a` the screen;
+  `9230bf2df` the sheets (`DcsSheets`: 464x254, 320x240, 624x344, light and dark, looked at), from which the lines'
+  numbers moved apart and a third's time mark that does not fit is left out; this line and the code guide.
+  Departures from sheet 13: no Handles or Power tab; the 30-minute span is a point every 10 s and 2 hours every 30 s
+  (the sheet said 5 s); the third marks read "20 min", "3 min 20 s", "80 min"; At the cursor is empty with the
+  pointer off the plot; Remove's row stands on a faint accent band. Every step's picks ran recorded and saved
+  (private map, runs 0 to 9; the last, 28 classes, all passing); no final lane, no dev client.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -726,10 +742,14 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   keeps two lines (a longer status grows its faceplate); `ControlPanelScreen` is now 1516 lines for a box, a built-in
   controller and a console. The Tags page's Name and what the find text matches are English built on the server
   (`ControlInput.tagName`), not translated on a client; the console's new pages have no help tour.
+- The DCS's Trends (brief 11, on `claude/control-build-2a0bee`): nothing run in a world or a client; the history
+  starts empty after every load (by design, state); `ControlPanelScreen` is now 1720 lines. Open to veto: the tabs
+  sized to their texts at the smallest window; the thirds' marks in min and s; the eight colours past sheet 13's four
+  (lime, pale yellow, tan, periwinkle). A table's text may end on its glass's last pixel at 624x344 (the well inside
+  is 4 px narrower than `DcsColumns.tableWidth` assumes; brief 10's Tags table too): *read* on the renders.
 
-- Every decision D1 to D9 has the owner's word (2026-12-01; the plan's section 15). From them, still to do: the DCS's
-  Trends page (D9), whose sheet is drawn and shown before its brief; the worked cases from real practice (D6) in the
-  tutorial chapter.
+- Every decision D1 to D9 has the owner's word (2026-12-01; the plan's section 15). From them, still to do: the worked
+  cases from real practice (D6) in the tutorial chapter (the DCS's Trends page, D9, is brief 11).
 - A valve's own controller (brief 7, merged): `HostedValveGameTests` is compiled only and nothing ran in a client. A
   DCS lists a valve controller that was opened and never enabled as an off row. Its other two open items closed in
   brief 8.

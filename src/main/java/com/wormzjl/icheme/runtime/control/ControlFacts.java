@@ -39,10 +39,14 @@ public final class ControlFacts extends SavedData {
             long revision,
             ControlSettings settings,
             ProgramFacts program,
-            long host) {
+            long host,
+            List<UUID> trends) {
         private static final Set<String> FIELDS = Set.of("id", "dimension", "position", "dcs", "revision", "settings");
+        /** The most readings a console plots (brief 11). */
+        public static final int TRENDS = 8;
 
         public Panel {
+            trends = trends == null ? List.of() : List.copyOf(trends);
             Objects.requireNonNull(id);
             Objects.requireNonNull(dimension);
             Objects.requireNonNull(position);
@@ -54,8 +58,17 @@ public final class ControlFacts extends SavedData {
                     || revision < 0
                     || host < 0
                     || host != 0 && (dcs || !id.equals(ControlFacts.hosted(host)))
-                    || dcs && (settings.enabled() || program != null))
+                    || dcs && (settings.enabled() || program != null)
+                    // A console's chosen readings (brief 11): at most TRENDS, each once; a box holds none.
+                    || trends.size() > TRENDS
+                    || new HashSet<>(trends).size() != trends.size()
+                    || !dcs && !trends.isEmpty())
                 throw new IllegalArgumentException("Invalid control panel");
+        }
+
+        /** A panel with no chosen readings. */
+        public Panel(UUID id, String dimension, BlockPos position, boolean dcs, long revision, ControlSettings settings, ProgramFacts program, long host) {
+            this(id, dimension, position, dcs, revision, settings, program, host, List.of());
         }
 
         /** A control box's or a console's panel. */
@@ -84,7 +97,12 @@ public final class ControlFacts extends SavedData {
 
         /** This panel with settings {@code next} and program {@code nextProgram} (null: the simple form), one revision on. */
         public Panel edit(ControlSettings next, ProgramFacts nextProgram) {
-            return new Panel(id, dimension, position, dcs, Math.addExact(revision, 1), next, nextProgram, host);
+            return edit(next, nextProgram, trends);
+        }
+
+        /** This panel with settings {@code next}, program {@code nextProgram} and chosen readings {@code nextTrends}, one revision on. */
+        public Panel edit(ControlSettings next, ProgramFacts nextProgram, List<UUID> nextTrends) {
+            return new Panel(id, dimension, position, dcs, Math.addExact(revision, 1), next, nextProgram, host, nextTrends);
         }
 
         public CompoundTag save() {
@@ -97,14 +115,23 @@ public final class ControlFacts extends SavedData {
             t.put("settings", settings.save());
             if (program != null) t.put("program", program.save());
             if (host != 0) t.putLong("host", host);
+            if (!trends.isEmpty()) {
+                var list = new ListTag();
+                for (var reading : trends) list.add(NbtUtils.createUUID(reading));
+                t.put("trends", list);
+            }
             return t;
         }
 
-        /** A panel's saved tag; {@code program}, {@code host} and {@code cells} (read by {@link ControlFacts#load}) are its only optional keys. */
+        /**
+         * A panel's saved tag; {@code program}, {@code host}, {@code trends} (brief 11: a console's chosen readings, absent for
+         * none) and {@code cells} (read by {@link ControlFacts#load}) are its only optional keys.
+         */
         public static Panel load(CompoundTag t) {
             var keys = new HashSet<>(t.getAllKeys());
             keys.remove("program");
             keys.remove("host");
+            keys.remove("trends");
             keys.remove("cells");
             if (!keys.equals(FIELDS)
                     || !t.hasUUID("id")
@@ -115,6 +142,7 @@ public final class ControlFacts extends SavedData {
                     || !t.contains("settings", 10)
                     || t.contains("program") && !t.contains("program", 10)
                     || t.contains("host") && !t.contains("host", 4)
+                    || t.contains("trends") && !t.contains("trends", 9)
                     || t.contains("cells") && !t.contains("cells", 9))
                 throw new IllegalArgumentException("Damaged control panel facts");
             return new Panel(
@@ -125,7 +153,21 @@ public final class ControlFacts extends SavedData {
                     t.getLong("revision"),
                     ControlSettings.load(t.getCompound("settings")),
                     t.contains("program") ? ProgramFacts.load(t.getCompound("program")) : null,
-                    t.getLong("host"));
+                    t.getLong("host"),
+                    loadTrends(t));
+        }
+
+        /** A console's chosen readings: absent for none; saved only where not empty, so an empty or mistyped list is damage. */
+        private static List<UUID> loadTrends(CompoundTag t) {
+            if (!t.contains("trends")) return List.of();
+            var list = t.getList("trends", Tag.TAG_INT_ARRAY);
+            if (list.isEmpty()) throw new IllegalArgumentException("Damaged control panel facts");
+            var out = new ArrayList<UUID>();
+            for (var entry : list) {
+                if (!(entry instanceof IntArrayTag ints) || ints.size() != 4) throw new IllegalArgumentException("Damaged control panel facts");
+                out.add(NbtUtils.loadUUID(entry));
+            }
+            return out;
         }
     }
 

@@ -112,6 +112,43 @@ public final class ControlNetwork {
         }
     }
 
+    /**
+     * A console's chosen readings (control system brief 11): the menu, a request sequence, the console's revision and the
+     * list in the order chosen. The decoder takes at most {@link #MAX_READINGS}; the server refuses more than a console plots.
+     */
+    public record TrendEdit(int menu, long sequence, long revision, List<UUID> readings) implements CustomPacketPayload {
+        /** The most readings the decoder takes: the server answers past {@code ControlFacts.Panel.TRENDS} itself. */
+        public static final int MAX_READINGS = 16;
+        public static final Type<TrendEdit> TYPE = ControlNetwork.type("control_trend");
+        public static final StreamCodec<RegistryFriendlyByteBuf, TrendEdit> CODEC =
+                StreamCodec.of(
+                        (b, p) -> {
+                            b.writeVarInt(p.menu);
+                            b.writeVarLong(p.sequence);
+                            b.writeVarLong(p.revision);
+                            b.writeVarInt(p.readings.size());
+                            for (var reading : p.readings) b.writeUUID(reading);
+                        },
+                        b -> {
+                            int menu = b.readVarInt();
+                            long sequence = b.readVarLong(), revision = b.readVarLong();
+                            int count = b.readVarInt();
+                            if (count < 0 || count > MAX_READINGS) throw new io.netty.handler.codec.DecoderException("Too many trend readings: " + count);
+                            var readings = new java.util.ArrayList<UUID>(count);
+                            for (int i = 0; i < count; i++) readings.add(b.readUUID());
+                            return new TrendEdit(menu, sequence, revision, readings);
+                        });
+
+        public TrendEdit {
+            readings = List.copyOf(readings);
+        }
+
+        @Override
+        public Type<TrendEdit> type() {
+            return TYPE;
+        }
+    }
+
     public record View(int menu, UUID panel, CompoundTag data) implements CustomPacketPayload {
         public static final Type<View> TYPE = ControlNetwork.type("control_view");
         public static final StreamCodec<RegistryFriendlyByteBuf, View> CODEC =
@@ -135,11 +172,14 @@ public final class ControlNetwork {
 
     /**
      * A menu's pages: its controllers' and devices' pages; a console's tab, and its Tags page's kind key, find text (at most
-     * {@code DcsView.FIND_LIMIT} characters) and page (brief 10). A box's and the alarm beacon's menus read the first two.
+     * {@code DcsView.FIND_LIMIT} characters) and page (brief 10); the Trends page's span ({@code DcsView.Span} ordinal; anything
+     * else reads as 5 minutes) and whether its reading picker is open (brief 11). A box's and the alarm beacon's menus read the
+     * first two.
      */
-    public record Browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage) implements CustomPacketPayload {
+    public record Browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking)
+            implements CustomPacketPayload {
         public Browse(int menu, int controllers, int devices) {
-            this(menu, controllers, devices, 0, 0, "", 0);
+            this(menu, controllers, devices, 0, 0, "", 0, 0, false);
         }
 
         public Browse {
@@ -157,9 +197,11 @@ public final class ControlNetwork {
                             b.writeVarInt(p.kind);
                             b.writeUtf(p.find, com.wormzjl.icheme.runtime.control.DcsView.FIND_LIMIT * 4);
                             b.writeVarInt(p.tagPage);
+                            b.writeVarInt(p.span);
+                            b.writeBoolean(p.picking);
                         },
                         b -> new Browse(b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(),
-                                b.readUtf(com.wormzjl.icheme.runtime.control.DcsView.FIND_LIMIT * 4), b.readVarInt()));
+                                b.readUtf(com.wormzjl.icheme.runtime.control.DcsView.FIND_LIMIT * 4), b.readVarInt(), b.readVarInt(), b.readBoolean()));
 
         @Override
         public Type<Browse> type() {
@@ -368,6 +410,15 @@ public final class ControlNetwork {
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().press(menu, p.sequence, p.panel, p.block));
                 });
         r.playToServer(
+                TrendEdit.TYPE,
+                TrendEdit.CODEC,
+                (p, c) -> {
+                    if (c.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof ControlPanelMenu menu
+                            && menu.containerId == p.menu)
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().trends(menu, p.sequence, p.revision, p.readings));
+                });
+        r.playToServer(
                 Browse.TYPE,
                 Browse.CODEC,
                 (p, c) -> {
@@ -378,7 +429,8 @@ public final class ControlNetwork {
                         FluidWorldAuthority.find(player.server).ifPresent(w -> {
                             if (menu.dcs())
                                 w.controls().browse(menu, p.controllers, p.devices, com.wormzjl.icheme.runtime.control.DcsView.Tab.of(p.tab),
-                                        com.wormzjl.icheme.runtime.control.DcsView.TagKind.of(p.kind), p.find, p.tagPage);
+                                        com.wormzjl.icheme.runtime.control.DcsView.TagKind.of(p.kind), p.find, p.tagPage,
+                                        com.wormzjl.icheme.runtime.control.DcsView.Span.of(p.span), p.picking);
                             else w.controls().browse(menu, p.controllers, p.devices);
                         });
                     else if (c.player() instanceof ServerPlayer player
@@ -518,6 +570,11 @@ public final class ControlNetwork {
         PacketDistributor.sendToServer(new ProgramPress(menu, sequence, panel, block));
     }
 
+    /** A console's chosen readings (brief 11), in the order chosen. */
+    public static void trends(int menu, long sequence, long revision, List<UUID> readings) {
+        PacketDistributor.sendToServer(new TrendEdit(menu, sequence, revision, readings));
+    }
+
     public static void selectColumn(int menu, long host) {
         PacketDistributor.sendToServer(new ColumnSelect(menu, host));
     }
@@ -543,9 +600,9 @@ public final class ControlNetwork {
         PacketDistributor.sendToServer(new Browse(menu, controllers, devices));
     }
 
-    /** A console's browse (brief 10): its pages, tab, and the Tags page's kind, find text and page. */
-    public static void browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage) {
-        PacketDistributor.sendToServer(new Browse(menu, controllers, devices, tab, kind, find, tagPage));
+    /** A console's browse (brief 10): its pages, tab, the Tags page's kind, find text and page; the Trends page's span and picker (brief 11). */
+    public static void browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking) {
+        PacketDistributor.sendToServer(new Browse(menu, controllers, devices, tab, kind, find, tagPage, span, picking));
     }
 
     public static void sendAlarm(ServerPlayer p, int menu, UUID alarm, CompoundTag data) {

@@ -27,7 +27,7 @@ public final class DcsColumns {
     /** The room right of the pages: the scroll bar's (at width - 14) and the frame's. */
     public static final int RIGHT = 24;
     /** The tabs' keys in their order (the order of {@code DcsView.Tab}): Loops first. */
-    public static final List<String> TABS = List.of("loops", "tags", "alarms", "equipment");
+    public static final List<String> TABS = List.of("loops", "tags", "alarms", "trends", "equipment");
     /** The Tags page's kind keys in their order (the order of {@code DcsView.TagKind}). */
     public static final List<String> KINDS = List.of("all", "pressure", "temperature", "flow", "level", "speed", "analysis", "power", "state");
     /** The lines a faceplate keeps for its status, so a faceplate keeps its height while its status changes. */
@@ -76,6 +76,36 @@ public final class DcsColumns {
         for (var slot : FluidGuiLayout.tabs(width, TABS.size())) tabs.add(new Rect(slot.x(), DialogColumns.TOP, slot.width(), TAB));
         int top = DialogColumns.TOP + TAB_ROOM;
         return new Frame(width, height, faces, face, tabs, top, Math.max(0, height - top - DialogColumns.FOOTER), width - 14);
+    }
+
+    /**
+     * The frame as {@link #frame(int, int)}, its tabs fitted to their texts ({@code m}, {@code t}): where a tab's text would not
+     * fit an equal share of the row (five tabs at the smallest window), each tab takes its text and 8, the rest shared evenly,
+     * 6 apart (2 where 6 does not fit).
+     */
+    public static Frame frame(int guiWidth, int guiHeight, Measure m, HeatControlColumn.Texts t) {
+        var f = frame(guiWidth, guiHeight);
+        var keys = tabs(0, t);
+        int n = keys.size(), sum = 0;
+        boolean fit = true;
+        var need = new int[n];
+        for (int i = 0; i < n; i++) {
+            int w = m.width(keys.get(i).text());
+            fit &= w <= f.tabs().get(i).w() - 6;
+            need[i] = Math.max(40, w + 8);
+            sum += need[i];
+        }
+        if (fit) return f;
+        int total = f.width() - 20, gap = sum + 6 * (n - 1) <= total ? 6 : 2;
+        if (sum + gap * (n - 1) > total) return f;
+        int extra = total - sum - gap * (n - 1), x = 10;
+        var tabs = new ArrayList<Rect>();
+        for (int i = 0; i < n; i++) {
+            int w = need[i] + extra / n + (i < extra % n ? 1 : 0);
+            tabs.add(new Rect(x, DialogColumns.TOP, w, TAB));
+            x += w + gap;
+        }
+        return new Frame(f.width(), f.height(), f.faces(), f.face(), tabs, f.top(), f.view(), f.bar());
     }
 
     /** The tabs as keys: the current one latched (it still acts: a press shows its page again from its top). Keys {@code tab:<name>}. */
@@ -249,7 +279,10 @@ public final class DcsColumns {
      * quality's word, whether it has a signal (else its line stands in the warning tone), the equipment it is on (or
      * "pipe") and who reads it.
      */
-    public record Tag(String id, String name, String now, String quality, boolean signal, String on, String readBy) {
+    public record Tag(String id, String name, String now, String quality, boolean signal, String on, String readBy, boolean muted) {
+        public Tag(String id, String name, String now, String quality, boolean signal, String on, String readBy) {
+            this(id, name, now, quality, signal, on, readBy, false);
+        }
     }
 
     /**
@@ -273,8 +306,8 @@ public final class DcsColumns {
         }
     }
 
-    /** The Tags table: its lines, and whether it stacks (each tag's name and readers on lines of their own). */
-    public record Table(List<Line> lines, boolean stacked) {
+    /** A table on the glass: its lines, whether it stacks (an entry's long cells on lines of their own), the width it was built for. */
+    public record Table(List<Line> lines, boolean stacked, int width) {
         public Table {
             lines = List.copyOf(lines);
         }
@@ -282,7 +315,20 @@ public final class DcsColumns {
         public int height() {
             return lines.size() * DialogColumns.PITCH + 4;
         }
+
+        /**
+         * The entry at {@code (x, y)} in the table's own coordinates (from its top left, as {@link #draw} places it at offset 0):
+         * every line of an entry, a stacked one's too, counts for it; -1 on the header, a note, or off the table.
+         */
+        public int entryAt(int x, int y) {
+            if (x < 0 || x >= width || y < 1) return -1;
+            int line = (y - 1) / DialogColumns.PITCH;
+            return line < lines.size() ? lines.get(line).entry() : -1;
+        }
     }
+
+    /** The band of the row pressed last (the Trends table's, for Remove): the accent, faint. */
+    public static final int SELECTED = 0x3379D6CE;
 
     /** The well the screen draws around the table ({@code Skin.well}): the room it takes across and down. */
     public static final int WELL_W = 8, WELL_H = 5;
@@ -292,12 +338,19 @@ public final class DcsColumns {
         return width - WELL_W;
     }
 
+    /**
+     * The forms of a sensor's ID ({@code SensorId.label}: two letters, a dash, four digits), one a prefix: the ID column is
+     * as wide as the widest, and a longer ID (an equipment channel's host label) wraps in it.
+     */
+    public static final List<String> SENSOR_IDS = List.of("PT-0000", "TT-0000", "FT-0000", "LT-0000", "ST-0000", "XA-0000", "AT-0000", "JT-0000");
+
     /** The least width of the Name and Read by columns side by side; narrower, the table stacks. */
     public static final int NAME_MIN = 60;
 
     /**
      * The Tags table on the glass, {@code width} wide: the header ID, Name, Now, Quality, On, Read by, ruled under; a tag a
-     * line, its name and readers wrapped in their columns, its other cells on its first line; a tag without a signal in the
+     * line, its ID, name and readers wrapped in their columns (the ID column as wide as the widest sensor ID form,
+     * {@link #SENSOR_IDS}), its other cells on its first line; a tag without a signal in the
      * warning tone. Where a name's or a reader's word is wider than its column (or the two columns would be narrower than
      * {@link #NAME_MIN}), the table stacks: a tag's ID, Now, Quality and On on its first line, its name, then "Read by" and
      * its readers, across the glass. No text is cut.
@@ -306,8 +359,8 @@ public final class DcsColumns {
         String hId = t.get("control.dcs.column.id"), hName = t.get("control.dcs.column.name"), hNow = t.get("control.dcs.column.now"),
                 hQuality = t.get("control.dcs.column.quality"), hOn = t.get("control.dcs.column.on"), hRead = t.get("control.dcs.column.read_by");
         int id = m.width(hId), now = m.width(hNow), quality = m.width(hQuality), on = m.width(hOn);
+        for (var form : SENSOR_IDS) id = Math.max(id, m.width(form));
         for (var tag : page.tags()) {
-            id = Math.max(id, m.width(tag.id()));
             now = Math.max(now, m.width(tag.now()));
             quality = Math.max(quality, m.width(tag.quality()));
             on = Math.max(on, m.width(tag.on()));
@@ -315,7 +368,9 @@ public final class DcsColumns {
         int left = 3, right = width - 3, space = 8;
         int rest = right - left - id - now - quality - on - 5 * space;
         int name = rest * 11 / 20, read = rest - name;
-        boolean stacked = name < NAME_MIN || read < NAME_MIN || page.tags().stream()
+        int idWidth = id;
+        boolean idsFit = page.tags().stream().allMatch(tag -> widestWord(tag.id(), m) <= idWidth);
+        boolean stacked = name < NAME_MIN || read < NAME_MIN || !idsFit || page.tags().stream()
                 .anyMatch(tag -> widestWord(tag.name(), m) > name || widestWord(tag.readBy(), m) > read);
         var lines = new ArrayList<Line>();
         if (!stacked) {
@@ -326,17 +381,18 @@ public final class DcsColumns {
                     new Cell(hOn, xOn, Palette.MUTED), new Cell(hRead, xRead, Palette.MUTED)), -1, true));
             for (int e = 0; e < page.tags().size(); e++) {
                 var tag = page.tags().get(e);
-                int text = tag.signal() ? Palette.TEXT : Palette.WARN, value = tag.signal() ? Palette.ACCENT : Palette.WARN;
+                int text = tone(tag, Palette.TEXT), value = tone(tag, Palette.ACCENT);
+                var ids = m.wrap(tag.id(), id);
                 var names = m.wrap(tag.name(), name);
                 var readers = m.wrap(tag.readBy(), read);
-                for (int i = 0; i < Math.max(names.size(), readers.size()); i++) {
+                for (int i = 0; i < Math.max(ids.size(), Math.max(names.size(), readers.size())); i++) {
                     var cells = new ArrayList<Cell>();
-                    if (i == 0) cells.add(new Cell(tag.id(), left, value));
+                    if (i < ids.size()) cells.add(new Cell(ids.get(i), left, value));
                     if (i < names.size()) cells.add(new Cell(names.get(i), xName, text));
                     if (i == 0) {
                         cells.add(new Cell(tag.now(), xNow + now - m.width(tag.now()), value));
                         cells.add(new Cell(tag.quality(), xQuality, text));
-                        cells.add(new Cell(tag.on(), xOn, tag.signal() ? Palette.MUTED : Palette.WARN));
+                        cells.add(new Cell(tag.on(), xOn, tone(tag, Palette.MUTED)));
                     }
                     if (i < readers.size()) cells.add(new Cell(readers.get(i), xRead, text));
                     lines.add(new Line(cells, e, false));
@@ -345,16 +401,18 @@ public final class DcsColumns {
         } else {
             // Stacked: the short cells on the tag's first line, its name and its readers across the glass under it.
             int xNow = left + id + space, xQuality = xNow + now + space, xOn = xQuality + quality + space;
-            boolean fits = xOn + on <= right;
+            boolean fits = xOn + on <= right && idsFit;
             lines.add(new Line(fits ? List.of(new Cell(hId, left, Palette.MUTED), new Cell(hNow, xNow + now - m.width(hNow), Palette.MUTED),
                     new Cell(hQuality, xQuality, Palette.MUTED), new Cell(hOn, xOn, Palette.MUTED)) : List.of(new Cell(hId, left, Palette.MUTED)), -1, true));
             for (int e = 0; e < page.tags().size(); e++) {
                 var tag = page.tags().get(e);
-                int text = tag.signal() ? Palette.TEXT : Palette.WARN, value = tag.signal() ? Palette.ACCENT : Palette.WARN;
-                if (fits)
-                    lines.add(new Line(List.of(new Cell(tag.id(), left, value), new Cell(tag.now(), xNow + now - m.width(tag.now()), value),
-                            new Cell(tag.quality(), xQuality, text), new Cell(tag.on(), xOn, tag.signal() ? Palette.MUTED : Palette.WARN)), e, false));
-                else
+                int text = tone(tag, Palette.TEXT), value = tone(tag, Palette.ACCENT);
+                if (fits) {
+                    var ids = m.wrap(tag.id(), id);
+                    lines.add(new Line(List.of(new Cell(ids.getFirst(), left, value), new Cell(tag.now(), xNow + now - m.width(tag.now()), value),
+                            new Cell(tag.quality(), xQuality, text), new Cell(tag.on(), xOn, tone(tag, Palette.MUTED))), e, false));
+                    for (var part : ids.subList(1, ids.size())) lines.add(new Line(List.of(new Cell(part, left, value)), e, false));
+                } else
                     for (var part : m.wrap(String.join("  ", tag.id(), tag.now(), tag.quality(), tag.on()), right - left))
                         lines.add(new Line(List.of(new Cell(part, left, value)), e, false));
                 for (var part : m.wrap(tag.name(), right - left)) lines.add(new Line(List.of(new Cell(part, left, text)), e, false));
@@ -365,7 +423,209 @@ public final class DcsColumns {
         if (page.tags().isEmpty())
             for (var part : m.wrap(t.get(page.total() == 0 ? "control.dcs.tags.none" : "control.dcs.tags.no_match"), right - left))
                 lines.add(new Line(List.of(new Cell(part, left, Palette.MUTED)), -1, false));
-        return new Table(lines, stacked);
+        return new Table(lines, stacked, width);
+    }
+
+    /** A tag's tone where it would be {@code tone}: muted where it is (the picker's plotted reading), the warning tone without a signal. */
+    private static int tone(Tag tag, int tone) {
+        return tag.muted() ? Palette.MUTED : tag.signal() ? tone : Palette.WARN;
+    }
+
+    // ---- The Trends page (brief 11) ----
+
+    /** The lines' colours, in order: line 1 teal, 2 yellow, 3 blue, 4 lilac, then lime, pale yellow, tan, periwinkle; never red. */
+    public static final List<Integer> TREND_COLOURS = List.of(Palette.TEAL, Palette.YELLOW, 0xFF5AA9E6, 0xFFC792EA, 0xFFA6E22E, 0xFFF2E36B,
+            0xFFC4A07A, 0xFF9DB4FF);
+
+    /**
+     * A plotted reading as the Trends table shows it, its texts in the display units: its ID, name, value now, whether it has
+     * a signal now, its value at each point ({@code at}, null for a gap), its least and most over the span, and its equipment.
+     */
+    public record Pen(String id, String name, String now, boolean signal, List<String> at, String least, String most, String on) {
+        public Pen {
+            at = java.util.Collections.unmodifiableList(new ArrayList<>(at));
+        }
+    }
+
+    /**
+     * The Trends table on the glass, {@code width} wide: the header (the line's number), ID, Name, Now, At the cursor, Least,
+     * Most, On, ruled under; a reading a line in its line's colour ({@link #TREND_COLOURS}), its ID and name wrapped in their
+     * columns, its other cells on its first line, the numbers right-aligned, At the cursor its value at point {@code cursor}
+     * (empty where the cursor is off the plot, -1). The columns take the widest text of every point, so the cursor moves no
+     * column. Where a name's word or an ID's is wider than its column, or the name narrower than {@link #NAME_MIN}, the table
+     * stacks: number, ID and name on a reading's first line, the numbers and On on the next, under a second header line. No text
+     * is cut. With no reading, {@code empty} on the glass.
+     */
+    public static Table trendTable(List<Pen> pens, int cursor, String empty, int width, Measure m, HeatControlColumn.Texts t) {
+        String hId = t.get("control.dcs.column.id"), hName = t.get("control.dcs.column.name"), hNow = t.get("control.dcs.column.now"),
+                hAt = t.get("control.dcs.column.cursor"), hLeast = t.get("control.dcs.column.least"), hMost = t.get("control.dcs.column.most"),
+                hOn = t.get("control.dcs.column.on");
+        int num = m.width(String.valueOf(Math.max(1, pens.size()))), id = m.width(hId), now = m.width(hNow), at = m.width(hAt),
+                least = m.width(hLeast), most = m.width(hMost), on = m.width(hOn);
+        for (var form : SENSOR_IDS) id = Math.max(id, m.width(form));
+        for (var p : pens) {
+            now = Math.max(now, m.width(p.now()));
+            for (var a : p.at()) if (a != null) at = Math.max(at, m.width(a));
+            least = Math.max(least, m.width(p.least()));
+            most = Math.max(most, m.width(p.most()));
+            on = Math.max(on, m.width(p.on()));
+        }
+        int left = 3, right = width - 3, space = 8;
+        int name = right - left - num - id - now - at - least - most - on - 7 * space;
+        int idWidth = id, nameWidth = name;
+        boolean idsFit = pens.stream().allMatch(p -> widestWord(p.id(), m) <= idWidth);
+        boolean stacked = name < NAME_MIN || !idsFit || pens.stream().anyMatch(p -> widestWord(p.name(), m) > nameWidth);
+        var lines = new ArrayList<Line>();
+        int xId = left + num + space, xName = xId + id + space;
+        if (!stacked) {
+            int xNow = xName + name + space, xAt = xNow + now + space, xLeast = xAt + at + space, xMost = xLeast + least + space,
+                    xOn = xMost + most + space;
+            lines.add(new Line(List.of(new Cell(hId, xId, Palette.MUTED), new Cell(hName, xName, Palette.MUTED),
+                    right(hNow, xNow, now, Palette.MUTED, m), right(hAt, xAt, at, Palette.MUTED, m), right(hLeast, xLeast, least, Palette.MUTED, m),
+                    right(hMost, xMost, most, Palette.MUTED, m), new Cell(hOn, xOn, Palette.MUTED)), -1, true));
+            for (int e = 0; e < pens.size(); e++) {
+                var p = pens.get(e);
+                int colour = TREND_COLOURS.get(e % TREND_COLOURS.size());
+                var ids = m.wrap(p.id(), id);
+                var names = m.wrap(p.name(), name);
+                for (int i = 0; i < Math.max(ids.size(), names.size()); i++) {
+                    var cells = new ArrayList<Cell>();
+                    if (i == 0) cells.add(new Cell(String.valueOf(e + 1), left, colour));
+                    if (i < ids.size()) cells.add(new Cell(ids.get(i), xId, colour));
+                    if (i < names.size()) cells.add(new Cell(names.get(i), xName, colour));
+                    if (i == 0) {
+                        cells.add(right(p.now(), xNow, now, p.signal() ? colour : Palette.WARN, m));
+                        String a = cursorText(p, cursor);
+                        if (!a.isEmpty()) cells.add(right(a, xAt, at, colour, m));
+                        cells.add(right(p.least(), xLeast, least, colour, m));
+                        cells.add(right(p.most(), xMost, most, colour, m));
+                        cells.add(new Cell(p.on(), xOn, colour));
+                    }
+                    lines.add(new Line(cells, e, false));
+                }
+            }
+        } else {
+            // Stacked: number, ID and name on the first line; the numbers and On under them, from the ID's place.
+            int xNow = xId, xAt = xNow + now + space, xLeast = xAt + at + space, xMost = xLeast + least + space, xOn = xMost + most + space;
+            boolean fits = xOn + on <= right && idsFit;
+            int nameRoom = Math.max(1, right - xName);
+            lines.add(new Line(List.of(new Cell(hId, xId, Palette.MUTED), new Cell(hName, idsFit ? xName : xId, Palette.MUTED)), -1, false));
+            lines.add(new Line(fits ? List.of(right(hNow, xNow, now, Palette.MUTED, m), right(hAt, xAt, at, Palette.MUTED, m),
+                    right(hLeast, xLeast, least, Palette.MUTED, m), right(hMost, xMost, most, Palette.MUTED, m), new Cell(hOn, xOn, Palette.MUTED))
+                    : List.of(), -1, true));
+            for (int e = 0; e < pens.size(); e++) {
+                var p = pens.get(e);
+                int colour = TREND_COLOURS.get(e % TREND_COLOURS.size());
+                if (idsFit) {
+                    var ids = m.wrap(p.id(), id);
+                    var names = m.wrap(p.name(), nameRoom);
+                    for (int i = 0; i < Math.max(ids.size(), names.size()); i++) {
+                        var cells = new ArrayList<Cell>();
+                        if (i == 0) cells.add(new Cell(String.valueOf(e + 1), left, colour));
+                        if (i < ids.size()) cells.add(new Cell(ids.get(i), xId, colour));
+                        if (i < names.size()) cells.add(new Cell(names.get(i), xName, colour));
+                        lines.add(new Line(cells, e, false));
+                    }
+                } else {
+                    var parts = m.wrap(p.id() + "  " + p.name(), right - xId);
+                    for (int i = 0; i < parts.size(); i++) {
+                        var cells = new ArrayList<Cell>();
+                        if (i == 0) cells.add(new Cell(String.valueOf(e + 1), left, colour));
+                        cells.add(new Cell(parts.get(i), xId, colour));
+                        lines.add(new Line(cells, e, false));
+                    }
+                }
+                String a = cursorText(p, cursor);
+                if (fits) {
+                    var cells = new ArrayList<Cell>();
+                    cells.add(right(p.now(), xNow, now, p.signal() ? colour : Palette.WARN, m));
+                    if (!a.isEmpty()) cells.add(right(a, xAt, at, colour, m));
+                    cells.add(right(p.least(), xLeast, least, colour, m));
+                    cells.add(right(p.most(), xMost, most, colour, m));
+                    cells.add(new Cell(p.on(), xOn, colour));
+                    lines.add(new Line(cells, e, false));
+                } else {
+                    // Too narrow for the columns: each value after its header, wrapped across the glass, the cursor's line kept.
+                    var text = String.join("  ", hNow + " " + p.now(), hAt + " " + (a.isEmpty() ? "—" : a), hLeast + " " + p.least(),
+                            hMost + " " + p.most(), hOn + " " + p.on());
+                    for (var part : m.wrap(text, right - xId)) lines.add(new Line(List.of(new Cell(part, xId, colour)), e, false));
+                }
+            }
+        }
+        if (pens.isEmpty())
+            for (var part : m.wrap(empty, right - left)) lines.add(new Line(List.of(new Cell(part, left, Palette.MUTED)), -1, false));
+        return new Table(lines, stacked, width);
+    }
+
+    private static Cell right(String text, int x, int column, int colour, Measure m) {
+        return new Cell(text, x + column - m.width(text), colour);
+    }
+
+    private static String cursorText(Pen p, int cursor) {
+        if (cursor < 0 || cursor >= p.at().size()) return "";
+        var a = p.at().get(cursor);
+        return a == null ? "—" : a;
+    }
+
+    /**
+     * The Trends page's rows, {@code width} wide: its status ({@code status}, in {@code tone}: how many readings it plots over
+     * which span, or the answer to the last edit), the span keys ({@code trends:span:<ordinal>}, display keys, the shown one
+     * latched) and, for an editor, "Add a reading" ({@code trends:add}, off with its reason at {@code plotted} = 8) and
+     * "Remove" ({@code trends:remove}, on where a row is pressed, {@code selected}); then a gap {@code plotHeight} high where the
+     * screen draws the plot on the glass, and a gap where it draws the table ({@code table} built {@link #tableWidth} wide).
+     */
+    public static List<Column.Row> trends(String status, int tone, int span, int plotted, boolean selected, boolean editor, Table table, int plotHeight,
+                                          int width, Measure m, HeatControlColumn.Texts t) {
+        var keys = new ArrayList<Column.Button>();
+        for (int i = 0; i < SPAN_SECONDS.size(); i++) {
+            String text = com.wormzjl.icheme.client.gui.control.TrendPlot.duration(SPAN_SECONDS.get(i), t);
+            keys.add(new Column.Button("trends:span:" + i, text, true, t.get("control.dcs.trends.span.hint", text), i == span, true));
+        }
+        if (editor) {
+            boolean full = plotted >= TRENDS;
+            keys.add(new Column.Button("trends:add", t.get("control.dcs.trends.add"), !full,
+                    t.get(full ? "control.dcs.trends.add.full" : "control.dcs.trends.add.hint", TRENDS)));
+            keys.add(new Column.Button("trends:remove", t.get("control.dcs.trends.remove"), selected,
+                    t.get(selected ? "control.dcs.trends.remove.hint" : "control.dcs.trends.remove.none")));
+        }
+        var rows = new ArrayList<Column.Row>();
+        rows.add(new Column.Paragraph(status, tone, null));
+        rows.addAll(keyRows(keys, width, m));
+        rows.add(new Column.Gap(plotHeight + WELL_H));
+        rows.add(new Column.Gap(table.height() + WELL_H));
+        return List.copyOf(rows);
+    }
+
+    /** The most readings a console plots (the server's {@code ControlFacts.Panel.TRENDS}). */
+    public static final int TRENDS = 8;
+    /** The spans' lengths in seconds of play, in the order of {@code DcsView.Span}: 5 minutes, 30 minutes, 2 hours. */
+    public static final List<Integer> SPAN_SECONDS = List.of(300, 1800, 7200);
+    /** The seconds of play a point stands for, per span: 5, 10 and 30 (one cadence's sample, the mean of 2, of 6). */
+    public static final List<Integer> POINT_SECONDS = List.of(5, 10, 30);
+
+    /** The plot's height in a console {@code height} high: 96 at the design height 254, half of what is more, never under 80 nor over 200. */
+    public static int plotHeight(int height) {
+        return Math.clamp(com.wormzjl.icheme.client.gui.control.TrendPlot.HEIGHT + (height - 254) / 2,
+                com.wormzjl.icheme.client.gui.control.TrendPlot.MIN_HEIGHT, 200);
+    }
+
+    /**
+     * The Trends page's reading picker (brief 11): the line "Press a reading to plot it", the Back key ({@code trends:back}),
+     * then the Tags page's rows ({@link #tags}) as the Tags tab builds them; a press on a table row plots that reading.
+     */
+    public static List<Column.Row> picker(Tags page, Table table, int width, Measure m, HeatControlColumn.Texts t) {
+        var rows = new ArrayList<Column.Row>();
+        rows.add(new Column.Paragraph(t.get("control.dcs.trends.pick"), Palette.TEXT, null));
+        rows.add(new Column.Buttons(List.of(new Column.Button("trends:back", t.get("control.back"), true, t.get("control.dcs.trends.back.hint")))));
+        rows.addAll(tags(page, table, width, m, t));
+        return List.copyOf(rows);
+    }
+
+    /** The status line of the Trends page: how many readings it plots, over which span, a point every how many seconds. */
+    public static String trendStatus(int plotted, int span, HeatControlColumn.Texts t) {
+        String last = com.wormzjl.icheme.client.gui.control.TrendPlot.duration(SPAN_SECONDS.get(span), t);
+        if (plotted == 0) return t.get("control.dcs.trends.status.none", last);
+        return t.get(plotted == 1 ? "control.dcs.trends.status.one" : "control.dcs.trends.status", plotted, last, POINT_SECONDS.get(span));
     }
 
     private static int widestWord(String text, Measure m) {
@@ -409,6 +669,13 @@ public final class DcsColumns {
     public static Column.@Nullable Placed tableGap(Column column) {
         for (var p : column.rows()) if (p.row() instanceof Column.Gap) return p;
         return null;
+    }
+
+    /** The rows' gaps in order: the Trends page's plot, then its table. */
+    public static List<Column.Placed> gaps(Column column) {
+        var gaps = new ArrayList<Column.Placed>();
+        for (var p : column.rows()) if (p.row() instanceof Column.Gap) gaps.add(p);
+        return List.copyOf(gaps);
     }
 
     // ---- The find text and the list it gives ----
@@ -476,10 +743,16 @@ public final class DcsColumns {
      * glass's band, the header ruled under. The caller clips to {@code box}.
      */
     public static void draw(Canvas c, Table table, Rect box, int offset) {
+        draw(c, table, box, offset, -1);
+    }
+
+    /** As {@link #draw(Canvas, Table, Rect, int)}, entry {@code selected}'s lines on the accent's band (the row pressed last). */
+    public static void draw(Canvas c, Table table, Rect box, int offset, int selected) {
         int y = box.y() + 2 - offset;
         for (var line : table.lines()) {
             if (y + DialogColumns.PITCH > box.y() && y < box.bottom()) {
-                if (line.entry() % 2 == 1) c.fill(box.x(), y - 1, box.right(), y + DialogColumns.PITCH - 1, DialogColumns.BAND);
+                if (line.entry() >= 0 && line.entry() == selected) c.fill(box.x(), y - 1, box.right(), y + DialogColumns.PITCH - 1, SELECTED);
+                else if (line.entry() % 2 == 1) c.fill(box.x(), y - 1, box.right(), y + DialogColumns.PITCH - 1, DialogColumns.BAND);
                 for (var cell : line.cells()) c.text(cell.text(), box.x() + cell.x(), y, cell.colour());
                 if (line.header()) c.hLine(box.x() + 2, box.right() - 2, y + 10, Palette.LINE);
             }

@@ -72,6 +72,9 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     private com.wormzjl.icheme.runtime.control.DcsView.TagKind tagKind = com.wormzjl.icheme.runtime.control.DcsView.TagKind.ALL;
     private String tagFind = "";
     private int tagPage;
+    /** The Trends page's span and whether its reading picker is open (brief 11). */
+    private com.wormzjl.icheme.runtime.control.DcsView.Span trendSpan = com.wormzjl.icheme.runtime.control.DcsView.Span.FIVE_MINUTES;
+    private boolean picking;
 
     public com.wormzjl.icheme.runtime.control.DcsView.Tab dcsTab() {
         return dcsTab;
@@ -89,8 +92,19 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
         return tagPage;
     }
 
-    public void dcs(com.wormzjl.icheme.runtime.control.DcsView.Tab tab, com.wormzjl.icheme.runtime.control.DcsView.TagKind kind, String find, int page) {
+    public com.wormzjl.icheme.runtime.control.DcsView.Span trendSpan() {
+        return trendSpan;
+    }
+
+    public boolean picking() {
+        return picking;
+    }
+
+    public void dcs(com.wormzjl.icheme.runtime.control.DcsView.Tab tab, com.wormzjl.icheme.runtime.control.DcsView.TagKind kind, String find, int page,
+                    com.wormzjl.icheme.runtime.control.DcsView.Span span, boolean picking) {
         dcsTab = java.util.Objects.requireNonNull(tab);
+        trendSpan = java.util.Objects.requireNonNull(span);
+        this.picking = picking;
         tagKind = java.util.Objects.requireNonNull(kind);
         tagFind = com.wormzjl.icheme.runtime.control.DcsView.find(find);
         tagPage = Math.max(0, page);

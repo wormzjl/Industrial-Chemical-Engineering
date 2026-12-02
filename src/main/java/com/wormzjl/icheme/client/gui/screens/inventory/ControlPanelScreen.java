@@ -6,6 +6,7 @@ import com.wormzjl.icheme.client.gui.common.kit.*;
 import com.wormzjl.icheme.network.AssemblyNetwork;
 import com.wormzjl.icheme.network.ControlNetwork;
 import com.wormzjl.icheme.client.gui.control.ProgramUnits;
+import com.wormzjl.icheme.client.gui.control.TrendPlot;
 import com.wormzjl.icheme.science.control.Dimension;
 import com.wormzjl.icheme.runtime.control.*;
 import com.wormzjl.icheme.runtime.fluid.ConverterUnit;
@@ -42,6 +43,23 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     // (Open); the Equipment tab's page while another tab shows; the Tags page's kind, find text and page as the player set
     // them, and the list as the last view gave it; the frame; the faceplates' pushes waiting for their answer.
     private DcsView.Tab tab = DcsView.Tab.LOOPS;
+    /** The Trends page's span and whether its reading picker is open (brief 11). */
+    private DcsView.Span span = DcsView.Span.FIVE_MINUTES;
+    private boolean picking;
+    // The Trends page as the last view gave it and the console's revision; the readings last sent while their edits wait
+    // (null with none waiting), the edits waiting, the answer to the last refused one; the table's row pressed last; the
+    // point under the pointer (read each frame, outside the signature); the plot's and the table's glass as last drawn.
+    private CompoundTag trendView = new CompoundTag();
+    private long trendRevision;
+    private @org.jetbrains.annotations.Nullable List<UUID> trendDraft;
+    private final Set<Long> submittedTrends = new HashSet<>();
+    private String trendReply = "";
+    private int selectedTrend = -1, trendCursor = -1;
+    private @org.jetbrains.annotations.Nullable Rect plotBox, trendBox, tagBox;
+    private DcsColumns.Table trendTable;
+    private CompoundTag pensFor;
+    private ProgramUnits pensUnits;
+    private List<DcsColumns.Pen> pens = List.of();
     private boolean open;
     private String equipmentPage = "loop", find = "";
     private int kind, requestedTagPage, tagPage, tagPages = 1, tagCount, tagTotal, tagSilent;
@@ -645,6 +663,21 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 yield List.of(DcsColumns.tags(view, table, width, m, T));
             }
             case ALARMS -> List.of(alarmRows());
+            case TRENDS -> {
+                int width = frame.wide().w();
+                if (picking && menu.player().mayBuild()) {
+                    var view = tagView();
+                    table = DcsColumns.table(view, DcsColumns.tableWidth(width), m, T);
+                    yield List.of(DcsColumns.picker(view, table, width, m, T));
+                }
+                trendTable = trendTable(trendCursor, m);
+                boolean answered = !trendReply.isBlank() && submittedTrends.isEmpty();
+                String status = !submittedTrends.isEmpty() ? tr("control.pending") : answered ? trendReply
+                        : DcsColumns.trendStatus(plotted().size(), span.ordinal(), T);
+                yield List.of(DcsColumns.trends(status, answered ? Palette.WARN : Palette.MUTED, span.ordinal(), plotted().size(),
+                        selectedTrend >= 0 && selectedTrend < plotted().size(), menu.player().mayBuild(), trendTable,
+                        DcsColumns.plotHeight(frame.height()), width, m, T));
+            }
             case EQUIPMENT -> {
                 var list = new ArrayList<>(columnRows());
                 list.addAll(converterRows());
@@ -772,6 +805,70 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         return out;
     }
 
+    /** The readings the Trends page plots: those last sent while their edit waits, else the view's. */
+    private List<UUID> plotted() {
+        if (trendDraft != null) return trendDraft;
+        var out = new ArrayList<UUID>();
+        for (var r : tags(trendView, "readings")) if (r.hasUUID("instance")) out.add(r.getUUID("instance"));
+        return out;
+    }
+
+    /** The Trends table at point {@code cursor}, the page's width. */
+    private DcsColumns.Table trendTable(int cursor, com.wormzjl.icheme.client.gui.common.kit.Measure m) {
+        return DcsColumns.trendTable(pens(), cursor, tr(menu.player().mayBuild() ? "control.dcs.trends.empty.editor" : "control.dcs.trends.empty.reader"),
+                DcsColumns.tableWidth(frame.wide().w()), m, T);
+    }
+
+    /** The plotted readings in the client's units, made again only when a view or the units change (a point's text each). */
+    private List<DcsColumns.Pen> pens() {
+        var u = units();
+        if (pensFor == trendView && u.equals(pensUnits)) return pens;
+        var out = new ArrayList<DcsColumns.Pen>();
+        for (var r : tags(trendView, "readings")) {
+            var dim = dimension(r.getString("unit"));
+            boolean state = r.getString("kind").equals("ALARM"), has = r.contains("value", Tag.TAG_DOUBLE);
+            java.util.function.DoubleFunction<String> text = v -> state ? tr(v != 0 ? "control.dcs.raised" : "control.dcs.clear")
+                    : (ProgramUnits.number(u.display(v, dim)) + " " + u.symbol(dim)).strip();
+            var at = new ArrayList<String>();
+            for (float v : points(r)) at.add(Float.isNaN(v) ? null : text.apply(v));
+            String least = !r.contains("least") ? "—" : state ? text.apply(r.getFloat("least")) : ProgramUnits.number(u.display(r.getFloat("least"), dim));
+            String most = !r.contains("most") ? "—" : state ? text.apply(r.getFloat("most")) : ProgramUnits.number(u.display(r.getFloat("most"), dim));
+            String on = r.getString("on");
+            boolean gone = !r.contains("id");
+            out.add(new DcsColumns.Pen(gone ? "—" : r.getString("id"), gone ? tr("control.dcs.trends.gone") : r.getString("name"),
+                    has ? text.apply(r.getDouble("value")) : "—", DcsView.signal(r), at, least, most, on.isBlank() ? tr("control.dcs.pipe") : on));
+        }
+        pensFor = trendView;
+        pensUnits = u;
+        pens = List.copyOf(out);
+        return pens;
+    }
+
+    /** A plotted reading's points, oldest first, in SI; {@code NaN} a gap. */
+    private static float[] points(CompoundTag r) {
+        var bits = r.getIntArray("points");
+        var out = new float[bits.length];
+        for (int i = 0; i < bits.length; i++) out[i] = Float.intBitsToFloat(bits[i]);
+        return out;
+    }
+
+    /** Sends the console's readings {@code readings} (brief 11): pending until the server's answer, further edits taken meanwhile. */
+    private void sendTrends(List<UUID> readings) {
+        if (!menu.player().mayBuild()) return;
+        long request = ++requestSequence;
+        submittedTrends.add(request);
+        trendDraft = List.copyOf(readings);
+        trendReply = "";
+        ControlNetwork.trends(menu.containerId, request, trendRevision, readings);
+    }
+
+    /** What decides the Trends page's rows and widgets: the cursor left out. */
+    private String trendShape() {
+        if (frame == null) return "";
+        return span + ":" + picking + ":" + plotted() + ":" + selectedTrend + ":" + submittedTrends.isEmpty() + ":" + trendReply + ":"
+                + tags(trendView, "readings").size() + ":" + trendTable(-1, GuiCanvas.measure(font)).height();
+    }
+
     /** The Tags table's height at the page's width: the page keys under it stand where it ends. */
     private int tagShape() {
         return frame == null ? 0 : DcsColumns.table(tagView(), DcsColumns.tableWidth(frame.wide().w()), GuiCanvas.measure(font), T).height();
@@ -790,8 +887,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             quality = tr("control.dcs.quality." + (!has || quality.isEmpty() ? "unavailable" : quality.toLowerCase(Locale.ROOT)));
             var readers = t.getList("readBy", Tag.TAG_STRING).stream().map(Tag::getAsString).toList();
             String on = t.getString("on");
+            boolean plottedHere = tab == DcsView.Tab.TRENDS && picking && t.hasUUID("instance") && plotted().contains(t.getUUID("instance"));
             list.add(new DcsColumns.Tag(t.getString("id"), t.getString("name"), now, quality, DcsView.signal(t), on.isBlank() ? tr("control.dcs.pipe") : on,
-                    readers.isEmpty() ? "—" : String.join(", ", readers)));
+                    readers.isEmpty() ? "—" : String.join(", ", readers), plottedHere));
         }
         return new DcsColumns.Tags(list, kind, tagPage, requestedTagPage, tagPages, tagCount, tagTotal, tagSilent);
     }
@@ -801,7 +899,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         if (menu.dcs()) {
             sentKind = kind;
             sentFind = find;
-            ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage, tab.ordinal(), kind, find, requestedTagPage);
+            ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage, tab.ordinal(), kind, find, requestedTagPage, span.ordinal(), picking);
         }
         else ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage);
     }
@@ -813,6 +911,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     private void receiveCommandResults() {
         for (var result : menu.commands().take()) {
             if (program.answer(result)) continue;
+            if (submittedTrends.remove(result.sequence())) {
+                if (!ColumnCommands.APPLIED.equals(result.text())) trendReply = result.text();
+                if (submittedTrends.isEmpty()) trendDraft = null;
+                continue;
+            }
             var pressed = submittedPresses.remove(result.sequence());
             if (pressed != null) {
                 var d = drafts.get(pressed);
@@ -867,6 +970,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             tagPages = Math.max(1, view.getInt("tagPages"));
             tagCount = view.getInt("tagCount");
         }
+        if (view.contains("trends", Tag.TAG_COMPOUND)) {
+            trendView = view.getCompound("trends");
+            trendRevision = trendView.getLong("revision");
+            if (selectedTrend >= tags(trendView, "readings").size()) selectedTrend = -1;
+        }
         if (view.contains("tagTotal")) {
             tagTotal = view.getInt("tagTotal");
             tagSilent = view.getInt("tagSilent");
@@ -902,7 +1010,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         layout = ControlColumns.layout(width, height, menu.dcs());
         if (menu.dcs()) {
             // A console follows the window in whole faceplate columns (brief 10); its tour reads the frame as a layout.
-            frame = DcsColumns.frame(width, height);
+            frame = DcsColumns.frame(width, height, GuiCanvas.measure(font), T);
             layout = new ControlColumns.Layout(frame.width(), frame.height(), false, null, List.of(frame.wide()), frame.bar());
         }
         if (page.equals("program")) {
@@ -1053,7 +1161,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 + "/" + converterPending() + "/" + loopPending(selected) + "/" + menu.player().mayBuild()
                 + "/" + (page.equals("program") ? program.signature() : ControlProgramPage.runs(selected()) + ":" + program.simpleNote())
                 + "/" + (menu.dcs() ? tab + ":" + open + ":" + kind + ":" + requestedTagPage + ":" + tagPage + ":" + tagPages
-                        + ":" + (tab == DcsView.Tab.LOOPS && !open ? faceShape() : "") + ":" + (tab == DcsView.Tab.TAGS ? tagShape() : "") : "");
+                        + ":" + (tab == DcsView.Tab.LOOPS && !open ? faceShape() : "") + ":" + (tab == DcsView.Tab.TAGS || tab == DcsView.Tab.TRENDS && picking ? tagShape() : "")
+                        + ":" + (tab == DcsView.Tab.TRENDS ? trendShape() : "") : "");
     }
 
     private static List<Object> converterFields(CompoundTag view) {
@@ -1247,9 +1356,30 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             if (tab == DcsView.Tab.EQUIPMENT) equipmentPage = dcsUnit() ? page : "loop";
             tab = DcsView.Tab.valueOf(key.substring(4).toUpperCase(Locale.ROOT));
             open = false;
+            picking = false;
             page = tab == DcsView.Tab.EQUIPMENT ? equipmentPage : "loop";
             door.reset();
             browse();
+            return true;
+        }
+        if (key.startsWith("trends:span:")) {
+            span = DcsView.Span.of(Integer.parseInt(key.substring(12)));
+            browse();
+            return true;
+        }
+        if (key.equals("trends:add") || key.equals("trends:back")) {
+            picking = key.equals("trends:add") && menu.player().mayBuild() && plotted().size() < DcsColumns.TRENDS;
+            door.reset();
+            browse();
+            return true;
+        }
+        if (key.equals("trends:remove")) {
+            var list = new ArrayList<>(plotted());
+            if (selectedTrend >= 0 && selectedTrend < list.size()) {
+                list.remove(selectedTrend);
+                selectedTrend = -1;
+                sendTrends(list);
+            }
             return true;
         }
         if (key.startsWith("kind:")) {
@@ -1426,7 +1556,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     protected void containerTick() {
         super.containerTick();
         // One browse a burst of typing: the find text goes once it has stood unchanged a few ticks.
-        if (menu.dcs() && tab == DcsView.Tab.TAGS && DcsColumns.sendFind(find, ++findTicks, sentFind)) browse();
+        if (menu.dcs() && (tab == DcsView.Tab.TAGS || tab == DcsView.Tab.TRENDS && picking) && DcsColumns.sendFind(find, ++findTicks, sentFind)) browse();
         var priorPage = page;
         var priorPanel = selected;
         long priorColumn = column, priorConverter = converter;
@@ -1469,13 +1599,40 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             hovered = program.draw(canvas, x - leftPos, y - topPos);
             return;
         }
+        // The point under the pointer on the plot, read each frame: the cursor and the table's At the cursor follow it.
+        boolean trends = menu.dcs() && tab == DcsView.Tab.TRENDS && !picking;
+        int points = pens().isEmpty() ? 0 : pens().getFirst().at().size();
+        trendCursor = trends && plotBox != null && door.view().viewport().contains(x - leftPos, y - topPos)
+                ? TrendPlot.pointAt(plotBox, points, x - leftPos, y - topPos) : -1;
         door.placeAll(rows(), GuiCanvas.measure(font));
         hovered = door.draw(canvas, skin(), x - leftPos, y - topPos);
-        if (menu.dcs() && tab == DcsView.Tab.TAGS && table != null && !door.columns().isEmpty()) {
+        boolean tagsTable = menu.dcs() && (tab == DcsView.Tab.TAGS || tab == DcsView.Tab.TRENDS && picking);
+        tagBox = null;
+        if (tagsTable && table != null && !door.columns().isEmpty()) {
             var gap = DcsColumns.tableGap(door.column());
             if (gap != null) {
                 canvas.clip(door.view().viewport());
-                DcsColumns.draw(canvas, table, skin().well(canvas, door.view().onScreen(gap.rect())), 0);
+                tagBox = skin().well(canvas, door.view().onScreen(gap.rect()));
+                DcsColumns.draw(canvas, table, tagBox, 0);
+                canvas.unclip();
+            }
+        }
+        plotBox = trendBox = null;
+        if (trends && trendTable != null && !door.columns().isEmpty()) {
+            var gaps = DcsColumns.gaps(door.column());
+            if (gaps.size() == 2) {
+                var m = GuiCanvas.measure(font);
+                canvas.clip(door.view().viewport());
+                plotBox = skin().well(canvas, door.view().onScreen(gaps.get(0).rect()));
+                var lines = new ArrayList<TrendPlot.Line>();
+                var readings = tags(trendView, "readings");
+                for (int i = 0; i < readings.size(); i++)
+                    lines.add(new TrendPlot.Line(points(readings.get(i)), DcsColumns.TREND_COLOURS.get(i % DcsColumns.TREND_COLOURS.size())));
+                int seconds = DcsColumns.SPAN_SECONDS.get(span.ordinal());
+                TrendPlot.draw(canvas, plotBox, lines, TrendPlot.marks(seconds, T), trendCursor,
+                        trendCursor < 0 ? "" : TrendPlot.ago(TrendPlot.age(trendCursor, points, seconds), T), m);
+                trendBox = skin().well(canvas, door.view().onScreen(gaps.get(1).rect()));
+                DcsColumns.draw(canvas, trendTable, trendBox, 0, selectedTrend);
                 canvas.unclip();
             }
         }
@@ -1493,6 +1650,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         }
         // A choice first, then the door's bar: this screen's own order (DoorInput.press tries the bar first).
         double rx = x - leftPos, ry = y - topPos;
+        if (button == 0 && trendPress((int) Math.floor(rx), (int) Math.floor(ry))) return true;
         if (button == 0) {
             var action = door.action(rx, ry);
             if (action != null) {
@@ -1501,6 +1659,33 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             }
         }
         return door.press(rx, ry, button) || super.mouseClicked(x, y, button);
+    }
+
+    /**
+     * A press on a table of the Trends page (brief 11): in the picker, a reading not yet plotted is added and the picker closes
+     * (a plotted one does nothing); on the page, the row pressed is the one Remove takes.
+     */
+    private boolean trendPress(int x, int y) {
+        if (!menu.dcs() || tab != DcsView.Tab.TRENDS || !door.view().viewport().contains(x, y)) return false;
+        if (picking && tagBox != null && table != null && tagBox.contains(x, y)) {
+            int entry = table.entryAt(x - tagBox.x(), y - tagBox.y());
+            if (entry < 0 || entry >= tagList.size() || !tagList.get(entry).hasUUID("instance")) return true;
+            var id = tagList.get(entry).getUUID("instance");
+            var list = new ArrayList<>(plotted());
+            if (list.contains(id) || list.size() >= DcsColumns.TRENDS) return true;
+            list.add(id);
+            sendTrends(list);
+            picking = false;
+            door.reset();
+            browse();
+            return true;
+        }
+        if (!picking && trendBox != null && trendTable != null && trendBox.contains(x, y)) {
+            int entry = trendTable.entryAt(x - trendBox.x(), y - trendBox.y());
+            if (entry >= 0) selectedTrend = entry;
+            return true;
+        }
+        return false;
     }
 
     @Override
