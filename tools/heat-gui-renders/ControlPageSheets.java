@@ -110,6 +110,78 @@ final class ControlPageSheets {
         }
         valveSheets(out);
         driveSheets(out);
+        heatMoverSheets(out);
+    }
+
+    /**
+     * Sheet 15 (brief 9 step 6): a heat side's and an in-line pump's three tabs, Overview | Control | Program, at 464 by 254 and
+     * 320 by 240. The heat side's Overview is the exchanger page (ExchangerOverviewPrototypes.hosted) on its fitted shell side,
+     * and the tube side of an exchanger with no bypass, its tabs off; the pump's is FluidDeviceScreen's door column (DeviceColumn).
+     * Control and Program are the control panel screen on the host's own controller, titled by its kind.
+     */
+    static void heatMoverSheets(Path out) throws Exception {
+        for (var size : new int[][] {{464, 254}, {320, 240}}) {
+            int w = size[0], h = size[1];
+            String px = w + "x" + h;
+            SimulatorPrototypes.both(out, "15-heat-overview-" + px, w, h, (d, s) -> ExchangerOverviewPrototypes.hosted(d, true),
+                    "Sheet 15, shipped: an exchanger's fitted shell side at " + px + ", its own controller holding the bypass", List.of(
+                            "An exchanger side with its bypass fitted, an air cooler and a kettle's tubes gain Control and Program. The trim's own fields are the HAND values: they act again when the order goes."));
+            SimulatorPrototypes.both(out, "15-heat-no-bypass-" + px, w, h, (d, s) -> ExchangerOverviewPrototypes.hosted(d, false),
+                    "Sheet 15, shipped: the tube side of an exchanger with no bypass at " + px + ", its tabs off", List.of(
+                            "No actuator on this side: Control and Program are off, their hover saying why. A side a running column works shows the reserved hover the same way."));
+            var simple = ControlColumns.layout(w + 8, h + 8, false);
+            SimulatorPrototypes.both(out, "15-heat-control-" + px, simple.width(), simple.height(), (d, s) -> driveControl(d, "control.built_in.heat",
+                            new ControlColumns.View(true, "°C", "", false, "E-104 Shell outlet temperature", "45.2", "E-104 " + TEXTS.get(ProgramReadings.kindKey(ControlOutput.Kind.HEAT_OUTLET)),
+                                    TEXTS.get("control.mode." + ProgramPage.mode(List.of("AUTO"))) + ". CONTROLLING", false, ControlColumns.Variable.TEMPERATURE), "TIC-0104", "45.0"),
+                    "Sheet 15, shipped: the heat side's Control tab at " + px, List.of(
+                            "The side's own outlet temperature held through its bypass valves: the order is the trim's target, its low limit and manual share kept."));
+            SimulatorPrototypes.both(out, "15-heat-program-" + px, w, h, (d, s) -> page(d, heatProgram(), TEXTS.get("control.built_in.heat"), true),
+                    "Sheet 15, shipped: the heat side's Program tab at " + px, List.of(
+                            "Its handles: outlet temperature, duty and effort (0 to 1, the trim's share through the exchanger)."));
+            SimulatorPrototypes.both(out, "15-pump-overview-" + px, w, h, (d, s) -> pumpOverview(d),
+                    "Sheet 15, shipped: an in-line pump's Overview at " + px + ", its own controller holding its set flow", List.of(
+                            "An in-line pump or compressor that is no shaft unit's casing gains Control and Program; off, with a hover, while a running column works it. Its set flow here is the HAND value."));
+            SimulatorPrototypes.both(out, "15-pump-control-" + px, simple.width(), simple.height(), (d, s) -> driveControl(d, "control.built_in.pump",
+                            new ControlColumns.View(true, "%", "m", false, "L-0007 Hot tank level", "49.6", "P-0030 " + TEXTS.get(ProgramReadings.kindKey(ControlOutput.Kind.MOVER_FLOW)),
+                                    TEXTS.get("control.mode." + ProgramPage.mode(List.of("AUTO"))) + ". CONTROLLING", true, ControlColumns.Variable.LEVEL), "LIC-0030", "50.0"),
+                    "Sheet 15, shipped: the pump's Control tab at " + px, List.of(
+                            "A level held through the pump's set flow, by the valve's own balance with the pump's pipe as the actuator."));
+            SimulatorPrototypes.both(out, "15-pump-program-" + px, w, h, (d, s) -> page(d, pumpProgram(), TEXTS.get("control.built_in.pump"), true),
+                    "Sheet 15, shipped: the pump's Program tab at " + px, List.of(
+                            "Its handles: run and set flow."));
+        }
+    }
+
+    /** An in-line pump's Overview as FluidDeviceScreen draws it: title, the three tabs, the held status, the door column. */
+    static void pumpOverview(GuiPrototypes.Door d) {
+        d.title("Pump");
+        d.name("P-0030", true);
+        String[] tabs = {"fluid.overview", "fluid.control", "fluid.program"};
+        var slots = FluidGuiLayout.tabs(d.w, tabs.length);
+        for (int i = 0; i < tabs.length; i++)
+            d.skin.button(d.c, new Rect(slots.get(i).x(), 29, slots.get(i).width(), 18), TEXTS.get(tabs[i]), i == 0 ? Skin.Press.CURRENT : Skin.Press.REST, false);
+        d.status(TEXTS.get("fluid.held", "LIC-0030", "Running"), Palette.MUTED);
+        var in = new DeviceColumn.Input(TopologyCompiler.Kind.PUMP, true, true, true, "bar", "°C", "/s", DeviceColumn.Valve.NONE, null, false, null, null, List.of(),
+                GuiPrototypes.phases("volume", 0, 1, 0, 0), List.of(GuiPrototypes.meter("temperature", "25.0", "°C"), GuiPrototypes.meter("throughput", "4.80", "kg/s"),
+                GuiPrototypes.meter("pressure_rise", "1.86", "bar")), null, null);
+        GuiPrototypes.device(d, in, DeviceColumn.rows(in, GuiPrototypes.TEXTS), Map.of("volumeFlow", "0.0060", "maximumAddedPressure", "5.00"));
+        SimulatorPrototypes.unitFooter(d, "Apply");
+    }
+
+    /** The heat side's Program tab: the temperature loop on the side's own outlet handle, its hold selected. */
+    static Scene heatProgram() {
+        var d = ProgramTemplates.loop(TEMP, Dimension.TEMPERATURE, 318.15, ControlOutput.of(104, ControlOutput.Kind.HEAT_OUTLET), false);
+        var v = values(ProgramTemplates.PV, 318.35, Dimension.TEMPERATURE, ProgramTemplates.SP, 318.15, Dimension.TEMPERATURE, ProgramTemplates.HOLD, 318.15, Dimension.TEMPERATURE);
+        return new Scene("TIC-0104", d, d, v, true, ProgramTemplates.HOLD, null, ProgramPage.Page.PROGRAM, 0, 0, false,
+                TEXTS.get("control.mode.AUTO") + ". CONTROLLING. " + TEXTS.get(ProgramPage.KEY + "count", d.nodes().size(), Program.BUILT_IN_LIMIT), Palette.ACCENT, true);
+    }
+
+    /** The pump's Program tab: the level loop on the pump's set flow, its hold selected. */
+    static Scene pumpProgram() {
+        var d = ProgramTemplates.loop(LEVEL, Dimension.LEVEL_SHARE, 50, ControlOutput.of(30, ControlOutput.Kind.MOVER_FLOW), false);
+        var v = values(ProgramTemplates.PV, 49.6, Dimension.LEVEL_SHARE, ProgramTemplates.SP, 50, Dimension.LEVEL_SHARE, ProgramTemplates.HOLD, .0061, Dimension.VOLUME_FLOW);
+        return new Scene("LIC-0030", d, d, v, true, ProgramTemplates.HOLD, null, ProgramPage.Page.PROGRAM, 0, 0, false,
+                TEXTS.get("control.mode.AUTO") + ". CONTROLLING. " + TEXTS.get(ProgramPage.KEY + "count", d.nodes().size(), Program.BUILT_IN_LIMIT), Palette.ACCENT, true);
     }
 
     /**

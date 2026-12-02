@@ -36,6 +36,23 @@ class HeatMoverHostTest {
         assertEquals("gui.icheme.control.built_in", ControlService.deviceTitleKey(ControlOutputsTest.CONTROL_VALVE), "a valve's, as before");
     }
 
+    /** The words the hosted titles, the off tabs' hovers, the held status and the new handles show (step 6), in en_us. */
+    @Test
+    void theNewTitlesHoversAndHandlesHaveTheirWords() throws java.io.IOException {
+        com.google.gson.JsonObject lang;
+        try (var in = HeatMoverHostTest.class.getResourceAsStream("/assets/icheme/lang/en_us.json")) {
+            lang = com.google.gson.JsonParser.parseString(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+        }
+        for (var device : java.util.List.of(ControlOutputsTest.FITTED, ControlOutputsTest.PUMP, ControlOutputsTest.COMPRESSOR))
+            assertTrue(lang.has(ControlService.deviceTitleKey(device)), ControlService.deviceTitleKey(device));
+        for (var word : java.util.List.of("reserved_heat", "reserved_mover", "no_bypass"))
+            assertTrue(lang.has("gui.icheme.fluid.control." + word), word);
+        assertEquals("Held by %s: %s", lang.get("gui.icheme.fluid.held").getAsString());
+        for (var kind : ControlOutput.Kind.values())
+            if (kind.heat() || kind.mover())
+                assertTrue(lang.has("gui.icheme.control.program.output_kind." + kind.name().toLowerCase(java.util.Locale.ROOT)), kind.name());
+    }
+
     @Test
     void theHostsDisplayDataIsBounded() {
         assertEquals("", new FluidNetwork.HostData("", "").word());
