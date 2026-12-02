@@ -1,4 +1,7 @@
 import com.wormzjl.icheme.client.gui.common.DcsColumns;
+import com.wormzjl.icheme.client.gui.common.DeviceColumn;
+import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
+import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import com.wormzjl.icheme.client.gui.common.DialogColumns;
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
@@ -29,7 +32,8 @@ import java.util.Map;
  * unit example standing in for what a console reaches) as a {@code PlantSheet}, drawn through the shipped {@code PlantOverlay},
  * {@code PlantGlass} and {@code FlowsheetPanel}, at 944 by 524, 464 by 254 and 320 by 240, light and dark: nothing picked, a
  * controller, an instrument with its trend, an equipment, a column with Open page, a column's member (the reflux pump), a
- * placeholder tile, and a plant of 40 tiles fitted. The status line, the panel's data and the view follow {@code
+ * placeholder tile, and a plant of 40 tiles fitted. Brief 14 step 7 adds the panel's Open page, Outputs (one held, one by hand) and
+ * Add controller, a refusal of Open page on the status line, and a valve's page opened from the console with Back to console. The status line, the panel's data and the view follow {@code
  * ControlFlowsheetPage} (which needs the game's classes): the screen's own rules are restated here, the drawing is shipped code.
  * Run with {@code -Donly=dcs-flowsheet} through {@code ControlPrototypes}; the class path needs gson and the NeoForge merged jar
  * ({@code PlantSheet} names the game's NBT classes).
@@ -39,7 +43,7 @@ final class FlowsheetPageSheets {
 
     static final int[][] SIZES = {{944, 524}, {464, 254}, {320, 240}};
     static final HeatControlColumn.Texts T = ControlPageSheets.TEXTS;
-    static final List<String> CASES = List.of("nothing", "controller", "instrument", "equipment", "column", "member", "valve", "placeholder", "forty");
+    static final List<String> CASES = List.of("nothing", "controller", "instrument", "equipment", "column", "member", "valve", "placeholder", "forty", "refusal");
 
     static void render(Path out) throws Exception {
         for (var size : SIZES) {
@@ -56,9 +60,39 @@ final class FlowsheetPageSheets {
                             case "member" -> "a column's member picked (the reflux pump, unit 1 of 2)";
                             case "valve" -> "a column's valve picked (the reflux valve, a fitting)";
                             case "placeholder" -> "a placeholder tile picked (a column not assembled)";
+                            case "refusal" -> "Open page refused: its area is not loaded (P-101)";
                             default -> "a plant of 40 tiles, fitted";
                         }, List.of("Drawn by the shipped PlantOverlay, PlantGlass and FlowsheetPanel on the crude unit example as a PlantSheet. Names and values are illustrative."));
         }
+        // Brief 14: a valve's page opened from the console, Back to console in its footer, at the design size and the smallest window.
+        for (var size : new int[][]{{464, 254}, {320, 240}}) {
+            String px = size[0] + "x" + size[1];
+            SimulatorPrototypes.both(out, "16-shipped-device-back-" + px, size[0], size[1], (d, s) -> devicePage(d),
+                    "Sheet 16, shipped: a valve's page opened from the console at " + px + ", with Back to console",
+                    List.of("The shipped DeviceColumn and FluidGuiLayout.back: the key stands in the footer's gap where it fits, else on the row above at the right."));
+        }
+    }
+
+    /** FV-0031's page as FluidDeviceScreen draws it when opened from a console: its door, its footer with Back to console. */
+    static void devicePage(GuiPrototypes.Door d) {
+        var choices = List.of(new DeviceColumn.SensorChoice("FT-0012 / FLOW", null, true, "sensor:12"));
+        var in = new DeviceColumn.Input(Kind.VALVE, true, false, true, "bar", "°C", "/h", DeviceColumn.Valve.MASS_FLOW, new DeviceColumn.Opening(.42, "FIC-0101"),
+                false, null, null, DeviceColumn.sensors(choices, true, GuiPrototypes.TEXTS), GuiPrototypes.phases("volume", 0, 1, 0, 0),
+                List.of(GuiPrototypes.meter("temperature", "38.0", "°C"), GuiPrototypes.meter("inlet_pressure", "6.20", "bar"), GuiPrototypes.meter("throughput", "151.2", "t/h")));
+        d.name("FV-0031", true);
+        GuiPrototypes.device(d, in, Map.of());
+        // FluidDeviceScreen's footer: Close and Apply, Back to console by FluidGuiLayout.back, the four display keys.
+        d.skin.hDivider(d.c, 8, d.w - 8, d.h - 49);
+        var footer = FluidGuiLayout.footer(d.w);
+        int by = d.h - 27;
+        d.skin.button(d.c, new Rect(footer.get(0).x(), by, footer.get(0).width(), 18), T.get("fluid.close"), Skin.Press.REST, false);
+        d.skin.button(d.c, new Rect(footer.get(1).x(), by, footer.get(1).width(), 18), T.get("fluid.apply"), Skin.Press.PRIMARY, false);
+        String text = T.get("control.console.back");
+        var back = FluidGuiLayout.back(d.w, d.h, footer.get(1).x() + footer.get(1).width() + 6, footer.get(2).x() - 6, d.m.width(text));
+        d.skin.button(d.c, back, text, Skin.Press.REST, false);
+        d.skin.softKeys(d.c, FluidGuiLayout.softKeys(d.w, d.h));
+        String[] keys = {"Mole", "°C", "bar", "/h"};
+        for (int i = 0; i < 4; i++) d.skin.softKey(d.c, new Rect(footer.get(2 + i).x(), by, footer.get(2 + i).width(), 18), keys[i], false);
     }
 
     // ---- The plant ----
@@ -161,7 +195,7 @@ final class FlowsheetPageSheets {
         var picked = switch (which) {
             case "controller" -> new PlantOverlay.Pick("controller", "LIC-0107", "");
             case "instrument" -> new PlantOverlay.Pick("instrument", "LT-0107", "");
-            case "equipment" -> new PlantOverlay.Pick("tile", "P-101", "");
+            case "equipment", "refusal" -> new PlantOverlay.Pick("tile", "P-101", "");
             case "column" -> new PlantOverlay.Pick("tile", "T-101", "");
             case "member" -> new PlantOverlay.Pick("member", "T-101", "reflux_pump:0");
             case "valve" -> new PlantOverlay.Pick("member", "T-101", "reflux_valve:0");
@@ -192,7 +226,9 @@ final class FlowsheetPageSheets {
             if (at != null) gestures.centre(at[0], at[1]);
         }
         var state = new SheetState(sheet, null, null, 0, null);
-        var drawn = PlantGlass.draw(d.c, d.skin, statusLine, status(plant.sheet(), picked), picked == null || which.equals("instrument") ? Palette.WARN : Palette.MUTED,
+        String reply = which.equals("refusal") ? T.get("control.console.unloaded") : "";
+        var drawn = PlantGlass.draw(d.c, d.skin, statusLine, status(plant.sheet(), picked, reply),
+                picked == null || which.equals("instrument") || !reply.isEmpty() ? Palette.WARN : Palette.MUTED,
                 glass, view, new PlantGlass.Sheet(layout, state, overlay, plant.shown()), picked, null, panel, T);
         var keys = List.of("out", "in", "fit");
         var zoom = SimulatorFrame.zoomKeys(drawn);
@@ -244,6 +280,12 @@ final class FlowsheetPageSheets {
 
     /** ControlFlowsheetPage.status's sentences. */
     static String status(PlantSheet plant, PlantOverlay.Pick p) {
+        return status(plant, p, "");
+    }
+
+    /** As ControlFlowsheetPage.status: a reply (Open page's refusal) first. */
+    static String status(PlantSheet plant, PlantOverlay.Pick p, String reply) {
+        if (!reply.isEmpty()) return reply;
         if (p != null)
             return switch (p.kind()) {
                 case "instrument" -> T.get("control.flowsheet.status.instrument", "LT-0107", "81.0 %");
@@ -279,14 +321,21 @@ final class FlowsheetPageSheets {
             case "controller" -> FlowsheetPanel.controller(lic(), editor, null, d.m, T);
             case "instrument" -> FlowsheetPanel.instrument("LT-0107 Column bottom level", "81.0", "%", T.get("control.dcs.quality.available"), T.get("control.alarm.level_high"),
                     T.get("control.flowsheet.where", "T-101"), true, false, editor, List.of("LIC-0107"), d.m, T);
+            // ControlFlowsheetPage.own: a member opens its unit's page; its values are worked by its column, or held by a controller.
             case "member" -> p.slot().startsWith("reflux_valve")
-                    ? FlowsheetPanel.equipment("CV-0014", "T-101", 1, 1, readings(plant, shown, "T-101", "reflux_valve:0"), null, null, editor, false, d.m, T)
+                    ? FlowsheetPanel.equipment("CV-0014", "T-101", 1, 1, readings(plant, shown, "T-101", "reflux_valve:0"), null, null, editor, false,
+                    new FlowsheetPanel.Own(true, List.of(new FlowsheetPanel.Output("VALVE_MASS_FLOW", "held", "tic", "TIC-0102")), false), d.m, T)
                     : FlowsheetPanel.equipment("P-0011", "T-101", 1, 2, readings(plant, shown, "T-101", "reflux_pump:0"), T.get("control.flowsheet.state.on"), null,
-                    editor, false, d.m, T);
+                    editor, false, new FlowsheetPanel.Own(true, List.of(new FlowsheetPanel.Output("MOVER_RUN", "column", "", "")), false), d.m, T);
             default -> {
                 var t = plant.tiles().stream().filter(x -> x.id().equals(p.key())).findFirst().orElseThrow();
+                boolean column = t.type().equals("column");
+                // A pump: its flow held by FIC-0101, its run by hand; it may hold a controller of its own. A column or a placeholder opens no device page.
+                var own = t.type().equals("pump")
+                        ? new FlowsheetPanel.Own(true, List.of(new FlowsheetPanel.Output("MOVER_FLOW", "held", "fic", "FIC-0101"), new FlowsheetPanel.Output("MOVER_RUN", "hand", "", "")), true)
+                        : new FlowsheetPanel.Own(!column && !t.type().isEmpty(), List.of(), false);
                 yield FlowsheetPanel.equipment((t.id() + " " + t.name()).strip(), null, 1, 1, readings(plant, shown, t.id(), null),
-                        t.state().isEmpty() ? null : T.get("control.flowsheet.state." + t.state()), null, editor, t.type().equals("column"), d.m, T);
+                        t.state().isEmpty() ? null : T.get("control.flowsheet.state." + t.state()), null, editor, column, own, d.m, T);
             }
         };
     }
