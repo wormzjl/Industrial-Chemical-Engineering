@@ -835,6 +835,17 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   reading"); `PlantSources.state` calls `world.view` for every mover each publication (*candidate*: whether that
   is a read of the presented view and whether it can throw). Brief 14 (owner, "Start 14 after 13") is sent.
 
+- 2026-12-02, 15:34: owner, "make sure dcs only have visibility on connected equipment & instrument, column
+  multistructure only need to connect to the column itself". The merged plant sheet checked against it by the main
+  thread. *Read*: it holds for tiles and bubbles (both come from `visibleHosts`; a reached column brings its
+  report's units and its fittings; an unreached device at a run's end is an unnamed open end) and for the Tags,
+  Trends and alarm lists. It does not hold in three places, sent to the thread for the small commit before brief
+  14: an unreached source or sink is drawn as a pill with its label; an unreached in-line pump, compressor or
+  valve is folded, so a line runs unbroken through a device the console does not see; a tee anywhere on the island
+  becomes a tile, so a console that reaches one drum would draw every tee of the pipe network. The main thread's
+  reading, for the owner to correct: an instrument on a pipe needs its own connection, inside a column's assembly
+  too; a column that is not complete still brings the units its stored report names.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
