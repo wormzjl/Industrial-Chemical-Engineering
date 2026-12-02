@@ -90,6 +90,31 @@ class BufferStoreTest {
         assertEquals(Set.of(), buffer(1).stores().bufferAlarms(-1), "no store: none");
     }
 
+    /**
+     * Its page's view (step 6) reads the store as the cadence left it, in SI: content and capacity in J, the rated power in W,
+     * the net power to the circuit negative while it charges, and the alarms as {@code bufferAlarms} raises them.
+     */
+    @Test void itsPageReadsItsStore() {
+        var b = buffer(1);
+        var s = b.stores();
+        var unit = b.ledger().buffer(b.id());
+        var empty = SubstationView.of(s, unit);
+        assertEquals(0, empty.stored());
+        assertEquals(RATED, empty.ratedPower());
+        assertEquals(s.view(b.id()).capacity(), empty.capacity());
+        assertTrue(empty.noPower() && empty.levelLow() && !empty.overCapacity());
+        int rate = b.perTick();
+        var port = s.port(b.id());
+        for (long t = 1; t <= ElectricStores.CADENCE; t++) {b.at(t); port.receiveEnergy(rate / 2, false);}
+        s.cadence();
+        var charging = SubstationView.of(s, unit);
+        assertEquals(ElectricStores.CADENCE * (rate / 2) * b.feJoules(), charging.stored(), 1e-6 * charging.stored());
+        assertTrue(charging.power() < 0, "it charges: its power to the circuit is negative");
+        assertEquals(-(rate / 2) * b.feJoules() / b.time().tickSeconds(), charging.power(), 1e-9 * RATED);
+        assertEquals(charging.stored() / charging.capacity(), charging.charge(), 1e-12);
+        assertNull(SubstationView.of(s, new BufferUnit(b.id() + 1, unit.position(), RATED)), "no store: no view");
+    }
+
     @Test void itTakesAtMostItsCapacityInAll() {
         var b = buffer(1);
         var port = b.stores().port(b.id());

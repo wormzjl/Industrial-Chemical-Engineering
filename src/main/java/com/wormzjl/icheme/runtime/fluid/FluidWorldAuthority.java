@@ -312,7 +312,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         data.setDirty();
     }
     public static void stop(MinecraftServer server){find(server).ifPresent(FluidWorldAuthority::close);}
-    public static void forget(MinecraftServer server){EARLY_CHUNKS.remove(server);com.wormzjl.icheme.network.AssemblyNetwork.forget(server);com.wormzjl.icheme.network.MachineNetwork.forget(server);var world=SERVERS.remove(server);if(world!=null)world.close();}
+    public static void forget(MinecraftServer server){EARLY_CHUNKS.remove(server);com.wormzjl.icheme.network.AssemblyNetwork.forget(server);com.wormzjl.icheme.network.MachineNetwork.forget(server);com.wormzjl.icheme.network.SubstationNetwork.forget(server);var world=SERVERS.remove(server);if(world!=null)world.close();}
     void owned(){if(!server.isSameThread())throw new IllegalStateException("Fluid authority requires the logical server thread");}
     /** Every island of this world solves on a model built from the same captured options, so the
      * configured trace cutoff is one value for every worker and every retained solver: a retained
@@ -2108,6 +2108,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         com.wormzjl.icheme.network.AssemblyNetwork.presentationTick(server, topology.onlineTick());
         // The machine pages' views (W7, reading A85): on the same 100-tick buckets, only to the open pages.
         com.wormzjl.icheme.network.MachineNetwork.presentationTick(server, topology.onlineTick());
+        // The substation pages' views (brief 18): the same buckets, after the electric stores' cadence of this tick. Reads only.
+        com.wormzjl.icheme.network.SubstationNetwork.presentationTick(server, topology.onlineTick());
         data.setDirty();
     }
     /** Attempted when a recovery is queued and on its retry deadline, never polled; delivery stays exactly-once. */

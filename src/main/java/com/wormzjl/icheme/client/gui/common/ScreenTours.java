@@ -20,6 +20,8 @@ public final class ScreenTours {
 
     /** The one-page screens' tours: a gauge's settings, a pipeline tool's, a structure's datasheet, a machine's page. */
     public static final String GAUGE = "gauge.settings", PIPELINE_TOOL = "pipeline_tool.settings", VESSEL = "vessel.datasheet", MACHINE = "machine.overview";
+    /** An electrical substation's page (batch 2026-12-01-control-system, brief 18): the machine page's frame, Close and Datasheet. */
+    public static final String SUBSTATION = "substation.overview";
     /** The alarm beacon's settings (batch 2026-11-15-fluid-interfaces, W9). */
     public static final String ALARM_BEACON = "alarm_beacon.settings";
 

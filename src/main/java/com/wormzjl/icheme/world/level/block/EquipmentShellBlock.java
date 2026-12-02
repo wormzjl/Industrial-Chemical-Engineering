@@ -151,6 +151,9 @@ public final class EquipmentShellBlock extends BaseEntityBlock {
             var shape = vessel.shape();
             double reach = com.wormzjl.icheme.world.inventory.MachineMenu.REACH + Math.max(shape.sizeX(), Math.max(shape.sizeY(), shape.sizeZ()));
             if (!debug && ShaftParts.kind(shape.kind()) != null && com.wormzjl.icheme.network.MachineNetwork.open(player, vessel.origin(), reach, true)) return;
+            // A substation opens its own page (brief 18), its datasheet a push button there.
+            if (!debug && shape.kind() == com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.SUBSTATION
+                    && com.wormzjl.icheme.network.SubstationNetwork.open(player, vessel.origin(), reach)) return;
             AssemblyNetwork.datasheet(player, cell);
             return;
         }

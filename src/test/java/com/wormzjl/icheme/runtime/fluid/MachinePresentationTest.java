@@ -49,7 +49,7 @@ class MachinePresentationTest {
 
     private record Delivery(MachineView view, List<MachinePresentation.Reply> replies) {}
 
-    private static final class Host implements MachinePresentation.Host<String> {
+    private static final class Host implements MachinePresentation.Host<String, MachineView> {
         final List<Delivery> sent = new ArrayList<>();
         MachineView view = machine(500);
         int reads;

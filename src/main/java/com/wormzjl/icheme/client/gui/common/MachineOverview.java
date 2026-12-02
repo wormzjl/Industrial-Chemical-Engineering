@@ -166,7 +166,8 @@ public final class MachineOverview {
         canvas.outline(x, y, width, height, Palette.MUTED);
     }
 
-    private static void drawNameplate(Canvas canvas, Rect box, List<String[]> rows, String title) {
+    /** A nameplate's lines under its heading, centred in {@code box}; the substation's page draws its own with it. */
+    static void drawNameplate(Canvas canvas, Rect box, List<String[]> rows, String title) {
         if (rows.isEmpty()) return;
         Measure measure = canvas.measure();
         int left = box.x() + 6;
