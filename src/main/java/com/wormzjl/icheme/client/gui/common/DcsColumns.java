@@ -377,8 +377,9 @@ public final class DcsColumns {
     /**
      * The Tags page's rows, {@code width} wide: the Find group (its entry, key {@code find}, and under it the kind keys,
      * {@code kind:<name>}, display keys, the shown one latched, as many a row as fit side by side), the count line with the page,
-     * the page keys ({@code tags:prev}, {@code tags:next}) where there is more than one page, then a gap where the screen draws the table in its well on the glass
-     * ({@code table} built {@link #tableWidth} wide). Every widget stands before the table, so none moves while the list changes.
+     * then a gap where the screen draws the table in its well on the glass ({@code table} built {@link #tableWidth} wide), then
+     * the page keys ({@code tags:prev}, {@code tags:next}) where there is more than one page, as Loops has them. The page keys
+     * move with the table's height: the screen rebuilds when it changes.
      */
     public static List<Column.Row> tags(Tags page, Table table, int width, Measure m, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
@@ -394,14 +395,51 @@ public final class DcsColumns {
         String count = t.get("control.dcs.tags.count", page.count(), page.total(), page.silent());
         if (page.pages() > 1) count = t.get("control.dcs.tags.paged", count, page.page() + 1, page.pages());
         rows.add(new Column.Line(count, Palette.MUTED));
+        rows.add(new Column.Gap(table.height() + WELL_H));
         if (page.pages() > 1) {
             int requested = Math.clamp(page.requested(), 0, page.pages() - 1);
             rows.add(new Column.Buttons(List.of(
                     new Column.Button("tags:prev", t.get("control.previous"), requested > 0, null),
                     new Column.Button("tags:next", t.get("control.next"), requested + 1 < page.pages(), null))));
         }
-        rows.add(new Column.Gap(table.height() + WELL_H));
         return List.copyOf(rows);
+    }
+
+    /** The Tags rows' gap, where the screen draws the table; null where the rows have none. */
+    public static Column.@Nullable Placed tableGap(Column column) {
+        for (var p : column.rows()) if (p.row() instanceof Column.Gap) return p;
+        return null;
+    }
+
+    // ---- The find text and the list it gives ----
+
+    /** The client ticks a find text stands unchanged before the screen sends it: one browse a burst of typing. */
+    public static final int FIND_SETTLE = 5;
+    /** The find text's bound, characters (the server's {@code DcsView.FIND_LIMIT}). */
+    public static final int FIND_LIMIT = 32;
+
+    /** {@code find} as the server takes it ({@code DcsView.find}): trimmed, cut to {@link #FIND_LIMIT}. */
+    public static String findText(@Nullable String find) {
+        if (find == null) return "";
+        var t = find.strip();
+        return t.length() > FIND_LIMIT ? t.substring(0, FIND_LIMIT) : t;
+    }
+
+    /**
+     * Whether the screen sends the find text {@code text} now: it has stood {@link #FIND_SETTLE} ticks unchanged
+     * ({@code ticks} since the last change) and differs, as the server takes it, from the text last sent ({@code sent}).
+     */
+    public static boolean sendFind(String text, int ticks, String sent) {
+        return ticks >= FIND_SETTLE && !findText(text).equals(findText(sent));
+    }
+
+    /**
+     * Whether a view's Tags list is the one the screen last asked for: built for the kind ({@code viewKind}) and find text
+     * ({@code viewFind}) last sent ({@code sentKind}, {@code sentFind}). A view built before the server took the last browse
+     * is not, and the list shown stays.
+     */
+    public static boolean current(int viewKind, String viewFind, int sentKind, String sentFind) {
+        return viewKind == sentKind && viewFind.equals(findText(sentFind));
     }
 
     /**

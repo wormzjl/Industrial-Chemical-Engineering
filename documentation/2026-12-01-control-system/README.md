@@ -659,7 +659,9 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   (`ControlPanelScreen`: tabs Loops, Tags, Alarms, Equipment; Hold at in the client's unit, Hand and Auto as the
   controller's edit, Open with Back; one submit for the box form and the faceplates); `ab488f680` the sheets
   (`tools/heat-gui-renders/DcsSheets.java`, 464x254, 320x240 and 944x524, light and dark, looked at) and, from them,
-  a shorter Tags page; this line and the code guide. Departures from sheets 10 and 11, by the brief: no Handles or
+  a shorter Tags page; this line and the code guide; then the main thread's review (the page keys under the Tags
+  table, the find text sent once it stands 5 ticks and a view taken only when built for the kind and text last sent,
+  the samples' IDs in their real forms). Departures from sheets 10 and 11, by the brief: no Handles or
   Power tab, the kind keys written out, a sensor's Name is what it reads (a sensor has no name of its own). Every
   step's picks ran recorded and saved (private map, runs 1 to 4; run 4, the last, 206 classes, all passing); no final lane, no dev client.
 
@@ -674,7 +676,8 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 
 - The DCS's pages part 1 (brief 10, built, not merged): nothing run in a world or a client; the faceplates' status
   keeps two lines (a longer status grows its faceplate); `ControlPanelScreen` is now 1516 lines for a box, a built-in
-  controller and a console.
+  controller and a console. The Tags page's Name and what the find text matches are English built on the server
+  (`ControlInput.tagName`), not translated on a client; the console's new pages have no help tour.
 
 - Every decision D1 to D9 has the owner's word (2026-12-01; the plan's section 15). From them, still to do: the DCS's
   Trends page (D9), whose sheet is drawn and shown before its brief; the worked cases from real practice (D6) in the

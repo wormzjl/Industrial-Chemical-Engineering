@@ -45,6 +45,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     private boolean open;
     private String equipmentPage = "loop", find = "";
     private int kind, requestedTagPage, tagPage, tagPages = 1, tagCount, tagTotal, tagSilent;
+    // The kind and find text the screen last sent, and the ticks since the find text last changed (DcsColumns.sendFind).
+    private int sentKind, findTicks;
+    private String sentFind = "";
     private List<CompoundTag> tagList = List.of();
     private DcsColumns.Frame frame;
     private DcsColumns.Table table;
@@ -769,6 +772,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         return out;
     }
 
+    /** The Tags table's height at the page's width: the page keys under it stand where it ends. */
+    private int tagShape() {
+        return frame == null ? 0 : DcsColumns.table(tagView(), DcsColumns.tableWidth(frame.wide().w()), GuiCanvas.measure(font), T).height();
+    }
+
     /** The Tags page as the last view gave it, in the client's units; the kind key as the player pressed it. */
     private DcsColumns.Tags tagView() {
         var u = units();
@@ -790,8 +798,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     /** Tells the server the pages the screen shows: a console's tab, kind, find text and Tags page with them. */
     private void browse() {
-        if (menu.dcs())
+        if (menu.dcs()) {
+            sentKind = kind;
+            sentFind = find;
             ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage, tab.ordinal(), kind, find, requestedTagPage);
+        }
         else ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage);
     }
 
@@ -847,13 +858,19 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         }
         controllerPage = view.getInt("controllerPage");
         controllerPages = Math.max(1, view.getInt("controllerPages"));
-        // A console's Tags page as the server filtered and paged it; the tab, kind and find text stay the player's.
-        tagList = tags(view, "tags");
-        tagPage = view.getInt("tagPage");
-        tagPages = Math.max(1, view.getInt("tagPages"));
-        tagCount = view.getInt("tagCount");
-        tagTotal = view.getInt("tagTotal");
-        tagSilent = view.getInt("tagSilent");
+        // A console's Tags page as the server filtered and paged it, taken only where it was built for the kind and find
+        // text last sent (a view built before the server took the last browse keeps the list shown); the tab, kind and find
+        // text stay the player's. The totals do not depend on the filter.
+        if (view.contains("tags") && DcsColumns.current(view.getInt("tagKind"), view.getString("tagFind"), sentKind, sentFind)) {
+            tagList = tags(view, "tags");
+            tagPage = view.getInt("tagPage");
+            tagPages = Math.max(1, view.getInt("tagPages"));
+            tagCount = view.getInt("tagCount");
+        }
+        if (view.contains("tagTotal")) {
+            tagTotal = view.getInt("tagTotal");
+            tagSilent = view.getInt("tagSilent");
+        }
         receiveCommandResults();
         for (var t : controllers) {
             var id = t.getUUID("id");
@@ -1036,7 +1053,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 + "/" + converterPending() + "/" + loopPending(selected) + "/" + menu.player().mayBuild()
                 + "/" + (page.equals("program") ? program.signature() : ControlProgramPage.runs(selected()) + ":" + program.simpleNote())
                 + "/" + (menu.dcs() ? tab + ":" + open + ":" + kind + ":" + requestedTagPage + ":" + tagPage + ":" + tagPages
-                        + ":" + (tab == DcsView.Tab.LOOPS && !open ? faceShape() : "") : "");
+                        + ":" + (tab == DcsView.Tab.LOOPS && !open ? faceShape() : "") + ":" + (tab == DcsView.Tab.TAGS ? tagShape() : "") : "");
     }
 
     private static List<Object> converterFields(CompoundTag view) {
@@ -1046,7 +1063,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     private AbstractWidget field(Column.Field f, Rect r) {
         if (menu.dcs() && f.key().equals("find")) {
-            // A typed letter shows at once; the list follows with the next view.
+            // A typed letter shows at once; the text is sent once it settles (containerTick), the list follows with the next view.
             var box = new SkinField(font, r.x(), r.y(), r.w(), r.h(), Component.literal(tr("control.dcs.find")), ControlPanelScreen::skin);
             box.setMaxLength(DcsView.FIND_LIMIT);
             box.setHint(Component.literal(tr("control.dcs.find.hint")));
@@ -1055,7 +1072,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 if (v.equals(find)) return;
                 find = v;
                 requestedTagPage = 0;
-                browse();
+                findTicks = 0;
             });
             return addRenderableWidget(box);
         }
@@ -1408,6 +1425,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     @Override
     protected void containerTick() {
         super.containerTick();
+        // One browse a burst of typing: the find text goes once it has stood unchanged a few ticks.
+        if (menu.dcs() && tab == DcsView.Tab.TAGS && DcsColumns.sendFind(find, ++findTicks, sentFind)) browse();
         var priorPage = page;
         var priorPanel = selected;
         long priorColumn = column, priorConverter = converter;
@@ -1453,8 +1472,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         door.placeAll(rows(), GuiCanvas.measure(font));
         hovered = door.draw(canvas, skin(), x - leftPos, y - topPos);
         if (menu.dcs() && tab == DcsView.Tab.TAGS && table != null && !door.columns().isEmpty()) {
-            var gap = door.column().rows().getLast();
-            if (gap.row() instanceof Column.Gap) {
+            var gap = DcsColumns.tableGap(door.column());
+            if (gap != null) {
                 canvas.clip(door.view().viewport());
                 DcsColumns.draw(canvas, table, skin().well(canvas, door.view().onScreen(gap.rect())), 0);
                 canvas.unclip();

@@ -118,6 +118,48 @@ class DcsViewTest {
         assertFalse(rows.getCompound(0).contains("program"));
     }
 
+    /**
+     * One replay on the Tags tab for a full console, by the method above (a count of bytes, no timing): 32 rows with a
+     * program's face and a loop's, and a page of 64 tags with long names, host labels and two readers each.
+     */
+    @Test
+    void aFullConsolesTagsReplayStaysSmall() throws IOException {
+        var rows = new ListTag();
+        var input = new CompoundTag();
+        input.putDouble("value", 101325);
+        input.putDouble("secondary", 1);
+        input.putString("label", "PT-0021 / PRESSURE");
+        input.putString("unit", "ABSOLUTE_PASCAL");
+        input.putString("quality", "AVAILABLE");
+        for (int i = 0; i < 32; i++) {
+            var record = new CompoundTag();
+            record.putUUID("id", new UUID(0, i));
+            record.put("settings", ControlSettings.EMPTY.save());
+            record.putString("status", "CONTROLLING");
+            var row = ControlPublication.row(record, null);
+            row.put("face", i % 2 == 0 ? DcsView.loopFace(input, null) : DcsView.programFace(new Program(List.of(
+                    new Block.Entry("feed_rate", Dimension.MASS_FLOW, 2.5), new Block.Push("start")), List.of())));
+            rows.add(row);
+        }
+        var all = new ListTag();
+        for (int i = 0; i < 200; i++) {
+            var t = tag(i % 9 == 8 ? "HX-0104 / SHELL" : String.format(java.util.Locale.ROOT, "PT-%04d", i + 1),
+                    "Pressure, overhead receiver vapour space", Sensor.Kind.PRESSURE, "HX-0104", true);
+            t.putUUID("instance", new UUID(1, i));
+            t.putString("unit", "ABSOLUTE_PASCAL");
+            t.put("readBy", DcsView.names(List.of("PIC-0102 Overhead drum pressure", "Startup sequence")));
+            all.add(t);
+        }
+        var root = new CompoundTag();
+        root.put("controllers", rows);
+        DcsView.page(root, all, DcsView.TagKind.ALL, "", 0);
+        var bytes = new ByteArrayOutputStream();
+        NbtIo.write(root, new DataOutputStream(bytes));
+        assertEquals(DcsView.TAG_PAGE, root.getList("tags", Tag.TAG_COMPOUND).size());
+        System.out.println("A full console's Tags replay: " + bytes.size() + " bytes");
+        assertTrue(bytes.size() < 64 * 1024, "32 rows and 64 tags: " + bytes.size() + " bytes");
+    }
+
     private static CompoundTag tag(String id, String name, Sensor.Kind kind, String on, boolean signal) {
         var t = new CompoundTag();
         t.putString("id", id);

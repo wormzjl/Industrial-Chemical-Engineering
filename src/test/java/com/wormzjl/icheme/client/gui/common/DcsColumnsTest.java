@@ -45,10 +45,21 @@ class DcsColumnsTest {
         return faces("120.5", "CONTROLLING");
     }
 
+    /**
+     * The IDs a console lists, in their real forms: a sensor's {@code SensorId.label} (two letters and four digits) and an
+     * equipment channel's host label, the longest {@code ControlPublication.label} gives a heat side.
+     */
+    private static final String[] IDS = {"PT-%04d", "TT-%04d", "FT-%04d", "LT-%04d", "ST-%04d", "AT-%04d", "XA-%04d", "JT-%04d"};
+    static final String HEAT_SIDE = "HX-0104 / SHELL";
+
+    private static String id(int i) {
+        return i % 9 == 8 ? HEAT_SIDE : String.format(Locale.ROOT, IDS[i % IDS.length], i + 1);
+    }
+
     private static DcsColumns.Tags tags(int count, boolean longNames) {
         var list = new ArrayList<DcsColumns.Tag>();
         for (int i = 0; i < count; i++)
-            list.add(new DcsColumns.Tag(String.format(Locale.ROOT, "PT-%04d", i + 1),
+            list.add(new DcsColumns.Tag(id(i),
                     longNames && i % 3 == 0 ? "Pressure, overhead receiver vapour space" : "Pressure",
                     i % 5 == 4 ? "—" : "101.3 kPa", i % 5 == 4 ? "No signal" : "Good", i % 5 != 4, i % 4 == 0 ? "pipe" : "V-0002",
                     i % 2 == 0 ? "PIC-102, Startup sequence" : "—"));
@@ -247,6 +258,30 @@ class DcsColumnsTest {
         assertEquals("TIC-101", DcsColumns.face(faces().getFirst(), true, 211, Column.UNIT, M, texts).title());
     }
 
+    /** One browse a burst: the find text goes once it stood FIND_SETTLE ticks, and only where it differs from the text sent, as the server takes it. */
+    @Test
+    void theFindTextGoesOnceItSettles() {
+        assertFalse(DcsColumns.sendFind("dru", 1, ""), "a letter just typed waits");
+        assertFalse(DcsColumns.sendFind("drum", DcsColumns.FIND_SETTLE - 1, ""));
+        assertTrue(DcsColumns.sendFind("drum", DcsColumns.FIND_SETTLE, ""), "it stood unchanged");
+        assertFalse(DcsColumns.sendFind("drum", 40, "drum"), "sent already");
+        assertFalse(DcsColumns.sendFind(" drum ", 40, "drum"), "the same text as the server takes it");
+        assertTrue(DcsColumns.sendFind("", 40, "drum"), "cleared");
+        for (var text : new String[]{null, "", "  pt-0001 ", "x".repeat(40)})
+            assertEquals(DcsView.find(text), DcsColumns.findText(text), "the server's form of " + text);
+        assertEquals(DcsView.FIND_LIMIT, DcsColumns.FIND_LIMIT);
+    }
+
+    /** A view's list is taken only where it was built for the kind and find text last sent. */
+    @Test
+    void aViewBuiltForAnotherFilterIsNotTaken() {
+        assertTrue(DcsColumns.current(2, "drum", 2, "drum"));
+        assertTrue(DcsColumns.current(2, "drum", 2, " drum "), "the text as the server took it");
+        assertFalse(DcsColumns.current(0, "drum", 2, "drum"), "an older kind");
+        assertFalse(DcsColumns.current(2, "dru", 2, "drum"), "an older find text");
+        assertFalse(DcsColumns.current(2, "", 2, "drum"), "a view from before the browse");
+    }
+
     @Test
     void statusTones() {
         assertEquals(Palette.TEAL, DcsColumns.tone("CONTROLLING", false));
@@ -273,9 +308,12 @@ class DcsColumnsTest {
                 assertTrue(keys.containsKey("find"), at);
                 for (var kind : DcsColumns.KINDS) assertTrue(keys.containsKey("kind:" + kind), at + " " + kind);
                 assertTrue(keys.containsKey("tags:next"), at);
-                var last = column.rows().getLast();
-                assertInstanceOf(Column.Gap.class, last.row(), at + ": the table last");
-                assertEquals(table.height() + DcsColumns.WELL_H, last.rect().h(), at);
+                var gap = DcsColumns.tableGap(column);
+                assertNotNull(gap, at);
+                assertEquals(table.height() + DcsColumns.WELL_H, gap.rect().h(), at);
+                // The page keys under the table, as on Loops; every other widget above it.
+                for (var e : keys.entrySet())
+                    assertEquals(e.getKey().startsWith("tags:"), e.getValue().y() >= gap.rect().bottom(), at + ": " + e.getKey());
                 var kinds = new ArrayList<Column.Button>();
                 for (var p : column.rows())
                     if (p.row() instanceof Column.Buttons b) for (var k : b.buttons()) if (k.key().startsWith("kind:")) kinds.add(k);
@@ -311,7 +349,7 @@ class DcsColumnsTest {
                 // No word of a name lost: every name's words are on the glass.
                 var all = new StringBuilder();
                 for (var line : table.lines()) for (var cell : line.cells()) all.append(' ').append(cell.text());
-                assertTrue(all.toString().contains("PT-0064") && (page.tags().getFirst().name().length() < 10 || all.toString().contains("receiver")), "at " + width);
+                assertTrue(all.toString().contains(HEAT_SIDE) && all.toString().contains("JT-0064") && (page.tags().getFirst().name().length() < 10 || all.toString().contains("receiver")), "at " + width);
             }
         assertTrue(sawWide && sawStacked, "the sweep covers both forms");
         var silent = DcsColumns.table(tags(5, false), 900, M, texts);

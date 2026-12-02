@@ -138,18 +138,18 @@ final class DcsSheets {
     // ---- Tags ----
 
     static final String[][] TAGS = {
-            {"A-0004", "Water in oil, overhead receiver", "0.0120", "Good", "V-0002", "AIC-0004"},
-            {"F-0009", "Mass flow", "3.42 kg/s", "Good", "pipe", "FIC-0103, Startup sequence"},
-            {"F-0010", "Volume flow", "—", "No flow", "pipe", "—"},
-            {"L-0007", "Level", "55.0 %", "Good", "T-0001", "LIC-0104"},
-            {"L-0012", "Level, boot", "38.2 %", "Good", "V-0002", "LIC-0108"},
-            {"N-0001", "Speed", "1450 rpm", "Good", "P-0001", "—"},
-            {"P-0021", "Pressure, drum vapour space", "1.81 bar", "Good", "V-0002", "PIC-0102"},
-            {"P-0022", "Pressure", "4.95 bar", "Good", "P-0001", "Pump P-0001"},
-            {"T-0003", "Temperature", "64.6 °C", "Good", "E-0003", "TIC-0101"},
-            {"T-0011", "Temperature", "—", "No signal", "E-0004", "TIC-0107"},
-            {"W-0001", "Power", "18.2 kW", "Good", "P-0001", "—"},
-            {"X-0002", "High level alarm", "Clear", "Good", "V-0002", "—"},
+            {"AT-0004", "Water in oil, overhead receiver", "0.0120", "Good", "V-0002", "AIC-0004"},
+            {"FT-0009", "Mass flow", "3.42 kg/s", "Good", "pipe", "FIC-0103, Startup sequence"},
+            {"FT-0010", "Volume flow", "—", "No flow", "pipe", "—"},
+            {"HX-0104 / SHELL", "Shell outlet temperature", "88.5 °C", "Good", "HX-0104", "TIC-0101"},
+            {"LT-0007", "Level", "55.0 %", "Good", "T-0001", "LIC-0104"},
+            {"LT-0012", "Level, boot", "38.2 %", "Good", "V-0002", "LIC-0108"},
+            {"P-0001", "Speed", "1450 rpm", "Good", "P-0001", "—"},
+            {"PT-0021", "Pressure, drum vapour space", "1.81 bar", "Good", "V-0002", "PIC-0102"},
+            {"PT-0022", "Pressure", "4.95 bar", "Good", "P-0001", "Pump P-0001"},
+            {"TT-0003", "Temperature", "64.6 °C", "Good", "E-0003", "TIC-0101"},
+            {"TT-0011", "Temperature", "—", "No signal", "E-0004", "TIC-0107"},
+            {"XA-0002", "High level alarm", "Clear", "Good", "V-0002", "—"},
     };
 
     static DcsColumns.Tags page(String which) {
@@ -157,7 +157,8 @@ final class DcsSheets {
         if (which.equals("full"))
             for (int i = 0; i < 64; i++) {
                 var t = TAGS[i % TAGS.length];
-                String id = t[0].charAt(0) + String.format(Locale.ROOT, "-%04d", i + 1);
+                // A sensor's ID numbered down the page; an equipment channel keeps its host's label.
+                String id = t[0].contains("/") || !t[0].contains("T-") && !t[0].startsWith("XA") ? t[0] : t[0].substring(0, 2) + String.format(Locale.ROOT, "-%04d", i + 1);
                 list.add(new DcsColumns.Tag(id, t[1], t[2], t[3], !t[2].equals("—"), t[4], t[5]));
             }
         else if (which.equals("find"))
@@ -181,7 +182,7 @@ final class DcsSheets {
         values.put("find", switch (which) { case "find" -> "V-0002"; case "none" -> "compressor"; default -> ""; });
         values.put("find.hint", T.get("control.dcs.find.hint"));
         var column = door(d, f, List.of(area), List.of(rows), values, end).getFirst();
-        var gap = column.rows().getLast();
+        var gap = DcsColumns.tableGap(column);
         d.c.clip(new Rect(area.x() - 2, area.y(), area.w() + 4, area.h()));
         // The gap as placed scrolled: the door drew the column at its offset.
         DcsColumns.draw(d.c, table, d.skin.well(d.c, gap.rect()), 0);
