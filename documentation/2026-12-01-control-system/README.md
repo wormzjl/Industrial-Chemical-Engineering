@@ -950,6 +950,13 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   and a desalter as handles, then the substation (its look built by the main thread from real references
   first), then the tutorial chapter. Each start needs the owner's named approval.
 
+- 2026-12-02, 19:57: two owner answers. Brief 16: "Live thread": it is sent to the thread that built brief
+  15 (`control-build-15`, Opus high; the brief is sized Opus medium, the owner chose the warm thread), delivered.
+  The substation's buffer, asked as seconds of rated power (60 s, 10 s, 10 min, a design figure): **"scalable
+  equipment with fixed capacitance per size"**. So the substation is a constructable kind with sizes, and each
+  size holds one fixed energy capacity: the player chooses the size, never the capacity by itself. Not given,
+  the main thread's to propose with numbers in the substation's brief: each size's capacity and rated power.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
