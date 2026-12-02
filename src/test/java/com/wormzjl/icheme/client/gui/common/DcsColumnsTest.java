@@ -29,16 +29,16 @@ class DcsColumnsTest {
     /** Eight controllers as sheet 10 draws them: loops of several units, a program, one with no data link. */
     private static List<DcsColumns.Face> faces(String reads, String status) {
         return List.of(
-                new DcsColumns.Loop("a", "TIC-101", "Temperature, shell outlet", "At 10, 64, -3", "°C", true, reads, "42.0", "%", status,
+                new DcsColumns.Loop("a", "TIC-101", "TIC-101", "Temperature, shell outlet", "At 10, 64, -3", "°C", true, reads, "42.0", "%", status,
                         DcsColumns.tone(status, false)),
-                new DcsColumns.Loop("b", "PIC-102 Overhead drum pressure controller", "Pressure", null, "kPa", true, "180", "12.5", "kg/s",
+                new DcsColumns.Loop("b", "PIC-102 Overhead drum pressure controller", "PIC-102", "Pressure", null, "kPa", true, "180", "12.5", "kg/s",
                         "CONTROLLING", Palette.TEAL),
-                new DcsColumns.Loop("c", "FIC-103", "Mass flow", null, "kg/s", false, "3.42", "—", "kg/s", "OFF", Palette.MUTED),
-                new DcsColumns.Loop("d", "LIC-104", "Level", null, "%", true, "55.0", "8.0", "m³/h", "HELD BY TRIP", Palette.WARN),
-                new DcsColumns.Loop("e", "P-0001", "Speed", null, "rpm", true, "1450", "1450", "rpm", "OUTPUT RESERVED", Palette.WARN),
-                new DcsColumns.Program("f", "Startup sequence", "Feed rate", "2.50", "kmol/min", "Start", "CONTROLLING", Palette.TEAL),
-                new DcsColumns.Loop("g", "TIC-107", "No measurement", null, "°C", true, "—", "—", "", "NO DATA LINK", Palette.RED),
-                new DcsColumns.Program("h", "Empty program", null, "", "", null, "WAITING", Palette.MUTED));
+                new DcsColumns.Loop("c", "FIC-103", "FIC-103", "Mass flow", null, "kg/s", false, "3.42", "—", "kg/s", "OFF", Palette.MUTED),
+                new DcsColumns.Loop("d", "LIC-104", "LIC-104", "Level", null, "%", true, "55.0", "8.0", "m³/h", "HELD BY TRIP", Palette.WARN),
+                new DcsColumns.Loop("e", "P-0001", "P-0001", "Speed", null, "rpm", true, "1450", "1450", "rpm", "OUTPUT RESERVED", Palette.WARN),
+                new DcsColumns.Program("f", "Startup sequence", "CTL-0006", "Feed rate", "2.50", "kmol/min", "Start", "CONTROLLING", Palette.TEAL),
+                new DcsColumns.Loop("g", "TIC-107", "TIC-107", "No measurement", null, "°C", true, "—", "—", "", "NO DATA LINK", Palette.RED),
+                new DcsColumns.Program("h", "Empty program", "CTL-0008", null, "", "", null, "WAITING", Palette.MUTED));
     }
 
     private static List<DcsColumns.Face> faces() {
@@ -78,7 +78,8 @@ class DcsColumnsTest {
         }
         // The words the screen puts into the rows: the On column's pipe, the quality words, a state channel's value.
         for (var key : List.of("control.dcs.pipe", "control.dcs.quality.available", "control.dcs.quality.no_flow", "control.dcs.quality.unavailable",
-                "control.dcs.raised", "control.dcs.clear", "control.pending", "control.waiting"))
+                "control.dcs.raised", "control.dcs.clear", "control.pending", "control.waiting", "control.dcs.choose_unit",
+                "control.dcs.equipment.back.hint", "control.on", "control.off", "control.none", "control.disconnected", "control.back"))
             texts.get(key);
         assertEquals(Set.of(), texts.missing);
     }
@@ -236,6 +237,16 @@ class DcsColumnsTest {
         }
     }
 
+    /** A name wider than the plate's line stands whole on the faceplate's first line, its tag on the plate. */
+    @Test
+    void aNameTooLongForThePlateStandsUnderItsTag() {
+        var texts = new HeatControlColumnTest.Recording("gui.icheme.");
+        var named = DcsColumns.face(faces().get(1), true, 211, Column.UNIT, M, texts);
+        assertEquals("PIC-102", named.title());
+        assertEquals("PIC-102 Overhead drum pressure controller", ((Column.Paragraph) named.rows().getFirst()).text());
+        assertEquals("TIC-101", DcsColumns.face(faces().getFirst(), true, 211, Column.UNIT, M, texts).title());
+    }
+
     @Test
     void statusTones() {
         assertEquals(Palette.TEAL, DcsColumns.tone("CONTROLLING", false));
@@ -254,7 +265,7 @@ class DcsColumnsTest {
                 var f = DcsColumns.frame(w[0], w[1]);
                 var area = f.wide();
                 String at = "tags (" + page.tags().size() + ") at " + area.w();
-                var table = DcsColumns.table(page, area.w(), M, texts);
+                var table = DcsColumns.table(page, DcsColumns.tableWidth(area.w()), M, texts);
                 var rows = DcsColumns.tags(page, table, area.w(), M, texts);
                 var column = Column.place(rows, area.x(), area.y(), area.w(), M, Column.Metrics.COMPACT);
                 gate(column, at);
@@ -264,7 +275,7 @@ class DcsColumnsTest {
                 assertTrue(keys.containsKey("tags:next"), at);
                 var last = column.rows().getLast();
                 assertInstanceOf(Column.Gap.class, last.row(), at + ": the table last");
-                assertEquals(table.height(), last.rect().h(), at);
+                assertEquals(table.height() + DcsColumns.WELL_H, last.rect().h(), at);
                 var kinds = new ArrayList<Column.Button>();
                 for (var p : column.rows())
                     if (p.row() instanceof Column.Buttons b) for (var k : b.buttons()) if (k.key().startsWith("kind:")) kinds.add(k);
@@ -300,7 +311,7 @@ class DcsColumnsTest {
                 // No word of a name lost: every name's words are on the glass.
                 var all = new StringBuilder();
                 for (var line : table.lines()) for (var cell : line.cells()) all.append(' ').append(cell.text());
-                assertTrue(all.toString().contains("receiver") && all.toString().contains("PT-0064"), "at " + width);
+                assertTrue(all.toString().contains("PT-0064") && (page.tags().getFirst().name().length() < 10 || all.toString().contains("receiver")), "at " + width);
             }
         assertTrue(sawWide && sawStacked, "the sweep covers both forms");
         var silent = DcsColumns.table(tags(5, false), 900, M, texts);

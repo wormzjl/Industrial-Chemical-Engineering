@@ -95,23 +95,26 @@ public final class DcsColumns {
         /** The controller's ID (its keys' suffix). */
         String id();
 
-        /** The plate: the controller's name, else its ID; a built-in controller's host label. */
+        /** The controller's name, else its ID; a built-in controller's host label. */
         String name();
+
+        /** The controller's ID (its tag): the plate where the name does not fit on one line. */
+        String tag();
     }
 
     /**
-     * A loop's faceplate: its reading's name and hover; the unit of its reading and of its Hold at entry (the client's);
+     * A loop's faceplate: its name and tag; its reading's name and hover; the unit of its reading and of its Hold at entry (the client's);
      * whether it is on (Auto); the meters' values (Reads in {@code unit}, Output in {@code outputUnit}); its status text and tone.
      */
-    public record Loop(String id, String name, String reading, @Nullable String readingHint, String unit, boolean enabled, String reads,
+    public record Loop(String id, String name, String tag, String reading, @Nullable String readingHint, String unit, boolean enabled, String reads,
                        String output, String outputUnit, String status, int tone) implements Face {
     }
 
     /**
-     * A program's faceplate: its first Entry block's name, value and unit (null name: none); its first push block's name
+     * A program's faceplate: its name and tag; its first Entry block's name, value and unit (null name: none); its first push block's name
      * (null: none); its status text and tone.
      */
-    public record Program(String id, String name, @Nullable String entry, String value, String unit, @Nullable String push, String status,
+    public record Program(String id, String name, String tag, @Nullable String entry, String value, String unit, @Nullable String push, String status,
                           int tone) implements Face {
     }
 
@@ -132,11 +135,16 @@ public final class DcsColumns {
      * A faceplate's group, {@code width} wide, for an editor ({@code editor}: Hand, Auto and a program's push key act) or a
      * reader. A loop: its reading's name, Hold at (key {@code hold:<id>}), the keys Hand, Auto (latched by its state) and
      * Open ({@code hand:<id>}, {@code auto:<id>}, {@code open:<id>}), the meters Reads and Output, its status. A program: its
-     * entry's meter, its push key ({@code press:<id>}) and Open, its status. Units sit in {@code suffix} px after their boxes,
+     * entry's meter, its push key ({@code press:<id>}) and Open, its status. The plate is its name, else (a name wider than
+     * the plate's line) its tag, the name whole on the first line. Units sit in {@code suffix} px after their boxes,
      * one width for the whole grid so boxes stand in line. The status keeps {@link #STATUS_LINES} lines.
      */
     public static Column.Group face(Face face, boolean editor, int width, int suffix, Measure m, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
+        // The plate holds one line: a name too long for it (a player's, up to 48 characters) stands whole as the first line
+        // under its tag.
+        boolean plate = m.width(face.name()) <= width - 2 * Column.INSET - 8;
+        if (!plate) rows.add(new Column.Paragraph(face.name(), Palette.TEXT, null));
         String status;
         int tone;
         switch (face) {
@@ -167,7 +175,7 @@ public final class DcsColumns {
         rows.add(new Column.Paragraph(status, tone, null));
         int lines = m.wrap(status, width - 2 * Column.INSET).size();
         if (lines < STATUS_LINES) rows.add(new Column.Gap((STATUS_LINES - lines) * Measure.LINE));
-        return new Column.Group(face.name(), null, rows, suffix);
+        return new Column.Group(plate ? face.name() : face.tag(), null, rows, suffix);
     }
 
     /** The unit room the grid's faceplates share: the widest unit of any of them, at least {@link Column#UNIT}. */
@@ -276,6 +284,14 @@ public final class DcsColumns {
         }
     }
 
+    /** The well the screen draws around the table ({@code Skin.well}): the room it takes across and down. */
+    public static final int WELL_W = 8, WELL_H = 5;
+
+    /** The table's width in a gap {@code width} wide: inside its well. */
+    public static int tableWidth(int width) {
+        return width - WELL_W;
+    }
+
     /** The least width of the Name and Read by columns side by side; narrower, the table stacks. */
     public static final int NAME_MIN = 60;
 
@@ -361,8 +377,8 @@ public final class DcsColumns {
     /**
      * The Tags page's rows, {@code width} wide: the Find group (its entry, key {@code find}), the Kind group (the kind keys,
      * {@code kind:<name>}, display keys, the shown one latched, as many a row as fit side by side), the count line and the page
-     * keys ({@code tags:prev}, {@code tags:next}), then a gap as tall as {@code table} where the screen draws the table on
-     * the glass. Every widget stands before the table, so none moves while the list changes.
+     * keys ({@code tags:prev}, {@code tags:next}), then a gap where the screen draws the table in its well on the glass
+     * ({@code table} built {@link #tableWidth} wide). Every widget stands before the table, so none moves while the list changes.
      */
     public static List<Column.Row> tags(Tags page, Table table, int width, Measure m, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
@@ -375,7 +391,7 @@ public final class DcsColumns {
         rows.add(new Column.Group(t.get("control.dcs.kind"), t.get("control.dcs.kind.hint"), keyRows(keys, width - 2 * Column.INSET, m)));
         rows.add(new Column.Line(t.get("control.dcs.tags.count", page.count(), page.total(), page.silent()), Palette.MUTED));
         rows.addAll(ControlColumns.navigation(page.page(), page.requested(), page.pages(), "tags", (k, a) -> t.get(k, a)));
-        rows.add(new Column.Gap(table.height()));
+        rows.add(new Column.Gap(table.height() + WELL_H));
         return List.copyOf(rows);
     }
 

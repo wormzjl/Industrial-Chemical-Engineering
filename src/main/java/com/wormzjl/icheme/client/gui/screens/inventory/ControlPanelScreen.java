@@ -5,6 +5,8 @@ import com.wormzjl.icheme.client.gui.common.*;
 import com.wormzjl.icheme.client.gui.common.kit.*;
 import com.wormzjl.icheme.network.AssemblyNetwork;
 import com.wormzjl.icheme.network.ControlNetwork;
+import com.wormzjl.icheme.client.gui.control.ProgramUnits;
+import com.wormzjl.icheme.science.control.Dimension;
 import com.wormzjl.icheme.runtime.control.*;
 import com.wormzjl.icheme.runtime.fluid.ConverterUnit;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
@@ -35,6 +37,19 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     private long requestSequence;
     private final Map<Long, LoopSubmission> submittedLoops = new LinkedHashMap<>();
     private final SequencedMap<Long, ConverterSubmission> submittedConverters = new LinkedHashMap<>();
+
+    // A console's pages (batch 2026-12-01-control-system, brief 10): its tab; whether Loops shows a controller's own pages
+    // (Open); the Equipment tab's page while another tab shows; the Tags page's kind, find text and page as the player set
+    // them, and the list as the last view gave it; the frame; the faceplates' pushes waiting for their answer.
+    private DcsView.Tab tab = DcsView.Tab.LOOPS;
+    private boolean open;
+    private String equipmentPage = "loop", find = "";
+    private int kind, requestedTagPage, tagPage, tagPages = 1, tagCount, tagTotal, tagSilent;
+    private List<CompoundTag> tagList = List.of();
+    private DcsColumns.Frame frame;
+    private DcsColumns.Table table;
+    private final Map<Long, UUID> submittedPresses = new HashMap<>();
+    private static final HeatControlColumn.Texts T = ControlPanelScreen::tr;
 
     /** The box's Program page (batch 2026-12-01-control-system, brief 5): it takes the window while it shows. */
     private final ControlProgramPage program = new ControlProgramPage(new ControlProgramPage.Host() {
@@ -88,7 +103,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         @Override
         public void browse(int devicePage) {
             requestedDevicePage = devicePage;
-            ControlNetwork.browse(menu.containerId, requestedControllerPage, devicePage);
+            ControlPanelScreen.this.browse();
         }
     });
 
@@ -100,6 +115,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     /** Whether the page shows what its tour points at: a loop's pages a selected controller, a column's its view, a converter's its tag. */
     private boolean tourReady() {
+        // A console's tour covers a controller's own pages and a unit's page, which stand where a box's do.
+        if (menu.dcs() && !dcsForm() && !dcsUnit()) return false;
         return switch (page) {
             case "controllers" -> true;
             case "column" -> operation != null;
@@ -122,6 +139,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     }
 
     private static final class Draft {
+        /** The target as a faceplate's Hold at shows it, in the client's unit, while the player edits it there; else null. */
+        String hold;
         String name, target;
         boolean enabled, dirty;
         UUID sensor;
@@ -590,13 +609,190 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             all.addAll(alarmRows());
             return List.of(all);
         }
-        var list = new ArrayList<>(controllerRows());
-        list.addAll(columnRows());
-        list.addAll(converterRows());
-        list.addAll(alarmRows());
-        return layout.split()
-                ? List.of(list, r)
-                : List.of(page.equals("controllers") ? list : r);
+        return dcsRows();
+    }
+
+    /** Whether a console shows a controller's own pages (Open on a faceplate). */
+    private boolean dcsForm() {
+        return menu.dcs() && tab == DcsView.Tab.LOOPS && open;
+    }
+
+    /** Whether a console shows a column's or a converter's page (the Equipment tab). */
+    private boolean dcsUnit() {
+        return menu.dcs() && tab == DcsView.Tab.EQUIPMENT && (page.equals("column") || page.equals("converter"));
+    }
+
+    /** A console's page under its tab (brief 10): one row list an area of {@link #areas}. */
+    private List<List<Column.Row>> dcsRows() {
+        var m = GuiCanvas.measure(font);
+        return switch (tab) {
+            case LOOPS -> {
+                if (!open)
+                    yield DcsColumns.loops(faces(), menu.player().mayBuild(), frame.faces(), frame.face(), controllerPage, requestedControllerPage,
+                            controllerPages, m, T);
+                var rows = new ArrayList<Column.Row>();
+                rows.add(DcsColumns.back(T));
+                rows.addAll(right());
+                yield List.of(rows);
+            }
+            case TAGS -> {
+                int width = frame.wide().w();
+                var view = tagView();
+                table = DcsColumns.table(view, DcsColumns.tableWidth(width), m, T);
+                yield List.of(DcsColumns.tags(view, table, width, m, T));
+            }
+            case ALARMS -> List.of(alarmRows());
+            case EQUIPMENT -> {
+                var list = new ArrayList<>(columnRows());
+                list.addAll(converterRows());
+                boolean chosen = dcsUnit();
+                List<Column.Row> unit = !chosen ? List.of(new Column.Paragraph(tr("control.dcs.choose_unit"), Palette.TEXT))
+                        : page.equals("column") ? columnPage() : converterPage();
+                if (frame.equipment().size() == 2) yield List.of(list, unit);
+                if (!chosen) yield List.of(list);
+                var rows = new ArrayList<Column.Row>();
+                rows.add(new Column.Buttons(List.of(new Column.Button("equipment:back", tr("control.back"), true, tr("control.dcs.equipment.back.hint")))));
+                rows.addAll(unit);
+                yield List.of(rows);
+            }
+        };
+    }
+
+    /** The areas of a console's page: the faceplate columns, the Equipment page's chooser and page, else one across. */
+    private List<Rect> areas() {
+        return switch (tab) {
+            case LOOPS -> open ? List.of(frame.wide()) : frame.loops();
+            case EQUIPMENT -> frame.equipment();
+            default -> List.of(frame.wide());
+        };
+    }
+
+    private static ProgramUnits units() {
+        return new ProgramUnits(ClientConfig.temperature(), ClientConfig.pressure(), ClientConfig.flowTime());
+    }
+
+    /** A reading's unit as a control signal's dimension, for the client's units. */
+    private static Dimension dimension(String unit) {
+        try {
+            return switch (Sensor.Unit.valueOf(unit)) {
+                case ABSOLUTE_PASCAL -> Dimension.PRESSURE;
+                case KELVIN -> Dimension.TEMPERATURE;
+                case KILOGRAM_PER_SECOND -> Dimension.MASS_FLOW;
+                case CUBIC_METRE_PER_SECOND -> Dimension.VOLUME_FLOW;
+                case METRE -> Dimension.LEVEL;
+                case HEIGHT_PERCENT -> Dimension.LEVEL_SHARE;
+                case REVOLUTIONS_PER_MINUTE -> Dimension.SPEED;
+                case WATT -> Dimension.POWER;
+                case FRACTION -> Dimension.FRACTION;
+                case STATE -> Dimension.STATE;
+                case INDEX -> Dimension.NUMBER;
+            };
+        } catch (IllegalArgumentException e) {
+            return Dimension.NUMBER;
+        }
+    }
+
+    private static Dimension dimensionNamed(String name) {
+        try {
+            return Dimension.valueOf(name);
+        } catch (IllegalArgumentException e) {
+            return Dimension.NUMBER;
+        }
+    }
+
+    /** A signal's value as a faceplate shows it: in the client's unit, a state as On or Off. */
+    private static String shown(double si, Dimension d, ProgramUnits u) {
+        return d == Dimension.STATE ? tr(si != 0 ? "control.on" : "control.off") : ProgramUnits.number(u.display(si, d));
+    }
+
+    /** A draft's target as Hold at shows it: in the client's unit. */
+    private static String holdText(Draft d) {
+        try {
+            return ProgramUnits.number(units().display(Double.parseDouble(d.target), dimension(d.unit.name())));
+        } catch (NumberFormatException e) {
+            return d.target;
+        }
+    }
+
+    /**
+     * The Loops page's faceplates, from the listed rows' {@code face} and the drafts: a program's entry and push; a loop's
+     * reading, Hold at's unit, its switch as drafted, its meters in the client's units; the status as the box form shows it
+     * (Pending while an edit waits, the answer of a refused one, else the controller's).
+     */
+    private List<DcsColumns.Face> faces() {
+        var u = units();
+        var out = new ArrayList<DcsColumns.Face>();
+        for (var t : controllers) {
+            var id = t.getUUID("id");
+            var d = drafts.get(id);
+            if (d == null) continue;
+            String tag = t.getString("controllerId"), name = t.getCompound("settings").getString("name");
+            if (name.isBlank()) name = tag;
+            boolean pending = loopPending(id);
+            String status = pending ? tr("control.pending") : !d.reply.isBlank() ? d.reply : t.getString("status");
+            if (status.isBlank()) status = tr("control.waiting");
+            int tone = DcsColumns.tone(status, pending);
+            var face = t.getCompound("face");
+            if (t.getBoolean("holdsProgram")) {
+                var entry = face.contains("entry") ? face.getCompound("entry") : null;
+                var dim = entry == null ? Dimension.NUMBER : dimensionNamed(entry.getString("dimension"));
+                out.add(new DcsColumns.Program(id.toString(), name, tag, entry == null ? null : entry.getString("name"),
+                        entry == null ? "" : shown(entry.getDouble("value"), dim, u), entry == null ? "" : u.symbol(dim),
+                        face.contains("push") ? face.getCompound("push").getString("id") : null, status, tone));
+                continue;
+            }
+            var unit = dimension(d.unit.name());
+            var reads = face.contains("reads") ? face.getCompound("reads") : null;
+            String reading = reads != null && !reads.getString("label").isBlank() ? reads.getString("label")
+                    : tr(d.sensor == null ? "control.none" : "control.disconnected");
+            String value = "—";
+            if (reads != null && reads.getString("quality").equals("AVAILABLE")) {
+                boolean second = reads.getString("secondUnit").equals(d.unit.name()) && reads.contains("secondary");
+                value = shown(reads.getDouble(second ? "secondary" : "value"), unit, u);
+            }
+            var output = face.contains("output") ? face.getCompound("output") : null;
+            var outDim = output == null ? null : dimensionNamed(output.getString("dimension"));
+            out.add(new DcsColumns.Loop(id.toString(), name, tag, reading, null, u.symbol(unit), d.enabled, value,
+                    output == null ? "—" : shown(output.getDouble("value"), outDim, u), outDim == null ? "" : u.symbol(outDim), status, tone));
+        }
+        return out;
+    }
+
+    /** What decides the faceplates' rows and widgets: each face with its values and status left out. */
+    private List<Object> faceShape() {
+        var out = new ArrayList<Object>();
+        for (var f : faces())
+            out.add(switch (f) {
+                case DcsColumns.Loop l -> List.of(l.id(), l.name(), l.tag(), l.reading(), l.unit(), l.enabled(), l.outputUnit());
+                case DcsColumns.Program p -> Arrays.asList(p.id(), p.name(), p.tag(), p.entry(), p.unit(), p.push());
+            });
+        return out;
+    }
+
+    /** The Tags page as the last view gave it, in the client's units; the kind key as the player pressed it. */
+    private DcsColumns.Tags tagView() {
+        var u = units();
+        var list = new ArrayList<DcsColumns.Tag>();
+        for (var t : tagList) {
+            boolean has = t.contains("value", Tag.TAG_DOUBLE);
+            var dim = dimension(t.getString("unit"));
+            String now = !has ? "—" : t.getString("kind").equals("ALARM") ? tr(t.getDouble("value") != 0 ? "control.dcs.raised" : "control.dcs.clear")
+                    : (ProgramUnits.number(u.display(t.getDouble("value"), dim)) + " " + u.symbol(dim)).strip();
+            String quality = t.getString("quality");
+            quality = tr("control.dcs.quality." + (!has || quality.isEmpty() ? "unavailable" : quality.toLowerCase(Locale.ROOT)));
+            var readers = t.getList("readBy", Tag.TAG_STRING).stream().map(Tag::getAsString).toList();
+            String on = t.getString("on");
+            list.add(new DcsColumns.Tag(t.getString("id"), t.getString("name"), now, quality, DcsView.signal(t), on.isBlank() ? tr("control.dcs.pipe") : on,
+                    readers.isEmpty() ? "—" : String.join(", ", readers)));
+        }
+        return new DcsColumns.Tags(list, kind, tagPage, requestedTagPage, tagPages, tagCount, tagTotal, tagSilent);
+    }
+
+    /** Tells the server the pages the screen shows: a console's tab, kind, find text and Tags page with them. */
+    private void browse() {
+        if (menu.dcs())
+            ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage, tab.ordinal(), kind, find, requestedTagPage);
+        else ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage);
     }
 
     private boolean loopPending(UUID target) {
@@ -606,6 +802,12 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     private void receiveCommandResults() {
         for (var result : menu.commands().take()) {
             if (program.answer(result)) continue;
+            var pressed = submittedPresses.remove(result.sequence());
+            if (pressed != null) {
+                var d = drafts.get(pressed);
+                if (d != null && !ColumnCommands.APPLIED.equals(result.text())) d.reply = result.text();
+                continue;
+            }
             var loop = submittedLoops.remove(result.sequence());
             boolean applied = ColumnCommands.APPLIED.equals(result.text());
             if (loop != null) {
@@ -645,6 +847,13 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         }
         controllerPage = view.getInt("controllerPage");
         controllerPages = Math.max(1, view.getInt("controllerPages"));
+        // A console's Tags page as the server filtered and paged it; the tab, kind and find text stay the player's.
+        tagList = tags(view, "tags");
+        tagPage = view.getInt("tagPage");
+        tagPages = Math.max(1, view.getInt("tagPages"));
+        tagCount = view.getInt("tagCount");
+        tagTotal = view.getInt("tagTotal");
+        tagSilent = view.getInt("tagSilent");
         receiveCommandResults();
         for (var t : controllers) {
             var id = t.getUUID("id");
@@ -657,6 +866,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         if (controllers.stream().noneMatch(t -> t.getUUID("id").equals(selected))) {
             selected = controllers.isEmpty() ? null : controllers.getFirst().getUUID("id");
             if (!page.equals("column") && !page.equals("converter")) page = "loop";
+            open = false;
         }
         sendSelection();
         var row = selected();
@@ -673,6 +883,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     @Override
     protected void init() {
         layout = ControlColumns.layout(width, height, menu.dcs());
+        if (menu.dcs()) {
+            // A console follows the window in whole faceplate columns (brief 10); its tour reads the frame as a layout.
+            frame = DcsColumns.frame(width, height);
+            layout = new ControlColumns.Layout(frame.width(), frame.height(), false, null, List.of(frame.wide()), frame.bar());
+        }
         if (page.equals("program")) {
             var l = program.layout(width, height);
             imageWidth = l.w();
@@ -694,7 +909,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         receive();
         var rows = rows();
         var m = GuiCanvas.measure(font);
-        if (layout.split()) door.layout(layout.areas(), layout.bar(), rows, m);
+        if (menu.dcs()) door.layout(areas(), frame.bar(), rows, m);
+        else if (layout.split()) door.layout(layout.areas(), layout.bar(), rows, m);
         else door.layout(layout.areas().getFirst(), rows.getFirst(), m);
         door.placeAll(rows, m);
         door.keep(
@@ -704,6 +920,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                                 SkinButton.of(spec, slot, this::act, ControlPanelScreen::skin)),
                 (spec, slot) -> addRenderableWidget(RotarySwitchWidget.of(spec, slot, ControlPanelScreen::skin,
                         () -> loopPending(selected), this::act)));
+        if (menu.dcs()) {
+            var tabs = DcsColumns.tabs(tab.ordinal(), T);
+            for (int i = 0; i < tabs.size(); i++)
+                addRenderableWidget(SkinButton.of(tabs.get(i), frame.tabs().get(i).moved(leftPos, topPos), this::act, ControlPanelScreen::skin));
+        }
         var selector = OperationColumn.dcsSelectorSlot(door.columns());
         if (selector != null) {
             String key = "gui.icheme." + OperationColumn.KEY;
@@ -749,7 +970,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                                 b -> apply(),
                                 ControlPanelScreen::skin)
                         .primary(true);
-        apply.active = menu.player().mayBuild() && (page.equals("converter") ? converterTag() != null
+        boolean consolePage = menu.dcs() && !dcsForm() && !dcsUnit();
+        apply.active = menu.player().mayBuild() && (consolePage ? tab == DcsView.Tab.LOOPS && !controllers.isEmpty()
+                : page.equals("converter") ? converterTag() != null
                 : page.equals("column")
                 ? operation != null && operation.editable()
                 : draft() != null && !page.equals("controllers"));
@@ -811,7 +1034,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 + "/" + (converterTag() == null ? "" : converterFields(converterTag()))
                 + "/" + (converterTag() == null ? "" : converterMode(converterTag()))
                 + "/" + converterPending() + "/" + loopPending(selected) + "/" + menu.player().mayBuild()
-                + "/" + (page.equals("program") ? program.signature() : ControlProgramPage.runs(selected()) + ":" + program.simpleNote());
+                + "/" + (page.equals("program") ? program.signature() : ControlProgramPage.runs(selected()) + ":" + program.simpleNote())
+                + "/" + (menu.dcs() ? tab + ":" + open + ":" + kind + ":" + requestedTagPage + ":" + tagPage + ":" + tagPages
+                        + ":" + (tab == DcsView.Tab.LOOPS && !open ? faceShape() : "") : "");
     }
 
     private static List<Object> converterFields(CompoundTag view) {
@@ -820,6 +1045,34 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     }
 
     private AbstractWidget field(Column.Field f, Rect r) {
+        if (menu.dcs() && f.key().equals("find")) {
+            // A typed letter shows at once; the list follows with the next view.
+            var box = new SkinField(font, r.x(), r.y(), r.w(), r.h(), Component.literal(tr("control.dcs.find")), ControlPanelScreen::skin);
+            box.setMaxLength(DcsView.FIND_LIMIT);
+            box.setHint(Component.literal(tr("control.dcs.find.hint")));
+            box.setValue(find);
+            box.setResponder(v -> {
+                if (v.equals(find)) return;
+                find = v;
+                requestedTagPage = 0;
+                browse();
+            });
+            return addRenderableWidget(box);
+        }
+        if (menu.dcs() && f.key().startsWith("hold:")) {
+            var d = drafts.get(UUID.fromString(f.key().substring(5)));
+            var box = new SkinField(font, r.x(), r.y(), r.w(), r.h(), Component.literal(f.label()), ControlPanelScreen::skin);
+            box.setMaxLength(32);
+            box.setValue(d == null ? "" : d.hold != null ? d.hold : holdText(d));
+            box.setEditable(d != null && menu.player().mayBuild());
+            if (d != null)
+                box.setResponder(v -> {
+                    if (v.equals(d.hold != null ? d.hold : holdText(d))) return;
+                    d.hold = v;
+                    d.changed();
+                });
+            return addRenderableWidget(box);
+        }
         if (page.equals("converter") && converterTag() != null) {
             var box = new SkinField(font, r.x(), r.y(), r.w(), r.h(), Component.literal(f.label()), ControlPanelScreen::skin);
             box.setMaxLength(32);
@@ -864,6 +1117,10 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     }
 
     private void act(String key) {
+        if (menu.dcs() && dcsAct(key)) {
+            rebuildWidgets();
+            return;
+        }
         var d = draft();
         if (key.startsWith("controllers:") || key.startsWith("devices:")) {
             int direction = key.endsWith("next") ? 1 : -1;
@@ -876,7 +1133,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 int pages = Math.max(1, row.getInt(page.equals("input") ? "inputPages" : "outputPages"));
                 requestedDevicePage = Math.clamp(Math.clamp(requestedDevicePage, 0, pages - 1) + direction, 0, pages - 1);
             }
-            ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage);
+            browse();
             rebuildWidgets();
             return;
         }
@@ -964,6 +1221,66 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         rebuildWidgets();
     }
 
+    /**
+     * A console's own keys (brief 10): the tabs, the kind keys, the Tags page's keys, Back, Open, a faceplate's Hand, Auto
+     * and push key; false for any other key. Hand and Auto are that controller's settings edit, sent at once.
+     */
+    private boolean dcsAct(String key) {
+        if (key.startsWith("tab:")) {
+            if (tab == DcsView.Tab.EQUIPMENT) equipmentPage = dcsUnit() ? page : "loop";
+            tab = DcsView.Tab.valueOf(key.substring(4).toUpperCase(Locale.ROOT));
+            open = false;
+            page = tab == DcsView.Tab.EQUIPMENT ? equipmentPage : "loop";
+            door.reset();
+            browse();
+            return true;
+        }
+        if (key.startsWith("kind:")) {
+            kind = Math.max(0, DcsColumns.KINDS.indexOf(key.substring(5)));
+            requestedTagPage = 0;
+            browse();
+            return true;
+        }
+        if (key.startsWith("tags:")) {
+            requestedTagPage = Math.clamp(Math.clamp(requestedTagPage, 0, tagPages - 1) + (key.endsWith("next") ? 1 : -1), 0, tagPages - 1);
+            browse();
+            return true;
+        }
+        if (key.equals("loops:back") || key.equals("equipment:back")) {
+            open = false;
+            page = "loop";
+            door.reset();
+            return true;
+        }
+        if (key.startsWith("open:")) {
+            selected = UUID.fromString(key.substring(5));
+            sendSelection();
+            open = true;
+            page = "loop";
+            door.reset();
+            return true;
+        }
+        if (key.startsWith("hand:") || key.startsWith("auto:")) {
+            var id = UUID.fromString(key.substring(5));
+            var d = drafts.get(id);
+            if (d == null || !menu.player().mayBuild()) return true;
+            d.enabled = key.startsWith("auto:");
+            d.changed();
+            submit(id);
+            return true;
+        }
+        if (key.startsWith("press:")) {
+            var id = UUID.fromString(key.substring(6));
+            var row = controllers.stream().filter(t -> t.getUUID("id").equals(id)).findFirst().orElse(null);
+            if (row == null || !menu.player().mayBuild() || !row.getCompound("face").contains("push")) return true;
+            long request = ++requestSequence;
+            submittedPresses.put(request, id);
+            ControlNetwork.press(menu.containerId, request, id, row.getCompound("face").getCompound("push").getString("id"));
+            return true;
+        }
+        return false;
+    }
+
     private void convert(Draft d, CompoundTag input, Sensor.Unit unit) {
         if (d.unit == unit) return;
         try {
@@ -995,6 +1312,18 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     private void apply() {
         if (!menu.player().mayBuild()) return;
+        if (menu.dcs() && !dcsForm() && !dcsUnit()) {
+            // Loops sends every faceplate's edited entry; the other pages edit nothing.
+            if (tab == DcsView.Tab.LOOPS) {
+                for (var t : controllers) {
+                    var id = t.getUUID("id");
+                    var d = drafts.get(id);
+                    if (d != null && d.dirty && !loopPending(id)) submit(id);
+                }
+                rebuildWidgets();
+            }
+            return;
+        }
         if (page.equals("converter")) {
             var c = converterTag();
             if (c == null) return;
@@ -1039,8 +1368,27 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             sendColumn(ColumnCommands.Action.APPLY, values);
             return;
         }
-        var d = draft();
-        if (d == null || page.equals("controllers")) return;
+        if (draft() == null || page.equals("controllers")) return;
+        submit(selected);
+        rebuildWidgets();
+    }
+
+    /**
+     * Sends controller {@code id}'s drafted settings as its edit, pending until answered: a faceplate's Hold at first taken
+     * into the target (in SI). Refused here, with the reply, where it is no number or the controller is on without its devices.
+     */
+    private void submit(UUID id) {
+        var d = drafts.get(id);
+        if (d == null) return;
+        if (d.hold != null) {
+            try {
+                d.target = Double.toString(units().si(Double.parseDouble(d.hold.replace(",", "").strip()), dimension(d.unit.name())));
+                d.hold = null;
+            } catch (NumberFormatException invalid) {
+                d.reply = tr("control.invalid");
+                return;
+            }
+        }
         if (d.enabled && (d.sensor == null || d.output == 0)) {
             d.reply = tr("control.no_devices");
             return;
@@ -1050,9 +1398,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             long request = ++requestSequence;
             d.lastRequest = request;
             d.reply = "";
-            submittedLoops.put(request, new LoopSubmission(selected, d.generation));
-            ControlNetwork.edit(menu.containerId, request, selected, d.revision, settings);
-            rebuildWidgets();
+            submittedLoops.put(request, new LoopSubmission(id, d.generation));
+            ControlNetwork.edit(menu.containerId, request, id, d.revision, settings);
         } catch (IllegalArgumentException invalid) {
             d.reply = tr("control.invalid");
         }
@@ -1105,6 +1452,14 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         }
         door.placeAll(rows(), GuiCanvas.measure(font));
         hovered = door.draw(canvas, skin(), x - leftPos, y - topPos);
+        if (menu.dcs() && tab == DcsView.Tab.TAGS && table != null && !door.columns().isEmpty()) {
+            var gap = door.column().rows().getLast();
+            if (gap.row() instanceof Column.Gap) {
+                canvas.clip(door.view().viewport());
+                DcsColumns.draw(canvas, table, skin().well(canvas, door.view().onScreen(gap.rect())), 0);
+                canvas.unclip();
+            }
+        }
     }
 
     @Override

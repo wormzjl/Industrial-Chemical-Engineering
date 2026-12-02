@@ -4211,6 +4211,8 @@
   "gui.icheme.control.dcs.tags.count": "%s of %s tags, %s without a signal",
   "gui.icheme.control.dcs.tags.no_match": "No tag matches the find text and the kind.",
   "gui.icheme.control.dcs.tags.none": "No readings on this console's data network.",
+  "gui.icheme.control.dcs.choose_unit": "Choose a column or a converter.",
+  "gui.icheme.control.dcs.equipment.back.hint": "Shows the list of columns and converters again.",
   "gui.icheme.control.no_conversion": "Wait for a valid reading before changing units.",
   "item.icheme.pipe_laying_tool.data.lay": "Select two data ports, cable ends or rack slots.",
   "item.icheme.pipe_laying_tool.data.remove": "Sneak + use: cancel a route or remove one cable.",

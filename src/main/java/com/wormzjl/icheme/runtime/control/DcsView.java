@@ -130,7 +130,7 @@ public final class DcsView {
 
     /**
      * A loop's faceplate data: {@code reads} (the input tag of its settings' sensor as the row lists it: value, secondary,
-     * unit, secondUnit, quality), absent with no reading; {@code output} ({@code value}, {@code dimension}, {@code kind}) of the
+     * label, unit, secondUnit, quality), absent with no reading; {@code output} ({@code value}, {@code dimension}, {@code kind}) of the
      * write in force on the handle its settings resolve to, absent where none is in force.
      */
     public static CompoundTag loopFace(CompoundTag sensorInput, ProgramRun.Put inForce) {
@@ -139,7 +139,7 @@ public final class DcsView {
             var reads = new CompoundTag();
             for (var key : List.of("value", "secondary"))
                 if (sensorInput.contains(key, Tag.TAG_DOUBLE)) reads.putDouble(key, sensorInput.getDouble(key));
-            for (var key : List.of("unit", "secondUnit", "quality"))
+            for (var key : List.of("label", "unit", "secondUnit", "quality"))
                 if (sensorInput.contains(key, Tag.TAG_STRING)) reads.putString(key, sensorInput.getString(key));
             face.put("reads", reads);
         }
