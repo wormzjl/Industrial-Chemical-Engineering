@@ -6,6 +6,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
+import com.wormzjl.icheme.client.gui.control.TrendPlot;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -24,9 +25,28 @@ final class DcsSheets {
     private DcsSheets() {}
 
     static final int[][] SIZES = {{464, 254}, {320, 240}, {944, 524}};
+    /** The Trends page's sizes (brief 11): the design size, the smallest window, and sheet 13's. */
+    static final int[][] TREND_SIZES = {{464, 254}, {320, 240}, {624, 344}};
     static final HeatControlColumn.Texts T = ControlPageSheets.TEXTS;
 
     static void render(Path out) throws Exception {
+        for (var size : TREND_SIZES) {
+            String px = size[0] + "x" + size[1];
+            var f = DcsColumns.frame(size[0] + 8, size[1] + 8);
+            for (var which : List.of("four", "empty", "reader", "none", "picker"))
+                for (boolean end : which.equals("four") ? new boolean[]{false, true} : new boolean[]{false}) {
+                    String at = end ? "-end" : "";
+                    SimulatorPrototypes.both(out, "13-shipped-trends-" + which + "-" + px + at, f.width(), f.height(), (d, s) -> trends(d, f, which, end),
+                            "Sheet 13, shipped: Trends at " + px + ", " + switch (which) {
+                                case "four" -> "four readings over 30 minutes, the cursor 11 minutes 50 seconds back, a gap in line 2";
+                                case "empty" -> "two readings just chosen: no history yet";
+                                case "reader" -> "four readings for a player who may not build here";
+                                case "none" -> "no reading chosen";
+                                default -> "Add a reading: the Tags rows as the picker, line 1's reading muted";
+                            } + (end ? ", scrolled to its end" : ""), List.of(
+                                    "Each line on its own scale, its number at its oldest point; the table under the plot in the lines' colours; Remove takes the row pressed last (row 3 here)."));
+                }
+        }
         for (var size : SIZES) {
             String px = size[0] + "x" + size[1];
             var f = DcsColumns.frame(size[0] + 8, size[1] + 8);
@@ -188,6 +208,73 @@ final class DcsSheets {
         d.c.clip(new Rect(area.x() - 2, area.y(), area.w() + 4, area.h()));
         // The gap as placed scrolled: the door drew the column at its offset.
         DcsColumns.draw(d.c, table, d.skin.well(d.c, gap.rect()), 0);
+        d.c.unclip();
+    }
+    // ---- Trends (brief 11) ----
+
+    /** Sheet 13's readings over 30 minutes (180 points of 10 s), in SI as the view gives them, and as the client writes them. */
+    record Sample(String id, String name, String on, String unit, java.util.function.DoubleUnaryOperator si, java.util.function.DoubleUnaryOperator shown, int gapFrom, int gapTo) {}
+
+    static final List<Sample> SAMPLES = List.of(
+            new Sample("TT-0012", "Mix temperature", "pipe", "°C", t -> 273.15 + (t < .4 ? 58.4 : 64.6 - 6.2 * Math.exp(-(t - .4) * 14) * Math.cos((t - .4) * 30)), v -> v - 273.15, -1, -1),
+            new Sample("FT-0031", "Hot valve flow", "FV-0004", "kg/s", t -> t < .4 ? 3.80 : 5.14 - 1.34 * Math.exp(-(t - .4) * 22), v -> v, 100, 116),
+            new Sample("LT-0007", "Hot tank level", "V-101", "m", t -> t < .4 ? 5.2 - .8 * t : 4.88 - 2.43 * (t - .4), v -> v, -1, -1),
+            new Sample("PT-0021", "Filter inlet", "pipe", "bar", t -> 1e5 * (4.74 + .08 * t + .015 * Math.sin(t * 40)), v -> v / 1e5, -1, -1));
+
+    static String number(double v) {
+        double a = Math.abs(v);
+        return String.format(Locale.ROOT, a >= 100 ? "%.1f" : a >= 10 ? "%.1f" : "%.2f", v);
+    }
+
+    static void trends(GuiPrototypes.Door d, DcsColumns.Frame f, String which, boolean end) {
+        boolean editor = !which.equals("reader");
+        frame(d, f, 3, editor);
+        var area = f.wide();
+        int count = which.equals("none") ? 0 : which.equals("empty") ? 2 : 4, n = 180;
+        var lines = new ArrayList<TrendPlot.Line>();
+        var pens = new ArrayList<DcsColumns.Pen>();
+        for (int i = 0; i < count; i++) {
+            var sample = SAMPLES.get(i);
+            var points = new float[n];
+            var at = new ArrayList<String>();
+            for (int k = 0; k < n; k++) {
+                boolean gap = which.equals("empty") || k >= sample.gapFrom() && k < sample.gapTo();
+                points[k] = gap ? Float.NaN : (float) sample.si().applyAsDouble(k / (double) (n - 1));
+                at.add(gap ? null : number(sample.shown().applyAsDouble(points[k])) + " " + sample.unit());
+            }
+            var range = TrendPlot.range(points);
+            double now = sample.shown().applyAsDouble(sample.si().applyAsDouble(1));
+            pens.add(new DcsColumns.Pen(sample.id(), sample.name(), number(now) + " " + sample.unit(), true, at,
+                    range == null ? "—" : number(sample.shown().applyAsDouble(range[0])), range == null ? "—" : number(sample.shown().applyAsDouble(range[1])), sample.on()));
+            lines.add(new TrendPlot.Line(points, DcsColumns.TREND_COLOURS.get(i)));
+        }
+        if (which.equals("picker")) {
+            var list = new ArrayList<>(page("full").tags());
+            var first = list.getFirst();
+            list.set(0, new DcsColumns.Tag(first.id(), first.name(), first.now(), first.quality(), first.signal(), first.on(), first.readBy(), true));
+            var full = page("full");
+            var tags = new DcsColumns.Tags(list, full.kind(), full.page(), full.requested(), full.pages(), full.count(), full.total(), full.silent());
+            var table = DcsColumns.table(tags, DcsColumns.tableWidth(area.w()), d.m, T);
+            var values = new HashMap<String, String>();
+            values.put("find.hint", T.get("control.dcs.find.hint"));
+            var column = door(d, f, List.of(area), List.of(DcsColumns.picker(tags, table, area.w(), d.m, T)), values, end).getFirst();
+            var gap = DcsColumns.tableGap(column);
+            d.c.clip(new Rect(area.x() - 2, area.y(), area.w() + 4, area.h()));
+            DcsColumns.draw(d.c, table, d.skin.well(d.c, gap.rect()), 0);
+            d.c.unclip();
+            return;
+        }
+        int cursor = count == 4 ? 108 : -1, selected = count == 4 && editor ? 2 : -1;
+        var table = DcsColumns.trendTable(pens, cursor, T.get(editor ? "control.dcs.trends.empty.editor" : "control.dcs.trends.empty.reader"),
+                DcsColumns.tableWidth(area.w()), d.m, T);
+        var rows = DcsColumns.trends(DcsColumns.trendStatus(count, 1, T), Palette.MUTED, 1, count, selected >= 0, editor, table,
+                DcsColumns.plotHeight(f.height()), area.w(), d.m, T);
+        var column = door(d, f, List.of(area), List.of(rows), new HashMap<>(), end).getFirst();
+        var gaps = DcsColumns.gaps(column);
+        d.c.clip(new Rect(area.x() - 2, area.y(), area.w() + 4, area.h()));
+        var plot = d.skin.well(d.c, gaps.get(0).rect());
+        TrendPlot.draw(d.c, plot, lines, TrendPlot.marks(1800, T), cursor, cursor < 0 ? "" : TrendPlot.ago(TrendPlot.age(cursor, n, 1800), T), d.m);
+        DcsColumns.draw(d.c, table, d.skin.well(d.c, gaps.get(1).rect()), 0, selected);
         d.c.unclip();
     }
 }

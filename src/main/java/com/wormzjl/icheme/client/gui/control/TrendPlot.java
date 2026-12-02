@@ -112,6 +112,54 @@ public final class TrendPlot {
     }
 
     /**
+     * Where the time marks stand under the bottom level: {@code {mark, x}} each, the oldest at the left edge and now at the
+     * right always, a third's centred on its line only where it keeps 4 px from the marks beside it.
+     */
+    static List<int[]> markPlaces(Area a, List<String> marks, Measure m) {
+        int n = marks.size();
+        var xs = new int[n];
+        for (int i = 0; i < n; i++) {
+            int gx = a.x0() + (a.x1() - a.x0()) * i / (n - 1), w = m.width(marks.get(i));
+            xs[i] = i == 0 ? gx + 2 : i == n - 1 ? gx - w - 1 : gx - w / 2;
+        }
+        var out = new ArrayList<int[]>();
+        out.add(new int[] {0, xs[0]});
+        int end = xs[0] + m.width(marks.getFirst());
+        for (int i = 1; i < n - 1; i++)
+            if (xs[i] >= end + 4 && xs[i] + m.width(marks.get(i)) + 4 <= xs[n - 1]) {
+                out.add(new int[] {i, xs[i]});
+                end = xs[i] + m.width(marks.get(i));
+            }
+        if (n > 1) out.add(new int[] {n - 1, xs[n - 1]});
+        return out;
+    }
+
+    /**
+     * Where the lines' numbers stand: {@code {line, x, y}} each, beside its oldest point with a signal ({@code numbers}, null
+     * for a line with none), moved right past a number already there so no two cover each other.
+     */
+    static List<int[]> numberPlaces(Area a, int[][] numbers, Measure m) {
+        var out = new ArrayList<int[]>();
+        for (int l = 0; l < numbers.length; l++) {
+            if (numbers[l] == null) continue;
+            int w = m.width(String.valueOf(l + 1)), x = numbers[l][0] + 2, y = Math.clamp(numbers[l][1] - 9, a.y0(), a.y1() - 8);
+            boolean moved = true;
+            while (moved) {
+                moved = false;
+                for (var p : out) {
+                    int pw = m.width(String.valueOf(p[0] + 1));
+                    if (x < p[1] + pw + 2 && p[1] < x + w + 2 && Math.abs(y - p[2]) < 9) {
+                        x = p[1] + pw + 3;
+                        moved = true;
+                    }
+                }
+            }
+            out.add(new int[] {l, Math.min(x, a.x1() - w), y});
+        }
+        return out;
+    }
+
+    /**
      * Draws the plot in {@code box} (its glass drawn by the caller): {@code lines} numbered from 1 in their order, the time
      * marks {@code marks} ({@link #marks}), and the cursor at point {@code cursor} with its time {@code cursorTime} (none where
      * {@code cursor} is -1).
@@ -153,14 +201,8 @@ public final class TrendPlot {
             int cx = cursor < 0 || points == 0 ? -1 : x(a, cursor, points);
             if (cx >= 0) c.vLine(cx, a.y0() - 1, a.y1() + 1, Palette.TEXT);
             // The texts after every fill: one run of fills, one of texts.
-            for (int i = 0; i < n; i++) {
-                int gx = a.x0() + (a.x1() - a.x0()) * i / (n - 1), w = m.width(marks.get(i));
-                c.text(marks.get(i), i == 0 ? gx + 2 : i == n - 1 ? gx - w - 1 : gx - w / 2, a.y1() + 3, Palette.MUTED);
-            }
-            for (int l = 0; l < lines.size(); l++) {
-                if (numbers[l] == null) continue;
-                c.text(String.valueOf(l + 1), numbers[l][0] + 2, Math.clamp(numbers[l][1] - 9, a.y0(), a.y1() - 8), lines.get(l).colour());
-            }
+            for (var mark : markPlaces(a, marks, m)) c.text(marks.get(mark[0]), mark[1], a.y1() + 3, Palette.MUTED);
+            for (var place : numberPlaces(a, numbers, m)) c.text(String.valueOf(place[0] + 1), place[1], place[2], lines.get(place[0]).colour());
             if (cx >= 0) {
                 int w = m.width(cursorTime);
                 c.text(cursorTime, cx + 3 + w <= a.x1() ? cx + 3 : cx - 2 - w, a.y0(), Palette.TEXT);

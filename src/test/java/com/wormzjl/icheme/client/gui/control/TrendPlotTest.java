@@ -79,6 +79,31 @@ class TrendPlotTest {
     }
 
     @Test
+    void noTwoNumbersOrMarksCoverEachOther() {
+        var a = TrendPlot.Area.of(BOX);
+        // Three lines starting at the same place (their least), as lines on their own scales often do.
+        var numbers = new int[][] {{a.x0(), a.y1()}, {a.x0(), a.y1()}, null, {a.x0(), a.y1() - 3}};
+        var places = TrendPlot.numberPlaces(a, numbers, M);
+        assertEquals(3, places.size());
+        for (int i = 0; i < places.size(); i++)
+            for (int j = 0; j < i; j++) {
+                var p = places.get(i);
+                var q = places.get(j);
+                assertTrue(p[1] >= q[1] + M.width(String.valueOf(q[0] + 1)) + 2 || q[1] >= p[1] + M.width(String.valueOf(p[0] + 1)) + 2
+                        || Math.abs(p[2] - q[2]) >= 9, "numbers " + (p[0] + 1) + " and " + (q[0] + 1) + " cover each other");
+            }
+        // A narrow plot keeps the oldest mark and now, and drops a third that would run into them.
+        var narrow = TrendPlot.Area.of(new Rect(5, 91, 200, 96));
+        var marks = List.of("30 minutes ago", "20 min", "10 min", "now");
+        var kept = TrendPlot.markPlaces(narrow, marks, M);
+        assertEquals(0, kept.getFirst()[0]);
+        assertEquals(3, kept.getLast()[0]);
+        for (int i = 1; i < kept.size(); i++)
+            assertTrue(kept.get(i)[1] >= kept.get(i - 1)[1] + M.width(marks.get(kept.get(i - 1)[0])) + 4, "marks " + i + " apart");
+        assertEquals(4, TrendPlot.markPlaces(a, marks, M).size(), "a wide plot keeps every mark");
+    }
+
+    @Test
     void thePointerGivesThePointUnderIt() {
         var a = TrendPlot.Area.of(BOX);
         assertEquals(0, TrendPlot.pointAt(BOX, 180, a.x0(), BOX.y() + 20));
