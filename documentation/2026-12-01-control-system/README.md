@@ -4,10 +4,10 @@ Purpose: one control system for sensors, actuators, local controllers, the DCS a
 every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
 substation; a graphical Program page; a tutorial chapter.
 
-Status: **In progress since 2026-12-01.** Briefs 1 to 14 are merged into the batch branch, with `main` 0.38.4: the core
+Status: **In progress since 2026-12-01.** Briefs 1 to 15 are merged into the batch branch, with `main` 0.38.4: the core
 model (1 to 4), the Program page (5), the composition sensor's sample tap and readings (6), a valve's own
 controller (7), a drive's and a generator's (8) and a heat side's and an in-line mover's (9), package 4's first
-three parts, the DCS console's tabs with its Loops and Tags pages (10), its Trends page (11), the composition sensor's Analyser tab (12) the console's Flowsheet page in place of its Loops, Alarms and Equipment tabs (13) and an equipment's own page opened from the console, with Back, the panel's Outputs and Add controller (14). Nothing of the batch has run in a
+three parts, the DCS console's tabs with its Loops and Tags pages (10), its Trends page (11), the composition sensor's Analyser tab (12) the console's Flowsheet page in place of its Loops, Alarms and Equipment tabs (13) and an equipment's own page opened from the console, with Back, the panel's Outputs and Add controller (14), and a controller's manual output in Hand with alarm acknowledgement at the console (15). Nothing of the batch has run in a
 world. Every
 decision D1 to D9 has the owner's word (plan section 15).
 
@@ -924,6 +924,20 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   (steps 2 to 7: 231, 73, 264 with 16 and 1 rerun, 50 with 1 rerun, 257 and 98 classes); no older class failed.
   `ControlHandGameTests` is compiled only. Sheets in `tmp/control-build/b15/sheets`, every one looked at.
 
+- 2026-12-02, 19:20: brief 15 reviewed by the main thread and merged into the batch branch (`b6356001b`,
+  branch head `e283c08f2`). *Read*: steps 2, 3, 5 and 6 and the screen's part of step 4; seven shipped sheets
+  looked at. One defect found and fixed by the thread (`21539978c`): a second settings edit sent before the view
+  returned released the held output (the last form of a cadence replaces the first; a later one found the loop
+  already off). `holdOutput` now means "keep the output": from Auto the last write, already off the held value,
+  none stays none; the client sends it on every edit of a loop in Hand but Release and an edit that sets a
+  value, and no longer sends the view's held value back. Two small points on step 5 (`e283c08f2`): the raised
+  alarms are collected before any sort; a program held at a conflict keeps its last scan's alarms, stated and
+  tested. The 322 lines of step 2's selection were 235 classes and 87 left-out method lines; 231 classes ran
+  (*measured* by the thread, as its last run of 56). The merged tree compiles (main, test, GameTest) and had no
+  test run; `ControlHandGameTests` has not run. Outside the brief's area, kept and open to veto: a status line
+  in the red tone is now red on every message display (`PanelSkin.status`; the simulator's ERROR lines).
+  The thread's report file was not found; its message holds the same items. No brief is approved after this one.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -954,7 +968,7 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   `ConsoleOpenGameTests` is compiled only. A datasheet opened from the console returns to it when closed (parent's
   ruling 2026-12-02: no room for a Back key there). Open to veto: Add controller on a column member's own host; at 320x240 the panel's
   Open page and Add controller are below its fold (the panel scrolls).
-- Hand and alarm acknowledgement (brief 15, on `claude/control-build-15-f05d99`, not merged): nothing run in a
+- Hand and alarm acknowledgement (brief 15, merged): nothing run in a
   world or a client; `ControlHandGameTests` is compiled only. Moved results: a beacon on Any alarm reads ACTIVE when
   a second alarm rises after an acknowledgement (was ACKNOWLEDGED; two `AlarmLawTest` cases replaced); the
   simulator's ERROR status lines are now red (`PanelSkin.status`); a console lists alarms not acknowledged first,
