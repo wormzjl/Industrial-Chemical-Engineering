@@ -290,5 +290,9 @@ final class DcsSheets {
         int last = Integer.MIN_VALUE;
         for (var line : table.lines()) for (var cell : line.cells()) last = Math.max(last, box.x() + cell.x() + d.m.width(cell.text()) - 1);
         System.out.println("EDGE " + what + ": last text pixel x " + last + ", glass inner edge x " + (box.right() - 1) + ", " + (box.right() - 1 - last) + " px clear");
+        // Down: the last line's text (the font's 8 px glyphs, drawn from the line's top) against the glass's inner bottom.
+        int bottom = box.y() + 2 + (table.lines().size() - 1) * DialogColumns.PITCH + 7;
+        System.out.println("EDGE " + what + ": last line's bottom y " + bottom + ", glass inner bottom y " + (box.bottom() - 1) + ", "
+                + (box.bottom() - 1 - bottom) + " px clear");
     }
 }

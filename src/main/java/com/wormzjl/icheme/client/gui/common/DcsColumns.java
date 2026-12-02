@@ -332,9 +332,9 @@ public final class DcsColumns {
 
     /**
      * The well the screen draws around the table ({@code Skin.well}): the room it takes across (its inside is 12 px narrower
-     * than its gap: a bezel and the glass's margin of 6 a side) and down.
+     * than its gap: a bezel and the glass's margin of 6 a side) and down (13 px shorter: a table's last line, a plot's foot, stand inside).
      */
-    public static final int WELL_W = 12, WELL_H = 5;
+    public static final int WELL_W = 12, WELL_H = 13;
 
     /** The table's width in a gap {@code width} wide: inside its well. */
     public static int tableWidth(int width) {
