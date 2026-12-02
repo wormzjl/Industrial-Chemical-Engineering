@@ -967,6 +967,19 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   The references, the options, the size table and what is not done are in `SUBSTATION_LOOK_REVIEW.md` on that
   branch.
 
+- 2026-12-02, 20:15: two owner rulings on the substation. The buffer's look: **"A, battery cabinets"**. And,
+  on the model's one FE gland a switchgear cubicle: **"One power socket is enough"**. The model on
+  `claude/control-substation-model` (`7770cdf88`) is now look A alone with one power socket, its standard
+  service case's on a post at the kiosk's end, and three sprites of its own (porcelain, a battery cabinet's
+  door, a switchgear cubicle's front). The main thread's reading of one socket, not the owner's words: the
+  substation stands on one power circuit as its buffer, so plan section 10's incomer and feeder terminals, the
+  meters and breakers a feeder, shedding by feeder and `LOOP` do not apply as written; the rated power as the
+  transfer limit, dispatch over data cables and the circuit's tags and alarms can stay. The size table (eight
+  sizes, 60 s of rated power) is not answered. Only the compile ran (898 classes are picked for the change);
+  the kind is not yet in the constructor, the tutorial or the block registration. Also this hour: brief 16's
+  thread asked how to fix `ConstructorColumnTest` (main's `4f10bb1ad` wrote "Pumparound" out on an Import
+  key); the main thread chose pick-list rows (`Column.Choice`), open to the owner's veto.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
