@@ -4,10 +4,10 @@ Purpose: one control system for sensors, actuators, local controllers, the DCS a
 every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
 substation; a graphical Program page; a tutorial chapter.
 
-Status: **In progress since 2026-12-01.** Briefs 1 to 10 are merged into the batch branch, with `main` 0.38.4: the core
+Status: **In progress since 2026-12-01.** Briefs 1 to 11 are merged into the batch branch, with `main` 0.38.4: the core
 model (1 to 4), the Program page (5), the composition sensor's sample tap and readings (6), a valve's own
 controller (7), a drive's and a generator's (8) and a heat side's and an in-line mover's (9), package 4's first
-three parts, and the DCS console's tabs with its Loops and Tags pages (10). Nothing of the batch has run in a
+three parts, the DCS console's tabs with its Loops and Tags pages (10) and its Trends page (11). Nothing of the batch has run in a
 world. Every
 decision D1 to D9 has the owner's word (plan section 15).
 
@@ -728,6 +728,17 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   (the sheet said 5 s); the third marks read "20 min", "3 min 20 s", "80 min"; At the cursor is empty with the
   pointer off the plot; Remove's row stands on a faint accent band. Every step's picks ran recorded and saved
   (private map, runs 0 to 9; the last, 28 classes, all passing); no final lane, no dev client.
+
+- 2026-12-02, 12:35: brief 11 reviewed by the main thread (the facts, the service and `TrendStore` diff read;
+  the Trends sheets looked at, 624x344 and 464x254) and merged into the batch branch (`ae2c0ec02`, branch head
+  `ef11f97c3`); no change asked before the merge. *Read*: the cadence brings the rings in line with the facts,
+  then takes the readings (the plotted readings' hosts among them), then samples, then publishes, so a reading
+  chosen is sampled in the same cadence and the plot's right edge is the publication's tick; the spans are
+  minutes of play (`SimulationTime.playSeconds`: ticks over 20, no time factor). The thread's last runs passed
+  (202 and 28 classes, *measured* by it); the merged tree compiles (main, test, GameTest) and had no test run.
+  Two small things go to the thread with brief 12's start: `TrendStore.prepare` makes a new ring for every
+  plotted reading at every cadence and drops it (46 kB a console a cadence); a table's text can end on its
+  glass's last pixel (`DcsColumns.tableWidth` takes 8 px where the well's inside is 12 px narrower).
 
 ## Code areas (to change)
 
