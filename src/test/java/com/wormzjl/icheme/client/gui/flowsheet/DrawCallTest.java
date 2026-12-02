@@ -250,4 +250,19 @@ class DrawCallTest {
             assertTrue(c.draws() <= SAMPLE_BUDGET, c.draws() + " draw calls against " + SAMPLE_BUDGET);
         }
     }
+    /** A console's trend plot (brief 11): eight lines of 240 points, its grid, numbers, times and cursor are one run of fills and one of texts. */
+    @Test
+    void aTrendPlotIsTwoDraws() {
+        var lines = new java.util.ArrayList<com.wormzjl.icheme.client.gui.control.TrendPlot.Line>();
+        for (int l = 0; l < 8; l++) {
+            var points = new float[240];
+            for (int i = 0; i < 240; i++) points[i] = i % 50 == 7 ? Float.NaN : (float) Math.sin(i / (5.0 + l));
+            lines.add(new com.wormzjl.icheme.client.gui.control.TrendPlot.Line(points, 0xFF000000 | l * 0x101010));
+        }
+        var c = new Counting();
+        com.wormzjl.icheme.client.gui.control.TrendPlot.draw(c, new Rect(5, 91, 614, 140), lines, List.of("2 hours ago", "80 min", "40 min", "now"), 120,
+                "1 hour ago", SheetFixture.M);
+        assertTrue(c.fills > 8 * 240, c.fills + " fills");
+        assertTrue(c.draws() <= 2, c.draws() + " draw calls (" + c.fills + " fills)");
+    }
 }
