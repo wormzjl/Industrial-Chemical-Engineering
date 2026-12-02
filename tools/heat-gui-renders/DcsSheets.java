@@ -111,6 +111,8 @@ final class DcsSheets {
         column.draw(d.c, 0, d.skin);
         for (var p : column.rows()) {
             if (p.row() instanceof Column.Field f) d.skin.field(d.c, p.slots().get(f.key()), values.getOrDefault(f.key(), ""), "", false);
+            // A Hand position selector (brief 15) as RotarySwitchWidget draws it.
+            else if (p.row() instanceof Column.Selector s) GuiPrototypes.drawSelector(d, s, p.slots().get(s.key()));
             else if (p.row() instanceof Column.Wide w) d.skin.field(d.c, p.slots().get(w.key()), values.getOrDefault(w.key(), ""), values.getOrDefault(w.key() + ".hint", ""), false);
             else if (p.row() instanceof Column.Buttons b)
                 for (var spec : b.buttons()) {

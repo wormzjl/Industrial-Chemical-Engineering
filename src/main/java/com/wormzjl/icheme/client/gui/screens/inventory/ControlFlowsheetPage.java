@@ -822,8 +822,9 @@ final class ControlFlowsheetPage {
             String words = first.getString("label") + " " + (first.hasUUID("panel") ? first.getString("text")
                     : host.text("control.alarm." + first.getString("alarm").toLowerCase(Locale.ROOT)));
             long open = unacknowledged(d);
-            if (open > 0) sb.append(' ').append(open == 1 ? host.text("control.flowsheet.status.unacknowledged", words)
-                    : host.text("control.flowsheet.status.unacknowledged.many", open, words));
+            // Not acknowledged: that sentence leads, so a narrow line cuts the network's count and not the alarm.
+            if (open > 0) sb.insert(0, (open == 1 ? host.text("control.flowsheet.status.unacknowledged", words)
+                    : host.text("control.flowsheet.status.unacknowledged.many", open, words)) + " ");
             else sb.append(' ').append(d.alarms().size() == 1 ? host.text("control.flowsheet.status.alarm", words)
                     : host.text("control.flowsheet.status.alarms", d.alarms().size(), words));
         }

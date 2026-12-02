@@ -1215,7 +1215,7 @@ public final class GuiPrototypes {
     }
 
     /** A composition on the glass: the phase tabs latched, the table. */
-    private static void drawSelector(Door d, Column.Selector selector, Rect slot) {
+    static void drawSelector(Door d, Column.Selector selector, Rect slot) {
         RotarySwitch.draw(d.c, d.skin, slot, selector.state(false), selector.off().text(), selector.on().text(), false);
     }
 
