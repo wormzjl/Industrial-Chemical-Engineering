@@ -856,6 +856,16 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   menu has `host` 0, so its `stillValid` and `canEdit` take the box branch and answer false; no client code calls
   either (the screen's rights come from the view), so the hosted reach is the server menu's alone. The design stands.
 
+- 2026-12-02: brief 14 steps 2 to 9 (thread on `claude/control-build-2a0bee`). One reach rule for every page
+  (`FluidDeviceMenu.reach`: the page's own, or the distance it was opened from plus 8 blocks; items only at the
+  equipment); `control_console_open`, `control_console_back` and `control_console_controller`; the panel's
+  Outputs, Open page and Add controller (`pickOutputs`, `pickAdd`); `ConsoleReturn` and Back to console in the
+  device, machine and built-in controller footers; each console's view kept by panel id (`ConsoleViews`, 8). Found
+  while drawing the sheets and fixed in their own commits: a member of two units opened the first unit's page (the
+  packet now carries the unit); Back on the row above covered a built-in controller's door and the device page's
+  notice. *Measured*: each step's picks passed (steps 2 to 6: 131, 223, 224, 197 and 81 classes; the fixes 8, 48
+  and 33; step 8 32), no failure left. `ConsoleOpenGameTests` is compiled only. Sheets in `tmp/control-build/b14/sheets`.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -882,6 +892,10 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   `PlantSheetGameTests` is compiled only and counts three tiles and the product pill where the brief says four tiles;
   `ControlPanelScreen` is now 1864 lines. Open to veto: the departures from sheet 16 in the thread's line; a column's
   or converter's Open page relies on its host being in the tile's hosts; the find entry loses focus when a find picks.
+- A console's Open page (brief 14, on `claude/control-build-2a0bee`): nothing run in a world or a client;
+  `ConsoleOpenGameTests` is compiled only. A datasheet opened from a page drops the console to return to (it is
+  not a page that keeps it). Open to veto: Add controller on a column member's own host; at 320x240 the panel's
+  Open page and Add controller are below its fold (the panel scrolls).
 
 - Every decision D1 to D9 has the owner's word (2026-12-01; the plan's section 15). From them, still to do: the worked
   cases from real practice (D6) in the tutorial chapter (the DCS's Trends page, D9, is brief 11).
