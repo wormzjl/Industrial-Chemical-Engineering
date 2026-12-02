@@ -605,6 +605,21 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   one before is reviewed and merged into the batch branch (compile only). It reports at most every 50 minutes.
   Brief 12 was sized for Opus medium; on the one thread it runs at the thread's effort.
 
+- 2026-12-02, 09:55: `control-build` stopped before brief 9's step 1 with a contradiction it read in the code, which
+  the main thread confirmed by reading: a defect older than this batch. **Expected:** an exchanger's heat follows
+  its two streams and its area; one side's outlet can be trimmed only by passing part of that side round the
+  exchanger, and since 2026-11-21 (`84eee721d`) the built exchanger has that path only where a bypass is fitted
+  (`HeatUnit.physicalBypassOnly()` is true for every exchanger side, its own `controller()` is null, and the trim
+  works two real valves through `ExchangerRelay.PhysicalBypass`). **What the code did:** a control box's outlet
+  plan (`HEAT_OUTLET`, `ControlPlans.apply`) still gave the exchanger's heat side a control and an internal bypass
+  share, so a box held an exchanger's outlet with an actuator the equipment does not have, bypass fitted or not.
+  **Decided by the main thread, as the physics forces it (open to the owner's veto):** an exchanger side's heat
+  handles exist only where its bypass is fitted; a plan overlays the trim and works the two valves; an exchanger
+  with no bypass offers no heat handle and a loop on it answers `NO BYPASS FITTED`; a kettle's tubes and an air
+  cooler keep today's path. It moves an existing behaviour: a control box's outlet loop on an exchanger without a
+  bypass no longer acts. The thread lists every test whose expectation moves, with its old and new value. Its
+  setup (*measured* by it): the load map copied from brief 8's, `select --since` picks 3 classes with no load set.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
