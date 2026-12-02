@@ -956,6 +956,14 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   equipment with fixed capacitance per size"**. So the substation is a constructable kind with sizes, and each
   size holds one fixed energy capacity: the player chooses the size, never the capacity by itself. Not given,
   the main thread's to propose with numbers in the substation's brief: each size's capacity and rated power.
+- 2026-12-02: brief 16 steps 1 to 5 (thread on `claude/control-build-15-f05d99`). The two failing layout tests fixed
+  at their cause: main's `4f10bb1ad` wrote the pumparound cooler out ("Pumparound %s cooler"), which the
+  constructor's one-line Import keys cut at 172 (each design is now a choice row, its name wrapping, parent's option
+  A); `10be85f5d` put the value lead before the contents card's pressed line, five lines in 38 px at 312 (the
+  sulfur line shortened). The Program page's labels and block signs written out (signs as keys, tiles at least
+  46 px, the tiny arrangement below 512 px, the filter keys two a row, a block its prefix numbered shown as its
+  kind and number), the sweep of the other control texts (filter A reads Analysis), the console's help tour
+  (`control.console`, six stops; a stop the tab shown lacks is skipped), the code guide.
 
 ## Code areas (to change)
 
@@ -969,7 +977,7 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - The DCS's pages part 1 (brief 10, merged): nothing run in a world or a client; the faceplates' status
   keeps two lines (a longer status grows its faceplate); `ControlPanelScreen` is now 1516 lines for a box, a built-in
   controller and a console. The Tags page's Name and what the find text matches are English built on the server
-  (`ControlInput.tagName`), not translated on a client; the console's new pages have no help tour.
+  (`ControlInput.tagName`), not translated on a client.
 - The DCS's Trends (brief 11, merged): nothing run in a world or a client; the history
   starts empty after every load (by design, state); `ControlPanelScreen` is now 1720 lines. Open to veto: the tabs
   sized to their texts at the smallest window; the thirds' marks in min and s; the eight colours past sheet 13's four
@@ -1008,22 +1016,19 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - Heat units and in-line movers (brief 9, merged): `HeatMoverControlGameTests` is compiled
   only and nothing ran in a client. The fired heater has no handle (one would need a FIRING set point on
   `HeatUnit.Control` read by `FiredHeaters` and the burners' plans, and a reserve rule for a column's furnace). An
-  in-line pump's direction in the GameTest is the pipe's own and never ran. `ConstructorColumnTest` (a pumparound
-  cooler's button text cut at 172) and `ContentsCardTest` (the sulfur card's line in 38 px at 312) fail on this branch
-  on texts this brief does not touch. Both passed at brief 8's `b27996bbe`, a tree without `main` 0.38.4; no stored
-  result exists for the batch branch since that merge (candidate: they fail since 0.38.4's lane fixes `10be85f5d`,
-  which last changed both tests and had no lane). For the owner: they would fail the final lane as they stand.
+  in-line pump's direction in the GameTest is the pipe's own and never ran.
 - Drives and generators (brief 8, merged): `DriveControlGameTests` is compiled only (its turbine plumbing and
   pressure targets never ran); the mover's side of `controlAction` is unrun; a prime mover has no speed channel of
   its own, so its speed handle is a program's write only; a creative motor's speed order is capped at its own set
   speed; a generator's simple form holds only its own electric output until the substation gives a demand reading.
-- Main's GUI rule (every label written out) against the control screens of briefs 5 and 7, listed by the thread,
-  to sweep before the batch merges, the owner's rule deciding each: lang `control.program.dimension.temperature`
-  "Temp.", `dimension.volume_flow` "Vol. flow" (`output_kind.heat_outlet` written out in brief 9), the pickers' filter keys
-  `control.program.filter.p` to `.x` ("P", "T", "F", "L", "N", "A", "W", "X"); hard-coded in `BlockKinds`: the Hold
-  block's pins "PV" and "SP", the pins "in", "out", "a", "b", "x", the block signs "LIM", "TMR", "SEL", "SUM", "SET",
-  "ALM", "PUB", "MIN", "MAX", "A:B", "1>2", "ax+b", "f(x)", and block id prefixes shown as names ("cmp", "sub",
-  "mul", "div", "const", "pub").
+- The labels in full and the console's tour (brief 16): nothing run in a client; the tour's six stops are gated on the
+  anchor maps (464x254, 320x240, 952x532) and drawn by `CoverageRender`, not seen on the screen. Left: the block names
+  the templates and the built-in programs give (`pv`, `sp`, `dp`, `lim`, `rst`, `lat`, `inv`, `k`, `va`, `vb`,
+  `temp`) show as captions; they are saved ids (`ControlTemplates`' programs), a rename is its own change. The
+  brief 5 design sheets 08 to 11 (`ControlPrototypes`) keep the old signs. Open to veto: SR reads Latch and SET reads
+  Output (the brief's table had SET as Latch); filter X reads "State and number" (the table had Composition) and A
+  reads Analysis (the table had Analyser), as the console's kind keys; word signs in sentence case (Tag, On, Push,
+  Ramp, Not, Hold); the tiny arrangement up to 512 px; the zoom and step keys keep their signs (+, -, <, >).
 - The Program page (brief 5, merged): nothing of it has run in a client, the box selection's round trip least of all;
   `ControlProgramPage` is tested only through the logic moved into `ProgramSession`; edit rights are the simple form's
   (`mayBuild`), and a CHANGED answer cannot tell no access from a moved program without a new server word (review
