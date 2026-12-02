@@ -363,6 +363,16 @@
       { "anchor": "apply" }
     ]
   },
+  "control.console": {
+    "stops": [
+      { "anchor": "tabs" },
+      { "anchor": "sheet" },
+      { "anchor": "panel" },
+      { "anchor": "group:control.dcs.find" },
+      { "anchor": "trends:span:0" },
+      { "anchor": "trends:add" }
+    ]
+  },
   "constructor.choose": {
     "stops": [
       { "anchor": "group:equipment_constructor.group.equipment" },

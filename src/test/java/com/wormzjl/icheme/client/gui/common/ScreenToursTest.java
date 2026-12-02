@@ -4,6 +4,7 @@ import com.wormzjl.icheme.client.gui.common.ConstructorColumn.Category;
 import com.wormzjl.icheme.client.gui.common.ConstructorColumn.Equipment;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
+import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.science.plant.column.OperationView;
@@ -206,6 +207,33 @@ public class ScreenToursTest {
         return out;
     }
 
+    /**
+     * A DCS console's pages in a window {@code w} by {@code h} (brief 16): the Flowsheet page with and without its panel, the Tags
+     * page, the Trends page for an editor and a reader; the frame's places as the screen gives them.
+     */
+    public static List<Variant> console(int w, int h, Measure m) {
+        var out = new ArrayList<Variant>();
+        var f = DcsColumns.frame(w, h, m, T);
+        var sheet = com.wormzjl.icheme.client.gui.control.PlantGlass.sheet(f);
+        for (boolean panel : new boolean[]{false, true})
+            out.add(new Variant("flowsheet" + (panel ? " with its panel" : ""), f.width(), f.height(),
+                    ScreenTours.console(f.tabs(), sheet, panel ? com.wormzjl.icheme.client.gui.control.PlantGlass.panelArea(sheet) : null), List.of(), f.top() + f.view()));
+        var area = f.wide();
+        var tags = new ArrayList<DcsColumns.Tag>();
+        for (int i = 0; i < 12; i++) tags.add(new DcsColumns.Tag(String.format(java.util.Locale.ROOT, "PT-%04d", i + 1), "Pressure", "101.3 kPa", "Good", true, "V-0002", "—", false));
+        var page = new DcsColumns.Tags(tags, 0, 0, 0, 1, tags.size(), tags.size(), 0);
+        var table = DcsColumns.table(page, DcsColumns.tableWidth(area.w()), m, T);
+        out.add(new Variant("tags", f.width(), f.height(), ScreenTours.console(f.tabs(), null, null),
+                List.of(Column.place(DcsColumns.tags(page, table, area.w(), m, T), area.x(), area.y(), area.w(), m, Column.Metrics.COMPACT)), area.bottom()));
+        var empty = DcsColumns.trendTable(List.of(), -1, "empty", DcsColumns.tableWidth(area.w()), m, T);
+        for (boolean editor : new boolean[]{true, false}) {
+            var rows = DcsColumns.trends(DcsColumns.trendStatus(0, 1, T), Palette.MUTED, 1, 0, false, editor, empty, DcsColumns.plotHeight(f.height()), area.w(), m, T);
+            out.add(new Variant("trends" + (editor ? "" : " reader"), f.width(), f.height(), ScreenTours.console(f.tabs(), null, null),
+                    List.of(Column.place(rows, area.x(), area.y(), area.w(), m, Column.Metrics.COMPACT)), area.bottom()));
+        }
+        return out;
+    }
+
     /** The constructor's page {@code page} on a window {@code height} high (464 wide), for each form and state that page shows. */
     public static List<Variant> constructor(ScreenTours.Constructor page, int height, Measure m) {
         var out = new ArrayList<Variant>();
@@ -299,6 +327,16 @@ public class ScreenToursTest {
                 }
             stands(ScreenTours.control(page), sizes);
         }
+    }
+
+    /** Brief 16: the console's tour stands at the least windows and the reference size; each stop on the tab that shows it. */
+    @Test
+    void theConsolesTourStands() {
+        var sizes = new ArrayList<List<Variant>>();
+        for (int[] s : new int[][]{{464, 254}, {320, 240}, {952, 532}}) sizes.add(console(s[0], s[1], M));
+        stands(ScreenTours.CONSOLE, sizes);
+        for (var v : console(320, 240, M))
+            assertNotNull(v.at("tabs"), v.name() + ": the tabs stand on every page");
     }
 
     @Test
