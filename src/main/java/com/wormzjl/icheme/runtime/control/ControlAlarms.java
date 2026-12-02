@@ -100,25 +100,35 @@ final class ControlAlarms {
      * label (priority {@link #CHANNEL_PRIORITY}), then the program alarms of the boxes {@code panels} accepts, by label and text.
      */
     List<Raised> raised(@Nullable Set<Long> reached, Predicate<UUID> panels, Map<UUID, ControlInput> inputs, Map<UUID, Sensor.Reading> readings) {
+        return collect(reached, panels, inputs, readings, true);
+    }
+
+    /**
+     * {@link #raised}'s alarms, sorted only where {@code sorted} (a list that is shown): the raised ones are collected first, so
+     * a label is built only for an alarm that is raised.
+     */
+    private List<Raised> collect(@Nullable Set<Long> reached, Predicate<UUID> panels, Map<UUID, ControlInput> inputs, Map<UUID, Sensor.Reading> readings,
+                                 boolean sorted) {
+        var channels = new ArrayList<Map.Entry<ControlInput, Raised>>();
+        for (var s : inputs.values()) {
+            if (!channel(s) || reached != null && !reached.contains(s.key().host())) continue;
+            var r = readings.get(s.instance());
+            if (r == null || r.availability() != Instrument.Availability.AVAILABLE) continue;
+            int level = level(s, r.value());
+            if (level == 0) continue;
+            channels.add(Map.entry(s, new Raised(s.instance(), level, CHANNEL_PRIORITY, s.hostLabel(), level == 2 ? "GAS_HIGH" : s.role().substring(6), s,
+                    null, s.key().host())));
+        }
+        if (sorted) channels.sort(Comparator.comparing(e -> e.getKey().label(facts)));
         var out = new ArrayList<Raised>();
-        inputs.values().stream()
-                .filter(s -> channel(s) && (reached == null || reached.contains(s.key().host())))
-                .sorted(Comparator.comparing(s -> s.label(facts)))
-                .forEach(s -> {
-                    var r = readings.get(s.instance());
-                    if (r == null || r.availability() != Instrument.Availability.AVAILABLE) return;
-                    int level = level(s, r.value());
-                    if (level == 0) return;
-                    out.add(new Raised(s.instance(), level, CHANNEL_PRIORITY, s.hostLabel(), level == 2 ? "GAS_HIGH" : s.role().substring(6), s, null,
-                            s.key().host()));
-                });
+        for (var e : channels) out.add(e.getValue());
         var programmed = new ArrayList<Raised>();
         for (var p : facts.panels()) {
             if (p.program() == null || !panels.test(p.id())) continue;
             for (var x : programs.apply(p.id()))
                 programmed.add(new Raised(AlarmBook.programAlarm(p.id(), x.block()), 1, x.priority(), names.apply(p), x.text(), null, p.id(), 0));
         }
-        programmed.sort(Comparator.comparing(Raised::label).thenComparing(Raised::words));
+        if (sorted) programmed.sort(Comparator.comparing(Raised::label).thenComparing(Raised::words));
         out.addAll(programmed);
         return out;
     }
@@ -331,7 +341,8 @@ final class ControlAlarms {
         // The alarms raised now (brief 15), and the book settled on what was read: an alarm-kind input read this cadence at its
         // level (0 clear), a program alarm raised at 1; an id whose input or raised block is gone leaves the book.
         current.clear();
-        for (var r : raised(null, p -> true, inputs, readings)) current.put(r.id(), r);
+        // No order is read from current: collected unsorted, no label built for an alarm that is not raised.
+        for (var r : collect(null, p -> true, inputs, readings, false)) current.put(r.id(), r);
         var read = new HashMap<UUID, Integer>();
         for (var s : inputs.values())
             if (s.kind() == Sensor.Kind.ALARM) {

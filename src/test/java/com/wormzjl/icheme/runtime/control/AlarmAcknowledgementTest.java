@@ -193,4 +193,22 @@ class AlarmAcknowledgementTest {
         // A station that does not reach the box does not list it.
         assertTrue(alarms.raised(Set.of(), p -> false, INPUTS, read(0, 0)).isEmpty());
     }
+
+    /**
+     * A program held at OUTPUT CONFLICT or INVALID SETTINGS does not scan: its last scan's alarms stand while it is held, as its
+     * last setpoint does; once the box stops running they go.
+     */
+    @Test
+    void aHeldProgramKeepsItsLastScansAlarms() throws Exception {
+        var box = bus(ANY).panel(BOX);
+        var law = new ControlLaw(null, null, new ControlPlans(null));
+        var last = List.of(new Scan.Raised("hi", 1, "DIFFERENTIAL PRESSURE HIGH"));
+        law.keepRaised(BOX, last);
+        for (var status : List.of(ProgramRun.OUTPUT_CONFLICT, ProgramRun.INVALID_SETTINGS)) {
+            law.hold(box, status);
+            assertEquals(last, law.raised(BOX), status + ": the last scan's alarm stands");
+        }
+        law.retainRaised(Set.of());
+        assertTrue(law.raised(BOX).isEmpty(), "a box that does not run raises nothing");
+    }
 }

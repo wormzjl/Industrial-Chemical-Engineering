@@ -165,12 +165,21 @@ final class ControlLaw implements ProgramRun.Plant {
         var result = ProgramRun.run(this, panel.id(), panel.revision(), panel.program(), compiled, sensors, readings, memory, seconds);
         memories.put(panel.id(), result.memory());
         values.put(panel.id(), result.values());
-        if (result.alarms().isEmpty()) raised.remove(panel.id());
-        else raised.put(panel.id(), result.alarms());
+        keepRaised(panel.id(), result.alarms());
         return result;
     }
 
-    /** Box {@code panel}'s alarms raised at its program's last scan (brief 15); empty where none is, or it does not run. */
+    /** Box {@code panel}'s alarms raised at its program's scan, {@code alarms}: kept until its next scan (brief 15). */
+    void keepRaised(UUID panel, List<Scan.Raised> alarms) {
+        if (alarms.isEmpty()) raised.remove(panel);
+        else raised.put(panel, alarms);
+    }
+
+    /**
+     * Box {@code panel}'s alarms raised at its program's last scan (brief 15); empty where none is, or it does not run (a box
+     * that stops running drops them, {@link #retainRaised}). A program held at OUTPUT CONFLICT or INVALID SETTINGS ({@link
+     * #hold}) does not scan: its last scan's alarms stand while it is held, as its last setpoint does.
+     */
     List<Scan.Raised> raised(UUID panel) {
         return raised.getOrDefault(panel, List.of());
     }
