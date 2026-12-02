@@ -15,9 +15,9 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The DCS console's pages as shipped (batch 2026-12-01-control-system, brief 10 step 4): Loops (eight controllers, one a
- * program, one with no data link) and Tags (a full page, a find text, no match), drawn through {@code DcsColumns} (the frame,
- * the tabs, the faceplates' grid, the Tags rows and table) at 464 by 254, 320 by 240 and 944 by 524, light and dark, at the
+ * The DCS console's pages as shipped (batch 2026-12-01-control-system, briefs 10 and 11; the Loops page went with brief 13, whose
+ * Flowsheet page {@code FlowsheetPageSheets} draws): Tags (a full page, a find text, no match) and Trends, drawn through {@code
+ * DcsColumns} (the frame, the tabs, the Tags rows and table) at 464 by 254, 320 by 240 and 944 by 524, light and dark, at the
  * page's top and scrolled to its end. The widgets the screen makes of the rows are drawn as the kit's skin draws them; the
  * names and values are illustrative. Run with {@code -Donly=dcs} through {@code ControlPrototypes}.
  */
@@ -50,16 +50,6 @@ final class DcsSheets {
         for (var size : SIZES) {
             String px = size[0] + "x" + size[1];
             var f = DcsColumns.frame(size[0] + 8, size[1] + 8);
-            for (boolean end : new boolean[]{false, true}) {
-                String at = end ? "-end" : "";
-                SimulatorPrototypes.both(out, "10-shipped-loops-" + px + at, f.width(), f.height(), (d, s) -> loops(d, f, end, true),
-                        "Sheet 10, shipped: Loops at " + px + (end ? ", scrolled to its end" : ""), List.of(
-                                "Eight controllers in " + f.faces() + " faceplate column" + (f.faces() == 1 ? "" : "s") + " of " + f.face()
-                                        + " px. FIC-103 is in Hand; Startup sequence is a program (its entry read only, its push key); TIC-107 lost its data link."));
-            }
-            SimulatorPrototypes.both(out, "10-shipped-reader-" + px, f.width(), f.height(), (d, s) -> loops(d, f, false, false),
-                    "Sheet 10, shipped: Loops at " + px + " for a player who may not build here", List.of(
-                            "Hand, Auto, the push key and Apply are off; Open still shows the controller's pages."));
             for (var page : List.of("full", "find", "none")) {
                 for (boolean end : page.equals("full") ? new boolean[]{false, true} : new boolean[]{false}) {
                     String at = end ? "-end" : "";
@@ -130,31 +120,6 @@ final class DcsSheets {
                 }
         }
         return column;
-    }
-
-    // ---- Loops ----
-
-    /** Sheet 10's eight controllers, as the screen builds their faces from the view (client units: °C, bar, per second). */
-    static List<DcsColumns.Face> faces() {
-        return List.of(
-                new DcsColumns.Loop("1", "TIC-0101", "TIC-0101", "T-0003 Mix temperature", null, "°C", true, "64.6", "41.3", "%", "CONTROLLING", Palette.TEAL),
-                new DcsColumns.Loop("2", "PIC-0102 Overhead drum pressure", "PIC-0102", "P-0021 Drum vapour space", null, "bar", true, "1.81", "0.420", "kg/s",
-                        "CONTROLLING", Palette.TEAL),
-                new DcsColumns.Loop("3", "FIC-0103", "FIC-0103", "F-0009 Hot feed", null, "kg/s", false, "3.42", "—", "", "OFF", Palette.MUTED),
-                new DcsColumns.Loop("4", "LIC-0104", "LIC-0104", "L-0007 Hot tank level", null, "%", true, "55.0", "0.00800", "m³/s", "CONTROLLING", Palette.TEAL),
-                new DcsColumns.Loop("5", "Pump P-0001", "PIC-0105", "P-0022 Filter A out", null, "bar", true, "4.95", "1450", "rpm", "OUTPUT RESERVED", Palette.WARN),
-                new DcsColumns.Program("6", "Startup sequence", "XC-0006", "Feed rate", "2.50", "kg/s", "Start", "CONTROLLING", Palette.TEAL),
-                new DcsColumns.Loop("7", "TIC-0107", "TIC-0107", "T-0011 Reboiler outlet", null, "°C", true, "—", "—", "", "NO DATA LINK", Palette.RED),
-                new DcsColumns.Loop("8", "LIC-0108", "LIC-0108", "L-0012 Boot level", null, "%", true, "38.2", "0.150", "kg/s", "HELD BY TRIP", Palette.WARN));
-    }
-
-    static void loops(GuiPrototypes.Door d, DcsColumns.Frame f, boolean end, boolean editor) {
-        frame(d, f, 0, editor);
-        var rows = DcsColumns.loops(faces(), editor, f.faces(), f.face(), 0, 0, 2, d.m, T);
-        var values = new HashMap<String, String>();
-        String[] holds = {"65.0", "1.80", "3.40", "50.0", "5.00", "", "70.0", "40.0"};
-        for (int i = 0; i < holds.length; i++) values.put("hold:" + (i + 1), holds[i]);
-        door(d, f, f.loops(), rows, values, end);
     }
 
     // ---- Tags ----

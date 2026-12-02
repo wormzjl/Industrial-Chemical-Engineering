@@ -25,6 +25,8 @@ public final class PlantGestures {
     public record Release(boolean click, double x, double y, @Nullable String tile, int px, int py) {}
 
     private final SheetView view;
+    /** The canvas px the panel covers at its right end: fit, the zoom keys and a find work in what is left. */
+    private int cover;
     private Mode mode = Mode.NONE;
     private double startX, startY, lastX, lastY;
     private boolean beyond;
@@ -41,6 +43,17 @@ public final class PlantGestures {
 
     public Mode mode() {
         return mode;
+    }
+
+    /** The panel covers {@code px} of the canvas at its right end (0 with no panel). */
+    public void cover(int px) {
+        cover = Math.max(0, px);
+    }
+
+    /** The part of the canvas the panel leaves. */
+    public Rect room() {
+        var box = view.box();
+        return new Rect(box.x(), box.y(), Math.max(1, box.w() - cover), box.h());
     }
 
     /** A press at screen ({@code x}, {@code y}): on {@code tile} (null for none, or a reader) standing at design ({@code tileX}, {@code tileY}). */
@@ -89,23 +102,31 @@ public final class PlantGestures {
         view.wheel(delta, x, y);
     }
 
-    /** The zoom keys: out and in about the canvas's middle, fit to {@code bounds}. */
+    /** The zoom keys: out and in about the middle of what the panel leaves, fit to {@code bounds} there. */
     public void key(String key, @Nullable Rect bounds) {
-        var box = view.box();
-        double cx = box.x() + box.w() / 2.0, cy = box.y() + box.h() / 2.0;
+        var room = room();
+        double cx = room.x() + room.w() / 2.0, cy = room.y() + room.h() / 2.0;
         switch (key) {
             case "out" -> view.zoom(1 / SheetView.STEP, cx, cy);
             case "in" -> view.zoom(SheetView.STEP, cx, cy);
-            case "fit" -> view.fit(bounds);
+            case "fit" -> fit(bounds);
             default -> {
             }
         }
     }
 
-    /** Brings design point ({@code x}, {@code y}) to the middle of the canvas, the zoom kept. */
-    public void centre(double x, double y) {
+    /** Shows {@code bounds} whole in what the panel leaves (the view's offsets stand from the canvas's left, which both share). */
+    public void fit(@Nullable Rect bounds) {
         var box = view.box();
-        view.pan(box.x() + box.w() / 2.0 - view.canvasX(x), box.y() + box.h() / 2.0 - view.canvasY(y));
+        view.layout(room());
+        view.fit(bounds);
+        view.layout(box);
+    }
+
+    /** Brings design point ({@code x}, {@code y}) to the middle of what the panel leaves, the zoom kept. */
+    public void centre(double x, double y) {
+        var room = room();
+        view.pan(room.x() + room.w() / 2.0 - view.canvasX(x), room.y() + room.h() / 2.0 - view.canvasY(y));
     }
 
     /** A design coordinate on the places' grid. */

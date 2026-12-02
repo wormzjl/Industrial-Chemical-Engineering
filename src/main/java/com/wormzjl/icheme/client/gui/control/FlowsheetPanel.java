@@ -50,10 +50,9 @@ public final class FlowsheetPanel {
         return rows;
     }
 
-    /** A controller: its name, brief 10's faceplate (with its own Open, {@code open:<id>}) and its output's key (where its output is drawn). */
-    public static List<Column.Row> controller(String title, DcsColumns.Face face, boolean editor, @Nullable String output, Measure m, HeatControlColumn.Texts t) {
+    /** A controller: brief 10's faceplate (its plate the name, its own Open {@code open:<id>}) and its output's key (where its output is drawn). */
+    public static List<Column.Row> controller(DcsColumns.Face face, boolean editor, @Nullable String output, Measure m, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
-        rows.add(new Column.Line(title, Palette.TEXT));
         rows.add(DcsColumns.face(face, editor, WIDTH - 16, DcsColumns.suffix(List.of(face), m), m, t));
         if (output != null) rows.add(new Column.Buttons(List.of(new Column.Button("pick:tile:" + output, output, true, t.get("control.flowsheet.output.hint")))));
         return rows;

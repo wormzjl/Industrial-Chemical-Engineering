@@ -1179,7 +1179,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         var keys = ControlFlowsheetPage.zoomButtons(T);
         var at = ControlFlowsheetPage.zoomKeys(box);
         for (int i = 0; i < keys.size(); i++) addRenderableWidget(SkinButton.of(keys.get(i), at.get(i).moved(leftPos, topPos), this::act, ControlPanelScreen::skin));
-        var r = com.wormzjl.icheme.client.gui.control.PlantGlass.findBox(box, sheetPanel(), ControlFlowsheetPage.FIND_W).moved(leftPos, topPos);
+        var at2 = com.wormzjl.icheme.client.gui.control.PlantGlass.findBox(box, sheetPanel(), ControlFlowsheetPage.FIND_W);
+        if (at2 == null) return;
+        var r = at2.moved(leftPos, topPos);
         var entry = new SkinField(font, r.x(), r.y(), r.w(), r.h(), Component.literal(tr("control.dcs.find")), ControlPanelScreen::skin);
         entry.setMaxLength(DcsView.FIND_LIMIT);
         entry.setHint(Component.literal(tr("control.flowsheet.find.hint")));

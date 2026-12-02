@@ -4268,6 +4268,7 @@
   "gui.icheme.control.dcs.tab.flowsheet": "Flowsheet",
   "gui.icheme.control.dcs.tab.flowsheet.hint": "The plant this console's data network reaches, drawn as a sheet with what it reads now. A press picks an equipment, an instrument or a controller.",
   "gui.icheme.control.flowsheet.where": "On %s",
+  "gui.icheme.control.flowsheet.placeholder": "Not drawn",
   "gui.icheme.control.flowsheet.state.running": "Running",
   "gui.icheme.control.flowsheet.state.stopped": "Stopped",
   "gui.icheme.control.flowsheet.state.not_assembled": "Not assembled",

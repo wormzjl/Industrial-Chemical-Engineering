@@ -74,4 +74,17 @@ class PlantGesturesTest {
         assertEquals(200, g.view().canvasX(800), 1e-6);
         assertEquals(100, g.view().canvasY(200), 1e-6);
     }
+
+    /** With the panel over the canvas's right 180 px, fit and a find work in the 220 px it leaves; the canvas stays whole. */
+    @Test
+    void thePanelsCoverIsLeftOutOfFitAndCentre() {
+        var g = gestures();
+        g.cover(180);
+        assertEquals(new Rect(0, 0, 220, 200), g.room());
+        g.fit(new Rect(0, 0, 1000, 100));
+        assertTrue(g.view().canvasX(1000) <= 220, "the plant's right end clear of the panel: " + g.view().canvasX(1000));
+        assertEquals(new Rect(0, 0, 400, 200), g.view().box(), "the view keeps the whole canvas");
+        g.centre(500, 50);
+        assertEquals(110, g.view().canvasX(500), 1e-6);
+    }
 }

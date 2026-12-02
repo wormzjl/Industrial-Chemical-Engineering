@@ -43,6 +43,10 @@ public final class ControlPrototypes {
             trends(out);
             return;
         }
+        if (System.getProperty("only", "").equals("dcs-flowsheet")) {
+            FlowsheetPageSheets.render(out);
+            return;
+        }
         if (System.getProperty("only", "").equals("dcs")) {
             DcsSheets.render(out);
             return;

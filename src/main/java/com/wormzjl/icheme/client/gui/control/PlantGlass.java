@@ -85,9 +85,18 @@ public final class PlantGlass {
         return r.x() + FlowsheetPanel.WIDTH - 9;
     }
 
-    /** The find entry's place: at the sheet's top right, left of the panel where it shows. */
-    public static Rect findBox(Rect box, boolean panel, int width) {
+    /** The canvas px the panel covers at the right end of canvas {@code box}. */
+    public static int cover(Rect box) {
+        return box.right() - SimulatorFrame.panel(box).x();
+    }
+
+    /**
+     * The find entry's place: at the sheet's top right, left of the panel where it shows, clear of the zoom keys' tray; null where
+     * it has no room (a narrow window while the panel shows).
+     */
+    public static @Nullable Rect findBox(Rect box, boolean panel, int width) {
         int right = panel ? SimulatorFrame.panel(box).x() - 6 : box.right() - 5;
+        if (right - width < SimulatorFrame.zoomTray(box).right() + 6) return null;
         return new Rect(right - width, box.y() + 5, width, 15);
     }
 }

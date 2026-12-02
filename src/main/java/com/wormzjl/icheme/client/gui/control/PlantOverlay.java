@@ -36,7 +36,7 @@ public final class PlantOverlay {
     public static final String PLACEHOLDER = "placeholder";
 
     /**
-     * The plant as a sheet: a unit a tile (a placeholder's type {@link #PLACEHOLDER}), its variant as the sizing's FIXED type; a
+     * The plant as a sheet: a unit a tile labelled with its ID (a placeholder's type {@link #PLACEHOLDER}), its variant as the sizing's FIXED type; a
      * stream a stream, an open end a pill named as the plant names it. Default places that overlap move right (5.2): a tile whose box
      * with a 20 px margin meets a placed one moves 28 px at a time, at most 64 steps, then below the lowest tile; the player's places
      * stay.
@@ -46,7 +46,14 @@ public final class PlantOverlay {
         var sizing = SizingFacts.NONE;
         for (var t : plant.tiles()) {
             String type = t.type().isEmpty() ? PLACEHOLDER : t.type();
-            units.add(new Flowsheet.Unit(t.id(), type, t.name(), t.x(), t.y(), t.params(), new JsonObject()));
+            // The tile's label is its ID, as a plant drawing tags its equipment; the name stands in the panel and the status line.
+            var why = new JsonObject();
+            if (type.equals(PLACEHOLDER)) {
+                // A placeholder says it is not drawn, and its state (not assembled, no design) where it has one.
+                why.addProperty("title", "control.flowsheet.placeholder");
+                if (!t.state().isEmpty()) why.addProperty("mark", "control.flowsheet.state." + t.state());
+            }
+            units.add(new Flowsheet.Unit(t.id(), type, t.id(), t.x(), t.y(), t.params(), why));
             if (t.variant() != null)
                 sizing = sizing.with(t.id(), new SizingFacts.UnitFacts(SizingFacts.Mode.FIXED, t.variant(), null, null, new JsonObject(), new JsonObject()));
         }

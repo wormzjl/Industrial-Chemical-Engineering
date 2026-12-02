@@ -457,7 +457,11 @@ public final class HeatDiagramRender {
             int before = held.draws();
             held.clip();
             site("clip", before);
-            g.setClip(area.x(), area.y(), area.w(), area.h());
+            // As GuiGraphics' scissor stack: a clip inside a clip is their intersection, and its end restores the outer one.
+            var r = new java.awt.Rectangle(area.x(), area.y(), area.w(), area.h());
+            if (!clips.isEmpty()) r = r.intersection(clips.peek());
+            clips.push(r);
+            g.setClip(r);
         }
 
         @Override
@@ -465,8 +469,11 @@ public final class HeatDiagramRender {
             int before = held.draws();
             held.clip();
             site("clip", before);
-            g.setClip(null);
+            if (!clips.isEmpty()) clips.pop();
+            g.setClip(clips.isEmpty() ? null : clips.peek());
         }
+
+        private final java.util.ArrayDeque<java.awt.Rectangle> clips = new java.util.ArrayDeque<>();
     }
 
     /** Pages side by side, each under its title. */

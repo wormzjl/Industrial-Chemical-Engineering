@@ -182,14 +182,20 @@ final class ControlFlowsheetPage {
     void layout(Rect box, boolean wide) {
         view.layout(box);
         this.wide = wide;
+        cover();
         open();
+    }
+
+    /** What the panel covers of the canvas now: fit, the zoom keys and a find work in the rest. */
+    private void cover() {
+        gestures.cover(wide || picked != null ? PlantGlass.cover(view.box()) : 0);
     }
 
     /** The first view, once a canvas and a plant are both there: fitted in a wide window, else at zoom 1 on the plant's first tile. */
     private void open() {
         if (opened || layout == null || plant.tiles().isEmpty() || view.box().w() == 0) return;
         opened = true;
-        if (wide) view.fit(layout.bounds());
+        if (wide) gestures.fit(layout.bounds());
         else {
             var first = layout.box(plant.tiles().getFirst().id());
             if (first != null) gestures.centre(first.rect().x() + first.rect().w() / 2.0, first.rect().y() + first.rect().h() / 2.0);
@@ -273,6 +279,7 @@ final class ControlFlowsheetPage {
         picked = p;
         unit = 0;
         reply = "";
+        cover();
         if (show && p != null) {
             var at = point(p);
             if (at != null) gestures.centre(at[0], at[1]);
@@ -456,7 +463,7 @@ final class ControlFlowsheetPage {
                 var b = bubble(p.key());
                 if (face == null || b == null) return List.of(new Column.Paragraph(t.get("control.waiting"), Palette.MUTED));
                 String output = b.outputs().isEmpty() || b.outputs().getFirst().tile().isEmpty() ? null : b.outputs().getFirst().tile();
-                return FlowsheetPanel.controller((b.id() + " " + b.name()).strip(), face, editor, output, m, t);
+                return FlowsheetPanel.controller(face, editor, output, m, t);
             }
             case "instrument" -> {
                 var b = bubble(p.key());
