@@ -94,7 +94,7 @@ class ControlOutputsTest {
                 "a valve its fitting works (a gas blanketing valve): none");
         assertEquals(List.of(ControlOutput.Kind.DIVERTER_OUTLET), kinds(ControlOutputs.channels(HOST, DIVERTER, false, false)));
         // Brief 9 (owner decision of 2026-12-02): an exchanger side with no bypass has no actuator, so no handle (before: its
-        // outlet temperature, which worked an internal bypass the exchanger has not had since 0.38.4).
+        // outlet temperature, which worked an internal bypass the exchanger has not had since 84eee721d, 2026-11-21).
         assertEquals(List.of(), kinds(ControlOutputs.channels(HOST, EXCHANGER, false, false)), "an exchanger side with no bypass: none");
         assertEquals(List.of(), kinds(ControlOutputs.channels(HOST, HEATER, false, false)), "a fired heater's coil: none");
         assertEquals(List.of(ControlOutput.Kind.STILL_FIRING), kinds(ControlOutputs.channels(HOST, POT, false, false)));

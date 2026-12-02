@@ -229,10 +229,8 @@ final class ControlLaw implements ProgramRun.Plant {
     public boolean trimUnavailable(long host) {
         var record = world.registrations().get(host);
         if (record == null || record.device().heat() == null || !record.device().heat().fittedBypass()) return false;
-        var view = world.view(host);
-        var exchanger = view == null || view.heat() == null ? null : view.heat().exchanger();
-        var side = exchanger == null ? null : exchanger.side(record.device().heat().side().name());
-        return side == null || "UNAVAILABLE".equals(side.trimStatus());
+        // The fact operate() keeps (the branch available, feed and product tied), not the view's word.
+        return !world.trimReady(host);
     }
 
     @Override

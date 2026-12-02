@@ -99,6 +99,20 @@ class HeatMoverLawTest {
         }
     }
 
+    /**
+     * A mover's record at a dispatch is its registration with the order over it, nothing kept between dispatches (the parent's
+     * review of brief 9): the kept graph's record is no input, so with the order gone every dispatch of the same kept graph gives
+     * the own record, and a dispatch the coordinator does not keep (a refused submit, a refused candidate) loses nothing.
+     */
+    @Test
+    void anOrderThatWentGivesTheOwnRecordAtEveryDispatchOfTheSameKeptGraph() {
+        var own = new com.wormzjl.icheme.science.fluid.network.FlowControl.Pump(.006, 5e5);
+        var order = new com.wormzjl.icheme.runtime.fluid.MoverOrder(null, .004);
+        assertEquals(new com.wormzjl.icheme.science.fluid.network.FlowControl.Pump(.004, 5e5, true), ControlPlans.moverStands(own, order), "in force");
+        assertEquals(own, ControlPlans.moverStands(own, null), "the order gone: the first dispatch, its result dropped");
+        assertEquals(own, ControlPlans.moverStands(own, null), "the second dispatch on the same kept graph");
+    }
+
     @Test
     void aSetFlowIsClampedToThePagesRangeAndAFlowThatIsNotANumberIsRefused() {
         var write = ControlLaw.write(ControlOutput.of(HOST, ControlOutput.Kind.MOVER_FLOW), 40, Dimension.VOLUME_FLOW, null, BOX, 0, 0);

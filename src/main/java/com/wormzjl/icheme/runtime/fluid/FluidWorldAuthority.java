@@ -2126,6 +2126,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     private final Map<PhysicalFluidTopology.Position,ExchangerTrim.Owned> ownedTrim=new HashMap<>();
     private final Map<PhysicalFluidTopology.Position,ExchangerTrim.Owned> trimTies=new HashMap<>();
     private final Map<Long,ExchangerTrim> trimBranches=new HashMap<>();
+    /** The fitted sides whose bypass operate() found ready (branch available, feed and product tied): engine state, rebuilt each operate(). */
+    private final java.util.Set<Long> trimReady=new java.util.HashSet<>();
     private final Map<Long,Integer> exchangerPipeConnections=new HashMap<>();
 
     /** Owned station terminal markings and paired package pipe restrictions, including incomplete paired layouts. */
@@ -2258,7 +2260,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 case NONE->{}
             }
         });
-        trimBranches.clear();
+        trimBranches.clear();trimReady.clear();
         for(var built:ownedTrim.values()) {
             var shape=structure(built.origin()).shape();
             for(long id:com.wormzjl.icheme.world.level.block.EquipmentStructure.heatSides(this,built.origin(),shape)) {
@@ -2273,6 +2275,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 var feed=ExchangerTrim.tie(branch.feed(),branch.feedFace(),true,graph,registry.pipeViews(branch.feed()));
                 var product=ExchangerTrim.tie(branch.product(),branch.productFace(),false,graph,registry.pipeViews(branch.product()));
                 boolean ready=branch.available()&&feed!=null&&product!=null;
+                if(ready)trimReady.add(id);
                 if(feed!=null) {
                     long key=PhysicalFluidTopology.sideIdentity(id);
                     var bypass=new com.wormzjl.icheme.science.fluid.network.ExchangerRelay.PhysicalBypass(branch.valve(),
@@ -2285,6 +2288,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     }
     /** Device {@code id}'s registered control as it stands in force: a controller's order over an in-line mover's (brief 9), else its own. */
     com.wormzjl.icheme.science.fluid.network.FlowControl moverInForce(long id){var r=topology.active().get(id);if(r==null)return null;var order=controls==null?null:controls.moverOrder(id);return order==null?r.device().control():order.over(r.device().control());}
+    /** Whether fitted side {@code id}'s bypass was ready at the last operate() (control system brief 9): its trim, or a controller's order, works the valves. */
+    public boolean trimReady(long id){owned();return trimReady.contains(id);}
     /** Fitted side {@code id}'s bypass controller: a controller's order where one holds the side (control system brief 9), else its own trim. */
     private com.wormzjl.icheme.science.fluid.network.HeatControl trimControl(long id,HeatUnit heat){var order=controls==null?null:controls.heatOrder(id);return order==null?heat.trimController():order.trim(heat);}
     /** The status a side's lines add (W8), ending in " / ", or nothing for a side without lines. */

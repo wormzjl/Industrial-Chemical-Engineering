@@ -31,7 +31,6 @@ final class ControlPlans {
      * (IslandCoordinator), so {@link #apply} puts each one's registration back once, and the shaft plans close it again where a
      * failure or an empty store holds it.
      */
-    private final Set<Long> moversReleased = new HashSet<>();
     /**
      * Each running box's handle writes from its last scan, in the boxes' id order (brief 4): a box scans when it is due, so
      * the plans are the union of every box's last writes, in that order (a later box's write of one handle replaces an
@@ -51,7 +50,6 @@ final class ControlPlans {
                 && columnFeedPlans.isEmpty()
                 && drivePlans.isEmpty()
                 && moverPlans.isEmpty()
-                && moversReleased.isEmpty()
                 && boxes.isEmpty();
     }
 
@@ -236,8 +234,6 @@ final class ControlPlans {
         var nextMovers = new HashMap<Long, MoverOrder>();
         nextMover.forEach((device, w) -> nextMovers.put(device, moverOrder(w)));
         changed.addAll(changed(moverPlans, nextMovers));
-        for (long device : moverPlans.keySet()) if (!nextMovers.containsKey(device)) moversReleased.add(device);
-        moversReleased.removeAll(nextMovers.keySet());
         moverPlans = Map.copyOf(nextMovers);
         var moverWritten = new HashMap<Long, Map<ControlOutput, HandleWrite>>();
         nextMover.forEach((device, w) -> moverWritten.put(device, Collections.unmodifiableMap(w)));
@@ -261,6 +257,14 @@ final class ControlPlans {
      * Immutable slice inputs. The original device settings remain facts and resume when the
      * controller is off.
      */
+    /**
+     * An in-line mover's record at a dispatch (brief 9): its registration's own record {@code own}, with order {@code order} over it
+     * where one is in force. A function of the two alone: the kept graph's record never decides it.
+     */
+    static FlowControl moverStands(FlowControl own, MoverOrder order) {
+        return order == null ? own : order.over(own);
+    }
+
     PassiveNetwork apply(PassiveNetwork graph) {
         List<PassiveNetwork.Pipe> changed = null;
         var registered = world.registrations();
@@ -276,13 +280,13 @@ final class ControlPlans {
                 var law = ValveSignal.slice(world, host, base, valvePlans.get(host));
                 if (!pipe.control().equals(law)) next = next.withControl(law);
             }
-            // An in-line mover's order (brief 9) over its registration's own record; one whose order went takes its own record
-            // back once. The shaft plans follow (a failed or an unpowered pump closed): they win over the order.
-            if (record != null && (pipe.control() instanceof FlowControl.Pump || pipe.control() instanceof FlowControl.Compressor)) {
-                var order = moverPlans.get(host);
-                var own = record.device().control();
-                FlowControl stands = order != null ? order.over(own) : moversReleased.remove(host) ? own : null;
-                if (stands != null && !stands.equals(pipe.control())) next = next.withControl(stands);
+            // An in-line mover (a pipe carrying a pump or a compressor, no ports): its record from its registration at every
+            // dispatch, with a controller's order over it (brief 9), as a valve's above; nothing is consumed, so a dispatch that
+            // is not kept loses nothing. The shaft plans follow (a failed or an unpowered pump closed): they win over the order.
+            if (record != null && record.device().ports().isEmpty()
+                    && (pipe.control() instanceof FlowControl.Pump || pipe.control() instanceof FlowControl.Compressor)) {
+                var stands = moverStands(record.device().control(), moverPlans.get(host));
+                if (!stands.equals(pipe.control())) next = next.withControl(stands);
             }
             if (pipe.heat() != null) {
                 long physical = pipe.id() - Long.MIN_VALUE / 2;
