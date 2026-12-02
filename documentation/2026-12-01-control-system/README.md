@@ -709,6 +709,10 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   the brief's step 1: each model's port ids, a built column's design door on the server, the kinds with no
   simulator model. Brief 14 (an equipment's own screen from the console, set values in the panel) is not written.
 
+- 2026-12-02, 12:25: owner, "Start 13 after 12": brief 13 (the DCS's Flowsheet page, the consolidated design
+  of sheet 16) goes to the `control-build` thread after briefs 11 and 12 are reviewed and merged, Opus high. Its
+  removal of the Loops, Alarms and Equipment tabs was stated to the owner with the sheet.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
