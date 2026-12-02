@@ -48,13 +48,61 @@ class FlowsheetPanelTest {
         return new DcsColumns.Loop("lic", "Drum level", "LIC-0001", "60.0", null, "%", true, "62.0", "3.40", "kg/s", "CONTROLLING", 0);
     }
 
+    /** Nothing picked with three alarms (brief 15): one not acknowledged, one acknowledged, a program alarm acknowledged. */
+    static List<FlowsheetPanel.Alarm> threeAlarms() {
+        return List.of(new FlowsheetPanel.Alarm("lt", "EQ-0012", "No fuel", "a1", false, "pick:instrument:lt"),
+                new FlowsheetPanel.Alarm("pt", "EQ-0014", "No power", "a2", true, "pick:instrument:pt"),
+                new FlowsheetPanel.Alarm("box", "PDIC-101", "Differential pressure high", "a3", true, "pick:controller:box"));
+    }
+
+    /**
+     * Brief 15: the alarms not acknowledged in the red tone, acknowledged ones in the warning tone, a program alarm picking its
+     * controller; Acknowledge all on for an editor while one is not acknowledged, off for a reader and with all acknowledged; a
+     * pressed key reads Pending and stays live; a picked thing's raised alarms each with Acknowledge or "Acknowledged". Inside the
+     * panel, every text with its English line.
+     */
+    @Test
+    void theAlarmsSayWhatIsNotAcknowledgedAndOfferAcknowledge() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        for (boolean editor : new boolean[]{true, false}) {
+            var rows = FlowsheetPanel.nothing(threeAlarms(), List.of(), List.of(), editor, Set.of(), t);
+            gate(rows, "three alarms, " + (editor ? "editor" : "reader"));
+            assertEquals(List.of("pick:instrument:lt", "pick:instrument:pt", "pick:controller:box", editor ? "ack:all" : "ack:all(off)"),
+                    keys(rows).subList(0, 4));
+            var alarms = ((Column.Group) rows.getFirst()).rows();
+            assertEquals(List.of(com.wormzjl.icheme.client.gui.common.kit.Palette.RED, com.wormzjl.icheme.client.gui.common.kit.Palette.WARN,
+                    com.wormzjl.icheme.client.gui.common.kit.Palette.WARN),
+                    alarms.subList(0, 3).stream().map(r -> ((Column.Choice) r).colour()).toList());
+            assertEquals("PDIC-101 Differential pressure high", ((Column.Choice) alarms.get(2)).title());
+        }
+        var acknowledged = FlowsheetPanel.nothing(threeAlarms().subList(1, 3), List.of(), List.of(), true, Set.of(), t);
+        assertTrue(keys(acknowledged).contains("ack:all(off)"), "nothing left to acknowledge");
+        var pending = FlowsheetPanel.nothing(threeAlarms(), List.of(), List.of(), true, Set.of("ack:all"), t);
+        var all = ((Column.Buttons) ((Column.Group) pending.getFirst()).rows().get(3)).buttons().getFirst();
+        assertEquals(List.of("Waiting for application", true), List.of(all.text(), all.active()), "pending, still live");
+
+        var raised = FlowsheetPanel.raised(threeAlarms().subList(0, 2), true, Set.of(), t);
+        gate(raised, "an equipment's raised alarms");
+        assertEquals(List.of("ack:a1"), keys(raised), "only the one not acknowledged has the key");
+        assertTrue(texts(raised).contains("Acknowledged"));
+        assertEquals(List.of("ack:a1(off)"), keys(FlowsheetPanel.raised(threeAlarms().subList(0, 1), false, Set.of(), t)), "a reader");
+        assertTrue(FlowsheetPanel.raised(List.of(), true, Set.of(), t).isEmpty(), "none raised: no rows");
+        var waiting = FlowsheetPanel.raised(threeAlarms().subList(0, 1), true, Set.of("ack:a1"), t);
+        gate(waiting, "an Acknowledge pending");
+        // The status line's words (ControlFlowsheetPage.status).
+        for (var key : java.util.List.of("control.flowsheet.status.unacknowledged", "control.flowsheet.status.unacknowledged.many"))
+            t.get(key, "2", "EQ-0012 No fuel");
+        assertEquals(Set.of(), t.missing);
+    }
+
     @Test
     void everyCaseHasItsLinesStaysInsideAndOffersItsKeys() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
         var nothing = FlowsheetPanel.nothing(List.of(new FlowsheetPanel.Alarm("lt", "LT-0107", "high: 81.0 %")),
                 List.of(new FlowsheetPanel.Listed("k1", "LIC-0107", "Auto 60.0 %")), List.of("LT-0107", "TT-0102"), t);
         gate(nothing, "nothing picked");
-        assertEquals(List.of("pick:instrument:lt", "pick:controller:k1"), keys(nothing));
+        // Brief 15: Acknowledge all under the alarms, off for a reader.
+        assertEquals(List.of("pick:instrument:lt", "ack:all(off)", "pick:controller:k1"), keys(nothing));
         gate(FlowsheetPanel.nothing(List.of(), List.of(), List.of(), t), "an empty network");
 
         var reader = FlowsheetPanel.instrument("LT-0107 Bottom level", "81.0", "%", "good", "High alarm above 80.0 %", "On T-101, read by LIC-0107",

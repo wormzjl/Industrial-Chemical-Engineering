@@ -191,17 +191,27 @@ public final class ControlColumns {
                 new Column.Group(text.apply("control.controllers", new Object[0]), null, rows));
     }
 
-    /** A raised alarm as the panel lists it: the equipment channel's label and the alarm's status word. */
-    public record Alarm(String label, String alarm, String hint) {}
+    /**
+     * A raised alarm as the panel lists it: the equipment channel's label and the alarm's status word; a program alarm's (brief
+     * 15) {@code text} in place of the word; whether it is acknowledged.
+     */
+    public record Alarm(String label, String alarm, String hint, @org.jetbrains.annotations.Nullable String text, boolean acknowledged) {
+        public Alarm(String label, String alarm, String hint) {
+            this(label, alarm, hint, null, false);
+        }
+    }
 
     /**
-     * The alarms group (batch 2026-11-09-furnace-fuel-power): each raised alarm of the equipment on the panel's data bus, red,
-     * its place on hover; "No alarms" when none. The group's texts follow the plant, so it is a column's last group.
+     * The alarms group (batch 2026-11-09-furnace-fuel-power): each raised alarm of the equipment on the panel's data bus, and
+     * (brief 15) of the box's own program, red while not acknowledged, else in the warning tone, its place on hover; "No alarms"
+     * when none. The group's texts follow the plant, so it is a column's last group.
      */
     public static List<Column.Row> alarms(List<Alarm> alarms, BiFunction<String, Object[], String> text) {
         var rows = new ArrayList<Column.Row>();
         for (var a : alarms)
-            rows.add(new Column.Paragraph(text.apply("control.alarm_line", new Object[] {a.label(), text.apply("control.alarm." + a.alarm().toLowerCase(java.util.Locale.ROOT), new Object[0])}), Palette.RED, a.hint()));
+            rows.add(new Column.Paragraph(text.apply("control.alarm_line", new Object[] {a.label(),
+                    a.text() != null ? a.text() : text.apply("control.alarm." + a.alarm().toLowerCase(java.util.Locale.ROOT), new Object[0])}),
+                    a.acknowledged() ? Palette.WARN : Palette.RED, a.hint()));
         if (rows.isEmpty()) rows.add(new Column.Paragraph(text.apply("control.no_alarms", new Object[0]), Palette.TEXT));
         return List.of(new Column.Group(text.apply("control.alarms", new Object[0]), null, rows));
     }

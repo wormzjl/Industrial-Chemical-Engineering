@@ -191,6 +191,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         }
 
         @Override
+        public void acknowledge(long sequence, @Nullable UUID alarm) {
+            ControlNetwork.acknowledge(menu.containerId, sequence, alarm);
+        }
+
+        @Override
         public String[] reading(CompoundTag live) {
             if (!live.contains("value", Tag.TAG_DOUBLE)) return new String[]{"—", ""};
             var u = units();
@@ -721,7 +726,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     /** The alarms group: last in the controller list on a DCS, last in the loop page on a controller box. */
     private List<Column.Row> alarmRows() {
         return ControlColumns.alarms(
-                alarms.stream().map(t -> new ControlColumns.Alarm(t.getString("label"), t.getString("alarm"), sensorHint(t))).toList(),
+                alarms.stream().map(t -> new ControlColumns.Alarm(t.getString("label"), t.getString("alarm"), t.contains("panel") ? null : sensorHint(t),
+                        t.contains("panel") ? t.getString("text") : null, t.getBoolean("acknowledged"))).toList(),
                 ControlPanelScreen::tr);
     }
 

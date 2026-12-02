@@ -25,8 +25,17 @@ public final class FlowsheetPanel {
     /** The most readings an equipment's panel lists before "and n more". */
     public static final int READINGS = 8;
 
-    /** An active alarm: its instrument's key and ID, its words. */
-    public record Alarm(String key, String id, String words) {}
+    /**
+     * An active alarm: its instrument's key and ID (a program alarm's: its controller's), its words; (brief 15) its alarm id,
+     * whether it is acknowledged, and what a press picks ({@code pick:instrument:<key>}, a program alarm's {@code
+     * pick:controller:<key>}).
+     */
+    public record Alarm(String key, String id, String words, String alarm, boolean acknowledged, String pick) {
+        /** An equipment channel's alarm not acknowledged. */
+        public Alarm(String key, String id, String words) {
+            this(key, id, words, "", false, "pick:instrument:" + key);
+        }
+    }
 
     /** A listed controller: its key, ID, mode and target or status, as one line. */
     public record Listed(String key, String id, String line) {}
@@ -40,12 +49,26 @@ public final class FlowsheetPanel {
     /** A column's member whose column carries no reading for it: the Readings group says so in words. */
     public static final Reading COLUMN_NONE = new Reading("(its column carries none)", "", "");
 
-    /** Nothing picked: the active alarms, the controllers, the recorded readings. */
+    /** {@link #nothing(List, List, List, boolean, java.util.Set, HeatControlColumn.Texts)} for a reader. */
     public static List<Column.Row> nothing(List<Alarm> alarms, List<Listed> controllers, List<String> recorded, HeatControlColumn.Texts t) {
+        return nothing(alarms, controllers, recorded, false, java.util.Set.of(), t);
+    }
+
+    /**
+     * Nothing picked: the active alarms (brief 15: not acknowledged first in the red tone, acknowledged in the warning tone; under
+     * them Acknowledge all, {@code ack:all}, on for an editor while one is not acknowledged), the controllers, the recorded
+     * readings. A key in {@code pending} reads Pending until its answer and stays live.
+     */
+    public static List<Column.Row> nothing(List<Alarm> alarms, List<Listed> controllers, List<String> recorded, boolean editor,
+                                           java.util.Set<String> pending, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
         var alarmRows = new ArrayList<Column.Row>();
-        for (var a : alarms) alarmRows.add(new Column.Choice(a.id() + " " + a.words(), t.get("control.flowsheet.alarm.hint"), false, "pick:instrument:" + a.key()));
+        for (var a : alarms)
+            alarmRows.add(new Column.Choice(a.id() + " " + a.words(), t.get(a.acknowledged() ? "control.flowsheet.alarm.hint" : "control.flowsheet.alarm.unacknowledged.hint"),
+                    false, a.pick(), a.acknowledged() ? Palette.WARN : Palette.RED));
         if (alarmRows.isEmpty()) alarmRows.add(new Column.Line(t.get("control.flowsheet.alarms.none"), Palette.MUTED));
+        else alarmRows.add(new Column.Buttons(List.of(acknowledge("ack:all", "control.acknowledge_all",
+                editor && alarms.stream().anyMatch(a -> !a.acknowledged()), pending, t))));
         rows.add(new Column.Group(t.get("control.flowsheet.alarms"), t.get("control.flowsheet.alarms.hint"), alarmRows));
         var listed = new ArrayList<Column.Row>();
         for (var c : controllers) listed.add(new Column.Choice(c.id() + "  " + c.line(), t.get("control.flowsheet.controller.hint"), false, "pick:controller:" + c.key()));
@@ -54,6 +77,27 @@ public final class FlowsheetPanel {
         rows.add(new Column.Group(t.get("control.flowsheet.recorded"), t.get("control.flowsheet.recorded.hint"),
                 List.of(new Column.Paragraph(recorded.isEmpty() ? t.get("control.flowsheet.recorded.none") : String.join(", ", recorded), Palette.MUTED))));
         return rows;
+    }
+
+    /** An Acknowledge key {@code key} (brief 15): its words, Pending while it waits for its answer (still live), its hint. */
+    private static Column.Button acknowledge(String key, String words, boolean active, java.util.Set<String> pending, HeatControlColumn.Texts t) {
+        return new Column.Button(key, t.get(pending.contains(key) ? "control.pending" : words), active, t.get(words + ".hint"));
+    }
+
+    /**
+     * The raised alarms of what is picked (brief 15): an instrument's, an equipment's channels, a controller's program alarms; each
+     * in the red tone while not acknowledged, with Acknowledge ({@code ack:<id>}, on for an editor), else in the warning tone and
+     * "Acknowledged". None: no rows.
+     */
+    public static List<Column.Row> raised(List<Alarm> alarms, boolean editor, java.util.Set<String> pending, HeatControlColumn.Texts t) {
+        if (alarms.isEmpty()) return List.of();
+        var rows = new ArrayList<Column.Row>();
+        for (var a : alarms) {
+            rows.add(new Column.Paragraph(a.words(), a.acknowledged() ? Palette.WARN : Palette.RED));
+            if (a.acknowledged()) rows.add(new Column.Line(t.get("control.acknowledged"), Palette.MUTED));
+            else rows.add(new Column.Buttons(List.of(acknowledge("ack:" + a.alarm(), "control.acknowledge", editor, pending, t))));
+        }
+        return List.of(new Column.Group(t.get("control.flowsheet.alarms"), t.get("control.flowsheet.alarms.hint"), rows));
     }
 
     /** A controller: brief 10's faceplate (its plate the name, its own Open {@code open:<id>}) and its output's key (where its output is drawn). */

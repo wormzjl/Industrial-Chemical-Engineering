@@ -109,6 +109,17 @@ class AlarmAcknowledgementTest {
         assertEquals(0, alarms.acknowledgeListed(facts.panel(CONSOLE), NO_POWER.instance()), "NO POWER is clear: nothing to acknowledge");
     }
 
+    /** The console's Acknowledge packet (step 6) carries one alarm or none (every alarm the console lists). */
+    @Test
+    void theAcknowledgePacketRoundTrips() {
+        for (var sent : List.of(new com.wormzjl.icheme.network.ControlNetwork.AlarmAcknowledge(3, 41, Optional.of(NO_POWER.instance())),
+                new com.wormzjl.icheme.network.ControlNetwork.AlarmAcknowledge(3, 42, Optional.empty()))) {
+            var buf = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), net.minecraft.core.RegistryAccess.EMPTY);
+            com.wormzjl.icheme.network.ControlNetwork.AlarmAcknowledge.CODEC.encode(buf, sent);
+            assertEquals(sent, com.wormzjl.icheme.network.ControlNetwork.AlarmAcknowledge.CODEC.decode(buf));
+        }
+    }
+
     /** A pollution monitor's gas alarm acknowledged at 1 that rises to GAS HIGH (2) is ACTIVE again; back at 1, acknowledged. */
     @Test
     void aGasAlarmRisingPastItsAcknowledgedLevelAnnouncesItselfAgain() throws Exception {

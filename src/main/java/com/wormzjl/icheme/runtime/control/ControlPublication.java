@@ -502,20 +502,35 @@ final class ControlPublication {
 
     /**
      * The raised alarms of the equipment on {@code owner}'s data bus (batch 2026-11-09-furnace-fuel-power): each alarm channel
-     * raised, by label, with its equipment's place ({@link ControlAlarms#raised}, brief 15). Read from the readings this
-     * publication already took.
+     * raised, with its equipment's place; and (brief 15) the program alarms of the controllers it lists ({@link
+     * ControlAlarms#raised}). Each row: {@code id}, {@code acknowledged}, {@code priority}, {@code label}; a channel's {@code
+     * alarm} word, {@code instance} and {@code host}, a program alarm's {@code text} and {@code panel}. Not acknowledged first,
+     * then by priority, then by label. Read from the readings this publication already took.
      */
     private ListTag alarms(UUID owner, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
+        var station = facts.panel(owner);
+        boolean dcs = station != null && station.dcs();
+        var raised = new ArrayList<>(alarms.raised(hosts.busHosts(owner), p -> p.equals(owner) || dcs && hosts.reaches(owner, p), sensors, readings));
+        raised.sort(Comparator.comparing((ControlAlarms.Raised r) -> alarms.acknowledged(r)).thenComparingInt(ControlAlarms.Raised::priority)
+                .thenComparing(ControlAlarms.Raised::label));
         var out = new ListTag();
-        for (var r : alarms.raised(hosts.busHosts(owner), p -> false, sensors, readings)) {
+        for (var r : raised) {
             var tag = new CompoundTag();
+            tag.putUUID("id", r.id());
+            tag.putBoolean("acknowledged", alarms.acknowledged(r));
+            tag.putInt("priority", r.priority());
             tag.putString("label", r.label());
-            // Its instance and host: the Flowsheet page picks its bubble, else its host's tile (brief 13).
-            tag.putUUID("instance", r.input().instance());
-            tag.putLong("host", r.host());
-            // A pollution monitor's one gas alarm reads 2 at GAS HIGH (WP10).
-            tag.putString("alarm", r.words());
-            sensorLocation(tag, r.input());
+            if (r.program()) {
+                tag.putString("text", r.words());
+                tag.putUUID("panel", r.panel());
+            } else {
+                // Its instance and host: the Flowsheet page picks its bubble, else its host's tile (brief 13).
+                tag.putUUID("instance", r.input().instance());
+                tag.putLong("host", r.host());
+                // A pollution monitor's one gas alarm reads 2 at GAS HIGH (WP10).
+                tag.putString("alarm", r.words());
+                sensorLocation(tag, r.input());
+            }
             out.add(tag);
         }
         return out;

@@ -49,9 +49,12 @@ public final class Column {
 
     /**
      * One choice of a list: its title (wrapped beside the mark), its hover (or null), whether it is chosen, and the action
-     * a click on it runs (null: none).
+     * a click on it runs (null: none); its title's {@code colour} (0: the plain text's).
      */
-    public record Choice(String title, @Nullable String hint, boolean selected, @Nullable String action) implements Row {
+    public record Choice(String title, @Nullable String hint, boolean selected, @Nullable String action, int colour) implements Row {
+        public Choice(String title, @Nullable String hint, boolean selected, @Nullable String action) {
+            this(title, hint, selected, action, 0);
+        }
     }
 
     /**
@@ -558,7 +561,8 @@ public final class Column {
                 }
                 case Choice ch -> {
                     skin.mark(c, r.x(), r.y(), ch.selected());
-                    for (int i = 0; i < texts.size(); i++) skin.text(c, texts.get(i), r.x() + 12, r.y() + i * Measure.LINE, ch.selected() ? Palette.ACCENT : Palette.TEXT);
+                    for (int i = 0; i < texts.size(); i++) skin.text(c, texts.get(i), r.x() + 12, r.y() + i * Measure.LINE,
+                            ch.selected() ? Palette.ACCENT : ch.colour() != 0 ? ch.colour() : Palette.TEXT);
                 }
                 case Field ignored -> labels(c, skin, p, r, dy);
                 case Wide ignored -> {

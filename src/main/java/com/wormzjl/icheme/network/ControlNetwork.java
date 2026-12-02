@@ -337,6 +337,27 @@ public final class ControlNetwork {
         }
     }
 
+    /**
+     * A console's Acknowledge (control system brief 15, 7.6): alarm {@code alarm}, or with none every alarm the console lists;
+     * answered on {@code sequence} at the cadence.
+     */
+    public record AlarmAcknowledge(int menu, long sequence, java.util.Optional<UUID> alarm) implements CustomPacketPayload {
+        public static final Type<AlarmAcknowledge> TYPE = ControlNetwork.type("control_alarm_acknowledge");
+        public static final StreamCodec<RegistryFriendlyByteBuf, AlarmAcknowledge> CODEC =
+                StreamCodec.of(
+                        (b, p) -> {
+                            b.writeVarInt(p.menu);
+                            b.writeVarLong(p.sequence);
+                            b.writeOptional(p.alarm, (o, id) -> o.writeUUID(id));
+                        },
+                        b -> new AlarmAcknowledge(b.readVarInt(), b.readVarLong(), b.readOptional(o -> o.readUUID())));
+
+        @Override
+        public Type<AlarmAcknowledge> type() {
+            return TYPE;
+        }
+    }
+
     /** Back to the console at {@code console} from a page Open page opened (control system brief 14, 6.3). */
     public record ConsoleBack(BlockPos console) implements CustomPacketPayload {
         public static final Type<ConsoleBack> TYPE = ControlNetwork.type("control_console_back");
@@ -549,6 +570,17 @@ public final class ControlNetwork {
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().consoleController(menu, p.sequence, p.host));
                 });
         r.playToServer(
+                AlarmAcknowledge.TYPE,
+                AlarmAcknowledge.CODEC,
+                (p, c) -> {
+                    if (c.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof ControlPanelMenu menu
+                            && menu.containerId == p.menu
+                            && menu.dcs()
+                            && menu.stillValid(player))
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().acknowledge(menu, p.sequence, p.alarm.orElse(null), p.alarm.isEmpty()));
+                });
+        r.playToServer(
                 ConsoleBack.TYPE,
                 ConsoleBack.CODEC,
                 (p, c) -> {
@@ -747,6 +779,11 @@ public final class ControlNetwork {
     /** A console's Add controller (brief 14): drawn host {@code host}'s own controller. */
     public static void consoleController(int menu, long sequence, long host) {
         PacketDistributor.sendToServer(new ConsoleController(menu, sequence, host));
+    }
+
+    /** A console's Acknowledge (brief 15): alarm {@code alarm}, null for every alarm the console lists. */
+    public static void acknowledge(int menu, long sequence, @org.jetbrains.annotations.Nullable UUID alarm) {
+        PacketDistributor.sendToServer(new AlarmAcknowledge(menu, sequence, java.util.Optional.ofNullable(alarm)));
     }
 
     /** Back to the console at {@code console} (brief 14). */
