@@ -906,7 +906,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         layout = ControlColumns.layout(width, height, menu.dcs());
         if (menu.dcs()) {
             // A console follows the window in whole faceplate columns (brief 10); its tour reads the frame as a layout.
-            frame = DcsColumns.frame(width, height);
+            frame = DcsColumns.frame(width, height, GuiCanvas.measure(font), T);
             layout = new ControlColumns.Layout(frame.width(), frame.height(), false, null, List.of(frame.wide()), frame.bar());
         }
         if (page.equals("program")) {

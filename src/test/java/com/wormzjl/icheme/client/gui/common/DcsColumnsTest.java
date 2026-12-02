@@ -132,8 +132,12 @@ class DcsColumnsTest {
             for (var a : f.equipment()) assertTrue(a.right() <= f.bar() - 2 && a.w() >= Column.FIELD_TAIL + 20, at);
             var texts = new HeatControlColumnTest.Recording("gui.icheme.");
             var tabs = DcsColumns.tabs(1, texts);
+            // The tabs as the screen lays them, fitted to their texts where an equal share would cut one (five at 320 by 240).
+            var fitted = DcsColumns.frame(w[0], w[1], M, texts);
+            assertEquals(f.top(), fitted.top(), at);
             for (int i = 0; i < tabs.size(); i++) {
-                var r = f.tabs().get(i);
+                var r = fitted.tabs().get(i);
+                if (i > 0) assertTrue(r.x() > fitted.tabs().get(i - 1).right(), at + ": tabs apart");
                 assertTrue(r.right() <= f.width() - 10 && r.w() >= 40, at + ": a tab " + r);
                 assertTrue(M.width(tabs.get(i).text()) <= r.w() - 6, at + ": a tab's text cut: " + tabs.get(i).text());
                 assertEquals(i == 1, tabs.get(i).latched(), at);

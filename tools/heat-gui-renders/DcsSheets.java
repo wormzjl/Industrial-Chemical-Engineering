@@ -60,8 +60,10 @@ final class DcsSheets {
     static void frame(GuiPrototypes.Door d, DcsColumns.Frame f, int tab, boolean editor) {
         d.skin.title(d.c, 10, 10, "DCS console");
         var tabs = DcsColumns.tabs(tab, T);
+        // The tabs fitted to their texts in the game font, as the screen lays them.
+        var fitted = DcsColumns.frame(f.width() + 8, f.height() + 8, d.m, T).tabs();
         for (int i = 0; i < tabs.size(); i++)
-            d.skin.button(d.c, f.tabs().get(i), tabs.get(i).text(), tabs.get(i).latched() ? Skin.Press.CURRENT : Skin.Press.REST, false);
+            d.skin.button(d.c, fitted.get(i), tabs.get(i).text(), tabs.get(i).latched() ? Skin.Press.CURRENT : Skin.Press.REST, false);
         var footer = DialogColumns.footer(f.width(), f.height(), 2);
         d.skin.button(d.c, footer.get(0), T.get("control.close"), Skin.Press.REST, false);
         d.skin.button(d.c, footer.get(1), T.get("control.apply"), tab == 0 && editor ? Skin.Press.PRIMARY : Skin.Press.OFF, false);

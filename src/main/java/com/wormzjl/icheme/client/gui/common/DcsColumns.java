@@ -78,6 +78,36 @@ public final class DcsColumns {
         return new Frame(width, height, faces, face, tabs, top, Math.max(0, height - top - DialogColumns.FOOTER), width - 14);
     }
 
+    /**
+     * The frame as {@link #frame(int, int)}, its tabs fitted to their texts ({@code m}, {@code t}): where a tab's text would not
+     * fit an equal share of the row (five tabs at the smallest window), each tab takes its text and 8, the rest shared evenly,
+     * 6 apart (2 where 6 does not fit).
+     */
+    public static Frame frame(int guiWidth, int guiHeight, Measure m, HeatControlColumn.Texts t) {
+        var f = frame(guiWidth, guiHeight);
+        var keys = tabs(0, t);
+        int n = keys.size(), sum = 0;
+        boolean fit = true;
+        var need = new int[n];
+        for (int i = 0; i < n; i++) {
+            int w = m.width(keys.get(i).text());
+            fit &= w <= f.tabs().get(i).w() - 6;
+            need[i] = Math.max(40, w + 8);
+            sum += need[i];
+        }
+        if (fit) return f;
+        int total = f.width() - 20, gap = sum + 6 * (n - 1) <= total ? 6 : 2;
+        if (sum + gap * (n - 1) > total) return f;
+        int extra = total - sum - gap * (n - 1), x = 10;
+        var tabs = new ArrayList<Rect>();
+        for (int i = 0; i < n; i++) {
+            int w = need[i] + extra / n + (i < extra % n ? 1 : 0);
+            tabs.add(new Rect(x, DialogColumns.TOP, w, TAB));
+            x += w + gap;
+        }
+        return new Frame(f.width(), f.height(), f.faces(), f.face(), tabs, f.top(), f.view(), f.bar());
+    }
+
     /** The tabs as keys: the current one latched (it still acts: a press shows its page again from its top). Keys {@code tab:<name>}. */
     public static List<Column.Button> tabs(int current, HeatControlColumn.Texts t) {
         var out = new ArrayList<Column.Button>();
