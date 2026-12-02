@@ -846,6 +846,11 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   reading, for the owner to correct: an instrument on a pipe needs its own connection, inside a column's assembly
   too; a column that is not complete still brings the units its stored report names.
 
+- 2026-12-02, 15:40: owner, on an instrument on a pipe inside a column's assembly, "Column brings it": the column's
+  cable reaches the instruments on its inner lines as it reaches its units, for every list that reads
+  `visibleHosts`. Sent to the thread for the same small commit (`ControlHosts.refreshColumnMembers`, from the bound
+  instrument hosts' positions against the stored report's footprint and fittings).
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
