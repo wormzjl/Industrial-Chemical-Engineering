@@ -4,10 +4,10 @@ Purpose: one control system for sensors, actuators, local controllers, the DCS a
 every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
 substation; a graphical Program page; a tutorial chapter.
 
-Status: **In progress since 2026-12-01.** Briefs 1 to 9 are merged into the batch branch, with `main` 0.38.4: the core
+Status: **In progress since 2026-12-01.** Briefs 1 to 10 are merged into the batch branch, with `main` 0.38.4: the core
 model (1 to 4), the Program page (5), the composition sensor's sample tap and readings (6), a valve's own
 controller (7), a drive's and a generator's (8) and a heat side's and an in-line mover's (9), package 4's first
-three parts. Nothing of the batch has run in a
+three parts, and the DCS console's tabs with its Loops and Tags pages (10). Nothing of the batch has run in a
 world. Every
 decision D1 to D9 has the owner's word (plan section 15).
 
@@ -665,6 +665,18 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   Power tab, the kind keys written out, a sensor's Name is what it reads (a sensor has no name of its own). Every
   step's picks ran recorded and saved (private map, runs 1 to 4; run 4, the last, 206 classes, all passing); no final lane, no dev client.
 
+- 2026-12-02, 11:56: brief 10 reviewed by the main thread (the server and screen diff of `821de0051` read; sheets
+  10 and 11 looked at in three sizes) and merged into the batch branch (`6709debff`, branch head `6965b00b3`).
+  Three changes came from the review, in `6965b00b3`: the Tags page's keys under the table (two table rows showed
+  at 464x254 and none at 320x240; now the header and five lines, and one line: *measured* by the thread on the
+  renders); the find text sent once a burst of typing (5 client ticks) where every letter had the server replay
+  the whole view, and a view's list taken only when built for the kind and text last sent; the samples and the
+  width test on the real ID forms (`PT-0021`, `HX-0104 / SHELL`). One Tags replay of a full console (32 rows, 64
+  tags) is 24,992 bytes (*measured* by the thread, `DcsViewTest.aFullConsolesTagsReplayStaysSmall`). Loops accepted
+  as built. Its run 5 (18 classes) passed; the merged tree compiles (main, test, GameTest) and had no test run.
+  Left for brief 11's start: the Tags table's ID column takes the width of the longest ID on the page, so one
+  heat side's label (`HX-0104 / SHELL`) wraps every name at 464x254.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -674,7 +686,7 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 
 ## Open items
 
-- The DCS's pages part 1 (brief 10, built, not merged): nothing run in a world or a client; the faceplates' status
+- The DCS's pages part 1 (brief 10, merged): nothing run in a world or a client; the faceplates' status
   keeps two lines (a longer status grows its faceplate); `ControlPanelScreen` is now 1516 lines for a box, a built-in
   controller and a console. The Tags page's Name and what the find text matches are English built on the server
   (`ControlInput.tagName`), not translated on a client; the console's new pages have no help tour.
