@@ -62,7 +62,7 @@ Every payload registrar of the mod carries one version, [`network/NetworkProtoco
 | Equipment constructor, rename, far silhouettes, repair and structure state | `icheme-31` (was `equipment-23`) | `NetworkProtocol#VERSION` | `EquipmentNetwork.register` |
 | Machine assemblies | `icheme-31` (was `assembly-6`) | `NetworkProtocol#VERSION` | `AssemblyNetwork.register` |
 | Machine pages | `icheme-31` (was `machine-4`) | `NetworkProtocol#VERSION` | `MachineNetwork.register` |
-| Controllers, DCS and alarm beacons | `icheme-31` (was `control-5`) | `NetworkProtocol#VERSION` | `ControlNetwork.register` |
+| Controllers, DCS and alarm beacons (batch 2026-12-01-control-system brief 11 added `control_trend` and appended `span` and `picking` to `control_browse`, within the batch's `icheme-31`) | `icheme-31` (was `control-5`) | `NetworkProtocol#VERSION` | `ControlNetwork.register` |
 | Shared line commands | `icheme-31` (was `lines-1`) | `NetworkProtocol#VERSION` | `LineNetwork.register` |
 | Shaft speeds | `icheme-31` (was `rotation-1`) | `NetworkProtocol#VERSION` | `RotationNetwork.register` (called from `FluidNetwork.registerDisplays`) |
 | Tutorial | `icheme-31` (was `tutorial-1`) | `NetworkProtocol#VERSION` | `TutorialNetwork.register` |
