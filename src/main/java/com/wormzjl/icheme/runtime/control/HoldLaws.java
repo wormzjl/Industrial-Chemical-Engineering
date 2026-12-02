@@ -76,7 +76,8 @@ final class HoldLaws implements Scan.Regulator {
             case VALVE_MASS_FLOW, VALVE_VOLUME_FLOW, VALVE_PRESSURE -> valve(pv.value(), sp.value());
             case DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_POWER -> drive(pv.value(), sp.value());
             // A run takes a program's state wire only (brief 8).
-            case VALVE_SWITCH, DIVERTER_OUTLET, DRIVE_RUN, GENERATOR_RUN -> throw new IllegalStateException("No hold acts on " + output.kind());
+            case VALVE_SWITCH, DIVERTER_OUTLET, DRIVE_RUN, GENERATOR_RUN, HEAT_DUTY, HEAT_EFFORT, MOVER_RUN, MOVER_FLOW ->
+                    throw new IllegalStateException("No hold acts on " + output.kind());
         };
     }
 

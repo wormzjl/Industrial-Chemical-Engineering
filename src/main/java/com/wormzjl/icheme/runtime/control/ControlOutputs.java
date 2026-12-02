@@ -27,7 +27,11 @@ final class ControlOutputs {
         }
         var device = record == null ? null : record.device();
         boolean refluxes = device != null && device.stillPot() && world.stills().refluxes(host);
-        return channels(host, device, refluxes, world.columnLoop(host, hosts.columnMaster(host)) != 0);
+        // A heat side or an in-line mover that a column or a ratio works (brief 9: world.controlReserved) offers none; a mover
+        // that is a shaft unit's casing is its drive's.
+        boolean served = device != null && (device.heat() != null || device.control() instanceof FlowControl.Mover);
+        return channels(host, device, refluxes, world.columnLoop(host, hosts.columnMaster(host)) != 0,
+                served && world.controlReserved(host), device != null && world.shafts().unitOf(host));
     }
 
     /**
@@ -53,6 +57,17 @@ final class ControlOutputs {
      * running column's feed rate where it is a column's host or feed valve ({@code column}).
      */
     static List<ControlOutput> channels(long host, PhysicalFluidTopology.Device device, boolean refluxes, boolean column) {
+        return channels(host, device, refluxes, column, false, false);
+    }
+
+    /**
+     * The same, where a heat side or an in-line mover is {@code reserved} (a column or a ratio works it: no handle) and where the
+     * device is a shaft unit's casing ({@code shaftUnit}: a mover there is its drive's). A heat side with an actuator a
+     * controller may work ({@link BuiltInHosts#heat}) offers its outlet temperature, its duty and its effort (brief 9); an
+     * in-line pump or compressor ({@link BuiltInHosts#mover}) its run and its set flow.
+     */
+    static List<ControlOutput> channels(long host, PhysicalFluidTopology.Device device, boolean refluxes, boolean column,
+                                        boolean reserved, boolean shaftUnit) {
         var out = new ArrayList<ControlOutput>();
         if (device != null) {
             if (device.control() instanceof FlowControl.ControlValve valve) {
@@ -63,7 +78,13 @@ final class ControlOutputs {
                         out.add(ControlOutput.of(host, kind));
             }
             if (device.kind() == TopologyCompiler.Kind.DIVERTER_VALVE) out.add(ControlOutput.of(host, ControlOutput.Kind.DIVERTER_OUTLET));
-            if (device.heat() != null && device.heat().controllable()) out.add(ControlOutput.of(host, ControlOutput.Kind.HEAT_OUTLET));
+            if (!reserved && BuiltInHosts.heat(device.heat()))
+                for (var kind : List.of(ControlOutput.Kind.HEAT_OUTLET, ControlOutput.Kind.HEAT_DUTY, ControlOutput.Kind.HEAT_EFFORT))
+                    out.add(ControlOutput.of(host, kind));
+            if (!reserved && BuiltInHosts.mover(device.control(), !device.ports().isEmpty(), shaftUnit)) {
+                out.add(ControlOutput.of(host, ControlOutput.Kind.MOVER_RUN));
+                out.add(ControlOutput.of(host, ControlOutput.Kind.MOVER_FLOW));
+            }
             if (device.stillPot()) {
                 out.add(ControlOutput.of(host, ControlOutput.Kind.STILL_FIRING));
                 if (refluxes) out.add(ControlOutput.of(host, ControlOutput.Kind.STILL_REFLUX));

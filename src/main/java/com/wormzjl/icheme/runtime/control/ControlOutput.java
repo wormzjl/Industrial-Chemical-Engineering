@@ -44,7 +44,15 @@ public record ControlOutput(UUID id, long host, Kind kind) {
         /** A generator's run: takes load (1) or none (0). */
         GENERATOR_RUN(Dimension.STATE),
         /** The most electric power a generator gives, W. */
-        GENERATOR_POWER(Dimension.POWER);
+        GENERATOR_POWER(Dimension.POWER),
+        /** A heat unit side's duty, W: the heat moved, whichever way (brief 9). */
+        HEAT_DUTY(Dimension.POWER),
+        /** A heat unit side's effort, 0 to 1, held as a manual setting: the bypass, the fans (brief 9). */
+        HEAT_EFFORT(Dimension.FRACTION),
+        /** An in-line pump's or compressor's run: on (1) or off (0) (brief 9). */
+        MOVER_RUN(Dimension.STATE),
+        /** An in-line pump's or compressor's set volume flow, m3/s (brief 9). */
+        MOVER_FLOW(Dimension.VOLUME_FLOW);
 
         final Dimension dimension;
 
@@ -54,7 +62,20 @@ public record ControlOutput(UUID id, long host, Kind kind) {
 
         /** Whether it is a shaft unit's handle, a drive's or a generator's (brief 8): its write is an order, not a law. */
         public boolean shaft() {
-            return ordinal() >= DRIVE_RUN.ordinal();
+            return switch (this) {
+                case DRIVE_RUN, DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_RUN, GENERATOR_POWER -> true;
+                default -> false;
+            };
+        }
+
+        /** Whether it is a heat side's handle (brief 9): its outlet, its duty or its effort, one claim a side. */
+        public boolean heat() {
+            return this == HEAT_OUTLET || this == HEAT_DUTY || this == HEAT_EFFORT;
+        }
+
+        /** Whether it is an in-line mover's handle (brief 9): its run or its set flow, an order. */
+        public boolean mover() {
+            return this == MOVER_RUN || this == MOVER_FLOW;
         }
     }
 

@@ -46,7 +46,7 @@ class ControlTemplatesTest {
             for (var action : ControlSettings.Action.values()) {
                 var output = ControlOutput.of(HOST, kind);
                 var s = settings(Sensor.Unit.METRE, 2, action);
-                if (kind == ControlOutput.Kind.DRIVE_RUN || kind == ControlOutput.Kind.GENERATOR_RUN) {
+                if (kind == ControlOutput.Kind.DRIVE_RUN || kind == ControlOutput.Kind.GENERATOR_RUN || kind == ControlOutput.Kind.MOVER_RUN) {
                     assertThrows(IllegalStateException.class, () -> compile(output, s), kind + ": a run handle takes a program's state wire only");
                     continue;
                 }

@@ -145,6 +145,8 @@ final class ControlPlans {
                         case STILL_REFLUX -> nextReflux.put(host, value.value());
                         case DRIVE_RUN, DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_RUN, GENERATOR_POWER ->
                                 nextDrive.computeIfAbsent(host, h -> new LinkedHashMap<>()).put(e.getKey(), value);
+                        // Planned from brief 9 steps 2 and 3.
+                        case HEAT_DUTY, HEAT_EFFORT, MOVER_RUN, MOVER_FLOW -> {}
                         default -> throw new IllegalArgumentException("No value plan for " + e.getKey());
                     }
                 }
