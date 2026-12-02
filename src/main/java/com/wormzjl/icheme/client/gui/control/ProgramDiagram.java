@@ -220,7 +220,8 @@ public final class ProgramDiagram {
     private Part part(ProgramDraft.Node node) {
         var kind = node.kind();
         boolean differs = differs(node.id());
-        String text = text(node.block(), node), caption = node.id();
+        // The caption names the block in full (brief 16: "Compare 1" for cmp1); the saved id stays.
+        String text = text(node.block(), node), caption = BlockKinds.shown(node.id(), kind, in.names()::text);
         int cw = m.width(caption);
         if (kind.shape == BlockKinds.Shape.BLOCK) {
             int wi = 0, wo = 0;

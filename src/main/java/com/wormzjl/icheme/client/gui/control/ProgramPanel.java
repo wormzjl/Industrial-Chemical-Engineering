@@ -52,7 +52,7 @@ public final class ProgramPanel {
         boolean e = in.editor();
         var rows = new ArrayList<Column.Row>();
         var selected = new ArrayList<Column.Row>();
-        selected.add(e ? new Column.Wide("name", t.get(KEY + "name.hint")) : new Column.Line(block.id(), Palette.TEXT));
+        selected.add(e ? new Column.Wide("name", t.get(KEY + "name.hint")) : new Column.Line(BlockKinds.shown(block.id(), kind, k -> t.get(k)), Palette.TEXT));
         selected.add(new Column.Line(t.get(kind.key()), Palette.MUTED));
         var keys = new ArrayList<Column.Button>();
         if (block instanceof Block.Push) keys.add(new Column.Button("press", t.get(KEY + "press"), in.pressable() && e, t.get(KEY + "press.hint")));

@@ -213,7 +213,12 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     private record ConverterSubmission(long target, ConverterUnit.Mode mode, long generation, Set<String> fields) {}
     /** The page's help tour (batch 2026-11-12-tutorial-system, P6), opened by the ? key at the title row's right; none before the first view. */
     private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour = new com.wormzjl.icheme.client.gui.tutorial.TourHost(
-            () -> tourReady() ? ScreenTours.control(page) : null, this::anchor);
+            () -> consolePage() ? ScreenTours.CONSOLE : tourReady() ? ScreenTours.control(page) : null, this::anchor);
+
+    /** Whether a console shows one of its own pages under its tabs: neither a controller's own pages nor a unit's page (brief 16: its tour). */
+    private boolean consolePage() {
+        return menu.dcs() && !dcsForm() && !dcsUnit();
+    }
 
     /** Whether the page shows what its tour points at: a loop's pages a selected controller, a column's its view, a converter's its tag. */
     private boolean tourReady() {
@@ -233,6 +238,14 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         if (page.equals("column") && key.equals("start")) {
             var selector = OperationColumn.dcsSelectorSlot(door.columns());
             return selector == null ? null : TourAnchors.reveal(door.view(), selector, reveal).moved(leftPos, topPos);
+        }
+        if (consolePage()) {
+            // The console's tour (brief 16): its tabs, the sheet and its panel where the Flowsheet page shows them, else the door's rows.
+            if (this.frame == null) return null;
+            boolean sheet = sheetPage();
+            var places = ScreenTours.console(this.frame.tabs(), sheet ? sheetBox() : null,
+                    sheet && sheetPanel() ? com.wormzjl.icheme.client.gui.control.PlantGlass.panelArea(sheetBox()) : null);
+            return com.wormzjl.icheme.client.gui.tutorial.TourHost.resolve(places.get(key), door, key, reveal, ControlPanelScreen::tr, leftPos, topPos);
         }
         var frame = ScreenTours.controlFrame(layout, title.getString(), GuiCanvas.measure(font));
         if (key.equals("page") && !door.columns().isEmpty())
@@ -767,7 +780,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     /** The canvas inside the Flowsheet page's glass, as the well will give it. */
     private Rect sheetBox() {
-        return com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame.inner(ControlFlowsheetPage.glass(frame));
+        return com.wormzjl.icheme.client.gui.control.PlantGlass.sheet(frame);
     }
 
     /** Whether the Flowsheet page's panel shows: always in a wide window, else while something is picked. */
@@ -1903,7 +1916,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                         new Rect(0, 0, imageWidth, imageHeight));
         // The Flowsheet page's status line and glass under its widgets (the zoom keys, the find entry, the panel's keys).
         if (sheetPage())
-            flowsheet.drawGlass(new GuiCanvas(g, font, leftPos, topPos), skin(), ControlFlowsheetPage.status(frame), ControlFlowsheetPage.glass(frame), sheetPanel(),
+            flowsheet.drawGlass(new GuiCanvas(g, font, leftPos, topPos), skin(), com.wormzjl.icheme.client.gui.control.PlantGlass.status(frame), com.wormzjl.icheme.client.gui.control.PlantGlass.glass(frame), sheetPanel(),
                     sheetData(), T);
         g.pose().popPose();
     }

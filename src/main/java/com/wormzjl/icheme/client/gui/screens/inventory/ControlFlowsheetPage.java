@@ -82,7 +82,7 @@ final class ControlFlowsheetPage {
                 List<CompoundTag> converters) {}
 
     /** The find entry's width. */
-    static final int FIND_W = 120, STATUS_ROOM = PlantGlass.STATUS_ROOM;
+    static final int FIND_W = 120;
     /** The window width from which the panel always shows (5.4). */
     static final int WIDE = 600;
 
@@ -208,15 +208,6 @@ final class ControlFlowsheetPage {
             case "member" -> part(p) != null;
             default -> tile(p.key()) != null;
         };
-    }
-
-    /** The glass for the page: the status line's room taken from the frame's page area. */
-    static Rect glass(DcsColumns.Frame f) {
-        return new Rect(10, f.top() + STATUS_ROOM, f.width() - 20, Math.max(40, f.view() - STATUS_ROOM));
-    }
-
-    static Rect status(DcsColumns.Frame f) {
-        return new Rect(10, f.top(), f.width() - 20, STATUS_ROOM - 3);
     }
 
     /** Whether the panel shows: always at {@link #WIDE} px and more, else while something is picked. */

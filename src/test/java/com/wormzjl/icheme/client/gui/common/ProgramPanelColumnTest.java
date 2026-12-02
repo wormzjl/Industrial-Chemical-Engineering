@@ -124,7 +124,13 @@ class ProgramPanelColumnTest {
             ProgramPage.keys(l, new ProgramPage.State(ProgramPage.Page.PROGRAM, true, 0, 0, true, true, true, false, false, "°C", "kPa", "/h"), texts);
             ProgramPage.keys(l, new ProgramPage.State(ProgramPage.Page.PROGRAM, true, 0, 0, true, true, true, false, true, "°C", "kPa", "/h", true), texts);
         }
-        for (var kind : BlockKinds.Kind.values()) texts.get(kind.key());
+        for (var kind : BlockKinds.Kind.values()) {
+            texts.get(kind.key());
+            ProgramPage.sign(kind, texts);
+            for (int i = 0; i < kind.ins.size(); i++) if (kind.pinKey(false, i) != null) texts.get(kind.pinKey(false, i));
+        }
+        assertEquals("Measured value", texts.get(BlockKinds.Kind.HOLD.pinKey(false, 0)));
+        assertEquals("Set point", texts.get(BlockKinds.Kind.HOLD.pinKey(false, 1)));
         for (var d : Dimension.values()) texts.get("control.program.dimension." + d.name().toLowerCase(java.util.Locale.ROOT));
         for (var key : List.of("on", "off", "push", "bad", "pick_reading", "pick_handle", "press_pending", "drop_pending", "drop_refused", "unwired"))
             texts.get("control.program." + key);
@@ -276,6 +282,39 @@ class ProgramPanelColumnTest {
                 }
     }
 
+    /** Brief 16: every sign written out stands whole in its box on every tile, at every width the page takes. */
+    @Test
+    void everySignStandsWholeOnItsTileAtEveryWidth() {
+        var texts = new HeatControlColumnTest.Recording("gui.icheme.");
+        for (int w = 312; w <= 1200; w += 8)
+            for (int h : new int[] {232, 524}) {
+                var l = ProgramPage.layout(w + 8, h + 8);
+                for (int f = 0; f < BlockKinds.Family.values().length; f++)
+                    for (int first = 0; first < BlockKinds.family(BlockKinds.Family.values()[f]).size(); first++)
+                        for (var tile : ProgramPage.shownTiles(l, com.wormzjl.icheme.client.gui.common.kit.PanelSkin.LIGHT, f, first)) {
+                            String sign = ProgramPage.sign(tile.kind(), texts);
+                            var box = ProgramPage.signBox(tile.rect(), M.width(sign), ProgramPage.captions(l));
+                            assertTrue(box.inside(tile.rect()) && M.width(sign) <= box.w() - 2, tile.kind() + " sign " + sign + " at " + w + "x" + h);
+                        }
+            }
+    }
+
+    /** Brief 16: a block its kind's prefix named shows its kind's name in full with its number; a given name stays; the id does not change. */
+    @Test
+    void aBlockNamedByItsPrefixShowsItsKindsName() {
+        var texts = new HeatControlColumnTest.Recording("gui.icheme.");
+        java.util.function.Function<String, String> t = k -> texts.get(k);
+        assertEquals("Compare 1", BlockKinds.shown("cmp1", BlockKinds.Kind.COMPARE, t));
+        assertEquals("Subtract 12", BlockKinds.shown("sub12", BlockKinds.Kind.SUBTRACT, t));
+        assertEquals("Multiply", BlockKinds.shown("mul", BlockKinds.Kind.MULTIPLY, t));
+        assertEquals("Constant", BlockKinds.shown("const", BlockKinds.Kind.CONSTANT, t));
+        assertEquals("Publish 3", BlockKinds.shown("pub3", BlockKinds.Kind.PUBLISH, t));
+        assertEquals("lim", BlockKinds.shown("lim", BlockKinds.Kind.CONSTANT, t), "a template's name stays");
+        assertEquals("cmp01", BlockKinds.shown("cmp01", BlockKinds.Kind.COMPARE, t), "not a number the prefix gave");
+        assertEquals("cmpx", BlockKinds.shown("cmpx", BlockKinds.Kind.COMPARE, t));
+        assertEquals("total", BlockKinds.shown("total", BlockKinds.Kind.ENTRY, t), "another kind's prefix names nothing");
+    }
+
     @Test
     void theTilesStandInsideTheirWell() {
         var texts = new HeatControlColumnTest.Recording("gui.icheme.");
@@ -293,6 +332,10 @@ class ProgramPanelColumnTest {
                         shown.add(tile.kind());
                         if (ProgramPage.captions(l))
                             assertTrue(M.wrap(texts.get(tile.kind().key()), tile.rect().w() - 2).size() <= 2, tile.kind() + " caption at " + size[0]);
+                        // Brief 16: the sign written out stands whole in its box, the box inside its tile.
+                        String sign = ProgramPage.sign(tile.kind(), texts);
+                        var box = ProgramPage.signBox(tile.rect(), M.width(sign), ProgramPage.captions(l));
+                        assertTrue(box.inside(tile.rect()) && M.width(sign) <= box.w() - 2, tile.kind() + " sign " + sign + " in " + box.w() + " px at " + size[0]);
                         for (var o : tiles) if (o != tile) assertFalse(tile.rect().overlaps(o.rect()), tile.kind() + " over " + o.kind());
                         assertEquals(tile.kind(), ProgramPage.tileAt(tiles, tile.rect().x() + 3, tile.rect().y() + 3));
                     }

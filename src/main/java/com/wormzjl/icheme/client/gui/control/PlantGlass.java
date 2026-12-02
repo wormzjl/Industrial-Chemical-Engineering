@@ -27,6 +27,21 @@ public final class PlantGlass {
     /** The status line's room above the glass. */
     public static final int STATUS_ROOM = 15;
 
+    /** The status line in the console's frame {@code f}: under the tabs. */
+    public static Rect status(com.wormzjl.icheme.client.gui.common.DcsColumns.Frame f) {
+        return new Rect(10, f.top(), f.width() - 20, STATUS_ROOM - 3);
+    }
+
+    /** The glass in the console's frame {@code f}: the page area less the status line's room. */
+    public static Rect glass(com.wormzjl.icheme.client.gui.common.DcsColumns.Frame f) {
+        return new Rect(10, f.top() + STATUS_ROOM, f.width() - 20, Math.max(40, f.view() - STATUS_ROOM));
+    }
+
+    /** The sheet's canvas in the console's frame {@code f}: the glass's well's inside. */
+    public static Rect sheet(com.wormzjl.icheme.client.gui.common.DcsColumns.Frame f) {
+        return SimulatorFrame.inner(glass(f));
+    }
+
     /** What the glass draws: the sheet laid out, its state, the bubbles placed and what they show. */
     public record Sheet(SheetLayout layout, SheetState state, PlantOverlay.Overlay overlay, Map<String, PlantOverlay.Shown> shown) {}
 

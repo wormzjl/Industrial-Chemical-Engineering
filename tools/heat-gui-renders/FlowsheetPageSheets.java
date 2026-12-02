@@ -219,9 +219,9 @@ final class FlowsheetPageSheets {
         var footer = DialogColumns.footer(f.width(), f.height(), 2);
         d.skin.button(d.c, footer.get(0), T.get("control.close"), Skin.Press.REST, false);
         d.skin.button(d.c, footer.get(1), T.get("control.apply"), picked != null && picked.kind().equals("controller") ? Skin.Press.PRIMARY : Skin.Press.OFF, false);
-        // ControlFlowsheetPage.status and glass: the status line under the tabs, the glass under it.
-        var statusLine = new Rect(10, f.top(), f.width() - 20, PlantGlass.STATUS_ROOM - 3);
-        var glass = new Rect(10, f.top() + PlantGlass.STATUS_ROOM, f.width() - 20, Math.max(40, f.view() - PlantGlass.STATUS_ROOM));
+        // The status line under the tabs, the glass under it, as the screen places them.
+        var statusLine = PlantGlass.status(f);
+        var glass = PlantGlass.glass(f);
         var box = SimulatorFrame.inner(glass);
         var view = new SheetView();
         view.layout(box);

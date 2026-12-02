@@ -50,7 +50,8 @@ public final class ProgramPage {
     /** The page's size in a window of {@code guiWidth} by {@code guiHeight} GUI px: the window less 4 px each side. */
     public static Layout layout(int guiWidth, int guiHeight) {
         int w = Math.max(MIN_WIDTH, guiWidth - 8), h = Math.max(MIN_HEIGHT, guiHeight - 8);
-        var arrangement = w < 480 ? Arrangement.TINY : w < 640 ? Arrangement.COMPACT : Arrangement.WIDE;
+        // Below 512 the Math family's ten tiles would narrow under 46 px, where a written-out sign ("Maximum") no longer fits (brief 16).
+        var arrangement = w < 512 ? Arrangement.TINY : w < 640 ? Arrangement.COMPACT : Arrangement.WIDE;
         int paletteH = switch (arrangement) {
             case TINY -> 40;
             case COMPACT -> 58;
@@ -265,8 +266,9 @@ public final class ProgramPage {
     public static List<Tile> tiles(Layout l, Rect box, int family, int first) {
         var kinds = BlockKinds.family(BlockKinds.Family.values()[Math.floorMod(family, BlockKinds.Family.values().length)]);
         var out = new ArrayList<Tile>();
-        int tw = l.tiny() ? 42 : l.arrangement() == Arrangement.COMPACT ? 48 : 66;
-        if (!l.tiny()) tw = Math.max(40, Math.min(tw, (box.w() - 4) / Math.max(1, kinds.size()) - 2));
+        // At least 46 px: a written-out sign of 7 letters and its box's sides (brief 16).
+        int tw = l.tiny() ? 46 : l.arrangement() == Arrangement.COMPACT ? 48 : 66;
+        if (!l.tiny()) tw = Math.max(46, Math.min(tw, (box.w() - 4) / Math.max(1, kinds.size()) - 2));
         for (int i = Math.max(0, first), k = 0; i < kinds.size() && 2 + (k + 1) * (tw + 2) <= box.w(); i++, k++)
             out.add(new Tile(kinds.get(i), new Rect(box.x() + 2 + k * (tw + 2), box.y(), tw, box.h())));
         return out;
@@ -289,19 +291,37 @@ public final class ProgramPage {
         };
     }
 
-    /** Draws {@code tiles}: the block as it stands on the glass, its sign inside, its name under it where {@code captions}. */
+    /** A tile's sign: its notation or its word (brief 16: written out). */
+    public static String sign(BlockKinds.Kind kind, HeatControlColumn.Texts t) {
+        return kind.sign(k -> t.get(k));
+    }
+
+    /**
+     * The box a tile's sign stands in: 38 px, wider where its word needs it (brief 16), at most the tile less 1 px a side; its
+     * height and its top left inside {@code r}. {@code captions}: room for the name under it.
+     */
+    public static Rect signBox(Rect r, int signWidth, boolean captions) {
+        int bw = Math.min(r.w() - 2, Math.max(Math.min(r.w() - 8, 38), signWidth + 6)), bh = 16, room = captions ? r.h() - 22 : r.h() - 4;
+        return new Rect(r.x() + (r.w() - bw) / 2, r.y() + 2 + (room - bh) / 2, bw, bh);
+    }
+
+    /**
+     * Draws {@code tiles}: the block as it stands on the glass, its sign inside, its name under it where {@code captions} and the
+     * sign does not already say it.
+     */
     public static void drawTiles(Canvas c, Measure m, List<Tile> tiles, boolean captions, @Nullable BlockKinds.Kind armed, HeatControlColumn.Texts t) {
         var p = new FlowsheetPainter(c, 0, 0, 1, 1);
         for (var tile : tiles) {
             var r = tile.rect();
             var look = look(tile.kind());
-            int bw = Math.min(r.w() - 8, 38), bh = 16, room = captions ? r.h() - 22 : r.h() - 4, bx = r.x() + (r.w() - bw) / 2, by = r.y() + 2 + (room - bh) / 2;
+            String sign = sign(tile.kind(), t), name = t.get(tile.kind().key());
+            var box = signBox(r, m.width(sign), captions);
+            int bx = box.x(), by = box.y(), bw = box.w();
             if (tile.kind() == armed) c.outline(r.x(), r.y(), r.w(), r.h(), Palette.ACCENT);
-            p.box(bx, by, bx + bw, by + bh, look);
-            String sign = tile.kind().sign;
+            p.box(bx, by, bx + bw, by + box.h(), look);
             c.text(sign, bx + (bw - m.width(sign)) / 2, by + 4, tile.kind().shape == BlockKinds.Shape.BLOCK ? Palette.ACCENT : look.text());
-            if (!captions) continue;
-            var lines = m.wrap(t.get(tile.kind().key()), r.w() - 2);
+            if (!captions || name.equals(sign)) continue;
+            var lines = m.wrap(name, r.w() - 2);
             int ty = r.y() + r.h() - 1 - lines.size() * 9;
             for (var line : lines) {
                 c.text(line, r.x() + (r.w() - m.width(line)) / 2, ty, Palette.TEXT);

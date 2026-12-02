@@ -92,7 +92,7 @@ final class ControlPageSheets {
                             "The simple form keeps its column; its first row is the page keys. Program opens this loop as a draft (ProgramTemplates.loop) until the first Apply."));
             SimulatorPrototypes.both(out, "05-blocks-" + px, w, 30 + BlockKinds.Family.values().length * (paletteHeight(w, h) + 8), (d, s) -> blocks(d, w, h),
                     "Sheet 05, shipped: the palette's families at " + px, List.of(
-                            "The palette at this window's size, each family in its own strip. Below 480 wide the tiles lose their names and the family key steps."));
+                            "The palette at this window's size, each family in its own strip. Below 640 wide the tiles lose their names; below 512 the family key steps. A tile whose sign is its name shows it once."));
             SimulatorPrototypes.both(out, "05-table-" + px, w, h, (d, s) -> page(d, table()),
                     "Sheet 05, shipped: a Table block selected at " + px, List.of(
                             "A table's points are typed and shown in the client's units, each column by its dimension: x by what is wired to its input, y by its output; kept in SI."));

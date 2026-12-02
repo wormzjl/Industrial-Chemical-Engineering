@@ -1151,10 +1151,7 @@ public final class SimulatorRender {
         String said = HeatDiagramRender.tr("message.icheme.equipment.imported_unit", t.get(ConstructorColumn.KEY + "import.member", condenser.tag(), t.get("flowsheet.sizing.member.condenser")),
                 t.get("vessel.title.exchanger"), condenser.count());
         grid(out, "02-constructor-import", 464, 254, List.of("Import: the designs Send to block stored", "Import on the choice page, beside the last groups", "The condenser landed on the draft. Chat: " + said),
-                List.of((d, s) -> GuiPrototypes.constructorDoor(d, ConstructorColumn.imports(designs.stream().map(x -> {
-                            var l = ConstructorColumn.listed(x, t);
-                            return new ConstructorColumn.Listed(d.m.cut(l.name(), ConstructorColumn.WIDTH - 12), l.hint());
-                        }).toList(), t), t.get(ConstructorColumn.KEY + "group.imports"), "back", null, 0, java.util.Map.of()),
+                List.of((d, s) -> GuiPrototypes.constructorDoor(d, ConstructorColumn.imports(designs.stream().map(x -> ConstructorColumn.listed(x, t)).toList(), t), t.get(ConstructorColumn.KEY + "group.imports"), "back", null, 0, java.util.Map.of()),
                         (d, s) -> GuiPrototypes.constructorDoor(d, ConstructorColumn.choose(ConstructorColumn.Category.HEAT, ConstructorColumn.Equipment.EXCHANGER, 16, t),
                                 HeatDiagramRender.tr("block.icheme.equipment_constructor"), "back", null, 0, java.util.Map.of()),
                         (d, s) -> GuiPrototypes.constructorDoor(d, landed, t.get("vessel.title.exchanger"), "change", t.get(ConstructorColumn.KEY + held.key(), held.args()), Palette.ACCENT, java.util.Map.of())));
