@@ -227,7 +227,9 @@ final class ProcessEquipmentOverviewRender {
             if (converter) {
                 var input = new ConverterDoor.Input(true, ConverterDoor.Mode.TO_FORGE, "L/min", "94.25", "48", "5",
                         List.of("90", "—", "95", "—"), forge, "minecraft:water", process,
-                        "icheme:water_to_forge", true, List.of(), "-48", "to_forge");
+                        "icheme:water_to_forge", true, List.of(), "-48", "to_forge",
+                        // -Dheld=true (control system brief 17): a controller runs it at 0 and holds the rate at the saved 48.
+                        Boolean.getBoolean("held") ? ConverterDoor.Mode.OFF : null, Boolean.getBoolean("held") ? "48" : null);
                 var meters = List.of(GuiPrototypes.meter("temperature", "25.0", "°C"),
                         GuiPrototypes.meter("top_pressure", "101.3", "kPa"));
                 GuiPrototypes.doorColumn(d, ConverterDoor.overview(input, meters, t), places.readings(),

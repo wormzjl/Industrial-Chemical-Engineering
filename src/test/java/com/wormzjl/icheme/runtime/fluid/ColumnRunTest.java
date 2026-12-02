@@ -1459,6 +1459,58 @@ class ColumnRunTest {
         assertSame(saved,world.ledger.column(r.unit()).setpoints());
     }
     /**
+     * A planned set point (control system brief 17, step 3): a controller's reflux ratio asks one SETPOINT solve and the cycle
+     * runs on its table; the saved set points do not change and the page's entry shows them; with the plan gone one more
+     * SETPOINT solve returns the saved ones. Every component and the energy close over both changes.
+     */
+    @Test void aPlannedSetPointSolvesOnceAndTheSavedOnesReturnWhenItGoes() {
+        var f=new Fake(0);var r=rig(0,f);f.world=r.world();var world=r.world();int m=world.model.componentCount();
+        double[] reflux={Double.NaN};
+        r.ops().setPlans((unit,saved)->Double.isNaN(reflux[0])?null:saved.withRefluxRatio(reflux[0]));
+        f.runTo(1500);
+        var saved=world.ledger.column(r.unit()).setpoints();
+        assertTrue(f.asked(DriftBands.Trigger.SETPOINT).isEmpty());
+        reflux[0]=saved.refluxRatio()*2;
+        f.runTo(3000);
+        assertEquals(1,f.asked(DriftBands.Trigger.SETPOINT).size(),"one solve of the plan");
+        assertEquals(reflux[0],r.ops().run(r.unit()).table.reference().setpoints().refluxRatio(),"the cycle runs on the plan's table");
+        assertSame(saved,world.ledger.column(r.unit()).setpoints(),"the saved set points do not change");
+        var view=r.ops().view(r.unit(),world.ledger.onlineTick());
+        assertEquals(saved.refluxRatio(),view.setpoints().refluxRatio(),"the page's entry holds the saved value");
+        assertNull(view.accepted(),"the set points in force are the table's");
+        reflux[0]=Double.NaN;
+        f.runTo(4500);
+        assertEquals(2,f.asked(DriftBands.Trigger.SETPOINT).size(),"one more solve, back to the saved set points");
+        assertEquals(saved.refluxRatio(),r.ops().run(r.unit()).table.reference().setpoints().refluxRatio());
+        assertEquals(3,f.jobs.size(),"no solve beyond the start and the two set points");
+        closes(r.counting(),world.ledger.column(r.unit()),r.feed(),r.product(),m);
+    }
+    /**
+     * A plan refused (brief 17, step 3): a planned set point whose solve fails raises SETPOINT_REFUSED and the column keeps its
+     * table, solving it no more; a plan the set points themselves refuse is dropped with SETPOINT_REFUSED, asks no solve, and
+     * the saved set points act.
+     */
+    @Test void aRefusedPlanRaisesSetpointRefusedAndTheColumnKeepsItsTable() {
+        var f=new Fake(0);var r=rig(0,f);f.world=r.world();var world=r.world();
+        var plan=new java.util.concurrent.atomic.AtomicReference<ColumnOperation.SetPlans>((unit,saved)->null);
+        r.ops().setPlans((unit,saved)->plan.get().plan(unit,saved));
+        f.runTo(1500);
+        var kept=r.ops().run(r.unit()).table;assertNotNull(kept);
+        f.fail=j->j.setpoints().refluxRatio()==7;
+        plan.set((unit,saved)->saved.withRefluxRatio(7));
+        f.runTo(3000);
+        assertEquals(1,f.asked(DriftBands.Trigger.SETPOINT).size(),"one solve, no retry");
+        assertSame(kept,r.ops().run(r.unit()).table,"the table stays");
+        assertNotNull(Condition.find(r.ops().conditions(r.unit()),Condition.SETPOINT_REFUSED));
+        plan.set((unit,saved)->{throw new IllegalArgumentException("test refusal");});
+        f.runTo(4500);
+        assertEquals(1,f.asked(DriftBands.Trigger.SETPOINT).size(),"the saved set points are the table's: no solve");
+        assertSame(kept,r.ops().run(r.unit()).table);
+        var refusal=Condition.find(r.ops().conditions(r.unit()),Condition.SETPOINT_REFUSED);
+        assertNotNull(refusal);assertTrue(refusal.text().contains("test refusal"),refusal.text());
+        assertTrue(r.ops().status(r.unit()).startsWith("RUNNING"),r.ops().status(r.unit()));
+    }
+    /**
      * Set points before the first run (W7): {@code editColumn} gives a column that never ran a stopped unit with no stations
      * on the edited set points. The facts carry it through a save, and the engine runs no cycle for it.
      */

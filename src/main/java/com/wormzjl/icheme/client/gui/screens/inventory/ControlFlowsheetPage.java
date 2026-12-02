@@ -668,7 +668,7 @@ final class ControlFlowsheetPage {
             for (var r : pickOutputs) {
                 var c = (CompoundTag) r;
                 if (devices.contains(c.getLong("host")))
-                    outputs.add(new com.wormzjl.icheme.client.gui.control.FlowsheetPanel.Output(c.getString("kind"), c.getString("word"), c.getString("holder"), c.getString("holderId")));
+                    outputs.add(new com.wormzjl.icheme.client.gui.control.FlowsheetPanel.Output(c.getString("kind"), c.getString("word"), c.getString("holder"), c.getString("holderId"), c.getInt("index")));
             }
         return new com.wormzjl.icheme.client.gui.control.FlowsheetPanel.Own(openPage, outputs, addHost() != 0);
     }

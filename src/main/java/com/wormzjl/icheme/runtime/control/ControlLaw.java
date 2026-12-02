@@ -312,6 +312,16 @@ final class ControlLaw implements ProgramRun.Plant {
                 var write = plans.driveWrites(host).get(output);
                 yield write == null ? null : new ProgramRun.Put(output, write);
             }
+            // A column's set point (brief 17): the plan in force on its column unit, which the band rule may hold short of the
+            // last write.
+            case COLUMN_CONDENSER, COLUMN_REFLUX, COLUMN_REBOILER, COLUMN_STEAM, COLUMN_DRAW, COLUMN_PUMPAROUND -> {
+                long unit = columnLoop(host);
+                var value = unit == 0 ? null : plans.setPlan(ControlPlans.columnKey(unit, output));
+                yield value == null ? null : new ProgramRun.Put(output, new HandleWrite.Setpoint(unit, value));
+            }
+            // A converter's or a desalter's set point (brief 17): its plan in force.
+            case CONVERTER_RUN, CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO ->
+                    value(output, plans.setPlan(output));
             // An in-line mover's handles (brief 9): the write its order came from.
             case MOVER_RUN, MOVER_FLOW -> {
                 var write = plans.moverWrites(host).get(output);
@@ -498,6 +508,41 @@ final class ControlLaw implements ProgramRun.Plant {
                 yield new Decision("CONTROLLING", output, new HandleWrite.Value(MoverOrder.admitted(value)));
             }
             case MOVER_RUN -> new Decision("CONTROLLING", output, new HandleWrite.Value(value != 0 ? 1 : 0));
+            // A column's set point (brief 17) on column unit {@code unit}, in its Setpoints basis: a reflux and a steam ratio
+            // 0 or more; a condenser above 0 K, a draw above 0 and a pumparound other than 0, else refused. Its sign and the
+            // whole set the column's own set points check at its read (ColumnOperation.setpoints).
+            case COLUMN_CONDENSER, COLUMN_REFLUX, COLUMN_REBOILER, COLUMN_STEAM, COLUMN_DRAW, COLUMN_PUMPAROUND -> {
+                if (unit == 0 || !Double.isFinite(value)) throw new IllegalArgumentException("No column set point");
+                double held = switch (output.kind()) {
+                    case COLUMN_REFLUX, COLUMN_STEAM -> Math.max(0, value);
+                    case COLUMN_CONDENSER, COLUMN_DRAW -> {
+                        if (!(value > 0)) throw new IllegalArgumentException("A condenser temperature and a draw above 0");
+                        yield value;
+                    }
+                    case COLUMN_PUMPAROUND -> {
+                        if (value == 0) throw new IllegalArgumentException("A pumparound duty other than 0");
+                        yield value;
+                    }
+                    default -> value;
+                };
+                yield new Decision("CONTROLLING", output, new HandleWrite.Setpoint(unit, held));
+            }
+            // A converter's run (its saved mode, or off) and rate 0 or more; a desalter's feed 0 or more and wash ratio 0 to 1,
+            // its pressure and interface above 0. Their bounds on the equipment (a safety valve's set, the vessel's height,
+            // the page's most rate) are checked at their read (brief 17, 4.2).
+            case CONVERTER_RUN -> new Decision("CONTROLLING", output, new HandleWrite.Value(value != 0 ? 1 : 0));
+            case CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO -> {
+                if (!Double.isFinite(value)) throw new IllegalArgumentException("Invalid set point");
+                double held = switch (output.kind()) {
+                    case DESALTER_RATIO -> Math.clamp(value, 0, 1);
+                    case DESALTER_PRESSURE, DESALTER_INTERFACE -> {
+                        if (!(value > 0)) throw new IllegalArgumentException("A pressure and an interface height above 0");
+                        yield value;
+                    }
+                    default -> Math.max(0, value);
+                };
+                yield new Decision("CONTROLLING", output, new HandleWrite.Value(held));
+            }
         };
     }
 

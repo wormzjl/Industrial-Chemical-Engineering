@@ -157,11 +157,51 @@ public final class ControlService {
                 .sorted(Comparator.comparing(s -> s.instance().toString()))
                 .forEach(facts::identify);
         hosts = new ControlHosts(world, facts);
-        plans = new ControlPlans(world);
+        plans = new ControlPlans(world, this::savedSetpoints, world::onlineTick);
         law = new ControlLaw(world, hosts, plans);
         // The alarms first (brief 15): the publication lists what they raise; their names are the publication's.
         alarms = new ControlAlarms(world::serverLevel, facts, hosts, law::raised, this::name);
         publication = new ControlPublication(world, facts, hosts, law::values, law::inForce, trends, alarms);
+    }
+
+    /**
+     * Running column unit {@code unit}'s saved set points, null for none (control system brief 17: what a first write of its
+     * set point is compared with).
+     */
+    private com.wormzjl.icheme.science.plant.column.Setpoints savedSetpoints(long unit) {
+        var column = world.columnUnit(unit);
+        return column != null && column.running() ? column.setpoints() : null;
+    }
+
+    /**
+     * Column unit {@code unit}'s set points with the plans the controllers hold for it at the last cadence in place (brief 17),
+     * from its saved {@code saved}; null for no plan. Throws {@link IllegalArgumentException} where the set points refuse a plan.
+     */
+    public com.wormzjl.icheme.science.plant.column.Setpoints columnSetpoints(long unit, com.wormzjl.icheme.science.plant.column.Setpoints saved) {
+        var p = plans.columnPlans(unit);
+        return p.isEmpty() ? null : ControlPlans.planned(saved, p);
+    }
+
+    /**
+     * Column unit {@code unit}'s set points the controllers hold at the last cadence (brief 17, the page's line "Controller:"):
+     * each plan in force, SI, by its Operation entry's key ({@link ControlPlans#entryKey}); empty for none, and empty where its saved
+     * set points {@code saved} refuse the plans (the column runs on the saved ones: no plan in force, no line).
+     */
+    public Map<String, Double> columnHeld(long unit, com.wormzjl.icheme.science.plant.column.Setpoints saved) {
+        try {
+            columnSetpoints(unit, saved);
+        } catch (IllegalArgumentException refused) {
+            return Map.of();
+        }
+        var out = new java.util.HashMap<String, Double>();
+        plans.columnPlans(unit).forEach((key, value) -> out.put(ControlPlans.entryKey(key), value));
+        return out;
+    }
+
+    /** The plan the controllers hold for host {@code host}'s set point of kind {@code kind} (a converter's, a desalter's) at the last cadence, SI, NaN for none (brief 17). */
+    public double setPlan(long host, ControlOutput.Kind kind) {
+        var v = plans.setPlan(ControlOutput.of(host, kind));
+        return v == null ? Double.NaN : v;
     }
 
     /** A controller's name on the operator's screens ({@link ControlPublication#name}). */
@@ -1108,10 +1148,22 @@ public final class ControlService {
         return readings;
     }
 
-    /** What a controller claims: its output, and for a batch still's pot the handle its action names (firing or reflux). */
-    record Claim(long output, ControlSettings.Action handle) {
-        /** A program's claim of handle {@code output} (brief 3): a still's firing as INLET, its reflux as OUTLET, else its host. */
+    /**
+     * What a controller claims: its output, and for a batch still's pot the handle its action names (firing or reflux); a set
+     * point its own handle's kind and index (control system brief 17: several of one host's set points each have a holder).
+     */
+    record Claim(long output, ControlSettings.Action handle, ControlOutput.Kind setpoint, int index) {
+        /** A claim of host {@code output}, for a still's pot the handle {@code handle} names. */
+        Claim(long output, ControlSettings.Action handle) {
+            this(output, handle, null, 0);
+        }
+
+        /**
+         * A program's claim of handle {@code output} (brief 3): a still's firing as INLET, its reflux as OUTLET; a column's,
+         * converter's or desalter's set point by its kind and index, each its own (control system brief 17); else its host.
+         */
         static Claim of(ControlOutput output) {
+            if (output.kind().setpoint()) return new Claim(output.host(), null, output.kind(), output.index());
             return new Claim(output.host(), switch (output.kind()) {
                 case STILL_FIRING -> ControlSettings.Action.INLET;
                 case STILL_REFLUX -> ControlSettings.Action.OUTLET;

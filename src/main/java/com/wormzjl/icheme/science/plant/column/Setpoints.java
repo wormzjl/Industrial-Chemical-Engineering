@@ -44,6 +44,43 @@ public record Setpoints(double designFeedRate, double feedRate, double condenser
                 steamPerFeed, drawsPerFeed, pumparoundsPerFeed);
     }
 
+    /** These setpoints with the condenser temperature {@code kelvin}, K (control system brief 17: a planned set point). */
+    public Setpoints withCondenserTemperature(double kelvin) {
+        return new Setpoints(designFeedRate, feedRate, kelvin, refluxRatio, reboilerPerFeed, steamPerFeed, drawsPerFeed, pumparoundsPerFeed);
+    }
+
+    /** These setpoints with the reflux ratio {@code ratio}. */
+    public Setpoints withRefluxRatio(double ratio) {
+        return new Setpoints(designFeedRate, feedRate, condenserTemperature, ratio, reboilerPerFeed, steamPerFeed, drawsPerFeed, pumparoundsPerFeed);
+    }
+
+    /** These setpoints with the reboiler duty {@code perFeed}, J per mol of feed. */
+    public Setpoints withReboilerPerFeed(double perFeed) {
+        return new Setpoints(designFeedRate, feedRate, condenserTemperature, refluxRatio, perFeed, steamPerFeed, drawsPerFeed, pumparoundsPerFeed);
+    }
+
+    /** These setpoints with steam inlet {@code j}'s ratio {@code ratio} (0-based); an inlet they do not hold is refused. */
+    public Setpoints withSteamPerFeed(int j, double ratio) {
+        return new Setpoints(designFeedRate, feedRate, condenserTemperature, refluxRatio, reboilerPerFeed, replaced(steamPerFeed, j, ratio), drawsPerFeed, pumparoundsPerFeed);
+    }
+
+    /** These setpoints with side draw {@code j}'s ratio {@code ratio} (0-based); a draw they do not hold is refused. */
+    public Setpoints withDrawPerFeed(int j, double ratio) {
+        return new Setpoints(designFeedRate, feedRate, condenserTemperature, refluxRatio, reboilerPerFeed, steamPerFeed, replaced(drawsPerFeed, j, ratio), pumparoundsPerFeed);
+    }
+
+    /** These setpoints with pumparound {@code j}'s duty {@code perFeed}, J per mol of feed (0-based); one they do not hold is refused. */
+    public Setpoints withPumparoundPerFeed(int j, double perFeed) {
+        return new Setpoints(designFeedRate, feedRate, condenserTemperature, refluxRatio, reboilerPerFeed, steamPerFeed, drawsPerFeed, replaced(pumparoundsPerFeed, j, perFeed));
+    }
+
+    private static double[] replaced(double[] values, int j, double value) {
+        if (j < 0 || j >= values.length) throw new IllegalArgumentException("No set point " + (j + 1) + " of " + values.length);
+        var out = values.clone();
+        out[j] = value;
+        return out;
+    }
+
     @Override
     public double[] steamPerFeed() {
         return steamPerFeed.clone();

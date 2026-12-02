@@ -532,10 +532,10 @@ final class ControlPageSheets {
         if (s.picker().equals("drive")) {
             for (var kind : List.of(ControlOutput.Kind.DRIVE_RUN, ControlOutput.Kind.DRIVE_SPEED, ControlOutput.Kind.DRIVE_FLOW, ControlOutput.Kind.DRIVE_PRESSURE)) {
                 var o = ControlOutput.of(131, kind);
-                all.add(new ProgramPickers.Candidate("pick:131:" + kind, "M-0031 " + TEXTS.get(ProgramReadings.kindKey(kind)), "", List.of(o.dimension()), null, o.equals(node.handle())));
+                all.add(new ProgramPickers.Candidate("pick:131:" + kind + ":0", "M-0031 " + TEXTS.get(ProgramReadings.kindKey(kind)), "", List.of(o.dimension()), null, o.equals(node.handle())));
             }
             var held = ControlOutput.of(132, ControlOutput.Kind.DRIVE_PRESSURE);
-            all.add(new ProgramPickers.Candidate("pick:132:DRIVE_PRESSURE", "M-0032 " + TEXTS.get(ProgramReadings.kindKey(held.kind())), "", List.of(held.dimension()), "PIC-0032", false));
+            all.add(new ProgramPickers.Candidate("pick:132:DRIVE_PRESSURE:0", "M-0032 " + TEXTS.get(ProgramReadings.kindKey(held.kind())), "", List.of(held.dimension()), "PIC-0032", false));
             return ProgramPickers.rows(true, all, ProgramPickers.Filter.ALL, 0, 0, 2, TEXTS);
         }
         if (s.picker().equals("reading")) {

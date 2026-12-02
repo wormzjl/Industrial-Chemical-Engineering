@@ -150,7 +150,7 @@ class ProgramFactsTest {
         int i = 0;
         for (var kind : ControlOutput.Kind.values()) {
             var fail = Block.Handle.Fail.values()[i++ % 3];
-            var out = ControlOutput.of(VALVE + i, kind);
+            var out = ControlOutput.of(VALVE + i, kind, kind.indexed() ? 2 : 0);
             Block source = kind.dimension == Dimension.STATE ? new Block.Toggle("s", true) : new Block.Constant("s", kind.dimension, 1);
             roundTrips(facts(true, List.of(source, new Block.Handle("h", out.id(), fail, -2)),
                     List.of(new Wire("s", 0, "h", 0)), Map.of("h", out)));
@@ -241,6 +241,10 @@ class ProgramFactsTest {
         refused(t -> block(t, "mx").putString("id", "mn"));
         // A handle whose host is 0.
         refused(t -> block(t, "out").putLong("host", 0));
+        // A handle's index (brief 17): on a kind that has none, written 0, or not an int.
+        refused(t -> block(t, "out").putInt("index", 2));
+        refused(t -> block(t, "out").putInt("index", 0));
+        refused(t -> block(t, "out").putString("index", "2"));
         // An input left unwired: the compile against its own catalog refuses it.
         refused(t -> t.getList("wires", 10).remove(0));
     }
@@ -279,6 +283,27 @@ class ProgramFactsTest {
     void theCorpusImagesProgramIsTheSameBytesAfterALoad() throws Exception {
         var program = box(image()).getCompound("program");
         assertArrayEquals(bytes(program), bytes(ProgramFacts.load(program).save()));
+    }
+
+    /**
+     * Brief 17, step 5: a handle names its set point's index, written only when not 0 (the corpus image {@code control-7-setpoint}:
+     * a box writing column host 30's pumparound 2 and its reflux). The store keeps format 7: the field is appended, absent reads 0.
+     */
+    @Test
+    void anIndexedHandleRoundTripsInTheStore() throws Exception {
+        var tag = TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-7-setpoint.snbt")));
+        var program = box(tag).getCompound("program");
+        var facts = ProgramFacts.load(program);
+        assertEquals(ControlOutput.of(30, ControlOutput.Kind.COLUMN_PUMPAROUND, 2), facts.handles().get("pa2"));
+        assertEquals(ControlOutput.of(30, ControlOutput.Kind.COLUMN_REFLUX), facts.handles().get("rfx"));
+        assertArrayEquals(bytes(program), bytes(facts.save()));
+        var saved = facts.save().getList("blocks", 10);
+        for (int k = 0; k < saved.size(); k++) {
+            var b = saved.getCompound(k);
+            if (b.getString("id").equals("rfx")) assertFalse(b.contains("index"), "an index of 0 is not written");
+            if (b.getString("id").equals("pa2")) assertEquals(2, b.getInt("index"));
+        }
+        assertEquals(tag, ControlFacts.load(tag).save(new CompoundTag(), null));
     }
 
     @Test

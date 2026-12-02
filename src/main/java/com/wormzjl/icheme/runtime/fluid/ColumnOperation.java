@@ -544,10 +544,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
 
     OperationView view(long unit,long now,@Nullable ColumnOperatingPoint design,double diameter) {
         var u=topology.column(unit);if(u==null)return null;
-        var r=u.running()?runs.get(unit):null;var set=u.setpoints();
+        var r=u.running()?runs.get(unit):null;var saved=u.setpoints();var set=setpoints(u);
         var trays=OperationView.Trays.design(design==null?null:design.hydraulicsAt(diameter));
         if(r==null)return new OperationView(OperationView.Phase.STOPPED,List.of(),0,null,
-                "STOPPED",false,true,set,null,List.of(),List.of(),null,trays,wear(u,(Run)null));
+                "STOPPED",false,true,saved,null,List.of(),List.of(),null,trays,wear(u,(Run)null));
         var t=r.table;var step=r.last!=null&&!r.last.tripped()?r.last:null;
         var bookedTable=step==null?null:r.lastTable;
         double seconds=r.lastSeconds;
@@ -643,7 +643,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var air=u.airSurface()>0?new OperationView.AirCondenser(
                 bookedTable==null?Double.NaN:step.condenser()*(1-bookedTable.waterShare())/seconds):null;
         return new OperationView(r.phase,r.conditions,step==null?0:step.alpha(),
-                r.pending==null?null:r.pending.trigger,r.status+water(u),true,true,set,accepted,streams,duties,solve,trays,wear(u,r),
+                r.pending==null?null:r.pending.trigger,r.status+water(u),true,true,saved,accepted,streams,duties,solve,trays,wear(u,r),
                 compositions,air,null).withReactions(r.sourPh,bottom(r));
     }
 
@@ -1023,6 +1023,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(r.refused!=null)list.add(r.refused.notice());
         if(r.frozen!=null&&(r.refused==null||r.refused.notice()!=r.frozen))list.add(r.frozen);
         if(r.setpointRefusal!=null)list.add(r.setpointRefusal);
+        var planRefusal=planRefusal(topology.column(r.unit));if(planRefusal!=null)list.add(planRefusal);
         if(r.routed!=null)list.add(r.routed);
         list.addAll(r.advisories);
         if(unmetered!=null)list.add(unmetered);
@@ -1107,13 +1108,30 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     /** The world tag axis' index of tag {@code id}, -1 for none. */
     private int tag(String id){for(int q=0;q<tags.tagCount();q++)if(tags.tags().get(q).id().equals(id))return q;return -1;}
     /** The set points the cycle runs on: the accepted ones (W2) at the feed rate it takes, the set one or a control loop's plan below it (W6.3). */
-    private Setpoints running(ColumnUnit u,SplitTable table){double rate=feedRate(u);return table==null?u.setpoints().withFeedRate(rate):table.reference().setpoints().withFeedRate(rate);}
+    private Setpoints running(ColumnUnit u,SplitTable table){double rate=feedRate(u);return table==null?setpoints(u).withFeedRate(rate):table.reference().setpoints().withFeedRate(rate);}
     /** A control loop's planned feed rate for a unit, mol/s, NaN for none (W6.3). */
     public interface FeedPlans{double feed(long unit);}
     private FeedPlans feedPlans=unit->Double.NaN;
     public void feedPlans(FeedPlans plans){feedPlans=Objects.requireNonNull(plans);}
     /** The feed rate unit {@code u}'s cycle takes, mol/s: its set rate, or a control loop's plan below it (W6.3). The saved set point does not change. */
-    public double feedRate(ColumnUnit u){double set=u.setpoints().feedRate(),plan=feedPlans.feed(u.id());return plan>=0&&plan<set?plan:set;}
+    public double feedRate(ColumnUnit u){double set=setpoints(u).feedRate(),plan=feedPlans.feed(u.id());return plan>=0&&plan<set?plan:set;}
+    /**
+     * A control loop's planned set points for a unit (control system brief 17): its saved ones {@code saved} with each planned
+     * value in place, or null for none. Throws {@link IllegalArgumentException} where the set points refuse a plan.
+     */
+    public interface SetPlans{@Nullable Setpoints plan(long unit,Setpoints saved);}
+    private SetPlans setPlans=(unit,saved)->null;
+    public void setPlans(SetPlans plans){setPlans=Objects.requireNonNull(plans);}
+    /**
+     * The set points unit {@code u} runs toward (brief 17): its saved ones with a control loop's plans in place. The saved ones
+     * do not change; a plan they refuse is dropped, the saved ones act, and {@link #planRefusal} says so.
+     */
+    Setpoints setpoints(ColumnUnit u){var saved=u.setpoints();try{var p=setPlans.plan(u.id(),saved);return p==null?saved:p;}catch(IllegalArgumentException e){return saved;}}
+    /** The notice of a plan unit {@code u}'s set points refuse (brief 17), or null. */
+    private @Nullable Condition.Active planRefusal(@Nullable ColumnUnit u){
+        if(u==null)return null;
+        try{setPlans.plan(u.id(),u.setpoints());return null;}catch(IllegalArgumentException e){return new Condition.Active(Condition.SETPOINT_REFUSED,"a controller's plan was refused ("+e.getMessage()+"), the saved set points kept");}
+    }
     /** The molar mass the feed inlet of unit {@code unit} meters by, kg/mol, or NaN: its last level's (W6.3: a flow loop's planned feed). */
     public double feedMolarMass(long unit){var r=runs.get(unit);var u=topology.column(unit);if(r==null||u==null)return Double.NaN;var s=u.station(Port.FEED,0);var log=s==null?null:r.levels.get(s.device());var last=log==null?null:log.peekLast();return last==null||!(last.molarMass()>0)?Double.NaN:last.molarMass();}
     /** The condenser temperature the column runs at: the accepted set point where a table stands, the requested one before (a finding of stage 1: the water's ceiling follows the table in force). */
@@ -1264,7 +1282,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             state=state(read==null?taken:new ColumnSolve.Taken(on(read,feed),taken.feedEnthalpy(),taken.steam()));
             if(read!=null&&!carries(read,feed))growth.add(u.station(Port.FEED,0).device());
         } else taken=taken(state,design);
-        var setpoints=urgent?u.setpoints():running(u,r.table);
+        var setpoints=urgent?setpoints(u):running(u,r.table);
         double designDemand=time().seconds(u.setpoints().designFeedRate()*CYCLE_TICKS);
         boolean[] held;if(read!=null)held=read;else if(r.table!=null)held=r.table.held();else{held=new boolean[weights.length];Arrays.fill(held,true);}
         if(trigger!=DriftBands.Trigger.SETPOINT&&r.refused!=null&&inside(r.refused,setpoints,state,designDemand))return;
@@ -1369,10 +1387,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private ColumnSolve.Taken designTaken(ColumnUnit u,V3ColumnInput design) {
         double[] feed=new double[weights.length];
         double[] flows=design.feedComponentMolarFlowsMolPerSecond();double total=0;for(double f:flows)total+=f;
-        double scale=total>0&&u.setpoints().feedRate()>0?u.setpoints().feedRate()/total:1;
+        double scale=total>0&&setpoints(u).feedRate()>0?setpoints(u).feedRate()/total:1;
         for(int c=0;c<flows.length;c++){int i=axis.indexOf(design.componentBasis().componentId(c));if(i>=0)feed[i]+=flows[c]*scale;}
         var steam=new ArrayList<ColumnSolve.Steam>();
-        double rate=total*scale;double[] ratios=u.setpoints().steamPerFeed();
+        double rate=total*scale;double[] ratios=setpoints(u).steamPerFeed();
         for(int j=0;j<design.steamFeeds().size();j++)steam.add(new ColumnSolve.Steam(j<ratios.length?ratios[j]*rate:0,design.steamFeeds().get(j).temperatureKelvin(),Double.NaN));
         return new ColumnSolve.Taken(feed,Double.NaN,steam);
     }
@@ -1466,14 +1484,14 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         }
         if(r.table==null) {
             request(r,u,tick,DriftBands.Trigger.START,null);
-            publish(r,List.of(),levels(r,u,u.setpoints(),available,tick,false));return;
+            publish(r,List.of(),levels(r,u,setpoints(u),available,tick,false));return;
         }
         // Old rebuildable state has no accepted probe snapshot. Rebuild on the ordinary engine deadline, keeping its table meanwhile.
         if(r.rebuildProbes)request(r,u,tick,DriftBands.Trigger.START,null);
         var t=r.table;var feedStation=station(stations,Port.FEED,0);
         var feedAvailable=feedStation==null?Account.empty(weights.length):available.get(feedStation.device());
         var steam=new ArrayList<Account>();
-        for(int j=0;j<u.setpoints().steamPerFeed().length;j++){var s=station(stations,Port.STEAM,j);steam.add(s==null?Account.empty(weights.length):available.get(s.device()));}
+        for(int j=0;j<setpoints(u).steamPerFeed().length;j++){var s=station(stations,Port.STEAM,j);steam.add(s==null?Account.empty(weights.length):available.get(s.device()));}
         double[] room=new double[t.products().size()];
         double design=u.setpoints().designFeedRate()*bufferSeconds();
         for(int k=0;k<room.length;k++) {
@@ -1489,10 +1507,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             // A compound solidifies in the column (FROZEN): the inlets close, as on a trip, and a solve of the state the column
             // is given, or of requested set points the player moved, may lift it.
             r.last=null;
-            if(r.refusedSetpoints!=null&&u.setpoints().intensivelyDiffers(r.refusedSetpoints)){r.refusedSetpoints=null;r.setpointRefusal=null;}
+            if(r.refusedSetpoints!=null&&setpoints(u).intensivelyDiffers(r.refusedSetpoints)){r.refusedSetpoints=null;r.setpointRefusal=null;}
             if(feedAvailable.total()>0) {
                 var given=attempted(set,feedAvailable,steam);
-                var trigger=r.refusedSetpoints==null&&u.setpoints().intensivelyDiffers(t.reference().setpoints())?DriftBands.Trigger.SETPOINT
+                var trigger=r.refusedSetpoints==null&&setpoints(u).intensivelyDiffers(t.reference().setpoints())?DriftBands.Trigger.SETPOINT
                         :DriftBands.check(t.reference(),t.held(),given,designDemand).map(DriftBands.Crossing::trigger).orElse(DriftBands.Trigger.CLOSURE);
                 request(r,u,tick,trigger,given);
             }
@@ -1663,12 +1681,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for(int j=0;j<step.pumparounds().length;j++)owed(r,u,tick,Utility.pumparound(j),-step.pumparounds()[j]);
         var unmetered=levels(r,u,set,available,tick,true);
         // A refusal of set points the player has since moved from is forgotten: what now stands is solved once.
-        if(r.refusedSetpoints!=null&&u.setpoints().intensivelyDiffers(r.refusedSetpoints)){r.refusedSetpoints=null;r.setpointRefusal=null;}
+        if(r.refusedSetpoints!=null&&setpoints(u).intensivelyDiffers(r.refusedSetpoints)){r.refusedSetpoints=null;r.setpointRefusal=null;}
         // A new solve where the state taken left the table's bands, or the requested set points moved from the accepted ones
         // and were not refused (plan section 6, W2). A passing cycle (L1) took no steam: its solve is of the state it was
         // given, as a trip's, the closure's where no band was left.
         var given=step.passing()?attempted(set,feedAvailable,steam):step;
-        DriftBands.Trigger trigger=r.refusedSetpoints==null&&u.setpoints().intensivelyDiffers(t.reference().setpoints())?DriftBands.Trigger.SETPOINT
+        DriftBands.Trigger trigger=r.refusedSetpoints==null&&setpoints(u).intensivelyDiffers(t.reference().setpoints())?DriftBands.Trigger.SETPOINT
                 :DriftBands.check(t,given,designDemand).map(DriftBands.Crossing::trigger).orElse(step.passing()?DriftBands.Trigger.CLOSURE:null);
         if(trigger!=null&&step.feedMoles()>0)request(r,u,tick,trigger,given);
         publish(r,step.conditions(),unmetered);
@@ -1965,7 +1983,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         Duty last=null;var debt=r.debts.get(utility);if(debt!=null)for(var d:debt.rates)if(d.tick()<=through)last=d;
         if(last!=null)return last.watts();
         int units=Math.max(1,sides(u,utility).size());
-        return r.table==null?0:Math.max(0,utility.sign()*-perFeed(r.table,utility)*u.setpoints().feedRate())/units;
+        return r.table==null?0:Math.max(0,utility.sign()*-perFeed(r.table,utility)*setpoints(u).feedRate())/units;
     }
     /** {@code utility}'s duty per mole of feed in {@code t}, J (column sign: into the column); the condenser's its water's share. */
     private static double perFeed(SplitTable t,Utility utility) {

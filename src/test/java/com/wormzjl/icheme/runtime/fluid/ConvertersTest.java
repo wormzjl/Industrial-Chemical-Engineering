@@ -166,6 +166,48 @@ class ConvertersTest {
         System.out.println("CONVERTERS reverse slices="+rig.counting.drainSlices+" kg="+rig.counting.drainMass+" J="+rig.counting.drainEnergy+" L="+litresOut+" stored="+u.stored()+" remainder="+u.remainder());
     }
 
+    /**
+     * Set points as handles (control system brief 17, step 4): a control loop's planned rate moves what the step converts; a
+     * run of 0 stops it and a run of 1 resumes the saved mode; the saved settings do not change, and the Forge side loses
+     * exactly the litres the engine booked.
+     */
+    @Test void aPlannedRateAndRunMoveTheStepAndTheSavedSettingsStay() throws IOException {
+        var rig=rig(4000);var world=rig.world;var c=rig.converters;long id=rig.vessel;
+        assertEquals(3000,rig.tank().fill(WATER,3000,false));
+        set(c,id,ConverterUnit.Mode.TO_ICHEME,.8,ConverterUnit.DEFAULT_DEADBAND);
+        double[] run={Double.NaN},rate={Double.NaN};
+        c.controlPlans(new Converters.Plans(){public double run(long x){return run[0];}public double rate(long x){return rate[0];}});
+        rig.slices(10,false);
+        double saved=massRate(rig,1000);
+        rate[0]=.4;moved(rig);
+        rig.slices(3,false);
+        double planned=massRate(rig,1000);
+        assertEquals(.5,planned/saved,.02,"half the saved rate: "+planned+" of "+saved);
+        run[0]=0;moved(rig);
+        world.runTo(world.ledger.onlineTick()+200);
+        assertEquals(Converters.Status.OFF,c.status(id));
+        assertEquals(0,massRate(rig,600),"a run of 0 converts nothing");
+        run[0]=1;moved(rig);
+        rig.slices(3,false);
+        assertEquals(Converters.Status.CONVERTING,c.status(id),"a run of 1: the saved mode");
+        assertEquals(ConverterUnit.Mode.TO_ICHEME,rig.unit().mode(),"the saved mode does not change");
+        assertEquals(.8,rig.unit().maxRate(),"the saved rate does not change");
+        world.assertKeptUp("a converter on a control loop's plans");
+        var u=rig.unit();
+        var per=ConversionLaws.perLitre(rules().rule("test:water").toIChemE(),world.coordinator.model(rig.island()));
+        assertEquals(ConversionLaws.litres(rig.counting.fillMass,per.density()),3000-u.stored()-u.account(),1e-6,"the Forge side lost what the engine booked");
+        assertEquals(.4,Converters.plannedRate(4e-4,2),1e-12,"a plan in m³/s as L/s");
+        assertEquals(2,Converters.plannedRate(1,2),"at most the rated flow");
+        assertTrue(Double.isNaN(Converters.plannedRate(Double.NaN,2)),"no plan");
+    }
+    /** A plan changed: its island wakes, as the control service's changed hosts wake it in the game (FluidWorldAuthority.controlInputsChanged). */
+    private static void moved(Rig rig){rig.world.coordinator.controlsMoved(List.of(rig.island()));}
+    /** The mass the fill port booked over the next {@code ticks} ticks, per tick. */
+    private static double massRate(Rig rig,long ticks) {
+        double before=rig.counting.fillMass;rig.world.runTo(rig.world.ledger.onlineTick()+ticks);
+        return (rig.counting.fillMass-before)/ticks;
+    }
+
     @Test void aFullDestinationOrAnEmptySourceMovesNothingAndHoldsNothing() throws IOException {
         var rig=rig(300);var world=rig.world;var c=rig.converters;long id=rig.vessel;
         // Forward from an empty Forge tank.

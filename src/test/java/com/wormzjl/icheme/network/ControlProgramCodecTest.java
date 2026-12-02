@@ -11,7 +11,7 @@ import net.minecraft.network.codec.StreamCodec;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** The Program page's payloads (batch 2026-12-01-control-system, brief 5): each round-trips on {@code icheme-31}. */
+/** The Program page's payloads (batch 2026-12-01-control-system, brief 5): each round-trips on {@code icheme-32}. */
 class ControlProgramCodecTest {
     private static <T> T roundTrip(StreamCodec<? super RegistryFriendlyByteBuf, T> codec, T payload) {
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
@@ -27,7 +27,7 @@ class ControlProgramCodecTest {
 
     @Test
     void theProgramEditAndThePressRoundTrip() {
-        assertEquals("icheme-31", NetworkProtocol.VERSION);
+        assertEquals("icheme-32", NetworkProtocol.VERSION);
         var program = new CompoundTag();
         program.putBoolean("enabled", true);
         program.putString("marker", "kept as sent: the server checks it");

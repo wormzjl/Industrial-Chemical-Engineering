@@ -182,4 +182,34 @@ class VesselOverviewTest {
         }
         assertTrue(texts.missing.isEmpty(), texts.missing.toString());
     }
+
+    /**
+     * Brief 17, step 6: a desalter's set point a controller holds shows "Controller: <value> <unit>" under its entry or its
+     * meter, at the saved value too; no plan shows none; the boxes stay in line either way.
+     */
+    @Test
+    void aDesaltersHeldSetPointShowsItsLineAndNoPlanShowsNone() {
+        var texts = new HeatControlColumnTest.Recording();
+        var m = Measure.fixed(6);
+        for (boolean edit : new boolean[]{true, false}) {
+            String what = edit ? "editor" : "reader";
+            var free = DeviceColumn.desalterControls(new DeviceColumn.DesalterControls("1421", "0.455", "167", "5"), edit, "kPa", texts);
+            assertTrue(((Column.Group) free.getFirst()).rows().stream().noneMatch(Column.Paragraph.class::isInstance), what + ": no plan, no line");
+            var held = DeviceColumn.desalterControls(new DeviceColumn.DesalterControls("1421", "0.455", "167", "5", "1421", null, null, "4.5"), edit, "kPa", texts);
+            var rows = ((Column.Group) held.getFirst()).rows();
+            assertEquals(6, rows.size(), what);
+            assertEquals("Controller: 1421 kPa", assertInstanceOf(Column.Paragraph.class, rows.get(1)).text(), what + ": held at the saved value, the line stands");
+            assertEquals(Palette.ACCENT, ((Column.Paragraph) rows.get(1)).colour());
+            assertEquals("Controller: 4.5 %", assertInstanceOf(Column.Paragraph.class, rows.get(5)).text(), what);
+            for (int width = 300; width <= 790; width += 7) {
+                int available = VesselOverview.layout(width, 254).readings().w() - ScrollView.BAR - 4;
+                for (var pane : List.of(free, held)) {
+                    var column = Column.place(pane, 0, 0, available, m, Column.Metrics.COMPACT);
+                    for (var placed : column.rows()) for (var t : placed.texts()) assertTrue(m.width(t) <= placed.rect().w(), what + " a text cut at " + width + ": " + t);
+                    DeviceColumnTest.assertInLine(column, what + " brief 17 at " + width);
+                }
+            }
+        }
+        assertTrue(texts.missing.isEmpty(), texts.missing.toString());
+    }
 }

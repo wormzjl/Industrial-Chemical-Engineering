@@ -109,6 +109,10 @@ class AssemblyNetworkCodecTest {
                         new com.wormzjl.icheme.science.plant.column.OperationView.Carrier("Water", List.of(new com.wormzjl.icheme.science.plant.column.OperationView.Share("salt", 8e-5)), true)))));
         assertEquals(tagged, AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(tagged)));
         assertEquals(List.of(), AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(reacting)).contents());
+        // Brief 17: what a controller holds, by entry key, each the value in force (one at the saved value); none reads as none.
+        var held = reacting.withHeld(java.util.Map.of("reflux", s.refluxRatio(), "condenser", 318.15, "pumparound:0", -42_000.0));
+        assertEquals(held, AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(held)));
+        assertEquals(java.util.Map.of(), AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(reacting)).held());
         var plain = AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(loaded));
         assertTrue(Double.isNaN(plain.sourPh()));
         assertNull(plain.bottom());

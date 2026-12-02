@@ -316,7 +316,7 @@ final class ControlProgramPage {
 
         @Override
         public String handle(ControlOutput output) {
-            return outputLabel(output.host()) + " " + tr(ProgramReadings.kindKey(output.kind()));
+            return outputLabel(output.host()) + " " + tr(ProgramReadings.kindKey(output.kind()), output.index());
         }
 
         @Override
@@ -443,10 +443,10 @@ final class ControlProgramPage {
                     } catch (IllegalArgumentException unknown) {
                         continue;
                     }
-                    var output = ControlOutput.of(out.getLong("id"), kind);
+                    var output = ControlOutput.of(out.getLong("id"), kind, h.getInt("index"));
                     String holder = h.hasUUID("holder") && !h.getUUID("holder").equals(session.current()) ? h.getString("holderName") : null;
-                    all.add(new ProgramPickers.Candidate("pick:" + output.host() + ":" + kind.name(), out.getString("label") + " " + tr(ProgramReadings.kindKey(kind)),
-                            tr(ProgramReadings.kindKey(kind)), List.of(output.dimension()), holder, output.equals(node.handle())));
+                    all.add(new ProgramPickers.Candidate("pick:" + output.host() + ":" + kind.name() + ":" + output.index(), out.getString("label") + " " + tr(ProgramReadings.kindKey(kind), output.index()),
+                            tr(ProgramReadings.kindKey(kind), output.index()), List.of(output.dimension()), holder, output.equals(node.handle())));
                 }
         int pages = Math.max(1, row.getInt(readings ? "inputPages" : "outputPages"));
         return ProgramPickers.rows(!readings, all, filter, row.getInt(readings ? "inputPage" : "outputPage"), requestedPage, pages, TEXTS);
@@ -912,8 +912,8 @@ final class ControlProgramPage {
                     edited();
                 }
             } else {
-                int colon = arg.indexOf(':');
-                var output = ControlOutput.of(Long.parseLong(arg.substring(0, colon)), ControlOutput.Kind.valueOf(arg.substring(colon + 1)));
+                var parts = arg.split(":");
+                var output = ControlOutput.of(Long.parseLong(parts[0]), ControlOutput.Kind.valueOf(parts[1]), Integer.parseInt(parts[2]));
                 if (editor().pickHandle(node.id(), output)) {
                     b().clearTyped();
                     edited();

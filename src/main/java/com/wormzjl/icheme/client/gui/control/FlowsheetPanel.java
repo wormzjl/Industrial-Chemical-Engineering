@@ -146,9 +146,15 @@ public final class FlowsheetPanel {
 
     /**
      * A value a controller may set on the equipment (brief 14, 6.4): its {@code kind} (a {@code ControlOutput.Kind} name), who sets
-     * it ({@code word}: held, column, ratio, hand), and for a held one its holder's bubble key and ID.
+     * it ({@code word}: held, column, ratio, hand), and for a held one its holder's bubble key and ID; a column's steam, draw or
+     * pumparound its number ({@code index}, 1 for the first; 0 for every other kind).
      */
-    public record Output(String kind, String word, String holderKey, String holderId) {}
+    public record Output(String kind, String word, String holderKey, String holderId, int index) {
+        /** An output with no index (every kind but a column's steam, draw and pumparound). */
+        public Output(String kind, String word, String holderKey, String holderId) {
+            this(kind, word, holderKey, holderId, 0);
+        }
+    }
 
     /**
      * What brief 14 adds to the equipment view: Open page (its own page, {@code openPage}), its Outputs, and Add controller where it
@@ -191,7 +197,7 @@ public final class FlowsheetPanel {
         if (!own.outputs().isEmpty()) {
             var outputs = new ArrayList<Column.Row>();
             for (var o : own.outputs()) {
-                String value = t.get("control.flowsheet.output." + o.kind().toLowerCase(java.util.Locale.ROOT));
+                String value = t.get("control.flowsheet.output." + o.kind().toLowerCase(java.util.Locale.ROOT), o.index());
                 if (o.word().equals("held"))
                     outputs.add(new Column.Choice(t.get("control.flowsheet.output.held", value, o.holderId()), t.get("control.flowsheet.output.held.hint", o.holderId()),
                             false, "pick:controller:" + o.holderKey()));

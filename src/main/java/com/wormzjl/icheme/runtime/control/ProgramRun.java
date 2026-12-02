@@ -129,8 +129,8 @@ final class ProgramRun {
     private record Pair(Block.Tag tag, ControlInput sensor, Sensor.Reading reading, Sensor.Unit unit, ControlOutput output,
                         PhysicalFluidTopology.Device device, long column, ControlSettings.Action action) {}
 
-    /** A program edit's refusal where two of its handles hold one claim (a valve's flow and its pressure). */
-    static final String ONE_HANDLE_A_HOST = "ONE HANDLE A HOST";
+    /** A program edit's refusal where two of its handles hold one claim (a valve's flow and its pressure; one set point twice). */
+    static final String OUTPUT_WRITTEN_TWICE = "OUTPUT WRITTEN TWICE";
 
     /**
      * Box {@code panel}'s live catalog at an edit's Apply: a tag is known where its input exists and the box's cables reach its
@@ -161,7 +161,7 @@ final class ProgramRun {
 
     /**
      * Why box {@code panel} refuses program {@code next} at Apply, as the operator reads it: the compile's reason in words and
-     * its block ({@code UNKNOWN TAG pv}), or {@link #ONE_HANDLE_A_HOST} and the second handle block on one claim; null where
+     * its block ({@code UNKNOWN TAG pv}), or {@link #OUTPUT_WRITTEN_TWICE} and the second handle block on one claim; null where
      * it is accepted.
      */
     static String refusal(Plant plant, UUID panel, ProgramFacts next, Map<UUID, ControlInput> sensors) {
@@ -184,7 +184,7 @@ final class ProgramRun {
         var claims = new java.util.HashSet<ControlService.Claim>();
         for (var block : next.program().blocks())
             if (block instanceof Block.Handle h && !claims.add(ControlService.Claim.of(next.handles().get(h.id()))))
-                return ONE_HANDLE_A_HOST + " " + h.id();
+                return OUTPUT_WRITTEN_TWICE + " " + h.id();
         return null;
     }
 

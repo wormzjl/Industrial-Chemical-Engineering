@@ -244,6 +244,19 @@ public final class FluidWorldAuthority implements AutoCloseable {
         });
         // A control loop's planned column feed (W6.3): the control service's last cadence; the cycle takes it below the set rate.
         columns.feedPlans(unit->controls==null?Double.NaN:controls.columnFeed(unit));
+        // A control loop's planned column set points (brief 17): the control service's last cadence, read at the cycle.
+        columns.setPlans((unit,saved)->controls==null?null:controls.columnSetpoints(unit,saved));
+        // A converter's and a desalter's planned set points (brief 17): the control service's last cadence, read at their steps.
+        converters.controlPlans(new Converters.Plans(){
+            public double run(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.CONVERTER_RUN);}
+            public double rate(long id){var r=registrations().get(id);return r==null?Double.NaN:Converters.plannedRate(plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.CONVERTER_RATE),com.wormzjl.icheme.science.equipment.EquipmentShape.converterRate(r.spec().volume()));}
+        });
+        desalters.controlPlans(new DesalterCut.Plans(){
+            public double pressure(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.DESALTER_PRESSURE);}
+            public double interfaceHeight(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.DESALTER_INTERFACE);}
+            public double feed(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.DESALTER_FEED);}
+            public double ratio(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.DESALTER_RATIO);}
+        });
         health=new MachineHealth(topology,registry::owner,runtime.coordinator(),id->MachineHealth.tracked(topology.active().get(id))
                 || MachineHealth.turbineFuel(topology.active().get(id)) && shafts.primeMovers().gasTurbineFuel(id),this::moverInForce,IChemE::wearSettings,IChemE::integritySettings);shafts.health(health);
         // The walls of constructed equipment (batch 2026-11-16-fouling-corrosion, WP2): booked at the health's cadence.
@@ -935,7 +948,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         double rated=u.hopper()?u.maxRate():com.wormzjl.icheme.science.equipment.EquipmentShape.converterRate(r.spec().volume());
         return new FluidView.Converter(u.closed(),next.mode().name(),next.rate(),rated,next.deadband(),thresholds,converters.queued(id),
                 status==null?"":status.name(),converters.direction(id).name(),Double.isFinite(booked)?booked:0,alarms,u.fluid(),u.stored(),u.capacity(),u.forgeFill(),Double.isNaN(fill)?null:fill,litres,kmol,kg,
-                rule==null?"":rule.id(),reverse,ranges);
+                rule==null?"":rule.id(),reverse,ranges,u.hopper()?null:converters.heldMode(id),u.hopper()?null:converters.heldRate(id));
     }
     /** A rule's bound, null where it is open. */
     private static Double bound(double value){return Double.isFinite(value)?value:null;}
@@ -1507,6 +1520,10 @@ public final class FluidWorldAuthority implements AutoCloseable {
         owned();for(var u:topology.columns().values())if(u.master().equals(master))return u;
         return null;
     }
+    /** Column unit {@code unit}, or null (control system brief 17: a set point plan's saved set points). */
+    public @org.jetbrains.annotations.Nullable ColumnUnit columnUnit(long unit){owned();return topology.column(unit);}
+    /** The plan the controllers hold for host {@code host}'s set point of kind {@code kind} at the last cadence (brief 17: a converter's, a desalter's), NaN for none. */
+    private double plan(long host,com.wormzjl.icheme.runtime.control.ControlOutput.Kind kind){return controls==null?Double.NaN:controls.setPlan(host,kind);}
     /**
      * Starts the column {@code request} names (plan 4.1), one queued ledger event: every device inside its boundary valves
      * (reached from its nozzles' pipe blocks without crossing a valve) is held by its column unit, and a port stands inside
@@ -1642,6 +1659,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         var trays=shape==null?null:shape.trays();
         var point=trays==null?null:trays.operating();
         var view=columns.view(u.id(),topology.onlineTick(),point,shape==null?0:shape.diameter());
+        if(view!=null&&controls!=null)view=view.withHeld(controls.columnHeld(u.id(),u.setpoints()));
         return view==null||contentsAxis==null?view:view.withContents(columns.contents(u.id(),contentsAxis));
     }
 

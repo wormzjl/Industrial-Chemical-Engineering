@@ -123,7 +123,7 @@ public record ProgramDraft(boolean enabled, List<Node> nodes, List<Wire> wires) 
     public record Refusal(String block, String words) {}
 
     /** The words of a refusal where two handle blocks hold one claim (a valve's flow and its pressure), as the server says them. */
-    public static final String ONE_HANDLE_A_HOST = "ONE HANDLE A HOST";
+    public static final String OUTPUT_WRITTEN_TWICE = "OUTPUT WRITTEN TWICE";
 
     /**
      * Why the server would refuse this draft against {@code catalog} (what the box reaches, as the view lists it): the compile's
@@ -144,12 +144,13 @@ public record ProgramDraft(boolean enabled, List<Node> nodes, List<Wire> wires) 
         var claims = new HashSet<String>();
         for (var node : nodes)
             if (node.handle() != null && !claims.add(claim(node.handle())))
-                return new Refusal(node.id(), ONE_HANDLE_A_HOST + " " + node.id());
+                return new Refusal(node.id(), OUTPUT_WRITTEN_TWICE + " " + node.id());
         return null;
     }
 
-    /** A handle's claim as the server keys it: a still's firing and its reflux apart, else its host. */
+    /** A handle's claim as the server keys it: a still's firing and its reflux apart, each set point (brief 17) its own, else its host. */
     static String claim(ControlOutput output) {
+        if (output.kind().setpoint()) return output.host() + ":" + output.kind().name() + ":" + output.index();
         return output.host() + switch (output.kind()) {
             case STILL_FIRING -> ":in";
             case STILL_REFLUX -> ":out";

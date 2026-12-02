@@ -6,6 +6,7 @@ import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.machine.ShaftNetwork;
+import com.wormzjl.icheme.science.plant.column.Setpoints;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -30,8 +31,32 @@ final class ControlOutputs {
         // A heat side or an in-line mover that a column or a ratio works (brief 9: world.controlReserved) offers none; a mover
         // that is a shaft unit's casing is its drive's.
         boolean served = device != null && (device.heat() != null || device.control() instanceof FlowControl.Mover);
-        return channels(host, device, refluxes, world.columnLoop(host, hosts.columnMaster(host)) != 0,
-                served && world.controlReserved(host), device != null && world.shafts().unitOf(host));
+        var master = hosts.columnMaster(host);
+        long unit = world.columnLoop(host, master);
+        return channels(host, device, refluxes, unit != 0,
+                served && world.controlReserved(host), device != null && world.shafts().unitOf(host), sets(world, record, master, unit));
+    }
+
+    /**
+     * The set points host {@code host} offers beside its devices' (control system brief 17, 4.1): a running column's, the
+     * column whose host it is ({@code master}, null for none) or whose feed valve it is ({@code unit}, 0 for none); a
+     * converter's on its vessel; a desalter's on a vessel with its built-in valves.
+     */
+    private static Sets sets(FluidWorldAuthority world, com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration record,
+                             PhysicalFluidTopology.Position master, long unit) {
+        // A column's host (its master) or its feed valve (the column loop's unit): both offer its set points (brief 17, step 3).
+        var column = master != null ? world.column(master) : unit != 0 ? world.columnUnit(unit) : null;
+        long host = record == null ? 0 : record.device().id();
+        return new Sets(column != null && column.running() ? column.setpoints() : null,
+                host != 0 && world.converters().unit(host) != null && !world.converters().unit(host).hopper(), record != null && record.spec().desalterControls());
+    }
+
+    /**
+     * What set points a host offers beside its devices' handles (brief 17): a running column's {@code column} set points (null
+     * for none), a converter's run and rate, a desalter's four.
+     */
+    record Sets(Setpoints column, boolean converter, boolean desalter) {
+        static final Sets NONE = new Sets(null, false, false);
     }
 
     /**
@@ -45,8 +70,10 @@ final class ControlOutputs {
             return unit != null ? drive(host, unit.kind()) : List.of();
         }
         var device = record.device();
-        return channels(host, device, device.stillPot() && world.stills().refluxes(host), world.columnLoop(host, hosts.columnMaster(host)) != 0,
-                false, world.shafts().unitOf(host));
+        var master = hosts.columnMaster(host);
+        long unit = world.columnLoop(host, master);
+        return channels(host, device, device.stillPot() && world.stills().refluxes(host), unit != 0,
+                false, world.shafts().unitOf(host), sets(world, record, master, unit));
     }
 
     /**
@@ -83,6 +110,17 @@ final class ControlOutputs {
      */
     static List<ControlOutput> channels(long host, PhysicalFluidTopology.Device device, boolean refluxes, boolean column,
                                         boolean reserved, boolean shaftUnit) {
+        return channels(host, device, refluxes, column, reserved, shaftUnit, Sets.NONE);
+    }
+
+    /**
+     * The same, with the set points {@code sets} the host offers (brief 17, 4.1): after a column's feed rate its condenser
+     * temperature, its reflux ratio, its reboiler duty where it has a reboiler (as its Operation tab shows the entry), and each
+     * steam inlet, side draw and pumparound its set points hold, numbered from 1; a converter's run and rate; a desalter's
+     * pressure, interface height, feed rate and wash ratio.
+     */
+    static List<ControlOutput> channels(long host, PhysicalFluidTopology.Device device, boolean refluxes, boolean column,
+                                        boolean reserved, boolean shaftUnit, Sets sets) {
         var out = new ArrayList<ControlOutput>();
         if (device != null) {
             if (device.control() instanceof FlowControl.ControlValve valve) {
@@ -106,6 +144,23 @@ final class ControlOutputs {
             }
         }
         if (column) out.add(ControlOutput.of(host, ControlOutput.Kind.COLUMN_FEED));
+        var s = sets.column();
+        if (column && s != null) {
+            out.add(ControlOutput.of(host, ControlOutput.Kind.COLUMN_CONDENSER));
+            out.add(ControlOutput.of(host, ControlOutput.Kind.COLUMN_REFLUX));
+            if (s.reboilerPerFeed() != 0) out.add(ControlOutput.of(host, ControlOutput.Kind.COLUMN_REBOILER));
+            for (int j = 1; j <= s.steamPerFeed().length; j++) out.add(ControlOutput.of(host, ControlOutput.Kind.COLUMN_STEAM, j));
+            for (int j = 1; j <= s.drawsPerFeed().length; j++) out.add(ControlOutput.of(host, ControlOutput.Kind.COLUMN_DRAW, j));
+            for (int j = 1; j <= s.pumparoundsPerFeed().length; j++) out.add(ControlOutput.of(host, ControlOutput.Kind.COLUMN_PUMPAROUND, j));
+        }
+        if (sets.converter()) {
+            out.add(ControlOutput.of(host, ControlOutput.Kind.CONVERTER_RUN));
+            out.add(ControlOutput.of(host, ControlOutput.Kind.CONVERTER_RATE));
+        }
+        if (sets.desalter())
+            for (var kind : List.of(ControlOutput.Kind.DESALTER_PRESSURE, ControlOutput.Kind.DESALTER_INTERFACE,
+                    ControlOutput.Kind.DESALTER_FEED, ControlOutput.Kind.DESALTER_RATIO))
+                out.add(ControlOutput.of(host, kind));
         return List.copyOf(out);
     }
 

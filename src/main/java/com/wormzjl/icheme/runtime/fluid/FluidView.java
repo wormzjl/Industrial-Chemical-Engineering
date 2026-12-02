@@ -63,15 +63,25 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * whether some wait for the engine; its status and direction by name, the booked rate (L/s, positive to IChemE) and its
      * alarms' words; the Forge tank (its fluid's id, empty for none, whole mB and its capacity, its fill); the process
      * vessel's fill, its condensed litres, and its gas (kmol, kg); the rule it last matched (empty for none) with each of its
-     * ranges beside the value it reads. No process state is inferred from it.
+     * ranges beside the value it reads; what a data-network controller holds (control system brief 17), while its plan
+     * stands: the mode in force by name and the rate in force (L/s), null where no plan does. No process state is inferred
+     * from it.
      */
     public record Converter(boolean closed,String mode,double rate,double rated,double deadband,List<Double> thresholds,boolean pending,
                             String status,String direction,double booked,List<String> alarms,
                             String fluid,long stored,long capacity,double forge,Double fill,double litres,double kmol,double kg,
-                            String rule,boolean reverse,List<Range> ranges) {
+                            String rule,boolean reverse,List<Range> ranges,String heldMode,Double heldRate) {
         /** The most ranges a page lists. */
         public static final int MAXIMUM_RANGES=24;
+        /** Every field but a controller's hold. */
+        public Converter(boolean closed,String mode,double rate,double rated,double deadband,List<Double> thresholds,boolean pending,
+                         String status,String direction,double booked,List<String> alarms,
+                         String fluid,long stored,long capacity,double forge,Double fill,double litres,double kmol,double kg,
+                         String rule,boolean reverse,List<Range> ranges) {
+            this(closed,mode,rate,rated,deadband,thresholds,pending,status,direction,booked,alarms,fluid,stored,capacity,forge,fill,litres,kmol,kg,rule,reverse,ranges,null,null);
+        }
         public Converter {
+            if(heldMode!=null&&heldMode.length()>16||heldRate!=null&&!(heldRate>=0&&Double.isFinite(heldRate)))throw new IllegalArgumentException("Invalid converter hold");
             Objects.requireNonNull(mode);Objects.requireNonNull(status);Objects.requireNonNull(direction);Objects.requireNonNull(fluid);Objects.requireNonNull(rule);
             thresholds=java.util.Collections.unmodifiableList(new ArrayList<>(thresholds));alarms=List.copyOf(alarms);ranges=List.copyOf(ranges);
             if(mode.length()>16||status.length()>32||direction.length()>16||fluid.length()>128||rule.length()>128||alarms.size()>8||ranges.size()>MAXIMUM_RANGES||thresholds.size()!=4
@@ -289,7 +299,12 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      */
     public record Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,
                        double capacity,Double topPressure,Double bottomPressure,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,
-                       @org.jetbrains.annotations.Nullable CarryOver carried,List<VesselNozzle> nozzles,@org.jetbrains.annotations.Nullable Desalter desalter) {
+                       @org.jetbrains.annotations.Nullable CarryOver carried,List<VesselNozzle> nozzles,@org.jetbrains.annotations.Nullable Desalter desalter,@org.jetbrains.annotations.Nullable DesalterHeld held) {
+        /** Every field but what a controller holds of a desalter (control system brief 17). */
+        public Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,double capacity,Double topPressure,Double bottomPressure,
+                    com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,CarryOver carried,List<VesselNozzle> nozzles,Desalter desalter) {
+            this(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,carried,nozzles,desalter,null);
+        }
         public Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,double capacity,Double topPressure,Double bottomPressure,
                     com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,CarryOver carried) {
             this(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,carried,List.of(),null);
@@ -300,7 +315,9 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
         }
         public Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,double capacity,Double topPressure,Double bottomPressure,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry){this(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,null);}
         /** This vessel with desalter readings {@code value} (WP6 P4). */
-        public Tank withDesalter(@org.jetbrains.annotations.Nullable Desalter value){return new Tank(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,carried,nozzles,value);}
+        public Tank withDesalter(@org.jetbrains.annotations.Nullable Desalter value){return new Tank(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,carried,nozzles,value,held);}
+        /** This vessel with {@code value} as what a data-network controller holds of its desalter (brief 17; null: nothing). */
+        public Tank withHeld(@org.jetbrains.annotations.Nullable DesalterHeld value){return new Tank(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,carried,nozzles,desalter,value);}
         public Tank(double levelHeight,boolean open,double ventKgPerSecond,double spillKgPerSecond,double capacity,Double topPressure,Double bottomPressure){this(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,com.wormzjl.icheme.science.fluid.network.VesselGeometry.prism(capacity,levelHeight));}
         public Tank {
             nozzles=List.copyOf(nozzles);
@@ -313,7 +330,7 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
                 throw new IllegalArgumentException("Invalid tank pressures");
         }
         Tank withNozzles(List<VesselNozzle> readings) {
-            return new Tank(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,carried,readings,desalter);
+            return new Tank(levelHeight,open,ventKgPerSecond,spillKgPerSecond,capacity,topPressure,bottomPressure,geometry,carried,readings,desalter,held);
         }
         /** The liquid's height over the bottom, m: its condensed volume (both liquids and the solids) over the footprint
          * {@code capacity / levelHeight}. */
@@ -357,6 +374,21 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
         /** Whether its field holds: its store powered and no gas between its grids. */
         public boolean field(){return powered&&!gas;}
         private static boolean share(Double value){return value==null||value>=0&&value<=1;}
+    }
+    /**
+     * What a data-network controller holds of a desalter's set points (control system brief 17), each the value in force
+     * while a plan stands for it, null where none does: the pressure control's set, Pa; the interface's height, m; the
+     * crude feed, kg/s; the wash ratio, kg/kg. Display data.
+     */
+    public record DesalterHeld(Double pressure,Double interfaceHeight,Double feedRate,Double washRatio) {
+        public DesalterHeld {
+            if(!held(pressure)||!held(interfaceHeight)||!held(feedRate)||!held(washRatio))throw new IllegalArgumentException("Invalid desalter hold");
+        }
+        /** Null where nothing is held. */
+        public static @org.jetbrains.annotations.Nullable DesalterHeld of(Double pressure,Double interfaceHeight,Double feedRate,Double washRatio) {
+            return pressure==null&&interfaceHeight==null&&feedRate==null&&washRatio==null?null:new DesalterHeld(pressure,interfaceHeight,feedRate,washRatio);
+        }
+        private static boolean held(Double value){return value==null||value>=0&&Double.isFinite(value);}
     }
     public record CarryOver(Double waterInOil,Double oilInWater,Double liquidInGas) {
         public CarryOver {

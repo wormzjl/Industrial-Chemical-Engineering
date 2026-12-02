@@ -246,9 +246,16 @@ class ProgramDraftTest {
                 new ProgramDraft.Node(new Block.Handle("flow", mass.id(), Block.Handle.Fail.HOLD, 0), 100, 0, mass),
                 new ProgramDraft.Node(new Block.Handle("press", pressure.id(), Block.Handle.Fail.HOLD, 0), 100, 30, pressure)),
                 List.of(new Wire("m", 0, "flow", 0), new Wire("p", 0, "press", 0)));
-        assertEquals(new ProgramDraft.Refusal("press", "ONE HANDLE A HOST press"), twice.refusal(reach(twice)));
+        assertEquals(new ProgramDraft.Refusal("press", "OUTPUT WRITTEN TWICE press"), twice.refusal(reach(twice)));
         assertNotEquals(ProgramDraft.claim(ControlOutput.of(5, ControlOutput.Kind.STILL_FIRING)),
                 ProgramDraft.claim(ControlOutput.of(5, ControlOutput.Kind.STILL_REFLUX)), "a still's firing and reflux are two");
+        // A column's set points (control system brief 17): each its own claim, apart from the feed, the host's.
+        var reflux = ControlOutput.of(30, ControlOutput.Kind.COLUMN_REFLUX);
+        assertNotEquals(ProgramDraft.claim(reflux), ProgramDraft.claim(ControlOutput.of(30, ControlOutput.Kind.COLUMN_REBOILER)));
+        assertNotEquals(ProgramDraft.claim(reflux), ProgramDraft.claim(ControlOutput.of(30, ControlOutput.Kind.COLUMN_FEED)));
+        assertNotEquals(ProgramDraft.claim(ControlOutput.of(30, ControlOutput.Kind.COLUMN_PUMPAROUND, 1)),
+                ProgramDraft.claim(ControlOutput.of(30, ControlOutput.Kind.COLUMN_PUMPAROUND, 2)));
+        assertEquals(ProgramDraft.claim(reflux), ProgramDraft.claim(ControlOutput.of(30, ControlOutput.Kind.COLUMN_REFLUX)));
         assertEquals(Map.of(), ProgramDraft.EMPTY.handles());
     }
 

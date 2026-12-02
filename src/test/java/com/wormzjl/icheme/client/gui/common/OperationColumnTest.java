@@ -157,6 +157,10 @@ public class OperationColumnTest {
                 out.add(new OperationColumn.Input(loaded(s), false, u));
                 out.add(new OperationColumn.Input(stopped(s), false, u));
                 out.add(new OperationColumn.Input(OperationView.idle(Phase.NOT_READY, "a vacuum column cannot run yet", s), false, u));
+                // Brief 17: every set point a controller may hold, held at its saved value, for an editor and a reader.
+                out.add(new OperationColumn.Input(running(s, Phase.RUNNING).withHeld(heldAtSaved(s)), false, u));
+                out.add(new OperationColumn.Input(OperationView.idle(Phase.NOT_READY, "a vacuum column cannot run yet", s).withHeld(heldAtSaved(s)), false, u));
+
             }
         return out;
     }
@@ -206,8 +210,13 @@ public class OperationColumnTest {
         var fields = ((Column.Group) rows.getFirst()).rows();
         for (int i = 0; i < fields.size(); i++) {
             var row = column.rows().get(i + 1);
-            var box = row.slots().values().iterator().next();
             assertTrue(row.rect().inside(column.bounds()));
+            // A controller's line under an entry (brief 17): its text inside its row, no box of its own.
+            if (fields.get(i) instanceof Column.Paragraph) {
+                for (var text : row.texts()) assertTrue(M.width(text) <= row.rect().w(), "text outside row: " + text);
+                continue;
+            }
+            var box = row.slots().values().iterator().next();
             assertTrue(box.inside(row.rect()));
             assertEquals(Column.BOX, box.w());
             assertEquals(boxX, box.x(), "the values line up down the panel");
@@ -302,6 +311,52 @@ public class OperationColumnTest {
 
     private static Column.Group settings(OperationColumn.Input in, HeatControlColumn.Texts t) {
         return (Column.Group) OperationColumn.rows(in, t).getFirst();
+    }
+
+    /** Every set point a controller may hold (brief 17), held at its saved value, by entry key, SI. */
+    static Map<String, Double> heldAtSaved(Setpoints s) {
+        var out = new java.util.HashMap<String, Double>();
+        out.put("condenser", s.condenserTemperature());
+        out.put("reflux", s.refluxRatio());
+        if (s.reboilerPerFeed() != 0) out.put("reboiler", s.reboilerPerFeed());
+        for (int j = 0; j < s.steamPerFeed().length; j++) out.put("steam:" + j, s.steamPerFeed()[j]);
+        for (int j = 0; j < s.drawsPerFeed().length; j++) out.put("draw:" + j, s.drawsPerFeed()[j]);
+        for (int j = 0; j < s.pumparoundsPerFeed().length; j++) out.put("pumparound:" + j, s.pumparoundsPerFeed()[j]);
+        return out;
+    }
+
+    /**
+     * Brief 17, step 6: a plan in force shows "Controller: <value> <unit>" under its entry, whatever its value (here the
+     * saved one); no plan shows none; the entries' boxes stay in line either way.
+     */
+    @Test
+    void aHeldSetPointShowsItsLineEvenAtTheSavedValueAndNoPlanShowsNone() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var u = UNITS.getFirst();
+        var s = designs().get(1);
+        var free = new OperationColumn.Input(running(s, Phase.RUNNING), false, u);
+        assertTrue(settings(free, t).rows().stream().noneMatch(Column.Paragraph.class::isInstance), "no plan: no line");
+        double draw = s.drawsPerFeed()[1] + .0125;
+        var held = new OperationColumn.Input(running(s, Phase.RUNNING).withHeld(Map.of("reflux", s.refluxRatio(), "draw:1", draw)), false, u);
+        var rows = settings(held, t).rows();
+        assertEquals(List.of("feed", "condenser", "reflux", "line", "steam:0", "draw:0", "draw:1", "line", "pumparound:0", "pumparound:1"),
+                rows.stream().map(r -> r instanceof Column.Field f ? f.key() : r instanceof Column.Paragraph ? "line" : "?").toList());
+        var reflux = (Column.Paragraph) rows.get(3);
+        assertEquals("Controller: " + OperationColumn.values(s, u).get("reflux") + " mol/mol", reflux.text(), "held at the saved value, the line stands");
+        assertEquals(Palette.ACCENT, reflux.colour());
+        assertNotNull(reflux.hint());
+        assertEquals("Controller: " + OperationColumn.values(s.withDrawPerFeed(1, draw), u).get("draw:1") + " mol/mol", ((Column.Paragraph) rows.get(7)).text(),
+                "the value in force, in the client's units");
+        var reader = new OperationColumn.Input(OperationView.idle(Phase.NOT_READY, "a vacuum column cannot run yet", s).withHeld(Map.of("reflux", s.refluxRatio())), false, u);
+        assertInstanceOf(Column.Paragraph.class, settings(reader, t).rows().get(3), "a reader sees the line under the meter too");
+        // The boxes in line with and without the lines, at every settings width the page takes (this page's own fit check:
+        // its units stand in the row's room after the box, wider than a device column's UNIT, so assertInLine does not apply).
+        for (var in : List.of(free, held, reader))
+            for (int width = 304; width <= 760; width += 7) {
+                var area = OperationColumn.layout(width, HEIGHTS[0]).settings();
+                assertSettingsFit(OperationColumn.rows(in, t), area);
+                assertSettingsFit(OperationColumn.rows(in, t), new Rect(area.x(), area.y(), area.w() - ScrollView.BAR - 4, area.h()));
+            }
     }
 
     @Test

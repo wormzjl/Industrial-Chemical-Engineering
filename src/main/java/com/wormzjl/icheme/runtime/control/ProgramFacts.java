@@ -29,7 +29,8 @@ import java.util.UUID;
  * <p>
  * The saved form (NBT): {@code enabled} (byte), {@code blocks} (at most {@link Program#LIMIT} compounds), {@code wires} (at
  * most {@link #WIRES} compounds). A block holds {@code kind} (its name in {@link Kind}), {@code id}, {@code x}, {@code y} and
- * exactly the keys of its kind; a wire {@code from}, {@code out}, {@code to}, {@code in}. Enums by name; doubles as NBT
+ * exactly the keys of its kind (a handle also {@code index}, brief 17, appended: its set point's index from 1, written only when not 0;
+ * absent: 0); a wire {@code from}, {@code out}, {@code to}, {@code in}. Enums by name; doubles as NBT
  * doubles (an infinite limit round-trips).
  */
 public record ProgramFacts(boolean enabled, Program program, Map<String, Place> places, Map<String, ControlOutput> handles) {
@@ -269,6 +270,7 @@ public record ProgramFacts(boolean enabled, Program program, Map<String, Place> 
             case Block.Handle b -> {
                 t.putLong("host", output.host());
                 t.putString("handle", output.kind().name());
+                if (output.index() != 0) t.putInt("index", output.index());
                 t.putString("fail", b.fail().name());
                 t.putDouble("failValue", b.failValue());
             }
@@ -404,7 +406,7 @@ public record ProgramFacts(boolean enabled, Program program, Map<String, Place> 
     private static Block block(CompoundTag t, Map<String, ControlOutput> handles) {
         if (!t.contains("kind", Tag.TAG_STRING)) throw new IllegalArgumentException("A block's kind");
         var kind = Kind.valueOf(t.getString("kind"));
-        if (!t.getAllKeys().equals(kind.keys)
+        if (!keys(t, kind)
                 || !t.contains("id", Tag.TAG_STRING) || !t.contains("x", Tag.TAG_INT) || !t.contains("y", Tag.TAG_INT))
             throw new IllegalArgumentException("A block's keys");
         String id = t.getString("id");
@@ -441,7 +443,8 @@ public record ProgramFacts(boolean enabled, Program program, Map<String, Place> 
             case TOTALIZER -> new Block.Totalizer(id);
             case HANDLE -> {
                 if (!t.contains("host", Tag.TAG_LONG)) throw new IllegalArgumentException("A handle's host");
-                var output = ControlOutput.of(t.getLong("host"), ControlOutput.Kind.valueOf(text(t, "handle")));
+                if (t.contains("index") && (!t.contains("index", Tag.TAG_INT) || t.getInt("index") == 0)) throw new IllegalArgumentException("A handle's index");
+                var output = ControlOutput.of(t.getLong("host"), ControlOutput.Kind.valueOf(text(t, "handle")), t.getInt("index"));
                 handles.put(id, output);
                 yield new Block.Handle(id, output.id(), Block.Handle.Fail.valueOf(text(t, "fail")), real(t, "failValue"));
             }
@@ -451,6 +454,16 @@ public record ProgramFacts(boolean enabled, Program program, Map<String, Place> 
             }
             case PUBLISH -> new Block.Publish(id, text(t, "name"));
         };
+    }
+
+    /** Whether block tag {@code t} holds exactly its kind's keys: a handle may also hold {@code index} (brief 17). */
+    private static boolean keys(CompoundTag t, Kind kind) {
+        var keys = t.getAllKeys();
+        if (kind == Kind.HANDLE && keys.contains("index")) {
+            keys = new HashSet<>(keys);
+            keys.remove("index");
+        }
+        return keys.equals(kind.keys);
     }
 
     private static String text(CompoundTag t, String key) {

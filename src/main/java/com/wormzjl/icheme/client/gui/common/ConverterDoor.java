@@ -5,6 +5,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A fluid converter's groups on its process vessel's door column (batch 2026-11-12-fluid-conversion, W5, plan 3.6), the
@@ -51,10 +52,18 @@ public final class ConverterDoor {
      * the rated flow as shown; for a reader the settings as shown (the rate, the deadband in %, the thresholds in %, "—" for
      * none); the Forge tank, its fluid's name (null for none), the process tank; the rule's id (null for none), whether it
      * is a reverse rule, its rows; the booked rate as shown and the direction's key ({@code none}, {@code to_icheme},
-     * {@code to_forge}).
+     * {@code to_forge}). What a data-network controller holds while its plans stand (control system brief 17): the mode in force and
+     * the rate in force as shown, null where no plan does.
      */
     public record Input(boolean canEdit, Mode mode, String rateUnit, String rated, String rate, String deadband, List<String> thresholds,
-                        Tank forge, String fluid, Tank process, String rule, boolean reverse, List<Range> ranges, String booked, String direction) {
+                        Tank forge, String fluid, Tank process, String rule, boolean reverse, List<Range> ranges, String booked, String direction,
+                        @Nullable Mode heldMode, @Nullable String heldRate) {
+        /** Every field but a controller's hold. */
+        public Input(boolean canEdit, Mode mode, String rateUnit, String rated, String rate, String deadband, List<String> thresholds,
+                     Tank forge, String fluid, Tank process, String rule, boolean reverse, List<Range> ranges, String booked, String direction) {
+            this(canEdit, mode, rateUnit, rated, rate, deadband, thresholds, forge, fluid, process, rule, reverse, ranges, booked, direction, null, null);
+        }
+
         public Input {
             thresholds = List.copyOf(thresholds);
             ranges = List.copyOf(ranges);
@@ -87,15 +96,19 @@ public final class ConverterDoor {
     }
 
     private static Column.Group mode(Input in, HeatControlColumn.Texts t) {
-        return new Column.Group(t.get(KEY + "group.mode"), t.get(KEY + "group.mode.hint"), List.of(
+        var rows = new ArrayList<Column.Row>(List.of(
                 new Column.Buttons(List.of(position(Mode.OFF, in, t), position(Mode.BALANCE, in, t))),
                 new Column.Buttons(List.of(position(Mode.TO_ICHEME, in, t), position(Mode.TO_FORGE, in, t)))));
+        // A controller's run plan in force (brief 17): the selector keeps the saved mode, the line the one the converter acts in.
+        if (in.heldMode() != null) rows.add(ControllerHeld.row(t.get(KEY + "mode." + in.heldMode().key()), t));
+        return new Column.Group(t.get(KEY + "group.mode"), t.get(KEY + "group.mode.hint"), rows);
     }
 
     private static Column.Group rate(Input in, HeatControlColumn.Texts t, boolean includeRated) {
         var rate = new ArrayList<Column.Row>();
         rate.add(in.canEdit() ? new Column.Field("converterRate", t.get(KEY + "field.rate"), in.rateUnit(), t.get(KEY + "field.rate.hint", in.rated(), in.rateUnit()))
                 : new Column.Reading("converter:rate", t.get(KEY + "field.rate"), in.rate(), in.rateUnit(), t.get(KEY + "field.rate.hint", in.rated(), in.rateUnit())));
+        if (in.heldRate() != null) rate.add(ControllerHeld.row(in.heldRate() + " " + in.rateUnit(), t));
         if (includeRated)
             rate.add(new Column.Reading("converter:rated", t.get(KEY + "rated"), in.rated(), in.rateUnit(), t.get(KEY + "rated.hint")));
         if (in.mode() == Mode.BALANCE)
