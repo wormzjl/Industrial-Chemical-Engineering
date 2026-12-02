@@ -1015,6 +1015,15 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   the default time factor 4). Brief 18 holds it; the brief is not started (it needs the owner's named approval,
   brief 16 merged and the model's branch merged into the batch branch).
 
+- 2026-12-02, 20:39: brief 16 reviewed by the main thread (the diff, and the sheets of the Program page,
+  the pickers, the Import page and the console's tour) and merged into the batch branch (`f68b3f65d`); the
+  merged tree compiles (`compileJava compileTestJava compileFluidGameTestJava`), no test ran on it. No finding
+  that holds the merge. Left for the owner's veto, the thread's choices: the latch's sign reads "Latch" and a
+  handle's "Output"; the picker's filters read "Analysis" and "State and number" while the console's kind
+  key reads "State"; the small palette applies below 512 px (was 480); template block names (`pv`, `sp`,
+  `rst`) still show as saved. Not done: design sheets 08 to 11 keep the old signs; the palette sheet's
+  caption still says 480.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
