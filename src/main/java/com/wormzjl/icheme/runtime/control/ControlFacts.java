@@ -64,7 +64,7 @@ public final class ControlFacts extends SavedData {
                     || revision < 0
                     || host < 0
                     || host != 0 && (dcs || !id.equals(ControlFacts.hosted(host)))
-                    || dcs && (settings.enabled() || program != null)
+                    || dcs && (settings.enabled() || program != null || settings.hand() != null)
                     // A console's chosen readings (brief 11): at most TRENDS, each once; a box holds none.
                     || trends.size() > TRENDS
                     || new HashSet<>(trends).size() != trends.size()

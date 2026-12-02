@@ -211,17 +211,7 @@ public final class DcsView {
 
     /** The number a write in force stands at, in its handle's unit (SI): a valve's target by its kind, a value, an outlet, a feed rate. */
     static double value(ProgramRun.Put put) {
-        return switch (put.write()) {
-            case HandleWrite.Valve v -> switch (put.key().kind()) {
-                case VALVE_PRESSURE -> v.law().targetPressure();
-                case VALVE_VOLUME_FLOW -> v.law().volumeTarget();
-                case VALVE_SWITCH -> v.law().massTarget() > 0 ? 1 : 0;
-                default -> v.law().massTarget();
-            };
-            case HandleWrite.Value v -> v.value();
-            case HandleWrite.Outlet o -> o.outlet();
-            case HandleWrite.Feed f -> f.molPerSecond();
-        };
+        return ControlSettings.Hand.value(put.key().kind(), put.write());
     }
 
     /** Whether a cached tag has a signal: a reading whose instrument is not unavailable. */
