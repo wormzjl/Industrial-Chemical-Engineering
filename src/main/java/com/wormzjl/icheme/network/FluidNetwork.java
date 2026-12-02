@@ -193,7 +193,8 @@ public final class FluidNetwork {
      * and splits it for the wire; the client joins the two parts it received and validates the whole again.
      */
     public record MenuData(TopologyCompiler.Kind kind,FluidView view,Controls controls,List<String> components,List<FluidPresetCatalog.Preset> presets,String message,
-            Map<String,com.wormzjl.icheme.science.material.MaterialName> materialNames,List<Double> molecularWeights,List<com.wormzjl.icheme.runtime.instrument.Sensor.Reading> sensors,ValveData valve) {
+            Map<String,com.wormzjl.icheme.science.material.MaterialName> materialNames,List<Double> molecularWeights,List<com.wormzjl.icheme.runtime.instrument.Sensor.Reading> sensors,ValveData valve,HostData host) {
+        public MenuData(TopologyCompiler.Kind kind,FluidView view,Controls controls,List<String> components,List<FluidPresetCatalog.Preset> presets,String message,Map<String,com.wormzjl.icheme.science.material.MaterialName> materialNames,List<Double> molecularWeights,List<com.wormzjl.icheme.runtime.instrument.Sensor.Reading> sensors,ValveData valve){this(kind,view,controls,components,presets,message,materialNames,molecularWeights,sensors,valve,null);}
         public MenuData(TopologyCompiler.Kind kind,FluidView view,Controls controls,List<String> components,List<FluidPresetCatalog.Preset> presets,String message,Map<String,com.wormzjl.icheme.science.material.MaterialName> materialNames,List<Double> molecularWeights){this(kind,view,controls,components,presets,message,materialNames,molecularWeights,List.of(),null);}
         public MenuData {
             sensors=List.copyOf(sensors);if(sensors.size()>8)throw new IllegalArgumentException("Too many sensor readings");
@@ -241,7 +242,7 @@ public final class FluidNetwork {
             for(var e:materialNames.entrySet())if(!e.getKey().equals(e.getValue().id()))throw new IllegalArgumentException("Fluid name identity mismatch");
         }
         /** Joins what a menu received: its last static payload and the live payload just delivered. */
-        public static MenuData of(StaticData fixed,LiveData live){return new MenuData(fixed.kind(),live.view(),live.controls(),fixed.components(),fixed.presets(),live.message(),fixed.materialNames(),fixed.molecularWeights(),live.sensors(),live.valve());}
+        public static MenuData of(StaticData fixed,LiveData live){return new MenuData(fixed.kind(),live.view(),live.controls(),fixed.components(),fixed.presets(),live.message(),fixed.materialNames(),fixed.molecularWeights(),live.sensors(),live.valve(),live.host());}
         public StaticData staticData(long revision){return new StaticData(kind,revision,components,presets,materialNames,molecularWeights);}
     }
     /** The static payload: what changes only with the device's registration revision (and never within one server run otherwise). */
@@ -272,7 +273,16 @@ public final class FluidNetwork {
         /** Whether this valve has no signal. */
         public boolean noSignal(){return NO_SIGNAL.equals(status);}
     }
-    public record LiveData(FluidView view,Controls controls,String message,List<com.wormzjl.icheme.runtime.instrument.Sensor.Reading> sensors,ValveData valve) {
+    /**
+     * A heat side's or an in-line mover's own controller as its screen shows it (control system brief 9; display data):
+     * {@code word} "" where it may hold one now, else why not ({@code reserved}, {@code no_bypass}); {@code holder} the name of
+     * the controller whose order is in force, "" for none.
+     */
+    public record HostData(String word,String holder){
+        public HostData{Objects.requireNonNull(word);Objects.requireNonNull(holder);if(word.length()>32||holder.length()>64)throw new IllegalArgumentException("Host data exceeds display bounds");}
+    }
+    public record LiveData(FluidView view,Controls controls,String message,List<com.wormzjl.icheme.runtime.instrument.Sensor.Reading> sensors,ValveData valve,HostData host) {
+        public LiveData(FluidView view,Controls controls,String message,List<com.wormzjl.icheme.runtime.instrument.Sensor.Reading> sensors,ValveData valve){this(view,controls,message,sensors,valve,null);}
         public LiveData(FluidView view,Controls controls,String message){this(view,controls,message,List.of(),null);}
         public LiveData {
             sensors=List.copyOf(sensors);if(sensors.size()>8)throw new IllegalArgumentException("Too many sensor readings");Objects.requireNonNull(view);Objects.requireNonNull(controls);Objects.requireNonNull(message);
@@ -436,7 +446,13 @@ public final class FluidNetwork {
         if(view.identity()!=record.device().id()||view.inputRevision()!=record.revision())
             throw new IllegalArgumentException("Presentation snapshot registration mismatch");
         return new MenuData(record.device().hydraulicKind(),view,Controls.from(record),world.components(),world.presets(),"",
-            world.materialNames(),world.molecularWeights(),world.instruments().sensorReadings(record.device().id(),view),reserved(valveData(world,record,view),world.columnBoundary(record.device().id())));
+            world.materialNames(),world.molecularWeights(),world.instruments().sensorReadings(record.device().id(),view),reserved(valveData(world,record,view),world.columnBoundary(record.device().id())),
+            hostData(world,record.device().id()));
+    }
+    /** A heat side's or an in-line mover's own controller for its screen (brief 9), or null for a device of another kind. */
+    private static HostData hostData(FluidWorldAuthority world,long id){
+        var word=world.controls().hostWord(id);
+        return word==null?null:new HostData(word,world.controls().holder(id));
     }
     /** The opening of valve {@code id} as its screen reads it, 0 to 1, or NaN where it has none or no signal (the column's Operation tab, C7). */
     public static double opening(FluidWorldAuthority world,long id){var record=world.registrations().get(id);if(record==null)return Double.NaN;var data=valveState(world,record,world.view(id));return data==null||!data.configured()?Double.NaN:data.opening();}
@@ -477,7 +493,7 @@ public final class FluidNetwork {
             PacketDistributor.sendToPlayer(player,new StaticPayload(menu.containerId,menu.identity(),JSON.toJson(data.staticData(data.view().inputRevision()))));
             FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.menuPackets);FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.staticPayloads);
         }
-        PacketDistributor.sendToPlayer(player,new LivePayload(menu.containerId,menu.identity(),JSON.toJson(new LiveData(data.view(),data.controls(),"",data.sensors(),data.valve()))));
+        PacketDistributor.sendToPlayer(player,new LivePayload(menu.containerId,menu.identity(),JSON.toJson(new LiveData(data.view(),data.controls(),"",data.sensors(),data.valve(),data.host()))));
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.menuPackets);
         for(int offset=0;offset<replies.size();offset+=RepliesPayload.MAXIMUM){
             var page=replies.subList(offset,Math.min(replies.size(),offset+RepliesPayload.MAXIMUM));

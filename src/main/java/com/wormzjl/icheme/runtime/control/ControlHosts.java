@@ -633,16 +633,22 @@ final class ControlHosts {
         return control instanceof FlowControl.ControlValve valve && BuiltInHosts.valve(valve.source(), valve.sensor());
     }
 
-    /** {@link #hostsController(Object)} of device {@code device}; false for none. */
+    /**
+     * Whether device {@code device} is of a kind that may hold a controller of its own: a valve by {@link #hostsController(Object)};
+     * a heat side with an actuator ({@link BuiltInHosts#heat}) and an in-line pump or compressor ({@link BuiltInHosts#mover},
+     * brief 9). False for none.
+     */
     static boolean hostsController(PhysicalFluidTopology.Device device) {
-        return device != null && hostsController(device.control());
+        return device != null && (hostsController(device.control()) || BuiltInHosts.heat(device.heat())
+                || BuiltInHosts.mover(device.control(), !device.ports().isEmpty(), false));
     }
 
     /**
      * Whether host {@code host} may hold a controller of its own now: a registered one whose law allows one and that no running
      * column works as a boundary valve (its law stays the player's there, but the column sets its flow); a shaft unit of a
      * kind {@link BuiltInHosts#drive} admits, not held and on no train a running column works (brief 8,
-     * {@code world.controlReserved}).
+     * {@code world.controlReserved}); a heat side with an actuator and an in-line pump or compressor that no column or ratio works
+     * (brief 9, {@code world.controlReserved}), a mover that is no shaft unit's casing.
      */
     boolean hostsController(long host) {
         var r = world.registrations().get(host);
@@ -650,7 +656,24 @@ final class ControlHosts {
             var unit = world.shafts().unit(host);
             return unit != null && BuiltInHosts.drive(unit.kind()) && !world.controlReserved(host);
         }
-        return hostsController(r.device()) && !world.columnBoundary(host);
+        var device = r.device();
+        if (hostsController(device.control())) return !world.columnBoundary(host);
+        return hostWord(host) != null && hostWord(host).isEmpty();
+    }
+
+    /**
+     * What a heat side's or an in-line mover's screen shows of its own controller (brief 9; display data): null for a device of
+     * another kind (a valve's screen reads its own rule); "" where it may hold one now; {@code reserved} where a column or a ratio
+     * works it; {@code no_bypass} on an exchanger side with no bypass fitted.
+     */
+    String hostWord(long host) {
+        var r = world.registrations().get(host);
+        if (r == null) return null;
+        var device = r.device();
+        boolean heat = BuiltInHosts.heat(device.heat());
+        boolean mover = BuiltInHosts.mover(device.control(), !device.ports().isEmpty(), world.shafts().unitOf(host));
+        if (!heat && !mover) return ControlOutputs.noBypass(device) ? "no_bypass" : null;
+        return world.controlReserved(host) ? "reserved" : "";
     }
 
     /** The data port registered for an equipment host, or null. */
