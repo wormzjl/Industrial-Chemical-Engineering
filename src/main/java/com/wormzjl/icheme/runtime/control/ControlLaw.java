@@ -276,7 +276,11 @@ final class ControlLaw implements ProgramRun.Plant {
                 var write = plans.driveWrites(host).get(output);
                 yield write == null ? null : new ProgramRun.Put(output, write);
             }
-            case MOVER_RUN, MOVER_FLOW -> null;
+            // An in-line mover's handles (brief 9): the write its order came from.
+            case MOVER_RUN, MOVER_FLOW -> {
+                var write = plans.moverWrites(host).get(output);
+                yield write == null ? null : new ProgramRun.Put(output, write);
+            }
         };
     }
 
@@ -426,7 +430,11 @@ final class ControlLaw implements ProgramRun.Plant {
             // A shaft unit's handle: an order (brief 8), a run 1 or 0.
             case DRIVE_RUN, GENERATOR_RUN -> new Decision("CONTROLLING", output, new HandleWrite.Value(value != 0 ? 1 : 0));
             case DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_POWER -> new Decision("CONTROLLING", output, new HandleWrite.Value(value));
-            case MOVER_FLOW -> new Decision("CONTROLLING", output, new HandleWrite.Value(value));
+            // A set flow inside what the mover's own page admits (brief 9); one that is not finite orders nothing.
+            case MOVER_FLOW -> {
+                if (Double.isNaN(value)) throw new IllegalArgumentException("Invalid mover flow");
+                yield new Decision("CONTROLLING", output, new HandleWrite.Value(MoverOrder.admitted(value)));
+            }
             case MOVER_RUN -> new Decision("CONTROLLING", output, new HandleWrite.Value(value != 0 ? 1 : 0));
         };
     }

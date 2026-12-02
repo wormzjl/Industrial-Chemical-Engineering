@@ -23,6 +23,15 @@ final class ControlPlans {
     /** By shaft unit (brief 8): its handles' writes in the order written, and the order they give. */
     private Map<Long, Map<ControlOutput, HandleWrite>> driveWrites = Map.of();
     private Map<Long, DriveOrder> drivePlans = Map.of();
+    /** By in-line mover (brief 9): its handles' writes, and the order they give. */
+    private Map<Long, Map<ControlOutput, HandleWrite>> moverWrites = Map.of();
+    private Map<Long, MoverOrder> moverPlans = Map.of();
+    /**
+     * The movers whose order went since their island last dispatched: the island keeps the controls its last slice solved with
+     * (IslandCoordinator), so {@link #apply} puts each one's registration back once, and the shaft plans close it again where a
+     * failure or an empty store holds it.
+     */
+    private final Set<Long> moversReleased = new HashSet<>();
     /**
      * Each running box's handle writes from its last scan, in the boxes' id order (brief 4): a box scans when it is due, so
      * the plans are the union of every box's last writes, in that order (a later box's write of one handle replaces an
@@ -41,6 +50,8 @@ final class ControlPlans {
                 && refluxPlans.isEmpty()
                 && columnFeedPlans.isEmpty()
                 && drivePlans.isEmpty()
+                && moverPlans.isEmpty()
+                && moversReleased.isEmpty()
                 && boxes.isEmpty();
     }
 
@@ -145,6 +156,32 @@ final class ControlPlans {
         return new DriveOrder(running, mode, target);
     }
 
+    /** The order the last cadence planned for in-line mover {@code device}, or null: its own settings act (brief 9). */
+    MoverOrder mover(long device) {
+        return moverPlans.get(device);
+    }
+
+    /** The handle writes in-line mover {@code device}'s order came from; empty for none. */
+    Map<ControlOutput, HandleWrite> moverWrites(long device) {
+        return moverWrites.getOrDefault(device, Map.of());
+    }
+
+    /** The order an in-line mover's handle writes give (brief 9): its run where one is written (not 0: on), its set flow. */
+    static MoverOrder moverOrder(Map<ControlOutput, HandleWrite> writes) {
+        Boolean enabled = null;
+        double flow = Double.NaN;
+        for (var e : writes.entrySet()) {
+            double v = ((HandleWrite.Value) e.getValue()).value();
+            if (!Double.isFinite(v)) continue;
+            switch (e.getKey().kind()) {
+                case MOVER_RUN -> enabled = v != 0;
+                case MOVER_FLOW -> flow = v;
+                default -> throw new IllegalArgumentException("No mover order for " + e.getKey());
+            }
+        }
+        return new MoverOrder(enabled, flow);
+    }
+
     /** The feed rate the last cadence planned for column unit {@code unit}, mol/s, or null (W6.3). */
     Double columnFeed(long unit) {
         return columnFeedPlans.get(unit);
@@ -164,6 +201,7 @@ final class ControlPlans {
         var nextReflux = new HashMap<Long, Double>();
         var nextColumnFeed = new HashMap<Long, Double>();
         var nextDrive = new LinkedHashMap<Long, Map<ControlOutput, HandleWrite>>();
+        var nextMover = new LinkedHashMap<Long, Map<ControlOutput, HandleWrite>>();
         for (var e : next.entrySet()) {
             long host = e.getKey().host();
             switch (e.getValue()) {
@@ -176,8 +214,7 @@ final class ControlPlans {
                         case STILL_REFLUX -> nextReflux.put(host, value.value());
                         case DRIVE_RUN, DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_RUN, GENERATOR_POWER ->
                                 nextDrive.computeIfAbsent(host, h -> new LinkedHashMap<>()).put(e.getKey(), value);
-                        // Planned from brief 9 step 3.
-                        case MOVER_RUN, MOVER_FLOW -> {}
+                        case MOVER_RUN, MOVER_FLOW -> nextMover.computeIfAbsent(host, h -> new LinkedHashMap<>()).put(e.getKey(), value);
                         default -> throw new IllegalArgumentException("No value plan for " + e.getKey());
                     }
                 }
@@ -196,6 +233,15 @@ final class ControlPlans {
         var writes = new HashMap<Long, Map<ControlOutput, HandleWrite>>();
         nextDrive.forEach((unit, w) -> writes.put(unit, Collections.unmodifiableMap(w)));
         driveWrites = Map.copyOf(writes);
+        var nextMovers = new HashMap<Long, MoverOrder>();
+        nextMover.forEach((device, w) -> nextMovers.put(device, moverOrder(w)));
+        changed.addAll(changed(moverPlans, nextMovers));
+        for (long device : moverPlans.keySet()) if (!nextMovers.containsKey(device)) moversReleased.add(device);
+        moversReleased.removeAll(nextMovers.keySet());
+        moverPlans = Map.copyOf(nextMovers);
+        var moverWritten = new HashMap<Long, Map<ControlOutput, HandleWrite>>();
+        nextMover.forEach((device, w) -> moverWritten.put(device, Collections.unmodifiableMap(w)));
+        moverWrites = Map.copyOf(moverWritten);
         valvePlans = Map.copyOf(nextValves);
         heatPlans = Map.copyOf(nextHeat);
         firingPlans = Map.copyOf(nextFiring);
@@ -229,6 +275,14 @@ final class ControlPlans {
                 // The cadence's plan (a wired loop's), else the valve's own law where it has its signal, else bare: open.
                 var law = ValveSignal.slice(world, host, base, valvePlans.get(host));
                 if (!pipe.control().equals(law)) next = next.withControl(law);
+            }
+            // An in-line mover's order (brief 9) over its registration's own record; one whose order went takes its own record
+            // back once. The shaft plans follow (a failed or an unpowered pump closed): they win over the order.
+            if (record != null && (pipe.control() instanceof FlowControl.Pump || pipe.control() instanceof FlowControl.Compressor)) {
+                var order = moverPlans.get(host);
+                var own = record.device().control();
+                FlowControl stands = order != null ? order.over(own) : moversReleased.remove(host) ? own : null;
+                if (stands != null && !stands.equals(pipe.control())) next = next.withControl(stands);
             }
             if (pipe.heat() != null) {
                 long physical = pipe.id() - Long.MIN_VALUE / 2;

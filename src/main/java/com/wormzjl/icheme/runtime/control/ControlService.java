@@ -489,6 +489,11 @@ public final class ControlService {
         return plans.heat(side);
     }
 
+    /** The order a controller holds on in-line mover {@code device} (brief 9), or null: its own settings act. */
+    public com.wormzjl.icheme.runtime.fluid.MoverOrder moverOrder(long device) {
+        return plans.mover(device);
+    }
+
     /** A removed device: its bindings, and its own controller (brief 7: a built-in controller leaves with its host). */
     public void removeHost(long host) {
         hosts.removeHost(host);
@@ -1038,7 +1043,12 @@ public final class ControlService {
             boolean firing = setting.action() == ControlSettings.Action.INLET;
             var still = firing ? plans.firing(output) : plans.reflux(output);
             var drive = plans.driveWrites(output);
-            if (!drive.isEmpty()) {
+            var mover = plans.moverWrites(output);
+            if (!mover.isEmpty()) {
+                // An in-line mover's order (brief 9) stays as a valve's law does.
+                next.putAll(mover);
+                state += " · LAST SETPOINT";
+            } else if (!drive.isEmpty()) {
                 // A drive's order (brief 8) stays as a valve's law does.
                 next.putAll(drive);
                 state += " · LAST SETPOINT";

@@ -184,7 +184,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         runtime.coordinator().controls(g->controls().apply(g));
         instruments.reconcileLegacyValves();
         shafts=new ShaftTrains(topology,registry::owner,runtime.coordinator());runtime.coordinator().shafts(shafts);shafts.host(new ShaftHost());
-        electric=new ElectricStores(topology,registry::owner,runtime.coordinator(),()->new ElectricStores.Settings(IChemE.joulesPerFE(),IChemE.machinesNeedPower()));shafts.electric(electric);
+        electric=new ElectricStores(topology,registry::owner,runtime.coordinator(),()->new ElectricStores.Settings(IChemE.joulesPerFE(),IChemE.machinesNeedPower()));shafts.electric(electric);electric.designs(this::moverInForce);
         electric.supply(id->com.wormzjl.icheme.runtime.power.PowerNetwork.of(server).supplied(shafts.unit(id)));
         // A running column's members draw from their own stores and trains (W5 of batch 2026-11-10-column-failure-modes).
         columns.power(new ColumnPower(topology,electric,shafts));
@@ -245,7 +245,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // A control loop's planned column feed (W6.3): the control service's last cadence; the cycle takes it below the set rate.
         columns.feedPlans(unit->controls==null?Double.NaN:controls.columnFeed(unit));
         health=new MachineHealth(topology,registry::owner,runtime.coordinator(),id->MachineHealth.tracked(topology.active().get(id))
-                || MachineHealth.turbineFuel(topology.active().get(id)) && shafts.primeMovers().gasTurbineFuel(id),id->{var r=topology.active().get(id);return r==null?null:r.device().control();},IChemE::wearSettings,IChemE::integritySettings);shafts.health(health);
+                || MachineHealth.turbineFuel(topology.active().get(id)) && shafts.primeMovers().gasTurbineFuel(id),this::moverInForce,IChemE::wearSettings,IChemE::integritySettings);shafts.health(health);
         // The walls of constructed equipment (batch 2026-11-16-fouling-corrosion, WP2): booked at the health's cadence.
         integrity=new Integrity(topology,registry::owner,runtime.coordinator(),health,IChemE::integritySettings,new IntegrityHost(corrosionStandards(catalog,model)));shafts.integrity(integrity);
         desalters.operation().integrity(integrity);
@@ -2283,6 +2283,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         }
         runtime.coordinator().operations(next);
     }
+    /** Device {@code id}'s registered control as it stands in force: a controller's order over an in-line mover's (brief 9), else its own. */
+    com.wormzjl.icheme.science.fluid.network.FlowControl moverInForce(long id){var r=topology.active().get(id);if(r==null)return null;var order=controls==null?null:controls.moverOrder(id);return order==null?r.device().control():order.over(r.device().control());}
     /** Fitted side {@code id}'s bypass controller: a controller's order where one holds the side (control system brief 9), else its own trim. */
     private com.wormzjl.icheme.science.fluid.network.HeatControl trimControl(long id,HeatUnit heat){var order=controls==null?null:controls.heatOrder(id);return order==null?heat.trimController():order.trim(heat);}
     /** The status a side's lines add (W8), ending in " / ", or nothing for a side without lines. */
