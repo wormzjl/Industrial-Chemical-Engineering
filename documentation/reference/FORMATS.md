@@ -52,7 +52,7 @@ Every payload registrar of the mod carries one version, [`network/NetworkProtoco
 
 | Registrar | Value | Declared at | Read by |
 |---|---|---|---|
-| Fluid menu, edits, tank watch, converter view, conversion rules sync | `icheme-31` (was `fluid-24`) | `NetworkProtocol#VERSION` | `FluidNetwork.register` |
+| Fluid menu, edits, tank watch, converter view, conversion rules sync (batch 2026-12-01-control-system brief 12 added `sensor_channels` and the live data's `analysers`, a composition sensor's cards, within the batch's `icheme-31`) | `icheme-31` (was `fluid-24`) | `NetworkProtocol#VERSION` | `FluidNetwork.register` |
 | Sight glass watch and display | `icheme-31` (was `sight-glass-3`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
 | Mover and driver watches | `icheme-31` (was `mover-4`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |
 | Flare display | `icheme-31` (was `flare-2`) | `NetworkProtocol#VERSION` | `FluidNetwork.registerDisplays` |

@@ -729,6 +729,20 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   pointer off the plot; Remove's row stands on a faint accent band. Every step's picks ran recorded and saved
   (private map, runs 0 to 9; the last, 28 classes, all passing); no final lane, no dev client.
 
+- 2026-12-02 (the `control-build` thread's own line): brief 12 (the composition sensor's page, from sheet 14) built
+  on `claude/control-build-2a0bee`, one commit a step, after brief 11's follow-up `a730f5be1` (`TrendStore.prepare`
+  keeps its rings; `DcsColumns.WELL_W` 12: a table's last text pixel 3 px inside its glass at 624x344 and 464x254,
+  *measured*). `8e850a3ce` the card (`CompositionCard` on the live data's `analysers`, null without a composition
+  sensor; `PartialVolumes.Cache` shared by the channels and the card) and `sensor_channels` with its refusals;
+  `54128ce72` `AnalyserColumns` and its gates; `691d2ab27` the screen (`AnalyserPage`, the tab, the draft, Apply
+  pending, the basis keys, the tour `fluid_device.analyser`); `b0638dbe9` the sheets (`AnalyserSheets`: 464x254,
+  320x240, light and dark, looked at), from which NO FLOW moved above the card's header and a channel's words start
+  with a capital; this line and the code guide. Test-only fixes `daae3ba45`, `7e4bc36d2` and the tour lines
+  `8df8d69a6`. Departures from sheet 14: a drum's tabs are Overview, Datasheet, Analyser (the sheet's Composition
+  tab is a generator's page); the basis keys replace the unit keys on this page; NO FLOW above the header; a
+  channel not set shows its meter with a dash. Every step's picks ran recorded and saved (private map, runs 0 to 6).
+  No final lane, no dev client.
+
 - 2026-12-02, 12:35: brief 11 reviewed by the main thread (the facts, the service and `TrendStore` diff read;
   the Trends sheets looked at, 624x344 and 464x254) and merged into the batch branch (`ae2c0ec02`, branch head
   `ef11f97c3`); no change asked before the merge. *Read*: the cadence brings the rings in line with the facts,
@@ -758,6 +772,10 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   sized to their texts at the smallest window; the thirds' marks in min and s; the eight colours past sheet 13's four
   (lime, pale yellow, tan, periwinkle). A table's text may end on its glass's last pixel at 624x344 (the well inside
   is 4 px narrower than `DcsColumns.tableWidth` assumes; brief 10's Tags table too): *read* on the renders.
+- The composition sensor's page (brief 12, on `claude/control-build-2a0bee`): nothing run in a world or a client;
+  the screen's presses, draft and pending state are compiled and drawn by the tool, not tested in a game. A pipe
+  host holds one sensor (the occupied rule), so the sensor chooser shows only where a host carries two cards.
+  Open to veto: the tab's place (after Datasheet, before a host's Control and Program); NO FLOW above the header.
 
 - Every decision D1 to D9 has the owner's word (2026-12-01; the plan's section 15). From them, still to do: the worked
   cases from real practice (D6) in the tutorial chapter (the DCS's Trends page, D9, is brief 11).
