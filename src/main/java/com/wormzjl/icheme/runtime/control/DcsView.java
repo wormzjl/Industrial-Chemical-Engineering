@@ -48,9 +48,9 @@ public final class DcsView {
             this.per = per;
         }
 
-        /** The span in seconds of play: its samples times a cadence's {@code ControlService.CADENCE} ticks of 0.05 s. */
+        /** The span in seconds of play: its samples times a cadence of {@code ControlService.CADENCE} online ticks. */
         public int seconds() {
-            return points * per * ControlService.CADENCE / 20;
+            return (int) Math.round(com.wormzjl.icheme.science.fluid.SimulationTime.playSeconds(points * per * ControlService.CADENCE));
         }
 
         /** The span of ordinal {@code ordinal}; anything else reads as 5 minutes. */

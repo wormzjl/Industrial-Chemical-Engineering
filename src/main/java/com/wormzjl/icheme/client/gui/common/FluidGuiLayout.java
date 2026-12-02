@@ -57,8 +57,9 @@ public final class FluidGuiLayout {
         if(width<300)throw new IllegalArgumentException("Fluid GUI width below minimum");
         return Math.clamp(width*3/8,120,190);
     }
+    /** {@code count} tabs (at most 5: the DCS console's) sharing the width from x 10, each at most 130 wide. */
     public static List<Slot> tabs(int width,int count) {
-        if(width<300||count<1||count>4)throw new IllegalArgumentException("Invalid fluid tabs");
+        if(width<300||count<1||count>5)throw new IllegalArgumentException("Invalid fluid tabs");
         int size=Math.min(130,(width-20-6*(count-1))/count);var slots=new ArrayList<Slot>();
         for(int i=0;i<count;i++)slots.add(new Slot(10+i*(size+6),size));
         return List.copyOf(slots);
