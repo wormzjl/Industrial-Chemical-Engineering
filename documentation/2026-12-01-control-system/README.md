@@ -677,6 +677,24 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   Left for brief 11's start: the Tags table's ID column takes the width of the longest ID on the page, so one
   heat side's label (`HX-0104 / SHELL`) wraps every name at 464x254.
 
+- 2026-12-02, 12:11: owner, "For the DCS, I want something like the simulator flowsheet and you can click each
+  equipment/instrument to view/change its parameters". A new page of the console, **Flowsheet**, its first tab.
+  *Read*: the simulator's sheet is drawn by classes with no Minecraft class (`client/gui/flowsheet/SheetLayout`,
+  `SheetPainter`, `SheetView`, the symbols of `Symbol`) from a `Flowsheet` of units at places and streams between
+  ports, so a plant built in the world can be drawn by the same code once the server gives it as such a sheet.
+  Design sheet 16 (`ControlPrototypes.flowsheetSheets`, `-Donly=flowsheet`; `16-dcs-flowsheet.png`,
+  `16-dcs-flowsheet-pump.png`, `16-dcs-flowsheet-464x254.png`), drawn through the shipped layout and painter on
+  the bundled crude unit example standing in for a built plant; nothing built. The main thread's choices on it,
+  open to the owner: (1) only what the console's data cables reach is drawn and can be changed (owner, D7); a
+  pipe run between two reached equipment is a stream; (2) an instrument is a round bubble with its value, a
+  controller a square one with dashed signal lines to what it moves, an alarm red on its instrument, an
+  equipment's state beside its tag; (3) one press picks and shows a panel beside the sheet (readings, the values
+  a player may set, who holds them), Open page shows the equipment's own screen with a key back; a change is the
+  queued edit the equipment's own page sends, the console still runs nothing; (4) each equipment is placed from
+  where it stands in the world and a player may drag it, the places saved on the console (an appended fact).
+  *Candidate*, to read before the brief: the streams from `PhysicalFluidTopology`'s nodes and links with the
+  pipe devices contracted; a device menu valid from a console (today's menus are valid at the block).
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
