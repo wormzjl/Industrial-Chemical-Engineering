@@ -111,14 +111,15 @@ public final class AnalyserColumns {
         return String.join("\n", parts);
     }
 
-    /** A channel in words: "Toluene in the oil, by volume", "Gas share of all, by mass", "Water cut, by volume". */
+    /** A channel in words, a capital first: "Toluene in the oil, by volume", "Gas share of all, by mass", "Water cut, by volume". */
     public static String words(Sensor.Channel c, Function<String, String> names, HeatControlColumn.Texts t) {
         String basis = t.get(KEY + "basis." + c.basis().name().toLowerCase(Locale.ROOT));
-        return switch (c.subject()) {
+        String words = switch (c.subject()) {
             case COMPOUND -> t.get(KEY + "words.compound", names.apply(c.compound()), t.get(KEY + "in." + c.phase().name().toLowerCase(Locale.ROOT)), basis);
             case PHASE -> t.get(KEY + "words.share", t.get(KEY + "phase." + c.phase().name().toLowerCase(Locale.ROOT)), basis);
             case WATER_CUT -> t.get(KEY + "words.cut", basis);
         };
+        return words.isEmpty() ? words : Character.toUpperCase(words.charAt(0)) + words.substring(1);
     }
 
     /** A fraction as the page writes it, value and unit: per cent, ppm below 0.1 %; "—" with no unit where there is none. */
@@ -159,8 +160,8 @@ public final class AnalyserColumns {
     /**
      * The card's table, {@code width} wide, in basis {@code basis}: the header Compound, Oil, Water, Gas, ruled under; a
      * compound a row (its name wrapped in its column, its cells on its first line, right-aligned); "Share of all"; "Water
-     * cut" under the Water column; then the basis's note (by volume: at the tap's conditions) and, for a pipe without flow,
-     * NO FLOW. Where a name's word is wider than its column the name stands on its own line across the glass and its cells
+     * cut" under the Water column; then the basis's note (by volume: at the tap's conditions). A pipe without flow has NO
+     * FLOW above the header, where it shows before any scroll. Where a name's word is wider than its column the name stands on its own line across the glass and its cells
      * on the next. Entries: compounds 0 to n-1, the shares n, the water cut n+1. No text is cut.
      */
     public static Card card(@Nullable CompositionCard card, Sensor.Basis basis, Function<String, String> names, int width, Measure m,
@@ -171,6 +172,8 @@ public final class AnalyserColumns {
         int column = rights[0] - num - space - left;
         var lines = new ArrayList<DcsColumns.Line>();
         var firsts = new ArrayList<Integer>();
+        if (card != null && card.availability().equals("NO_FLOW"))
+            for (var part : m.wrap(t.get(KEY + "no_flow"), right - left)) lines.add(new DcsColumns.Line(List.of(new DcsColumns.Cell(part, left, Palette.WARN)), -1, false));
         String compound = t.get(KEY + "column.compound");
         boolean stacked = column < Math.max(40, m.width(compound));
         var labels = new ArrayList<String>();
@@ -212,8 +215,6 @@ public final class AnalyserColumns {
         String note = card == null || card.availability().equals("UNAVAILABLE") ? t.get(KEY + "none")
                 : t.get(KEY + "note." + basis.name().toLowerCase(Locale.ROOT));
         for (var part : m.wrap(note, right - left)) lines.add(new DcsColumns.Line(List.of(new DcsColumns.Cell(part, left, Palette.MUTED)), -1, false));
-        if (card != null && card.availability().equals("NO_FLOW"))
-            for (var part : m.wrap(t.get(KEY + "no_flow"), right - left)) lines.add(new DcsColumns.Line(List.of(new DcsColumns.Cell(part, left, Palette.WARN)), -1, false));
         return new Card(new DcsColumns.Table(lines, stacked, width), rights, num, List.copyOf(firsts));
     }
 

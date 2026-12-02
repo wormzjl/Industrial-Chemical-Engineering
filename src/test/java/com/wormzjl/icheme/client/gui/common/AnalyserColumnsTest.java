@@ -108,7 +108,7 @@ class AnalyserColumnsTest {
     @Test
     void theWordsAndTheNumbersAreWrittenOut() {
         var texts = new HeatControlColumnTest.Recording("gui.icheme.");
-        assertEquals("toluene in the oil, by volume", AnalyserColumns.words(TOLUENE_OIL, NAMES, texts));
+        assertEquals("Toluene in the oil, by volume", AnalyserColumns.words(TOLUENE_OIL, NAMES, texts), "a capital first, whatever the compound's name");
         assertEquals("Water cut, by volume", AnalyserColumns.words(CUT, NAMES, texts));
         assertEquals("Gas share of all, by mass", AnalyserColumns.words(GAS, NAMES, texts));
         assertArrayEquals(new String[]{"12.4", "%"}, AnalyserColumns.reading(.124));
@@ -244,7 +244,8 @@ class AnalyserColumnsTest {
         for (var line : wide.table().lines()) for (var cell : line.cells()) all.append('|').append(cell.text());
         assertTrue(all.toString().contains("|0.42") && all.toString().contains(texts.get("fluid.analyser.note.volume")), all.toString());
         var stopped = AnalyserColumns.card(card("NO_FLOW"), Sensor.Basis.MASS, NAMES, 300, M, texts);
-        assertEquals(Palette.WARN, stopped.table().lines().getLast().cells().getFirst().colour(), "NO FLOW in the warning tone");
+        assertEquals(Palette.WARN, stopped.table().lines().getFirst().cells().getFirst().colour(), "NO FLOW in the warning tone, above the header");
+        assertTrue(stopped.table().lines().get(1).header() || stopped.table().lines().get(2).header());
         var none = AnalyserColumns.card(null, Sensor.Basis.MASS, NAMES, 300, M, texts);
         assertEquals(texts.get("fluid.analyser.none"), none.table().lines().getLast().cells().getFirst().text());
         assertNull(AnalyserColumns.pickAt(none, null, 150, 20));
