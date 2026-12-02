@@ -986,6 +986,22 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   `b8bc57fb2`, a drawing scene a size). The capacity of 60 s of rated power a size was not asked again and stays a
   proposal.
 
+- 2026-12-02, 20:35: brief 18 written, not sent: the substation's registration and its logic from one
+  power socket (`tmp/control-briefs/BRIEF-18.md` in the main thread's worktree; number 17 is kept for the
+  set-point handles). It replaces plan section 10. The design, the main thread's, open to the owner's veto: a
+  ledger unit of its own with one two-way electric store (in and out each limited to the rated power a tick,
+  D4); the power grid moves energy in three passes a circuit (producers to consumers, the surplus to buffers,
+  buffers to the consumers still short; never buffer to buffer), which also ends two two-way blocks of other
+  mods passing FE to each other (*read*, `PowerGrid.tick`); the tags `charge` and `electric_power` and the
+  alarms `NO_POWER`, `LEVEL_LOW`, `OVER_CAPACITY` on its data socket; no dispatch or shedding program in it: a
+  control box holds the charge through a generator's power handle, a rule block sheds a motor. *Read*
+  (`ElectricStores.feJoules`, `Store.capacity`): every store is sized in play time and one FE carries
+  `joulesPerFE` times the time factor, so the first proposal, 60 s of process time, was 15 s of play at the
+  default factor 4, less than a fan's own store (40 s). Proposed instead: 5 min of play at rated power (1 MW
+  holds 1,200 MJ and 630 MW holds 756 GJ at factor 4; 1.2e8 and 7.56e10 FE, the sizes from 40 MW up read
+  clamped at 2.1e9 FE by another mod's block). The capacity is the owner's to decide; step 3 waits for it.
+  A new facts section for the unit means a schema number or an appended section, and a corpus image.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
