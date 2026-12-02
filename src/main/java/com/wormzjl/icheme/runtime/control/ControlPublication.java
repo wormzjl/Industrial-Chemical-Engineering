@@ -10,6 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
 
 import java.util.*;
+import org.jetbrains.annotations.Nullable;
 import java.util.function.Predicate;
 
 /**
@@ -19,7 +20,8 @@ import java.util.function.Predicate;
  */
 final class ControlPublication {
     /** A cached publication; a console's plotted histories copied at its cadence with the online tick of their newest sample (brief 11). */
-    private record Published(CompoundTag view, long topology, Map<Long, byte[]> columns, Map<UUID, float[]> history, long trendTick) {}
+    /** A console's snapshot with what its pages read: the topology it was built at, the columns' views, the trend histories, and its plant sheet (null for none). */
+    private record Published(CompoundTag view, long topology, Map<Long, byte[]> columns, Map<UUID, float[]> history, long trendTick, @Nullable PlantSheet sheet) {}
 
     private final FluidWorldAuthority world;
     private final ControlFacts facts;
@@ -116,6 +118,62 @@ final class ControlPublication {
         return list;
     }
 
+    /**
+     * The Outputs rows of handles {@code offered} (brief 14, 6.4): each its {@code kind}, and its {@code word}: {@code held} with
+     * the holder's bubble key ({@code holder}, its id) and ID ({@code holderId}, by {@code names}); else {@code worked} (column,
+     * ratio) where something works it; else {@code hand} (its own setting acts).
+     */
+    static ListTag outputRows(List<ControlOutput> offered, Map<ControlService.Claim, ControlFacts.Panel> holders,
+                              java.util.function.Function<ControlFacts.Panel, String> names, String worked) {
+        var list = new ListTag();
+        for (var output : offered) {
+            var tag = new CompoundTag();
+            tag.putString("kind", output.kind().name());
+            var holder = holders.get(ControlService.Claim.of(output));
+            if (holder != null) {
+                tag.putString("word", "held");
+                tag.putString("holder", holder.id().toString());
+                tag.putString("holderId", names.apply(holder));
+            } else tag.putString("word", worked == null || worked.isEmpty() ? "hand" : worked);
+            list.add(tag);
+        }
+        return list;
+    }
+
+    /**
+     * The picked equipment's Outputs rows from the cached {@code hostOutputs} (brief 14): tile {@code key}'s hosts', or its part
+     * {@code slot}'s devices'; null with nothing picked or a tile the sheet does not draw.
+     */
+    static @Nullable ListTag pickOutputs(CompoundTag hostOutputs, @Nullable PlantSheet sheet, String key, String slot) {
+        var devices = pickedDevices(sheet, key, slot);
+        if (devices == null) return null;
+        var out = new ListTag();
+        for (long h : devices)
+            for (var row : hostOutputs.getList(Long.toString(h), Tag.TAG_COMPOUND)) {
+                var copy = ((CompoundTag) row).copy();
+                copy.putLong("host", h);
+                out.add(copy);
+            }
+        return out;
+    }
+
+    /** The picked equipment's devices: tile {@code key}'s hosts, or its part {@code slot}'s; null with nothing picked or not drawn. */
+    static @Nullable List<Long> pickedDevices(@Nullable PlantSheet sheet, String key, String slot) {
+        if (sheet == null || key == null || key.isEmpty()) return null;
+        for (var t : sheet.tiles()) {
+            if (!t.key().equals(key)) continue;
+            if (slot == null || slot.isEmpty()) return t.hosts();
+            for (var p : t.parts()) if ((p.part() + ":" + p.index()).equals(slot)) return p.devices();
+            return null;
+        }
+        return null;
+    }
+
+    /** A controller's ID as its bubble shows it: a built-in controller's its host's label, a box's {@link #controllerId}. */
+    String bubbleId(ControlFacts.Panel p) {
+        return p.hosted() ? label(p.host()) : controllerId(p.id());
+    }
+
     /** Who holds handle {@code output}: {@code holder} null HAND, its host's own built-in controller AUTO, else REMOTE. */
     static String mode(ControlOutput output, ControlFacts.Panel holder) {
         if (holder == null) return "HAND";
@@ -145,6 +203,12 @@ final class ControlPublication {
         status.put(panel, state);
     }
 
+    /** The plant sheet console {@code panel} last published (null for none): what its Open page may open (brief 14, 6.2). */
+    @Nullable PlantSheet sheet(UUID panel) {
+        var cached = published.get(panel);
+        return cached == null ? null : cached.sheet();
+    }
+
     /** Forgets a removed controller's status and cached publication. */
     void forget(UUID panel) {
         status.remove(panel);
@@ -167,7 +231,9 @@ final class ControlPublication {
                 var previous = published.get(owner);
                 long topology = facts.topologyRevision();
                 var selected = previous != null && previous.topology() == topology ? previous.columns() : new HashMap<Long, byte[]>();
-                published.put(owner, new Published(snapshot(owner, sensors, readings), topology, selected, trends.histories(owner), trends.newest(owner)));
+                var view = snapshot(owner, sensors, readings);
+                var plant = plants.get(owner);
+                published.put(owner, new Published(view, topology, selected, trends.histories(owner), trends.newest(owner), plant == null ? null : plant.sheet()));
             }
             var current = published.get(owner);
             if (menu.column() > 0) updateColumnView(current, menu.column());
@@ -305,6 +371,20 @@ final class ControlPublication {
                     trend.putUUID("pick", pick);
                     view.put("pickTrend", trend);
                 }
+            }
+            // The picked equipment's own channels and the instruments on it (5.4), from the Tags rows, while one is picked.
+            if (!menu.pickTile().isEmpty() && cached.sheet() != null) {
+                var picked = PlantReadings.of(cached.sheet(), menu.pickTile(), menu.pickSlot(), root.getList("tags", Tag.TAG_COMPOUND));
+                if (picked != null) view.put("pickReadings", picked);
+            }
+            // Who holds each value a controller may set on it (brief 14, 6.4), from the cached rows, while one is picked.
+            var outputs = pickOutputs(root.getCompound("hostOutputs"), cached.sheet(), menu.pickTile(), menu.pickSlot());
+            if (outputs != null) view.put("pickOutputs", outputs);
+            var devices = pickedDevices(cached.sheet(), menu.pickTile(), menu.pickSlot());
+            if (devices != null) {
+                var add = new ArrayList<Long>();
+                for (long h : root.getLongArray("hostAdd")) if (devices.contains(h)) add.add(h);
+                view.putLongArray("pickAdd", add);
             }
         }
         // A console's Tags page (brief 10): filtered and paged here from the cached list, only while the page is shown, or while
@@ -460,6 +540,9 @@ final class ControlPublication {
         var location = new CompoundTag();
         sensorLocation(location, s);
         if (location.contains("equipment", Tag.TAG_LONG)) tag.putString("on", label(location.getLong("equipment")));
+        // Where it reads (brief 13: the Flowsheet's picked equipment lists its own channels by these).
+        tag.putLong("host", s.key().host());
+        tag.putString("channel", s.key().mount());
         return tag;
     }
 
@@ -667,6 +750,22 @@ final class ControlPublication {
             root.put("plant", sheet.save());
             // What the cached sheet does not hold, each publication: the movers' state words and the structures' names.
             root.put("tileWords", PlantSources.words(world, hosts, sheet));
+            // Who holds each handle of every drawn host (brief 14, 6.4), so a replay reads the picked equipment's from the cache.
+            var hostOutputs = new CompoundTag();
+            var hostAdd = new ArrayList<Long>();
+            for (var t : sheet.tiles()) {
+                var drawn = new ArrayList<>(t.hosts());
+                for (var part : t.parts()) drawn.addAll(part.devices());
+                for (long h : drawn) {
+                    if (hostOutputs.contains(Long.toString(h)) || hostAdd.contains(h)) continue;
+                    var offered = ControlOutputs.offered(world, hosts, h);
+                    if (!offered.isEmpty()) hostOutputs.put(Long.toString(h), outputRows(offered, holders, this::bubbleId, hosts.workedBy(h)));
+                    // A host that may hold its own controller and has none: the panel's Add controller.
+                    if (hosts.hostsController(h) && facts.panel(ControlFacts.hosted(h)) == null) hostAdd.add(h);
+                }
+            }
+            root.put("hostOutputs", hostOutputs);
+            root.putLongArray("hostAdd", hostAdd);
             // The drawn instruments' values, every publication.
             var values = new ListTag();
             for (var b : sheet.bubbles()) {

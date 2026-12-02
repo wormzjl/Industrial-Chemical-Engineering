@@ -97,9 +97,10 @@ class PlantBubblesTest {
     }
 
     @Test
-    void theBrowseCarriesThePickedReading() {
+    void theBrowseCarriesThePickedReadingAndEquipment() {
         var pick = new UUID(3, 4);
-        for (var sent : List.of(new ControlNetwork.Browse(7, 0, 0, 5, 0, "", 0, 1, false, pick), new ControlNetwork.Browse(7, 0, 0, 5, 0, "", 0, 1, false, null))) {
+        for (var sent : List.of(new ControlNetwork.Browse(7, 0, 0, 5, 0, "", 0, 1, false, pick, "", ""),
+                new ControlNetwork.Browse(7, 0, 0, 5, 0, "", 0, 1, false, null, "1,2,3", "reflux_valve:0"))) {
             var buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
             ControlNetwork.Browse.CODEC.encode(buf, sent);
             assertEquals(sent, ControlNetwork.Browse.CODEC.decode(buf));

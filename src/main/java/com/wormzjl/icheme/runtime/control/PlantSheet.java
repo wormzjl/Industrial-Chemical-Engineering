@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.Port;
 import com.wormzjl.icheme.science.flowsheet.UnitTypes;
 import com.wormzjl.icheme.science.flowsheet.sizing.UnitType;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -329,9 +330,32 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
             return new Chain(from, to, List.of(), Double.NaN);
         }
 
+        /**
+         * The tees joined, through tees alone, to at least one drawn tile: an island is the whole connected network, and a tee among
+         * devices the console does not reach is not drawn (nor counted in {@code hidden}).
+         */
+        static Set<Integer> joined(List<Chain> chains) {
+            var links = new HashMap<Integer, List<Integer>>();
+            var seen = new HashSet<Integer>();
+            var queue = new ArrayDeque<Integer>();
+            for (var c : chains) {
+                if (c.a().key() != null && Objects.equals(c.a().key(), c.b().key())) continue;
+                int ta = c.a().tee(), tb = c.b().tee();
+                if (ta >= 0 && tb >= 0) {
+                    links.computeIfAbsent(ta, k -> new ArrayList<>()).add(tb);
+                    links.computeIfAbsent(tb, k -> new ArrayList<>()).add(ta);
+                } else if (ta >= 0 && c.b().key() != null && seen.add(ta)) queue.add(ta);
+                else if (tb >= 0 && c.a().key() != null && seen.add(tb)) queue.add(tb);
+            }
+            while (!queue.isEmpty())
+                for (int next : links.getOrDefault(queue.remove(), List.of())) if (seen.add(next)) queue.add(next);
+            return seen;
+        }
+
         void emit(List<Node> nodes, List<Chain> chains) {
             var slotOf = new HashMap<Long, String>();
             for (var n : nodes) if (n.slot() != null) slotOf.putIfAbsent(n.id(), n.slot());
+            var joined = joined(chains);
             var directed = new ArrayList<Chain>();
             for (var c : chains) {
                 // A run inside one tile is no stream: a column's footprint, a heater's crossover, a valve's two ends.
@@ -341,6 +365,8 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                                 slotOf.getOrDefault(c.b().node(), "")));
                     continue;
                 }
+                // A run at a tee no drawn tile reaches through tees: neither drawn nor counted.
+                if (c.a().tee() >= 0 && !joined.contains(c.a().tee()) || c.b().tee() >= 0 && !joined.contains(c.b().tee())) continue;
                 // A tile met at no model port: the stream ends open there.
                 if (c.a().key() != null && c.a().port() == null) c = new Chain(new Raw(null, null, "", -1), c.b(), c.pipes(), c.flow());
                 if (c.b().key() != null && c.b().port() == null) c = new Chain(c.a(), new Raw(null, null, "", -1), c.pipes(), c.flow());
@@ -638,6 +664,11 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
 
         public int builds() {
             return builds;
+        }
+
+        /** The sheet last built. */
+        public PlantSheet sheet() {
+            return sheet;
         }
     }
 }

@@ -474,6 +474,34 @@ public final class ControlService {
     }
 
     /**
+     * A console's Open page (brief 14, 6.2, {@code control_console_open}): tile {@code tile} (and {@code part}) of the plant sheet
+     * the console last published opens the equipment's own page, as its block opens it, over the console's data cable; checked at
+     * receipt, nothing queued. A refusal is the console's answer to {@code sequence}, a line on its status line. A menu change: no
+     * process update.
+     */
+    public void consoleOpen(net.minecraft.server.level.ServerPlayer player, ControlPanelMenu menu, long sequence, String tile, String part, int unit) {
+        var target = ConsoleOpens.target(publication.sheet(menu.panel()), tile, part, unit, h -> hosts.columnMaster(h) != null || hosts.converter(h));
+        String refusal = target.refusal() != null ? target.refusal() : ConsoleOpens.open(world, player, target.device());
+        if (refusal != null && menu.commands().begin(sequence)) menu.commands().answer(sequence, -1, refusal);
+    }
+
+    /**
+     * A console's Add controller (brief 14, 6.4, {@code control_console_controller}): drawn host {@code host} that may hold one and
+     * has none gets its own controller, made as {@link #openHosted} makes it (disabled, the simple form, acting on its host); the
+     * next view shows it. A second press finds it there and makes no second. A refusal is the answer to {@code sequence}.
+     */
+    public void consoleController(ControlPanelMenu menu, long sequence, long host) {
+        String refusal = ConsoleOpens.controller(publication.sheet(menu.panel()), host, menu.canEdit(), hosts.hostsController(host));
+        if (refusal == null) {
+            var r = world.registrations().get(host);
+            var at = r != null ? r.device().position() : world.shafts().unit(host) != null ? world.shafts().unit(host).position() : null;
+            if (at == null || hostedPanel(facts, host, true, at.dimension(), new net.minecraft.core.BlockPos(at.x(), at.y(), at.z())) == null)
+                refusal = ConsoleOpens.GONE;
+        }
+        if (refusal != null && menu.commands().begin(sequence)) menu.commands().answer(sequence, -1, refusal);
+    }
+
+    /**
      * Host {@code host}'s own panel in {@code facts}, made where absent with default settings acting on its host; null where a
      * device of control {@code control} may not hold one ({@link ControlHosts#hostsController(Object)}).
      */
@@ -792,9 +820,10 @@ public final class ControlService {
      * whether its picker is open (brief 11); then a replay of cached data.
      */
     public void browse(ControlPanelMenu menu, int controllers, int devices, DcsView.Tab tab, DcsView.TagKind kind, String find, int tagPage,
-                       DcsView.Span span, boolean picking, UUID pick) {
+                       DcsView.Span span, boolean picking, UUID pick, String pickTile, String pickSlot) {
         menu.browse(controllers, devices);
         menu.dcs(tab, kind, find, tagPage, span, picking, pick);
+        menu.pickEquipment(pickTile, pickSlot);
         publication.replay(menu);
     }
 

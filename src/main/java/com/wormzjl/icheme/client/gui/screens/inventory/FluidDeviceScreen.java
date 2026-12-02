@@ -50,7 +50,11 @@ import java.util.*;
 import static com.wormzjl.icheme.client.gui.common.ProcessUi.*;
 
 /** Shared process controls and phase tables. Opening replays the last published snapshot; new state follows engine buckets. */
-public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDeviceMenu> {
+public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDeviceMenu> implements com.wormzjl.icheme.client.gui.control.ConsoleReturn.Keeps {
+    /** A device's page keeps the console it was opened from (brief 14, 6.3). */
+    @Override public boolean keepsConsoleReturn(){return true;}
+    /** Back to console's left edge where it stands on the notice row (the footer had no room), else past the screen: the notice stops short of it. */
+    private int backLeft=Integer.MAX_VALUE;
     private final Map<String,NumericDraft> fields=new LinkedHashMap<>();
     private final Map<String,EditBox> editors=new LinkedHashMap<>();
     private final List<Label> labels=new ArrayList<>();
@@ -799,6 +803,13 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var namePlace=strip().name();if(names()&&namePlace!=null)nameBox(namePlace);
         var footer=FluidGuiLayout.footer(imageWidth);int by=imageHeight-27;
         var close=footer.get(0);doorAction("close",close.x(),by,close.width(),this::onClose);
+        // Back to console (brief 14, 6.3): in the footer's gap between the push slots and the display keys, else on the row above.
+        var consoleAt=com.wormzjl.icheme.client.gui.control.ConsoleReturn.console();backLeft=Integer.MAX_VALUE;
+        if(consoleAt!=null){String text=Component.translatable("gui.icheme.control.console.back").getString();
+            var at=FluidGuiLayout.back(imageWidth,imageHeight,footer.get(1).x()+footer.get(1).width()+6,footer.get(2).x()-6,font.width(text));
+            if(at.y()!=by)backLeft=at.x();
+            doorButton(text,at.x(),at.y(),at.w(),()->com.wormzjl.icheme.network.ControlNetwork.consoleBack(consoleAt))
+                .setTooltip(Tooltip.create(Component.translatable("gui.icheme.control.console.back.hint")));}
         // The basis and the units are display keys on their strip (renderBg): they change what the screen shows, not the
         // plant. Each shows its value alone; its hover says what it switches.
         if(page==Page.ANALYSER)analyserKeys(footer,by);else{
@@ -1132,7 +1143,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         String waiting=pending.isEmpty()?"":tr("pending_count",pending.size());
         String notice=message.isBlank()?waiting:waiting.isBlank()?message:waiting+" · "+message;
         int noticeX=copies()&&hasApply()?FluidGuiLayout.copy(imageWidth,imageHeight,true).right()+6:10;
-        if(!notice.isBlank())doorText(canvas,skin,notice,noticeX,imageHeight-42,WARN,imageWidth-noticeX-10);
+        if(!notice.isBlank())doorText(canvas,skin,notice,noticeX,imageHeight-42,WARN,Math.min(imageWidth-10,backLeft-6)-noticeX);
         if(!outcomes.isEmpty()&&hoverX>=noticeX&&hoverY>=imageHeight-45&&hoverY<imageHeight-31){
             hovered=waiting.isBlank()?String.join("\n",outcomes):waiting+"\n"+String.join("\n",outcomes);
         }

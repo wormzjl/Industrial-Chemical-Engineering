@@ -27,6 +27,18 @@ public final class SheetView {
         return zoom;
     }
 
+    /** The view's zoom and offsets, {zoom, x, y}: what a console keeps of its Flowsheet view (control system brief 14, 6.3). */
+    public double[] state() {
+        return new double[]{zoom, x, y};
+    }
+
+    /** Puts the view back as {@link #state} gave it, the zoom within its bounds. */
+    public void restore(double zoom, double x, double y) {
+        this.zoom = Math.clamp(zoom, LEAST, MOST);
+        this.x = x;
+        this.y = y;
+    }
+
     public double canvasX(double designX) {
         return box.x() + x + designX * zoom;
     }

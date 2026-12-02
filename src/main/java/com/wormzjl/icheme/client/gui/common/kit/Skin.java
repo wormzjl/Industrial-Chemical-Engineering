@@ -225,6 +225,11 @@ public interface Skin {
         return new Rect(r.x() + 5, r.y() + 3, r.w() - 8, r.h() - 5);
     }
 
+    /** The colour of the glass {@link #well} draws (what a text's backing on a drawing there takes). */
+    default int glass() {
+        return Palette.BG;
+    }
+
     default void vDivider(Canvas c, int x, int y0, int y1) {
         c.vLine(x, y0, y1, Palette.LINE);
     }

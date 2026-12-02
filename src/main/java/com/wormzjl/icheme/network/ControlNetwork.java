@@ -2,6 +2,7 @@ package com.wormzjl.icheme.network;
 
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.runtime.control.ColumnCommands;
+import com.wormzjl.icheme.runtime.control.ConsoleOpens;
 import com.wormzjl.icheme.runtime.control.ConverterCommands;
 import com.wormzjl.icheme.runtime.control.ControlSettings;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
@@ -200,21 +201,27 @@ public final class ControlNetwork {
     /**
      * A menu's pages: its controllers' and devices' pages; a console's tab, and its Tags page's kind key, find text (at most
      * {@code DcsView.FIND_LIMIT} characters) and page (brief 10); the Trends page's span ({@code DcsView.Span} ordinal; anything
-     * else reads as 5 minutes) and whether its reading picker is open (brief 11). A box's and the alarm beacon's menus read the
-     * first two.
+     * else reads as 5 minutes) and whether its reading picker is open (brief 11); the Flowsheet page's picked reading, and its
+     * picked equipment: a tile's key (at most {@link TilePlace#MAX_KEY} characters) and a column part's slot (at most
+     * {@link #MAX_SLOT}), empty for none (brief 13). A box's and the alarm beacon's menus read the first two.
      */
-    public record Browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking, UUID pick)
+    public record Browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking, UUID pick,
+                         String pickTile, String pickSlot)
             implements CustomPacketPayload {
+        public static final int MAX_SLOT = 48;
+
         public Browse(int menu, int controllers, int devices) {
-            this(menu, controllers, devices, 0, 0, "", 0, 0, false, null);
+            this(menu, controllers, devices, 0, 0, "", 0, 0, false, null, "", "");
         }
 
         public Browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking) {
-            this(menu, controllers, devices, tab, kind, find, tagPage, span, picking, null);
+            this(menu, controllers, devices, tab, kind, find, tagPage, span, picking, null, "", "");
         }
 
         public Browse {
             find = com.wormzjl.icheme.runtime.control.DcsView.find(find);
+            pickTile = pickTile == null || pickTile.length() > TilePlace.MAX_KEY ? "" : pickTile;
+            pickSlot = pickSlot == null || pickSlot.length() > MAX_SLOT || pickTile.isEmpty() ? "" : pickSlot;
         }
 
         public static final Type<Browse> TYPE = ControlNetwork.type("control_browse");
@@ -233,10 +240,13 @@ public final class ControlNetwork {
                             // The Flowsheet page's picked reading (brief 13): a flag, then its id.
                             b.writeBoolean(p.pick != null);
                             if (p.pick != null) b.writeUUID(p.pick);
+                            // Its picked equipment (brief 13): a tile's key and a part's slot, empty for none.
+                            b.writeUtf(p.pickTile, TilePlace.MAX_KEY);
+                            b.writeUtf(p.pickSlot, MAX_SLOT);
                         },
                         b -> new Browse(b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(),
                                 b.readUtf(com.wormzjl.icheme.runtime.control.DcsView.FIND_LIMIT * 4), b.readVarInt(), b.readVarInt(), b.readBoolean(),
-                                b.readBoolean() ? b.readUUID() : null));
+                                b.readBoolean() ? b.readUUID() : null, b.readUtf(TilePlace.MAX_KEY), b.readUtf(MAX_SLOT)));
 
         @Override
         public Type<Browse> type() {
@@ -274,6 +284,61 @@ public final class ControlNetwork {
 
         @Override
         public Type<BoxSelect> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * A console's Open page (control system brief 14, 6.2): from console menu {@code menu}, open the own page of tile {@code tile}
+     * (its key) or of its part {@code part} (a column tile's slot, empty for none; {@code unit} the part's unit the panel shows) on
+     * the plant sheet the console last published; a refusal is the answer to {@code sequence}.
+     */
+    public record ConsoleOpen(int menu, long sequence, String tile, String part, int unit) implements CustomPacketPayload {
+        public static final int MAX_PART = 48;
+        public static final Type<ConsoleOpen> TYPE = ControlNetwork.type("control_console_open");
+        public static final StreamCodec<RegistryFriendlyByteBuf, ConsoleOpen> CODEC =
+                StreamCodec.of(
+                        (b, p) -> {
+                            b.writeVarInt(p.menu);
+                            b.writeVarLong(p.sequence);
+                            b.writeUtf(p.tile, TilePlace.MAX_KEY);
+                            b.writeUtf(p.part, MAX_PART);
+                            b.writeVarInt(p.unit);
+                        },
+                        b -> new ConsoleOpen(b.readVarInt(), b.readVarLong(), b.readUtf(TilePlace.MAX_KEY), b.readUtf(MAX_PART), b.readVarInt()));
+
+        @Override
+        public Type<ConsoleOpen> type() {
+            return TYPE;
+        }
+    }
+
+    /** A console's Add controller (control system brief 14, 6.4): drawn host {@code host}'s own controller; a refusal answers {@code sequence}. */
+    public record ConsoleController(int menu, long sequence, long host) implements CustomPacketPayload {
+        public static final Type<ConsoleController> TYPE = ControlNetwork.type("control_console_controller");
+        public static final StreamCodec<RegistryFriendlyByteBuf, ConsoleController> CODEC =
+                StreamCodec.of(
+                        (b, p) -> {
+                            b.writeVarInt(p.menu);
+                            b.writeVarLong(p.sequence);
+                            b.writeVarLong(p.host);
+                        },
+                        b -> new ConsoleController(b.readVarInt(), b.readVarLong(), b.readVarLong()));
+
+        @Override
+        public Type<ConsoleController> type() {
+            return TYPE;
+        }
+    }
+
+    /** Back to the console at {@code console} from a page Open page opened (control system brief 14, 6.3). */
+    public record ConsoleBack(BlockPos console) implements CustomPacketPayload {
+        public static final Type<ConsoleBack> TYPE = ControlNetwork.type("control_console_back");
+        public static final StreamCodec<RegistryFriendlyByteBuf, ConsoleBack> CODEC =
+                StreamCodec.of((b, p) -> b.writeBlockPos(p.console), b -> new ConsoleBack(b.readBlockPos()));
+
+        @Override
+        public Type<ConsoleBack> type() {
             return TYPE;
         }
     }
@@ -453,6 +518,35 @@ public final class ControlNetwork {
                             && menu.containerId == p.menu)
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().trends(menu, p.sequence, p.revision, p.readings));
                 });
+        // A console's Open page and Back (brief 14): checked at receipt; Open from the console's own menu, Back from any screen.
+        r.playToServer(
+                ConsoleOpen.TYPE,
+                ConsoleOpen.CODEC,
+                (p, c) -> {
+                    if (c.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof ControlPanelMenu menu
+                            && menu.containerId == p.menu
+                            && menu.dcs()
+                            && menu.stillValid(player))
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().consoleOpen(player, menu, p.sequence, p.tile, p.part, p.unit));
+                });
+        r.playToServer(
+                ConsoleController.TYPE,
+                ConsoleController.CODEC,
+                (p, c) -> {
+                    if (c.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof ControlPanelMenu menu
+                            && menu.containerId == p.menu
+                            && menu.dcs()
+                            && menu.stillValid(player))
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().consoleController(menu, p.sequence, p.host));
+                });
+        r.playToServer(
+                ConsoleBack.TYPE,
+                ConsoleBack.CODEC,
+                (p, c) -> {
+                    if (c.player() instanceof ServerPlayer player) back(player, p.console);
+                });
         r.playToServer(
                 TilePlace.TYPE,
                 TilePlace.CODEC,
@@ -474,7 +568,7 @@ public final class ControlNetwork {
                             if (menu.dcs())
                                 w.controls().browse(menu, p.controllers, p.devices, com.wormzjl.icheme.runtime.control.DcsView.Tab.of(p.tab),
                                         com.wormzjl.icheme.runtime.control.DcsView.TagKind.of(p.kind), p.find, p.tagPage,
-                                        com.wormzjl.icheme.runtime.control.DcsView.Span.of(p.span), p.picking, p.pick);
+                                        com.wormzjl.icheme.runtime.control.DcsView.Span.of(p.span), p.picking, p.pick, p.pickTile, p.pickSlot);
                             else w.controls().browse(menu, p.controllers, p.devices);
                         });
                     else if (c.player() instanceof ServerPlayer player
@@ -624,6 +718,30 @@ public final class ControlNetwork {
         PacketDistributor.sendToServer(new TilePlace(menu, sequence, revision, key, reset, x, y));
     }
 
+    /**
+     * Back to console on the server (brief 14, 6.3): the console at {@code console} opens again for {@code player} where its cell is
+     * loaded and within the player's reach; else the player's action bar says it is too far. A menu change: no process update.
+     */
+    public static void back(ServerPlayer player, BlockPos console) {
+        if (ConsoleOpens.back(player.level().isLoaded(console), player.canInteractWithBlock(console, 4))) ControlPanelMenu.open(player, console);
+        else player.displayClientMessage(net.minecraft.network.chat.Component.translatable("gui.icheme.control.console.too_far"), true);
+    }
+
+    /** A console's Open page (brief 14): tile {@code tile}'s own page, or its part {@code part}'s unit {@code unit}. */
+    public static void consoleOpen(int menu, long sequence, String tile, String part, int unit) {
+        PacketDistributor.sendToServer(new ConsoleOpen(menu, sequence, tile, part, unit));
+    }
+
+    /** A console's Add controller (brief 14): drawn host {@code host}'s own controller. */
+    public static void consoleController(int menu, long sequence, long host) {
+        PacketDistributor.sendToServer(new ConsoleController(menu, sequence, host));
+    }
+
+    /** Back to the console at {@code console} (brief 14). */
+    public static void consoleBack(BlockPos console) {
+        PacketDistributor.sendToServer(new ConsoleBack(console));
+    }
+
     public static void selectColumn(int menu, long host) {
         PacketDistributor.sendToServer(new ColumnSelect(menu, host));
     }
@@ -656,7 +774,13 @@ public final class ControlNetwork {
 
     /** As {@link #browse(int, int, int, int, int, String, int, int, boolean)}, with the Flowsheet page's picked reading (brief 13), null for none. */
     public static void browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking, UUID pick) {
-        PacketDistributor.sendToServer(new Browse(menu, controllers, devices, tab, kind, find, tagPage, span, picking, pick));
+        browse(menu, controllers, devices, tab, kind, find, tagPage, span, picking, pick, "", "");
+    }
+
+    /** As {@link #browse(int, int, int, int, int, String, int, int, boolean, UUID)}, with the picked equipment's tile key and part slot. */
+    public static void browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking, UUID pick,
+                              String pickTile, String pickSlot) {
+        PacketDistributor.sendToServer(new Browse(menu, controllers, devices, tab, kind, find, tagPage, span, picking, pick, pickTile, pickSlot));
     }
 
     public static void sendAlarm(ServerPlayer p, int menu, UUID alarm, CompoundTag data) {

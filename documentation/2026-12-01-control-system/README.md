@@ -834,6 +834,37 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   channels are missing from its panel's Readings (the brief asked for them; a column's valve reads "No
   reading"); `PlantSources.state` calls `world.view` for every mover each publication (*candidate*: whether that
   is a read of the presented view and whether it can throw). Brief 14 (owner, "Start 14 after 13") is sent.
+- 2026-12-02: the review of brief 13's small commit (thread on `claude/control-build-2a0bee`). A bubble and its
+  label miss every tile's tag and pill (rings to 100 px, corners, least overlap where none is free); a label over a
+  stream's line or a column frame's edge stands on the glass's colour; Fit takes in the bubbles (TIC-0102 and
+  LIC-0107 lay past the sheet's edge). The panel's Readings add the picked tile's own channels (`PlantReadings`).
+  *Read*: `world.view` builds a view (`ViewBuilder`) and can throw; the word now comes from the cached
+  `publishedView`. *Measured*: PlantOverlayTest, PlantReadingsTest, FlowsheetPanelTest and PlantBubblesTest pass
+  (15 tests); the picks (328 classes) run once after the visibility commit (main thread, option B).
+- 2026-12-02: the visibility commit (owner: the DCS sees only connected equipment and instruments; "Column brings
+  it"). An unreached source or sink is an open end with no name; an unreached in-line pump, compressor, valve,
+  ejector or filter ends its runs open (no line through a valve the console cannot see); a tee is drawn only where
+  tees alone join it to a drawn tile. A sensor at a position of a column's stored report (footprint, fitting) is
+  reached through the column's cable (`refreshColumnMembers`). Fit leaves the find entry clear. *Read*: a column
+  that is not COMPLETE still lists its stored report's units, drawn as their own tiles through its cable; its
+  footprint serves its sensors the same way. *Measured*: PlantSheetTest, ControlSystemTest, PlantGesturesTest and
+  PlantSourcesTest pass.
+- 2026-12-02: brief 14 step 1 (reading). *Read*: `recover` hands items over (`Placement.recoverFilter` queues a
+  `Recovery` for the player, `FluidWorldAuthority.deliverRecoveries` puts a `RecoveredSolidsItem` in their inventory),
+  so it takes the "Stand at the equipment" refusal with `stillFuel`; no other handler of `FluidNetwork` or
+  `MachineNetwork` moves items (`GaugeMenu` and `PipelineToolMenu` do, but no page opens them). The client's hosted
+  menu has `host` 0, so its `stillValid` and `canEdit` take the box branch and answer false; no client code calls
+  either (the screen's rights come from the view), so the hosted reach is the server menu's alone. The design stands.
+
+- 2026-12-02: brief 14 steps 2 to 9 (thread on `claude/control-build-2a0bee`). One reach rule for every page
+  (`FluidDeviceMenu.reach`: the page's own, or the distance it was opened from plus 8 blocks; items only at the
+  equipment); `control_console_open`, `control_console_back` and `control_console_controller`; the panel's
+  Outputs, Open page and Add controller (`pickOutputs`, `pickAdd`); `ConsoleReturn` and Back to console in the
+  device, machine and built-in controller footers; each console's view kept by panel id (`ConsoleViews`, 8). Found
+  while drawing the sheets and fixed in their own commits: a member of two units opened the first unit's page (the
+  packet now carries the unit); Back on the row above covered a built-in controller's door and the device page's
+  notice. *Measured*: each step's picks passed (steps 2 to 6: 131, 223, 224, 197 and 81 classes; the fixes 8, 48
+  and 33; step 8 32), no failure left. `ConsoleOpenGameTests` is compiled only. Sheets in `tmp/control-build/b14/sheets`.
 
 - 2026-12-02, 15:34: owner, "make sure dcs only have visibility on connected equipment & instrument, column
   multistructure only need to connect to the column itself". The merged plant sheet checked against it by the main
@@ -877,6 +908,10 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   `PlantSheetGameTests` is compiled only and counts three tiles and the product pill where the brief says four tiles;
   `ControlPanelScreen` is now 1864 lines. Open to veto: the departures from sheet 16 in the thread's line; a column's
   or converter's Open page relies on its host being in the tile's hosts; the find entry loses focus when a find picks.
+- A console's Open page (brief 14, on `claude/control-build-2a0bee`): nothing run in a world or a client;
+  `ConsoleOpenGameTests` is compiled only. A datasheet opened from the console returns to it when closed (parent's
+  ruling 2026-12-02: no room for a Back key there). Open to veto: Add controller on a column member's own host; at 320x240 the panel's
+  Open page and Add controller are below its fold (the panel scrolls).
 
 - Every decision D1 to D9 has the owner's word (2026-12-01; the plan's section 15). From them, still to do: the worked
   cases from real practice (D6) in the tutorial chapter (the DCS's Trends page, D9, is brief 11).

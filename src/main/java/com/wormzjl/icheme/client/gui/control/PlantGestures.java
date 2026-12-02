@@ -27,6 +27,8 @@ public final class PlantGestures {
     private final SheetView view;
     /** The canvas px the panel covers at its right end: fit, the zoom keys and a find work in what is left. */
     private int cover;
+    /** The find entry's box on the canvas (null where it has none): Fit leaves it clear. */
+    private @Nullable Rect entry;
     private Mode mode = Mode.NONE;
     private double startX, startY, lastX, lastY;
     private boolean beyond;
@@ -48,6 +50,11 @@ public final class PlantGestures {
     /** The panel covers {@code px} of the canvas at its right end (0 with no panel). */
     public void cover(int px) {
         cover = Math.max(0, px);
+    }
+
+    /** The find entry stands at {@code box} on the canvas (null: none), over the sheet's top right. */
+    public void entry(@Nullable Rect box) {
+        entry = box;
     }
 
     /** The part of the canvas the panel leaves. */
@@ -118,9 +125,22 @@ public final class PlantGestures {
     /** Shows {@code bounds} whole in what the panel leaves (the view's offsets stand from the canvas's left, which both share). */
     public void fit(@Nullable Rect bounds) {
         var box = view.box();
-        view.layout(room());
+        var room = room();
+        view.layout(room);
         view.fit(bounds);
         view.layout(box);
+        // Where the fitted sheet reaches under the find entry, fit it again in the room below the entry (the view's offsets stand
+        // from the canvas's top, so the room's own top is added back).
+        if (bounds == null || entry == null) return;
+        int x0 = (int) Math.floor(view.canvasX(bounds.x())), y0 = (int) Math.floor(view.canvasY(bounds.y()));
+        int x1 = (int) Math.ceil(view.canvasX(bounds.right())), y1 = (int) Math.ceil(view.canvasY(bounds.bottom()));
+        if (x1 <= entry.x() || entry.right() <= x0 || y1 <= entry.y() || entry.bottom() <= y0) return;
+        int top = entry.bottom() + 2 - room.y();
+        if (top <= 0 || room.h() - top < 40) return;
+        view.layout(new Rect(room.x(), room.y() + top, room.w(), room.h() - top));
+        view.fit(bounds);
+        view.layout(box);
+        view.pan(0, top);
     }
 
     /** Brings design point ({@code x}, {@code y}) to the middle of what the panel leaves, the zoom kept. */

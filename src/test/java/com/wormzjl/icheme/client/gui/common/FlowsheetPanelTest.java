@@ -34,6 +34,16 @@ class FlowsheetPanelTest {
         return out;
     }
 
+    /** The words of the rows' lines, in groups too. */
+    static List<String> texts(List<Column.Row> rows) {
+        var out = new ArrayList<String>();
+        for (var r : rows) {
+            if (r instanceof Column.Line l) out.add(l.text());
+            if (r instanceof Column.Group g) out.addAll(texts(g.rows()));
+        }
+        return out;
+    }
+
     static DcsColumns.Loop loop() {
         return new DcsColumns.Loop("lic", "Drum level", "LIC-0001", "60.0", null, "%", true, "62.0", "3.40", "kg/s", "CONTROLLING", 0);
     }
@@ -65,6 +75,29 @@ class FlowsheetPanelTest {
         var column = FlowsheetPanel.equipment("COL-0010 Crude column", null, 1, 1, many, "Running", null, true, true, M, t);
         gate(column, "a column with Open page");
         assertEquals(List.of("page"), keys(column));
+        // A column's valve its column carries no reading for: said in words; past 8 readings, the rest counted.
+        var valve = FlowsheetPanel.equipment("CV-0031", "COL-0010", 1, 1, List.of(FlowsheetPanel.COLUMN_NONE), null, null, true, false, M, t);
+        gate(valve, "a column's valve with no reading");
+        assertTrue(texts(valve).contains(t.get("control.flowsheet.readings.column_none")), "says its column carries none");
+        var counted = new ArrayList<>(many.subList(0, 3));
+        for (int i = 0; i < 7; i++) counted.add(FlowsheetPanel.Reading.MORE);
+        assertTrue(texts(FlowsheetPanel.equipment("P-0007", null, 1, 1, counted, null, null, true, false, M, t)).contains(t.get("control.flowsheet.more", 2)),
+                "10 readings, 3 sent: and 2 more");
+
+        // Brief 14: Open page, Outputs (one held, one worked by its column, one by hand) and Add controller, for an editor and a reader.
+        var outputs = List.of(new FlowsheetPanel.Output("VALVE_MASS_FLOW", "held", "k1", "FIC-0101"), new FlowsheetPanel.Output("MOVER_RUN", "column", "", ""),
+                new FlowsheetPanel.Output("MOVER_FLOW", "hand", "", ""));
+        var own = new FlowsheetPanel.Own(true, outputs, true);
+        var edited = FlowsheetPanel.equipment("P-0007 Charge pump", null, 1, 1, many.subList(0, 2), "Running", null, true, false, own, M, t);
+        gate(edited, "an equipment with Outputs, an editor");
+        assertEquals(List.of("pick:controller:k1", "open_page", "add_controller"), keys(edited));
+        assertTrue(texts(edited).contains(t.get("control.flowsheet.output.hand", t.get("control.flowsheet.output.mover_flow"))), "by hand, written out");
+        var read = FlowsheetPanel.equipment("P-0007 Charge pump", null, 1, 1, many.subList(0, 2), "Running", null, false, false, own, M, t);
+        gate(read, "an equipment with Outputs, a reader");
+        assertEquals(List.of("pick:controller:k1", "open_page", "add_controller(off)"), keys(read), "a reader opens the page, adds no controller");
+        var hosted = FlowsheetPanel.equipment("CV-0031", "COL-0010", 1, 1, List.of(FlowsheetPanel.COLUMN_NONE), null, loop(), true, false, own, M, t);
+        assertFalse(keys(hosted).contains("add_controller"), "with its own controller: its faceplate, no Add controller");
+        gate(hosted, "a member with Outputs and its faceplate");
 
         var face = FlowsheetPanel.controller(loop(), true, "V-0001", M, t);
         gate(face, "a controller");

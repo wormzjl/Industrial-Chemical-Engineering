@@ -334,7 +334,9 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
             player.displayClientMessage(Component.translatable("gui.icheme.fluid.waiting_identity"), true);
             return;
         }
-        double reach = FluidDeviceMenu.REACH + Math.max(shape.sizeX(), Math.max(shape.sizeY(), shape.sizeZ()));
+        double near = FluidDeviceMenu.REACH + Math.max(shape.sizeX(), Math.max(shape.sizeY(), shape.sizeZ()));
+        // One reach rule (brief 14, 6.1): its own reach, or 8 blocks from where the player stands (a page opened from a console).
+        double reach = FluidDeviceMenu.reach(near, player, worldPosition);
         Component unit = Component.translatable("gui.icheme.vessel.title." + shape.kind().name().toLowerCase(Locale.ROOT));
         // A unit's heat side names its side (batch 2026-10-27-heat-exchanger-design).
         var heat = FluidWorldAuthority.find(player.server).map(world -> world.registrations().get(identity)).map(record -> record.device().heat()).orElse(null);
@@ -345,7 +347,7 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
             }
 
             public AbstractContainerMenu createMenu(int containerId, Inventory inventory, Player player) {
-                return new FluidDeviceMenu(containerId, inventory, worldPosition, identity, debug, reach);
+                return new FluidDeviceMenu(containerId, inventory, worldPosition, identity, debug, reach, near);
             }
         }, buffer -> {
             buffer.writeBlockPos(worldPosition);

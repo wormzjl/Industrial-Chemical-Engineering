@@ -2529,6 +2529,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** The status clause of a held registration beside a device's network: its position, as {@link #heldClause} writes it. */
     public static final String HELD_DEVICE="HELD DEVICE: ";
     public FluidView view(long id){owned();return views.view(id,new HashMap<>());}
+    /** The view last published for device {@code id}'s page (cached at its presentation; brief 13's plant sheet reads its words), or null where none is. Builds nothing. */
+    public @org.jetbrains.annotations.Nullable FluidView publishedView(long id){owned();var data=publishedMenuData.get(id);return data==null?null:data.view();}
     /** Vessel {@code id}'s state and geometry as {@link #view} shows them, or null where it shows none, without building the view. */
     public @org.jetbrains.annotations.Nullable LevelRead levelRead(long id){owned();return views.levelRead(id);}
     /**

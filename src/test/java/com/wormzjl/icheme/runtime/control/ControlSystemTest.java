@@ -54,6 +54,32 @@ class ControlSystemTest {
         assertFalse(hosts.wired(controller.id(), second));
     }
 
+    /**
+     * "Column brings it" (owner, 2026-12-02): a sensor whose host stands on the column's footprint or at a fitting is reached
+     * through the column's cable; one outside the footprint is not; a column the bus does not reach brings nothing.
+     */
+    @Test
+    void anInstrumentOnAColumnsInnerLineIsReachedThroughTheColumnsCable() throws Exception {
+        var saved = corpus();
+        var controller = saved.panels().iterator().next();
+        long column = saved.ports().values().stream().filter(p -> p.host() > 0).findFirst().orElseThrow().host();
+        var hosts = new ControlHosts(null, saved);
+        long placed = new BlockPos(32, 70, 0).asLong(), inner = new BlockPos(33, 71, 0).asLong(), fitting = new BlockPos(34, 72, 0).asLong();
+        long outside = new BlockPos(40, 70, 0).asLong();
+        var unit = new AssemblyReport.SlotReport(new Blueprint.Slot("condenser", 0), AssemblyReport.State.OK, placed, AssemblyReport.NONE, "");
+        var valve = new AssemblyReport.SlotReport(new Blueprint.Slot("reflux_valve", 0), AssemblyReport.State.OK, fitting, AssemblyReport.NONE, "");
+        var report = new AssemblyReport(List.of(unit, valve), List.of(), Set.of(placed, inner), List.of(placed));
+        long onInner = 61, onFitting = 62, onOutside = 63;
+        hosts.refreshColumnMembers(column, report, origin -> null, Map.of(onInner, inner, onFitting, fitting, onOutside, outside));
+        var visible = hosts.visibleHosts(controller.id());
+        assertTrue(visible.containsAll(Set.of(onInner, onFitting)), "on the footprint and at a fitting: " + visible);
+        assertFalse(visible.contains(onOutside), "outside the footprint it needs its own cable");
+        // A column the bus does not reach: its inner instruments stay unreached.
+        long far = 999_999;
+        hosts.refreshColumnMembers(far, new AssemblyReport(List.of(unit), List.of(), Set.of(inner), List.of(placed)), origin -> null, Map.of(64L, inner));
+        assertFalse(hosts.visibleHosts(controller.id()).contains(64L), "a column not reached brings nothing");
+    }
+
     @Test
     void anUnloadedBeaconClearsItsAcknowledgementAndRearmsOnTheNextRise() throws Exception {
         var facts = corpus();

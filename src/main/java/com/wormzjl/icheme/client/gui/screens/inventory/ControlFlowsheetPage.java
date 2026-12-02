@@ -66,6 +66,12 @@ final class ControlFlowsheetPage {
         String[] reading(CompoundTag live);
 
         String text(String key, Object... args);
+
+        /** Open page (brief 14, 6.2): tile {@code tile}'s own page, or its part {@code part}'s; a refusal answers {@code sequence}. */
+        void consoleOpen(long sequence, String tile, String part, int unit);
+
+        /** Add controller (brief 14, 6.4): host {@code host}'s own controller; a refusal answers {@code sequence}. */
+        void consoleController(long sequence, long host);
     }
 
     /** What the panel shows besides the sheet, from the screen's last view. */
@@ -90,6 +96,15 @@ final class ControlFlowsheetPage {
     private PlantOverlay.Overlay overlay = new PlantOverlay.Overlay(List.of(), List.of());
     private Map<String, CompoundTag> live = Map.of();
     private @Nullable CompoundTag pickTrend;
+    /** The view's {@code pickReadings}: the picked equipment's own channels and instruments (5.4), null where none came. */
+    private @Nullable CompoundTag pickReadings;
+    /** The view's {@code pickOutputs} and {@code pickAdd} (brief 14, 6.4): who holds the picked equipment's values; its hosts that may get a controller. */
+    private @Nullable ListTag pickOutputs;
+    private long[] pickAdd = new long[0];
+    /** Open page's and Add controller's sequences waiting for their answer (a refusal is a line on the status line). */
+    private final java.util.Set<Long> asked = new java.util.HashSet<>();
+    /** The view kept from the console's last opening (brief 14, 6.3), put back once the plant is there. */
+    private com.wormzjl.icheme.client.gui.control.ConsoleViews.@Nullable Kept kept;
     /** Places sent and not yet in the plant, by tile key; the sequences waiting for their answer. */
     private final Map<String, int[]> local = new HashMap<>();
     private final Map<Long, String> submitted = new HashMap<>();
@@ -102,6 +117,20 @@ final class ControlFlowsheetPage {
 
     ControlFlowsheetPage(Host host) {
         this.host = host;
+    }
+
+    /** The picked equipment's tile key for the browse (a tile's, or a member's column's), "" for none. */
+    String pickedTile() {
+        var p = picked;
+        if (p == null || !(p.kind().equals("tile") || p.kind().equals("member"))) return "";
+        var t = tile(p.key());
+        return t == null ? "" : t.key();
+    }
+
+    /** The picked member's slot for the browse, "" for none. */
+    String pickedSlot() {
+        var p = picked;
+        return p != null && p.kind().equals("member") && !pickedTile().isEmpty() ? p.slot() : "";
     }
 
     PlantOverlay.@Nullable Pick picked() {
@@ -125,6 +154,9 @@ final class ControlFlowsheetPage {
         for (var t : view.getList("bubbles", Tag.TAG_COMPOUND)) values.put(((CompoundTag) t).getString("key"), (CompoundTag) t);
         live = values;
         pickTrend = view.contains("pickTrend", Tag.TAG_COMPOUND) ? view.getCompound("pickTrend") : null;
+        pickReadings = view.contains("pickReadings", Tag.TAG_COMPOUND) ? view.getCompound("pickReadings") : null;
+        pickOutputs = view.contains("pickOutputs", Tag.TAG_LIST) ? view.getList("pickOutputs", Tag.TAG_COMPOUND) : null;
+        pickAdd = view.getLongArray("pickAdd");
         if (!view.contains("plant", Tag.TAG_COMPOUND)) return;
         var tag = view.getCompound("plant");
         var words = view.getList("tileWords", Tag.TAG_COMPOUND);
@@ -140,6 +172,8 @@ final class ControlFlowsheetPage {
         build(m);
         if (picked != null && !stands(picked)) picked = null;
         if (wanted != null) want(wanted);
+        // The kept pick, once the plant is there: a pick that names a tile no longer drawn falls back to nothing picked.
+        if (kept != null && kept.pick() != null && picked == null && stands(kept.pick())) pick(kept.pick(), false);
         open();
     }
 
@@ -195,14 +229,22 @@ final class ControlFlowsheetPage {
 
     /** What the panel covers of the canvas now: fit, the zoom keys and a find work in the rest. */
     private void cover() {
-        gestures.cover(wide || picked != null ? PlantGlass.cover(view.box()) : 0);
+        boolean panel = wide || picked != null;
+        gestures.cover(panel ? PlantGlass.cover(view.box()) : 0);
+        gestures.entry(PlantGlass.findBox(view.box(), panel, FIND_W));
     }
 
     /** The first view, once a canvas and a plant are both there: fitted in a wide window, else at zoom 1 on the plant's first tile. */
     private void open() {
         if (opened || layout == null || plant.tiles().isEmpty() || view.box().w() == 0) return;
         opened = true;
-        if (wide) gestures.fit(layout.bounds());
+        // As the console was left (brief 14, 6.3).
+        if (kept != null) {
+            view.restore(kept.zoom(), kept.x(), kept.y());
+            kept = null;
+            return;
+        }
+        if (wide) gestures.fit(PlantOverlay.bounds(layout.bounds(), overlay));
         else {
             var first = layout.box(plant.tiles().getFirst().id());
             if (first != null) gestures.centre(first.rect().x() + first.rect().w() / 2.0, first.rect().y() + first.rect().h() / 2.0);
@@ -264,8 +306,28 @@ final class ControlFlowsheetPage {
         return true;
     }
 
+    /** The view kept from this console's last opening: put back once the plant is there (brief 14, 6.3). */
+    void restore(com.wormzjl.icheme.client.gui.control.ConsoleViews.Kept kept) {
+        this.kept = kept;
+    }
+
+    /** What the console keeps of this page: its zoom, offsets and pick (the tab is the screen's). */
+    com.wormzjl.icheme.client.gui.control.ConsoleViews.Kept keep(String tab) {
+        if (kept != null) return new com.wormzjl.icheme.client.gui.control.ConsoleViews.Kept(tab, kept.zoom(), kept.x(), kept.y(), kept.pick());
+        double[] s = view.state();
+        return new com.wormzjl.icheme.client.gui.control.ConsoleViews.Kept(tab, s[0], s[1], s[2], picked);
+    }
+
     /** A place's answer: a refusal takes the tile back and says why on the status line. True where the sequence was a place's. */
     boolean answer(long sequence, String text, boolean applied, Measure m) {
+        // Open page's or Add controller's refusal (brief 14): its line, translated where it is one of the console's.
+        if (asked.remove(sequence)) {
+            if (!applied) {
+                reply = text.startsWith("control.") ? host.text(text) : text;
+                build(m);
+            }
+            return true;
+        }
         var key = submitted.remove(sequence);
         if (key == null) return false;
         if (!applied) {
@@ -282,7 +344,8 @@ final class ControlFlowsheetPage {
     }
 
     private void pick(PlantOverlay.@Nullable Pick p, boolean show) {
-        boolean reading = picked != null && picked.kind().equals("instrument") || p != null && p.kind().equals("instrument");
+        // The server follows the pick: a reading's trend, an equipment's readings.
+        boolean tell = !java.util.Objects.equals(picked, p);
         picked = p;
         unit = 0;
         reply = "";
@@ -291,7 +354,7 @@ final class ControlFlowsheetPage {
             var at = point(p);
             if (at != null) gestures.centre(at[0], at[1]);
         }
-        if (reading) host.browse();
+        if (tell) host.browse();
         host.rebuild();
     }
 
@@ -361,7 +424,7 @@ final class ControlFlowsheetPage {
      */
     boolean act(String key, Data d) {
         if (key.startsWith("zoom:")) {
-            gestures.key(key.substring(5), layout == null ? null : layout.bounds());
+            gestures.key(key.substring(5), layout == null ? null : PlantOverlay.bounds(layout.bounds(), overlay));
             return true;
         }
         if (key.startsWith("pick:")) {
@@ -401,6 +464,27 @@ final class ControlFlowsheetPage {
             }
             case "back" -> {
                 pick(null, false);
+                return true;
+            }
+            // The picked equipment's own page (brief 14, 6.2): the server checks it against the sheet it last published.
+            case "open_page" -> {
+                var t = tile(picked.key());
+                if (t == null) return true;
+                long sequence = host.nextSequence();
+                asked.add(sequence);
+                boolean member = picked.kind().equals("member");
+                var part = member ? part(picked) : null;
+                int shown = part == null || part.devices().isEmpty() ? 0 : Math.clamp(unit, 0, part.devices().size() - 1);
+                host.consoleOpen(sequence, t.key(), member ? picked.slot() : "", shown);
+                return true;
+            }
+            // Its own controller (brief 14, 6.4): made on the server, its faceplate in the next view.
+            case "add_controller" -> {
+                long add = addHost();
+                if (add <= 0 || !host.mayBuild()) return true;
+                long sequence = host.nextSequence();
+                asked.add(sequence);
+                host.consoleController(sequence, add);
                 return true;
             }
             case "record" -> {
@@ -496,31 +580,85 @@ final class ControlFlowsheetPage {
                 if (tile == null || part == null) return List.of();
                 int i = Math.clamp(unit, 0, Math.max(0, part.labels().size() - 1));
                 String label = part.labels().isEmpty() ? part.part() : part.labels().get(i);
-                return FlowsheetPanel.equipment(label, tile.id(), i + 1, part.devices().size(), readings(tile.id(), p.slot()), state(part.state(), t),
-                        hosted(d, label), editor, false, m, t);
+                return FlowsheetPanel.equipment(label, tile.id(), i + 1, part.devices().size(), readings(tile, p.slot()), state(part.state(), t),
+                        hosted(d, label), editor, false, own(d), m, t);
             }
             default -> {
                 var tile = tile(p.key());
                 if (tile == null) return List.of();
-                return FlowsheetPanel.equipment((tile.id() + " " + tile.name()).strip(), null, 1, 1, readings(tile.id(), null), state(tile.state(), t),
-                        hosted(d, tile.id()), editor, pageKey(d) != null, m, t);
+                return FlowsheetPanel.equipment((tile.id() + " " + tile.name()).strip(), null, 1, 1, readings(tile, null), state(tile.state(), t),
+                        hosted(d, tile.id()), editor, pageKey(d) != null, own(d), m, t);
             }
         }
+    }
+
+    /** The picked equipment's devices: a tile's hosts, or the member unit's shown (Previous and Next move it). */
+    private List<Long> pickedDevices() {
+        var p = picked;
+        if (p == null) return List.of();
+        var t = tile(p.key());
+        if (t == null) return List.of();
+        if (!p.kind().equals("member")) return t.hosts();
+        var part = part(p);
+        if (part == null || part.devices().isEmpty()) return List.of();
+        return List.of(part.devices().get(Math.clamp(unit, 0, part.devices().size() - 1)));
+    }
+
+    /** The picked device that may get its own controller and has none (the view's {@code pickAdd}), 0 for none. */
+    private long addHost() {
+        var devices = pickedDevices();
+        for (long h : pickAdd) if (devices.contains(h)) return h;
+        return 0;
+    }
+
+    /** Brief 14's rows of the picked equipment: Open page (not a column's or a converter's tile), its Outputs, Add controller. */
+    private com.wormzjl.icheme.client.gui.control.FlowsheetPanel.Own own(Data d) {
+        var devices = pickedDevices();
+        var p = picked;
+        boolean member = p != null && p.kind().equals("member");
+        var t = p == null ? null : tile(p.key());
+        boolean openPage = !devices.isEmpty() && t != null && !t.key().startsWith(PlantSheet.TEE) && (member || pageKey(d) == null);
+        var outputs = new ArrayList<com.wormzjl.icheme.client.gui.control.FlowsheetPanel.Output>();
+        if (pickOutputs != null)
+            for (var r : pickOutputs) {
+                var c = (CompoundTag) r;
+                if (devices.contains(c.getLong("host")))
+                    outputs.add(new com.wormzjl.icheme.client.gui.control.FlowsheetPanel.Output(c.getString("kind"), c.getString("word"), c.getString("holder"), c.getString("holderId")));
+            }
+        return new com.wormzjl.icheme.client.gui.control.FlowsheetPanel.Own(openPage, outputs, addHost() != 0);
     }
 
     private static @Nullable String state(String state, HeatControlColumn.Texts t) {
         return state.isEmpty() ? null : t.get("control.flowsheet.state." + state);
     }
 
-    /** The instruments anchored on tile {@code id} (at {@code slot}, either of a run's two, where given). */
-    private List<FlowsheetPanel.Reading> readings(String id, @Nullable String slot) {
+    /**
+     * Tile {@code tile}'s readings (at {@code slot}, where given): the instruments anchored on it (either of a run's two slots),
+     * then its own channels and the instruments on it the server sends for the pick ({@code pickReadings}, the Tags page's rows),
+     * each once; a member with none says its column carries none ({@link FlowsheetPanel#COLUMN_NONE}).
+     */
+    private List<FlowsheetPanel.Reading> readings(PlantSheet.Tile tile, @Nullable String slot) {
         var out = new ArrayList<FlowsheetPanel.Reading>();
+        var seen = new java.util.HashSet<String>();
         for (var b : plant.bubbles()) {
-            if (b.controller() || !b.at().tile().equals(id)) continue;
+            if (b.controller() || !b.at().tile().equals(tile.id())) continue;
             if (slot != null && !slot.equals(b.at().slot()) && !slot.equals(b.at().slot2())) continue;
             var row = live.get(b.key());
             var value = row == null ? new String[]{"—", ""} : host.reading(row);
             out.add(new FlowsheetPanel.Reading(b.id(), value[0], value[1]));
+            seen.add(b.key());
+        }
+        var sent = pickReadings;
+        if (sent != null && sent.getString("tile").equals(tile.key()) && sent.getString("slot").equals(slot == null ? "" : slot)) {
+            for (var e : sent.getList("rows", Tag.TAG_COMPOUND)) {
+                var row = (CompoundTag) e;
+                if (row.hasUUID("instance") && seen.contains(row.getUUID("instance").toString())) continue;
+                var value = row.contains("value", Tag.TAG_DOUBLE) ? host.reading(row) : new String[]{"—", ""};
+                out.add(new FlowsheetPanel.Reading((row.getString("id") + " " + row.getString("name")).strip(), value[0], value[1]));
+            }
+            // Rows past the ones sent still count toward "and n more".
+            for (int i = sent.getList("rows", Tag.TAG_COMPOUND).size(); i < sent.getInt("count"); i++) out.add(FlowsheetPanel.Reading.MORE);
+            if (out.isEmpty() && sent.getBoolean("member")) out.add(FlowsheetPanel.COLUMN_NONE);
         }
         return out;
     }

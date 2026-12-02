@@ -294,9 +294,11 @@ public final class MachineNetwork {
 
     /**
      * Opens the page of the shaft part at {@code origin} (a structure's origin, or a creative motor's block), reachable from
-     * {@code reach} blocks; false when the trains hold no part there with a page. A deployer's fake player opens nothing.
+     * {@code near} blocks or from where the player stands (the one reach rule, brief 14, 6.1); false when the trains hold no part
+     * there with a page. A deployer's fake player opens nothing.
      */
-    public static boolean open(ServerPlayer player, BlockPos origin, double reach, boolean datasheet) {
+    public static boolean open(ServerPlayer player, BlockPos origin, double near, boolean datasheet) {
+        double reach = com.wormzjl.icheme.world.inventory.FluidDeviceMenu.reach(near, player, origin);
         var world = FluidWorldAuthority.find(player.server).orElse(null);
         if (world == null) return false;
         var level = player.serverLevel();
@@ -436,11 +438,10 @@ public final class MachineNetwork {
         var level = player.serverLevel();
         if (!level.dimension().location().toString().equals(p.dimension()) || !level.isLoaded(origin)) return;
         var vessel = EquipmentStructure.find(level, origin);
-        double reach = MachineMenu.REACH + (vessel == null ? 0 : Math.max(vessel.shape().sizeX(), Math.max(vessel.shape().sizeY(), vessel.shape().sizeZ())));
-        // The driver may stand away from the casing: its page is reachable from where the player stands.
-        reach = Math.max(reach, Math.sqrt(player.distanceToSqr(origin.getCenter())) + MachineMenu.REACH);
+        // The driver may stand away from the casing: open applies the one reach rule, so its page is reachable from where the player stands.
+        double near = MachineMenu.REACH + (vessel == null ? 0 : Math.max(vessel.shape().sizeX(), Math.max(vessel.shape().sizeY(), vessel.shape().sizeZ())));
         player.closeContainer();
-        open(player, origin, reach, vessel != null);
+        open(player, origin, near, vessel != null);
     }
 
     /** The page's Datasheet push button: the structure's datasheet replaces the page. */

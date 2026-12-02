@@ -129,7 +129,8 @@ public final class PlantOverlay {
     }
 
     /** A bubble where it stands: its centre (design px), its box, its label's box (beside it, right), its anchor point. */
-    public record Placed(PlantBubbles.Bubble bubble, int x, int y, Rect box, Rect label, int ax, int ay) {}
+    /** A placed bubble: its centre, box, label's box, its anchor's point, and whether its label stands on a backing (it crosses a line). */
+    public record Placed(PlantBubbles.Bubble bubble, int x, int y, Rect box, Rect label, int ax, int ay, boolean backed) {}
 
     /** A controller's signal line: an elbow (across, then down) from {@code x0, y0} to {@code x1, y1}, an arrow head where it ends at a tile. */
     public record Signal(String controller, int x0, int y0, int x1, int y1, boolean arrow) {
@@ -142,9 +143,10 @@ public final class PlantOverlay {
     public record Overlay(List<Placed> bubbles, List<Signal> signals) {}
 
     /**
-     * Where each bubble stands on {@code layout}: candidates round its anchor (above, right, below, left at 20 px, then at 40 and
-     * 60), the first whose box (22 by 18 with its label's box beside it, {@code labelWidth} wide) meets no tile, pill, column part (a
-     * column's parts and boots, not its frame) or placed bubble; bubbles in ID order. Then the signal lines.
+     * Where each bubble stands on {@code layout}: candidates round its anchor (above, right, below, left, then the four corners,
+     * on the {@link #RINGS}, nearest first), the first whose box (22 by 18 with its label's box beside it, {@code labelWidth} wide) meets no tile, tile's tag
+     * ({@code SheetLayout.tag}), pill, column part (a column's parts and boots, not its frame) or placed bubble; bubbles in ID order.
+     * Where none is free, the candidate that overlaps least. A label that crosses a line (a stream's or a column frame's edge) is {@code backed}: it draws on the glass's colour. Then the signal lines.
      */
     public static Overlay place(SheetLayout layout, List<PlantBubbles.Bubble> bubbles, java.util.function.ToIntFunction<PlantBubbles.Bubble> labelWidth) {
         var blocked = new ArrayList<Rect>();
@@ -155,6 +157,8 @@ public final class PlantOverlay {
                     if (p.boot() != null) blocked.add(p.boot());
                 }
             } else blocked.add(b.rect());
+            // Its tag, so no bubble stands on an equipment's ID (a tee has none).
+            if (!b.unit().name().isEmpty()) blocked.add(layout.tag(b));
         }
         for (var l : layout.lines()) {
             if (l.start() != null) blocked.add(l.start().rect());
@@ -168,28 +172,31 @@ public final class PlantOverlay {
             var anchor = anchor(layout, bubble.at());
             if (anchor == null) continue;
             int lw = Math.max(0, labelWidth.applyAsInt(bubble));
-            Placed chosen = null, first = null;
-            for (int d : new int[]{20, 40, 60}) {
-                for (int side = 0; side < 4 && chosen == null; side++) {
+            Placed chosen = null, least = null;
+            long leastArea = Long.MAX_VALUE;
+            for (int d : RINGS) {
+                // Above, right, below, left; then the four corners.
+                for (int side = 0; side < 8 && chosen == null; side++) {
                     int cx = switch (side) {
-                        case 1 -> anchor.right() + d;
-                        case 3 -> anchor.x() - d;
+                        case 1, 4, 5 -> anchor.right() + d;
+                        case 3, 6, 7 -> anchor.x() - d;
                         default -> anchor.x() + anchor.w() / 2;
                     };
                     int cy = switch (side) {
-                        case 0 -> anchor.y() - d;
-                        case 2 -> anchor.bottom() + d;
+                        case 0, 4, 7 -> anchor.y() - d;
+                        case 2, 5, 6 -> anchor.bottom() + d;
                         default -> anchor.y() + anchor.h() / 2;
                     };
                     var box = new Rect(cx - W / 2, cy - H / 2, W, H);
                     var label = new Rect(box.right() + GAP, box.y(), lw, H);
-                    var p = new Placed(bubble, cx, cy, box, label, anchor.x() + anchor.w() / 2, anchor.y() + anchor.h() / 2);
-                    if (first == null) first = p;
-                    if (free(box, label, blocked)) chosen = p;
+                    var p = new Placed(bubble, cx, cy, box, label, anchor.x() + anchor.w() / 2, anchor.y() + anchor.h() / 2, lw > 0 && crosses(label, layout));
+                    long area = overlap(box, blocked) + (lw > 0 ? overlap(label, blocked) : 0);
+                    if (area == 0) chosen = p;
+                    else if (area < leastArea) { leastArea = area; least = p; }
                 }
                 if (chosen != null) break;
             }
-            if (chosen == null) chosen = first;
+            if (chosen == null) chosen = least;
             placed.add(chosen);
             byKey.put(bubble.key(), chosen);
             blocked.add(chosen.box());
@@ -211,10 +218,58 @@ public final class PlantOverlay {
         return new Overlay(placed, signals);
     }
 
-    private static boolean free(Rect box, Rect label, List<Rect> blocked) {
-        for (var b : blocked) if (meet(box, b) || label.w() > 0 && meet(label, b)) return false;
-        return true;
+    /** Whether {@code r} meets a line on {@code layout}: a stream's straight run or a column frame's edge. */
+    static boolean crosses(Rect r, SheetLayout layout) {
+        for (var l : layout.lines()) {
+            int[] p = l.points();
+            for (int i = 0; i + 3 < p.length; i += 2) {
+                var seg = new Rect(Math.min(p[i], p[i + 2]), Math.min(p[i + 1], p[i + 3]), Math.abs(p[i + 2] - p[i]) + 1, Math.abs(p[i + 3] - p[i + 1]) + 1);
+                if (meet(r, seg)) return true;
+            }
+        }
+        // A column's frame: its edges are lines too (a bubble may stand on the frame, not on its parts).
+        for (var box : layout.boxes()) {
+            if (!box.column()) continue;
+            var f = box.rect();
+            if (meet(r, new Rect(f.x(), f.y(), f.w(), 1)) || meet(r, new Rect(f.x(), f.bottom() - 1, f.w(), 1))
+                    || meet(r, new Rect(f.x(), f.y(), 1, f.h())) || meet(r, new Rect(f.right() - 1, f.y(), 1, f.h()))) return true;
+        }
+        return false;
     }
+
+    /** {@code sheet} (the layout's bounds) with every bubble and its label of {@code overlay}: what Fit shows. */
+    public static @Nullable Rect bounds(@Nullable Rect sheet, Overlay overlay) {
+        var all = new ArrayList<Rect>();
+        if (sheet != null) all.add(sheet);
+        for (var b : overlay.bubbles()) {
+            all.add(b.box());
+            if (b.label().w() > 0) all.add(b.label());
+        }
+        if (all.isEmpty()) return null;
+        int x0 = Integer.MAX_VALUE, y0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, y1 = Integer.MIN_VALUE;
+        for (var r : all) {
+            x0 = Math.min(x0, r.x());
+            y0 = Math.min(y0, r.y());
+            x1 = Math.max(x1, r.right());
+            y1 = Math.max(y1, r.bottom());
+        }
+        return new Rect(x0, y0, x1 - x0, y1 - y0);
+    }
+
+    /** The rings a bubble's place is sought on, nearest first. */
+    static final int[] RINGS = {20, 40, 60, 80, 100};
+
+    /** The area {@code r} shares with the blocked boxes (0: free). */
+    private static long overlap(Rect r, List<Rect> blocked) {
+        long a = 0;
+        for (var b : blocked) {
+            int w = Math.min(r.right(), b.right()) - Math.max(r.x(), b.x());
+            int h = Math.min(r.bottom(), b.bottom()) - Math.max(r.y(), b.y());
+            if (w > 0 && h > 0) a += (long) w * h;
+        }
+        return a;
+    }
+
 
     /**
      * The point (as a rect) a bubble's anchor names on {@code layout}: a tile's box; on a column its slot's part (its {@code x},
@@ -288,6 +343,12 @@ public final class PlantOverlay {
      */
     public static void draw(com.wormzjl.icheme.client.gui.common.kit.Canvas c, com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter p, Overlay overlay,
                             Map<String, Shown> shown, double zoom, @Nullable String picked) {
+        draw(c, p, overlay, shown, zoom, picked, com.wormzjl.icheme.client.gui.common.kit.Palette.BG);
+    }
+
+    /** {@link #draw(com.wormzjl.icheme.client.gui.common.kit.Canvas, com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter, Overlay, Map, double, String)} on glass of colour {@code glass} (a backed label's backing). */
+    public static void draw(com.wormzjl.icheme.client.gui.common.kit.Canvas c, com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter p, Overlay overlay,
+                            Map<String, Shown> shown, double zoom, @Nullable String picked, int glass) {
         var good = new com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.Look(com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.BODY,
                 com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED, com.wormzjl.icheme.client.gui.common.kit.Palette.TEXT);
         var alarm = new com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.Look(com.wormzjl.icheme.client.gui.common.kit.Palette.RED_FILL,
@@ -315,6 +376,18 @@ public final class PlantOverlay {
                 if (bubble.controller()) p.box(cx - r - 2, cy - r, cx + r + 3, cy + r + 1, look);
                 else p.circle(cx, cy, r, look);
                 if (bubble.key().equals(picked)) c.outline(cx - r - 5, cy - r - 3, 2 * r + 11, 2 * r + 7, com.wormzjl.icheme.client.gui.common.kit.Palette.TEXT);
+                // A label over a stream's line stands on the glass, so the line does not strike it through: the backing covers
+                // the lines as drawn (the font keeps its size where the design zooms, so the label's box in design units would not).
+                if (b.backed()) {
+                    var value = shown.getOrDefault(bubble.key(), new Shown("", 0)).value();
+                    if (ids || !value.isEmpty()) {
+                        float fs = p.fontScale(), lh = p.lineHeight();
+                        int top = p.y(b.y() + (ids ? -5 : 0)), bottom = p.y(b.y() + (value.isEmpty() ? -5 : ids ? 5 : 0));
+                        int w = (int) Math.ceil(Math.max(ids ? c.measure().width(bubble.id()) : 0, c.measure().width(value)) * fs);
+                        int lx = p.x(b.label().x());
+                        c.fill(lx - 1, (int) Math.floor(top - lh / 2 + fs) - 1, lx + w + 1, (int) Math.ceil(bottom + lh / 2 + fs) + 1, glass);
+                    }
+                }
             }
             if (dots) return;
             for (var b : overlay.bubbles()) {

@@ -203,7 +203,7 @@ final class PlantSources {
         for (long device : new TreeSet<>(tileOf.keySet())) {
             var snapshot = world.presentedIsland(device);
             if (snapshot == null || !seen.add(snapshot.id())) continue;
-            islands.add(island(world, snapshot, tiles, tileOf, label));
+            islands.add(island(world, snapshot, tiles, tileOf, visible, label));
         }
         var specs = new ArrayList<PlantSheet.Spec>();
         for (var t : tiles.values())
@@ -270,7 +270,7 @@ final class PlantSources {
     }
 
     private static PlantSheet.Island island(FluidWorldAuthority world, IslandCoordinator.Snapshot snapshot, Map<String, Placed> tiles,
-                                            Map<Long, String> tileOf, LongFunction<String> label) {
+                                            Map<Long, String> tileOf, Set<Long> visible, LongFunction<String> label) {
         var graph = snapshot.graph();
         var reservoirs = graph.reservoirs();
         var nodes = new ArrayList<PlantSheet.Node>();
@@ -293,12 +293,7 @@ final class PlantSources {
                 nodes.add(new PlantSheet.Node(id, column.key, null, "", slot(column.fittings.get(position(device.position())))));
                 continue;
             }
-            var kind = device.kind();
-            if (kind == TopologyCompiler.Kind.GENERATOR) nodes.add(PlantSheet.Node.open(id, PlantSheet.SOURCE + stem(label.apply(id))));
-            else if (kind == TopologyCompiler.Kind.VOID) nodes.add(PlantSheet.Node.open(id, PlantSheet.SINK + stem(label.apply(id))));
-            else if (kind == TopologyCompiler.Kind.PIPE) nodes.add(PlantSheet.Node.fold(id));
-            // A device the bus does not reach: the run ends open there, no symbol, no value.
-            else nodes.add(PlantSheet.Node.open(id, ""));
+            nodes.add(node(id, device.kind(), device.hydraulicKind(), visible.contains(id), () -> stem(label.apply(id))));
         }
         var last = snapshot.lastResult().map(result -> result.averageMassFlows()).orElse(null);
         var runs = new ArrayList<PlantSheet.Run>();
@@ -349,6 +344,20 @@ final class PlantSources {
                     tankPort(world, reservoirs.get(pipe.second()).id(), id, tiles, tileOf), flow));
         }
         return new PlantSheet.Island(nodes, runs);
+    }
+
+    /**
+     * The node of device {@code id} no tile holds (owner, 2026-12-02: the console sees only what its cable reaches). A source or
+     * sink the bus reaches ({@code reached}) is a pill with its name and direction; one it does not reach an open end, unnamed. A
+     * plain pipe or fitting ({@code kind} and {@code hydraulic} both PIPE) folds into its line; a pipe carrying a control or a filter
+     * (an in-line pump, compressor, valve, ejector: its hydraulic kind not PIPE) is a device, so the run ends open there and no
+     * line is drawn through a valve the console cannot see; so does any other device the bus does not reach.
+     */
+    static PlantSheet.Node node(long id, TopologyCompiler.Kind kind, TopologyCompiler.Kind hydraulic, boolean reached, java.util.function.Supplier<String> name) {
+        if (kind == TopologyCompiler.Kind.GENERATOR || kind == TopologyCompiler.Kind.VOID)
+            return PlantSheet.Node.open(id, reached ? (kind == TopologyCompiler.Kind.GENERATOR ? PlantSheet.SOURCE : PlantSheet.SINK) + name.get() : "");
+        if (kind == TopologyCompiler.Kind.PIPE && hydraulic == TopologyCompiler.Kind.PIPE) return PlantSheet.Node.fold(id);
+        return PlantSheet.Node.open(id, "");
     }
 
     private static com.wormzjl.icheme.science.equipment.ColumnComponents.Condenser condenser(Placed column) {
@@ -441,7 +450,7 @@ final class PlantSources {
     }
 
     /**
-     * A mover's state word from what its own page shows (its published view): "failed" where its health is spent, "no_power" where
+     * A mover's state word from what its own page shows (the view last published for it, cached; "" where it has none): "failed" where its health is spent, "no_power" where
      * its store reads NO POWER, "no_driver" where its drive has none; else its switch, "on" or "off" (never "running" from the
      * switch alone). "" where none of {@code devices} is a mover.
      */
@@ -455,7 +464,9 @@ final class PlantSources {
             else if (control instanceof FlowControl.Compressor c) on = c.enabled();
             else if (control instanceof FlowControl.Machine m) on = m.enabled();
             else continue;
-            var view = world.view(id);
+            // The view last published for its page (cached; none while it is unloaded or not yet presented: then no word).
+            var view = world.publishedView(id);
+            if (view == null) return "";
             return word(on, view.pump() != null ? view.pump().health() : Double.NaN, view.power() != null ? view.power().status() : "",
                     view.drive() != null ? view.drive().status() : "");
         }

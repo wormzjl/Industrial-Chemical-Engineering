@@ -129,6 +129,61 @@ class PlantSheetTest {
         assertTrue(sheet.streams().isEmpty());
     }
 
+    /** The owner's rule (2026-12-02): a source or sink the console's cable does not reach is an open end with no name. */
+    @Test
+    void anUnreachedSourceOrSinkIsAnOpenEndWithNoName() {
+        var G = TopologyCompiler.Kind.GENERATOR;
+        assertEquals(PlantSheet.Node.open(5, ""), PlantSources.node(5, G, G, false, () -> "Feed 1"));
+        assertEquals(PlantSheet.Node.open(5, PlantSheet.SOURCE + "Feed 1"), PlantSources.node(5, G, G, true, () -> "Feed 1"));
+        var V = TopologyCompiler.Kind.VOID;
+        assertEquals(PlantSheet.Node.open(6, ""), PlantSources.node(6, V, V, false, () -> "Sink 1"));
+        assertEquals(PlantSheet.Node.open(6, PlantSheet.SINK + "Sink 1"), PlantSources.node(6, V, V, true, () -> "Sink 1"));
+        var nodes = List.of(tile(1, "a"), PlantSources.node(5, G, G, false, () -> "Feed 1"));
+        var sheet = PlantSheet.build(List.of(drum("a", "V-0001", 0)), List.of(new PlantSheet.Island(nodes, List.of(new PlantSheet.Run(1, 1, 0, null, "in", 1)))));
+        assertEquals("()>V-0001.in", text(sheet), "an open end, no name");
+    }
+
+    /** An in-line valve the cable does not reach is an open end: no line through it; a plain pipe still folds. */
+    @Test
+    void anUnreachedInLineValveBetweenTwoDrumsEndsBothStreamsOpen() {
+        var P = TopologyCompiler.Kind.PIPE;
+        var valve = PlantSources.node(9, P, TopologyCompiler.Kind.VALVE, false, () -> "XV-0009");
+        assertEquals(PlantSheet.Node.open(9, ""), valve);
+        assertEquals(PlantSheet.Node.open(9, ""), PlantSources.node(9, P, TopologyCompiler.Kind.PUMP, false, () -> "P-0009"), "an in-line pump too");
+        assertEquals(PlantSheet.Node.fold(8), PlantSources.node(8, P, P, false, () -> "pipe"));
+        var specs = List.of(drum("a", "V-0001", 0), drum("b", "V-0002", 5));
+        var runs = List.of(new PlantSheet.Run(1, 0, 1, "oil", null, 1), new PlantSheet.Run(2, 1, 2, null, "in", 1));
+        var cut = PlantSheet.build(specs, List.of(new PlantSheet.Island(List.of(tile(1, "a"), valve, tile(2, "b")), runs)));
+        assertEquals("V-0001.oil>() ()>V-0002.in", text(cut), "two streams, each ending open at the valve");
+        var piped = PlantSheet.build(specs, List.of(new PlantSheet.Island(List.of(tile(1, "a"), PlantSources.node(8, P, P, false, () -> "pipe"), tile(2, "b")), runs)));
+        assertEquals("V-0001.oil>V-0002.in", text(piped), "a plain pipe folds into one stream");
+    }
+
+    /** A tee is drawn only where tees alone join it to a drawn tile: a far tee among unreached devices is neither drawn nor counted. */
+    @Test
+    void aTeeAmongUnreachedDevicesIsNotDrawnAndOneBetweenReachedTilesStays() {
+        var specs = List.of(drum("a", "V-0001", 0), drum("b", "V-0002", 5));
+        // a - near tee - b, the near tee's third run to an unreached device, which leads on to a far tee among two more.
+        var nodes = List.of(tile(1, "a"), PlantSheet.Node.fold(-1), tile(2, "b"), PlantSheet.Node.open(-5, ""), PlantSheet.Node.fold(-2),
+                PlantSheet.Node.open(-7, ""), PlantSheet.Node.open(-8, ""));
+        var runs = List.of(new PlantSheet.Run(1, 0, 1, "oil", null, 1), new PlantSheet.Run(2, 1, 2, null, "in", 1), new PlantSheet.Run(3, 1, 3, null, null, 1),
+                new PlantSheet.Run(4, 3, 4, null, null, 1), new PlantSheet.Run(5, 4, 5, null, null, 1), new PlantSheet.Run(6, 4, 6, null, null, 1));
+        var sheet = PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, runs)));
+        var ids = sheet.tiles().stream().map(PlantSheet.Tile::id).toList();
+        assertTrue(ids.contains("tee:-1"), "the tee between two reached drums stays: " + ids);
+        assertFalse(ids.contains("tee:-2"), "no tile for the far tee: " + ids);
+        assertEquals(3, sheet.streams().size(), text(sheet));
+        assertEquals(0, sheet.hidden(), "the far tee is not counted");
+        // Two tees joined to each other, one of them to a drum: both drawn.
+        var chained = List.of(tile(1, "a"), PlantSheet.Node.fold(-1), PlantSheet.Node.fold(-2), PlantSheet.Node.open(-5, ""), PlantSheet.Node.open(-7, ""),
+                PlantSheet.Node.open(-8, ""));
+        var chainRuns = List.of(new PlantSheet.Run(1, 0, 1, "oil", null, 1), new PlantSheet.Run(2, 1, 2, null, null, 1), new PlantSheet.Run(3, 1, 3, null, null, 1),
+                new PlantSheet.Run(4, 2, 4, null, null, 1), new PlantSheet.Run(5, 2, 5, null, null, 1));
+        var both = PlantSheet.build(List.of(drum("a", "V-0001", 0)), List.of(new PlantSheet.Island(chained, chainRuns)));
+        var bothIds = both.tiles().stream().map(PlantSheet.Tile::id).toList();
+        assertTrue(bothIds.containsAll(List.of("tee:-1", "tee:-2")), "a tee joined through a tee to the drum: " + bothIds);
+    }
+
     @Test
     void aRunInsideOneTileIsNoStreamAndANozzleWithoutAPortOrAnUnreachedDeviceEndsOpen() {
         var specs = List.of(drum("a", "V-0001", 0));
