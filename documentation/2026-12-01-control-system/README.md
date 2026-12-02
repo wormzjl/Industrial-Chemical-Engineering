@@ -1074,6 +1074,20 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   appended field and the program edit packet one, so the protocol number moves to `icheme-32`). Parts of the
   design marked *candidate* in the brief are confirmed by the build thread in its step 0.
 
+- 2026-12-03: brief 17 built on `claude/control-substation-ffb5f3`, one commit a step: 1 `77a0c3a47` the handles in
+  the catalogue; 2 `b2d8ab5a3` and `ca78d46ae` the plans and the column's band rule; 3 `6940ba654` a column runs on
+  its planned set points; 4 `0f01a0e07` and `9f3eb0cb3` a converter's and a desalter's plans; 5 `52df769ba` and
+  `66d2f08f5` a handle's index saved and on the wire (`icheme-32`, control store still format 7 with an appended
+  field, corpus image `control-7-setpoint`); 6 `87f1fa47a` and `ab86cd784` the pages: "Controller: <value in force>"
+  under each entry a plan holds, whatever its value (the parent's rule), one builder (`ControllerHeld`) for the
+  column's, the converter's and the desalter's pages and the still's door. Moved behaviour: the still's line stood
+  only where the plan differed from the setting; it now stands while a plan is in force. A column whose set points
+  refuse the plans shows no line; its Solver tab lists the notice Set points refused (SETPOINT_REFUSED). Runs, each recorded and saved: steps 1 and 2
+  one run, steps 3 and 4 the 315 picks (1 failure, fixed in step 4's follow-up), step 5 139 classes (2 failures, the
+  image, fixed), step 6 the 429 picks (2441 tests, 3 failures, all in `OperationColumnTest`'s new gate code, fixed in
+  the follow-up; `OperationColumnTest` alone then 32 of 32). `LanguageFilesTest` and `UnitTextTest` wait for the
+  translation commit. Sheets: `operation-held*`, and `-Dheld=true` on the converter's and the desalter's Overviews.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -1082,6 +1096,16 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - A new equipment kind (substation) and a new sensor item (composition).
 
 ## Open items
+
+- Set points as handles (brief 17, not merged into the batch branch): nothing run in a world or a client; no test on a
+  merged tree. *Candidate*: no solve or table hangs on a converter's or a desalter's set points. Not checked: a
+  desalter's boundaries keep its spec's pressure while its cycle uses the plan. The DCS's converter page shows no
+  "Controller:" line (its view carries no plan). Open to veto: REBOILER offered only where the design has one; a
+  column's plan change wakes no island; a set point's fact-dependent clamps taken at the read; the word OUTPUT
+  WRITTEN TWICE; two hosts (the column and its feed valve) giving two claims on one set point; a pumparound planned at
+  the other sign refused whole (the saved set points act, SETPOINT_REFUSED); a liquid hopper offers no converter handle;
+  the desalter's pressure plan clamped just below a fitted safety valve's set; `icheme-32` taken with no reservation
+  on `main`.
 
 - The substation (brief 18): nothing run in a world or a client; no test on a merged tree. A broken substation loses
   its stored energy, as a broken motor does. Open to veto: two two-way storages of other mods on one circuit no
