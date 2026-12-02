@@ -613,7 +613,7 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   works two real valves through `ExchangerRelay.PhysicalBypass`). **What the code did:** a control box's outlet
   plan (`HEAT_OUTLET`, `ControlPlans.apply`) still gave the exchanger's heat side a control and an internal bypass
   share, so a box held an exchanger's outlet with an actuator the equipment does not have, bypass fitted or not.
-  **Decided by the main thread, as the physics forces it (open to the owner's veto):** an exchanger side's heat
+  **Decided by the main thread, as the physics forces it; owner, 2026-12-02: "Keep it":** an exchanger side's heat
   handles exist only where its bypass is fitted; a plan overlays the trim and works the two valves; an exchanger
   with no bypass offers no heat handle and a loop on it answers `NO BYPASS FITTED`; a kettle's tubes and an air
   cooler keep today's path. It moves an existing behaviour: a control box's outlet loop on an exchanger without a
