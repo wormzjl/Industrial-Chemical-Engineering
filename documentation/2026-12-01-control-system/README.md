@@ -4,9 +4,10 @@ Purpose: one control system for sensors, actuators, local controllers, the DCS a
 every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
 substation; a graphical Program page; a tutorial chapter.
 
-Status: **In progress since 2026-12-01.** Briefs 1 to 8 are merged into the batch branch, with `main` 0.38.4: the core
+Status: **In progress since 2026-12-01.** Briefs 1 to 9 are merged into the batch branch, with `main` 0.38.4: the core
 model (1 to 4), the Program page (5), the composition sensor's sample tap and readings (6), a valve's own
-controller (7) and a drive's and a generator's (8), package 4's first two parts. Nothing of the batch has run in a
+controller (7), a drive's and a generator's (8) and a heat side's and an in-line mover's (9), package 4's first
+three parts. Nothing of the batch has run in a
 world. Every
 decision D1 to D9 has the owner's word (plan section 15).
 
@@ -635,6 +636,21 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   BYPASS CONTROL UNAVAILABLE on the fact `FluidWorldAuthority.trimReady`). Every step's picks ran recorded and
   saved (private map); no final lane, no dev client.
 
+- 2026-12-02, 11:09: brief 9 reviewed by the main thread (the whole diff of `935baeeb6` read) and merged into the
+  batch branch (`1c7f9ad98`, branch head `9fe19f1d4`). The review's one defect, *read*, not run: `ControlPlans.apply` consumed a mover's
+  release at the call, but the coordinator keeps the applied graph only when its candidate is accepted
+  (`IslandCoordinator`: a refused submit or candidate keeps the old graph), so a mover whose controller let go could
+  keep the order's set flow for good. Fixed in `66c0dc1f8`: the record is the registration with the order over it at
+  every dispatch (`ControlPlans.moverStands`), nothing kept between dispatches. Also there: BYPASS CONTROL UNAVAILABLE
+  is decided from the fact `FluidWorldAuthority.trimReady`, not the view's word. Accepted as built: the order on a
+  fitted bypass (`trimControl`), the stop order under the shaft plans (`moverInForce`; failed over unpowered over an
+  order's stop), the duty channel, the column-member reservation, sheet 15. The thread's runs 3 to 11 passed on its
+  branch (*measured* by it, picked by `select --since`); the merged tree compiles (main, test, GameTest) and had
+  no test run. Moved expectations, as the thread lists them: `ControlOutputsTest` (an exchanger side with no bypass
+  offered HEAT_OUTLET, now none), `BuiltInInputsTest` (an exchanger's channels 12 to 14), `ProgramLoopDraftTest` (its
+  two exchanger cases on the fitted side), `ControlTemplatesTest` (MOVER_RUN among the run handles). Moved
+  behaviour: a box's loop on a running column's fan side, reflux pump or pumparound pump answers OUTPUT RESERVED.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -655,12 +671,14 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   only; a creative motor's speed order is capped at its own set speed; a run order does not reset a trip or start a
   gas turbine's stop recovery as the page's Configure does. Later parts: heat units and in-line movers; the pages
   whose set points become handles.
-- Heat units and in-line movers (brief 9, on `claude/control-build-2a0bee`): `HeatMoverControlGameTests` is compiled
+- Heat units and in-line movers (brief 9, merged): `HeatMoverControlGameTests` is compiled
   only and nothing ran in a client. The fired heater has no handle (one would need a FIRING set point on
   `HeatUnit.Control` read by `FiredHeaters` and the burners' plans, and a reserve rule for a column's furnace). An
   in-line pump's direction in the GameTest is the pipe's own and never ran. `ConstructorColumnTest` (a pumparound
   cooler's button text cut at 172) and `ContentsCardTest` (the sulfur card's line in 38 px at 312) fail on this branch
-  on texts this brief does not touch (candidate: since main 0.38.4's lane fixes `10be85f5d`).
+  on texts this brief does not touch. Both passed at brief 8's `b27996bbe`, a tree without `main` 0.38.4; no stored
+  result exists for the batch branch since that merge (candidate: they fail since 0.38.4's lane fixes `10be85f5d`,
+  which last changed both tests and had no lane). For the owner: they would fail the final lane as they stand.
 - Drives and generators (brief 8, merged): `DriveControlGameTests` is compiled only (its turbine plumbing and
   pressure targets never ran); the mover's side of `controlAction` is unrun; a prime mover has no speed channel of
   its own, so its speed handle is a program's write only; a creative motor's speed order is capped at its own set
