@@ -179,15 +179,15 @@ class ConvertersTest {
         c.controlPlans(new Converters.Plans(){public double run(long x){return run[0];}public double rate(long x){return rate[0];}});
         rig.slices(10,false);
         double saved=massRate(rig,1000);
-        rate[0]=.4;
+        rate[0]=.4;moved(rig);
         rig.slices(3,false);
         double planned=massRate(rig,1000);
         assertEquals(.5,planned/saved,.02,"half the saved rate: "+planned+" of "+saved);
-        run[0]=0;
+        run[0]=0;moved(rig);
         world.runTo(world.ledger.onlineTick()+200);
         assertEquals(Converters.Status.OFF,c.status(id));
         assertEquals(0,massRate(rig,600),"a run of 0 converts nothing");
-        run[0]=1;
+        run[0]=1;moved(rig);
         rig.slices(3,false);
         assertEquals(Converters.Status.CONVERTING,c.status(id),"a run of 1: the saved mode");
         assertEquals(ConverterUnit.Mode.TO_ICHEME,rig.unit().mode(),"the saved mode does not change");
@@ -200,6 +200,8 @@ class ConvertersTest {
         assertEquals(2,Converters.plannedRate(1,2),"at most the rated flow");
         assertTrue(Double.isNaN(Converters.plannedRate(Double.NaN,2)),"no plan");
     }
+    /** A plan changed: its island wakes, as the control service's changed hosts wake it in the game (FluidWorldAuthority.controlInputsChanged). */
+    private static void moved(Rig rig){rig.world.coordinator.controlsMoved(List.of(rig.island()));}
     /** The mass the fill port booked over the next {@code ticks} ticks, per tick. */
     private static double massRate(Rig rig,long ticks) {
         double before=rig.counting.fillMass;rig.world.runTo(rig.world.ledger.onlineTick()+ticks);
