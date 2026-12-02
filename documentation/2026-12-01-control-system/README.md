@@ -598,6 +598,13 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   (a first layout with a row of keys for the subject, the phase and the basis stacked ten keys a channel and was
   dropped on its render); Apply sends the four channels at once. Opus medium is enough for it.
 
+- 2026-12-02, 09:51: owner, "Start 9 to 12": briefs 9, 10, 11 and 12 are approved, one after another on one new
+  thread. `control-page`'s cache had expired (idle since 01:22), so a new thread started: `control-build`
+  (`local_bfeafe2e-1e9e-4cd3-9be6-00a8281d2c25`, Opus high, a fresh brief, its own worktree cut from the batch
+  branch at `cd5831506`). It builds brief 9 first; each next brief starts on the main thread's word after the
+  one before is reviewed and merged into the batch branch (compile only). It reports at most every 50 minutes.
+  Brief 12 was sized for Opus medium; on the one thread it runs at the thread's effort.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
