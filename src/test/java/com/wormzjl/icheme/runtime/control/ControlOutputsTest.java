@@ -105,6 +105,87 @@ class ControlOutputsTest {
         assertEquals(List.of(), kinds(ControlOutputs.channels(HOST, null, false, false)));
     }
 
+    /** Brief 17, 4.1: an indexed handle's name carries its index after its kind; an unindexed one's is as before. */
+    @Test
+    void anIndexedHandleCarriesItsIndexInItsName() {
+        var steam = ControlOutput.of(HOST, ControlOutput.Kind.COLUMN_STEAM, 2);
+        assertEquals(UUID.nameUUIDFromBytes("icheme:equipment-output:12:column_steam:2".getBytes(StandardCharsets.UTF_8)), steam.id());
+        assertEquals(2, steam.index());
+        assertNotEquals(steam.id(), ControlOutput.of(HOST, ControlOutput.Kind.COLUMN_STEAM, 1).id());
+        assertEquals(ControlOutput.of(HOST, ControlOutput.Kind.COLUMN_REFLUX), ControlOutput.of(HOST, ControlOutput.Kind.COLUMN_REFLUX, 0));
+        assertEquals(UUID.nameUUIDFromBytes("icheme:equipment-output:12:column_reflux".getBytes(StandardCharsets.UTF_8)),
+                ControlOutput.of(HOST, ControlOutput.Kind.COLUMN_REFLUX).id());
+        assertThrows(IllegalArgumentException.class, () -> ControlOutput.of(HOST, ControlOutput.Kind.COLUMN_STEAM), "a steam inlet is numbered");
+        assertThrows(IllegalArgumentException.class, () -> ControlOutput.of(HOST, ControlOutput.Kind.COLUMN_REFLUX, 1), "a reflux is not");
+        assertThrows(IllegalArgumentException.class, () -> ControlOutput.of(HOST, ControlOutput.Kind.VALVE_MASS_FLOW, 1));
+    }
+
+    /** Brief 17, 4.1: each new kind's dimension and its class (a column's set point, numbered, a plan over a saved fact). */
+    @Test
+    void theSetPointKindsHaveTheirDimensions() {
+        var column = List.of(ControlOutput.Kind.COLUMN_CONDENSER, ControlOutput.Kind.COLUMN_REFLUX, ControlOutput.Kind.COLUMN_REBOILER,
+                ControlOutput.Kind.COLUMN_STEAM, ControlOutput.Kind.COLUMN_DRAW, ControlOutput.Kind.COLUMN_PUMPAROUND);
+        var others = List.of(ControlOutput.Kind.CONVERTER_RUN, ControlOutput.Kind.CONVERTER_RATE, ControlOutput.Kind.DESALTER_PRESSURE,
+                ControlOutput.Kind.DESALTER_INTERFACE, ControlOutput.Kind.DESALTER_FEED, ControlOutput.Kind.DESALTER_RATIO);
+        for (var kind : ControlOutput.Kind.values()) {
+            assertEquals(column.contains(kind), kind.column(), kind.name());
+            assertEquals(column.contains(kind) || others.contains(kind), kind.setpoint(), kind.name());
+            assertEquals(kind == ControlOutput.Kind.COLUMN_STEAM || kind == ControlOutput.Kind.COLUMN_DRAW
+                    || kind == ControlOutput.Kind.COLUMN_PUMPAROUND, kind.indexed(), kind.name());
+            if (kind.setpoint()) assertFalse(kind.heat() || kind.mover() || kind.shaft(), kind.name());
+        }
+        assertEquals(List.of(Dimension.TEMPERATURE, Dimension.NUMBER, Dimension.NUMBER, Dimension.NUMBER, Dimension.NUMBER, Dimension.NUMBER),
+                column.stream().map(ControlOutput.Kind::dimension).toList());
+        assertEquals(List.of(Dimension.STATE, Dimension.VOLUME_FLOW, Dimension.PRESSURE, Dimension.LEVEL, Dimension.MASS_FLOW, Dimension.FRACTION),
+                others.stream().map(ControlOutput.Kind::dimension).toList());
+    }
+
+    /**
+     * Brief 17, 4.1: a running column's host offers its feed, condenser, reflux, its reboiler where it has one, and each steam
+     * inlet, draw and pumparound its set points hold, numbered from 1; a converter's vessel its run and rate; a desalter's
+     * vessel with its built-in valves its four; none where the host is no column's loop output.
+     */
+    @Test
+    void eachSetPointHostOffersItsHandles() {
+        var stripped = new com.wormzjl.icheme.science.plant.column.Setpoints(10, 10, 320, 2.5, 0, new double[]{.1, .2}, new double[]{.3},
+                new double[]{-4e4, -2e4});
+        var outputs = ControlOutputs.channels(HOST, null, false, true, false, false, new ControlOutputs.Sets(stripped, false, false));
+        assertEquals(List.of(ControlOutput.Kind.COLUMN_FEED, ControlOutput.Kind.COLUMN_CONDENSER, ControlOutput.Kind.COLUMN_REFLUX,
+                ControlOutput.Kind.COLUMN_STEAM, ControlOutput.Kind.COLUMN_STEAM, ControlOutput.Kind.COLUMN_DRAW,
+                ControlOutput.Kind.COLUMN_PUMPAROUND, ControlOutput.Kind.COLUMN_PUMPAROUND), kinds(outputs), "no reboiler: its handle is not offered");
+        assertEquals(List.of(0, 0, 0, 1, 2, 1, 1, 2), outputs.stream().map(ControlOutput::index).toList());
+        var reboiled = new com.wormzjl.icheme.science.plant.column.Setpoints(10, 10, 320, 2.5, 5e4, new double[0], new double[0], new double[0]);
+        assertEquals(List.of(ControlOutput.Kind.COLUMN_FEED, ControlOutput.Kind.COLUMN_CONDENSER, ControlOutput.Kind.COLUMN_REFLUX,
+                        ControlOutput.Kind.COLUMN_REBOILER),
+                kinds(ControlOutputs.channels(HOST, null, false, true, false, false, new ControlOutputs.Sets(reboiled, false, false))));
+        assertEquals(List.of(), kinds(ControlOutputs.channels(HOST, null, false, false, false, false, new ControlOutputs.Sets(reboiled, false, false))),
+                "no column loop output: none");
+        assertEquals(List.of(ControlOutput.Kind.COLUMN_FEED), kinds(ControlOutputs.channels(HOST, null, false, true, false, false, ControlOutputs.Sets.NONE)),
+                "a column that does not run: its feed only");
+        assertEquals(List.of(ControlOutput.Kind.CONVERTER_RUN, ControlOutput.Kind.CONVERTER_RATE),
+                kinds(ControlOutputs.channels(HOST, null, false, false, false, false, new ControlOutputs.Sets(null, true, false))));
+        assertEquals(List.of(ControlOutput.Kind.DESALTER_PRESSURE, ControlOutput.Kind.DESALTER_INTERFACE, ControlOutput.Kind.DESALTER_FEED,
+                        ControlOutput.Kind.DESALTER_RATIO),
+                kinds(ControlOutputs.channels(HOST, null, false, false, false, false, new ControlOutputs.Sets(null, false, true))));
+    }
+
+    /** Brief 17, 4.5: every handle kind has its English name on the console and in the program; a numbered one takes its number. */
+    @Test
+    void everyHandleKindHasItsNames() throws java.io.IOException {
+        com.google.gson.JsonObject lang;
+        try (var in = ControlOutputsTest.class.getResourceAsStream("/assets/icheme/lang/en_us.json")) {
+            lang = com.google.gson.JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+        }
+        for (var kind : ControlOutput.Kind.values()) {
+            if (!kind.setpoint()) continue;
+            String name = kind.name().toLowerCase(java.util.Locale.ROOT);
+            for (var key : List.of("gui.icheme.control.flowsheet.output." + name, "gui.icheme.control.program.output_kind." + name)) {
+                assertTrue(lang.has(key), key);
+                assertEquals(kind.indexed(), lang.get(key).getAsString().contains("%s"), key);
+            }
+        }
+    }
+
     @Test
     void aHeatSideWithAnActuatorAndAnInLineMoverOfferTheirHandles() {
         assertEquals(HEAT, kinds(ControlOutputs.channels(HOST, FITTED, false, false)), "the exchanger side whose bypass is fitted");

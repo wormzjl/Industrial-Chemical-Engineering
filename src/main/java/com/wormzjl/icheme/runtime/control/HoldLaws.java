@@ -80,7 +80,11 @@ final class HoldLaws implements Scan.Regulator {
             case DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_POWER -> drive(pv.value(), sp.value());
             // A run takes a program's state wire only (brief 8).
             // An effort is held by the search law in a program (no native pair resolves to it).
-            case VALVE_SWITCH, DIVERTER_OUTLET, DRIVE_RUN, GENERATOR_RUN, HEAT_EFFORT, MOVER_RUN ->
+            // A set point (brief 17) is held by the search law in a program: ControlOutputs.resolve names none, so no native
+            // pair resolves to it.
+            case VALVE_SWITCH, DIVERTER_OUTLET, DRIVE_RUN, GENERATOR_RUN, HEAT_EFFORT, MOVER_RUN,
+                 COLUMN_CONDENSER, COLUMN_REFLUX, COLUMN_REBOILER, COLUMN_STEAM, COLUMN_DRAW, COLUMN_PUMPAROUND,
+                 CONVERTER_RUN, CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO ->
                     throw new IllegalStateException("No hold acts on " + output.kind());
         };
     }

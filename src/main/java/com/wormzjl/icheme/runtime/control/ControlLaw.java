@@ -313,6 +313,9 @@ final class ControlLaw implements ProgramRun.Plant {
                 yield write == null ? null : new ProgramRun.Put(output, write);
             }
             // An in-line mover's handles (brief 9): the write its order came from.
+            // A set point (brief 17) has no plan before its plans exist: its saved fact acts.
+            case COLUMN_CONDENSER, COLUMN_REFLUX, COLUMN_REBOILER, COLUMN_STEAM, COLUMN_DRAW, COLUMN_PUMPAROUND,
+                 CONVERTER_RUN, CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO -> null;
             case MOVER_RUN, MOVER_FLOW -> {
                 var write = plans.moverWrites(host).get(output);
                 yield write == null ? null : new ProgramRun.Put(output, write);
@@ -498,6 +501,8 @@ final class ControlLaw implements ProgramRun.Plant {
                 yield new Decision("CONTROLLING", output, new HandleWrite.Value(MoverOrder.admitted(value)));
             }
             case MOVER_RUN -> new Decision("CONTROLLING", output, new HandleWrite.Value(value != 0 ? 1 : 0));
+            case COLUMN_CONDENSER, COLUMN_REFLUX, COLUMN_REBOILER, COLUMN_STEAM, COLUMN_DRAW, COLUMN_PUMPAROUND,
+                 CONVERTER_RUN, CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO -> Decision.noSetpoint("NO SETPOINT");
         };
     }
 
