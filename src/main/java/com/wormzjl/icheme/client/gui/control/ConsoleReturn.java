@@ -54,7 +54,7 @@ public final class ConsoleReturn {
     }
 
     /** One client tick with {@code screen} shown: kept by a screen that keeps it, for {@link #GRACE} ticks with none, else dropped. */
-    static void tick(@Nullable Object screen) {
+    static void follow(@Nullable Object screen) {
         if (console == null) return;
         if (screen instanceof Keeps k && k.keepsConsoleReturn()) bare = 0;
         else if (screen == null && ++bare <= GRACE) return;
@@ -63,6 +63,6 @@ public final class ConsoleReturn {
 
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
-        tick(Minecraft.getInstance().screen);
+        follow(Minecraft.getInstance().screen);
     }
 }

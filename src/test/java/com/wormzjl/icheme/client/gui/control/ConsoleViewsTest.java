@@ -41,17 +41,17 @@ class ConsoleViewsTest {
         ConsoleReturn.Keeps other = () -> false;
         var at = new BlockPos(3, 64, 3);
         ConsoleReturn.remember(at, UUID.randomUUID());
-        ConsoleReturn.tick(page);
-        for (int i = 0; i < ConsoleReturn.GRACE; i++) ConsoleReturn.tick(null);
+        ConsoleReturn.follow(page);
+        for (int i = 0; i < ConsoleReturn.GRACE; i++) ConsoleReturn.follow(null);
         assertEquals(at, ConsoleReturn.console(), "a menu change under way keeps it");
-        ConsoleReturn.tick(page);
-        ConsoleReturn.tick(other);
+        ConsoleReturn.follow(page);
+        ConsoleReturn.follow(other);
         assertNull(ConsoleReturn.console(), "another screen drops it");
         ConsoleReturn.remember(at, UUID.randomUUID());
-        for (int i = 0; i <= ConsoleReturn.GRACE; i++) ConsoleReturn.tick(null);
+        for (int i = 0; i <= ConsoleReturn.GRACE; i++) ConsoleReturn.follow(null);
         assertNull(ConsoleReturn.console(), "no screen for longer than a menu change drops it");
         ConsoleReturn.remember(at, UUID.randomUUID());
-        ConsoleReturn.tick("a screen of another mod");
+        ConsoleReturn.follow("a screen of another mod");
         assertNull(ConsoleReturn.console());
     }
 }
