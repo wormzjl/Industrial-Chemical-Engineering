@@ -37,10 +37,13 @@ final class ControlPublication {
     /** The write in force on a handle ({@code ControlLaw#inForce}), for a faceplate's Output (brief 10). */
     private final java.util.function.Function<ControlOutput, ProgramRun.Put> inForce;
     private final TrendStore trends;
+    /** The raised alarms and their acknowledged state (brief 15). */
+    private final ControlAlarms alarms;
 
     ControlPublication(FluidWorldAuthority world, ControlFacts facts, ControlHosts hosts,
                        java.util.function.Function<UUID, Map<String, com.wormzjl.icheme.science.control.Signal[]>> values,
-                       java.util.function.Function<ControlOutput, ProgramRun.Put> inForce, TrendStore trends) {
+                       java.util.function.Function<ControlOutput, ProgramRun.Put> inForce, TrendStore trends, ControlAlarms alarms) {
+        this.alarms = alarms;
         this.world = world;
         this.facts = facts;
         this.hosts = hosts;
@@ -499,27 +502,22 @@ final class ControlPublication {
 
     /**
      * The raised alarms of the equipment on {@code owner}'s data bus (batch 2026-11-09-furnace-fuel-power): each alarm channel
-     * whose reading is 1, by label, with its equipment's place. Read from the readings this publication already took.
+     * raised, by label, with its equipment's place ({@link ControlAlarms#raised}, brief 15). Read from the readings this
+     * publication already took.
      */
     private ListTag alarms(UUID owner, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
-        var reached = hosts.busHosts(owner);
         var out = new ListTag();
-        sensors.values().stream()
-                .filter(s -> s.kind() == Sensor.Kind.ALARM && s.role().startsWith("ALARM:") && reached.contains(s.key().host()))
-                .sorted(Comparator.comparing(s -> s.label(facts)))
-                .forEach(s -> {
-                    var r = readings.get(s.instance());
-                    if (r == null || r.value() < .5) return;
-                    var tag = new CompoundTag();
-                    tag.putString("label", s.hostLabel());
-                    // Its instance and host: the Flowsheet page picks its bubble, else its host's tile (brief 13).
-                    tag.putUUID("instance", s.instance());
-                    tag.putLong("host", s.key().host());
-                    // A pollution monitor's one gas alarm reads 2 at GAS HIGH (WP10).
-                    tag.putString("alarm", s.role().equals(BuiltInInputs.GAS_ALARM) && r.value() >= 1.5 ? "GAS_HIGH" : s.role().substring(6));
-                    sensorLocation(tag, s);
-                    out.add(tag);
-                });
+        for (var r : alarms.raised(hosts.busHosts(owner), p -> false, sensors, readings)) {
+            var tag = new CompoundTag();
+            tag.putString("label", r.label());
+            // Its instance and host: the Flowsheet page picks its bubble, else its host's tile (brief 13).
+            tag.putUUID("instance", r.input().instance());
+            tag.putLong("host", r.host());
+            // A pollution monitor's one gas alarm reads 2 at GAS HIGH (WP10).
+            tag.putString("alarm", r.words());
+            sensorLocation(tag, r.input());
+            out.add(tag);
+        }
         return out;
     }
 

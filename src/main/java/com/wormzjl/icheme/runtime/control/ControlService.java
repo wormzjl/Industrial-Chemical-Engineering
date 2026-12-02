@@ -159,8 +159,14 @@ public final class ControlService {
         hosts = new ControlHosts(world, facts);
         plans = new ControlPlans(world);
         law = new ControlLaw(world, hosts, plans);
-        publication = new ControlPublication(world, facts, hosts, law::values, law::inForce, trends);
-        alarms = new ControlAlarms(world::serverLevel, facts, hosts);
+        // The alarms first (brief 15): the publication lists what they raise; their names are the publication's.
+        alarms = new ControlAlarms(world::serverLevel, facts, hosts, law::raised, this::name);
+        publication = new ControlPublication(world, facts, hosts, law::values, law::inForce, trends, alarms);
+    }
+
+    /** A controller's name on the operator's screens ({@link ControlPublication#name}). */
+    private String name(ControlFacts.Panel p) {
+        return publication.name(p);
     }
 
     /** Who reads each tag, by name (brief 10's {@code DcsView.readBy}): a composition channel's page warns before it changes (brief 12). */
@@ -1379,7 +1385,11 @@ public final class ControlService {
             FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.controlScans);
             status(panel.id(), state);
         }
-        if (cadence) plans.retain(running);
+        if (cadence) {
+            plans.retain(running);
+            // A box that does not run raises no alarm (brief 15).
+            law.retainRaised(running);
+        }
         if (!cadence && !scanned) return;
         var moved = plans.commit();
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.controlWrites, moved.size());
@@ -1387,6 +1397,15 @@ public final class ControlService {
             FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.controlWakes,
                     moved.stream().map(owners::apply).filter(Objects::nonNull).distinct().count());
         world.controlInputsChanged(moved);
+    }
+
+    /**
+     * An operator's acknowledgement at console {@code menu} (brief 15): alarm {@code alarm}, or with {@code all} every alarm the
+     * console lists. Queued; at the cadence each such alarm raised then is acknowledged at its level, answered APPLIED, or
+     * CHANGED where the menu is no editor's console or none was raised.
+     */
+    public void acknowledge(ControlPanelMenu menu, long sequence, UUID alarm, boolean all) {
+        alarms.acknowledge(menu, sequence, all ? null : alarm);
     }
 
     /** Box {@code panel}'s status line: shown at the next publication, and read by the heartbeat rule. */

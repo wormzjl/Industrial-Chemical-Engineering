@@ -105,9 +105,14 @@ final class ProgramRun {
     /**
      * A run's outcome: the box's status line, its handle writes, the memory after its scan (cells and delayed outputs), and
      * every block's outputs at that scan by block id (brief 5: the values the Program page shows on its wires); null where
-     * the program did not scan.
+     * the program did not scan; {@code alarms} its {@code Alarm} blocks raised at that scan (brief 15), empty where it did not scan.
      */
-    record Result(String status, Map<ControlOutput, HandleWrite> writes, Scan.Memory memory, Map<String, Signal[]> values) {}
+    record Result(String status, Map<ControlOutput, HandleWrite> writes, Scan.Memory memory, Map<String, Signal[]> values,
+                  List<Scan.Raised> alarms) {
+        Result {
+            alarms = List.copyOf(alarms);
+        }
+    }
 
     /** The refusal of a press of a block that is no {@code Push} block of the box's running program. */
     static final String NO_SUCH_BLOCK = "NO SUCH BLOCK";
@@ -219,7 +224,7 @@ final class ProgramRun {
         boolean held = false;
         for (var block : facts.program().blocks())
             if (block instanceof Block.Handle h) held |= putAgain(plant, facts.handles().get(h.id()), writes);
-        return new Result(held ? status + LAST_SETPOINT : status, writes, memory, null);
+        return new Result(held ? status + LAST_SETPOINT : status, writes, memory, null, List.of());
     }
 
     /**
@@ -318,7 +323,7 @@ final class ProgramRun {
                 : invalid ? INVALID_SETTINGS
                 : result.status() != null ? result.status()
                 : CONTROLLING;
-        return new Result(held ? status + LAST_SETPOINT : status, writes, result.memory(), result.values());
+        return new Result(held ? status + LAST_SETPOINT : status, writes, result.memory(), result.values(), result.alarms());
     }
 
     /**
