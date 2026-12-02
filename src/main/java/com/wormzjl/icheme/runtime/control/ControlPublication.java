@@ -599,12 +599,12 @@ final class ControlPublication {
             columns(root, owner);
             converters(root, owner);
             root.put("tags", tags(owner, sensors, readings, readBy));
-            // The plant sheet (brief 13): built again only when the topology or what the bus reaches moves (the reached hosts and the
-            // console's revision), from cached data.
+            // The plant sheet (brief 13): built again only when the topology, what the bus reaches (the reached hosts and the
+            // console's revision, which its places move) or a drawn column's stored assembly entry moves (7a), from cached data.
             var reached = hosts.visibleHosts(owner);
             var cache = plants.computeIfAbsent(owner, k -> new PlantSheet.Cache());
-            root.put("plant", cache.get(facts.topologyRevision(), 31L * reached.hashCode() + station.revision(),
-                    () -> PlantSources.sheet(world, hosts, reached, this::label)).save());
+            root.put("plant", cache.get(facts.topologyRevision(), 31L * reached.hashCode() + station.revision(), PlantSources.entries(world, hosts, reached),
+                    () -> PlantSources.sheet(world, hosts, reached, this::label, Map.of())).save());
         }
         return root;
     }

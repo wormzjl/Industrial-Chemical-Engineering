@@ -2,6 +2,9 @@ package com.wormzjl.icheme.runtime.control;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.wormzjl.icheme.science.assembly.Blueprint;
+import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
+import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
@@ -9,7 +12,6 @@ import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.sizing.UnitType;
-import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -40,22 +42,30 @@ public final class PlantKinds {
         }
     }
 
-    /** A constructed structure's kind, or null where it is no tile (a shaft unit: a motor, a generator, a gearbox). */
+    /**
+     * A COMPLETE built column's kind (7a): one tile for its whole assembly, drawn as the sheet's column block with its door
+     * ({@code ColumnDoor.drawn}).
+     */
+    public static final Kind COLUMN = new Kind("column", null, "COLUMN_TOP");
+
+    /**
+     * A constructed structure's kind, or null where it is no tile (a shaft unit: a motor, a generator, a gearbox). A column is a
+     * placeholder tower here: only a COMPLETE assembly makes it {@link #COLUMN}, which the plant sheet's sources decide.
+     */
     public static @Nullable Kind structure(EquipmentShape shape) {
         return structure(shape.kind(), shape.orientation().horizontal(), shape.trays());
     }
 
     /**
-     * {@link #structure(EquipmentShape)} by its parts: the kind, whether it lies, and a column's design (a column without a
-     * component design is a placeholder: its door cannot be made). A lying drum with a boot draws as a lying drum: the boot shows
-     * only from a sizing's size, which a built drum does not carry.
+     * {@link #structure(EquipmentShape)} by its parts: the kind, whether it lies, and a column's design (unused: a column is a
+     * placeholder tower by itself, 7a). A lying drum with a boot draws as a lying drum: the boot shows only from a sizing's size,
+     * which a built drum does not carry.
      */
     public static @Nullable Kind structure(EquipmentShape.Kind kind, boolean lying, @Nullable ColumnTrays trays) {
         return switch (kind) {
             case DRUM -> lying ? new Kind("drum", UnitType.LYING_DRUM, "LYING") : new Kind("drum", UnitType.STANDING_DRUM, "DRUM");
             case TANK -> new Kind("storage_tank", UnitType.FLOATING_ROOF, "TANK");
             case SPHERE -> new Kind("storage_tank", UnitType.SPHERE, "SPHERE");
-            case COLUMN -> trays != null && trays.components() != null ? new Kind("column", null, "COLUMN_TOP") : Kind.PLACEHOLDER;
             case EXCHANGER -> new Kind("exchanger", null, "EXCHANGER");
             case KETTLE -> new Kind("kettle", null, "KETTLE");
             case AIR_COOLER -> new Kind("cooler", UnitType.AIR_COOLER, "AIR_COOLER");
@@ -81,10 +91,9 @@ public final class PlantKinds {
         };
     }
 
-    /** The params a structure's model needs for its ports: a column's design door, none for the rest. */
+    /** The params a structure's model needs for its ports: none for every structure kind; a COMPLETE column's door is its sources'. */
     public static Params params(EquipmentShape shape) {
-        var kind = structure(shape);
-        return kind != null && kind.type().equals("column") ? ColumnDoor.drawn(shape.trays()) : Params.none();
+        return Params.none();
     }
 
     /**
@@ -142,8 +151,9 @@ public final class PlantKinds {
 
     /**
      * The model port a structure's nozzle of {@code role} meets, the {@code ordinal}-th of its role on the shape (from 1), or null
-     * where the model has none (the run then ends open at the tile): a column's reflux, vapour return and pumparound nozzles, whose
-     * flows the model holds inside; a heater's crossover and fuel; a still's vapour, water and fuel.
+     * where the model has none (the run then ends open at the tile): a heater's crossover and fuel; a still's vapour, water and
+     * fuel. A tower's nozzle meets no block port (7a): a COMPLETE column's runs meet {@link #column}, a placeholder's {@link
+     * #placeholder}.
      */
     public static @Nullable String port(String type, EquipmentShape.Role role, int ordinal) {
         return switch (type) {
@@ -205,14 +215,6 @@ public final class PlantKinds {
                 case DISTILLATE -> ordinal == 1 ? "cut/1" : null;
                 default -> null;
             };
-            case "column" -> switch (role) {
-                case FEED -> "feed";
-                case VAPOUR_OUTLET -> "overhead";
-                case BOTTOMS -> "bottoms";
-                case DRAW -> ordinal >= 1 && ordinal <= ColumnTrays.MAX_DRAWS ? "draw/" + ordinal : null;
-                case STEAM -> ordinal >= 1 && ordinal <= ColumnTrays.MAX_STEAM ? "steam/" + ordinal : null;
-                default -> null;
-            };
             case "flare" -> role == EquipmentShape.Role.FLARE_GAS ? "in" : null;
             case "chimney" -> role == EquipmentShape.Role.STACK_GAS ? "in" : null;
             case "combustion_engine" -> role == EquipmentShape.Role.FUEL ? "fuel" : null;
@@ -224,6 +226,56 @@ public final class PlantKinds {
             };
             default -> null;
         };
+    }
+
+    /**
+     * The block port a run leaving a COMPLETE column's assembly meets (7a), by the slot it leaves at: a fitting's ({@code role}
+     * null: a valve's outside end) or a unit's nozzle of {@code role}; a row's port by the door's row at the slot's index (from 1).
+     * Null where the block has none (a drain, a relief line, an extra branch: the run ends open at the block).
+     */
+    public static @Nullable String column(Blueprint.Slot slot, EquipmentShape.@Nullable Role role, Params door, ColumnComponents.Condenser condenser) {
+        if (role == null) return switch (slot.part()) {
+            case "offgas_valve" -> "overhead";
+            case "water_valve" -> "water";
+            case "distillate_valve" -> "distillate";
+            case "feed_valve" -> "feed";
+            case "bottoms_valve" -> "bottoms";
+            case "steam_valve" -> rowPort(door, "steam", slot.index(), "steam/", "");
+            case "draw_valve" -> rowPort(door, "draws", slot.index(), "draw/", "");
+            default -> null;
+        };
+        var water = ColumnBlueprint.waterCooled(condenser);
+        if (slot.equals(water)) return tube(role, "condenser_a", "condenser_b");
+        return switch (slot.part()) {
+            case "reboiler" -> tube(role, "reboiler_a", "reboiler_b");
+            case "pa_cooler" -> {
+                var a = rowPort(door, "pumparounds", slot.index(), "pa/", "/a");
+                yield a == null ? null : tube(role, a, a.substring(0, a.length() - 1) + "b");
+            }
+            case "ejector" -> role == EquipmentShape.Role.MOTIVE ? "motive" : null;
+            default -> null;
+        };
+    }
+
+    private static @Nullable String tube(EquipmentShape.Role role, String a, String b) {
+        return switch (role) {
+            case TUBE_INLET -> a;
+            case TUBE_OUTLET -> b;
+            default -> null;
+        };
+    }
+
+    /** The port of a door's row: {@code prefix} + its id + {@code suffix} for the row at {@code index} (from 1), null past the rows. */
+    private static @Nullable String rowPort(Params door, String key, int index, String prefix, String suffix) {
+        var rows = door.rows(key);
+        if (index < 1 || index > rows.size()) return null;
+        String id = rows.get(index - 1).text("id", "");
+        return id.isEmpty() ? null : prefix + id + suffix;
+    }
+
+    /** A placeholder's port (a tower that is not assembled, a kind with no model): named by the nozzle's role. */
+    public static String placeholder(EquipmentShape.Role role) {
+        return role.name().toLowerCase(java.util.Locale.ROOT);
     }
 
     /** The model port a vessel block's (a drum with no structure) phase port meets: its bulk port the inlet, the rest by phase. */

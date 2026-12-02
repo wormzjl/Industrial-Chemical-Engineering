@@ -584,6 +584,11 @@ final class ControlHosts {
         return bindings.get(aliases.getOrDefault(host, host));
     }
 
+    /** Column {@code host}'s member units' bindings by their origins, as {@link #refreshColumnMembers} last read them (7a). */
+    Map<Long, BuiltInInputs.Binding> memberBindings(long host) {
+        return memberBindings.getOrDefault(host, Map.of());
+    }
+
     BuiltInInputs.Binding binding(ControlInput input) {
         return bindings.getOrDefault(
                 aliases.getOrDefault(input.source(), input.source()), bindings.get(input.host()));

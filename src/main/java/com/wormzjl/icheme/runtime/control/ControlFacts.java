@@ -171,6 +171,10 @@ public final class ControlFacts extends SavedData {
         }
     }
 
+    /** A tile's place on a console's plant sheet (brief 13), design px. */
+    public record Place(int x, int y) {
+    }
+
     /** The identity of device {@code host}'s own controller (brief 7): one a host, the same in every world. */
     public static UUID hosted(long host) {
         return UUID.nameUUIDFromBytes(("icheme:built-in:" + host).getBytes(java.nio.charset.StandardCharsets.UTF_8));

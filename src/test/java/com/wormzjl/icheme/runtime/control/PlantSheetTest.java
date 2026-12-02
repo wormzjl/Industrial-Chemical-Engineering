@@ -30,11 +30,11 @@ class PlantSheetTest {
     }
 
     static PlantSheet.Node tile(long id, String key) {
-        return new PlantSheet.Node(id, key, null, "", 0, 0);
+        return new PlantSheet.Node(id, key, null, "");
     }
 
     static PlantSheet.Node port(long id, String key, String port) {
-        return new PlantSheet.Node(id, key, port, "", 0, 0);
+        return new PlantSheet.Node(id, key, port, "");
     }
 
     static String text(PlantSheet sheet) {
@@ -54,18 +54,20 @@ class PlantSheetTest {
         var sheet = PlantSheet.build(List.of(pump("p", "P-0007"), drum("d", "V-0002", 10), valve("v", "XV-0009")), List.of(new PlantSheet.Island(nodes, runs)));
         assertEquals("P-0007.out>V-0002.in V-0002.oil>XV-0009.a XV-0009.b>(Sink 1)", text(sheet));
         assertEquals(3, sheet.tiles().size());
-        assertFalse(sheet.cut());
+        assertEquals(0, sheet.hidden());
+        assertEquals(List.of("10", "11", "12"), sheet.streams().stream().map(PlantSheet.Stream::id).toList());
+        assertEquals(10L, sheet.streams().getFirst().pipe());
     }
 
     @Test
     void fittingsFoldAndTheFlowSignThenTheIdsDecideWhereRolesDoNot() {
-        var nodes = List.of(tile(1, "a"), PlantSheet.Node.fold(-1, 0, 0), PlantSheet.Node.fold(-2, 0, 0), tile(2, "b"));
+        var nodes = List.of(tile(1, "a"), PlantSheet.Node.fold(-1), PlantSheet.Node.fold(-2), tile(2, "b"));
         var specs = List.of(valve("a", "XV-0001"), valve("b", "XV-0002"));
         // A valve's passage ends have no direction: no role decides. A negative flow on the first run sends it from b to a.
         var flowing = List.of(new PlantSheet.Run(1, 0, 1, "b", null, -2), new PlantSheet.Run(2, 1, 2, null, null, -2), new PlantSheet.Run(3, 2, 3, null, "a", -2));
         var sheet = PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, flowing)));
         assertEquals("XV-0002.a>XV-0001.b", text(sheet));
-        assertEquals(List.of(3L, 2L, 1L), sheet.streams().getFirst().pipes());
+        assertEquals(3L, sheet.streams().getFirst().pipe());
         var still = List.of(new PlantSheet.Run(1, 3, 2, "a", null, Double.NaN), new PlantSheet.Run(2, 2, 1, null, null, Double.NaN), new PlantSheet.Run(3, 1, 0, null, "b", Double.NaN));
         assertEquals("XV-0001.b>XV-0002.a", text(PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, still)))));
     }
@@ -73,7 +75,7 @@ class PlantSheetTest {
     @Test
     void aTeeOfThreeRunsIsASplitterWithOneWayInAndAMixerWithOneWayOut() {
         var specs = List.of(pump("p", "P-0007"), drum("a", "V-0001", 0), drum("b", "V-0002", 5));
-        var nodes = List.of(tile(1, "p"), PlantSheet.Node.fold(-1, 3, 4), tile(2, "a"), tile(3, "b"));
+        var nodes = List.of(tile(1, "p"), PlantSheet.Node.fold(-1), tile(2, "a"), tile(3, "b"));
         var runs = List.of(new PlantSheet.Run(1, 0, 1, "out", null, 1), new PlantSheet.Run(2, 1, 2, null, "in", 1), new PlantSheet.Run(3, 1, 3, null, "in", 1));
         var sheet = PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, runs)));
         assertEquals("P-0007.out>TEE-1.in TEE-1.out/1>V-0001.in TEE-1.out/2>V-0002.in", text(sheet));
@@ -81,7 +83,7 @@ class PlantSheetTest {
         assertEquals("splitter", tee.type());
         // Two pumps into one line: a mixer.
         var two = List.of(pump("p", "P-0007"), pump("q", "P-0008"), drum("a", "V-0001", 0));
-        var mixing = List.of(tile(1, "p"), tile(2, "q"), PlantSheet.Node.fold(-1, 0, 0), tile(3, "a"));
+        var mixing = List.of(tile(1, "p"), tile(2, "q"), PlantSheet.Node.fold(-1), tile(3, "a"));
         var into = List.of(new PlantSheet.Run(1, 0, 2, "out", null, 1), new PlantSheet.Run(2, 1, 2, "out", null, 1), new PlantSheet.Run(3, 2, 3, null, "in", 1));
         assertEquals("P-0007.out>TEE-1.in/1 P-0008.out>TEE-1.in/2 TEE-1.out>V-0001.in", text(PlantSheet.build(two, List.of(new PlantSheet.Island(mixing, into)))));
     }
@@ -117,7 +119,7 @@ class PlantSheetTest {
         }
         var sheet = PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, runs)));
         assertEquals(PlantSheet.MAX_TILES, sheet.tiles().size());
-        assertTrue(sheet.cut());
+        assertEquals(300 - PlantSheet.MAX_TILES, sheet.hidden());
         var bytes = new ByteArrayOutputStream();
         NbtIo.write(sheet.save(), new DataOutputStream(bytes));
         assertTrue(bytes.size() < 64 * 1024, bytes.size() + " bytes");
@@ -132,7 +134,60 @@ class PlantSheetTest {
         var back = PlantSheet.load(sheet.save());
         assertEquals(sheet.tiles(), back.tiles());
         assertEquals(text(sheet), text(back));
-        assertEquals("(Creative source)>P-0007.in", text(sheet).split(" ")[1]);
+        var second = sheet.streams().get(1);
+        assertEquals("(Creative source)>P-0007.in", end(second.from()) + ">" + end(second.to()));
+    }
+
+    /** A COMPLETE column as its sources give it (7a): one tile; its tower, members, valves and footprint pipes its nodes. */
+    static PlantSheet.Spec column() {
+        var door = com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor.drawn(PlantKindsTest.ASSEMBLED);
+        return new PlantSheet.Spec("0,64,0", "COLUMN #1", "", PlantKinds.COLUMN, door, List.of(1L, 2L, 3L, 4L), "", 0, 0,
+                List.of(new PlantSheet.Part("condenser", 0, List.of(2L), List.of("HX-0002"), ""), new PlantSheet.Part("reflux_pump", 0, List.of(3L), List.of("P-0003"), "running")));
+    }
+
+    @Test
+    void aCompleteColumnIsOneTileWhoseInnerRunsAreNoStreamsAndWhoseRunsLeaveAtItsBlocksPorts() {
+        String c = "0,64,0";
+        // 0 tower, 1 receiver, 2 reflux pump's node, 3 a footprint tee, 4 and 5 the distillate valve's two ends (its block port),
+        // 6 the product sink, 7 and 8 the condenser's water side ends (condenser_a, condenser_b), 9 a source, 10 a sink.
+        var nodes = List.of(tile(1, c), tile(2, c), tile(3, c), new PlantSheet.Node(-1, c, null, ""), port(-2, c, "distillate"), port(-3, c, "distillate"),
+                PlantSheet.Node.open(6, PlantSheet.SINK + "Distillate tank"), port(-4, c, "condenser_a"), port(-5, c, "condenser_b"),
+                PlantSheet.Node.open(9, PlantSheet.SOURCE + "Cooling water"), PlantSheet.Node.open(10, PlantSheet.SINK + "Return"));
+        var runs = List.of(new PlantSheet.Run(1, 0, 1, null, null, 1), new PlantSheet.Run(2, 1, 2, null, null, 1), new PlantSheet.Run(3, 2, 3, null, null, 1),
+                new PlantSheet.Run(4, 3, 4, null, null, 1), new PlantSheet.Run(5, 5, 6, null, null, 1), new PlantSheet.Run(6, 9, 7, null, null, 1),
+                new PlantSheet.Run(7, 8, 10, null, null, 1));
+        var sheet = PlantSheet.build(List.of(column()), List.of(new PlantSheet.Island(nodes, runs)));
+        assertEquals(1, sheet.tiles().size());
+        assertEquals("column", sheet.tiles().getFirst().type());
+        assertEquals(2, sheet.tiles().getFirst().parts().size());
+        assertEquals("COLUMN #1.distillate>(Distillate tank) (Cooling water)>COLUMN #1.condenser_a COLUMN #1.condenser_b>(Return)", text(sheet));
+        assertEquals(sheet.tiles(), PlantSheet.load(sheet.save()).tiles());
+    }
+
+    @Test
+    void aColumnThatIsNotAssembledIsAPlaceholderTowerWithItsMembersAsTiles() {
+        var tower = new PlantSheet.Spec("0,64,0", "COLUMN #1", "", PlantKinds.Kind.PLACEHOLDER, Params.none(), List.of(1L), "not_assembled", 0, 0);
+        var receiver = new PlantSheet.Spec("3,64,0", "DRUM #2", "", PlantKinds.structure(EquipmentShape.Kind.DRUM, true, null), Params.none(), List.of(2L), "", 3, 0);
+        var nodes = List.of(tile(1, "0,64,0"), tile(2, "3,64,0"));
+        var runs = List.of(new PlantSheet.Run(1, 0, 1, PlantKinds.placeholder(EquipmentShape.Role.VAPOUR_OUTLET), "in", 1));
+        var sheet = PlantSheet.build(List.of(tower, receiver), List.of(new PlantSheet.Island(nodes, runs)));
+        assertEquals("COLUMN #1.vapour_outlet>DRUM #2.in", text(sheet));
+        assertEquals("not_assembled", sheet.tiles().getFirst().state());
+    }
+
+    @Test
+    void placesFollowTheWorldTwelvePixelsABlockSnappedAndThePlayersOverThem() {
+        var specs = List.of(drum("10,64,20", "V-0001", 10), drum("15,64,20", "V-0002", 15));
+        var sheet = PlantSheet.build(specs, List.of(), java.util.Map.of("15,64,20", new ControlFacts.Place(100, 40)));
+        var a = sheet.tiles().get(0);
+        var b = sheet.tiles().get(1);
+        assertEquals(0, a.x());
+        assertFalse(a.placed());
+        assertEquals(100, b.x());
+        assertEquals(40, b.y());
+        assertTrue(b.placed());
+        // Without the player's place: 5 blocks at 12 px is 60 px, snapped to 56.
+        assertEquals(56, PlantSheet.build(specs, List.of()).tiles().get(1).x());
     }
 
     @Test
@@ -140,6 +195,15 @@ class PlantSheetTest {
         var cache = new PlantSheet.Cache();
         for (int i = 0; i < 5; i++) cache.get(3, 8, () -> PlantSheet.EMPTY);
         assertEquals(1, cache.builds());
+        // A drawn column's stored entry: another object rebuilds, the same object does not (7a).
+        Object entry = new Object();
+        cache.get(3, 8, List.of(entry), () -> PlantSheet.EMPTY);
+        cache.get(3, 8, List.of(entry), () -> PlantSheet.EMPTY);
+        assertEquals(2, cache.builds());
+        cache.get(3, 8, List.of(new Object()), () -> PlantSheet.EMPTY);
+        assertEquals(3, cache.builds());
+        cache = new PlantSheet.Cache();
+        cache.get(3, 8, () -> PlantSheet.EMPTY);
         cache.get(4, 8, () -> PlantSheet.EMPTY);
         cache.get(4, 9, () -> PlantSheet.EMPTY);
         cache.get(4, 9, () -> PlantSheet.EMPTY);

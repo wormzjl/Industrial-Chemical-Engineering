@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.wormzjl.icheme.client.gui.flowsheet.Tiles;
+import com.wormzjl.icheme.science.assembly.Blueprint;
+import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
@@ -54,7 +56,7 @@ class PlantKindsTest {
     }
 
     static Params params(String type) {
-        return type.equals("column") ? ColumnDoor.drawn(DESIGNED) : Params.none();
+        return Params.none();
     }
 
     /** The symbol {@code kind} draws as: {@code Tiles.symbol} of a unit of its type, the sizing holding its variant as FIXED. */
@@ -101,11 +103,48 @@ class PlantKindsTest {
     }
 
     @Test
-    void aColumnWithoutAComponentDesignIsAPlaceholder() {
+    void aTowerByItselfIsAPlaceholderWhosePortsAreItsNozzlesRoles() {
         assertTrue(PlantKinds.structure(EquipmentShape.Kind.COLUMN, false, null).placeholder());
-        assertTrue(PlantKinds.structure(EquipmentShape.Kind.COLUMN, false, ColumnTrays.simple(20, 10)).placeholder());
-        var shown = shown("column", ColumnDoor.drawn(DESIGNED));
-        for (var id : List.of("feed", "overhead", "bottoms", "draw/1", "draw/4", "steam/1", "steam/2")) assertTrue(shown.contains(id), id + " in " + shown);
+        assertTrue(PlantKinds.structure(EquipmentShape.Kind.COLUMN, false, DESIGNED).placeholder());
+        assertEquals("vapour_outlet", PlantKinds.placeholder(EquipmentShape.Role.VAPOUR_OUTLET));
+        for (var role : EquipmentShape.Role.values()) assertNull(PlantKinds.port("column", role, 1), role + ": a tower's nozzle meets no block port");
+    }
+
+    /** 7a's door: a kettle, a water-cooled condenser, two pumparounds, two draws, a steam row and an ejector. */
+    static final ColumnTrays ASSEMBLED = new ColumnTrays(20, 10, List.of(5, 9), List.of(18),
+            List.of(new ColumnTrays.Pumparound(4, 2), new ColumnTrays.Pumparound(8, 6)),
+            new ColumnComponents(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD,
+                    List.of(ColumnComponents.Pump.STANDARD, ColumnComponents.Pump.STANDARD), true, true));
+
+    @Test
+    void everyPortARunLeavingAnAssemblyMeetsIsOneTheColumnBlockShows() {
+        var door = ColumnDoor.drawn(ASSEMBLED);
+        var shown = shown("column", door);
+        var slots = new ArrayList<Blueprint.Slot>(List.of(ColumnBlueprint.COLUMN, ColumnBlueprint.EJECTOR, ColumnBlueprint.CONDENSER, ColumnBlueprint.TRIM_CONDENSER,
+                ColumnBlueprint.RECEIVER, ColumnBlueprint.OFFGAS_VALVE, ColumnBlueprint.WATER_VALVE, ColumnBlueprint.REFLUX_PUMP, ColumnBlueprint.REFLUX_TEE,
+                ColumnBlueprint.REFLUX_VALVE, ColumnBlueprint.DISTILLATE_VALVE, ColumnBlueprint.FEED_VALVE, ColumnBlueprint.REBOILER, ColumnBlueprint.BOTTOMS_VALVE));
+        for (int i = 1; i <= 3; i++) {
+            slots.add(ColumnBlueprint.steamValve(i));
+            slots.add(ColumnBlueprint.drawValve(i));
+            slots.add(ColumnBlueprint.pumparoundPump(i));
+            slots.add(ColumnBlueprint.pumparoundCooler(i));
+        }
+        var given = new java.util.TreeSet<String>();
+        for (var slot : slots) {
+            var roles = new ArrayList<EquipmentShape.Role>(List.of(EquipmentShape.Role.values()));
+            roles.add(null);
+            for (var role : roles) {
+                var port = PlantKinds.column(slot, role, door, ColumnComponents.Condenser.EXCHANGER);
+                if (port == null) continue;
+                given.add(port);
+                assertTrue(shown.contains(port), slot + " " + role + " gives " + port + ", not in " + shown);
+            }
+        }
+        assertEquals(new java.util.TreeSet<>(List.of("overhead", "water", "distillate", "feed", "bottoms", "steam/1", "draw/1", "draw/2", "condenser_a", "condenser_b",
+                "reboiler_a", "reboiler_b", "pa/1/a", "pa/1/b", "pa/2/a", "pa/2/b", "motive")), given);
+        // An air-then-water condenser's water side is its trim's; an air cooler's has none.
+        assertEquals("condenser_a", PlantKinds.column(ColumnBlueprint.TRIM_CONDENSER, EquipmentShape.Role.TUBE_INLET, door, ColumnComponents.Condenser.AIR_THEN_WATER));
+        assertNull(PlantKinds.column(ColumnBlueprint.CONDENSER, EquipmentShape.Role.TUBE_INLET, door, ColumnComponents.Condenser.AIR_COOLER));
     }
 
     @Test
