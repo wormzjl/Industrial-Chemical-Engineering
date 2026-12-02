@@ -616,7 +616,9 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   `HostData` display data, the way back through the shell cell); `8c109c5d3` the screens and words (sheet 15 rendered
   at 464x254 and 320x240, light and dark, and looked at); `2165f6eb2` the parent's review points (one member rule,
   `ColumnUnit.Members.reserves`; a repaired pump under a flow order switched back on); `f00b19400`
-  `HeatMoverControlGameTests` (compiled, not run); this line and the code guide. Every step's picks ran recorded and
+  `HeatMoverControlGameTests` (compiled, not run); `935baeeb6` this line and the code guide; `66c0dc1f8` and the next
+  commit the main thread's review (a mover's record from its registration at every dispatch, `ControlPlans.moverStands`;
+  BYPASS CONTROL UNAVAILABLE on the fact `FluidWorldAuthority.trimReady`). Every step's picks ran recorded and
   saved (private map); no final lane, no dev client.
 
 ## Code areas (to change)

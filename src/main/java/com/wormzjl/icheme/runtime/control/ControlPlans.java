@@ -27,11 +27,6 @@ final class ControlPlans {
     private Map<Long, Map<ControlOutput, HandleWrite>> moverWrites = Map.of();
     private Map<Long, MoverOrder> moverPlans = Map.of();
     /**
-     * The movers whose order went since their island last dispatched: the island keeps the controls its last slice solved with
-     * (IslandCoordinator), so {@link #apply} puts each one's registration back once, and the shaft plans close it again where a
-     * failure or an empty store holds it.
-     */
-    /**
      * Each running box's handle writes from its last scan, in the boxes' id order (brief 4): a box scans when it is due, so
      * the plans are the union of every box's last writes, in that order (a later box's write of one handle replaces an
      * earlier's, as one map of every box's writes did).
@@ -254,10 +249,6 @@ final class ControlPlans {
     }
 
     /**
-     * Immutable slice inputs. The original device settings remain facts and resume when the
-     * controller is off.
-     */
-    /**
      * An in-line mover's record at a dispatch (brief 9): its registration's own record {@code own}, with order {@code order} over it
      * where one is in force. A function of the two alone: the kept graph's record never decides it.
      */
@@ -265,6 +256,10 @@ final class ControlPlans {
         return order == null ? own : order.over(own);
     }
 
+    /**
+     * Immutable slice inputs. The original device settings remain facts and resume when the
+     * controller is off.
+     */
     PassiveNetwork apply(PassiveNetwork graph) {
         List<PassiveNetwork.Pipe> changed = null;
         var registered = world.registrations();
