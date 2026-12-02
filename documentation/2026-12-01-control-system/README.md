@@ -784,6 +784,9 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   drew them, need either a second copy of each device's form rules or both edit paths opened to a second kind of
   session. The brief leaves them out and says so (its section 3); which form is built is the owner's choice.
 
+- 2026-12-02, 13:58: owner, "Start 14 after 13": brief 14 goes to the `control-build` thread as written (no entries
+  for an equipment's own values in the console's panel) after brief 13 is reviewed and merged, Opus high.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
