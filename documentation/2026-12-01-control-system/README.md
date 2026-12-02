@@ -605,6 +605,20 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   one before is reviewed and merged into the batch branch (compile only). It reports at most every 50 minutes.
   Brief 12 was sized for Opus medium; on the one thread it runs at the thread's effort.
 
+- 2026-12-02 (the `control-build` thread's own line): brief 9 (heat units and in-line movers, package 4 part 3)
+  built on `claude/control-build-2a0bee`, one commit a step: `c87d8c5b2` the handles (HEAT_DUTY, HEAT_EFFORT,
+  MOVER_RUN, MOVER_FLOW; an exchanger side offers heat handles only where its bypass is fitted, owner decision A of
+  2026-12-02); `d4e0b4b50` heat orders (`HeatOrder`; on an exchanger the order takes the trim's place in the fitted
+  bypass's operation, `FluidWorldAuthority.trimControl`; a running column's fan sides, reflux and pumparound pumps
+  reserved); `2658858fb` mover orders (`MoverOrder`, under the shaft plans; the electric store and the health read the
+  control in force, `moverInForce`); `3059a1590` the laws (the side's own duty input `<side>_duty`, NO BYPASS FITTED,
+  MOVER_FLOW by the series ratio and the valve's balance); `143c6173e` the hosts (`hostWord`, the titles by kind,
+  `HostData` display data, the way back through the shell cell); `8c109c5d3` the screens and words (sheet 15 rendered
+  at 464x254 and 320x240, light and dark, and looked at); `2165f6eb2` the parent's review points (one member rule,
+  `ColumnUnit.Members.reserves`; a repaired pump under a flow order switched back on); `f00b19400`
+  `HeatMoverControlGameTests` (compiled, not run); this line and the code guide. Every step's picks ran recorded and
+  saved (private map); no final lane, no dev client.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -625,13 +639,19 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   only; a creative motor's speed order is capped at its own set speed; a run order does not reset a trip or start a
   gas turbine's stop recovery as the page's Configure does. Later parts: heat units and in-line movers; the pages
   whose set points become handles.
+- Heat units and in-line movers (brief 9, on `claude/control-build-2a0bee`): `HeatMoverControlGameTests` is compiled
+  only and nothing ran in a client. The fired heater has no handle (one would need a FIRING set point on
+  `HeatUnit.Control` read by `FiredHeaters` and the burners' plans, and a reserve rule for a column's furnace). An
+  in-line pump's direction in the GameTest is the pipe's own and never ran. `ConstructorColumnTest` (a pumparound
+  cooler's button text cut at 172) and `ContentsCardTest` (the sulfur card's line in 38 px at 312) fail on this branch
+  on texts this brief does not touch (candidate: since main 0.38.4's lane fixes `10be85f5d`).
 - Drives and generators (brief 8, merged): `DriveControlGameTests` is compiled only (its turbine plumbing and
   pressure targets never ran); the mover's side of `controlAction` is unrun; a prime mover has no speed channel of
   its own, so its speed handle is a program's write only; a creative motor's speed order is capped at its own set
   speed; a generator's simple form holds only its own electric output until the substation gives a demand reading.
 - Main's GUI rule (every label written out) against the control screens of briefs 5 and 7, listed by the thread,
   to sweep before the batch merges, the owner's rule deciding each: lang `control.program.dimension.temperature`
-  "Temp.", `dimension.volume_flow` "Vol. flow", `output_kind.heat_outlet` "outlet temp.", the pickers' filter keys
+  "Temp.", `dimension.volume_flow` "Vol. flow" (`output_kind.heat_outlet` written out in brief 9), the pickers' filter keys
   `control.program.filter.p` to `.x` ("P", "T", "F", "L", "N", "A", "W", "X"); hard-coded in `BlockKinds`: the Hold
   block's pins "PV" and "SP", the pins "in", "out", "a", "b", "x", the block signs "LIM", "TMR", "SEL", "SUM", "SET",
   "ALM", "PUB", "MIN", "MAX", "A:B", "1>2", "ax+b", "f(x)", and block id prefixes shown as names ("cmp", "sub",
