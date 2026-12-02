@@ -2276,13 +2276,15 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 if(feed!=null) {
                     long key=PhysicalFluidTopology.sideIdentity(id);
                     var bypass=new com.wormzjl.icheme.science.fluid.network.ExchangerRelay.PhysicalBypass(branch.valve(),
-                            ready?heat.trimController():null,feed.flow(),product==null?null:product.flow(),branch.exchangerValve());
+                            ready?trimControl(id,heat):null,feed.flow(),product==null?null:product.flow(),branch.exchangerValve());
                     next.put(key,com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Operation.withPhysicalBypass(next.get(key),bypass));
                 }
             }
         }
         runtime.coordinator().operations(next);
     }
+    /** Fitted side {@code id}'s bypass controller: a controller's order where one holds the side (control system brief 9), else its own trim. */
+    private com.wormzjl.icheme.science.fluid.network.HeatControl trimControl(long id,HeatUnit heat){var order=controls==null?null:controls.heatOrder(id);return order==null?heat.trimController():order.trim(heat);}
     /** The status a side's lines add (W8), ending in " / ", or nothing for a side without lines. */
     String linesStatus(long id,HeatUnit heat) {
         var asked=asked(id);if(asked==com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE)return "";
@@ -2385,13 +2387,17 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** Marks a device for its next bucket (a test or tool asking for a refresh gets it on the engine's schedule). */
     public com.wormzjl.icheme.runtime.instrument.InstrumentHosts.Host instrumentHost(long id){owned();var r=registrations().get(id);if(r==null)return null;var p=r.device().position();var level=server.getLevel(dimension(p.dimension()));if(level==null)return null;var h=com.wormzjl.icheme.runtime.instrument.InstrumentHosts.at(level,new BlockPos(p.x(),p.y(),p.z()));return h!=null&&h.identity()==id?h:null;}
     public void controlInputsChanged(java.util.Collection<Long> devices){owned();runtime.coordinator().controlsMoved(devices.stream().map(registry::owner).filter(java.util.Objects::nonNull).distinct().toList());
-        for(long d:devices){if(topology.still(d)!=null)stills.replanned(d);shafts.ordered(d);}}
+        boolean trim=false;for(long d:devices){if(topology.still(d)!=null)stills.replanned(d);shafts.ordered(d);var r=registrations().get(d);trim|=r!=null&&r.device().heat()!=null&&r.device().heat().fittedBypass();}
+        // A fitted bypass's order moved (brief 9): its valves' operation is planned again, which wakes the side's island.
+        if(trim)operate();}
     public boolean controlCoupled(long sensor,long output){owned();var a=registry.owner(sensor);return a!=null&&a.equals(registry.owner(output));}
     public boolean controlReserved(long output){
         owned();var r=registrations().get(output);if(r==null){var u=shafts.unit(output);return u!=null&&(u.held()||columnTrain(output));}
         if(r.device().control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve valve
                 &&(valve.source().planned()||com.wormzjl.icheme.science.fluid.network.PortPlan.COLUMN_SENSOR.equals(valve.sensor())))return true;
         var heat=r.device().heat();if(heat!=null&&(heat.control().mode()==HeatUnit.Mode.RATIO||asked(output)==com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.FEED))return true;
+        // A running column's members (brief 9): its air condenser's fan sides, whose fan speed it sets, and its reflux and pumparound pumps.
+        for(var c:topology.columns().values())if(c.running()){var m=c.members();if(m.fans().contains(output)||m.reflux().contains(output)||m.pumparounds().stream().anyMatch(p->p.contains(output)))return true;}
         for(var entry:lines.entrySet())if(entry.getValue().status()==Lines.Status.COMPLETE&&entry.getValue().valve()==output&&asked(entry.getKey())!=com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE)return true;
         return false;
     }

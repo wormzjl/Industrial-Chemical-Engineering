@@ -261,7 +261,12 @@ final class ControlLaw implements ProgramRun.Plant {
                 yield held == null ? null
                         : new ProgramRun.Put(ControlOutput.of(host, ControlOutputs.valveKind(held)), new HandleWrite.Valve(held));
             }
-            case HEAT_OUTLET -> value(output, plans.heat(host));
+            // A side's order (brief 9): the handle its target answers, one claim of the three.
+            case HEAT_OUTLET, HEAT_DUTY, HEAT_EFFORT -> {
+                var order = plans.heat(host);
+                yield order == null ? null : new ProgramRun.Put(ControlOutput.of(host, ControlPlans.heatKind(order.target())),
+                        new HandleWrite.Value(order.value()));
+            }
             case STILL_FIRING -> value(output, plans.firing(host));
             case STILL_REFLUX -> value(output, plans.reflux(host));
             // A diverter stays where it was set; a column without a plan runs at its own set rate.
@@ -271,7 +276,7 @@ final class ControlLaw implements ProgramRun.Plant {
                 var write = plans.driveWrites(host).get(output);
                 yield write == null ? null : new ProgramRun.Put(output, write);
             }
-            case HEAT_DUTY, HEAT_EFFORT, MOVER_RUN, MOVER_FLOW -> null;
+            case MOVER_RUN, MOVER_FLOW -> null;
         };
     }
 
@@ -407,14 +412,21 @@ final class ControlLaw implements ProgramRun.Plant {
             // A diverter valve: its straight outlet while the reading stands below the target, its first
             // side outlet at or above it. Two in a line give three cuts.
             case DIVERTER_OUTLET -> Decision.divert(output, value != 0 ? 1 : 0);
-            case HEAT_OUTLET -> Decision.outletTarget(output, value);
+            // A heat side's order (brief 9): an effort clamped to 0 to 1 and a duty to 0 and above before the order is built; an
+            // outlet temperature that is not above 0 K, or a value that is not finite, the order refuses (a status, never a throw
+            // in the engine's slice).
+            case HEAT_OUTLET, HEAT_DUTY, HEAT_EFFORT -> {
+                double held = output.kind() == ControlOutput.Kind.HEAT_EFFORT ? Math.clamp(value, 0, 1)
+                        : output.kind() == ControlOutput.Kind.HEAT_DUTY ? Math.max(0, value) : value;
+                yield Decision.outletTarget(output, ControlPlans.heatOrder(output.kind(), held).value());
+            }
             case STILL_FIRING -> Decision.stillFiring(output, value);
             case STILL_REFLUX -> Decision.stillReflux(output, value);
             case COLUMN_FEED -> Decision.columnFeed(output, unit, value);
             // A shaft unit's handle: an order (brief 8), a run 1 or 0.
             case DRIVE_RUN, GENERATOR_RUN -> new Decision("CONTROLLING", output, new HandleWrite.Value(value != 0 ? 1 : 0));
             case DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_POWER -> new Decision("CONTROLLING", output, new HandleWrite.Value(value));
-            case HEAT_DUTY, HEAT_EFFORT, MOVER_FLOW -> new Decision("CONTROLLING", output, new HandleWrite.Value(value));
+            case MOVER_FLOW -> new Decision("CONTROLLING", output, new HandleWrite.Value(value));
             case MOVER_RUN -> new Decision("CONTROLLING", output, new HandleWrite.Value(value != 0 ? 1 : 0));
         };
     }

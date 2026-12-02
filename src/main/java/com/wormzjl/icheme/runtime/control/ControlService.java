@@ -481,6 +481,14 @@ public final class ControlService {
         return "";
     }
 
+    /**
+     * The order a controller holds on heat side {@code side} (brief 9: an exchanger side's fitted bypass reads it where it
+     * plans its valves, FluidWorldAuthority#operate), or null: its own control acts.
+     */
+    public com.wormzjl.icheme.runtime.fluid.HeatOrder heatOrder(long side) {
+        return plans.heat(side);
+    }
+
     /** A removed device: its bindings, and its own controller (brief 7: a built-in controller leaves with its host). */
     public void removeHost(long host) {
         hosts.removeHost(host);
@@ -1042,7 +1050,7 @@ public final class ControlService {
                 next.put(ControlOutput.of(output, ControlOutputs.valveKind(held)), new HandleWrite.Valve(held));
                 state += " · LAST SETPOINT";
             } else if (thermal != null) {
-                next.put(ControlOutput.of(output, ControlOutput.Kind.HEAT_OUTLET), new HandleWrite.Value(thermal));
+                next.put(ControlOutput.of(output, ControlPlans.heatKind(thermal.target())), new HandleWrite.Value(thermal.value()));
                 state += " · LAST SETPOINT";
             }
         }
