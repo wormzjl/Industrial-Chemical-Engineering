@@ -743,6 +743,24 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   channel not set shows its meter with a dash. Every step's picks ran recorded and saved (private map, runs 0 to 6).
   No final lane, no dev client.
 
+- 2026-12-02 (the `control-build` thread's own line): brief 13 (the DCS's Flowsheet page, from sheet 16, with the
+  column ruling 7a) built on `claude/control-build-2a0bee`, one commit a step: `fd71bdf43` the built-to-sheet table
+  (`PlantKinds`, fix `95f7c4c4f`); `2471701d2` and `4e1d61e52` the plant sheet on the server (`PlantSheet`,
+  `PlantSources`, a COMPLETE column one tile); `94c9accb7` tile places (`Panel.places`, format 7 kept, corpus
+  `control-7-places`; `control_place`); `0f6264a67` the bubbles in the view (`PlantBubbles`; fixes `5f2914b82`,
+  `4d601c980`); `d9e74f83f` `PlantOverlay` and `FlowsheetPanel` (fix `07ff197e2`: three draw passes);
+  `b745e4923` the page on the console (`ControlFlowsheetPage`, `PlantGlass`, `PlantGestures`; the Loops, Alarms and
+  Equipment tabs go; fix `0ddc7948f`, the tour's stops); `a50d23ca4` the sheets (`FlowsheetPageSheets`: 944x524,
+  464x254, 320x240, light and dark, eight cases, looked at), from which a tile shows its ID, fit and a find leave out
+  the panel's cover, the find entry hides where it has no room, a placeholder says "Not drawn" and its state, and the
+  tool's clips nest; `445df06ea` `PlantSheetGameTests` (compiled only); this line and the code guide. Departures
+  from sheet 16: the title strip has no name entry or theme key; the footer is Close and Apply; a controller's bubble
+  shows its ID only, no mode or target; tiles show no state words (the panel does); the panel's alarm and controller
+  lines are choices with marks, the alarm not red; a picked bubble has a square ring; a bubble's label can overlap a
+  tile's tag; a Trends row needs two presses to show its reading on the sheet; forty default tiles stand in rows.
+  Every step's picks ran recorded and saved (private map, runs 0 to 13; the last, 184 classes, 1153 tests, all
+  passing, *measured*). No final lane, no dev client, no GameTest run.
+
 - 2026-12-02, 12:35: brief 11 reviewed by the main thread (the facts, the service and `TrendStore` diff read;
   the Trends sheets looked at, 624x344 and 464x254) and merged into the batch branch (`ae2c0ec02`, branch head
   `ef11f97c3`); no change asked before the merge. *Read*: the cadence brings the rings in line with the facts,
@@ -785,6 +803,10 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   the screen's presses, draft and pending state are compiled and drawn by the tool, not tested in a game. A pipe
   host holds one sensor (the occupied rule), so the sensor chooser shows only where a host carries two cards.
   Open to veto: the tab's place (after Datasheet, before a host's Control and Program); NO FLOW above the header.
+- The DCS's Flowsheet page (brief 13, on `claude/control-build-2a0bee`): nothing run in a world or a client;
+  `PlantSheetGameTests` is compiled only and counts three tiles and the product pill where the brief says four tiles;
+  `ControlPanelScreen` is now 1864 lines. Open to veto: the departures from sheet 16 in the thread's line; a column's
+  or converter's Open page relies on its host being in the tile's hosts; the find entry loses focus when a find picks.
 
 - Every decision D1 to D9 has the owner's word (2026-12-01; the plan's section 15). From them, still to do: the worked
   cases from real practice (D6) in the tutorial chapter (the DCS's Trends page, D9, is brief 11).
