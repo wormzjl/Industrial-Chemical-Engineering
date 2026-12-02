@@ -4,10 +4,10 @@ Purpose: one control system for sensors, actuators, local controllers, the DCS a
 every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
 substation; a graphical Program page; a tutorial chapter.
 
-Status: **In progress since 2026-12-01.** Briefs 1 to 13 are merged into the batch branch, with `main` 0.38.4: the core
+Status: **In progress since 2026-12-01.** Briefs 1 to 14 are merged into the batch branch, with `main` 0.38.4: the core
 model (1 to 4), the Program page (5), the composition sensor's sample tap and readings (6), a valve's own
 controller (7), a drive's and a generator's (8) and a heat side's and an in-line mover's (9), package 4's first
-three parts, the DCS console's tabs with its Loops and Tags pages (10), its Trends page (11), the composition sensor's Analyser tab (12) and the console's Flowsheet page in place of its Loops, Alarms and Equipment tabs (13). Nothing of the batch has run in a
+three parts, the DCS console's tabs with its Loops and Tags pages (10), its Trends page (11), the composition sensor's Analyser tab (12) the console's Flowsheet page in place of its Loops, Alarms and Equipment tabs (13) and an equipment's own page opened from the console, with Back, the panel's Outputs and Add controller (14). Nothing of the batch has run in a
 world. Every
 decision D1 to D9 has the owner's word (plan section 15).
 
@@ -882,6 +882,19 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   `visibleHosts`. Sent to the thread for the same small commit (`ControlHosts.refreshColumnMembers`, from the bound
   instrument hosts' positions against the stored report's footprint and fittings).
 
+- 2026-12-02, 16:50: brief 14 reviewed by the main thread and merged into the batch branch (`49b3cee61`,
+  branch head `b4dcc8310`), with the review commit of brief 13 (`5e63575a6`) and the visibility commit
+  (`e111850d6`). *Read*: `ConsoleOpens` (the target comes from the console's cached sheet; dimension and loaded
+  cell checked before a page opens), the reach rule in `FluidDeviceMenu`, the hosted `ControlPanelMenu`, the
+  item refusals in `FluidNetwork`, the three packets' handlers (checked at receipt, no process update),
+  `consoleController`, `workedBy`, `ControlOutputs.offered`, `refreshColumnMembers` with instruments, the
+  client's `ConsoleReturn`; five shipped sheets looked at (an equipment, a column's valve, a refusal at 464x254,
+  nothing picked, a valve's page with Back to console). Nothing sent back. The thread's last run passed (8
+  classes at `b4dcc8310`, *measured* by it); the merged tree compiles (main, test, GameTest) and had no test
+  run; `ConsoleOpenGameTests` and `PlantSheetGameTests` have not run. Small, left as built: the page's `asked`
+  set keeps the sequence of an Add controller that succeeded (no answer comes; no effect seen); the render of
+  a valve's page draws no title strip or tabs (the tool, not the screen). No brief is approved after this one.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -895,20 +908,20 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   keeps two lines (a longer status grows its faceplate); `ControlPanelScreen` is now 1516 lines for a box, a built-in
   controller and a console. The Tags page's Name and what the find text matches are English built on the server
   (`ControlInput.tagName`), not translated on a client; the console's new pages have no help tour.
-- The DCS's Trends (brief 11, on `claude/control-build-2a0bee`): nothing run in a world or a client; the history
+- The DCS's Trends (brief 11, merged): nothing run in a world or a client; the history
   starts empty after every load (by design, state); `ControlPanelScreen` is now 1720 lines. Open to veto: the tabs
   sized to their texts at the smallest window; the thirds' marks in min and s; the eight colours past sheet 13's four
   (lime, pale yellow, tan, periwinkle). A table's text may end on its glass's last pixel at 624x344 (the well inside
   is 4 px narrower than `DcsColumns.tableWidth` assumes; brief 10's Tags table too): *read* on the renders.
-- The composition sensor's page (brief 12, on `claude/control-build-2a0bee`): nothing run in a world or a client;
+- The composition sensor's page (brief 12, merged): nothing run in a world or a client;
   the screen's presses, draft and pending state are compiled and drawn by the tool, not tested in a game. A pipe
   host holds one sensor (the occupied rule), so the sensor chooser shows only where a host carries two cards.
   Open to veto: the tab's place (after Datasheet, before a host's Control and Program); NO FLOW above the header.
-- The DCS's Flowsheet page (brief 13, on `claude/control-build-2a0bee`): nothing run in a world or a client;
+- The DCS's Flowsheet page (brief 13, merged): nothing run in a world or a client;
   `PlantSheetGameTests` is compiled only and counts three tiles and the product pill where the brief says four tiles;
   `ControlPanelScreen` is now 1864 lines. Open to veto: the departures from sheet 16 in the thread's line; a column's
   or converter's Open page relies on its host being in the tile's hosts; the find entry loses focus when a find picks.
-- A console's Open page (brief 14, on `claude/control-build-2a0bee`): nothing run in a world or a client;
+- A console's Open page (brief 14, merged): nothing run in a world or a client;
   `ConsoleOpenGameTests` is compiled only. A datasheet opened from the console returns to it when closed (parent's
   ruling 2026-12-02: no room for a Back key there). Open to veto: Add controller on a column member's own host; at 320x240 the panel's
   Open page and Add controller are below its fold (the panel scrolls).
