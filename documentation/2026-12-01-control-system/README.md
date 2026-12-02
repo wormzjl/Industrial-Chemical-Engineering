@@ -910,6 +910,16 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   ring with no fill, no blinking; Acknowledge all exists. Not in it: instrument alarm limits, shelving, a
   journal, a hand value for a program, entries for an equipment's own values.
 
+- 2026-12-02: brief 15 steps 1 to 9 (thread on `claude/control-build-15-f05d99`). Hand: `ControlSettings.hand`
+  (appended, format 7 kept, corpus `control-7-hand`), captured from the loop's last write where the edit asks
+  (`holdOutput`), written by the rule a program's handle is written by (status `HAND`, settled), the faceplate's
+  and the own page's Hand and Auto switch, Output entry (a state handle's two positions on a selector) and Release.
+  Alarms: `AlarmBook` (engine state), program alarms on a console's list and on the beacons, Any alarm from the
+  book, `control_alarm_acknowledge`, Acknowledge and Acknowledge all, the red status line with the alarm not
+  acknowledged first, the acknowledged bubble's red ring. *Measured*: each step's picks passed after its own fixes
+  (steps 2 to 7: 231, 73, 264 with 16 and 1 rerun, 50 with 1 rerun, 257 and 98 classes); no older class failed.
+  `ControlHandGameTests` is compiled only. Sheets in `tmp/control-build/b15/sheets`, every one looked at.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -940,6 +950,13 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   `ConsoleOpenGameTests` is compiled only. A datasheet opened from the console returns to it when closed (parent's
   ruling 2026-12-02: no room for a Back key there). Open to veto: Add controller on a column member's own host; at 320x240 the panel's
   Open page and Add controller are below its fold (the panel scrolls).
+- Hand and alarm acknowledgement (brief 15, on `claude/control-build-15-f05d99`, not merged): nothing run in a
+  world or a client; `ControlHandGameTests` is compiled only. Moved results: a beacon on Any alarm reads ACTIVE when
+  a second alarm rises after an acknowledgement (was ACKNOWLEDGED; two `AlarmLawTest` cases replaced); the
+  simulator's ERROR status lines are now red (`PanelSkin.status`); a console lists alarms not acknowledged first,
+  then by priority, then by label; a box's own page lists its program alarms. Open to veto: on a valve, a box in
+  Hand reads mode AUTO or REMOTE, not HAND; a beacon's hand acknowledgement takes the settings at the cadence; the
+  pending key reads "Waiting for application".
 
 - Every decision D1 to D9 has the owner's word (2026-12-01; the plan's section 15). From them, still to do: the worked
   cases from real practice (D6) in the tutorial chapter (the DCS's Trends page, D9, is brief 11).
