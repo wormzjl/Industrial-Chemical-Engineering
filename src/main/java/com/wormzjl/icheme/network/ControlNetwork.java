@@ -545,10 +545,7 @@ public final class ControlNetwork {
                 ConsoleBack.TYPE,
                 ConsoleBack.CODEC,
                 (p, c) -> {
-                    if (!(c.player() instanceof ServerPlayer player)) return;
-                    var level = player.level();
-                    if (ConsoleOpens.back(level.isLoaded(p.console), player.canInteractWithBlock(p.console, 4))) ControlPanelMenu.open(player, p.console);
-                    else player.displayClientMessage(net.minecraft.network.chat.Component.translatable("gui.icheme.control.console.too_far"), true);
+                    if (c.player() instanceof ServerPlayer player) back(player, p.console);
                 });
         r.playToServer(
                 TilePlace.TYPE,
@@ -719,6 +716,15 @@ public final class ControlNetwork {
     /** A tile's place on a console's plant sheet (brief 13), sent when a drag ends; {@code reset} gives it back to the default rule. */
     public static void place(int menu, long sequence, long revision, String key, boolean reset, int x, int y) {
         PacketDistributor.sendToServer(new TilePlace(menu, sequence, revision, key, reset, x, y));
+    }
+
+    /**
+     * Back to console on the server (brief 14, 6.3): the console at {@code console} opens again for {@code player} where its cell is
+     * loaded and within the player's reach; else the player's action bar says it is too far. A menu change: no process update.
+     */
+    public static void back(ServerPlayer player, BlockPos console) {
+        if (ConsoleOpens.back(player.level().isLoaded(console), player.canInteractWithBlock(console, 4))) ControlPanelMenu.open(player, console);
+        else player.displayClientMessage(net.minecraft.network.chat.Component.translatable("gui.icheme.control.console.too_far"), true);
     }
 
     /** A console's Open page (brief 14): tile {@code tile}'s own page, or its part {@code part}'s unit {@code unit}. */
