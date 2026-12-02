@@ -375,27 +375,40 @@ public final class DcsColumns {
     }
 
     /**
-     * The Tags page's rows, {@code width} wide: the Find group (its entry, key {@code find}), the Kind group (the kind keys,
-     * {@code kind:<name>}, display keys, the shown one latched, as many a row as fit side by side), the count line and the page
-     * keys ({@code tags:prev}, {@code tags:next}), then a gap where the screen draws the table in its well on the glass
+     * The Tags page's rows, {@code width} wide: the Find group (its entry, key {@code find}, and under it the kind keys,
+     * {@code kind:<name>}, display keys, the shown one latched, as many a row as fit side by side), the count line with the page,
+     * the page keys ({@code tags:prev}, {@code tags:next}) where there is more than one page, then a gap where the screen draws the table in its well on the glass
      * ({@code table} built {@link #tableWidth} wide). Every widget stands before the table, so none moves while the list changes.
      */
     public static List<Column.Row> tags(Tags page, Table table, int width, Measure m, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
-        rows.add(new Column.Group(t.get("control.dcs.find"), t.get("control.dcs.find.hint"), List.of(new Column.Wide("find", t.get("control.dcs.find.hint")))));
+        var find = new ArrayList<Column.Row>();
+        find.add(new Column.Wide("find", t.get("control.dcs.find.hint")));
         var keys = new ArrayList<Column.Button>();
         for (int i = 0; i < KINDS.size(); i++) {
             String kind = KINDS.get(i);
             keys.add(new Column.Button("kind:" + kind, t.get("control.dcs.kind." + kind), true, t.get("control.dcs.kind." + kind + ".hint"), i == page.kind(), true));
         }
-        rows.add(new Column.Group(t.get("control.dcs.kind"), t.get("control.dcs.kind.hint"), keyRows(keys, width - 2 * Column.INSET, m)));
-        rows.add(new Column.Line(t.get("control.dcs.tags.count", page.count(), page.total(), page.silent()), Palette.MUTED));
-        rows.addAll(ControlColumns.navigation(page.page(), page.requested(), page.pages(), "tags", (k, a) -> t.get(k, a)));
+        find.addAll(keyRows(keys, width - 2 * Column.INSET, m));
+        rows.add(new Column.Group(t.get("control.dcs.find"), t.get("control.dcs.find.group.hint"), find));
+        String count = t.get("control.dcs.tags.count", page.count(), page.total(), page.silent());
+        if (page.pages() > 1) count = t.get("control.dcs.tags.paged", count, page.page() + 1, page.pages());
+        rows.add(new Column.Line(count, Palette.MUTED));
+        if (page.pages() > 1) {
+            int requested = Math.clamp(page.requested(), 0, page.pages() - 1);
+            rows.add(new Column.Buttons(List.of(
+                    new Column.Button("tags:prev", t.get("control.previous"), requested > 0, null),
+                    new Column.Button("tags:next", t.get("control.next"), requested + 1 < page.pages(), null))));
+        }
         rows.add(new Column.Gap(table.height() + WELL_H));
         return List.copyOf(rows);
     }
 
-    /** {@code keys} in rows of {@code width}: each row as many keys, in order, as stand side by side with their texts whole and 40 px each. */
+    /**
+     * {@code keys} in rows of {@code width}, in order, each key's text whole and 40 px wide at least: as few rows as filling
+     * each row with as many keys as fit needs, the keys shared evenly over them where the even rows fit too (no key left alone
+     * on a last row).
+     */
     public static List<Column.Row> keyRows(List<Column.Button> keys, int width, Measure m) {
         var rows = new ArrayList<Column.Row>();
         int at = 0;
@@ -405,7 +418,14 @@ public final class DcsColumns {
             rows.add(new Column.Buttons(keys.subList(at, at + n)));
             at += n;
         }
-        return List.copyOf(rows);
+        int per = (keys.size() + rows.size() - 1) / rows.size();
+        var even = new ArrayList<Column.Row>();
+        for (int i = 0; i < keys.size(); i += per) {
+            var chunk = keys.subList(i, Math.min(keys.size(), i + per));
+            if (!fit(chunk, width, m)) return List.copyOf(rows);
+            even.add(new Column.Buttons(chunk));
+        }
+        return even.size() == rows.size() ? List.copyOf(even) : List.copyOf(rows);
     }
 
     private static boolean fit(List<Column.Button> keys, int width, Measure m) {

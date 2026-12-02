@@ -333,5 +333,8 @@ class DcsColumnsTest {
         int total = 0;
         for (var row : DcsColumns.keyRows(keys, 270, M)) total += ((Column.Buttons) row).buttons().size();
         assertEquals(keys.size(), total);
+        // Shared evenly: no row holds two keys more or fewer than another.
+        var sizes = DcsColumns.keyRows(keys, 270, M).stream().mapToInt(row -> ((Column.Buttons) row).buttons().size()).toArray();
+        assertTrue(java.util.Arrays.stream(sizes).max().getAsInt() - java.util.Arrays.stream(sizes).min().getAsInt() <= 1, java.util.Arrays.toString(sizes));
     }
 }

@@ -53,7 +53,8 @@ class DcsViewTest {
         assertEquals("METRE", reads.getString("unit"));
         assertEquals("HEIGHT_PERCENT", reads.getString("secondUnit"));
         assertEquals("AVAILABLE", reads.getString("quality"));
-        assertFalse(reads.contains("label") || reads.contains("position") || reads.contains("span"), "only what the faceplate shows");
+        assertEquals("LT-0007 / LEVEL", reads.getString("label"), "the reading's name, the faceplate's first line");
+        assertFalse(reads.contains("position") || reads.contains("span"), "only what the faceplate shows");
         var output = face.getCompound("output");
         assertEquals(3.42, output.getDouble("value"));
         assertEquals("MASS_FLOW", output.getString("dimension"));
