@@ -39,7 +39,7 @@ final class FlowsheetPageSheets {
 
     static final int[][] SIZES = {{944, 524}, {464, 254}, {320, 240}};
     static final HeatControlColumn.Texts T = ControlPageSheets.TEXTS;
-    static final List<String> CASES = List.of("nothing", "controller", "instrument", "equipment", "column", "member", "placeholder", "forty");
+    static final List<String> CASES = List.of("nothing", "controller", "instrument", "equipment", "column", "member", "valve", "placeholder", "forty");
 
     static void render(Path out) throws Exception {
         for (var size : SIZES) {
@@ -54,6 +54,7 @@ final class FlowsheetPageSheets {
                             case "equipment" -> "an equipment picked (P-101)";
                             case "column" -> "a column picked, with Open page (T-101)";
                             case "member" -> "a column's member picked (the reflux pump, unit 1 of 2)";
+                            case "valve" -> "a column's valve picked (the reflux valve, a fitting)";
                             case "placeholder" -> "a placeholder tile picked (a column not assembled)";
                             default -> "a plant of 40 tiles, fitted";
                         }, List.of("Drawn by the shipped PlantOverlay, PlantGlass and FlowsheetPanel on the crude unit example as a PlantSheet. Names and values are illustrative."));
@@ -73,10 +74,13 @@ final class FlowsheetPageSheets {
             var parts = new ArrayList<PlantSheet.Part>();
             if (u.type().equals("column")) {
                 parts.add(new PlantSheet.Part("column", 0, List.of(100L), List.of(u.id()), ""));
-                parts.add(new PlantSheet.Part("reflux_pump", 0, List.of(101L, 102L), List.of("P-0011", "P-0012"), "running"));
+                parts.add(new PlantSheet.Part("reflux_pump", 0, List.of(101L, 102L), List.of("P-0011", "P-0012"), "on"));
                 parts.add(new PlantSheet.Part("receiver", 0, List.of(103L), List.of("V-0013"), ""));
+                // The reflux and distillate valves: fittings of the assembly, parts with their own devices (review of steps 1 to 4).
+                parts.add(new PlantSheet.Part("reflux_valve", 0, List.of(104L), List.of("CV-0014"), ""));
+                parts.add(new PlantSheet.Part("distillate_valve", 0, List.of(105L), List.of("CV-0015"), ""));
             }
-            String state = u.type().equals("pump") ? "running" : "";
+            String state = u.type().equals("pump") ? "on" : "";
             tiles.add(new PlantSheet.Tile(u.id(), u.id(), name(u.id()), u.type(), null, u.params(), List.of(host++), state, u.x(), u.y(), true, parts));
         }
         // The first tile is the one a small window opens on: the crude pump, as sheet 16's small window.
@@ -135,7 +139,7 @@ final class FlowsheetPageSheets {
         for (int i = 0; i < 40; i++) {
             boolean pump = i % 2 == 1;
             String id = String.format("%s-%03d", pump ? "P" : "V", i + 1);
-            tiles.add(new PlantSheet.Tile(id, id, "", pump ? "pump" : "drum", null, Params.none(), List.of((long) i + 1), pump ? "running" : "",
+            tiles.add(new PlantSheet.Tile(id, id, "", pump ? "pump" : "drum", null, Params.none(), List.of((long) i + 1), pump ? "on" : "",
                     (i % 8) * 84, (i / 8) * 84, false, List.of()));
             if (i > 0) {
                 var prev = tiles.get(i - 1);
@@ -160,6 +164,7 @@ final class FlowsheetPageSheets {
             case "equipment" -> new PlantOverlay.Pick("tile", "P-101", "");
             case "column" -> new PlantOverlay.Pick("tile", "T-101", "");
             case "member" -> new PlantOverlay.Pick("member", "T-101", "reflux_pump:0");
+            case "valve" -> new PlantOverlay.Pick("member", "T-101", "reflux_valve:0");
             case "placeholder" -> new PlantOverlay.Pick("tile", "T-201", "");
             default -> null;
         };
@@ -242,7 +247,7 @@ final class FlowsheetPageSheets {
             return switch (p.kind()) {
                 case "instrument" -> T.get("control.flowsheet.status.instrument", "LT-0107", "81.0 %");
                 case "controller" -> T.get("control.flowsheet.status.controller", "LIC-0107", "Column bottom level");
-                case "member" -> T.get("control.flowsheet.status.member", "P-0011", "T-101");
+                case "member" -> T.get("control.flowsheet.status.member", p.slot().startsWith("reflux_valve") ? "CV-0014" : "P-0011", "T-101");
                 default -> {
                     var t = plant.tiles().stream().filter(x -> x.id().equals(p.key())).findFirst().orElseThrow();
                     yield T.get("control.flowsheet.status.tile", (t.id() + " " + t.name()).strip());
@@ -273,7 +278,9 @@ final class FlowsheetPageSheets {
             case "controller" -> FlowsheetPanel.controller(lic(), editor, null, d.m, T);
             case "instrument" -> FlowsheetPanel.instrument("LT-0107 Column bottom level", "81.0", "%", T.get("control.dcs.quality.available"), T.get("control.alarm.level_high"),
                     T.get("control.flowsheet.where", "T-101"), true, false, editor, List.of("LIC-0107"), d.m, T);
-            case "member" -> FlowsheetPanel.equipment("P-0011", "T-101", 1, 2, readings(plant, shown, "T-101", "reflux_pump:0"), T.get("control.flowsheet.state.running"), null,
+            case "member" -> p.slot().startsWith("reflux_valve")
+                    ? FlowsheetPanel.equipment("CV-0014", "T-101", 1, 1, readings(plant, shown, "T-101", "reflux_valve:0"), null, null, editor, false, d.m, T)
+                    : FlowsheetPanel.equipment("P-0011", "T-101", 1, 2, readings(plant, shown, "T-101", "reflux_pump:0"), T.get("control.flowsheet.state.on"), null,
                     editor, false, d.m, T);
             default -> {
                 var t = plant.tiles().stream().filter(x -> x.id().equals(p.key())).findFirst().orElseThrow();

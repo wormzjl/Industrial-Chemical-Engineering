@@ -26,6 +26,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
@@ -82,6 +83,7 @@ final class ControlFlowsheetPage {
     private final SheetView view = new SheetView();
     private final PlantGestures gestures = new PlantGestures(view);
     private @Nullable CompoundTag plantTag;
+    private @Nullable ListTag wordsTag;
     private PlantSheet plant = EMPTY;
     private @Nullable SheetLayout layout;
     private @Nullable SheetState state;
@@ -114,7 +116,10 @@ final class ControlFlowsheetPage {
         return find;
     }
 
-    /** The view's {@code plant}, {@code bubbles} and {@code pickTrend}; the sheet built again only when the plant moved. */
+    /**
+     * The view's {@code plant} with its {@code tileWords} (the state words and names the cached sheet does not hold), {@code bubbles}
+     * and {@code pickTrend}; the sheet built again only when the plant or its words moved.
+     */
     void receive(CompoundTag view, Measure m) {
         var values = new HashMap<String, CompoundTag>();
         for (var t : view.getList("bubbles", Tag.TAG_COMPOUND)) values.put(((CompoundTag) t).getString("key"), (CompoundTag) t);
@@ -122,9 +127,11 @@ final class ControlFlowsheetPage {
         pickTrend = view.contains("pickTrend", Tag.TAG_COMPOUND) ? view.getCompound("pickTrend") : null;
         if (!view.contains("plant", Tag.TAG_COMPOUND)) return;
         var tag = view.getCompound("plant");
-        if (tag.equals(plantTag) && layout != null) return;
+        var words = view.getList("tileWords", Tag.TAG_COMPOUND);
+        if (tag.equals(plantTag) && words.equals(wordsTag) && layout != null) return;
         plantTag = tag;
-        plant = PlantSheet.load(tag);
+        wordsTag = words;
+        plant = PlantSheet.load(tag).withWords(words);
         // A sent place the plant now holds is no longer waiting.
         for (var t : plant.tiles()) {
             var l = local.get(t.key());
@@ -334,7 +341,7 @@ final class ControlFlowsheetPage {
     /** The first tile, member, instrument or controller whose ID or name holds {@code text} (lower case). */
     private PlantOverlay.@Nullable Pick found(String text) {
         for (var t : plant.tiles()) {
-            if (holds(t.id(), text) || holds(t.name(), text)) return new PlantOverlay.Pick("tile", t.id(), "");
+            if (!t.key().startsWith(PlantSheet.TEE) && (holds(t.id(), text) || holds(t.name(), text))) return new PlantOverlay.Pick("tile", t.id(), "");
             for (var part : t.parts())
                 if (!part.part().equals("column"))
                     for (var label : part.labels()) if (holds(label, text)) return new PlantOverlay.Pick("member", t.id(), part.part() + ":" + part.index());

@@ -276,13 +276,14 @@ final class ControlPublication {
 
     private static CompoundTag pageView(ControlPanelMenu menu, Published cached) {
         var root = cached.view();
-        var view = without(root, "controllers", "tags", "trendInfo", "trendRevision", "plant", "bubbles");
+        var view = without(root, "controllers", "tags", "trendInfo", "trendRevision", "plant", "bubbles", "tileWords");
         // The Flowsheet page (brief 13): the plant sheet and its instruments' values only while it shows; the recorded readings
         // (instance and ID) and the console's revision, the base of Record's and of a place's edit; a picked recorded reading's last
         // 30 minutes as the Trends page's form.
         if (menu.dcs() && menu.dcsTab() == DcsView.Tab.FLOWSHEET) {
             if (root.contains("plant")) view.put("plant", root.getCompound("plant"));
             if (root.contains("bubbles")) view.put("bubbles", root.getList("bubbles", Tag.TAG_COMPOUND));
+            if (root.contains("tileWords")) view.put("tileWords", root.getList("tileWords", Tag.TAG_COMPOUND));
             var recorded = new ListTag();
             for (var t : root.getList("trendInfo", Tag.TAG_COMPOUND)) {
                 var info = (CompoundTag) t;
@@ -653,15 +654,19 @@ final class ControlPublication {
                         settings.sensor() == null ? null : settings.sensor().toString(), sensor == null ? null : sensor.tagId(facts), p.program() != null, tags, handles,
                         settings.output()));
             }
-            // Built again when the topology, what the bus reaches, the console (its places), the listed controllers or the drawn
-            // instruments move, or a drawn column's stored entry is another object (7a).
-            long key = Objects.hash(reached, station.revision(), listed, instruments);
-            var sheet = cache.get(facts.topologyRevision(), key, PlantSources.entries(world, hosts, reached),
+            // Built again when the control facts' topology, what the bus reaches, the console (its places), the listed controllers,
+            // the drawn instruments or the fluid world it is made from (PlantSources.key) move, or a drawn column's stored entry is
+            // another object (7a). The values themselves are the key, compared with equals: no hash decides a rebuild.
+            var key = List.of(facts.topologyRevision(), List.copyOf(new java.util.TreeSet<>(reached)), station.revision(), List.copyOf(listed),
+                    List.copyOf(instruments), PlantSources.key(world, reached));
+            var sheet = cache.get(key, PlantSources.entries(world, hosts, reached),
                     () -> {
                         var built = PlantSources.sheet(world, hosts, reached, this::label, station.places());
                         return built.with(PlantBubbles.of(built, instruments, listed, world::pipeIds));
                     });
             root.put("plant", sheet.save());
+            // What the cached sheet does not hold, each publication: the movers' state words and the structures' names.
+            root.put("tileWords", PlantSources.words(world, hosts, sheet));
             // The drawn instruments' values, every publication.
             var values = new ListTag();
             for (var b : sheet.bubbles()) {

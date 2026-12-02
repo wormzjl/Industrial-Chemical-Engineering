@@ -508,7 +508,8 @@ public final class DcsColumns {
      * The Trends page's rows, {@code width} wide: its status ({@code status}, in {@code tone}: how many readings it plots over
      * which span, or the answer to the last edit), the span keys ({@code trends:span:<ordinal>}, display keys, the shown one
      * latched) and, for an editor, "Add a reading" ({@code trends:add}, off with its reason at {@code plotted} = 8) and
-     * "Remove" ({@code trends:remove}, on where a row is pressed, {@code selected}); then a gap {@code plotHeight} high where the
+     * "Remove" ({@code trends:remove}, on where a row is pressed, {@code selected}); for anyone, "Show on flowsheet"
+     * ({@code trends:show}, on where a row is pressed: brief 13); then a gap {@code plotHeight} high where the
      * screen draws the plot on the glass, and a gap where it draws the table ({@code table} built {@link #tableWidth} wide).
      */
     public static List<Column.Row> trends(String status, int tone, int span, int plotted, boolean selected, boolean editor, Table table, int plotHeight,
@@ -525,6 +526,8 @@ public final class DcsColumns {
             keys.add(new Column.Button("trends:remove", t.get("control.dcs.trends.remove"), selected,
                     t.get(selected ? "control.dcs.trends.remove.hint" : "control.dcs.trends.remove.none")));
         }
+        keys.add(new Column.Button("trends:show", t.get("control.dcs.trends.show"), selected,
+                t.get(selected ? "control.dcs.trends.show.hint" : "control.dcs.trends.show.none")));
         var rows = new ArrayList<Column.Row>();
         rows.add(new Column.Paragraph(status, tone, null));
         rows.addAll(keyRows(keys, width, m));

@@ -44,6 +44,8 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
     public static final int MAX_TILES = 256, MAX_STREAMS = 512;
     /** The default place's scale (design px a block) and its snap, {@code SheetLayout.PITCH}. */
     public static final int BLOCK = 12, SNAP = 14;
+    /** A tee's key starts so: a junction's {@code tee:<node>}, a port's {@code tee:<tile key>:<port>}; its id is its key. */
+    public static final String TEE = "tee:";
     public static final PlantSheet EMPTY = new PlantSheet(List.of(), List.of(), 0);
 
     public PlantSheet {
@@ -58,8 +60,41 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
         this(tiles, streams, hidden, List.of(), Map.of(), Map.of());
     }
 
-    /** A pipe inside tile {@code tile}: the node ids at its run's two ends. */
-    public record Inner(String tile, long a, long b) {}
+    /**
+     * A pipe inside tile {@code tile}: the node ids at its run's two ends and the column slots ({@code part:index}) those nodes
+     * belong to, "" where a node is no slot's (7a: a sensor on the line between two fittings stands between their parts).
+     */
+    public record Inner(String tile, long a, long b, String slotA, String slotB) {
+        public Inner(String tile, long a, long b) {
+            this(tile, a, b, "", "");
+        }
+    }
+
+    /**
+     * This sheet with the words a publication sends beside it (`PlantSources.words`: per tile key its state word, its name and
+     * its parts' state words by slot), over the cached sheet's; a tile the words do not name keeps its own.
+     */
+    public PlantSheet withWords(ListTag words) {
+        if (words.isEmpty()) return this;
+        var byKey = new HashMap<String, CompoundTag>();
+        for (var w : words) byKey.put(((CompoundTag) w).getString("key"), (CompoundTag) w);
+        var out = new ArrayList<Tile>(tiles.size());
+        for (var t : tiles) {
+            var w = byKey.get(t.key());
+            if (w == null) {
+                out.add(t);
+                continue;
+            }
+            var partState = new HashMap<String, String>();
+            for (var p : w.getList("parts", Tag.TAG_COMPOUND)) partState.put(((CompoundTag) p).getString("slot"), ((CompoundTag) p).getString("state"));
+            var parts = new ArrayList<Part>(t.parts().size());
+            for (var p : t.parts())
+                parts.add(new Part(p.part(), p.index(), p.devices(), p.labels(), partState.getOrDefault(p.part() + ":" + p.index(), p.state())));
+            out.add(new Tile(t.id(), t.key(), w.contains("name") ? w.getString("name") : t.name(), t.type(), t.variant(), t.params(), t.hosts(),
+                    w.contains("state") ? w.getString("state") : t.state(), t.x(), t.y(), t.placed(), parts));
+        }
+        return new PlantSheet(out, streams, hidden, bubbles, streamOf, inner);
+    }
 
     /** This sheet with {@code bubbles}, and what they did not draw counted. */
     public PlantSheet with(PlantBubbles.Result bubbles) {
@@ -67,7 +102,7 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
     }
 
     /**
-     * A tile: its id on the sheet (an equipment's label stem, a tee's {@code TEE-n}), its key (a structure's origin
+     * A tile: its id on the sheet (an equipment's label stem, a tee's key), its key (a structure's origin
      * {@code "x,y,z"}, a device's id, as text: what a place is saved under), the player's name or "", its type and variant
      * ({@link PlantKinds.Kind}), its model's params, the devices it stands for, its state word ("" where none), its place in
      * design px and whether the player placed it, and a column's parts (7a: what fills each slot of its assembly).
@@ -122,9 +157,14 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
 
     /**
      * A compiled node: the tile key it belongs to (null: a fitting or a junction, folded; "" an open end, with {@code name} its
-     * pill's), and for a port node the model port every run on it meets.
+     * pill's), for a port node the model port every run on it meets, and the column slot ({@code part:index}) it belongs to: a
+     * unit member's, or a fitting's for both its pipe's end nodes (null where none, 7a).
      */
-    public record Node(long id, @Nullable String tile, @Nullable String port, String name) {
+    public record Node(long id, @Nullable String tile, @Nullable String port, String name, @Nullable String slot) {
+        public Node(long id, @Nullable String tile, @Nullable String port, String name) {
+            this(id, tile, port, name, null);
+        }
+
         public static Node fold(long id) {
             return new Node(id, null, null, "");
         }
@@ -178,7 +218,6 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
         final Map<Long, String> streamOf = new HashMap<>();
         final Map<Long, Inner> inner = new HashMap<>();
         int hidden;
-        int teeCount;
 
         Builder(Map<String, Spec> specs) {
             this.specs = specs;
@@ -291,11 +330,15 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
         }
 
         void emit(List<Node> nodes, List<Chain> chains) {
+            var slotOf = new HashMap<Long, String>();
+            for (var n : nodes) if (n.slot() != null) slotOf.putIfAbsent(n.id(), n.slot());
             var directed = new ArrayList<Chain>();
             for (var c : chains) {
                 // A run inside one tile is no stream: a column's footprint, a heater's crossover, a valve's two ends.
                 if (c.a().key() != null && Objects.equals(c.a().key(), c.b().key())) {
-                    for (long pipe : c.pipes()) inner.put(pipe, new Inner(specs.get(c.a().key()).id(), c.a().node(), c.b().node()));
+                    for (long pipe : c.pipes())
+                        inner.put(pipe, new Inner(specs.get(c.a().key()).id(), c.a().node(), c.b().node(), slotOf.getOrDefault(c.a().node(), ""),
+                                slotOf.getOrDefault(c.b().node(), "")));
                     continue;
                 }
                 // A tile met at no model port: the stream ends open there.
@@ -331,7 +374,7 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                     if (resolved.get(i).a().tee() == node) out++;
                 }
                 String type = out == 1 && in > 1 ? "mixer" : "splitter";
-                String key = "tee:" + nodes.get(node).id();
+                String key = TEE + nodes.get(node).id();
                 addTee(key, type, list.size());
                 int branch = 0;
                 boolean trunkTaken = false;
@@ -367,7 +410,7 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                 for (int i : list) if (tile.equals(resolved.get(i).b().key()) && port.equals(resolved.get(i).b().port())) into++;
                 boolean mixer = into * 2 >= list.size();
                 String type = mixer ? "mixer" : "splitter";
-                String key = "tee:" + specs.get(tile).key() + ":" + port;
+                String key = TEE + specs.get(tile).key() + ":" + port;
                 addTee(key, type, list.size() + 1);
                 int branch = 0;
                 for (int i : list) {
@@ -390,15 +433,17 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                     continue;
                 }
                 long pipe = c.pipes().isEmpty() ? 0 : c.pipes().getFirst();
-                String id = pipe != 0 ? Long.toString(pipe) : specs.get(c.a().key() != null && tees.contains(c.a().key()) ? c.a().key() : c.b().key()).id() + ":" + streams.size();
+                // A tee's stub: its tee's key and the port it leaves the tee by, so an unrelated tee moves no id.
+                boolean atA = c.a().key() != null && tees.contains(c.a().key());
+                String id = pipe != 0 ? Long.toString(pipe) : (atA ? c.a().key() + ":" + c.a().port() : c.b().key() + ":" + c.b().port());
                 streams.add(new Stream(id, end(c.a()), end(c.b()), pipe));
                 for (long p : c.pipes()) streamOf.put(p, id);
             }
         }
 
         void addTee(String key, String type, int runs) {
-            String teeId = String.format(Locale.ROOT, "TEE-%d", ++teeCount);
-            specs.put(key, new Spec(key, teeId, "", new PlantKinds.Kind(type, null, type.toUpperCase(Locale.ROOT)), PlantKinds.tee(type, runs),
+            // Its id is its key (a junction's node, or a tile's key and port): no tag, and the same whatever tees come before it.
+            specs.put(key, new Spec(key, key, "", new PlantKinds.Kind(type, null, type.toUpperCase(Locale.ROOT)), PlantKinds.tee(type, runs),
                     List.of(), "", 0, 0));
             tees.add(key);
         }
@@ -561,28 +606,28 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
     }
 
     /**
-     * Builds a console's sheet once a topology revision, a control facts key and a set of drawn columns' stored entries (compared by
-     * reference, 7a: a validation and a revert each make a new entry), and counts the builds.
+     * Builds a console's sheet once a key (the values the sheet is made from, compared with {@code equals}: no hash decides a
+     * rebuild) and a set of drawn columns' stored entries (compared by reference, 7a: a validation and a revert each make a new
+     * entry), and counts the builds.
      */
     public static final class Cache {
-        private long topology = Long.MIN_VALUE, facts = Long.MIN_VALUE;
+        private @Nullable List<?> key = null;
         private List<Object> entries = null;
         private PlantSheet sheet = EMPTY;
         private int builds;
 
-        public PlantSheet get(long topology, long facts, List<?> entries, java.util.function.Supplier<PlantSheet> build) {
-            if (topology != this.topology || facts != this.facts || !same(entries)) {
+        public PlantSheet get(List<?> key, List<?> entries, java.util.function.Supplier<PlantSheet> build) {
+            if (!key.equals(this.key) || !same(entries)) {
                 sheet = build.get();
                 builds++;
-                this.topology = topology;
-                this.facts = facts;
+                this.key = List.copyOf(key);
                 this.entries = new ArrayList<>(entries);
             }
             return sheet;
         }
 
-        public PlantSheet get(long topology, long facts, java.util.function.Supplier<PlantSheet> build) {
-            return get(topology, facts, List.of(), build);
+        public PlantSheet get(List<?> key, java.util.function.Supplier<PlantSheet> build) {
+            return get(key, List.of(), build);
         }
 
         private boolean same(List<?> next) {

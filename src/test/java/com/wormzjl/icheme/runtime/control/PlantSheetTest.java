@@ -78,14 +78,14 @@ class PlantSheetTest {
         var nodes = List.of(tile(1, "p"), PlantSheet.Node.fold(-1), tile(2, "a"), tile(3, "b"));
         var runs = List.of(new PlantSheet.Run(1, 0, 1, "out", null, 1), new PlantSheet.Run(2, 1, 2, null, "in", 1), new PlantSheet.Run(3, 1, 3, null, "in", 1));
         var sheet = PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, runs)));
-        assertEquals("P-0007.out>TEE-1.in TEE-1.out/1>V-0001.in TEE-1.out/2>V-0002.in", text(sheet));
-        var tee = sheet.tiles().stream().filter(t -> t.id().equals("TEE-1")).findFirst().orElseThrow();
+        assertEquals("P-0007.out>tee:-1.in tee:-1.out/1>V-0001.in tee:-1.out/2>V-0002.in", text(sheet));
+        var tee = sheet.tiles().stream().filter(t -> t.id().equals("tee:-1")).findFirst().orElseThrow();
         assertEquals("splitter", tee.type());
         // Two pumps into one line: a mixer.
         var two = List.of(pump("p", "P-0007"), pump("q", "P-0008"), drum("a", "V-0001", 0));
         var mixing = List.of(tile(1, "p"), tile(2, "q"), PlantSheet.Node.fold(-1), tile(3, "a"));
         var into = List.of(new PlantSheet.Run(1, 0, 2, "out", null, 1), new PlantSheet.Run(2, 1, 2, "out", null, 1), new PlantSheet.Run(3, 2, 3, null, "in", 1));
-        assertEquals("P-0007.out>TEE-1.in/1 P-0008.out>TEE-1.in/2 TEE-1.out>V-0001.in", text(PlantSheet.build(two, List.of(new PlantSheet.Island(mixing, into)))));
+        assertEquals("P-0007.out>tee:-1.in/1 P-0008.out>tee:-1.in/2 tee:-1.out>V-0001.in", text(PlantSheet.build(two, List.of(new PlantSheet.Island(mixing, into)))));
     }
 
     @Test
@@ -94,7 +94,39 @@ class PlantSheetTest {
         var nodes = List.of(tile(1, "p"), tile(2, "q"), tile(3, "a"));
         var runs = List.of(new PlantSheet.Run(1, 0, 2, "out", "in", 1), new PlantSheet.Run(2, 1, 2, "out", "in", 1));
         var sheet = PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, runs)));
-        assertEquals("P-0007.out>TEE-1.in/1 P-0008.out>TEE-1.in/2 TEE-1.out>V-0001.in", text(sheet));
+        assertEquals("P-0007.out>tee:a:in.in/1 P-0008.out>tee:a:in.in/2 tee:a:in.out>V-0001.in", text(sheet));
+        // The added tee's stub is named from its tee and port.
+        assertTrue(sheet.streams().stream().anyMatch(s -> s.id().equals("tee:a:in:out")), "stub ids: " + sheet.streams().stream().map(PlantSheet.Stream::id).toList());
+    }
+
+    /** A tee's id and its stub's are its key and port: a tee added before it elsewhere moves neither (brief pitfall 2). */
+    @Test
+    void aTeesIdAndItsStubsStandWhateverTeesComeBefore() {
+        var specs = List.of(pump("p", "P-0007"), pump("q", "P-0008"), drum("a", "V-0001", 0));
+        var nodes = List.of(tile(1, "p"), tile(2, "q"), tile(3, "a"));
+        var runs = List.of(new PlantSheet.Run(1, 0, 2, "out", "in", 1), new PlantSheet.Run(2, 1, 2, "out", "in", 1));
+        var alone = PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, runs)));
+        var more = new ArrayList<>(specs);
+        more.addAll(List.of(pump("r", "P-0009"), drum("b", "V-0002", 5), drum("c", "V-0003", 9)));
+        var other = List.of(tile(4, "r"), PlantSheet.Node.fold(-9), tile(5, "b"), tile(6, "c"));
+        var otherRuns = List.of(new PlantSheet.Run(4, 0, 1, "out", null, 1), new PlantSheet.Run(5, 1, 2, null, "in", 1), new PlantSheet.Run(6, 1, 3, null, "in", 1));
+        var both = PlantSheet.build(more, List.of(new PlantSheet.Island(other, otherRuns), new PlantSheet.Island(nodes, runs)));
+        var ids = both.tiles().stream().map(PlantSheet.Tile::id).toList();
+        assertTrue(ids.contains("tee:-9") && ids.contains("tee:a:in"), "tee ids: " + ids);
+        for (var s : alone.streams())
+            assertTrue(both.streams().stream().anyMatch(o -> o.id().equals(s.id())), "stream " + s.id() + " kept");
+    }
+
+    /** A pipe inside a column between two fittings carries both fittings' slots from its end nodes (7a). */
+    @Test
+    void anInnerPipeCarriesItsEndNodesSlots() {
+        var specs = List.of(drum("c", "COL", 0));
+        var nodes = List.of(new PlantSheet.Node(30, "c", null, "", "reflux_tee:0"), new PlantSheet.Node(31, "c", null, "", "reflux_valve:0"));
+        var sheet = PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, List.of(new PlantSheet.Run(62, 0, 1, null, null, 1)))));
+        var inner = sheet.inner().get(62L);
+        assertEquals("reflux_tee:0", inner.slotA());
+        assertEquals("reflux_valve:0", inner.slotB());
+        assertTrue(sheet.streams().isEmpty());
     }
 
     @Test
@@ -191,22 +223,47 @@ class PlantSheetTest {
     }
 
     @Test
-    void theCacheBuildsOnlyWhenARevisionMoves() {
+    void theCacheBuildsOnlyWhenItsKeyMovesComparedByValue() {
         var cache = new PlantSheet.Cache();
-        for (int i = 0; i < 5; i++) cache.get(3, 8, () -> PlantSheet.EMPTY);
+        for (int i = 0; i < 5; i++) cache.get(List.of(3L, List.of(8L, 9L)), () -> PlantSheet.EMPTY);
+        assertEquals(1, cache.builds());
+        // An equal key made anew does not rebuild: the values decide, not their objects.
+        cache.get(new ArrayList<>(List.of(3L, new ArrayList<>(List.of(8L, 9L)))), () -> PlantSheet.EMPTY);
         assertEquals(1, cache.builds());
         // A drawn column's stored entry: another object rebuilds, the same object does not (7a).
         Object entry = new Object();
-        cache.get(3, 8, List.of(entry), () -> PlantSheet.EMPTY);
-        cache.get(3, 8, List.of(entry), () -> PlantSheet.EMPTY);
+        cache.get(List.of(3L), List.of(entry), () -> PlantSheet.EMPTY);
+        cache.get(List.of(3L), List.of(entry), () -> PlantSheet.EMPTY);
         assertEquals(2, cache.builds());
-        cache.get(3, 8, List.of(new Object()), () -> PlantSheet.EMPTY);
+        cache.get(List.of(3L), List.of(new Object()), () -> PlantSheet.EMPTY);
         assertEquals(3, cache.builds());
-        cache = new PlantSheet.Cache();
-        cache.get(3, 8, () -> PlantSheet.EMPTY);
-        cache.get(4, 8, () -> PlantSheet.EMPTY);
-        cache.get(4, 9, () -> PlantSheet.EMPTY);
-        cache.get(4, 9, () -> PlantSheet.EMPTY);
-        assertEquals(3, cache.builds());
+        cache.get(List.of(4L), List.of(), () -> PlantSheet.EMPTY);
+        cache.get(List.of(4L, 9L), List.of(), () -> PlantSheet.EMPTY);
+        cache.get(List.of(4L, 9L), List.of(), () -> PlantSheet.EMPTY);
+        assertEquals(5, cache.builds());
+    }
+
+    /** The words a publication sends replace a tile's state and name and its parts' states; a tile they do not name keeps its own. */
+    @Test
+    void thePublicationsWordsGoOverTheCachedSheet() {
+        var parts = List.of(new PlantSheet.Part("reflux_pump", 0, List.of(11L), List.of("P-0011"), ""));
+        var tiles = List.of(new PlantSheet.Tile("COL", "1,2,3", "", "column", null, Params.none(), List.of(10L, 11L), "", 0, 0, false, parts),
+                new PlantSheet.Tile("V-0001", "4", "", "drum", null, Params.none(), List.of(4L), "no_design", 0, 0, false, List.of()));
+        var sheet = new PlantSheet(tiles, List.of(), 0);
+        var words = new net.minecraft.nbt.ListTag();
+        var w = new net.minecraft.nbt.CompoundTag();
+        w.putString("key", "1,2,3");
+        w.putString("name", "Crude column");
+        var p = new net.minecraft.nbt.CompoundTag();
+        p.putString("slot", "reflux_pump:0");
+        p.putString("state", "failed");
+        var ps = new net.minecraft.nbt.ListTag();
+        ps.add(p);
+        w.put("parts", ps);
+        words.add(w);
+        var merged = sheet.withWords(words);
+        assertEquals("Crude column", merged.tiles().get(0).name());
+        assertEquals("failed", merged.tiles().get(0).parts().get(0).state());
+        assertEquals("no_design", merged.tiles().get(1).state());
     }
 }

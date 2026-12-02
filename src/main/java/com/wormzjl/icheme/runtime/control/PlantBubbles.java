@@ -134,8 +134,8 @@ public final class PlantBubbles {
             if (stream != null) return new Anchor("", stream, "", "");
             var inner = sheet.inner().get(pipe);
             if (inner != null) {
-                // Where one end is the tower, at the other slot alone (7a).
-                String a = hostSlot.getOrDefault(inner.a(), ""), b = hostSlot.getOrDefault(inner.b(), "");
+                // Between the slots its run's end nodes belong to; where one end is the tower, at the other slot alone (7a).
+                String a = inner.slotA(), b = inner.slotB();
                 if (a.startsWith("column:")) a = "";
                 if (b.startsWith("column:")) b = "";
                 if (a.isEmpty()) {

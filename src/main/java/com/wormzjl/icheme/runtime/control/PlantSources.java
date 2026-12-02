@@ -24,6 +24,8 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.LongFunction;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -57,6 +59,8 @@ final class PlantSources {
         /** A COMPLETE column's: its devices' slots, its fittings' slots by position, its footprint, its report. */
         final Map<Long, Member> members = new HashMap<>();
         final Map<Long, Blueprint.Slot> fittings = new HashMap<>();
+        /** A COMPLETE column's: each of its devices' slot, a unit member's and a fitting's (7a). */
+        final Map<Long, Blueprint.Slot> slotOf = new HashMap<>();
         Set<Long> footprint = Set.of();
         @Nullable AssemblyReport report;
 
@@ -120,21 +124,32 @@ final class PlantSources {
             var entry = designed ? entry(world, o) : null;
             boolean complete = entry != null && entry.status() == AssemblyStore.Status.COMPLETE && entry.report() != null;
             var devices = devices(binding.nodes(), host);
-            var structure = world.structure(o);
-            var placed = new Placed(key(o), PlantSources.stem(label.apply(devices.isEmpty() ? host : devices.getFirst())), structure == null ? "" : structure.name(),
+            // The name and a mover's state are sent each publication (words), not cached; a placeholder's state comes from the
+            // stored entry, which the cache compares.
+            var placed = new Placed(key(o), PlantSources.stem(label.apply(devices.isEmpty() ? host : devices.getFirst())), "",
                     complete ? PlantKinds.COLUMN : PlantKinds.Kind.PLACEHOLDER, complete ? ColumnDoor.drawn(trays) : Params.none(), binding.shape(), o,
-                    o.x(), o.z(), complete ? state(world, devices) : designed ? "not_assembled" : "no_design");
+                    o.x(), o.z(), complete ? "" : designed ? "not_assembled" : "no_design");
             placed.devices.addAll(devices);
-            for (long id : devices) placed.members.put(id, new Member(com.wormzjl.icheme.science.assembly.ColumnBlueprint.COLUMN, binding.shape(), o));
+            for (long id : devices) {
+                placed.members.put(id, new Member(com.wormzjl.icheme.science.assembly.ColumnBlueprint.COLUMN, binding.shape(), o));
+                placed.slotOf.put(id, com.wormzjl.icheme.science.assembly.ColumnBlueprint.COLUMN);
+            }
             if (complete) {
                 var report = entry.report();
                 placed.report = report;
                 placed.footprint = report.footprint();
                 var units = hosts.memberBindings(host);
+                placed.fittings.putAll(fittings(report));
                 for (var slot : report.slots()) {
                     if (slot.member() == AssemblyReport.NONE) continue;
-                    if (slot.units().isEmpty()) {
-                        placed.fittings.put(slot.member(), slot.slot());
+                    if (placed.fittings.containsKey(slot.member())) {
+                        var at = BlockPos.of(slot.member());
+                        var fitting = world.at(new PhysicalFluidTopology.Position(o.dimension(), at.getX(), at.getY(), at.getZ()));
+                        if (fitting.isPresent()) {
+                            long id = fitting.get().device().id();
+                            if (!placed.devices.contains(id)) placed.devices.add(id);
+                            placed.slotOf.put(id, slot.slot());
+                        }
                         continue;
                     }
                     for (long origin : slot.units()) {
@@ -142,8 +157,9 @@ final class PlantSources {
                         var member = units.get(origin);
                         if (member == null) continue;
                         for (long id : devices(member.nodes(), member.host())) {
-                            placed.devices.add(id);
+                            if (!placed.devices.contains(id)) placed.devices.add(id);
                             placed.members.put(id, new Member(slot.slot(), member.shape(), member.origin()));
+                            placed.slotOf.put(id, slot.slot());
                         }
                     }
                 }
@@ -161,9 +177,8 @@ final class PlantSources {
                 if (kind == null) continue;
                 var devices = devices(binding.nodes(), host);
                 if (devices.stream().anyMatch(tileOf::containsKey)) continue;
-                var structure = world.structure(o);
-                var placed = new Placed(key(o), stem(label.apply(devices.isEmpty() ? host : devices.getFirst())), structure == null ? "" : structure.name(), kind,
-                        kind.placeholder() ? Params.none() : PlantKinds.params(binding.shape()), binding.shape(), o, o.x(), o.z(), state(world, devices));
+                var placed = new Placed(key(o), stem(label.apply(devices.isEmpty() ? host : devices.getFirst())), "", kind,
+                        kind.placeholder() ? Params.none() : PlantKinds.params(binding.shape()), binding.shape(), o, o.x(), o.z(), "");
                 placed.devices.addAll(devices);
                 tiles.put(placed.key, placed);
                 for (long id : devices) tileOf.put(id, placed.key);
@@ -177,8 +192,7 @@ final class PlantSources {
             // A fitting of a COMPLETE column's assembly is inside the column's tile.
             if (columnAt(tiles, position(device.position())) != null) continue;
             var params = device.kind() == TopologyCompiler.Kind.DIVERTER_VALVE ? PlantKinds.diverter() : Params.none();
-            var placed = new Placed(Long.toString(host), stem(label.apply(host)), "", kind, params, null, null, device.position().x(), device.position().z(),
-                    state(world, List.of(host)));
+            var placed = new Placed(Long.toString(host), stem(label.apply(host)), "", kind, params, null, null, device.position().x(), device.position().z(), "");
             placed.devices.add(host);
             tiles.put(placed.key, placed);
             tileOf.put(host, placed.key);
@@ -193,7 +207,7 @@ final class PlantSources {
         }
         var specs = new ArrayList<PlantSheet.Spec>();
         for (var t : tiles.values())
-            specs.add(new PlantSheet.Spec(t.key, t.id, t.name, t.kind, t.params, t.devices, t.state, t.x, t.z, parts(world, t, label)));
+            specs.add(new PlantSheet.Spec(t.key, t.id, t.name, t.kind, t.params, t.devices, t.state, t.x, t.z, parts(t, label)));
         return PlantSheet.build(specs, islands, places);
     }
 
@@ -212,13 +226,33 @@ final class PlantSources {
         return null;
     }
 
-    /** A column's parts (7a): every slot of its report that holds something, its devices, labels and state. */
-    private static List<PlantSheet.Part> parts(FluidWorldAuthority world, Placed t, LongFunction<String> label) {
+    /**
+     * A column's parts (7a): every slot of its report that holds something, with its devices (a unit's, a fitting's) and their
+     * labels; its state word is sent each publication (words).
+     */
+    private static List<PlantSheet.Part> parts(Placed t, LongFunction<String> label) {
         if (!t.column()) return List.of();
+        return parts(t.report, t.slotOf, label);
+    }
+
+    /**
+     * A report's fittings by position: a slot's member is a unit's origin where the report lists it among its members, else a
+     * fitting's position (its {@code units()} hold that position too, so they do not tell a fitting).
+     */
+    static Map<Long, Blueprint.Slot> fittings(AssemblyReport report) {
+        var origins = new HashSet<>(report.members());
+        var out = new LinkedHashMap<Long, Blueprint.Slot>();
+        for (var slot : report.slots())
+            if (slot.member() != AssemblyReport.NONE && !origins.contains(slot.member())) out.put(slot.member(), slot.slot());
+        return out;
+    }
+
+    /** {@link #parts(Placed, LongFunction)} of {@code report} with each device's slot {@code slotOf}. */
+    static List<PlantSheet.Part> parts(AssemblyReport report, Map<Long, Blueprint.Slot> slotOf, LongFunction<String> label) {
         var bySlot = new LinkedHashMap<Blueprint.Slot, List<Long>>();
-        for (var slot : t.report.slots()) if (slot.member() != AssemblyReport.NONE) bySlot.put(slot.slot(), new ArrayList<>());
-        for (var e : t.members.entrySet()) {
-            var list = bySlot.get(e.getValue().slot());
+        for (var slot : report.slots()) if (slot.member() != AssemblyReport.NONE) bySlot.put(slot.slot(), new ArrayList<>());
+        for (var e : slotOf.entrySet()) {
+            var list = bySlot.get(e.getValue());
             if (list != null) list.add(e.getKey());
         }
         var out = new ArrayList<PlantSheet.Part>();
@@ -230,7 +264,7 @@ final class PlantSources {
                 String l = stem(label.apply(d));
                 if (!labels.contains(l)) labels.add(l);
             }
-            out.add(new PlantSheet.Part(e.getKey().part(), e.getKey().index(), devices, labels, state(world, devices)));
+            out.add(new PlantSheet.Part(e.getKey().part(), e.getKey().index(), devices, labels, ""));
         }
         return out;
     }
@@ -244,7 +278,7 @@ final class PlantSources {
             long id = r.id();
             String key = tileOf.get(id);
             if (key != null) {
-                nodes.add(new PlantSheet.Node(id, key, null, ""));
+                nodes.add(new PlantSheet.Node(id, key, null, "", slot(tiles.get(key).slotOf.get(id))));
                 continue;
             }
             var record = id > 0 ? world.registrations().get(id) : null;
@@ -256,7 +290,7 @@ final class PlantSources {
             var column = columnAt(tiles, position(device.position()));
             if (column != null) {
                 // A fitting or a footprint pipe of a COMPLETE column: inside its tile (a valve's ends are set by its pipe below).
-                nodes.add(new PlantSheet.Node(id, column.key, null, ""));
+                nodes.add(new PlantSheet.Node(id, column.key, null, "", slot(column.fittings.get(position(device.position())))));
                 continue;
             }
             var kind = device.kind();
@@ -305,8 +339,8 @@ final class PlantSources {
                 if (column != null) {
                     var slot = column.fittings.get(at);
                     String block = slot == null ? null : PlantKinds.column(slot, null, column.params, condenser(column));
-                    portNode(nodes, pipe.first(), column.key, block);
-                    portNode(nodes, pipe.second(), column.key, block);
+                    portNode(nodes, pipe.first(), column.key, block, slot(slot));
+                    portNode(nodes, pipe.second(), column.key, block, slot(slot));
                     continue;
                 }
             }
@@ -333,7 +367,18 @@ final class PlantSources {
 
     /** Makes node {@code index} tile {@code key}'s node meeting {@code port} (null: the tile at no model port; a run there ends open). */
     private static void portNode(List<PlantSheet.Node> nodes, int index, String key, @Nullable String port) {
-        nodes.set(index, new PlantSheet.Node(nodes.get(index).id(), key, port, ""));
+        portNode(nodes, index, key, port, null);
+    }
+
+    /** {@link #portNode(List, int, String, String)}, the node in column slot {@code slot} where it is no other slot's already. */
+    private static void portNode(List<PlantSheet.Node> nodes, int index, String key, @Nullable String port, @Nullable String slot) {
+        var n = nodes.get(index);
+        nodes.set(index, new PlantSheet.Node(n.id(), key, port, "", n.slot() != null ? n.slot() : slot));
+    }
+
+    /** A slot's text on the sheet, {@code part:index} (PlantBubbles.slot), or null. */
+    static @Nullable String slot(Blueprint.@Nullable Slot slot) {
+        return slot == null ? null : slot.part() + ":" + slot.index();
     }
 
     /**
@@ -395,16 +440,105 @@ final class PlantSources {
         return at < 0 ? label : label.substring(0, at);
     }
 
-    /** A tile's state word from published data: a mover's running or stopped; "" where it has none. */
+    /**
+     * A mover's state word from what its own page shows (its published view): "failed" where its health is spent, "no_power" where
+     * its store reads NO POWER, "no_driver" where its drive has none; else its switch, "on" or "off" (never "running" from the
+     * switch alone). "" where none of {@code devices} is a mover.
+     */
     static String state(FluidWorldAuthority world, List<Long> devices) {
         for (long id : devices) {
             var record = world.registrations().get(id);
             if (record == null) continue;
             var control = record.device().control();
-            if (control instanceof FlowControl.Pump p) return p.enabled() ? "running" : "stopped";
-            if (control instanceof FlowControl.Compressor c) return c.enabled() ? "running" : "stopped";
-            if (control instanceof FlowControl.Machine m) return m.enabled() ? "running" : "stopped";
+            boolean on;
+            if (control instanceof FlowControl.Pump p) on = p.enabled();
+            else if (control instanceof FlowControl.Compressor c) on = c.enabled();
+            else if (control instanceof FlowControl.Machine m) on = m.enabled();
+            else continue;
+            var view = world.view(id);
+            return word(on, view.pump() != null ? view.pump().health() : Double.NaN, view.power() != null ? view.power().status() : "",
+                    view.drive() != null ? view.drive().status() : "");
         }
         return "";
+    }
+
+    /** The state word of a mover switched {@code on} with health {@code health} (NaN: none), store status {@code power} and drive status {@code drive}. */
+    static String word(boolean on, double health, String power, String drive) {
+        if (health <= 0) return "failed";
+        if ("NO POWER".equals(power)) return "no_power";
+        if ("NO DRIVER".equals(drive)) return "no_driver";
+        return on ? "on" : "off";
+    }
+
+    /**
+     * The words a sheet's tiles show that the cached sheet does not hold, made again each publication: per tile with any, its key,
+     * its state word, its structure's name, and its parts' state words by slot.
+     */
+    static ListTag words(FluidWorldAuthority world, ControlHosts hosts, PlantSheet sheet) {
+        var list = new ListTag();
+        for (var t : sheet.tiles()) {
+            if (t.hosts().isEmpty()) continue;
+            String state = t.parts().isEmpty() ? state(world, t.hosts()) : "";
+            String name = "";
+            for (long h : t.hosts()) {
+                var binding = hosts.hostBinding(h);
+                if (binding == null || binding.origin() == null || !key(binding.origin()).equals(t.key())) continue;
+                var structure = world.structure(binding.origin());
+                if (structure != null) name = structure.name();
+                break;
+            }
+            var parts = new ListTag();
+            for (var p : t.parts()) {
+                String s = state(world, p.devices());
+                if (s.isEmpty()) continue;
+                var row = new CompoundTag();
+                row.putString("slot", p.part() + ":" + p.index());
+                row.putString("state", s);
+                parts.add(row);
+            }
+            if (state.isEmpty() && name.isEmpty() && parts.isEmpty()) continue;
+            var row = new CompoundTag();
+            row.putString("key", t.key());
+            if (!state.isEmpty()) row.putString("state", state);
+            if (!name.isEmpty()) row.putString("name", name);
+            if (!parts.isEmpty()) row.put("parts", parts);
+            list.add(row);
+        }
+        return list;
+    }
+
+    /**
+     * What the sheet of {@code reached} is made from in the fluid world, as values compared with {@code equals}: each reached
+     * host and its registration's revision, and each island those hosts lie in once (its presented graph's id, every node's and
+     * pipe's id and registration revision, every pipe's ends). A pipe laid, a valve fitted or a pump's law edited moves it.
+     */
+    static List<Long> key(FluidWorldAuthority world, Set<Long> reached) {
+        var out = new ArrayList<Long>();
+        var seen = new HashSet<Long>();
+        for (long device : new TreeSet<>(reached)) {
+            out.add(device);
+            out.add(revision(world, device));
+            var snapshot = world.presentedIsland(device);
+            if (snapshot == null || !seen.add(snapshot.id())) continue;
+            out.add(snapshot.id());
+            var graph = snapshot.graph();
+            out.add((long) graph.reservoirs().size());
+            for (var r : graph.reservoirs()) {
+                out.add(r.id());
+                out.add(revision(world, r.id()));
+            }
+            for (var p : graph.pipes()) {
+                out.add(p.id());
+                out.add((long) p.first());
+                out.add((long) p.second());
+                out.add(revision(world, p.id()));
+            }
+        }
+        return out;
+    }
+
+    private static long revision(FluidWorldAuthority world, long id) {
+        var record = id > 0 ? world.registrations().get(id) : null;
+        return record == null ? -1 : record.revision();
     }
 }

@@ -753,11 +753,18 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   Equipment tabs go; fix `0ddc7948f`, the tour's stops); `a50d23ca4` the sheets (`FlowsheetPageSheets`: 944x524,
   464x254, 320x240, light and dark, eight cases, looked at), from which a tile shows its ID, fit and a find leave out
   the panel's cover, the find entry hides where it has no room, a placeholder says "Not drawn" and its state, and the
-  tool's clips nest; `445df06ea` `PlantSheetGameTests` (compiled only); this line and the code guide. Departures
+  tool's clips nest; `445df06ea` `PlantSheetGameTests` (compiled only); this line and the code guide. The main
+  thread's review of steps 1 to 4 and of step 6's choices, in one later commit: a column's fittings are parts with
+  their devices (a fitting's slot was never found: `units()` holds a fitting's position too); nodes and inner pipes carry
+  their slots; the names and the movers' state words leave the cached sheet for `tileWords` each publication; a
+  mover reads failed, no power, no driver, on or off from its published view; the cache's key is its values, compared
+  with equals, and now holds the fluid world's islands and revisions (the old key moved on control facts only, so a
+  pipe laid or a pump switched did not rebuild the sheet); a tee's id and its stub's are its key and port; a Trends
+  row is chosen at one press and shown with "Show on flowsheet". Departures
   from sheet 16: the title strip has no name entry or theme key; the footer is Close and Apply; a controller's bubble
   shows its ID only, no mode or target; tiles show no state words (the panel does); the panel's alarm and controller
   lines are choices with marks, the alarm not red; a picked bubble has a square ring; a bubble's label can overlap a
-  tile's tag; a Trends row needs two presses to show its reading on the sheet; forty default tiles stand in rows.
+  tile's tag; forty default tiles stand in rows.
   Every step's picks ran recorded and saved (private map, runs 0 to 13; the last, 184 classes, 1153 tests, all
   passing, *measured*). No final lane, no dev client, no GameTest run.
 

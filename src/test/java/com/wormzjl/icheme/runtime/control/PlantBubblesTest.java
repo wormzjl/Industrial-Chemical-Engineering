@@ -30,7 +30,8 @@ class PlantBubblesTest {
         var tiles = List.of(tile("V-0001", List.of(1L), List.of()), tile("COL", List.of(10L, 11L, 12L), parts));
         var streams = List.of(new PlantSheet.Stream("50", new PlantSheet.End("V-0001", "oil", ""), PlantSheet.End.open(""), 50));
         return new PlantSheet(tiles, streams, 0, List.of(), Map.of(50L, "50", 51L, "50"),
-                Map.of(60L, new PlantSheet.Inner("COL", 12, 11), 61L, new PlantSheet.Inner("COL", 10, 12)));
+                Map.of(60L, new PlantSheet.Inner("COL", 12, 11, "receiver:0", "reflux_pump:0"), 61L, new PlantSheet.Inner("COL", 10, 12, "column:0", "receiver:0"),
+                        62L, new PlantSheet.Inner("COL", 30, 31, "reflux_tee:0", "reflux_valve:0")));
     }
 
     static List<Long> pipes(long device) {
@@ -38,6 +39,7 @@ class PlantBubblesTest {
             case 20 -> List.of(51L);
             case 21 -> List.of(60L);
             case 22 -> List.of(61L);
+            case 23 -> List.of(62L);
             default -> List.of();
         };
     }
@@ -46,7 +48,8 @@ class PlantBubblesTest {
     void anInstrumentStandsAtItsTileItsMembersSlotItsStreamOrBetweenItsRunsTwoSlots() {
         var instruments = List.of(new PlantBubbles.Instrument("a", "LT-0001", "", 1), new PlantBubbles.Instrument("b", "PT-0002", "", 11),
                 new PlantBubbles.Instrument("c", "FT-0003", "", 20), new PlantBubbles.Instrument("d", "TT-0004", "", 21),
-                new PlantBubbles.Instrument("e", "TT-0005", "", 22), new PlantBubbles.Instrument("f", "PT-0006", "", 99));
+                new PlantBubbles.Instrument("e", "TT-0005", "", 22), new PlantBubbles.Instrument("f", "PT-0006", "", 99),
+                new PlantBubbles.Instrument("g", "FT-0007", "", 23));
         var result = PlantBubbles.of(sheet(), instruments, List.of(), PlantBubblesTest::pipes);
         var at = new java.util.HashMap<String, PlantBubbles.Anchor>();
         for (var b : result.bubbles()) at.put(b.key(), b.at());
@@ -56,6 +59,9 @@ class PlantBubblesTest {
         assertEquals(new PlantBubbles.Anchor("COL", "", "receiver:0", "reflux_pump:0"), at.get("d"), "a footprint pipe's: its run's two slots");
         assertEquals(new PlantBubbles.Anchor("COL", "", "receiver:0", ""), at.get("e"), "one end the tower: the other slot alone");
         assertFalse(at.containsKey("f"), "a host the sheet does not draw: no bubble");
+        // The pipe between the reflux tee and the reflux valve: both fittings' slots, from its run's end nodes (fittings' nodes are
+        // no part's devices).
+        assertEquals(new PlantBubbles.Anchor("COL", "", "reflux_tee:0", "reflux_valve:0"), at.get("g"), "between two fittings: both slots");
         assertEquals("FT", result.bubbles().stream().filter(b -> b.key().equals("c")).findFirst().orElseThrow().letters());
     }
 

@@ -1465,6 +1465,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             browse();
             return true;
         }
+        if (key.equals("trends:show")) {
+            var list = plotted();
+            if (selectedTrend >= 0 && selectedTrend < list.size()) showOnSheet(list.get(selectedTrend));
+            return true;
+        }
         if (key.equals("trends:remove")) {
             var list = new ArrayList<>(plotted());
             if (selectedTrend >= 0 && selectedTrend < list.size()) {
@@ -1819,10 +1824,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         }
         if (!picking && trendBox != null && trendTable != null && trendBox.contains(x, y)) {
             int entry = trendTable.entryAt(x - trendBox.x(), y - trendBox.y());
-            // A press on the row already chosen shows it on the Flowsheet page (brief 13); a first press chooses it for Remove.
-            var plottedNow = plotted();
-            if (entry >= 0 && entry == selectedTrend && entry < plottedNow.size()) showOnSheet(plottedNow.get(entry));
-            else if (entry >= 0) selectedTrend = entry;
+            // A press chooses the row (brief 11), for Remove and Show on flowsheet.
+            if (entry >= 0) selectedTrend = entry;
             return true;
         }
         return false;

@@ -53,7 +53,8 @@ public final class PlantOverlay {
                 why.addProperty("title", "control.flowsheet.placeholder");
                 if (!t.state().isEmpty()) why.addProperty("mark", "control.flowsheet.state." + t.state());
             }
-            units.add(new Flowsheet.Unit(t.id(), type, t.id(), t.x(), t.y(), t.params(), why));
+            // A tee carries no tag (its id is its key, PlantSheet.TEE).
+            units.add(new Flowsheet.Unit(t.id(), type, t.key().startsWith(PlantSheet.TEE) ? "" : t.id(), t.x(), t.y(), t.params(), why));
             if (t.variant() != null)
                 sizing = sizing.with(t.id(), new SizingFacts.UnitFacts(SizingFacts.Mode.FIXED, t.variant(), null, null, new JsonObject(), new JsonObject()));
         }
