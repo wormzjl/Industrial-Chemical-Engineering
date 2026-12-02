@@ -2,6 +2,7 @@ package com.wormzjl.icheme.network;
 
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.runtime.control.ColumnCommands;
+import com.wormzjl.icheme.runtime.control.ConsoleOpens;
 import com.wormzjl.icheme.runtime.control.ConverterCommands;
 import com.wormzjl.icheme.runtime.control.ControlSettings;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
@@ -288,6 +289,42 @@ public final class ControlNetwork {
     }
 
     /**
+     * A console's Open page (control system brief 14, 6.2): from console menu {@code menu}, open the own page of tile {@code tile}
+     * (its key) or of its part {@code part} (a column tile's slot, empty for none) on the plant sheet the console last published;
+     * a refusal is the answer to {@code sequence}.
+     */
+    public record ConsoleOpen(int menu, long sequence, String tile, String part) implements CustomPacketPayload {
+        public static final int MAX_PART = 48;
+        public static final Type<ConsoleOpen> TYPE = ControlNetwork.type("control_console_open");
+        public static final StreamCodec<RegistryFriendlyByteBuf, ConsoleOpen> CODEC =
+                StreamCodec.of(
+                        (b, p) -> {
+                            b.writeVarInt(p.menu);
+                            b.writeVarLong(p.sequence);
+                            b.writeUtf(p.tile, TilePlace.MAX_KEY);
+                            b.writeUtf(p.part, MAX_PART);
+                        },
+                        b -> new ConsoleOpen(b.readVarInt(), b.readVarLong(), b.readUtf(TilePlace.MAX_KEY), b.readUtf(MAX_PART)));
+
+        @Override
+        public Type<ConsoleOpen> type() {
+            return TYPE;
+        }
+    }
+
+    /** Back to the console at {@code console} from a page Open page opened (control system brief 14, 6.3). */
+    public record ConsoleBack(BlockPos console) implements CustomPacketPayload {
+        public static final Type<ConsoleBack> TYPE = ControlNetwork.type("control_console_back");
+        public static final StreamCodec<RegistryFriendlyByteBuf, ConsoleBack> CODEC =
+                StreamCodec.of((b, p) -> b.writeBlockPos(p.console), b -> new ConsoleBack(b.readBlockPos()));
+
+        @Override
+        public Type<ConsoleBack> type() {
+            return TYPE;
+        }
+    }
+
+    /**
      * A valve's Control or Program tab (brief 7): from device menu {@code menu} of device {@code host}, open the host's own
      * controller's menu; with {@code overview}, from that controller's menu {@code menu}, open the device's menu again.
      */
@@ -462,6 +499,27 @@ public final class ControlNetwork {
                             && menu.containerId == p.menu)
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().trends(menu, p.sequence, p.revision, p.readings));
                 });
+        // A console's Open page and Back (brief 14): checked at receipt; Open from the console's own menu, Back from any screen.
+        r.playToServer(
+                ConsoleOpen.TYPE,
+                ConsoleOpen.CODEC,
+                (p, c) -> {
+                    if (c.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof ControlPanelMenu menu
+                            && menu.containerId == p.menu
+                            && menu.dcs()
+                            && menu.stillValid(player))
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().consoleOpen(player, menu, p.sequence, p.tile, p.part));
+                });
+        r.playToServer(
+                ConsoleBack.TYPE,
+                ConsoleBack.CODEC,
+                (p, c) -> {
+                    if (!(c.player() instanceof ServerPlayer player)) return;
+                    var level = player.level();
+                    if (ConsoleOpens.back(level.isLoaded(p.console), player.canInteractWithBlock(p.console, 4))) ControlPanelMenu.open(player, p.console);
+                    else player.displayClientMessage(net.minecraft.network.chat.Component.translatable("gui.icheme.control.console.too_far"), true);
+                });
         r.playToServer(
                 TilePlace.TYPE,
                 TilePlace.CODEC,
@@ -631,6 +689,16 @@ public final class ControlNetwork {
     /** A tile's place on a console's plant sheet (brief 13), sent when a drag ends; {@code reset} gives it back to the default rule. */
     public static void place(int menu, long sequence, long revision, String key, boolean reset, int x, int y) {
         PacketDistributor.sendToServer(new TilePlace(menu, sequence, revision, key, reset, x, y));
+    }
+
+    /** A console's Open page (brief 14): tile {@code tile}'s own page, or its part {@code part}'s. */
+    public static void consoleOpen(int menu, long sequence, String tile, String part) {
+        PacketDistributor.sendToServer(new ConsoleOpen(menu, sequence, tile, part));
+    }
+
+    /** Back to the console at {@code console} (brief 14). */
+    public static void consoleBack(BlockPos console) {
+        PacketDistributor.sendToServer(new ConsoleBack(console));
     }
 
     public static void selectColumn(int menu, long host) {

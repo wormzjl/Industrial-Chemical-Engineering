@@ -147,6 +147,12 @@ final class ControlPublication {
         status.put(panel, state);
     }
 
+    /** The plant sheet console {@code panel} last published (null for none): what its Open page may open (brief 14, 6.2). */
+    @Nullable PlantSheet sheet(UUID panel) {
+        var cached = published.get(panel);
+        return cached == null ? null : cached.sheet();
+    }
+
     /** Forgets a removed controller's status and cached publication. */
     void forget(UUID panel) {
         status.remove(panel);

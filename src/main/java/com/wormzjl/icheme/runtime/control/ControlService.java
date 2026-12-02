@@ -474,6 +474,18 @@ public final class ControlService {
     }
 
     /**
+     * A console's Open page (brief 14, 6.2, {@code control_console_open}): tile {@code tile} (and {@code part}) of the plant sheet
+     * the console last published opens the equipment's own page, as its block opens it, over the console's data cable; checked at
+     * receipt, nothing queued. A refusal is the console's answer to {@code sequence}, a line on its status line. A menu change: no
+     * process update.
+     */
+    public void consoleOpen(net.minecraft.server.level.ServerPlayer player, ControlPanelMenu menu, long sequence, String tile, String part) {
+        var target = ConsoleOpens.target(publication.sheet(menu.panel()), tile, part, h -> hosts.columnMaster(h) != null || hosts.converter(h));
+        String refusal = target.refusal() != null ? target.refusal() : ConsoleOpens.open(world, player, target.device());
+        if (refusal != null && menu.commands().begin(sequence)) menu.commands().answer(sequence, -1, refusal);
+    }
+
+    /**
      * Host {@code host}'s own panel in {@code facts}, made where absent with default settings acting on its host; null where a
      * device of control {@code control} may not hold one ({@link ControlHosts#hostsController(Object)}).
      */
