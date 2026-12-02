@@ -349,7 +349,7 @@ class DcsColumnsTest {
                 // No word of a name lost: every name's words are on the glass.
                 var all = new StringBuilder();
                 for (var line : table.lines()) for (var cell : line.cells()) all.append(' ').append(cell.text());
-                assertTrue(all.toString().contains(HEAT_SIDE) && all.toString().contains("JT-0064") && (page.tags().getFirst().name().length() < 10 || all.toString().contains("receiver")), "at " + width);
+                assertTrue(all.toString().contains("HX-0104") && all.toString().contains("SHELL") && all.toString().contains("JT-0064") && (page.tags().getFirst().name().length() < 10 || all.toString().contains("receiver")), "at " + width);
             }
         assertTrue(sawWide && sawStacked, "the sweep covers both forms");
         var silent = DcsColumns.table(tags(5, false), 900, M, texts);
