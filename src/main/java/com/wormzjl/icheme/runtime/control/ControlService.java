@@ -73,7 +73,14 @@ public final class ControlService {
      * block ({@code press}, its block id), which checks no revision.
      */
     private record Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program,
-                        String press) {}
+                        String press, List<UUID> trends) {
+        Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program, String press) {
+            this(menu, sequence, id, revision, settings, program, press, null);
+        }
+    }
+
+    /** The answer to a console's trend edit with more readings than a console plots (brief 11). */
+    public static final String TOO_MANY_READINGS = "TOO MANY READINGS";
 
     /** A program edit's program: {@code next}, null to drop it. */
     private record Change(ProgramFacts next) {}
@@ -82,20 +89,26 @@ public final class ControlService {
      * A box's latest valid intent in one cadence (brief 3): its settings form (null: as saved) and, where a program edit set it,
      * its program (null: none, the simple form). The edits of one box in a cadence fold into one: each facet keeps its latest.
      */
-    record Intent(ControlSettings settings, boolean programSet, ProgramFacts program) {
-        static final Intent NONE = new Intent(null, false, null);
+    record Intent(ControlSettings settings, boolean programSet, ProgramFacts program, List<UUID> trends) {
+        static final Intent NONE = new Intent(null, false, null, null);
 
         Intent settings(ControlSettings next) {
-            return new Intent(next, programSet, program);
+            return new Intent(next, programSet, program, trends);
         }
 
         Intent program(ProgramFacts next) {
-            return new Intent(settings, true, next);
+            return new Intent(settings, true, next, trends);
+        }
+
+        /** A console's chosen readings (brief 11): {@code next}, in the order chosen. */
+        Intent trends(List<UUID> next) {
+            return new Intent(settings, programSet, program, List.copyOf(next));
         }
 
         /** Box {@code panel} after this intent, one revision on. */
         ControlFacts.Panel apply(ControlFacts.Panel panel) {
-            return panel.edit(settings != null ? settings : panel.settings(), programSet ? program : panel.program());
+            return panel.edit(settings != null ? settings : panel.settings(), programSet ? program : panel.program(),
+                    trends != null ? trends : panel.trends());
         }
 
         /**
@@ -582,6 +595,15 @@ public final class ControlService {
         admit(new Edit(menu, sequence, id, revision, null, new Change(next), null));
     }
 
+    /**
+     * A console's chosen readings (brief 11): {@code readings} in the order chosen, queued as the console's own edit and
+     * checked and answered at the cadence as a settings edit is: CHANGED on a stale revision, NO DATA LINK for an added
+     * reading its bus does not reach, TOO MANY READINGS past {@link ControlFacts.Panel#TRENDS}.
+     */
+    public void trends(ControlPanelMenu menu, long sequence, long revision, List<UUID> readings) {
+        admit(new Edit(menu, sequence, menu.panel(), revision, null, null, null, List.copyOf(readings)));
+    }
+
     /** Queues {@code edit}, or answers it at once: CHANGED where its menu may not edit that box, BUSY where the queue is full. */
     private void admit(Edit edit) {
         var menu = edit.menu();
@@ -589,7 +611,8 @@ public final class ControlService {
         var id = edit.id();
         if (!menu.commands().begin(sequence)) return;
         var panel = facts.panel(id);
-        if (!menu.canEdit() || !accessible(menu.panel(), id) || panel == null || panel.dcs()
+        // A console edits only its own chosen readings (brief 11); a box's settings, program or press never a console's.
+        if (!menu.canEdit() || !accessible(menu.panel(), id) || panel == null || panel.dcs() != (edit.trends() != null)
                 || facts.heldPanel(id)) {
             menu.commands().answer(sequence, panel == null ? -1 : panel.revision(), ColumnCommands.CHANGED);
         } else if (edits.size() >= 4096) {
@@ -784,7 +807,7 @@ public final class ControlService {
             var edit = edits.removeFirst();
             var panel = facts.panel(edit.id());
             var commands = edit.menu().commands();
-            if (!accessible(edit.menu().panel(), edit.id()) || panel == null || panel.dcs() || facts.heldPanel(edit.id())
+            if (!accessible(edit.menu().panel(), edit.id()) || panel == null || panel.dcs() != (edit.trends() != null) || facts.heldPanel(edit.id())
                     // A built-in controller whose host may no longer hold one (brief 7).
                     || panel.hosted() && !hosts.hostsController(panel.host())
                     || edit.press() == null && !commands.matches(edit.id(), edit.revision(), panel.revision())) {
@@ -800,6 +823,12 @@ public final class ControlService {
             }
             var prior = accepted.settings(edit.id());
             if (prior == null) prior = Intent.NONE;
+            if (edit.trends() != null) {
+                var refusal = trendRefusal(panel, edit.trends(), sensors, hosts.visibleHosts(panel.id()));
+                if (refusal != null) commands.answer(edit.sequence(), panel.revision(), refusal);
+                else accepted.accept(edit.id(), panel.revision(), commands, edit.sequence(), prior.trends(edit.trends()));
+                continue;
+            }
             if (edit.program() != null) {
                 // A program edit (brief 3): its program compiles against what the box reaches now and holds each claim once.
                 var next = edit.program().next();
@@ -828,6 +857,22 @@ public final class ControlService {
             any[0] = true;
         });
         return any[0];
+    }
+
+    /**
+     * Why console {@code panel} may not plot {@code readings}, or null: more than {@link ControlFacts.Panel#TRENDS}, a
+     * reading twice, or a reading added on none of the hosts its bus reaches ({@code visible}: {@code visibleHosts}, the hosts its Tags page lists). A
+     * reading already plotted stays, reached or not, so a removal never fails on another reading's link.
+     */
+    static String trendRefusal(ControlFacts.Panel panel, List<UUID> readings, Map<UUID, ControlInput> sensors, Set<Long> visible) {
+        if (readings.size() > ControlFacts.Panel.TRENDS) return TOO_MANY_READINGS;
+        if (new HashSet<>(readings).size() != readings.size()) return ProgramRun.INVALID_SETTINGS;
+        for (var reading : readings) {
+            if (panel.trends().contains(reading)) continue;
+            var sensor = sensors.get(reading);
+            if (sensor == null || !visible.contains(sensor.key().host())) return ColumnCommands.NO_DATA_LINK;
+        }
+        return null;
     }
 
     /** The Operation actions of the column at its saved {@code origin}. */

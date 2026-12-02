@@ -112,6 +112,43 @@ public final class ControlNetwork {
         }
     }
 
+    /**
+     * A console's chosen readings (control system brief 11): the menu, a request sequence, the console's revision and the
+     * list in the order chosen. The decoder takes at most {@link #MAX_READINGS}; the server refuses more than a console plots.
+     */
+    public record TrendEdit(int menu, long sequence, long revision, List<UUID> readings) implements CustomPacketPayload {
+        /** The most readings the decoder takes: the server answers past {@code ControlFacts.Panel.TRENDS} itself. */
+        public static final int MAX_READINGS = 16;
+        public static final Type<TrendEdit> TYPE = ControlNetwork.type("control_trend");
+        public static final StreamCodec<RegistryFriendlyByteBuf, TrendEdit> CODEC =
+                StreamCodec.of(
+                        (b, p) -> {
+                            b.writeVarInt(p.menu);
+                            b.writeVarLong(p.sequence);
+                            b.writeVarLong(p.revision);
+                            b.writeVarInt(p.readings.size());
+                            for (var reading : p.readings) b.writeUUID(reading);
+                        },
+                        b -> {
+                            int menu = b.readVarInt();
+                            long sequence = b.readVarLong(), revision = b.readVarLong();
+                            int count = b.readVarInt();
+                            if (count < 0 || count > MAX_READINGS) throw new io.netty.handler.codec.DecoderException("Too many trend readings: " + count);
+                            var readings = new java.util.ArrayList<UUID>(count);
+                            for (int i = 0; i < count; i++) readings.add(b.readUUID());
+                            return new TrendEdit(menu, sequence, revision, readings);
+                        });
+
+        public TrendEdit {
+            readings = List.copyOf(readings);
+        }
+
+        @Override
+        public Type<TrendEdit> type() {
+            return TYPE;
+        }
+    }
+
     public record View(int menu, UUID panel, CompoundTag data) implements CustomPacketPayload {
         public static final Type<View> TYPE = ControlNetwork.type("control_view");
         public static final StreamCodec<RegistryFriendlyByteBuf, View> CODEC =
@@ -368,6 +405,15 @@ public final class ControlNetwork {
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().press(menu, p.sequence, p.panel, p.block));
                 });
         r.playToServer(
+                TrendEdit.TYPE,
+                TrendEdit.CODEC,
+                (p, c) -> {
+                    if (c.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof ControlPanelMenu menu
+                            && menu.containerId == p.menu)
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().trends(menu, p.sequence, p.revision, p.readings));
+                });
+        r.playToServer(
                 Browse.TYPE,
                 Browse.CODEC,
                 (p, c) -> {
@@ -516,6 +562,11 @@ public final class ControlNetwork {
 
     public static void press(int menu, long sequence, UUID panel, String block) {
         PacketDistributor.sendToServer(new ProgramPress(menu, sequence, panel, block));
+    }
+
+    /** A console's chosen readings (brief 11), in the order chosen. */
+    public static void trends(int menu, long sequence, long revision, List<UUID> readings) {
+        PacketDistributor.sendToServer(new TrendEdit(menu, sequence, revision, readings));
     }
 
     public static void selectColumn(int menu, long host) {
