@@ -1074,6 +1074,13 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   appended field and the program edit packet one, so the protocol number moves to `icheme-32`). Parts of the
   design marked *candidate* in the brief are confirmed by the build thread in its step 0.
 
+- 2026-12-02, 23:12: owner, to brief 17's three proposals and its start: **"Yes, start it"**. Taken as
+  proposed: the bands in front of a column's handles (condenser temperature 1 K; reflux ratio, reboiler duty and
+  a draw 2 %; a steam ratio 2 %; a pumparound duty 5 %; at most one change a column cycle); the scope (no start
+  and stop handle; a converter's run and rate; a desalter's pressure, interface height, crude flow and wash
+  ratio); an index on a handle, with the protocol number `icheme-32`. Brief 17 sent to the live thread
+  `control-substation` (Opus high, idle 10 minutes, the batch's procedure and load map in its context).
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
