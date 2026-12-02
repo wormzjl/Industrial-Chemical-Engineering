@@ -12,7 +12,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The console a page was opened from (batch 2026-12-01-control-system, brief 14, 6.3; no saved state): remembered at the press on
- * Open page; while it holds one, the device page, the machine page and a built-in controller's page show Back to console. Kept
+ * Open page; while it holds one, the device page, the machine page and a built-in controller's page show Back to console, and a
+ * datasheet, which has no room for the key, returns to the console when it closes ({@link #closeTo}). Kept
  * while one of these screens follows another, or the console's own waits for its answer; dropped on the client tick when the player
  * is left with any other screen, or with none for longer than a menu change takes.
  */
@@ -45,6 +46,16 @@ public final class ConsoleReturn {
 
     public static @Nullable UUID panel() {
         return panel;
+    }
+
+    /**
+     * A screen with no Back key closing (a datasheet): where a console is held, {@code back} is sent its position (the server's
+     * checks decide as for the key; too far, the player is left with no screen and the action bar's line). True where it was sent.
+     */
+    public static boolean closeTo(java.util.function.Consumer<BlockPos> back) {
+        if (console == null) return false;
+        back.accept(console);
+        return true;
     }
 
     public static void forget() {

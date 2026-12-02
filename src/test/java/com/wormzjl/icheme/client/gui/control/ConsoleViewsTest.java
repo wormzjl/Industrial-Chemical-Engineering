@@ -2,7 +2,9 @@ package com.wormzjl.icheme.client.gui.control;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.UUID;
@@ -53,5 +55,18 @@ class ConsoleViewsTest {
         ConsoleReturn.remember(at, UUID.randomUUID());
         ConsoleReturn.follow("a screen of another mod");
         assertNull(ConsoleReturn.console());
+    }
+
+    @Test
+    void aDatasheetsCloseReturnsToTheHeldConsoleAndOnlyThen() {
+        var sent = new ArrayList<BlockPos>();
+        assertFalse(ConsoleReturn.closeTo(sent::add), "no console held: the datasheet just closes");
+        assertTrue(sent.isEmpty());
+        var at = new BlockPos(3, 64, 3);
+        ConsoleReturn.remember(at, UUID.randomUUID());
+        ConsoleReturn.Keeps datasheet = () -> true;
+        ConsoleReturn.follow(datasheet);
+        assertTrue(ConsoleReturn.closeTo(sent::add), "a console held: its close sends Back");
+        assertEquals(java.util.List.of(at), sent);
     }
 }

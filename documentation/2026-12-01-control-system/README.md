@@ -893,8 +893,8 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   `ControlPanelScreen` is now 1864 lines. Open to veto: the departures from sheet 16 in the thread's line; a column's
   or converter's Open page relies on its host being in the tile's hosts; the find entry loses focus when a find picks.
 - A console's Open page (brief 14, on `claude/control-build-2a0bee`): nothing run in a world or a client;
-  `ConsoleOpenGameTests` is compiled only. A datasheet opened from a page drops the console to return to (it is
-  not a page that keeps it). Open to veto: Add controller on a column member's own host; at 320x240 the panel's
+  `ConsoleOpenGameTests` is compiled only. A datasheet opened from the console returns to it when closed (parent's
+  ruling 2026-12-02: no room for a Back key there). Open to veto: Add controller on a column member's own host; at 320x240 the panel's
   Open page and Add controller are below its fold (the panel scrolls).
 
 - Every decision D1 to D9 has the owner's word (2026-12-01; the plan's section 15). From them, still to do: the worked
