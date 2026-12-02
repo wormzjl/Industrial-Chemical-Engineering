@@ -4,10 +4,10 @@ Purpose: one control system for sensors, actuators, local controllers, the DCS a
 every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
 substation; a graphical Program page; a tutorial chapter.
 
-Status: **In progress since 2026-12-01.** Briefs 1 to 12 are merged into the batch branch, with `main` 0.38.4: the core
+Status: **In progress since 2026-12-01.** Briefs 1 to 13 are merged into the batch branch, with `main` 0.38.4: the core
 model (1 to 4), the Program page (5), the composition sensor's sample tap and readings (6), a valve's own
 controller (7), a drive's and a generator's (8) and a heat side's and an in-line mover's (9), package 4's first
-three parts, the DCS console's tabs with its Loops and Tags pages (10), its Trends page (11) and the composition sensor's Analyser tab (12). Nothing of the batch has run in a
+three parts, the DCS console's tabs with its Loops and Tags pages (10), its Trends page (11), the composition sensor's Analyser tab (12) and the console's Flowsheet page in place of its Loops, Alarms and Equipment tabs (13). Nothing of the batch has run in a
 world. Every
 decision D1 to D9 has the owner's word (plan section 15).
 
@@ -821,6 +821,19 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   and go stale where the cache's key does not move; the state word reads a mover's switch, so a pump with no
   power reads running; the cache's key is a 32-bit hash. Two questions go with them (which end of a heat side's
   pipe is its inlet; a tee's ID from list order). Nothing of brief 13 is merged.
+
+- 2026-12-02, 15:20: brief 13 reviewed by the main thread and merged into the batch branch (`1b6aa98f0`,
+  branch head `b2233e053`). *Read*: the review commit's server changes (a fitting is a slot whose member is not
+  among the report's members; each node carries its slot; names and state words go out each publication as
+  `tileWords`; the state word comes from the mover's published view; the cache's key is a list of values
+  compared with `equals`, the fluid world's revisions among them), the English lines and the report; the shipped
+  sheets looked at (nothing picked and a column's valve picked at 944x524). The thread's last run passed (200
+  classes, 1289 tests, *measured* by it); the merged tree compiles (main, test, GameTest) and had no test run;
+  the GameTest class has not run. Open from the review, sent to the thread as a small commit before brief 14: a
+  bubble's label can stand on a tile's tag or under a pipe (FIC-0101 on P-101 on the sheet); an equipment's own
+  channels are missing from its panel's Readings (the brief asked for them; a column's valve reads "No
+  reading"); `PlantSources.state` calls `world.view` for every mover each publication (*candidate*: whether that
+  is a read of the presented view and whether it can throw). Brief 14 (owner, "Start 14 after 13") is sent.
 
 ## Code areas (to change)
 
