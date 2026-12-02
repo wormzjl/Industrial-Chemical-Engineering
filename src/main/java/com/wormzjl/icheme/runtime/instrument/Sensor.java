@@ -187,6 +187,11 @@ public final class Sensor {
      */
     public static List<Reading> readComposition(Installed sensor,FluidView view,FluidWorldAuthority.InstrumentReading pipe,Map<UUID,Reading> previous,
                                                 com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model,List<String> axis){
+        return readComposition(sensor,view,pipe,previous,model,axis,new PartialVolumes.Cache());
+    }
+    /** {@link #readComposition} with the sensor's partial volume cache, the one its Analyser card shares (brief 12). */
+    public static List<Reading> readComposition(Installed sensor,FluidView view,FluidWorldAuthority.InstrumentReading pipe,Map<UUID,Reading> previous,
+                                                com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model,List<String> axis,PartialVolumes.Cache cache){
         if(sensor.kind()!=Kind.COMPOSITION||sensor.channels().isEmpty())return List.of();
         long tick=view.committedTick();String mount=sensor.key().mount();
         double[][] moles=null;double[] volumes=null;double t=0,p=0;boolean stopped=false;
@@ -197,11 +202,7 @@ public final class Sensor {
         }else if(view.state()!=null){var state=view.state();moles=state.phaseMoles();volumes=state.phaseVolumes();t=state.temperature();p=state.pressure();}
         if(moles!=null&&(moles.length!=3||moles[0].length!=axis.size()))moles=null;
         double[] weights=moles==null?null:model.molecularWeights();
-        double[][] rows=moles,vbar=new double[3][];boolean[] asked=new boolean[3];double temperature=t,pressure=p;
-        java.util.function.IntFunction<double[]> partial=r->{
-            if(!asked[r]){asked[r]=true;try{vbar[r]=PartialVolumes.of(model,temperature,pressure,rows,r);}catch(IllegalArgumentException|ArithmeticException refused){vbar[r]=null;}}
-            return vbar[r];
-        };
+        java.util.function.IntFunction<double[]> partial=moles==null?r->null:cache.rows(model,tick,t,p,moles);
         var out=new ArrayList<Reading>();
         for(var channel:sensor.channels()){
             var tag=channel.tag(sensor.instance());var last=previous.get(tag);Reading reading;

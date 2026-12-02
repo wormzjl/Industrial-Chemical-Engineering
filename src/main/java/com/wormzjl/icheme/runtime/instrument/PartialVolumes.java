@@ -20,6 +20,36 @@ public final class PartialVolumes {
     static void resetEvaluations() { EVALUATIONS.reset(); }
 
     /**
+     * One sensor's partial volumes for its committed state (brief 12): its channels and its Analyser card ask through one
+     * cache, so a committed state is evaluated at most once a row however many read it. A new tick forgets the last.
+     */
+    public static final class Cache {
+        private long tick = -1;
+        private final double[][] vbar = new double[3][];
+        private final boolean[] asked = new boolean[3];
+
+        /** The rows' partial volumes at committed tick {@code tick}, (t, p), each evaluated on its first ask; null where refused. */
+        public java.util.function.IntFunction<double[]> rows(FluidThermodynamics model, long tick, double t, double p, double[][] rows) {
+            if (tick != this.tick) {
+                this.tick = tick;
+                java.util.Arrays.fill(vbar, null);
+                java.util.Arrays.fill(asked, false);
+            }
+            return r -> {
+                if (!asked[r]) {
+                    asked[r] = true;
+                    try {
+                        vbar[r] = of(model, t, p, rows, r);
+                    } catch (IllegalArgumentException | ArithmeticException refused) {
+                        vbar[r] = null;
+                    }
+                }
+                return vbar[r];
+            };
+        }
+    }
+
+    /**
      * The kernel's partial molar volumes (m3/mol, water last, 0 where the kernel holds no water) of row {@code row} (0 oil,
      * 1 aqueous, 2 gas) of {@code rows} at (t, p); null where the root cannot be differentiated. The liquid root for both
      * liquids, the gas root for the gas; the compounds carried are those any row holds. The phase's volume also holds the
