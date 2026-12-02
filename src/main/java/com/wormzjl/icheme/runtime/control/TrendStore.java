@@ -67,11 +67,16 @@ final class TrendStore {
         consoles.keySet().retainAll(plotting.keySet());
         for (var e : plotting.entrySet()) {
             var console = consoles.computeIfAbsent(e.getKey(), k -> new Console());
-            console.rings.keySet().retainAll(e.getValue());
-            var ordered = new LinkedHashMap<UUID, Ring>();
-            for (var id : e.getValue()) ordered.put(id, console.rings.getOrDefault(id, new Ring()));
-            console.rings.clear();
-            console.rings.putAll(ordered);
+            // The chosen list as it stands keeps its rings untouched; a changed one keeps the rings of the readings it kept.
+            if (!List.copyOf(console.rings.keySet()).equals(e.getValue())) {
+                var ordered = new LinkedHashMap<UUID, Ring>();
+                for (var id : e.getValue()) {
+                    var kept = console.rings.get(id);
+                    ordered.put(id, kept != null ? kept : new Ring());
+                }
+                console.rings.clear();
+                console.rings.putAll(ordered);
+            }
             console.reached = reach.apply(e.getKey());
         }
     }

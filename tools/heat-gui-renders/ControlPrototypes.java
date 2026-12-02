@@ -47,6 +47,10 @@ public final class ControlPrototypes {
             DcsSheets.render(out);
             return;
         }
+        if (System.getProperty("only", "").equals("analysers")) {
+            AnalyserSheets.render(out);
+            return;
+        }
         if (System.getProperty("only", "").equals("analyser")) {
             analyserSheet(out);
             return;

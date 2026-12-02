@@ -94,6 +94,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             if(request==null||reply.state()==com.wormzjl.icheme.runtime.fluid.FluidPresentation.ReplyState.QUEUED)continue;
             pending.remove(reply.command());
             if(request.action().startsWith("still_fuel."))rebuildNext=true;
+            if(request.action().equals("analyser.apply")){analyser.answered();rebuildNext=true;}
             var draft=request.draft();
             if(draft!=null&&draft.latest==reply.command()&&draft.version==request.version()
                     &&reply.state()==com.wormzjl.icheme.runtime.fluid.FluidPresentation.ReplyState.APPLIED){
@@ -232,7 +233,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** A tour's anchor on the screen (Tour): a frame place (DeviceTour.frame); the title; a door widget's or meter's slot or a group by its plate, scrolled into view where {@code reveal}. */
     private Rect anchor(String key,boolean reveal){
         int i=tabPages.indexOf(page);
-        if (fullGlass() && key.equals("glass")) return pageWell().moved(leftPos, topPos);
+        if (fullGlass() && page != Page.ANALYSER && key.equals("glass")) return pageWell().moved(leftPos, topPos);
         if (equipmentOverviewPage()) {
             var layout = overviewLayout();
             var pane = DeviceTour.overviewFrame(layout).get(key);
@@ -476,6 +477,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         DATASHEET,
         /** A driven centrifugal pump's accepted operating point and curve. */
         PERFORMANCE,
+        /** A composition sensor's channels and card (control system brief 12). */
+        ANALYSER,
     }
     private boolean blanket(){return tank()&&menu.clientData().controls().blanket()>0;}
     /** A drum's or a pipe's pressure safety valve. */
@@ -572,6 +575,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }
         boolean connected=pipe()&&data.view().pipeInfo().connections().size()>1;
         if(connected!=hasConnections){hasConnections=connected;if(!connected&&page==Page.CONNECTIONS)page=Page.OVERVIEW;rebuildNext=true;}
+        // A composition sensor fitted or removed: the Analyser tab comes and goes; its page follows each delivery.
+        boolean analysing=AnalyserPage.shows(data);if(analysing!=hasAnalyser){hasAnalyser=analysing;if(!analysing&&page==Page.ANALYSER)page=Page.OVERVIEW;rebuildNext=true;}
+        if(page==Page.ANALYSER&&data!=analysedData){analysedData=data;rebuildNext=true;}
         // A valve fitted or removed while the screen is open: its tab comes and goes, and its page closes with it.
         boolean blanketFitted = blanket(), reliefFitted = relief();
         if (blanketFitted != hasBlanket || reliefFitted != hasRelief) {
@@ -761,6 +767,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }
         if(hasPerformance){tabs.add("performance");pages.add(Page.PERFORMANCE);}
         if(datasheet!=null){tabs.add("datasheet");pages.add(Page.DATASHEET);}
+        if(AnalyserPage.shows(data)){tabs.add("analyser");pages.add(Page.ANALYSER);}
         if(valveOnly()){tabs.clear();pages.clear();tabs.add("safety_valve");pages.add(Page.OVERVIEW);}
         // A valve that may hold a controller of its own (brief 7): Control and Program open that controller's screen (control_host).
         else if(hostsController())for(var door:DeviceTour.DOORS){tabs.add(door);pages.add(null);}
@@ -794,6 +801,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var close=footer.get(0);doorAction("close",close.x(),by,close.width(),this::onClose);
         // The basis and the units are display keys on their strip (renderBg): they change what the screen shows, not the
         // plant. Each shows its value alone; its hover says what it switches.
+        if(page==Page.ANALYSER)analyserKeys(footer,by);else{
         var basis=footer.get(2);doorButton(tr(mass?"mass_basis_short":"mole_basis_short"),basis.x(),by,basis.width(),this::toggleBasis).soft(true)
             .setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.table_basis.hint")));
         var temperature=footer.get(3);doorButton(temperatureUnit.symbol(),temperature.x(),by,temperature.width(),this::toggleTemperature).soft(true)
@@ -801,11 +809,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var pressure=footer.get(4);doorButton(pressureUnit.symbol(),pressure.x(),by,pressure.width(),this::togglePressure).soft(true)
             .setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.pressure_unit.hint")));
         var rate=footer.get(5);doorButton(flowRateUnit.suffix(),rate.x(),by,rate.width(),this::toggleFlowRate).soft(true)
-            .setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.flow_unit.hint")));
+            .setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.flow_unit.hint")));}
         if(equipmentOverviewPage()) buildOverviewNavigation();
         if(copies()){var copy=FluidGuiLayout.copy(imageWidth,imageHeight,hasApply());doorAction("copy",copy.x(),copy.y(),copy.w(),this::copyContents);}
         // Apply sends the controls and the name typed in the title strip.
-        if(hasApply()){var apply=footer.get(1);var key=doorAction("apply",apply.x(),by,apply.width(),this::apply).primary(true);if(!controlsApply())key.setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.apply_name.hint")));}
+        if(page==Page.ANALYSER)analyserApply(footer.get(1),by);else if(hasApply()){var apply=footer.get(1);var key=doorAction("apply",apply.x(),by,apply.width(),this::apply).primary(true);if(!controlsApply())key.setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.apply_name.hint")));}
         if(data==null){
             if(equipmentOverviewPage())buildDevice();
             configureScroll(page==Page.DATASHEET?datasheetGlass().lines().size():0);
@@ -813,7 +821,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             return;
         }
         if(equipmentOverviewPage())buildDevice();
-        if(page==Page.OVERVIEW||page==Page.PERFORMANCE)configureScroll(0);else if(page==Page.COMPOSITION)buildComposition();else if(page==Page.SOLIDS)buildSolids();
+        if(page==Page.ANALYSER){buildAnalyser();configureScroll(0);}else if(page==Page.OVERVIEW||page==Page.PERFORMANCE)configureScroll(0);else if(page==Page.COMPOSITION)buildComposition();else if(page==Page.SOLIDS)buildSolids();
         else if(page==Page.OUTLETS)configureScroll(data.view().outlets().size());else if(page==Page.DATASHEET)configureScroll(datasheetGlass().lines().size());
         // A tank's view has no pipe information: its Accessory page has nothing to scroll.
         else configureScroll(data.view().pipeInfo()==null?0:data.view().pipeInfo().connections().size());
@@ -1087,7 +1095,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             overviewFigureGlass = layout.compact() && overviewShowReadings ? null : skin.well(canvas, layout.figure());
             overviewTableGlass = skin.well(canvas, layout.composition());
         } else {
-            pageBox=skin.well(canvas,pageWell());
+            pageBox=skin.well(canvas,page==Page.ANALYSER?AnalyserColumns.layout(imageWidth,imageHeight).glass():pageWell());
         }
         skin.softKeys(canvas,FluidGuiLayout.softKeys(imageWidth,imageHeight));
         g.pose().popPose();
@@ -1151,6 +1159,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 if (trimStatus != null) words = trimStatus;
             }
         }
+        if(page==Page.ANALYSER){var card=analyser.card(data);if(card!=null)words=AnalyserColumns.status(card.label(),card.mount(),AnalyserPage.set(card),analyserPending(),FluidDeviceScreen::assemblyText);}
         doorStatus(canvas,skin,words,noSignal||warning(status)||firing!=null&&firing.warning()||trimWarning?WARN:MUTED);
         if(hoverX>=10&&hoverX<imageWidth-10&&hoverY>=55&&hoverY<69)hovered=noSignal?tr("valve_no_signal.hint")+"\n"+status:words.equals(status)?words:words+"\n"+status;
         if (equipmentOverviewPage()) {
@@ -1165,6 +1174,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         else if(page==Page.CONNECTIONS)renderConnections(canvas,mouseX-leftPos,mouseY-topPos);
         else if(page==Page.OUTLETS)renderOutlets(canvas,mouseX-leftPos,mouseY-topPos);
         else if(page==Page.DATASHEET)renderDatasheet(canvas,mouseX-leftPos,mouseY-topPos);
+        else if(page==Page.ANALYSER)renderAnalyser(canvas,skin);
         else {
             int w=tableWidth();text(canvas,tr("solid_col.0"),tableX(),116,TEXT,w/2);
             text(canvas,tr("solid_col.1"),tableX()+w/2,116,TEXT,w/4);text(canvas,tr("solid_col.2"),tableX()+3*w/4,116,TEXT,w/4);
@@ -2197,6 +2207,28 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         return "";
     }
     // An open tour takes the typed characters too: none reaches an entry under it.
+    // ---- The Analyser page (control system brief 12): a composition sensor's channels and card; AnalyserPage keeps its state ----
+    private final AnalyserPage analyser=new AnalyserPage();private boolean hasAnalyser;private FluidNetwork.MenuData analysedData;
+    /** Whether this player may change the sensor's channels: the server checks it again (a reader's edit is refused). */
+    private boolean analyserEditor(){return canEdit()&&minecraft.player!=null&&minecraft.player.mayBuild()&&!minecraft.player.isSpectator();}
+    private boolean analyserPending(){return pending.values().stream().anyMatch(p->p.action().equals("analyser.apply"));}
+    private String componentName(String id){var data=menu.clientData();return materialName(data.materialNames().getOrDefault(id,MaterialName.chemical(id)));}
+    private void buildAnalyser(){var data=menu.clientData();var card=analyser.card(data);if(card==null)return;
+        door.layout(AnalyserColumns.layout(imageWidth,imageHeight).door(),analyser.rows(data,card,analyserEditor(),analyserPending(),this::componentName,FluidDeviceScreen::assemblyText),GuiCanvas.measure(font));
+        placedRows=null;keepWidgets(key->{if(analyser.act(key))rebuild();});}
+    /** The Analyser's display keys, Mole, Mass and Volume, across the tray in place of the units: the card's basis and Use selected's. */
+    private void analyserKeys(List<FluidGuiLayout.Slot> footer,int by){var first=footer.get(2);var last=footer.getLast();
+        var keys=AnalyserColumns.basisKeys(new Rect(first.x(),by,last.x()+last.width()-first.x(),18),by,18);
+        for(int i=0;i<3;i++){var b=com.wormzjl.icheme.runtime.instrument.Sensor.Basis.values()[i];var k=keys.get(i);
+            doorButton(tr("analyser.basis_key."+b.name().toLowerCase(java.util.Locale.ROOT)),k.x(),k.y(),k.w(),()->{analyser.act("basis:"+b.name());rebuild();}).soft(true).latched(analyser.basis()==b)
+                .setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.analyser.basis_key.hint")));}}
+    /** Apply on the Analyser: the four channels at once, against the revision the draft started from; pending until its reply. */
+    private void analyserApply(FluidGuiLayout.Slot slot,int by){if(analyser.card(menu.clientData())==null||!analyserEditor())return;
+        doorAction("apply",slot.x(),by,slot.width(),()->{var c=analyser.card(menu.clientData());if(c==null)return;var list=analyser.channels();
+            submit("analyser.apply",null,command->FluidNetwork.sensorChannels(menu,c.mount(),c.instance(),analyser.base(),command,list));rebuild();})
+            .primary(true).setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.analyser.apply.hint")));}
+    private void renderAnalyser(GuiCanvas canvas,Skin skin){var card=analyser.card(menu.clientData());if(card!=null)drawDoor(canvas,skin);if(pageBox==null)return;
+        var words=analyser.draw(canvas,skin,pageBox,card,this::componentName,GuiCanvas.measure(font),FluidDeviceScreen::assemblyText,hoverX,hoverY);if(words!=null)hovered=words;}
     @Override public boolean charTyped(char c,int modifiers){return tour.isOpen()||super.charTyped(c,modifiers);}
     @Override public boolean keyPressed(int key,int scan,int modifiers){
         if(tour.keyPressed(key))return true;
@@ -2211,6 +2243,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         double rx=x-leftPos,ry=y-topPos;
         if(door.press(rx,ry,button))return true;
         if(button==0){var action=door.action(rx,ry);if(action!=null){if(equipmentOverviewPage())overviewAction(action);else deviceAction(action);return true;}}
+        if(page==Page.ANALYSER&&analyser.click(analyser.card(menu.clientData()),rx,ry,button)){rebuild();return true;}
         if (equipmentOverviewPage()) {
             if (overviewScroll.press(rx, ry, button)) return true;
             if (button == 0 && overviewClick(rx, ry)) return true;
@@ -2220,16 +2253,18 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
         if(componentDropdown!=null&&componentDropdown.popupDrag(y))return true;
         if(door.drag(y-topPos))return true;
+        if(page==Page.ANALYSER&&analyser.glass.drag(y-topPos))return true;
         if (equipmentOverviewPage()) {
             if (overviewScroll.drag(y - topPos)) return true;
         } else if(scroll.drag(y)){rebuildNext=true;return true;}
         return super.mouseDragged(x,y,button,dx,dy);
     }
-    @Override public boolean mouseReleased(double x,double y,int button){if(componentDropdown!=null)componentDropdown.popupRelease();scroll.release();door.release();overviewScroll.release();return super.mouseReleased(x,y,button);}
+    @Override public boolean mouseReleased(double x,double y,int button){if(componentDropdown!=null)componentDropdown.popupRelease();scroll.release();door.release();overviewScroll.release();analyser.glass.release();return super.mouseReleased(x,y,button);}
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical){
         if(tour.isOpen())return true;
         if(componentDropdown!=null&&componentDropdown.popupScroll(x,y,vertical))return true;
         if(door.wheel(x-leftPos,y-topPos,vertical))return true;
+        if(page==Page.ANALYSER&&analyser.glass.wheel(x-leftPos,y-topPos,vertical))return true;
         if (equipmentOverviewPage()) {
             if (overviewScroll.wheel(x - leftPos, y - topPos, vertical)) return true;
         } else if(x>=leftPos+tableX()&&scroll.wheel(vertical)){rebuildNext=true;return true;}

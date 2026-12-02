@@ -141,6 +141,16 @@ public final class ControlService {
         alarms = new ControlAlarms(world::serverLevel, facts, hosts);
     }
 
+    /** Who reads each tag, by name (brief 10's {@code DcsView.readBy}): a composition channel's page warns before it changes (brief 12). */
+    public Map<UUID, List<String>> tagReaders() {
+        return DcsView.readBy(facts.panels(), publication::name);
+    }
+
+    /** The consoles that plot tag {@code tag} (brief 11's {@code Panel.trends}), by name, in name order. */
+    public List<String> plottedOn(UUID tag) {
+        return facts.panels().stream().filter(p -> p.trends().contains(tag)).map(publication::name).sorted().toList();
+    }
+
     public ControlFacts facts() {
         return facts;
     }

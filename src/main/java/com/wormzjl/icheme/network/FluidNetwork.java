@@ -193,11 +193,13 @@ public final class FluidNetwork {
      * and splits it for the wire; the client joins the two parts it received and validates the whole again.
      */
     public record MenuData(TopologyCompiler.Kind kind,FluidView view,Controls controls,List<String> components,List<FluidPresetCatalog.Preset> presets,String message,
-            Map<String,com.wormzjl.icheme.science.material.MaterialName> materialNames,List<Double> molecularWeights,List<com.wormzjl.icheme.runtime.instrument.Sensor.Reading> sensors,ValveData valve,HostData host) {
+            Map<String,com.wormzjl.icheme.science.material.MaterialName> materialNames,List<Double> molecularWeights,List<com.wormzjl.icheme.runtime.instrument.Sensor.Reading> sensors,ValveData valve,HostData host,List<com.wormzjl.icheme.runtime.instrument.CompositionCard> analysers) {
+        public MenuData(TopologyCompiler.Kind kind,FluidView view,Controls controls,List<String> components,List<FluidPresetCatalog.Preset> presets,String message,Map<String,com.wormzjl.icheme.science.material.MaterialName> materialNames,List<Double> molecularWeights,List<com.wormzjl.icheme.runtime.instrument.Sensor.Reading> sensors,ValveData valve,HostData host){this(kind,view,controls,components,presets,message,materialNames,molecularWeights,sensors,valve,host,null);}
         public MenuData(TopologyCompiler.Kind kind,FluidView view,Controls controls,List<String> components,List<FluidPresetCatalog.Preset> presets,String message,Map<String,com.wormzjl.icheme.science.material.MaterialName> materialNames,List<Double> molecularWeights,List<com.wormzjl.icheme.runtime.instrument.Sensor.Reading> sensors,ValveData valve){this(kind,view,controls,components,presets,message,materialNames,molecularWeights,sensors,valve,null);}
         public MenuData(TopologyCompiler.Kind kind,FluidView view,Controls controls,List<String> components,List<FluidPresetCatalog.Preset> presets,String message,Map<String,com.wormzjl.icheme.science.material.MaterialName> materialNames,List<Double> molecularWeights){this(kind,view,controls,components,presets,message,materialNames,molecularWeights,List.of(),null);}
         public MenuData {
             sensors=List.copyOf(sensors);if(sensors.size()>8)throw new IllegalArgumentException("Too many sensor readings");
+            analysers=boundedAnalysers(analysers);
             Objects.requireNonNull(kind);Objects.requireNonNull(view);Objects.requireNonNull(controls);Objects.requireNonNull(message);
             components=new com.wormzjl.icheme.science.material.MaterialAxis(components).ids();presets=List.copyOf(presets);materialNames=Map.copyOf(materialNames);molecularWeights=validatedWeights(molecularWeights,components.size());
             if(controls.composition().length!=components.size()||presets.size()>com.wormzjl.icheme.science.material.MaterialPresets.MAX_PRESETS
@@ -242,7 +244,7 @@ public final class FluidNetwork {
             for(var e:materialNames.entrySet())if(!e.getKey().equals(e.getValue().id()))throw new IllegalArgumentException("Fluid name identity mismatch");
         }
         /** Joins what a menu received: its last static payload and the live payload just delivered. */
-        public static MenuData of(StaticData fixed,LiveData live){return new MenuData(fixed.kind(),live.view(),live.controls(),fixed.components(),fixed.presets(),live.message(),fixed.materialNames(),fixed.molecularWeights(),live.sensors(),live.valve(),live.host());}
+        public static MenuData of(StaticData fixed,LiveData live){return new MenuData(fixed.kind(),live.view(),live.controls(),fixed.components(),fixed.presets(),live.message(),fixed.materialNames(),fixed.molecularWeights(),live.sensors(),live.valve(),live.host(),live.analysers());}
         public StaticData staticData(long revision){return new StaticData(kind,revision,components,presets,materialNames,molecularWeights);}
     }
     /** The static payload: what changes only with the device's registration revision (and never within one server run otherwise). */
@@ -281,13 +283,26 @@ public final class FluidNetwork {
     public record HostData(String word,String holder){
         public HostData{Objects.requireNonNull(word);Objects.requireNonNull(holder);if(word.length()>32||holder.length()>64)throw new IllegalArgumentException("Host data exceeds display bounds");}
     }
-    public record LiveData(FluidView view,Controls controls,String message,List<com.wormzjl.icheme.runtime.instrument.Sensor.Reading> sensors,ValveData valve,HostData host) {
+    /**
+     * The live payload; {@code analysers} the Analyser cards of the device's composition sensors (control system brief 12;
+     * display data), null on a device with none.
+     */
+    public record LiveData(FluidView view,Controls controls,String message,List<com.wormzjl.icheme.runtime.instrument.Sensor.Reading> sensors,ValveData valve,HostData host,List<com.wormzjl.icheme.runtime.instrument.CompositionCard> analysers) {
+        public LiveData(FluidView view,Controls controls,String message,List<com.wormzjl.icheme.runtime.instrument.Sensor.Reading> sensors,ValveData valve,HostData host){this(view,controls,message,sensors,valve,host,null);}
         public LiveData(FluidView view,Controls controls,String message,List<com.wormzjl.icheme.runtime.instrument.Sensor.Reading> sensors,ValveData valve){this(view,controls,message,sensors,valve,null);}
         public LiveData(FluidView view,Controls controls,String message){this(view,controls,message,List.of(),null);}
         public LiveData {
+            analysers=boundedAnalysers(analysers);
             sensors=List.copyOf(sensors);if(sensors.size()>8)throw new IllegalArgumentException("Too many sensor readings");Objects.requireNonNull(view);Objects.requireNonNull(controls);Objects.requireNonNull(message);
             if(message.length()>1024||view.pipeHistory().size()>12||view.pipeRoutes().size()>12||view.status().length()>2048)throw new IllegalArgumentException("Fluid view exceeds display bounds");
         }
+    }
+    /** A device's Analyser cards, bounded: null for none, at most {@link com.wormzjl.icheme.runtime.instrument.Sensor#CHANNELS} of them. */
+    private static List<com.wormzjl.icheme.runtime.instrument.CompositionCard> boundedAnalysers(List<com.wormzjl.icheme.runtime.instrument.CompositionCard> cards){
+        if(cards==null)return null;
+        var copy=List.copyOf(cards);
+        if(copy.isEmpty()||copy.size()>com.wormzjl.icheme.runtime.instrument.Sensor.CHANNELS)throw new IllegalArgumentException("Invalid analyser cards");
+        return copy;
     }
     private static List<Double> validatedWeights(List<Double> values,int count){
         Objects.requireNonNull(values,"Missing molecular weights");var copy=List.copyOf(values);
@@ -387,6 +402,35 @@ public final class FluidNetwork {
         };
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
+    /**
+     * Client to server: the channels of the composition sensor {@code instance} at {@code mount} of the menu's device, all
+     * four at once, against its host's accessory revision {@code revision} (control system brief 12). Its outcome is a reply
+     * to {@code command} on the device's schedule.
+     */
+    public record SensorChannels(int menuId,BlockPos position,long identity,String mount,java.util.UUID instance,long revision,long command,
+                                 List<com.wormzjl.icheme.runtime.instrument.Sensor.Channel> channels) implements CustomPacketPayload {
+        public static final Type<SensorChannels> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,"sensor_channels"));
+        public static final StreamCodec<RegistryFriendlyByteBuf,SensorChannels> STREAM_CODEC=new StreamCodec<>() {
+            public SensorChannels decode(RegistryFriendlyByteBuf b){
+                int menu=b.readVarInt();var position=b.readBlockPos();long identity=b.readLong();String mount=b.readUtf(64);var instance=b.readUUID();long revision=b.readLong();long command=b.readVarLong();
+                int count=Wire.count(b,com.wormzjl.icheme.runtime.instrument.Sensor.CHANNELS,4,"sensor channel");
+                var channels=new ArrayList<com.wormzjl.icheme.runtime.instrument.Sensor.Channel>(count);
+                for(int i=0;i<count;i++)channels.add(new com.wormzjl.icheme.runtime.instrument.Sensor.Channel(b.readEnum(com.wormzjl.icheme.runtime.instrument.Sensor.Subject.class),
+                        b.readEnum(com.wormzjl.icheme.runtime.instrument.Sensor.Phase.class),b.readEnum(com.wormzjl.icheme.runtime.instrument.Sensor.Basis.class),b.readUtf(64)));
+                return new SensorChannels(menu,position,identity,mount,instance,revision,command,channels);
+            }
+            public void encode(RegistryFriendlyByteBuf b,SensorChannels p){
+                b.writeVarInt(p.menuId);b.writeBlockPos(p.position);b.writeLong(p.identity);b.writeUtf(p.mount,64);b.writeUUID(p.instance);b.writeLong(p.revision);b.writeVarLong(p.command);
+                b.writeVarInt(p.channels.size());
+                for(var c:p.channels){b.writeEnum(c.subject());b.writeEnum(c.phase());b.writeEnum(c.basis());b.writeUtf(c.compound(),64);}
+            }
+        };
+        public SensorChannels{
+            Objects.requireNonNull(position);Objects.requireNonNull(mount);Objects.requireNonNull(instance);channels=List.copyOf(channels);
+            if(mount.length()>64||channels.size()>com.wormzjl.icheme.runtime.instrument.Sensor.CHANNELS)throw new IllegalArgumentException("Invalid sensor channels");
+        }
+        @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
+    }
     /** A batch of independent command outcomes, sent alongside the scheduled snapshot. */
     public record RepliesPayload(int menuId,long identity,List<FluidPresentation.Reply> replies) implements CustomPacketPayload {
         public static final int MAXIMUM=32;
@@ -424,6 +468,7 @@ public final class FluidNetwork {
         registrar.playToServer(ConverterEditPayload.TYPE,ConverterEditPayload.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)converterEdit(payload,player);});
         registrar.playToServer(PartnerPayload.TYPE,PartnerPayload.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)openPartner(payload,player);});
         registrar.playToServer(LinesPayload.TYPE,LinesPayload.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)checkLines(payload,player);});
+        registrar.playToServer(SensorChannels.TYPE,SensorChannels.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)sensorChannels(payload,player);});
         registerDisplays(event,registrar);
         registrar.playToClient(StaticPayload.TYPE,StaticPayload.STREAM_CODEC,(payload,context)->{
             if(context.player().containerMenu instanceof FluidDeviceMenu menu&&menu.containerId==payload.menuId&&menu.identity()==payload.identity)menu.acceptStatic(decodeStatic(payload.json));
@@ -447,7 +492,7 @@ public final class FluidNetwork {
             throw new IllegalArgumentException("Presentation snapshot registration mismatch");
         return new MenuData(record.device().hydraulicKind(),view,Controls.from(record),world.components(),world.presets(),"",
             world.materialNames(),world.molecularWeights(),world.instruments().sensorReadings(record.device().id(),view),reserved(valveData(world,record,view),world.columnBoundary(record.device().id())),
-            hostData(world,record.device().id()));
+            hostData(world,record.device().id()),world.instruments().cards(record.device().id(),view));
     }
     /** A heat side's or an in-line mover's own controller for its screen (brief 9), or null for a device of another kind. */
     private static HostData hostData(FluidWorldAuthority world,long id){
@@ -493,7 +538,7 @@ public final class FluidNetwork {
             PacketDistributor.sendToPlayer(player,new StaticPayload(menu.containerId,menu.identity(),JSON.toJson(data.staticData(data.view().inputRevision()))));
             FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.menuPackets);FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.staticPayloads);
         }
-        PacketDistributor.sendToPlayer(player,new LivePayload(menu.containerId,menu.identity(),JSON.toJson(new LiveData(data.view(),data.controls(),"",data.sensors(),data.valve(),data.host()))));
+        PacketDistributor.sendToPlayer(player,new LivePayload(menu.containerId,menu.identity(),JSON.toJson(new LiveData(data.view(),data.controls(),"",data.sensors(),data.valve(),data.host(),data.analysers()))));
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.menuPackets);
         for(int offset=0;offset<replies.size();offset+=RepliesPayload.MAXIMUM){
             var page=replies.subList(offset,Math.min(replies.size(),offset+RepliesPayload.MAXIMUM));
@@ -586,6 +631,22 @@ public final class FluidNetwork {
         });
     }
 
+    /**
+     * A composition sensor's channels edit from its host's Analyser page (brief 12): checked and committed as
+     * {@code InstrumentService.channels} does, its outcome a reply on the device's schedule (a refusal's words name why).
+     */
+    public static void sensorChannels(SensorChannels payload,ServerPlayer player) {
+        var menu=menu(player,payload.menuId,payload.position,payload.identity,payload.command);
+        if(menu==null)return;
+        FluidWorldAuthority.find(player.server).ifPresent(world->{
+            String refusal=!menu.stillValid(player)||menu.debug()||!player.level().mayInteract(player,menu.position())?"message.icheme.sensor.channels.reader"
+                    :world.instruments().channelsAnswer(player,new Instrument.Key(payload.identity,payload.mount),payload.instance,payload.revision,payload.channels);
+            world.input(menu,payload.command,null,refusal,"message.icheme.sensor.channels.applied");
+        });
+    }
+    public static void sensorChannels(FluidDeviceMenu menu,String mount,java.util.UUID instance,long revision,long command,List<com.wormzjl.icheme.runtime.instrument.Sensor.Channel> channels){
+        PacketDistributor.sendToServer(new SensorChannels(menu.containerId,menu.position(),menu.identity(),mount,instance,revision,command,channels));
+    }
     public static void openPartner(FluidDeviceMenu menu){PacketDistributor.sendToServer(new PartnerPayload(menu.containerId,menu.position(),menu.identity()));}
     public static void checkLines(FluidDeviceMenu menu,long command){PacketDistributor.sendToServer(new LinesPayload(menu.containerId,menu.position(),menu.identity(),command));}
 

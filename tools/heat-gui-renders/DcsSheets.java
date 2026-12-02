@@ -207,7 +207,9 @@ final class DcsSheets {
         var gap = DcsColumns.tableGap(column);
         d.c.clip(new Rect(area.x() - 2, area.y(), area.w() + 4, area.h()));
         // The gap as placed scrolled: the door drew the column at its offset.
-        DcsColumns.draw(d.c, table, d.skin.well(d.c, gap.rect()), 0);
+        var box = d.skin.well(d.c, gap.rect());
+        edges("tags " + which + " " + f.width() + "x" + f.height(), table, box, d);
+        DcsColumns.draw(d.c, table, box, 0);
         d.c.unclip();
     }
     // ---- Trends (brief 11) ----
@@ -260,7 +262,9 @@ final class DcsSheets {
             var column = door(d, f, List.of(area), List.of(DcsColumns.picker(tags, table, area.w(), d.m, T)), values, end).getFirst();
             var gap = DcsColumns.tableGap(column);
             d.c.clip(new Rect(area.x() - 2, area.y(), area.w() + 4, area.h()));
-            DcsColumns.draw(d.c, table, d.skin.well(d.c, gap.rect()), 0);
+            var box = d.skin.well(d.c, gap.rect());
+            edges("picker " + f.width() + "x" + f.height(), table, box, d);
+            DcsColumns.draw(d.c, table, box, 0);
             d.c.unclip();
             return;
         }
@@ -274,7 +278,17 @@ final class DcsSheets {
         d.c.clip(new Rect(area.x() - 2, area.y(), area.w() + 4, area.h()));
         var plot = d.skin.well(d.c, gaps.get(0).rect());
         TrendPlot.draw(d.c, plot, lines, TrendPlot.marks(1800, T), cursor, cursor < 0 ? "" : TrendPlot.ago(TrendPlot.age(cursor, n, 1800), T), d.m);
-        DcsColumns.draw(d.c, table, d.skin.well(d.c, gaps.get(1).rect()), 0, selected);
+        var box = d.skin.well(d.c, gaps.get(1).rect());
+        edges("trends " + which + " " + f.width() + "x" + f.height(), table, box, d);
+        DcsColumns.draw(d.c, table, box, 0, selected);
         d.c.unclip();
+    }
+
+    /** With {@code -Dedges}: the last text pixel of a table against its glass's inner edge, both in GUI px from the door's left. */
+    static void edges(String what, DcsColumns.Table table, Rect box, GuiPrototypes.Door d) {
+        if (System.getProperty("edges") == null) return;
+        int last = Integer.MIN_VALUE;
+        for (var line : table.lines()) for (var cell : line.cells()) last = Math.max(last, box.x() + cell.x() + d.m.width(cell.text()) - 1);
+        System.out.println("EDGE " + what + ": last text pixel x " + last + ", glass inner edge x " + (box.right() - 1) + ", " + (box.right() - 1 - last) + " px clear");
     }
 }

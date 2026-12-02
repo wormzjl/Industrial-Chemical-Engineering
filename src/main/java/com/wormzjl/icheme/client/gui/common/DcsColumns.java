@@ -330,8 +330,11 @@ public final class DcsColumns {
     /** The band of the row pressed last (the Trends table's, for Remove): the accent, faint. */
     public static final int SELECTED = 0x3379D6CE;
 
-    /** The well the screen draws around the table ({@code Skin.well}): the room it takes across and down. */
-    public static final int WELL_W = 8, WELL_H = 5;
+    /**
+     * The well the screen draws around the table ({@code Skin.well}): the room it takes across (its inside is 12 px narrower
+     * than its gap: a bezel and the glass's margin of 6 a side) and down.
+     */
+    public static final int WELL_W = 12, WELL_H = 5;
 
     /** The table's width in a gap {@code width} wide: inside its well. */
     public static int tableWidth(int width) {

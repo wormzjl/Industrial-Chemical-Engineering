@@ -68,6 +68,21 @@ class TrendStoreTest {
     }
 
     @Test
+    void anUnchangedListKeepsItsRingObjects() {
+        var store = new TrendStore();
+        var panels = List.of(console(List.of(LEVEL.instance(), PRESSURE.instance())));
+        store.prepare(panels, id -> Set.of(10L, 11L));
+        var level = store.ring(CONSOLE, LEVEL.instance());
+        var pressure = store.ring(CONSOLE, PRESSURE.instance());
+        store.prepare(panels, id -> Set.of(10L, 11L));
+        assertSame(level, store.ring(CONSOLE, LEVEL.instance()));
+        assertSame(pressure, store.ring(CONSOLE, PRESSURE.instance()));
+        // A changed list keeps the kept reading's ring itself.
+        store.prepare(List.of(console(List.of(PRESSURE.instance()))), id -> Set.of(10L, 11L));
+        assertSame(pressure, store.ring(CONSOLE, PRESSURE.instance()));
+    }
+
+    @Test
     void ringsFollowTheFacts() {
         var store = new TrendStore();
         Map<UUID, Sensor.Reading> both = new HashMap<>(Map.of(LEVEL.instance(), reading(LEVEL, 1, Instrument.Availability.AVAILABLE),

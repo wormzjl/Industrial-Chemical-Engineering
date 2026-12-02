@@ -25,6 +25,9 @@ public final class InstrumentService {
     private final Map<UUID,ItemStack> exactStacks=new HashMap<>();
     private final Map<UUID,Set<FluidNetwork.InstrumentTarget>> watchers=new HashMap<>();
     private final Map<UUID,Sensor.Reading> sensorSamples=new HashMap<>();
+    /** Each composition sensor's partial volume cache and last Analyser card (brief 12): state, never saved. */
+    private final Map<UUID,PartialVolumes.Cache> partials=new HashMap<>();
+    private final Map<UUID,CompositionCard> cards=new HashMap<>();
     private final Map<UUID,Instrument.Sample> samples=new HashMap<>();
 
     /** {@code store} is the overworld's, opened by {@link Store#open} before the fluid authority starts anything. */
@@ -143,23 +146,57 @@ public final class InstrumentService {
      * The readings follow on the engine's schedule. False where it is refused.
      */
     public boolean channels(ServerPlayer player,Instrument.Key key,UUID instance,long expectedRevision,List<Sensor.Channel> channels){
-        if(player.isSpectator()||!player.mayBuild())return false;
-        var host=world.instrumentHost(key.host());if(host==null||host.entity().getLevel()!=player.level())return false;
+        return channelsAnswer(player,key,instance,expectedRevision,channels)==null;
+    }
+    /**
+     * Why a composition sensor's channels edit is refused (brief 12), checked as an install, the key of its words: a reader
+     * ({@code reader}), a sensor changed or gone, or a stale revision ({@code changed}), channels that do not make a valid set
+     * ({@code invalid}: a fifth, one twice), a host out of reach ({@code reach}); null where it was committed.
+     */
+    static String channelsRefusal(boolean mayBuild,Sensor.Installed sensor,UUID instance,long expectedRevision,long revision,List<Sensor.Channel> channels){
+        if(!mayBuild)return "message.icheme.sensor.channels.reader";
+        if(sensor==null||!sensor.instance().equals(instance)||sensor.kind()!=Sensor.Kind.COMPOSITION||revision!=expectedRevision)return "message.icheme.sensor.channels.changed";
+        if(channels.size()>Sensor.CHANNELS||new HashSet<>(channels).size()!=channels.size())return "message.icheme.sensor.channels.invalid";
+        return null;
+    }
+    /** {@link #channels}, its answer the key of why it was refused ({@link #channelsRefusal}), null where committed. */
+    public String channelsAnswer(ServerPlayer player,Instrument.Key key,UUID instance,long expectedRevision,List<Sensor.Channel> channels){
         var sensor=store.sensor(key);
-        if(sensor==null||!sensor.instance().equals(instance)||sensor.kind()!=Sensor.Kind.COMPOSITION||store.revision(key.host())!=expectedRevision)return false;
+        var refusal=channelsRefusal(!player.isSpectator()&&player.mayBuild(),sensor,instance,expectedRevision,store.revision(key.host()),channels);
+        if(refusal!=null)return refusal;
+        var host=world.instrumentHost(key.host());if(host==null||host.entity().getLevel()!=player.level())return "message.icheme.sensor.channels.reach";
         var mount=Sensor.mounts(host,sensor.kind()).stream().filter(m->m.id().equals(key.mount())).findFirst().orElse(null);
-        if(mount==null||!permission(player,host,ItemStack.EMPTY))return false;
+        if(mount==null||!permission(player,host,ItemStack.EMPTY))return "message.icheme.sensor.channels.reach";
         boolean pipeTap=host.pipe()&&mount.id().startsWith("pipe_");
-        if(!InstrumentHosts.installable(player,host,mount)&&!(pipeTap&&InstrumentHosts.pipeReachable(player,host)))return false;
+        if(!InstrumentHosts.installable(player,host,mount)&&!(pipeTap&&InstrumentHosts.pipeReachable(player,host)))return "message.icheme.sensor.channels.reach";
         Sensor.Installed value;
-        try{value=store.channels(key,instance,channels);}catch(IllegalArgumentException refused){return false;}
-        if(value==null)return false;
+        try{value=store.channels(key,instance,channels);}catch(IllegalArgumentException refused){return "message.icheme.sensor.channels.invalid";}
+        if(value==null)return "message.icheme.sensor.channels.changed";
         for(var old:sensor.channels())if(!value.channels().contains(old))sensorSamples.remove(old.tag(instance));
         sync(host);
-        return true;
+        return null;
+    }
+    /**
+     * The Analyser cards of {@code host}'s composition sensors (brief 12), read off {@code view} as their channels are; null
+     * where the host has none, so a device without one carries nothing more.
+     */
+    public List<CompositionCard> cards(long host,FluidView view){
+        List<CompositionCard> out=null;
+        for(var s:store.sensors(host)){
+            if(s.kind()!=Sensor.Kind.COMPOSITION)continue;
+            if(out==null){out=new ArrayList<>();}
+            var id=world.controls().facts().sensorId(s.instance());
+            var readBy=world.controls().tagReaders();
+            var by=new ArrayList<List<String>>();var plotted=new ArrayList<List<String>>();
+            for(var c:s.channels()){var tag=c.tag(s.instance());by.add(readBy.getOrDefault(tag,List.of()));plotted.add(world.controls().plottedOn(tag));}
+            var card=CompositionCard.of(s,store.revision(host),id==null?"":id.label(),by,plotted,view,world.instrumentPipeReading(host),world.model(),world.components(),
+                    partials.computeIfAbsent(s.instance(),k->new PartialVolumes.Cache()),cards.get(s.instance()));
+            cards.put(s.instance(),card);out.add(card);
+        }
+        return out==null?null:List.copyOf(out);
     }
     /** Forgets sensor {@code s}'s last readings: its own and its channels'. */
-    private void forgetSamples(Sensor.Installed s){sensorSamples.remove(s.instance());for(var c:s.channels())sensorSamples.remove(c.tag(s.instance()));}
+    private void forgetSamples(Sensor.Installed s){partials.remove(s.instance());cards.remove(s.instance());sensorSamples.remove(s.instance());for(var c:s.channels())sensorSamples.remove(c.tag(s.instance()));}
     private static void sensorNotice(ServerPlayer player,String reason){player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.icheme.sensor."+reason),true);}
     /** Physical attachment is immediate; the resulting process edits still enter the engine's queues. */
     private void changeSensor(ServerPlayer player,InteractionHand hand,InstrumentHosts.Host host,Instrument.Mount mount,Sensor.Kind kind,boolean remove){
@@ -219,7 +256,7 @@ public final class InstrumentService {
         var out=new ArrayList<Sensor.Reading>();
         for(var s:sensors){
             // A composition sensor gives one reading a channel, each by its channel's tag (brief 6): a read of committed state.
-            if(s.kind()==Sensor.Kind.COMPOSITION){for(var reading:Sensor.readComposition(s,view,pipe,sensorSamples,world.model(),world.components())){sensorSamples.put(reading.instance(),reading);out.add(reading);}continue;}
+            if(s.kind()==Sensor.Kind.COMPOSITION){for(var reading:Sensor.readComposition(s,view,pipe,sensorSamples,world.model(),world.components(),partials.computeIfAbsent(s.instance(),k->new PartialVolumes.Cache()))){sensorSamples.put(reading.instance(),reading);out.add(reading);}continue;}
             var reading=s.kind()==Sensor.Kind.SPEED?speedReading(s,view):Sensor.read(s,view,pipe,sensorSamples.get(s.instance()),dense);sensorSamples.put(s.instance(),reading);out.add(reading);
         }
         return List.copyOf(out);}
