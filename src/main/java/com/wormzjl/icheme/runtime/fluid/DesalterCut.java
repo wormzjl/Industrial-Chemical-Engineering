@@ -154,6 +154,11 @@ public final class DesalterCut implements IslandCoordinator.Ports {
     double feedSet(long id,FluidDeviceSpec spec){double f=controlPlans.feed(id);return f>=0?Math.min(f,com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_FEED_RATE):spec.feedSet();}
     /** Desalter {@code id}'s wash ratio in force: a plan of 0 to the wash valve's most, else its spec's. */
     double ratioSet(long id,FluidDeviceSpec spec){double w=controlPlans.ratio(id);return w>=0?Math.min(w,com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_WASH_RATIO):spec.ratioSet();}
+    /** What a control loop holds of desalter {@code id}'s sets while its plans stand, each the value in force as above (brief 17: its page's lines); null for none. */
+    FluidView.DesalterHeld held(long id,FluidDeviceSpec spec){
+        return FluidView.DesalterHeld.of(controlPlans.pressure(id)>0?pressureSet(id,spec):null,controlPlans.interfaceHeight(id)>0?interfaceSet(id,spec):null,
+                controlPlans.feed(id)>=0?feedSet(id,spec):null,controlPlans.ratio(id)>=0?ratioSet(id,spec):null);
+    }
     /** Components given beyond what an account held (logged OVERDRAWN): 0 in a sound run. */
     public long overdrawn(){return overdrawn+operation.overdrawn();}
     /** The moles the accounts' clamps at 0 made, summed over every account: 0 in a sound run (the gates assert it). */

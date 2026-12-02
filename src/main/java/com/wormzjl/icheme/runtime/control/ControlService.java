@@ -182,6 +182,22 @@ public final class ControlService {
         return p.isEmpty() ? null : ControlPlans.planned(saved, p);
     }
 
+    /**
+     * Column unit {@code unit}'s set points the controllers hold at the last cadence (brief 17, the page's line "Controller:"):
+     * each plan in force, SI, by its Operation entry's key ({@link ControlPlans#entryKey}); empty for none, and empty where its saved
+     * set points {@code saved} refuse the plans (the column runs on the saved ones: no plan in force, no line).
+     */
+    public Map<String, Double> columnHeld(long unit, com.wormzjl.icheme.science.plant.column.Setpoints saved) {
+        try {
+            columnSetpoints(unit, saved);
+        } catch (IllegalArgumentException refused) {
+            return Map.of();
+        }
+        var out = new java.util.HashMap<String, Double>();
+        plans.columnPlans(unit).forEach((key, value) -> out.put(ControlPlans.entryKey(key), value));
+        return out;
+    }
+
     /** The plan the controllers hold for host {@code host}'s set point of kind {@code kind} (a converter's, a desalter's) at the last cadence, SI, NaN for none (brief 17). */
     public double setPlan(long host, ControlOutput.Kind kind) {
         var v = plans.setPlan(ControlOutput.of(host, kind));

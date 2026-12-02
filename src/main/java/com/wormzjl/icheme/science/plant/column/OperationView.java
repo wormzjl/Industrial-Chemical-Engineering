@@ -4,6 +4,7 @@ import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint.DesignHydraulic
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
@@ -34,13 +35,31 @@ import org.jetbrains.annotations.Nullable;
  * @param contents  the streams' contents where they state tags (batch 2026-11-16-solute-reaction-system, the owner's 2026-11-22
  *                  "show the whole stream content below the composition"): the feed's held stock and each product's last
  *                  cycle, whole and per carrier; empty where none states tags
+ * @param held      the set points a data-network controller holds (control system brief 17): each plan in force, SI, by its
+ *                  entry's key ({@code condenser}, {@code reflux}, {@code reboiler}, {@code steam:j}, {@code draw:j},
+ *                  {@code pumparound:j}, j from 0); empty for none. The saved set points stay in {@code setpoints}.
  */
 public record OperationView(Phase phase, List<Condition.Active> conditions, double alpha, @Nullable DriftBands.Trigger resolving, String engine,
                             boolean running, boolean editable, Setpoints setpoints, @Nullable Setpoints accepted, List<Stream> streams, List<Duty> duties, @Nullable Solve solve,
                             Trays trays, @Nullable Wear wear, List<Composition> compositions, @Nullable AirCondenser airCondenser,
-                            @Nullable Ejector ejector, double sourPh, @Nullable Bottom bottom, List<Tagged> contents) {
+                            @Nullable Ejector ejector, double sourPh, @Nullable Bottom bottom, List<Tagged> contents, Map<String, Double> held) {
     /** The most streams, carriers per stream and tags per carrier a view lists. */
     public static final int MAX_TAGGED = 32, MAX_CARRIERS = 512, MAX_TAGS = 64;
+    /** The most held set points a view lists (brief 17: the condenser, the reflux, the reboiler, and the steams, draws and pumparounds). */
+    public static final int MAX_HELD = 64;
+
+    /** A view without held set points (before control system brief 17). */
+    public OperationView(Phase phase, List<Condition.Active> conditions, double alpha, @Nullable DriftBands.Trigger resolving, String engine,
+                         boolean running, boolean editable, Setpoints setpoints, @Nullable Setpoints accepted, List<Stream> streams, List<Duty> duties, @Nullable Solve solve,
+                         Trays trays, @Nullable Wear wear, List<Composition> compositions, @Nullable AirCondenser airCondenser,
+                         @Nullable Ejector ejector, double sourPh, @Nullable Bottom bottom, List<Tagged> contents) {
+        this(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom, contents, Map.of());
+    }
+
+    /** This view with {@code value} as the set points a controller holds (brief 17). */
+    public OperationView withHeld(Map<String, Double> value) {
+        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom, contents, value);
+    }
 
     /**
      * A stream's contents: its composition's kind and index, the whole stream's readings ({@code StockContents.of}) and each
@@ -83,7 +102,7 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
 
     /** This view with {@code value} as its streams' contents. */
     public OperationView withContents(List<Tagged> value) {
-        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom, value);
+        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom, value, held);
     }
 
     /** The contents of the stream of {@code kind} and {@code index}, or null. */
@@ -124,7 +143,7 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
 
     /** This view with the sour water's pH and the bottom's site of the last cycle (WP9 P3). */
     public OperationView withReactions(double sourPh, @Nullable Bottom bottom) {
-        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom, contents);
+        return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear, compositions, airCondenser, ejector, sourPh, bottom, contents, held);
     }
     /** The statuses of plan section 13; a solve in flight is said beside them ({@link #resolving}). */
     public enum Phase {
@@ -371,12 +390,14 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
         duties = List.copyOf(duties);
         compositions = List.copyOf(compositions);
         contents = List.copyOf(contents);
+        held = Map.copyOf(held);
+        if (held.size() > MAX_HELD) throw new IllegalArgumentException("Too many held set points");
         if (contents.size() > MAX_TAGGED) throw new IllegalArgumentException("Too many streams' contents");
     }
 
     public OperationView withReadings(List<Composition> fluids, @Nullable AirCondenser air, @Nullable Ejector steamEjector) {
         return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties,
-                solve, trays, wear, fluids, air, steamEjector, sourPh, bottom, contents);
+                solve, trays, wear, fluids, air, steamEjector, sourPh, bottom, contents, held);
     }
 
     /** A column with no unit yet: stopped or not ready, on its design's set points, which a column that can run takes (W7). */

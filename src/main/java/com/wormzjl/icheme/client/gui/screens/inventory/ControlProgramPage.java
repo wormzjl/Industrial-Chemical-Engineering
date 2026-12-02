@@ -316,7 +316,7 @@ final class ControlProgramPage {
 
         @Override
         public String handle(ControlOutput output) {
-            return outputLabel(output.host()) + " " + tr(ProgramReadings.kindKey(output.kind()));
+            return outputLabel(output.host()) + " " + tr(ProgramReadings.kindKey(output.kind()), output.index());
         }
 
         @Override
@@ -445,8 +445,8 @@ final class ControlProgramPage {
                     }
                     var output = ControlOutput.of(out.getLong("id"), kind, h.getInt("index"));
                     String holder = h.hasUUID("holder") && !h.getUUID("holder").equals(session.current()) ? h.getString("holderName") : null;
-                    all.add(new ProgramPickers.Candidate("pick:" + output.host() + ":" + kind.name() + ":" + output.index(), out.getString("label") + " " + tr(ProgramReadings.kindKey(kind)),
-                            tr(ProgramReadings.kindKey(kind)), List.of(output.dimension()), holder, output.equals(node.handle())));
+                    all.add(new ProgramPickers.Candidate("pick:" + output.host() + ":" + kind.name() + ":" + output.index(), out.getString("label") + " " + tr(ProgramReadings.kindKey(kind), output.index()),
+                            tr(ProgramReadings.kindKey(kind), output.index()), List.of(output.dimension()), holder, output.equals(node.handle())));
                 }
         int pages = Math.max(1, row.getInt(readings ? "inputPages" : "outputPages"));
         return ProgramPickers.rows(!readings, all, filter, row.getInt(readings ? "inputPage" : "outputPage"), requestedPage, pages, TEXTS);

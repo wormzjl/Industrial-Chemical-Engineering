@@ -377,9 +377,15 @@ public final class DeviceColumn {
 
     /**
      * A desalter's built-in valves as its page shows them (batch 2026-11-24-test-world-desalter, D3): each set point it
-     * holds (the player's, else its default).
+     * holds (the player's, else its default); what a data-network controller holds of each while its plan stands (control system
+     * brief 17), the value in force as shown, null where no plan does.
      */
-    public record DesalterControls(String pressureSet, String interfaceSet, String feedSet, String ratioSet) {
+    public record DesalterControls(String pressureSet, String interfaceSet, String feedSet, String ratioSet,
+                                   @Nullable String heldPressure, @Nullable String heldInterface, @Nullable String heldFeed, @Nullable String heldRatio) {
+        /** Every field but a controller's hold. */
+        public DesalterControls(String pressureSet, String interfaceSet, String feedSet, String ratioSet) {
+            this(pressureSet, interfaceSet, feedSet, ratioSet, null, null, null, null);
+        }
     }
 
     /**
@@ -393,14 +399,23 @@ public final class DeviceColumn {
         var rows = new ArrayList<Column.Row>();
         rows.add(canEdit ? field("desalter_pressure", t, "desalter_pressure", pressureUnit)
                 : new Column.Reading("meter:desalter_pressure_set", t.get("device_field.desalter_pressure"), c.pressureSet(), pressureUnit, t.get("device_field.desalter_pressure.hint")));
+        held(rows, c.heldPressure(), pressureUnit, t);
         rows.add(canEdit ? field("interface_height", t, "interface_height", "m")
                 : new Column.Reading("meter:interface_set", t.get("device_field.interface_height"), c.interfaceSet(), "m", t.get("device_field.interface_height.hint")));
+        held(rows, c.heldInterface(), "m", t);
         // D7: its crude valve's feed rate and its wash valve's ratio.
         rows.add(canEdit ? field("feed_rate", t, "feed_rate", "kg/s")
                 : new Column.Reading("meter:feed_rate", t.get("device_field.feed_rate"), c.feedSet(), "kg/s", t.get("device_field.feed_rate.hint")));
+        held(rows, c.heldFeed(), "kg/s", t);
         rows.add(canEdit ? field("wash_ratio", t, "wash_ratio", "%")
                 : new Column.Reading("meter:wash_ratio", t.get("device_field.wash_ratio"), c.ratioSet(), "%", t.get("device_field.wash_ratio.hint")));
+        held(rows, c.heldRatio(), "%", t);
         return List.of(new Column.Group(t.get("device_group.desalter_controls"), t.get("desalter_controls.hint"), rows));
+    }
+
+    /** A controller's line under a set point while its plan stands (brief 17), the value in force {@code shown} in {@code unit}. */
+    private static void held(List<Column.Row> rows, @Nullable String shown, String unit, HeatControlColumn.Texts t) {
+        if (shown != null) rows.add(ControllerHeld.row(shown + " " + unit, t));
     }
 
     /** One percentage reading per measured outlet, with a visible warning for each carry-over issue. */

@@ -271,4 +271,16 @@ class ControlPlansTest {
         assertThrows(IllegalArgumentException.class, () -> ControlPlans.planned(SAVED, Map.of(ControlOutput.of(UNIT, ControlOutput.Kind.COLUMN_DRAW, 2), .1)),
                 "a draw the set points do not hold");
     }
+
+    /** Brief 17, step 6: a column set point's handle names the Operation entry its line stands under (the index from 1, the entry's from 0). */
+    @Test
+    void aSetPointsHandleNamesItsOperationEntry() {
+        assertEquals("condenser", ControlPlans.entryKey(ControlOutput.of(UNIT, ControlOutput.Kind.COLUMN_CONDENSER)));
+        assertEquals("reflux", ControlPlans.entryKey(ControlOutput.of(UNIT, ControlOutput.Kind.COLUMN_REFLUX)));
+        assertEquals("reboiler", ControlPlans.entryKey(ControlOutput.of(UNIT, ControlOutput.Kind.COLUMN_REBOILER)));
+        assertEquals("steam:0", ControlPlans.entryKey(ControlOutput.of(UNIT, ControlOutput.Kind.COLUMN_STEAM, 1)));
+        assertEquals("draw:1", ControlPlans.entryKey(ControlOutput.of(UNIT, ControlOutput.Kind.COLUMN_DRAW, 2)));
+        assertEquals("pumparound:3", ControlPlans.entryKey(ControlOutput.of(UNIT, ControlOutput.Kind.COLUMN_PUMPAROUND, 4)));
+        assertThrows(IllegalArgumentException.class, () -> ControlPlans.entryKey(ControlOutput.of(UNIT, ControlOutput.Kind.CONVERTER_RATE)));
+    }
 }

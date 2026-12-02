@@ -232,6 +232,10 @@ public final class OperationColumn {
             }
             if (draft != null && !draft.valid()) hint += "\n" + t.get(KEY + "hint.invalid");
             entries.add(v.editable() ? new Column.Field(key, label, unit, hint) : new Column.Reading(key, label, values.get(key), unit, hint));
+            // A data-network controller's plan in force for this set point, whatever its value (brief 17): the entry keeps
+            // the saved value, the line under it the one the column runs on, in the client's units.
+            var held = v.held().get(key);
+            if (held != null) entries.add(ControllerHeld.row(entryText(key, held, in.units()) + " " + unit(key, in.units()), t, "fluid."));
         }
         return List.of(new Column.Group(t.get(KEY + "group.setpoints"), t.get(KEY + (v.editable() ? "group.setpoints.hint" : "group.setpoints.reader")), entries, 50));
     }

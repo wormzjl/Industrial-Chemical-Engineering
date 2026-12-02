@@ -202,7 +202,7 @@ public final class TankOutlets {
         if(!acts.any())return base;
         var c=reservoir.inventory().carried();
         var carried=new FluidView.CarryOver(acts.liquids()?c.waterInOil():null,acts.liquids()?c.oilInWater():null,acts.gas()?c.liquidInGas():null);
-        return new FluidView.Tank(base.levelHeight(),base.open(),base.ventKgPerSecond(),base.spillKgPerSecond(),base.capacity(),base.topPressure(),base.bottomPressure(),base.geometry(),carried,base.nozzles(),base.desalter());
+        return new FluidView.Tank(base.levelHeight(),base.open(),base.ventKgPerSecond(),base.spillKgPerSecond(),base.capacity(),base.topPressure(),base.bottomPressure(),base.geometry(),carried,base.nozzles(),base.desalter(),base.held());
     }
     /**
      * What vessel {@code node} holds ({@link FluidView.Contents}, WP9 P1), from its committed stock: its tags (null: its default

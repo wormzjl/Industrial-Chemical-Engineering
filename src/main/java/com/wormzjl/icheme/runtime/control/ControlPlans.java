@@ -254,6 +254,24 @@ final class ControlPlans {
         return out;
     }
 
+    /**
+     * The Operation entry's key of a column's set point {@code key} (brief 17: the page's line "Controller:"), as
+     * {@code OperationColumn.fields} names it: {@code condenser}, {@code reflux}, {@code reboiler}, {@code steam:j},
+     * {@code draw:j}, {@code pumparound:j}, j the index less 1.
+     */
+    static String entryKey(ControlOutput key) {
+        int j = key.index() - 1;
+        return switch (key.kind()) {
+            case COLUMN_CONDENSER -> "condenser";
+            case COLUMN_REFLUX -> "reflux";
+            case COLUMN_REBOILER -> "reboiler";
+            case COLUMN_STEAM -> "steam:" + j;
+            case COLUMN_DRAW -> "draw:" + j;
+            case COLUMN_PUMPAROUND -> "pumparound:" + j;
+            default -> throw new IllegalArgumentException("No column set point " + key.kind());
+        };
+    }
+
     /** A condenser temperature's band, K (brief 17 section 2, item 1: the owner's 1 K). */
     static final double CONDENSER_BAND = 1;
     /** A reflux ratio's, a reboiler duty's and a side draw's band, a share of the value in force (section 2, item 1: 2 %). */

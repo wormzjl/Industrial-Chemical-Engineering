@@ -948,7 +948,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         double rated=u.hopper()?u.maxRate():com.wormzjl.icheme.science.equipment.EquipmentShape.converterRate(r.spec().volume());
         return new FluidView.Converter(u.closed(),next.mode().name(),next.rate(),rated,next.deadband(),thresholds,converters.queued(id),
                 status==null?"":status.name(),converters.direction(id).name(),Double.isFinite(booked)?booked:0,alarms,u.fluid(),u.stored(),u.capacity(),u.forgeFill(),Double.isNaN(fill)?null:fill,litres,kmol,kg,
-                rule==null?"":rule.id(),reverse,ranges);
+                rule==null?"":rule.id(),reverse,ranges,u.hopper()?null:converters.heldMode(id),u.hopper()?null:converters.heldRate(id));
     }
     /** A rule's bound, null where it is open. */
     private static Double bound(double value){return Double.isFinite(value)?value:null;}
@@ -1659,6 +1659,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         var trays=shape==null?null:shape.trays();
         var point=trays==null?null:trays.operating();
         var view=columns.view(u.id(),topology.onlineTick(),point,shape==null?0:shape.diameter());
+        if(view!=null&&controls!=null)view=view.withHeld(controls.columnHeld(u.id(),u.setpoints()));
         return view==null||contentsAxis==null?view:view.withContents(columns.contents(u.id(),contentsAxis));
     }
 

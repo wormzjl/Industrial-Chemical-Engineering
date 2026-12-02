@@ -118,6 +118,10 @@ public final class Converters implements IslandCoordinator.Ports {
     private ConverterUnit.Mode mode(ConverterUnit u){return controlPlans.run(u.id())==0?ConverterUnit.Mode.OFF:u.mode();}
     /** The most rate converter {@code u} converts at, L/s: a control loop's plan, else its saved one (brief 17). */
     private double maxRate(ConverterUnit u){double p=controlPlans.rate(u.id());return p>=0?p:u.maxRate();}
+    /** The mode a control loop holds converter {@code id} in, by name, while a run plan stands (whatever its value: brief 17's line); null for none. */
+    public String heldMode(long id){var u=topology.converter(id);return u==null||Double.isNaN(controlPlans.run(id))?null:mode(u).name();}
+    /** The rate a control loop holds converter {@code id} at, L/s, while a rate plan stands; null for none. */
+    public Double heldRate(long id){double p=controlPlans.rate(id);return p>=0?p:null;}
     /** A planned rate {@code planned} (m³/s, the handle's unit) as the most a converter of rated flow {@code rated} (L/s) takes: 0 to its rated flow; NaN for none. */
     public static double plannedRate(double planned,double rated){return planned>=0?Math.min(planned*ConversionLaws.LITRES_PER_M3,Math.max(0,rated)):Double.NaN;}
     private void index(ConverterUnit u){if(u.drain()!=0)byPort.put(u.drain(),u.id());if(u.fill()!=0)byPort.put(u.fill(),u.id());}

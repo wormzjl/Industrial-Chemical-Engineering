@@ -180,6 +180,12 @@ class FluidPacketCodecTest {
             var packet=new FluidNetwork.LivePayload(3,9,json);FluidNetwork.LivePayload.STREAM_CODEC.encode(buffer,packet);
             var decoded=FluidNetwork.LivePayload.STREAM_CODEC.decode(buffer);
             var joined=FluidNetwork.MenuData.of(data.staticData(4),FluidNetwork.decodeLive(decoded.json()));assertEquals(tank,joined.view().tank());
+            // Brief 17: what a controller holds of a desalter, each set point the value in force or null; nothing held is null.
+            var heldTank=tank.withHeld(FluidView.DesalterHeld.of(1_421_000.0,null,null,.05));
+            var held=new FluidNetwork.MenuData(TopologyCompiler.Kind.RESERVOIR,view.withTank(heldTank),base.controls(),base.components(),List.of(),"",base.materialNames(),base.molecularWeights());
+            assertEquals(heldTank,FluidNetwork.decodeLive(gson.toJson(live(held))).view().tank());
+            assertNull(FluidView.DesalterHeld.of(null,null,null,null));
+            assertThrows(IllegalArgumentException.class,()->new FluidView.DesalterHeld(-1.0,null,null,null));
             var missing=com.google.gson.JsonParser.parseString(json).getAsJsonObject();missing.getAsJsonObject("view").getAsJsonObject("tank").remove("capacity");
             var rejected=assertThrows(RuntimeException.class,()->FluidNetwork.decodeLive(missing.toString()));
             assertTrue(FluidNetwork.reason(rejected).contains("Invalid tank presentation"));
@@ -802,6 +808,12 @@ class FluidPacketCodecTest {
         assertEquals(converter,copy.view().converter());
         assertTrue(copy.view().converter().ranges().get(0).outside()==false&&new FluidView.Range("Water","MOLE",.99,null,.9).outside());
         assertNull(FluidNetwork.decodeLive(new Gson().toJson(live(base))).view().converter());
+        // Brief 17: a controller's run and rate plans in force, the rate at the saved one.
+        var held=new FluidView.Converter(false,"TO_FORGE",.8,1.57,.05,java.util.Arrays.asList(.9,null,null,.1),true,"CONVERTING","TO_FORGE",-.8,List.of("LEVEL HIGH"),
+                "minecraft:water",1500,1570,1500/1570.0,.4,628,0,640,"icheme:water_out",true,ranges,"OFF",.8);
+        var heldData=new FluidNetwork.MenuData(TopologyCompiler.Kind.RESERVOIR,base.view().withConverter(held),base.controls(),base.components(),base.presets(),"",base.materialNames(),base.molecularWeights());
+        assertEquals(held,FluidNetwork.decodeLive(new Gson().toJson(live(heldData))).view().converter());
+        assertNull(copy.view().converter().heldMode());assertNull(copy.view().converter().heldRate());
         assertThrows(IllegalArgumentException.class,()->new FluidView.Converter(false,"OFF",0,1,.05,java.util.Arrays.asList(1.5,null,null,null),false,"OFF","NONE",0,List.of(),"",0,0,0,null,0,0,0,"",false,List.of()));
         assertThrows(IllegalArgumentException.class,()->new FluidView.Range("x","MOLE",Double.NaN,null,null));
         var edit=new FluidNetwork.ConverterEditPayload(3,new BlockPos(1,64,2),42,ConverterUnit.Mode.BALANCE,2.5,.1,new double[]{.9,-1,-1,.05});

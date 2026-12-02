@@ -54,15 +54,16 @@ final class ViewBuilder {
     }
     /**
      * Batch still {@code pot}'s page (W6), a read: the engine's cached view, the player's settings, what a data-network
-     * controller holds instead (where {@code Stills.firing} or {@code Stills.reflux} differs from the setting), and a solid
+     * controller holds instead (wherever its plan is in force, whatever its value; brief 17), and a solid
      * still's fuel slot as its pot's cell holds it. Null for no still or none in the engine yet.
      */
     private FluidView.Still stillView(long pot) {
         var u=authority.topology.still(pot);var v=authority.stills.view(pot);if(u==null||v==null)return null;
         boolean column=u.condenser()&&u.stages()>0;
-        double firing=authority.stills.firing(pot),reflux=authority.stills.reflux(pot);
-        Double heldFiring=Double.isFinite(firing)&&firing!=u.firing()?Math.clamp(firing,0,1):null;
-        boolean heldValve=column&&!Double.isNaN(reflux)&&reflux!=u.reflux();
+        // A controller's plan in force, whatever its value (control system brief 17): its line stands while the plan does.
+        double firing=authority.stills.plannedFiring(pot),reflux=authority.stills.plannedReflux(pot);
+        Double heldFiring=Double.isFinite(firing)?Math.clamp(firing,0,1):null;
+        boolean heldValve=column&&!Double.isNaN(reflux);
         boolean heldClosed=heldValve&&reflux==Double.POSITIVE_INFINITY;
         Double heldReflux=heldValve&&!heldClosed&&reflux>=0?reflux:null;
         String fuel="";int count=0;double energy=0;
@@ -553,7 +554,7 @@ final class ViewBuilder {
         double seconds=authority.model.time().seconds(DesalterOperation.CYCLE_TICKS);
         var view=new FluidView(id,registration.revision(),shown==null?0:shown.tick(),authority.topology.onlineTick(),status,state,flow,List.of(),null,seconds,List.of(),null);
         Double top=state==null?null:state.pressure();
-        var tank=new FluidView.Tank(spec.levelHeight(),spec.vented(),0,0,capacity,top,top==null?null:top+head,geometry,shown==null?null:shown.carried(),List.copyOf(nozzles),desalter);
+        var tank=new FluidView.Tank(spec.levelHeight(),spec.vented(),0,0,capacity,top,top==null?null:top+head,geometry,shown==null?null:shown.carried(),List.copyOf(nozzles),desalter).withHeld(authority.desalters.held(id,spec));
         view=view.withOutlets(List.copyOf(outlets)).withTank(tank).withStatus(withVesselReleases(status,tank));
         if(state!=null)view=view.withContents(TankOutlets.contents(authority.contentsAxis,state,shown.tags(),authority.componentNames));
         var power=authority.electric.power(id);

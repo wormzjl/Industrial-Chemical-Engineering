@@ -252,7 +252,9 @@ final class VesselOverviewRender {
             var data = new DeviceMeters.Data(TopologyCompiler.Kind.RESERVOIR, s.view(), COMPONENTS, WEIGHTS, false, null, false, List.of());
             var meters = new DeviceMeters(data, null, DeviceMeters.PhaseRatioBasis.VOLUME, com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit.CELSIUS,
                     com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.BAR, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_SECOND, false, t);
-            var controls = DeviceColumn.desalterControls(new DeviceColumn.DesalterControls("14.21", "0.455", "167", "5"), true, "bar", t);
+            // -Dheld=true (control system brief 17): a controller holds the pressure at the saved 14.21 bar and the wash ratio at 4.5 %.
+            var controls = DeviceColumn.desalterControls(Boolean.getBoolean("held") ? new DeviceColumn.DesalterControls("14.21", "0.455", "167", "5", "14.21", null, null, "4.5")
+                    : new DeviceColumn.DesalterControls("14.21", "0.455", "167", "5"), true, "bar", t);
             var relief = VesselOverview.accessories(true, null, 1_600_000.0, new FluidView.Relief(0, false),
                     com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.BAR, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_SECOND, t);
             var rows = VesselOverview.desalter(meters, controls, "0.452", relief, new DeviceColumn.Power("22.9", "1145"),

@@ -59,7 +59,7 @@ public final class StillDoor {
                 position("still_firing:on", t.get("heat_switch.on"), t.get("still_firing.on.hint." + heater), in.firing(), in.canEdit())));
         if (in.canEdit())
             firing.add(new Column.Field("stillFiring", t.get("still_field.firing." + heater), "%", t.get("still_field.firing." + heater + ".hint")));
-        if (in.heldFiring() != null) firing.add(new Column.Paragraph(t.get("still_held", in.heldFiring() + " %"), Palette.ACCENT, t.get("still_held.hint")));
+        if (in.heldFiring() != null) firing.add(ControllerHeld.row(in.heldFiring() + " %", t));
         rows.add(new Column.Group(firingTitle, t.get("still_group.firing." + heater + ".hint"), firing));
         if (in.column()) {
             var valve = new ArrayList<Column.Row>();
@@ -68,7 +68,7 @@ public final class StillDoor {
                     position("still_reflux:closed", t.get("still_reflux.closed"), t.get("still_reflux.closed.hint"), !in.open(), in.canEdit()),
                     position("still_reflux:open", t.get("still_reflux.open"), t.get("still_reflux.open.hint"), in.open(), in.canEdit())));
             if (in.canEdit()) valve.add(new Column.Field("stillReflux", t.get("still_field.reflux"), "", t.get("still_field.reflux.hint")));
-            if (in.heldReflux() != null) valve.add(new Column.Paragraph(t.get("still_held", in.heldReflux()), Palette.ACCENT, t.get("still_held.hint")));
+            if (in.heldReflux() != null) valve.add(ControllerHeld.row(in.heldReflux(), t));
             rows.add(new Column.Group(refluxTitle, t.get("still_group.reflux.hint"), valve));
         }
         var fuel = in.fuel();

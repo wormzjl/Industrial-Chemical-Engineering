@@ -204,6 +204,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private List<String> tabIds=List.of();private List<Page> tabPages=List.of();
     /** Whether a running column works this valve now, as its last data says (brief 8): its Control and Program tabs are off. */
     private boolean valveReserved;
+    /** Which of a desalter's set points a controller held at the last rebuild (brief 17), as {@link #desalterHeld} says. */
+    private String desalterHeldShown="";
     /** The key of a heat side's or an in-line mover's off tabs' hover (brief 9), or null: see hostOff(). */
     private String hostOff;
     /**
@@ -436,7 +438,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             ranges.add(new ConverterDoor.Range(name,r.value()==null?"—":shown.apply(r.value()),bounds,unitText,r.outside()));
         }
         return new ConverterDoor.Input(canEdit(),converterDrafts.mode,unit,litres.apply(c.rated()),litres.apply(c.rate()),value(100*c.deadband()),thresholds,forge,c.fluid().isEmpty()?null:c.fluid(),process,
-            c.rule().isEmpty()?null:c.rule(),c.reverse(),ranges,litres.apply(c.booked()),c.direction().toLowerCase(java.util.Locale.ROOT));
+            c.rule().isEmpty()?null:c.rule(),c.reverse(),ranges,litres.apply(c.booked()),c.direction().toLowerCase(java.util.Locale.ROOT),
+            c.heldMode()==null?null:ConverterDoor.Mode.valueOf(c.heldMode()),c.heldRate()==null?null:litres.apply(c.heldRate()));
     }
     private com.wormzjl.icheme.runtime.fluid.FluidView.Still still(){var data=menu.clientData();return data==null?null:data.view().still();}
     /** The still's Firing switch and Reflux valve and the settings they follow (StillDrafts); the firing and the ratio are drafts in {@link #fields}. */
@@ -603,6 +606,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         boolean follow=generalDraft.follows(pending);
         stillDrafts.refresh(data.view().still(),fields,follow,()->rebuildNext=true);
         converterDrafts.refresh(data.view().converter(),fields,flowRateUnit,converterDraft.follows(pending),()->rebuildNext=true);
+        // A controller's hold on a desalter's set point coming or going (brief 17) adds or takes a line under its entry.
+        var desalterHold=desalterHeld();String held=desalterHold==null?"":(desalterHold.pressure()!=null)+"/"+(desalterHold.interfaceHeight()!=null)+"/"+(desalterHold.feedRate()!=null)+"/"+(desalterHold.washRatio()!=null);
+        if(!held.equals(desalterHeldShown)){desalterHeldShown=held;rebuildNext=true;}
         // A control valve's Sensor group lists the sensors linked to it: a sensor fitted, removed or wired moves the rows under it.
         if(data!=sensorsData){
             String sensors=data.valve()==null||data.valve().sensors()==null?"":data.valve().sensors().stream().map(v->v.id()+" "+v.label()).toList()+" "+data.controls().sensor();
@@ -1638,7 +1644,14 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** The desalter's Controls group's texts: each set point its valve holds, and the interface the published state reads. */
     private DeviceColumn.DesalterControls desalterControls(){
         var s=desalterSets();
-        return new DeviceColumn.DesalterControls(pressureUnit.number(s.pressure()),value(s.interfaceHeight()),value(s.feedRate()),value(100*s.washRatio()));
+        var h=desalterHeld();
+        return new DeviceColumn.DesalterControls(pressureUnit.number(s.pressure()),value(s.interfaceHeight()),value(s.feedRate()),value(100*s.washRatio()),
+                h==null||h.pressure()==null?null:pressureUnit.number(h.pressure()),h==null||h.interfaceHeight()==null?null:value(h.interfaceHeight()),
+                h==null||h.feedRate()==null?null:value(h.feedRate()),h==null||h.washRatio()==null?null:value(100*h.washRatio()));
+    }
+    /** What a data-network controller holds of the desalter's set points (brief 17), as published; null for nothing. */
+    private @Nullable com.wormzjl.icheme.runtime.fluid.FluidView.DesalterHeld desalterHeld(){
+        var data=menu.clientData();var tank=data==null?null:data.view().tank();return tank==null?null:tank.held();
     }
     /** The interface's height the published state reads, m: the water's volume at the bottom of the vessel. */
     private String desalterInterface(){

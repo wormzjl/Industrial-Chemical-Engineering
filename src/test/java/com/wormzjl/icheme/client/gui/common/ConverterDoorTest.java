@@ -64,7 +64,38 @@ class ConverterDoorTest {
                 for (boolean closed : new boolean[] {false, true})
                     for (int rule = 0; rule < 3; rule++)
                         out.add(new Case(mode + (closed ? " gas" : " liquid") + " rule " + rule + (edit ? "" : " reader"), input(edit, mode, closed, rule, .4, "-0.8")));
+        // Brief 17: a controller's run and rate plans in force, for an editor and a reader.
+        for (boolean edit : new boolean[] {true, false})
+            for (var mode : ConverterDoor.Mode.values())
+                out.add(new Case(mode + " held" + (edit ? "" : " reader"), held(input(edit, mode, false, 1, .4, "-0.8"), ConverterDoor.Mode.OFF, "1,234.5")));
         return out;
+    }
+
+    /** {@code in} with a controller's hold (brief 17): the mode in force and the rate in force as shown. */
+    static ConverterDoor.Input held(ConverterDoor.Input in, ConverterDoor.Mode mode, String rate) {
+        return new ConverterDoor.Input(in.canEdit(), in.mode(), in.rateUnit(), in.rated(), in.rate(), in.deadband(), in.thresholds(), in.forge(), in.fluid(), in.process(),
+                in.rule(), in.reverse(), in.ranges(), in.booked(), in.direction(), mode, rate);
+    }
+
+    /**
+     * Brief 17, step 6: a run plan and a rate plan in force each show "Controller: <value>" under the mode and the rate's
+     * entry, the rate's at the saved rate too; no plan shows none; the boxes stay in line either way.
+     */
+    @Test
+    void aHeldModeAndRateShowTheControllersLinesAndNoPlanShowsNone() {
+        var texts = new HeatControlColumnTest.Recording();
+        var free = input(true, ConverterDoor.Mode.BALANCE, false, 0, .4, "-0.8");
+        assertTrue(ConverterDoor.rows(free, texts).stream().flatMap(r -> ((Column.Group) r).rows().stream()).noneMatch(Column.Paragraph.class::isInstance), "no plan: no line");
+        var held = held(free, ConverterDoor.Mode.OFF, free.rate());
+        var groups = ConverterDoor.rows(held, texts).stream().map(Column.Group.class::cast).toList();
+        var mode = assertInstanceOf(Column.Paragraph.class, groups.get(0).rows().get(2), "under the selector");
+        assertEquals("Controller: " + texts.get("converter_mode.off"), mode.text());
+        var rate = assertInstanceOf(Column.Paragraph.class, groups.get(1).rows().get(1), "under the rate's entry");
+        assertEquals("Controller: 800 L/s", rate.text(), "held at the saved rate, the line stands");
+        assertNotNull(rate.hint());
+        assertEquals(2, groups.stream().flatMap(g -> g.rows().stream()).filter(Column.Paragraph.class::isInstance).count());
+        for (var in : List.of(free, held))
+            for (int width = 300; width <= 790; width += 7) DeviceColumnTest.assertInLine(place(in, texts, width), "brief 17 at " + width);
     }
 
     private static Column place(ConverterDoor.Input in, HeatControlColumn.Texts texts, int width) {
