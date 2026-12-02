@@ -282,6 +282,29 @@ class WorldTopologyLedgerTest {
         assertArrayEquals(saved.constructed().moles(),next.moles());
         var decoded=FluidCheckpointCodec.decodeTopology(FluidCheckpointCodec.encodeTopology(saved),saved.onlineTick(),NO_RECOVERIES);assertEquals(saved.basis(),decoded.basis());
     }
+    /**
+     * A substation's buffer unit (batch 2026-12-01-control-system, brief 18): an identity of its own, one unit per origin, its
+     * identity kept when it moves; its facts and its store's fact round-trip the topology unit; forgotten, its store's fact
+     * goes with it (the energy is lost with the broken structure).
+     */
+    @Test void aBufferUnitIsAFactOfItsOwnAndLeavesWithItsStore() {
+        var basis=new WorldTopologyLedger.FluidBasis("test:nitrogen",List.of("Nitrogen","Water"),"test:nitrogen@r1");
+        var ledger=new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0,1,Map.of(),List.of(),WorldTopologyLedger.MaterialTotal.empty(2),WorldTopologyLedger.MaterialTotal.empty(2),basis));
+        var at=new PhysicalFluidTopology.Position("minecraft:overworld",4,64,-2);var moved=new PhysicalFluidTopology.Position("minecraft:overworld",5,64,-2);
+        long id=ledger.reserve(1);ledger.buffer(new BufferUnit(id,at,1e6));
+        assertEquals(id,ledger.bufferAt(at).id());
+        assertThrows(IllegalArgumentException.class,()->ledger.buffer(new BufferUnit(id+1,moved,1e6)),"an identity never given");
+        long other=ledger.reserve(1);
+        assertThrows(IllegalArgumentException.class,()->ledger.buffer(new BufferUnit(other,at,2.5e6)),"two units at one origin");
+        ledger.stores(Map.of(id,new com.wormzjl.icheme.science.machine.ElectricStore.Facts(3e8,true)));
+        var saved=ledger.snapshot();
+        var decoded=FluidCheckpointCodec.decodeTopology(FluidCheckpointCodec.encodeTopology(saved),saved.onlineTick(),NO_RECOVERIES);
+        assertEquals(saved.buffers(),decoded.buffers());assertEquals(saved.stores(),decoded.stores());
+        ledger.buffer(ledger.buffer(id).at(moved,1e6));
+        assertNull(ledger.bufferAt(at));assertEquals(id,ledger.bufferAt(moved).id());
+        ledger.forgetBuffer(id);
+        assertTrue(ledger.buffers().isEmpty());assertFalse(ledger.stores().containsKey(id),"its energy leaves with it");
+    }
     /** A default plant tag (batch 2026-11-18-default-equipment-names) of every kind is a name the registry's record accepts. */
     @Test void everyPlantTagIsAValidStructureName() {
         var drum=com.wormzjl.icheme.science.equipment.EquipmentShape.drum(3,3,com.wormzjl.icheme.science.equipment.EquipmentShape.Orientation.VERTICAL,com.wormzjl.icheme.science.equipment.EquipmentShape.Heading.NORTH,0);

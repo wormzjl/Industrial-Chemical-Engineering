@@ -199,6 +199,15 @@ class FluidFactsCompatTest {
                 .withContents(new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(held,-1.4e9),none,new AccountTags(new TreeMap<>(Map.of("salt",heldSalt)))));
         world.ledger.desalter(unit);
     }
+    /** The substations' buffer units (facts schema 37, brief 18): by identity, its origin and its rated power, W. */
+    private static String buffers(WorldTopologyLedger.Snapshot world) {
+        var text=new StringBuilder();
+        for(var u:new TreeMap<>(world.buffers()).values()) {
+            if(text.length()>0)text.append(';');
+            var p=u.position();text.append(u.id()).append('=').append(p.x()).append(',').append(p.y()).append(',').append(p.z()).append('/').append(u.ratedPower());
+        }
+        return text.toString();
+    }
     /** The desalter units' holdings (facts schema 37): by unit, each account in nozzle order then the contents, its moles, energy and tags by id. */
     private static String desalters(WorldTopologyLedger.Snapshot world) {
         var text=new StringBuilder();
@@ -1593,6 +1602,8 @@ class FluidFactsCompatTest {
                 assertEquals(expected.getProperty("walls",""),walls(ledger),folder+": walls");
                 assertEquals(Long.parseLong(expected.getProperty("demisters","0")),demisters(ledger),folder+": demisters");
                 assertEquals(expected.getProperty("desalters",""),desalters(ledger),folder+": desalter units");
+                // An image written before the buffers section (control system brief 18) reads no buffer unit.
+                assertEquals(expected.getProperty("buffers",""),buffers(ledger),folder+": buffer units");
                 long vessels=rebuilt.checkpoint().islands().stream().flatMap(e->e.snapshot().graph().reservoirs().stream()).filter(n->n.kind()==PassiveNetwork.NodeKind.RESERVOIR).count();
                 assertEquals(Long.parseLong(expected.getProperty("rigid","0")),rigid(rebuilt.checkpoint()),folder+": rigid vessels");
                 assertEquals(expected.getProperty("vacuumPumps",""),vacuumPumps(ledger),folder+": vacuum pumps");
@@ -1632,6 +1643,7 @@ class FluidFactsCompatTest {
         props.setProperty("walls",walls(loaded.world().orElseThrow()));
         props.setProperty("demisters",Long.toString(demisters(loaded.world().orElseThrow())));
         props.setProperty("desalters",desalters(loaded.world().orElseThrow()));
+        props.setProperty("buffers",buffers(loaded.world().orElseThrow()));
         props.setProperty("vessels",Long.toString(contents(loaded.checkpoint()).values().stream().filter(v->v instanceof PassiveNetwork.Inventory).count()));
         props.setProperty("rigid",Long.toString(rigid(loaded.checkpoint())));
         props.setProperty("vacuumPumps",vacuumPumps(loaded.world().orElseThrow()));

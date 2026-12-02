@@ -301,6 +301,8 @@ final class StructureRefresh {
         // A shaft unit stands at its structure's origin (W3): a moved origin's old unit leaves, the new one is queued here.
         if (UnitDesign.shafted(shape.kind()) && !vessel.origin().equals(origin)) ShaftParts.remove(level, origin);
         if (shape.fluidDevice()) StructureRegistration.reregister(level, vessel, survey.node(), survey.identities());
+        // A substation's buffer unit keeps its identity (and its store) over a refresh, its origin moved or not (brief 18).
+        else if (shape.kind() == EquipmentShape.Kind.SUBSTATION) StructureRegistration.buffer(level, vessel, origin);
         else ShaftParts.structure(level, vessel.origin(), shape, 0);
         settle(level, vessel, touched);
         IChemE.LOGGER.info("equipment_refresh kind={} origin={} shift={},{} cleared={} placed={} blocked={}", shape.kind().name().toLowerCase(Locale.ROOT),

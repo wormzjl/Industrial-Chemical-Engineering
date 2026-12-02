@@ -824,6 +824,23 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public ShaftTrains shafts(){owned();return shafts;}
     /** The electric stores (W5): the FE ports' side and their views are reads and the FE protocol only. */
     public WorldTopologyLedger powerTopology(){owned();return topology;}
+    /**
+     * A substation's buffer unit (batch 2026-12-01-control-system, brief 18) at {@code origin}, rated {@code ratedPower} W: the
+     * unit at {@code from} (a refresh's old origin, or {@code origin} itself) keeps its identity and moves; with none a new
+     * one takes an identity. A fact only: its electric store follows at the stores' next sync, and nothing is solved.
+     */
+    public long placeBuffer(PhysicalFluidTopology.Position from,PhysicalFluidTopology.Position origin,double ratedPower) {
+        owned();var moved=topology.bufferAt(from);var there=topology.bufferAt(origin);
+        if(moved!=null&&there!=null&&there.id()!=moved.id())topology.forgetBuffer(there.id());
+        var held=moved!=null?moved:there;
+        var unit=held!=null?held.at(origin,ratedPower):new BufferUnit(topology.reserve(1),origin,ratedPower);
+        topology.buffer(unit);data.setDirty();return unit.id();
+    }
+    /** Forgets the substation's buffer unit at {@code origin} with its store's fact: its energy is lost with it (brief 18). */
+    public void removeBuffer(PhysicalFluidTopology.Position origin) {
+        owned();var held=topology.bufferAt(origin);
+        if(held!=null){topology.forgetBuffer(held.id());data.setDirty();}
+    }
     /** A legacy cell's saved facts, including cells outside the active chunk set. */
     public net.minecraft.nbt.CompoundTag savedBlockEntity(String dimension, BlockPos pos) {
         owned();
