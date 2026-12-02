@@ -895,6 +895,21 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   set keeps the sequence of an Add controller that succeeded (no answer comes; no effect seen); the render of
   a valve's page draws no title strip or tabs (the tool, not the screen). No brief is approved after this one.
 
+- 2026-12-02, 17:58: owner, "Write brief 15": brief 15 written (`tmp/control-briefs/BRIEF-15.md`; not
+  started, it needs the owner's named approval). A manual output in Hand: a switched-off loop may hold a hand
+  value (`ControlSettings.hand`, an appended fact, format 7 kept), captured from its last write where the edit
+  asks (`holdOutput`), written by the rule a program's handle is written by, edited on the faceplate and on the
+  controller's own page, given back by Release. Alarm acknowledgement: one acknowledged state an alarm
+  (`AlarmBook`, engine state), acknowledged at a console (`control_alarm_acknowledge`) or at a beacon; a beacon
+  on Any alarm derives its lamp from it. *Read* while writing: Hand today drops the loop's plan, so the
+  equipment's own setting acts from the next cadence (a step in the output); `Scan.Result.alarms`, a program's
+  `Alarm` block's output, has no reader in production code; a beacon on Any alarm stays acknowledged when a
+  second alarm rises. The main thread's choices, open to the owner's veto: Hand keeps the output (Release
+  gives it back) in place of today's release; the switch reads Hand and Auto on the controller's own page too;
+  equipment alarms sort as priority 2; only an editor acknowledges; an acknowledged alarm's bubble is a red
+  ring with no fill, no blinking; Acknowledge all exists. Not in it: instrument alarm limits, shelving, a
+  journal, a hand value for a program, entries for an equipment's own values.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
