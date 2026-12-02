@@ -97,8 +97,10 @@ class DcsColumnsTest {
 
     @Test
     void theTabsAndKindsFollowTheViewsOrder() {
-        assertEquals(DcsView.Tab.values().length, DcsColumns.TABS.size());
-        for (var tab : DcsView.Tab.values()) assertEquals(tab.name().toLowerCase(Locale.ROOT), DcsColumns.TABS.get(tab.ordinal()));
+        // The keys follow the view's tabs in order; the Flowsheet tab (brief 13) takes its key when the page comes (step 6).
+        assertEquals(DcsView.Tab.values().length - 1, DcsColumns.TABS.size());
+        for (var tab : DcsView.Tab.values())
+            if (tab != DcsView.Tab.FLOWSHEET) assertEquals(tab.name().toLowerCase(Locale.ROOT), DcsColumns.TABS.get(tab.ordinal()));
         assertEquals(DcsView.TagKind.values().length, DcsColumns.KINDS.size());
         for (var kind : DcsView.TagKind.values()) assertEquals(kind.name().toLowerCase(Locale.ROOT), DcsColumns.KINDS.get(kind.ordinal()));
     }

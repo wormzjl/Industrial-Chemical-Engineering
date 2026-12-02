@@ -27,7 +27,7 @@ public final class DcsColumns {
     /** The room right of the pages: the scroll bar's (at width - 14) and the frame's. */
     public static final int RIGHT = 24;
     /** The tabs' keys in their order (the order of {@code DcsView.Tab}): Loops first. */
-    public static final List<String> TABS = List.of("loops", "tags", "alarms", "trends", "equipment", "flowsheet");
+    public static final List<String> TABS = List.of("loops", "tags", "alarms", "trends", "equipment");
     /** The Tags page's kind keys in their order (the order of {@code DcsView.TagKind}). */
     public static final List<String> KINDS = List.of("all", "pressure", "temperature", "flow", "level", "speed", "analysis", "power", "state");
     /** The lines a faceplate keeps for its status, so a faceplate keeps its height while its status changes. */
