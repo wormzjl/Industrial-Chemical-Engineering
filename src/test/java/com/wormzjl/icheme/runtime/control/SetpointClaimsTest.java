@@ -78,8 +78,9 @@ class SetpointClaimsTest {
     void oneProgramWritesAColumnsFeedAndSeveralOfItsSetPoints() {
         assertNull(ProgramRun.refusal(new Column(), A, program(List.of(FEED, REFLUX, PUMPAROUND_2)), Map.of()),
                 "the feed is the host's claim; the reflux and a pumparound each their own");
-        assertEquals(ProgramRun.OUTPUT_WRITTEN_TWICE + " h1", ProgramRun.refusal(new Column(), A, program(List.of(REFLUX, REFLUX)), Map.of()),
-                "one set point written twice");
+        assertThrows(IllegalArgumentException.class, () -> program(List.of(REFLUX, REFLUX)),
+                "one set point written twice: the compile refuses it (HANDLE TWICE) before any claim; two handles on one claim "
+                        + "(a valve's flow and pressure) stay OUTPUT WRITTEN TWICE (ProgramEditTest)");
     }
 
     @Test
