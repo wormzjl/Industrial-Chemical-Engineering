@@ -1095,6 +1095,19 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   the follow-up; `OperationColumnTest` alone then 32 of 32). `LanguageFilesTest` and `UnitTextTest` wait for the
   translation commit. Sheets: `operation-held*`, and `-Dheld=true` on the converter's and the desalter's Overviews.
 
+- 2026-12-03, 00:41: brief 17 reviewed by the main thread (the handles, the plans and the band rule, the
+  column's reads, the converter's and the desalter's plans, the saved index, the view fields and their wire
+  forms, the pages' shared line, the sheets of the column's, the converter's and the desalter's pages in both
+  themes) and merged into the batch branch (`d9909e1ba`); the merged tree compiles, no test ran on it, nothing
+  ran in a world. No finding that holds the merge. During the build, the main thread's decisions: the line
+  "Controller:" stands whenever a plan is in force, at the saved value too; each set-point handle is its own
+  claim; step 6's 429 picks (over the brief's stop point of 300) run once, the count being honest (`FluidView`
+  and `en_us.json` changed). Sent back: `OperationColumnTest.java` stored with CRLF in step 6's commit (one lone
+  CR on a line kept git from converting the file), fixed in the follow-up. Accepted: the held gate checks the
+  entries' boxes with the page's own fit check, not `assertInLine` (that page's units are wider than a device
+  column's unit place, with or without a hold). Noted: a line coming or going moves the rows under it and
+  rebuilds the widgets, as the still's door did before; the engine's plan-refusal detail is English text.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -1104,7 +1117,7 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 
 ## Open items
 
-- Set points as handles (brief 17, not merged into the batch branch): nothing run in a world or a client; no test on a
+- Set points as handles (brief 17, merged into the batch branch 2026-12-03, compile only): nothing run in a world or a client; no test on a
   merged tree. *Candidate*: no solve or table hangs on a converter's or a desalter's set points. Not checked: a
   desalter's boundaries keep its spec's pressure while its cycle uses the plan. The DCS's converter page shows no
   "Controller:" line (its view carries no plan). Open to veto: REBOILER offered only where the design has one; a
