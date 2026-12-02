@@ -16,7 +16,10 @@ sealed interface HandleWrite {
         }
     }
 
-    /** A value: a heat outlet's temperature (K), a still's firing (0 to 1) or reflux ratio (+Infinity closed). */
+    /**
+     * A value: a heat outlet's temperature (K), a still's firing (0 to 1) or reflux ratio (+Infinity closed), a converter's or a
+     * desalter's set point (brief 17).
+     */
     record Value(double value) implements HandleWrite {}
 
     /** A diverter valve's outlet: 0 straight, 1 the first side. */
@@ -24,4 +27,10 @@ sealed interface HandleWrite {
 
     /** Column unit {@code unit}'s feed rate, mol/s. */
     record Feed(long unit, double molPerSecond) implements HandleWrite {}
+
+    /**
+     * Column unit {@code unit}'s set point (control system brief 17), in its {@code Setpoints} basis: the handle's kind and index
+     * name which.
+     */
+    record Setpoint(long unit, double value) implements HandleWrite {}
 }

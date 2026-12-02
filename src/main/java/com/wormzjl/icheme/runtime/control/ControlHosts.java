@@ -675,6 +675,16 @@ final class ControlHosts {
         return out;
     }
 
+    /** The master positions of every column host (control system brief 17: a column unit's set points by its host). */
+    List<PhysicalFluidTopology.Position> columnMasters() {
+        var out = new ArrayList<PhysicalFluidTopology.Position>();
+        for (long host : bindings.keySet()) {
+            var master = columnMaster(host);
+            if (master != null) out.add(master);
+        }
+        return out;
+    }
+
     /** The master position of column host {@code host}, or null where {@code host} is no column's (W6.3: a column loop's output). */
     PhysicalFluidTopology.Position columnMaster(long host) {
         var binding = bindings.get(host);

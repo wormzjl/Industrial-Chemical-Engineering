@@ -109,7 +109,7 @@ class ProgramEditTest {
         var twice = facts(List.of(new Block.Constant("m", Dimension.MASS_FLOW, 1), new Block.Constant("p", Dimension.PRESSURE, 2e5),
                         new Block.Handle("flow", MASS.id(), Block.Handle.Fail.HOLD, 0), new Block.Handle("press", PRESSURE.id(), Block.Handle.Fail.HOLD, 0)),
                 List.of(new Wire("m", 0, "flow", 0), new Wire("p", 0, "press", 0)), Map.of("flow", MASS, "press", PRESSURE));
-        assertEquals(ProgramRun.ONE_HANDLE_A_HOST + " press", ProgramRun.refusal(new Reach(), BOX, twice, SENSORS));
+        assertEquals(ProgramRun.OUTPUT_WRITTEN_TWICE + " press", ProgramRun.refusal(new Reach(), BOX, twice, SENSORS));
     }
 
     private static ControlFacts store() throws Exception {

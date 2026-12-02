@@ -157,11 +157,23 @@ public final class ControlService {
                 .sorted(Comparator.comparing(s -> s.instance().toString()))
                 .forEach(facts::identify);
         hosts = new ControlHosts(world, facts);
-        plans = new ControlPlans(world);
+        plans = new ControlPlans(world, this::savedSetpoints, world::onlineTick);
         law = new ControlLaw(world, hosts, plans);
         // The alarms first (brief 15): the publication lists what they raise; their names are the publication's.
         alarms = new ControlAlarms(world::serverLevel, facts, hosts, law::raised, this::name);
         publication = new ControlPublication(world, facts, hosts, law::values, law::inForce, trends, alarms);
+    }
+
+    /**
+     * Running column unit {@code unit}'s saved set points, null for none (control system brief 17: what a first write of its
+     * set point is compared with), found through the column hosts.
+     */
+    private com.wormzjl.icheme.science.plant.column.Setpoints savedSetpoints(long unit) {
+        for (var master : hosts.columnMasters()) {
+            var column = world.column(master);
+            if (column != null && column.id() == unit) return column.running() ? column.setpoints() : null;
+        }
+        return null;
     }
 
     /** A controller's name on the operator's screens ({@link ControlPublication#name}). */
@@ -1108,10 +1120,22 @@ public final class ControlService {
         return readings;
     }
 
-    /** What a controller claims: its output, and for a batch still's pot the handle its action names (firing or reflux). */
-    record Claim(long output, ControlSettings.Action handle) {
-        /** A program's claim of handle {@code output} (brief 3): a still's firing as INLET, its reflux as OUTLET, else its host. */
+    /**
+     * What a controller claims: its output, and for a batch still's pot the handle its action names (firing or reflux); a set
+     * point its own handle's kind and index (control system brief 17: several of one host's set points each have a holder).
+     */
+    record Claim(long output, ControlSettings.Action handle, ControlOutput.Kind setpoint, int index) {
+        /** A claim of host {@code output}, for a still's pot the handle {@code handle} names. */
+        Claim(long output, ControlSettings.Action handle) {
+            this(output, handle, null, 0);
+        }
+
+        /**
+         * A program's claim of handle {@code output} (brief 3): a still's firing as INLET, its reflux as OUTLET; a column's,
+         * converter's or desalter's set point by its kind and index, each its own (control system brief 17); else its host.
+         */
         static Claim of(ControlOutput output) {
+            if (output.kind().setpoint()) return new Claim(output.host(), null, output.kind(), output.index());
             return new Claim(output.host(), switch (output.kind()) {
                 case STILL_FIRING -> ControlSettings.Action.INLET;
                 case STILL_REFLUX -> ControlSettings.Action.OUTLET;

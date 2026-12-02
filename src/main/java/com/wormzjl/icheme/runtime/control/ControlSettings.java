@@ -69,6 +69,7 @@ public record ControlSettings(
                 case HandleWrite.Value v -> v.value();
                 case HandleWrite.Outlet o -> o.outlet();
                 case HandleWrite.Feed f -> f.molPerSecond();
+                case HandleWrite.Setpoint s -> s.value();
             };
         }
 
