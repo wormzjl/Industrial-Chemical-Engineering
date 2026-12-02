@@ -178,10 +178,10 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         }
 
         @Override
-        public void consoleOpen(long sequence, String tile, String part) {
+        public void consoleOpen(long sequence, String tile, String part, int unit) {
             // The console to return to, kept until the player leaves the pages it leads to (brief 14, 6.3).
             com.wormzjl.icheme.client.gui.control.ConsoleReturn.remember(menu.pos(), menu.panel());
-            ControlNetwork.consoleOpen(menu.containerId, sequence, tile, part);
+            ControlNetwork.consoleOpen(menu.containerId, sequence, tile, part, unit);
         }
 
         @Override

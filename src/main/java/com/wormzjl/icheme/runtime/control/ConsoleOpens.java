@@ -31,18 +31,22 @@ public final class ConsoleOpens {
 
     /**
      * The device whose page tile {@code key} (with {@code part}, a column tile's slot as 7a names it, or empty) of {@code sheet}
-     * opens: a part's member (its first device), else the tile's first host. A tile or part the sheet does not draw is gone; a
+     * opens: a part's member (its unit {@code unit}, as the panel's Previous and Next show it), else the tile's first host. A tile or part the sheet does not draw is gone; a
      * column or converter tile ({@code ownPage}: one of its hosts has the console's own page) and a placeholder with no host have
      * no page here.
      */
-    public static Target target(@Nullable PlantSheet sheet, String key, String part, LongPredicate ownPage) {
+    public static Target target(@Nullable PlantSheet sheet, String key, String part, int unit, LongPredicate ownPage) {
         if (sheet == null || key == null || key.isEmpty() || key.startsWith(PlantSheet.TEE)) return Target.refused(GONE);
         PlantSheet.Tile tile = null;
         for (var t : sheet.tiles()) if (t.key().equals(key)) tile = t;
         if (tile == null) return Target.refused(GONE);
         if (part != null && !part.isEmpty()) {
             for (var p : tile.parts())
-                if ((p.part() + ":" + p.index()).equals(part)) return p.devices().isEmpty() ? Target.refused(NO_PAGE) : new Target(p.devices().getFirst(), null);
+                if ((p.part() + ":" + p.index()).equals(part)) {
+                    if (p.devices().isEmpty()) return Target.refused(NO_PAGE);
+                    // A unit the sheet no longer has (the column changed since the console drew it) is gone.
+                    return unit < 0 || unit >= p.devices().size() ? Target.refused(GONE) : new Target(p.devices().get(unit), null);
+                }
             return Target.refused(GONE);
         }
         if (tile.hosts().isEmpty()) return Target.refused(NO_PAGE);

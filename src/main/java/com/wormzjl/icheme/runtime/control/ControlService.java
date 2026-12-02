@@ -479,8 +479,8 @@ public final class ControlService {
      * receipt, nothing queued. A refusal is the console's answer to {@code sequence}, a line on its status line. A menu change: no
      * process update.
      */
-    public void consoleOpen(net.minecraft.server.level.ServerPlayer player, ControlPanelMenu menu, long sequence, String tile, String part) {
-        var target = ConsoleOpens.target(publication.sheet(menu.panel()), tile, part, h -> hosts.columnMaster(h) != null || hosts.converter(h));
+    public void consoleOpen(net.minecraft.server.level.ServerPlayer player, ControlPanelMenu menu, long sequence, String tile, String part, int unit) {
+        var target = ConsoleOpens.target(publication.sheet(menu.panel()), tile, part, unit, h -> hosts.columnMaster(h) != null || hosts.converter(h));
         String refusal = target.refusal() != null ? target.refusal() : ConsoleOpens.open(world, player, target.device());
         if (refusal != null && menu.commands().begin(sequence)) menu.commands().answer(sequence, -1, refusal);
     }

@@ -68,7 +68,7 @@ final class ControlFlowsheetPage {
         String text(String key, Object... args);
 
         /** Open page (brief 14, 6.2): tile {@code tile}'s own page, or its part {@code part}'s; a refusal answers {@code sequence}. */
-        void consoleOpen(long sequence, String tile, String part);
+        void consoleOpen(long sequence, String tile, String part, int unit);
 
         /** Add controller (brief 14, 6.4): host {@code host}'s own controller; a refusal answers {@code sequence}. */
         void consoleController(long sequence, long host);
@@ -472,7 +472,10 @@ final class ControlFlowsheetPage {
                 if (t == null) return true;
                 long sequence = host.nextSequence();
                 asked.add(sequence);
-                host.consoleOpen(sequence, t.key(), picked.kind().equals("member") ? picked.slot() : "");
+                boolean member = picked.kind().equals("member");
+                var part = member ? part(picked) : null;
+                int shown = part == null || part.devices().isEmpty() ? 0 : Math.clamp(unit, 0, part.devices().size() - 1);
+                host.consoleOpen(sequence, t.key(), member ? picked.slot() : "", shown);
                 return true;
             }
             // Its own controller (brief 14, 6.4): made on the server, its faceplate in the next view.

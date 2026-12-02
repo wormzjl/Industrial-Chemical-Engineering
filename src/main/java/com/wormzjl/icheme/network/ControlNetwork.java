@@ -290,10 +290,10 @@ public final class ControlNetwork {
 
     /**
      * A console's Open page (control system brief 14, 6.2): from console menu {@code menu}, open the own page of tile {@code tile}
-     * (its key) or of its part {@code part} (a column tile's slot, empty for none) on the plant sheet the console last published;
-     * a refusal is the answer to {@code sequence}.
+     * (its key) or of its part {@code part} (a column tile's slot, empty for none; {@code unit} the part's unit the panel shows) on
+     * the plant sheet the console last published; a refusal is the answer to {@code sequence}.
      */
-    public record ConsoleOpen(int menu, long sequence, String tile, String part) implements CustomPacketPayload {
+    public record ConsoleOpen(int menu, long sequence, String tile, String part, int unit) implements CustomPacketPayload {
         public static final int MAX_PART = 48;
         public static final Type<ConsoleOpen> TYPE = ControlNetwork.type("control_console_open");
         public static final StreamCodec<RegistryFriendlyByteBuf, ConsoleOpen> CODEC =
@@ -303,8 +303,9 @@ public final class ControlNetwork {
                             b.writeVarLong(p.sequence);
                             b.writeUtf(p.tile, TilePlace.MAX_KEY);
                             b.writeUtf(p.part, MAX_PART);
+                            b.writeVarInt(p.unit);
                         },
-                        b -> new ConsoleOpen(b.readVarInt(), b.readVarLong(), b.readUtf(TilePlace.MAX_KEY), b.readUtf(MAX_PART)));
+                        b -> new ConsoleOpen(b.readVarInt(), b.readVarLong(), b.readUtf(TilePlace.MAX_KEY), b.readUtf(MAX_PART), b.readVarInt()));
 
         @Override
         public Type<ConsoleOpen> type() {
@@ -527,7 +528,7 @@ public final class ControlNetwork {
                             && menu.containerId == p.menu
                             && menu.dcs()
                             && menu.stillValid(player))
-                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().consoleOpen(player, menu, p.sequence, p.tile, p.part));
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().consoleOpen(player, menu, p.sequence, p.tile, p.part, p.unit));
                 });
         r.playToServer(
                 ConsoleController.TYPE,
@@ -720,9 +721,9 @@ public final class ControlNetwork {
         PacketDistributor.sendToServer(new TilePlace(menu, sequence, revision, key, reset, x, y));
     }
 
-    /** A console's Open page (brief 14): tile {@code tile}'s own page, or its part {@code part}'s. */
-    public static void consoleOpen(int menu, long sequence, String tile, String part) {
-        PacketDistributor.sendToServer(new ConsoleOpen(menu, sequence, tile, part));
+    /** A console's Open page (brief 14): tile {@code tile}'s own page, or its part {@code part}'s unit {@code unit}. */
+    public static void consoleOpen(int menu, long sequence, String tile, String part, int unit) {
+        PacketDistributor.sendToServer(new ConsoleOpen(menu, sequence, tile, part, unit));
     }
 
     /** A console's Add controller (brief 14): drawn host {@code host}'s own controller. */
