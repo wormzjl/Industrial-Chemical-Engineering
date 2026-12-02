@@ -763,6 +763,27 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   test, GameTest) and had no test run. With it the four briefs the owner started as "9 to 12" are merged.
   Brief 13 (the DCS's Flowsheet page; owner, "Start 13 after 12") is sent to the `control-build` thread.
 
+- 2026-12-02, 13:50: brief 13's step 1 report read by the main thread, and one ruling sent (the brief's
+  section 7a). The thread had given a built tower the sheet's column ports and left its reflux, vapour return and
+  pumparound runs open. *Read*: the sheet's column is a block (`ColumnBlock`) that draws one part for each slot of
+  `ColumnBlueprint` and whose ports are the assembly's outside ends, and a built column's stored `AssemblyReport`
+  names what fills each of the same slots, a COMPLETE column holding them (`AssemblyService.columnHolds`). So a
+  COMPLETE built column is one tile that stands for its whole assembly: its members, valves, tee and inner pipes
+  are no tiles or streams of their own, a run that leaves it meets the block's port by the slot it leaves at, a
+  press on a part picks that member, and a column that is not COMPLETE is a placeholder tower with its members
+  as ordinary tiles. The thread's turn was stopped twice by the main thread so that the ruling reached it during
+  step 2 (a message to a working thread waits for its turn's end); its other step 1 choices stand.
+
+- 2026-12-02, 13:50: brief 14 written (`tmp/control-briefs/BRIEF-14.md`; not started, it needs the owner's
+  named approval and brief 13 merged): an equipment's own page opened from the console and a key back, one reach
+  rule for a page (within its own reach of the equipment, or within 8 blocks of where the player stood when it
+  opened, as `MachineNetwork.openUnit` already has it), the equipment panel's Outputs (who holds each value a
+  controller may set) and a key that gives an equipment its own controller. *Read*: an equipment's settings are
+  one form on an edit path that has its menu in every step (`FluidNetwork.edit`, `applyEdits`; a shaft unit's on
+  `MachineNetwork.receive`), so entries for an equipment's own values in the console's panel, as design sheet 16
+  drew them, need either a second copy of each device's form rules or both edit paths opened to a second kind of
+  session. The brief leaves them out and says so (its section 3); which form is built is the owner's choice.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
