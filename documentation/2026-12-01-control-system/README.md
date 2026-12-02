@@ -980,6 +980,12 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   thread asked how to fix `ConstructorColumnTest` (main's `4f10bb1ad` wrote "Pumparound" out on an Import
   key); the main thread chose pick-list rows (`Column.Choice`), open to the owner's veto.
 
+- 2026-12-02, 20:28: owner, on the sheet that showed the substation at 1, 6.3, 40 and 630 MW: **"jump from 40 to
+  630 is too sharp"**. The sheet had left out 100 and 250 MW; shown all eight sizes at one scale and asked whether
+  the growth was acceptable: **"Yes, keep it"**. The eight sizes and the model's growth stand (substation branch
+  `b8bc57fb2`, a drawing scene a size). The capacity of 60 s of rated power a size was not asked again and stays a
+  proposal.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
