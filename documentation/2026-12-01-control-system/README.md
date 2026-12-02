@@ -1061,6 +1061,19 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   Noted: the corpus images' reload test is a slow method left out of the lane's filter files, so a facts change
   needs it run alone (step 2's defect was found that way).
 
+- 2026-12-02, 23:10: owner, "Write brief 17". Brief 17 written, not sent (`tmp/control-briefs/BRIEF-17.md`
+  in the main thread's worktree): the set points of a column, a converter and a desalter as handles. *Read*: the
+  batch still's two set points and a column's feed rate are handles already, each a plan in `ControlPlans` that
+  the engine reads over the saved fact; the brief gives the rest that form, so no saved set point changes and
+  the saved value is in force again when the holder lets go. *Read*: a column set point other than the feed rate
+  asks a solve when it changes at all (`Setpoints.intensivelyDiffers`), so a band rule stands in front of a
+  column's handles. Three decisions wait for the owner: the bands (proposed: condenser 1 K; reflux, reboiler,
+  draw 2 %; steam 2 % and pumparound 5 %, the drift bands' own constants; at most one change a column cycle);
+  the scope (proposed: no start and stop handle; a converter's run and rate only; a desalter's pressure,
+  interface, crude flow and wash ratio); an index on a handle (a saved program's handle reference gains one
+  appended field and the program edit packet one, so the protocol number moves to `icheme-32`). Parts of the
+  design marked *candidate* in the brief are confirmed by the build thread in its step 0.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
