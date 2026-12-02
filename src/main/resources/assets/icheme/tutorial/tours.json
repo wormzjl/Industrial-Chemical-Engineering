@@ -315,6 +315,13 @@
       { "anchor": "status" }
     ]
   },
+  "substation.overview": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "group:substation.readings" },
+      { "anchor": "status" }
+    ]
+  },
   "control.loop": {
     "stops": [
       { "anchor": "group:control.settings" },

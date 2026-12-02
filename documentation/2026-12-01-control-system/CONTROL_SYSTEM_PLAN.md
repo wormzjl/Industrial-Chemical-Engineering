@@ -295,6 +295,12 @@ A built-in controller in AUTO holds its own handles. A control box that writes o
 
 ## 10. Electrical substation
 
+**Replaced by brief 18 (2026-12-02).** The owner gave the substation one power socket (`SUBSTATION_LOOK_REVIEW.md`,
+section 5): it stands on one power circuit as that circuit's buffer, a store charged by the circuit's producers and
+drawn by its consumers, at most its rated power each way, with no incomers, feeders, meters, breakers or shedding.
+What brief 18 built is in the batch README's history and in the code guide (`wired-control-power.md`, the substation).
+The text below is the first design, kept as written.
+
 - **Equipment.** A constructable kind (`rules/equipment.md`, the `models-and-sfx` skill): a transformer bay with a
   power terminal and a data socket, sized by its rated power with the 20 % spare of the design rule.
 - **Terminals.** The substation has several power terminals (their count from its size). The player sets each as an

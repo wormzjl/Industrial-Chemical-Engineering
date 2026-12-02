@@ -51,7 +51,7 @@ public final class MachineNetwork {
     /** The highest speed share a variable drive or a turbine's governor takes, and the highest creative motor speed (rpm) and power limit (W). */
     public static final double MAXIMUM_SHARE = 1.1, MAXIMUM_RPM = 1e5, MAXIMUM_LIMIT = 1e9;
 
-    private static final Map<MinecraftServer, MachinePresentation<MachineMenu>> SERVERS = new IdentityHashMap<>();
+    private static final Map<MinecraftServer, MachinePresentation<MachineMenu, MachineView>> SERVERS = new IdentityHashMap<>();
 
     private MachineNetwork() {
     }
@@ -231,6 +231,8 @@ public final class MachineNetwork {
         registrar.playToServer(EditPayload.TYPE, EditPayload.STREAM_CODEC, MachineNetwork::edit);
         registrar.playToServer(OpenDriverPayload.TYPE, OpenDriverPayload.STREAM_CODEC, MachineNetwork::openDriver);
         registrar.playToServer(DatasheetPayload.TYPE, DatasheetPayload.STREAM_CODEC, MachineNetwork::datasheet);
+        // The substation's page (brief 18) joins this registrar: display only.
+        SubstationNetwork.register(registrar);
         registrar.playToClient(StatePayload.TYPE, StatePayload.STREAM_CODEC, (payload, context) -> {
             if (context.player().containerMenu instanceof MachineMenu menu && menu.containerId == payload.container())
                 menu.accept(payload.view(), payload.replies());
@@ -239,7 +241,7 @@ public final class MachineNetwork {
 
     // ---------------- the server's side ----------------
 
-    private static final MachinePresentation.Host<MachineMenu> HOST = new MachinePresentation.Host<>() {
+    private static final MachinePresentation.Host<MachineMenu, MachineView> HOST = new MachinePresentation.Host<>() {
         @Override
         public boolean valid(MachineMenu menu) {
             var player = menu.serverPlayer();
@@ -288,7 +290,7 @@ public final class MachineNetwork {
         return view == null ? null : view.control(world.controls().hostsController(unit), world.controls().holder(unit));
     }
 
-    private static MachinePresentation<MachineMenu> presentation(MinecraftServer server) {
+    private static MachinePresentation<MachineMenu, MachineView> presentation(MinecraftServer server) {
         return SERVERS.computeIfAbsent(server, s -> new MachinePresentation<>(HOST));
     }
 

@@ -325,6 +325,28 @@ class BuiltInInputsTest {
     }
 
     /**
+     * A substation (control system brief 18, 4.4): its charge as a level channel, its net electric power and its three
+     * alarms, all read from its buffer unit (the host, no source); no stream, no speed, no handles.
+     */
+    @Test
+    void aSubstationPublishesItsChargeItsPowerAndItsAlarms() {
+        var substation = BuiltInInputs.channels(binding(EquipmentShape.unit(EquipmentShape.Kind.SUBSTATION, 1000, 1, EquipmentShape.Heading.NORTH, 0)));
+        assertEquals(List.of("charge", "alarm_no_power", "alarm_level_low", "alarm_over_capacity", "electric_power"),
+                substation.stream().map(ControlInput::channel).toList());
+        var charge = named(substation, "charge");
+        assertEquals(Sensor.Kind.LEVEL, charge.kind());
+        assertEquals(BuiltInInputs.BUFFER_CHARGE, charge.role());
+        assertFalse(BuiltInInputs.volumeAvailable(charge), "a charge has no volume");
+        for (var input : substation) {
+            assertEquals(77, input.host(), input.channel());
+            assertEquals(0, input.source(), input.channel() + ": read from the host's store");
+        }
+        assertEquals(BuiltInInputs.ELECTRIC_POWER, named(substation, "electric_power").role());
+        var charging = new ElectricStores.View(ElectricStores.Kind.BUFFER, 5e8, 1.2e9, -2e5, 8000, 0, true, false, "");
+        assertEquals(-2e5, BuiltInInputs.power(named(substation, "electric_power"), null, charging, 900).value(), 0, "taking in: negative");
+    }
+
+    /**
      * A power channel reads its view's number (W): a shaft's power or its train's demand from the shaft view; a motor's draw
      * and a generator's output from theirs; another unit's from its store. No view, or a number that is not finite: 0 and
      * unavailable.

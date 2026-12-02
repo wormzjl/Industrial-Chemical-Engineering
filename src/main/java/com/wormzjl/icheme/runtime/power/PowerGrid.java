@@ -26,10 +26,16 @@ public final class PowerGrid {
 
     private record Owner(String dimension, BlockPos position) {}
 
-    private record Terminal(Owner owner, List<Address> inputs, List<Address> outputs) {}
+    /** {@code slot}: its place in its circuit's {@code buffers} when it is a buffer candidate, else -1. */
+    private record Terminal(Owner owner, List<Address> inputs, List<Address> outputs, int slot) {}
 
+    /**
+     * {@code buffers}: the terminals with both an input and an output address (a {@code POWER_BOTH} port, or an input and an
+     * output port), fixed at compile time. Each is a buffer for a tick when its storage both takes and gives then; one that
+     * goes one way only is a one-way terminal that tick (control system brief 18, 4.3).
+     */
     private record Circuit(
-            List<Terminal> terminals, List<Terminal> inputs, List<Terminal> outputs) {}
+            List<Terminal> terminals, List<Terminal> inputs, List<Terminal> outputs, List<Terminal> buffers) {}
 
     private record Endpoint(Owner owner, IEnergyStorage storage) {}
 
@@ -68,19 +74,23 @@ public final class PowerGrid {
             var terminals = new ArrayList<Terminal>();
             var receiving = new ArrayList<Terminal>();
             var producing = new ArrayList<Terminal>();
+            var buffers = new ArrayList<Terminal>();
             for (var owner : owners) {
-                var t =
-                        new Terminal(
-                                owner,
-                                List.copyOf(inputs.getOrDefault(owner, List.of())),
-                                List.copyOf(outputs.getOrDefault(owner, List.of())));
+                var in = List.copyOf(inputs.getOrDefault(owner, List.of()));
+                var out = List.copyOf(outputs.getOrDefault(owner, List.of()));
+                boolean candidate = !in.isEmpty() && !out.isEmpty();
+                var t = new Terminal(owner, in, out, candidate ? buffers.size() : -1);
                 terminals.add(t);
+                if (candidate) buffers.add(t);
                 if (!t.inputs().isEmpty()) receiving.add(t);
                 if (!t.outputs().isEmpty()) producing.add(t);
             }
             var circuit =
                     new Circuit(
-                            List.copyOf(terminals), List.copyOf(receiving), List.copyOf(producing));
+                            List.copyOf(terminals),
+                            List.copyOf(receiving),
+                            List.copyOf(producing),
+                            List.copyOf(buffers));
             for (var id : group) index.put(id, circuit);
             if (terminals.size() > 1 && !receiving.isEmpty() && !producing.isEmpty())
                 operating.add(circuit);
@@ -103,19 +113,56 @@ public final class PowerGrid {
         return null;
     }
 
-    private List<Endpoint> endpoints(List<Terminal> terminals, boolean input) {
+    /**
+     * The one-way endpoints of {@code terminals} this tick, in their order: a buffer candidate's storages were read once at
+     * the tick's start ({@code takes}, {@code gives}); one that goes both ways is a buffer and left out here.
+     */
+    private List<Endpoint> endpoints(
+            List<Terminal> terminals, boolean input, IEnergyStorage[] takes, IEnergyStorage[] gives) {
         var list = new ArrayList<Endpoint>(terminals.size());
         for (var t : terminals) {
-            var s = storage(t, input);
+            IEnergyStorage s;
+            if (t.slot() < 0) s = storage(t, input);
+            else if (takes[t.slot()] != null && gives[t.slot()] != null) continue;
+            else s = input ? takes[t.slot()] : gives[t.slot()];
             if (s != null && (input || s.extractEnergy(Integer.MAX_VALUE, true) > 0))
                 list.add(new Endpoint(t.owner(), s));
         }
         return list;
     }
 
+    /** The buffers this tick: the candidates whose storages both take and give, by the way they are used. */
+    private static List<Endpoint> buffers(
+            Circuit c, IEnergyStorage[] takes, IEnergyStorage[] gives, boolean input) {
+        var list = new ArrayList<Endpoint>(c.buffers().size());
+        for (var t : c.buffers()) {
+            var in = takes[t.slot()];
+            var out = gives[t.slot()];
+            if (in == null || out == null) continue;
+            if (input || out.extractEnergy(Integer.MAX_VALUE, true) > 0)
+                list.add(new Endpoint(t.owner(), input ? in : out));
+        }
+        return list;
+    }
+
+    /** Each source gives to the sinks in rotation, never to its own owner, until it holds nothing more. */
+    private void give(List<Endpoint> sources, List<Endpoint> sinks) {
+        if (sinks.isEmpty()) return;
+        for (var source : sources)
+            for (int i = 0; i < sinks.size(); i++) {
+                var sink = sinks.get(Math.floorMod(i + rotation, sinks.size()));
+                if (!source.owner().equals(sink.owner())
+                        && EnergyTransfer.move(source.storage(), sink.storage(), Integer.MAX_VALUE) == 0
+                        && source.storage().extractEnergy(Integer.MAX_VALUE, true) == 0)
+                    break;
+            }
+    }
+
     /**
-     * No scanning of unconnected sockets or rebuilding component/owner sets on the per-tick FE
-     * path.
+     * Three passes a circuit (control system brief 18, 4.3): the one-way sources give to the one-way sinks; what they still
+     * hold goes to the buffers; the buffers give to the one-way sinks that still take. A buffer never gives to a buffer,
+     * and a circuit with no buffer moves what the single pass moved. No scanning of unconnected sockets or rebuilding
+     * component/owner sets on the per-tick FE path.
      */
     public void tick() {
         if (busy) return;
@@ -123,19 +170,19 @@ public final class PowerGrid {
         try {
             rotation++;
             for (var c : active) {
-                var sources = endpoints(c.outputs(), false);
-                if (sources.isEmpty()) continue;
-                var sinks = endpoints(c.inputs(), true);
-                for (var source : sources)
-                    for (int i = 0; i < sinks.size(); i++) {
-                        var sink = sinks.get(Math.floorMod(i + rotation, sinks.size()));
-                        if (!source.owner().equals(sink.owner())
-                                && EnergyTransfer.move(
-                                                source.storage(), sink.storage(), Integer.MAX_VALUE)
-                                        == 0
-                                && source.storage().extractEnergy(Integer.MAX_VALUE, true) == 0)
-                            break;
-                    }
+                int n = c.buffers().size();
+                var takes = new IEnergyStorage[n];
+                var gives = new IEnergyStorage[n];
+                for (var t : c.buffers()) {
+                    takes[t.slot()] = storage(t, true);
+                    gives[t.slot()] = storage(t, false);
+                }
+                var sources = endpoints(c.outputs(), false, takes, gives);
+                var sinks = endpoints(c.inputs(), true, takes, gives);
+                give(sources, sinks);
+                if (n == 0) continue;
+                give(sources, buffers(c, takes, gives, true));
+                give(buffers(c, takes, gives, false), sinks);
             }
         } finally {
             busy = false;

@@ -502,6 +502,21 @@ class FluidPacketCodecTest {
         }finally{buffer.release();}
     }
 
+    /** Brief 18: the substation page's view (SI) and its datasheet request round-trip; a view with a negative content is refused on read. */
+    @Test void theSubstationPayloadsRoundTrip() {
+        var state=new com.wormzjl.icheme.network.SubstationNetwork.StatePayload(4,new SubstationView(140,2.5e6,7.5e8,2.1e8,-1.25e6,false,false,true));
+        var datasheet=new com.wormzjl.icheme.network.SubstationNetwork.DatasheetPayload(4);
+        var buffer=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
+        try{
+            com.wormzjl.icheme.network.SubstationNetwork.StatePayload.STREAM_CODEC.encode(buffer,state);assertEquals(state,com.wormzjl.icheme.network.SubstationNetwork.StatePayload.STREAM_CODEC.decode(buffer));
+            com.wormzjl.icheme.network.SubstationNetwork.DatasheetPayload.STREAM_CODEC.encode(buffer,datasheet);assertEquals(datasheet,com.wormzjl.icheme.network.SubstationNetwork.DatasheetPayload.STREAM_CODEC.decode(buffer));
+            buffer.clear();
+            buffer.writeVarInt(4);buffer.writeLong(140);buffer.writeDouble(2.5e6);buffer.writeDouble(7.5e8);buffer.writeDouble(-1);buffer.writeDouble(0);
+            buffer.writeBoolean(false);buffer.writeBoolean(false);buffer.writeBoolean(false);
+            assertThrows(io.netty.handler.codec.DecoderException.class,()->com.wormzjl.icheme.network.SubstationNetwork.StatePayload.STREAM_CODEC.decode(buffer));
+        }finally{buffer.release();}
+    }
+
     @Test void fluidRepliesKeepEachCommandAndOutcome() {
         var sent = new FluidNetwork.RepliesPayload(5, 17, List.of(
                 new FluidPresentation.Reply(1, FluidPresentation.ReplyState.QUEUED, "120"),

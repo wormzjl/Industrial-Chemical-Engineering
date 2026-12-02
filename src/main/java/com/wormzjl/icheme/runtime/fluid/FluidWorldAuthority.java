@@ -312,7 +312,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         data.setDirty();
     }
     public static void stop(MinecraftServer server){find(server).ifPresent(FluidWorldAuthority::close);}
-    public static void forget(MinecraftServer server){EARLY_CHUNKS.remove(server);com.wormzjl.icheme.network.AssemblyNetwork.forget(server);com.wormzjl.icheme.network.MachineNetwork.forget(server);var world=SERVERS.remove(server);if(world!=null)world.close();}
+    public static void forget(MinecraftServer server){EARLY_CHUNKS.remove(server);com.wormzjl.icheme.network.AssemblyNetwork.forget(server);com.wormzjl.icheme.network.MachineNetwork.forget(server);com.wormzjl.icheme.network.SubstationNetwork.forget(server);var world=SERVERS.remove(server);if(world!=null)world.close();}
     void owned(){if(!server.isSameThread())throw new IllegalStateException("Fluid authority requires the logical server thread");}
     /** Every island of this world solves on a model built from the same captured options, so the
      * configured trace cutoff is one value for every worker and every retained solver: a retained
@@ -824,6 +824,24 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public ShaftTrains shafts(){owned();return shafts;}
     /** The electric stores (W5): the FE ports' side and their views are reads and the FE protocol only. */
     public WorldTopologyLedger powerTopology(){owned();return topology;}
+    /**
+     * A substation's buffer unit (batch 2026-12-01-control-system, brief 18) at {@code origin}, rated {@code ratedPower} W: the
+     * unit at {@code from} (a refresh's old origin, or {@code origin} itself) keeps its identity and moves; with none a new
+     * one takes an identity. A fact only: its electric store follows at the stores' next sync, and nothing is solved.
+     */
+    public long placeBuffer(PhysicalFluidTopology.Position from,PhysicalFluidTopology.Position origin,double ratedPower) {
+        owned();var moved=topology.bufferAt(from);var there=topology.bufferAt(origin);
+        if(moved!=null&&there!=null&&there.id()!=moved.id())topology.forgetBuffer(there.id());
+        var held=moved!=null?moved:there;
+        var unit=held!=null?held.at(origin,ratedPower):new BufferUnit(topology.reserve(1),origin,ratedPower);
+        topology.buffer(unit);data.setDirty();return unit.id();
+    }
+    /** Forgets the substation's buffer unit at {@code origin} with its store's fact: its energy is lost with it (brief 18). */
+    public void removeBuffer(PhysicalFluidTopology.Position origin) {
+        owned();var held=topology.bufferAt(origin);
+        // Its data socket and channels leave with it, as a removed shaft unit's do (ShaftHost.removed).
+        if(held!=null){topology.forgetBuffer(held.id());controls().removeHost(held.id());data.setDirty();}
+    }
     /** A legacy cell's saved facts, including cells outside the active chunk set. */
     public net.minecraft.nbt.CompoundTag savedBlockEntity(String dimension, BlockPos pos) {
         owned();
@@ -2062,6 +2080,15 @@ public final class FluidWorldAuthority implements AutoCloseable {
             if(motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR){var state=motorLevel.getBlockState(pos);if(state.getBlock() instanceof com.wormzjl.icheme.world.level.block.CreativeMotorBlock)controls().bindCreativeMotor(motorLevel,pos,state.getValue(com.wormzjl.icheme.world.level.block.CreativeMotorBlock.FACING),motor);}
             else if(motorLevel.getBlockEntity(pos) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity cell)controls().bindMotor(cell,motor);
         }
+        // A loaded substation is bound the same way (control system brief 18): its data socket on its buffer unit, through the
+        // shell of its power terminal, a cell of its service case.
+        if(topology.onlineTick()%100==0) for(var buffer:topology.buffers().values()) {
+            var bufferLevel=server.getLevel(dimension(buffer.position().dimension()));var saved=topology.structure(buffer.position());
+            var terminal=saved==null?null:com.wormzjl.icheme.science.equipment.ShapeRasterizer.terminal(saved.shape());
+            if(bufferLevel==null||terminal==null)continue;
+            var pos=new BlockPos(buffer.position().x()+terminal.x(),buffer.position().y()+terminal.y(),buffer.position().z()+terminal.z());
+            if(bufferLevel.hasChunkAt(pos)&&bufferLevel.getBlockEntity(pos) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity cell)controls().bindSubstation(cell,buffer);
+        }
         finishOperatorEvents();
         columnActions.tick(topology.onlineTick(), propertyHold != null);
         if (topology.onlineTick() % com.wormzjl.icheme.runtime.PresentationMailbox.PERIOD == 0) {
@@ -2081,6 +2108,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         com.wormzjl.icheme.network.AssemblyNetwork.presentationTick(server, topology.onlineTick());
         // The machine pages' views (W7, reading A85): on the same 100-tick buckets, only to the open pages.
         com.wormzjl.icheme.network.MachineNetwork.presentationTick(server, topology.onlineTick());
+        // The substation pages' views (brief 18): the same buckets, after the electric stores' cadence of this tick. Reads only.
+        com.wormzjl.icheme.network.SubstationNetwork.presentationTick(server, topology.onlineTick());
         data.setDirty();
     }
     /** Attempted when a recovery is queued and on its retry deadline, never polled; delivery stays exactly-once. */

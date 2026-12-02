@@ -65,22 +65,28 @@ never painted), `battery_door` and `switchgear_panel` (body paint, each stretche
 B, open capacitor racks on post insulators with three reactors (9,482 polygons at 630 MW), and C, a walk-in
 electrical house on steel legs that hides the transformer from the front. Their code is in `929e31dfb` only.
 
-## 4. The size table (proposed; the owner has not answered it)
+## 4. The size table
 
-| Rated power, MW | Battery cabinets | Energy capacity, MJ |
+Corrected by brief 18, step 7 (2026-12-02), to the owner's ruling: the eight sizes stand, and the capacity is the rated
+power over 6000 ticks of play, `ElectricStore.bufferCapacity(rated, SimulationTime.seconds(6000))`, 300 s at the time
+factor 1 (the table's figures). `SubstationDesign.BUFFER_SECONDS` (60 s) and `capacity(kw)` are gone; the joules
+follow the server's time factor.
+
+| Rated power, MW | Battery cabinets | Energy capacity at factor 1, MJ |
 |---|---|---|
-| 1 | 1 | 60 |
-| 2.5 | 2 | 150 |
-| 6.3 | 3 | 378 |
-| 16 | 4 | 960 |
-| 40 | 6 | 2,400 |
-| 100 | 8 | 6,000 |
-| 250 | 12 | 15,000 |
-| 630 | 16 | 37,800 |
+| 1 | 1 | 300 |
+| 2.5 | 2 | 750 |
+| 6.3 | 3 | 1,890 |
+| 16 | 4 | 4,800 |
+| 40 | 6 | 12,000 |
+| 100 | 8 | 30,000 |
+| 250 | 12 | 75,000 |
+| 630 | 16 | 189,000 |
 
 - The rated powers are every fourth step of the R10 series. The largest generator is 400 MW.
-- The capacity is 60 s of the rated power at every size (`SubstationDesign.BUFFER_SECONDS`). A motor's own store
-  holds 10 s of its rated energy.
+- The capacity is 5 minutes of play at the rated power at every size. A motor's own store holds 10 s of its rated
+  energy. The figures of the next point were written for the 60 s capacity; at 300 s the drawn buffer holds five
+  times as much.
 - A simplification, for approval: the drawn buffer is smaller than a real one. At 630 MW the 16 cabinets hold
   10.5 MWh in 46 m3, about twice a real battery container's 116 kWh/m3, and no battery gives its energy in 60 s; a
   real 60 s store of that power is a hall of supercapacitors or flywheels. At 1 MW the one cabinet holds 16.7 kWh,

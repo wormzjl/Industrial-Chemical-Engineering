@@ -19,6 +19,11 @@ public final class ElectricStore {
      * a stand-alone power supply), and its restart, one.
      */
     public static final int BUFFER_SLICES = 2, RESTART_SLICES = 1, MOTOR_BUFFER_PERIODS = 2, MOTOR_RESTART_PERIODS = 1;
+    /**
+     * A substation's buffer, ticks (batch 2026-12-01-control-system, brief 18; owner, 2026-12-02: "5 min of play"): it holds
+     * its rated power for this many online ticks, so the same play time at any time factor.
+     */
+    public static final int BUFFER_TICKS = 6000;
     /** The most a port takes or gives per tick, as a multiple of the rated draw (plan 7). */
     public static final double RATE = 2;
     /** A generator delivers within this share of its rated speed either way (reading A64). */
@@ -59,6 +64,27 @@ public final class ElectricStore {
      */
     public static double motorCapacity(double ratedDraw, double periodSeconds) {
         return MOTOR_BUFFER_PERIODS * periodSeconds * ratedDraw;
+    }
+
+    /**
+     * A substation's store (brief 18): {@link #BUFFER_TICKS} of its rated power, J, where {@code bufferSeconds} is the process
+     * seconds of those ticks ({@code SimulationTime.seconds(BUFFER_TICKS)}; 1,200 MJ for 1 MW at factor 4).
+     */
+    public static double bufferCapacity(double ratedPower, double bufferSeconds) {
+        return Math.max(0, ratedPower) * bufferSeconds;
+    }
+
+    /** The play minutes a substation's buffer carries its rated power: {@link #BUFFER_TICKS} in play seconds. */
+    public static double bufferMinutes() {
+        return com.wormzjl.icheme.science.fluid.SimulationTime.playSeconds(BUFFER_TICKS) / 60;
+    }
+
+    /**
+     * The most a substation takes in, or gives out, in one tick, J (brief 18, D4: its rated power is its only transfer limit):
+     * its rated power over {@code tickSeconds}, the process seconds of one tick; in and out are counted apart.
+     */
+    public static double bufferPerTick(double ratedPower, double tickSeconds) {
+        return Math.max(0, ratedPower) * tickSeconds;
     }
 
     /** The most its port takes or gives per tick, J: twice its rated draw over {@code tickSeconds}, the process seconds of one tick. */

@@ -1030,6 +1030,20 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   live thread `control-build-15` is on Opus medium, the wrong effort for a change to the grid's transfer rule
   and a saved format, so it was not reused.
 
+- 2026-12-02: brief 18 steps 1 to 7 (thread on `claude/control-substation-ffb5f3`). The substation registered
+  (`2da9aa7eb`); its `BufferUnit`, a ledger fact in an appended facts section of schema 37, no new number, by the
+  one-baseline rule of `rules/saves.md` (`2c29b5204`); its `ElectricStores.Kind.BUFFER` store (rated power over 6000
+  ticks of play, in and out each at most rated power a tick, counted apart), its hosted two-way port, the section
+  read as `optional()` and the corpus image `schema-37-buffers` (`schema-37` unchanged) (`82d1fdb3b`); the power
+  grid's three passes, a buffer being a terminal whose storage can both receive and extract at the tick (the main
+  thread's option B, `5937b9fe4`); the channels `charge` and `electric_power` and the alarms NO POWER, LEVEL LOW and
+  OVER CAPACITY on its data socket (`7185401a6`); its own page (`SubstationScreen`, the main thread's option B; the
+  machine pages' presentation generic over its view; two display-only payloads, no protocol number; a three-stop
+  help tour, as `HelpCoverageTest` demands) (`36becba51`); the documents (this line, the code guide's power chapter,
+  `equipment-designs.md`, `client-screens.md`, `FORMATS.md`, plan section 10 marked replaced, the review's size
+  table corrected). Gates: each step's picks from `affected.mjs select`, recorded and passed; step 6 ran 595
+  classes, as step 5's load sets were lost to a rerun before their save.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -1038,6 +1052,12 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - A new equipment kind (substation) and a new sensor item (composition).
 
 ## Open items
+
+- The substation (brief 18): nothing run in a world or a client; no test on a merged tree. A broken substation loses
+  its stored energy, as a broken motor does. Open to veto: two two-way storages of other mods on one circuit no
+  longer pass FE to each other; the charge channel's scale (content over capacity, span 1); OVER CAPACITY when a move
+  leaves less than one FE of the tick's rated room; NO POWER and LEVEL LOW both standing when it is empty; IDLE
+  below 1 W either way; meter values whole from 1000 up; the glass's cabinets and nameplate; the page's tour.
 
 - The DCS's pages part 1 (brief 10, merged): nothing run in a world or a client; the faceplates' status
   keeps two lines (a longer status grows its faceplate); `ControlPanelScreen` is now 1516 lines for a box, a built-in

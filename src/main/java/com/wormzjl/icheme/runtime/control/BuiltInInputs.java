@@ -156,6 +156,10 @@ final class BuiltInInputs {
             out.add(ControlInput.builtIn(host, binding.node(0), "pressure", Sensor.Kind.PRESSURE, "DESALTER:PRESSURE"));
             out.add(ControlInput.builtIn(host, binding.node(0), "interface", Sensor.Kind.LEVEL, "DESALTER:INTERFACE"));
             out.add(ControlInput.builtIn(host, binding.node(0), "temperature", Sensor.Kind.TEMPERATURE, "DESALTER:TEMPERATURE"));
+        } else if (kind == EquipmentShape.Kind.SUBSTATION) {
+            // A substation's charge (control system brief 18, 4.4): its store's content over its capacity, read from its buffer
+            // unit, the host.
+            out.add(ControlInput.builtIn(host, 0, "charge", Sensor.Kind.LEVEL, BUFFER_CHARGE));
         }
         if (kind.mover()
                 || kind == EquipmentShape.Kind.STEAM_TURBINE
@@ -185,6 +189,11 @@ final class BuiltInInputs {
     static final String ELECTRIC_POWER = "POWER:ELECTRIC";
     /** The roles of the power channels start with this. */
     static final String POWER = "POWER:";
+    /**
+     * The role of a substation's charge channel (brief 18): scaled as the other level channels, its value over its span is
+     * its fill and its second value the fill in %: the value is the content over the capacity, 0 to 1, over a span of 1.
+     */
+    static final String BUFFER_CHARGE = "BUFFER:CHARGE";
 
     /**
      * A powered unit's electric power channel (control system, brief 2), W, beside its no power alarm: a motor's draw and a
@@ -200,7 +209,8 @@ final class BuiltInInputs {
         // A fired still has no store: only an electric one's pot draws (ElectricStores.powered(StillUnit)).
         else if (kind == EquipmentShape.Kind.BATCH_STILL && binding.shape().still().heater() == BatchStillOptions.Heater.ELECTRIC)
             source = binding.node(0);
-        else if (kind == EquipmentShape.Kind.MOTOR || kind == EquipmentShape.Kind.GENERATOR) source = 0;
+        // A substation's net power to its circuit, positive when it discharges (brief 18): its buffer unit's store, the host's.
+        else if (kind == EquipmentShape.Kind.MOTOR || kind == EquipmentShape.Kind.GENERATOR || kind == EquipmentShape.Kind.SUBSTATION) source = 0;
         else return;
         out.add(ControlInput.builtIn(binding.host(), source, "electric_power", Sensor.Kind.POWER, ELECTRIC_POWER));
     }
@@ -220,6 +230,10 @@ final class BuiltInInputs {
             out.add(ControlInput.builtIn(binding.host(), binding.node(0), "alarm_no_power", Sensor.Kind.ALARM, "ALARM:NO_POWER"));
         else if (kind == EquipmentShape.Kind.MOTOR)
             out.add(ControlInput.builtIn(binding.host(), 0, "alarm_no_power", Sensor.Kind.ALARM, "ALARM:NO_POWER"));
+        // A substation's (brief 18), from its buffer unit's store, the host's.
+        else if (kind == EquipmentShape.Kind.SUBSTATION)
+            for (var alarm : com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.BUFFER)
+                out.add(ControlInput.builtIn(binding.host(), 0, "alarm_" + alarm.name().toLowerCase(Locale.ROOT), Sensor.Kind.ALARM, "ALARM:" + alarm.name()));
         else if (kind == EquipmentShape.Kind.BATCH_STILL)
             for (var alarm : com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.STILL)
                 out.add(ControlInput.builtIn(binding.host(), binding.node(0), "alarm_" + alarm.name().toLowerCase(Locale.ROOT), Sensor.Kind.ALARM, "ALARM:" + alarm.name()));
@@ -252,8 +266,9 @@ final class BuiltInInputs {
         if (world.registrations().containsKey(unit) && world.registrations().get(unit).device().stillPot()) return world.stills().alarms(unit).contains(alarm);
         if (world.registrations().containsKey(unit) && world.registrations().get(unit).device().chimney()) return world.chimneys().alarms(unit).contains(alarm);
         if (world.converters().unit(unit) != null) return world.converterAlarms(unit).contains(alarm);
-        if (alarm != com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.NO_POWER) return false;
         var view = world.electric().view(unit);
+        if (view != null && view.kind() == ElectricStores.Kind.BUFFER) return world.electric().bufferAlarms(unit).contains(alarm);
+        if (alarm != com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.NO_POWER) return false;
         return view != null && view.unpowered();
     }
 
@@ -347,7 +362,8 @@ final class BuiltInInputs {
                 && !input.role().equals("REFLUX")
                 && !input.role().startsWith("AIR:")
                 && !input.role().startsWith("PORT:")
-                && !input.role().startsWith(POWER);
+                && !input.role().startsWith(POWER)
+                && !input.role().equals(BUFFER_CHARGE);
     }
 
     private static void stream(
@@ -445,6 +461,16 @@ final class BuiltInInputs {
                     case "CHIMNEY:SOLIDS" -> chimney.solids();
                     default -> chimney.massFlow() >= com.wormzjl.icheme.science.fluid.network.Chimney.NO_FLOW ? 1 : 0;
                 };
+                tick = world.onlineTick();
+                quality = Instrument.Availability.AVAILABLE;
+            }
+        } else if (input.role().equals(BUFFER_CHARGE)) {
+            // Its content over its capacity, held at 1 when a lower time factor left it above a smaller capacity.
+            var store = world.electric().view(input.host());
+            if (store != null && store.capacity() > 0) {
+                value = Math.clamp(store.joules() / store.capacity(), 0, 1);
+                secondary = 100 * value;
+                span = 1;
                 tick = world.onlineTick();
                 quality = Instrument.Availability.AVAILABLE;
             }

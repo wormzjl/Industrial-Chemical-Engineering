@@ -137,10 +137,11 @@ class EquipmentInfoCoverageTest {
             assertFalse(EquipmentInfo.SHAPE_ONLY.contains(kind) && EquipmentInfo.SIMULATOR_SHAPE.contains(kind), kind + ": one fourth line");
         }
         // The world models of the simulator-drawn kinds: the cooling towers are reservoirs, the drivers sit on shaft trains,
-        // the converters (0.28.0) are a vessel with two hidden ports, the desalter (WP6) a reservoir with its layers' outlets.
+        // the converters (0.28.0) are a vessel with two hidden ports, the desalter (WP6) a reservoir with its layers' outlets,
+        // the substation (control system brief 18) a power circuit's buffer.
         for (var kind : EquipmentInfo.SIMULATOR_SHAPE)
             assertTrue(kind.reservoir() || kind == EquipmentShape.Kind.MOTOR || kind == EquipmentShape.Kind.GENERATOR || kind == EquipmentShape.Kind.GEARBOX
-                    || kind == EquipmentShape.Kind.FLUID_CONVERTER || kind == EquipmentShape.Kind.GAS_CONVERTER, kind.name());
+                    || kind == EquipmentShape.Kind.FLUID_CONVERTER || kind == EquipmentShape.Kind.GAS_CONVERTER || kind == EquipmentShape.Kind.SUBSTATION, kind.name());
         assertNotNull(lang.get(EquipmentInfo.SHAPE_ONLY_KEY));
         assertNotNull(lang.get(EquipmentInfo.SIMULATOR_SHAPE_KEY));
     }

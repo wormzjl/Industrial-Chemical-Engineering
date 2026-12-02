@@ -13,14 +13,16 @@ import java.util.List;
  *   that field existed (the behaviour before it);</li>
  *   <li>a section that is not last never gains a field of the root record: its new facts go inside one of its own nested
  *   records (a unit's record grows at its end), or into a new section;</li>
- *   <li>a new subsystem appends its section at the end of {@link #ALL}, with the schema number that adds it, and a
- *   component and a setter of {@link FluidFacts.World}; the sections before it are untouched.</li>
+ *   <li>a new subsystem appends its section at the end of {@link #ALL}, with the schema number that adds it (before the
+ *   first public release, inside the baseline's number: rules/saves.md, one baseline per format), and a component and a
+ *   setter of {@link FluidFacts.World}; the sections before it are untouched.</li>
  * </ul>
  */
 interface FactsSection {
     /** The sections in stream order: the registry (schema 1), the columns (6), the machines (10 to 12), the build facts (15),
-     *  the batch stills (16), the fluid converters (24) and the walls (29). */
-    List<FactsSection> ALL=List.of(new RegistryFacts(),new ColumnFacts(),new MachineFacts(),new BuildFacts(),new StillFacts(),new ConverterFacts(),new IntegritySection(),new RuptureFacts(),new DesalterFacts());
+     *  the batch stills (16), the fluid converters (24), the walls (29), the ruptures, the desalters and the substations'
+     *  buffer units (the last appended inside 37). */
+    List<FactsSection> ALL=List.of(new RegistryFacts(),new ColumnFacts(),new MachineFacts(),new BuildFacts(),new StillFacts(),new ConverterFacts(),new IntegritySection(),new RuptureFacts(),new DesalterFacts(),new BufferFacts());
     /** Writes this section's fields of the root record {@code f} from {@code s}. */
     void write(Fields f,WorldTopologyLedger.Snapshot s);
     /** Reads this section's fields of the root record {@code f}, each at its default when the record ends before it, into {@code world}. */

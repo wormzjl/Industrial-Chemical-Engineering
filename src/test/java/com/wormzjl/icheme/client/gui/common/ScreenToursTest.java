@@ -129,6 +129,18 @@ public class ScreenToursTest {
         return out;
     }
 
+    /** The substation page's variants on an image {@code w} by {@code h}: before the first view and with one (SubstationColumnTest). */
+    public static List<Variant> substation(int w, int h, Measure m) {
+        var out = new ArrayList<Variant>();
+        for (var c : SubstationColumnTest.cases()) {
+            var frame = new LinkedHashMap<>(ScreenTours.machine(w, h, true, false));
+            frame.put("title", TitleStrip.placeKeys(w, 2, "Electrical substation", m).plate());
+            out.add(new Variant(c.name(), w, h, frame, List.of(Column.place(SubstationColumn.rows(c.in(), T), 10, FluidGuiLayout.DOOR_TOP, FluidGuiLayout.side(w) - 10, m, Column.Metrics.COMPACT)),
+                    h - FluidGuiLayout.DOOR_FOOT));
+        }
+        return out;
+    }
+
     private static ControlColumns.Choice choice(String key, String label, boolean selected) {
         return new ControlColumns.Choice(key, label, selected);
     }
@@ -314,6 +326,14 @@ public class ScreenToursTest {
         for (int w = 300; w <= 790; w += 7)
             for (int h : new int[]{FluidGuiLayout.imageHeight(240), FluidGuiLayout.imageHeight(480)}) sizes.add(machine(w, h, M));
         stands(ScreenTours.MACHINE, sizes);
+    }
+
+    @Test
+    void theSubstationsTourStands() {
+        var sizes = new ArrayList<List<Variant>>();
+        for (int w = 300; w <= 790; w += 7)
+            for (int h : new int[]{FluidGuiLayout.imageHeight(240), FluidGuiLayout.imageHeight(480)}) sizes.add(substation(w, h, M));
+        stands(ScreenTours.SUBSTATION, sizes);
     }
 
     @Test

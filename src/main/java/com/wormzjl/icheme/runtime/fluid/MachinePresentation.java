@@ -10,34 +10,37 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
-/** Machine pages replay their last publication. Each edit finishes independently at the shaft drain. */
-public final class MachinePresentation<V> {
+/**
+ * Machine pages replay their last publication. Each edit finishes independently at the shaft drain. {@code V} is a page's
+ * viewer, {@code W} its view (a machine's {@link MachineView}, a substation's {@link SubstationView}, which sends no edit).
+ */
+public final class MachinePresentation<V, W> {
     public record Reply(int sequence, String refusal) {}
 
-    public interface Host<V> {
+    public interface Host<V, W> {
         boolean valid(V viewer);
         long unit(V viewer);
-        @Nullable MachineView view(V viewer);
-        void send(V viewer, MachineView view, List<Reply> replies);
+        @Nullable W view(V viewer);
+        void send(V viewer, W view, List<Reply> replies);
     }
 
-    private static final class Session {
+    private final class Session {
         int received;
-        @Nullable MachineView sent;
+        @Nullable W sent;
         final List<Reply> ready = new ArrayList<>();
     }
 
-    private final Host<V> host;
+    private final Host<V, W> host;
     private final PresentationMailbox<V> mailbox = new PresentationMailbox<>();
     private final Map<V, Session> sessions = new HashMap<>();
-    private final Map<Long, MachineView> published = new LinkedHashMap<>(16, 0.75f, true) {
+    private final Map<Long, W> published = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
-        protected boolean removeEldestEntry(Map.Entry<Long, MachineView> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<Long, W> eldest) {
             return size() > 512;
         }
     };
 
-    public MachinePresentation(Host<V> host) {
+    public MachinePresentation(Host<V, W> host) {
         this.host = host;
     }
 

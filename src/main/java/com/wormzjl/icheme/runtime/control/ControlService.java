@@ -450,6 +450,11 @@ public final class ControlService {
         hosts.bindMotor(cell, unit);
     }
 
+    /** Binds a substation's data socket to its buffer unit (control system brief 18). */
+    public void bindSubstation(EquipmentShellBlockEntity cell, com.wormzjl.icheme.runtime.fluid.BufferUnit unit) {
+        hosts.bindSubstation(cell, unit);
+    }
+
     /** Whether a controller loop planned control valve {@code valve}'s law at the last cadence (its signal comes over the loop's cables). */
     public boolean planned(long valve) {
         return plans.valve(valve) != null;

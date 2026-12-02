@@ -62,6 +62,14 @@ final class ControlHosts {
                 // Creative motors connect their drives through the saved port alone.
                 continue;
             }
+            // A substation's socket is its buffer unit's (control system brief 18), bound as a motor's is to its shaft unit.
+            var buffer = world.powerTopology().buffer(host);
+            if (buffer != null) {
+                var shape = SavedEquipment.at(world, buffer.position());
+                if (shape != null && shape.kind() == EquipmentShape.Kind.SUBSTATION)
+                    bindings.put(host, new BuiltInInputs.Binding(host, shape, buffer.position(), List.of()));
+                continue;
+            }
             var vessel = SavedEquipment.ownedBy(world, port.dimension(), port.owner());
             if (vessel != null) {
                 var origin = position(port.dimension(), vessel.origin());
@@ -352,11 +360,24 @@ final class ControlHosts {
     }
 
     void bindMotor(EquipmentShellBlockEntity cell, ShaftUnit unit) {
+        bindUnit(cell, unit.id(), true);
+    }
+
+    /**
+     * Binds substation {@code unit} as a data host (control system brief 18, 4.4): its sensor socket, keyed by its buffer unit,
+     * carries its charge, its electric power and its alarms; it has no handles.
+     */
+    void bindSubstation(EquipmentShellBlockEntity cell, com.wormzjl.icheme.runtime.fluid.BufferUnit unit) {
+        bindUnit(cell, unit.id(), false);
+    }
+
+    /** Binds the unit {@code id} a shell's structure stands for, with its socket: an actuator's ({@code actuator}) or a sensor's. */
+    private void bindUnit(EquipmentShellBlockEntity cell, long id, boolean actuator) {
         var origin = cell.origin();
         bindings.put(
-                unit.id(),
+                id,
                 new BuiltInInputs.Binding(
-                        unit.id(),
+                        id,
                         cell.shape(),
                         new PhysicalFluidTopology.Position(
                                 cell.getLevel().dimension().location().toString(),
@@ -364,18 +385,18 @@ final class ControlHosts {
                                 origin.getY(),
                                 origin.getZ()),
                         List.of()));
-        var port = equipmentPorts.get(unit.id());
+        var port = equipmentPorts.get(id);
+        var host = new InstrumentHosts.Host(id, cell, List.of(), false);
         if (port == null) {
-            port = DataPorts.motor(cell, unit);
+            port = DataPorts.equipment(host, actuator);
             facts.port(port);
-            equipmentPorts.put(unit.id(), port);
+            equipmentPorts.put(id, port);
         } else {
-            var host = new InstrumentHosts.Host(unit.id(), cell, List.of(), false);
             var refreshed = DataPorts.refresh(port, host, facts::wired);
             if (!refreshed.equals(port)) {
                 port = refreshed;
                 facts.port(port);
-                equipmentPorts.put(unit.id(), port);
+                equipmentPorts.put(id, port);
             }
         }
         if (!port.equals(cell.instruments().dataPort())) {
