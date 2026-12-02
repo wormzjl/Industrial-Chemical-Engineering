@@ -163,7 +163,19 @@ class FluidFactsCompatTest {
         demisters(world);
         desalterUnit(world);
         towerLane(world);
+        substation(world);
         world.runTo(world.ledger.onlineTick()+20);return world;
+    }
+    /**
+     * Fluid facts schema 37, appended (batch 2026-12-01-control-system, brief 18): a 2.5 MW substation's buffer unit at its
+     * origin, and its electric store, metered and part full.
+     */
+    private static void substation(EventPathWorld world) {
+        long id=world.ledger.reserve(1);
+        world.ledger.buffer(new BufferUnit(id,new PhysicalFluidTopology.Position(EventPathWorld.DIM,-40,64,-80),2.5e6));
+        var stores=new HashMap<>(world.ledger.stores());
+        stores.put(id,new com.wormzjl.icheme.science.machine.ElectricStore.Facts(3.75e8,true));
+        world.ledger.stores(stores);
     }
     /**
      * Fluid facts schema 37, appended (batch 2026-12-01-equipment-visual-refinements, VERTICAL_RACK_PLAN section 5): a 10"
@@ -1559,7 +1571,9 @@ class FluidFactsCompatTest {
      * Every corpus image rebuilds from its facts to the registry, vessel count and stock it was written with. The corpus
      * holds one image per facts schema from the baseline on; the image of this build's schema must exist (AGENTS.md: a
      * facts-schema change adds one); when it is missing the test writes it under {@code build/compat/fluid/} to be copied
-     * into the corpus.
+     * into the corpus. A section appended to the current schema adds an image beside it and leaves it as it was (rules/saves.md:
+     * a facts change adds a corpus image): {@code schema-37-buffers} holds the buffer units (control system brief 18), and
+     * {@code schema-37}, written before them, reads none.
      */
     @Test void everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals() throws IOException {
         var current=CORPUS.resolve("schema-"+FluidFacts.SCHEMA);

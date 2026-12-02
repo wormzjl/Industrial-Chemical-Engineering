@@ -58,6 +58,9 @@ public final class PowerPorts {
             outward = Direction.values()[socket.face()];
             if (shell.shape().kind() == EquipmentShape.Kind.GENERATOR)
                 kind = DataPort.Kind.POWER_OUTPUT;
+            // A substation's port takes and gives (brief 18); its buffer unit becomes its host at the network's refresh.
+            else if (shell.shape().kind() == EquipmentShape.Kind.SUBSTATION)
+                kind = DataPort.Kind.POWER_BOTH;
         } else if (be instanceof FluidDeviceBlockEntity pipe) {
             var socket =
                     InlineMoverGeometry.socket(

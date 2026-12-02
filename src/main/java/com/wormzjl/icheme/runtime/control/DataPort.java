@@ -89,8 +89,9 @@ public record DataPort(
                 || !Double.isFinite(centre.z)
                 || centre.distanceToSqr(cell.getCenter()) > 25)
             throw new IllegalArgumentException("Invalid data port");
-        if (kind.power() ? kind == Kind.POWER_BOTH && host != 0
-                : (kind == Kind.SENSOR || kind == Kind.ACTUATOR) != (host > 0))
+        // A power port's host is its store's unit, or 0: a port of another mod's block has no host (PowerPorts.external), and a
+        // substation's two-way port is hosted by its buffer unit (control system brief 18).
+        if (!kind.power() && (kind == Kind.SENSOR || kind == Kind.ACTUATOR) != (host > 0))
             throw new IllegalArgumentException("Invalid port host");
     }
 

@@ -19,7 +19,8 @@ final class BufferFacts implements FactsSection {
         f.list(new TreeMap<>(s.buffers()).values(),BufferFacts::unit);
     }
     @Override public void read(Record f,FluidFacts.World.Builder world) {
-        world.buffers(f.list(List.<BufferUnit>of(),BufferFacts::unit));
+        // Appended after the baseline: a record written before it ends here and reads no buffer units.
+        world.buffers(f.optional().list(List.<BufferUnit>of(),BufferFacts::unit));
     }
     private static void unit(Fields f,BufferUnit u) {
         f.count(u.id());position(f,u.position());f.f64(u.ratedPower());

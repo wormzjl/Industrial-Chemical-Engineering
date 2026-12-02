@@ -79,6 +79,14 @@ public final class ElectricStore {
         return com.wormzjl.icheme.science.fluid.SimulationTime.playSeconds(BUFFER_TICKS) / 60;
     }
 
+    /**
+     * The most a substation takes in, or gives out, in one tick, J (brief 18, D4: its rated power is its only transfer limit):
+     * its rated power over {@code tickSeconds}, the process seconds of one tick; in and out are counted apart.
+     */
+    public static double bufferPerTick(double ratedPower, double tickSeconds) {
+        return Math.max(0, ratedPower) * tickSeconds;
+    }
+
     /** The most its port takes or gives per tick, J: twice its rated draw over {@code tickSeconds}, the process seconds of one tick. */
     public static double perTick(double ratedDraw, double tickSeconds) {
         return RATE * Math.max(0, ratedDraw) * tickSeconds;

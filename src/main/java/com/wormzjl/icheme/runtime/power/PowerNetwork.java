@@ -153,7 +153,7 @@ public final class PowerNetwork {
     private static Map<DataBus.Site, List<DataPort>> physical(Map<UUID, DataPort> ports) {
         var byOwner = new HashMap<DataBus.Site, List<DataPort>>();
         for (var p : ports.values())
-            if (p.kind() == DataPort.Kind.POWER_INPUT || p.kind() == DataPort.Kind.POWER_OUTPUT)
+            if (p.kind().power())
                 byOwner.computeIfAbsent(site(p), ignored -> new ArrayList<>()).add(p);
         byOwner.values().forEach(list -> list.sort(Comparator.comparing(DataPort::id)));
         return byOwner;
