@@ -5,6 +5,7 @@ import com.wormzjl.icheme.runtime.control.DataPort;
 import com.wormzjl.icheme.runtime.power.EnergyTransfer;
 import com.wormzjl.icheme.science.fluid.SimulationTime;
 import com.wormzjl.icheme.science.machine.ElectricStore;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -58,6 +59,35 @@ class BufferStoreTest {
         // A buffer wakes nothing and never loses or regains its power.
         stores.moved(unit -> fail("a buffer told the engine its power moved"));
         return new Buffer(stores, id, tick, time, rated, ledger, coordinator);
+    }
+
+    /**
+     * Its alarms (brief 18, 4.4): NO POWER under one tick of rated power, LEVEL LOW under a fifth of its capacity, OVER
+     * CAPACITY for the cadence after one in which its rated power cut a move, clear after a cadence within it.
+     */
+    @Test void itsAlarmsFollowItsStore() {
+        var b = buffer(1);
+        var s = b.stores();
+        var port = s.port(b.id());
+        int rate = b.perTick();
+        assertEquals(Set.of(EquipmentAlarm.NO_POWER, EquipmentAlarm.LEVEL_LOW), s.bufferAlarms(b.id()), "empty");
+        b.at(1);
+        assertEquals(rate, port.receiveEnergy(Integer.MAX_VALUE, false), "a full rated tick: cut");
+        b.at(ElectricStores.CADENCE);
+        s.cadence();
+        assertEquals(Set.of(EquipmentAlarm.LEVEL_LOW, EquipmentAlarm.OVER_CAPACITY), s.bufferAlarms(b.id()), "one tick held, cut in the cadence");
+        b.at(ElectricStores.CADENCE + 1);
+        assertEquals(rate / 2, port.receiveEnergy(rate / 2, false), "within its rating");
+        b.at(2 * ElectricStores.CADENCE);
+        s.cadence();
+        assertEquals(Set.of(EquipmentAlarm.LEVEL_LOW), s.bufferAlarms(b.id()), "a cadence within its rating clears OVER CAPACITY");
+        // Filled to a fifth and more, a tick at a time within its rating: no alarm.
+        int ticks = ElectricStore.BUFFER_TICKS / 5;
+        for (long t = 1; t <= ticks; t++) {b.at(2 * ElectricStores.CADENCE + t); port.receiveEnergy(rate - 1, false);}
+        b.at(3 * ElectricStores.CADENCE + ticks);
+        s.cadence();
+        assertEquals(Set.of(), s.bufferAlarms(b.id()));
+        assertEquals(Set.of(), buffer(1).stores().bufferAlarms(-1), "no store: none");
     }
 
     @Test void itTakesAtMostItsCapacityInAll() {

@@ -145,11 +145,6 @@ public final class DataPorts {
                 wired ? old.v() : current.v());
     }
 
-    public static DataPort motor(
-            EquipmentShellBlockEntity cell, com.wormzjl.icheme.runtime.fluid.ShaftUnit unit) {
-        return equipment(new InstrumentHosts.Host(unit.id(), cell, List.of(), false), true);
-    }
-
     public static DataPort panel(ControlPanelBlockEntity panel, UUID identity) {
         var outward = panel.getBlockState().getValue(ControlPanelBlock.FACING).getOpposite();
         var normal = Vec3.atLowerCornerOf(outward.getNormal());

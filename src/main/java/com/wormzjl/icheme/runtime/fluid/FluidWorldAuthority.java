@@ -839,7 +839,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** Forgets the substation's buffer unit at {@code origin} with its store's fact: its energy is lost with it (brief 18). */
     public void removeBuffer(PhysicalFluidTopology.Position origin) {
         owned();var held=topology.bufferAt(origin);
-        if(held!=null){topology.forgetBuffer(held.id());data.setDirty();}
+        // Its data socket and channels leave with it, as a removed shaft unit's do (ShaftHost.removed).
+        if(held!=null){topology.forgetBuffer(held.id());controls().removeHost(held.id());data.setDirty();}
     }
     /** A legacy cell's saved facts, including cells outside the active chunk set. */
     public net.minecraft.nbt.CompoundTag savedBlockEntity(String dimension, BlockPos pos) {
@@ -2078,6 +2079,15 @@ public final class FluidWorldAuthority implements AutoCloseable {
             if(motorLevel==null||!motorLevel.hasChunkAt(pos))continue;
             if(motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR){var state=motorLevel.getBlockState(pos);if(state.getBlock() instanceof com.wormzjl.icheme.world.level.block.CreativeMotorBlock)controls().bindCreativeMotor(motorLevel,pos,state.getValue(com.wormzjl.icheme.world.level.block.CreativeMotorBlock.FACING),motor);}
             else if(motorLevel.getBlockEntity(pos) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity cell)controls().bindMotor(cell,motor);
+        }
+        // A loaded substation is bound the same way (control system brief 18): its data socket on its buffer unit, through the
+        // shell of its power terminal, a cell of its service case.
+        if(topology.onlineTick()%100==0) for(var buffer:topology.buffers().values()) {
+            var bufferLevel=server.getLevel(dimension(buffer.position().dimension()));var saved=topology.structure(buffer.position());
+            var terminal=saved==null?null:com.wormzjl.icheme.science.equipment.ShapeRasterizer.terminal(saved.shape());
+            if(bufferLevel==null||terminal==null)continue;
+            var pos=new BlockPos(buffer.position().x()+terminal.x(),buffer.position().y()+terminal.y(),buffer.position().z()+terminal.z());
+            if(bufferLevel.hasChunkAt(pos)&&bufferLevel.getBlockEntity(pos) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity cell)controls().bindSubstation(cell,buffer);
         }
         finishOperatorEvents();
         columnActions.tick(topology.onlineTick(), propertyHold != null);

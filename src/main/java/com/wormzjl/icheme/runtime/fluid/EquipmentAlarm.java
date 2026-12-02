@@ -40,6 +40,14 @@ public enum EquipmentAlarm {
     public static final List<EquipmentAlarm> COLUMN = List.of(UPSET, OFF_TABLE, LOW_FEED, LOW_STEAM, BLOCKED, COOLING_LIMITED, HEATING_LIMITED, FLOODING, NO_POWER);
     /** A fluid converter's alarms (batch 2026-11-12-fluid-conversion, W4). */
     public static final List<EquipmentAlarm> CONVERTER = List.of(NO_RULE, OFF_SPEC, SOURCE_EMPTY, DESTINATION_FULL, LEVEL_HIGH, LEVEL_LOW);
+    /**
+     * A substation's alarms (batch 2026-12-01-control-system, brief 18): NO POWER when its store holds less than one tick of
+     * its rated power, LEVEL LOW under {@link #LOW_CHARGE} of its capacity, OVER CAPACITY when its rated power cut a pass in
+     * the last cadence ({@link ElectricStores#bufferAlarms}).
+     */
+    public static final List<EquipmentAlarm> BUFFER = List.of(NO_POWER, LEVEL_LOW, OVER_CAPACITY);
+    /** The charge, a share of its capacity, under which a substation raises LEVEL LOW. */
+    public static final double LOW_CHARGE = .2;
 
     /** The alarm a converter's status raises, or null: off, idle, balanced and converting raise none. */
     public static EquipmentAlarm of(Converters.Status status) {

@@ -76,6 +76,8 @@ public final class ElectricStores {
         double joules, ratedDraw, power, inJoules, outJoules, inRate, outRate, tickJoules;
         /** A buffer's joules taken in and given out this tick (brief 18): each within its rated power's tick, apart. */
         double tickIn, tickOut;
+        /** A buffer's rated power cut a move this cadence ({@code cut}), and did in the last ({@code wasCut}): OVER CAPACITY. */
+        boolean cut, wasCut;
         boolean metered, unpowered;
         /** A commit or replay ran the store short: the unit stops at the next cadence (a replay may be a view's read, which wakes nothing). */
         boolean shortfall;
@@ -436,6 +438,7 @@ public final class ElectricStores {
             counted(s, joules, true);
             s.inJoules += joules;
             s.metered = true;
+            if (s.kind == Kind.BUFFER && room(s, true) < jpf) s.cut = true;
         }
         return whole;
     }
@@ -454,6 +457,7 @@ public final class ElectricStores {
             s.joules = Math.max(0, s.joules - joules);
             counted(s, joules, false);
             s.outJoules += joules;
+            if (s.kind == Kind.BUFFER && room(s, false) < jpf) s.cut = true;
         }
         return whole;
     }
@@ -690,7 +694,11 @@ public final class ElectricStores {
                 s.inJoules = s.outJoules = 0;
                 s.rateTick = now;
                 // A buffer's power is its net power to the circuit over the cadence, W: out less in, positive when it discharges.
-                if (s.kind == Kind.BUFFER) s.power = (s.outRate - s.inRate) / coordinator.time().tickSeconds();
+                if (s.kind == Kind.BUFFER) {
+                    s.power = (s.outRate - s.inRate) / coordinator.time().tickSeconds();
+                    s.wasCut = s.cut;
+                    s.cut = false;
+                }
             }
         }
         flushWakes();
@@ -717,6 +725,21 @@ public final class ElectricStores {
         boolean stopped = s.unpowered && needPower();
         String status = stopped ? "NO POWER" : !s.metered && !s.kind.generator() && s.kind != Kind.BUFFER ? "UNMETERED" : "";
         return new View(s.kind, s.joules, s.capacity(), s.power, s.inRate / jpf, s.outRate / jpf, s.metered, stopped, status);
+    }
+
+    /**
+     * Substation {@code id}'s alarms (brief 18, 4.4), from its store: NO POWER under one tick of its rated power, LEVEL LOW
+     * under {@link EquipmentAlarm#LOW_CHARGE} of its capacity, OVER CAPACITY when its rated power cut a move in the last
+     * cadence. Empty for any other store. A read.
+     */
+    public Set<EquipmentAlarm> bufferAlarms(long id) {
+        var s = stores.get(id);
+        if (s == null || s.kind != Kind.BUFFER) return Set.of();
+        var out = EnumSet.noneOf(EquipmentAlarm.class);
+        if (s.joules < ElectricStore.bufferPerTick(s.ratedDraw, coordinator.time().tickSeconds())) out.add(EquipmentAlarm.NO_POWER);
+        if (s.joules < EquipmentAlarm.LOW_CHARGE * s.capacity()) out.add(EquipmentAlarm.LEVEL_LOW);
+        if (s.wasCut) out.add(EquipmentAlarm.OVER_CAPACITY);
+        return out;
     }
 
     /**

@@ -98,7 +98,8 @@ class PlantKindsTest {
                 assertTrue(ports > 0, built + " meets at least one port");
                 assertEquals(kind.symbol(), symbol(kind, params), built + (lying ? " lying" : ""));
             }
-        assertEquals(EnumSet.of(EquipmentShape.Kind.MOTOR, EquipmentShape.Kind.GENERATOR, EquipmentShape.Kind.GEARBOX), none, "only shaft units are no tile");
+        assertEquals(EnumSet.of(EquipmentShape.Kind.MOTOR, EquipmentShape.Kind.GENERATOR, EquipmentShape.Kind.GEARBOX, EquipmentShape.Kind.SUBSTATION), none,
+                "only shaft units and the substation, which stand on no process line, are no tile");
         System.out.println("PLACEHOLDER KINDS " + placeholders);
     }
 

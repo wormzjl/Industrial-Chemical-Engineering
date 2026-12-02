@@ -85,7 +85,8 @@ public final class PlantKinds {
             // A prime mover takes its fuel (and a gas turbine its feedwater and steam) through pipes, so a run ends at its tile.
             case COMBUSTION_ENGINE -> new Kind("combustion_engine", null, "COMPRESSOR");
             case GAS_TURBINE -> new Kind("gas_turbine", null, "TURBINE");
-            case MOTOR, GENERATOR, GEARBOX -> null;
+            // A substation stands on a power circuit, no process line: no tile, as a motor (control system brief 18).
+            case MOTOR, GENERATOR, GEARBOX, SUBSTATION -> null;
             // Reactors, the cyclone, boilers, gasifiers, cooling towers, the adsorber, the converters: no model on a sheet yet.
             default -> Kind.PLACEHOLDER;
         };
