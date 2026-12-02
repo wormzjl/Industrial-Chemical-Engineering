@@ -24,7 +24,7 @@ import net.minecraft.world.entity.player.Inventory;
 import java.util.*;
 
 /** Client drafts survive scheduled reading updates. */
-public final class ControlPanelScreen extends AbstractContainerScreen<ControlPanelMenu> {
+public final class ControlPanelScreen extends AbstractContainerScreen<ControlPanelMenu> implements com.wormzjl.icheme.client.gui.control.ConsoleReturn.Keeps {
     private int controllerPage, controllerPages = 1;
     private int requestedControllerPage, requestedDevicePage;
     private ControlColumns.Layout layout;
@@ -178,6 +178,18 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         }
 
         @Override
+        public void consoleOpen(long sequence, String tile, String part) {
+            // The console to return to, kept until the player leaves the pages it leads to (brief 14, 6.3).
+            com.wormzjl.icheme.client.gui.control.ConsoleReturn.remember(menu.pos(), menu.panel());
+            ControlNetwork.consoleOpen(menu.containerId, sequence, tile, part);
+        }
+
+        @Override
+        public void consoleController(long sequence, long host) {
+            ControlNetwork.consoleController(menu.containerId, sequence, host);
+        }
+
+        @Override
         public String[] reading(CompoundTag live) {
             if (!live.contains("value", Tag.TAG_DOUBLE)) return new String[]{"—", ""};
             var u = units();
@@ -261,6 +273,42 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         imageWidth = menu.dcs() ? 464 : 246;
         imageHeight = 390;
         inventoryLabelY = 1000;
+        // A console opens as it was left this session (brief 14, 6.3): its tab, and its Flowsheet view and pick.
+        var kept = menu.dcs() ? com.wormzjl.icheme.client.gui.control.ConsoleViews.kept(menu.panel()) : null;
+        if (kept != null) {
+            try {
+                tab = DcsView.Tab.valueOf(kept.tab());
+            } catch (IllegalArgumentException unknown) {
+                tab = DcsView.Tab.FLOWSHEET;
+            }
+            flowsheet.restore(kept);
+            tellKept = tab != DcsView.Tab.FLOWSHEET;
+        }
+    }
+
+    /** Set while a kept tab has not yet been told to the server. */
+    private boolean tellKept;
+
+    @Override
+    public void removed() {
+        super.removed();
+        if (menu.dcs()) com.wormzjl.icheme.client.gui.control.ConsoleViews.keep(menu.panel(), flowsheet.keep(tab.name()));
+    }
+
+    /**
+     * Whether this screen keeps the console to return to (brief 14, 6.3): a built-in controller's page (its cell no control box), or
+     * the console itself while its Open page waits for the server.
+     */
+    @Override
+    public boolean keepsConsoleReturn() {
+        if (menu.dcs()) return menu.panel().equals(com.wormzjl.icheme.client.gui.control.ConsoleReturn.panel());
+        return hostedPage();
+    }
+
+    /** A built-in controller's page: its cell holds no control box (the client's menu has no host). */
+    private boolean hostedPage() {
+        return minecraft != null && minecraft.level != null
+                && !(minecraft.level.getBlockEntity(menu.pos()) instanceof com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity);
     }
 
     private static Skin skin() {
@@ -1141,6 +1189,15 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                             ControlPanelScreen::skin));
         }
         var footer = DialogColumns.footer(imageWidth, imageHeight, 2);
+        // Back to console (brief 14, 6.3) on a built-in controller's page opened from a console.
+        var consoleAt = com.wormzjl.icheme.client.gui.control.ConsoleReturn.console();
+        if (consoleAt != null && !menu.dcs() && hostedPage()) {
+            String text = tr("control.console.back");
+            var at = com.wormzjl.icheme.client.gui.common.FluidGuiLayout.back(imageWidth, imageHeight, imageWidth - 10, imageWidth - 10, font.width(text));
+            var back = new SkinButton(leftPos + at.x(), topPos + at.y(), at.w(), at.h(), Component.literal(text), b -> ControlNetwork.consoleBack(consoleAt), ControlPanelScreen::skin);
+            back.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("gui.icheme.control.console.back.hint")));
+            addRenderableWidget(back);
+        }
         addRenderableWidget(
                 new SkinButton(
                         leftPos + footer.get(0).x(),
@@ -1172,6 +1229,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         if (help != null) addRenderableWidget(help);
         door.place(leftPos, topPos);
         signature = signature();
+        // A kept tab other than the Flowsheet is told to the server once, so its first view is that tab's.
+        if (tellKept) {
+            tellKept = false;
+            browse();
+        }
     }
 
     /** The Flowsheet page's zoom keys in their tray and its find entry (no server call: the client holds the plant). */

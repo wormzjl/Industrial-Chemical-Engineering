@@ -47,7 +47,13 @@ import org.lwjgl.glfw.GLFW;
  * {@link MachineOverview}. It shows the view its session last received. Apply and Reset send an edit; the page says it waits until the
  * bucket that answers it, and a refusal's reason goes on the message display (reading A87).
  */
-public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
+public final class MachineScreen extends AbstractContainerScreen<MachineMenu> implements com.wormzjl.icheme.client.gui.control.ConsoleReturn.Keeps {
+    /** A machine's page keeps the console it was opened from (brief 14, 6.3). */
+    @Override
+    public boolean keepsConsoleReturn() {
+        return true;
+    }
+
     private final KitDoor door = new KitDoor();
     private final ScrollView overviewScroll = new ScrollView();
     private MachineOverview.Layout layout;
@@ -188,7 +194,18 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
                     .setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.datasheet.hint")));
             x += 66;
         }
-        if (canEdit() && kind().settable()) push(tr("fluid.apply"), new Rect(x, by, 60, 18), this::apply).primary(true);
+        if (canEdit() && kind().settable()) {
+            push(tr("fluid.apply"), new Rect(x, by, 60, 18), this::apply).primary(true);
+            x += 66;
+        }
+        // Back to console (brief 14, 6.3): right of the push buttons where it fits, else on the row above.
+        var consoleAt = com.wormzjl.icheme.client.gui.control.ConsoleReturn.console();
+        if (consoleAt != null) {
+            String text = Component.translatable("gui.icheme.control.console.back").getString();
+            var at = com.wormzjl.icheme.client.gui.common.FluidGuiLayout.back(imageWidth, imageHeight, x, imageWidth - 10, font.width(text));
+            push(text, at, () -> com.wormzjl.icheme.network.ControlNetwork.consoleBack(consoleAt))
+                    .setTooltip(Tooltip.create(Component.translatable("gui.icheme.control.console.back.hint")));
+        }
         door.place(leftPos, topPos);
     }
 

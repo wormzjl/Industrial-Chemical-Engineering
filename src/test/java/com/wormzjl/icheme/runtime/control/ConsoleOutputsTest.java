@@ -49,6 +49,11 @@ class ConsoleOutputsTest {
         assertNull(ControlPublication.pickOutputs(cached, sheet, "9,9,9", ""), "a tile the sheet does not draw");
         assertEquals(0, ControlPublication.pickOutputs(new CompoundTag(), sheet, "7", "").size(), "a host with no handle: no row");
         assertEquals(Tag.TAG_COMPOUND, pump.getElementType());
+        // Add controller's list follows the same pick: the tile's hosts, or the member's part's devices.
+        assertEquals(List.of(7L), ControlPublication.pickedDevices(sheet, "7", ""));
+        assertEquals(List.of(11L), ControlPublication.pickedDevices(sheet, "1,2,3", "reflux_pump:0"));
+        assertNull(ControlPublication.pickedDevices(sheet, "1,2,3", "reflux_pump:5"), "a part the tile does not have");
+        assertNull(ControlPublication.pickedDevices(sheet, "", ""));
     }
 
     @Test
