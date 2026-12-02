@@ -1119,6 +1119,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     @Override
     protected void init() {
         layout = ControlColumns.layout(width, height, menu.dcs());
+        // A built-in controller's page opened from a console: its door leaves the row above the footer to Back to console.
+        if (!menu.dcs() && com.wormzjl.icheme.client.gui.control.ConsoleReturn.console() != null && hostedPage()) layout = ControlColumns.backRoom(layout);
         if (menu.dcs()) {
             // A console follows the window in whole faceplate columns (brief 10); its tour reads the frame as a layout.
             frame = DcsColumns.frame(width, height, GuiCanvas.measure(font), T);

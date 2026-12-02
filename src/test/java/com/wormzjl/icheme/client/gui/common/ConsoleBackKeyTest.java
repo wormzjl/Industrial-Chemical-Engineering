@@ -39,8 +39,12 @@ class ConsoleBackKeyTest {
             var machine = List.of(new Rect(10, h - 27, 50, 18), new Rect(66, h - 27, 60, 18), new Rect(132, h - 27, 60, 18));
             gate(FluidGuiLayout.back(w, h, 198, w - 10, M.width(TEXT)), machine, w, h, "machine page " + w + "x" + h);
             // A built-in controller's page: Close and Apply share the row.
-            var hosted = DialogColumns.footer(w, h, 2);
-            gate(FluidGuiLayout.back(w, h, w - 10, w - 10, M.width(TEXT)), hosted, w, h, "built-in controller " + w + "x" + h);
+            // Its page is at most 246 wide; its door, shortened by the row Back takes, ends above the key.
+            var page = ControlColumns.backRoom(ControlColumns.layout(w + 8, h + 8, false));
+            var hosted = new ArrayList<Rect>(DialogColumns.footer(page.width(), page.height(), 2));
+            hosted.addAll(page.areas());
+            gate(FluidGuiLayout.back(page.width(), page.height(), page.width() - 10, page.width() - 10, M.width(TEXT)), hosted, page.width(), page.height(),
+                    "built-in controller in a " + w + "x" + h + " window");
         }
     }
 }

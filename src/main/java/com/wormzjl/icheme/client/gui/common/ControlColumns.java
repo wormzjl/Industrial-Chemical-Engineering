@@ -62,6 +62,16 @@ public final class ControlColumns {
         return new Layout(width, height, split, chooser, areas, width - 14);
     }
 
+    /** The row Back to console takes above a built-in controller's footer (control system brief 14, 6.3). */
+    public static final int BACK_ROOM = 20;
+
+    /** {@code layout} with its door areas {@link #BACK_ROOM} shorter, the row above the footer left for Back to console. */
+    public static Layout backRoom(Layout layout) {
+        var areas = new java.util.ArrayList<Rect>();
+        for (var a : layout.areas()) areas.add(new Rect(a.x(), a.y(), a.w(), Math.max(0, a.h() - BACK_ROOM)));
+        return new Layout(layout.width(), layout.height(), layout.split(), layout.chooser(), List.copyOf(areas), layout.bar());
+    }
+
     public enum Variable {
         UNKNOWN,
         LEVEL,
