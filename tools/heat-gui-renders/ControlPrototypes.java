@@ -482,8 +482,10 @@ public final class ControlPrototypes {
     }
 
     // ---- The DCS's Flowsheet page (owner, 2026-12-02: "something like the simulator flowsheet and you can click each
-    // equipment/instrument to view/change its parameters"). A design sheet: the simulator's own layout and painter draw a
-    // plant, here the bundled crude unit example standing in for the equipment a console's data cables reach. ----
+    // equipment/instrument to view/change its parameters"; "things should be consolidated into the main flowsheet page
+    // whenever possible"). A design sheet: the simulator's own layout and painter draw a plant, here the bundled crude unit
+    // example standing in for the equipment a console's data cables reach. The panel beside the sheet takes the place of the
+    // Loops, Alarms and Equipment pages; Tags and Trends stay as the full table and the full plot. ----
 
     static final com.wormzjl.icheme.client.gui.common.HeatControlColumn.Texts SHEET_TEXTS = (key, a) -> HeatDiagramRender.tr("gui.icheme." + key, a).replace("%%", "%");
 
@@ -497,16 +499,22 @@ public final class ControlPrototypes {
     /** Sheet 16 alone with {@code -Donly=flowsheet}. */
     static void flowsheetSheets(Path out) throws Exception {
         SimulatorPrototypes.both(out, "16-dcs-flowsheet", W, H, (d, s) -> dcsFlowsheet(d, null),
-                "The DCS's Flowsheet page: the equipment and instruments its data cables reach, with what they read now",
+                "The DCS's Flowsheet page, nothing picked: the plant with what it reads now, the alarms and the controllers beside it",
                 List.of("The plant is drawn as the simulator draws a sheet, from what is built: one symbol for each equipment, a line for each pipe run between them. An instrument is a round bubble beside what it reads, a controller a square one, its dashed signal lines from its reading to the valve, machine or heater it moves.",
-                        "Values follow the plant on its schedule, about every 5 seconds. An alarm stands red on its instrument. The wheel zooms and a drag moves the sheet, as in the simulator. The console runs nothing."));
+                        "This page is the console: with nothing picked the panel lists the active alarms and the controllers (a press on a line picks it on the sheet). The find entry picks by ID or name. Only the full table of readings (Tags) and the full plot (Trends) stay pages of their own."));
         SimulatorPrototypes.both(out, "16-dcs-flowsheet-pump", W, H, (d, s) -> dcsFlowsheet(d, "P-101"),
-                "A press on an equipment: its readings and set values beside the sheet (here the crude feed pump)",
-                List.of("One press picks an equipment, an instrument or a controller and shows it in the panel: what it reads, the values a player may set, and who holds them. A change here is queued to the equipment, as a change made standing at it is. Open page shows the equipment's own screen, with a key back to the console.",
-                        "Only equipment the console's data cables reach is drawn and can be changed. A set value a controller holds says so (Held by FIC-0101) and is changed on the controller, one press away."));
-        SimulatorPrototypes.both(out, "16-dcs-flowsheet-464x254", 464, 254, (d, s) -> dcsFlowsheet(d, null),
+                "A press on an equipment: its readings and set values (here the crude feed pump)",
+                List.of("What it reads, the values a player may set, and who holds them. A change here is queued to the equipment, as a change made standing at it is. Open page shows the equipment's own screen (a column's operation page, a converter's page), with a key back to the console.",
+                        "Only equipment the console's data cables reach is drawn and can be changed. A set value a controller holds says so and is changed on the controller, one press away."));
+        SimulatorPrototypes.both(out, "16-dcs-flowsheet-loop", W, H, (d, s) -> dcsFlowsheet(d, "LIC-0107"),
+                "A press on a controller: its faceplate (here the column's level controller)",
+                List.of("The faceplate of the Loops page, in the panel: what it reads, the value it holds, Hand or Auto, what it writes, its status. Open shows the controller's own pages, its form and its program."));
+        SimulatorPrototypes.both(out, "16-dcs-flowsheet-reading", W, H, (d, s) -> dcsFlowsheet(d, "LT-0107"),
+                "A press on an instrument: its reading, who reads it and its trend (here the level in alarm)",
+                List.of("The reading with its quality, where it sits and the controllers that read it. Record keeps its history on the console (up to 8 readings, 2 hours of play, not saved); the panel draws the last 30 minutes, and the Trends page plots the recorded readings together."));
+        SimulatorPrototypes.both(out, "16-dcs-flowsheet-464x254", 464, 254, (d, s) -> dcsFlowsheet(d, "small"),
                 "The same page at 464 by 254: one part of the plant at reading size",
-                List.of("A small window shows the sheet at reading size where the player left it. A drag moves the sheet, the wheel or the keys zoom, and Fit shows the whole plant."));
+                List.of("A small window shows the sheet at reading size where the player left it, and the panel only while something is picked. A drag moves the sheet, the wheel or the keys zoom, and Fit shows the whole plant."));
     }
 
     /**
@@ -517,31 +525,38 @@ public final class ControlPrototypes {
     record Bubble(String letters, String number, String value, int x, int y, int ax, int ay, int tone, boolean controller, int lx, float anchor) {
     }
 
+    /** {@code picked}: null (nothing), an equipment's tag, a controller's or an instrument's ID; "small" for the small window with nothing picked. */
     static void dcsFlowsheet(GuiPrototypes.Door d, String picked) {
         boolean small = d.w < 600;
+        if ("small".equals(picked)) picked = null;
+        boolean pump = "P-101".equals(picked), face = "LIC-0107".equals(picked), reading = "LT-0107".equals(picked);
         d.title("DCS");
         d.name("Control room 1", true);
-        String[] tabs = {"Flowsheet", "Loops", "Tags", "Alarms", "Trends", "Equipment"};
+        String[] tabs = {"Flowsheet", "Tags", "Trends"};
         int tw = Math.min(110, (d.w - 20 - 4 * (tabs.length - 1)) / tabs.length);
         for (int i = 0; i < tabs.length; i++) d.skin.button(d.c, new Rect(10 + i * (tw + 4), 29, tw, 18), tabs[i], i == 0 ? Skin.Press.CURRENT : Skin.Press.REST, false);
-        d.skin.status(d.c, new Rect(10, 59, d.w - 20, 9), d.m.cut(picked == null ? "7 equipment, 4 instruments and 3 controllers on this data network. 1 alarm active: LT-0107 high."
-                : "P-101 Crude feed pump. Running. Its set flow is held by FIC-0101.", d.w - 24), picked == null ? Palette.WARN : Palette.ACCENT);
+        String status = pump ? "P-101 Crude feed pump. Running. Its set flow is held by FIC-0101."
+                : face ? "LIC-0107 holds the column's bottom level through the residue valve. Controlling."
+                : reading ? "LT-0107 Column bottom level. High alarm: 81.0 %, above 80.0 %."
+                : "7 equipment, 4 instruments and 3 controllers on this data network. 1 alarm active: LT-0107 high.";
+        d.skin.status(d.c, new Rect(10, 59, d.w - 20, 9), d.m.cut(status, d.w - 24), pump || face ? Palette.ACCENT : Palette.WARN);
         var c = d.c;
         int top = 72, bottom = d.h - 38;
         var box = new Rect(10, top, d.w - 20, bottom - top);
         var glass = d.skin.well(c, box);
+        boolean panel = !small || picked != null;
         var sheet = plant();
         var layout = com.wormzjl.icheme.client.gui.flowsheet.SheetLayout.of(sheet, d.m);
         var state = new com.wormzjl.icheme.client.gui.flowsheet.SheetState(sheet, null, null, 0, null);
         var view = new com.wormzjl.icheme.client.gui.flowsheet.SheetView();
-        var area = picked == null ? glass : new Rect(glass.x(), glass.y(), glass.w() - PANEL, glass.h());
+        var area = panel ? new Rect(glass.x(), glass.y(), glass.w() - PANEL, glass.h()) : glass;
         view.layout(area);
         var bounds = layout.bounds();
         // Room for the bubbles that stand outside the units' own bounds.
         if (small) view.fit(new Rect(26, -16, 330, 126));
         else view.fit(new Rect(bounds.x(), bounds.y() - 4, bounds.w(), bounds.h() + 34));
         c.clip(glass);
-        var selected = picked == null ? null : new com.wormzjl.icheme.client.gui.flowsheet.SheetGestures.Selection(true, picked);
+        var selected = pump ? new com.wormzjl.icheme.client.gui.flowsheet.SheetGestures.Selection(true, picked) : null;
         com.wormzjl.icheme.client.gui.flowsheet.SheetPainter.draw(c, layout, state, view, selected, null, SHEET_TEXTS);
         var p = new FlowsheetPainter(c, (int) Math.round(view.canvasX(0)), (int) Math.round(view.canvasY(0)), view.zoom(), 1);
         var good = new Look(FlowsheetPainter.BODY, Palette.MUTED, Palette.TEXT);
@@ -571,6 +586,8 @@ public final class ControlPrototypes {
             if (!b.controller()) p.line(p.x(b.ax()), p.y(b.ay()), cx, cy, look.stroke());
             if (b.controller()) p.box(cx - r - 2, cy - r, cx + r + 3, cy + r + 1, look);
             else p.circle(cx, cy, r, look);
+            // The picked bubble's ring, as the sheet rings a picked unit.
+            if ((b.letters() + "-" + b.number()).equals(picked)) c.outline(cx - r - 5, cy - r - 3, 2 * r + 11, 2 * r + 7, Palette.TEXT);
             if (p.labels()) p.label(b.letters(), b.x(), b.y(), .5f, look.text());
             if (numbers) p.label(b.letters() + "-" + b.number(), b.lx(), b.y() - 5, b.anchor(), Palette.MUTED);
             p.label(b.value(), b.lx(), b.y() + (numbers ? 5 : 0), b.anchor(), b.tone() == 2 ? 0xFFFF8A80 : Palette.ACCENT);
@@ -583,28 +600,79 @@ public final class ControlPrototypes {
             p.label("Firing 48 %", 139, 112, .5f, Palette.YELLOW);
         }
         c.unclip();
-        // The simulator's zoom keys in their tray on the glass: out, in, fit.
+        // The simulator's zoom keys in their tray on the glass (out, in, fit), and the find entry at the sheet's right end.
         d.skin.softKeys(c, com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame.zoomTray(glass));
         String[] zoom = {"-", "+", "Fit"};
         var zoomKeys = com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame.zoomKeys(glass);
         for (int i = 0; i < zoom.length; i++) d.skin.softKey(c, zoomKeys.get(i), zoom[i], false);
-        if (picked != null) {
+        if (!small) d.skin.field(c, new Rect(area.right() - 150, glass.y() + 5, 144, 15), "", "Find an ID or a name", false);
+        if (panel) {
             com.wormzjl.icheme.client.gui.flowsheet.SimulatorPage.panel(c, d.skin, glass);
             var r = com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame.panel(glass);
             var rows = new ArrayList<Column.Row>();
-            rows.add(new Column.Line("P-101 Crude feed pump", Palette.TEXT));
-            rows.add(new Column.Group("Readings", "What this equipment's own channels and the instruments on it read now", List.of(
-                    SimulatorPrototypes.meter("Flow rate", "42.0", "kg/s"), SimulatorPrototypes.meter("Suction", "1.20", "bar"),
-                    SimulatorPrototypes.meter("Discharge", "9.60", "bar"), SimulatorPrototypes.meter("Power", "52.0", "kW"))));
-            rows.add(new Column.Group("Set values", "What a player may set on this equipment. A value a controller holds is changed on the controller.", List.of(
-                    new Column.Selector("Run", new Column.Button("off", "Off", true, null, false), new Column.Button("on", "On", true, null, true)),
-                    new Column.Field("flow", "Set flow", "m³/s", null),
-                    new Column.Line("Held by FIC-0101", Palette.MUTED))));
-            rows.add(new Column.Buttons(List.of(new Column.Button("page", "Open page", true, null), new Column.Button("loop", "FIC-0101", true, null))));
-            d.column(rows, r.x() + 7, r.y() + 6, r.w() - 16, Map.of("flow", "0.0500"));
+            Map<String, String> values = Map.of();
+            if (pump) {
+                rows.add(new Column.Line("P-101 Crude feed pump", Palette.TEXT));
+                rows.add(new Column.Group("Readings", "What this equipment's own channels and the instruments on it read now", List.of(
+                        SimulatorPrototypes.meter("Flow rate", "42.0", "kg/s"), SimulatorPrototypes.meter("Suction", "1.20", "bar"),
+                        SimulatorPrototypes.meter("Discharge", "9.60", "bar"), SimulatorPrototypes.meter("Power", "52.0", "kW"))));
+                rows.add(new Column.Group("Set values", "What a player may set on this equipment. A value a controller holds is changed on the controller.", List.of(
+                        new Column.Selector("Run", new Column.Button("off", "Off", true, null, false), new Column.Button("on", "On", true, null, true)),
+                        new Column.Field("flow", "Set flow", "m³/s", null),
+                        new Column.Line("Held by FIC-0101", Palette.MUTED))));
+                rows.add(new Column.Buttons(List.of(new Column.Button("page", "Open page", true, null), new Column.Button("loop", "FIC-0101", true, null))));
+                values = Map.of("flow", "0.0500");
+            } else if (face) {
+                rows.add(new Column.Line("LIC-0107 Bottom level", Palette.TEXT));
+                rows.add(new Column.Group("Loop", "This controller's reading, the value it holds it at, and its switch", List.of(
+                        new Column.Line("LT-0107 Column bottom level", Palette.MUTED),
+                        new Column.Field("target", "Hold at", "%", null),
+                        new Column.Selector("Mode", new Column.Button("hand", "Hand", true, null, false), new Column.Button("auto", "Auto", true, null, true)))));
+                rows.add(new Column.Group("Now", "The last scan", List.of(
+                        SimulatorPrototypes.meter("Reads", "81.0", "%"), SimulatorPrototypes.meter("Output", "3.40", "kg/s"),
+                        new Column.Line("CONTROLLING", Palette.ACCENT))));
+                rows.add(new Column.Buttons(List.of(new Column.Button("open", "Open", true, null), new Column.Button("valve", "LV-0107", true, null))));
+                values = Map.of("target", "60.0");
+            } else if (reading) {
+                rows.add(new Column.Line("LT-0107 Column bottom level", Palette.TEXT));
+                rows.add(new Column.Group("Reading", "What this instrument reads now", List.of(
+                        SimulatorPrototypes.meter("Now", "81.0", "%"),
+                        new Column.Line("Quality: good", Palette.MUTED),
+                        new Column.Line("High alarm above 80.0 %", Palette.WARN),
+                        new Column.Line("On T-101, read by LIC-0107", Palette.MUTED))));
+                rows.add(new Column.Group("Trend", "The last 30 minutes of play time, while this console records the reading", List.of(new Column.Gap(64))));
+                rows.add(new Column.Buttons(List.of(new Column.Button("record", "Recording", true, null), new Column.Button("loop", "LIC-0107", true, null))));
+            } else {
+                rows.add(new Column.Group("Alarms", "The active alarms of this data network. A press picks the instrument on the sheet.", List.of(
+                        new Column.Line("LT-0107 Column bottom", 0xFFFF8A80),
+                        new Column.Line("level high: 81.0 %", Palette.MUTED))));
+                rows.add(new Column.Group("Controllers", "Every controller this console reaches. A press shows its faceplate.", List.of(
+                        new Column.Line("FIC-0101  Auto  42.0 kg/s", Palette.TEXT),
+                        new Column.Line("TIC-0102  Auto  355 °C", Palette.TEXT),
+                        new Column.Line("LIC-0107  Auto  60.0 %", Palette.TEXT))));
+                rows.add(new Column.Group("Recorded", "The readings this console keeps a trend of", List.of(
+                        new Column.Line("LT-0107, TT-0102, FT-0101", Palette.MUTED))));
+            }
+            d.column(rows, r.x() + 7, r.y() + 6, r.w() - 16, values);
+            if (reading) {
+                // The trend's own small glass: the level rising to its alarm over the last 30 minutes, the alarm limit dashed.
+                var plot = d.skin.well(c, new Rect(r.x() + 12, r.y() + 118, r.w() - 26, 56));
+                int n = plot.w() - 2;
+                c.batch(() -> {
+                    for (int x = 0; x < plot.w(); x += 4) c.fill(plot.x() + x, plot.y() + 12, plot.x() + x + 2, plot.y() + 13, Palette.RED);
+                    int last = -1;
+                    for (int i = 0; i < n; i++) {
+                        double t = i / (double) (n - 1), level = 58 + 23 / (1 + Math.exp(-9 * (t - .6))) + 1.2 * Math.sin(i * .45);
+                        int y = plot.bottom() - 3 - (int) Math.round((level - 50) / 36 * (plot.h() - 8));
+                        if (last >= 0) c.vLine(plot.x() + 1 + i, Math.min(last, y) - 1, Math.max(last, y) + 1, Palette.TEAL);
+                        c.fill(plot.x() + 1 + i, y, plot.x() + 2 + i, y + 1, Palette.TEAL);
+                        last = y;
+                    }
+                });
+            }
         }
         if (small) plainFooter(d, false, "Close");
-        else plainFooter(d, true, picked == null ? new String[]{"Close"} : new String[]{"Close", "Apply"});
+        else plainFooter(d, true, pump || face ? new String[]{"Close", "Apply"} : new String[]{"Close"});
     }
 
     static void dcsTrends(GuiPrototypes.Door d) {

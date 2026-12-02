@@ -695,6 +695,20 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   *Candidate*, to read before the brief: the streams from `PhysicalFluidTopology`'s nodes and links with the
   pipe devices contracted; a device menu valid from a console (today's menus are valid at the block).
 
+- 2026-12-02, 12:21: owner, "Yes, write brief", then "things should be consolidated into the main flowsheet
+  page whenever possible". Sheet 16 redrawn so (five images: nothing picked, an equipment, a controller, an
+  instrument with its trend, a small window): Flowsheet is the console's main page; the panel beside the sheet
+  takes the place of the Loops, Alarms and Equipment pages (a controller's faceplate, the alarm list, a column's
+  and a converter's Open page), a find entry picks by ID or name, and only the full table (Tags) and the full plot
+  (Trends) stay tabs. It removes three tabs brief 10 built; their builders are reused in the panel. Brief 13
+  written (`tmp/control-briefs/BRIEF-13.md`, Opus high, after briefs 11 and 12): the plant sheet on the server
+  from the compiled network, the page, the places fact. *Read* for it: `TopologyCompiler.compile` folds a plain
+  pipe of two links into a run and keeps every other device and every tee, so the compiled network's nodes and
+  pipes are already the sheet's tiles and streams; `SheetLayout` takes a unit's ports from its simulator model and
+  its symbol from the sizing's fixed type, and draws a unit it cannot place as a placeholder box. *Candidate*,
+  the brief's step 1: each model's port ids, a built column's design door on the server, the kinds with no
+  simulator model. Brief 14 (an equipment's own screen from the console, set values in the panel) is not written.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
