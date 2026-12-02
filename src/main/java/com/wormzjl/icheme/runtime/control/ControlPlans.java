@@ -227,6 +227,33 @@ final class ControlPlans {
         return ControlOutput.of(unit, output.kind(), output.index());
     }
 
+    /**
+     * {@code saved} with each of a column's plans {@code plans} in place (brief 17, 4.2), by key ({@link #columnKey}). Throws
+     * {@link IllegalArgumentException} where the set points refuse a planned value: one they do not hold, or one {@code Setpoints}
+     * refuses, or a pumparound's duty of the other sign than its saved one (a cooler never turns heater).
+     */
+    static com.wormzjl.icheme.science.plant.column.Setpoints planned(com.wormzjl.icheme.science.plant.column.Setpoints saved, Map<ControlOutput, Double> plans) {
+        var out = saved;
+        for (var e : plans.entrySet()) {
+            int j = e.getKey().index() - 1;
+            double v = e.getValue();
+            out = switch (e.getKey().kind()) {
+                case COLUMN_CONDENSER -> out.withCondenserTemperature(v);
+                case COLUMN_REFLUX -> out.withRefluxRatio(v);
+                case COLUMN_REBOILER -> out.withReboilerPerFeed(v);
+                case COLUMN_STEAM -> out.withSteamPerFeed(j, v);
+                case COLUMN_DRAW -> out.withDrawPerFeed(j, v);
+                case COLUMN_PUMPAROUND -> {
+                    if (j >= 0 && j < saved.pumparoundsPerFeed().length && Math.signum(v) != Math.signum(saved.pumparoundsPerFeed()[j]))
+                        throw new IllegalArgumentException("pumparound " + (j + 1) + " planned at the other sign of its saved duty");
+                    yield out.withPumparoundPerFeed(j, v);
+                }
+                default -> throw new IllegalArgumentException("No column set point " + e.getKey().kind());
+            };
+        }
+        return out;
+    }
+
     /** A condenser temperature's band, K (brief 17 section 2, item 1: the owner's 1 K). */
     static final double CONDENSER_BAND = 1;
     /** A reflux ratio's, a reboiler duty's and a side draw's band, a share of the value in force (section 2, item 1: 2 %). */

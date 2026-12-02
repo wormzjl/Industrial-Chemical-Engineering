@@ -244,6 +244,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         });
         // A control loop's planned column feed (W6.3): the control service's last cadence; the cycle takes it below the set rate.
         columns.feedPlans(unit->controls==null?Double.NaN:controls.columnFeed(unit));
+        // A control loop's planned column set points (brief 17): the control service's last cadence, read at the cycle.
+        columns.setPlans((unit,saved)->controls==null?null:controls.columnSetpoints(unit,saved));
         health=new MachineHealth(topology,registry::owner,runtime.coordinator(),id->MachineHealth.tracked(topology.active().get(id))
                 || MachineHealth.turbineFuel(topology.active().get(id)) && shafts.primeMovers().gasTurbineFuel(id),this::moverInForce,IChemE::wearSettings,IChemE::integritySettings);shafts.health(health);
         // The walls of constructed equipment (batch 2026-11-16-fouling-corrosion, WP2): booked at the health's cadence.
@@ -1507,6 +1509,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         owned();for(var u:topology.columns().values())if(u.master().equals(master))return u;
         return null;
     }
+    /** Column unit {@code unit}, or null (control system brief 17: a set point plan's saved set points). */
+    public @org.jetbrains.annotations.Nullable ColumnUnit columnUnit(long unit){owned();return topology.column(unit);}
     /**
      * Starts the column {@code request} names (plan 4.1), one queued ledger event: every device inside its boundary valves
      * (reached from its nozzles' pipe blocks without crossing a valve) is held by its column unit, and a port stands inside

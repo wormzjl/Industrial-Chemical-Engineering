@@ -166,14 +166,20 @@ public final class ControlService {
 
     /**
      * Running column unit {@code unit}'s saved set points, null for none (control system brief 17: what a first write of its
-     * set point is compared with), found through the column hosts.
+     * set point is compared with).
      */
     private com.wormzjl.icheme.science.plant.column.Setpoints savedSetpoints(long unit) {
-        for (var master : hosts.columnMasters()) {
-            var column = world.column(master);
-            if (column != null && column.id() == unit) return column.running() ? column.setpoints() : null;
-        }
-        return null;
+        var column = world.columnUnit(unit);
+        return column != null && column.running() ? column.setpoints() : null;
+    }
+
+    /**
+     * Column unit {@code unit}'s set points with the plans the controllers hold for it at the last cadence in place (brief 17),
+     * from its saved {@code saved}; null for no plan. Throws {@link IllegalArgumentException} where the set points refuse a plan.
+     */
+    public com.wormzjl.icheme.science.plant.column.Setpoints columnSetpoints(long unit, com.wormzjl.icheme.science.plant.column.Setpoints saved) {
+        var p = plans.columnPlans(unit);
+        return p.isEmpty() ? null : ControlPlans.planned(saved, p);
     }
 
     /** A controller's name on the operator's screens ({@link ControlPublication#name}). */

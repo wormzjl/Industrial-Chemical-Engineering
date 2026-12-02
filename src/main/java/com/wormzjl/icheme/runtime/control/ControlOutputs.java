@@ -34,17 +34,18 @@ final class ControlOutputs {
         var master = hosts.columnMaster(host);
         long unit = world.columnLoop(host, master);
         return channels(host, device, refluxes, unit != 0,
-                served && world.controlReserved(host), device != null && world.shafts().unitOf(host), sets(world, record, master));
+                served && world.controlReserved(host), device != null && world.shafts().unitOf(host), sets(world, record, master, unit));
     }
 
     /**
      * The set points host {@code host} offers beside its devices' (control system brief 17, 4.1): a running column's, the
-     * column whose host it is ({@code master}, null for none: a feed valve offers the feed only); a converter's on its vessel; a desalter's on a vessel with its
-     * built-in valves.
+     * column whose host it is ({@code master}, null for none) or whose feed valve it is ({@code unit}, 0 for none); a
+     * converter's on its vessel; a desalter's on a vessel with its built-in valves.
      */
     private static Sets sets(FluidWorldAuthority world, com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration record,
-                             PhysicalFluidTopology.Position master) {
-        var column = master == null ? null : world.column(master);
+                             PhysicalFluidTopology.Position master, long unit) {
+        // A column's host (its master) or its feed valve (the column loop's unit): both offer its set points (brief 17, step 3).
+        var column = master != null ? world.column(master) : unit != 0 ? world.columnUnit(unit) : null;
         long host = record == null ? 0 : record.device().id();
         return new Sets(column != null && column.running() ? column.setpoints() : null,
                 host != 0 && world.converters().unit(host) != null, record != null && record.spec().desalterControls());
@@ -72,7 +73,7 @@ final class ControlOutputs {
         var master = hosts.columnMaster(host);
         long unit = world.columnLoop(host, master);
         return channels(host, device, device.stillPot() && world.stills().refluxes(host), unit != 0,
-                false, world.shafts().unitOf(host), sets(world, record, master));
+                false, world.shafts().unitOf(host), sets(world, record, master, unit));
     }
 
     /**

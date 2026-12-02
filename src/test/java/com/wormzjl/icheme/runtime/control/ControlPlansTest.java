@@ -2,6 +2,7 @@ package com.wormzjl.icheme.runtime.control;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 
@@ -250,5 +251,24 @@ class ControlPlansTest {
         assertEquals(false, ControlPlans.outsideBand(ControlOutput.Kind.COLUMN_DRAW, .305, .3));
         assertEquals(true, ControlPlans.outsideBand(ControlOutput.Kind.COLUMN_DRAW, .307, .3));
         assertEquals(true, ControlPlans.outsideBand(ControlOutput.Kind.COLUMN_STEAM, .01, 0), "from no steam any steam moves");
+    }
+
+    /** 4.2 (step 3): the column's set points with its plans in place; a plan they cannot hold is refused, never taken. */
+    @Test
+    void aColumnsPlansStandInItsSavedSetPoints() {
+        var planned = ControlPlans.planned(SAVED, Map.of(
+                ControlOutput.of(UNIT, ControlOutput.Kind.COLUMN_CONDENSER), 330.,
+                ControlOutput.of(UNIT, ControlOutput.Kind.COLUMN_REFLUX), 3.,
+                ControlOutput.of(UNIT, ControlOutput.Kind.COLUMN_REBOILER), 6e4,
+                ControlOutput.of(UNIT, ControlOutput.Kind.COLUMN_STEAM, 2), .25,
+                ControlOutput.of(UNIT, ControlOutput.Kind.COLUMN_DRAW, 1), .35,
+                ControlOutput.of(UNIT, ControlOutput.Kind.COLUMN_PUMPAROUND, 1), -5e4));
+        assertEquals(new com.wormzjl.icheme.science.plant.column.Setpoints(10, 10, 330, 3, 6e4, new double[]{.1, .25}, new double[]{.35}, new double[]{-5e4}), planned);
+        assertEquals(new com.wormzjl.icheme.science.plant.column.Setpoints(10, 10, 320, 2, 5e4, new double[]{.1, .2}, new double[]{.3}, new double[]{-4e4}), SAVED,
+                "the saved set points do not change");
+        assertThrows(IllegalArgumentException.class, () -> ControlPlans.planned(SAVED, Map.of(ControlOutput.of(UNIT, ControlOutput.Kind.COLUMN_PUMPAROUND, 1), 4e4)),
+                "a cooling pumparound planned to heat");
+        assertThrows(IllegalArgumentException.class, () -> ControlPlans.planned(SAVED, Map.of(ControlOutput.of(UNIT, ControlOutput.Kind.COLUMN_DRAW, 2), .1)),
+                "a draw the set points do not hold");
     }
 }
