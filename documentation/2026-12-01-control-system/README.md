@@ -849,6 +849,12 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   that is not COMPLETE still lists its stored report's units, drawn as their own tiles through its cable; its
   footprint serves its sensors the same way. *Measured*: PlantSheetTest, ControlSystemTest, PlantGesturesTest and
   PlantSourcesTest pass.
+- 2026-12-02: brief 14 step 1 (reading). *Read*: `recover` hands items over (`Placement.recoverFilter` queues a
+  `Recovery` for the player, `FluidWorldAuthority.deliverRecoveries` puts a `RecoveredSolidsItem` in their inventory),
+  so it takes the "Stand at the equipment" refusal with `stillFuel`; no other handler of `FluidNetwork` or
+  `MachineNetwork` moves items (`GaugeMenu` and `PipelineToolMenu` do, but no page opens them). The client's hosted
+  menu has `host` 0, so its `stillValid` and `canEdit` take the box branch and answer false; no client code calls
+  either (the screen's rights come from the view), so the hosted reach is the server menu's alone. The design stands.
 
 ## Code areas (to change)
 
