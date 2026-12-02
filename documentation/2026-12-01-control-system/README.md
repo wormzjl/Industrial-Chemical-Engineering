@@ -957,6 +957,16 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   size holds one fixed energy capacity: the player chooses the size, never the capacity by itself. Not given,
   the main thread's to propose with numbers in the substation's brief: each size's capacity and rated power.
 
+- 2026-12-02, 20:03: owner: **"do the substation model here"**. The main thread drew the substation from real
+  references (a substation transformer, container battery storage, open capacitor racks, a compact secondary
+  substation's kiosk): a switchgear kiosk with one FE gland a power terminal, an oil-filled transformer in its
+  bund, and the buffer in three looks for the owner's pick (A battery cabinets, B capacitor racks, C an
+  electrical house), at 1, 40 and 630 MW. Proposed with it: eight sizes from 1 to 630 MW, 2 to 8 terminals, 60 s
+  of rated power as each size's fixed capacity. On the branch `claude/control-substation-model` (`929e31dfb`),
+  not on the batch branch: the kind is registered only as far as the drawings need, and only `compileJava` ran.
+  The references, the options, the size table and what is not done are in `SUBSTATION_LOOK_REVIEW.md` on that
+  branch.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
