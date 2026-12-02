@@ -49,8 +49,13 @@ q the fourth root of the power in MW: 1.5 m long at 1 MW, 7.5 m at 630 MW).
 | 630 MW | 21 x 9 x 8.1 | 3,915 |
 
 Views: `tmp/substation-model/final-front.png`, `final-back.png`, `final-ortho.png` (the game's sprites and the
-default paint; `tools/equipment-drawings/textured.py` on the scenes `SUBSTATION_SMALLEST`, `SUBSTATION_6MW`,
-`SUBSTATION_40MW`, `SUBSTATION_LARGEST`).
+default paint; `tools/equipment-drawings/textured.py`), and every size at one scale, 42 px a metre:
+`lineup-iso.png`, `lineup-iso-back.png`. The scenes are one a size: `SUBSTATION_SMALLEST`, `_2_5MW`, `_6MW`, `_16MW`,
+`_40MW`, `_100MW`, `_250MW`, `SUBSTATION_LARGEST`.
+
+Owner, 2026-12-02, on the sheet that showed only 1, 6.3, 40 and 630 MW: "jump from 40 to 630 is too sharp". The
+sheet had left out 100 and 250 MW; the line-up of all eight was sent in answer. Polygons at 2.5, 16, 100 and
+250 MW: 1,623; 2,021; 2,651; 3,452.
 
 New sprites (`tools/pbr-textures/family_textures.py`): `porcelain` (brown glazed, small sheds 125 mm apart, tiled,
 never painted), `battery_door` and `switchgear_panel` (body paint, each stretched once over its door).
