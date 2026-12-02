@@ -712,6 +712,21 @@ final class ControlHosts {
         return world.controlReserved(host) ? "reserved" : "";
     }
 
+    /**
+     * Who works host {@code host}'s handles where no controller holds them (brief 14, 6.4): {@code column} where a running column
+     * works it (its boundary valve, a member it reserves), {@code ratio} where a heat side's ratio does (its RATIO mode, a feed
+     * asked of its exchanger's lines), else "" (its own setting acts).
+     */
+    String workedBy(long host) {
+        if (world.columnBoundary(host)) return "column";
+        if (!world.controlReserved(host)) return "";
+        var r = world.registrations().get(host);
+        var heat = r == null ? null : r.device().heat();
+        if (heat != null && (heat.control().mode() == com.wormzjl.icheme.runtime.fluid.HeatUnit.Mode.RATIO
+                || world.asked(host) == com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.FEED)) return "ratio";
+        return "column";
+    }
+
     /** The data port registered for an equipment host, or null. */
     DataPort port(long host) {
         return equipmentPorts.get(host);

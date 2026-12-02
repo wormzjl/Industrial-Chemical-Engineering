@@ -312,6 +312,24 @@ public final class ControlNetwork {
         }
     }
 
+    /** A console's Add controller (control system brief 14, 6.4): drawn host {@code host}'s own controller; a refusal answers {@code sequence}. */
+    public record ConsoleController(int menu, long sequence, long host) implements CustomPacketPayload {
+        public static final Type<ConsoleController> TYPE = ControlNetwork.type("control_console_controller");
+        public static final StreamCodec<RegistryFriendlyByteBuf, ConsoleController> CODEC =
+                StreamCodec.of(
+                        (b, p) -> {
+                            b.writeVarInt(p.menu);
+                            b.writeVarLong(p.sequence);
+                            b.writeVarLong(p.host);
+                        },
+                        b -> new ConsoleController(b.readVarInt(), b.readVarLong(), b.readVarLong()));
+
+        @Override
+        public Type<ConsoleController> type() {
+            return TYPE;
+        }
+    }
+
     /** Back to the console at {@code console} from a page Open page opened (control system brief 14, 6.3). */
     public record ConsoleBack(BlockPos console) implements CustomPacketPayload {
         public static final Type<ConsoleBack> TYPE = ControlNetwork.type("control_console_back");
@@ -512,6 +530,17 @@ public final class ControlNetwork {
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().consoleOpen(player, menu, p.sequence, p.tile, p.part));
                 });
         r.playToServer(
+                ConsoleController.TYPE,
+                ConsoleController.CODEC,
+                (p, c) -> {
+                    if (c.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof ControlPanelMenu menu
+                            && menu.containerId == p.menu
+                            && menu.dcs()
+                            && menu.stillValid(player))
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().consoleController(menu, p.sequence, p.host));
+                });
+        r.playToServer(
                 ConsoleBack.TYPE,
                 ConsoleBack.CODEC,
                 (p, c) -> {
@@ -694,6 +723,11 @@ public final class ControlNetwork {
     /** A console's Open page (brief 14): tile {@code tile}'s own page, or its part {@code part}'s. */
     public static void consoleOpen(int menu, long sequence, String tile, String part) {
         PacketDistributor.sendToServer(new ConsoleOpen(menu, sequence, tile, part));
+    }
+
+    /** A console's Add controller (brief 14): drawn host {@code host}'s own controller. */
+    public static void consoleController(int menu, long sequence, long host) {
+        PacketDistributor.sendToServer(new ConsoleController(menu, sequence, host));
     }
 
     /** Back to the console at {@code console} (brief 14). */

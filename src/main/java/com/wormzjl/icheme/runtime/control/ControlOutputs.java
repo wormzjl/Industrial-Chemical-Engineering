@@ -35,6 +35,21 @@ final class ControlOutputs {
     }
 
     /**
+     * The handles host {@code host} has, whoever works them (brief 14, 6.4: the console's Outputs): as {@link #channels(FluidWorldAuthority,
+     * ControlHosts, long)}, but a heat side or an in-line mover a column or a ratio works still lists its handles.
+     */
+    static List<ControlOutput> offered(FluidWorldAuthority world, ControlHosts hosts, long host) {
+        var record = world.registrations().get(host);
+        if (record == null) {
+            var unit = world.shafts().unit(host);
+            return unit != null ? drive(host, unit.kind()) : List.of();
+        }
+        var device = record.device();
+        return channels(host, device, device.stillPot() && world.stills().refluxes(host), world.columnLoop(host, hosts.columnMaster(host)) != 0,
+                false, world.shafts().unitOf(host));
+    }
+
+    /**
      * The handles of shaft unit {@code host} of kind {@code kind} (brief 8): a driver's run and set speed (a motor, a creative
      * motor, a steam turbine, a combustion engine, a gas turbine), and a motor's and a creative motor's casing flow and
      * discharge pressure; a generator's run and power; none for a shaft, a gearbox, a casing or a Create coupling.

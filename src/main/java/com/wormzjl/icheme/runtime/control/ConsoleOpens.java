@@ -50,6 +50,29 @@ public final class ConsoleOpens {
         return new Target(tile.hosts().getFirst(), null);
     }
 
+    /** The refusals of Add controller. */
+    public static final String NOT_EDITOR = "control.console.not_editor", NO_CONTROLLER = "control.console.no_controller";
+
+    /**
+     * The refusal of Add controller on host {@code host} (brief 14, 6.4), checked as Open page is: one of a drawn tile's hosts or a
+     * drawn part's devices, an editor's press ({@code editor}), a host that may hold a controller ({@code hostable}); else null.
+     */
+    public static @Nullable String controller(@Nullable PlantSheet sheet, long host, boolean editor, boolean hostable) {
+        if (!drawn(sheet, host)) return GONE;
+        if (!editor) return NOT_EDITOR;
+        return hostable ? null : NO_CONTROLLER;
+    }
+
+    /** Whether {@code host} is one of {@code sheet}'s tiles' hosts or parts' devices. */
+    static boolean drawn(@Nullable PlantSheet sheet, long host) {
+        if (sheet == null || host <= 0) return false;
+        for (var t : sheet.tiles()) {
+            if (t.hosts().contains(host)) return true;
+            for (var p : t.parts()) if (p.devices().contains(host)) return true;
+        }
+        return false;
+    }
+
     /** The refusal of a page at a place: another dimension or an unloaded cell; else null. */
     public static @Nullable String place(boolean sameDimension, boolean loaded) {
         return sameDimension && loaded ? null : UNLOADED;

@@ -4262,6 +4262,8 @@
   "gui.icheme.control.console.gone": "It is no longer there.",
   "gui.icheme.control.console.no_page": "It has no page of its own here.",
   "gui.icheme.control.console.too_far": "Too far from the console.",
+  "gui.icheme.control.console.not_editor": "Only an editor adds a controller.",
+  "gui.icheme.control.console.no_controller": "It cannot hold a controller of its own.",
   "gui.icheme.control.flowsheet.more": "and %s more",
   "gui.icheme.control.flowsheet.part_of": "Part of %s",
   "gui.icheme.control.flowsheet.unit_of": "Unit %s of %s",

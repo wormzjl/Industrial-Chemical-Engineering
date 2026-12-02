@@ -118,6 +118,59 @@ final class ControlPublication {
         return list;
     }
 
+    /**
+     * The Outputs rows of handles {@code offered} (brief 14, 6.4): each its {@code kind}, and its {@code word}: {@code held} with
+     * the holder's bubble key ({@code holder}, its id) and ID ({@code holderId}, by {@code names}); else {@code worked} (column,
+     * ratio) where something works it; else {@code hand} (its own setting acts).
+     */
+    static ListTag outputRows(List<ControlOutput> offered, Map<ControlService.Claim, ControlFacts.Panel> holders,
+                              java.util.function.Function<ControlFacts.Panel, String> names, String worked) {
+        var list = new ListTag();
+        for (var output : offered) {
+            var tag = new CompoundTag();
+            tag.putString("kind", output.kind().name());
+            var holder = holders.get(ControlService.Claim.of(output));
+            if (holder != null) {
+                tag.putString("word", "held");
+                tag.putString("holder", holder.id().toString());
+                tag.putString("holderId", names.apply(holder));
+            } else tag.putString("word", worked == null || worked.isEmpty() ? "hand" : worked);
+            list.add(tag);
+        }
+        return list;
+    }
+
+    /**
+     * The picked equipment's Outputs rows from the cached {@code hostOutputs} (brief 14): tile {@code key}'s hosts', or its part
+     * {@code slot}'s devices'; null with nothing picked or a tile the sheet does not draw.
+     */
+    static @Nullable ListTag pickOutputs(CompoundTag hostOutputs, @Nullable PlantSheet sheet, String key, String slot) {
+        if (sheet == null || key == null || key.isEmpty()) return null;
+        for (var t : sheet.tiles()) {
+            if (!t.key().equals(key)) continue;
+            List<Long> devices = t.hosts();
+            if (slot != null && !slot.isEmpty()) {
+                devices = null;
+                for (var p : t.parts()) if ((p.part() + ":" + p.index()).equals(slot)) devices = p.devices();
+                if (devices == null) return null;
+            }
+            var out = new ListTag();
+            for (long h : devices)
+                for (var row : hostOutputs.getList(Long.toString(h), Tag.TAG_COMPOUND)) {
+                    var copy = ((CompoundTag) row).copy();
+                    copy.putLong("host", h);
+                    out.add(copy);
+                }
+            return out;
+        }
+        return null;
+    }
+
+    /** A controller's ID as its bubble shows it: a built-in controller's its host's label, a box's {@link #controllerId}. */
+    String bubbleId(ControlFacts.Panel p) {
+        return p.hosted() ? label(p.host()) : controllerId(p.id());
+    }
+
     /** Who holds handle {@code output}: {@code holder} null HAND, its host's own built-in controller AUTO, else REMOTE. */
     static String mode(ControlOutput output, ControlFacts.Panel holder) {
         if (holder == null) return "HAND";
@@ -321,6 +374,9 @@ final class ControlPublication {
                 var picked = PlantReadings.of(cached.sheet(), menu.pickTile(), menu.pickSlot(), root.getList("tags", Tag.TAG_COMPOUND));
                 if (picked != null) view.put("pickReadings", picked);
             }
+            // Who holds each value a controller may set on it (brief 14, 6.4), from the cached rows, while one is picked.
+            var outputs = pickOutputs(root.getCompound("hostOutputs"), cached.sheet(), menu.pickTile(), menu.pickSlot());
+            if (outputs != null) view.put("pickOutputs", outputs);
         }
         // A console's Tags page (brief 10): filtered and paged here from the cached list, only while the page is shown, or while
         // the Trends page's reading picker, which is the Tags table, is open (brief 11).
@@ -685,6 +741,18 @@ final class ControlPublication {
             root.put("plant", sheet.save());
             // What the cached sheet does not hold, each publication: the movers' state words and the structures' names.
             root.put("tileWords", PlantSources.words(world, hosts, sheet));
+            // Who holds each handle of every drawn host (brief 14, 6.4), so a replay reads the picked equipment's from the cache.
+            var hostOutputs = new CompoundTag();
+            for (var t : sheet.tiles()) {
+                var drawn = new ArrayList<>(t.hosts());
+                for (var part : t.parts()) drawn.addAll(part.devices());
+                for (long h : drawn) {
+                    if (hostOutputs.contains(Long.toString(h))) continue;
+                    var offered = ControlOutputs.offered(world, hosts, h);
+                    if (!offered.isEmpty()) hostOutputs.put(Long.toString(h), outputRows(offered, holders, this::bubbleId, hosts.workedBy(h)));
+                }
+            }
+            root.put("hostOutputs", hostOutputs);
             // The drawn instruments' values, every publication.
             var values = new ListTag();
             for (var b : sheet.bubbles()) {
