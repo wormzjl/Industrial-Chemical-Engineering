@@ -273,14 +273,18 @@ final class ControlPublication {
 
     private static CompoundTag pageView(ControlPanelMenu menu, Published cached) {
         var root = cached.view();
-        var view = without(root, "controllers", "tags", "trendInfo");
+        var view = without(root, "controllers", "tags", "trendInfo", "trendRevision");
         // A console's Tags page (brief 10): filtered and paged here from the cached list, only while the page is shown, or while
         // the Trends page's reading picker, which is the Tags table, is open (brief 11).
         if (menu.dcs() && (menu.dcsTab() == DcsView.Tab.TAGS || menu.dcsTab() == DcsView.Tab.TRENDS && menu.picking()))
             DcsView.page(view, root.getList("tags", Tag.TAG_COMPOUND), menu.tagKind(), menu.tagFind(), menu.tagPage());
         // Its Trends page (brief 11): the chosen readings' points over the menu's span, from the histories cached at the cadence.
         if (menu.dcs() && menu.dcsTab() == DcsView.Tab.TRENDS)
-            view.put("trends", DcsView.trends(root.getList("trendInfo", Tag.TAG_COMPOUND), cached.history(), cached.trendTick(), menu.trendSpan()));
+        {
+            var trends = DcsView.trends(root.getList("trendInfo", Tag.TAG_COMPOUND), cached.history(), cached.trendTick(), menu.trendSpan());
+            trends.putLong("revision", root.getLong("trendRevision"));
+            view.put("trends", trends);
+        }
         var controllers = root.getList("controllers", Tag.TAG_COMPOUND);
         int pageCount = pageCount(controllers, 32);
         view.putInt("controllerPages", pageCount);
@@ -472,6 +476,8 @@ final class ControlPublication {
         // Who reads each tag, for a console's Tags page (brief 10): once a snapshot, from the facts.
         var readBy = station.dcs() ? DcsView.readBy(facts.panels(), this::name) : Map.<UUID, List<String>>of();
         if (station.dcs() && !station.trends().isEmpty()) root.put("trendInfo", trendInfo(station, sensors, readings));
+        // The console's revision, the base of its Trends page's edit (brief 11).
+        if (station.dcs()) root.putLong("trendRevision", station.revision());
         for (var p : visible) {
             // A box's saved record: its settings and, where it holds one, its program's saved form ("program").
             var row = p.save();

@@ -503,7 +503,8 @@ class DcsColumnsTest {
                 var table = DcsColumns.trendTable(pens(plotted, plotted == 8), -1, "empty", DcsColumns.tableWidth(area.w()), M, texts);
                 for (boolean editor : new boolean[]{true, false}) {
                     int plot = DcsColumns.plotHeight(f.height());
-                    var rows = DcsColumns.trends(1, plotted, plotted > 0, editor, table, plot, area.w(), M, texts);
+                    var rows = DcsColumns.trends(DcsColumns.trendStatus(plotted, 1, texts), Palette.MUTED, 1, plotted, plotted > 0, editor, table, plot, area.w(), M, texts);
+                    assertEquals(DcsColumns.trendStatus(plotted, 1, texts), ((Column.Paragraph) rows.getFirst()).text(), at + ": the status first");
                     var column = Column.place(rows, area.x(), area.y(), area.w(), M, Column.Metrics.COMPACT);
                     gate(column, at);
                     var keys = widgets(List.of(column));

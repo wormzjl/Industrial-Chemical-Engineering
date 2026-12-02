@@ -4183,6 +4183,7 @@
   "gui.icheme.control.dcs.trends.back.hint": "Back to the plot without choosing a reading.",
   "gui.icheme.control.dcs.trends.empty.editor": "No readings on the plot. Press Add a reading to choose one.",
   "gui.icheme.control.dcs.trends.empty.reader": "No readings on the plot.",
+  "gui.icheme.control.dcs.trends.gone": "No longer on this console's data network",
   "gui.icheme.control.dcs.tab.trends.hint": "Up to eight readings of this console's data network plotted over the last 5 minutes, 30 minutes or 2 hours.",
   "gui.icheme.control.dcs.tab.equipment": "Equipment",
   "gui.icheme.control.dcs.tab.equipment.hint": "The columns and converters this console reaches, with their pages.",

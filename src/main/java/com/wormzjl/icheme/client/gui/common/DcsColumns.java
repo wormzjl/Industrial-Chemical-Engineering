@@ -568,13 +568,14 @@ public final class DcsColumns {
     }
 
     /**
-     * The Trends page's rows, {@code width} wide: the span keys ({@code trends:span:<ordinal>}, display keys, the shown one
+     * The Trends page's rows, {@code width} wide: its status ({@code status}, in {@code tone}: how many readings it plots over
+     * which span, or the answer to the last edit), the span keys ({@code trends:span:<ordinal>}, display keys, the shown one
      * latched) and, for an editor, "Add a reading" ({@code trends:add}, off with its reason at {@code plotted} = 8) and
      * "Remove" ({@code trends:remove}, on where a row is pressed, {@code selected}); then a gap {@code plotHeight} high where the
      * screen draws the plot on the glass, and a gap where it draws the table ({@code table} built {@link #tableWidth} wide).
      */
-    public static List<Column.Row> trends(int span, int plotted, boolean selected, boolean editor, Table table, int plotHeight, int width,
-                                          Measure m, HeatControlColumn.Texts t) {
+    public static List<Column.Row> trends(String status, int tone, int span, int plotted, boolean selected, boolean editor, Table table, int plotHeight,
+                                          int width, Measure m, HeatControlColumn.Texts t) {
         var keys = new ArrayList<Column.Button>();
         for (int i = 0; i < SPAN_SECONDS.size(); i++) {
             String text = com.wormzjl.icheme.client.gui.control.TrendPlot.duration(SPAN_SECONDS.get(i), t);
@@ -587,7 +588,9 @@ public final class DcsColumns {
             keys.add(new Column.Button("trends:remove", t.get("control.dcs.trends.remove"), selected,
                     t.get(selected ? "control.dcs.trends.remove.hint" : "control.dcs.trends.remove.none")));
         }
-        var rows = new ArrayList<>(keyRows(keys, width, m));
+        var rows = new ArrayList<Column.Row>();
+        rows.add(new Column.Paragraph(status, tone, null));
+        rows.addAll(keyRows(keys, width, m));
         rows.add(new Column.Gap(plotHeight + WELL_H));
         rows.add(new Column.Gap(table.height() + WELL_H));
         return List.copyOf(rows);
