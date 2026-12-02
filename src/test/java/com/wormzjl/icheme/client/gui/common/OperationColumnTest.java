@@ -156,7 +156,8 @@ public class OperationColumnTest {
                 out.add(new OperationColumn.Input(OperationView.idle(Phase.STOPPED, "STOPPED", s, true), false, u));
                 out.add(new OperationColumn.Input(loaded(s), false, u));
                 out.add(new OperationColumn.Input(stopped(s), false, u));
-                out.add(new OperationColumn.Input(OperationView.idle(Phase.NOT_READY, "a vacuum column cannot run yet", s), false, u));                // Brief 17: every set point a controller may hold, held at its saved value, for an editor and a reader.
+                out.add(new OperationColumn.Input(OperationView.idle(Phase.NOT_READY, "a vacuum column cannot run yet", s), false, u));
+                // Brief 17: every set point a controller may hold, held at its saved value, for an editor and a reader.
                 out.add(new OperationColumn.Input(running(s, Phase.RUNNING).withHeld(heldAtSaved(s)), false, u));
                 out.add(new OperationColumn.Input(OperationView.idle(Phase.NOT_READY, "a vacuum column cannot run yet", s).withHeld(heldAtSaved(s)), false, u));
 
@@ -209,16 +210,16 @@ public class OperationColumnTest {
         var fields = ((Column.Group) rows.getFirst()).rows();
         for (int i = 0; i < fields.size(); i++) {
             var row = column.rows().get(i + 1);
-            var box = row.slots().values().iterator().next();
             assertTrue(row.rect().inside(column.bounds()));
-            assertTrue(box.inside(row.rect()));
-            assertEquals(Column.BOX, box.w());
-            assertEquals(boxX, box.x(), "the values line up down the panel");
             // A controller's line under an entry (brief 17): its text inside its row, no box of its own.
             if (fields.get(i) instanceof Column.Paragraph) {
                 for (var text : row.texts()) assertTrue(M.width(text) <= row.rect().w(), "text outside row: " + text);
                 continue;
             }
+            var box = row.slots().values().iterator().next();
+            assertTrue(box.inside(row.rect()));
+            assertEquals(Column.BOX, box.w());
+            assertEquals(boxX, box.x(), "the values line up down the panel");
             String expectedUnit = fields.get(i) instanceof Column.Field field ? field.unit() : ((Column.Reading) fields.get(i)).unit();
             assertEquals(expectedUnit, row.texts().getLast(), "the unit stays after the value");
             assertTrue(M.width(expectedUnit) <= row.rect().right() - box.right() - 3);
@@ -348,9 +349,14 @@ public class OperationColumnTest {
                 "the value in force, in the client's units");
         var reader = new OperationColumn.Input(OperationView.idle(Phase.NOT_READY, "a vacuum column cannot run yet", s).withHeld(Map.of("reflux", s.refluxRatio())), false, u);
         assertInstanceOf(Column.Paragraph.class, settings(reader, t).rows().get(3), "a reader sees the line under the meter too");
+        // The boxes in line with and without the lines, at every settings width the page takes (this page's own fit check:
+        // its units stand in the row's room after the box, wider than a device column's UNIT, so assertInLine does not apply).
         for (var in : List.of(free, held, reader))
-            for (int width = 300; width <= 790; width += 7)
-                DeviceColumnTest.assertInLine(Column.place(OperationColumn.rows(in, t), 0, 0, width, M, Column.Metrics.COMPACT), "brief 17 at " + width);
+            for (int width = 304; width <= 760; width += 7) {
+                var area = OperationColumn.layout(width, HEIGHTS[0]).settings();
+                assertSettingsFit(OperationColumn.rows(in, t), area);
+                assertSettingsFit(OperationColumn.rows(in, t), new Rect(area.x(), area.y(), area.w() - ScrollView.BAR - 4, area.h()));
+            }
     }
 
     @Test
