@@ -292,12 +292,19 @@ public final class DcsColumns {
         return width - WELL_W;
     }
 
+    /**
+     * The forms of a sensor's ID ({@code SensorId.label}: two letters, a dash, four digits), one a prefix: the ID column is
+     * as wide as the widest, and a longer ID (an equipment channel's host label) wraps in it.
+     */
+    public static final List<String> SENSOR_IDS = List.of("PT-0000", "TT-0000", "FT-0000", "LT-0000", "ST-0000", "XA-0000", "AT-0000", "JT-0000");
+
     /** The least width of the Name and Read by columns side by side; narrower, the table stacks. */
     public static final int NAME_MIN = 60;
 
     /**
      * The Tags table on the glass, {@code width} wide: the header ID, Name, Now, Quality, On, Read by, ruled under; a tag a
-     * line, its name and readers wrapped in their columns, its other cells on its first line; a tag without a signal in the
+     * line, its ID, name and readers wrapped in their columns (the ID column as wide as the widest sensor ID form,
+     * {@link #SENSOR_IDS}), its other cells on its first line; a tag without a signal in the
      * warning tone. Where a name's or a reader's word is wider than its column (or the two columns would be narrower than
      * {@link #NAME_MIN}), the table stacks: a tag's ID, Now, Quality and On on its first line, its name, then "Read by" and
      * its readers, across the glass. No text is cut.
@@ -306,8 +313,8 @@ public final class DcsColumns {
         String hId = t.get("control.dcs.column.id"), hName = t.get("control.dcs.column.name"), hNow = t.get("control.dcs.column.now"),
                 hQuality = t.get("control.dcs.column.quality"), hOn = t.get("control.dcs.column.on"), hRead = t.get("control.dcs.column.read_by");
         int id = m.width(hId), now = m.width(hNow), quality = m.width(hQuality), on = m.width(hOn);
+        for (var form : SENSOR_IDS) id = Math.max(id, m.width(form));
         for (var tag : page.tags()) {
-            id = Math.max(id, m.width(tag.id()));
             now = Math.max(now, m.width(tag.now()));
             quality = Math.max(quality, m.width(tag.quality()));
             on = Math.max(on, m.width(tag.on()));
@@ -315,7 +322,9 @@ public final class DcsColumns {
         int left = 3, right = width - 3, space = 8;
         int rest = right - left - id - now - quality - on - 5 * space;
         int name = rest * 11 / 20, read = rest - name;
-        boolean stacked = name < NAME_MIN || read < NAME_MIN || page.tags().stream()
+        int idWidth = id;
+        boolean idsFit = page.tags().stream().allMatch(tag -> widestWord(tag.id(), m) <= idWidth);
+        boolean stacked = name < NAME_MIN || read < NAME_MIN || !idsFit || page.tags().stream()
                 .anyMatch(tag -> widestWord(tag.name(), m) > name || widestWord(tag.readBy(), m) > read);
         var lines = new ArrayList<Line>();
         if (!stacked) {
@@ -327,11 +336,12 @@ public final class DcsColumns {
             for (int e = 0; e < page.tags().size(); e++) {
                 var tag = page.tags().get(e);
                 int text = tag.signal() ? Palette.TEXT : Palette.WARN, value = tag.signal() ? Palette.ACCENT : Palette.WARN;
+                var ids = m.wrap(tag.id(), id);
                 var names = m.wrap(tag.name(), name);
                 var readers = m.wrap(tag.readBy(), read);
-                for (int i = 0; i < Math.max(names.size(), readers.size()); i++) {
+                for (int i = 0; i < Math.max(ids.size(), Math.max(names.size(), readers.size())); i++) {
                     var cells = new ArrayList<Cell>();
-                    if (i == 0) cells.add(new Cell(tag.id(), left, value));
+                    if (i < ids.size()) cells.add(new Cell(ids.get(i), left, value));
                     if (i < names.size()) cells.add(new Cell(names.get(i), xName, text));
                     if (i == 0) {
                         cells.add(new Cell(tag.now(), xNow + now - m.width(tag.now()), value));
@@ -345,16 +355,18 @@ public final class DcsColumns {
         } else {
             // Stacked: the short cells on the tag's first line, its name and its readers across the glass under it.
             int xNow = left + id + space, xQuality = xNow + now + space, xOn = xQuality + quality + space;
-            boolean fits = xOn + on <= right;
+            boolean fits = xOn + on <= right && idsFit;
             lines.add(new Line(fits ? List.of(new Cell(hId, left, Palette.MUTED), new Cell(hNow, xNow + now - m.width(hNow), Palette.MUTED),
                     new Cell(hQuality, xQuality, Palette.MUTED), new Cell(hOn, xOn, Palette.MUTED)) : List.of(new Cell(hId, left, Palette.MUTED)), -1, true));
             for (int e = 0; e < page.tags().size(); e++) {
                 var tag = page.tags().get(e);
                 int text = tag.signal() ? Palette.TEXT : Palette.WARN, value = tag.signal() ? Palette.ACCENT : Palette.WARN;
-                if (fits)
-                    lines.add(new Line(List.of(new Cell(tag.id(), left, value), new Cell(tag.now(), xNow + now - m.width(tag.now()), value),
+                if (fits) {
+                    var ids = m.wrap(tag.id(), id);
+                    lines.add(new Line(List.of(new Cell(ids.getFirst(), left, value), new Cell(tag.now(), xNow + now - m.width(tag.now()), value),
                             new Cell(tag.quality(), xQuality, text), new Cell(tag.on(), xOn, tag.signal() ? Palette.MUTED : Palette.WARN)), e, false));
-                else
+                    for (var part : ids.subList(1, ids.size())) lines.add(new Line(List.of(new Cell(part, left, value)), e, false));
+                } else
                     for (var part : m.wrap(String.join("  ", tag.id(), tag.now(), tag.quality(), tag.on()), right - left))
                         lines.add(new Line(List.of(new Cell(part, left, value)), e, false));
                 for (var part : m.wrap(tag.name(), right - left)) lines.add(new Line(List.of(new Cell(part, left, text)), e, false));

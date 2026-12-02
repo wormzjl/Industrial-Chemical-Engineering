@@ -360,6 +360,29 @@ class DcsColumnsTest {
         assertEquals(texts.get("control.dcs.tags.none"), empty.lines().getLast().cells().getFirst().text());
     }
 
+    /** The ID column is as wide as the widest sensor ID form, whatever the page holds: a heat side's label wraps in it, words whole, and moves no column. */
+    @Test
+    void theIdColumnTakesTheSensorIdFormAndALongerIdWraps() {
+        var texts = new HeatControlColumnTest.Recording("gui.icheme.");
+        for (var kind : com.wormzjl.icheme.runtime.instrument.Sensor.Kind.values()) {
+            var label = new com.wormzjl.icheme.runtime.control.SensorId(new java.util.UUID(0, 1), 1, kind).label();
+            assertTrue(DcsColumns.SENSOR_IDS.contains(label.substring(0, 3) + "0000"), "a form for " + label);
+        }
+        var sensors = new DcsColumns.Tags(List.of(new DcsColumns.Tag("PT-0021", "Pressure", "1.81 bar", "Good", true, "V-0002", "PIC-0102")), 0, 0, 0, 1, 1, 1, 0);
+        var withHeat = new DcsColumns.Tags(List.of(new DcsColumns.Tag("PT-0021", "Pressure", "1.81 bar", "Good", true, "V-0002", "PIC-0102"),
+                new DcsColumns.Tag(HEAT_SIDE, "Shell outlet temperature", "88.5 °C", "Good", true, "HX-0104", "TIC-0101")), 0, 0, 0, 1, 2, 2, 0);
+        for (int width : new int[]{456, 900}) {
+            var a = DcsColumns.table(sensors, width, M, texts);
+            var b = DcsColumns.table(withHeat, width, M, texts);
+            assertFalse(a.stacked() || b.stacked(), "at " + width);
+            assertEquals(a.lines().getFirst().cells().get(1).x(), b.lines().getFirst().cells().get(1).x(), "the Name column stays at " + width);
+            assertEquals(M.width("PT-0000") + 3 + 8, b.lines().getFirst().cells().get(1).x(), "seven characters and the gap");
+            // The heat side's ID on lines of its own in its column: "HX-0104", "/", "SHELL" (or joined where two fit).
+            var ids = b.lines().stream().filter(l -> l.entry() == 1).map(l -> l.cells().getFirst()).filter(c -> c.x() == 3).map(DcsColumns.Cell::text).toList();
+            assertEquals(HEAT_SIDE, String.join(" ", ids), "at " + width);
+        }
+    }
+
     /** Kind keys stand as many a row as fit whole; one key a row at the narrowest. */
     @Test
     void theKindKeysWrapIntoRows() {
