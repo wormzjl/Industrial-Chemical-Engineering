@@ -87,4 +87,19 @@ class PlantGesturesTest {
         g.centre(500, 50);
         assertEquals(110, g.view().canvasX(500), 1e-6);
     }
+
+    /** Fit leaves the find entry's box clear where the fitted sheet would reach under it; a sheet that does not keeps its fit. */
+    @Test
+    void fitLeavesTheFindEntryClear() {
+        var g = gestures();
+        var entry = new Rect(270, 5, 120, 15);
+        g.entry(entry);
+        g.fit(new Rect(0, 0, 400, 200));
+        assertTrue(g.view().canvasY(0) >= entry.bottom(), "the sheet's top below the entry: " + g.view().canvasY(0));
+        assertTrue(g.view().canvasY(200) <= 200, "and its bottom inside the canvas: " + g.view().canvasY(200));
+        assertEquals(new Rect(0, 0, 400, 200), g.view().box(), "the view keeps the whole canvas");
+        // A narrow sheet fitted in the middle never reaches the entry: its fit is the plain one.
+        g.fit(new Rect(0, 0, 100, 400));
+        assertTrue(g.view().canvasX(100) < entry.x() && g.view().canvasY(0) < entry.bottom(), "unchanged: " + g.view().canvasY(0));
+    }
 }

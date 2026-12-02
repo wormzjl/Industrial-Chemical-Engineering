@@ -841,6 +841,14 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   *Read*: `world.view` builds a view (`ViewBuilder`) and can throw; the word now comes from the cached
   `publishedView`. *Measured*: PlantOverlayTest, PlantReadingsTest, FlowsheetPanelTest and PlantBubblesTest pass
   (15 tests); the picks (328 classes) run once after the visibility commit (main thread, option B).
+- 2026-12-02: the visibility commit (owner: the DCS sees only connected equipment and instruments; "Column brings
+  it"). An unreached source or sink is an open end with no name; an unreached in-line pump, compressor, valve,
+  ejector or filter ends its runs open (no line through a valve the console cannot see); a tee is drawn only where
+  tees alone join it to a drawn tile. A sensor at a position of a column's stored report (footprint, fitting) is
+  reached through the column's cable (`refreshColumnMembers`). Fit leaves the find entry clear. *Read*: a column
+  that is not COMPLETE still lists its stored report's units, drawn as their own tiles through its cable; its
+  footprint serves its sensors the same way. *Measured*: PlantSheetTest, ControlSystemTest, PlantGesturesTest and
+  PlantSourcesTest pass.
 
 ## Code areas (to change)
 

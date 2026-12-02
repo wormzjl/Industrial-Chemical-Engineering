@@ -394,21 +394,43 @@ final class ControlHosts {
      */
     void refreshColumnMembers() {
         var columns = bindings.values().stream().filter(b -> b.shape().kind() == EquipmentShape.Kind.COLUMN).toList();
+        // The installed sensors' hosts and positions, once: a column's cable serves the instruments on its inner lines.
+        var sensorAt = new HashMap<Long, Position>();
+        if (!columns.isEmpty())
+            for (var sensor : world.instruments().allSensors()) {
+                long h = sensor.key().host();
+                if (sensorAt.containsKey(h)) continue;
+                var r = world.registrations().get(h);
+                if (r != null) sensorAt.put(h, r.device().position());
+            }
         for (var column : columns) {
             var origin = column.origin();
             var level = world.serverLevel(origin.dimension());
             if (level == null) continue;
             var stored =
                     com.wormzjl.icheme.runtime.assembly.AssemblyService.entry(level, new BlockPos(origin.x(), origin.y(), origin.z()));
+            var instruments = new HashMap<Long, Long>();
+            for (var e : sensorAt.entrySet())
+                if (e.getValue().dimension().equals(origin.dimension()))
+                    instruments.put(e.getKey(), BlockPos.asLong(e.getValue().x(), e.getValue().y(), e.getValue().z()));
             refreshColumnMembers(column.host(), stored == null ? null : stored.report(), placed -> {
                 var member = position(origin.dimension(), BlockPos.of(placed));
                 var shape = SavedEquipment.at(world, member);
                 return shape == null ? null : equipmentBinding(member, shape);
-            });
+            }, instruments);
         }
     }
 
     void refreshColumnMembers(long host, AssemblyReport report, LongFunction<BuiltInInputs.Binding> read) {
+        refreshColumnMembers(host, report, read, Map.of());
+    }
+
+    /**
+     * Column {@code host}'s members from its stored {@code report} (whatever its status): its units' devices and channels, and
+     * the hosts of {@code instruments} (an installed sensor's host and its packed position in the column's dimension) that stand
+     * at a position of the report's footprint or of a fitting, so the column's cable serves its whole multistructure.
+     */
+    void refreshColumnMembers(long host, AssemblyReport report, LongFunction<BuiltInInputs.Binding> read, Map<Long, Long> instruments) {
         if (report == null || report.members().isEmpty()) {
             memberInputs.remove(host);
             columnMembers.remove(host);
@@ -433,6 +455,10 @@ final class ControlHosts {
                 for (var input : BuiltInInputs.member(binding))
                     inputs.add(ControlInput.builtIn(host, input.source(), prefix + input.channel(), input.kind(), input.role()));
             }
+        // The instruments on the column's inner lines: tested against the report's positions, no pipe walked, no chunk loaded.
+        var fittings = PlantSources.fittings(report).keySet();
+        for (var e : instruments.entrySet())
+            if (report.footprint().contains(e.getValue()) || fittings.contains(e.getValue())) members.add(e.getKey());
         memberInputs.put(host, List.copyOf(inputs));
         columnMembers.put(host, Set.copyOf(members));
         memberBindings.put(host, present);

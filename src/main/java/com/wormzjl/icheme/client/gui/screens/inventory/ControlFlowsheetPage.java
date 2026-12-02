@@ -212,7 +212,9 @@ final class ControlFlowsheetPage {
 
     /** What the panel covers of the canvas now: fit, the zoom keys and a find work in the rest. */
     private void cover() {
-        gestures.cover(wide || picked != null ? PlantGlass.cover(view.box()) : 0);
+        boolean panel = wide || picked != null;
+        gestures.cover(panel ? PlantGlass.cover(view.box()) : 0);
+        gestures.entry(PlantGlass.findBox(view.box(), panel, FIND_W));
     }
 
     /** The first view, once a canvas and a plant are both there: fitted in a wide window, else at zoom 1 on the plant's first tile. */
