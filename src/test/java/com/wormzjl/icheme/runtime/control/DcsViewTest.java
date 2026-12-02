@@ -242,9 +242,9 @@ class DcsViewTest {
 
     @Test
     void theTabsAndKindsReadAnUnknownOrdinalAsTheirFirst() {
-        assertEquals(DcsView.Tab.LOOPS, DcsView.Tab.of(-1));
+        assertEquals(DcsView.Tab.FLOWSHEET, DcsView.Tab.of(-1));
         assertEquals(DcsView.Tab.TAGS, DcsView.Tab.of(1));
-        assertEquals(DcsView.Tab.LOOPS, DcsView.Tab.of(9));
+        assertEquals(DcsView.Tab.FLOWSHEET, DcsView.Tab.of(9));
         assertEquals(DcsView.TagKind.ALL, DcsView.TagKind.of(40));
         assertEquals("", DcsView.find(null));
         assertEquals(DcsView.FIND_LIMIT, DcsView.find("y".repeat(50)).length());

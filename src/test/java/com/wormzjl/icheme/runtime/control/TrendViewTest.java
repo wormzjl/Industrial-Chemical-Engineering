@@ -97,8 +97,7 @@ class TrendViewTest {
     }
 
     @Test
-    void trendsStandBetweenAlarmsAndEquipment() {
-        assertEquals(DcsView.Tab.ALARMS.ordinal() + 1, DcsView.Tab.TRENDS.ordinal());
-        assertEquals(DcsView.Tab.TRENDS.ordinal() + 1, DcsView.Tab.EQUIPMENT.ordinal());
+    void trendsStandLastAfterFlowsheetAndTags() {
+        assertEquals(java.util.List.of(DcsView.Tab.FLOWSHEET, DcsView.Tab.TAGS, DcsView.Tab.TRENDS), java.util.List.of(DcsView.Tab.values()));
     }
 }

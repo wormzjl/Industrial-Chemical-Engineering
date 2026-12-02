@@ -24,6 +24,8 @@ final class ControlPublication {
     private final FluidWorldAuthority world;
     private final ControlFacts facts;
     private final ControlHosts hosts;
+    /** Each console's plant sheet, kept until its revisions move (brief 13). */
+    private final Map<UUID, PlantSheet.Cache> plants = new HashMap<>();
     private final Set<ControlPanelMenu> watchers =
             Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<UUID, Published> published = new HashMap<>();
@@ -147,6 +149,7 @@ final class ControlPublication {
     void forget(UUID panel) {
         status.remove(panel);
         published.remove(panel);
+        plants.remove(panel);
     }
 
     /** Adds the hosts each watched menu's bus reaches: the publication shows their readings. */
@@ -273,7 +276,37 @@ final class ControlPublication {
 
     private static CompoundTag pageView(ControlPanelMenu menu, Published cached) {
         var root = cached.view();
-        var view = without(root, "controllers", "tags", "trendInfo", "trendRevision");
+        var view = without(root, "controllers", "tags", "trendInfo", "trendRevision", "plant", "bubbles", "tileWords");
+        // The Flowsheet page (brief 13): the plant sheet and its instruments' values only while it shows; the recorded readings
+        // (instance and ID) and the console's revision, the base of Record's and of a place's edit; a picked recorded reading's last
+        // 30 minutes as the Trends page's form.
+        if (menu.dcs() && menu.dcsTab() == DcsView.Tab.FLOWSHEET) {
+            if (root.contains("plant")) view.put("plant", root.getCompound("plant"));
+            if (root.contains("bubbles")) view.put("bubbles", root.getList("bubbles", Tag.TAG_COMPOUND));
+            if (root.contains("tileWords")) view.put("tileWords", root.getList("tileWords", Tag.TAG_COMPOUND));
+            var recorded = new ListTag();
+            for (var t : root.getList("trendInfo", Tag.TAG_COMPOUND)) {
+                var info = (CompoundTag) t;
+                if (!info.hasUUID("instance")) continue;
+                var row = new CompoundTag();
+                row.putUUID("instance", info.getUUID("instance"));
+                if (info.contains("id")) row.putString("id", info.getString("id"));
+                recorded.add(row);
+            }
+            view.put("recorded", recorded);
+            view.putLong("trendRevision", root.getLong("trendRevision"));
+            var pick = menu.pick();
+            if (pick != null) {
+                var info = new ListTag();
+                for (var t : root.getList("trendInfo", Tag.TAG_COMPOUND))
+                    if (((CompoundTag) t).hasUUID("instance") && ((CompoundTag) t).getUUID("instance").equals(pick)) info.add(t);
+                if (!info.isEmpty()) {
+                    var trend = DcsView.trends(info, cached.history(), cached.trendTick(), DcsView.Span.THIRTY_MINUTES);
+                    trend.putUUID("pick", pick);
+                    view.put("pickTrend", trend);
+                }
+            }
+        }
         // A console's Tags page (brief 10): filtered and paged here from the cached list, only while the page is shown, or while
         // the Trends page's reading picker, which is the Tags table, is open (brief 11).
         if (menu.dcs() && (menu.dcsTab() == DcsView.Tab.TAGS || menu.dcsTab() == DcsView.Tab.TRENDS && menu.picking()))
@@ -399,6 +432,9 @@ final class ControlPublication {
                     if (r == null || r.value() < .5) return;
                     var tag = new CompoundTag();
                     tag.putString("label", s.hostLabel());
+                    // Its instance and host: the Flowsheet page picks its bubble, else its host's tile (brief 13).
+                    tag.putUUID("instance", s.instance());
+                    tag.putLong("host", s.key().host());
                     // A pollution monitor's one gas alarm reads 2 at GAS HIGH (WP10).
                     tag.putString("alarm", s.role().equals(BuiltInInputs.GAS_ALARM) && r.value() >= 1.5 ? "GAS_HIGH" : s.role().substring(6));
                     sensorLocation(tag, s);
@@ -596,6 +632,56 @@ final class ControlPublication {
             columns(root, owner);
             converters(root, owner);
             root.put("tags", tags(owner, sensors, readings, readBy));
+            // The plant sheet (brief 13): built again only when the topology, what the bus reaches (the reached hosts and the
+            // console's revision, which its places move) or a drawn column's stored assembly entry moves (7a), from cached data.
+            var reached = hosts.visibleHosts(owner);
+            var cache = plants.computeIfAbsent(owner, k -> new PlantSheet.Cache());
+            // Its instruments (an installed sensor of a reached host, one a sensor) and the controllers it lists (5.3).
+            var instruments = new ArrayList<PlantBubbles.Instrument>();
+            var seenSensors = new HashSet<UUID>();
+            for (var s : sensors.values())
+                if (s.physical() != null && reached.contains(s.key().host()) && seenSensors.add(s.physical().instance()))
+                    instruments.add(new PlantBubbles.Instrument(s.instance().toString(), s.tagId(facts), s.tagName(), s.key().host()));
+            instruments.sort(Comparator.comparing(PlantBubbles.Instrument::key));
+            var listed = new ArrayList<PlantBubbles.Controller>();
+            for (var p : visible) {
+                var settings = p.settings();
+                var tags = new ArrayList<String>();
+                var handles = new ArrayList<Long>();
+                if (p.program() != null) PlantBubbles.program(p.program(), tags, handles);
+                var sensor = settings.sensor() == null ? null : sensors.get(settings.sensor());
+                listed.add(new PlantBubbles.Controller(p.id().toString(), p.hosted() ? label(p.host()) : controllerId(p.id()), name(p),
+                        settings.sensor() == null ? null : settings.sensor().toString(), sensor == null ? null : sensor.tagId(facts), p.program() != null, tags, handles,
+                        settings.output()));
+            }
+            // Built again when the control facts' topology, what the bus reaches, the console (its places), the listed controllers,
+            // the drawn instruments or the fluid world it is made from (PlantSources.key) move, or a drawn column's stored entry is
+            // another object (7a). The values themselves are the key, compared with equals: no hash decides a rebuild.
+            var key = List.of(facts.topologyRevision(), List.copyOf(new java.util.TreeSet<>(reached)), station.revision(), List.copyOf(listed),
+                    List.copyOf(instruments), PlantSources.key(world, reached));
+            var sheet = cache.get(key, PlantSources.entries(world, hosts, reached),
+                    () -> {
+                        var built = PlantSources.sheet(world, hosts, reached, this::label, station.places());
+                        return built.with(PlantBubbles.of(built, instruments, listed, world::pipeIds));
+                    });
+            root.put("plant", sheet.save());
+            // What the cached sheet does not hold, each publication: the movers' state words and the structures' names.
+            root.put("tileWords", PlantSources.words(world, hosts, sheet));
+            // The drawn instruments' values, every publication.
+            var values = new ListTag();
+            for (var b : sheet.bubbles()) {
+                if (b.controller()) continue;
+                var row = new CompoundTag();
+                row.putString("key", b.key());
+                var r = readings.get(UUID.fromString(b.key()));
+                if (r != null) {
+                    row.putDouble("value", r.value());
+                    row.putString("unit", r.unit().name());
+                    row.putString("quality", r.availability().name());
+                }
+                values.add(row);
+            }
+            root.put("bubbles", values);
         }
         return root;
     }

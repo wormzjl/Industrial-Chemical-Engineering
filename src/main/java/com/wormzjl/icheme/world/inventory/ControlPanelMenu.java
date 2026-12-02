@@ -68,13 +68,19 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     }
 
     /** A console's tab and its Tags page's kind, find text and page (brief 10): the menu's state on the server, as the pages are. */
-    private com.wormzjl.icheme.runtime.control.DcsView.Tab dcsTab = com.wormzjl.icheme.runtime.control.DcsView.Tab.LOOPS;
+    private com.wormzjl.icheme.runtime.control.DcsView.Tab dcsTab = com.wormzjl.icheme.runtime.control.DcsView.Tab.FLOWSHEET;
     private com.wormzjl.icheme.runtime.control.DcsView.TagKind tagKind = com.wormzjl.icheme.runtime.control.DcsView.TagKind.ALL;
     private String tagFind = "";
     private int tagPage;
     /** The Trends page's span and whether its reading picker is open (brief 11). */
     private com.wormzjl.icheme.runtime.control.DcsView.Span trendSpan = com.wormzjl.icheme.runtime.control.DcsView.Span.FIVE_MINUTES;
     private boolean picking;
+    /** The Flowsheet page's picked reading (brief 13), null for none: the view answers its trend where the console records it. */
+    private java.util.UUID pick;
+
+    public java.util.UUID pick() {
+        return pick;
+    }
 
     public com.wormzjl.icheme.runtime.control.DcsView.Tab dcsTab() {
         return dcsTab;
@@ -98,6 +104,12 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
 
     public boolean picking() {
         return picking;
+    }
+
+    public void dcs(com.wormzjl.icheme.runtime.control.DcsView.Tab tab, com.wormzjl.icheme.runtime.control.DcsView.TagKind kind, String find, int page,
+                    com.wormzjl.icheme.runtime.control.DcsView.Span span, boolean picking, java.util.UUID pick) {
+        dcs(tab, kind, find, page, span, picking);
+        this.pick = pick;
     }
 
     public void dcs(com.wormzjl.icheme.runtime.control.DcsView.Tab tab, com.wormzjl.icheme.runtime.control.DcsView.TagKind kind, String find, int page,

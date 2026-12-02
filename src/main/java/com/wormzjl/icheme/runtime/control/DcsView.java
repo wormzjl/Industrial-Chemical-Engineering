@@ -24,13 +24,14 @@ public final class DcsView {
     /** The find text's bound, characters. */
     public static final int FIND_LIMIT = 32;
 
-    /** A console's tabs, in order; Loops first. Pages not built (Handles, Power) have no tab. */
+    /** A console's tabs, in order; Flowsheet first. Pages not built (Handles, Power) have no tab. */
     public enum Tab {
-        LOOPS, TAGS, ALARMS, TRENDS, EQUIPMENT;
+        /** The plant sheet (brief 13): the page a console opens on. */
+        FLOWSHEET, TAGS, TRENDS;
 
         public static Tab of(int ordinal) {
             var all = values();
-            return ordinal >= 0 && ordinal < all.length ? all[ordinal] : LOOPS;
+            return ordinal >= 0 && ordinal < all.length ? all[ordinal] : FLOWSHEET;
         }
     }
 

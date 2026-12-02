@@ -39,10 +39,10 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     private final Map<Long, LoopSubmission> submittedLoops = new LinkedHashMap<>();
     private final SequencedMap<Long, ConverterSubmission> submittedConverters = new LinkedHashMap<>();
 
-    // A console's pages (batch 2026-12-01-control-system, brief 10): its tab; whether Loops shows a controller's own pages
-    // (Open); the Equipment tab's page while another tab shows; the Tags page's kind, find text and page as the player set
-    // them, and the list as the last view gave it; the frame; the faceplates' pushes waiting for their answer.
-    private DcsView.Tab tab = DcsView.Tab.LOOPS;
+    // A console's pages (batch 2026-12-01-control-system, briefs 10 and 13): its tab; whether the Flowsheet page shows a
+    // controller's own pages (Open); the Tags page's kind, find text and page as the player set them, and the list as the last
+    // view gave it; the frame; the faceplates' pushes waiting for their answer.
+    private DcsView.Tab tab = DcsView.Tab.FLOWSHEET;
     /** The Trends page's span and whether its reading picker is open (brief 11). */
     private DcsView.Span span = DcsView.Span.FIVE_MINUTES;
     private boolean picking;
@@ -61,7 +61,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     private ProgramUnits pensUnits;
     private List<DcsColumns.Pen> pens = List.of();
     private boolean open;
-    private String equipmentPage = "loop", find = "";
+    private String find = "";
+    /** The readings the console records, as the Flowsheet page's view gives them (brief 13). */
+    private List<CompoundTag> recordedList = List.of();
     private int kind, requestedTagPage, tagPage, tagPages = 1, tagCount, tagTotal, tagSilent;
     // The kind and find text the screen last sent, and the ticks since the find text last changed (DcsColumns.sendFind).
     private int sentKind, findTicks;
@@ -125,6 +127,67 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         public void browse(int devicePage) {
             requestedDevicePage = devicePage;
             ControlPanelScreen.this.browse();
+        }
+    });
+
+    /** The console's Flowsheet page (brief 13): its state and input; the screen forwards. */
+    private final ControlFlowsheetPage flowsheet = new ControlFlowsheetPage(new ControlFlowsheetPage.Host() {
+        @Override
+        public int menu() {
+            return menu.containerId;
+        }
+
+        @Override
+        public boolean mayBuild() {
+            return menu.player().mayBuild();
+        }
+
+        @Override
+        public long nextSequence() {
+            return ++requestSequence;
+        }
+
+        @Override
+        public long revision() {
+            return trendRevision;
+        }
+
+        @Override
+        public void rebuild() {
+            rebuildWidgets();
+        }
+
+        @Override
+        public void browse() {
+            ControlPanelScreen.this.browse();
+        }
+
+        @Override
+        public List<UUID> recorded() {
+            return plotted();
+        }
+
+        @Override
+        public void record(List<UUID> readings) {
+            sendTrends(readings);
+        }
+
+        @Override
+        public void place(long sequence, String key, int x, int y) {
+            ControlNetwork.place(menu.containerId, sequence, trendRevision, key, false, x, y);
+        }
+
+        @Override
+        public String[] reading(CompoundTag live) {
+            if (!live.contains("value", Tag.TAG_DOUBLE)) return new String[]{"—", ""};
+            var u = units();
+            var dim = dimension(live.getString("unit"));
+            return new String[]{ProgramUnits.number(u.display(live.getDouble("value"), dim)), u.symbol(dim)};
+        }
+
+        @Override
+        public String text(String key, Object... args) {
+            return tr(key, args);
         }
     });
 
@@ -279,15 +342,6 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         return columns.stream().filter(c -> c.getLong("id") == column).map(c -> c.getString("label")).findFirst().orElse("");
     }
 
-    /** The columns' group in a DCS's list: one choice per column its bus reaches. */
-    private List<Column.Row> columnRows() {
-        var rows = new ArrayList<Column.Row>();
-        for (var c : columns)
-            rows.add(new Column.Choice(c.getString("label"), tr("control.column.hint"), page.equals("column") && c.getLong("id") == column, "column:" + c.getLong("id")));
-        if (rows.isEmpty()) rows.add(new Column.Paragraph(tr("control.no_columns"), Palette.TEXT));
-        return List.of(new Column.Group(tr("control.columns"), tr("control.columns.hint"), rows));
-    }
-
     /** The column page: the column's status, then its Operation door (Control and the set points), as its tab defines them. */
     private List<Column.Row> columnPage() {
         if (operation == null) return List.of(new Column.Group(columnLabel(), null, List.of(new Column.Paragraph(tr("control.waiting"), Palette.TEXT))));
@@ -342,15 +396,6 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     private CompoundTag converterTag() {
         return converters.stream().filter(c -> c.getLong("id") == converter).findFirst().orElse(null);
-    }
-
-    /** The converters' group in a DCS's list: one choice per converter its bus reaches. */
-    private List<Column.Row> converterRows() {
-        var rows = new ArrayList<Column.Row>();
-        for (var c : converters)
-            rows.add(new Column.Choice(c.getString("label"), tr("control.converter.hint"), page.equals("converter") && c.getLong("id") == converter, "converter:" + c.getLong("id")));
-        if (rows.isEmpty()) rows.add(new Column.Paragraph(tr("control.no_converters"), Palette.TEXT));
-        return List.of(new Column.Group(tr("control.converters"), tr("control.converters.hint"), rows));
     }
 
     /** A converter's draft values as shown, from its published settings: the rate in L per the player's time basis, the deadband and thresholds in %. */
@@ -635,25 +680,49 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     /** Whether a console shows a controller's own pages (Open on a faceplate). */
     private boolean dcsForm() {
-        return menu.dcs() && tab == DcsView.Tab.LOOPS && open;
+        return menu.dcs() && tab == DcsView.Tab.FLOWSHEET && open;
     }
 
-    /** Whether a console shows a column's or a converter's page (the Equipment tab). */
+    /** Whether a console shows a column's or a converter's page (Open page on the Flowsheet page's panel). */
     private boolean dcsUnit() {
-        return menu.dcs() && tab == DcsView.Tab.EQUIPMENT && (page.equals("column") || page.equals("converter"));
+        return menu.dcs() && tab == DcsView.Tab.FLOWSHEET && (page.equals("column") || page.equals("converter"));
+    }
+
+    /** Whether a console shows its plant sheet: the Flowsheet tab, neither a controller's own pages nor a unit's page. */
+    private boolean sheetPage() {
+        return menu.dcs() && tab == DcsView.Tab.FLOWSHEET && !open && !dcsUnit();
+    }
+
+    /** The Flowsheet page's panel data from the last view. */
+    private ControlFlowsheetPage.Data sheetData() {
+        return new ControlFlowsheetPage.Data(faces(), alarms, recordedList, columns, converters);
+    }
+
+    /** The canvas inside the Flowsheet page's glass, as the well will give it. */
+    private Rect sheetBox() {
+        return com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame.inner(ControlFlowsheetPage.glass(frame));
+    }
+
+    /** Whether the Flowsheet page's panel shows: always in a wide window, else while something is picked. */
+    private boolean sheetPanel() {
+        return flowsheet.panel(width);
     }
 
     /** A console's page under its tab (brief 10): one row list an area of {@link #areas}. */
     private List<List<Column.Row>> dcsRows() {
         var m = GuiCanvas.measure(font);
         return switch (tab) {
-            case LOOPS -> {
-                if (!open)
-                    yield DcsColumns.loops(faces(), menu.player().mayBuild(), frame.faces(), frame.face(), controllerPage, requestedControllerPage,
-                            controllerPages, m, T);
+            // The Flowsheet page (brief 13): the panel's rows over the glass; a controller's own pages (Open) and a column's or a
+            // converter's page (Open page) across the page, each with its key back.
+            case FLOWSHEET -> {
                 var rows = new ArrayList<Column.Row>();
-                rows.add(DcsColumns.back(T));
-                rows.addAll(right());
+                if (open) {
+                    rows.add(DcsColumns.back(T));
+                    rows.addAll(right());
+                } else if (dcsUnit()) {
+                    rows.add(new Column.Buttons(List.of(new Column.Button("equipment:back", tr("control.dcs.back"), true, tr("control.dcs.equipment.back.hint")))));
+                    rows.addAll(page.equals("column") ? columnPage() : converterPage());
+                } else if (sheetPanel()) rows.addAll(flowsheet.rows(sheetData(), width < ControlFlowsheetPage.WIDE, m, T));
                 yield List.of(rows);
             }
             case TAGS -> {
@@ -662,7 +731,6 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 table = DcsColumns.table(view, DcsColumns.tableWidth(width), m, T);
                 yield List.of(DcsColumns.tags(view, table, width, m, T));
             }
-            case ALARMS -> List.of(alarmRows());
             case TRENDS -> {
                 int width = frame.wide().w();
                 if (picking && menu.player().mayBuild()) {
@@ -678,29 +746,17 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                         selectedTrend >= 0 && selectedTrend < plotted().size(), menu.player().mayBuild(), trendTable,
                         DcsColumns.plotHeight(frame.height()), width, m, T));
             }
-            case EQUIPMENT -> {
-                var list = new ArrayList<>(columnRows());
-                list.addAll(converterRows());
-                boolean chosen = dcsUnit();
-                List<Column.Row> unit = !chosen ? List.of(new Column.Paragraph(tr("control.dcs.choose_unit"), Palette.TEXT))
-                        : page.equals("column") ? columnPage() : converterPage();
-                if (frame.equipment().size() == 2) yield List.of(list, unit);
-                if (!chosen) yield List.of(list);
-                var rows = new ArrayList<Column.Row>();
-                rows.add(new Column.Buttons(List.of(new Column.Button("equipment:back", tr("control.back"), true, tr("control.dcs.equipment.back.hint")))));
-                rows.addAll(unit);
-                yield List.of(rows);
-            }
         };
     }
 
-    /** The areas of a console's page: the faceplate columns, the Equipment page's chooser and page, else one across. */
+    /** The areas of a console's page: the Flowsheet page's panel over its glass, else one across. */
     private List<Rect> areas() {
-        return switch (tab) {
-            case LOOPS -> open ? List.of(frame.wide()) : frame.loops();
-            case EQUIPMENT -> frame.equipment();
-            default -> List.of(frame.wide());
-        };
+        return List.of(sheetPage() ? com.wormzjl.icheme.client.gui.control.PlantGlass.panelArea(sheetBox()) : frame.wide());
+    }
+
+    /** The door's scroll bar: the panel's on the plant sheet, else the frame's. */
+    private int bar() {
+        return sheetPage() ? com.wormzjl.icheme.client.gui.control.PlantGlass.panelBar(sheetBox()) : frame.bar();
     }
 
     private static ProgramUnits units() {
@@ -794,22 +850,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         return out;
     }
 
-    /** What decides the faceplates' rows and widgets: each face with its values and status left out. */
-    private List<Object> faceShape() {
-        var out = new ArrayList<Object>();
-        for (var f : faces())
-            out.add(switch (f) {
-                case DcsColumns.Loop l -> List.of(l.id(), l.name(), l.tag(), l.reading(), l.unit(), l.enabled(), l.outputUnit());
-                case DcsColumns.Program p -> Arrays.asList(p.id(), p.name(), p.tag(), p.entry(), p.unit(), p.push());
-            });
-        return out;
-    }
-
     /** The readings the Trends page plots: those last sent while their edit waits, else the view's. */
     private List<UUID> plotted() {
         if (trendDraft != null) return trendDraft;
         var out = new ArrayList<UUID>();
-        for (var r : tags(trendView, "readings")) if (r.hasUUID("instance")) out.add(r.getUUID("instance"));
+        for (var r : tab == DcsView.Tab.FLOWSHEET ? recordedList : tags(trendView, "readings")) if (r.hasUUID("instance")) out.add(r.getUUID("instance"));
         return out;
     }
 
@@ -899,9 +944,21 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         if (menu.dcs()) {
             sentKind = kind;
             sentFind = find;
-            ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage, tab.ordinal(), kind, find, requestedTagPage, span.ordinal(), picking);
+            ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage, tab.ordinal(), kind, find, requestedTagPage, span.ordinal(), picking,
+                    pickedReading());
         }
         else ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage);
+    }
+
+    /** The Flowsheet page's picked instrument, whose trend the view carries where the console records it; else null. */
+    private @org.jetbrains.annotations.Nullable UUID pickedReading() {
+        var p = flowsheet.picked();
+        if (tab != DcsView.Tab.FLOWSHEET || p == null || !p.kind().equals("instrument")) return null;
+        try {
+            return UUID.fromString(p.key());
+        } catch (IllegalArgumentException notAReading) {
+            return null;
+        }
     }
 
     private boolean loopPending(UUID target) {
@@ -911,6 +968,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     private void receiveCommandResults() {
         for (var result : menu.commands().take()) {
             if (program.answer(result)) continue;
+            if (flowsheet.answer(result.sequence(), result.text(), ColumnCommands.APPLIED.equals(result.text()), GuiCanvas.measure(font))) continue;
             if (submittedTrends.remove(result.sequence())) {
                 if (!ColumnCommands.APPLIED.equals(result.text())) trendReply = result.text();
                 if (submittedTrends.isEmpty()) trendDraft = null;
@@ -975,6 +1033,10 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             trendRevision = trendView.getLong("revision");
             if (selectedTrend >= tags(trendView, "readings").size()) selectedTrend = -1;
         }
+        // The Flowsheet page (brief 13): the recorded readings, the console's revision, the plant and its values.
+        if (view.contains("recorded", Tag.TAG_LIST)) recordedList = tags(view, "recorded");
+        if (view.contains("trendRevision", Tag.TAG_LONG)) trendRevision = view.getLong("trendRevision");
+        if (menu.dcs()) flowsheet.receive(view, GuiCanvas.measure(font));
         if (view.contains("tagTotal")) {
             tagTotal = view.getInt("tagTotal");
             tagSilent = view.getInt("tagSilent");
@@ -1034,7 +1096,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         receive();
         var rows = rows();
         var m = GuiCanvas.measure(font);
-        if (menu.dcs()) door.layout(areas(), frame.bar(), rows, m);
+        if (sheetPage()) flowsheet.layout(sheetBox(), width >= ControlFlowsheetPage.WIDE);
+        if (menu.dcs()) door.layout(areas(), bar(), rows, m);
         else if (layout.split()) door.layout(layout.areas(), layout.bar(), rows, m);
         else door.layout(layout.areas().getFirst(), rows.getFirst(), m);
         door.placeAll(rows, m);
@@ -1050,6 +1113,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             for (int i = 0; i < tabs.size(); i++)
                 addRenderableWidget(SkinButton.of(tabs.get(i), frame.tabs().get(i).moved(leftPos, topPos), this::act, ControlPanelScreen::skin));
         }
+        if (sheetPage()) sheetWidgets();
         var selector = OperationColumn.dcsSelectorSlot(door.columns());
         if (selector != null) {
             String key = "gui.icheme." + OperationColumn.KEY;
@@ -1096,7 +1160,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                                 ControlPanelScreen::skin)
                         .primary(true);
         boolean consolePage = menu.dcs() && !dcsForm() && !dcsUnit();
-        apply.active = menu.player().mayBuild() && (consolePage ? tab == DcsView.Tab.LOOPS && !controllers.isEmpty()
+        var pickedNow = flowsheet.picked();
+        apply.active = menu.player().mayBuild() && (consolePage ? tab == DcsView.Tab.FLOWSHEET && pickedNow != null && pickedNow.kind().equals("controller")
                 : page.equals("converter") ? converterTag() != null
                 : page.equals("column")
                 ? operation != null && operation.editable()
@@ -1106,6 +1171,23 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         if (help != null) addRenderableWidget(help);
         door.place(leftPos, topPos);
         signature = signature();
+    }
+
+    /** The Flowsheet page's zoom keys in their tray and its find entry (no server call: the client holds the plant). */
+    private void sheetWidgets() {
+        var box = sheetBox();
+        var keys = ControlFlowsheetPage.zoomButtons(T);
+        var at = ControlFlowsheetPage.zoomKeys(box);
+        for (int i = 0; i < keys.size(); i++) addRenderableWidget(SkinButton.of(keys.get(i), at.get(i).moved(leftPos, topPos), this::act, ControlPanelScreen::skin));
+        var at2 = com.wormzjl.icheme.client.gui.control.PlantGlass.findBox(box, sheetPanel(), ControlFlowsheetPage.FIND_W);
+        if (at2 == null) return;
+        var r = at2.moved(leftPos, topPos);
+        var entry = new SkinField(font, r.x(), r.y(), r.w(), r.h(), Component.literal(tr("control.dcs.find")), ControlPanelScreen::skin);
+        entry.setMaxLength(DcsView.FIND_LIMIT);
+        entry.setHint(Component.literal(tr("control.flowsheet.find.hint")));
+        entry.setValue(flowsheet.find());
+        entry.setResponder(flowsheet::typed);
+        addRenderableWidget(entry);
     }
 
     private String signature() {
@@ -1161,7 +1243,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 + "/" + converterPending() + "/" + loopPending(selected) + "/" + menu.player().mayBuild()
                 + "/" + (page.equals("program") ? program.signature() : ControlProgramPage.runs(selected()) + ":" + program.simpleNote())
                 + "/" + (menu.dcs() ? tab + ":" + open + ":" + kind + ":" + requestedTagPage + ":" + tagPage + ":" + tagPages
-                        + ":" + (tab == DcsView.Tab.LOOPS && !open ? faceShape() : "") + ":" + (tab == DcsView.Tab.TAGS || tab == DcsView.Tab.TRENDS && picking ? tagShape() : "")
+                        + ":" + (sheetPage() ? sheetPanel() + ":" + flowsheet.signature(sheetData(), width < ControlFlowsheetPage.WIDE, GuiCanvas.measure(font), T) : "") + ":" + (tab == DcsView.Tab.TAGS || tab == DcsView.Tab.TRENDS && picking ? tagShape() : "")
                         + ":" + (tab == DcsView.Tab.TRENDS ? trendShape() : "") : "");
     }
 
@@ -1353,14 +1435,24 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
      */
     private boolean dcsAct(String key) {
         if (key.startsWith("tab:")) {
-            if (tab == DcsView.Tab.EQUIPMENT) equipmentPage = dcsUnit() ? page : "loop";
             tab = DcsView.Tab.valueOf(key.substring(4).toUpperCase(Locale.ROOT));
             open = false;
             picking = false;
-            page = tab == DcsView.Tab.EQUIPMENT ? equipmentPage : "loop";
+            page = "loop";
             door.reset();
             browse();
             return true;
+        }
+        if (sheetPage()) {
+            if (key.equals("page")) {
+                var unit = flowsheet.pageKey(sheetData());
+                if (unit != null) {
+                    act(unit);
+                    door.reset();
+                }
+                return true;
+            }
+            if (flowsheet.act(key, sheetData())) return true;
         }
         if (key.startsWith("trends:span:")) {
             span = DcsView.Span.of(Integer.parseInt(key.substring(12)));
@@ -1371,6 +1463,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             picking = key.equals("trends:add") && menu.player().mayBuild() && plotted().size() < DcsColumns.TRENDS;
             door.reset();
             browse();
+            return true;
+        }
+        if (key.equals("trends:show")) {
+            var list = plotted();
+            if (selectedTrend >= 0 && selectedTrend < list.size()) showOnSheet(list.get(selectedTrend));
             return true;
         }
         if (key.equals("trends:remove")) {
@@ -1460,8 +1557,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     private void apply() {
         if (!menu.player().mayBuild()) return;
         if (menu.dcs() && !dcsForm() && !dcsUnit()) {
-            // Loops sends every faceplate's edited entry; the other pages edit nothing.
-            if (tab == DcsView.Tab.LOOPS) {
+            // The Flowsheet page sends every faceplate's edited entry (its panel shows one); the other pages edit nothing.
+            if (tab == DcsView.Tab.FLOWSHEET) {
                 for (var t : controllers) {
                     var id = t.getUUID("id");
                     var d = drafts.get(id);
@@ -1557,6 +1654,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         super.containerTick();
         // One browse a burst of typing: the find text goes once it has stood unchanged a few ticks.
         if (menu.dcs() && (tab == DcsView.Tab.TAGS || tab == DcsView.Tab.TRENDS && picking) && DcsColumns.sendFind(find, ++findTicks, sentFind)) browse();
+        if (sheetPage()) flowsheet.tick();
         var priorPage = page;
         var priorPanel = selected;
         long priorColumn = column, priorConverter = converter;
@@ -1588,6 +1686,10 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         skin().page(
                         new GuiCanvas(g, font, leftPos, topPos),
                         new Rect(0, 0, imageWidth, imageHeight));
+        // The Flowsheet page's status line and glass under its widgets (the zoom keys, the find entry, the panel's keys).
+        if (sheetPage())
+            flowsheet.drawGlass(new GuiCanvas(g, font, leftPos, topPos), skin(), ControlFlowsheetPage.status(frame), ControlFlowsheetPage.glass(frame), sheetPanel(),
+                    sheetData(), T);
         g.pose().popPose();
     }
 
@@ -1614,6 +1716,16 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 canvas.clip(door.view().viewport());
                 tagBox = skin().well(canvas, door.view().onScreen(gap.rect()));
                 DcsColumns.draw(canvas, table, tagBox, 0);
+                canvas.unclip();
+            }
+        }
+        // The Flowsheet page's picked instrument: its trend in the panel's gap.
+        var picked = flowsheet.picked();
+        if (sheetPage() && picked != null && picked.kind().equals("instrument") && !door.columns().isEmpty()) {
+            var gaps = DcsColumns.gaps(door.column());
+            if (!gaps.isEmpty()) {
+                canvas.clip(door.view().viewport());
+                flowsheet.drawTrend(canvas, skin().well(canvas, door.view().onScreen(gaps.getFirst().rect())), GuiCanvas.measure(font), T);
                 canvas.unclip();
             }
         }
@@ -1650,7 +1762,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         }
         // A choice first, then the door's bar: this screen's own order (DoorInput.press tries the bar first).
         double rx = x - leftPos, ry = y - topPos;
-        if (button == 0 && trendPress((int) Math.floor(rx), (int) Math.floor(ry))) return true;
+        if (button == 0 && (trendPress((int) Math.floor(rx), (int) Math.floor(ry)) || tagPress((int) Math.floor(rx), (int) Math.floor(ry)))) return true;
         if (button == 0) {
             var action = door.action(rx, ry);
             if (action != null) {
@@ -1658,13 +1770,43 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 return true;
             }
         }
-        return door.press(rx, ry, button) || super.mouseClicked(x, y, button);
+        if (door.press(rx, ry, button)) return true;
+        // The plant sheet: a press off the panel and off the widgets picks, pans or (an editor, on a tile) moves.
+        if (sheetPage() && button == 0 && !overWidget(x, y) && !(sheetPanel() && com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame.panel(sheetBox()).contains(rx, ry))
+                && flowsheet.press(rx, ry)) return true;
+        return super.mouseClicked(x, y, button);
     }
 
     /**
      * A press on a table of the Trends page (brief 11): in the picker, a reading not yet plotted is added and the picker closes
      * (a plotted one does nothing); on the page, the row pressed is the one Remove takes.
      */
+    private boolean overWidget(double x, double y) {
+        for (var child : children()) if (child.isMouseOver(x, y)) return true;
+        return false;
+    }
+
+    /** A press on a Tags row (brief 13): the Flowsheet page with that reading picked. */
+    private boolean tagPress(int x, int y) {
+        if (!menu.dcs() || tab != DcsView.Tab.TAGS || tagBox == null || table == null || !tagBox.contains(x, y) || !door.view().viewport().contains(x, y)) return false;
+        int entry = table.entryAt(x - tagBox.x(), y - tagBox.y());
+        if (entry < 0 || entry >= tagList.size() || !tagList.get(entry).hasUUID("instance")) return true;
+        showOnSheet(tagList.get(entry).getUUID("instance"));
+        return true;
+    }
+
+    /** Shows the Flowsheet page with reading {@code id} picked. */
+    private void showOnSheet(UUID id) {
+        tab = DcsView.Tab.FLOWSHEET;
+        open = false;
+        picking = false;
+        page = "loop";
+        door.reset();
+        flowsheet.want(id.toString());
+        browse();
+        rebuildWidgets();
+    }
+
     private boolean trendPress(int x, int y) {
         if (!menu.dcs() || tab != DcsView.Tab.TRENDS || !door.view().viewport().contains(x, y)) return false;
         if (picking && tagBox != null && table != null && tagBox.contains(x, y)) {
@@ -1682,6 +1824,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         }
         if (!picking && trendBox != null && trendTable != null && trendBox.contains(x, y)) {
             int entry = trendTable.entryAt(x - trendBox.x(), y - trendBox.y());
+            // A press chooses the row (brief 11), for Remove and Show on flowsheet.
             if (entry >= 0) selectedTrend = entry;
             return true;
         }
@@ -1691,6 +1834,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     @Override
     public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
         if (page.equals("program")) return program.mouseDragged(x - leftPos, y - topPos, button, dx, dy) || super.mouseDragged(x, y, button, dx, dy);
+        if (sheetPage() && flowsheet.drag(x - leftPos, y - topPos)) return true;
         return door.drag(y - topPos) || super.mouseDragged(x, y, button, dx, dy);
     }
 
@@ -1698,12 +1842,15 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     public boolean mouseReleased(double x, double y, int button) {
         if (page.equals("program")) program.mouseReleased();
         door.release();
+        if (sheetPage() && flowsheet.release(x - leftPos, y - topPos, GuiCanvas.measure(font))) return true;
         return super.mouseReleased(x, y, button);
     }
 
     @Override
     public boolean mouseScrolled(double x, double y, double h, double v) {
         if (page.equals("program")) return tour.isOpen() || program.mouseScrolled(x - leftPos, y - topPos, v) || super.mouseScrolled(x, y, h, v);
+        if (sheetPage() && !tour.isOpen() && !(sheetPanel() && com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame.panel(sheetBox()).contains(x - leftPos, y - topPos))
+                && flowsheet.wheel(v, x - leftPos, y - topPos)) return true;
         return DoorInput.wheel(tour, door, x, y, leftPos, topPos, v) || super.mouseScrolled(x, y, h, v);
     }
 

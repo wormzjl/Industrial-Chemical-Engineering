@@ -40,13 +40,19 @@ public final class ControlFacts extends SavedData {
             ControlSettings settings,
             ProgramFacts program,
             long host,
-            List<UUID> trends) {
+            List<UUID> trends,
+            Map<String, Place> places) {
         private static final Set<String> FIELDS = Set.of("id", "dimension", "position", "dcs", "revision", "settings");
         /** The most readings a console plots (brief 11). */
         public static final int TRENDS = 8;
+        /** The most tile places a console keeps (brief 13): a key with no tile stays, the oldest dropped past this. */
+        public static final int PLACES = 512;
+        /** A tile key's longest form and a place's largest coordinate (design px) on the plant sheet. */
+        public static final int KEY_LENGTH = 96, REACH = 1 << 20;
 
         public Panel {
             trends = trends == null ? List.of() : List.copyOf(trends);
+            places = places == null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(places));
             Objects.requireNonNull(id);
             Objects.requireNonNull(dimension);
             Objects.requireNonNull(position);
@@ -62,8 +68,19 @@ public final class ControlFacts extends SavedData {
                     // A console's chosen readings (brief 11): at most TRENDS, each once; a box holds none.
                     || trends.size() > TRENDS
                     || new HashSet<>(trends).size() != trends.size()
-                    || !dcs && !trends.isEmpty())
+                    || !dcs && !trends.isEmpty()
+                    // A console's tile places (brief 13): at most PLACES, each key short and not blank, each place within REACH.
+                    || !dcs && !places.isEmpty()
+                    || places.size() > PLACES
+                    || places.entrySet().stream().anyMatch(e -> e.getKey().isBlank() || e.getKey().length() > KEY_LENGTH || e.getValue() == null
+                            || Math.abs(e.getValue().x()) > REACH || Math.abs(e.getValue().y()) > REACH))
                 throw new IllegalArgumentException("Invalid control panel");
+        }
+
+        /** A panel with no tile places. */
+        public Panel(UUID id, String dimension, BlockPos position, boolean dcs, long revision, ControlSettings settings, ProgramFacts program, long host,
+                     List<UUID> trends) {
+            this(id, dimension, position, dcs, revision, settings, program, host, trends, Map.of());
         }
 
         /** A panel with no chosen readings. */
@@ -102,7 +119,28 @@ public final class ControlFacts extends SavedData {
 
         /** This panel with settings {@code next}, program {@code nextProgram} and chosen readings {@code nextTrends}, one revision on. */
         public Panel edit(ControlSettings next, ProgramFacts nextProgram, List<UUID> nextTrends) {
-            return new Panel(id, dimension, position, dcs, Math.addExact(revision, 1), next, nextProgram, host, nextTrends);
+            return edit(next, nextProgram, nextTrends, places);
+        }
+
+        /** This panel with settings, program, chosen readings and tile places {@code nextPlaces}, one revision on. */
+        public Panel edit(ControlSettings next, ProgramFacts nextProgram, List<UUID> nextTrends, Map<String, Place> nextPlaces) {
+            return new Panel(id, dimension, position, dcs, Math.addExact(revision, 1), next, nextProgram, host, nextTrends, nextPlaces);
+        }
+
+        /**
+         * {@code places} with tile {@code key} placed at {@code place} (the newest), or given back to the default rule where {@code
+         * place} is null; past {@link #PLACES} the oldest is dropped.
+         */
+        public static Map<String, Place> placed(Map<String, Place> places, String key, Place place) {
+            var out = new LinkedHashMap<>(places);
+            out.remove(key);
+            if (place != null) out.put(key, place);
+            var it = out.keySet().iterator();
+            while (out.size() > PLACES && it.hasNext()) {
+                it.next();
+                it.remove();
+            }
+            return out;
         }
 
         public CompoundTag save() {
@@ -120,18 +158,31 @@ public final class ControlFacts extends SavedData {
                 for (var reading : trends) list.add(NbtUtils.createUUID(reading));
                 t.put("trends", list);
             }
+            if (!places.isEmpty()) {
+                var list = new ListTag();
+                for (var e : places.entrySet()) {
+                    var q = new CompoundTag();
+                    q.putString("key", e.getKey());
+                    q.putInt("x", e.getValue().x());
+                    q.putInt("y", e.getValue().y());
+                    list.add(q);
+                }
+                t.put("places", list);
+            }
             return t;
         }
 
         /**
          * A panel's saved tag; {@code program}, {@code host}, {@code trends} (brief 11: a console's chosen readings, absent for
-         * none) and {@code cells} (read by {@link ControlFacts#load}) are its only optional keys.
+         * none), {@code places} (brief 13: a console's tile places, oldest first, absent for none) and {@code cells} (read by
+         * {@link ControlFacts#load}) are its only optional keys.
          */
         public static Panel load(CompoundTag t) {
             var keys = new HashSet<>(t.getAllKeys());
             keys.remove("program");
             keys.remove("host");
             keys.remove("trends");
+            keys.remove("places");
             keys.remove("cells");
             if (!keys.equals(FIELDS)
                     || !t.hasUUID("id")
@@ -143,6 +194,7 @@ public final class ControlFacts extends SavedData {
                     || t.contains("program") && !t.contains("program", 10)
                     || t.contains("host") && !t.contains("host", 4)
                     || t.contains("trends") && !t.contains("trends", 9)
+                    || t.contains("places") && !t.contains("places", 9)
                     || t.contains("cells") && !t.contains("cells", 9))
                 throw new IllegalArgumentException("Damaged control panel facts");
             return new Panel(
@@ -154,7 +206,23 @@ public final class ControlFacts extends SavedData {
                     ControlSettings.load(t.getCompound("settings")),
                     t.contains("program") ? ProgramFacts.load(t.getCompound("program")) : null,
                     t.getLong("host"),
-                    loadTrends(t));
+                    loadTrends(t),
+                    loadPlaces(t));
+        }
+
+        /** A console's tile places: absent for none; saved only where not empty, so an empty or mistyped list is damage. */
+        private static Map<String, Place> loadPlaces(CompoundTag t) {
+            if (!t.contains("places")) return Map.of();
+            var list = t.getList("places", Tag.TAG_COMPOUND);
+            if (list.isEmpty()) throw new IllegalArgumentException("Damaged control panel facts");
+            var out = new LinkedHashMap<String, Place>();
+            for (var entry : list) {
+                var q = (CompoundTag) entry;
+                if (!q.getAllKeys().equals(Set.of("key", "x", "y")) || !q.contains("key", 8) || !q.contains("x", 3) || !q.contains("y", 3)
+                        || out.put(q.getString("key"), new Place(q.getInt("x"), q.getInt("y"))) != null)
+                    throw new IllegalArgumentException("Damaged control panel facts");
+            }
+            return out;
         }
 
         /** A console's chosen readings: absent for none; saved only where not empty, so an empty or mistyped list is damage. */
@@ -169,6 +237,10 @@ public final class ControlFacts extends SavedData {
             }
             return out;
         }
+    }
+
+    /** A tile's place on a console's plant sheet (brief 13), design px. */
+    public record Place(int x, int y) {
     }
 
     /** The identity of device {@code host}'s own controller (brief 7): one a host, the same in every world. */

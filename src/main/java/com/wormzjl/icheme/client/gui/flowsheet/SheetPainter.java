@@ -277,8 +277,13 @@ public final class SheetPainter {
         });
         c.unclip();
         if (!p.labels()) return;
-        p.fitted(Tiles.typeName(box.unit().type()), r.x() + r.w() / 2, r.y() + r.h() / 2 - 6, r.w(), Look.RED.text());
-        p.fitted(t.get("flowsheet.removed_mark"), r.x() + r.w() / 2, r.y() + r.h() / 2 + 6, r.w(), Look.RED.text());
+        // A sheet that knows why a unit has no symbol says so in its unit's "title" and "mark" keys (a DCS plant's tile, brief 13);
+        // else the unit is a removed equipment's.
+        var why = box.unit().unknown();
+        String title = why.has("title") ? t.get(why.get("title").getAsString()) : Tiles.typeName(box.unit().type());
+        String mark = why.has("mark") ? t.get(why.get("mark").getAsString()) : t.get("flowsheet.removed_mark");
+        p.fitted(title, r.x() + r.w() / 2, r.y() + r.h() / 2 - 6, r.w(), Look.RED.text());
+        if (!mark.isEmpty()) p.fitted(mark, r.x() + r.w() / 2, r.y() + r.h() / 2 + 6, r.w(), Look.RED.text());
     }
 
     /** A symbol's masks over its box from canvas point ({@code x}, {@code y}): the body in the look's fill, the marks in its stroke, a fire in its own colour. */

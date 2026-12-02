@@ -11,13 +11,16 @@ import com.wormzjl.icheme.science.column.v3.V3ColumnSpecification;
 import com.wormzjl.icheme.science.column.v3.V3ColumnTemplate;
 import com.wormzjl.icheme.science.column.v3.V3PumparoundSpec;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
+import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFailure;
 import com.wormzjl.icheme.science.flowsheet.Members;
 import com.wormzjl.icheme.science.flowsheet.Params;
+import com.wormzjl.icheme.science.fluid.solver.PhaseLayout;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * A column's door as a sheet holds it (batch 2026-11-02-process-simulator, plan sections 3.3 and 3.11): the calculator's Column
@@ -302,4 +305,63 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
     double pressure(int stage) {
         return topPressure + (stage - 1) * stageDrop;
     }
+
+    /**
+     * The sheet's column door that draws as {@code trays}: its trays, feed, draws, steam stages and pumparounds by the same numbers
+     * (ColumnTrays.of reads them so from a calculator), its condenser, member counts and pumps. A kettle stands for a positive
+     * reboiler duty, an ejector for a top under ambient pressure; the door's other numbers do not change the drawing. The assembly
+     * screen draws it, and a DCS's Flowsheet page reads a built column's ports from it (moved from {@code AssemblyBlock} in batch
+     * 2026-12-01-control-system, brief 13).
+     */
+    public static Params drawn(ColumnTrays trays) {
+        var c = Objects.requireNonNull(trays.components(), "A column without a component design has no assembly");
+        var door = new JsonObject();
+        door.addProperty("stages", trays.trays());
+        door.addProperty("feed_stage", trays.feed());
+        door.addProperty("top_pressure", c.ejector() ? PhaseLayout.AMBIENT_PRESSURE / 3 : PhaseLayout.AMBIENT_PRESSURE * 1.5);
+        door.addProperty("stage_drop", 700);
+        door.addProperty("condenser_temperature", 320);
+        door.addProperty("reflux", 2);
+        door.addProperty("reboiler_duty", c.kettle() ? 1e6 : 0);
+        door.addProperty("condenser", c.condenser().name());
+        door.addProperty(ColumnDoor.CONDENSER_UNITS, c.units().condenser());
+        door.addProperty(ColumnDoor.KETTLE_UNITS, c.units().kettle());
+        door.addProperty(ColumnDoor.TRIM_UNITS, c.units().trim());
+        door.addProperty("reflux_pump", c.refluxPump().name());
+        var draws = new JsonArray();
+        for (int i = 0; i < trays.draws().size(); i++) {
+            var row = row(draws, i);
+            row.addProperty("tray", trays.draws().get(i));
+            row.addProperty("flow", 1);
+        }
+        door.add("draws", draws);
+        var steam = new JsonArray();
+        for (int i = 0; i < trays.steam().size(); i++) {
+            var row = row(steam, i);
+            row.addProperty("stage", trays.steam().get(i));
+            row.addProperty("flow", 1);
+            row.addProperty("temperature", 450);
+        }
+        door.add("steam", steam);
+        var pumparounds = new JsonArray();
+        for (int i = 0; i < trays.pumparounds().size(); i++) {
+            var p = trays.pumparounds().get(i);
+            var row = row(pumparounds, i);
+            row.addProperty("return_tray", p.ret());
+            row.addProperty("draw_tray", p.draw());
+            row.addProperty("duty", -1e6);
+            row.addProperty(ColumnDoor.UNITS, i < c.units().coolers().size() ? c.units().coolers().get(i) : 1);
+            row.addProperty("pump", (i < c.pumparoundPumps().size() ? c.pumparoundPumps().get(i) : ColumnComponents.Pump.STANDARD).name());
+        }
+        door.add("pumparounds", pumparounds);
+        return new Params(door);
+    }
+
+    private static JsonObject row(JsonArray rows, int i) {
+        var row = new JsonObject();
+        row.addProperty("id", Integer.toString(i + 1));
+        rows.add(row);
+        return row;
+    }
+
 }

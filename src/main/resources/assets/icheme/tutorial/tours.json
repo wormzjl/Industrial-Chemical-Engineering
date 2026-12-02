@@ -343,8 +343,6 @@
   "control.controllers": {
     "stops": [
       { "anchor": "group:control.controllers" },
-      { "anchor": "group:control.columns" },
-      { "anchor": "group:control.converters" },
       { "anchor": "group:control.alarms" },
       { "anchor": "controller_list" }
     ]
