@@ -4,10 +4,10 @@ Purpose: one control system for sensors, actuators, local controllers, the DCS a
 every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
 substation; a graphical Program page; a tutorial chapter.
 
-Status: **In progress since 2026-12-01.** Briefs 1 to 11 are merged into the batch branch, with `main` 0.38.4: the core
+Status: **In progress since 2026-12-01.** Briefs 1 to 12 are merged into the batch branch, with `main` 0.38.4: the core
 model (1 to 4), the Program page (5), the composition sensor's sample tap and readings (6), a valve's own
 controller (7), a drive's and a generator's (8) and a heat side's and an in-line mover's (9), package 4's first
-three parts, the DCS console's tabs with its Loops and Tags pages (10) and its Trends page (11). Nothing of the batch has run in a
+three parts, the DCS console's tabs with its Loops and Tags pages (10), its Trends page (11) and the composition sensor's Analyser tab (12). Nothing of the batch has run in a
 world. Every
 decision D1 to D9 has the owner's word (plan section 15).
 
@@ -753,6 +753,15 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   Two small things go to the thread with brief 12's start: `TrendStore.prepare` makes a new ring for every
   plotted reading at every cadence and drops it (46 kB a console a cadence); a table's text can end on its
   glass's last pixel (`DcsColumns.tableWidth` takes 8 px where the well's inside is 12 px narrower).
+
+- 2026-12-02, 13:14: brief 12 reviewed by the main thread (the instrument service, the card, the partial
+  volume cache and the wire read; the Analyser sheets looked at, 464x254 and 320x240) and merged into the batch
+  branch as built (`3a42b3fec`, branch head `35b52b69b`). *Read*: the card's numbers are `CompositionReading`
+  values of channels the sensor could hold, so the page calculates nothing of its own; the card and the
+  channels share one cache a sensor, keyed by the committed tick; a host with no composition sensor carries
+  nothing more. The thread's last run passed (194 classes, *measured* by it); the merged tree compiles (main,
+  test, GameTest) and had no test run. With it the four briefs the owner started as "9 to 12" are merged.
+  Brief 13 (the DCS's Flowsheet page; owner, "Start 13 after 12") is sent to the `control-build` thread.
 
 ## Code areas (to change)
 
