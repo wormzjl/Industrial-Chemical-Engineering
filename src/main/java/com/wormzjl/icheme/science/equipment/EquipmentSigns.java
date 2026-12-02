@@ -154,7 +154,7 @@ public final class EquipmentSigns {
     public static Set<Sign> signs(EquipmentShape shape) {
         var out = EnumSet.noneOf(Sign.class);
         switch (shape.kind()) {
-            case DESALTER -> out.add(Sign.W012);
+            case DESALTER, SUBSTATION -> out.add(Sign.W012);
             case MOTOR -> {
                 out.add(Sign.W018);
                 if (shape.duty().power() > MotorDesign.LOW_VOLTAGE) out.add(Sign.W012);

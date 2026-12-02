@@ -150,7 +150,13 @@ public final class Mesh {
         /** Each face of a generator's top box, stretched once: its folded rim, pressed stiffeners, bolt row (GENERATOR_LOOK_REVIEW.md). */
         GENERATOR_BOX(1, Paint.BODY),
         /** An alternator's round air-inlet grille on its non-drive end, stretched once over its disc (GENERATOR_LOOK_REVIEW.md). */
-        GENERATOR_GRILLE(1, Paint.BODY);
+        GENERATOR_GRILLE(1, Paint.BODY),
+        /**
+         * The electrical substation's (batch 2026-12-01-control-system, SUBSTATION_LOOK_REVIEW.md; {@code tools/pbr-textures/
+         * family_textures.py}): a bushing's brown glazed porcelain with its small sheds, tiled by the metre, never painted; a
+         * battery cabinet's two-leaf front and a switchgear cubicle's front, each stretched once over its door.
+         */
+        PORCELAIN(1, -1), BATTERY_DOOR(1, Paint.BODY), SWITCHGEAR_PANEL(1, Paint.BODY);
 
         private final double period;
         private final int channel;

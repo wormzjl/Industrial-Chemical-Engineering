@@ -88,6 +88,8 @@ public final class FlowsheetCatalog {
             // The plunger pump (batch 2026-11-15-supercritical-fluids, S8): the Pump tile's second type (PumpSizing.Plunger).
             case PLUNGER_PUMP -> PUMP;
             case DESALTER -> DESALTER;
+            // The electrical substation (batch 2026-12-01-control-system) passes power, no stream: drawn only, on the drivers' tile.
+            case SUBSTATION -> DRIVER;
         };
     }
 
