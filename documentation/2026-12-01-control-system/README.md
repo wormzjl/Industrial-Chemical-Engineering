@@ -1024,6 +1024,12 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   `rst`) still show as saved. Not done: design sheets 08 to 11 keep the old signs; the palette sheet's
   caption still says 480.
 
+- 2026-12-02, 20:53: owner, on brief 18: **"Yes, start it"**. The substation's model merged into the
+  batch branch (`199a9f859`; the merged tree compiles, no test ran on it; the kind is drawn only). Brief 18
+  started on a new thread, `control-substation` (Opus high, its own worktree cut from the batch branch): the
+  live thread `control-build-15` is on Opus medium, the wrong effort for a change to the grid's transfer rule
+  and a saved format, so it was not reused.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
