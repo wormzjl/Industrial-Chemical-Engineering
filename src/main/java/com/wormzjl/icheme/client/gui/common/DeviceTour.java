@@ -23,7 +23,7 @@ public final class DeviceTour {
 
     /** Every tab id the screen shows ({@code FluidDeviceScreen.rebuild}), the Overview first. */
     public static final List<String> TABS = List.of("overview", "composition", "solids", "connections", "outlets",
-            "datasheet", "safety_valve", "performance");
+            "datasheet", "safety_valve", "performance", "analyser");
 
     /**
      * The tabs that open another screen instead of a page here: a valve's own controller's Control and Program (brief 7,
@@ -124,6 +124,12 @@ public final class DeviceTour {
         var slots = FluidGuiLayout.tabs(width, tabs.size());
         for (int i = 0; i < tabs.size(); i++) out.put("tab:" + tabs.get(i), new Rect(slots.get(i).x(), 29, slots.get(i).width(), 18));
         out.put("glass", pageWell(width, height));
+        // The Analyser (control system brief 12): its channels on the door at the left, its card on the glass beside them.
+        if (tab.equals("analyser")) {
+            var analyser = AnalyserColumns.layout(width, height);
+            out.put("channels", analyser.door());
+            out.put("glass", analyser.glass());
+        }
         out.put("units", FluidGuiLayout.softKeys(width, height));
         var footer = FluidGuiLayout.footer(width);
         out.put("close", new Rect(footer.get(0).x(), height - 27, footer.get(0).width(), 18));

@@ -168,6 +168,9 @@ public class DeviceTourTest {
                     null, null, List.of(), phases(), meters("suction_pressure", "throughput", "head"), drive, suction)));
             out.add(new Sample("performance" + who, "performance", DeviceTour.Layout.PUMP_CURVE, pumpTabs, false, false,
                     w -> List.of()));
+            // A drum with a composition sensor (control system brief 12): its Analyser page, Apply for an editor.
+            out.add(new Sample("analyser" + who, "analyser", DeviceTour.Layout.VESSEL, List.of("overview", "datasheet", "analyser"), edit, false,
+                    w -> List.of()));
             out.add(overview("pump no driver" + who, DeviceTour.Layout.MOVER, List.of("overview", "datasheet"), edit, false, input(Kind.PUMP, edit, true, DeviceColumn.Valve.NONE, null, false,
                     null, null, List.of(), phases(), meters("suction_pressure", "throughput"), new DeviceColumn.Drive("NO DRIVER", null, false, false), suction)));
             out.add(overview("prime mover" + who, DeviceTour.Layout.PRIME_MOVER, List.of("overview", "datasheet"), edit, false,

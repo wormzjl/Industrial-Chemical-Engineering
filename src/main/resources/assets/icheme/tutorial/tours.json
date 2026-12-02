@@ -258,6 +258,13 @@
       { "anchor": "tab:overview" }
     ]
   },
+  "fluid_device.analyser": {
+    "stops": [
+      { "anchor": "channels" },
+      { "anchor": "glass" },
+      { "anchor": "units" }
+    ]
+  },
   "fluid_device.safety_valve": {
     "stops": [
       { "anchor": "title" },
