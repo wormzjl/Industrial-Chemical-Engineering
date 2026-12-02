@@ -40,6 +40,8 @@ public final class ControlService {
     private final ControlPublication publication;
     /** The alarm beacons (batch 2026-11-15-fluid-interfaces, W9). */
     private final ControlAlarms alarms;
+    /** A console's plotted readings' history (brief 11): state, never saved. */
+    private final TrendStore trends = new TrendStore();
     private long driveRevision = -1;
     private final ArrayDeque<Edit> edits = new ArrayDeque<>();
     /** The boxes an operator pressed a push block of at this cadence's edits: due at it (brief 5). */
@@ -321,6 +323,7 @@ public final class ControlService {
         facts.removePanel(id);
         law.forget(id);
         publication.forget(id);
+        trends.forget(id);
         statuses.remove(id);
     }
 
@@ -760,7 +763,7 @@ public final class ControlService {
      */
     public void tick(long tick) {
         if (tick % CADENCE != 0) return;
-        if (facts.panels().isEmpty() && publication.idle() && edits.isEmpty() && plans.isEmpty() && alarms.idle())
+        if (facts.panels().isEmpty() && publication.idle() && edits.isEmpty() && plans.isEmpty() && alarms.idle() && !trends.plots())
             return;
         restoreSavedBindings();
         long busRevision = hosts.busRevision();
@@ -792,7 +795,10 @@ public final class ControlService {
             if (panel != null && ids.add(id) && ControlDue.running(panel, held.contains(id))) boxes.add(panel);
         }
         pressed.clear();
+        // A console's plotted readings (brief 11): rings in line with the facts, their hosts read, one sample before the publication.
+        trends.prepare(facts.panels(), hosts::visibleHosts);
         var readings = readings(sensors, boxes, true);
+        trends.sample(sensors, readings, tick);
         runControllers(sensors, readings, ids, true);
         alarms.run(sensors, readings);
         publication.publish(sensors, readings);
@@ -918,6 +924,7 @@ public final class ControlService {
         if (cadence) {
             publication.watchedHosts(needed);
             alarms.neededHosts(sensors, needed);
+            trends.neededHosts(sensors, needed);
         }
         // A pure read of accepted engine presentation; no replay invokes a solve or advances time.
         var views = new HashMap<Long, FluidView>();
