@@ -68,7 +68,8 @@ class FlowsheetPanelTest {
 
         var face = FlowsheetPanel.controller("LIC-0001 Drum level", loop(), true, "V-0001", M, t);
         gate(face, "a controller");
-        assertTrue(keys(face).containsAll(List.of("open", "pick:tile:V-0001")));
+        assertTrue(keys(face).containsAll(List.of("open:lic", "pick:tile:V-0001")), "the faceplate's own Open and the output's key");
+        assertEquals(1, keys(face).stream().filter(k -> k.startsWith("open")).count(), "one Open");
         assertEquals(Set.of(), t.missing);
     }
 }

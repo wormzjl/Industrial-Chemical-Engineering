@@ -11,23 +11,23 @@ import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A DCS console's pages (batch 2026-12-01-control-system, brief 10): the frame with its tabs, the Loops page's grid of
- * faceplates and the Tags page's rows and table on the glass. The console's width follows the window in whole faceplate
- * columns. Texts are keys under {@code gui.icheme.}. No Minecraft classes: the screen, the gates and the render tool place
+ * A DCS console's pages (batch 2026-12-01-control-system, briefs 10, 11 and 13): the frame with its tabs, a controller's
+ * faceplate (the Flowsheet page's panel shows it), the Tags page's rows and table on the glass, the Trends page. The console's
+ * width follows the window. Texts are keys under {@code gui.icheme.}. No Minecraft classes: the screen, the gates and the render tool place
  * the same rows.
  */
 public final class DcsColumns {
     private DcsColumns() {
     }
 
-    /** A faceplate's least width, the gap between two faceplate columns, the most faceplate columns, and the console's largest size. */
-    public static final int FACE = 208, GAP = 8, MOST = 5, MAX_WIDTH = 1280, MAX_HEIGHT = 600;
+    /** The console's largest size. */
+    public static final int MAX_WIDTH = 1280, MAX_HEIGHT = 600;
     /** The tabs' height, and the room from the tabs' top to the pages' top. */
     public static final int TAB = 18, TAB_ROOM = TAB + 6;
     /** The room right of the pages: the scroll bar's (at width - 14) and the frame's. */
     public static final int RIGHT = 24;
-    /** The tabs' keys in their order (the order of {@code DcsView.Tab}): Loops first. */
-    public static final List<String> TABS = List.of("loops", "tags", "alarms", "trends", "equipment");
+    /** The tabs' keys in their order (the order of {@code DcsView.Tab}): Flowsheet first. */
+    public static final List<String> TABS = List.of("flowsheet", "tags", "trends");
     /** The Tags page's kind keys in their order (the order of {@code DcsView.TagKind}). */
     public static final List<String> KINDS = List.of("all", "pressure", "temperature", "flow", "level", "speed", "analysis", "power", "state");
     /** The lines a faceplate keeps for its status, so a faceplate keeps its height while its status changes. */
@@ -35,52 +35,34 @@ public final class DcsColumns {
 
     // ---- The frame ----
 
-    /**
-     * The console's frame: its size; the faceplate columns and their width; the tabs' places; the pages' top and height;
-     * the scroll bar's x.
-     */
-    public record Frame(int width, int height, int faces, int face, List<Rect> tabs, int top, int view, int bar) {
+    /** The console's frame: its size; the tabs' places; the pages' top and height; the scroll bar's x. */
+    public record Frame(int width, int height, List<Rect> tabs, int top, int view, int bar) {
         public Frame {
             tabs = List.copyOf(tabs);
         }
 
-        /** The Loops page's areas: one a faceplate column, side by side. */
-        public List<Rect> loops() {
-            var out = new ArrayList<Rect>();
-            for (int i = 0; i < faces; i++) out.add(new Rect(10 + i * (face + GAP), top, face, view));
-            return List.copyOf(out);
-        }
-
-        /** One area across the page (Tags, Alarms; Equipment in a narrow window). */
+        /** One area across the page (Tags, Trends, a controller's own pages, a column's or a converter's page). */
         public Rect wide() {
             return new Rect(10, top, width - 10 - RIGHT, view);
         }
 
-        /** The Equipment page's areas: its chooser beside the chosen unit's page where the console is 464 wide or wider, else one area. */
-        public List<Rect> equipment() {
-            return width >= 464 ? List.of(new Rect(10, top, 194, view), new Rect(218, top, width - 218 - RIGHT, view)) : List.of(wide());
-        }
     }
 
     /**
      * The frame for a window {@code guiWidth} by {@code guiHeight} at the player's GUI scale: the console as wide as the
-     * window less 8 (no wider than {@link #MAX_WIDTH}), as many faceplate columns as hold {@link #FACE} each, the faceplates
-     * sharing the width; the tabs under the title strip.
+     * window less 8 (no wider than {@link #MAX_WIDTH}); the tabs under the title strip.
      */
     public static Frame frame(int guiWidth, int guiHeight) {
         int width = Math.clamp(guiWidth - 8, 300, MAX_WIDTH), height = Math.clamp(guiHeight - 8, 120, MAX_HEIGHT);
-        int inner = width - 10 - RIGHT;
-        int faces = Math.clamp((inner + GAP) / (FACE + GAP), 1, MOST);
-        int face = (inner - (faces - 1) * GAP) / faces;
         var tabs = new ArrayList<Rect>();
         for (var slot : FluidGuiLayout.tabs(width, TABS.size())) tabs.add(new Rect(slot.x(), DialogColumns.TOP, slot.width(), TAB));
         int top = DialogColumns.TOP + TAB_ROOM;
-        return new Frame(width, height, faces, face, tabs, top, Math.max(0, height - top - DialogColumns.FOOTER), width - 14);
+        return new Frame(width, height, tabs, top, Math.max(0, height - top - DialogColumns.FOOTER), width - 14);
     }
 
     /**
      * The frame as {@link #frame(int, int)}, its tabs fitted to their texts ({@code m}, {@code t}): where a tab's text would not
-     * fit an equal share of the row (five tabs at the smallest window), each tab takes its text and 8, the rest shared evenly,
+     * fit an equal share of the row, each tab takes its text and 8, the rest shared evenly,
      * 6 apart (2 where 6 does not fit).
      */
     public static Frame frame(int guiWidth, int guiHeight, Measure m, HeatControlColumn.Texts t) {
@@ -105,7 +87,7 @@ public final class DcsColumns {
             tabs.add(new Rect(x, DialogColumns.TOP, w, TAB));
             x += w + gap;
         }
-        return new Frame(f.width(), f.height(), f.faces(), f.face(), tabs, f.top(), f.view(), f.bar());
+        return new Frame(f.width(), f.height(), tabs, f.top(), f.view(), f.bar());
     }
 
     /** The tabs as keys: the current one latched (it still acts: a press shows its page again from its top). Keys {@code tab:<name>}. */
@@ -118,7 +100,7 @@ public final class DcsColumns {
         return List.copyOf(out);
     }
 
-    // ---- The Loops page ----
+    // ---- The faceplates ----
 
     /** A faceplate: a loop's or a program's. */
     public sealed interface Face permits Loop, Program {
@@ -167,7 +149,7 @@ public final class DcsColumns {
      * Open ({@code hand:<id>}, {@code auto:<id>}, {@code open:<id>}), the meters Reads and Output, its status. A program: its
      * entry's meter, its push key ({@code press:<id>}) and Open, its status. The plate is its name, else (a name wider than
      * the plate's line) its tag, the name whole on the first line. Units sit in {@code suffix} px after their boxes,
-     * one width for the whole grid so boxes stand in line. The status keeps {@link #STATUS_LINES} lines.
+     * one width for every faceplate shown so boxes stand in line. The status keeps {@link #STATUS_LINES} lines.
      */
     public static Column.Group face(Face face, boolean editor, int width, int suffix, Measure m, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
@@ -208,7 +190,7 @@ public final class DcsColumns {
         return new Column.Group(plate ? face.name() : face.tag(), null, rows, suffix);
     }
 
-    /** The unit room the grid's faceplates share: the widest unit of any of them, at least {@link Column#UNIT}. */
+    /** The unit room the faceplates shown share: the widest unit of any of them, at least {@link Column#UNIT}. */
     public static int suffix(List<? extends Face> faces, Measure m) {
         int widest = Column.UNIT;
         for (var f : faces)
@@ -219,55 +201,7 @@ public final class DcsColumns {
         return widest;
     }
 
-    /**
-     * The Loops page: the faceplates dealt to {@code columns} columns of {@code width} px, left to right, each grid row's
-     * faceplates made as tall as its tallest (a gap at the foot of the shorter frames), so the grid's rows stand in line;
-     * "No controllers" in a Loops group without one; the page line and its keys ({@code controllers:prev},
-     * {@code controllers:next}) under the first column where the console reaches more than one page.
-     */
-    public static List<List<Column.Row>> loops(List<? extends Face> faces, boolean editor, int columns, int width, int page, int requested, int pages,
-                                               Measure m, HeatControlColumn.Texts t) {
-        var out = new ArrayList<List<Column.Row>>();
-        for (int i = 0; i < columns; i++) out.add(new ArrayList<>());
-        if (faces.isEmpty())
-            out.getFirst().add(new Column.Group(t.get("control.dcs.tab.loops"), null,
-                    List.of(new Column.Paragraph(t.get("control.no_controllers"), Palette.TEXT))));
-        int suffix = suffix(faces, m);
-        for (int start = 0; start < faces.size(); start += columns) {
-            var row = new ArrayList<Column.Group>();
-            for (int i = start; i < Math.min(faces.size(), start + columns); i++) row.add(face(faces.get(i), editor, width, suffix, m, t));
-            int tallest = 0;
-            for (var g : row) tallest = Math.max(tallest, height(g, width, m));
-            for (int i = 0; i < row.size(); i++) out.get(i).add(pad(row.get(i), tallest, width, m));
-        }
-        out.getFirst().addAll(ControlColumns.navigation(page, requested, pages, "controllers", (k, a) -> t.get(k, a)));
-        var result = new ArrayList<List<Column.Row>>();
-        for (var c : out) result.add(List.copyOf(c));
-        return List.copyOf(result);
-    }
-
-    private static int height(Column.Group g, int width, Measure m) {
-        return Column.place(List.of(g), 0, 0, width, m, Column.Metrics.COMPACT).bounds().h();
-    }
-
-    /** {@code g} made {@code tall} px tall in a column {@code width} wide: a gap at its foot, its height measured as placed. */
-    private static Column.Group pad(Column.Group g, int tall, int width, Measure m) {
-        int missing = tall - height(g, width, m);
-        if (missing <= 0) return g;
-        var padded = g;
-        // A gap row may bring the rows' spacing with it: measure, and correct the gap by what is still missing.
-        for (int attempt = 0, gap = missing; attempt < 3; attempt++) {
-            var rows = new ArrayList<>(g.rows());
-            rows.add(new Column.Gap(Math.max(1, gap)));
-            padded = new Column.Group(g.title(), g.hint(), rows, g.suffixWidth(), g.wrapUnits());
-            int still = tall - height(padded, width, m);
-            if (still == 0) break;
-            gap += still;
-        }
-        return padded;
-    }
-
-    /** The key back from a controller's own pages to the Loops page ({@code loops:back}). */
+    /** The key back from a controller's own pages to the Flowsheet page ({@code loops:back}). */
     public static Column.Buttons back(HeatControlColumn.Texts t) {
         return new Column.Buttons(List.of(new Column.Button("loops:back", t.get("control.dcs.back"), true, t.get("control.dcs.back.hint"))));
     }
@@ -641,7 +575,7 @@ public final class DcsColumns {
      * The Tags page's rows, {@code width} wide: the Find group (its entry, key {@code find}, and under it the kind keys,
      * {@code kind:<name>}, display keys, the shown one latched, as many a row as fit side by side), the count line with the page,
      * then a gap where the screen draws the table in its well on the glass ({@code table} built {@link #tableWidth} wide), then
-     * the page keys ({@code tags:prev}, {@code tags:next}) where there is more than one page, as Loops has them. The page keys
+     * the page keys ({@code tags:prev}, {@code tags:next}) where there is more than one page. The page keys
      * move with the table's height: the screen rebuilds when it changes.
      */
     public static List<Column.Row> tags(Tags page, Table table, int width, Measure m, HeatControlColumn.Texts t) {

@@ -68,7 +68,7 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     }
 
     /** A console's tab and its Tags page's kind, find text and page (brief 10): the menu's state on the server, as the pages are. */
-    private com.wormzjl.icheme.runtime.control.DcsView.Tab dcsTab = com.wormzjl.icheme.runtime.control.DcsView.Tab.LOOPS;
+    private com.wormzjl.icheme.runtime.control.DcsView.Tab dcsTab = com.wormzjl.icheme.runtime.control.DcsView.Tab.FLOWSHEET;
     private com.wormzjl.icheme.runtime.control.DcsView.TagKind tagKind = com.wormzjl.icheme.runtime.control.DcsView.TagKind.ALL;
     private String tagFind = "";
     private int tagPage;

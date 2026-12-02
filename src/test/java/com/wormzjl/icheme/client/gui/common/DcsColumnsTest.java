@@ -17,11 +17,10 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The DCS console's pages (batch 2026-12-01-control-system, brief 10) on the gates of the gui-creation skill: every text
- * they name has its English line; the frame follows the window in whole faceplate columns; at every width the window gives,
- * for an editor and a reader, the faceplates and the Tags rows fit their areas with nothing cut, their boxes and units in
- * line and one widget a key; the grid's rows stand in line; no widget moves while the readings and statuses change; the
- * Tags table cuts and overlaps nothing, wide or stacked.
+ * The DCS console's pages (batch 2026-12-01-control-system, briefs 10, 11 and 13) on the gates of the gui-creation skill: every
+ * text they name has its English line; the frame follows the window; the faceplates fit the Flowsheet page's panel for an editor
+ * and a reader with nothing cut, their boxes and units in line and one widget a key; no widget moves while the readings and
+ * statuses change; at every width the window gives the Tags rows fit; the Tags table cuts and overlaps nothing, wide or stacked.
  */
 class DcsColumnsTest {
     private static final Measure M = Measure.fixed(6);
@@ -79,9 +78,7 @@ class DcsColumnsTest {
     void everyTextThePagesNameHasItsEnglishLine() {
         var texts = new HeatControlColumnTest.Recording("gui.icheme.");
         DcsColumns.tabs(0, texts);
-        var frame = DcsColumns.frame(472, 262);
-        DcsColumns.loops(faces(), true, frame.faces(), frame.face(), 0, 0, 2, M, texts);
-        DcsColumns.loops(List.of(), true, frame.faces(), frame.face(), 0, 0, 1, M, texts);
+        for (var face : faces()) DcsColumns.face(face, true, PANEL, DcsColumns.suffix(faces(), M), M, texts);
         DcsColumns.back(texts);
         for (var page : List.of(tags(10, false), tags(0, false), new DcsColumns.Tags(List.of(), 0, 0, 0, 1, 0, 0, 0))) {
             var table = DcsColumns.table(page, 300, M, texts);
@@ -89,7 +86,7 @@ class DcsColumnsTest {
         }
         // The words the screen puts into the rows: the On column's pipe, the quality words, a state channel's value.
         for (var key : List.of("control.dcs.pipe", "control.dcs.quality.available", "control.dcs.quality.no_flow", "control.dcs.quality.unavailable",
-                "control.dcs.raised", "control.dcs.clear", "control.pending", "control.waiting", "control.dcs.choose_unit",
+                "control.dcs.raised", "control.dcs.clear", "control.pending", "control.waiting",
                 "control.dcs.equipment.back.hint", "control.on", "control.off", "control.none", "control.disconnected", "control.back"))
             texts.get(key);
         assertEquals(Set.of(), texts.missing);
@@ -97,44 +94,29 @@ class DcsColumnsTest {
 
     @Test
     void theTabsAndKindsFollowTheViewsOrder() {
-        // The keys follow the view's tabs in order; the Flowsheet tab (brief 13) takes its key when the page comes (step 6).
-        assertEquals(DcsView.Tab.values().length - 1, DcsColumns.TABS.size());
-        for (var tab : DcsView.Tab.values())
-            if (tab != DcsView.Tab.FLOWSHEET) assertEquals(tab.name().toLowerCase(Locale.ROOT), DcsColumns.TABS.get(tab.ordinal()));
+        assertEquals(DcsView.Tab.values().length, DcsColumns.TABS.size());
+        for (var tab : DcsView.Tab.values()) assertEquals(tab.name().toLowerCase(Locale.ROOT), DcsColumns.TABS.get(tab.ordinal()));
+        assertEquals(DcsView.Tab.FLOWSHEET, DcsView.Tab.of(0), "a console opens on the Flowsheet page");
         assertEquals(DcsView.TagKind.values().length, DcsColumns.KINDS.size());
         for (var kind : DcsView.TagKind.values()) assertEquals(kind.name().toLowerCase(Locale.ROOT), DcsColumns.KINDS.get(kind.ordinal()));
     }
 
-    /** 464 wide at the design size with two faceplate columns, one at the smallest window, four in the wide sheet's window. */
+    /** 464 wide at the design size, 944 in the wide sheet's window: the console follows the window. */
     @Test
-    void theConsoleFollowsTheWindowInWholeFaceplateColumns() {
+    void theConsoleFollowsTheWindow() {
         var design = DcsColumns.frame(472, 262);
         assertEquals(464, design.width());
         assertEquals(254, design.height());
-        assertEquals(2, design.faces());
-        assertEquals(1, DcsColumns.frame(320, 240).faces());
         var wide = DcsColumns.frame(952, 532);
         assertEquals(944, wide.width());
-        assertEquals(4, wide.faces());
         for (var w : windows()) {
             var f = DcsColumns.frame(w[0], w[1]);
             String at = "window " + w[0] + "x" + w[1];
             assertTrue(f.width() <= Math.max(300, w[0] - 8) && f.height() <= Math.max(120, w[1] - 8), at);
-            assertTrue(f.face() >= DcsColumns.FACE || f.faces() == 1, at + ": a faceplate " + f.face());
-            // One more column would not hold FACE each: the console's columns are whole.
-            int inner = f.width() - 10 - DcsColumns.RIGHT;
-            assertTrue(f.faces() == DcsColumns.MOST || (f.faces() + 1) * DcsColumns.FACE + f.faces() * DcsColumns.GAP > inner, at);
-            var areas = f.loops();
-            assertEquals(f.faces(), areas.size());
-            for (int i = 0; i < areas.size(); i++) {
-                assertTrue(areas.get(i).x() >= 10 && areas.get(i).right() <= f.bar() - 2, at + ": a faceplate column over the bar " + areas.get(i));
-                if (i > 0) assertEquals(DcsColumns.GAP, areas.get(i).x() - areas.get(i - 1).right(), at);
-            }
             assertTrue(f.wide().right() <= f.bar() - 2, at);
-            for (var a : f.equipment()) assertTrue(a.right() <= f.bar() - 2 && a.w() >= Column.FIELD_TAIL + 20, at);
             var texts = new HeatControlColumnTest.Recording("gui.icheme.");
             var tabs = DcsColumns.tabs(1, texts);
-            // The tabs as the screen lays them, fitted to their texts where an equal share would cut one (five at 320 by 240).
+            // The tabs as the screen lays them, fitted to their texts where an equal share would cut one.
             var fitted = DcsColumns.frame(w[0], w[1], M, texts);
             assertEquals(f.top(), fitted.top(), at);
             for (int i = 0; i < tabs.size(); i++) {
@@ -171,14 +153,6 @@ class DcsColumnsTest {
         column.slots();
     }
 
-    private static List<Column> placeLoops(DcsColumns.Frame f, List<List<Column.Row>> rows) {
-        var areas = f.loops();
-        var out = new ArrayList<Column>();
-        for (int i = 0; i < areas.size(); i++)
-            out.add(Column.place(rows.get(i), areas.get(i).x(), areas.get(i).y(), areas.get(i).w(), M, Column.Metrics.COMPACT));
-        return out;
-    }
-
     private static Map<String, Rect> widgets(List<Column> columns) {
         var out = new LinkedHashMap<String, Rect>();
         for (var c : columns)
@@ -188,34 +162,32 @@ class DcsColumnsTest {
         return out;
     }
 
+    /** The Flowsheet page's panel's door width (brief 13): a faceplate stands there alone. */
+    private static final int PANEL = com.wormzjl.icheme.client.gui.control.FlowsheetPanel.WIDTH - 16;
+
+    /** Each faceplate alone in the panel, as the Flowsheet page shows a picked controller. */
+    private static List<Column> placeFaces(List<DcsColumns.Face> faces, boolean editor, HeatControlColumnTest.Recording texts) {
+        var out = new ArrayList<Column>();
+        for (var face : faces)
+            out.add(Column.place(List.of(DcsColumns.face(face, editor, PANEL, DcsColumns.suffix(List.of(face), M), M, texts)), 0, 0, PANEL, M, Column.Metrics.COMPACT));
+        return out;
+    }
+
     @Test
-    void theFaceplatesFitEveryWidthWithTheirBoxesInLineAndTheGridsRowsInLine() {
+    void theFaceplatesFitThePanelWithTheirBoxesInLine() {
         var texts = new HeatControlColumnTest.Recording("gui.icheme.");
-        for (var w : windows())
-            for (boolean editor : new boolean[]{true, false})
-                for (int pages : new int[]{1, 3}) {
-                    var f = DcsColumns.frame(w[0], w[1]);
-                    String at = (editor ? "editor" : "reader") + " at " + f.width() + " (" + f.faces() + " columns), " + pages + " pages";
-                    var columns = placeLoops(f, DcsColumns.loops(faces(), editor, f.faces(), f.face(), 0, 0, pages, M, texts));
-                    for (var c : columns) gate(c, at);
-                    var keys = widgets(columns);
-                    for (var id : List.of("a", "b", "c", "d", "e", "g")) {
-                        assertTrue(keys.containsKey("hold:" + id) && keys.containsKey("hand:" + id) && keys.containsKey("auto:" + id), at + " " + id);
-                        assertTrue(keys.containsKey("open:" + id), at);
-                    }
-                    assertTrue(keys.containsKey("press:f") && keys.containsKey("open:f") && keys.containsKey("open:h") && !keys.containsKey("press:h"), at);
-                    assertEquals(pages > 1, keys.containsKey("controllers:next"), at);
-                    // The grid's rows: the faceplates of one row start at one height and are as tall.
-                    var groups = new ArrayList<List<Rect>>();
-                    for (var c : columns)
-                        groups.add(c.rows().stream().filter(p -> p.row() instanceof Column.Group).map(Column.Placed::rect).toList());
-                    for (int row = 0; row < groups.getFirst().size(); row++)
-                        for (var col : groups)
-                            if (row < col.size()) {
-                                assertEquals(groups.getFirst().get(row).y(), col.get(row).y(), at + ": grid row " + row + " out of line");
-                                assertEquals(groups.getFirst().get(row).h(), col.get(row).h(), at + ": grid row " + row + " uneven");
-                            }
-                }
+        for (boolean editor : new boolean[]{true, false}) {
+            String at = (editor ? "editor" : "reader") + " in the panel";
+            var columns = placeFaces(faces(), editor, texts);
+            for (var c : columns) gate(c, at);
+            var keys = widgets(columns);
+            for (var id : List.of("a", "b", "c", "d", "e", "g")) {
+                assertTrue(keys.containsKey("hold:" + id) && keys.containsKey("hand:" + id) && keys.containsKey("auto:" + id), at + " " + id);
+                assertTrue(keys.containsKey("open:" + id), at);
+            }
+            assertTrue(keys.containsKey("press:f") && keys.containsKey("open:f") && keys.containsKey("open:h") && !keys.containsKey("press:h"), at);
+        }
+        assertEquals(Set.of(), texts.missing);
     }
 
     /** Hand and Auto latched by the controller's state, the other one a key for an editor; for a reader neither acts; Open always acts. */
@@ -225,7 +197,7 @@ class DcsColumnsTest {
         for (boolean editor : new boolean[]{true, false}) {
             var buttons = new LinkedHashMap<String, Column.Button>();
             for (var face : faces())
-                for (var row : DcsColumns.face(face, editor, 211, Column.UNIT, M, texts).rows())
+                for (var row : DcsColumns.face(face, editor, PANEL, Column.UNIT, M, texts).rows())
                     if (row instanceof Column.Buttons b) for (var button : b.buttons()) buttons.put(button.key(), button);
             // a is on (Auto), c is off (Hand).
             assertTrue(buttons.get("auto:a").latched() && !buttons.get("hand:a").latched());
@@ -246,11 +218,10 @@ class DcsColumnsTest {
     @Test
     void aWidgetKeepsItsSlotWhileTheReadingsAndStatusesChange() {
         var texts = new HeatControlColumnTest.Recording("gui.icheme.");
-        for (int width : new int[]{328, 472, 952}) {
-            var f = DcsColumns.frame(width, 300);
-            var before = widgets(placeLoops(f, DcsColumns.loops(faces("120.5", "CONTROLLING"), true, f.faces(), f.face(), 0, 0, 2, M, texts)));
-            var after = widgets(placeLoops(f, DcsColumns.loops(faces("—", "BYPASS CONTROL UNAVAILABLE"), true, f.faces(), f.face(), 0, 0, 2, M, texts)));
-            assertEquals(before, after, "at " + width);
+        for (int i = 0; i < faces().size(); i++) {
+            var before = widgets(placeFaces(List.of(faces("120.5", "CONTROLLING").get(i)), true, texts));
+            var after = widgets(placeFaces(List.of(faces("—", "BYPASS CONTROL UNAVAILABLE").get(i)), true, texts));
+            assertEquals(before, after, "faceplate " + i);
         }
     }
 
@@ -258,10 +229,10 @@ class DcsColumnsTest {
     @Test
     void aNameTooLongForThePlateStandsUnderItsTag() {
         var texts = new HeatControlColumnTest.Recording("gui.icheme.");
-        var named = DcsColumns.face(faces().get(1), true, 211, Column.UNIT, M, texts);
+        var named = DcsColumns.face(faces().get(1), true, PANEL, Column.UNIT, M, texts);
         assertEquals("PIC-102", named.title());
         assertEquals("PIC-102 Overhead drum pressure controller", ((Column.Paragraph) named.rows().getFirst()).text());
-        assertEquals("TIC-101", DcsColumns.face(faces().getFirst(), true, 211, Column.UNIT, M, texts).title());
+        assertEquals("TIC-101", DcsColumns.face(faces().getFirst(), true, PANEL, Column.UNIT, M, texts).title());
     }
 
     /** One browse a burst: the find text goes once it stood FIND_SETTLE ticks, and only where it differs from the text sent, as the server takes it. */

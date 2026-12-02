@@ -172,7 +172,7 @@ class ConverterDoorTest {
                 DeviceColumnTest.assertInLine(column, c.name() + " at " + width);
             }
         var control = new HeatControlColumnTest.Recording("gui.icheme.");
-        for (var key : List.of("control.converters", "control.converters.hint", "control.converter.hint", "control.no_converters", "control.converter.open", "control.converter.closed",
+        for (var key : List.of("control.converter.open", "control.converter.closed",
                 "control.alarm.no_rule", "control.alarm.off_spec", "control.alarm.source_empty", "control.alarm.destination_full", "control.alarm.level_high", "control.alarm.level_low"))
             control.get(key);
         assertEquals(Set.of(), control.missing);

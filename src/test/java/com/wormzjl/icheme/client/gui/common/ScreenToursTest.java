@@ -166,8 +166,8 @@ public class ScreenToursTest {
     private static List<Column.Row> list(int pages) {
         var rows = new ArrayList<>(ControlColumns.controllers(List.of(choice("controller:a", "FIC-101", true)), TEXT));
         rows.addAll(ControlColumns.navigation(0, pages, "controllers", TEXT));
-        rows.add(new Column.Group(T.get("control.columns"), null, List.of(new Column.Choice("C-101", null, false, "column:1"))));
-        rows.add(new Column.Group(T.get("control.converters"), null, List.of(new Column.Choice("X-101", null, false, "converter:1"))));
+        rows.add(new Column.Group("Columns", null, List.of(new Column.Choice("C-101", null, false, "column:1"))));
+        rows.add(new Column.Group("Converters", null, List.of(new Column.Choice("X-101", null, false, "converter:1"))));
         rows.addAll(ControlColumns.alarms(List.of(), TEXT));
         return rows;
     }

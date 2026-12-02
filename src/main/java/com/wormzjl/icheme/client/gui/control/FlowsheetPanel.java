@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
  * nothing picked (Alarms, Controllers, Recorded), for a controller (brief 10's faceplate, Open and its output's key), for an
  * instrument (its reading, its trend's well, Record and its readers' keys) and for an equipment (its readings and state, its own
  * controller's faceplate, Open page for a column or a converter; a column's member with "Part of" and, of several units, Previous and
- * Next). Keys: {@code pick:<kind>:<key>} picks on the sheet, {@code open}, {@code page}, {@code record}, {@code column}, {@code
+ * Next). Keys: {@code pick:<kind>:<key>} picks on the sheet, {@code page}, {@code record}, {@code column}, {@code
  * previous}, {@code next}, {@code back}.
  */
 public final class FlowsheetPanel {
@@ -50,15 +50,12 @@ public final class FlowsheetPanel {
         return rows;
     }
 
-    /** A controller: its name, brief 10's faceplate, Open and its output's key (where its output is drawn). */
+    /** A controller: its name, brief 10's faceplate (with its own Open, {@code open:<id>}) and its output's key (where its output is drawn). */
     public static List<Column.Row> controller(String title, DcsColumns.Face face, boolean editor, @Nullable String output, Measure m, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
         rows.add(new Column.Line(title, Palette.TEXT));
         rows.add(DcsColumns.face(face, editor, WIDTH - 16, DcsColumns.suffix(List.of(face), m), m, t));
-        var keys = new ArrayList<Column.Button>();
-        keys.add(new Column.Button("open", t.get("control.flowsheet.open"), true, t.get("control.flowsheet.open.hint")));
-        if (output != null) keys.add(new Column.Button("pick:tile:" + output, output, true, t.get("control.flowsheet.output.hint")));
-        rows.add(new Column.Buttons(keys));
+        if (output != null) rows.add(new Column.Buttons(List.of(new Column.Button("pick:tile:" + output, output, true, t.get("control.flowsheet.output.hint")))));
         return rows;
     }
 

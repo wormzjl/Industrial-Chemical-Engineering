@@ -277,11 +277,23 @@ final class ControlPublication {
     private static CompoundTag pageView(ControlPanelMenu menu, Published cached) {
         var root = cached.view();
         var view = without(root, "controllers", "tags", "trendInfo", "trendRevision", "plant", "bubbles");
-        // The Flowsheet page (brief 13): the plant sheet and its instruments' values only while it shows; a picked recorded
-        // reading's last 30 minutes as the Trends page's form.
+        // The Flowsheet page (brief 13): the plant sheet and its instruments' values only while it shows; the recorded readings
+        // (instance and ID) and the console's revision, the base of Record's and of a place's edit; a picked recorded reading's last
+        // 30 minutes as the Trends page's form.
         if (menu.dcs() && menu.dcsTab() == DcsView.Tab.FLOWSHEET) {
             if (root.contains("plant")) view.put("plant", root.getCompound("plant"));
             if (root.contains("bubbles")) view.put("bubbles", root.getList("bubbles", Tag.TAG_COMPOUND));
+            var recorded = new ListTag();
+            for (var t : root.getList("trendInfo", Tag.TAG_COMPOUND)) {
+                var info = (CompoundTag) t;
+                if (!info.hasUUID("instance")) continue;
+                var row = new CompoundTag();
+                row.putUUID("instance", info.getUUID("instance"));
+                if (info.contains("id")) row.putString("id", info.getString("id"));
+                recorded.add(row);
+            }
+            view.put("recorded", recorded);
+            view.putLong("trendRevision", root.getLong("trendRevision"));
             var pick = menu.pick();
             if (pick != null) {
                 var info = new ListTag();
@@ -419,6 +431,9 @@ final class ControlPublication {
                     if (r == null || r.value() < .5) return;
                     var tag = new CompoundTag();
                     tag.putString("label", s.hostLabel());
+                    // Its instance and host: the Flowsheet page picks its bubble, else its host's tile (brief 13).
+                    tag.putUUID("instance", s.instance());
+                    tag.putLong("host", s.key().host());
                     // A pollution monitor's one gas alarm reads 2 at GAS HIGH (WP10).
                     tag.putString("alarm", s.role().equals(BuiltInInputs.GAS_ALARM) && r.value() >= 1.5 ? "GAS_HIGH" : s.role().substring(6));
                     sensorLocation(tag, s);
