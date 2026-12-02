@@ -29,13 +29,17 @@ final class ControlPublication {
     private final Map<UUID, String> status = new HashMap<>();
     /** Each box program's block outputs at its last scan ({@code ControlLaw#values}), null before its first. */
     private final java.util.function.Function<UUID, Map<String, com.wormzjl.icheme.science.control.Signal[]>> values;
+    /** The write in force on a handle ({@code ControlLaw#inForce}), for a faceplate's Output (brief 10). */
+    private final java.util.function.Function<ControlOutput, ProgramRun.Put> inForce;
 
     ControlPublication(FluidWorldAuthority world, ControlFacts facts, ControlHosts hosts,
-                       java.util.function.Function<UUID, Map<String, com.wormzjl.icheme.science.control.Signal[]>> values) {
+                       java.util.function.Function<UUID, Map<String, com.wormzjl.icheme.science.control.Signal[]>> values,
+                       java.util.function.Function<ControlOutput, ProgramRun.Put> inForce) {
         this.world = world;
         this.facts = facts;
         this.hosts = hosts;
         this.values = values;
+        this.inForce = inForce;
     }
 
     /** A box's name on the operator's screens where it has none of its own: {@code LC-} and its id's first eight digits. */
@@ -185,6 +189,11 @@ final class ControlPublication {
         if (record.device().kind()
                 == com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.DIVERTER_VALVE)
             return String.format(Locale.ROOT, "DV-%04d", id);
+        // An in-line pump or compressor (brief 9's hosts, shown by label on a console's Loops page: brief 10).
+        if (record.device().ports().isEmpty() && record.device().control() instanceof FlowControl.Pump)
+            return String.format(Locale.ROOT, "P-%04d", id);
+        if (record.device().ports().isEmpty() && record.device().control() instanceof FlowControl.Compressor)
+            return String.format(Locale.ROOT, "K-%04d", id);
         var heat = record.device().heat();
         if (heat != null)
             return String.format(
@@ -261,7 +270,10 @@ final class ControlPublication {
 
     private static CompoundTag pageView(ControlPanelMenu menu, Published cached) {
         var root = cached.view();
-        var view = without(root, "controllers");
+        var view = without(root, "controllers", "tags");
+        // A console's Tags page (brief 10): filtered and paged here from the cached list, only while the page is shown.
+        if (menu.dcs() && menu.dcsTab() == DcsView.Tab.TAGS)
+            DcsView.page(view, root.getList("tags", Tag.TAG_COMPOUND), menu.tagKind(), menu.tagFind(), menu.tagPage());
         var controllers = root.getList("controllers", Tag.TAG_COMPOUND);
         int pageCount = pageCount(controllers, 32);
         view.putInt("controllerPages", pageCount);
@@ -409,6 +421,8 @@ final class ControlPublication {
             return r != null && r.device().stillPot();
         };
         var holders = holders(facts.panels(), ControlService.stopped(facts.panels(), facts.heldPanels(), stillPot, hosts::hostsController), stillPot);
+        // Who reads each tag, for a console's Tags page (brief 10): once a snapshot, from the facts.
+        var readBy = station.dcs() ? DcsView.readBy(facts.panels(), this::name) : Map.<UUID, List<String>>of();
         for (var p : visible) {
             // A box's saved record: its settings and, where it holds one, its program's saved form ("program").
             var row = p.save();
@@ -417,6 +431,7 @@ final class ControlPublication {
             // The handle the law resolves for the box's settings, by kind: "Open as diagram" draws the form's loop on it. Absent
             // where the law answers with a status instead (no heat outlet for that sensor, no control valve).
             var settings = p.settings();
+            ControlOutput resolvedHandle = null;
             if (settings.output() != 0) {
                 var registration = world.registrations().get(settings.output());
                 var shaft = registration == null ? world.shafts().unit(settings.output()) : null;
@@ -424,6 +439,7 @@ final class ControlPublication {
                 var resolved = shaft != null ? ControlOutputs.drive(settings, sensor, shaft) : ControlOutputs.resolve(settings, sensor,
                         registration == null ? null : registration.device(), world.columnLoop(settings.output(), hosts.columnMaster(settings.output())));
                 if (resolved != null) row.putString("handle", resolved.kind().name());
+                resolvedHandle = resolved;
             }
             if (p.program() != null) {
                 var last = values.apply(p.id());
@@ -459,6 +475,15 @@ final class ControlPublication {
                 inputs.add(in);
             }
             row.put("inputs", inputs);
+            // A faceplate's data (brief 10), built from what this snapshot already holds: no program, no list added.
+            if (station.dcs()) {
+                CompoundTag sensorInput = null;
+                for (var t : inputs)
+                    if (settings.sensor() != null && ((CompoundTag) t).getUUID("id").equals(settings.sensor())) sensorInput = (CompoundTag) t;
+                var face = p.program() != null ? DcsView.programFace(p.program().program())
+                        : DcsView.loopFace(sensorInput, resolvedHandle == null ? null : inForce.apply(resolvedHandle));
+                row.put("face", face);
+            }
             var outputChoices =
                     world.registrations().values().stream()
                             .filter(
@@ -515,8 +540,44 @@ final class ControlPublication {
         if (station.dcs()) {
             columns(root, owner);
             converters(root, owner);
+            root.put("tags", tags(owner, sensors, readings, readBy));
         }
         return root;
+    }
+
+    /**
+     * A console's Tags page list (brief 10): every reading of a host its bus reaches ({@code visibleHosts}), sorted by ID: its
+     * {@code id}, {@code name}, {@code kind}, reading ({@code value}, {@code unit}, {@code quality}), {@code on} (its equipment's
+     * label, absent on a pipe) and {@code readBy}. Cached with the snapshot; menus filter and page it ({@link DcsView#page}).
+     */
+    private ListTag tags(UUID owner, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings, Map<UUID, List<String>> readBy) {
+        var hostIds = hosts.visibleHosts(owner);
+        var rows = new ArrayList<CompoundTag>();
+        for (var s : sensors.values()) {
+            if (!hostIds.contains(s.key().host())) continue;
+            var tag = new CompoundTag();
+            tag.putUUID("instance", s.instance());
+            tag.putString("id", s.tagId(facts));
+            tag.putString("name", s.tagName());
+            tag.putString("kind", s.kind().name());
+            tag.putString("unit", Sensor.primaryUnit(s.kind()).name());
+            var r = readings.get(s.instance());
+            if (r != null) {
+                tag.putDouble("value", r.value());
+                tag.putString("unit", r.unit().name());
+                tag.putString("quality", r.availability().name());
+            }
+            var location = new CompoundTag();
+            sensorLocation(location, s);
+            if (location.contains("equipment", Tag.TAG_LONG)) tag.putString("on", label(location.getLong("equipment")));
+            var names = readBy.get(s.instance());
+            if (names != null && !names.isEmpty()) tag.put("readBy", DcsView.names(names));
+            rows.add(tag);
+        }
+        rows.sort(Comparator.comparing((CompoundTag t) -> t.getString("id")).thenComparing(t -> t.getString("name")));
+        var list = new ListTag();
+        list.addAll(rows);
+        return list;
     }
 
     private void columns(CompoundTag root, UUID owner) {

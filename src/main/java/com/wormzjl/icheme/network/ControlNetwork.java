@@ -133,7 +133,19 @@ public final class ControlNetwork {
         }
     }
 
-    public record Browse(int menu, int controllers, int devices) implements CustomPacketPayload {
+    /**
+     * A menu's pages: its controllers' and devices' pages; a console's tab, and its Tags page's kind key, find text (at most
+     * {@code DcsView.FIND_LIMIT} characters) and page (brief 10). A box's and the alarm beacon's menus read the first two.
+     */
+    public record Browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage) implements CustomPacketPayload {
+        public Browse(int menu, int controllers, int devices) {
+            this(menu, controllers, devices, 0, 0, "", 0);
+        }
+
+        public Browse {
+            find = com.wormzjl.icheme.runtime.control.DcsView.find(find);
+        }
+
         public static final Type<Browse> TYPE = ControlNetwork.type("control_browse");
         public static final StreamCodec<RegistryFriendlyByteBuf, Browse> CODEC =
                 StreamCodec.of(
@@ -141,8 +153,13 @@ public final class ControlNetwork {
                             b.writeVarInt(p.menu);
                             b.writeVarInt(p.controllers);
                             b.writeVarInt(p.devices);
+                            b.writeVarInt(p.tab);
+                            b.writeVarInt(p.kind);
+                            b.writeUtf(p.find, com.wormzjl.icheme.runtime.control.DcsView.FIND_LIMIT * 4);
+                            b.writeVarInt(p.tagPage);
                         },
-                        b -> new Browse(b.readVarInt(), b.readVarInt(), b.readVarInt()));
+                        b -> new Browse(b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(),
+                                b.readUtf(com.wormzjl.icheme.runtime.control.DcsView.FIND_LIMIT * 4), b.readVarInt()));
 
         @Override
         public Type<Browse> type() {
@@ -358,7 +375,12 @@ public final class ControlNetwork {
                             && player.containerMenu instanceof ControlPanelMenu menu
                             && menu.containerId == p.menu
                             && menu.stillValid(player))
-                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().browse(menu, p.controllers, p.devices));
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> {
+                            if (menu.dcs())
+                                w.controls().browse(menu, p.controllers, p.devices, com.wormzjl.icheme.runtime.control.DcsView.Tab.of(p.tab),
+                                        com.wormzjl.icheme.runtime.control.DcsView.TagKind.of(p.kind), p.find, p.tagPage);
+                            else w.controls().browse(menu, p.controllers, p.devices);
+                        });
                     else if (c.player() instanceof ServerPlayer player
                             && player.containerMenu instanceof AlarmBeaconMenu menu
                             && menu.containerId == p.menu
@@ -519,6 +541,11 @@ public final class ControlNetwork {
 
     public static void browse(int menu, int controllers, int devices) {
         PacketDistributor.sendToServer(new Browse(menu, controllers, devices));
+    }
+
+    /** A console's browse (brief 10): its pages, tab, and the Tags page's kind, find text and page. */
+    public static void browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage) {
+        PacketDistributor.sendToServer(new Browse(menu, controllers, devices, tab, kind, find, tagPage));
     }
 
     public static void sendAlarm(ServerPlayer p, int menu, UUID alarm, CompoundTag data) {

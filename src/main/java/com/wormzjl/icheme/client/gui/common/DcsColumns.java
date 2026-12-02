@@ -1,0 +1,489 @@
+package com.wormzjl.icheme.client.gui.common;
+
+import com.wormzjl.icheme.client.gui.common.kit.Canvas;
+import com.wormzjl.icheme.client.gui.common.kit.Column;
+import com.wormzjl.icheme.client.gui.common.kit.Measure;
+import com.wormzjl.icheme.client.gui.common.kit.Palette;
+import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * A DCS console's pages (batch 2026-12-01-control-system, brief 10): the frame with its tabs, the Loops page's grid of
+ * faceplates and the Tags page's rows and table on the glass. The console's width follows the window in whole faceplate
+ * columns. Texts are keys under {@code gui.icheme.}. No Minecraft classes: the screen, the gates and the render tool place
+ * the same rows.
+ */
+public final class DcsColumns {
+    private DcsColumns() {
+    }
+
+    /** A faceplate's least width, the gap between two faceplate columns, the most faceplate columns, and the console's largest size. */
+    public static final int FACE = 208, GAP = 8, MOST = 5, MAX_WIDTH = 1280, MAX_HEIGHT = 600;
+    /** The tabs' height, and the room from the tabs' top to the pages' top. */
+    public static final int TAB = 18, TAB_ROOM = TAB + 6;
+    /** The room right of the pages: the scroll bar's (at width - 14) and the frame's. */
+    public static final int RIGHT = 24;
+    /** The tabs' keys in their order (the order of {@code DcsView.Tab}): Loops first. */
+    public static final List<String> TABS = List.of("loops", "tags", "alarms", "equipment");
+    /** The Tags page's kind keys in their order (the order of {@code DcsView.TagKind}). */
+    public static final List<String> KINDS = List.of("all", "pressure", "temperature", "flow", "level", "speed", "analysis", "power", "state");
+    /** The lines a faceplate keeps for its status, so a faceplate keeps its height while its status changes. */
+    public static final int STATUS_LINES = 2;
+
+    // ---- The frame ----
+
+    /**
+     * The console's frame: its size; the faceplate columns and their width; the tabs' places; the pages' top and height;
+     * the scroll bar's x.
+     */
+    public record Frame(int width, int height, int faces, int face, List<Rect> tabs, int top, int view, int bar) {
+        public Frame {
+            tabs = List.copyOf(tabs);
+        }
+
+        /** The Loops page's areas: one a faceplate column, side by side. */
+        public List<Rect> loops() {
+            var out = new ArrayList<Rect>();
+            for (int i = 0; i < faces; i++) out.add(new Rect(10 + i * (face + GAP), top, face, view));
+            return List.copyOf(out);
+        }
+
+        /** One area across the page (Tags, Alarms; Equipment in a narrow window). */
+        public Rect wide() {
+            return new Rect(10, top, width - 10 - RIGHT, view);
+        }
+
+        /** The Equipment page's areas: its chooser beside the chosen unit's page where the console is 464 wide or wider, else one area. */
+        public List<Rect> equipment() {
+            return width >= 464 ? List.of(new Rect(10, top, 194, view), new Rect(218, top, width - 218 - RIGHT, view)) : List.of(wide());
+        }
+    }
+
+    /**
+     * The frame for a window {@code guiWidth} by {@code guiHeight} at the player's GUI scale: the console as wide as the
+     * window less 8 (no wider than {@link #MAX_WIDTH}), as many faceplate columns as hold {@link #FACE} each, the faceplates
+     * sharing the width; the tabs under the title strip.
+     */
+    public static Frame frame(int guiWidth, int guiHeight) {
+        int width = Math.clamp(guiWidth - 8, 300, MAX_WIDTH), height = Math.clamp(guiHeight - 8, 120, MAX_HEIGHT);
+        int inner = width - 10 - RIGHT;
+        int faces = Math.clamp((inner + GAP) / (FACE + GAP), 1, MOST);
+        int face = (inner - (faces - 1) * GAP) / faces;
+        var tabs = new ArrayList<Rect>();
+        for (var slot : FluidGuiLayout.tabs(width, TABS.size())) tabs.add(new Rect(slot.x(), DialogColumns.TOP, slot.width(), TAB));
+        int top = DialogColumns.TOP + TAB_ROOM;
+        return new Frame(width, height, faces, face, tabs, top, Math.max(0, height - top - DialogColumns.FOOTER), width - 14);
+    }
+
+    /** The tabs as keys: the current one latched (it still acts: a press shows its page again from its top). Keys {@code tab:<name>}. */
+    public static List<Column.Button> tabs(int current, HeatControlColumn.Texts t) {
+        var out = new ArrayList<Column.Button>();
+        for (int i = 0; i < TABS.size(); i++) {
+            String name = TABS.get(i);
+            out.add(new Column.Button("tab:" + name, t.get("control.dcs.tab." + name), true, t.get("control.dcs.tab." + name + ".hint"), i == current));
+        }
+        return List.copyOf(out);
+    }
+
+    // ---- The Loops page ----
+
+    /** A faceplate: a loop's or a program's. */
+    public sealed interface Face permits Loop, Program {
+        /** The controller's ID (its keys' suffix). */
+        String id();
+
+        /** The controller's name, else its ID; a built-in controller's host label. */
+        String name();
+
+        /** The controller's ID (its tag): the plate where the name does not fit on one line. */
+        String tag();
+    }
+
+    /**
+     * A loop's faceplate: its name and tag; its reading's name and hover; the unit of its reading and of its Hold at entry (the client's);
+     * whether it is on (Auto); the meters' values (Reads in {@code unit}, Output in {@code outputUnit}); its status text and tone.
+     */
+    public record Loop(String id, String name, String tag, String reading, @Nullable String readingHint, String unit, boolean enabled, String reads,
+                       String output, String outputUnit, String status, int tone) implements Face {
+    }
+
+    /**
+     * A program's faceplate: its name and tag; its first Entry block's name, value and unit (null name: none); its first push block's name
+     * (null: none); its status text and tone.
+     */
+    public record Program(String id, String name, String tag, @Nullable String entry, String value, String unit, @Nullable String push, String status,
+                          int tone) implements Face {
+    }
+
+    /**
+     * A status's tone: pending in the text tone; controlling (or a valve standing open or closed) in teal; waiting or off
+     * muted; held in the warning tone; anything else (a fault the player must clear) red.
+     */
+    public static int tone(String status, boolean pending) {
+        if (pending) return Palette.TEXT;
+        var s = status.toUpperCase(Locale.ROOT);
+        if (s.isBlank() || s.equals("WAITING") || s.equals("OFF")) return Palette.MUTED;
+        if (s.equals("CONTROLLING") || s.equals("OPEN") || s.equals("CLOSED")) return Palette.TEAL;
+        if (s.startsWith("HELD") || s.equals("OUTPUT RESERVED")) return Palette.WARN;
+        return Palette.RED;
+    }
+
+    /**
+     * A faceplate's group, {@code width} wide, for an editor ({@code editor}: Hand, Auto and a program's push key act) or a
+     * reader. A loop: its reading's name, Hold at (key {@code hold:<id>}), the keys Hand, Auto (latched by its state) and
+     * Open ({@code hand:<id>}, {@code auto:<id>}, {@code open:<id>}), the meters Reads and Output, its status. A program: its
+     * entry's meter, its push key ({@code press:<id>}) and Open, its status. The plate is its name, else (a name wider than
+     * the plate's line) its tag, the name whole on the first line. Units sit in {@code suffix} px after their boxes,
+     * one width for the whole grid so boxes stand in line. The status keeps {@link #STATUS_LINES} lines.
+     */
+    public static Column.Group face(Face face, boolean editor, int width, int suffix, Measure m, HeatControlColumn.Texts t) {
+        var rows = new ArrayList<Column.Row>();
+        // The plate holds one line: a name too long for it (a player's, up to 48 characters) stands whole as the first line
+        // under its tag.
+        boolean plate = m.width(face.name()) <= width - 2 * Column.INSET - 8;
+        if (!plate) rows.add(new Column.Paragraph(face.name(), Palette.TEXT, null));
+        String status;
+        int tone;
+        switch (face) {
+            case Loop l -> {
+                rows.add(new Column.Paragraph(l.reading(), Palette.TEXT, l.readingHint()));
+                rows.add(new Column.Field("hold:" + l.id(), t.get("control.dcs.hold_at"), l.unit(), t.get("control.dcs.hold_at.hint")));
+                rows.add(new Column.Buttons(List.of(
+                        new Column.Button("hand:" + l.id(), t.get("control.dcs.hand"), editor && l.enabled(), t.get("control.dcs.hand.hint"), !l.enabled()),
+                        new Column.Button("auto:" + l.id(), t.get("control.dcs.auto"), editor && !l.enabled(), t.get("control.dcs.auto.hint"), l.enabled()),
+                        new Column.Button("open:" + l.id(), t.get("control.dcs.open"), true, t.get("control.dcs.open.hint")))));
+                rows.add(new Column.Reading("reads:" + l.id(), t.get("control.dcs.reads"), l.reads(), l.unit(), l.readingHint()));
+                rows.add(new Column.Reading("output:" + l.id(), t.get("control.dcs.output"), l.output(), l.outputUnit(), t.get("control.dcs.output.hint")));
+                status = l.status();
+                tone = l.tone();
+            }
+            case Program p -> {
+                if (p.entry() != null)
+                    rows.add(new Column.Reading("entry:" + p.id(), p.entry(), p.value(), p.unit(), t.get("control.dcs.entry.hint")));
+                else rows.add(new Column.Paragraph(t.get("control.dcs.no_entry"), Palette.MUTED));
+                var keys = new ArrayList<Column.Button>();
+                if (p.push() != null) keys.add(new Column.Button("press:" + p.id(), p.push(), editor, t.get("control.dcs.press.hint")));
+                keys.add(new Column.Button("open:" + p.id(), t.get("control.dcs.open"), true, t.get("control.dcs.open.program.hint")));
+                rows.add(new Column.Buttons(keys));
+                status = p.status();
+                tone = p.tone();
+            }
+        }
+        rows.add(new Column.Paragraph(status, tone, null));
+        int lines = m.wrap(status, width - 2 * Column.INSET).size();
+        if (lines < STATUS_LINES) rows.add(new Column.Gap((STATUS_LINES - lines) * Measure.LINE));
+        return new Column.Group(plate ? face.name() : face.tag(), null, rows, suffix);
+    }
+
+    /** The unit room the grid's faceplates share: the widest unit of any of them, at least {@link Column#UNIT}. */
+    public static int suffix(List<? extends Face> faces, Measure m) {
+        int widest = Column.UNIT;
+        for (var f : faces)
+            switch (f) {
+                case Loop l -> widest = Math.max(widest, Math.max(m.width(l.unit()), m.width(l.outputUnit())) + 2);
+                case Program p -> widest = Math.max(widest, m.width(p.unit()) + 2);
+            }
+        return widest;
+    }
+
+    /**
+     * The Loops page: the faceplates dealt to {@code columns} columns of {@code width} px, left to right, each grid row's
+     * faceplates made as tall as its tallest (a gap at the foot of the shorter frames), so the grid's rows stand in line;
+     * "No controllers" in a Loops group without one; the page line and its keys ({@code controllers:prev},
+     * {@code controllers:next}) under the first column where the console reaches more than one page.
+     */
+    public static List<List<Column.Row>> loops(List<? extends Face> faces, boolean editor, int columns, int width, int page, int requested, int pages,
+                                               Measure m, HeatControlColumn.Texts t) {
+        var out = new ArrayList<List<Column.Row>>();
+        for (int i = 0; i < columns; i++) out.add(new ArrayList<>());
+        if (faces.isEmpty())
+            out.getFirst().add(new Column.Group(t.get("control.dcs.tab.loops"), null,
+                    List.of(new Column.Paragraph(t.get("control.no_controllers"), Palette.TEXT))));
+        int suffix = suffix(faces, m);
+        for (int start = 0; start < faces.size(); start += columns) {
+            var row = new ArrayList<Column.Group>();
+            for (int i = start; i < Math.min(faces.size(), start + columns); i++) row.add(face(faces.get(i), editor, width, suffix, m, t));
+            int tallest = 0;
+            for (var g : row) tallest = Math.max(tallest, height(g, width, m));
+            for (int i = 0; i < row.size(); i++) out.get(i).add(pad(row.get(i), tallest, width, m));
+        }
+        out.getFirst().addAll(ControlColumns.navigation(page, requested, pages, "controllers", (k, a) -> t.get(k, a)));
+        var result = new ArrayList<List<Column.Row>>();
+        for (var c : out) result.add(List.copyOf(c));
+        return List.copyOf(result);
+    }
+
+    private static int height(Column.Group g, int width, Measure m) {
+        return Column.place(List.of(g), 0, 0, width, m, Column.Metrics.COMPACT).bounds().h();
+    }
+
+    /** {@code g} made {@code tall} px tall in a column {@code width} wide: a gap at its foot, its height measured as placed. */
+    private static Column.Group pad(Column.Group g, int tall, int width, Measure m) {
+        int missing = tall - height(g, width, m);
+        if (missing <= 0) return g;
+        var padded = g;
+        // A gap row may bring the rows' spacing with it: measure, and correct the gap by what is still missing.
+        for (int attempt = 0, gap = missing; attempt < 3; attempt++) {
+            var rows = new ArrayList<>(g.rows());
+            rows.add(new Column.Gap(Math.max(1, gap)));
+            padded = new Column.Group(g.title(), g.hint(), rows, g.suffixWidth(), g.wrapUnits());
+            int still = tall - height(padded, width, m);
+            if (still == 0) break;
+            gap += still;
+        }
+        return padded;
+    }
+
+    /** The key back from a controller's own pages to the Loops page ({@code loops:back}). */
+    public static Column.Buttons back(HeatControlColumn.Texts t) {
+        return new Column.Buttons(List.of(new Column.Button("loops:back", t.get("control.dcs.back"), true, t.get("control.dcs.back.hint"))));
+    }
+
+    // ---- The Tags page ----
+
+    /**
+     * A tag as the Tags table lists it: its ID, its name (what it reads), its value now with its unit (or "—"), its
+     * quality's word, whether it has a signal (else its line stands in the warning tone), the equipment it is on (or
+     * "pipe") and who reads it.
+     */
+    public record Tag(String id, String name, String now, String quality, boolean signal, String on, String readBy) {
+    }
+
+    /**
+     * The Tags page as the view gives it: its tags (a page of them), the kind key shown, the page shown, the page the
+     * player asked for, the pages, the tags shown, all of them and those without a signal.
+     */
+    public record Tags(List<Tag> tags, int kind, int page, int requested, int pages, int count, int total, int silent) {
+        public Tags {
+            tags = List.copyOf(tags);
+        }
+    }
+
+    /** A cell on the glass: its text and its x from the glass's left (left-aligned at x), its colour. */
+    public record Cell(String text, int x, int colour) {
+    }
+
+    /** A line on the glass: its cells; the entry it belongs to (bands; -1 for the header and notes); whether it is the header (ruled under). */
+    public record Line(List<Cell> cells, int entry, boolean header) {
+        public Line {
+            cells = List.copyOf(cells);
+        }
+    }
+
+    /** The Tags table: its lines, and whether it stacks (each tag's name and readers on lines of their own). */
+    public record Table(List<Line> lines, boolean stacked) {
+        public Table {
+            lines = List.copyOf(lines);
+        }
+
+        public int height() {
+            return lines.size() * DialogColumns.PITCH + 4;
+        }
+    }
+
+    /** The well the screen draws around the table ({@code Skin.well}): the room it takes across and down. */
+    public static final int WELL_W = 8, WELL_H = 5;
+
+    /** The table's width in a gap {@code width} wide: inside its well. */
+    public static int tableWidth(int width) {
+        return width - WELL_W;
+    }
+
+    /** The least width of the Name and Read by columns side by side; narrower, the table stacks. */
+    public static final int NAME_MIN = 60;
+
+    /**
+     * The Tags table on the glass, {@code width} wide: the header ID, Name, Now, Quality, On, Read by, ruled under; a tag a
+     * line, its name and readers wrapped in their columns, its other cells on its first line; a tag without a signal in the
+     * warning tone. Where a name's or a reader's word is wider than its column (or the two columns would be narrower than
+     * {@link #NAME_MIN}), the table stacks: a tag's ID, Now, Quality and On on its first line, its name, then "Read by" and
+     * its readers, across the glass. No text is cut.
+     */
+    public static Table table(Tags page, int width, Measure m, HeatControlColumn.Texts t) {
+        String hId = t.get("control.dcs.column.id"), hName = t.get("control.dcs.column.name"), hNow = t.get("control.dcs.column.now"),
+                hQuality = t.get("control.dcs.column.quality"), hOn = t.get("control.dcs.column.on"), hRead = t.get("control.dcs.column.read_by");
+        int id = m.width(hId), now = m.width(hNow), quality = m.width(hQuality), on = m.width(hOn);
+        for (var tag : page.tags()) {
+            id = Math.max(id, m.width(tag.id()));
+            now = Math.max(now, m.width(tag.now()));
+            quality = Math.max(quality, m.width(tag.quality()));
+            on = Math.max(on, m.width(tag.on()));
+        }
+        int left = 3, right = width - 3, space = 8;
+        int rest = right - left - id - now - quality - on - 5 * space;
+        int name = rest * 11 / 20, read = rest - name;
+        boolean stacked = name < NAME_MIN || read < NAME_MIN || page.tags().stream()
+                .anyMatch(tag -> widestWord(tag.name(), m) > name || widestWord(tag.readBy(), m) > read);
+        var lines = new ArrayList<Line>();
+        if (!stacked) {
+            int xName = left + id + space, xNow = xName + name + space, xQuality = xNow + now + space, xOn = xQuality + quality + space,
+                    xRead = xOn + on + space;
+            lines.add(new Line(List.of(new Cell(hId, left, Palette.MUTED), new Cell(hName, xName, Palette.MUTED),
+                    new Cell(hNow, xNow + now - m.width(hNow), Palette.MUTED), new Cell(hQuality, xQuality, Palette.MUTED),
+                    new Cell(hOn, xOn, Palette.MUTED), new Cell(hRead, xRead, Palette.MUTED)), -1, true));
+            for (int e = 0; e < page.tags().size(); e++) {
+                var tag = page.tags().get(e);
+                int text = tag.signal() ? Palette.TEXT : Palette.WARN, value = tag.signal() ? Palette.ACCENT : Palette.WARN;
+                var names = m.wrap(tag.name(), name);
+                var readers = m.wrap(tag.readBy(), read);
+                for (int i = 0; i < Math.max(names.size(), readers.size()); i++) {
+                    var cells = new ArrayList<Cell>();
+                    if (i == 0) cells.add(new Cell(tag.id(), left, value));
+                    if (i < names.size()) cells.add(new Cell(names.get(i), xName, text));
+                    if (i == 0) {
+                        cells.add(new Cell(tag.now(), xNow + now - m.width(tag.now()), value));
+                        cells.add(new Cell(tag.quality(), xQuality, text));
+                        cells.add(new Cell(tag.on(), xOn, tag.signal() ? Palette.MUTED : Palette.WARN));
+                    }
+                    if (i < readers.size()) cells.add(new Cell(readers.get(i), xRead, text));
+                    lines.add(new Line(cells, e, false));
+                }
+            }
+        } else {
+            // Stacked: the short cells on the tag's first line, its name and its readers across the glass under it.
+            int xNow = left + id + space, xQuality = xNow + now + space, xOn = xQuality + quality + space;
+            boolean fits = xOn + on <= right;
+            lines.add(new Line(fits ? List.of(new Cell(hId, left, Palette.MUTED), new Cell(hNow, xNow + now - m.width(hNow), Palette.MUTED),
+                    new Cell(hQuality, xQuality, Palette.MUTED), new Cell(hOn, xOn, Palette.MUTED)) : List.of(new Cell(hId, left, Palette.MUTED)), -1, true));
+            for (int e = 0; e < page.tags().size(); e++) {
+                var tag = page.tags().get(e);
+                int text = tag.signal() ? Palette.TEXT : Palette.WARN, value = tag.signal() ? Palette.ACCENT : Palette.WARN;
+                if (fits)
+                    lines.add(new Line(List.of(new Cell(tag.id(), left, value), new Cell(tag.now(), xNow + now - m.width(tag.now()), value),
+                            new Cell(tag.quality(), xQuality, text), new Cell(tag.on(), xOn, tag.signal() ? Palette.MUTED : Palette.WARN)), e, false));
+                else
+                    for (var part : m.wrap(String.join("  ", tag.id(), tag.now(), tag.quality(), tag.on()), right - left))
+                        lines.add(new Line(List.of(new Cell(part, left, value)), e, false));
+                for (var part : m.wrap(tag.name(), right - left)) lines.add(new Line(List.of(new Cell(part, left, text)), e, false));
+                for (var part : m.wrap(hRead + ": " + tag.readBy(), right - left))
+                    lines.add(new Line(List.of(new Cell(part, left, Palette.MUTED)), e, false));
+            }
+        }
+        if (page.tags().isEmpty())
+            for (var part : m.wrap(t.get(page.total() == 0 ? "control.dcs.tags.none" : "control.dcs.tags.no_match"), right - left))
+                lines.add(new Line(List.of(new Cell(part, left, Palette.MUTED)), -1, false));
+        return new Table(lines, stacked);
+    }
+
+    private static int widestWord(String text, Measure m) {
+        int widest = 0;
+        for (var word : text.split(" ")) widest = Math.max(widest, m.width(word));
+        return widest;
+    }
+
+    /**
+     * The Tags page's rows, {@code width} wide: the Find group (its entry, key {@code find}, and under it the kind keys,
+     * {@code kind:<name>}, display keys, the shown one latched, as many a row as fit side by side), the count line with the page,
+     * then a gap where the screen draws the table in its well on the glass ({@code table} built {@link #tableWidth} wide), then
+     * the page keys ({@code tags:prev}, {@code tags:next}) where there is more than one page, as Loops has them. The page keys
+     * move with the table's height: the screen rebuilds when it changes.
+     */
+    public static List<Column.Row> tags(Tags page, Table table, int width, Measure m, HeatControlColumn.Texts t) {
+        var rows = new ArrayList<Column.Row>();
+        var find = new ArrayList<Column.Row>();
+        find.add(new Column.Wide("find", t.get("control.dcs.find.hint")));
+        var keys = new ArrayList<Column.Button>();
+        for (int i = 0; i < KINDS.size(); i++) {
+            String kind = KINDS.get(i);
+            keys.add(new Column.Button("kind:" + kind, t.get("control.dcs.kind." + kind), true, t.get("control.dcs.kind." + kind + ".hint"), i == page.kind(), true));
+        }
+        find.addAll(keyRows(keys, width - 2 * Column.INSET, m));
+        rows.add(new Column.Group(t.get("control.dcs.find"), t.get("control.dcs.find.group.hint"), find));
+        String count = t.get("control.dcs.tags.count", page.count(), page.total(), page.silent());
+        if (page.pages() > 1) count = t.get("control.dcs.tags.paged", count, page.page() + 1, page.pages());
+        rows.add(new Column.Line(count, Palette.MUTED));
+        rows.add(new Column.Gap(table.height() + WELL_H));
+        if (page.pages() > 1) {
+            int requested = Math.clamp(page.requested(), 0, page.pages() - 1);
+            rows.add(new Column.Buttons(List.of(
+                    new Column.Button("tags:prev", t.get("control.previous"), requested > 0, null),
+                    new Column.Button("tags:next", t.get("control.next"), requested + 1 < page.pages(), null))));
+        }
+        return List.copyOf(rows);
+    }
+
+    /** The Tags rows' gap, where the screen draws the table; null where the rows have none. */
+    public static Column.@Nullable Placed tableGap(Column column) {
+        for (var p : column.rows()) if (p.row() instanceof Column.Gap) return p;
+        return null;
+    }
+
+    // ---- The find text and the list it gives ----
+
+    /** The client ticks a find text stands unchanged before the screen sends it: one browse a burst of typing. */
+    public static final int FIND_SETTLE = 5;
+    /** The find text's bound, characters (the server's {@code DcsView.FIND_LIMIT}). */
+    public static final int FIND_LIMIT = 32;
+
+    /** {@code find} as the server takes it ({@code DcsView.find}): trimmed, cut to {@link #FIND_LIMIT}. */
+    public static String findText(@Nullable String find) {
+        if (find == null) return "";
+        var t = find.strip();
+        return t.length() > FIND_LIMIT ? t.substring(0, FIND_LIMIT) : t;
+    }
+
+    /**
+     * Whether the screen sends the find text {@code text} now: it has stood {@link #FIND_SETTLE} ticks unchanged
+     * ({@code ticks} since the last change) and differs, as the server takes it, from the text last sent ({@code sent}).
+     */
+    public static boolean sendFind(String text, int ticks, String sent) {
+        return ticks >= FIND_SETTLE && !findText(text).equals(findText(sent));
+    }
+
+    /**
+     * Whether a view's Tags list is the one the screen last asked for: built for the kind ({@code viewKind}) and find text
+     * ({@code viewFind}) last sent ({@code sentKind}, {@code sentFind}). A view built before the server took the last browse
+     * is not, and the list shown stays.
+     */
+    public static boolean current(int viewKind, String viewFind, int sentKind, String sentFind) {
+        return viewKind == sentKind && viewFind.equals(findText(sentFind));
+    }
+
+    /**
+     * {@code keys} in rows of {@code width}, in order, each key's text whole and 40 px wide at least: as few rows as filling
+     * each row with as many keys as fit needs, the keys shared evenly over them where the even rows fit too (no key left alone
+     * on a last row).
+     */
+    public static List<Column.Row> keyRows(List<Column.Button> keys, int width, Measure m) {
+        var rows = new ArrayList<Column.Row>();
+        int at = 0;
+        while (at < keys.size()) {
+            int n = keys.size() - at;
+            while (n > 1 && !fit(keys.subList(at, at + n), width, m)) n--;
+            rows.add(new Column.Buttons(keys.subList(at, at + n)));
+            at += n;
+        }
+        int per = (keys.size() + rows.size() - 1) / rows.size();
+        var even = new ArrayList<Column.Row>();
+        for (int i = 0; i < keys.size(); i += per) {
+            var chunk = keys.subList(i, Math.min(keys.size(), i + per));
+            if (!fit(chunk, width, m)) return List.copyOf(rows);
+            even.add(new Column.Buttons(chunk));
+        }
+        return even.size() == rows.size() ? List.copyOf(even) : List.copyOf(rows);
+    }
+
+    private static boolean fit(List<Column.Button> keys, int width, Measure m) {
+        int bw = (width - (keys.size() - 1) * Column.BUTTON_GAP) / keys.size();
+        return bw >= 40 && keys.stream().allMatch(k -> m.width(k.text()) <= bw - 6);
+    }
+
+    /**
+     * Draws {@code table} in {@code box} (the width it was built for), moved up by {@code offset}: every second tag on the
+     * glass's band, the header ruled under. The caller clips to {@code box}.
+     */
+    public static void draw(Canvas c, Table table, Rect box, int offset) {
+        int y = box.y() + 2 - offset;
+        for (var line : table.lines()) {
+            if (y + DialogColumns.PITCH > box.y() && y < box.bottom()) {
+                if (line.entry() % 2 == 1) c.fill(box.x(), y - 1, box.right(), y + DialogColumns.PITCH - 1, DialogColumns.BAND);
+                for (var cell : line.cells()) c.text(cell.text(), box.x() + cell.x(), y, cell.colour());
+                if (line.header()) c.hLine(box.x() + 2, box.right() - 2, y + 10, Palette.LINE);
+            }
+            y += DialogColumns.PITCH;
+        }
+    }
+}

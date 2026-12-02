@@ -82,6 +82,27 @@ record ControlInput(
     }
 
     /**
+     * The Tags page's ID of this reading (brief 10): an installed sensor's ID (a composition channel its analyser's), else its
+     * equipment's host label ({@link #hostLabel}).
+     */
+    String tagId(ControlFacts facts) {
+        if (physical == null) return hostLabel();
+        var id = facts.sensorId(kind == Sensor.Kind.COMPOSITION ? physical.instance() : instance);
+        return id == null ? hostLabel() : id.label();
+    }
+
+    /**
+     * The Tags page's name of this reading (brief 10), in words: an equipment channel's ("tube outlet temperature"), a
+     * composition channel's label, else what the sensor reads ("pressure"). Sensors carry no name of their own.
+     */
+    String tagName() {
+        if (physical == null) return channel.replace('_', ' ');
+        if (kind == Sensor.Kind.COMPOSITION)
+            for (var c : physical.channels()) if (c.tag(physical.instance()).equals(instance)) return c.label();
+        return kind.name().toLowerCase(Locale.ROOT).replace('_', ' ');
+    }
+
+    /**
      * An equipment channel's host as the operator reads it: {@code EQ-0012}, or a pollution monitor's analyser tag
      * {@code AT-0012} (WP10; the number is its host, as a column's {@code COL-} and a converter's {@code FC-}).
      */
