@@ -48,11 +48,13 @@ package com.wormzjl.icheme.network;
  * the desalter's design and commands of {@code icheme-28} without the Clean payload and action of {@code icheme-29}.
  * {@code icheme-31} (batch 2026-12-01-control-system, brief 5; the owner waived its reservation on {@code main}): a control
  * box's program edit ({@code control_program_edit}), a push block's press ({@code control_program_press}), a DCS menu's choice
- * of box ({@code control_select}) and a valve's own controller opened from its tabs ({@code control_host}, brief 7).</p>
+ * of box ({@code control_select}) and a valve's own controller opened from its tabs ({@code control_host}, brief 7).
+ * {@code icheme-32} (batch 2026-12-01-control-system, brief 17, the owner's decision for the batch): a program's handle names its
+ * set point's index ({@code index} in the program edit's saved form and in the view's handle and Outputs rows).</p>
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-31";
+    public static final String VERSION = "icheme-32";
 
     private NetworkProtocol() {
     }

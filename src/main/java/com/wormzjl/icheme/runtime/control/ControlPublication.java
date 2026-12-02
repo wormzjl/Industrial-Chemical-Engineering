@@ -110,6 +110,7 @@ final class ControlPublication {
         for (var output : channels) {
             var tag = new CompoundTag();
             tag.putString("kind", output.kind().name());
+            if (output.index() != 0) tag.putInt("index", output.index());
             var holder = holders.get(ControlService.Claim.of(output));
             if (holder != null) {
                 tag.putUUID("holder", holder.id());
@@ -132,6 +133,7 @@ final class ControlPublication {
         for (var output : offered) {
             var tag = new CompoundTag();
             tag.putString("kind", output.kind().name());
+            if (output.index() != 0) tag.putInt("index", output.index());
             var holder = holders.get(ControlService.Claim.of(output));
             if (holder != null) {
                 tag.putString("word", "held");

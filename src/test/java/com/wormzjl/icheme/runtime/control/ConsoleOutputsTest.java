@@ -32,6 +32,22 @@ class ConsoleOutputsTest {
         assertEquals("hand", ControlPublication.outputRows(List.of(run), Map.of(), p -> "", "").getCompound(0).getString("word"));
     }
 
+    /** Brief 17, step 5 (icheme-32): a set point's row names its index, written only when not 0, in the Outputs and the handle rows. */
+    @Test
+    void aSetPointsRowNamesItsIndex() {
+        var box = ControlService.hostedPanel(new ControlFacts(), 5, true, WORLD, BlockPos.ZERO);
+        var draw = ControlOutput.of(30, ControlOutput.Kind.COLUMN_DRAW, 2);
+        var reflux = ControlOutput.of(30, ControlOutput.Kind.COLUMN_REFLUX);
+        var rows = ControlPublication.outputRows(List.of(draw, reflux), Map.of(ControlService.Claim.of(draw), box), p -> "FIC-0101", "");
+        assertEquals(2, rows.getCompound(0).getInt("index"));
+        assertEquals("held", rows.getCompound(0).getString("word"));
+        assertEquals(false, rows.getCompound(1).contains("index"), "an index of 0 is not written");
+        assertEquals("hand", rows.getCompound(1).getString("word"), "the reflux is its own claim");
+        var handles = ControlPublication.handles(List.of(draw, reflux), Map.of(ControlService.Claim.of(draw), box));
+        assertEquals(2, handles.getCompound(0).getInt("index"));
+        assertEquals(false, handles.getCompound(1).contains("index"));
+    }
+
     @Test
     void theRowsGoOutOnlyWhileAnEquipmentIsPicked() {
         var sheet = PlantReadingsTest.sheet();
