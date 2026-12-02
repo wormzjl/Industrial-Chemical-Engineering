@@ -98,6 +98,25 @@ class MoverOrderTest {
         assertNull(plans.get(1L), "read in force: the stop order stands");
     }
 
+    /**
+     * A repaired pump under a flow order is switched back on: the health compares the solved pump with the control in force
+     * (the order's flow over the registration), not with the bare registration, whose flow differs (the parent's review).
+     */
+    @Test
+    void theHealthSwitchesARepairedPumpBackOnUnderAFlowOrder() {
+        var ledger = new WorldTopologyLedger(WorldTopologyLedger.Snapshot.empty(EventPathWorld.CATALOG));
+        var ordered = new MoverOrder(null, .004).over(OWN);
+        var stopped = new FlowControl.Pump(.004, 5e5, false);
+        var own = new MachineHealth(ledger, d -> d == 1 ? 1L : null, coordinator(), d -> d == 1, d -> d == 1 ? OWN : null, () -> com.wormzjl.icheme.science.machine.Wear.Settings.DEFAULT);
+        var plans = new HashMap<Long, ShaftPlan>();
+        own.plans(line(stopped), plans);
+        assertNull(plans.get(1L), "read on its registration (0.006 m3/s): it would stay stopped");
+        var inForce = new MachineHealth(ledger, d -> d == 1 ? 1L : null, coordinator(), d -> d == 1, d -> d == 1 ? ordered : null, () -> com.wormzjl.icheme.science.machine.Wear.Settings.DEFAULT);
+        plans.clear();
+        inForce.plans(line(stopped), plans);
+        assertEquals(new ShaftPlan(ShaftPlan.Kind.FAILED, 1), plans.get(1L), "read in force (0.004 m3/s): switched back on");
+    }
+
     private static PassiveNetwork line(FlowControl control) {
         var model = FluidTestSupport.networkModel();
         var n = new double[model.componentCount()];

@@ -2399,7 +2399,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 &&(valve.source().planned()||com.wormzjl.icheme.science.fluid.network.PortPlan.COLUMN_SENSOR.equals(valve.sensor())))return true;
         var heat=r.device().heat();if(heat!=null&&(heat.control().mode()==HeatUnit.Mode.RATIO||asked(output)==com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.FEED))return true;
         // A running column's members (brief 9): its air condenser's fan sides, whose fan speed it sets, and its reflux and pumparound pumps.
-        for(var c:topology.columns().values())if(c.running()){var m=c.members();if(m.fans().contains(output)||m.reflux().contains(output)||m.pumparounds().stream().anyMatch(p->p.contains(output)))return true;}
+        for(var c:topology.columns().values())if(c.running()&&c.members().reserves(output))return true;
         for(var entry:lines.entrySet())if(entry.getValue().status()==Lines.Status.COMPLETE&&entry.getValue().valve()==output&&asked(entry.getKey())!=com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE)return true;
         return false;
     }

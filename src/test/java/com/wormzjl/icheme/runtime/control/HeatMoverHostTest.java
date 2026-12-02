@@ -53,6 +53,21 @@ class HeatMoverHostTest {
                 assertTrue(lang.has("gui.icheme.control.program.output_kind." + kind.name().toLowerCase(java.util.Locale.ROOT)), kind.name());
     }
 
+    /**
+     * A running column's members are reserved (step 2; FluidWorldAuthority.controlReserved checks the column runs): its air
+     * condenser's fan sides, its reflux pumps and each pumparound's pumps. A box's loop on one answers OUTPUT RESERVED
+     * (ControlLaw), and none of them hosts its own controller (ControlHosts.hostWord: reserved).
+     */
+    @Test
+    void aColumnsFanSidesRefluxAndPumparoundPumpsAreItsReservedMembers() {
+        var members = new com.wormzjl.icheme.runtime.fluid.ColumnUnit.Members(java.util.List.of(5L), java.util.List.of(6L), java.util.List.of(java.util.List.of(7L)));
+        assertTrue(members.reserves(5), "the air condenser's fan side");
+        assertTrue(members.reserves(6), "the reflux pump");
+        assertTrue(members.reserves(7), "a pumparound's pump");
+        assertFalse(members.reserves(8), "another device");
+        assertFalse(com.wormzjl.icheme.runtime.fluid.ColumnUnit.Members.NONE.reserves(5), "a column with no members");
+    }
+
     @Test
     void theHostsDisplayDataIsBounded() {
         assertEquals("", new FluidNetwork.HostData("", "").word());
