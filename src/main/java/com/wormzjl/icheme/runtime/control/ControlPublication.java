@@ -10,6 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
 
 import java.util.*;
+import org.jetbrains.annotations.Nullable;
 import java.util.function.Predicate;
 
 /**
@@ -19,7 +20,8 @@ import java.util.function.Predicate;
  */
 final class ControlPublication {
     /** A cached publication; a console's plotted histories copied at its cadence with the online tick of their newest sample (brief 11). */
-    private record Published(CompoundTag view, long topology, Map<Long, byte[]> columns, Map<UUID, float[]> history, long trendTick) {}
+    /** A console's snapshot with what its pages read: the topology it was built at, the columns' views, the trend histories, and its plant sheet (null for none). */
+    private record Published(CompoundTag view, long topology, Map<Long, byte[]> columns, Map<UUID, float[]> history, long trendTick, @Nullable PlantSheet sheet) {}
 
     private final FluidWorldAuthority world;
     private final ControlFacts facts;
@@ -167,7 +169,9 @@ final class ControlPublication {
                 var previous = published.get(owner);
                 long topology = facts.topologyRevision();
                 var selected = previous != null && previous.topology() == topology ? previous.columns() : new HashMap<Long, byte[]>();
-                published.put(owner, new Published(snapshot(owner, sensors, readings), topology, selected, trends.histories(owner), trends.newest(owner)));
+                var view = snapshot(owner, sensors, readings);
+                var plant = plants.get(owner);
+                published.put(owner, new Published(view, topology, selected, trends.histories(owner), trends.newest(owner), plant == null ? null : plant.sheet()));
             }
             var current = published.get(owner);
             if (menu.column() > 0) updateColumnView(current, menu.column());
@@ -305,6 +309,11 @@ final class ControlPublication {
                     trend.putUUID("pick", pick);
                     view.put("pickTrend", trend);
                 }
+            }
+            // The picked equipment's own channels and the instruments on it (5.4), from the Tags rows, while one is picked.
+            if (!menu.pickTile().isEmpty() && cached.sheet() != null) {
+                var picked = PlantReadings.of(cached.sheet(), menu.pickTile(), menu.pickSlot(), root.getList("tags", Tag.TAG_COMPOUND));
+                if (picked != null) view.put("pickReadings", picked);
             }
         }
         // A console's Tags page (brief 10): filtered and paged here from the cached list, only while the page is shown, or while
@@ -460,6 +469,9 @@ final class ControlPublication {
         var location = new CompoundTag();
         sensorLocation(location, s);
         if (location.contains("equipment", Tag.TAG_LONG)) tag.putString("on", label(location.getLong("equipment")));
+        // Where it reads (brief 13: the Flowsheet's picked equipment lists its own channels by these).
+        tag.putLong("host", s.key().host());
+        tag.putString("channel", s.key().mount());
         return tag;
     }
 

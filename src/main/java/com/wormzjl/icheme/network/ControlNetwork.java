@@ -200,21 +200,27 @@ public final class ControlNetwork {
     /**
      * A menu's pages: its controllers' and devices' pages; a console's tab, and its Tags page's kind key, find text (at most
      * {@code DcsView.FIND_LIMIT} characters) and page (brief 10); the Trends page's span ({@code DcsView.Span} ordinal; anything
-     * else reads as 5 minutes) and whether its reading picker is open (brief 11). A box's and the alarm beacon's menus read the
-     * first two.
+     * else reads as 5 minutes) and whether its reading picker is open (brief 11); the Flowsheet page's picked reading, and its
+     * picked equipment: a tile's key (at most {@link TilePlace#MAX_KEY} characters) and a column part's slot (at most
+     * {@link #MAX_SLOT}), empty for none (brief 13). A box's and the alarm beacon's menus read the first two.
      */
-    public record Browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking, UUID pick)
+    public record Browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking, UUID pick,
+                         String pickTile, String pickSlot)
             implements CustomPacketPayload {
+        public static final int MAX_SLOT = 48;
+
         public Browse(int menu, int controllers, int devices) {
-            this(menu, controllers, devices, 0, 0, "", 0, 0, false, null);
+            this(menu, controllers, devices, 0, 0, "", 0, 0, false, null, "", "");
         }
 
         public Browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking) {
-            this(menu, controllers, devices, tab, kind, find, tagPage, span, picking, null);
+            this(menu, controllers, devices, tab, kind, find, tagPage, span, picking, null, "", "");
         }
 
         public Browse {
             find = com.wormzjl.icheme.runtime.control.DcsView.find(find);
+            pickTile = pickTile == null || pickTile.length() > TilePlace.MAX_KEY ? "" : pickTile;
+            pickSlot = pickSlot == null || pickSlot.length() > MAX_SLOT || pickTile.isEmpty() ? "" : pickSlot;
         }
 
         public static final Type<Browse> TYPE = ControlNetwork.type("control_browse");
@@ -233,10 +239,13 @@ public final class ControlNetwork {
                             // The Flowsheet page's picked reading (brief 13): a flag, then its id.
                             b.writeBoolean(p.pick != null);
                             if (p.pick != null) b.writeUUID(p.pick);
+                            // Its picked equipment (brief 13): a tile's key and a part's slot, empty for none.
+                            b.writeUtf(p.pickTile, TilePlace.MAX_KEY);
+                            b.writeUtf(p.pickSlot, MAX_SLOT);
                         },
                         b -> new Browse(b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(),
                                 b.readUtf(com.wormzjl.icheme.runtime.control.DcsView.FIND_LIMIT * 4), b.readVarInt(), b.readVarInt(), b.readBoolean(),
-                                b.readBoolean() ? b.readUUID() : null));
+                                b.readBoolean() ? b.readUUID() : null, b.readUtf(TilePlace.MAX_KEY), b.readUtf(MAX_SLOT)));
 
         @Override
         public Type<Browse> type() {
@@ -474,7 +483,7 @@ public final class ControlNetwork {
                             if (menu.dcs())
                                 w.controls().browse(menu, p.controllers, p.devices, com.wormzjl.icheme.runtime.control.DcsView.Tab.of(p.tab),
                                         com.wormzjl.icheme.runtime.control.DcsView.TagKind.of(p.kind), p.find, p.tagPage,
-                                        com.wormzjl.icheme.runtime.control.DcsView.Span.of(p.span), p.picking, p.pick);
+                                        com.wormzjl.icheme.runtime.control.DcsView.Span.of(p.span), p.picking, p.pick, p.pickTile, p.pickSlot);
                             else w.controls().browse(menu, p.controllers, p.devices);
                         });
                     else if (c.player() instanceof ServerPlayer player
@@ -656,7 +665,13 @@ public final class ControlNetwork {
 
     /** As {@link #browse(int, int, int, int, int, String, int, int, boolean)}, with the Flowsheet page's picked reading (brief 13), null for none. */
     public static void browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking, UUID pick) {
-        PacketDistributor.sendToServer(new Browse(menu, controllers, devices, tab, kind, find, tagPage, span, picking, pick));
+        browse(menu, controllers, devices, tab, kind, find, tagPage, span, picking, pick, "", "");
+    }
+
+    /** As {@link #browse(int, int, int, int, int, String, int, int, boolean, UUID)}, with the picked equipment's tile key and part slot. */
+    public static void browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking, UUID pick,
+                              String pickTile, String pickSlot) {
+        PacketDistributor.sendToServer(new Browse(menu, controllers, devices, tab, kind, find, tagPage, span, picking, pick, pickTile, pickSlot));
     }
 
     public static void sendAlarm(ServerPlayer p, int menu, UUID alarm, CompoundTag data) {

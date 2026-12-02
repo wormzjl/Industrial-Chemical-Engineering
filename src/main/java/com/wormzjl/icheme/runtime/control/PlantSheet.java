@@ -639,5 +639,10 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
         public int builds() {
             return builds;
         }
+
+        /** The sheet last built. */
+        public PlantSheet sheet() {
+            return sheet;
+        }
     }
 }

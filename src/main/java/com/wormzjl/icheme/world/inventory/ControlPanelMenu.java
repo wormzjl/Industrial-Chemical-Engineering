@@ -82,6 +82,22 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
         return pick;
     }
 
+    /** The Flowsheet page's picked equipment (brief 13): a tile's key, and a column part's slot; empty for none. */
+    private String pickTile = "", pickSlot = "";
+
+    public String pickTile() {
+        return pickTile;
+    }
+
+    public String pickSlot() {
+        return pickSlot;
+    }
+
+    public void pickEquipment(String tile, String slot) {
+        pickTile = tile == null ? "" : tile;
+        pickSlot = slot == null || pickTile.isEmpty() ? "" : slot;
+    }
+
     public com.wormzjl.icheme.runtime.control.DcsView.Tab dcsTab() {
         return dcsTab;
     }

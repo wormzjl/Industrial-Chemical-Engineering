@@ -185,7 +185,7 @@ final class FlowsheetPageSheets {
         view.layout(box);
         var gestures = new PlantGestures(view);
         gestures.cover(panel ? PlantGlass.cover(box) : 0);
-        if (wide) gestures.fit(layout.bounds());
+        if (wide) gestures.fit(PlantOverlay.bounds(layout.bounds(), overlay));
         else {
             double[] at = point(layout, overlay, picked != null ? picked : new PlantOverlay.Pick("tile", plant.sheet().tiles().getFirst().id(), ""));
             if (at != null) gestures.centre(at[0], at[1]);

@@ -117,6 +117,62 @@ class PlantOverlayTest {
         assertTrue(overlay.signals().stream().anyMatch(PlantOverlay.Signal::arrow));
     }
 
+    /**
+     * On the three bundled sample plants, an instrument on every tile and every stream and a controller on every pump: no bubble's
+     * box or label meets a tile's tag or a pill, and a label that crosses a line (a stream's or a column frame's edge) is backed (review of brief 13).
+     */
+    @Test
+    void onTheSamplePlantsNoBubbleStandsOnATagOrAPill() {
+        var examples = com.wormzjl.icheme.client.gui.flowsheet.FlowsheetExamples.read(name -> PlantOverlayTest.class.getResourceAsStream("/" + name));
+        assertEquals(3, examples.size(), "the bundled sample plants");
+        for (var example : examples) {
+            var flowsheet = example.sheet();
+            assertNotNull(flowsheet, example.stem() + ": " + example.refused());
+            var tiles = new ArrayList<PlantSheet.Tile>();
+            long host = 1;
+            for (var u : flowsheet.units())
+                tiles.add(new PlantSheet.Tile(u.id(), u.id(), "", u.type(), null, u.params(), List.of(host++), "", u.x(), u.y(), true, List.of()));
+            var streams = new ArrayList<PlantSheet.Stream>();
+            long pipe = 1000;
+            for (var st : flowsheet.streams())
+                streams.add(new PlantSheet.Stream(st.id(), st.from() == null ? PlantSheet.End.open(st.name()) : new PlantSheet.End(st.from().unit(), st.from().port(), ""),
+                        st.to() == null ? PlantSheet.End.open(st.name()) : new PlantSheet.End(st.to().unit(), st.to().port(), ""), pipe++));
+            var plant = new PlantSheet(tiles, streams, 0);
+            var layout = SheetLayout.of(PlantOverlay.sheet(plant, M), M);
+            var bubbles = new ArrayList<PlantBubbles.Bubble>();
+            int n = 0;
+            for (var t : tiles) {
+                bubbles.add(new PlantBubbles.Bubble(String.format("PT-%04d", ++n), "i" + n, false, "PT", "", new PlantBubbles.Anchor(t.id(), "", "", ""), List.of(), List.of()));
+                if (t.type().equals("pump"))
+                    bubbles.add(new PlantBubbles.Bubble(String.format("FIC-%04d", ++n), "c" + n, true, "FIC", "", new PlantBubbles.Anchor(t.id(), "", "", ""), List.of(),
+                            List.of(new PlantBubbles.Anchor(t.id(), "", "", ""))));
+            }
+            for (var s : streams)
+                bubbles.add(new PlantBubbles.Bubble(String.format("FT-%04d", ++n), "s" + n, false, "FT", "", new PlantBubbles.Anchor("", s.id(), "", ""), List.of(), List.of()));
+            var overlay = PlantOverlay.place(layout, bubbles, b -> M.width(b.id()));
+            var avoid = new ArrayList<Rect>();
+            for (var box : layout.boxes()) if (!box.unit().name().isEmpty()) avoid.add(layout.tag(box));
+            for (var l : layout.lines()) {
+                if (l.start() != null) avoid.add(l.start().rect());
+                if (l.end() != null) avoid.add(l.end().rect());
+            }
+            for (var p : overlay.bubbles()) {
+                for (var r : avoid) {
+                    assertFalse(PlantOverlay.meet(p.box(), r), example.stem() + ": " + p.bubble().id() + "'s bubble meets " + r);
+                    assertFalse(PlantOverlay.meet(p.label(), r), example.stem() + ": " + p.bubble().id() + "'s label meets " + r);
+                }
+                assertEquals(PlantOverlay.crosses(p.label(), layout), p.backed(), p.bubble().id() + ": backed where it crosses a line");
+                // Fit shows it: the bounds Fit takes hold every bubble and its label.
+                var fit = PlantOverlay.bounds(layout.bounds(), overlay);
+                assertTrue(fit.x() <= p.box().x() && fit.y() <= p.box().y() && fit.right() >= p.box().right() && fit.bottom() >= p.box().bottom()
+                        && fit.right() >= p.label().right() && fit.bottom() >= p.label().bottom(), p.bubble().id() + ": inside what Fit shows");
+            }
+            // A column's frame edge is a line a label is backed on (the render's TT-0102 stood on one).
+            for (var box : layout.boxes())
+                if (box.column()) assertTrue(PlantOverlay.crosses(new Rect(box.rect().x() - 2, box.rect().y() + box.rect().h() / 2, 4, 4), layout), example.stem() + ": a frame edge");
+        }
+    }
+
     @Test
     void aPressOnAPartPicksTheMemberAndOnTheTowerTheColumn() {
         var plant = plant();

@@ -47,7 +47,7 @@ public final class PlantGlass {
             c.clip(box);
             var p = new FlowsheetPainter(c, (int) Math.round(view.canvasX(0)), (int) Math.round(view.canvasY(0)), view.zoom(), 1);
             boolean bubble = picked != null && (picked.kind().equals("instrument") || picked.kind().equals("controller"));
-            PlantOverlay.draw(c, p, sheet.overlay(), sheet.shown(), view.zoom(), bubble ? picked.key() : null);
+            PlantOverlay.draw(c, p, sheet.overlay(), sheet.shown(), view.zoom(), bubble ? picked.key() : null, skin.glass());
             if (picked != null && picked.kind().equals("member")) {
                 var b = layout.box(picked.key());
                 var part = b == null ? null : PlantOverlay.part(b, picked.slot());

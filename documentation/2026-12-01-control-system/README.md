@@ -834,6 +834,13 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   channels are missing from its panel's Readings (the brief asked for them; a column's valve reads "No
   reading"); `PlantSources.state` calls `world.view` for every mover each publication (*candidate*: whether that
   is a read of the presented view and whether it can throw). Brief 14 (owner, "Start 14 after 13") is sent.
+- 2026-12-02: the review of brief 13's small commit (thread on `claude/control-build-2a0bee`). A bubble and its
+  label miss every tile's tag and pill (rings to 100 px, corners, least overlap where none is free); a label over a
+  stream's line or a column frame's edge stands on the glass's colour; Fit takes in the bubbles (TIC-0102 and
+  LIC-0107 lay past the sheet's edge). The panel's Readings add the picked tile's own channels (`PlantReadings`).
+  *Read*: `world.view` builds a view (`ViewBuilder`) and can throw; the word now comes from the cached
+  `publishedView`. *Measured*: PlantOverlayTest, PlantReadingsTest, FlowsheetPanelTest and PlantBubblesTest pass
+  (15 tests); the picks (328 classes) run once after the visibility commit (main thread, option B).
 
 ## Code areas (to change)
 

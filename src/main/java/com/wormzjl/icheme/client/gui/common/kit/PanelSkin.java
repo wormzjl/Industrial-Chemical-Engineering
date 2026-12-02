@@ -305,6 +305,11 @@ public record PanelSkin(Door door, Face legend, Face key, Face lit, Face confirm
         };
     }
 
+    @Override
+    public int glass() {
+        return screen.glass();
+    }
+
     /** The HMI screen: its bezel, a little deeper below for the power LED. */
     @Override
     public Rect well(Canvas c, Rect r) {

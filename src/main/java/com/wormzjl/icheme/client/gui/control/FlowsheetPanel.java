@@ -32,7 +32,13 @@ public final class FlowsheetPanel {
     public record Listed(String key, String id, String line) {}
 
     /** A reading on an equipment: its label, value and unit (a dash with no signal). */
-    public record Reading(String label, String value, String unit) {}
+    public record Reading(String label, String value, String unit) {
+        /** A reading past the ones sent: counted in "and n more", never drawn. */
+        public static final Reading MORE = new Reading("", "", "");
+    }
+
+    /** A column's member whose column carries no reading for it: the Readings group says so in words. */
+    public static final Reading COLUMN_NONE = new Reading("(its column carries none)", "", "");
 
     /** Nothing picked: the active alarms, the controllers, the recorded readings. */
     public static List<Column.Row> nothing(List<Alarm> alarms, List<Listed> controllers, List<String> recorded, HeatControlColumn.Texts t) {
@@ -102,12 +108,15 @@ public final class FlowsheetPanel {
             }
         }
         var list = new ArrayList<Column.Row>();
+        boolean columnNone = readings.size() == 1 && readings.getFirst() == COLUMN_NONE;
+        if (columnNone) readings = List.of();
         for (int i = 0; i < Math.min(READINGS, readings.size()); i++) {
             var r = readings.get(i);
+            if (r == Reading.MORE) continue;
             list.add(new Column.Reading("reading:" + i, r.label(), r.value(), r.unit(), null));
         }
         if (readings.size() > READINGS) list.add(new Column.Line(t.get("control.flowsheet.more", readings.size() - READINGS), Palette.MUTED));
-        if (list.isEmpty()) list.add(new Column.Line(t.get("control.flowsheet.readings.none"), Palette.MUTED));
+        if (list.isEmpty()) list.add(new Column.Line(t.get(columnNone ? "control.flowsheet.readings.column_none" : "control.flowsheet.readings.none"), Palette.MUTED));
         rows.add(new Column.Group(t.get("control.flowsheet.readings"), t.get("control.flowsheet.readings.hint"), list));
         if (state != null && !state.isEmpty()) rows.add(new Column.Line(state, Palette.TEAL));
         if (face != null) rows.add(DcsColumns.face(face, editor, WIDTH - 16, DcsColumns.suffix(List.of(face), m), m, t));

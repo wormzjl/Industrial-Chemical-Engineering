@@ -441,7 +441,7 @@ final class PlantSources {
     }
 
     /**
-     * A mover's state word from what its own page shows (its published view): "failed" where its health is spent, "no_power" where
+     * A mover's state word from what its own page shows (the view last published for it, cached; "" where it has none): "failed" where its health is spent, "no_power" where
      * its store reads NO POWER, "no_driver" where its drive has none; else its switch, "on" or "off" (never "running" from the
      * switch alone). "" where none of {@code devices} is a mover.
      */
@@ -455,7 +455,9 @@ final class PlantSources {
             else if (control instanceof FlowControl.Compressor c) on = c.enabled();
             else if (control instanceof FlowControl.Machine m) on = m.enabled();
             else continue;
-            var view = world.view(id);
+            // The view last published for its page (cached; none while it is unloaded or not yet presented: then no word).
+            var view = world.publishedView(id);
+            if (view == null) return "";
             return word(on, view.pump() != null ? view.pump().health() : Double.NaN, view.power() != null ? view.power().status() : "",
                     view.drive() != null ? view.drive().status() : "");
         }

@@ -4257,6 +4257,7 @@
   "gui.icheme.control.flowsheet.readings": "Readings",
   "gui.icheme.control.flowsheet.readings.hint": "What this equipment's own channels and the instruments on it read now.",
   "gui.icheme.control.flowsheet.readings.none": "No reading.",
+  "gui.icheme.control.flowsheet.readings.column_none": "Its column carries no reading for it.",
   "gui.icheme.control.flowsheet.more": "and %s more",
   "gui.icheme.control.flowsheet.part_of": "Part of %s",
   "gui.icheme.control.flowsheet.unit_of": "Unit %s of %s",

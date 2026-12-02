@@ -944,8 +944,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         if (menu.dcs()) {
             sentKind = kind;
             sentFind = find;
+            boolean sheet = tab == DcsView.Tab.FLOWSHEET;
             ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage, tab.ordinal(), kind, find, requestedTagPage, span.ordinal(), picking,
-                    pickedReading());
+                    pickedReading(), sheet ? flowsheet.pickedTile() : "", sheet ? flowsheet.pickedSlot() : "");
         }
         else ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage);
     }
