@@ -255,8 +255,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         ControlSettings.Hand hand;
         /** The Output entry as the player types it, in the client's unit; else null (it follows the held value). */
         String out;
-        /** Set by the own page's Hand press: Apply captures the output where it stands. */
-        boolean holdOutput;
+        /**
+         * Whether the player set the held output in this edit (a typed Output, a state position, Release). Only then is {@code
+         * hand} sent; every other edit of a loop in Hand goes with {@code holdOutput} and the server keeps the output (submit).
+         */
+        boolean handSet;
 
         Draft(ControlSettings s, long revision) {
             name = s.name();
@@ -277,7 +280,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
         ControlSettings settings() {
             return new ControlSettings(
-                    name, enabled, sensor, output, unit, Double.parseDouble(target), action, enabled || output == 0 ? null : hand);
+                    name, enabled, sensor, output, unit, Double.parseDouble(target), action, enabled || output == 0 || !handSet ? null : hand);
         }
     }
 
@@ -1551,10 +1554,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             if (d == null || !menu.player().mayBuild()) return;
             d.changed();
             d.enabled = key.equals("on");
-            // Hand from Auto (brief 15): Apply holds the output where it stands; Auto drops any held value.
+            // Hand from Auto (brief 15): Apply holds the output where it stands (holdOutput, submit); Auto drops any held value.
             var row = selected();
-            d.holdOutput = !d.enabled && row != null && row.getCompound("settings").getBoolean("enabled");
-            if (d.enabled || d.holdOutput) {
+            if (d.enabled || row != null && row.getCompound("settings").getBoolean("enabled")) {
                 d.hand = null;
                 d.out = null;
             }
@@ -1613,7 +1615,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         var d = drafts.get(id);
         if (d == null || !menu.player().mayBuild() || d.enabled) return true;
         d.out = null;
-        d.holdOutput = false;
+        d.handSet = true;
         if (position) {
             var kind = handKind(d, row(id));
             if (kind == null) return true;
@@ -1704,8 +1706,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             var d = drafts.get(id);
             if (d == null || !menu.player().mayBuild()) return true;
             d.enabled = key.startsWith("auto:");
-            // Hand holds the output where it stands (brief 15); Auto drops any held value.
-            d.holdOutput = !d.enabled;
+            // Hand holds the output where it stands (brief 15, holdOutput in submit); Auto drops any held value.
             d.hand = null;
             d.out = null;
             d.changed();
@@ -1844,17 +1845,20 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                     var kind = handKind(d, row(id));
                     if (kind == null) throw new IllegalArgumentException("No handle known");
                     d.hand = new ControlSettings.Hand(kind, typed.equals("∞") ? Double.POSITIVE_INFINITY : units().si(Double.parseDouble(typed), kind.dimension()));
-                    d.holdOutput = false;
+                    d.handSet = true;
                 }
                 d.out = null;
             }
             var settings = d.settings();
+            // Every edit of a loop left off keeps its output (holdOutput: from Auto the last write, in Hand the held value), but
+            // Release and an edit that sets a hand value. The draft's held value from the view is not sent: the server keeps its own.
+            boolean holdOutput = !d.enabled && !d.handSet;
             long request = ++requestSequence;
             d.lastRequest = request;
             d.reply = "";
             submittedLoops.put(request, new LoopSubmission(id, d.generation));
-            ControlNetwork.edit(menu.containerId, request, id, d.revision, settings, d.holdOutput);
-            d.holdOutput = false;
+            ControlNetwork.edit(menu.containerId, request, id, d.revision, settings, holdOutput);
+            d.handSet = false;
         } catch (IllegalArgumentException invalid) {
             d.reply = tr("control.invalid");
         }

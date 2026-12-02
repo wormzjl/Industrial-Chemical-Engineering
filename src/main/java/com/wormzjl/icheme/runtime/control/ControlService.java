@@ -619,8 +619,9 @@ public final class ControlService {
     }
 
     /**
-     * Box {@code id}'s settings edit (brief 15): with {@code holdOutput}, a loop it switches off keeps its last write as its hand
-     * value; a hand value sent is checked at the cadence (NO DATA LINK, NO SUCH HANDLE, INVALID SETTINGS).
+     * Box {@code id}'s settings edit (brief 15): with {@code holdOutput} ("keep the output") and no hand value sent, a loop the
+     * edit leaves switched off keeps its output: from Auto its last write, already off its held value ({@link #capture}); a hand
+     * value sent is checked at the cadence (NO DATA LINK, NO SUCH HANDLE, INVALID SETTINGS).
      */
     public void edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, boolean holdOutput) {
         admit(new Edit(menu, sequence, id, revision, settings, null, null, null, null, holdOutput));
@@ -942,7 +943,7 @@ public final class ControlService {
                 continue;
             }
             var after = edit.settings();
-            // A manual output (brief 15): a hand value sent is checked; a switch to Hand that asks keeps the last write. Both read
+            // A manual output (brief 15): a hand value sent is checked; an edit that asks keeps the output (capture). Both read
             // the panel as it stands (this cadence's earlier intent applied), before the run retains the box's writes.
             var standing = prior.apply(panel);
             if (after.hand() != null) {
@@ -951,10 +952,7 @@ public final class ControlService {
                     commands.answer(edit.sequence(), panel.revision(), refusal);
                     continue;
                 }
-            } else if (edit.holdOutput() && !after.enabled()) {
-                var captured = capture(standing, after, plans.last(panel.id()));
-                if (captured != null) after = after.withHand(captured);
-            }
+            } else after = keepOutput(standing, after, edit.holdOutput(), plans.last(panel.id()));
             var sensor = sensors.get(after.sensor());
             if (after.enabled()
                     && (sensor == null
@@ -993,14 +991,27 @@ public final class ControlService {
     }
 
     /**
-     * The hand value a switch to Hand keeps (brief 15): where panel {@code standing} runs its loop in Auto on the output settings
-     * {@code after} keep, its last write to that output's host ({@code last}, the box's writes from its last scan) as a hand value
-     * ({@link ControlSettings.Hand#of}); a run handle's write only where it wrote no other. Null: no write, another output, a
-     * loop not in Auto, or a value a hand value refuses: the edit is a plain switch-off.
+     * Settings edit {@code after} as applied (brief 15): sent switched off with {@code holdOutput} and no hand value, it keeps the
+     * output ({@link #capture}); else it stands as sent. {@code holdOutput} means "keep the output", one rule for both cases. Where panel {@code standing} runs its loop in Auto on the output settings {@code after} keep (a switch
+     * to Hand), its last write to that output's host ({@code last}, the box's writes from its last scan) as a hand value ({@link
+     * ControlSettings.Hand#of}): the first write in {@code last} that is no run handle's, a run handle's only where it wrote no
+     * other (a simple loop writes one such handle; a drive's mode follows the last of its speed, flow and pressure writes,
+     * {@code ControlPlans.order}). Where {@code standing} is switched off on that output, its own hand value, so a second edit
+     * sent before the view returns keeps what the first captured; null stays null (a released loop stays released). Null also
+     * for another output, a program, no write, or a value a hand value refuses: the edit is a plain switch-off.
      */
+    static ControlSettings keepOutput(ControlFacts.Panel standing, ControlSettings after, boolean holdOutput, Map<ControlOutput, HandleWrite> last) {
+        if (!holdOutput || after.enabled() || after.hand() != null) return after;
+        var kept = capture(standing, after, last);
+        return kept == null ? after : after.withHand(kept);
+    }
+
+    /** The output {@link #keepOutput} keeps; see there. */
     static ControlSettings.Hand capture(ControlFacts.Panel standing, ControlSettings after, Map<ControlOutput, HandleWrite> last) {
         var before = standing.settings();
-        if (last == null || standing.program() != null || !before.enabled() || before.output() != after.output()) return null;
+        if (standing.program() != null || before.output() != after.output()) return null;
+        if (!before.enabled()) return before.hand();
+        if (last == null) return null;
         Map.Entry<ControlOutput, HandleWrite> pick = null;
         for (var e : last.entrySet())
             if (e.getKey().host() == after.output() && (pick == null || !isRun(e.getKey().kind()) && isRun(pick.getKey().kind()))) pick = e;

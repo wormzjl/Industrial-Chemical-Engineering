@@ -126,7 +126,66 @@ class HandRunTest {
         var moved = new ControlSettings("FIC-0101", false, SENSOR, VALVE + 1, Sensor.Unit.KILOGRAM_PER_SECOND, 42, ControlSettings.Action.OUTLET);
         assertNull(ControlService.capture(auto, moved, Map.of(MASS, new HandleWrite.Valve(OWN.withMassTarget(42)))), "another output: the write was the old one's");
         assertNull(ControlService.capture(box(BOX, flow(false, null)), flow(false, null), Map.of(MASS, new HandleWrite.Valve(OWN.withMassTarget(42)))),
-                "a loop already off has no write to keep");
+                "a released loop stays released");
+    }
+
+    // ---- holdOutput keeps the output (review of steps 2 to 4) -------------------------------------------------------------
+
+    private static final Map<ControlOutput, HandleWrite> LAST_42 = Map.of(MASS, new HandleWrite.Valve(OWN.withMassTarget(42)));
+
+    /** {@code panel} after one cadence's settings edits, each with its {@code holdOutput}, folded as {@code applyEdits} folds them. */
+    private static ControlFacts.Panel cadence(ControlFacts.Panel panel, List<ControlSettings> forms, List<Boolean> holdOutput) {
+        var batch = new ControlEditBatch<ControlService.Intent>();
+        var menu = new com.wormzjl.icheme.world.inventory.ControlMenuCommands();
+        for (int i = 0; i < forms.size(); i++) {
+            var prior = batch.settings(panel.id());
+            if (prior == null) prior = ControlService.Intent.NONE;
+            var after = ControlService.keepOutput(prior.apply(panel), forms.get(i), holdOutput.get(i), LAST_42);
+            batch.accept(panel.id(), panel.revision(), menu, i + 1, prior.settings(after));
+        }
+        var out = new ControlFacts.Panel[] {panel};
+        batch.apply((id, intent) -> out[0] = intent.apply(panel));
+        return out[0];
+    }
+
+    private static ControlSettings target(double target) {
+        return new ControlSettings("FIC-0101", false, SENSOR, VALVE, Sensor.Unit.KILOGRAM_PER_SECOND, target, ControlSettings.Action.OUTLET);
+    }
+
+    @Test
+    void aSecondEditInTheSameCadenceKeepsTheCapturedOutput() {
+        // A switch to Hand, then another target before the view returns, both with holdOutput: 42.0 held, the target changed.
+        var after = cadence(box(BOX, flow(true, null)), List.of(target(42), target(50)), List.of(true, true));
+        assertEquals(50, after.settings().target());
+        assertEquals(hand(ControlOutput.Kind.VALVE_MASS_FLOW, 42), after.settings().hand());
+        assertEquals("HAND", ControlLaw.hand(new Fake(valve(OWN)), after).status());
+    }
+
+    @Test
+    void aSecondEditOneCadenceLaterKeepsTheHeldOutput() {
+        var held = cadence(box(BOX, flow(true, null)), List.of(target(42)), List.of(true));
+        assertEquals(hand(ControlOutput.Kind.VALVE_MASS_FLOW, 42), held.settings().hand());
+        var after = cadence(held, List.of(target(50)), List.of(true));
+        assertEquals(50, after.settings().target());
+        assertEquals(hand(ControlOutput.Kind.VALVE_MASS_FLOW, 42), after.settings().hand(), "the held value, not a new capture");
+    }
+
+    @Test
+    void aReleasedLoopEditedWithHoldOutputStaysReleased() {
+        var after = cadence(box(BOX, flow(false, null)), List.of(target(50)), List.of(true));
+        assertNull(after.settings().hand());
+        assertFalse(after.holdsHand());
+        assertFalse(ControlDue.running(after, false), "OFF, no plan");
+    }
+
+    @Test
+    void releaseAfterATypedValueReleases() {
+        var typed = cadence(box(BOX, flow(false, null)), List.of(target(42).withHand(hand(ControlOutput.Kind.VALVE_MASS_FLOW, 45))), List.of(false));
+        assertEquals(hand(ControlOutput.Kind.VALVE_MASS_FLOW, 45), typed.settings().hand());
+        // Release goes without holdOutput and without a hand value.
+        var released = cadence(typed, List.of(target(42)), List.of(false));
+        assertNull(released.settings().hand());
+        assertFalse(ControlDue.running(released, false), "OFF, no plan");
     }
 
     // ---- the refusals ----------------------------------------------------------------------------------------------------

@@ -35,8 +35,10 @@ public final class ControlNetwork {
     }
 
     /**
-     * A controller's settings edit; {@code holdOutput} (control system brief 15): a loop it switches off keeps its output where its
-     * last write put it, as its hand value.
+     * A controller's settings edit; {@code holdOutput} (control system brief 15) means "keep the output": with no hand value sent,
+     * a loop the edit leaves switched off keeps its output, from Auto where its last write put it, already off its held value
+     * (none stays none; {@code ControlService.capture}). A client sends it on every edit of a loop in Hand but Release and an
+     * edit that sets a hand value.
      */
     public record Edit(int menu, long sequence, UUID panel, long revision, ControlSettings settings, boolean holdOutput)
             implements CustomPacketPayload {
