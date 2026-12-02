@@ -1002,6 +1002,11 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   clamped at 2.1e9 FE by another mod's block). The capacity is the owner's to decide; step 3 waits for it.
   A new facts section for the unit means a schema number or an appended section, and a corpus image.
 
+- 2026-12-02, 20:36: owner, on how much a substation holds at its rated power: **"5 min of play"**. The
+  capacity is the rated power times 6000 ticks of process time (1 MW holds 1,200 MJ and 630 MW holds 756 GJ at
+  the default time factor 4). Brief 18 holds it; the brief is not started (it needs the owner's named approval,
+  brief 16 merged and the model's branch merged into the batch branch).
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
