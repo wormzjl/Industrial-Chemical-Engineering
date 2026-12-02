@@ -20,7 +20,8 @@ class FlowsheetPanelTest {
     static void gate(List<Column.Row> rows, String what) {
         var column = Column.place(rows, 0, 0, FlowsheetPanel.WIDTH - 16, M, Column.Metrics.COMPACT);
         assertTrue(column.bounds().w() <= FlowsheetPanel.WIDTH - 16, what + ": inside the panel");
-        DeviceColumnTest.assertInLine(column, what);
+        // Brief 10's faceplate gate: its units stand in the face's own unit place, wider than Column.UNIT for kg/s.
+        DcsColumnsTest.gate(column, what);
     }
 
     static List<String> keys(List<Column.Row> rows) {

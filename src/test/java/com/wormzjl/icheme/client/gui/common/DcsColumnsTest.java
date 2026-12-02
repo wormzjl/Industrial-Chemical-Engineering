@@ -150,7 +150,7 @@ class DcsColumnsTest {
     }
 
     /** The gates on one placed column: rows inside, nothing cut, widgets 40 px inside their rows, plates in one line, units whole, boxes and units in line. */
-    private static void gate(Column column, String at) {
+    static void gate(Column column, String at) {
         var bounds = column.bounds();
         var boxes = new HashSet<List<Integer>>();
         for (var p : column.rows()) {

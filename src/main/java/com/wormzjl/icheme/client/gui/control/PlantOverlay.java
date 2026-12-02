@@ -286,25 +286,33 @@ public final class PlantOverlay {
                 com.wormzjl.icheme.client.gui.common.kit.Palette.RED, 0xFFFFB4B0);
         var loop = new com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.Look(com.wormzjl.icheme.client.gui.common.kit.Palette.TEAL_FILL,
                 com.wormzjl.icheme.client.gui.common.kit.Palette.TEAL, com.wormzjl.icheme.client.gui.common.kit.Palette.ACCENT);
+        // Three passes in one batch: the signal and leader lines, then the bubbles' shapes, then every text. No fill then lies over
+        // a text that waits, so the batch goes out as one run of fills and one of texts (DrawCallTest).
         c.batch(() -> {
             for (var sig : overlay.signals()) p.wire(sig.points(), sig.arrow(), true, SIGNAL);
             boolean dots = zoom < DOTS, ids = zoom >= IDS;
+            int r = dots ? Math.max(2, p.px(3)) : Math.max(5, p.px(9));
+            if (!dots)
+                for (var b : overlay.bubbles())
+                    if (!b.bubble().controller())
+                        p.line(p.x(b.ax()), p.y(b.ay()), p.x(b.x()), p.y(b.y()), look(b.bubble(), shown, good, alarm, loop).stroke());
             for (var b : overlay.bubbles()) {
                 var bubble = b.bubble();
-                var value = shown.getOrDefault(bubble.key(), new Shown("", 0));
-                var look = bubble.controller() ? loop : value.tone() == 2 ? alarm : good;
+                var look = look(bubble, shown, good, alarm, loop);
                 int cx = p.x(b.x()), cy = p.y(b.y());
                 if (dots) {
-                    int r = Math.max(2, p.px(3));
                     c.fill(cx - r, cy - r, cx + r, cy + r, look.stroke());
                     continue;
                 }
-                int r = Math.max(5, p.px(9));
-                if (!bubble.controller()) p.line(p.x(b.ax()), p.y(b.ay()), cx, cy, look.stroke());
                 if (bubble.controller()) p.box(cx - r - 2, cy - r, cx + r + 3, cy + r + 1, look);
                 else p.circle(cx, cy, r, look);
                 if (bubble.key().equals(picked)) c.outline(cx - r - 5, cy - r - 3, 2 * r + 11, 2 * r + 7, com.wormzjl.icheme.client.gui.common.kit.Palette.TEXT);
-                if (p.labels()) p.label(bubble.letters(), b.x(), b.y(), .5f, look.text());
+            }
+            if (dots) return;
+            for (var b : overlay.bubbles()) {
+                var bubble = b.bubble();
+                var value = shown.getOrDefault(bubble.key(), new Shown("", 0));
+                if (p.labels()) p.label(bubble.letters(), b.x(), b.y(), .5f, look(bubble, shown, good, alarm, loop).text());
                 int lx = b.label().x();
                 if (ids) p.label(bubble.id(), lx, b.y() - 5, 0f, com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED);
                 if (!value.value().isEmpty())
@@ -312,6 +320,15 @@ public final class PlantOverlay {
                             : com.wormzjl.icheme.client.gui.common.kit.Palette.ACCENT);
             }
         });
+    }
+
+    /** A bubble's look: a controller's teal, an instrument in alarm red, else the plain one. */
+    private static com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.Look look(PlantBubbles.Bubble bubble, Map<String, Shown> shown,
+            com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.Look good, com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.Look alarm,
+            com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter.Look loop) {
+        if (bubble.controller()) return loop;
+        var value = shown.get(bubble.key());
+        return value != null && value.tone() == 2 ? alarm : good;
     }
 
     /** The plant's tiles by id, for the panel. */
