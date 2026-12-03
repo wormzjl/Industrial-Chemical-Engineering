@@ -1383,6 +1383,10 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
      * The machine a motor's or creative motor's controller regulates (brief 8; read only): its casing's unit and fluid device,
      * and at its last booking (the duty sample its own regulation measures; NaN with none) its flow, m3/s, discharge
      * pressure, Pa, and suction density, kg/m3; or the word why there is none ({@code NO DATA LINK}, {@code MULTIPLE DUTIES}).
+     * The discharge pressure is the casing's own outlet, its suction plus the booked rise, as its curve gives it: a controller's
+     * order is turned to a speed on that curve ({@code Duty.pressureSpeed}). The far node of the casing's line (a header, a
+     * void) sits the line's friction lower, and a fixed one never answers the speed: an order based on it held no integral
+     * action and walked the pump down to its dead head.
      */
     public record Machine(long casing, long fluid, double flow, double pressure, double density, String word) {}
 
@@ -1396,7 +1400,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         if (regulated.word() != null) return new Machine(0, 0, Double.NaN, Double.NaN, Double.NaN, regulated.word());
         var sample = run.duty(regulated.casing().id());
         return new Machine(regulated.casing().id(), regulated.casing().fluid(), sample == null ? Double.NaN : sample.flow(),
-                sample == null ? Double.NaN : sample.pressure(), sample == null ? Double.NaN : sample.density, null);
+                sample == null ? Double.NaN : sample.suction + sample.head, sample == null ? Double.NaN : sample.density, null);
     }
 
     /** Whether shaft unit {@code unit} and the casing of fluid device {@code device} turn on one train (brief 8). */
