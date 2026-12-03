@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * The control yard's example plans (batch 2026-12-01-control-system, brief 21): the vessels' volumes, and each plan's cells
  * on its pad: inside the pad, one block a cell, clear of the sign, the station, the operator's spot, the box, the wall and its
  * base, and of the sockets' cells behind the station, the box and the wall; nothing raised west of x 4 (the operator's view of
- * the wall); every line a chain of pipes from its nozzle or tee to its ends, no pipe beside another line's but at a tee, every
+ * the wall) and nothing in the walkway from the operator's spot to the wall; every line a chain of pipes from its nozzle or tee to its ends, no pipe beside another line's but at a tee, every
  * fitting on a straight pipe.
  */
 final class ControlExamplesTest {
@@ -28,7 +28,8 @@ final class ControlExamplesTest {
     /**
      * The pad's own blocks: the station (two high) at the south-west corner, the sign beside it, the operator's spot (two high,
      * kept clear), the wall (4 by 2) on its base along the north edge, each plan's box and beacon; and the cells kept free for
-     * the cables: behind the station, the box and the wall's origin, down to the ground.
+     * the cables: behind the station, east of the box (its socket), the base's lowest cell under the wall's origin and the cells
+     * behind that origin down to the ground.
      */
     private static Map<BlockPos, String> fixed(ControlExamples.Plan plan) {
         var out = new HashMap<BlockPos, String>();
@@ -41,19 +42,32 @@ final class ControlExamplesTest {
         out.put(new BlockPos(2, 1, front), "operator");
         for (int c = 0; c < ControlYard.PAD_WALL_COLUMNS; c++)
             for (int r = 0; r < ControlYard.PAD_WALL_BASE + ControlYard.PAD_WALL_ROWS; r++)
-                out.put(new BlockPos(c, r, 1), r < ControlYard.PAD_WALL_BASE ? "wall base" : "wall");
+                out.put(new BlockPos(c, r, 1), c == 0 && r == 0 ? "wall cable" : r < ControlYard.PAD_WALL_BASE ? "wall base" : "wall");
         for (int r = 0; r <= ControlYard.PAD_WALL_BASE; r++) out.put(new BlockPos(0, r, 0), "wall socket");
         if (plan.box() != null) {
             out.put(plan.box(), "box");
-            out.put(plan.box().north(), "box socket");
+            out.put(plan.box().east(), "box socket");
         }
         if (plan.beacon() != null) out.put(plan.beacon(), "beacon");
         return out;
     }
 
-    /** Nothing raised west of x 4: the operator at (2, 11) sees the wall over the ground's row only. */
+    /**
+     * Nothing raised west of x 4: the operator at (2, 11) sees the wall over the ground's row only; and nothing in the walkway
+     * (x 0 to 3, z 2 to 10, below 3 blocks), so the operator walks to the wall.
+     */
     private static void inView(ControlYard.Example e, String what, BlockPos p) {
         assertFalse(p.getY() >= 1 && p.getX() < 4, e + ": " + what + " stands in the operator's view at " + p);
+        assertFalse(ControlExamples.walkway(p), e + ": " + what + " stands in the walkway at " + p);
+    }
+
+    @Test
+    void theWalkwayIsTheWestStripBetweenTheOperatorAndTheWall() {
+        assertTrue(ControlExamples.walkway(new BlockPos(0, 0, 10)) && ControlExamples.walkway(new BlockPos(3, 2, 2)));
+        assertFalse(ControlExamples.walkway(new BlockPos(4, 0, 6)), "the rig's first column");
+        assertFalse(ControlExamples.walkway(new BlockPos(2, 0, 11)), "the operator's spot");
+        assertFalse(ControlExamples.walkway(new BlockPos(1, 0, 1)), "the wall's base");
+        assertFalse(ControlExamples.walkway(new BlockPos(1, 3, 6)), "three blocks up");
     }
 
     private static boolean inside(BlockPos p) {

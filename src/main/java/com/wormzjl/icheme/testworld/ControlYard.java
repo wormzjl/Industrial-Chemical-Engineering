@@ -45,7 +45,8 @@ import java.util.function.Predicate;
  * The wall's base is 4 blocks, not 2: the station's monitor (2.0 m high, 1.04 m from the operator's eye at 1.62 m) hides what
  * stands lower than 1.62 + 0.38 d / 1.04 m at d metres, 3.95 m at the wall (6.5 m). A pad: the operator's spot at its south
  * edge, its station in the south-west corner beside the line of sight, the 4 by 2 wall in the west half of its north edge on
- * a base 2 blocks high, the rig's raised parts in the east half (x 4 and over), so nothing stands in the view.
+ * a base 2 blocks high, the whole rig east of x 4: the west strip between the operator's spot and the wall is a walkway
+ * (nothing below 3 blocks, {@link ControlExamples#walkway}), its only cable the station's along the pad's west edge.
  * <p>The operator's spots, relative to the spawn S (add the logged {@code shift} north): the main station (0, S - 3); the pads
  * (x, S - 10) with x -13 (1), -25 (2), -37 (3), -49 (8), +9 (4), +21 (5), +33 (6), +45 (7); all facing north.
  * A yard that meets the plant's box, the simulator or ground that is not clear moves north as a whole ({@link #place}).
@@ -66,7 +67,12 @@ public final class ControlYard {
     public static final int WALL_COLUMNS = 7, WALL_ROWS = 4, PAD_WALL_COLUMNS = 4, PAD_WALL_ROWS = 2;
     /** Blocks north of the spawn: the operator's spot, the Control station, the main wall and the pads' south edges. */
     public static final int OPERATOR = 3, STATION = 4, WALL = 10;
-    /** The blocks of base under the main wall's lowest row, and under a pad's. */
+    /**
+     * The blocks of base under the main wall's lowest row, and under a pad's. The station's monitor (2.0 m high, its face
+     * 1.04 m from an operator's eye 1.62 m up) hides what stands lower than h = 1.62 + 0.38 × d / 1.04 m at d metres from
+     * the eye: 3.95 m at the main wall (d = 6.5 m), so its lowest row starts 4 blocks up (rows +4 to +7). A pad's station
+     * stands beside the operator, not in the view, so its wall needs only to clear the rig: 2 blocks.
+     */
     public static final int WALL_BASE = 4, PAD_WALL_BASE = 2;
     /** The yard's height over the ground that the place rule keeps clear. */
     public static final int HEIGHT = 12;

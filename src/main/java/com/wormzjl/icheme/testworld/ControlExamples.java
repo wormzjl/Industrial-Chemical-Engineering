@@ -187,7 +187,22 @@ public final class ControlExamples {
         return out;
     }
 
-    /** The controller box's cell on the pad's front row, east of the operator's spot, its front south (its socket north of it). */
+    /** The walkway's width from the pad's west edge and its clear height: blocks. */
+    static final int WALKWAY = 4, WALKWAY_HEIGHT = 3;
+
+    /**
+     * Whether pad cell {@code p} is in the walkway (parent's condition): the west strip, x 0 to 3, the rows between the
+     * operator's spot and the wall's base (z 2 to 10), below 3 blocks over the ground. No rig block stands in it; the cables
+     * only on the ground of the pad's west edge.
+     */
+    static boolean walkway(BlockPos p) {
+        return p.getX() >= 0 && p.getX() < WALKWAY && p.getZ() >= 2 && p.getZ() <= ControlYard.PAD_DEPTH - 2 && p.getY() >= 0 && p.getY() < WALKWAY_HEIGHT;
+    }
+
+    /**
+     * The controller box's cell on the pad's front row, east of the operator's spot, its front west to the operator, its
+     * socket east of it at (4, 0, 11), out of the walkway.
+     */
     static final BlockPos BOX = cell(3, 0, 11);
 
     /** The plan of {@code example}. */
@@ -205,128 +220,126 @@ public final class ControlExamples {
     }
 
     /**
-     * 4. Ratio: line A, water at 3 bar through a flow valve at 4 kg/s, east to a void; line B, water at 3 bar through a flow
-     * valve whose handle the box's Ratio program writes (B = 0.25 A), east and north into line A at a tee.
+     * 4. Ratio: line A, water at 3 bar from the pad's front through a flow valve at 4 kg/s, north to a void; line B, water at
+     * 3 bar through a flow valve whose handle the box's Ratio program writes (B = 0.25 A), north and east into line A at a tee.
      */
     static Plan ratio() {
-        var a = run(cell(1, 0, 4), Direction.EAST, 7);
-        var b = cells(run(cell(1, 0, 7), Direction.EAST, 6), List.of(cell(6, 0, 6), cell(6, 0, 5)));
+        var a = run(cell(7, 0, 9), Direction.NORTH, 9);
+        var b = cells(run(cell(5, 0, 9), Direction.NORTH, 5), List.of(cell(6, 0, 5)));
         return new Plan(ControlYard.Example.RATIO, List.of(),
-                List.of(new Line("A", a, new End(cell(0, 0, 4), true, Fluid.WATER, WATER_SUPPLY), new End(cell(8, 0, 4), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE),
-                        new Line("B", b, new End(cell(0, 0, 7), true, Fluid.WATER, WATER_SUPPLY), null, BORE_SMALL)),
-                List.of(new Fitting(cell(3, 0, 4), FittingKind.FLOW_VALVE, Direction.EAST, "A", 4),
-                        new Fitting(cell(3, 0, 7), FittingKind.FLOW_VALVE, Direction.EAST, "B", 0)),
-                List.of(), BOX, null, List.of(cell(6, 0, 5), cell(6, 0, 4)));
+                List.of(new Line("A", a, new End(cell(7, 0, 10), true, Fluid.WATER, WATER_SUPPLY), new End(cell(7, 0, 0), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE),
+                        new Line("B", b, new End(cell(5, 0, 10), true, Fluid.WATER, WATER_SUPPLY), null, BORE_SMALL)),
+                List.of(new Fitting(cell(7, 0, 8), FittingKind.FLOW_VALVE, Direction.NORTH, "A", 4),
+                        new Fitting(cell(5, 0, 8), FittingKind.FLOW_VALVE, Direction.NORTH, "B", 0)),
+                List.of(), BOX, null, List.of(cell(6, 0, 5), cell(7, 0, 5)));
     }
 
     /**
-     * 5. Cascade: hot water at 80 °C through a flow valve at 2 kg/s and cold water through a flow valve whose handle the box's
-     * Cascade program writes meet at a tee; the mix east past a temperature probe to a void. The mix held at 52.5 °C: 2 kg/s of
-     * cold water.
+     * 5. Cascade: hot water at 80 °C through a flow valve at 2 kg/s (west) and cold water through a flow valve whose handle the
+     * box's Cascade program writes (east) run north and meet at a tee; the mix north past a temperature probe to a void. The
+     * mix held at 52.5 °C: 2 kg/s of cold water.
      */
     static Plan cascade() {
-        var hot = cells(run(cell(1, 0, 3), Direction.EAST, 5), List.of(cell(5, 0, 4)));
-        var cold = cells(run(cell(1, 0, 7), Direction.EAST, 5), List.of(cell(5, 0, 6)));
-        var mix = run(cell(5, 0, 5), Direction.EAST, 3);
+        var hot = run(cell(5, 0, 9), Direction.NORTH, 6);
+        var cold = run(cell(7, 0, 9), Direction.NORTH, 6);
+        var mix = run(cell(6, 0, 4), Direction.NORTH, 4);
         return new Plan(ControlYard.Example.CASCADE, List.of(),
-                List.of(new Line("hot", hot, new End(cell(0, 0, 3), true, Fluid.HOT_WATER, WATER_SUPPLY), null, BORE_SMALL),
-                        new Line("cold", cold, new End(cell(0, 0, 7), true, Fluid.WATER, WATER_SUPPLY), null, BORE_SMALL),
-                        new Line("mix", mix, null, new End(cell(8, 0, 5), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(cell(2, 0, 3), FittingKind.FLOW_VALVE, Direction.EAST, "hot", 2),
-                        new Fitting(cell(2, 0, 7), FittingKind.FLOW_VALVE, Direction.EAST, "cold", 0)),
-                List.of(new Probe("mix", Sensor.Kind.TEMPERATURE, cell(7, 0, 5), null)), BOX, null, List.of(cell(5, 0, 4), cell(5, 0, 6), cell(5, 0, 5)));
+                List.of(new Line("hot", hot, new End(cell(5, 0, 10), true, Fluid.HOT_WATER, WATER_SUPPLY), null, BORE_SMALL),
+                        new Line("cold", cold, new End(cell(7, 0, 10), true, Fluid.WATER, WATER_SUPPLY), null, BORE_SMALL),
+                        new Line("mix", mix, null, new End(cell(6, 0, 0), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE)),
+                List.of(new Fitting(cell(5, 0, 8), FittingKind.FLOW_VALVE, Direction.NORTH, "hot", 2),
+                        new Fitting(cell(7, 0, 8), FittingKind.FLOW_VALVE, Direction.NORTH, "cold", 0)),
+                List.of(new Probe("mix", Sensor.Kind.TEMPERATURE, cell(6, 0, 2), null)), BOX, null, List.of(hot.getLast(), cold.getLast(), mix.getFirst()));
     }
 
     /**
-     * 6. Override: the hot tank at (5, 0, 6), refilled with water at 80 °C through a flow valve at 2.5 kg/s (its line down the
-     * tank's side and west along the ground); its liquid out north through a flow valve whose handle the box's Override program
-     * writes, to a tee with cold water at 4 kg/s; the mix west past a temperature probe to a void. The program holds the mix at
-     * 52.5 °C (hot 4 kg/s) unless the tank would fall under 20 %; it is written off and switched on once the tank holds 60 %.
+     * 6. Override: the hot tank at (5, 0, 6), refilled with water at 80 °C through a flow valve at 2.5 kg/s (its line from the
+     * pad's front, {@link #feed}); its liquid out north through a flow valve whose handle the box's Override program writes, to
+     * a tee with cold water at 4 kg/s from the north-east; the mix north past a temperature probe to a void. The program holds
+     * the mix at 52.5 °C (hot 4 kg/s) unless the tank would fall under 20 %; it is written off and switched on once the tank
+     * holds 60 %.
      */
     static Plan override() {
         var tank = new Unit("tank", TANK, cell(5, 0, 6));
-        var refillFront = tank.front(Role.SIDE);
-        var refill = down(refillFront, 4);
+        var refill = feed(tank.front(Role.SIDE));
         var vent = run(tank.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
         var hot = run(tank.front(Role.LIQUID_OUTLET), Direction.NORTH, 3);
-        var cold = List.of(cell(7, 0, 1), cell(6, 0, 1));
-        var mix = run(cell(6, 0, 2), Direction.WEST, 3);
+        var cold = List.of(cell(8, 0, 1), cell(8, 0, 2), cell(7, 0, 2));
+        var mix = run(cell(6, 0, 2), Direction.NORTH, 2);
         return new Plan(ControlYard.Example.OVERRIDE, List.of(tank),
-                List.of(new Line("refill", refill, null, new End(refill.getLast().west(), true, Fluid.HOT_WATER, WATER_SUPPLY), BORE_SMALL),
+                List.of(new Line("refill", refill, null, new End(refill.getLast().south(), true, Fluid.HOT_WATER, WATER_SUPPLY), BORE_SMALL),
                         new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_SMALL),
                         new Line("hot", hot, null, null, BORE_LARGE),
-                        new Line("cold", cold, new End(cell(8, 0, 1), true, Fluid.WATER, WATER_SUPPLY), null, BORE_SMALL),
-                        new Line("mix", mix, null, new End(cell(3, 0, 2), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(refill.get(4), FittingKind.FLOW_VALVE, Direction.EAST, "refill", REFILL),
+                        new Line("cold", cold, new End(cell(8, 0, 0), true, Fluid.WATER, WATER_SUPPLY), null, BORE_SMALL),
+                        new Line("mix", mix, null, new End(cell(6, 0, 0), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE)),
+                List.of(new Fitting(refill.get(refill.size() - 2), FittingKind.FLOW_VALVE, Direction.NORTH, "refill", REFILL),
                         new Fitting(hot.get(1), FittingKind.FLOW_VALVE, Direction.NORTH, "hot", 0),
-                        new Fitting(cell(7, 0, 1), FittingKind.FLOW_VALVE, Direction.WEST, "cold", 4)),
-                List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank"), new Probe("mix", Sensor.Kind.TEMPERATURE, cell(4, 0, 2), null)), BOX, null,
-                List.of(hot.getLast(), cell(6, 0, 1), cell(6, 0, 2)));
+                        new Fitting(cell(8, 0, 1), FittingKind.FLOW_VALVE, Direction.SOUTH, "cold", 4)),
+                List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank"), new Probe("mix", Sensor.Kind.TEMPERATURE, cell(6, 0, 1), null)), BOX, null,
+                List.of(hot.getLast(), cold.getLast(), mix.getFirst()));
     }
 
     /**
      * 7. Filter changeover: water at 3 bar through a flow valve at 3 kg/s past the pressure probe P1 splits to two filters, each
-     * between two automated shutoff valves, a hand valve in duty branch A; the branches meet and rise past the probe P2 to a
-     * void. The box's Filter program: P1 - P2 over 50 kPa (band 5 kPa) latches the changeover to branch B; an alarm
+     * between two automated shutoff valves, a hand valve in duty branch A (west); the branches meet and rise past the probe P2
+     * to a void. The box's Filter program: P1 - P2 over 50 kPa (band 5 kPa) latches the changeover to branch B; an alarm
      * "FILTER CHANGED".
      */
     static Plan filterChangeover() {
-        var supply = run(cell(4, 0, 3), Direction.SOUTH, 3);
-        var west = cells(List.of(cell(3, 0, 5)), run(cell(2, 0, 5), Direction.SOUTH, 6), List.of(cell(3, 0, 10)));
-        var east = cells(List.of(cell(5, 0, 5)), run(cell(6, 0, 5), Direction.SOUTH, 6), List.of(cell(5, 0, 10)));
-        var outlet = List.of(cell(4, 0, 10), cell(4, 1, 10));
+        var supply = run(cell(6, 0, 3), Direction.SOUTH, 3);
+        var west = cells(List.of(cell(5, 0, 5)), run(cell(4, 0, 5), Direction.SOUTH, 6), List.of(cell(5, 0, 10)));
+        var east = cells(List.of(cell(7, 0, 5)), run(cell(8, 0, 5), Direction.SOUTH, 6), List.of(cell(7, 0, 10)));
+        var outlet = List.of(cell(6, 0, 10), cell(6, 1, 10));
         return new Plan(ControlYard.Example.FILTER_CHANGEOVER, List.of(),
-                List.of(new Line("supply", supply, new End(cell(4, 0, 2), true, Fluid.WATER, WATER_SUPPLY), null, BORE_LARGE),
+                List.of(new Line("supply", supply, new End(cell(6, 0, 2), true, Fluid.WATER, WATER_SUPPLY), null, BORE_LARGE),
                         new Line("A", west, null, null, BORE_LARGE),
                         new Line("B", east, null, null, BORE_LARGE),
-                        new Line("outlet", outlet, null, new End(cell(4, 2, 10), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(cell(4, 0, 3), FittingKind.FLOW_VALVE, Direction.SOUTH, "supply", 3),
-                        new Fitting(cell(2, 0, 6), FittingKind.SHUTOFF, Direction.SOUTH, "A in", 0),
-                        new Fitting(cell(2, 0, 7), FittingKind.FILTER, Direction.SOUTH, "A filter", 0),
-                        new Fitting(cell(2, 0, 8), FittingKind.HAND_VALVE, Direction.SOUTH, "hand valve", 0),
-                        new Fitting(cell(2, 0, 9), FittingKind.SHUTOFF, Direction.SOUTH, "A out", 0),
-                        new Fitting(cell(6, 0, 6), FittingKind.SHUTOFF, Direction.SOUTH, "B in", 0),
-                        new Fitting(cell(6, 0, 7), FittingKind.FILTER, Direction.SOUTH, "B filter", 0),
-                        new Fitting(cell(6, 0, 9), FittingKind.SHUTOFF, Direction.SOUTH, "B out", 0)),
-                List.of(new Probe("P1", Sensor.Kind.PRESSURE, cell(4, 0, 4), null), new Probe("P2", Sensor.Kind.PRESSURE, cell(4, 1, 10), null)),
-                cell(7, 0, 11), null, List.of(cell(4, 0, 5), cell(3, 0, 5), cell(5, 0, 5), cell(4, 0, 10), cell(3, 0, 10), cell(5, 0, 10)));
+                        new Line("outlet", outlet, null, new End(cell(6, 2, 10), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE)),
+                List.of(new Fitting(cell(6, 0, 3), FittingKind.FLOW_VALVE, Direction.SOUTH, "supply", 3),
+                        new Fitting(cell(4, 0, 6), FittingKind.SHUTOFF, Direction.SOUTH, "A in", 0),
+                        new Fitting(cell(4, 0, 7), FittingKind.FILTER, Direction.SOUTH, "A filter", 0),
+                        new Fitting(cell(4, 0, 8), FittingKind.HAND_VALVE, Direction.SOUTH, "hand valve", 0),
+                        new Fitting(cell(4, 0, 9), FittingKind.SHUTOFF, Direction.SOUTH, "A out", 0),
+                        new Fitting(cell(8, 0, 6), FittingKind.SHUTOFF, Direction.SOUTH, "B in", 0),
+                        new Fitting(cell(8, 0, 7), FittingKind.FILTER, Direction.SOUTH, "B filter", 0),
+                        new Fitting(cell(8, 0, 9), FittingKind.SHUTOFF, Direction.SOUTH, "B out", 0)),
+                List.of(new Probe("P1", Sensor.Kind.PRESSURE, cell(6, 0, 4), null), new Probe("P2", Sensor.Kind.PRESSURE, cell(6, 1, 10), null)),
+                BOX, null, List.of(cell(6, 0, 5), cell(5, 0, 5), cell(7, 0, 5), cell(6, 0, 10), cell(5, 0, 10), cell(7, 0, 10)));
     }
 
     /**
-     * 1. Level hold: the tank at (5, 0, 5); water at 3 bar into its west side through a flow valve at 2 kg/s (its line down the
-     * tank's side and west along the ground); its liquid out north through the outlet valve, whose own controller holds the
-     * level at 50 %, to a void at 1 atm; its vapour up to a void.
+     * 1. Level hold: the tank at (5, 0, 5); water at 3 bar from the pad's front into its west side through a flow valve at
+     * 2 kg/s ({@link #feed}); its liquid out north through the outlet valve, whose own controller holds the level at 50 %, to
+     * a void at 1 atm; its vapour up to a void.
      */
     static Plan levelHold() {
         var drum = new Unit("drum", TANK, cell(5, 0, 5));
-        var feedFront = drum.front(Role.SIDE);
-        var feed = down(feedFront, 4);
+        var feed = feed(drum.front(Role.SIDE));
         var out = run(drum.front(Role.LIQUID_OUTLET), Direction.NORTH, 3);
         var vent = run(drum.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
         return new Plan(ControlYard.Example.LEVEL_HOLD, List.of(drum),
-                List.of(new Line("feed", feed, null, new End(feed.getLast().west(), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
+                List.of(new Line("feed", feed, null, new End(feed.getLast().south(), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
                         new Line("outlet", out, null, new End(out.getLast().north(), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE),
                         new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(feed.get(4), FittingKind.FLOW_VALVE, Direction.EAST, "feed", 2),
+                List.of(new Fitting(feed.get(feed.size() - 2), FittingKind.FLOW_VALVE, Direction.NORTH, "feed", 2),
                         new Fitting(out.get(1), FittingKind.FLOW_VALVE, Direction.NORTH, "outlet", 0, false)),
                 List.of(new Probe("level", Sensor.Kind.LEVEL, null, "drum")), null, null, List.of());
     }
 
     /**
-     * 2. Pressure hold: the standing drum at (5, 0, 5) of nitrogen; nitrogen at 5 bar into its side through a flow valve at
-     * 0.05 kg/s (its line down the drum's side and west along the ground); its gas out of the top through the outlet valve,
-     * whose own controller holds 2 bar, to a void at 1 atm (the outlet line 0.075 m: 9.8 m/s at 1 atm). The pressure probe on
-     * the first pipe of the gas line, below the valve.
+     * 2. Pressure hold: the standing drum at (5, 0, 5) of nitrogen; nitrogen at 5 bar from the pad's front into its side
+     * through a flow valve at 0.05 kg/s ({@link #feed}); its gas out of the top through the outlet valve, whose own controller
+     * holds 2 bar, to a void at 1 atm (the outlet line 0.075 m: 9.8 m/s at 1 atm). The pressure probe on the first pipe of the
+     * gas line, below the valve.
      */
     static Plan pressureHold() {
         var drum = new Unit("drum", STANDING, cell(5, 0, 5));
-        var feedFront = drum.front(Role.SIDE);
-        var feed = down(feedFront, 4);
+        var feed = feed(drum.front(Role.SIDE));
         var gas = run(drum.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
         return new Plan(ControlYard.Example.PRESSURE_HOLD, List.of(drum),
-                List.of(new Line("feed", feed, null, new End(feed.getLast().west(), true, Fluid.NITROGEN, NITROGEN_SUPPLY), BORE_SMALL),
+                List.of(new Line("feed", feed, null, new End(feed.getLast().south(), true, Fluid.NITROGEN, NITROGEN_SUPPLY), BORE_SMALL),
                         new Line("outlet", gas, null, new End(gas.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(feed.get(feed.size() - 2), FittingKind.FLOW_VALVE, Direction.EAST, "feed", .05),
+                List.of(new Fitting(feed.get(feed.size() - 2), FittingKind.FLOW_VALVE, Direction.NORTH, "feed", .05),
                         new Fitting(gas.get(1), FittingKind.FLOW_VALVE, Direction.UP, "outlet", 0, false)),
                 List.of(new Probe("pressure", Sensor.Kind.PRESSURE, gas.getFirst(), null)), null, null, List.of());
     }
@@ -337,51 +350,51 @@ public final class ControlExamples {
     }
 
     /**
-     * A feed line from {@code front} (a side inlet's pipe, up on the vessel's west side): down to the ground, then west, {@code west}
-     * pipes along the ground, so nothing raised stands west of x 4 (the operator's view of the pad's wall).
+     * A feed line from {@code front} (a side inlet's pipe, up on the vessel's west side at x 4): down to the ground, then south
+     * along x 4 to z 9, its source at (4, 0, 10). Nothing of it stands west of x 4: the pad's west strip is the walkway from
+     * the operator's spot to the wall.
      */
-    static List<BlockPos> down(BlockPos front, int west) {
-        return cells(run(front, Direction.DOWN, front.getY() + 1), run(new BlockPos(front.getX() - 1, 0, front.getZ()), Direction.WEST, west - 1));
+    static List<BlockPos> feed(BlockPos front) {
+        return cells(run(front, Direction.DOWN, front.getY() + 1), run(new BlockPos(front.getX(), 0, front.getZ() + 1), Direction.SOUTH, 9 - front.getZ()));
     }
 
     /**
-     * 3. High-level cutoff: water at 3 bar through an automated shutoff valve, then a flow valve at 6 kg/s, into the tank; its
-     * liquid out north through a flow valve at 2 kg/s to a void; a vent up to a void. A level meter and an alarm beacon; the
-     * cutoff program (90 %, band 2 %) and an alarm "HIGH LEVEL" on the box; the beacon on any alarm.
+     * 3. High-level cutoff: water at 3 bar from the pad's front through an automated shutoff valve, then a flow valve at
+     * 6 kg/s, into the tank ({@link #feed}); its liquid out north through a flow valve at 2 kg/s to a void; a vent up to a
+     * void. A level meter and an alarm beacon; the cutoff program (90 %, band 2 %) and an alarm "HIGH LEVEL" on the box; the
+     * beacon on any alarm.
      */
     static Plan highLevelCutoff() {
         var tank = tank();
-        var feedFront = tank.front(Role.SIDE);
-        var feed = down(feedFront, 4);
+        var feed = feed(tank.front(Role.SIDE));
         var drain = run(tank.front(Role.LIQUID_OUTLET), Direction.NORTH, 3);
         var vent = run(tank.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
         return new Plan(ControlYard.Example.HIGH_LEVEL_CUTOFF, List.of(tank),
-                List.of(new Line("feed", feed, null, new End(feed.getLast().west(), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
+                List.of(new Line("feed", feed, null, new End(feed.getLast().south(), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
                         new Line("drain", drain, null, new End(drain.getLast().north(), false, Fluid.WATER, ATMOSPHERE), BORE_SMALL),
                         new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(feed.get(3), FittingKind.FLOW_VALVE, Direction.EAST, "feed", 6),
-                        new Fitting(feed.get(5), FittingKind.SHUTOFF, Direction.EAST, "cutoff", 0),
+                List.of(new Fitting(feed.get(feed.size() - 3), FittingKind.FLOW_VALVE, Direction.NORTH, "feed", 6),
+                        new Fitting(feed.getLast(), FittingKind.SHUTOFF, Direction.NORTH, "cutoff", 0),
                         new Fitting(drain.get(1), FittingKind.FLOW_VALVE, Direction.NORTH, "drain", 2)),
-                List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank")), BOX, cell(5, 0, 10), List.of());
+                List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank")), BOX, cell(6, 0, 10), List.of());
     }
 
     /**
-     * 8. Fill and drain cycle: water at 3 bar through a shutoff and a flow valve at 5 kg/s into the tank; its liquid out north
-     * through a shutoff and a flow valve at 5 kg/s to a void; a vent. The box's program: above 80 % sets a latch, below 20 %
-     * resets it; the latch opens the drain and, through a Not, shuts the feed.
+     * 8. Fill and drain cycle: water at 3 bar from the pad's front through a shutoff and a flow valve at 5 kg/s into the tank
+     * ({@link #feed}); its liquid out north through a shutoff and a flow valve at 5 kg/s to a void; a vent. The box's program:
+     * above 80 % sets a latch, below 20 % resets it; the latch opens the drain and, through a Not, shuts the feed.
      */
     static Plan fillAndDrain() {
         var tank = tank();
-        var feedFront = tank.front(Role.SIDE);
-        var feed = down(feedFront, 4);
+        var feed = feed(tank.front(Role.SIDE));
         var drain = run(tank.front(Role.LIQUID_OUTLET), Direction.NORTH, 4);
         var vent = run(tank.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
         return new Plan(ControlYard.Example.FILL_AND_DRAIN, List.of(tank),
-                List.of(new Line("feed", feed, null, new End(feed.getLast().west(), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
+                List.of(new Line("feed", feed, null, new End(feed.getLast().south(), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
                         new Line("drain", drain, null, new End(drain.getLast().north(), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE),
                         new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(feed.get(3), FittingKind.FLOW_VALVE, Direction.EAST, "feed", 5),
-                        new Fitting(feed.get(5), FittingKind.SHUTOFF, Direction.EAST, "feed shutoff", 0),
+                List.of(new Fitting(feed.get(feed.size() - 3), FittingKind.FLOW_VALVE, Direction.NORTH, "feed", 5),
+                        new Fitting(feed.getLast(), FittingKind.SHUTOFF, Direction.NORTH, "feed shutoff", 0),
                         new Fitting(drain.get(1), FittingKind.SHUTOFF, Direction.NORTH, "drain shutoff", 0),
                         new Fitting(drain.get(3), FittingKind.FLOW_VALVE, Direction.NORTH, "drain", 5)),
                 List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank")), BOX, null, List.of());
@@ -448,9 +461,14 @@ public final class ControlExamples {
             }
             for (var f : plan.fittings) fitting(f);
             station = YardKit.panel(plant, pad.station(), Direction.SOUTH, true);
-            ControlYard.base(level, pad.wall().below(ControlYard.PAD_WALL_BASE), ControlYard.PAD_WALL_COLUMNS, ControlYard.PAD_WALL_BASE);
+            // The base, less its lowest cell under the wall's origin: the cable from the station runs along the pad's west edge and
+            // under the base to the wall's socket behind it.
+            var base = pad.wall().below(ControlYard.PAD_WALL_BASE);
+            ControlYard.base(level, base.east(), ControlYard.PAD_WALL_COLUMNS - 1, ControlYard.PAD_WALL_BASE);
+            ControlYard.base(level, base.above(), 1, ControlYard.PAD_WALL_BASE - 1);
+            walkway();
             YardKit.wall(plant, pad.wall(), ControlYard.PAD_WALL_COLUMNS, ControlYard.PAD_WALL_ROWS, Direction.SOUTH);
-            box = plan.box == null ? null : YardKit.panel(plant, world(plan.box), Direction.SOUTH, false);
+            box = plan.box == null ? null : YardKit.panel(plant, world(plan.box), Direction.WEST, false);
             if (plan.beacon != null) {
                 var at = world(plan.beacon);
                 level.setBlock(at, ModBlocks.ALARM_BEACON.get().defaultBlockState().setValue(AlarmBeaconBlock.FACING, Direction.UP), net.minecraft.world.level.block.Block.UPDATE_ALL);
@@ -608,6 +626,17 @@ public final class ControlExamples {
             var law = (FlowControl.ControlValve) r.device().control();
             var next = ValveSignal.select(law, meter, Sensor.Kind.FLOW, FlowControl.ValveSource.MASS_FLOW, law.targetPressure(), f.setFlow, law.volumeTarget());
             world.edit(id, r.revision(), r.device().withControl(next), r.spec());
+        }
+
+        /**
+         * Keeps the pad's walkway and the operator's view clear of cable: the west strip's cells reserved to the yard's height,
+         * all but the ground cells of the pad's west edge, so the station's cable runs along that edge to the wall's socket and
+         * every other cable east of the strip.
+         */
+        private void walkway() {
+            for (int x = 0; x < WALKWAY; x++)
+                for (int z = 2; z < ControlYard.PAD_DEPTH - 1; z++)
+                    for (int y = x == 0 ? 1 : 0; y <= ControlYard.HEIGHT; y++) plant.reserved.add(world(cell(x, y, z)));
         }
 
         /** The sockets the example cables: the station's, the wall's, the box's and the beacon's, the vessels', the fittings' and the probed pipes'. */
