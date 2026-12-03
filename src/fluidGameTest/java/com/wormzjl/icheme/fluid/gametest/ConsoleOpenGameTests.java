@@ -37,7 +37,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 /**
  * A console's Open page in the real server (batch 2026-12-01-control-system, brief 14, step 8): a DCS console wired by data
  * cable to a control valve 20 blocks away opens the valve's own page from the Flowsheet's tile, an edit made there is accepted
- * (the page's reach is the distance it was opened from, plus 8 blocks), and Back to console opens the console again.
+ * (the page's reach is the distance it was opened from, plus 8 blocks), and Back to console opens the console again. The edit
+ * selects the flowmeter fitted on the valve and sets its mass flow: a valve with no sensor selected keeps its targets
+ * ({@code ValveSignal.select}), so an edit of the target alone would be acknowledged and change nothing.
  */
 @GameTestHolder("icheme_fluid_test")
 @PrefixGameTestTemplate(false)
@@ -51,7 +53,9 @@ public final class ConsoleOpenGameTests {
     public static void aConsoleOpensAValvePageTwentyBlocksAwayAndBackReturnsToIt(GameTestHelper helper) {
         var level = helper.getLevel();
         var world = FluidWorldAuthority.find(level.getServer()).orElseThrow();
-        var console = helper.absolutePos(new BlockPos(1, 2, 1));
+        // At (2, 2, 2), outside the barrier shell the GameTest framework builds around its one-cell template (x and z 1 hold
+        // barriers): a player's placement needs a free cell.
+        var console = helper.absolutePos(new BlockPos(2, 2, 2));
         var valve = console.east(20);
         var source = valve.west();
         var sink = valve.east(2);
@@ -62,8 +66,14 @@ public final class ConsoleOpenGameTests {
         placer.setPos(console.getX() + .5, console.getY(), console.getZ() - 2);
         placer.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.DCS.get()));
         level.setBlock(console.below(), Blocks.STONE.defaultBlockState(), 3);
-        helper.assertTrue(ModItems.DCS.get().place(new BlockPlaceContext(placer, InteractionHand.MAIN_HAND, placer.getMainHandItem(),
-                new BlockHitResult(Vec3.atBottomCenterOf(console), Direction.UP, console.below(), false))).consumesAction(), "The console was not placed");
+        var place = new BlockPlaceContext(placer, InteractionHand.MAIN_HAND, placer.getMainHandItem(),
+                new BlockHitResult(Vec3.atBottomCenterOf(console), Direction.UP, console.below(), false));
+        // Why a placement is refused, read before it: the two cells, the block's own rule, the player's rights.
+        var why = "cell " + level.getBlockState(console) + ", above " + level.getBlockState(console.above()) + ", can place " + place.canPlace() + ", state "
+                + ModBlocks.DCS.get().getStateForPlacement(place) + ", may interact " + level.mayInteract(placer, console.above()) + ", may use "
+                + placer.mayUseItemAt(console.above(), Direction.UP, placer.getMainHandItem()) + ", may build " + placer.getAbilities().mayBuild;
+        var placed = ModItems.DCS.get().place(place);
+        helper.assertTrue(placed.consumesAction(), "The console was not placed (" + placed + "): " + why);
         var box = (ControlPanelBlockEntity) level.getBlockEntity(console);
         world.controls().loaded(box);
         UUID panel = box.identity();
@@ -84,10 +94,13 @@ public final class ConsoleOpenGameTests {
         var cables = new ArrayList<DataBus.Site>();
         int[] phase = {0};
         String[] tile = {""};
+        UUID[] meter = {null};
         helper.succeedWhen(() -> {
             if (phase[0] == 0) {
                 helper.assertTrue(world.committedDevice(valveId).map(d -> d.control() instanceof FlowControl.ControlValve).orElse(false),
                         "Waiting for the committed control valve");
+                // Not a wait: a fitting either takes at once or never does.
+                if (meter[0] == null && (meter[0] = flowmeter(level, world, valve)) == null) throw new IllegalStateException("The valve's flowmeter was not fitted");
                 helper.assertTrue(box.dataPort() != null && ControlLoopGameTests.port(level, valve) != null, "Waiting for the two data sockets");
                 cables.addAll(ControlLoopGameTests.wire(level, world, List.of(box.dataPort(), ControlLoopGameTests.port(level, valve))));
                 ControlPanelMenu.open(player, console);
@@ -112,7 +125,7 @@ public final class ConsoleOpenGameTests {
                 var c = FluidNetwork.Controls.from(record);
                 var edited = new FluidNetwork.Controls(c.temperature(), c.pressure(), c.diameter(), c.roughness(), c.volumeFlow(), c.maximumAddedPressure(),
                         c.composition(), c.solids(), c.maximumPressureRatio(), c.power(), FlowControl.ValveSource.MASS_FLOW, TARGET, c.heat(), c.tower(),
-                        c.fixedMover(), c.still(), c.blanket(), c.relief(), c.sensor(), c.contentsOf(), c.desalter());
+                        c.fixedMover(), c.still(), c.blanket(), c.relief(), meter[0], c.contentsOf(), c.desalter());
                 FluidNetwork.edit(new FluidNetwork.EditPayload(page.containerId, page.position(), page.identity(), record.revision(), 1,
                         new com.google.gson.Gson().toJson(edited)), player);
                 phase[0] = 2;
@@ -120,7 +133,8 @@ public final class ConsoleOpenGameTests {
             }
             if (phase[0] == 2) {
                 double set = FluidNetwork.Controls.from(world.registrations().get(valveId)).massFlow();
-                helper.assertTrue(Math.abs(set - TARGET) < 1e-9, "Waiting for the edit to be applied: " + set);
+                var replies = player.containerMenu instanceof FluidDeviceMenu open ? world.deliveries(open).stream().map(d -> d.reply()).filter(r -> !r.isEmpty()).toList() : List.of();
+                helper.assertTrue(Math.abs(set - TARGET) < 1e-9, "Waiting for the edit to be applied: " + set + "; the page's replies " + replies);
                 // Back to console: the console opens again for the player at it.
                 ControlNetwork.back(player, console);
                 helper.assertTrue(player.containerMenu instanceof ControlPanelMenu menu && menu.dcs() && menu.panel().equals(panel),
@@ -135,5 +149,23 @@ public final class ConsoleOpenGameTests {
             for (long id : ids) helper.assertTrue(!world.registrations().containsKey(id), "Waiting for cleanup of " + id);
             helper.assertTrue(world.controls().facts().panel(panel) == null, "The removed console kept its facts");
         });
+    }
+
+    /** A flowmeter fitted on the pipe at {@code pipe} as a player fits one, aimed at each of its mounts in turn: its instance, or null. */
+    static UUID flowmeter(net.minecraft.server.level.ServerLevel level, FluidWorldAuthority world, BlockPos pipe) {
+        var host = com.wormzjl.icheme.runtime.instrument.InstrumentHosts.at(level, pipe);
+        if (host == null) return null;
+        var fitter = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "ConsoleOpenFitter"));
+        fitter.setGameMode(GameType.CREATIVE);
+        fitter.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.FLOWMETER.get()));
+        for (var m : com.wormzjl.icheme.runtime.instrument.Sensor.mounts(host, com.wormzjl.icheme.runtime.instrument.Sensor.Kind.FLOW)) {
+            var eye = m.centre().add(m.normal().scale(1.6));
+            fitter.moveTo(eye.x, eye.y - fitter.getEyeHeight(), eye.z);
+            fitter.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, m.centre());
+            world.instruments().requestSensor(fitter, InteractionHand.MAIN_HAND, com.wormzjl.icheme.runtime.instrument.Sensor.Kind.FLOW);
+            for (var s : world.instruments().allSensors())
+                if (s.key().host() == host.identity() && s.kind() == com.wormzjl.icheme.runtime.instrument.Sensor.Kind.FLOW) return s.instance();
+        }
+        return null;
     }
 }

@@ -121,6 +121,8 @@ neoForge {
             if (!(namespaces ==~ /[a-z0-9_,]+/)) throw new GradleException('Invalid fluidGameTestNamespaces')
             systemProperty 'neoforge.enabledGameTestNamespaces', namespaces
             systemProperty 'icheme.fluid.testFailure', providers.gradleProperty('fluidGameTestDeliberateFailure').getOrElse('false')
+            // -PfluidGameTestBatches=display-wall,console-open: those batches alone (FluidGameTestBatches); unset, every test (the lane).
+            systemProperty 'icheme.fluid.gameTestBatches', providers.gradleProperty('fluidGameTestBatches').getOrElse('')
             // Re-derive every island's schedule from scratch at each pump and tick; any drift fails the run.
             systemProperty 'icheme.fluid.scheduler.verify', 'true'
         }

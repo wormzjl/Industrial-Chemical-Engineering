@@ -1519,6 +1519,42 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   batch; no git-ignored file is tracked. Left: the performance thread's cabin heater rig fix with its short yard
   run, the final lane, the timed pairs with the machine alone, the version line (0.39.0, the owner's word) and the
   merge to `main`.
+- 2026-12-03, 16:36: the final lane at `0f7b11469` (`lane.sh head`, 16:15 to 16:31, exit 0; output in
+  `tmp/merge-lane/head/`, not tracked), read by the main thread. `test` 706 of 763 classes, `holdGates` 10 of 11,
+  `equipmentGates` 40 of 40: 4 776 tests, 0 failed (`LanguageFilesTest` and `UnitTextTest` among them). Chain-100
+  exact. **GameTests: 142 of 159 passed, 17 failed** (11 are tests of this batch, which had only run by name in
+  their build threads; 6 are tests of `main` whose files this batch did not change). Campaigns, against the lane
+  of 2026-12-01 at `0442a3fff` (15, 13 and 31 clean): cold 15 of 18 clean (holds 226, 473, 514, the same three),
+  bundled 14 of 14 (579 clean now), coking 30 of 36 (6, 246, 279, 431, 621 as before, and 118 on the wall
+  deadline, which the lanes of 0.38.1 and 0.38.2 also held): no seed holds that no earlier lane held, so no new
+  hold. The 17 GameTests (*read* in the log, causes are candidates until the threads report): the plant sheet
+  test's failure leaves reservoir #448 and pump #449 registered and every later wait for a plant's removal
+  names them (6 or 7 tests); a failed test keeps its blocks and two neighbours meet them; the two display wall
+  tests fail in one second on pads 6 cells apart with rigs 5 panels long; own roots to explain are the level
+  valve's own controller (level at 100 % where 50 % is asked), the plant sheet's single stream, the turbine not
+  following its generator's order (450 kW against 225 kW), the inline pump's controller in HAND, and the console
+  that was not placed. Decision of the main thread: both live threads diagnose and fix their sets (performance
+  thread 14, wall thread 3), a fix goes where the fault is and no assertion is weakened; then a second lane with
+  `LANE_SINCE=0f7b11469`; the timed pairs wait until after it, and the merge waits for 159 of 159.
+- 2026-12-03, 16:48: three GameTests of the final lane at `0f7b11469` fixed (wall thread; the batch head merged first).
+  Display wall: each test counted every wall in the dimension and the five start in one tick, so the refused-join
+  test's two walls failed the split and gap tests (*read*); each now counts the walls on its own pad and removes its
+  panels (`e0998f050`). Console open: its console cell held the barrier shell the GameTest framework builds round
+  its one-cell template, so a player's placement was refused (*measured*: `minecraft:barrier`), and its edit set a
+  mass flow on a valve with no sensor selected, which `ValveSignal.select` acknowledges and leaves at its old target
+  (*measured*: "Applied", 1.0 kg/s); the console stands at (2, 2, 2) and the edit selects a flowmeter fitted on the
+  valve (`41c36834e`). `-PfluidGameTestBatches` runs named fluid batches alone (`fcf1e9819`). *Measured*: the
+  display-wall and console-open batches, 6 tests, pass together in a fresh world; production code unchanged.
+- 2026-12-03, 16:49: the wall thread's three GameTest fixes reviewed and merged by the main thread (`83928ed28`; test
+  code only, the source tree the thread ran: 6 of 6 tests of the batches `display-wall` and `console-open` in one
+  fresh world). The main thread's candidate for the wall tests (panels joining across the pad border) was wrong:
+  the cause was `walls()` counting every wall record of the dimension while the batch's five tests start in one
+  tick. The console test was stale in two points (its cell held the framework's barrier; its edit set a target on
+  a valve with no sensor selected). The code guide's verification row names the new option
+  `-PfluidGameTestBatches`. Noted for the owner, not changed: an edit that sets a control valve's target while no
+  sensor is selected is answered "Applied" and changes nothing; this is the valve sensor rule of 2026-11-17 on
+  `main` (`ValveSignal.select` keeps the targets), reached here by a hand-built payload; whether the screen can
+  send it, and whether the server should refuse it, is open.
 
 ## Code areas (to change)
 
