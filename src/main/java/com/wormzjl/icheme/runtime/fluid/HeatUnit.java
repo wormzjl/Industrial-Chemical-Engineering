@@ -58,8 +58,8 @@ public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long 
     public HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long partner,Control control,double transitJoule){this(unit,side,area,partner,control,transitJoule,0);}
     /**
      * The control modes of plan section 6. {@code OFF}: no controller, so the manual {@link Control#share} holds.
-     * {@code OUTLET_TEMPERATURE} and {@code DUTY} act on the unit's own actuator (W4): an exchanger side's or a kettle's tubes'
-     * bypass (steam that leaves uncondensed). An air cooler's fans use only {@code OUTLET_TEMPERATURE} or manual speed.
+     * {@code OUTLET_TEMPERATURE} acts on the unit's own actuator (W4): an exchanger side's or a kettle's tubes' bypass (steam
+     * that leaves uncondensed), or an air cooler's fans.
      * {@code FIRING} is a fired heater's coil, firing to its set point (W6).
      * {@code RATIO} is an exchanger side's feed held at its target times the other side's feed, by a valve on its feed (W8):
      * it needs the exchanger's lines ({@link #lines}), and holds nothing until they are complete. {@code COLUMN} (U2, batch
@@ -69,10 +69,10 @@ public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long 
      * kettle's tubes take it too (W4, batch 2026-11-10-column-failure-modes): the column sets their feed to give the reboiler's
      * duty down to the bottoms plus the approach.
      */
-    public enum Mode { OFF, OUTLET_TEMPERATURE, DUTY, FIRING, RATIO, COLUMN }
+    public enum Mode { OFF, OUTLET_TEMPERATURE, FIRING, RATIO, COLUMN }
     /**
      * @param mode     what the controller holds
-     * @param target   the held value: K for an outlet or set temperature, W for a duty, the feed's share of the other side's for a ratio
+     * @param target   the held value: K for an outlet or set temperature, the feed's share of the other side's for a ratio
      * @param lowLimit the cooled outlet's lowest temperature, K, or 0 for none (plan section 6, the freeze guard)
      * @param share    the manual setting of the side's actuator, 0 to 1, which holds while no controller acts: an
      *                 exchanger side's bypass share, an air cooler's fans (0 standing still, 1 at full speed), a fired
@@ -84,7 +84,7 @@ public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long 
         public Control {
             Objects.requireNonNull(mode);
             if(!Double.isFinite(target)||!Double.isFinite(lowLimit)||lowLimit<0||!Double.isFinite(share)||share<0||share>1
-                    ||mode==Mode.OUTLET_TEMPERATURE&&!(target>0)||mode==Mode.DUTY&&target<0||mode==Mode.RATIO&&!(target>0))throw new IllegalArgumentException("Invalid heat unit control");
+                    ||mode==Mode.OUTLET_TEMPERATURE&&!(target>0)||mode==Mode.RATIO&&!(target>0))throw new IllegalArgumentException("Invalid heat unit control");
         }
         public Control withShare(double value){return new Control(mode,target,lowLimit,value);}
     }
@@ -93,7 +93,7 @@ public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long 
         Objects.requireNonNull(exchangerBypass);Objects.requireNonNull(trim);
         if(unit!=HeatSides.Unit.EXCHANGER&&exchangerBypass!=ExchangerBypass.NONE
                 ||!isFitted(unit,side,exchangerBypass)&&!trim.equals(Control.OFF)
-                ||trim.mode()!=Mode.OFF&&trim.mode()!=Mode.OUTLET_TEMPERATURE&&trim.mode()!=Mode.DUTY)
+                ||trim.mode()!=Mode.OFF&&trim.mode()!=Mode.OUTLET_TEMPERATURE)
             throw new IllegalArgumentException("Invalid exchanger bypass trim");
         if(unit!=HeatSides.Unit.EXCHANGER&&exchangerType!=com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD)throw new IllegalArgumentException("Only exchangers have a crossflow configuration");
         Objects.requireNonNull(unit);Objects.requireNonNull(side);Objects.requireNonNull(control);
@@ -101,8 +101,6 @@ public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long 
         // A fired heater's coil fires towards its set point (owner Q11): its law needs one.
         if(unit==HeatSides.Unit.FIRED_HEATER&&(control.mode()!=Mode.FIRING||!(control.target()>0)))throw new IllegalArgumentException("A fired heater's coil fires to a set point");
         if(unit!=HeatSides.Unit.FIRED_HEATER&&control.mode()==Mode.FIRING)throw new IllegalArgumentException("Only a fired heater's coil fires");
-        if (unit == HeatSides.Unit.AIR_COOLER && control.mode() == Mode.DUTY)
-            throw new IllegalArgumentException("An air cooler uses manual fan speed or outlet temperature control");
         if(unit!=HeatSides.Unit.EXCHANGER&&control.mode()==Mode.RATIO)throw new IllegalArgumentException("Only an exchanger's side holds a ratio");
         if(unit!=HeatSides.Unit.EXCHANGER&&!(unit==HeatSides.Unit.KETTLE&&side==HeatSides.Side.TUBE)&&control.mode()==Mode.COLUMN)throw new IllegalArgumentException("Only an exchanger's side or a kettle's tubes take a column's flow");
     }
@@ -139,7 +137,6 @@ public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long 
             // A ratio works the feed valve, not the heat: the side's bypass holds its manual share.
             case OFF,RATIO,COLUMN->control.lowLimit()>0?new HeatControl(HeatControl.Target.MANUAL,0,control.lowLimit(),manual):null;
             case OUTLET_TEMPERATURE->new HeatControl(HeatControl.Target.OUTLET_TEMPERATURE,control.target(),control.lowLimit(),manual);
-            case DUTY->new HeatControl(HeatControl.Target.DUTY,control.target(),control.lowLimit(),manual);
             case FIRING->null;
         };
     }
@@ -158,7 +155,6 @@ public record HeatUnit(HeatSides.Unit unit,HeatSides.Side side,double area,long 
         if (!fittedBypass()) return null;
         var target = switch (trim.mode()) {
             case OUTLET_TEMPERATURE -> HeatControl.Target.OUTLET_TEMPERATURE;
-            case DUTY -> HeatControl.Target.DUTY;
             default -> HeatControl.Target.MANUAL;
         };
         return new HeatControl(target, trim.target(), trim.lowLimit(), 1-trim.share());

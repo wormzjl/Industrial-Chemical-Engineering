@@ -38,8 +38,8 @@ final class DoorRemovalPrototypes {
     static HeatControlColumn.Input heat(String unit, String side) {
         var heat = new FluidView.Heat(unit, side, true, 318, -1e6, null, null, null, null, null, null)
                 .with("bypass", .2, "NONE", List.of(), null).withFouling(1.5e-3).withConductance(30_000.0, 40_000.0);
-        return new HeatControlColumn.Input(heat, new HeatUnit.Control(HeatUnit.Mode.DUTY, 318.15, 0, .25), true, true,
-                HeatUnit.Mode.DUTY, true, TemperatureUnit.CELSIUS);
+        return new HeatControlColumn.Input(heat, new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 318.15, 0, .25), true, true,
+                HeatUnit.Mode.OUTLET_TEMPERATURE, true, TemperatureUnit.CELSIUS);
     }
 
     private static final List<String[]> MIXTURE = List.of(new String[]{"Nitrogen", "8", "8.000"}, new String[]{"Methane", "92", "92.000"},

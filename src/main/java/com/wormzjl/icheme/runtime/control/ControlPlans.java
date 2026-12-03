@@ -105,7 +105,6 @@ final class ControlPlans {
     static ControlOutput.Kind heatKind(HeatControl.Target target) {
         return switch (target) {
             case OUTLET_TEMPERATURE -> ControlOutput.Kind.HEAT_OUTLET;
-            case DUTY -> throw new IllegalArgumentException("No heat handle holds a duty");
             case MANUAL -> ControlOutput.Kind.HEAT_EFFORT;
         };
     }

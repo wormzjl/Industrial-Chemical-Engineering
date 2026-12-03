@@ -46,7 +46,7 @@ final class ExchangerOverviewPrototypes {
             "N-decane", 447.3, "N-dodecane", 489.5, "N-tetradecane", 526.7, "Water", 373.15);
 
     private enum State {
-        TUBE_AUTO, TUBE_DRY, SHELL_MANUAL, SHELL_DUTY, SHELL_REVERSED, NO_BYPASS;
+        TUBE_AUTO, TUBE_DRY, SHELL_MANUAL, SHELL_OPEN, SHELL_REVERSED, NO_BYPASS;
 
         boolean paired() { return this != NO_BYPASS; }
     }
@@ -77,7 +77,7 @@ final class ExchangerOverviewPrototypes {
                 overview("shell-manual-full", State.SHELL_MANUAL, 620, 1000, true, false),
                 // A side a column serves (owner, 2026-12-01: "Automatic for columns"): the column sets its flow.
                 overview("shell-manual-column-served", State.SHELL_MANUAL, 620, 1000, true, false, true),
-                overview("shell-duty-reader", State.SHELL_DUTY, 620, 470, false, false),
+                overview("shell-open-reader", State.SHELL_OPEN, 620, 470, false, false),
                 overview("shell-reversed", State.SHELL_REVERSED, 464, 254, true, false),
                 overview("tube-dry", State.TUBE_DRY, 464, 254, true, false),
                 overview("no-bypass-waiting-and-idle", State.NO_BYPASS, 464, 254, false, false),
@@ -114,7 +114,7 @@ final class ExchangerOverviewPrototypes {
                 EquipmentOverviewPrototypes.tab(d, places.vesselTab(), texts.get("overview.diagram"), diagram);
             }
             var streams = streams(state);
-            boolean inspectShell = state == State.SHELL_DUTY || state == State.SHELL_REVERSED || state == State.NO_BYPASS && d.end;
+            boolean inspectShell = state == State.SHELL_OPEN || state == State.SHELL_REVERSED || state == State.NO_BYPASS && d.end;
             var selected = inspectShell ? streams.getLast() : streams.getFirst();
             var trim = trim(state, editor);
             if (!places.compact() || !diagram) {
@@ -128,7 +128,7 @@ final class ExchangerOverviewPrototypes {
                 var drawing = ExchangerFigure.layout(d.well(places.figure()), figure, d.m);
                 ExchangerFigure.draw(d.c, drawing, selected.role().name());
             }
-            composition(d, places, streams, selected, diagram || state == State.SHELL_DUTY, state.paired());
+            composition(d, places, streams, selected, diagram || state == State.SHELL_OPEN, state.paired());
             if (held != null && held.isEmpty()) {
                 // The off tabs' hover, over the Control tab, as the game draws it.
                 // Tooltip.create wraps at 170 px; the game keeps the hover on the screen.
@@ -213,14 +213,14 @@ final class ExchangerOverviewPrototypes {
     private static ExchangerOverview.Trim trim(State state, boolean editor) {
         var texts = GuiPrototypes.TEXTS;
         return switch (state) {
-            case TUBE_AUTO -> new ExchangerOverview.Trim(Side.TUBE, editor, true, Mode.OUTLET_TEMPERATURE,
+            case TUBE_AUTO -> new ExchangerOverview.Trim(Side.TUBE, editor, true,
                     1.08, .18, .57, null, .79);
-            case TUBE_DRY -> new ExchangerOverview.Trim(Side.TUBE, editor, false, Mode.OFF, 0.0, 0.0, .21,
+            case TUBE_DRY -> new ExchangerOverview.Trim(Side.TUBE, editor, false, 0.0, 0.0, .21,
                     texts.get("overview.exchanger.status.dry"), .84);
-            case SHELL_MANUAL -> new ExchangerOverview.Trim(Side.SHELL, editor, false, Mode.OFF, 2.3, .2, .71, null, .66);
-            case SHELL_DUTY -> new ExchangerOverview.Trim(Side.SHELL, editor, true, Mode.DUTY, 2.3, .2, 1.0,
+            case SHELL_MANUAL -> new ExchangerOverview.Trim(Side.SHELL, editor, false, 2.3, .2, .71, null, .66);
+            case SHELL_OPEN -> new ExchangerOverview.Trim(Side.SHELL, editor, true, 2.3, .2, 1.0,
                     texts.get("overview.exchanger.status.fully_open"), .42);
-            case SHELL_REVERSED -> new ExchangerOverview.Trim(Side.SHELL, editor, false, Mode.OFF, -1.08, null, .57,
+            case SHELL_REVERSED -> new ExchangerOverview.Trim(Side.SHELL, editor, false, -1.08, null, .57,
                     texts.get("overview.exchanger.status.reversed"), .82);
             case NO_BYPASS -> null;
         };
@@ -308,9 +308,7 @@ final class ExchangerOverviewPrototypes {
                 var slot = placed.slots().get(field.key());
                 String target = switch (field.key()) {
                     case "trimTemperature" -> "148.0";
-                    case "trimDuty" -> "630.0";
                     case "heatTemperature" -> "45.0";
-                    case "heatDuty" -> "500.0";
                     case "lowLimit" -> "";
                     default -> "20.0";
                 };

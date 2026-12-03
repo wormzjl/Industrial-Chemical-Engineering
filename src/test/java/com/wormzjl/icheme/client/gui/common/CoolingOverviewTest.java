@@ -28,15 +28,14 @@ class CoolingOverviewTest {
     private static final FluidView WAITING = new FluidView(1, 1, 1, 1, "WAITING", null, 0, List.of());
 
     @Test
-    void airCoolerKeepsTheRotaryAndTwoModesWithAcceptedCoolingReadings() {
+    void airCoolerKeepsTheRotaryAndItsOutletWithAcceptedCoolingReadings() {
         var meters = meters(Kind.AIR_COOLER, cooler(.38), KEYS);
-        var manual = airRows(meters, true, true, HeatUnit.Mode.OFF, KEYS);
+        var manual = airRows(meters, true, true, KEYS);
         var selector = assertInstanceOf(Column.Selector.class, controls(manual).getFirst());
         assertTrue(selector.on().latched());
         assertEquals("power:off", selector.target().key());
-        assertEquals(List.of("target:outlet_temperature", "target:fan_speed"), choices(manual).stream().map(Column.Choice::action).toList());
-        assertTrue(choices(manual).getLast().selected());
-        assertEquals(List.of("fans"), fields(manual));
+        assertTrue(choices(manual).isEmpty(), "no Control mode group (owner, 2026-12-03)");
+        assertEquals(List.of("heatTemperature"), fields(manual), "On: the outlet's set point");
         assertEquals(List.of("heat_group.control", "overview.cooling.key_data", "device_group.readings",
                 "heat_acting.fans", "overview.cooling.fouling", "overview.corrosion"),
                 manual.stream().map(Column.Group.class::cast).map(Column.Group::title).toList());
@@ -52,14 +51,14 @@ class CoolingOverviewTest {
         assertEquals("38.0", reading(manual, "reading:fan_speed_actual").value());
         assertEquals("-800.0", reading(manual, "reading:duty").value(), "signed: the process stream gives up 800 kW");
 
-        var off = airRows(meters, true, false, HeatUnit.Mode.OFF, KEYS);
+        var off = airRows(meters, true, false, KEYS);
         assertTrue(choices(off).isEmpty());
         assertTrue(fields(off).isEmpty());
         assertTrue(assertInstanceOf(Column.Selector.class, controls(off).getFirst()).off().latched());
 
-        var reader = airRows(meters, false, true, HeatUnit.Mode.OUTLET_TEMPERATURE, KEYS);
+        var reader = airRows(meters, false, true, KEYS);
         assertEquals(List.of("heatTemperature"), fields(reader));
-        assertTrue(choices(reader).stream().allMatch(choice -> choice.action() == null));
+        assertTrue(choices(reader).isEmpty());
         var readerSwitch = assertInstanceOf(Column.Selector.class, controls(reader).getFirst());
         assertFalse(readerSwitch.off().active());
         assertFalse(readerSwitch.on().active());
@@ -70,7 +69,7 @@ class CoolingOverviewTest {
     void airCoolerTemperaturesUseOnlyMovingPortsFromCompletedIntervals() {
         var heat = cooler(0).heat();
         var initial = airRows(meters(Kind.AIR_COOLER, WAITING.withHeat(heat), KEYS),
-                true, false, HeatUnit.Mode.OFF, KEYS);
+                true, false, KEYS);
         assertEquals("—", reading(initial, "reading:inlet_temperature").value());
         assertEquals("—", reading(initial, "reading:outlet_temperature").value());
         assertEquals("—", reading(initial, "reading:inlet_pressure").value());
@@ -78,7 +77,7 @@ class CoolingOverviewTest {
         var missing = heat.with("none", null, "NONE", List.of(port("PROCESS_INLET", 338.0, 0),
                 port("PROCESS_OUTLET", null, 1)), null);
         var noReading = airRows(meters(Kind.AIR_COOLER, acceptedView().withHeat(missing), KEYS),
-                true, false, HeatUnit.Mode.OFF, KEYS);
+                true, false, KEYS);
         assertEquals("—", reading(noReading, "reading:inlet_temperature").value());
         assertEquals("—", reading(noReading, "reading:outlet_temperature").value());
         assertEquals("105.0000", reading(noReading, "reading:inlet_pressure").value());
@@ -162,9 +161,9 @@ class CoolingOverviewTest {
     void theCoolingRowsKeepTextAndUnitsInTheSharedPaneAndWidgetSlotsAcrossReadings() {
         var texts = new HeatControlColumnTest.Recording();
         var measure = Measure.fixed(6);
-        var coolerBefore = airRows(meters(Kind.AIR_COOLER, cooler(.38), texts), true, true, HeatUnit.Mode.OUTLET_TEMPERATURE, texts);
-        var coolerAfter = airRows(meters(Kind.AIR_COOLER, cooler(0).withPower(null), texts), true, true, HeatUnit.Mode.OUTLET_TEMPERATURE, texts);
-        var manual = airRows(meters(Kind.AIR_COOLER, cooler(.38), texts), true, true, HeatUnit.Mode.OFF, texts);
+        var coolerBefore = airRows(meters(Kind.AIR_COOLER, cooler(.38), texts), true, true, texts);
+        var coolerAfter = airRows(meters(Kind.AIR_COOLER, cooler(0).withPower(null), texts), true, true, texts);
+        var manual = airRows(meters(Kind.AIR_COOLER, cooler(.38), texts), true, true, texts);
         var induced = Kind.INDUCED_DRAFT_COOLING_TOWER;
         var natural = Kind.NATURAL_DRAFT_COOLING_TOWER;
         var fanTower = towerRows(induced, tower(induced, 8), true, true, texts);
@@ -257,8 +256,8 @@ class CoolingOverviewTest {
                 PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, false, texts);
     }
 
-    private static List<Column.Row> airRows(DeviceMeters meters, boolean edit, boolean on, HeatUnit.Mode mode, HeatControlColumn.Texts texts) {
-        return CoolingOverview.rows(Kind.AIR_COOLER, meters, new CoolingOverview.AirControls(edit, on, mode, "K"),
+    private static List<Column.Row> airRows(DeviceMeters meters, boolean edit, boolean on, HeatControlColumn.Texts texts) {
+        return CoolingOverview.rows(Kind.AIR_COOLER, meters, new CoolingOverview.AirControls(edit, on, "K"),
                 null, meters.wall(KEYS), texts);
     }
 

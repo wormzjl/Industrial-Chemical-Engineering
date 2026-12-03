@@ -1576,16 +1576,15 @@ final class StepEquations implements SparseNewton.Equations {
     private final int[][] mixNodeReaders,mixEdgeReaders;
     /** A {@link PassiveStepSolver.BypassRow} with its side, bypass valve, mixer and the mixer's inflows resolved in this graph. */
     record MixRow(PassiveStepSolver.BypassRow row,int side,int bypass,int mixer,int[] inflows) {
-        /** The nodes the row reads: an outlet temperature's both ends of each inflow (its donor) and the mixer (its pressure); a
-         * duty's both ends of the side (its donor, and the receiver its heat may read). */
+        /** The nodes the row reads: both ends of each inflow (its donor) and the mixer (its pressure). */
         int[] nodes(PassiveNetwork graph) {
             var nodes=java.util.stream.IntStream.builder();
             for(int edge:edges()){var p=graph.pipes().get(edge);nodes.add(p.first());nodes.add(p.second());}
-            if(!row.duty())nodes.add(mixer);
+            nodes.add(mixer);
             return nodes.build().distinct().toArray();
         }
-        /** The connections whose flow the row reads: the mixer's inflows, or a duty's side. */
-        int[] edges(){return row.duty()?new int[]{side}:inflows;}
+        /** The connections whose flow the row reads: the mixer's inflows. */
+        int[] edges(){return inflows;}
     }
     private MixRow @org.jetbrains.annotations.Nullable [] mixRows(PassiveNetwork graph) {
         if(!solver.bypassRows())return null;
@@ -1616,16 +1615,10 @@ final class StepEquations implements SparseNewton.Equations {
     }
     /**
      * A fitted bypass's row at this point ({@link PassiveStepSolver.BypassRow}), kg/s: an outlet temperature's
-     * {@code sum q_i (h_i − h_T) / spread} over the mixer's inflows, a duty's {@code (Q_s − Q) / |h_p0 − h_b0|}, the side's heat its
-     * row's ({@link #sideHeat}) on the slice's planned wall.
+     * {@code sum q_i (h_i − h_T) / spread} over the mixer's inflows.
      */
     private double mixResidual(MixRow mix,double[] x,FluidThermodynamics.State[] st,Transport[] tr) {
         var row=mix.row();
-        if(row.duty()) {
-            var sidePipe=graph.pipes().get(mix.side());double side=flowAt(mix.side(),x,tr);
-            double own=donorAt(mix.side(),tr,side).specificEnthalpy;
-            return (sideHeat(mix.side(),own,side,st[side>=0?sidePipe.second():sidePipe.first()].pressure(),0)-row.heat())/row.scale();
-        }
         return arrivingImbalance(mix,x,tr,row.target(st[mix.mixer()].pressure()))/row.scale();
     }
     /**
@@ -1650,9 +1643,7 @@ final class StepEquations implements SparseNewton.Equations {
      * nothing it is shut. An outlet temperature: the regulating valve's flow less the arriving imbalance over the leg's own stream's
      * distance from the target, {@code q_v − sum q_i (h_i − h_T) / (h_leg − h_T)}, the leg's stream the bypass valve's donor's or the
      * side's outflow {@code h_s + Q_s / q_s}: the leg's flow that would cancel the imbalance arriving at its own enthalpy, the
-     * other inflows standing (the valve's flow need not be an inflow of the mixer itself, as across a cross pipe). A duty: the
-     * side's flow that carries the duty at its standing heat per kilogram, {@code q_s Q / Q_s}, on the passage leg, and the feed
-     * standing on the bypass leg, {@code q_b + q_s − q_s Q / Q_s}. The leg's own flow where the row has no slope in it (a leg on
+     * other inflows standing (the valve's flow need not be an inflow of the mixer itself, as across a cross pipe). The leg's own flow where the row has no slope in it (a leg on
      * the target). NaN where the valve holds no row.
      */
     double mixTarget(int edge,double[] x) {
@@ -1664,10 +1655,6 @@ final class StepEquations implements SparseNewton.Equations {
         double own=drawn(mix.side(),side>=0?0:1,tr[side>=0?sidePipe.first():sidePipe.second()],side).specificEnthalpy;
         double heat=sideHeat(mix.side(),own,side,st[side>=0?sidePipe.second():sidePipe.first()].pressure(),0);
         double around=drawn(mix.bypass(),bypass>=0?0:1,tr[bypass>=0?bypassPipe.first():bypassPipe.second()],bypass).specificEnthalpy;
-        if(row.duty()) {
-            double needed=heat==0?Double.POSITIVE_INFINITY:side*row.heat()/heat;
-            return row.passage()?needed:bypass+side-needed;
-        }
         double target=row.target(st[mix.mixer()].pressure()),valve=flow(edge,x[edgeOffset+edge],tr);
         double stream=(row.passage()?(side>0?own+heat/side:own):around)-target;
         return Math.abs(stream)<ExchangerRelay.MIXING_FLOOR?valve:valve-arrivingImbalance(mix,x,tr,target)/stream;
