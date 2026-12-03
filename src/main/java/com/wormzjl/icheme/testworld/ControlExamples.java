@@ -64,7 +64,7 @@ public final class ControlExamples {
     /** Water and nitrogen at 25 °C; the hot water of examples 5 and 6 at 80 °C. */
     static final double COLD = 298.15, HOT = 353.15;
     /** The mix's target in examples 5 and 6, 52.5 °C. */
-    static final double MIX = 325.65;
+    public static final double MIX = 325.65;
     /** The supplies' pressures: water at 3 bar, nitrogen at 5 bar; the sinks at 1 atm. */
     static final double WATER_SUPPLY = 300_000, NITROGEN_SUPPLY = 500_000, ATMOSPHERE = 101_325;
     /** Line bores, m (the sizes LineSizing's water limits give: 3 m/s and 0.45 bar per 100 m; nitrogen at 2 bar under 15 m/s). */
@@ -174,8 +174,43 @@ public final class ControlExamples {
             case PRESSURE_HOLD -> pressureHold();
             case HIGH_LEVEL_CUTOFF -> highLevelCutoff();
             case FILL_AND_DRAIN -> fillAndDrain();
+            case RATIO -> ratio();
+            case CASCADE -> cascade();
             default -> null;
         };
+    }
+
+    /**
+     * 4. Ratio: line A, water at 3 bar through a flow valve at 4 kg/s, east to a void; line B, water at 3 bar through a flow
+     * valve whose handle the box's Ratio program writes (B = 0.25 A), east and north into line A at a tee.
+     */
+    static Plan ratio() {
+        var a = run(cell(1, 0, 4), Direction.EAST, 7);
+        var b = cells(run(cell(1, 0, 7), Direction.EAST, 6), List.of(cell(6, 0, 6), cell(6, 0, 5)));
+        return new Plan(ControlYard.Example.RATIO, List.of(),
+                List.of(new Line("A", a, new End(cell(0, 0, 4), true, Fluid.WATER, WATER_SUPPLY), new End(cell(8, 0, 4), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE),
+                        new Line("B", b, new End(cell(0, 0, 7), true, Fluid.WATER, WATER_SUPPLY), null, BORE_SMALL)),
+                List.of(new Fitting(cell(3, 0, 4), FittingKind.FLOW_VALVE, Direction.EAST, "A", 4),
+                        new Fitting(cell(3, 0, 7), FittingKind.FLOW_VALVE, Direction.EAST, "B", 0)),
+                List.of(), BOX, null, List.of(cell(6, 0, 5), cell(6, 0, 4)));
+    }
+
+    /**
+     * 5. Cascade: hot water at 80 °C through a flow valve at 2 kg/s and cold water through a flow valve whose handle the box's
+     * Cascade program writes meet at a tee; the mix east past a temperature probe to a void. The mix held at 52.5 °C: 2 kg/s of
+     * cold water.
+     */
+    static Plan cascade() {
+        var hot = cells(run(cell(1, 0, 3), Direction.EAST, 5), List.of(cell(5, 0, 4)));
+        var cold = cells(run(cell(1, 0, 7), Direction.EAST, 5), List.of(cell(5, 0, 6)));
+        var mix = run(cell(5, 0, 5), Direction.EAST, 3);
+        return new Plan(ControlYard.Example.CASCADE, List.of(),
+                List.of(new Line("hot", hot, new End(cell(0, 0, 3), true, Fluid.HOT_WATER, WATER_SUPPLY), null, BORE_SMALL),
+                        new Line("cold", cold, new End(cell(0, 0, 7), true, Fluid.WATER, WATER_SUPPLY), null, BORE_SMALL),
+                        new Line("mix", mix, null, new End(cell(8, 0, 5), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE)),
+                List.of(new Fitting(cell(2, 0, 3), FittingKind.FLOW_VALVE, Direction.EAST, "hot", 2),
+                        new Fitting(cell(2, 0, 7), FittingKind.FLOW_VALVE, Direction.EAST, "cold", 0)),
+                List.of(new Probe("mix", Sensor.Kind.TEMPERATURE, cell(7, 0, 5), null)), BOX, null, List.of(cell(5, 0, 4), cell(5, 0, 6), cell(5, 0, 5)));
     }
 
     /**
@@ -265,6 +300,13 @@ public final class ControlExamples {
 
     // ---- the world ---------------------------------------------------------------------------------------------------
 
+    /** Example {@code example} built alone on a pad whose north-west ground cell is {@code low} (a GameTest's): its job, to step once a tick. */
+    public static Rig start(ServerLevel level, ControlYard.Example example, BlockPos low) {
+        var box = new ControlYard.Box(low.getX(), low.getY(), low.getZ(), low.getX() + ControlYard.PAD_WIDTH - 1, low.getY() + ControlYard.HEIGHT,
+                low.getZ() + ControlYard.PAD_DEPTH - 1);
+        return new Rig(level, new ControlYard.Pad(example, box), plan(example));
+    }
+
     /** The examples of {@code layout} built, their jobs added to {@code jobs}; one example's fault leaves the others standing. */
     static void build(ServerLevel level, ControlYard.Layout layout, List<ControlYard.Job> jobs) {
         for (var pad : layout.pads()) {
@@ -281,10 +323,10 @@ public final class ControlExamples {
     private enum Phase { COMMIT, FIT, PORTS, FACTS, WATCH }
 
     /** An example built and set going: its blocks placed at once, then one phase a tick as the engine answers. */
-    static final class Rig implements ControlYard.Job {
+    public static final class Rig implements ControlYard.Job {
         final ControlYard.Pad pad;
         final Plan plan;
-        final PlantBuilder plant;
+        public final PlantBuilder plant;
         final Map<String, Vessel> vessels = new LinkedHashMap<>();
         /** Each fitting's and end's fluid id, by its world position. */
         final Map<BlockPos, Long> devices = new LinkedHashMap<>();
@@ -295,8 +337,10 @@ public final class ControlExamples {
         final @Nullable AlarmBeaconBlockEntity beacon;
         private Phase phase = Phase.COMMIT;
         private int waited;
-        /** Example 6: the online tick its program is switched on at, once its hot tank holds 60 %. */
-        boolean switchedOn;
+        /** Example 6: its program, written off, to switch on once its hot tank holds {@link #SWITCH_ON} %; null after. */
+        @Nullable ProgramDraft pending;
+        /** The hot tank's level at which example 6's program is switched on, %. */
+        static final double SWITCH_ON = 60;
 
         Rig(ServerLevel level, ControlYard.Pad pad, Plan plan) {
             this.pad = pad;
@@ -489,12 +533,36 @@ public final class ControlExamples {
             return out;
         }
 
-        long valve(String name) {
+        /** The fluid id of the fitting {@code name}. */
+        public long valve(String name) {
             return devices.get(world(plan.fitting(name).at));
         }
 
-        @Nullable UUID reading(String name) {
+        /** The reading {@code name}: a probe's, or a flow valve's own meter's ({@code "<valve> flow"}); null where none was fitted. */
+        public @Nullable UUID reading(String name) {
             return readings.get(name);
+        }
+
+        /** The instrument host of the vessel {@code name} (its level view's), or 0 while none is bound. */
+        public long vessel(String name) {
+            var host = InstrumentHosts.at(plant.level, vessels.get(name).controller());
+            return host == null ? 0 : host.identity();
+        }
+
+        /** The fluid id of the pipe probe {@code name} stands on. */
+        public long pipe(String name) {
+            for (var p : plan.probes) if (p.name.equals(name) && p.at != null) return id(p.at);
+            throw new IllegalArgumentException(name);
+        }
+
+        /** The alarm beacon's position, or null where the example has none. */
+        public @Nullable BlockPos beacon() {
+            return plan.beacon == null ? null : world(plan.beacon);
+        }
+
+        /** Whether the example's facts are written (its program on, for example 6 once its tank holds 60 %). */
+        public boolean ready() {
+            return phase == Phase.WATCH && pending == null;
         }
 
         /** The facts of section 4: the example's control, then the station's trends and arrangement and the wall's settings. */
@@ -517,7 +585,7 @@ public final class ControlExamples {
                             new ControlSettings("PIC-2", true, pressure, valve("outlet"), Sensor.Unit.ABSOLUTE_PASCAL, 200_000, ControlSettings.Action.OUTLET));
                 }
                 case HIGH_LEVEL_CUTOFF -> {
-                    var draft = ProgramTemplates.of(ProgramTemplates.Template.CUTOFF, Map.of("level", reading("level")),
+                    var draft = ProgramTemplates.of(ProgramTemplates.Template.CUTOFF, Map.of("level", need("level")),
                             Map.of("out", ControlOutput.of(valve("cutoff"), ControlOutput.Kind.VALVE_SWITCH)));
                     draft = with(draft, new Block.Alarm("alarm", 2, "HIGH LEVEL"), 430, 100, new Wire("lat", 0, "alarm", 0));
                     YardKit.program(world, box.identity(), programFacts(draft, true));
@@ -526,6 +594,16 @@ public final class ControlExamples {
                             AlarmSettings.Comparison.ABOVE, 0)));
                 }
                 case FILL_AND_DRAIN -> YardKit.program(world, box.identity(), programFacts(cycle(reading("level"), valve("feed shutoff"), valve("drain shutoff")), true));
+                case RATIO -> {
+                    var draft = ProgramTemplates.of(ProgramTemplates.Template.RATIO, Map.of("wild", need("A flow")),
+                            Map.of("out", ControlOutput.of(valve("B"), ControlOutput.Kind.VALVE_MASS_FLOW)));
+                    YardKit.program(world, box.identity(), programFacts(set(draft, "k", .25), true));
+                }
+                case CASCADE -> {
+                    var draft = ProgramTemplates.of(ProgramTemplates.Template.CASCADE, Map.of("pv", need("mix"), "flow", need("cold flow")),
+                            Map.of("out", ControlOutput.of(valve("cold"), ControlOutput.Kind.VALVE_MASS_FLOW)));
+                    YardKit.program(world, box.identity(), programFacts(set(draft, "sp", MIX), true));
+                }
                 default -> {
                 }
             }
@@ -546,9 +624,30 @@ public final class ControlExamples {
             return YardKit.arrange(YardKit.plan(units, ids));
         }
 
-        /** Done, or (example 6) waiting for its hot tank to fill before its program is switched on. */
+        /**
+         * Done, or (example 6) waiting for its hot tank to hold {@link #SWITCH_ON} % before its program is switched on, as a
+         * player's Run switch on the Program page: the tank's level read from the engine's published view, every second.
+         */
         private boolean watch() {
+            if (pending == null) return true;
+            if (++waited % 20 != 0) return false;
+            var tank = vessels.get("tank");
+            var host = InstrumentHosts.at(plant.level, tank.controller());
+            if (host == null) return false;
+            var view = plant.world.view(host.identity());
+            if (view.tank() == null || view.state() == null) return false;
+            double level = 100 * view.tank().level(view.state()) / view.tank().levelHeight();
+            if (!(level >= SWITCH_ON)) return false;
+            YardKit.program(plant.world, box.identity(), programFacts(pending, true));
+            IChemE.LOGGER.info("control_yard example={} program on at level={} %", plan.example.number, ControlYard.fmt(level));
+            pending = null;
             return true;
+        }
+
+        private UUID need(String name) {
+            var id = readings.get(name);
+            if (id == null) throw new IllegalStateException("No reading " + name + " in example " + plan.example.number);
+            return id;
         }
     }
 
