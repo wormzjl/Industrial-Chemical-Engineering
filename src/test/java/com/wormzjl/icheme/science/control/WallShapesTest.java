@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -193,6 +194,47 @@ class WallShapesTest {
         assertTrue(parted.components().stream().allMatch(r -> r.component().state() == State.WALL && !r.created()));
         assertEquals(Set.of(), parted.moved());
         assertEquals(Set.of(), parted.removed());
+    }
+
+    @Test
+    void aJoinedRecordWhoseOriginBreaksAtTheSeamStandsOnAPanelOfItsOwnRectangle() {
+        // Two 2 by 2 walls joined by a seam column at x 2 (set with no placement); the right wall's origin, at the seam, broken
+        // while the seam's upper panel still joins them.
+        var a = new Rect(SOUTH, 0, 64, 0, 2, 2);
+        var b = new Rect(SOUTH, 3, 64, 0, 2, 2);
+        var walls = List.of(new Wall(A, a), new Wall(B, b));
+        var cells = without(block(SOUTH, 0, 64, 0, 5, 2), new Panel(3, 64, 0, SOUTH));
+        var out = WallShapes.resolve(walls, cells);
+        assertEquals(1, out.components().size());
+        assertEquals(State.TWO_WALLS_JOINED, out.components().getFirst().component().state());
+        assertEquals(Set.of(B), out.moved(), "the left record untouched");
+        assertEquals(Set.of(), out.removed());
+        var moved = out.joined().get(B);
+        assertEquals(new Rect(SOUTH, 4, 64, 0, 2, 2), moved, "the lowest, then leftmost standing panel of its own rectangle");
+        assertTrue(cells.contains(moved.origin()) && b.contains(moved.origin()));
+        assertNotEquals(a.origin(), moved.origin(), "no two records on one cell");
+        // The seam removed: each part holds its own record again.
+        var parted = WallShapes.resolve(List.of(new Wall(A, a), new Wall(B, moved)),
+                without(cells, new Panel(2, 64, 0, SOUTH), new Panel(2, 65, 0, SOUTH)));
+        assertEquals(2, parted.components().size());
+        assertEquals(A, parted.components().get(0).record());
+        assertEquals(a, parted.components().get(0).next());
+        assertEquals(B, parted.components().get(1).record());
+        assertEquals(moved, parted.components().get(1).next());
+        assertEquals(Set.of(), parted.moved());
+        assertEquals(Map.of(), parted.joined());
+    }
+
+    @Test
+    void aJoinedRecordWithNoFreePanelOfItsOwnStays() {
+        // B's only standing panel in its rectangle is A's origin: B stays where it was, A untouched.
+        var a = new Rect(SOUTH, 1, 64, 0, 2, 1);
+        var b = new Rect(SOUTH, 0, 64, 0, 2, 1);
+        var cells = List.of(new Panel(1, 64, 0, SOUTH), new Panel(2, 64, 0, SOUTH));
+        var out = WallShapes.resolve(List.of(new Wall(A, a), new Wall(B, b)), cells);
+        assertEquals(State.TWO_WALLS_JOINED, out.components().getFirst().component().state());
+        assertEquals(Map.of(), out.joined());
+        assertEquals(Set.of(), out.moved());
     }
 
     @Test
