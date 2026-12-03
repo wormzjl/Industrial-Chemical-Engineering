@@ -1315,6 +1315,9 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   facing south, operator at S-3 facing north; pads the same way), the plant's sensors fitted at the build, examples 1,
   3, 6 and 8 on a 1.047 m³ tank so each shows its point within five minutes. Tests: 15 picked classes, 97 tests, no
   failure (one plan error found and fixed first).
+- 2026-12-03: the parent's review of brief 20's fixes: a joined record whose origin panel broke at the seam moves onto a
+  free panel of its own rectangle (`67434e4bc`); the pads' west strip a walkway, every rig east of x 4, the box facing
+  west (`6761b8224`). Tests: 40 picked classes, 335 tests, no failure.
 
 ## Code areas (to change)
 
