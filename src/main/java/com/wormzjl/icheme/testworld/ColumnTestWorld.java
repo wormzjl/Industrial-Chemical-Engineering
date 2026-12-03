@@ -76,6 +76,7 @@ public final class ColumnTestWorld {
         bus.addListener(ColumnTestWorld::tick);
         bus.addListener(ColumnTestWorld::login);
         bus.addListener(ColumnTestWorld::stopping);
+        ControlYard.register(bus);
     }
 
     /**
@@ -141,6 +142,8 @@ public final class ColumnTestWorld {
             flag.started = ok;
             flag.setDirty();
         }));
+        // The control yard (brief 21), after the plant, beside its spawn; its fault leaves the plant standing.
+        ControlYard.build(level, rig, flag, spawnPosition(rig.plant), spawnPosition(rig.plant).offset(2, 0, 2));
     }
 
     /** Creative, no daylight, weather or mob cycle, clear weather at noon, players spawned on the spot. */
