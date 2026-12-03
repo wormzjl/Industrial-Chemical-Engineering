@@ -1192,6 +1192,7 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
     wall's draw cost; little on a column's set-point regulation); then a long run of the test world with its
     hold fixes; then merge preparation, the final lane and the merge to `main` (the owner's word given here; the
     version is still the owner's choice).
+- 2026-12-03: owner, on the version for the merge: **"Yes, 0.39.0"**.
 
 ## Code areas (to change)
 
