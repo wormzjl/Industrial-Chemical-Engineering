@@ -44,10 +44,10 @@ final class PlantSources {
     static final long HEAT_SIDE_PIPE = Long.MIN_VALUE / 2;
 
     /** A device of a column's assembly: its slot, its structure's shape and origin (the tower's, or its unit's own). */
-    private record Member(Blueprint.Slot slot, EquipmentShape shape, PhysicalFluidTopology.Position origin) {}
+    record Member(Blueprint.Slot slot, @Nullable EquipmentShape shape, PhysicalFluidTopology.Position origin) {}
 
     /** A tile in the making: its kind, params, devices, a structure's shape and origin, a column's members and footprint. */
-    private static final class Placed {
+    static final class Placed {
         final String key, id, name;
         final PlantKinds.Kind kind;
         final Params params;
@@ -307,7 +307,8 @@ final class PlantSources {
                 var placed = tiles.get(side);
                 long device = id - HEAT_SIDE_PIPE;
                 var heat = world.registrations().get(device).device().heat();
-                var shape = placed.column() ? placed.members.get(device).shape() : placed.shape;
+                var member = placed.column() ? placed.members.get(device) : null;
+                var shape = placed.column() ? member == null ? null : member.shape() : placed.shape;
                 String in = null, out = null;
                 if (heat != null && shape != null)
                     for (var d : HeatSides.of(shape))
@@ -395,6 +396,8 @@ final class PlantSources {
      * contact (its role and its ordinal among its role's nozzles) through the table, a vessel block's phase port, or an in-line
      * device's end by its flow direction; null where the node is no tile's. A reservoir's contact is the compiler's; any other
      * node's (a pump casing, an in-line valve the compiler keeps as a node) is found from its own contacts ({@link #nodeContact}).
+     * A COMPLETE column's fitting kept as a node (a product, feed or steam valve) is no member of the column: its ends are its
+     * slot's block port, as a fitting pipe's are. No missing member, shape, record or facing throws: the end is null there.
      * Read when the sheet is built, on a change of its key, not at each publication.
      */
     private static @Nullable String tankPort(FluidWorldAuthority world, long tank, long pipe, long other, Map<String, Placed> tiles, Map<Long, String> tileOf) {
@@ -406,13 +409,31 @@ final class PlantSources {
             contact = nodeContact(record.device(), pipe, other, at -> world.at(at).map(r -> r.device().id()).orElse(null), world::pipeIds);
         if (contact == null) return null;
         var placed = tiles.get(key);
-        var shape = placed.column() ? placed.members.get(tank).shape() : placed.shape;
+        return placed == null ? null : tilePort(placed, tank, contact, record == null ? null : record.device());
+    }
+
+    /**
+     * {@link #tankPort}'s end of node {@code tank} on tile {@code placed}, at contact {@code contact}, its registered device
+     * {@code device} (null where none is registered): null where no port can be named.
+     */
+    static @Nullable String tilePort(Placed placed, long tank, PhysicalFluidTopology.Contact contact, PhysicalFluidTopology.@Nullable Device device) {
+        EquipmentShape shape = placed.shape;
+        if (placed.column()) {
+            var member = placed.members.get(tank);
+            if (member == null) {
+                var slot = placed.slotOf.get(tank);
+                // A block port takes no nozzle role, so the condenser (read for a role's tube) plays no part.
+                return slot == null ? null : PlantKinds.column(slot, null, placed.params, com.wormzjl.icheme.science.equipment.ColumnComponents.Condenser.AIR_COOLER);
+            }
+            shape = member.shape();
+        }
         if (shape == null) {
-            if (record == null) return null;
-            for (var p : record.device().ports())
+            if (device == null) return null;
+            for (var p : device.ports())
                 if (same(p.cell(), contact.cell()) && p.face() == contact.direction()) return PlantKinds.vessel(p.port());
             // An in-line device the compiler keeps as a node: its upstream end faces against its flow, its downstream end along it.
-            var facing = record.device().facing();
+            var facing = device.facing();
+            if (facing == null) return null;
             if (contact.direction() != facing && contact.direction() != opposite(facing)) return null;
             return PlantKinds.end(placed.kind.type(), contact.direction() != facing, 1);
         }

@@ -123,4 +123,31 @@ class PlantSourcesTest {
         }
         assertEquals(4, found, "two ends at the pump and two at the valve");
     }
+
+    /**
+     * A COMPLETE column's tile holds devices that are no members: a fitting the compiler keeps as a node (a product valve) and
+     * any device of its tile no slot names. A stream's end at a fitting is its slot's block port; at a device with no slot, or a
+     * member with no shape and no registered device, no port is named; none throws (the second lane's NullPointerException in
+     * the column-dcs batches, 2026-12-03).
+     */
+    @Test
+    void aColumnsFittingNodeEndsAtItsSlotsBlockPortAndNoMissingMemberThrows() {
+        var origin = new PhysicalFluidTopology.Position("minecraft:overworld", 0, 0, 0);
+        var placed = new PlantSources.Placed("0,0,0", "COL-0010", "", PlantKinds.COLUMN, com.wormzjl.icheme.science.flowsheet.Params.none(), null, origin, 0, 0, "");
+        placed.report = report();
+        placed.members.put(10L, new PlantSources.Member(ColumnBlueprint.COLUMN, null, origin));
+        placed.slotOf.put(10L, ColumnBlueprint.COLUMN);
+        placed.slotOf.put(31L, ColumnBlueprint.DISTILLATE_VALVE);
+        var east = PhysicalFluidTopology.Direction.EAST;
+        var contact = new PhysicalFluidTopology.Contact(new PhysicalFluidTopology.Position("minecraft:overworld", 3, 0, 0), east);
+        var valve = PhysicalFluidTopology.Device.builder(31, contact.cell(), Kind.PIPE, east, new PipeResistance.Geometry(1, .05, .000045, 0),
+                FlowControl.ControlValve.unconfigured()).build();
+        assertEquals("distillate", PlantSources.tilePort(placed, 31, contact, valve), "the distillate valve's end is the column's distillate port");
+        assertEquals("distillate", PlantSources.tilePort(placed, 31, new PhysicalFluidTopology.Contact(contact.cell(), PhysicalFluidTopology.Direction.WEST), valve),
+                "both its ends, as a fitting pipe's");
+        assertNull(PlantSources.tilePort(placed, 32, contact, null), "a device of the tile no slot names: no port");
+        assertNull(PlantSources.tilePort(placed, 10, contact, null), "a member with no shape and no registered device: no port");
+        assertNull(PlantSources.tilePort(placed, 10, new PhysicalFluidTopology.Contact(contact.cell(), PhysicalFluidTopology.Direction.NORTH), valve),
+                "a member with no shape, its device's contact across its facing: no port");
+    }
 }
