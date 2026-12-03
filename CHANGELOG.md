@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-03
+
 ### Added
 
 - One control system (owner, 2026-12-01, decisions D1 to D9): a reading is a tag, a thing a controller writes is a handle, and every control box, built-in controller and Control station runs a block program over them; every link needs a physical connection (a data cable to the sensor and to the handle). The core model, its store `icheme_control` and its law (briefs 1 to 4: `8362e3f4a`, `1edb41f4a`, `05bb5544b`, `e774e92a2`) (`2026-12-01-control-system`).
