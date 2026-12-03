@@ -1506,6 +1506,19 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   terminal box's first free face (a rig fault; that thread fixes it after the long run); the desalter's data gland
   faces its own vessel in every heading, so its cable cell is one of its own shell cells and no data cable can
   reach a desalter (an equipment layout defect on `main` too; reported, not fixed: a moved gland changes a layout).
+- 2026-12-03, 16:06: merge preparation, second part, by the main thread. The long run is accepted (the performance
+  thread's `LONG_RUN_REVIEW.md`, merged at `27df9af2b`: 72 000 online ticks from 15:02 to 16:03 with no hold; 25
+  islands, 19 953 accepted steps, none rejected; examples 1, 2, 4 and 7 in band the whole hour and example 8
+  cycling 18.8 to 80.1 % with a period of 71.7 s of play; the rigs in that run are the ones before the resize, and
+  examples 3, 5 and 6 read as the line of 15:35 says). The translation commit is made (`16b7452c5`; every file
+  6224 of 6224 keys; `stale-translations.js` still lists 41, 4, 3 and 15 lines whose English changed and whose
+  translation stays: the main thread sampled them, the English had only spelled out an abbreviation). The
+  CHANGELOG's entries are complete under `[Unreleased]` (the yard, the bench and its savings, the shaft end port
+  fix under Fixed, the long run); the code guide's chapters carry the performance fixes (that thread, `b036b63ae`)
+  and the display wall's and the test world's rows (`d9ef0e7fa`); `main-reach.pl` lists six classes, none of this
+  batch; no git-ignored file is tracked. Left: the performance thread's cabin heater rig fix with its short yard
+  run, the final lane, the timed pairs with the machine alone, the version line (0.39.0, the owner's word) and the
+  merge to `main`.
 
 ## Code areas (to change)
 
