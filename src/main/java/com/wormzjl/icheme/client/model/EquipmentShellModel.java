@@ -247,7 +247,10 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
         var variant = cached.variant();
         var sprites = variant == ShellVariant.FLAT ? this.flat : this.sprites;
         var key = cached.cell();
-        return layers(ShapeRasterizer.chunkSurface(key, detail), bake(PortMarkings.surface(key), sprites, Mesh.Material::channel, WHITE, variant),
+        // Under a shader pack the shells draw finer (RenderDetail.FINE): the pack lights each quad flat.
+        var drawn = variant == ShellVariant.FLAT && detail == com.wormzjl.icheme.science.equipment.RenderDetail.NORMAL
+                ? com.wormzjl.icheme.science.equipment.RenderDetail.FINE : detail;
+        return layers(ShapeRasterizer.chunkSurface(key, drawn), bake(PortMarkings.surface(key), sprites, Mesh.Material::channel, WHITE, variant),
                 sprites, variant, mill.of(variant), key.shape().saddles());
     }
 

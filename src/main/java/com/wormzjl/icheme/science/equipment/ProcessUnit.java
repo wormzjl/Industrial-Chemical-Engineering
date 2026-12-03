@@ -3422,7 +3422,7 @@ public final class ProcessUnit {
             for (int s = -1; s <= 1; s += 2) {
                 var f = new Frame(Access.around(x, z, circle, t, s < 0 ? low : high), new double[]{0, s, 0}, new double[]{0, 0, 1});
                 mesh.nut(f, nut, 0, d, 6, Material.BOLT);
-                if (mesh.detail() == RenderDetail.NORMAL && d >= .04) mesh.cylinder(f, d / 2, d, 1.5 * d, 6, Material.BOLT);
+                if (mesh.detail().full() && d >= .04) mesh.cylinder(f, d / 2, d, 1.5 * d, 6, Material.BOLT);
             }
         }
     }
