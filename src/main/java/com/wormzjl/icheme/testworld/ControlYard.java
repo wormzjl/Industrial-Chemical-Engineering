@@ -17,10 +17,8 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.function.Predicate;
@@ -355,24 +353,24 @@ public final class ControlYard {
         sign.setWaxed(true);
     }
 
-    /** The level whose chunks the jobs hold loaded after the start's end, and those chunks; released when the jobs end or the world closes. */
+    /** The yard's owner name in the test world's ledger of forced chunks ({@link ForcedChunks}). */
+    static final String OWNER = "control yard";
+    /** The level whose chunks the jobs hold loaded after the start's end; released when the jobs end or the world closes. */
     private static @Nullable ServerLevel keptLevel;
-    private static final Set<Long> kept = new LinkedHashSet<>();
 
-    /** {@code chunks} of {@code level} held loaded until the yard's jobs end: a job that fits, places or reads after the start's end. */
+    /**
+     * {@code chunks} of {@code level} held loaded until the yard's jobs end: a job that fits, places or reads after the start's
+     * end. A claim of the ledger: a chunk the plant's start also holds stays forced until both let go.
+     */
     static void keep(ServerLevel level, Collection<ChunkPos> chunks) {
         keptLevel = level;
-        for (var chunk : chunks)
-            if (kept.add(chunk.toLong())) {
-                level.setChunkForced(chunk.x, chunk.z, true);
-                level.getChunk(chunk.x, chunk.z);
-            }
+        ForcedChunks.claim(level, OWNER, chunks);
     }
 
-    private static void letGo() {
+    /** The yard's claims let go (idempotent). */
+    static void letGo() {
         var level = keptLevel;
-        if (level != null) for (long c : kept) level.setChunkForced(ChunkPos.getX(c), ChunkPos.getZ(c), false);
-        kept.clear();
+        if (level != null) ForcedChunks.release(level, OWNER);
         keptLevel = null;
     }
 
@@ -398,6 +396,11 @@ public final class ControlYard {
         var jobs = running;
         if (jobs != null && !jobs.isEmpty())
             IChemE.LOGGER.info("control_yard not finished before the world closed ({}); finish by hand", String.join(", ", jobs.stream().map(Job::name).toList()));
+        stop();
+    }
+
+    /** The yard's jobs dropped and its chunks let go (a GameTest's teardown; the world's close). Idempotent. */
+    public static void stop() {
         running = null;
         letGo();
     }
