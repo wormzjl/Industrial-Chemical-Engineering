@@ -1132,6 +1132,22 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   the flowsheet. An Aspen screenshot is not redistributable and is not used. It is the guide's first picture
   under the GPL: open to the owner's veto. Brief 19's sections 2 and 4.4 carry it; the start still waits.
 
+- 2026-12-03: brief 19 built on `claude/control-tutorial-dd42c3`, one commit a step: 1 `f21cf916e` the criterion
+  `icheme:control_state` (`ControlCondition`, fired once per `controllers` row from `ControlPanelMenu.send`; program
+  = `holdsProgram` or a `program` view, the parent's form); 2 `7bf8ec6fd` the six cards, `Card.State.units` and
+  `Card.wide` (a case card takes the glass's whole width and hides the chapter door; the filter at 0.85 of its
+  template's spacing; the parent's decision); 3 `a4d719f12` the chapter, its 14 advancements, 7 terms and lines
+  (step 0: line 2 says "switch it to Auto", the parent's option A); 4 `91ebd8a84` the photos `control_old`,
+  `control_now` (the old `simulator.png`, byte for byte) and the DWSIM `simulator`, `PhotoAssets` keeping a PNG whose
+  original is missing (the 13 others byte-identical); 5 `9a3d1f291` `ControlRender` and what its sheets showed: wire
+  values the painter dropped for want of room (the ratio's wild flow and output; the last hold-to-valve wire of the
+  cascade, override and compensated cases; the filter's pressures and limit), fixed by spacing in the cards only (the
+  Program page's templates unchanged), with a test that every output's wire shows its value at 464 by 254; the
+  compensated case's wires uncrossed; the loop card's texts apart at 312 by 232. Runs, each recorded and saved:
+  step 1 62 classes (314 tests), step 2 222 + 16 classes (1379 + 82 + 74 tests), steps 3 and 4 230 classes each
+  (1308 + 82 + 74 tests; step 3's one failure, `GuidePageTest`'s chapter list, fixed), step 5 32 classes (128 tests);
+  0 failures at each step's end. Nothing ran in a world or a client.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -1251,3 +1267,11 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   solve on a set point change; a pure liquid's volume without a flash; a column member pump's duty on the data bus.
 - A detailed brief and an approval for each work package.
 - Read `documentation/reference/COLLABORATION.md` before packages run side by side.
+- Brief 19 (the Field Guide's control chapter): nothing ran in a world or a client; the two server steps
+  (`control/valve`, `control/program`) are proven only by `ControlConditionTest` and the coverage tests. At 312 by
+  232 the filter case draws at zoom 0.42 and shows no texts (under the painter's 0.5); the other cases 0.54 to 0.66.
+  The Program page's templates drop the same wire values the cards did (the ratio's, the last hold-to-valve wire
+  of the cascade, override and filter templates) for want of room between blocks: the cards space their own drafts,
+  the page is untouched. The cards' wire values show the case table's kelvin numbers in degrees (350 K reads
+  76.85 °C). The DWSIM screenshot carries its own tooltip over the reboiler duty. The GPL picture and the advancement
+  titles, the loop card's words and the XV-0031 and XV-0032 ids are the thread's choices, open to veto.
