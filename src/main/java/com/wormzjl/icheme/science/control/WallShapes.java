@@ -26,8 +26,12 @@ import java.util.UUID;
  * panels show the component's {@link State}. A record's position is always a cell that holds one of its own panels.</li>
  * <li>A placement that would join two components that each hold a record is refused: no record is dropped by a join. A
  * component that holds two or more records all the same (panels that came with no placement, a refusal that met an
- * unloaded chunk) moves and changes none of them: it shows {@link State#TWO_WALLS_JOINED} and holds no record until a
- * removal parts it again.</li>
+ * unloaded chunk) shows {@link State#TWO_WALLS_JOINED} and holds no record until a removal parts it again. Its records keep
+ * their rectangles, except that a record whose origin cell holds no panel of the component (its origin panel broken at the
+ * seam) moves its origin, columns and rows kept, to the lowest, then leftmost panel of the component inside its own
+ * rectangle on which no other of its records stands, the records taken in id order; a record with no such panel stays
+ * (rule 5 removes it once none of its rectangle's panels stands). A record's position is always a cell that holds one of
+ * its own panels, joined or not.</li>
  * <li>A removal that splits a component: the record stays with the part holding most of its rectangle's panels, a tie to
  * the part with the lowest origin (by x, y, z); the other parts are components of their own (rule 1).</li>
  * <li>A record none of whose rectangle's panels stands any more is removed.</li>
@@ -124,8 +128,11 @@ public final class WallShapes {
      */
     public record Resolved(Component component, UUID record, Rect next, boolean created) {}
 
-    /** All components after a change, the records whose rectangle moved, and the records with no panel left (rule 5). */
-    public record Outcome(List<Resolved> components, Set<UUID> moved, Set<UUID> removed) {}
+    /**
+     * All components after a change, the records whose rectangle moved, and the records with no panel left (rule 5);
+     * {@code joined}: the new rectangles of the records moved inside a joined component (rule 3), which hold no {@link Resolved}.
+     */
+    public record Outcome(List<Resolved> components, Set<UUID> moved, Set<UUID> removed, Map<UUID, Rect> joined) {}
 
     /** The components of {@code cells}, ordered by origin (x, y, z). */
     public static List<Component> components(Iterable<Panel> cells) {
@@ -187,6 +194,7 @@ public final class WallShapes {
         var resolved = new ArrayList<Resolved>();
         var moved = new HashSet<UUID>();
         var removed = new HashSet<UUID>();
+        var joined = new HashMap<UUID, Rect>();
         for (var w : walls) if (!owner.containsKey(w.id())) removed.add(w.id());
         // Per component, its records: one follows it; two or more stay untouched (never dropped, never moved) and the component
         // shows TWO_WALLS_JOINED with none.
@@ -201,6 +209,8 @@ public final class WallShapes {
             if (held.isEmpty()) {
                 resolved.add(new Resolved(c, null, c.bounds(), c.state() == State.WALL));
             } else if (held.size() > 1) {
+                joined.putAll(reanchored(held, c));
+                moved.addAll(joined.keySet());
                 resolved.add(new Resolved(new Component(c.facing(), c.cells(), c.bounds(), State.TWO_WALLS_JOINED), null, c.bounds(), false));
             } else {
                 var record = held.getFirst();
@@ -209,7 +219,31 @@ public final class WallShapes {
                 resolved.add(new Resolved(c, record.id(), next, false));
             }
         }
-        return new Outcome(List.copyOf(resolved), Set.copyOf(moved), Set.copyOf(removed));
+        return new Outcome(List.copyOf(resolved), Set.copyOf(moved), Set.copyOf(removed), Map.copyOf(joined));
+    }
+
+    /**
+     * Rule 3's one move in a joined component {@code c}: each of {@code held}, in id order, whose origin cell holds no panel of
+     * {@code c}, onto the lowest, then leftmost panel of {@code c} inside its own rectangle that no other record stands on.
+     */
+    private static Map<UUID, Rect> reanchored(List<Wall> held, Component c) {
+        var stands = new HashSet<>(c.cells());
+        var records = new ArrayList<>(held);
+        records.sort(Comparator.comparing(Wall::id));
+        var taken = new HashSet<Panel>();
+        for (var w : records) if (stands.contains(w.rect().origin())) taken.add(w.rect().origin());
+        var out = new HashMap<UUID, Rect>();
+        for (var w : records) {
+            if (stands.contains(w.rect().origin())) continue;
+            Panel anchor = null;
+            for (var p : c.cells())
+                if (w.rect().contains(p) && !taken.contains(p) && (anchor == null || p.y() < anchor.y() || p.y() == anchor.y() && p.u() < anchor.u()))
+                    anchor = p;
+            if (anchor == null) continue;
+            taken.add(anchor);
+            out.put(w.id(), new Rect(w.rect().facing(), anchor.x(), anchor.y(), anchor.z(), w.rect().cols(), w.rect().rows()));
+        }
+        return out;
     }
 
     /** {@code rect}'s columns and rows from {@code c}'s anchor: its lowest panel, of those the leftmost seen from the front. */

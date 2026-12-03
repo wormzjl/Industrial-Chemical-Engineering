@@ -1350,6 +1350,27 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   Spanish kind, constructor and datasheet lines were too wide (shortened). After both, `UnitTextTest` passes
   (`94cbd15fe`). English lines the translators found unclear, left as they are: the Program page's `sign.tag`
   "Tag" beside `block.tag` "Reading"; the filter keys `filter.n` "Speed" and `filter.a` "Analysis".
+- 2026-12-03: brief 21, the test world's control yard, built on `claude/control-wall-346bad` (brief 20's thread, Opus
+  high), one commit a step: the place rule, pads and signs with `ControlYardTest` (`c9263a837`); the monitoring station
+  and `ControlYardGameTests` (`3044c6399`, compile only); examples 1, 2, 3 and 8 with `ControlExamplesTest`
+  (`1babef742`); examples 4 and 5 (`547b04d6c`); examples 6 and 7 and `ControlExamplesGameTests` (`ab4ffab07`, compile
+  only); the documents. Tests: 14 picked classes, 94 tests, one failure (an inverted assertion in `ControlYardTest`,
+  fixed and re-run alone). No engine, law, format, packet, screen, block, template or language change; no flag field.
+  Rig numbers changed against the brief, by the drum shapes the code accepts (diameters in 0.5 m steps, whole-metre
+  tangents): the lying drum 11.5 m³, the standing drum and the tanks 4.42 m³, the hot tank 1.83 m³ (about 12, 4 and 2);
+  the vessels start empty (a placed vessel is empty), not at 60 % or 50 %. A DCS runs no program, so each example with
+  a program or a hosted loop has a local controller box on its pad, watched by the pad's station.
+- 2026-12-03: brief 20's review fixes on `claude/control-wall-346bad`: 1 and 2 (`814d2f34e`: a record stands on one of
+  its own panels; a component holding two records moves nothing and shows TWO WALLS JOINED) and 3 to 9 (`fd783ada6`).
+  Tests: 47 picked classes, 357 tests, then 62 classes, 446 tests, no failure (the language readers left out). A
+  result the review called clean changed: `WallShapesTest`'s two-records case now keeps both records untouched.
+- 2026-12-03: brief 21 rework (`5aba894e9`): the parent's layout (main wall at S-10 on a base of 4, station at S-4
+  facing south, operator at S-3 facing north; pads the same way), the plant's sensors fitted at the build, examples 1,
+  3, 6 and 8 on a 1.047 m³ tank so each shows its point within five minutes. Tests: 15 picked classes, 97 tests, no
+  failure (one plan error found and fixed first).
+- 2026-12-03: the parent's review of brief 20's fixes: a joined record whose origin panel broke at the seam moves onto a
+  free panel of its own rectangle (`67434e4bc`); the pads' west strip a walkway, every rig east of x 4, the box facing
+  west (`6761b8224`). Tests: 40 picked classes, 335 tests, no failure.
 
 ## Code areas (to change)
 
@@ -1360,6 +1381,15 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 
 ## Open items
 
+- The control yard (brief 21): nothing run in a world; both GameTest classes compiled, never run. Not proven: that
+  every sensor mount and socket of the plant takes its cable (a socket on a blocked cell is left out with a warning);
+  the examples' steady states and events. *Candidate* (hand calculation) times in process time from an empty start:
+  example 1 261 s to 50 %, 3 247 s to the cutoff, 8 175 s to its first 80 % and a period of 282 s, 6 249 s to its
+  turn-on at 60 % and 305 s more to the guard at 20 %, 2 100 to 200 s; the plant's cables only after its start ends.
+  Not checked: that a flowmeter tap fitted before the start's first step leaves the start's steps as they were. A
+  world closed before the yard's jobs end keeps what stands and does not resume them; an existing world (flag built)
+  gets no yard. Open to veto: the boxes on the pads, the tank and the flows, example 6 written off and turned on at 60 %, the
+  main wall's base of 4 (not 2) and the pads' walls in their west halves.
 - The display wall (brief 20): nothing run in a world or a client; the world drawing (`DisplayWallTextures`, `DisplayWallRenderer`), the look line and the right-click are compiled only. *Candidate*: the target's picture stands upright with its top at v = 1; `RenderType.text` draws it unshaded at full bright; the draw at `RenderFrameEvent.Pre` survives a shader pack. Not run: the readers of `en_us.json` (243 at step 5, 247 at step 7), the GameTest `DisplayWallGameTests`, the campaign. Open to veto: layout B's callouts placed by the painter's own search (not `PlantOverlay.place`); the blink's off phase draws an unacknowledged bubble or readout as acknowledged (the alarm rows stay); a right-click on the alarm line opens the Flowsheet page with nothing picked; `control_wall_open` taken into `icheme-33`; the state word of a group that forms no wall on its lower-left panel; TOO SMALL a word this build added.
 
 - Set points as handles (brief 17, merged into the batch branch 2026-12-03, compile only): nothing run in a world or a client; no test on a

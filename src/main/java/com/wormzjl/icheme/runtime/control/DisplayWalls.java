@@ -189,6 +189,11 @@ final class DisplayWalls {
         if (around == null) return;
         var outcome = WallShapes.resolve(walls(around.records()), around.cells());
         for (var id : outcome.removed()) service.removePanel(id);
+        // A record moved inside a joined component (its origin panel broken at the seam): its position onto one of its panels.
+        for (var e : outcome.joined().entrySet()) {
+            var record = facts.panel(e.getKey());
+            facts.panel(record.moved(pos(e.getValue().origin()), record.wall()));
+        }
         var direction = Direction.from2DDataValue(facing);
         for (var resolved : outcome.components()) {
             UUID id = resolved.record();
