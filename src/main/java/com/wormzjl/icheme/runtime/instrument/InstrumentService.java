@@ -381,21 +381,18 @@ public final class InstrumentService {
         public List<Sensor.Installed> sensors(long host){var held=byHost.get(host);return held==null?List.of():List.copyOf(held);}
         /**
          * The installed sensors by host, each host's in the order of {@link #sensors} (control brief 23: a host's sensors without a
-         * scan of every sensor), and the sensors' revision: state kept in step with every change of {@link #sensors}, never saved.
+         * scan of every sensor): state kept in step with every change of {@link #sensors}, never saved.
          */
         private final Map<Long,List<Sensor.Installed>> byHost=new HashMap<>();
-        private long sensorRevision;
-        /** A number that moves at every install, change or removal of a sensor; state, never saved. */
-        public long sensorRevision(){return sensorRevision;}
         /** Puts {@code value} at {@code key} in the sensors and their index: a new key last, a changed one in its place, as the map keeps them. */
         private Sensor.Installed putSensor(Instrument.Key key,Sensor.Installed value){
             var old=sensors.put(key,value);var held=byHost.computeIfAbsent(key.host(),h->new ArrayList<>());
             if(old==null)held.add(value);else for(int i=0;i<held.size();i++)if(held.get(i).key().equals(key)){held.set(i,value);break;}
-            sensorRevision++;return old;
+            return old;
         }
         private void dropSensor(Instrument.Key key){
             if(sensors.remove(key)==null)return;var held=byHost.get(key.host());
-            held.removeIf(s->s.key().equals(key));if(held.isEmpty())byHost.remove(key.host());sensorRevision++;
+            held.removeIf(s->s.key().equals(key));if(held.isEmpty())byHost.remove(key.host());
         }
         public Sensor.Installed installSensor(Instrument.Key key,UUID instance,Sensor.Kind kind,long expectedRevision){
             if(revision(key.host())!=expectedRevision||sensors.containsKey(key)||host(key.host()).stream().anyMatch(g->g.key().equals(key)))return null;
