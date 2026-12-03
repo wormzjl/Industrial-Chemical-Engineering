@@ -6195,7 +6195,7 @@
   "gui.icheme.equipment_constructor.substation.rating": "%s MW, %s min at rated power",
   "gui.icheme.equipment_constructor.substation.rating.hint": "Rated power, and how long its full buffer carries it in play time",
   "gui.icheme.vessel.title.substation": "Electrical substation",
-  "gui.icheme.vessel.kind.substation": "Outdoor substation: switchgear kiosk, oil-filled power transformer and battery cabinets",
+  "gui.icheme.vessel.kind.substation": "Outdoor substation: switchgear kiosk, power transformer and battery cabinets",
   "gui.icheme.vessel.substation.rating": "%s MW rated power; its full buffer carries it for %s min of play",
   "gui.icheme.vessel.unit_support.substation": "On a concrete slab at grade",
   "gui.icheme.substation.readings": "Readings",
