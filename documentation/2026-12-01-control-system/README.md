@@ -1693,3 +1693,9 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   accepted steps and 0 rejected over 25 islands; examples 1, 2, 4 and 7 at their points the whole hour, example 8 cycling
   18.8 to 80.1 % with a period of 1 433 ticks, examples 3, 5 and 6 off their points; the cabin heaters' data sockets
   blocked by the rig's power block, the desalter's facing its own vessel. [LONG_RUN_REVIEW.md](LONG_RUN_REVIEW.md).
+- 2026-12-03, 16:20: the cabin heaters' rig fault (performance thread, `a7856e261`): `CrudeUnitPlant.Rig.power` put the
+  creative power block on the terminal box's first free face, which is the data socket's cable cell; it now skips the
+  socket's lead cells (`DataPorts.leadCell`, taken out of `DataPorts.create`). *Measured*, two short yard runs (2 400
+  ticks, before and after the merge of the batch head at 83a045ce8): `devices=1528 structures=23`, every start step
+  reached (drive, fuel, fill, warm), H-101's coils at 638.15 K, the station cables 20 of 21 sockets, the desalter's the only
+  one left out (its own shell, a layout defect), no hold. Picks: 90 classes, 646 tests, all pass.
