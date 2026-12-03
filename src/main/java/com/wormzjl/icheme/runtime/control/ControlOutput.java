@@ -46,8 +46,6 @@ public record ControlOutput(UUID id, long host, Kind kind, int index) {
         GENERATOR_RUN(Dimension.STATE),
         /** The most electric power a generator gives, W. */
         GENERATOR_POWER(Dimension.POWER),
-        /** A heat unit side's duty, W: the heat moved, whichever way (brief 9). */
-        HEAT_DUTY(Dimension.POWER),
         /** A heat unit side's effort, 0 to 1, held as a manual setting: the bypass, the fans (brief 9). */
         HEAT_EFFORT(Dimension.FRACTION),
         /** An in-line pump's or compressor's run: on (1) or off (0) (brief 9). */
@@ -98,9 +96,9 @@ public record ControlOutput(UUID id, long host, Kind kind, int index) {
             };
         }
 
-        /** Whether it is a heat side's handle (brief 9): its outlet, its duty or its effort, one claim a side. */
+        /** Whether it is a heat side's handle (brief 9): its outlet or its effort, one claim a side. */
         public boolean heat() {
-            return this == HEAT_OUTLET || this == HEAT_DUTY || this == HEAT_EFFORT;
+            return this == HEAT_OUTLET || this == HEAT_EFFORT;
         }
 
         /** Whether it is a running column's set point (brief 17): a plan over the column's saved set points, with a band. */

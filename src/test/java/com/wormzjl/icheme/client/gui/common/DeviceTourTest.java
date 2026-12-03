@@ -113,7 +113,7 @@ public class DeviceTourTest {
                     "", null, 0, List.of()), List.of(), List.of(), false, null, true, List.of()), null,
                     DeviceMeters.PhaseRatioBasis.VOLUME, TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, true, T);
             var coolingTabs = List.of("overview", "datasheet");
-            var exchangerTrim = new ExchangerOverview.Trim(Side.TUBE, edit, true, HeatUnit.Mode.OUTLET_TEMPERATURE,
+            var exchangerTrim = new ExchangerOverview.Trim(Side.TUBE, edit, true,
                     .9, .18, null, null, null);
             var exchangerReadings = new ExchangerOverview.Readings(375.15, 419.95, 4.2, 630_000.0, 22_000.0, null, null);
             var exchangerRows = ExchangerOverview.rows(new ExchangerOverview.Input(exchangerReadings, exchangerReadings,
@@ -147,7 +147,7 @@ public class DeviceTourTest {
                     var airMeters = new DeviceMeters(new DeviceMeters.Data(Kind.HEAT_SIDE, view, List.of(), List.of(), false,
                             c.in().applied(), false, List.of()), null, DeviceMeters.PhaseRatioBasis.VOLUME,
                             TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, true, T);
-                    var air = new CoolingOverview.AirControls(edit, c.in().powerOn(), c.in().mode(), "°C");
+                    var air = new CoolingOverview.AirControls(edit, c.in().powerOn(), "°C");
                     var rows = CoolingOverview.rows(EquipmentShape.Kind.AIR_COOLER, airMeters, air, null, null, T);
                     out.add(new Sample(c.name() + who, "overview", DeviceTour.Layout.COOLER, coolingTabs, edit, false,
                             w -> device(rows, w)));
@@ -176,7 +176,7 @@ public class DeviceTourTest {
             out.add(overview("prime mover" + who, DeviceTour.Layout.PRIME_MOVER, List.of("overview", "datasheet"), edit, false,
                     plain(Kind.TURBINE, edit, false)));
             var kettle = new HeatControlColumn.Input(HeatControlColumnTest.heat("KETTLE", "TUBE", true, "bypass", 0.2, null, List.of()),
-                    new HeatUnit.Control(HeatUnit.Mode.DUTY, 5e5, 0, .25), edit, true, HeatUnit.Mode.DUTY, true, TemperatureUnit.CELSIUS);
+                    new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 393.15, 0, .25), edit, true, HeatUnit.Mode.OUTLET_TEMPERATURE, true, TemperatureUnit.CELSIUS);
             out.add(overview("kettle" + who, DeviceTour.Layout.KETTLE, List.of("overview", "datasheet"), edit, false, input(Kind.HEAT_SIDE, edit, false, DeviceColumn.Valve.NONE, null, false,
                     null, null, HeatControlColumn.sideSelector(kettle, T), null, meters("temperature", "pressure", "throughput"), null, null), kettle));
             var condenser = new HeatControlColumn.Input(HeatControlColumnTest.heat("STILL", "WATER", true, "bypass", 0.2, null, List.of()),

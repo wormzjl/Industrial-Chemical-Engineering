@@ -298,7 +298,7 @@ final class ControlLaw implements ProgramRun.Plant {
                         : new ProgramRun.Put(ControlOutput.of(host, ControlOutputs.valveKind(held)), new HandleWrite.Valve(held));
             }
             // A side's order (brief 9): the handle its target answers, one claim of the three.
-            case HEAT_OUTLET, HEAT_DUTY, HEAT_EFFORT -> {
+            case HEAT_OUTLET, HEAT_EFFORT -> {
                 var order = plans.heat(host);
                 yield order == null ? null : new ProgramRun.Put(ControlOutput.of(host, ControlPlans.heatKind(order.target())),
                         new HandleWrite.Value(order.value()));
@@ -400,7 +400,7 @@ final class ControlLaw implements ProgramRun.Plant {
                 return Decision.noSetpoint("NOT SAME PROCESS");
             if (reading == null || reading.availability() != Instrument.Availability.AVAILABLE)
                 return Decision.noSetpoint("NO SIGNAL");
-            if (!regulated(sensor.kind()) && !ControlOutputs.ownDuty(sensor, s.output()))
+            if (!regulated(sensor.kind()))
                 return Decision.noSetpoint("SELECT A MEASUREMENT");
             if (sensor.physical() == null
                     && s.unit() == Sensor.Unit.CUBIC_METRE_PER_SECOND
@@ -488,12 +488,11 @@ final class ControlLaw implements ProgramRun.Plant {
             // A diverter valve: its straight outlet while the reading stands below the target, its first
             // side outlet at or above it. Two in a line give three cuts.
             case DIVERTER_OUTLET -> Decision.divert(output, value != 0 ? 1 : 0);
-            // A heat side's order (brief 9): an effort clamped to 0 to 1 and a duty to 0 and above before the order is built; an
+            // A heat side's order (brief 9): an effort clamped to 0 to 1 before the order is built; an
             // outlet temperature that is not above 0 K, or a value that is not finite, the order refuses (a status, never a throw
             // in the engine's slice).
-            case HEAT_OUTLET, HEAT_DUTY, HEAT_EFFORT -> {
-                double held = output.kind() == ControlOutput.Kind.HEAT_EFFORT ? Math.clamp(value, 0, 1)
-                        : output.kind() == ControlOutput.Kind.HEAT_DUTY ? Math.max(0, value) : value;
+            case HEAT_OUTLET, HEAT_EFFORT -> {
+                double held = output.kind() == ControlOutput.Kind.HEAT_EFFORT ? Math.clamp(value, 0, 1) : value;
                 yield Decision.outletTarget(output, ControlPlans.heatOrder(output.kind(), held).value());
             }
             case STILL_FIRING -> Decision.stillFiring(output, value);

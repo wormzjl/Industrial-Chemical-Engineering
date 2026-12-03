@@ -1505,7 +1505,7 @@ class FluidFactsCompatTest {
                     .withExchangerBypass(policy).withControl(new HeatUnit.Control(HeatUnit.Mode.RATIO,.75,0,0));
             var shellUnit=new HeatUnit(HeatSides.Unit.EXCHANGER,HeatSides.Side.SHELL,90,tube).withExchangerBypass(policy);
             if(tubeUnit.fittedBypass())tubeUnit=tubeUnit.withTrim(new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE,320,289,.25));
-            if(shellUnit.fittedBypass())shellUnit=shellUnit.withTrim(new HeatUnit.Control(HeatUnit.Mode.DUTY,25000,0,.4));
+            if(shellUnit.fittedBypass())shellUnit=shellUnit.withTrim(new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE,330,0,.4));
             edits.add(new WorldTopologyLedger.Edit(tube,new WorldTopologyLedger.Registration(
                     heatSide(tube,x,-5,HeatSides.tubePassage(2,8),tubeUnit),spec,0)));
             edits.add(new WorldTopologyLedger.Edit(shell,new WorldTopologyLedger.Registration(
@@ -1559,7 +1559,8 @@ class FluidFactsCompatTest {
                 assertNotEquals(bypass.sensor(),passage.sensor());
                 assertEquals(FlowControl.ValveSource.VOLUME_FLOW,passage.source());
                 var fitted=units.stream().filter(u->u.exchangerBypass()==policy&&u.fittedBypass()).findFirst().orElseThrow();
-                assertEquals(policy.tube()?HeatUnit.Mode.OUTLET_TEMPERATURE:HeatUnit.Mode.DUTY,fitted.trim().mode());
+                assertEquals(HeatUnit.Mode.OUTLET_TEMPERATURE,fitted.trim().mode());
+                assertEquals(policy.tube()?320:330,fitted.trim().target(),"each side's own trim");
                 assertEquals(0,((HeatSide)fitted.heatSide()).bypass());
                 assertTrue(units.stream().anyMatch(u->u.exchangerBypass()==policy&&u.control().mode()==HeatUnit.Mode.RATIO));
             }

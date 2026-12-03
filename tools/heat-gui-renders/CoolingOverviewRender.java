@@ -205,7 +205,7 @@ final class CoolingOverviewRender {
         Map<String, String> drafts = Map.of();
         String unit = units.temperature().symbol();
         if (sample.airControl() != null) {
-            air = new CoolingOverview.AirControls(editor, true, sample.airControl().mode(), unit);
+            air = new CoolingOverview.AirControls(editor, true, unit);
             drafts = Map.of("heatTemperature", temperature(sample.airControl().target(), units));
         } else if (sample.view().tower().specification().draft() == CoolingTower.Draft.INDUCED) {
             var spec = sample.view().tower().specification();

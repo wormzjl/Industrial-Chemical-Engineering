@@ -1250,6 +1250,53 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   review rig (`HeatExchangerReviewWorld`'s kettle tubes) holds a 120 °C outlet in place of a 0.5 MW duty; a new air
   cooler is off with its fans at full speed and its page offers On with a 40 °C outlet draft; briefs 22 and 23 leave
   the classes picked only for `en_us.json` or for `FluidWorldAuthority`'s class file to the final lane.
+- 2026-12-03, 12:49: the display panel's look, built by the main thread from references (owner rule: the main
+  thread builds a look). `tools/pump-sprites/DisplayPanelAssets.java` replaces brief 20's stand-in: dark glass with
+  hairline seams, a slim dark trim on each edge with no neighbour (1 px proud, over the picture's edge), a status
+  lamp at the wall's lower right corner, and a detailed back (slotted rack uprights that run on from panel to panel,
+  a service hatch, louvres, an ID plate, an earth stud, a fan grille, a cable gland); 21 faces a panel; the cue list
+  and the reference files are in the tool's README. Judged on the software preview of a 7 by 4 wall
+  (`probes/wall_preview.py`), front, rear and grazing views; not seen in a client. The block's collision box and its
+  blockstate properties are unchanged; the item shows one framed panel. The look is the main thread's choice, open
+  to the owner's veto.
+- 2026-12-03, 12:55: the review of brief 20's diff (a subagent, Opus high, read only) found nine defects; all nine went
+  to the wall thread to fix before brief 21's step 1. Two are high, each ending in "Duplicate controller facts" and a
+  world that refuses to load: (1) a wall record stays on its old origin cell when that panel is broken and the rest is
+  no wall, so a Control station or a Controller box placed there registers a second record at that position; (2) a
+  panel that arrives without an item placement (`/setblock`, a structure) or beside an unloaded chunk joins two walls,
+  and the winner's record moves onto the loser's. Decisions of the main thread: a record's position is always a cell
+  that holds one of its own panels (a component that is no wall anchors its record at its lowest, then leftmost
+  panel; no special case for walls in the position index); a component holding two or more records changes none of
+  them and shows a state word until the parts are apart again. The other seven: a chunk read with no loaded check
+  in `ControlPanelMenu.stillValid` (every tick, every control menu), the face culled with its origin's section, Back
+  from a wall's station, the first watcher's view a cadence late and a watch never sent again, one memoized
+  `RenderType` for every texture target ever made, a neighbour read with no loaded check, a view sent again on every
+  watch packet. Clean by the review: saves otherwise, packet bounds, pistons and contraptions, the off-screen draw's
+  state, server-side leaks, dedicated-server safety.
+
+- 2026-12-03: brief 22 built on `claude/control-tutorial-dd42c3` (the owner's word: the heat units' duty control mode
+  removed, no backward compatibility): 1 `ac154095d` the handle `HEAT_DUTY` and its law; 2 and 3 in one commit
+  `e8ff44d59` (they share files and do not compile apart; the parent accepted) `HeatUnit.Mode.DUTY`, the trim's duty
+  mode and `HeatControl.Target.DUTY` with every branch (the step solver's duty row of a bypass, the duty mix target),
+  `FORMATS.md`'s removed names, the review rig's kettle on a 120 °C tube outlet (393.15 K, low limit 0), and the page:
+  the "Control mode" group only on an exchanger side (outlet temperature and ratio; a feed-only side ratio), none on
+  a fired heater, an air cooler or a kettle's tubes, no fan speed choice, a fitted bypass's Auto with its temperature
+  only; 4 `dc5727c3e` the code guide and the kettle pool's note; 5 `f814064f3` brief 19's follow-ups: the Program
+  page's templates take the cards' spacing (the cards now use the templates' own places) with the gate
+  `ProgramDiagramTest.everyTemplatesOutputWiresShowTheirValuesAt464`, the cases' kelvins read round (80.00 and
+  82.00 °C, the override 70.00 °C, the compensated bias 348.65 K), `tour.control.loop.2` says Auto and Hand. No
+  protocol number taken (the trim payload's legal ordinals OFF 0 and OUTLET_TEMPERATURE 1 unchanged); no corpus image
+  named a removed constant. Runs, each recorded: step 1 253 classes (1478 + 82 + 74 result files), steps 2 and 3 559
+  classes (3378 + 98 + 174 tests), step 5 66 classes (382 + 30 tests; its one failure, the new gate at the override's
+  fitted zoom, fixed and its class run again, 9 tests); 0 failures at each step's end. Not run: the classes whose only
+  changed input is `en_us.json` (62 at steps 2 and 3, 174 at step 5), as the parent decided; they run in the final lane.- 2026-12-03, 13:30: brief 22 reviewed by the main thread (its report in this file's lines above; the air cooler's,
+  the fired heater's and the exchanger's page sheets in both themes: no "Control mode" group on the first two, a
+  thermal trim's Manual and Auto with its temperature on the third) and merged into the batch branch; the merged
+  tree compiles (main, test and GameTest sources); no test ran on the merge. The thread's last commit had stored
+  this file with CRLF line ends in the repository (every line differed); the merge takes the three texts with LF
+  and keeps both sides' lines. Brief 25 written (`tmp/control-briefs/BRIEF-25.md`: merge preparation, first part:
+  the CHANGELOG entry, the code guide, the tutorial's display wall step, the tooling cleanup) for the tutorial
+  thread; the translation commit, the version line and the final lane wait for the final code.
 
 ## Code areas (to change)
 
@@ -1380,3 +1427,17 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   the page is untouched. The cards' wire values show the case table's kelvin numbers in degrees (350 K reads
   76.85 °C). The DWSIM screenshot carries its own tooltip over the reboiler duty. The GPL picture and the advancement
   titles, the loop card's words and the XV-0031 and XV-0032 ids are the thread's choices, open to veto.
+- Brief 22 (the duty mode removed): nothing ran in a world or a client; the kettle's outlet hold is proven by
+  `ExchangerCouplingTest` (bypass between 0 and 1, outlet 393.15 K ± 0.1, pool heat and boil-up within 2 %). Moved or
+  removed results: the kettle's duty test is now an outlet test; `ExchangerCouplingTest`'s fitted case 5 (a duty
+  held to 0.01 %) and its duty curve case went; `HeatControlTest`'s duty asserts (100 kW, 367 kW at the high limit)
+  and `ExchangerMixingShareTest`'s duty shares went; the natural draught case now holds outlets (347.5 K at the low
+  limit, 297.5 K at effort 0.5). The sheets show the Control mode group only on a feed-only exchanger side; an
+  exchanger side offering both choices and the kettle's tubes are proven by `HeatControlColumnTest`, not seen. At
+  464 by 254 a template of three or four rows fits the 88 px well below the painter's text zoom (0.5) and shows no
+  value until zoomed in; the gate checks zoom 1 and the fitted zoom where texts draw. Open to the owner's veto: a new
+  air cooler is OFF with its fans at full speed; its page shows On and a 40 °C outlet draft; the first Apply makes
+  it hold its outlet; no stored record is rewritten, so a stored air cooler in OFF with its fans above 0 keeps
+  running at that speed. Also the main thread's readings of brief 22: the handle `HEAT_DUTY` went with the mode, and
+  a fixed fan speed is no longer a setting of the page (a Controller box can still write the fans through
+  `HEAT_EFFORT`).

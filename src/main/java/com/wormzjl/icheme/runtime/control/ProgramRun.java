@@ -374,7 +374,7 @@ final class ProgramRun {
         }
         // A pair is native only where the simple form's law regulates the tag's kind; any other tag (a composition, a power,
         // an index, an alarm) is held by the search law on any handle (brief 6: a still's reflux held by a composition).
-        if (!ControlLaw.regulated(sensor.kind()) && !ControlOutputs.ownDuty(sensor, output.host())) return null;
+        if (!ControlLaw.regulated(sensor.kind())) return null;
         long host = output.host();
         var device = plant.device(host);
         long column = plant.columnLoop(host);

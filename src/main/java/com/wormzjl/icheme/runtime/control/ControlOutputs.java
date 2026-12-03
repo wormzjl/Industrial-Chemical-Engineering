@@ -132,7 +132,7 @@ final class ControlOutputs {
             }
             if (device.kind() == TopologyCompiler.Kind.DIVERTER_VALVE) out.add(ControlOutput.of(host, ControlOutput.Kind.DIVERTER_OUTLET));
             if (!reserved && BuiltInHosts.heat(device.heat()))
-                for (var kind : List.of(ControlOutput.Kind.HEAT_OUTLET, ControlOutput.Kind.HEAT_DUTY, ControlOutput.Kind.HEAT_EFFORT))
+                for (var kind : List.of(ControlOutput.Kind.HEAT_OUTLET, ControlOutput.Kind.HEAT_EFFORT))
                     out.add(ControlOutput.of(host, kind));
             if (!reserved && BuiltInHosts.mover(device.control(), !device.ports().isEmpty(), shaftUnit)) {
                 out.add(ControlOutput.of(host, ControlOutput.Kind.MOVER_RUN));
@@ -187,9 +187,6 @@ final class ControlOutputs {
                     && sensor.source() == host
                     && (sensor.physical() != null || sensor.role().endsWith("OUTLET"))
                     ? ControlOutput.of(host, ControlOutput.Kind.HEAT_OUTLET) : null;
-        // A heat side's own duty reading gives its duty handle (brief 9); any other power is read, never held by the simple form.
-        if (sensor.kind() == Sensor.Kind.POWER)
-            return BuiltInHosts.heat(device.heat()) && ownDuty(sensor, host) ? ControlOutput.of(host, ControlOutput.Kind.HEAT_DUTY) : null;
         // An in-line pump or compressor (brief 9): a flow or a level held by its set flow.
         if (BuiltInHosts.mover(device.control(), !device.ports().isEmpty(), false))
             return sensor.kind() == Sensor.Kind.FLOW || sensor.kind() == Sensor.Kind.LEVEL
@@ -230,11 +227,6 @@ final class ControlOutputs {
     private static boolean own(ControlInput sensor, com.wormzjl.icheme.runtime.fluid.ShaftUnit unit) {
         return sensor.physical() == null && (sensor.host() == unit.id()
                 || unit.fluid() != 0 && (sensor.host() == unit.fluid() || sensor.source() == unit.fluid()));
-    }
-
-    /** Whether built-in channel {@code sensor} is heat side {@code host}'s own duty (brief 9). */
-    static boolean ownDuty(ControlInput sensor, long host) {
-        return sensor != null && sensor.physical() == null && sensor.source() == host && BuiltInInputs.HEAT_DUTY.equals(sensor.role());
     }
 
     /**
