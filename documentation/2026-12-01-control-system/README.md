@@ -1676,3 +1676,7 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   Datasheet button). The registered position stays the unit's identity; no saved field changes. A world GameTest,
   `DriveControlGameTests.aMotorWithNoCellAtItsOriginBindsItsDataSocket`, compiled; the lane runs it. Picks: 43
   classes, 418 tests, all pass; 177 classes picked only through `FluidWorldAuthority` are left to the final lane.
+- 2026-12-03, 16:05: brief 24's long run (performance thread): 72 000 ticks after the start on 00ca841b1, no hold, 19 953
+  accepted steps and 0 rejected over 25 islands; examples 1, 2, 4 and 7 at their points the whole hour, example 8 cycling
+  18.8 to 80.1 % with a period of 1 433 ticks, examples 3, 5 and 6 off their points; the cabin heaters' data sockets
+  blocked by the rig's power block, the desalter's facing its own vessel. [LONG_RUN_REVIEW.md](LONG_RUN_REVIEW.md).
