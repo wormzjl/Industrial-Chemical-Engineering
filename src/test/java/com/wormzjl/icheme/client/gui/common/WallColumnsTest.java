@@ -64,7 +64,7 @@ class WallColumnsTest {
         var tags = new DcsColumns.Tags(List.of(), 0, 0, 0, 1, 0, 0, 0);
         WallColumns.picker(tags, DcsColumns.table(tags, 300, M, texts), 300, M, texts);
         for (var key : List.of("control.wall.reading.gone", "control.wall.frame.invalid", "control.wall.no_link", "control.wall.waiting",
-                "control.wall.state.not_a_rectangle", "control.wall.state.too_large", "control.wall.state.too_small", "control.waiting"))
+                "control.wall.state.not_a_rectangle", "control.wall.state.too_large", "control.wall.state.too_small", "control.wall.state.two_walls_joined", "control.waiting"))
             texts.get(key);
         assertEquals(Set.of(), texts.missing);
     }
