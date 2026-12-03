@@ -198,7 +198,8 @@ public final class ColumnTestWorld {
         simulator.setChanged();
     }
 
-    private static BlockPos spawnPosition(PlantBuilder plant) {
+    /** The world spawn of the plant {@code plant}: north of its box at the column's x. */
+    public static BlockPos spawnPosition(PlantBuilder plant) {
         return new BlockPos(plant.base.getX(), plant.base.getY(), plant.low.getZ() - SPAWN_GAP);
     }
 

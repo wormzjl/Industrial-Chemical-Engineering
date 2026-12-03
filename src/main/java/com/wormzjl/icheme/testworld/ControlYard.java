@@ -16,9 +16,14 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.function.Predicate;
 
 /**
@@ -257,21 +262,51 @@ public final class ControlYard {
      * placed and its jobs begun. A fault is logged; the plant stands and starts.
      */
     static void build(ServerLevel level, CrudeUnitPlant.Rig rig, ColumnTestWorld.Flag flag, BlockPos spawn, BlockPos simulator) {
+        build(level, rig, spawn, simulator, chunks -> hold(level, flag, chunks), () -> flag.chunks.length == 0);
+    }
+
+    /**
+     * The yard for a GameTest: as the world builds it, its chunks held by the yard itself until its jobs end; {@code startEnded}
+     * is true once the plant's start has ended. The layout, or null where the build failed (logged).
+     */
+    public static @Nullable Layout build(ServerLevel level, CrudeUnitPlant.Rig rig, BlockPos spawn, BlockPos simulator, BooleanSupplier startEnded) {
+        return build(level, rig, spawn, simulator, chunks -> keep(level, chunks), startEnded);
+    }
+
+    private static @Nullable Layout build(ServerLevel level, CrudeUnitPlant.Rig rig, BlockPos spawn, BlockPos simulator, Consumer<List<ChunkPos>> holder,
+                                          BooleanSupplier startEnded) {
         try {
             var plantBox = Box.of(rig.plant.low, rig.plant.high);
             var meets = meets(plantBox, simulator);
             var layout = place(spawn, yard -> meets.test(yard) || !CrudeUnitPlant.clear(level, yard.low(), new BlockPos(yard.x1(), yard.y0(), yard.z1()), yard.y0()));
-            hold(level, flag, layout.chunks());
+            holder.accept(layout.chunks());
             var jobs = new ArrayList<Job>();
             for (var pad : layout.pads()) {
                 floor(level, pad.box());
                 sign(level, pad.sign(), pad.example().sign());
             }
+            part(jobs, "monitoring station", () -> YardStation.build(rig, layout, startEnded));
             IChemE.LOGGER.info("control_yard built shift={} station={} wall={} box={}..{} jobs={}", layout.shift(), layout.station().toShortString(),
                     layout.wall().toShortString(), layout.yard().low().toShortString(), layout.yard().high().toShortString(), jobs.size());
             if (!jobs.isEmpty()) running = jobs;
+            return layout;
         } catch (RuntimeException failure) {
             IChemE.LOGGER.error("control_yard build failed; the plant stands", failure);
+            return null;
+        }
+    }
+
+    /** Whether the yard's jobs still run in this server. */
+    public static boolean busy() {
+        return running != null;
+    }
+
+    /** One part of the yard built and its job added to {@code jobs}; its fault is logged and leaves the other parts standing. */
+    private static void part(List<Job> jobs, String name, Supplier<? extends Job> build) {
+        try {
+            jobs.add(build.get());
+        } catch (RuntimeException failure) {
+            IChemE.LOGGER.error("control_yard part={} failed; the rest of the yard goes on", name, failure);
         }
     }
 
@@ -304,6 +339,27 @@ public final class ControlYard {
         sign.setWaxed(true);
     }
 
+    /** The level whose chunks the jobs hold loaded after the start's end, and those chunks; released when the jobs end or the world closes. */
+    private static @Nullable ServerLevel keptLevel;
+    private static final Set<Long> kept = new LinkedHashSet<>();
+
+    /** {@code chunks} of {@code level} held loaded until the yard's jobs end: a job that fits, places or reads after the start's end. */
+    static void keep(ServerLevel level, Collection<ChunkPos> chunks) {
+        keptLevel = level;
+        for (var chunk : chunks)
+            if (kept.add(chunk.toLong())) {
+                level.setChunkForced(chunk.x, chunk.z, true);
+                level.getChunk(chunk.x, chunk.z);
+            }
+    }
+
+    private static void letGo() {
+        var level = keptLevel;
+        if (level != null) for (long c : kept) level.setChunkForced(ChunkPos.getX(c), ChunkPos.getZ(c), false);
+        kept.clear();
+        keptLevel = null;
+    }
+
     private static void tick(ServerTickEvent.Post event) {
         var jobs = running;
         if (jobs == null) return;
@@ -317,6 +373,7 @@ public final class ControlYard {
         });
         if (jobs.isEmpty()) {
             running = null;
+            letGo();
             IChemE.LOGGER.info("control_yard done");
         }
     }
@@ -326,6 +383,7 @@ public final class ControlYard {
         if (jobs != null && !jobs.isEmpty())
             IChemE.LOGGER.info("control_yard not finished before the world closed ({}); finish by hand", String.join(", ", jobs.stream().map(Job::name).toList()));
         running = null;
+        letGo();
     }
 
     static String fmt(double v) {

@@ -1,0 +1,249 @@
+package com.wormzjl.icheme.testworld;
+
+import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.registry.ModBlocks;
+import com.wormzjl.icheme.runtime.control.ControlFacts;
+import com.wormzjl.icheme.runtime.control.DataPort;
+import com.wormzjl.icheme.runtime.control.WallFacts;
+import com.wormzjl.icheme.runtime.instrument.Sensor;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
+import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
+import com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+
+/**
+ * The yard's monitoring station for the crude unit (brief 21, section 3): a Control station and a display wall of 7 by 4 panels,
+ * cabled to the plant's data network; sensors fitted on the plant, read only; no controller, no loop, no handle write on the
+ * plant. The station and the wall stand from the build; the sensors and the cable wait for the plant's start to end (a
+ * flowmeter recompiles its island, and the start lays the motors' power cables through the plant), then the station's
+ * arrangement and trends and the wall's settings are written.
+ */
+final class YardStation implements ControlYard.Job {
+    /** Online ticks the station waits for its sockets once the plant's start has ended, then cables what is bound. */
+    static final int PATIENCE = 600;
+    /** The readings, in the wall's order: the sensors' names (the log's; a sensor holds no name) and the column's and desalter's channels. */
+    static final String CRUDE_FEED = "Crude feed", HEATER_OUTLET = "Heater outlet", COLUMN_TOP = "Column top", COLUMN_DP = "Column differential pressure",
+            REFLUX_DRUM = "Reflux drum", DESALTER_INTERFACE = "Desalter interface", NAPHTHA = "Naphtha", KEROSENE = "Kerosene", DIESEL = "Diesel",
+            GAS_OIL = "Gas oil", RESIDUE = "Residue";
+    static final List<String> WALL = List.of(CRUDE_FEED, HEATER_OUTLET, COLUMN_TOP, COLUMN_DP, REFLUX_DRUM, DESALTER_INTERFACE, NAPHTHA, RESIDUE);
+    static final List<String> TRENDS = List.of(CRUDE_FEED, HEATER_OUTLET, COLUMN_TOP);
+    static final String TITLE = "CRUDE UNIT";
+
+    private enum Phase { START, FIT, PORTS, FACTS }
+
+    final CrudeUnitPlant.Rig rig;
+    final ControlYard.Layout layout;
+    /** True once the plant's start has ended (the world's flag released its chunks, or a test's start ended). */
+    final BooleanSupplier startEnded;
+    /** The cable's box: the plant's and the yard's. */
+    final PlantBuilder site;
+    final ControlPanelBlockEntity station;
+    /** The readings found, by name, in the order fitted. */
+    final Map<String, UUID> readings = new LinkedHashMap<>();
+    private final List<BlockPos> hosts = new ArrayList<>();
+    private Phase phase = Phase.START;
+    private int waited;
+
+    private YardStation(CrudeUnitPlant.Rig rig, ControlYard.Layout layout, BooleanSupplier startEnded, PlantBuilder site, ControlPanelBlockEntity station) {
+        this.rig = rig;
+        this.layout = layout;
+        this.startEnded = startEnded;
+        this.site = site;
+        this.station = station;
+    }
+
+    /** The station and the wall placed beside the plant {@code rig} as {@code layout} says; the job that cables and sets them. */
+    static YardStation build(CrudeUnitPlant.Rig rig, ControlYard.Layout layout, BooleanSupplier startEnded) {
+        var plant = rig.plant;
+        var low = new BlockPos(Math.min(plant.low.getX(), layout.yard().x0()), plant.base.getY(), Math.min(plant.low.getZ(), layout.yard().z0()));
+        var high = new BlockPos(Math.max(plant.high.getX(), layout.yard().x1()), Math.max(plant.high.getY(), layout.yard().y1()), Math.max(plant.high.getZ(), layout.yard().z1()));
+        var spawn = layout.spawn();
+        var site = new PlantBuilder(plant.level, spawn, low.subtract(spawn), high.subtract(spawn));
+        // No cable over the spawn, the operator's cell or in front of the wall.
+        for (int dy = 0; dy < 3; dy++) site.reserved.add(spawn.above(dy));
+        for (int c = 0; c < ControlYard.WALL_COLUMNS; c++)
+            for (int r = 0; r < ControlYard.WALL_ROWS; r++) site.reserved.add(layout.wall().east(c).above(r).south());
+        var station = YardKit.panel(site, layout.station(), Direction.NORTH, true);
+        YardKit.wall(site, layout.wall(), ControlYard.WALL_COLUMNS, ControlYard.WALL_ROWS, Direction.SOUTH);
+        return new YardStation(rig, layout, startEnded, site, station);
+    }
+
+    @Override
+    public String name() {
+        return "monitoring station";
+    }
+
+    @Override
+    public boolean step() {
+        switch (phase) {
+            case START -> {
+                // The start ends on every end, done or stopped.
+                if (!startEnded.getAsBoolean()) return false;
+                // Held again while the station fits and cables: the plant's units bind their sockets on load.
+                ControlYard.keep(rig.plant.level, rig.plant.chunks());
+                ControlYard.keep(rig.plant.level, layout.chunks());
+                phase = Phase.FIT;
+                return false;
+            }
+            case FIT -> {
+                fit();
+                phase = Phase.PORTS;
+                return false;
+            }
+            case PORTS -> {
+                var ports = ports();
+                boolean all = ports.stream().allMatch(p -> p != null);
+                if (!all && waited++ < PATIENCE) return false;
+                var bound = YardKit.present(ports);
+                if (bound.size() < ports.size())
+                    IChemE.LOGGER.warn("control_yard station: {} of {} sockets bound after {} ticks; cabling those", bound.size(), ports.size(), waited);
+                YardKit.cable(site, bound, "monitoring");
+                phase = Phase.FACTS;
+                return false;
+            }
+            case FACTS -> {
+                var wall = YardKit.wallRecord(site, layout.wall());
+                if (wall == null) {
+                    if (waited++ < 2 * PATIENCE) return false;
+                    throw new IllegalStateException("The main wall formed no wall at " + layout.wall().toShortString());
+                }
+                facts(wall);
+                return true;
+            }
+        }
+        return true;
+    }
+
+    /** The sensors of section 3 fitted where a mount takes them; the column's and the desalter's channels found on their sockets. */
+    private void fit() {
+        var plant = rig.plant;
+        fit(CRUDE_FEED, straight(rig.routes.get(CrudeUnitPlant.preheat(0)), true), Sensor.Kind.FLOW);
+        fit(HEATER_OUTLET, straight(rig.routes.get(CrudeUnitPlant.CHARGE), false), Sensor.Kind.TEMPERATURE);
+        fit(COLUMN_TOP, straight(rig.routes.get("overhead"), true), Sensor.Kind.PRESSURE);
+        fit(REFLUX_DRUM, plant.drum == null ? null : plant.drum.controller(), Sensor.Kind.LEVEL);
+        fit(NAPHTHA, beside(rig.ends.get("distillate")), Sensor.Kind.FLOW);
+        fit(KEROSENE, beside(rig.ends.get("draw1")), Sensor.Kind.FLOW);
+        fit(DIESEL, beside(rig.ends.get("draw2")), Sensor.Kind.FLOW);
+        fit(GAS_OIL, beside(rig.ends.get("draw3")), Sensor.Kind.FLOW);
+        fit(RESIDUE, beside(rig.ends.get(CrudeUnitPlant.RESIDUE)), Sensor.Kind.FLOW);
+    }
+
+    private void fit(String name, @Nullable BlockPos host, Sensor.Kind kind) {
+        if (host == null) {
+            IChemE.LOGGER.warn("control_yard sensor={}: no place for it on the plant", name);
+            return;
+        }
+        var id = YardKit.fit(rig.plant, host, kind, name);
+        if (id == null) return;
+        readings.put(name, id);
+        hosts.add(host);
+    }
+
+    /**
+     * The plant's sockets the station cables: the station's and the wall's, the column's, every unit outside the column's
+     * assembly that has one (the heaters, the residue exchanger, the desalter, the charge and wash pumps and their drives), and
+     * the fitted sensors' pipes; null where none is bound yet.
+     */
+    private List<@Nullable DataPort> ports() {
+        var plant = rig.plant;
+        var out = new ArrayList<@Nullable DataPort>();
+        out.add(station.dataPort());
+        out.add(YardKit.port(site, layout.wall()));
+        for (var unit : units()) out.add(YardKit.port(plant, unit.origin()));
+        for (var host : hosts) out.add(YardKit.port(plant, host));
+        return out;
+    }
+
+    /** The column, then the units outside its assembly that the station cables. */
+    List<Vessel> units() {
+        var out = new ArrayList<Vessel>();
+        if (rig.plant.column != null) out.add(rig.plant.column);
+        out.addAll(rig.heaters);
+        if (rig.startupHeater != null) out.add(rig.startupHeater);
+        for (var v : rig.plant.structures)
+            if (v.shape().kind() == EquipmentShape.Kind.EXCHANGER && !rig.coolers.contains(v) && !rig.condensers.contains(v) && !rig.trims.contains(v)) out.add(v);
+        if (rig.desalter != null) out.add(rig.desalter);
+        var driven = rig.driven();
+        for (var pump : new Vessel[] {rig.chargePump, rig.washPump}) {
+            if (pump == null) continue;
+            out.add(pump);
+            int k = driven.indexOf(pump);
+            if (k >= 0 && k < rig.motors.size()) out.add(rig.motors.get(k));
+        }
+        return out;
+    }
+
+    private void facts(UUID wall) {
+        var world = site.world;
+        var column = YardKit.port(rig.plant, rig.plant.column.origin());
+        if (column != null) readings.put(COLUMN_DP, YardKit.builtIn(column, "differential_pressure"));
+        var desalter = rig.desalter == null ? null : YardKit.port(rig.plant, rig.desalter.origin());
+        if (desalter != null) readings.put(DESALTER_INTERFACE, YardKit.builtIn(desalter, "interface"));
+        var units = new ArrayList<BlockPos>();
+        for (var v : rig.plant.structures) units.add(v.origin());
+        var places = YardKit.arrange(YardKit.plan(units, Map.of()));
+        YardKit.console(world, station.identity(), pick(TRENDS), places);
+        YardKit.wallSettings(world, wall, WallFacts.Layout.SHEET_READINGS, TITLE, pick(WALL), places);
+        var named = new ArrayList<String>();
+        for (var name : WALL) named.add(name + "=" + (readings.containsKey(name) ? readings.get(name) : "none"));
+        IChemE.LOGGER.info("control_yard station={} wall={} readings {}", station.identity(), wall, String.join(", ", named));
+    }
+
+    private List<UUID> pick(List<String> names) {
+        var out = new ArrayList<UUID>();
+        for (var n : names) if (readings.containsKey(n)) out.add(readings.get(n));
+        return out;
+    }
+
+    /**
+     * A plain pipe of the laid paths {@code paths} (the first): the first straight one two or more cells from its start, or
+     * ({@code first} false) the last straight one before its end; null where there is none.
+     */
+    @Nullable BlockPos straight(@Nullable List<List<BlockPos>> paths, boolean first) {
+        if (paths == null || paths.isEmpty()) return null;
+        var path = paths.getFirst();
+        if (first) {
+            for (int i = 2; i < path.size() - 1; i++) if (PlantBuilder.straight(path, i) && plain(path.get(i))) return path.get(i);
+        } else {
+            for (int i = path.size() - 2; i >= 1; i--) if (PlantBuilder.straight(path, i) && plain(path.get(i))) return path.get(i);
+        }
+        return null;
+    }
+
+    /** The plain pipe beside the boundary end {@code end} (a void's or a generator's line), or null. */
+    @Nullable BlockPos beside(@Nullable BlockPos end) {
+        if (end == null) return null;
+        for (var d : Direction.values()) {
+            var at = end.relative(d);
+            if (rig.plant.devices.contains(at) && plain(at)) return at;
+        }
+        return null;
+    }
+
+    /** Whether {@code at} is a pipe with no valve and two neighbours on its line (no tee). */
+    private boolean plain(BlockPos at) {
+        var level = rig.plant.level;
+        var state = level.getBlockState(at);
+        if (!state.is(ModBlocks.FLUID_PIPE.get()) || state.getValue(FluidDeviceBlock.PRESSURE_CONTROL)) return false;
+        int joined = 0;
+        for (var d : Direction.values()) if (state.getValue(FluidDeviceBlock.connection(d))) joined++;
+        return joined == 2;
+    }
+
+    /** The station's arrangement for a test: what {@link #facts} writes, from the plant's units. */
+    static Map<String, ControlFacts.Place> arrangement(CrudeUnitPlant.Rig rig) {
+        var units = new ArrayList<BlockPos>();
+        for (var v : rig.plant.structures) units.add(v.origin());
+        return YardKit.arrange(YardKit.plan(units, Map.of()));
+    }
+}
