@@ -162,6 +162,9 @@ public final class ControlServerBench {
         final List<Line> lines = new ArrayList<>();
         final List<ControlPanelBlockEntity> boxes = new ArrayList<>(), consoles = new ArrayList<>();
         final List<AlarmBeaconBlockEntity> beacons = new ArrayList<>();
+        /** The display walls ({@code walls=<n>}, each {@code wallCols} by {@code wallRows} panels): ids and origins, wall w on console w's cable. */
+        final List<UUID> wallIds = new ArrayList<>();
+        final List<BlockPos> wallOrigins = new ArrayList<>();
         /** Each console's group of lines, boxes and beacons, wired as one cable in this order. */
         final List<List<DataPort>> groups = new ArrayList<>();
         final Set<BlockPos> used = new HashSet<>();
@@ -271,7 +274,8 @@ public final class ControlServerBench {
                             int ticks = waited - runningFrom;
                             say("running %s: %d views sent, %.1f kB, in %d ticks (%d cadences) with the engine running", page, running.views,
                                     running.bytes / 1024.0, ticks, ticks / 100);
-                            running.player.closeContainer();
+                            if (page.equals("walls")) wallOperatorGone(running);
+                            else running.player.closeContainer();
                             running = null;
                         }
                         stage = 4;
@@ -352,7 +356,27 @@ public final class ControlServerBench {
                 beacons.add(beacon);
                 used.add(at);
             }
-            say("plant %s: %d lines (%d valved), %d boxes, %d consoles, %d beacons", plant.name(), lines.size(), valved, boxes.size(), consoles.size(), beacons.size());
+            // The walls: wall w above console w's first line, its screen facing south, its origin the lowest westmost panel.
+            int walls = Math.min(Integer.parseInt(settings.getProperty("walls", "0")), consoles.size());
+            int cols = Integer.parseInt(settings.getProperty("wallCols", "4")), rows = Integer.parseInt(settings.getProperty("wallRows", "2"));
+            var dimension = level.dimension().location().toString();
+            for (int w = 0; w < walls; w++) {
+                var origin = lines.get(groupStart(w)).cell(1).above(3);
+                for (int x = 0; x < cols; x++)
+                    for (int y = 0; y < rows; y++) {
+                        var at = origin.offset(x, y, 0);
+                        level.setBlock(at, ModBlocks.DISPLAY_PANEL.get().defaultBlockState()
+                                .setValue(com.wormzjl.icheme.world.level.block.DisplayPanelBlock.FACING, Direction.SOUTH), 3);
+                        used.add(at);
+                    }
+                var wall = world.controls().facts().panels().stream()
+                        .filter(p -> p.isWall() && p.dimension().equals(dimension) && p.position().equals(origin)).findFirst()
+                        .orElseThrow(() -> new IllegalStateException("no wall formed at " + origin));
+                wallIds.add(wall.id());
+                wallOrigins.add(origin);
+            }
+            say("plant %s: %d lines (%d valved), %d boxes, %d consoles, %d beacons, %d walls of %d by %d", plant.name(), lines.size(), valved, boxes.size(),
+                    consoles.size(), beacons.size(), wallIds.size(), cols, rows);
         }
 
         /**
@@ -445,6 +469,7 @@ public final class ControlServerBench {
                     if (box != null) ports.add(box.dataPort());
                     for (var b : beacons) if (b.getBlockPos().equals(l.cell(10).above())) ports.add(b.dataPort());
                 }
+                if (c < wallIds.size()) ports.add(world.controls().facts().port(wallIds.get(c)));
                 wire(ports);
             }
         }
@@ -678,11 +703,47 @@ public final class ControlServerBench {
         void watched(String page) throws Exception {
             var capture = open(page);
             timed("watched-" + page + "-" + plant.name(), () -> world.controls().tick(nextCadence()), capture);
-            capture.player.closeContainer();
+            if (page.equals("walls")) wallOperatorGone(capture);
+            else capture.player.closeContainer();
+        }
+
+        /**
+         * An operator among the walls, on the server's player list (the wall feed sends by it and keeps a watcher only while it is
+         * online), watching every wall: as a client asks with {@code ControlNetwork.WallWatch}.
+         */
+        @SuppressWarnings("unchecked")
+        Capture wallOperator() throws Exception {
+            if (wallIds.isEmpty()) throw new IllegalStateException("no walls: set walls=<n>");
+            long x = 0, y = 0, z = 0;
+            for (var o : wallOrigins) {
+                x += o.getX();
+                y += o.getY();
+                z += o.getZ();
+            }
+            int n = wallOrigins.size();
+            var capture = operator(new BlockPos((int) (x / n), (int) (y / n), (int) (z / n) + 3));
+            var list = level.getServer().getPlayerList();
+            ((List<ServerPlayer>) field(list, "players")).add(capture.player);
+            ((Map<UUID, ServerPlayer>) field(list, "playersByUUID")).put(capture.player.getUUID(), capture.player);
+            world.controls().watchWalls(capture.player, wallOrigins, List.of());
+            var feed = field(field(world.controls(), "publication"), "walls");
+            int watched = ((Map<?, ?>) field(feed, "byPlayer")).values().stream().mapToInt(s -> ((Set<?>) s).size()).sum();
+            say("  %d of %d walls watched; %d views at the watch", watched, n, capture.views);
+            capture.reset();
+            return capture;
+        }
+
+        @SuppressWarnings("unchecked")
+        void wallOperatorGone(Capture capture) throws Exception {
+            world.controls().watchWalls(capture.player, List.of(), wallOrigins);
+            var list = level.getServer().getPlayerList();
+            ((List<ServerPlayer>) field(list, "players")).remove(capture.player);
+            ((Map<UUID, ServerPlayer>) field(list, "playersByUUID")).remove(capture.player.getUUID());
         }
 
         /** An operator with page {@code page} open: {@code box} the first program box, else the first console on that tab. */
-        Capture open(String page) {
+        Capture open(String page) throws Exception {
+            if (page.equals("walls")) return wallOperator();
             var capture = operator(page.equals("box") ? boxes.get(plant.loops()).getBlockPos() : consoles.getFirst().getBlockPos());
             if (page.equals("box")) {
                 ControlPanelMenu.open(capture.player, boxes.get(plant.loops()).getBlockPos());
@@ -805,6 +866,20 @@ public final class ControlServerBench {
                     samples = ((float[]) field(ring, "values")).length;
                 }
             say("trend store: %d rings of %d floats: %.1f kB of samples", rings, samples, rings * (samples * 4 + 16) / 1024.0);
+            if (!wallIds.isEmpty()) {
+                var wall = published.get(wallIds.getFirst());
+                if (wall != null) {
+                    var accessor = wall.getClass().getDeclaredMethod("view");
+                    accessor.setAccessible(true);
+                    var view = (CompoundTag) accessor.invoke(wall);
+                    say("a wall's cached snapshot: %d bytes as NBT; its view (what a watcher is sent): %d bytes", nbtBytes(view),
+                            view.contains("wallView") ? nbtBytes(view.getCompound("wallView")) : 0);
+                    kept.add(retained("a wall's cached snapshot, a copy", view::copy));
+                }
+                var p = world.controls().facts().panel(wallIds.getFirst());
+                int cols = p.wall().cols(), rows = p.wall().rows();
+                say("a wall's picture on a client: %d by %d panels of 128 px, RGBA: %.2f MB", cols, rows, cols * rows * 128 * 128 * 4 / 1048576.0);
+            }
             if (kept.isEmpty()) throw new IllegalStateException("nothing measured");
         }
 
@@ -990,6 +1065,11 @@ public final class ControlServerBench {
                 views++;
                 bytes += size;
                 if (keep) kept.add(view);
+            } else if (payload instanceof ControlNetwork.WallDisplay wall) {
+                // The origin and the tick as at most 8 and 10 bytes; the view as NBT.
+                size = 8 + 10 + nbtBytes(wall.view());
+                views++;
+                bytes += size;
             }
             var row = types.computeIfAbsent(payload.getClass().getSimpleName(), k -> new long[2]);
             row[0]++;
