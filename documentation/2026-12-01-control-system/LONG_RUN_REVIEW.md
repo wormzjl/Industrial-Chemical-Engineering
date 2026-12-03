@@ -46,9 +46,21 @@ least and most of the last 20 % of the hour (ticks 57 600 to 72 000).
 | 8 | level LT-0032 | 20 to 80 %, period 282 s | 49.4 % mean, 18.8..80.1 | cycles |
 
 Example 8's period: 50 upward crossings of 50 %, periods 1 400 to 1 500 ticks (sampled each 100), mean 1 433 ticks,
-71.7 s at 20 ticks a second. At the game's time factor of 4 that is 287 s of play against the table's 282 s (+1.7 %;
-the factor is *read* from the main thread's note on example 3, not checked in this run's rows). Feed and drain alternate
-at 5 kg/s, each half the time (mean 2.5 kg/s each).
+71.7 s of play at 20 ticks a second. The table's times were process seconds then: at the game's time factor of 4
+that is 287 process seconds against the table's 282 (+1.7 %; the factor is *read* from the main thread's note on
+example 3, not checked in this run's rows). Feed and drain alternate at 5 kg/s, each half the time (mean 2.5 kg/s
+each).
+
+## Since this run
+
+- The run's examples are the rigs before the resize: every flow in the table above is the one before `21b04a2ce`
+  (merged at `237b2d82f`), which divides each by 4, and the table's times were process seconds.
+- Examples 3, 5 and 6 are fixed or open since, as the batch README's line of 2026-12-03, 15:35 says (3 fixed by the
+  resize; 5 and 6 open items for the owner).
+- The station's sockets: the wall thread's fix (`3e8d421c0`) and the cabin heaters' rig fix (`a7856e261`, the power
+  block off the data socket's cable cells) came after this run; a short yard run on each tree then cabled 20 of the
+  21 sockets, the desalter's the only one left out (below).
+- The harness's alarms gap stays a proposal.
 
 ## Controllers and alarms over the hour
 
