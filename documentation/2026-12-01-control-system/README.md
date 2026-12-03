@@ -1297,6 +1297,17 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   and keeps both sides' lines. Brief 25 written (`tmp/control-briefs/BRIEF-25.md`: merge preparation, first part:
   the CHANGELOG entry, the code guide, the tutorial's display wall step, the tooling cleanup) for the tutorial
   thread; the translation commit, the version line and the final lane wait for the final code.
+- 2026-12-03, 13:48: decisions of the main thread on the performance thread's questions (open to the owner's veto).
+  (1) Its fix 10 (`PlantSources.key` reads the stored island through a new one-line `FluidWorldAuthority.islandShape`,
+  not the presented one; *measured* by the thread, yard with eight walls: 4392 → 3455 kB a cadence) makes `select`
+  pick 321 classes, because every class that loads `FluidWorldAuthority` is picked. As for its fix 1: a class picked
+  only through that file's class file is left to the final lane (no existing method of the file changed); the picks
+  of the commit's other files run. (2) A watched wall costs about 228 kB a cadence after the fixes (7914 → 3455 kB
+  for eight on the yard, 1820 kB above the settled cadence); a wall's view built from less than a full station
+  snapshot (*candidate*: about 70 % less) is not built: a second builder is a second path to keep in step, and the
+  cost is under the 300 kB line. It goes into the performance review as a proposal. (3) Brief 24's harness parts
+  (the length property, `soak-control.csv`, the hold report capture) start now with one short run; the long run
+  waits for the yard.
 
 ## Code areas (to change)
 
