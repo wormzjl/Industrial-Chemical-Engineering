@@ -1160,6 +1160,16 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   `ControlPanelMenu.java` until the main thread messages it that brief 19 is merged. Two build threads run Gradle,
   one invocation each, 4 workers; the main thread runs none meanwhile.
 
+- 2026-12-03, 10:49: owner: **"update the test world generation with dcs and big screen monitoring (no control
+  needed); on its sides, add a few prebuilt individual control examples, name them first"**. Named and taken ("Yes,
+  all seven"): Level hold, Pressure hold, High-level cutoff (simple form or a small program, west of the wall);
+  Ratio, Cascade, Override, Filter changeover (a Controller box with a template's program, east of it). Brief 21
+  written (`tmp/control-briefs/BRIEF-21.md`): in the world type "IChemE column test", a Control station and a 7 by
+  4 display wall south of the spawn point, cabled to the plant and reading sensors fitted on it, with no controller
+  on the plant; the seven examples in one row with the wall, each its own island on water or nitrogen from boundary
+  ends, charged so it runs at once, with a sign that says what to try. Each example's steady state is the main
+  thread's hand calculation, not run. It goes to the thread `control-wall` after briefs 19 and 20 merge.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
