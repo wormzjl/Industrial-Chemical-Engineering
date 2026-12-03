@@ -57,29 +57,34 @@ import java.util.UUID;
  * would queue: a valve's own controller, a box's program, a beacon's settings, the station's trends and the wall's settings.
  * Vessels are placed empty (D54) and fill from their own feed.
  *
- * <p>Sized so each example shows its point within five minutes of play from an empty start, with no state shorter than six
- * cadences (30 s). The tanks of examples 1, 3, 6 and 8 are the smallest vessel the drum rules build at or above 1 m³ with a
- * compact footprint ({@link #TANK}: 1 m by 1 m on a 2 m skirt, 1.047 m³, level height 1.5 m; 20, 50, 60, 80 and 90 % hold
- * 0.170, 0.347, 0.524, 0.641, 0.877 and 0.991 m³ (35 % between), measured on {@code VesselGeometry}; a 0.5 m by 5 m drum holds 1.015 m³ but stands
- * 8 blocks high). Water 997 kg/m³ at 25 °C, 972 kg/m³ at 80 °C; line limits 3 m/s for water, 15 m/s for nitrogen. The hand
- * calculation (brief 24's long run reads its steady values here), its times in process seconds: at the default time factor
- * ({@code SimulationTime.DEFAULT_FACTOR}, 4) a second of play is 4 process seconds and a cadence (5 s of play) is 20:
+ * <p>Sized for the default time factor ({@code SimulationTime.DEFAULT_FACTOR}, 4: a second of play is 4 process seconds,
+ * a cadence, 5 s of play, is 20), so each example shows its point within five minutes of play from an empty start, with no
+ * state shorter than six cadences (30 s of play). The rule: <b>no example moves a level more than 2.5 % a cadence at the
+ * default factor</b> where a program or a valve's controller acts on it (a 1 m tank's level moves 1 % for 11.7 kg in its
+ * straight side; from empty, the first cadence fills the bottom head 4 to 7 %, below every reading a program acts on). The
+ * tanks of examples 1, 3, 6 and 8 are the smallest vessel the drum rules build at or above 1 m³ with a compact footprint
+ * ({@link #TANK}: 1 m by 1 m on a 2 m skirt, 1.047 m³, level height 1.5 m; 20, 35, 50, 60, 80 and 90 % hold 0.170, 0.347,
+ * 0.524, 0.641, 0.877 and 0.991 m³, measured on {@code VesselGeometry}; a 0.5 m by 5 m drum holds 1.015 m³ but stands 8
+ * blocks high). Water 997 kg/m³ at 25 °C, 972 kg/m³ at 80 °C; line limits 3 m/s for water, 15 m/s for nitrogen. The hand
+ * calculation (brief 24's long run reads its steady values here), its times in process seconds and in seconds of play at
+ * factor 4, and the level a cadence moves where the program acts:
  * <pre>
- * #  rig                               flows                       times from empty                       steady state, band
- * 1  tank 1.047 m³                     feed 2 kg/s (0.075 m)        522 kg to 50 % in 261 s                 level 50 % ± 2, outlet 2 kg/s
- * 2  standing drum 4.42 m³ of N2       feed 0.05 kg/s (0.05 m),     5 to 10 kg to 2 bar in 100 to 200 s     2.00 bar ± 2 %, outlet 0.05 kg/s
- *                                      outlet line 0.075 m (9.8 m/s at 1 atm)
- * 3  tank 1.047 m³                     feed 6 (0.075 m), drain 2    988 kg to 90 % at a net 4 kg/s: 247 s   cutoff latched shut, beacon lit;
- *                                      kg/s (0.05 m)                then drains 494 s to empty              tank empty, flows 0 until Reset
- * 4  no vessel                         A 4 kg/s (0.075 m), B (0.05) a few cadences                          A 4, B 1 kg/s ± 2 %
- * 5  no vessel                         hot 2 kg/s at 80 °C, cold    a few cadences                          cold 2 kg/s, mix 52.5 °C ± 1.05 K
- * 6  tank 1.047 m³ of water at 80 °C   refill 2.5 kg/s (0.05 m),    337 kg to 35 % (program on) in 135 s;   hot 2.5 kg/s, level 20 % ± 2,
- *                                      cold 4 kg/s (0.05 m), hot    then hot 4 against 2.5 in: 172 kg to    mix (2.5 x 80 + 4 x 25) / 6.5
- *                                      out 0.075 m, mix 0.075 m     20 % in 115 s; 250 s in all             = 46.2 °C
- * 7  no vessel                         supply 3 kg/s (0.075 m)      a few cadences (program on once the     duty pair open, 3 kg/s
- *                                                                   supply runs at 3 kg/s)
- * 8  tank 1.047 m³                     feed 5, drain 5 kg/s         874 kg to 80 % in 175 s; then 705 kg    never steady: 20 to 80 %, a
- *                                      (0.075 m)                    each way in 141 s                       period of 282 s
+ * #  rig                         flows                          times from empty: process s / play s     a cadence        steady state, band
+ * 1  tank 1.047 m³               feed 0.5 kg/s (0.075 m)        522 kg to 50 %: 1044 / 261              0.85 % at 50 %   level 50 % ± 2, outlet 0.5 kg/s
+ * 2  standing drum 4.42 m³ N2    feed 0.0125 kg/s (0.05 m),     5 to 10 kg to 2 bar: 400 to 800 /       5 kPa (feed      2.00 bar ± 2 %, outlet 0.0125 kg/s
+ *                                outlet line 0.075 m            100 to 200                              alone)
+ * 3  tank 1.047 m³               feed 1.5 (0.075 m), drain      988 kg to 90 % at a net 1 kg/s:         2.0 % at 90 %;   cutoff latched shut, beacon lit;
+ *                                0.5 kg/s (0.05 m)              988 / 247; then drains 1976 / 494       drain 1.0 %      tank empty, flows 0 until Reset
+ * 4  no vessel                   A 1 kg/s (0.075 m), B (0.05)   a few cadences                          -                A 1, B 0.25 kg/s ± 2 %
+ * 5  no vessel                   hot 0.5 kg/s at 80 °C, cold    a few cadences                          -                cold 0.5 kg/s, mix 52.5 °C ± 1.05 K
+ * 6  tank 1.047 m³ water 80 °C   refill 0.625 kg/s (0.05 m),    337 kg to 35 % (program on): 539 /      1.1 % at 35 %;   hot 0.625 kg/s, level 20 % ± 2,
+ *                                cold 1 kg/s (0.05 m), hot      135; then hot 1 against 0.625 in: 172   0.65 % at 20 %   mix (0.625 x 80 + 1 x 25) / 1.625
+ *                                out 0.075 m, mix 0.075 m       kg to 20 %: 459 / 115; 998 / 250 in     (1.5 % at the    = 46.2 °C
+ *                                                               all                                     hot's 1.5 kg/s)
+ * 7  no vessel                   supply 0.75 kg/s (0.075 m)     a few cadences (program on once the     -                duty pair open, 0.75 kg/s
+ *                                                               supply runs at 0.75 kg/s)
+ * 8  tank 1.047 m³               feed 1.25, drain 1.25 kg/s     874 kg to 80 %: 699 / 175; then 705 kg  2.1 % at 20 and  never steady: 20 to 80 %, a period
+ *                                (0.075 m)                      each way: 564 / 141                     80 %             of 1128 / 282
  * </pre>
  */
 public final class ControlExamples {
@@ -92,7 +97,9 @@ public final class ControlExamples {
     /** The mix's target in examples 5 and 6, 52.5 °C. */
     public static final double MIX = 325.65;
     /** Example 6's hot refill, kg/s: the hot flow its guard holds at 20 %. */
-    public static final double REFILL = 2.5;
+    public static final double REFILL = 0.625;
+    /** Example 6's hot flow's top, kg/s: its holds' high limit (the mix needs 1). */
+    static final double HOT_HIGH = 1.5;
     /** The supplies' pressures: water at 3 bar, nitrogen at 5 bar; the sinks at 1 atm. */
     static final double WATER_SUPPLY = 300_000, NITROGEN_SUPPLY = 500_000, ATMOSPHERE = 101_325;
     /** Line bores, m (the sizes LineSizing's water limits give: 3 m/s and 0.45 bar per 100 m; nitrogen at 2 bar under 15 m/s). */
@@ -223,7 +230,7 @@ public final class ControlExamples {
     }
 
     /**
-     * 4. Ratio: line A, water at 3 bar from the pad's front through a flow valve at 4 kg/s, north to a void; line B, water at
+     * 4. Ratio: line A, water at 3 bar from the pad's front through a flow valve at 1 kg/s, north to a void; line B, water at
      * 3 bar through a flow valve whose handle the box's Ratio program writes (B = 0.25 A), north and east into line A at a tee.
      */
     static Plan ratio() {
@@ -232,15 +239,15 @@ public final class ControlExamples {
         return new Plan(ControlYard.Example.RATIO, List.of(),
                 List.of(new Line("A", a, new End(cell(7, 0, 10), true, Fluid.WATER, WATER_SUPPLY), new End(cell(7, 0, 0), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE),
                         new Line("B", b, new End(cell(5, 0, 10), true, Fluid.WATER, WATER_SUPPLY), null, BORE_SMALL)),
-                List.of(new Fitting(cell(7, 0, 8), FittingKind.FLOW_VALVE, Direction.NORTH, "A", 4),
+                List.of(new Fitting(cell(7, 0, 8), FittingKind.FLOW_VALVE, Direction.NORTH, "A", 1),
                         new Fitting(cell(5, 0, 8), FittingKind.FLOW_VALVE, Direction.NORTH, "B", 0)),
                 List.of(), BOX, null, List.of(cell(6, 0, 5), cell(7, 0, 5)));
     }
 
     /**
-     * 5. Cascade: hot water at 80 °C through a flow valve at 2 kg/s (west) and cold water through a flow valve whose handle the
+     * 5. Cascade: hot water at 80 °C through a flow valve at 0.5 kg/s (west) and cold water through a flow valve whose handle the
      * box's Cascade program writes (east) run north and meet at a tee; the mix north past a temperature probe to a void. The
-     * mix held at 52.5 °C: 2 kg/s of cold water.
+     * mix held at 52.5 °C: 0.5 kg/s of cold water.
      */
     static Plan cascade() {
         var hot = run(cell(5, 0, 9), Direction.NORTH, 6);
@@ -250,16 +257,16 @@ public final class ControlExamples {
                 List.of(new Line("hot", hot, new End(cell(5, 0, 10), true, Fluid.HOT_WATER, WATER_SUPPLY), null, BORE_SMALL),
                         new Line("cold", cold, new End(cell(7, 0, 10), true, Fluid.WATER, WATER_SUPPLY), null, BORE_SMALL),
                         new Line("mix", mix, null, new End(cell(6, 0, 0), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(cell(5, 0, 8), FittingKind.FLOW_VALVE, Direction.NORTH, "hot", 2),
+                List.of(new Fitting(cell(5, 0, 8), FittingKind.FLOW_VALVE, Direction.NORTH, "hot", .5),
                         new Fitting(cell(7, 0, 8), FittingKind.FLOW_VALVE, Direction.NORTH, "cold", 0)),
                 List.of(new Probe("mix", Sensor.Kind.TEMPERATURE, cell(6, 0, 2), null)), BOX, null, List.of(hot.getLast(), cold.getLast(), mix.getFirst()));
     }
 
     /**
-     * 6. Override: the hot tank at (5, 0, 6), refilled with water at 80 °C through a flow valve at 2.5 kg/s (its line from the
+     * 6. Override: the hot tank at (5, 0, 6), refilled with water at 80 °C through a flow valve at 0.625 kg/s (its line from the
      * pad's front, {@link #feed}); its liquid out north through a flow valve whose handle the box's Override program writes, to
-     * a tee with cold water at 4 kg/s from the north-east; the mix north past a temperature probe to a void. The program holds
-     * the mix at 52.5 °C (hot 4 kg/s) unless the tank would fall under 20 %; it is written off and switched on once the tank
+     * a tee with cold water at 1 kg/s from the north-east; the mix north past a temperature probe to a void. The program holds
+     * the mix at 52.5 °C (hot 1 kg/s) unless the tank would fall under 20 %; it is written off and switched on once the tank
      * holds 35 %.
      */
     static Plan override() {
@@ -277,13 +284,13 @@ public final class ControlExamples {
                         new Line("mix", mix, null, new End(cell(6, 0, 0), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE)),
                 List.of(new Fitting(refill.get(refill.size() - 2), FittingKind.FLOW_VALVE, Direction.WEST, "refill", REFILL),
                         new Fitting(hot.get(1), FittingKind.FLOW_VALVE, Direction.NORTH, "hot", 0),
-                        new Fitting(cell(8, 0, 1), FittingKind.FLOW_VALVE, Direction.SOUTH, "cold", 4)),
+                        new Fitting(cell(8, 0, 1), FittingKind.FLOW_VALVE, Direction.SOUTH, "cold", 1)),
                 List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank"), new Probe("mix", Sensor.Kind.TEMPERATURE, cell(6, 0, 1), null)), BOX, null,
                 List.of(hot.getLast(), cold.getLast(), mix.getFirst()));
     }
 
     /**
-     * 7. Filter changeover: water at 3 bar through a flow valve at 3 kg/s past the pressure probe P1 splits to two filters, each
+     * 7. Filter changeover: water at 3 bar through a flow valve at 0.75 kg/s past the pressure probe P1 splits to two filters, each
      * between two automated shutoff valves, a hand valve in duty branch A (west, beside the supply at x 5; branch B at x 8);
      * the branches meet and rise past the probe P2 to a void. Each shutoff's data socket, on the west side of its north-south
      * run, takes a free cell at x 4 or x 7. The box's Filter program: P1 - P2 over 50 kPa (band 5 kPa) latches the changeover to branch B; an alarm
@@ -299,7 +306,7 @@ public final class ControlExamples {
                         new Line("A", west, null, null, BORE_LARGE),
                         new Line("B", east, null, null, BORE_LARGE),
                         new Line("outlet", outlet, null, new End(cell(6, 2, 10), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(cell(6, 0, 3), FittingKind.FLOW_VALVE, Direction.SOUTH, "supply", 3),
+                List.of(new Fitting(cell(6, 0, 3), FittingKind.FLOW_VALVE, Direction.SOUTH, "supply", .75),
                         new Fitting(cell(5, 0, 6), FittingKind.SHUTOFF, Direction.SOUTH, "A in", 0),
                         new Fitting(cell(5, 0, 7), FittingKind.FILTER, Direction.SOUTH, "A filter", 0),
                         new Fitting(cell(5, 0, 8), FittingKind.HAND_VALVE, Direction.SOUTH, "hand valve", 0),
@@ -313,7 +320,7 @@ public final class ControlExamples {
 
     /**
      * 1. Level hold: the tank at (5, 0, 5); water at 3 bar from the pad's front into its west side through a flow valve at
-     * 2 kg/s ({@link #feed}); its liquid out north through the outlet valve, whose own controller holds the level at 50 %, to
+     * 0.5 kg/s ({@link #feed}); its liquid out north through the outlet valve, whose own controller holds the level at 50 %, to
      * a void at 1 atm; its vapour up to a void.
      */
     static Plan levelHold() {
@@ -325,14 +332,14 @@ public final class ControlExamples {
                 List.of(new Line("feed", feed, null, new End(feed.getLast().east(), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
                         new Line("outlet", out, null, new End(out.getLast().north(), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE),
                         new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(feed.get(feed.size() - 2), FittingKind.FLOW_VALVE, Direction.WEST, "feed", 2),
+                List.of(new Fitting(feed.get(feed.size() - 2), FittingKind.FLOW_VALVE, Direction.WEST, "feed", .5),
                         new Fitting(out.get(1), FittingKind.FLOW_VALVE, Direction.NORTH, "outlet", 0, false)),
                 List.of(new Probe("level", Sensor.Kind.LEVEL, null, "drum")), null, null, List.of());
     }
 
     /**
      * 2. Pressure hold: the standing drum at (5, 0, 5) of nitrogen; nitrogen at 5 bar from the pad's front into its side
-     * through a flow valve at 0.05 kg/s ({@link #feed}); its gas out of the top through the outlet valve, whose own controller
+     * through a flow valve at 0.0125 kg/s ({@link #feed}); its gas out of the top through the outlet valve, whose own controller
      * holds 2 bar, to a void at 1 atm (the outlet line 0.075 m: 9.8 m/s at 1 atm). The pressure probe on the first pipe of the
      * gas line, below the valve.
      */
@@ -343,7 +350,7 @@ public final class ControlExamples {
         return new Plan(ControlYard.Example.PRESSURE_HOLD, List.of(drum),
                 List.of(new Line("feed", feed, null, new End(feed.getLast().east(), true, Fluid.NITROGEN, NITROGEN_SUPPLY), BORE_SMALL),
                         new Line("outlet", gas, null, new End(gas.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(feed.get(feed.size() - 2), FittingKind.FLOW_VALVE, Direction.WEST, "feed", .05),
+                List.of(new Fitting(feed.get(feed.size() - 2), FittingKind.FLOW_VALVE, Direction.WEST, "feed", .0125),
                         new Fitting(gas.get(1), FittingKind.FLOW_VALVE, Direction.UP, "outlet", 0, false)),
                 List.of(new Probe("pressure", Sensor.Kind.PRESSURE, gas.getFirst(), null)), null, null, List.of());
     }
@@ -368,7 +375,7 @@ public final class ControlExamples {
 
     /**
      * 3. High-level cutoff: water at 3 bar from the pad's front through an automated shutoff valve, then a flow valve at
-     * 6 kg/s, into the tank ({@link #feed}); its liquid out north through a flow valve at 2 kg/s to a void; a vent up to a
+     * 1.5 kg/s, into the tank ({@link #feed}); its liquid out north through a flow valve at 0.5 kg/s to a void; a vent up to a
      * void. A level meter and an alarm beacon; the cutoff program (90 %, band 2 %) and an alarm "HIGH LEVEL" on the box; the
      * beacon on any alarm.
      */
@@ -381,15 +388,15 @@ public final class ControlExamples {
                 List.of(new Line("feed", feed, null, new End(feed.getLast().east(), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
                         new Line("drain", drain, null, new End(drain.getLast().north(), false, Fluid.WATER, ATMOSPHERE), BORE_SMALL),
                         new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(feed.get(feed.size() - 3), FittingKind.FLOW_VALVE, Direction.WEST, "feed", 6),
+                List.of(new Fitting(feed.get(feed.size() - 3), FittingKind.FLOW_VALVE, Direction.WEST, "feed", 1.5),
                         new Fitting(feed.getLast(), FittingKind.SHUTOFF, Direction.WEST, "cutoff", 0),
-                        new Fitting(drain.get(1), FittingKind.FLOW_VALVE, Direction.NORTH, "drain", 2)),
+                        new Fitting(drain.get(1), FittingKind.FLOW_VALVE, Direction.NORTH, "drain", .5)),
                 List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank")), BOX, cell(8, 0, 9), List.of());
     }
 
     /**
-     * 8. Fill and drain cycle: water at 3 bar from the pad's front through a shutoff and a flow valve at 5 kg/s into the tank
-     * ({@link #feed}); its liquid out north through a shutoff and a flow valve at 5 kg/s to a void; a vent. The box's program:
+     * 8. Fill and drain cycle: water at 3 bar from the pad's front through a shutoff and a flow valve at 1.25 kg/s into the tank
+     * ({@link #feed}); its liquid out north through a shutoff and a flow valve at 1.25 kg/s to a void; a vent. The box's program:
      * above 80 % sets a latch, below 20 % resets it; the latch opens the drain and, through a Not, shuts the feed.
      */
     static Plan fillAndDrain() {
@@ -401,10 +408,10 @@ public final class ControlExamples {
                 List.of(new Line("feed", feed, null, new End(feed.getLast().east(), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
                         new Line("drain", drain, null, new End(drain.getLast().north(), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE),
                         new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(feed.get(feed.size() - 3), FittingKind.FLOW_VALVE, Direction.WEST, "feed", 5),
+                List.of(new Fitting(feed.get(feed.size() - 3), FittingKind.FLOW_VALVE, Direction.WEST, "feed", 1.25),
                         new Fitting(feed.getLast(), FittingKind.SHUTOFF, Direction.WEST, "feed shutoff", 0),
                         new Fitting(drain.get(1), FittingKind.SHUTOFF, Direction.NORTH, "drain shutoff", 0),
-                        new Fitting(drain.get(3), FittingKind.FLOW_VALVE, Direction.NORTH, "drain", 5)),
+                        new Fitting(drain.get(3), FittingKind.FLOW_VALVE, Direction.NORTH, "drain", 1.25)),
                 List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank")), BOX, null, List.of());
     }
 
@@ -457,11 +464,11 @@ public final class ControlExamples {
         /** The hot tank's level at which example 6's program is switched on, %. */
         static final double SWITCH_ON = 35;
         /**
-         * The longest the watch waits for the start, ticks of play: twice the hand-calculated time (example 6: 337 kg at 2.5 kg/s,
-         * 135 process seconds, a quarter of that in play at the default time factor; example 7: its supply's flow within six
+         * The longest the watch waits for the start, ticks of play: twice the hand-calculated time (example 6: 337 kg at 0.625 kg/s,
+         * 539 process seconds, 135 s of play at the default time factor; example 7: its supply's flow within six
          * cadences, 30 s of play).
          */
-        static final int ARM_TANK = 2 * 135 * SimulationTime.TICKS_PER_SECOND / SimulationTime.DEFAULT_FACTOR, ARM_FLOW = 2 * 30 * SimulationTime.TICKS_PER_SECOND;
+        static final int ARM_TANK = 2 * 135 * SimulationTime.TICKS_PER_SECOND, ARM_FLOW = 2 * 30 * SimulationTime.TICKS_PER_SECOND;
 
         Rig(ServerLevel level, ControlYard.Pad pad, Plan plan) {
             this.pad = pad;
@@ -750,17 +757,17 @@ public final class ControlExamples {
                     var draft = ProgramTemplates.of(ProgramTemplates.Template.CASCADE, Map.of("pv", need("mix"), "flow", need("cold flow")),
                             Map.of("out", ControlOutput.of(valve("cold"), ControlOutput.Kind.VALVE_MASS_FLOW)));
                     // The template's holds have no limits (the search law refuses them: SET LIMITS); a player sets them on the
-                    // hold's page. The outer hold's cold flow 0 to 4 kg/s, more cold cooling the mix; the inner, the valve's own pair.
-                    draft = hold(draft, "outer", 0, 4, Block.Hold.Action.REVERSE);
-                    draft = hold(draft, "inner", 0, 4, Block.Hold.Action.DIRECT);
+                    // hold's page. The outer hold's cold flow 0 to 1 kg/s, more cold cooling the mix; the inner, the valve's own pair.
+                    draft = hold(draft, "outer", 0, 1, Block.Hold.Action.REVERSE);
+                    draft = hold(draft, "inner", 0, 1, Block.Hold.Action.DIRECT);
                     YardKit.program(world, box.identity(), programFacts(set(draft, "sp", MIX), true));
                 }
                 case OVERRIDE -> {
                     var draft = ProgramTemplates.of(ProgramTemplates.Template.OVERRIDE, Map.of("level", need("level"), "temp", need("mix")),
                             Map.of("out", ControlOutput.of(valve("hot"), ControlOutput.Kind.VALVE_MASS_FLOW)));
-                    // The hot flow 0 to 6 kg/s (the mix needs 4): more hot lowers the tank and warms the mix.
-                    draft = hold(draft, "guard", 0, 6, Block.Hold.Action.REVERSE);
-                    draft = hold(draft, "main", 0, 6, Block.Hold.Action.DIRECT);
+                    // The hot flow 0 to HOT_HIGH kg/s (the mix needs 1): more hot lowers the tank and warms the mix.
+                    draft = hold(draft, "guard", 0, HOT_HIGH, Block.Hold.Action.REVERSE);
+                    draft = hold(draft, "main", 0, HOT_HIGH, Block.Hold.Action.DIRECT);
                     pending = set(set(draft, "low", 20), "set", MIX);
                     // Off until the hot tank holds 35 % (watch): a placed tank is empty, and the guard would hold its outlet shut.
                     YardKit.program(world, box.identity(), programFacts(pending, false));
