@@ -1,0 +1,621 @@
+package com.wormzjl.icheme.testworld;
+
+import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.client.gui.control.ProgramDraft;
+import com.wormzjl.icheme.client.gui.control.ProgramTemplates;
+import com.wormzjl.icheme.registry.ModBlocks;
+import com.wormzjl.icheme.runtime.control.AlarmSettings;
+import com.wormzjl.icheme.runtime.control.ControlFacts;
+import com.wormzjl.icheme.runtime.control.ControlOutput;
+import com.wormzjl.icheme.runtime.control.ControlSettings;
+import com.wormzjl.icheme.runtime.control.DataPort;
+import com.wormzjl.icheme.runtime.control.ProgramFacts;
+import com.wormzjl.icheme.runtime.control.ValveSignal;
+import com.wormzjl.icheme.runtime.control.WallFacts;
+import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
+import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
+import com.wormzjl.icheme.runtime.instrument.Instrument;
+import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
+import com.wormzjl.icheme.runtime.instrument.Sensor;
+import com.wormzjl.icheme.science.control.Block;
+import com.wormzjl.icheme.science.control.Dimension;
+import com.wormzjl.icheme.science.control.Program;
+import com.wormzjl.icheme.science.control.Wire;
+import com.wormzjl.icheme.science.equipment.CableMedium;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
+import com.wormzjl.icheme.science.equipment.NozzlePorts;
+import com.wormzjl.icheme.science.equipment.PipeSizes;
+import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.material.MaterialRuntime;
+import com.wormzjl.icheme.world.level.block.AlarmBeaconBlock;
+import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
+import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
+import com.wormzjl.icheme.world.level.block.entity.AlarmBeaconBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * The control yard's eight examples (brief 21, section 4), each on its own pad: its own island of water or nitrogen at 25 °C
+ * (the hot water 80 °C) between generators and voids, no pump, no heater and no power; its own data network with its own Control
+ * station, a display wall of 4 by 2 panels and, where a program runs, a controller box (a station runs no program). Every
+ * example is a {@link Plan}, pure: its vessels, its lines of pipes in pad cells, its fittings and its sensors, so a unit test
+ * checks the cells without a world. The world builds the plan at once; its job then waits for the valves' commit, fits the
+ * sensors and the valves' own flowmeters with their set flows, cables the network, and writes the facts a player's screens
+ * would queue: a valve's own controller, a box's program, a beacon's settings, the station's trends and the wall's settings.
+ * Vessels are placed empty (D54) and fill from their own feed.
+ */
+public final class ControlExamples {
+    private ControlExamples() {}
+
+    /** Online ticks a phase waits on the engine (a commit, a socket) before the job gives up, logged. */
+    static final int PATIENCE = 1200;
+    /** Water and nitrogen at 25 °C; the hot water of examples 5 and 6 at 80 °C. */
+    static final double COLD = 298.15, HOT = 353.15;
+    /** The mix's target in examples 5 and 6, 52.5 °C. */
+    static final double MIX = 325.65;
+    /** The supplies' pressures: water at 3 bar, nitrogen at 5 bar; the sinks at 1 atm. */
+    static final double WATER_SUPPLY = 300_000, NITROGEN_SUPPLY = 500_000, ATMOSPHERE = 101_325;
+    /** Line bores, m (the sizes LineSizing's water limits give: 3 m/s and 0.45 bar per 100 m; nitrogen at 2 bar under 15 m/s). */
+    static final double BORE_SMALL = 0.05, BORE_LARGE = 0.075;
+    /** The lying drum of example 1: 2 m by 3 m, 11.5 m³, its side inlet on its west side; the standing drums: 1.5 m by 2 m, 4.42 m³, and 1 m by 2 m, 1.83 m³. */
+    static final EquipmentShape LYING = lying(), STANDING = EquipmentShape.drum(1.5, 2, EquipmentShape.Orientation.VERTICAL, EquipmentShape.Heading.NORTH, 2),
+            SMALL = EquipmentShape.drum(1, 2, EquipmentShape.Orientation.VERTICAL, EquipmentShape.Heading.NORTH, 2);
+
+    private static EquipmentShape lying() {
+        var bare = EquipmentShape.drum(2, 3, EquipmentShape.Orientation.HORIZONTAL, EquipmentShape.Heading.NORTH, 2);
+        return EquipmentShape.drum(2, 3, EquipmentShape.Orientation.HORIZONTAL, EquipmentShape.Heading.NORTH, 2,
+                EquipmentShape.fit(List.of(new EquipmentShape.Connection(0, 2, 0)), bare));
+    }
+
+    // ---- the plan, pure ----------------------------------------------------------------------------------------------
+
+    /** A boundary's fluid. */
+    enum Fluid { WATER, HOT_WATER, NITROGEN }
+
+    /** A generator (a supply) or a void (a sink) at a pad cell. */
+    record End(BlockPos at, boolean supply, Fluid fluid, double pressure) {}
+
+    /** A vessel of the example: {@code shape} with its origin at pad cell {@code at}. */
+    record Unit(String name, EquipmentShape shape, BlockPos at) {
+        /** The pad cell of the pipe in front of its {@code role} nozzle. */
+        BlockPos front(Role role) {
+            var c = NozzlePorts.front(port(role));
+            return at.offset(c.x(), c.y(), c.z());
+        }
+
+        /** The way its {@code role} nozzle faces. */
+        Direction out(Role role) {
+            var p = port(role);
+            return Direction.fromDelta(p.dx(), p.dy(), p.dz());
+        }
+
+        ShapeRasterizer.Port port(Role role) {
+            for (var p : ShapeRasterizer.ports(shape)) if (shape.nozzles().get(p.nozzle()).role() == role) return p;
+            throw new IllegalStateException("No " + role + " on " + name);
+        }
+
+        /** Its shell's pad cells. */
+        List<BlockPos> cells() {
+            var out = new ArrayList<BlockPos>();
+            for (var c : ShapeRasterizer.layout(shape).shell()) out.add(at.offset(c.x(), c.y(), c.z()));
+            return out;
+        }
+    }
+
+    /** A line: its pipes in order, the ends beyond its first and last pipes (null: a nozzle or a tee), its bore. */
+    record Line(String name, List<BlockPos> pipes, @Nullable End start, @Nullable End finish, double bore) {}
+
+    enum FittingKind { FLOW_VALVE, SHUTOFF, HAND_VALVE, FILTER }
+
+    /**
+     * A fitting on a pipe of a line: its kind, its outlet (along the flow), its name; a flow valve's set flow, kg/s (0: its
+     * handle's), and whether it carries its own flowmeter (not a valve its own controller works on a vessel's reading).
+     */
+    record Fitting(BlockPos at, FittingKind kind, Direction outlet, String name, double setFlow, boolean meter) {
+        Fitting(BlockPos at, FittingKind kind, Direction outlet, String name, double setFlow) {
+            this(at, kind, outlet, name, setFlow, kind == FittingKind.FLOW_VALVE);
+        }
+    }
+
+    /** A sensor: on the pipe at {@code at}, or on the vessel {@code unit}. */
+    record Probe(String name, Sensor.Kind kind, @Nullable BlockPos at, @Nullable String unit) {}
+
+    /** An example's rig in pad cells (x west to east from 0 to 8, z north to south from 0 to 11, y up from the pad's ground). */
+    record Plan(ControlYard.Example example, List<Unit> units, List<Line> lines, List<Fitting> fittings, List<Probe> probes, @Nullable BlockPos box,
+                @Nullable BlockPos beacon, List<BlockPos> joins) {
+        Unit unit(String name) {
+            for (var u : units) if (u.name.equals(name)) return u;
+            throw new IllegalArgumentException(name);
+        }
+
+        Fitting fitting(String name) {
+            for (var f : fittings) if (f.name.equals(name)) return f;
+            throw new IllegalArgumentException(name);
+        }
+    }
+
+    /** {@code n} cells from {@code from} along {@code d}, {@code from} first. */
+    static List<BlockPos> run(BlockPos from, Direction d, int n) {
+        var out = new ArrayList<BlockPos>();
+        for (int k = 0; k < n; k++) out.add(from.relative(d, k));
+        return out;
+    }
+
+    static BlockPos cell(int x, int y, int z) {
+        return new BlockPos(x, y, z);
+    }
+
+    @SafeVarargs
+    static List<BlockPos> cells(List<BlockPos>... parts) {
+        var out = new ArrayList<BlockPos>();
+        for (var p : parts) out.addAll(p);
+        return out;
+    }
+
+    /** The controller box's and the station's cells: the box beside the station, its front south. */
+    static final BlockPos BOX = cell(3, 0, 10);
+
+    /** The plan of {@code example}. */
+    static Plan plan(ControlYard.Example example) {
+        return switch (example) {
+            case LEVEL_HOLD -> levelHold();
+            case PRESSURE_HOLD -> pressureHold();
+            case HIGH_LEVEL_CUTOFF -> highLevelCutoff();
+            case FILL_AND_DRAIN -> fillAndDrain();
+            default -> null;
+        };
+    }
+
+    /**
+     * 1. Level hold: the lying drum at (4, 0, 4); water at 3 bar into its west side through a flow valve at 5 kg/s; its liquid out
+     * north through the outlet valve, whose own controller holds the level at 50 %, to a void at 1 atm; its vapour up to a void.
+     */
+    static Plan levelHold() {
+        var drum = new Unit("drum", LYING, cell(4, 0, 4));
+        var feedFront = drum.front(Role.SIDE);
+        var feed = run(feedFront, Direction.WEST, 3);
+        var out = run(drum.front(Role.LIQUID_OUTLET), Direction.NORTH, 3);
+        var vent = run(drum.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
+        return new Plan(ControlYard.Example.LEVEL_HOLD, List.of(drum),
+                List.of(new Line("feed", feed, null, new End(feedFront.west(3), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
+                        new Line("outlet", out, null, new End(out.getLast().north(), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE),
+                        new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_LARGE)),
+                List.of(new Fitting(feed.get(1), FittingKind.FLOW_VALVE, Direction.EAST, "feed", 5),
+                        new Fitting(out.get(1), FittingKind.FLOW_VALVE, Direction.NORTH, "outlet", 0, false)),
+                List.of(new Probe("level", Sensor.Kind.LEVEL, null, "drum")), null, null, List.of());
+    }
+
+    /**
+     * 2. Pressure hold: the standing drum at (4, 0, 5) of nitrogen; nitrogen at 5 bar into its side through a flow valve at
+     * 0.05 kg/s; its gas out of the top through the outlet valve, whose own controller holds 2 bar, to a void at 1 atm. The
+     * pressure probe on the first pipe of the gas line, below the valve.
+     */
+    static Plan pressureHold() {
+        var drum = new Unit("drum", STANDING, cell(4, 0, 5));
+        var feedFront = drum.front(Role.SIDE);
+        var feed = run(feedFront, Direction.WEST, 3);
+        var gas = run(drum.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
+        return new Plan(ControlYard.Example.PRESSURE_HOLD, List.of(drum),
+                List.of(new Line("feed", feed, null, new End(feedFront.west(3), true, Fluid.NITROGEN, NITROGEN_SUPPLY), BORE_SMALL),
+                        new Line("outlet", gas, null, new End(gas.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_SMALL)),
+                List.of(new Fitting(feed.get(1), FittingKind.FLOW_VALVE, Direction.EAST, "feed", .05),
+                        new Fitting(gas.get(1), FittingKind.FLOW_VALVE, Direction.UP, "outlet", 0, false)),
+                List.of(new Probe("pressure", Sensor.Kind.PRESSURE, gas.getFirst(), null)), null, null, List.of());
+    }
+
+    /** The standing drum of examples 3 and 8 at (6, 0, 6): its side inlet faces west at x 5, its bottom outlet north at z 5. */
+    static Unit tank() {
+        return new Unit("tank", STANDING, cell(6, 0, 6));
+    }
+
+    /**
+     * 3. High-level cutoff: water at 3 bar through an automated shutoff valve, then a flow valve at 5 kg/s, into the tank; its
+     * liquid out north through a flow valve at 2 kg/s to a void; a vent up to a void. A level meter and an alarm beacon; the
+     * cutoff program (90 %, band 2 %) and an alarm "HIGH LEVEL" on the box; the beacon on any alarm.
+     */
+    static Plan highLevelCutoff() {
+        var tank = tank();
+        var feedFront = tank.front(Role.SIDE);
+        var feed = run(feedFront, Direction.WEST, 5);
+        var drain = run(tank.front(Role.LIQUID_OUTLET), Direction.NORTH, 3);
+        var vent = run(tank.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
+        return new Plan(ControlYard.Example.HIGH_LEVEL_CUTOFF, List.of(tank),
+                List.of(new Line("feed", feed, null, new End(feedFront.west(5), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
+                        new Line("drain", drain, null, new End(drain.getLast().north(), false, Fluid.WATER, ATMOSPHERE), BORE_SMALL),
+                        new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_LARGE)),
+                List.of(new Fitting(feed.get(1), FittingKind.FLOW_VALVE, Direction.EAST, "feed", 5),
+                        new Fitting(feed.get(3), FittingKind.SHUTOFF, Direction.EAST, "cutoff", 0),
+                        new Fitting(drain.get(1), FittingKind.FLOW_VALVE, Direction.NORTH, "drain", 2)),
+                List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank")), BOX, cell(5, 0, 10), List.of());
+    }
+
+    /**
+     * 8. Fill and drain cycle: water at 3 bar through a shutoff and a flow valve at 4 kg/s into the tank; its liquid out north
+     * through a shutoff and a flow valve at 4 kg/s to a void; a vent. The box's program: above 80 % sets a latch, below 20 %
+     * resets it; the latch opens the drain and, through a Not, shuts the feed.
+     */
+    static Plan fillAndDrain() {
+        var tank = tank();
+        var feedFront = tank.front(Role.SIDE);
+        var feed = run(feedFront, Direction.WEST, 5);
+        var drain = run(tank.front(Role.LIQUID_OUTLET), Direction.NORTH, 5);
+        var vent = run(tank.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
+        return new Plan(ControlYard.Example.FILL_AND_DRAIN, List.of(tank),
+                List.of(new Line("feed", feed, null, new End(feedFront.west(5), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
+                        new Line("drain", drain, null, new End(drain.getLast().north(), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE),
+                        new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_LARGE)),
+                List.of(new Fitting(feed.get(1), FittingKind.FLOW_VALVE, Direction.EAST, "feed", 4),
+                        new Fitting(feed.get(3), FittingKind.SHUTOFF, Direction.EAST, "feed shutoff", 0),
+                        new Fitting(drain.get(1), FittingKind.SHUTOFF, Direction.NORTH, "drain shutoff", 0),
+                        new Fitting(drain.get(3), FittingKind.FLOW_VALVE, Direction.NORTH, "drain", 4)),
+                List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank")), BOX, null, List.of());
+    }
+
+    // ---- the world ---------------------------------------------------------------------------------------------------
+
+    /** The examples of {@code layout} built, their jobs added to {@code jobs}; one example's fault leaves the others standing. */
+    static void build(ServerLevel level, ControlYard.Layout layout, List<ControlYard.Job> jobs) {
+        for (var pad : layout.pads()) {
+            var plan = plan(pad.example());
+            if (plan == null) continue;
+            try {
+                jobs.add(new Rig(level, pad, plan));
+            } catch (RuntimeException failure) {
+                IChemE.LOGGER.error("control_yard example={} failed; the rest of the yard goes on", pad.example().number, failure);
+            }
+        }
+    }
+
+    private enum Phase { COMMIT, FIT, PORTS, FACTS, WATCH }
+
+    /** An example built and set going: its blocks placed at once, then one phase a tick as the engine answers. */
+    static final class Rig implements ControlYard.Job {
+        final ControlYard.Pad pad;
+        final Plan plan;
+        final PlantBuilder plant;
+        final Map<String, Vessel> vessels = new LinkedHashMap<>();
+        /** Each fitting's and end's fluid id, by its world position. */
+        final Map<BlockPos, Long> devices = new LinkedHashMap<>();
+        /** The readings by name: the sensors fitted and the flow valves' own meters. */
+        final Map<String, UUID> readings = new LinkedHashMap<>();
+        final ControlPanelBlockEntity station;
+        final @Nullable ControlPanelBlockEntity box;
+        final @Nullable AlarmBeaconBlockEntity beacon;
+        private Phase phase = Phase.COMMIT;
+        private int waited;
+        /** Example 6: the online tick its program is switched on at, once its hot tank holds 60 %. */
+        boolean switchedOn;
+
+        Rig(ServerLevel level, ControlYard.Pad pad, Plan plan) {
+            this.pad = pad;
+            this.plan = plan;
+            var low = pad.at(0, 0, 0);
+            plant = new PlantBuilder(level, low, BlockPos.ZERO, new BlockPos(ControlYard.PAD_WIDTH - 1, ControlYard.HEIGHT, ControlYard.PAD_DEPTH - 1));
+            for (var u : plan.units) vessels.put(u.name, plant.place(u.shape, u.at.getX(), u.at.getY(), u.at.getZ()));
+            for (var line : plan.lines) {
+                for (var at : line.pipes) plant.pipe(world(at));
+                for (var end : new End[] {line.start, line.finish}) if (end != null) end(end);
+            }
+            for (var line : plan.lines) {
+                long id = id(line.pipes.getFirst());
+                if (plant.world.resizeLine(id, line.bore, d -> PipeSizes.MAX_BORE) <= 0)
+                    IChemE.LOGGER.warn("control_yard example={} line={}: the bore {} m was refused", plan.example.number, line.name, line.bore);
+            }
+            for (var f : plan.fittings) fitting(f);
+            station = YardKit.panel(plant, pad.station(), Direction.SOUTH, true);
+            YardKit.wall(plant, pad.wall(), ControlYard.PAD_WALL_COLUMNS, ControlYard.PAD_WALL_ROWS, Direction.SOUTH);
+            box = plan.box == null ? null : YardKit.panel(plant, world(plan.box), Direction.SOUTH, false);
+            if (plan.beacon != null) {
+                var at = world(plan.beacon);
+                level.setBlock(at, ModBlocks.ALARM_BEACON.get().defaultBlockState().setValue(AlarmBeaconBlock.FACING, Direction.UP), net.minecraft.world.level.block.Block.UPDATE_ALL);
+                beacon = (AlarmBeaconBlockEntity) level.getBlockEntity(at);
+                plant.world.controls().loaded(beacon);
+                plant.devices.add(at);
+            } else beacon = null;
+            IChemE.LOGGER.info("control_yard example={} placed at {}", plan.example.number, low.toShortString());
+        }
+
+        @Override
+        public String name() {
+            return "example " + plan.example.number;
+        }
+
+        BlockPos world(BlockPos cell) {
+            return pad.at(cell.getX(), cell.getY(), cell.getZ());
+        }
+
+        long id(BlockPos cell) {
+            var at = world(cell);
+            return plant.world.at(plant.position(at)).orElseThrow(() -> new IllegalStateException("Nothing registered at " + at.toShortString())).device().id();
+        }
+
+        private void end(End end) {
+            var at = world(end.at);
+            var block = end.supply ? ModBlocks.FLUID_GENERATOR.get() : ModBlocks.FLUID_VOID.get();
+            plant.level.setBlock(at, block.defaultBlockState(), net.minecraft.world.level.block.Block.UPDATE_ALL);
+            plant.devices.add(at);
+            long id = id(end.at);
+            devices.put(at, id);
+            var catalog = MaterialRuntime.active();
+            var fluid = end.fluid == Fluid.NITROGEN ? FluidDeviceSpec.nitrogen(catalog).composition() : FluidDeviceSpec.water(catalog).composition();
+            var spec = new FluidDeviceSpec(1, end.fluid == Fluid.HOT_WATER ? HOT : COLD, end.pressure, fluid);
+            if (end.supply) PlantBuilder.charge(plant.world, id, spec);
+            else {
+                var r = plant.world.registrations().get(id);
+                plant.world.edit(id, r.revision(), r.device(), spec);
+            }
+        }
+
+        /** A fitting placed as the fitting item places one: the block's state, the queued install. */
+        private void fitting(Fitting f) {
+            var at = world(f.at);
+            var level = plant.level;
+            var state = level.getBlockState(at).setValue(FluidDeviceBlock.FACING, f.outlet);
+            state = switch (f.kind) {
+                case FLOW_VALVE -> state.setValue(FluidDeviceBlock.PRESSURE_CONTROL, true);
+                case SHUTOFF -> state.setValue(FluidDeviceBlock.SHUTOFF, FluidDeviceBlock.Shutoff.ACTUATED);
+                case HAND_VALVE -> state.setValue(FluidDeviceBlock.SHUTOFF, FluidDeviceBlock.Shutoff.OPEN);
+                case FILTER -> state.setValue(FluidDeviceBlock.INLINE_FILTER, true);
+            };
+            level.setBlock(at, FluidDeviceBlock.connectedState(state, level, at), net.minecraft.world.level.block.Block.UPDATE_ALL);
+            long id = id(f.at);
+            var axis = PhysicalFluidTopology.Direction.valueOf(f.outlet.name());
+            var world = plant.world;
+            boolean ok = switch (f.kind) {
+                case FLOW_VALVE -> world.installPipePressureValve(id, axis);
+                case SHUTOFF -> world.installPipeActuatedValve(id, axis);
+                case HAND_VALVE -> world.installPipeValve(id, axis, PhysicalFluidTopology.Cutoff.OPEN);
+                case FILTER -> world.installPipeFilter(id, axis);
+            };
+            if (!ok) throw new IllegalStateException("The " + f.name + " fitting at " + at.toShortString() + " did not install");
+            devices.put(at, id);
+        }
+
+        static Instrument.Type type(FittingKind kind) {
+            return switch (kind) {
+                case FLOW_VALVE -> Instrument.Type.PRESSURE_VALVE;
+                case SHUTOFF -> Instrument.Type.ACTUATED_VALVE;
+                case HAND_VALVE -> Instrument.Type.SHUTOFF;
+                case FILTER -> Instrument.Type.FILTER;
+            };
+        }
+
+        @Override
+        public boolean step() {
+            var world = plant.world;
+            switch (phase) {
+                case COMMIT -> {
+                    if (!committed()) {
+                        if (waited++ < PATIENCE) return false;
+                        throw new IllegalStateException("The example's fittings did not commit in " + PATIENCE + " ticks");
+                    }
+                    waited = 0;
+                    phase = Phase.FIT;
+                }
+                case FIT -> {
+                    for (var f : plan.fittings) {
+                        long id = devices.get(world(f.at));
+                        world.instruments().legacyInstalled(id, type(f.kind));
+                        if (plant.level.getBlockEntity(world(f.at)) instanceof FluidDeviceBlockEntity e) e.refreshGeometry(e.bore(), true);
+                        if (f.meter) flowValve(f, id);
+                    }
+                    for (var p : plan.probes) {
+                        var host = p.unit != null ? vessels.get(p.unit).controller() : world(p.at);
+                        var id = YardKit.fit(plant, host, p.kind, "example " + plan.example.number + " " + p.name);
+                        if (id != null) readings.put(p.name, id);
+                    }
+                    phase = Phase.PORTS;
+                }
+                case PORTS -> {
+                    var ports = ports();
+                    if (ports.contains(null) && waited++ < PATIENCE) return false;
+                    var bound = YardKit.present(ports);
+                    if (bound.size() < ports.size())
+                        IChemE.LOGGER.warn("control_yard example={}: {} of {} sockets bound; cabling those", plan.example.number, bound.size(), ports.size());
+                    YardKit.cable(plant, bound, "example " + plan.example.number);
+                    waited = 0;
+                    phase = Phase.FACTS;
+                }
+                case FACTS -> {
+                    var wall = YardKit.wallRecord(plant, pad.wall());
+                    if (wall == null) {
+                        if (waited++ < PATIENCE) return false;
+                        throw new IllegalStateException("The example's wall formed no record");
+                    }
+                    facts(wall);
+                    phase = Phase.WATCH;
+                }
+                case WATCH -> {
+                    return watch();
+                }
+            }
+            return false;
+        }
+
+        /** Whether every fitting's valve, shutoff or filter has committed, and every vessel's level view is published. */
+        private boolean committed() {
+            var world = plant.world;
+            for (var f : plan.fittings) {
+                var d = world.committedDevice(devices.get(world(f.at)));
+                if (d.isEmpty()) return false;
+                boolean done = switch (f.kind) {
+                    case FLOW_VALVE, SHUTOFF -> d.get().control() instanceof FlowControl.ControlValve;
+                    case HAND_VALVE -> d.get().cutoff() != PhysicalFluidTopology.Cutoff.NONE;
+                    case FILTER -> d.get().inlineFilter();
+                };
+                if (!done) return false;
+            }
+            for (var v : vessels.values()) {
+                var host = InstrumentHosts.at(plant.level, v.controller());
+                if (host == null || world.view(host.identity()).tank() == null) return false;
+            }
+            return true;
+        }
+
+        /** A flow valve's own flowmeter, then its set flow as its page's Apply sets it (a handle's valve: closed until its controller writes). */
+        private void flowValve(Fitting f, long id) {
+            var world = plant.world;
+            var meter = world.instruments().installLocalFlowmeter(id);
+            readings.put(f.name + " flow", meter);
+            if (f.setFlow <= 0) return;
+            var r = world.registrations().get(id);
+            var law = (FlowControl.ControlValve) r.device().control();
+            var next = ValveSignal.select(law, meter, Sensor.Kind.FLOW, FlowControl.ValveSource.MASS_FLOW, law.targetPressure(), f.setFlow, law.volumeTarget());
+            world.edit(id, r.revision(), r.device().withControl(next), r.spec());
+        }
+
+        /** The sockets the example cables: the station's, the wall's, the box's and the beacon's, the vessels', the fittings' and the probed pipes'. */
+        private List<@Nullable DataPort> ports() {
+            var out = new ArrayList<@Nullable DataPort>();
+            out.add(station.dataPort());
+            out.add(YardKit.port(plant, pad.wall()));
+            if (box != null) out.add(box.dataPort());
+            if (beacon != null) out.add(beacon.dataPort());
+            for (var v : vessels.values()) out.add(PlantBuilder.port(plant, v.origin(), CableMedium.DATA));
+            for (var f : plan.fittings) out.add(YardKit.port(plant, world(f.at)));
+            for (var p : plan.probes) if (p.at != null) out.add(YardKit.port(plant, world(p.at)));
+            return out;
+        }
+
+        long valve(String name) {
+            return devices.get(world(plan.fitting(name).at));
+        }
+
+        @Nullable UUID reading(String name) {
+            return readings.get(name);
+        }
+
+        /** The facts of section 4: the example's control, then the station's trends and arrangement and the wall's settings. */
+        private void facts(UUID wall) {
+            var world = plant.world;
+            var dimension = plant.level.dimension().location().toString();
+            switch (plan.example) {
+                case LEVEL_HOLD -> {
+                    var level = reading("level");
+                    if (level == null) throw new IllegalStateException("No level meter on the drum");
+                    var at = world(plan.fitting("outlet").at);
+                    YardKit.hosted(world, valve("outlet"), at, dimension,
+                            new ControlSettings("LIC-1", true, level, valve("outlet"), Sensor.Unit.HEIGHT_PERCENT, 50, ControlSettings.Action.OUTLET));
+                }
+                case PRESSURE_HOLD -> {
+                    var pressure = reading("pressure");
+                    if (pressure == null) throw new IllegalStateException("No pressure probe on the gas line");
+                    var at = world(plan.fitting("outlet").at);
+                    YardKit.hosted(world, valve("outlet"), at, dimension,
+                            new ControlSettings("PIC-2", true, pressure, valve("outlet"), Sensor.Unit.ABSOLUTE_PASCAL, 200_000, ControlSettings.Action.OUTLET));
+                }
+                case HIGH_LEVEL_CUTOFF -> {
+                    var draft = ProgramTemplates.of(ProgramTemplates.Template.CUTOFF, Map.of("level", reading("level")),
+                            Map.of("out", ControlOutput.of(valve("cutoff"), ControlOutput.Kind.VALVE_SWITCH)));
+                    draft = with(draft, new Block.Alarm("alarm", 2, "HIGH LEVEL"), 430, 100, new Wire("lat", 0, "alarm", 0));
+                    YardKit.program(world, box.identity(), programFacts(draft, true));
+                    var a = world.controls().facts().alarm(beacon.identity());
+                    world.controls().facts().alarm(a.edit(new AlarmSettings("HIGH LEVEL", true, AlarmSettings.Source.ANY_ALARM, null, Sensor.Unit.STATE,
+                            AlarmSettings.Comparison.ABOVE, 0)));
+                }
+                case FILL_AND_DRAIN -> YardKit.program(world, box.identity(), programFacts(cycle(reading("level"), valve("feed shutoff"), valve("drain shutoff")), true));
+                default -> {
+                }
+            }
+            var places = places();
+            var trends = new ArrayList<UUID>(readings.values());
+            YardKit.console(world, station.identity(), trends, places);
+            var layout = plan.example == ControlYard.Example.FILL_AND_DRAIN ? WallFacts.Layout.PANES : WallFacts.Layout.SHEET_READINGS;
+            YardKit.wallSettings(world, wall, layout, plan.example.title, trends, places);
+            IChemE.LOGGER.info("control_yard example={} station={} wall={} readings={}", plan.example.number, station.identity(), wall, readings.keySet());
+        }
+
+        /** The station's arrangement: the vessels, the fittings and the ends at their plan places. */
+        Map<String, ControlFacts.Place> places() {
+            var units = new ArrayList<BlockPos>();
+            for (var v : vessels.values()) units.add(v.origin());
+            var ids = new LinkedHashMap<Long, BlockPos>();
+            for (var e : devices.entrySet()) ids.put(e.getValue(), e.getKey());
+            return YardKit.arrange(YardKit.plan(units, ids));
+        }
+
+        /** Done, or (example 6) waiting for its hot tank to fill before its program is switched on. */
+        private boolean watch() {
+            return true;
+        }
+    }
+
+    // ---- programs ----------------------------------------------------------------------------------------------------
+
+    /** {@code draft} with {@code block} added at ({@code x}, {@code y}) and {@code wires} added. */
+    static ProgramDraft with(ProgramDraft draft, Block block, int x, int y, Wire... wires) {
+        var nodes = new ArrayList<>(draft.nodes());
+        nodes.add(new ProgramDraft.Node(block, x, y, null));
+        var all = new ArrayList<>(draft.wires());
+        all.addAll(List.of(wires));
+        return new ProgramDraft(draft.enabled(), nodes, all);
+    }
+
+    /** {@code draft} with a handle block {@code id} on {@code output} at ({@code x}, {@code y}) and {@code wires} added. */
+    static ProgramDraft withHandle(ProgramDraft draft, String id, ControlOutput output, int x, int y, Wire... wires) {
+        var nodes = new ArrayList<>(draft.nodes());
+        nodes.add(new ProgramDraft.Node(new Block.Handle(id, output.id(), Block.Handle.Fail.HOLD, 0), x, y, output));
+        var all = new ArrayList<>(draft.wires());
+        all.addAll(List.of(wires));
+        return new ProgramDraft(draft.enabled(), nodes, all);
+    }
+
+    /** {@code draft} with its constant or entry {@code id} set to {@code value}. */
+    static ProgramDraft set(ProgramDraft draft, String id, double value) {
+        var nodes = new ArrayList<ProgramDraft.Node>();
+        for (var n : draft.nodes()) {
+            var b = n.block();
+            if (b instanceof Block.Constant c && c.id().equals(id)) nodes.add(n.with(new Block.Constant(id, c.dimension(), value)));
+            else if (b instanceof Block.Entry e && e.id().equals(id)) nodes.add(n.with(new Block.Entry(id, e.dimension(), value)));
+            else nodes.add(n);
+        }
+        return new ProgramDraft(draft.enabled(), nodes, draft.wires());
+    }
+
+    /** The saved facts of {@code draft}, its run switch {@code enabled}. */
+    static ProgramFacts programFacts(ProgramDraft draft, boolean enabled) {
+        var places = new LinkedHashMap<String, ProgramFacts.Place>();
+        for (var e : draft.places().entrySet()) places.put(e.getKey(), new ProgramFacts.Place(e.getValue()[0], e.getValue()[1]));
+        return new ProgramFacts(enabled, draft.program(), places, draft.handles());
+    }
+
+    /**
+     * Example 8's program: the level above 80 % sets a latch, below 20 % resets it; the latch opens the drain's shutoff and,
+     * through a Not, shuts the feed's.
+     */
+    static ProgramDraft cycle(@Nullable UUID level, long feed, long drain) {
+        if (level == null) throw new IllegalStateException("No level meter on the tank");
+        var feedOut = ControlOutput.of(feed, ControlOutput.Kind.VALVE_SWITCH);
+        var drainOut = ControlOutput.of(drain, ControlOutput.Kind.VALVE_SWITCH);
+        var nodes = List.of(
+                new ProgramDraft.Node(new Block.Tag("level", level, Dimension.LEVEL_SHARE), 0, 30, null),
+                new ProgramDraft.Node(new Block.Constant("high", Dimension.LEVEL_SHARE, 80), 0, 0, null),
+                new ProgramDraft.Node(new Block.Constant("low", Dimension.LEVEL_SHARE, 20), 0, 70, null),
+                new ProgramDraft.Node(new Block.Compare("above", Block.Compare.Mode.ABOVE, 0, false), 120, 0, null),
+                new ProgramDraft.Node(new Block.Compare("below", Block.Compare.Mode.BELOW, 0, false), 120, 70, null),
+                new ProgramDraft.Node(new Block.Latch("lat"), 230, 30, null),
+                new ProgramDraft.Node(new Block.Handle("drain", drainOut.id(), Block.Handle.Fail.HOLD, 0), 340, 12, drainOut),
+                new ProgramDraft.Node(new Block.Not("inv"), 340, 70, null),
+                new ProgramDraft.Node(new Block.Handle("feed", feedOut.id(), Block.Handle.Fail.HOLD, 0), 440, 82, feedOut));
+        var wires = List.of(new Wire("level", 0, "above", 0), new Wire("high", 0, "above", 1), new Wire("level", 0, "below", 0), new Wire("low", 0, "below", 1),
+                new Wire("above", 0, "lat", 0), new Wire("below", 0, "lat", 1), new Wire("lat", 0, "drain", 0), new Wire("lat", 0, "inv", 0), new Wire("inv", 0, "feed", 0));
+        return new ProgramDraft(true, nodes, wires);
+    }
+
+    /** The program of {@code draft} for a check: its pure blocks and wires. */
+    static Program program(ProgramDraft draft) {
+        return draft.program();
+    }
+}

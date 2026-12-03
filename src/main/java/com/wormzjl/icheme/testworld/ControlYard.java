@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.Predicate;
 
@@ -257,41 +256,39 @@ public final class ControlYard {
     }
 
     /**
-     * The yard beside the plant {@code rig} built, its spawn at {@code spawn} and the simulator at {@code simulator}: placed by
-     * the place rule, its chunks held with the plant's in {@code flag} (released with them at the start's end), its blocks
-     * placed and its jobs begun. A fault is logged; the plant stands and starts.
+     * The yard beside the column test world's plant {@code rig}, its spawn at {@code spawn} and the simulator at
+     * {@code simulator}; the plant's start has ended once {@code flag} holds no chunk. A fault is logged; the plant stands and starts.
      */
     static void build(ServerLevel level, CrudeUnitPlant.Rig rig, ColumnTestWorld.Flag flag, BlockPos spawn, BlockPos simulator) {
-        build(level, rig, spawn, simulator, chunks -> hold(level, flag, chunks), () -> flag.chunks.length == 0);
+        build(level, rig, spawn, simulator, () -> flag.chunks.length == 0);
     }
 
     /**
-     * The yard for a GameTest: as the world builds it, its chunks held by the yard itself until its jobs end; {@code startEnded}
-     * is true once the plant's start has ended. The layout, or null where the build failed (logged).
+     * The yard beside the plant {@code rig} (the world's, or a GameTest's): placed by the place rule, its chunks held by the yard
+     * itself until its jobs end (the plant's start releases only the plant's), its blocks placed and its jobs begun;
+     * {@code startEnded} is true once the plant's start has ended. The layout, or null where the build failed (logged).
      */
     public static @Nullable Layout build(ServerLevel level, CrudeUnitPlant.Rig rig, BlockPos spawn, BlockPos simulator, BooleanSupplier startEnded) {
-        return build(level, rig, spawn, simulator, chunks -> keep(level, chunks), startEnded);
-    }
-
-    private static @Nullable Layout build(ServerLevel level, CrudeUnitPlant.Rig rig, BlockPos spawn, BlockPos simulator, Consumer<List<ChunkPos>> holder,
-                                          BooleanSupplier startEnded) {
         try {
             var plantBox = Box.of(rig.plant.low, rig.plant.high);
             var meets = meets(plantBox, simulator);
             var layout = place(spawn, yard -> meets.test(yard) || !CrudeUnitPlant.clear(level, yard.low(), new BlockPos(yard.x1(), yard.y0(), yard.z1()), yard.y0()));
-            holder.accept(layout.chunks());
+            keep(level, layout.chunks());
             var jobs = new ArrayList<Job>();
             for (var pad : layout.pads()) {
                 floor(level, pad.box());
                 sign(level, pad.sign(), pad.example().sign());
             }
             part(jobs, "monitoring station", () -> YardStation.build(rig, layout, startEnded));
+            ControlExamples.build(level, layout, jobs);
             IChemE.LOGGER.info("control_yard built shift={} station={} wall={} box={}..{} jobs={}", layout.shift(), layout.station().toShortString(),
                     layout.wall().toShortString(), layout.yard().low().toShortString(), layout.yard().high().toShortString(), jobs.size());
             if (!jobs.isEmpty()) running = jobs;
+            else letGo();
             return layout;
         } catch (RuntimeException failure) {
             IChemE.LOGGER.error("control_yard build failed; the plant stands", failure);
+            if (running == null) letGo();
             return null;
         }
     }
@@ -308,19 +305,6 @@ public final class ControlYard {
         } catch (RuntimeException failure) {
             IChemE.LOGGER.error("control_yard part={} failed; the rest of the yard goes on", name, failure);
         }
-    }
-
-    /** {@code chunks} held loaded with the plant's: added to the flag's kept chunks, which the start's end releases. */
-    private static void hold(ServerLevel level, ColumnTestWorld.Flag flag, List<ChunkPos> chunks) {
-        var kept = new LinkedHashSet<Long>();
-        for (long c : flag.chunks) kept.add(c);
-        for (var chunk : chunks) {
-            level.setChunkForced(chunk.x, chunk.z, true);
-            level.getChunk(chunk.x, chunk.z);
-            kept.add(chunk.toLong());
-        }
-        flag.chunks = kept.stream().mapToLong(Long::longValue).toArray();
-        flag.setDirty();
     }
 
     /** The pad's ground: its top block smooth stone, so the pad reads from the plant's side. */
