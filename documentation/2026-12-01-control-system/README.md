@@ -1519,6 +1519,15 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   batch; no git-ignored file is tracked. Left: the performance thread's cabin heater rig fix with its short yard
   run, the final lane, the timed pairs with the machine alone, the version line (0.39.0, the owner's word) and the
   merge to `main`.
+- 2026-12-03, 16:48: three GameTests of the final lane at `0f7b11469` fixed (wall thread; the batch head merged first).
+  Display wall: each test counted every wall in the dimension and the five start in one tick, so the refused-join
+  test's two walls failed the split and gap tests (*read*); each now counts the walls on its own pad and removes its
+  panels (`e0998f050`). Console open: its console cell held the barrier shell the GameTest framework builds round
+  its one-cell template, so a player's placement was refused (*measured*: `minecraft:barrier`), and its edit set a
+  mass flow on a valve with no sensor selected, which `ValveSignal.select` acknowledges and leaves at its old target
+  (*measured*: "Applied", 1.0 kg/s); the console stands at (2, 2, 2) and the edit selects a flowmeter fitted on the
+  valve (`41c36834e`). `-PfluidGameTestBatches` runs named fluid batches alone (`fcf1e9819`). *Measured*: the
+  display-wall and console-open batches, 6 tests, pass together in a fresh world; production code unchanged.
 
 ## Code areas (to change)
 
