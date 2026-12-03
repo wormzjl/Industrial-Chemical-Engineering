@@ -145,7 +145,7 @@
     },
     {
       "id": "control",
-      "photos": [ "simulator" ],
+      "photos": [ "control_old", "control_now" ],
       "steps": [
         { "id": "loop", "media": "card:control_loop" },
         { "id": "valve", "check": "server", "criterion": "control_state" },
