@@ -20,20 +20,19 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
 
 /**
  * The yard's monitoring station for the crude unit (brief 21, section 3): a Control station and a display wall of 7 by 4 panels,
  * cabled to the plant's data network; sensors fitted on the plant, read only; no controller, no loop, no handle write on the
  * plant. The station, the wall and the sensors come at the build, before the plant's start takes its first step: a flowmeter's
  * tap observes and changes no equation, but its fit queues its host again, so its island compiles once before the crude unit
- * runs, not in the middle of a running plant. The cable waits until the start has laid its own power and data cables
- * ({@code PlantBuilder.lay}, which replaces a cable already in a cell; all in its drive step, {@link
- * ColumnTestWorld.Start#laidCables}), so a cable laid first could make the start fail or be cut by it. Then the station's
- * arrangement and trends and the wall's settings are written, while the plant fills and warms.
+ * runs, not in the middle of a running plant. The cable is laid once the sockets bind, whether or not the plant's start
+ * runs: the start's own cables ({@code PlantBuilder.lay}) run through free cells and join a data cable they meet, and the
+ * cells where its motors' power cables end are kept free of this cable ({@link #startPowerEnds}), the one place a power cable
+ * would replace it. Then the station's arrangement and trends and the wall's settings are written.
  */
 final class YardStation implements ControlYard.Job {
-    /** Online ticks the station waits for its sockets once the plant's start has laid its cables, then cables what is bound. */
+    /** Online ticks the station waits for its sockets to bind, then cables what is bound. */
     static final int PATIENCE = 600;
     /** The readings, in the wall's order: the sensors' names (the log's; a sensor holds no name) and the column's and desalter's channels. */
     static final String CRUDE_FEED = "Crude feed", HEATER_OUTLET = "Heater outlet", COLUMN_TOP = "Column top", COLUMN_DP = "Column differential pressure",
@@ -43,19 +42,18 @@ final class YardStation implements ControlYard.Job {
     static final List<String> TRENDS = List.of(CRUDE_FEED, HEATER_OUTLET, COLUMN_TOP);
     static final String TITLE = "CRUDE UNIT";
 
-    private enum Phase { START, PORTS, FACTS }
+    private enum Phase { PORTS, FACTS }
 
     final CrudeUnitPlant.Rig rig;
     final ControlYard.Layout layout;
-    /** True once the plant's start has laid its own cables ({@link ColumnTestWorld.Start#laidCables}). */
-    final BooleanSupplier startCabled;
     /** The cable's box: the plant's and the yard's. */
     final PlantBuilder site;
     final ControlPanelBlockEntity station;
     /** The readings found, by name, in the order fitted. */
     final Map<String, UUID> readings = new LinkedHashMap<>();
     private final List<BlockPos> hosts = new ArrayList<>();
-    private Phase phase = Phase.START;
+    private Phase phase = Phase.PORTS;
+    private boolean held;
     private int waited;
     /** Whether the station has cabled (its ports phase is over). */
     boolean cabled() {
@@ -65,16 +63,15 @@ final class YardStation implements ControlYard.Job {
     /** The sockets still unbound when the station cabled, by name (the log's); empty until then and where all bound. */
     final List<String> unbound = new ArrayList<>();
 
-    private YardStation(CrudeUnitPlant.Rig rig, ControlYard.Layout layout, BooleanSupplier startCabled, PlantBuilder site, ControlPanelBlockEntity station) {
+    private YardStation(CrudeUnitPlant.Rig rig, ControlYard.Layout layout, PlantBuilder site, ControlPanelBlockEntity station) {
         this.rig = rig;
         this.layout = layout;
-        this.startCabled = startCabled;
         this.site = site;
         this.station = station;
     }
 
     /** The station and the wall placed beside the plant {@code rig} as {@code layout} says; the job that cables and sets them. */
-    static YardStation build(CrudeUnitPlant.Rig rig, ControlYard.Layout layout, BooleanSupplier startCabled) {
+    static YardStation build(CrudeUnitPlant.Rig rig, ControlYard.Layout layout) {
         var plant = rig.plant;
         var low = new BlockPos(Math.min(plant.low.getX(), layout.yard().x0()), plant.base.getY(), Math.min(plant.low.getZ(), layout.yard().z0()));
         var high = new BlockPos(Math.max(plant.high.getX(), layout.yard().x1()), Math.max(plant.high.getY(), layout.yard().y1()), Math.max(plant.high.getZ(), layout.yard().z1()));
@@ -92,7 +89,7 @@ final class YardStation implements ControlYard.Job {
                 for (int dy = 1; dy < ControlYard.WALL_BASE + ControlYard.WALL_ROWS; dy++) site.reserved.add(new BlockPos(ground.getX() + c, ground.getY() + dy, z));
         var station = YardKit.panel(site, layout.station(), Direction.SOUTH, true);
         YardKit.wall(site, layout.wall(), ControlYard.WALL_COLUMNS, ControlYard.WALL_ROWS, Direction.SOUTH);
-        var job = new YardStation(rig, layout, startCabled, site, station);
+        var job = new YardStation(rig, layout, site, station);
         job.fit();
         return job;
     }
@@ -105,19 +102,18 @@ final class YardStation implements ControlYard.Job {
     @Override
     public boolean step() {
         switch (phase) {
-            case START -> {
-                // Past the start's drive step, or any end of it, done or stopped.
-                if (!startCabled.getAsBoolean()) return false;
-                // Held while the station cables (the start's hold may already be released): the plant's units bind their sockets on load.
-                ControlYard.keep(rig.plant.level, rig.plant.chunks());
-                ControlYard.keep(rig.plant.level, layout.chunks());
-                phase = Phase.PORTS;
-                return false;
-            }
             case PORTS -> {
+                if (!held) {
+                    // Held while the station cables, whatever the plant's start does: its units bind their sockets on load.
+                    ControlYard.keep(rig.plant.level, rig.plant.chunks());
+                    ControlYard.keep(rig.plant.level, layout.chunks());
+                    held = true;
+                }
                 var ports = ports();
-                boolean all = ports.stream().allMatch(p -> p != null);
+                var ends = startPowerEnds();
+                boolean all = ports.stream().allMatch(p -> p != null) && ends.stream().allMatch(e -> e != null);
                 if (!all && waited++ < PATIENCE) return false;
+                for (var end : ends) if (end != null) site.reserved.add(end);
                 var bound = YardKit.present(ports);
                 if (bound.size() < ports.size()) {
                     var names = names();
@@ -140,6 +136,21 @@ final class YardStation implements ControlYard.Job {
             }
         }
         return true;
+    }
+
+    /**
+     * The cells where the plant's start ends its motors' power cables ({@link CrudeUnitPlant.Rig#motorsWired}: each motor's
+     * power socket), null where not yet bound; empty where the start lays none. A power cable laid into a cell holding this
+     * data cable would replace it; the start's data cable joins it ({@code PlantBuilder.lay}).
+     */
+    private List<@Nullable BlockPos> startPowerEnds() {
+        var out = new ArrayList<@Nullable BlockPos>();
+        if (rig.motorSources.isEmpty()) return out;
+        for (var motor : rig.motors) {
+            var port = PlantBuilder.port(rig.plant, motor.origin(), CableMedium.POWER);
+            out.add(port == null ? null : port.cell());
+        }
+        return out;
     }
 
     /** The sensors of section 3 fitted where a mount takes them, at the build (the channels are found on their sockets later). */

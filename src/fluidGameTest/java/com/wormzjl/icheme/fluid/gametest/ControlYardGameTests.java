@@ -54,8 +54,8 @@ public final class ControlYardGameTests {
         }, true);
         ColumnTestWorld.begin(start);
         var spawn = ColumnTestWorld.spawnPosition(rig.plant);
-        // As the preset builds it: the station cables once the start has laid its own cables, while the plant fills.
-        var layout = ControlYard.build(level, rig, spawn, spawn.offset(2, 0, 2), start::laidCables);
+        // As the preset builds it: the station cables as soon as its sockets bind, beside the running start.
+        var layout = ControlYard.build(level, rig, spawn, spawn.offset(2, 0, 2));
         helper.assertTrue(layout != null, "The yard was not built (see the log)");
         // A test still running near its timeout stops the yard's jobs and lets the plant's and the yard's chunks go.
         helper.onEachTick(() -> {
@@ -65,7 +65,7 @@ public final class ControlYardGameTests {
         });
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(ended[0], "Waiting for the column test world's start: " + start.state()))
-                // The station cabled during the start: every plant socket it lists bound (named where not), and the start still ended done.
+                // The station cabled beside the start: every plant socket it lists bound (named where not), and the start still ended done.
                 .thenWaitUntil(() -> helper.assertFalse(ControlYard.busy(), "Waiting for the yard's jobs"))
                 .thenExecute(() -> {
                     var unbound = ControlYard.stationUnbound();
