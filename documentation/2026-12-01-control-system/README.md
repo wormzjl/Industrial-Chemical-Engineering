@@ -1371,6 +1371,27 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - 2026-12-03: the parent's review of brief 20's fixes: a joined record whose origin panel broke at the seam moves onto a
   free panel of its own rectangle (`67434e4bc`); the pads' west strip a walkway, every rig east of x 4, the box facing
   west (`6761b8224`). Tests: 40 picked classes, 335 tests, no failure.
+- 2026-12-03, 14:21: brief 21 (the test world's control yard) merged into the batch branch (`dbd72d5ae`; the merged
+  tree compiles: main, test and GameTest sources; no test ran on the merge; the thread's run, *read* in its report:
+  40 classes, 335 tests, 0 failures; its GameTests compiled only; **nothing of the yard has run in a world**). The
+  main thread checked the examples' hand calculation in `ControlExamples`' class comment (tank 1.047 m³; example 1:
+  522 kg to 50 % at 2 kg/s, 261 s; example 3: 988 kg to 90 % at a net 4 kg/s, 247 s; example 6: 623 kg to 60 % in
+  249 s, then 458 kg down to 20 % at a net 1.5 kg/s, 305 s, mix 46.2 °C; example 8: 705 kg each way at 5 kg/s, a
+  period of 282 s): the numbers hold. A read-only review of the yard's code runs on a subagent (Opus high); its
+  findings go to the wall thread. Decisions of the main thread (open to the owner's veto): the wall thread's layout
+  change accepted (the main thread's own layout put the Control station's 2.0 m monitor in the sight line: the main
+  wall stands on a base 4 blocks high, a pad's station stands at its south-west corner and the pad's west strip is
+  a walkway); in the runs that follow, the yard's and the wall's files stay with the wall thread and the plant and
+  the soak harness with the performance thread.
+- 2026-12-03, 14:21: the test world's start stops at its DRIVE step (*measured* by the performance thread on the
+  batch tip; on `main` too by *reading*, never run there: since the plant's motors went to FE power, `b21c35337`,
+  2026-12-01). Expected: a motor's data port binds at its own structure. The code binds only where a shell block
+  stands at the shaft unit's registered position, the corner of the structure's bounding box; for 64 motor shapes
+  and 4 pump shapes (*measured* on `ShapeRasterizer`, every size and heading) that corner holds no shell cell, so
+  the plant's two charge-pump motors never bind and `chargeDriven()` stays false. Decision of the main thread: one
+  reader for a shaft unit's shell, at its shaft end cell (a shaft leaves its casing there) where the measurement
+  over every kind, size and heading confirms it, else the corner first and then the shaft ends; saved unit
+  positions do not move. The performance thread builds it with a test over every shape and a world test.
 
 ## Code areas (to change)
 
