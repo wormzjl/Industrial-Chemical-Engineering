@@ -398,6 +398,8 @@ public final class EquipmentServices {
         if (anchor != null) {
             var on = fit.onSupport(anchor, front, carrier);
             if (on != null) return on;
+            on = roundSupport(fit, surface, anchor, front, carrier);
+            if (on != null) return on;
             if (preferred == null) preferred = anchor;
         }
         // A lying vessel in a narrow frame (its saddles' ends on the frame's sides): on a saddle's web, facing along the vessel.
@@ -432,6 +434,28 @@ public final class EquipmentServices {
         posted = fit.onPost(preferred, front);
         return posted != null ? posted : new Place(preferred, front, null);
     }
+
+    /**
+     * The case on another face of the member its anchor lies on (its other side, then its two flanks), where it holds the
+     * standard case and its glands' leads reach free cells ({@link Fit#ok}): turned round its support rather than posted
+     * off the equipment (owner, 2026-12-03, on the desalter: "it should be on the equipment").
+     */
+    private static Place roundSupport(Fit fit, ServiceSurface surface, double[] anchor, int front, Set<Material> carrier) {
+        var n0 = LineGeometry.step(front);
+        double[] inside = {anchor[0] - n0[0] * .05, anchor[1], anchor[2] - n0[2] * .05};
+        for (int f : new int[] {front ^ 1, front < 4 ? 5 : 3, front < 4 ? 4 : 2}) {
+            var n = LineGeometry.step(f);
+            var from = new double[] {inside[0] + n[0] * ROUND_REACH, inside[1], inside[2] + n[2] * ROUND_REACH};
+            var hit = nearest(surface, from, neg(n), carrier, ROUND_REACH + .05);
+            if (hit == null) continue;
+            var on = fit.onSupport(hit, f, carrier);
+            if (on != null) return on;
+        }
+        return null;
+    }
+
+    /** How far from its anchor a case turned round its support looks for the member's other faces, m. */
+    private static final double ROUND_REACH = 1.2;
 
     /** The rotating machines on the shaft trains: their case stands at their shaft end (batch 2026-12-01, case placement). */
     static boolean rotating(EquipmentShape.Kind kind) {
@@ -488,11 +512,14 @@ public final class EquipmentServices {
         return null;
     }
 
-    /** The search behind {@link #atShaftEnd} on {@code fit}'s ground: the column beside the shaft, then the next one out. */
+    /**
+     * The search behind {@link #atShaftEnd} on {@code fit}'s ground: the column beside the shaft, then the next ones out, to a
+     * large machine's base step beyond it (MotorDesign).
+     */
     private static Place shaftEnd(Fit fit, ServiceSurface surface, double[] face) {
         int side = driver(fit.north.kind()) ? 1 : -1, front = side > 0 ? 5 : 4, c = (int) Math.floor(face[0]);
         double end = face[2], reach = CASE_WIDTH / 2 + SOCKET_OUT;
-        for (int k = 1; k <= 3; k++) {
+        for (int k = 1; k <= 5; k++) {
             int col = c + side * k;
             // The gland as near the coupling face as its tip allows (its cable's first cell the one beyond the face,
             // DataPorts.create), then back along the machine up to two cells, its cable then running straight on beside the
@@ -708,7 +735,7 @@ public final class EquipmentServices {
                     parts.add(line);
                 }
                 // A lead that finds no free cell in reach ends on the structure's own cell, where no cable is laid.
-                if (!reached && north.kind() == EquipmentShape.Kind.DESALTER) return false;
+                if (!reached) return false;
             }
             for (var part : parts)
                 for (int i = 0; i < low.size(); i++)

@@ -572,9 +572,10 @@ public final class ShapeRasterizer {
      * The layout revisions of the two kinds no {@link UnitDesign} draws, a drum and a column, declared as a design's are
      * ({@link UnitDesign#layoutRevision()}): 1 when declared (batch 2026-11-13-codebase-review, E20), bumped by a change
      * of their box, shell or interior cells or nozzles at any size (2 and 3: the standard service case, K-A, batch
-     * 2026-12-01-equipment-visual-refinements).
+     * 2026-12-01-equipment-visual-refinements; drum 3: the service case turned round its support where its glands' cables
+     * reach free cells, batch 2026-12-03-performance-mod-compat).
      */
-    public static final int DRUM_LAYOUT_REVISION = 2, COLUMN_LAYOUT_REVISION = 3;
+    public static final int DRUM_LAYOUT_REVISION = 3, COLUMN_LAYOUT_REVISION = 3;
 
     /**
      * The declared revision of the layout the code places for {@code shape} (owner request 2026-10-18: a placed vessel
