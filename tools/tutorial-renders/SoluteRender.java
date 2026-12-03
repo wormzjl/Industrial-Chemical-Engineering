@@ -63,6 +63,10 @@ final class SoluteRender {
     }
 
     static void step(Path out, String step) throws Exception {
+        step(out, step, "solute-step-");
+    }
+
+    static void step(Path out, String step, String prefix) throws Exception {
         String chapter = step.substring(0, step.indexOf('/'));
         var images = new ArrayList<BufferedImage>();
         var titles = new ArrayList<String>();
@@ -73,7 +77,7 @@ final class SoluteRender {
             }));
             titles.add(s.title() + ": " + step + " current");
         }
-        HeatDiagramRender.grid(out.resolve("solute-step-" + step.replace('/', '-') + ".png"), titles, images);
+        HeatDiagramRender.grid(out.resolve(prefix + step.replace('/', '-') + ".png"), titles, images);
     }
 
     /** The contents card: nothing pressed, then each row pressed in turn (light, 464 by 254); the last state in all four frames. */
@@ -110,10 +114,14 @@ final class SoluteRender {
 
     /** Each new term's hover over its first use, as the guide shows it on the term's underline (the box is the render's, not the game's tooltip). */
     static void terms(Path out) throws Exception {
+        terms(out, TERMS, "solute-terms.png");
+    }
+
+    static void terms(Path out, List<String> terms, String file) throws Exception {
         var guide = GuideFile.load();
         var images = new ArrayList<BufferedImage>();
         var titles = new ArrayList<String>();
-        for (var term : TERMS) {
+        for (var term : terms) {
             String step = guide.terms().get(term);
             String chapter = step.substring(0, step.indexOf('/'));
             for (var s : List.of(SIZES.get(0), SIZES.get(3))) {
@@ -136,7 +144,7 @@ final class SoluteRender {
                 titles.add(s.title() + ": " + term + " (" + step + ")");
             }
         }
-        HeatDiagramRender.grid(out.resolve("solute-terms.png"), titles, images);
+        HeatDiagramRender.grid(out.resolve(file), titles, images);
     }
 
     static void tooltip(Canvas c, String text, int x, int y, int w, int h) {

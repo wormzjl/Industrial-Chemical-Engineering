@@ -1,0 +1,30 @@
+{
+  "parent": "icheme:tutorial/control/box",
+  "display": {
+    "icon": {
+      "id": "icheme:field_guide",
+      "count": 1
+    },
+    "title": {
+      "translate": "tutorial.icheme.advancement.control.program"
+    },
+    "description": {
+      "translate": "tutorial.icheme.advancement.control.program.description"
+    },
+    "show_toast": false,
+    "announce_to_chat": false
+  },
+  "criteria": {
+    "program": {
+      "trigger": "icheme:control_state",
+      "conditions": {
+        "program": true
+      }
+    }
+  },
+  "requirements": [
+    [
+      "program"
+    ]
+  ]
+}

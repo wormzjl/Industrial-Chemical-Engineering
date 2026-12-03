@@ -66,6 +66,10 @@ public final class GuideRender {
             SoluteRender.render(out);
             return;
         }
+        if (args.length > 1 && args[1].equals("control")) {
+            ControlRender.render(out);
+            return;
+        }
         if (args.length > 1 && args[1].equals("p6")) {
             CoverageRender.render(out);
             return;

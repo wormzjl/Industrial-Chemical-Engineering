@@ -208,7 +208,8 @@ public class GuideScreen extends Screen {
         var canvas = new GuiCanvas(g, font, left, top);
         g.pose().pushPose();
         g.pose().translate(left, top, 0);
-        page.draw(canvas, ClientConfig.skin(), offset, hover, cardView == null ? Card.State.of(0, 0) : cardView.state(Card.temperature(ClientConfig.temperature()), Card.massFlow(ClientConfig.flowTime())));
+        page.draw(canvas, ClientConfig.skin(), offset, hover, cardView == null ? Card.State.of(0, 0) : cardView.state(Card.temperature(ClientConfig.temperature()), Card.massFlow(ClientConfig.flowTime()),
+                new com.wormzjl.icheme.client.gui.control.ProgramUnits(ClientConfig.temperature(), ClientConfig.pressure(), ClientConfig.flowTime())));
         var e = page.equipment();
         if (e != null) {
             // Picture first: the page's own picture, built when the page first shows, drawn still over its frame.

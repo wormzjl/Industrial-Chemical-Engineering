@@ -24,6 +24,8 @@ public final class Cards {
         ALL.put(Balance.NAME, Balance::new);
         ALL.put(UnitMap.NAME, UnitMap::new);
         ALL.put(Limit.NAME, Limit::new);
+        ALL.put(ControlLoop.NAME, ControlLoop::new);
+        for (var name : ControlCase.NAMES) ALL.put(name, () -> new ControlCase(name));
     }
 
     private Cards() {

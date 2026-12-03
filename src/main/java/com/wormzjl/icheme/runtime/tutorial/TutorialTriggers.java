@@ -7,6 +7,7 @@ import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.tutorial.guide.AssemblyCondition;
 import com.wormzjl.icheme.science.tutorial.guide.ColumnCondition;
+import com.wormzjl.icheme.science.tutorial.guide.ControlCondition;
 import com.wormzjl.icheme.science.tutorial.guide.SheetCondition;
 import com.wormzjl.icheme.science.tutorial.guide.StillCondition;
 import net.minecraft.advancements.CriterionTrigger;
@@ -34,7 +35,8 @@ import java.util.Optional;
  * client sends them; the server reads the stored sheet's settings, a {@link SheetCondition}, and solves nothing);
  * {@code icheme:design_sent} where it stores what the player's Send to block sent. P5 stage B: {@code icheme:assembly_state}
  * and {@code icheme:column_state} where a column's assembly screen gets its view (the scheduled send to its open screen),
- * conditions an {@link AssemblyCondition} and a {@link ColumnCondition}. Each mirrors the game's
+ * conditions an {@link AssemblyCondition} and a {@link ColumnCondition}. Control system brief 19: {@code icheme:control_state}
+ * where a control view goes to one player ({@code ControlPanelMenu.send}), a {@link ControlCondition} per controller row. Each mirrors the game's
  * {@code ConstructBeaconTrigger}: an instance record with its optional player predicate and a record codec. No client
  * class: loads on a dedicated server.
  */
@@ -49,6 +51,7 @@ public final class TutorialTriggers {
     public static final DeferredHolder<CriterionTrigger<?>, Plain> DESIGN_SENT = TRIGGERS.register("design_sent", Plain::new);
     public static final DeferredHolder<CriterionTrigger<?>, AssemblyState> ASSEMBLY_STATE = TRIGGERS.register("assembly_state", AssemblyState::new);
     public static final DeferredHolder<CriterionTrigger<?>, ColumnState> COLUMN_STATE = TRIGGERS.register("column_state", ColumnState::new);
+    public static final DeferredHolder<CriterionTrigger<?>, ControlState> CONTROL_STATE = TRIGGERS.register("control_state", ControlState::new);
 
     private TutorialTriggers() {
     }
@@ -207,6 +210,45 @@ public final class TutorialTriggers {
 
             public ColumnCondition condition() {
                 return new ColumnCondition(phase, product);
+            }
+        }
+    }
+
+    /**
+     * A control view reached the player's open control screen (a box's, a Control station's, a device's own controller's; the
+     * scheduled publication and the replay at opening): each controller row it carries, its {@code status} and whether it holds a
+     * program (every row's {@code holdsProgram}; the shown box's row also carries the {@code program} itself). A read of the
+     * tag being sent: it wakes nothing, solves nothing and applies no queued event (brief 19).
+     */
+    public static void controlShown(ServerPlayer player, net.minecraft.nbt.CompoundTag view) {
+        var rows = view.getList("controllers", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for (int i = 0; i < rows.size(); i++) {
+            var row = rows.getCompound(i);
+            boolean program = row.getBoolean("holdsProgram") || row.contains("program", net.minecraft.nbt.Tag.TAG_COMPOUND);
+            CONTROL_STATE.get().trigger(player, row.getString("status"), program);
+        }
+    }
+
+    /** A controller as a control screen shows it: optionally one of the statuses named, optionally whether it holds a program. */
+    public static final class ControlState extends SimpleCriterionTrigger<ControlState.Instance> {
+        @Override
+        public Codec<Instance> codec() {
+            return Instance.CODEC;
+        }
+
+        public void trigger(ServerPlayer player, String status, boolean program) {
+            trigger(player, instance -> instance.condition().matches(status, program));
+        }
+
+        public record Instance(Optional<ContextAwarePredicate> player, Optional<List<String>> status, Optional<Boolean> program) implements SimpleCriterionTrigger.SimpleInstance {
+            public static final Codec<Instance> CODEC = RecordCodecBuilder.create(i -> i.group(
+                    EntityPredicate.ADVANCEMENT_CODEC.optionalFieldOf("player").forGetter(Instance::player),
+                    Codec.STRING.listOf().optionalFieldOf("status").forGetter(Instance::status),
+                    Codec.BOOL.optionalFieldOf("program").forGetter(Instance::program)
+            ).apply(i, Instance::new));
+
+            public ControlCondition condition() {
+                return new ControlCondition(status, program);
             }
         }
     }

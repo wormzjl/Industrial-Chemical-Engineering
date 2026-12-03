@@ -37,7 +37,13 @@ public final class PhotoAssets {
             // The prototype's focus x .8 of 1280 (1024) is (1024 - 712) / 568 = .55 of the crop.
             new Photo("still", "still.jpg", new int[]{712, 0, 568, 854}, .55, .6),
             new Photo("tower", "tower.jpg", null, .5, .35),
-            new Photo("simulator", "simulator.jpg", null, .45, .4),
+            // Control system brief 19: the control screens (Chiller plant SCADA system.jpg) moved from the simulator chapter;
+            // its original is not on this machine, so its PNG is kept as it is.
+            new Photo("control_now", "control_now.jpg", null, .45, .4),
+            // An older control room (Kozloduy, units 3 and 4): no person in it, so no crop; the focus on the panels.
+            new Photo("control_old", "control_old.jpg", null, .5, .35),
+            // DWSIM 2.0's flowsheet: the column and its named streams, no window frame, no property grid.
+            new Photo("simulator", "simulator.jpg", new int[]{385, 165, 500, 245}, .4, .5),
             new Photo("unit", "unit.jpg", null, .5, .3),
             new Photo("building", "building_b8.jpg", null, .4, .35),
             new Photo("start", "start.jpg", null, .3, .6));
@@ -61,16 +67,29 @@ public final class PhotoAssets {
         long total = 0;
         for (int i = 0; i < PHOTOS.size(); i++) {
             var p = PHOTOS.get(i);
-            var image = ImageIO.read(originals.resolve(p.file()).toFile());
-            if (p.crop() != null) image = image.getSubimage(p.crop()[0], p.crop()[1], p.crop()[2], p.crop()[3]);
-            var scaled = scale(image, SIDE);
-            var indexed = quantise(scaled, 256);
+            var original = originals.resolve(p.file());
             var file = out.resolve(p.id() + ".png");
-            write(indexed, file);
+            int w, h;
+            String note = "";
+            if (Files.isRegularFile(original)) {
+                var image = ImageIO.read(original.toFile());
+                if (p.crop() != null) image = image.getSubimage(p.crop()[0], p.crop()[1], p.crop()[2], p.crop()[3]);
+                var scaled = scale(image, SIDE);
+                var indexed = quantise(scaled, 256);
+                write(indexed, file);
+                w = indexed.getWidth();
+                h = indexed.getHeight();
+            } else if (Files.isRegularFile(file)) {
+                // Brief 19: an original no longer on this machine keeps the PNG written from it; its size is the PNG's.
+                var kept = ImageIO.read(file.toFile());
+                w = kept.getWidth();
+                h = kept.getHeight();
+                note = "  (kept: no original)";
+            } else throw new IllegalStateException(p.id() + ": neither its original " + original + " nor its PNG " + file);
             long bytes = Files.size(file);
             total += bytes;
-            System.out.printf(Locale.ROOT, "%-15s %4d x %4d  %7d bytes%n", p.id(), indexed.getWidth(), indexed.getHeight(), bytes);
-            json.append(String.format(Locale.ROOT, "  \"%s\": { \"w\": %d, \"h\": %d, \"fx\": %.2f, \"fy\": %.2f }%s%n", p.id(), indexed.getWidth(), indexed.getHeight(),
+            System.out.printf(Locale.ROOT, "%-15s %4d x %4d  %7d bytes%s%n", p.id(), w, h, bytes, note);
+            json.append(String.format(Locale.ROOT, "  \"%s\": { \"w\": %d, \"h\": %d, \"fx\": %.2f, \"fy\": %.2f }%s%n", p.id(), w, h,
                     p.fx(), p.fy(), i + 1 < PHOTOS.size() ? "," : ""));
         }
         json.append("}\n");
