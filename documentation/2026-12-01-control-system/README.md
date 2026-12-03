@@ -1193,6 +1193,16 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
     hold fixes; then merge preparation, the final lane and the merge to `main` (the owner's word given here; the
     version is still the owner's choice).
 - 2026-12-03: owner, on the version for the merge: **"Yes, 0.39.0"**.
+- 2026-12-03, 11:10: owner: **"i'll be afk for the next 5h, you should decide on your own, any issues can be discussed
+  after the merge"**. Taken: the main thread decides what it would have asked (each such decision gets a line here
+  and is open to the owner's veto after the merge); still not done without the owner: a push. Started in that turn,
+  on hold: the thread `control-perf` (Opus high), for brief 23 (`tmp/control-briefs/BRIEF-23.md`: the bench
+  `tools/control-bench/`, budgets, fixes that change no result or pixel done without asking, anything visible
+  reported) and brief 24 (`BRIEF-24.md`: the soak of `tools/column-soak/` run for one hour of game time on the test
+  world with the yard, its holds read physics first, one replay). Its step 0 (reading, no Gradle) started at once.
+  Decision of the main thread, open to veto: brief 23 includes **one client run** through the bridge (the fx-bench
+  method, no desktop input) for the GPU time of the wall, the console and a box's Program page, because a counting
+  canvas does not measure the GPU and nothing of the wall has been seen in a client.
 
 ## Code areas (to change)
 
