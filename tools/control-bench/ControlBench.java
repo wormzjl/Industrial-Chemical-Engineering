@@ -371,6 +371,29 @@ public final class ControlBench {
         timed("frame-" + page, () -> console.frame(c));
     }
 
+    /**
+     * One {@code WallPainter.paint} of a wall as {@code DisplayWallTextures} draws it (dark skin, 128 px a panel): {@code a},
+     * {@code b} and {@code c} the three layouts on an 8 by 5 wall, {@code small} layout A on a 4 by 2 wall; the crude unit
+     * example of sheet 20 with no alarm waiting ({@code WallSheets.view}, from the render tools' classes on the class path).
+     */
+    static void wallPaintPhase(String spec) throws Exception {
+        var layout = switch (spec) {
+            case "a", "small" -> com.wormzjl.icheme.runtime.control.WallFacts.Layout.SHEET_READINGS;
+            case "b" -> com.wormzjl.icheme.runtime.control.WallFacts.Layout.SHEET_CALLOUTS;
+            case "c" -> com.wormzjl.icheme.runtime.control.WallFacts.Layout.PANES;
+            default -> throw new IllegalArgumentException("wall:paint:" + spec + " (a, b, c or small)");
+        };
+        int cols = spec.equals("small") ? 4 : 8, rows = spec.equals("small") ? 2 : 5;
+        var make = Class.forName("WallSheets").getDeclaredMethod("view", com.wormzjl.icheme.runtime.control.WallFacts.Layout.class, boolean.class);
+        make.setAccessible(true);
+        var view = (com.wormzjl.icheme.client.gui.control.WallView) make.invoke(null, layout, false);
+        var one = new Counting();
+        com.wormzjl.icheme.client.gui.control.WallPainter.paint(one, PanelSkin.DARK, view, cols, rows, T);
+        say("wall paint %s, %d by %d panels (%d by %d px): %s", spec, cols, rows, cols * 128, rows * 128, one.line());
+        var c = new Counting();
+        timed("wall-paint-" + spec, () -> com.wormzjl.icheme.client.gui.control.WallPainter.paint(c, PanelSkin.DARK, view, cols, rows, T));
+    }
+
     public static void main(String[] args) throws Exception {
         String phase = args[0];
         OUT = Path.of(args[1]);
@@ -380,6 +403,10 @@ public final class ControlBench {
         String[] p = phase.split(":", 2);
         switch (p[0]) {
             case "frame" -> framePhase(p[1]);
+            case "wall" -> {
+                if (!p[1].startsWith("paint:")) throw new IllegalArgumentException("phase " + phase + ": wall:frame needs a client (README.md)");
+                wallPaintPhase(p[1].substring(6));
+            }
             // Written in step 1, after the batch branch's merge (briefs 19 to 22 bring the Wall page, WallPainter, the yard):
             // frame:loops|alarms|flowsheet|equipment|wall|control|program, wall:paint:<layout>, wall:frame, ram.
             default -> throw new IllegalArgumentException("phase " + phase + " (README.md lists what is written)");
