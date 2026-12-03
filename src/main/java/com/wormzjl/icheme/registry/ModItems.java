@@ -65,6 +65,7 @@ public final class ModItems {
     public static final DeferredItem<net.minecraft.world.item.BlockItem> LOCAL_CONTROLLER=ITEMS.registerSimpleBlockItem(ModBlocks.LOCAL_CONTROLLER);
     public static final DeferredItem<net.minecraft.world.item.BlockItem> DCS=ITEMS.registerSimpleBlockItem(ModBlocks.DCS);
     public static final DeferredItem<net.minecraft.world.item.BlockItem> POLLUTION_MONITOR=ITEMS.registerSimpleBlockItem(ModBlocks.POLLUTION_MONITOR);
+    public static final DeferredItem<net.minecraft.world.item.BlockItem> DISPLAY_PANEL=ITEMS.registerSimpleBlockItem(ModBlocks.DISPLAY_PANEL);
     public static final DeferredItem<BlockItem> FLUID_RESERVOIR=ITEMS.registerSimpleBlockItem("fluid_reservoir",ModBlocks.FLUID_RESERVOIR);
     public static final DeferredItem<BlockItem> FLUID_PIPE=ITEMS.registerSimpleBlockItem("fluid_pipe",ModBlocks.FLUID_PIPE);
     public static final DeferredItem<PipelineFittingItem> FLUID_PUMP=fitting("fluid_pump",Instrument.Type.PUMP);

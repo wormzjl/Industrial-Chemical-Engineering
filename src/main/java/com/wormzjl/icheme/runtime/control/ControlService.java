@@ -40,6 +40,8 @@ public final class ControlService {
     private final ControlPublication publication;
     /** The alarm beacons (batch 2026-11-15-fluid-interfaces, W9). */
     private final ControlAlarms alarms;
+    /** The display walls in the world (brief 20): their records follow the panels the players place and remove. */
+    private final DisplayWalls walls;
     /** A console's plotted readings' history (brief 11): state, never saved. */
     private final TrendStore trends = new TrendStore();
     private long driveRevision = -1;
@@ -185,6 +187,7 @@ public final class ControlService {
         // The alarms first (brief 15): the publication lists what they raise; their names are the publication's.
         alarms = new ControlAlarms(world::serverLevel, facts, hosts, law::raised, this::name);
         publication = new ControlPublication(world, facts, hosts, law::values, law::inForce, trends, alarms);
+        walls = new DisplayWalls(facts, this);
     }
 
     /**
@@ -379,7 +382,9 @@ public final class ControlService {
                         .filter(
                                 p ->
                                         // A built-in controller stands in its host's cell: never taken for a box (brief 7).
+                                        // A display wall's record is its panels', never a box's (brief 20).
                                         !p.hosted()
+                                                && !p.isWall()
                                                 && p.dimension().equals(dim)
                                                 && p.position().equals(box.getBlockPos()))
                         .findFirst()
@@ -418,6 +423,32 @@ public final class ControlService {
     /** A removed pollution monitor: its socket leaves the facts (a cable to it stays, unwired) and its channels the bus. */
     public void removeMonitor(long host) {
         if (hosts.monitor(host) || hosts.port(host) != null) hosts.removeHost(host);
+    }
+
+    /** Rule 3 of the display walls (brief 20): whether a panel facing {@code facing} at {@code cell} would join two walls. */
+    public boolean wallJoinsTwo(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos cell, net.minecraft.core.Direction facing) {
+        return walls.joinsTwo(level, cell, facing);
+    }
+
+    /** A display panel placed at {@code cell}: the wall rules applied around it at once (structural, no engine event). */
+    public void wallPlaced(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos cell) {
+        walls.placed(level, cell);
+    }
+
+    /** The display panel facing {@code facing} at {@code cell} removed: the wall rules applied around it at once. */
+    public void wallRemoved(
+            net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos cell, net.minecraft.core.Direction facing) {
+        walls.removed(level, cell, facing);
+    }
+
+    /** Wall record {@code id}'s check when a chunk of its rectangle loads (the re-alignment's turn; registry first). */
+    public void checkWall(net.minecraft.server.level.ServerLevel level, UUID id) {
+        walls.check(level, id);
+    }
+
+    /** A display panel's block entity loaded: it shows its record's place until its wall's check. */
+    public void wallLoaded(com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity panel) {
+        walls.loaded(panel);
     }
 
     public void removePanel(UUID id) {

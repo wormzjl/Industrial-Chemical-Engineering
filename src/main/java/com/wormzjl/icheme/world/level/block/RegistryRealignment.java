@@ -306,10 +306,11 @@ public final class RegistryRealignment {
 
     /**
      * Whether the realignment checks panel {@code panel}'s block: a box's or a console's, never a built-in controller's (brief 7),
-     * which has no block: its host's own check and removal govern it, and it is never held.
+     * which has no block: its host's own check and removal govern it, and it is never held; never a display wall's (brief 20),
+     * whose blocks are what the players placed: a missing panel is never set back, and its record follows what stands.
      */
     public static boolean realigns(com.wormzjl.icheme.runtime.control.ControlFacts.Panel panel) {
-        return panel != null && !panel.hosted();
+        return panel != null && !panel.hosted() && !panel.isWall();
     }
 
     /** Re-aligns the cell of controller or console {@code id} of {@code level}'s dimension to its facts (W5c C3). */
@@ -317,6 +318,11 @@ public final class RegistryRealignment {
         var facts = world.controls().facts();
         var panel = facts.panel(id);
         var port = facts.port(id);
+        if (panel != null && panel.isWall()) {
+            // A wall's chunk loaded: its rules run on what stands once its whole rectangle is loaded (rule 5 or 4).
+            world.controls().checkWall(level, id);
+            return Check.NONE;
+        }
         if (!realigns(panel) || port == null || !panel.dimension().equals(level.dimension().location().toString())) return Check.NONE;
         var at = panel.position();
         if (!level.hasChunkAt(at)) return Check.NONE;
