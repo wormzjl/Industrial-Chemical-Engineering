@@ -19,14 +19,14 @@ import java.util.function.DoubleUnaryOperator;
  * leaves a share read back under the same control standing (it seeds the step's start) and forecasts it for the first
  * step under a new one.</p>
  *
- * @param target   what it holds: nothing ({@link Target#MANUAL}: the manual effort holds), the outlet's temperature or the duty
- * @param value    the held value: K for an outlet temperature, W for a duty (the heat moved, whichever way); 0 in manual
+ * @param target   what it holds: nothing ({@link Target#MANUAL}: the manual effort holds), or the outlet's temperature
+ * @param value    the held value: K for an outlet temperature; 0 in manual
  * @param lowLimit the cooled outlet's lowest temperature, K, or 0 for none: a limit in every mode, not a target, against
  *                 ice, crystals and wax downstream
  * @param manual   the effort the player set, 0 to 1, which holds in manual
  */
 public record HeatControl(Target target,double value,double lowLimit,double manual) {
-    public enum Target { MANUAL, OUTLET_TEMPERATURE, DUTY }
+    public enum Target { MANUAL, OUTLET_TEMPERATURE }
     /** Why the planned effort stands where it does: at the target or the manual setting ({@code NONE}), at its lowest or highest
      * end short of the target, or held back by the low limit. */
     public enum Limit { NONE, LOWEST, HIGHEST, LOW_LIMIT }
@@ -55,7 +55,6 @@ public record HeatControl(Target target,double value,double lowLimit,double manu
         var setting=switch(target) {
             case MANUAL->new Setting(manual,Limit.NONE);
             case OUTLET_TEMPERATURE->reach(heat,sign,sign*((sign<0?curve.lowestEnthalpyAt(value):curve.enthalpyAt(value))-inlet)*mass,full);
-            case DUTY->reach(heat,sign,value,full);
         };
         if(sign<0&&lowLimit>0) {
             // The most heat the stream may give before its outlet reaches the limit; none for a stream that arrives below it.

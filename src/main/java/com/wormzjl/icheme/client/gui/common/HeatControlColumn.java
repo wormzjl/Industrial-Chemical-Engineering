@@ -17,7 +17,8 @@ import org.jetbrains.annotations.Nullable;
 /**
  * A heat side's controls, on its Overview under its readings (HEAT_GUI_PLAN.md section 2; batch 2026-11-28-old-gui-removal), as function groups of the GUI kit (batch
  * 2026-10-28-gui-toolkit, GUI_TOOLKIT_PLAN.md section 11): the side selector; Control, an Off and On switch (owner,
- * 2026-10-28: "a On/off switch plus a target duty mode and target temperature mode"); Target, what the controller holds;
+ * 2026-10-28: "a On/off switch"); Control mode, what an exchanger side's controller holds (owner, 2026-12-03: the other
+ * sides hold only their outlet temperature, with no such group);
  * Set point, or By hand while Off; and the actuator that acts now, with its effort and its lines. Plates name each group
  * in a word or two; the sentences are hovers. Built from the side's view, its applied control and the screen's drafts; no
  * Minecraft classes, so the gates and the render tool build the same column the screen draws.
@@ -25,7 +26,7 @@ import org.jetbrains.annotations.Nullable;
  * Widget keys: {@code side:0} and {@code side:1} (the side selector; the other side opens its own screen),
  * {@code power:off} and {@code power:on} (the switch), {@code check_lines} (an exchanger's lines, W8), {@code clean} (the
  * deposit, batch 2026-11-16-fouling-corrosion WP5), and the fields'
- * draft keys. Choice actions: {@code target:<mode>}, and an air cooler's {@code target:fan_speed}.
+ * draft keys. Choice actions: {@code target:<mode>} (an exchanger side's).
  */
 public final class HeatControlColumn {
     private HeatControlColumn() {
@@ -131,7 +132,7 @@ public final class HeatControlColumn {
                     position("power:off", t.get("heat_switch.off"), t.get(hints + "off.hint", actuator), !on, in.canEdit()),
                     position("power:on", t.get("heat_switch.on"), t.get(hints + "on.hint", actuator), on, in.canEdit()));
             left.add(new Column.Group(title, null, List.of(switchRow)));
-            if (on && in.controllable()) {
+            if (on && in.controllable() && !targets(in).isEmpty()) {
                 var targets = new ArrayList<Column.Row>();
                 for (var key : targets(in))
                     targets.add(new Column.Choice(t.get("heat_target." + key), t.get("heat_target." + key + ".hint", actuator), key.equals(target(in)), in.canEdit() ? "target:" + key : null));
@@ -263,16 +264,15 @@ public final class HeatControlColumn {
     }
 
     /**
-     * What a switched-on side holds: the outlet temperature or the duty; an exchanger side also its feed's ratio, an air
-     * cooler also a fixed fan speed (owner, 2026-10-28: "AC should have duty ratio mode and target temperature mode as
-     * well"). A side a column serves has none: the column sets its flow ({@link Input#served}, owner, 2026-12-01: "Automatic
-     * for columns").
+     * The choices of a switched-on exchanger side's Control mode group: its outlet temperature or its feed's ratio (a
+     * feed-only side: the ratio alone). Every other side has no group: switched on, it holds its outlet temperature (owner,
+     * 2026-12-03, the duty mode removed). A side a column serves has none either: the column sets its flow
+     * ({@link Input#served}, owner, 2026-12-01: "Automatic for columns").
      */
     public static List<String> targets(Input in) {
         return switch (in.unit()) {
-            case EXCHANGER -> in.feedOnly() ? List.of("ratio") : List.of("outlet_temperature", "duty", "ratio");
-            case AIR_COOLER -> List.of("outlet_temperature", "duty", "fan_speed");
-            default -> List.of("outlet_temperature", "duty");
+            case EXCHANGER -> in.feedOnly() ? List.of("ratio") : List.of("outlet_temperature", "ratio");
+            default -> List.of();
         };
     }
 
@@ -285,9 +285,9 @@ public final class HeatControlColumn {
         return unit == HeatSides.Unit.KETTLE ? "column_heating" : "column";
     }
 
-    /** The drafted target: its mode's key; an air cooler running with no controller holds a fixed fan speed. */
+    /** The drafted target: its mode's key. */
     static String target(Input in) {
-        return in.mode() == HeatUnit.Mode.OFF ? "fan_speed" : in.mode().name().toLowerCase(Locale.ROOT);
+        return in.mode().name().toLowerCase(Locale.ROOT);
     }
 
     /** What the control moves, named from the server's view (fans or louvers, burners), else the bypass. */
@@ -297,8 +297,8 @@ public final class HeatControlColumn {
     }
 
     /**
-     * Set point (On): the drafted target's field (an air cooler's fixed fan speed in % of full), and the low limit. By
-     * hand (Off): an exchanger side's bypass, and the low limit. A heater's burners out and an air cooler's fans still set
+     * Set point (On): the drafted target's field (an air cooler's outlet temperature, whatever its stored mode), and the low
+     * limit. By hand (Off): an exchanger side's bypass, and the low limit. A heater's burners out and an air cooler's fans still set
      * nothing. An air cooler has no low limit (owner, 2026-10-28: "you should never cool below target"); a limit an older
      * world stored stays as it was.
      */
@@ -307,11 +307,11 @@ public final class HeatControlColumn {
         String unit = in.temperatureUnit().symbol();
         if (in.burners() && in.on()) list.add(new Column.Field("temperature", t.get("radiant_outlet_target"), unit, null));
         if (in.controllable() && !((in.fans() || in.feedOnly()) && !in.on())) {
-            switch (in.mode()) {
+            if (in.fans()) list.add(new Column.Field("heatTemperature", t.get("heat_field.outlet"), unit, null));
+            else switch (in.mode()) {
                 case OUTLET_TEMPERATURE -> list.add(new Column.Field("heatTemperature", t.get("heat_field.outlet"), unit, null));
-                case DUTY -> list.add(new Column.Field("heatDuty", t.get("heat_field.duty"), "kW", null));
                 case RATIO -> list.add(new Column.Field("heatRatio", t.get("heat_field.ratio"), "", null));
-                default -> list.add(in.fans() ? new Column.Field("fans", t.get("heat_field.fans"), "%", null) : new Column.Field("bypass", t.get("heat_field.bypass"), "%", null));
+                default -> list.add(new Column.Field("bypass", t.get("heat_field.bypass"), "%", null));
             }
             if (!in.fans() && !in.feedOnly()) list.add(new Column.Field("lowLimit", t.get("heat_field.low_limit"), unit, t.get("heat_field.low_limit.hint")));
         }

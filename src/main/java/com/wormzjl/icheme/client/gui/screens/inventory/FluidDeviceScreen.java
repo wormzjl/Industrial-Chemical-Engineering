@@ -152,7 +152,6 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private ProcessEquipmentFigure.Layout processFigureLayout;
     private boolean hasPerformance;
     private HeatUnit.Control acceptedTrim;
-    private HeatUnit.Mode trimTarget = HeatUnit.Mode.OUTLET_TEMPERATURE;
     private boolean trimAutomatic;
     private double trimManualShare;
     private FluidView overviewView;
@@ -639,21 +638,16 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             fields.put("towerTemperature",new NumericDraft(c.tower().setPoint(),temperatureUnit));
         }
         fields.put("maximumPressureRatio",new NumericDraft(c.maximumPressureRatio()));fields.put("massFlow",new NumericDraft(c.massFlow(),flowRateUnit));
-        // A controllable heat side's control (W4): the set point of the other mode starts at 40 °C or 0 kW; no low limit is blank.
+        // A controllable heat side's control (W4): the outlet set point starts at 40 °C; no low limit is blank.
         var heat=c.heat();heatMode=heat==null?HeatUnit.Mode.OFF:heat.mode();heatTarget=heatMode==HeatUnit.Mode.OFF
                 ? exchanger() ? HeatUnit.Mode.RATIO : HeatUnit.Mode.OUTLET_TEMPERATURE : heatMode;
         fields.put("heatTemperature",new NumericDraft(heat!=null&&heat.mode()==HeatUnit.Mode.OUTLET_TEMPERATURE?heat.target():313.15,temperatureUnit));
-        fields.put("heatDuty",new NumericDraft(heat!=null&&heat.mode()==HeatUnit.Mode.DUTY?heat.target()/1000:0));
         fields.put("heatRatio",new NumericDraft(heat!=null&&heat.mode()==HeatUnit.Mode.RATIO?heat.target():1));
         var low=new NumericDraft(heat!=null&&heat.lowLimit()>0?heat.lowLimit():0,temperatureUnit);if(heat==null||heat.lowLimit()==0)low.text("");fields.put("lowLimit",low);
         fields.put("bypass",new NumericDraft(heat==null?0:heat.share()*100));
-        // An air cooler's switch stands On while a controller holds a target or its fans run at a fixed speed (mode OFF, share above 0).
-        double fanSpeed=heat!=null&&heat.share()>0?heat.share():1;
-        if(heat!=null&&airCooler()){
-            powerOn=heatMode!=HeatUnit.Mode.OFF||heat.share()>0;
-            if(heatMode==HeatUnit.Mode.OFF&&powerOn)heatTarget=HeatUnit.Mode.OFF;
-        }
-        fields.put("fans",new NumericDraft(fanSpeed*100));
+        // An air cooler's switch stands On while a controller holds its outlet or its fans run (a built cooler's fixed speed,
+        // mode OFF and share above 0, until the player applies its outlet set point).
+        if(heat!=null&&airCooler())powerOn=heatMode!=HeatUnit.Mode.OFF||heat.share()>0;
         composition=new RelativeComposition(data.components(),data.molecularWeights(),c.composition());
         if(mass)composition.toggleBasis();
         loadSolids(c.solids());
@@ -665,19 +659,14 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (Objects.equals(acceptedTrim, applied) || !exchangerDraft.follows(pending)) return;
         acceptedTrim = applied;
         if (applied != null) {
-            trimAutomatic = applied.mode() == HeatUnit.Mode.OUTLET_TEMPERATURE || applied.mode() == HeatUnit.Mode.DUTY;
-            if (trimAutomatic) trimTarget = applied.mode();
+            trimAutomatic = applied.mode() == HeatUnit.Mode.OUTLET_TEMPERATURE;
             var installed = exchangerOverview.fittedSide(heat);
             var side = installed == null ? null : snapshot.side(installed.name());
             var outlet = side == null ? null : side.outlet();
             double currentTemperature = outlet == null || outlet.temperature() == null ? 313.15 : outlet.temperature();
-            double currentDuty = side == null || side.heatWatt() == null ? 0 : Math.abs(side.heatWatt());
             fields.putIfAbsent("trimTemperature", new NumericDraft(currentTemperature, temperatureUnit));
-            fields.putIfAbsent("trimDuty", new NumericDraft(currentDuty / 1000));
             if (applied.mode() == HeatUnit.Mode.OUTLET_TEMPERATURE)
                 fields.put("trimTemperature", new NumericDraft(applied.target(), temperatureUnit));
-            else if (applied.mode() == HeatUnit.Mode.DUTY)
-                fields.put("trimDuty", new NumericDraft(applied.target() / 1000));
             trimManualShare = applied.share();
             fields.put("trimBypass", new NumericDraft(trimManualShare * 100));
         }
@@ -955,7 +944,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         // An exchanger's Overview sends its trim and its side's control, each where drafted.
         if (exchanger() && page == Page.OVERVIEW) {
             boolean control = controllable() && generalDraft.version != generalDraft.saved;
-            if (acceptedTrim != null && (exchangerDraft.version != exchangerDraft.saved || !control) && !sendTrim(trimAutomatic, trimTarget)) return;
+            if (acceptedTrim != null && (exchangerDraft.version != exchangerDraft.saved || !control) && !sendTrim(trimAutomatic)) return;
             if (!control) { saveName(); return; }
         }
         // A converter's Overview sends its settings by their own edit (W5), and its valves, where drafted, as a drum's.
@@ -988,21 +977,16 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             saveName();
         }catch(IllegalArgumentException e){message=tr("invalid_input");}
     }
-    private boolean sendTrim(boolean automatic, HeatUnit.Mode target) {
+    private boolean sendTrim(boolean automatic) {
         if (!canEdit() || acceptedTrim == null) return false;
         try {
-            HeatUnit.Mode mode = automatic ? target : HeatUnit.Mode.OFF;
-            double value = switch (mode) {
-                case OUTLET_TEMPERATURE -> fields.get("trimTemperature").si();
-                case DUTY -> fields.get("trimDuty").value() * 1000;
-                default -> 0;
-            };
+            HeatUnit.Mode mode = automatic ? HeatUnit.Mode.OUTLET_TEMPERATURE : HeatUnit.Mode.OFF;
+            double value = automatic ? fields.get("trimTemperature").si() : 0;
             double share = automatic ? trimManualShare : fields.get("trimBypass").value() / 100;
             var control = new HeatUnit.Control(mode, value, acceptedTrim.lowLimit(), share);
             exchangerDraft.change();
             submit("apply", exchangerDraft, command -> FluidNetwork.sendExchangerTrim(menu, revision, command, control));
             trimAutomatic = automatic;
-            trimTarget = target;
             trimManualShare = share;
             return true;
         } catch (IllegalArgumentException invalid) {
@@ -1023,13 +1007,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private boolean heatControls() { return heat() != null && !airCooler() && !furnace(); }
 
     private void trimAction(String action) {
-        boolean automatic = !action.equals("trim:manual");
-        var target = switch (action) {
-            case "trim:outlet_temperature" -> HeatUnit.Mode.OUTLET_TEMPERATURE;
-            case "trim:duty" -> HeatUnit.Mode.DUTY;
-            default -> trimTarget;
-        };
-        if (sendTrim(automatic, target)) rebuild();
+        if (sendTrim(!action.equals("trim:manual"))) rebuild();
     }
 
     private com.wormzjl.icheme.science.fluid.network.CoolingTower towerControl(){
@@ -1038,16 +1016,16 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             fields.get("towerSpeed").value()/100,fields.get("towerTemperature").si());
     }
     /** A controllable heat side's control as drafted (W4), null for another device: the set point of its mode (K, or the
-     * duty in kW as W), the low limit (blank for none) and the manual share: an exchanger side's bypass in %; an air
-     * cooler's fans, still while Off, at the fixed fan speed in % with no controller. A controller starts from the
-     * applied share. An invalid draft throws, which the caller reports. */
+     * ratio), the low limit (blank for none) and the manual share: an exchanger side's bypass in %. An air cooler holds
+     * its outlet temperature while On and stands still while Off. A controller starts from the applied share. An invalid
+     * draft throws, which the caller reports. */
     private HeatUnit.Control heatControl(){
         if(!controllable())return null;
-        double target=switch(heatMode){case OUTLET_TEMPERATURE->fields.get("heatTemperature").si();case DUTY->fields.get("heatDuty").value()*1000;case RATIO->fields.get("heatRatio").value();default->0;};
+        var mode=airCooler()?powerOn?HeatUnit.Mode.OUTLET_TEMPERATURE:HeatUnit.Mode.OFF:heatMode;
+        double target=switch(mode){case OUTLET_TEMPERATURE->fields.get("heatTemperature").si();case RATIO->fields.get("heatRatio").value();default->0;};
         var low=fields.get("lowLimit");double lowLimit=low.text().isBlank()?0:low.si();
-        String manual=airCooler()?"fans":"bypass";
-        double share=airCooler()&&!powerOn?0:heatMode==HeatUnit.Mode.OFF?fields.get(manual).value()/100:menu.clientData().controls().heat().share();
-        return new HeatUnit.Control(heatMode,target,lowLimit,share);
+        double share=airCooler()&&!powerOn?0:mode==HeatUnit.Mode.OFF?fields.get("bypass").value()/100:menu.clientData().controls().heat().share();
+        return new HeatUnit.Control(mode,target,lowLimit,share);
     }
     // The shown amounts, as the door column's meters read them.
     private double[][] amounts(){return deviceMeters().amounts();}
@@ -2038,7 +2016,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var data = menu.clientData();
             var meters = metersFor(data, null);
             var air = airCooler() && controllable()
-                    ? new CoolingOverview.AirControls(canEdit(), powerOn, heatMode, temperatureUnit.symbol()) : null;
+                    ? new CoolingOverview.AirControls(canEdit(), powerOn, temperatureUnit.symbol()) : null;
             var tower = coolingKind == EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER && tower()
                     ? new CoolingOverview.TowerControls(canEdit(), towerAuto, temperatureUnit.symbol()) : null;
             return CoolingOverview.rows(coolingKind, meters, air, tower,
@@ -2093,7 +2071,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         ExchangerOverview.Trim trim = null;
         if (installed != null && acceptedTrim != null) {
             var branch = ExchangerOverviewData.publishedSide(heat(), installed);
-            trim = new ExchangerOverview.Trim(installed, canEdit(), trimAutomatic, trimTarget,
+            trim = new ExchangerOverview.Trim(installed, canEdit(), trimAutomatic,
                     branch == null ? null : branch.bypassFlow(), branch == null ? null : branch.bypassShare(),
                     branch == null ? null : branch.valvePosition(), ExchangerOverviewData.trimStatus(branch, FluidDeviceScreen::tr),
                     branch == null ? null : branch.exchangerValvePosition());
@@ -2198,7 +2176,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 else{if(airCooler())powerOn=on;heatMode=on?heatTarget:HeatUnit.Mode.OFF;}
             }else if(action.startsWith("target:")){
                 String key=action.substring(7);
-                heatMode=heatTarget=key.equals("fan_speed")?HeatUnit.Mode.OFF:HeatUnit.Mode.valueOf(key.toUpperCase(Locale.ROOT));
+                heatMode=heatTarget=HeatUnit.Mode.valueOf(key.toUpperCase(Locale.ROOT));
             }
             rebuild();
         }
@@ -2213,8 +2191,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var c=data.controls().heat();
             String low=quantity(temperatureUnit.display(c.lowLimit()),unit);
             doing=switch(c.mode()){
-                case OUTLET_TEMPERATURE,DUTY->{
-                    String target=c.mode()==HeatUnit.Mode.OUTLET_TEMPERATURE?quantity(temperatureUnit.display(c.target()),unit):quantity(c.target()/1000,"kW");
+                case OUTLET_TEMPERATURE->{
+                    String target=quantity(temperatureUnit.display(c.target()),unit);
                     yield switch(heat.limit()){case "LOW_LIMIT"->tr("heat_status.low_limit",low);case "LOWEST","HIGHEST"->tr("heat_status.short",target,limitClause(status));default->tr("heat_status.holding",target);};
                 }
                 case RATIO->heat.lines()!=null&&"COMPLETE".equals(heat.lines().status())?tr("heat_status.ratio",number(c.target())):tr("heat_status.ratio_waiting");

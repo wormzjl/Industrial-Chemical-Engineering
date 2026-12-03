@@ -86,7 +86,6 @@ class HeatUnitPowerTest {
     void anUnpoweredCoolerRunsAtNaturalDraughtAndKeepsItsFanSetting() {
         var unit = new HeatUnit(HeatSides.Unit.AIR_COOLER, HeatSides.Side.PROCESS, 1, 0);
         assertEquals(1, unit.control().share(), "a new cooler's fans run at full speed");
-        assertThrows(IllegalArgumentException.class, () -> unit.withControl(new HeatUnit.Control(HeatUnit.Mode.DUTY, 1000, 0, 1)));
         var graph = bay(unit);
         var powered = run(ShaftPlan.apply(graph, Map.of(10L, new ShaftPlan(ShaftPlan.Kind.FANS, 1))));
         var unpowered = run(ShaftPlan.apply(graph, Map.of(10L, new ShaftPlan(ShaftPlan.Kind.FANS, 0))));

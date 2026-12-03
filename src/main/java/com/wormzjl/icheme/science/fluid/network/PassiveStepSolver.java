@@ -2008,7 +2008,7 @@ public final class PassiveStepSolver {
     private record Legs(ExchangerRelay.Mixing mixing,double passage,double bypassed,int mixer,@Nullable HeatCurve product,double[] amounts,double pressure,double[] particles) {}
     /**
      * The smallest spread of the enthalpies (J/kg) a fitted bypass's row in the step is formed on ({@link #bypassRow}): of the
-     * streams arriving at the mixer for an outlet temperature, of the legs' outflows for a duty. A numerical guard on the row's
+     * streams arriving at the mixer. A numerical guard on the row's
      * conditioning, not physics: the row's slope in an inflow is that stream's distance from the target, at most this spread;
      * under it the slice keeps its mass target.
      */
@@ -2020,8 +2020,7 @@ public final class PassiveStepSolver {
      * {@code q_i} its flow into the mixer and {@code h_i} its donor's specific enthalpy, {@code h_T} the target's enthalpy at the
      * mixer's pressure ({@link BypassRow#target}). The fittings between the legs and the mixer, which hold the old fluid as the
      * flows change, are inside what the row sees, and a mixer whose inflow stays on the target stays on it. Over the arriving
-     * streams' enthalpy spread as the slice starts, so it reads in kg/s. A duty: {@code (Q_s − Q) / |h_p0 − h_b0|}, the side's
-     * heat on the slice's planned wall.
+     * streams' enthalpy spread as the slice starts, so it reads in kg/s.
      *
      * @param side        the exchanger side's connection id
      * @param bypass      the bypass valve's connection id
@@ -2030,17 +2029,15 @@ public final class PassiveStepSolver {
      *                    temperature's sum
      * @param limit       the side's limit as the slice planned it ({@link ExchangerRelay#mixing}): the status while the valve regulates
      * @param passage     whether the row stands on the exchanger valve (a pair's passage leg regulating), else on the bypass valve
-     * @param duty        a duty's row, else an outlet temperature's
-     * @param heat        the duty, W, signed as the side books its heat
      * @param enthalpy    h_T at {@code pressure}, J/kg (the plateau's liquid end on a cooled side, its vapour end on a heated one)
      * @param pressure    the pressure the feed's curve was sampled at, Pa: the mixer's as the slice starts
      * @param slope       h_T's slope in the mixer's pressure, J/kg per Pa ({@link #setParabola})
      * @param curvature   its curvature, J/kg per Pa²
      * @param ramp        the plateau's ramp where the feed's curve holds one about the target (section 9), else null
      * @param temperature the target, K
-     * @param scale       the arriving streams' enthalpy spread (an outlet temperature) or {@code |h_p0 − h_b0|} (a duty), J/kg
+     * @param scale       the arriving streams' enthalpy spread, J/kg
      */
-    record BypassRow(long side,long bypass,long mixer,long[] inflows,HeatControl.Limit limit,boolean passage,boolean duty,double heat,double enthalpy,double pressure,double slope,double curvature,
+    record BypassRow(long side,long bypass,long mixer,long[] inflows,HeatControl.Limit limit,boolean passage,double enthalpy,double pressure,double slope,double curvature,
                      @Nullable SetPointRamp ramp,double temperature,double scale) {
         /** h_T at the mixer's pressure {@code mixerPressure} Pa, J/kg: section 9's parabola, or its ramp on a plateau. */
         double target(double mixerPressure) {
@@ -2056,11 +2053,10 @@ public final class PassiveStepSolver {
     /** Whether any valve holds a {@link BypassRow} this slice. */
     boolean bypassRows(){return !bypassRows.isEmpty();}
     /**
-     * Forms {@code regulating}'s {@link BypassRow} for the slice where the target names one: an outlet temperature, a duty, or
-     * a low limit holding the mix (its temperature's row). Only where the slice's share lies strictly inside 0 to 1 and the
-     * enthalpies the row weighs spread {@link #MIX_AUTHORITY} or more: for an outlet temperature the streams of the mixer's
-     * connections that flow into it or not at all as the slice starts (a leg shut at its stop is a stop of its valve, not a
-     * degenerate row); for a duty its legs' outflows, both legs carrying a forward flow. Elsewhere, and in manual, the mass
+     * Forms {@code regulating}'s {@link BypassRow} for the slice where the target names one: an outlet temperature, or a low
+     * limit holding the mix (its temperature's row). Only where the slice's share lies strictly inside 0 to 1 and the
+     * enthalpies the row weighs spread {@link #MIX_AUTHORITY} or more: the streams of the mixer's connections that flow into
+     * it or not at all as the slice starts (a leg shut at its stop is a stop of its valve, not a degenerate row). Elsewhere, and in manual, the mass
      * target stands.
      */
     private void bypassRow(PassiveNetwork graph,PassiveNetwork.Pipe pipe,double sideFlow,ExchangerRelay.PhysicalBypass physical,int regulating,int bypassValve,
@@ -2070,11 +2066,6 @@ public final class PassiveStepSolver {
         boolean low=mixing.limit()==HeatControl.Limit.LOW_LIMIT;
         if(control.target()==HeatControl.Target.MANUAL&&!low)return;
         long valve=graph.pipes().get(regulating).id(),around=graph.pipes().get(bypassValve).id(),mixer=graph.reservoirs().get(legs.mixer()).id();
-        if(control.target()==HeatControl.Target.DUTY&&!low) {
-            if(!(Math.abs(span)>=MIX_AUTHORITY)||!(sideFlow>0)||!(flows[bypassValve]>0))return;
-            bypassRows.put(valve,new BypassRow(pipe.id(),around,mixer,new long[0],mixing.limit(),regulating!=bypassValve,true,Math.signum(span)*control.value(),Double.NaN,legs.pressure(),0,0,null,Double.NaN,Math.abs(span)));
-            return;
-        }
         var product=legs.product();if(product==null)return;
         // The streams arriving at the mixer as the slice starts, and their spread.
         var inflows=new ArrayList<Long>();double lowest=Double.POSITIVE_INFINITY,highest=Double.NEGATIVE_INFINITY;
@@ -2089,7 +2080,7 @@ public final class PassiveStepSolver {
         if(!(highest-lowest>=MIX_AUTHORITY))return;
         double t=low?control.lowLimit():control.value();boolean cools=span<0;
         var line=setParabola(t,cools,side.films(),product,legs.amounts(),legs.pressure(),legs.particles(),checkpoint);
-        bypassRows.put(valve,new BypassRow(pipe.id(),around,mixer,inflows.stream().mapToLong(Long::longValue).toArray(),mixing.limit(),regulating!=bypassValve,false,0,
+        bypassRows.put(valve,new BypassRow(pipe.id(),around,mixer,inflows.stream().mapToLong(Long::longValue).toArray(),mixing.limit(),regulating!=bypassValve,
                 cools?product.lowestEnthalpyAt(t):product.enthalpyAt(t),legs.pressure(),line.slope(),line.curvature(),line.ramp(),t,highest-lowest));
     }
     /**

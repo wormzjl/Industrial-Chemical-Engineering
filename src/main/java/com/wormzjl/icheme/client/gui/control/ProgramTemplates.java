@@ -15,7 +15,10 @@ import java.util.UUID;
 /**
  * The Program page's ready programs (batch 2026-12-01-control-system, brief 5; sheet 07), each a pure builder of a draft whose
  * readings and handles are still to pick (yellow on the glass), and the simple form's one loop as a draft, block for block
- * the program {@code ControlTemplates.of} builds on the server. No Minecraft class.
+ * the program {@code ControlTemplates.of} builds on the server. No Minecraft class. The blocks stand far enough apart that every
+ * output wire keeps room for its value at 464 by 254 (brief 22, the Field Guide cards' spacing: a handle 30 further right after a
+ * hold, the ratio wider, the filter closer with room before its subtraction and comparison); a template places only a new
+ * draft's blocks, so no saved program moves.
  */
 public final class ProgramTemplates {
     private ProgramTemplates() {}
@@ -110,9 +113,9 @@ public final class ProgramTemplates {
 
     /** A hold's output is another hold's target: a temperature held by a flow held by the valve. */
     private static ProgramDraft cascade() {
-        return new Sheet().add(tag("pv", Dimension.TEMPERATURE), 0, 12).add(new Block.Constant("sp", Dimension.TEMPERATURE, 350), 0, 42)
+        return new Sheet().add(tag("pv", Dimension.TEMPERATURE), 0, 12).add(new Block.Constant("sp", Dimension.TEMPERATURE, 353.15), 0, 42)
                 .add(hold("outer", Dimension.MASS_FLOW), 120, 0).add(tag("flow", Dimension.MASS_FLOW), 120, 70)
-                .add(hold("inner", Dimension.MASS_FLOW), 240, 30).add(handle("out"), 350, 42)
+                .add(hold("inner", Dimension.MASS_FLOW), 240, 30).add(handle("out"), 380, 42)
                 .wire("pv", 0, "outer", 0).wire("sp", 0, "outer", 1).wire("flow", 0, "inner", 0).wire("outer", 0, "inner", 1)
                 .wire("inner", 0, "out", 0).draft();
     }
@@ -120,7 +123,7 @@ public final class ProgramTemplates {
     /** One flow follows another, times a ratio. */
     private static ProgramDraft ratio() {
         return new Sheet().add(tag("wild", Dimension.MASS_FLOW), 0, 12).add(new Block.Entry("k", Dimension.NUMBER, .05), 0, 42)
-                .add(new Block.Ratio("ratio"), 120, 0).add(handle("out"), 230, 12)
+                .add(new Block.Ratio("ratio"), 150, 0).add(handle("out"), 288, 12)
                 .wire("wild", 0, "ratio", 0).wire("k", 0, "ratio", 1).wire("ratio", 0, "out", 0).draft();
     }
 
@@ -129,7 +132,7 @@ public final class ProgramTemplates {
         return new Sheet().add(tag("pv", Dimension.PRESSURE), 0, 12).add(new Block.Constant("sp", Dimension.PRESSURE, 2e5), 0, 42)
                 .add(new Block.Hold("hold", 0, 1, Block.Hold.Action.AUTO, Dimension.FRACTION), 120, 0)
                 .add(new Block.Entry("total", Dimension.MASS_FLOW, 10), 120, 70)
-                .add(new Block.Split("split"), 240, 30).add(handle("a"), 350, 42).add(handle("b"), 350, 72)
+                .add(new Block.Split("split"), 240, 30).add(handle("a"), 380, 42).add(handle("b"), 380, 72)
                 .wire("pv", 0, "hold", 0).wire("sp", 0, "hold", 1).wire("hold", 0, "split", 0).wire("total", 0, "split", 1)
                 .wire("split", 0, "a", 0).wire("split", 1, "b", 0).draft();
     }
@@ -137,9 +140,9 @@ public final class ProgramTemplates {
     /** The lower of two holds' outputs: a tank's level wins over a temperature. */
     private static ProgramDraft override() {
         return new Sheet().add(tag("level", Dimension.LEVEL_SHARE), 0, 12).add(new Block.Constant("low", Dimension.LEVEL_SHARE, 20), 0, 42)
-                .add(tag("temp", Dimension.TEMPERATURE), 0, 92).add(new Block.Constant("set", Dimension.TEMPERATURE, 340), 0, 122)
+                .add(tag("temp", Dimension.TEMPERATURE), 0, 92).add(new Block.Constant("set", Dimension.TEMPERATURE, 343.15), 0, 122)
                 .add(hold("guard", Dimension.MASS_FLOW), 120, 0).add(hold("main", Dimension.MASS_FLOW), 120, 80)
-                .add(new Block.Min("min"), 240, 40).add(handle("out"), 350, 52)
+                .add(new Block.Min("min"), 240, 40).add(handle("out"), 380, 52)
                 .wire("level", 0, "guard", 0).wire("low", 0, "guard", 1).wire("temp", 0, "main", 0).wire("set", 0, "main", 1)
                 .wire("guard", 0, "min", 0).wire("main", 0, "min", 1).wire("min", 0, "out", 0).draft();
     }
@@ -150,10 +153,10 @@ public final class ProgramTemplates {
      */
     private static ProgramDraft filter() {
         return new Sheet().add(tag("p1", Dimension.PRESSURE), 0, 12).add(tag("p2", Dimension.PRESSURE), 0, 42)
-                .add(new Block.Subtract("dp"), 110, 0).add(new Block.Constant("lim", Dimension.PRESSURE, 50_000), 110, 60)
-                .add(new Block.Compare("cmp", Block.Compare.Mode.ABOVE, 5_000, false), 210, 30).add(new Block.Push("rst"), 210, 100)
-                .add(new Block.Latch("lat"), 310, 60).add(handle("vb"), 420, 52).add(new Block.Not("inv"), 420, 100)
-                .add(handle("va"), 510, 112)
+                .add(new Block.Subtract("dp"), 124, 0).add(new Block.Constant("lim", Dimension.PRESSURE, 50_000), 124, 60)
+                .add(new Block.Compare("cmp", Block.Compare.Mode.ABOVE, 5_000, false), 259, 30).add(new Block.Push("rst"), 259, 100)
+                .add(new Block.Latch("lat"), 344, 60).add(handle("vb"), 437, 52).add(new Block.Not("inv"), 437, 100)
+                .add(handle("va"), 514, 112)
                 .wire("p1", 0, "dp", 0).wire("p2", 0, "dp", 1).wire("dp", 0, "cmp", 0).wire("lim", 0, "cmp", 1)
                 .wire("cmp", 0, "lat", 0).wire("rst", 0, "lat", 1).wire("lat", 0, "vb", 0).wire("lat", 0, "inv", 0)
                 .wire("inv", 0, "va", 0).draft();

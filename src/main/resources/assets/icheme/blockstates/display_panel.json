@@ -195,6 +195,50 @@
         "model": "icheme:block/display_panel_bezel_down",
         "y": 270
       }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "right": "false",
+        "down": "false"
+      },
+      "apply": {
+        "model": "icheme:block/display_panel_lamp",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "right": "false",
+        "down": "false"
+      },
+      "apply": {
+        "model": "icheme:block/display_panel_lamp",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "right": "false",
+        "down": "false"
+      },
+      "apply": {
+        "model": "icheme:block/display_panel_lamp",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "right": "false",
+        "down": "false"
+      },
+      "apply": {
+        "model": "icheme:block/display_panel_lamp",
+        "y": 270
+      }
     }
   ]
 }

@@ -63,7 +63,7 @@ class ControlOutputsTest {
     /** An in-line pump and compressor: a pipe carrying the mover's control. */
     static final Device PUMP = device(Kind.PIPE, new FlowControl.Pump(.006, 3e5), null);
     static final Device COMPRESSOR = device(Kind.PIPE, new FlowControl.Compressor(.5, 3), null);
-    static final List<ControlOutput.Kind> HEAT = List.of(ControlOutput.Kind.HEAT_OUTLET, ControlOutput.Kind.HEAT_DUTY, ControlOutput.Kind.HEAT_EFFORT);
+    static final List<ControlOutput.Kind> HEAT = List.of(ControlOutput.Kind.HEAT_OUTLET, ControlOutput.Kind.HEAT_EFFORT);
     static final List<ControlOutput.Kind> MOVER = List.of(ControlOutput.Kind.MOVER_RUN, ControlOutput.Kind.MOVER_FLOW);
 
     private static List<ControlOutput.Kind> kinds(List<ControlOutput> outputs) {
@@ -201,7 +201,6 @@ class ControlOutputsTest {
         assertFalse(BuiltInHosts.mover(new FlowControl.Passive(), false, false), "no mover: none");
         for (var kind : HEAT) assertTrue(kind.heat() && !kind.mover() && !kind.shaft(), kind.name());
         for (var kind : MOVER) assertTrue(kind.mover() && !kind.heat() && !kind.shaft(), kind.name());
-        assertEquals(Dimension.POWER, ControlOutput.of(HOST, ControlOutput.Kind.HEAT_DUTY).dimension());
         assertEquals(Dimension.FRACTION, ControlOutput.of(HOST, ControlOutput.Kind.HEAT_EFFORT).dimension());
         assertEquals(Dimension.STATE, ControlOutput.of(HOST, ControlOutput.Kind.MOVER_RUN).dimension());
         assertEquals(Dimension.VOLUME_FLOW, ControlOutput.of(HOST, ControlOutput.Kind.MOVER_FLOW).dimension());

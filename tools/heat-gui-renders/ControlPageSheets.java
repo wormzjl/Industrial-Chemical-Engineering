@@ -111,6 +111,54 @@ final class ControlPageSheets {
         valveSheets(out);
         driveSheets(out);
         heatMoverSheets(out);
+        templateSheets(out);
+    }
+
+    /**
+     * Sheet 07 per template (brief 22 step 5): each template as Use leaves it, its parts picked and a value on every output, at
+     * 464 by 254 and 320 by 240 at zoom 1 (the view's own), light and dark: every output wire shows its value
+     * ({@code ProgramDiagramTest.everyTemplatesOutputWiresShowTheirValuesAt464}).
+     */
+    static void templateSheets(Path out) throws Exception {
+        for (var t : ProgramTemplates.Template.values())
+            for (int[] size : new int[][]{{464, 254}, {320, 240}}) {
+                int w = size[0], h = size[1];
+                String px = w + "x" + h;
+                SimulatorPrototypes.both(out, "07-template-" + t.name().toLowerCase(java.util.Locale.ROOT) + "-" + px, w, h,
+                        (d, s) -> page(d, template(t)), "Sheet 07, shipped: the " + TEXTS.get(t.key()) + " template at " + px + ", zoom 1", List.of());
+            }
+    }
+
+    /** Template {@code t} picked (readings and handles from this sheet's lists), a value on every output, at zoom 1. */
+    static Scene template(ProgramTemplates.Template t) {
+        var e = new ProgramEditor(ProgramTemplates.of(t));
+        boolean states = t == ProgramTemplates.Template.FILTER || t == ProgramTemplates.Template.CUTOFF;
+        UUID[] tags = {TEMP, FLOW, LEVEL, P1, P2};
+        long[] hosts = {12, 40, 31, 32};
+        int ti = 0, hi = 0;
+        for (var id : e.draft().unpicked()) {
+            if (e.draft().node(id).block() instanceof Block.Tag tag) e.pickTag(id, tags[ti++ % tags.length], tag.dimension());
+            else e.pickHandle(id, ControlOutput.of(hosts[hi++ % hosts.length], states ? ControlOutput.Kind.VALVE_SWITCH : ControlOutput.Kind.VALVE_MASS_FLOW));
+        }
+        var d = e.draft();
+        var v = new HashMap<String, List<ProgramDiagram.Value>>();
+        for (var node : d.nodes()) {
+            var b = node.block();
+            var list = new ArrayList<ProgramDiagram.Value>();
+            for (int i = 0; i < b.outputs(); i++) {
+                Dimension dim = b instanceof Block.Tag g ? g.dimension() : b instanceof Block.Constant c ? c.dimension()
+                        : b instanceof Block.Entry n ? n.dimension() : b instanceof Block.Hold o ? o.out()
+                        : b instanceof Block.Compare || b instanceof Block.Latch || b instanceof Block.Not || b instanceof Block.Push ? Dimension.STATE : Dimension.MASS_FLOW;
+                double x = b instanceof Block.Constant c ? c.value() : b instanceof Block.Entry n ? n.value() : switch (dim) {
+                    case TEMPERATURE -> 351.65; case PRESSURE -> 2.85e5; case LEVEL_SHARE -> 46.2; case FRACTION -> .62; case STATE -> 1;
+                    default -> 4.12;
+                };
+                list.add(new ProgramDiagram.Value(x, true, dim));
+            }
+            v.put(node.id(), list);
+        }
+        return new Scene(TEXTS.get(t.key()), d, d, v, true, null, null, ProgramPage.Page.PROGRAM, 0, 0, false,
+                "CONTROLLING. " + TEXTS.get(ProgramPage.KEY + "count", d.nodes().size(), Program.LIMIT), Palette.ACCENT, false);
     }
 
     /**
@@ -483,9 +531,9 @@ final class ControlPageSheets {
         }
         var selected = s.selected() == null ? Set.<String>of() : Set.of(s.selected());
         var diagram = new ProgramDiagram(new ProgramDiagram.Input(s.draft(), s.running(), s.values(), NAMES, UNITS, selected, null, null), m);
-        // Fitted as the screen fits at its first frame: over the well's inside.
+        // Fitted as the screen fits at its first frame, over the well's inside; a scene not fitted shows zoom 1 (the template sheets).
         var view = new ProgramView();
-        ProgramPage.paintGlass(c, d.skin, m, l, diagram, view, TEXTS.get(ProgramPage.KEY + (s.editor() ? "empty" : "empty_reader")), true);
+        ProgramPage.paintGlass(c, d.skin, m, l, diagram, view, TEXTS.get(ProgramPage.KEY + (s.editor() ? "empty" : "empty_reader")), s.fit());
         ProgramPage.paintPalette(c, d.skin, m, l, s.editor(), s.family(), 0, null, TEXTS.get(ProgramPage.KEY + "reader"), TEXTS);
         if (s.selected() != null) {
             var node = s.draft().node(s.selected());
