@@ -1108,6 +1108,16 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   column's unit place, with or without a hold). Noted: a line coming or going moves the rows under it and
   rebuilds the widgets, as the still's door did before; the engine's plan-refusal detail is English text.
 
+- 2026-12-03, 10:18: owner, to what comes next: **"Tutorial chapter"**. Brief 19 written by the main thread
+  (`tmp/control-briefs/BRIEF-19.md`): a Field Guide chapter `control` after `start`, 14 steps and 7 glossary
+  terms; two server steps on one new criterion `icheme:control_state`, fired where a control view goes to a
+  player (`ControlPanelMenu.send`); six cards, five of them the Program page's own diagram of a worked case
+  (cascade, ratio, override, filter changeover, the pressure-compensated temperature of D6) with the values
+  `Scan.run` gives at two or three moments, a hold's answer stated per moment; the substation's page as a step;
+  a render set `ControlRender`. No saved format, no packet, no process behaviour. Found while planning: the photo
+  tool rewrites every PNG from originals that are no longer on this machine, so the brief makes it keep a PNG
+  whose original is missing. Waits for the owner: the chapter's photograph (a download) and the thread's start.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
