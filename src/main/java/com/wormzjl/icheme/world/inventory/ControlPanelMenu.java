@@ -387,6 +387,8 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player p) {
+        // Every branch needs its cell loaded: never load or generate a chunk for a menu's check.
+        if (!p.level().hasChunkAt(pos)) return false;
         if (p.level().getBlockEntity(pos) instanceof com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity) return wallStillValid(p);
         // A built-in controller's menu stays while its host stands in its cell (brief 7): a device's block entity, or on the
         // server a shaft unit at that cell (brief 8), within a machine page's reach.

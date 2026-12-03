@@ -238,7 +238,7 @@ final class DisplayWalls {
         for (var face : order) {
             var n = at.relative(face);
             var s = standing(level, n);
-            if (s != null && component.cells().contains(s)) continue;
+            if (s != null && component.cells().contains(s) || !level.isLoaded(n)) continue;
             if (level.getBlockState(n).canBeReplaced() || level.getBlockState(n).getBlock() instanceof com.wormzjl.icheme.world.level.block.ConduitBlock)
                 return face;
         }

@@ -70,8 +70,9 @@ public final class DisplayWallTextures {
             this.rows = rows;
             target = new TextureTarget(cols * WallPainter.CELL, rows * WallPainter.CELL, false, Minecraft.ON_OSX);
             target.setFilterMode(GlConst.GL_LINEAR);
+            // One fixed location an origin, registered again on a new target: RenderType.text keeps one render type a location.
             location = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,
-                    String.format(Locale.ROOT, "display_wall/%d_%d_%d_%d", origin.getX(), origin.getY(), origin.getZ(), ++made));
+                    String.format(Locale.ROOT, "display_wall/%d_%d_%d", origin.getX(), origin.getY(), origin.getZ()));
             Minecraft.getInstance().getTextureManager().register(location, new Target(target));
         }
 
@@ -110,7 +111,6 @@ public final class DisplayWallTextures {
     }
 
     private static final Map<BlockPos, Entry> ENTRIES = new HashMap<>();
-    private static long made;
 
     /** The picture of the wall at {@code origin}, null before its first view. */
     public static @Nullable Picture picture(BlockPos origin) {
