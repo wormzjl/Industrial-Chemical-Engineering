@@ -25,13 +25,20 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 - Hand and alarms: a switched-off loop holds a manual output set in Hand; alarms are acknowledged from the console (brief 15, `b6356001b`) (`2026-12-01-control-system`).
 - The electrical substation, a power circuit's buffer: one fixed capacity per size, its own page (the substation's model `199a9f859`, brief 18 `d83c8f7c2`) (`2026-12-01-control-system`).
 - A column's set points as handles: a program writes a column's reflux, pumparound and other set points by index, with a band rule (brief 17, `d9909e1ba`) (`2026-12-01-control-system`).
-- The Field Guide's control chapter: 14 steps with their advancements, five worked cases on cards with moments, a loop card, seven terms and three photographs (brief 19, `096563643`) (`2026-12-01-control-system`).
+- The Field Guide's control chapter: 15 steps with their advancements, five worked cases on cards with moments, a loop card, eight terms and three photographs (brief 19, `096563643`; the display wall's step and term, brief 25, `e81080127`) (`2026-12-01-control-system`).
 - The display wall: display panels that fill a rectangle (2 by 1 to 8 by 5) form a wall, its own station on the data network, showing a console's plant sheet with readings, callouts or panes, chosen on its Wall page; a right-click on the wall opens it (brief 20, `2be1cbd3f`; the panel's look `c6f056fc0`) (`2026-12-01-control-system`).
-- <!-- briefs 21, 23, 24: the test world's control yard (to come, brief 21), the control bench and its performance fixes (brief 23), the long test world run's hold fixes (brief 24) -->
+- The test world's control yard (owner, 2026-12-03: one example that never settles, every example with a Control station and a display wall): north of the spawn, the crude unit's own Control station with a display wall of 7 by 4 panels, and eight example pads, each a small plant of its own with a Control station, a display wall of 4 by 2 panels and, where a program runs, a Controller box: level hold, pressure hold, high level cutoff with a latch and an alarm beacon, ratio, cascade, override guard, filter changeover, and a fill and drain cycle; every vessel starts empty and each example shows its point within about five minutes (brief 21, `dbd72d5ae`, `a5db36177`) (`2026-12-01-control-system`).
+- `tools/control-bench/`: the control system's server bench (allocation and CPU a cadence on the test world's yard and on a large plant) and its client counting canvas (brief 23, `5c3bda149`) (`2026-12-01-control-system`).
+- <!-- brief 24: the long test world run and its hold fixes -->
 
 ### Changed
 
 - Formats and protocol: the control store `icheme_control` from format 6 to 7, the new baseline (a store at 6 is refused whole: start a new world); the fluid facts schema stays 37 with `BufferFacts` appended as a section (the substations); the accessory store stays 7 with a sensor's `channels` appended; the network protocol from `icheme-30` to `icheme-33` (31: program edits and the built-in controllers; 32: a set point's index; 33: the display wall's settings and right-click) (`documentation/reference/FORMATS.md`, `NetworkProtocol.VERSION`) (`2026-12-01-control-system`).
+- The control system's cost a cadence (brief 23: ten fixes, no result changed; allocation *measured* on the bench): the test world's yard with nothing watched 1 861 to 1 627 kB, an open console page 2 660 to 1 890 kB, eight watched display walls 7 914 to 3 455 kB; a large plant's open console page 350 to 120 MB (118 to 41 ms on a shared machine); a console page's or a display wall's view that did not change is not sent again (`documentation/2026-12-01-control-system/PERFORMANCE_REVIEW.md`; `5c3bda149`) (`2026-12-01-control-system`).
+
+### Fixed
+
+- A machine's data port binds at its shaft end: a machine whose structure has no block at the corner of its bounding box (64 motor shapes; 1 549 of the 2 420 shapes of all shaft machines) never got its data port, so no data cable could read or drive it, and the test world's start had stopped at its drive step since its motors went to FE power on 2026-12-01 (`7356175ef`) (`2026-12-01-control-system`).
 
 ### Removed
 

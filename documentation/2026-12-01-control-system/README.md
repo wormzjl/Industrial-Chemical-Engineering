@@ -1429,6 +1429,45 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   sensors (not five), the yard's facts written on the server tick (javadoc), and every example GameTest removes its
   rig and lets its chunks go on every exit. The example GameTests are review tests (`icheme_review`), run only when
   named.
+- 2026-12-03, 15:00: the wall thread's fix for the yard's refused cables and the review's eight items merged into the
+  batch branch (`a5db36177`; the merged tree compiles; the thread's unit runs *read* in its report: 17 picked
+  classes, `ControlExamplesTest` 6, `CableTreeTest` 4, `ForcedChunksTest` 3 and the equipment gate's 26, all
+  passing; its example GameTests 1 to 8 and the yard test were still running in a world at the merge). The causes
+  it *read* from the run's log: the eleven left-out sockets were the west sockets of valves at x 4 inside the
+  walkway; examples 4 and 5 stopped because the cable was laid as a chain whose earlier leg walled in a later one
+  (the main thread's guess, a shared front cell, was wrong). The fix: the yard's cable is one tree grown from the
+  whole cable laid so far (`testworld/CableTree`, pure), the walkway stays x 0 to 3 and the rigs stand one cell
+  east; `PlantBuilder`'s routes are not edited. The review of the performance thread's source changes (a subagent,
+  Opus high, read only) found no high or medium defect and two low ones, both fixed by that thread (`76de7ffbc`:
+  the Field Guide's control trigger fires every cadence again, also when an unchanged view is not sent;
+  `561e883d0`: a port's copy follows the port when a motor's bind moves to its shaft end cell). The one-hour run
+  of the test world was released to the performance thread at 15:00, with an early check after the yard's build.
+- 2026-12-03, 15:08: brief 23 (the performance thread's branch at `12b589e22`) merged into the batch branch
+  (`5c3bda149`; the merged tree compiles: main, test and GameTest sources; no test ran on the merge; the thread's
+  last picked run, *read* in its report: 116 classes, 810 tests, 0 failures; its new GameTests compiled only):
+  `tools/control-bench/`, the ten performance fixes and the two fixes of their review, `PERFORMANCE_REVIEW.md`,
+  the shaft unit's shell read at its first shaft end cell (`ShaftParts.shell`, `7356175ef`: the rule holds for all
+  2 420 shapes of every shaft kind, 1 549 of them with no shell cell at the corner, *measured* by the thread), and
+  the soak harness's length property and `soak-control.csv`. On the main thread's question about the large bench
+  plant's `bits` (31 to 37 of 180 statuses a cadence differing between the base and the final tree): a second run
+  of the final tree differs from the first by 25 to 30 statuses a cadence, so the same tree differs from itself by
+  as much (*measured*; each run's window starts at another online tick, 3219, 3221 and 3235); the review says so
+  in place of "results stay exact" for the large plant, whose exactness rests on the yard's `bits`, the unit
+  tests and the reading of each fix. The one-hour run's early check (*measured*, started 15:02): every pad's cable
+  joined, no refused route, no example stopped; the plant's station still binds 12 of 21 sockets (candidate: the
+  yard looks for a block at a unit's corner cell) and example 3 read 100 % with no feed and no drain where its
+  table expects a drain after the latch: both sent to the wall thread. Order chosen for the end (main thread): the
+  final lane first, then the timed pairs with the machine alone, then the merge.
+- 2026-12-03: the yard's GameTests run (wall thread, `runReviewWorldServer`, *measured*): examples 1, 2, 4, 7 and 8 pass;
+  3, 5 and 6 fail. Example 3: at the default time factor (4) a cadence is 20 process seconds, 80 kg at its net 4 kg/s
+  (7.6 %), so the latch at 90 % shuts the feed only once the tank is full (91.5 % at one cadence, 100 % at the next);
+  the liquid-full tank then sits at 0.77 bar with feed and drain at 0, its vent passing nothing (*candidate*: the
+  rigid full vessel). Examples 5 and 6 do not settle in 7 200 process seconds (5: cold 0.3 kg/s and mix 56.7 °C;
+  6: level 15.6 %, hot 4.8 kg/s). The station binds 19 of 21 sockets once a unit's port is found by its structure's
+  origin (`7c6fceb10`); the two motors stayed out on that tree, before the shaft end port fix merged. Three bound
+  sockets take no cable: two cabin heaters' (their cells hold creative power blocks) and the desalter's (its cell
+  holds a shell). The example GameTests judge a valve by its flow: a box's switch is a plan in the solve, not an
+  edit of the valve's registration (`288bb2c74`).
 
 ## Code areas (to change)
 
