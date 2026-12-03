@@ -38,7 +38,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class GuideCoverageTest {
     private static final Path DATA = Path.of("src/main/resources/data/icheme"), ADVANCEMENTS = DATA.resolve("advancement/tutorial");
     private static final Set<String> TRIGGERS = Set.of("minecraft:tick", "icheme:guide_step", "icheme:equipment_built", "icheme:still_state", "icheme:still_stopped",
-            "icheme:diverter_switched", "icheme:sheet_run", "icheme:design_sent", "icheme:assembly_state", "icheme:column_state");
+            "icheme:diverter_switched", "icheme:sheet_run", "icheme:design_sent", "icheme:assembly_state", "icheme:column_state",
+            "icheme:control_state");
 
     private static JsonObject read(Path file) throws IOException {
         return JsonParser.parseString(Files.readString(file)).getAsJsonObject();
@@ -180,7 +181,7 @@ class GuideCoverageTest {
     @Test
     void everyCriterionIsRegisteredAndEveryKindIsAStructureKind() throws IOException {
         var source = Files.readString(Path.of("src/main/java/com/wormzjl/icheme/runtime/tutorial/TutorialTriggers.java"));
-        for (var name : List.of("guide_step", "equipment_built", "still_state", "still_stopped", "diverter_switched", "sheet_run", "design_sent", "assembly_state", "column_state"))
+        for (var name : List.of("guide_step", "equipment_built", "still_state", "still_stopped", "diverter_switched", "sheet_run", "design_sent", "assembly_state", "column_state", "control_state"))
             assertTrue(source.contains("register(\"" + name + "\""), name + " registered");
         var kinds = new HashSet<String>();
         for (var kind : EquipmentShape.Kind.values()) kinds.add(kind.name());
