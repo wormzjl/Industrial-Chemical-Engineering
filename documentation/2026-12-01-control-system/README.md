@@ -1442,6 +1442,22 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   the Field Guide's control trigger fires every cadence again, also when an unchanged view is not sent;
   `561e883d0`: a port's copy follows the port when a motor's bind moves to its shaft end cell). The one-hour run
   of the test world was released to the performance thread at 15:00, with an early check after the yard's build.
+- 2026-12-03, 15:08: brief 23 (the performance thread's branch at `12b589e22`) merged into the batch branch
+  (`5c3bda149`; the merged tree compiles: main, test and GameTest sources; no test ran on the merge; the thread's
+  last picked run, *read* in its report: 116 classes, 810 tests, 0 failures; its new GameTests compiled only):
+  `tools/control-bench/`, the ten performance fixes and the two fixes of their review, `PERFORMANCE_REVIEW.md`,
+  the shaft unit's shell read at its first shaft end cell (`ShaftParts.shell`, `7356175ef`: the rule holds for all
+  2 420 shapes of every shaft kind, 1 549 of them with no shell cell at the corner, *measured* by the thread), and
+  the soak harness's length property and `soak-control.csv`. On the main thread's question about the large bench
+  plant's `bits` (31 to 37 of 180 statuses a cadence differing between the base and the final tree): a second run
+  of the final tree differs from the first by 25 to 30 statuses a cadence, so the same tree differs from itself by
+  as much (*measured*; each run's window starts at another online tick, 3219, 3221 and 3235); the review says so
+  in place of "results stay exact" for the large plant, whose exactness rests on the yard's `bits`, the unit
+  tests and the reading of each fix. The one-hour run's early check (*measured*, started 15:02): every pad's cable
+  joined, no refused route, no example stopped; the plant's station still binds 12 of 21 sockets (candidate: the
+  yard looks for a block at a unit's corner cell) and example 3 read 100 % with no feed and no drain where its
+  table expects a drain after the latch: both sent to the wall thread. Order chosen for the end (main thread): the
+  final lane first, then the timed pairs with the machine alone, then the merge.
 
 ## Code areas (to change)
 
