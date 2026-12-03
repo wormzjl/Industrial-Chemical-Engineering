@@ -2612,6 +2612,10 @@ public final class FluidWorldAuthority implements AutoCloseable {
     IslandCoordinator.Snapshot presentation(long island){return onWorldList(island,runtime.coordinator().presentation(island));}
     /** Device {@code device}'s island as last presented, or null where it lies in none: a DCS's plant sheet (batch 2026-12-01-control-system, brief 13). */
     public IslandCoordinator.Snapshot presentedIsland(long device){owned();Long owner=registry.owner(device);return owner==null?null:presentation(owner);}
+    /** Device {@code device}'s island as it is stored, on its own list, or null where it lies in none: its graph's identities and
+     * pipe ends are the presented graph's ({@link #presentedIsland}), with nothing materialised or padded (brief 23: a DCS's
+     * plant-sheet key reads only these). */
+    public IslandCoordinator.Snapshot islandShape(long device){owned();Long owner=registry.owner(device);return owner==null?null:runtime.coordinator().observe(owner);}
     /** Tank {@code tank}'s compiled pipes and the nozzle cell and outward face each meets it at (brief 13's plant sheet). */
     public Map<Long,PhysicalFluidTopology.Contact> tankContacts(long tank){owned();return registry.tankContacts(tank);}
     /** The compiled pipes device {@code device} lies on (brief 13: where a sensor on a pipe stands on the plant sheet). */

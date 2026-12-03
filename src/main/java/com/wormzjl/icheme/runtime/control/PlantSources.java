@@ -520,11 +520,11 @@ final class PlantSources {
 
     /**
      * What the sheet of {@code reached} is made from in the fluid world, as values compared with {@code equals}: each reached
-     * host and its registration's revision, and each island those hosts lie in once (its presented graph's id, every node's and
-     * pipe's id and registration revision, every pipe's ends). A pipe laid, a valve fitted or a pump's law edited moves it.
-     * {@code owners} names a device's island ({@code registry.owner}): a device of an island already read is not presented
-     * again, as its presentation, the same read in the same tick, would add nothing (brief 23: one presentation an island,
-     * not one a host). A device it names no island for is presented as before.
+     * host and its registration's revision, and each island those hosts lie in once (its graph's id, every node's and pipe's
+     * id and registration revision, every pipe's ends). A pipe laid, a valve fitted or a pump's law edited moves it. The
+     * island is read as stored ({@link FluidWorldAuthority#islandShape}): a presentation has the same identities and ends
+     * and costs a whole materialised copy (brief 23). {@code owners} names a device's island ({@code registry.owner}): a
+     * device of an island already read is not read again. A device it names no island for is read as before.
      */
     static List<Long> key(FluidWorldAuthority world, LongFunction<Long> owners, Set<Long> reached) {
         var out = new ArrayList<Long>();
@@ -535,7 +535,7 @@ final class PlantSources {
             out.add(revision(world, device));
             var owner = owners.apply(device);
             if (owner != null && !read.add(owner)) continue;
-            var snapshot = world.presentedIsland(device);
+            var snapshot = world.islandShape(device);
             if (snapshot == null || !seen.add(snapshot.id())) continue;
             out.add(snapshot.id());
             var graph = snapshot.graph();
