@@ -520,7 +520,7 @@ public final class ControlServerBench {
                 }
                 for (var d : Direction.values()) {
                     var next = cell.relative(d);
-                    if (previous.containsKey(next) || next.distManhattan(from) > 48 || next.getY() < from.getY() - 1 || next.getY() > from.getY() + 3) continue;
+                    if (previous.containsKey(next) || outside(next, from, to) || next.getY() < from.getY() - 1 || next.getY() > from.getY() + 3) continue;
                     if (!next.equals(to) && (used.contains(next) || !level.getBlockState(next).isAir())) continue;
                     previous.put(next, cell);
                     if (previous.size() > 200_000) throw new IllegalStateException("cable search too wide from " + from + " to " + to);
@@ -528,6 +528,12 @@ public final class ControlServerBench {
                 }
             }
             throw new IllegalStateException("No free cable path from " + from + " to " + to);
+        }
+
+        /** Whether {@code cell} lies outside the search box: the two ends' box, 16 blocks wider on each side in x and z. */
+        static boolean outside(BlockPos cell, BlockPos from, BlockPos to) {
+            return cell.getX() < Math.min(from.getX(), to.getX()) - 16 || cell.getX() > Math.max(from.getX(), to.getX()) + 16
+                    || cell.getZ() < Math.min(from.getZ(), to.getZ()) - 16 || cell.getZ() > Math.max(from.getZ(), to.getZ()) + 16;
         }
 
         /** Settings as facts (the GameTests' setup form): loops, programs, the consoles' plotted readings, the beacons' alarms. */
@@ -887,6 +893,8 @@ public final class ControlServerBench {
         void none() throws Exception {
             for (var b : boxes) world.controls().removePanel(b.identity());
             for (var c : consoles) world.controls().removePanel(c.identity());
+            // The walls are DCS stations too: none means none.
+            for (var w : wallIds) world.controls().removePanel(w);
             for (var b : beacons) world.controls().removeAlarm(b.identity());
             for (int i = 0; i < 3; i++) world.controls().tick(nextCadence());
             timed("none-" + plant.name(), () -> world.controls().tick(nextCadence()), null);
@@ -1049,6 +1057,12 @@ public final class ControlServerBench {
 
         @Override
         public void tick() {}
+
+        /** Every channel: on the player list (the wall phases) the server asks, as its time sync each 20 ticks does. */
+        @Override
+        public boolean hasChannel(net.minecraft.resources.ResourceLocation channel) {
+            return true;
+        }
 
         @Override
         public void send(Packet<?> packet) {

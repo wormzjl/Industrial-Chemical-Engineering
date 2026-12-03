@@ -20,25 +20,34 @@ powershell -NoProfile -File tools\control-bench\bench.ps1 -Out tmp\control-bench
 
 ## Entry points
 
-- `ControlBench.java <phase> <out folder>`: source-launched; `-Dwarm`, `-Dmeasure`.
-- `bench.ps1`: the driver.
+- `ControlBench.java <phase> <out folder>`: the client phases, source-launched; `-Dwarm`, `-Dmeasure`.
+- `bench.ps1`: the client phases' driver.
+- `ControlServerBench.java`: the server phases, a review GameTest (`icheme_review`, batch `review-control-bench`). It is never committed under `src`: copy it into `src/fluidGameTest/java/com/wormzjl/icheme/fluid/gametest/` of a scratch worktree for a run and leave it untracked there.
+- `alloc-sites.js <jfr> [rows] [thread regex] [frame prefix]`: a recording's allocation by its first mod frame (`^Server thread$` and `control.` for the server, `^main$` and `client.` for the client). JFR's sample weights have outliers of hundreds of GB a sample: rank by sample counts (`jfr print --events jdk.ObjectAllocationSample`), and take bytes a call from the thread counter only.
 
-Phases written:
+## Client phases
 
-- `frame:tags`: a full Tags page (64 rows of 3 pages, readers named) as `ControlPanelScreen.render` draws it: one batch, the page, the title and tabs, the rows built again (the screen builds `rows()` every frame), the column with its widgets, the table in its gap.
+- `frame:tags`: a full Tags page (64 rows of 3 pages, readers named) as `ControlPanelScreen.render` draws it: one batch, the page, the title and tabs, the rows built again (the screen builds `rows()` once a frame, in `renderLabels`), the column with its widgets, the table in its gap.
 - `frame:trends`: the Trends page with 8 pens of 720 points (2 hours at 10 s); the lines copied from the view each frame, as the screen decodes them each frame; the plot and the table.
-
-Phases planned, written in step 1 after the batch branch's merge (briefs 19 to 22: Wall page, `WallPainter`, the yard): `frame:loops|alarms|flowsheet|equipment|wall|control|program`, `wall:paint:A|B|C|small`, `wall:frame`, `ram`, and the payload sizes (`nbtBytes`).
+- `wall:paint:<a|b|c|small>`: one `WallPainter.paint` as `DisplayWallTextures` draws a picture (dark skin, 128 px a panel): layouts A, B and C on an 8 by 5 wall, `small` layout A on 4 by 2, on sheet 20's crude unit view (`WallSheets.view`, no alarm waiting). Its class path adds `build/classes/java/test` and the render tools compiled into a tmp folder: `javac -d tmp/control-bench/render-classes -cp "<main>;<test>;<resources>;<gson>;<merged jar>" tools/heat-gui-renders/*.java`.
+- `wall:frame` is not written: what a client does a frame for its walls (`DisplayWallTextures.frame`, `DisplayWallRenderer`) needs a `Minecraft` and a GL context. The client run judges it.
 
 ## Server phases
 
-The brief's plan was headless: build a `FluidWorldAuthority` and a `ControlService` from the control tests' builders. That does not exist. *Read*: no unit test constructs a `ControlService`; the one construction outside `FluidWorldAuthority.controls()` is `ColumnOperationGameTests` (a GameTest server). `FluidWorldAuthority` has one private constructor that takes a `MinecraftServer`, and every accessor checks `server.isSameThread()`. The control package calls about 50 distinct `world.*` methods (registrations, shafts, views, instruments, columns, converters). Most control classes are package-private.
+A GameTest on a real server (option A of step 0, chosen by the main thread). From a scratch worktree with the bench copied in, write `run/review-world/control-bench.properties`, clear `run/review-world/world`, then:
 
-Options (step 0, for the main thread):
+```powershell
+./gradlew runReviewWorldServer -PreviewBatch=review-control-bench --max-workers=4
+```
 
-- **A, a GameTest-hosted bench (recommended):** a `@GameTestHolder("icheme_control_benchmark")` class beside `FluidServerBenchmark`, its own `controlBenchmarkServer` run (a namespace no lane runs), building `yard`, `large` and `none` with the control GameTests' helpers (`ControlLoopGameTests.menu`, `ViewCapture` for the bytes sent), then calling `ControlService.tick` and `decide` in the timed loop with per-thread CPU and allocated bytes. It measures the real code. Cost: the GameTest server is the Common rules' "final lane only" item, so it needs the main thread's leave; the server runs the engine beside the bench, so CPU times are "shared" unless the islands are quiet; counters stay exact.
-- **B, a world seam:** an interface for the world calls the control package makes. A large production change through `FluidWorldAuthority` (outside this lane). Not proposed.
-- **C, headless parts by reflection:** the due rule, `stopped`, `claimCounts`, `yielding`, the program scan on a fake `ProgramRun.Plant`, `TrendStore`, the publication's paging, on synthetic facts. It cannot reach `ControlHosts.inputs()`, `readings` or `ControlPublication.snapshot` (they read the world), which are the first suspects. A supplement to A at most.
+Settings: `plant` (`yard`, `large`, `island10`, `island100`), `warm` and `measure` (seconds, 60 and 60), `settle` (online ticks before the phases, 3000), `out` (an absolute folder), `phases` (comma-separated; default all for a plant, `watched:tags` for an island), `walls=<n>` with `wallCols` and `wallRows` (n display walls, 4 by 2 by default, wall w on console w's cable), `running=<page|walls>` with `runningTicks` (2000): an operator watches that page, or every wall, over the last ticks of settling with the engine running, and the report counts the views it was sent. `tmp/control-bench/chain2.sh` (scratch) ran the batch's runs: one at a time a chain, a lock so two chains never take the last Gradle slot.
+
+The plants (built in the GameTest's empty template; lines are generator, six pipes, void; a flowmeter and a pressure probe on each, a pressure valve on a loop's or program's line):
+- `yard`: 5 simple loops, 4 program boxes on two lines each, 9 consoles, 4 plotted readings, 2 beacons, 30 sensors on no controller (28 lines).
+- `large`: 120 loops, 60 program boxes, 4 consoles, 8 plotted readings, 20 beacons, 400 free sensors. Lines go in 40 a step (the topology ledger queues at most 4096 events).
+- `island10`, `island100`: one line of N+1 pipes, a pressure probe on N of them, one console on one cable: a watched console reads all N hosts of one island.
+
+Phases: `bits` (20 cadences' statuses, plans, sources, sensors, revisions, cell shapes and view key sets, numbers masked: the engine settles a little differently each run, so the bits are structural), `cadence-settled`, `cadence` (every box due), `watched:<flowsheet|tags|trends|box|walls>` (with the packets a cadence sends and their NBT bytes), `decide` (one island committed, every island, none), `edit` (a settings edit and a program edit through to their answers), `ram` (facts saved and retained, a console's and a wall's cached snapshot, the trend rings, a wall's texture size), `none` (no panel, beacon or watcher). Each timed phase reports wall time a call, thread CPU a call (total over calls: Windows counts thread CPU in 15.6 ms steps), allocated bytes a call (`ThreadMXBean`), and records JFR over its window. In a timed window the engine stands still: a watched page's view does not change, so after perf 8 it is sent once; `running=` gives the rate with the engine running.
 
 ## Cost sites (step 0 reading)
 
