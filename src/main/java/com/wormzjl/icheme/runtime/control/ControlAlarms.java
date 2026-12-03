@@ -365,7 +365,7 @@ final class ControlAlarms {
                 book.acknowledge(input.instance(), level(input, sample.value()));
         }
         handAcknowledged.clear();
-        for (var alarm : facts.alarms().stream().sorted(Comparator.comparing(a -> a.id().toString())).toList()) {
+        for (var alarm : facts.alarms().stream().sorted(IdOrder.by(a -> a.id())).toList()) {
             var s = alarm.settings();
             AlarmLaw.Status decided;
             Double value = null;

@@ -505,8 +505,16 @@ public final class ControlFacts extends SavedData {
     }
 
     public Map<UUID, DataPort> ports() {
-        return Map.copyOf(ports);
+        if (portsView == null) portsView = Map.copyOf(ports);
+        return portsView;
     }
+
+    /**
+     * The immutable copies {@link #ports} and {@link #panels} hand out, made once a change (brief 23: about ten reads a cadence
+     * each made a copy). Dropped at every change of their map; state, never saved.
+     */
+    private Map<UUID, DataPort> portsView;
+    private List<Panel> panelsView;
 
     public Set<DataBus.Site> creativePower() {
         return Set.copyOf(creativePower);
@@ -519,7 +527,8 @@ public final class ControlFacts extends SavedData {
 
 
     public Collection<Panel> panels() {
-        return List.copyOf(panels.values());
+        if (panelsView == null) panelsView = List.copyOf(panels.values());
+        return panelsView;
     }
 
     /** Whether an enabled local controller that is not held names {@code output} as its output (batch 2026-11-15-fluid-interfaces, W7). */
@@ -590,6 +599,7 @@ public final class ControlFacts extends SavedData {
     public void port(DataPort port) {
         var old = ports.put(port.id(), port);
         if (port.equals(old)) return;
+        portsView = null;
         changed();
         leadChanged(old);
         leadChanged(port);
@@ -598,6 +608,7 @@ public final class ControlFacts extends SavedData {
     public void removePort(UUID id) {
         var old = ports.remove(id);
         if (old != null) {
+            portsView = null;
             changed();
             leadChanged(old);
         }
@@ -606,6 +617,7 @@ public final class ControlFacts extends SavedData {
     public void panel(Panel panel) {
         var before = panels.put(panel.id(), panel);
         if (panel.equals(before)) return;
+        panelsView = null;
         retainCells(before, panel);
         if (before == null) changed();
         else setDirty();
@@ -661,6 +673,7 @@ public final class ControlFacts extends SavedData {
 
     public void removePanel(UUID id) {
         if (panels.remove(id) != null) {
+            panelsView = null;
             cells.remove(id);
             heldPanels.remove(id);
             removePort(id);

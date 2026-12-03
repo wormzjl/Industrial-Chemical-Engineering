@@ -338,6 +338,24 @@ class PresentationBucketTest {
         assertEquals(IslandCertificateTest.publications(plain.published),IslandCertificateTest.publications(read.published));
     }
 
+    /**
+     * A view of a certified island past its committed tick shows the certificate's graph at the target; that graph keeps the
+     * stored one's nodes, pipes and pipe ends (brief 23: a DCS's plant-sheet key reads them from the island as stored).
+     */
+    @Test void aCertifiedPreviewKeepsTheStoredGraphsIdentitiesAndEnds() {
+        var read=rig(new CertificatePolicy(true,1e-9,1e-6,3,2,15));read.register(1,closedPair());
+        for(int i=0;i<40_000&&read.coordinator.observe(1).certificate().isEmpty();i++)read.tick();
+        long horizon=read.coordinator.observe(1).certificate().orElseThrow().horizonTick();
+        while(read.epoch[0]<horizon-1)read.tick();
+        var stored=read.coordinator.observe(1);var viewed=read.coordinator.presentation(1);
+        assertTrue(viewed.clock().committedTick()>stored.clock().committedTick(),"the view reads the certificate past the stored tick");
+        assertNotSame(stored.graph(),viewed.graph());
+        assertEquals(stored.id(),viewed.id());
+        assertEquals(stored.graph().reservoirs().stream().map(PassiveNetwork.Reservoir::id).toList(),viewed.graph().reservoirs().stream().map(PassiveNetwork.Reservoir::id).toList());
+        assertEquals(stored.graph().pipes().stream().map(p->List.of(p.id(),(long)p.first(),(long)p.second())).toList(),
+                viewed.graph().pipes().stream().map(p->List.of(p.id(),(long)p.first(),(long)p.second())).toList());
+    }
+
     // ---------------- cost ----------------
 
     /** Nothing loaded and no menu: no bucket is due. A loaded device of a resting island: nothing after it rests. A menu: one flush per 100 ticks. */

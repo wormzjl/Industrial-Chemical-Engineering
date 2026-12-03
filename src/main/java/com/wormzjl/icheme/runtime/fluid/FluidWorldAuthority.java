@@ -2090,13 +2090,14 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // a wiring change (ControlHosts.bindMotor, DataPorts.refresh): binding on chunk load and on unit creation would miss
         // both. It reads the ledger's shaft map (one copy, as before) without ShaftTrains.units()'s second copy, in the same
         // order; only the motors act. A motor-only index belongs with the ledger's shaft accessors (machines lane, B-M1).
-        // A creative motor is a data host too (part C of PUMP_SPEED_SHUT_VALVE_REVIEW.md): its socket stands on its block.
+        // A creative motor is a data host too (part C of PUMP_SPEED_SHUT_VALVE_REVIEW.md): its socket stands on its block. A
+        // motor's structure is reached through its shell at its shaft end (ShaftParts.shell): its origin may be no cell of it.
         if(topology.onlineTick()%100==0) for(var motor:topology.shafts().values()) if(motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR||motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR) {
             var motorLevel=server.getLevel(dimension(motor.position().dimension()));
             var pos=new BlockPos(motor.position().x(),motor.position().y(),motor.position().z());
-            if(motorLevel==null||!motorLevel.hasChunkAt(pos))continue;
-            if(motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR){var state=motorLevel.getBlockState(pos);if(state.getBlock() instanceof com.wormzjl.icheme.world.level.block.CreativeMotorBlock)controls().bindCreativeMotor(motorLevel,pos,state.getValue(com.wormzjl.icheme.world.level.block.CreativeMotorBlock.FACING),motor);}
-            else if(motorLevel.getBlockEntity(pos) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity cell)controls().bindMotor(cell,motor);
+            if(motorLevel==null)continue;
+            if(motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR){if(!motorLevel.hasChunkAt(pos))continue;var state=motorLevel.getBlockState(pos);if(state.getBlock() instanceof com.wormzjl.icheme.world.level.block.CreativeMotorBlock)controls().bindCreativeMotor(motorLevel,pos,state.getValue(com.wormzjl.icheme.world.level.block.CreativeMotorBlock.FACING),motor);}
+            else{var cell=com.wormzjl.icheme.world.level.block.ShaftParts.shell(motorLevel,motor);if(cell!=null)controls().bindMotor(cell,motor);}
         }
         // A loaded substation is bound the same way (control system brief 18): its data socket on its buffer unit, through the
         // shell of its power terminal, a cell of its service case.
@@ -2576,6 +2577,12 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** The status clause of a held registration beside a device's network: its position, as {@link #heldClause} writes it. */
     public static final String HELD_DEVICE="HELD DEVICE: ";
     public FluidView view(long id){owned();return views.view(id,new HashMap<>());}
+    /**
+     * {@link #view} for several devices over one shared island map, kept for the life of the returned function: devices of one
+     * island build its presentation once (control brief 23: a cadence's reads, an island with N read hosts built N times). A
+     * read of one tick's state: made new at each use and never kept across a tick.
+     */
+    public java.util.function.LongFunction<FluidView> viewer(){owned();var islands=new HashMap<Long,IslandCoordinator.Snapshot>();return id->{owned();return views.view(id,islands);};}
     /** The view last published for device {@code id}'s page (cached at its presentation; brief 13's plant sheet reads its words), or null where none is. Builds nothing. */
     public @org.jetbrains.annotations.Nullable FluidView publishedView(long id){owned();var data=publishedMenuData.get(id);return data==null?null:data.view();}
     /** Vessel {@code id}'s state and geometry as {@link #view} shows them, or null where it shows none, without building the view. */
@@ -2606,6 +2613,10 @@ public final class FluidWorldAuthority implements AutoCloseable {
     IslandCoordinator.Snapshot presentation(long island){return onWorldList(island,runtime.coordinator().presentation(island));}
     /** Device {@code device}'s island as last presented, or null where it lies in none: a DCS's plant sheet (batch 2026-12-01-control-system, brief 13). */
     public IslandCoordinator.Snapshot presentedIsland(long device){owned();Long owner=registry.owner(device);return owner==null?null:presentation(owner);}
+    /** Device {@code device}'s island as it is stored, on its own list, or null where it lies in none: its graph's identities and
+     * pipe ends are the presented graph's ({@link #presentedIsland}), with nothing materialised or padded (brief 23: a DCS's
+     * plant-sheet key reads only these). */
+    public IslandCoordinator.Snapshot islandShape(long device){owned();Long owner=registry.owner(device);return owner==null?null:runtime.coordinator().observe(owner);}
     /** Tank {@code tank}'s compiled pipes and the nozzle cell and outward face each meets it at (brief 13's plant sheet). */
     public Map<Long,PhysicalFluidTopology.Contact> tankContacts(long tank){owned();return registry.tankContacts(tank);}
     /** The compiled pipes device {@code device} lies on (brief 13: where a sensor on a pipe stands on the plant sheet). */

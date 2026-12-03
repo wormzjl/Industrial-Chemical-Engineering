@@ -20,7 +20,13 @@ import java.util.Locale;
  * {@link ColumnTestWorldReviewWorld} does (paced start), then held to 20 ticks a second of wall time (a GameTest server
  * otherwise ticks as fast as it can, far ahead of the solves), as a game runs, for {@link #SOAK_TICKS}. Every {@link #EVERY} ticks it writes each island's status and solver counters and
  * every non-pipe device's status, pressure, temperature, mass, flow, level and heat to CSV files in the game directory
- * ({@code soak-islands.csv}, {@code soak-devices.csv}). Reads only; changes nothing. Not a gate.
+ * ({@code soak-islands.csv}, {@code soak-devices.csv}), and every controller's status, reading and last write and every
+ * sensor's reading to {@code soak-control.csv}. At the first held island it writes the hold and the hold report
+ * ({@code /icheme report}'s content) to the {@code out} folder. Reads only; changes nothing. Not a gate.
+ *
+ * <p>Settings, optional, in {@code column-soak.properties} in the game directory: {@code ticks} (the soak's length,
+ * default {@link #SOAK_TICKS}), {@code out} (the hold folder, default the game directory) and {@code continueStopped}
+ * ({@code true}: a start that stops is logged and the stopped plant is sampled anyway, to prove the files; default {@code false}).
  *
  * <p>Run: copy into {@code src/fluidGameTest/java/com/wormzjl/icheme/fluid/gametest/}, then
  * {@code ./gradlew runReviewWorldServer -PreviewBatch=review-column-soak --max-workers=4}; analyse with
@@ -48,7 +54,20 @@ public final class ColumnSoakReviewWorld {
 
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = BATCH)
     public static void theColumnTestWorldRunsSteady(GameTestHelper helper) {
-        run(helper, BATCH, SOAK_TICKS);
+        run(helper, BATCH, Integer.parseInt(setting("ticks", String.valueOf(SOAK_TICKS))));
+    }
+
+    /** A setting of {@code column-soak.properties} in the game directory, or {@code fallback}. */
+    static String setting(String key, String fallback) {
+        var file = Path.of("column-soak.properties");
+        if (!Files.exists(file)) return fallback;
+        var p = new java.util.Properties();
+        try (var in = Files.newBufferedReader(file)) {
+            p.load(in);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        return p.getProperty(key, fallback).trim();
     }
 
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = SAVE_BATCH)
@@ -142,20 +161,32 @@ public final class ColumnSoakReviewWorld {
         }
         var options = CrudeUnitPlant.review(com.wormzjl.icheme.science.material.MaterialRuntime.active());
         var base = ColumnOperationReviewWorld.rig(helper, options).plant.base;
-        var rig = ColumnTestWorld.build(helper.getLevel(), base, options);
+        // The test world's own build, as its preset and ColumnTestWorldReviewWorld call it: the sized plant and its simulator.
+        var rig = ColumnTestWorld.build(helper.getLevel(), base);
         boolean[] ended = {false, false};
         var start = new ColumnTestWorld.Start(rig, ok -> {
             ended[0] = true;
             ended[1] = ok;
         }, true);
         ColumnTestWorld.begin(start);
+        // The control yard (brief 21) beside the plant, as the preset builds it after the plant: its station, wall and example pads.
+        var spawn = ColumnTestWorld.spawnPosition(rig.plant);
+        var yard = com.wormzjl.icheme.testworld.ControlYard.build(helper.getLevel(), rig, spawn, spawn.offset(2, 0, 2), () -> ended[0]);
+        IChemE.LOGGER.info("column_soak yard {}", yard == null ? "not built" : "placed shift=" + yard.shift());
         int[] ticks = {0};
         long[] wall = {0};
-        PrintWriter[] out = new PrintWriter[5];
+        PrintWriter[] out = new PrintWriter[6];
+        boolean[] held = {false};
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(ended[0], "Waiting for the column test world's start: " + start.state()))
                 .thenExecute(() -> {
-                    if (!ended[1]) helper.fail("The column test world's start stopped at " + start.state());
+                    if (!ended[1]) {
+                        stopped(rig);
+                        // continueStopped=true (column-soak.properties) samples the stopped plant anyway, to prove the soak's files.
+                        if (!Boolean.parseBoolean(setting("continueStopped", "false")))
+                            helper.fail("The column test world's start stopped at " + start.state());
+                        IChemE.LOGGER.info("column_soak continues after a stopped start at {}", start.state());
+                    }
                     try {
                         var dir = Path.of("");
                         out[0] = new PrintWriter(Files.newBufferedWriter(dir.resolve("soak-islands.csv")));
@@ -163,6 +194,7 @@ public final class ColumnSoakReviewWorld {
                         out[2] = new PrintWriter(Files.newBufferedWriter(dir.resolve("soak-feed.csv")));
                         out[3] = new PrintWriter(Files.newBufferedWriter(dir.resolve("soak-column.csv")));
                         out[4] = new PrintWriter(Files.newBufferedWriter(dir.resolve("soak-burners.csv")));
+                        out[5] = new PrintWriter(Files.newBufferedWriter(dir.resolve("soak-control.csv")));
                     } catch (IOException e) {
                         throw new IllegalStateException(e);
                     }
@@ -171,6 +203,7 @@ public final class ColumnSoakReviewWorld {
                     out[2].println("tick,island,committed,pipe,id,control,mode,avg_kg_s,end_kg_s,head_pa,valve_drop_pa,drive");
                     out[3].println("tick,online,phase,alpha,resolving,engine,conditions");
                     out[4].println("tick,what,heater,id,a,b,c,d,e,f,g");
+                    out[5].println("tick,row,panel,name,status,sensor,value,secondary,availability,decision,write");
                     IChemE.LOGGER.info("column_soak started ticks={} every={}", soakTicks, EVERY);
                     wall[0] = System.nanoTime();
                 })
@@ -183,7 +216,11 @@ public final class ColumnSoakReviewWorld {
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }
-                    if (t % EVERY == 0) sample(rig.plant.world, t, out);
+                    if (t % EVERY == 0) {
+                        sample(rig.plant.world, t, out);
+                        control(rig.plant.world, t, out[5]);
+                        if (!held[0]) held[0] = firstHold(rig.plant.world, t);
+                    }
                     if (t % FEED_EVERY == 0) {
                         feed(rig.plant.world, t, out[2]);
                         column(rig, t, out[3]);
@@ -199,7 +236,8 @@ public final class ColumnSoakReviewWorld {
                     out[2].close();
                     out[3].close();
                     out[4].close();
-                    IChemE.LOGGER.info("column_soak done ticks={}", ticks[0]);
+                    out[5].close();
+                    IChemE.LOGGER.info("column_soak done ticks={} held={}", ticks[0], held[0]);
                     rig.plant.release();
                 })
                 .thenSucceed();
@@ -306,6 +344,101 @@ public final class ColumnSoakReviewWorld {
             IChemE.LOGGER.info("column_soak conditions at tick={}: {}", tick, c);
         }
         out.flush();
+    }
+
+    /** Why a start stopped at its drive step: the rig's two tests and every drive unit, its chunk, its block and its data port. */
+    static void stopped(CrudeUnitPlant.Rig rig) {
+        var world = rig.plant.world;
+        IChemE.LOGGER.info("column_soak stopped online={} motorsWired={} chargeDriven={}", world.onlineTick(), rig.motorsWired(), rig.chargeDriven());
+        for (var u : world.shafts().units()) {
+            var p = u.position();
+            var pos = new net.minecraft.core.BlockPos(p.x(), p.y(), p.z());
+            boolean port = world.controls().facts().ports().values().stream().anyMatch(d -> d.host() == u.id() && d.kind().medium() == com.wormzjl.icheme.science.equipment.CableMedium.DATA);
+            IChemE.LOGGER.info("column_soak unit id={} kind={} at={} chunk={} block={} entity={} dataPort={}", u.id(), u.kind(), pos.toShortString(), rig.plant.level.hasChunkAt(pos),
+                    rig.plant.level.getBlockState(pos).getBlock(), rig.plant.level.getBlockEntity(pos) == null ? "-" : rig.plant.level.getBlockEntity(pos).getClass().getSimpleName(), port);
+        }
+    }
+
+    /**
+     * Every controller (a panel with settings and no wall): its name, status word, sensor's tag and reading, level decision and
+     * last handle writes ({@code ControlPlans.boxes}); then every installed sensor's reading by tag. Reads the service's own
+     * fields and the instruments' readings of the accepted presentation; forces no update.
+     */
+    static void control(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority world, int tick, PrintWriter out) {
+        try {
+            var controls = world.controls();
+            var facts = controls.facts();
+            var statuses = (java.util.Map<?, ?>) field(controls, "statuses");
+            var boxes = (java.util.Map<?, ?>) field(field(controls, "plans"), "boxes");
+            var tags = new java.util.HashMap<java.util.UUID, String>();
+            var of = Class.forName("com.wormzjl.icheme.runtime.control.ControlInput").getDeclaredMethod("of", com.wormzjl.icheme.runtime.instrument.Sensor.Installed.class);
+            of.setAccessible(true);
+            var readings = new java.util.HashMap<java.util.UUID, com.wormzjl.icheme.runtime.instrument.Sensor.Reading>();
+            var hosts = new java.util.TreeSet<Long>();
+            for (var s : world.instruments().allSensors()) {
+                hosts.add(s.key().host());
+                for (var input : (java.util.List<?>) of.invoke(null, s)) {
+                    var tagId = input.getClass().getDeclaredMethod("tagId", com.wormzjl.icheme.runtime.control.ControlFacts.class);
+                    tagId.setAccessible(true);
+                    var instance = input.getClass().getDeclaredMethod("instance");
+                    instance.setAccessible(true);
+                    tags.put((java.util.UUID) instance.invoke(input), (String) tagId.invoke(input, facts));
+                }
+            }
+            for (long host : hosts) {
+                var view = world.view(host);
+                if (view == null) continue;
+                for (var r : world.instruments().sensorReadings(host, view)) readings.put(r.instance(), r);
+            }
+            for (var p : facts.panels()) {
+                if (p.isWall() || p.settings() == null) continue;
+                var s = p.settings();
+                var r = s.sensor() == null ? null : readings.get(s.sensor());
+                var decision = controls.levelDecision(p.id());
+                out.printf(Locale.ROOT, "%d,controller,%s,\"%s\",\"%s\",%s,%.6g,%.6g,%s,\"%s\",\"%s\"%n", tick, p.id(), clean(s.name()), clean(String.valueOf(statuses.get(p.id()))),
+                        s.sensor() == null ? "" : tags.getOrDefault(s.sensor(), s.sensor().toString()), r == null ? Double.NaN : r.value(), r == null ? Double.NaN : r.secondary(),
+                        r == null ? "" : r.availability(), decision == null ? "" : clean(decision.toString()), clean(String.valueOf(boxes.get(p.id()))));
+            }
+            for (var e : new java.util.TreeMap<>(readings).entrySet()) {
+                var r = e.getValue();
+                out.printf(Locale.ROOT, "%d,reading,,\"%s\",%s,%s,%.6g,%.6g,%s,,%n", tick, tags.getOrDefault(e.getKey(), e.getKey().toString()), r.kind(), r.mount(), r.value(), r.secondary(), r.availability());
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+        out.flush();
+    }
+
+    private static String clean(String text) {
+        return text.replace('"', '\'').replace('\n', ' ');
+    }
+
+    private static Object field(Object owner, String name) throws ReflectiveOperationException {
+        var f = owner.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(owner);
+    }
+
+    /**
+     * At the first held island: its tick, id and status, and the hold report ({@code /icheme report}'s content, written by
+     * {@code FluidWorldAuthority.report}, which only reads) in the {@code out} folder. True once written.
+     */
+    static boolean firstHold(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority world, int tick) {
+        var holds = world.diagnosticSnapshots().stream().filter(s -> s.status().startsWith("HELD")).toList();
+        if (holds.isEmpty()) return false;
+        var folder = Path.of(setting("out", "."));
+        try {
+            Files.createDirectories(folder);
+            var text = new StringBuilder();
+            for (var s : holds) text.append(String.format(Locale.ROOT, "tick=%d island=%d committed=%d status=%s%n", tick, s.id(), s.clock().committedTick(), s.status()));
+            Files.writeString(folder.resolve("first-hold.txt"), text);
+            var report = world.report(folder, "soak-hold-" + tick, java.util.List.of("column_soak tick=" + tick));
+            String written = report.isEmpty() ? "no unsolvable island" : report.get().write("column soak").zip().toAbsolutePath().toString();
+            IChemE.LOGGER.info("column_soak first hold at tick={}: {} report={}", tick, text.toString().trim(), written);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        return true;
     }
 
     private static void sample(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority world, int tick, PrintWriter[] out) {

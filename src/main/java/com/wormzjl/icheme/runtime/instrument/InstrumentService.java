@@ -378,13 +378,28 @@ public final class InstrumentService {
         }
         public Sensor.Installed sensor(Instrument.Key key){return sensors.get(key);}
         public List<Sensor.Installed> allSensors(){return List.copyOf(sensors.values());}
-        public List<Sensor.Installed> sensors(long host){return sensors.values().stream().filter(s->s.key().host()==host).toList();}
+        public List<Sensor.Installed> sensors(long host){var held=byHost.get(host);return held==null?List.of():List.copyOf(held);}
+        /**
+         * The installed sensors by host, each host's in the order of {@link #sensors} (control brief 23: a host's sensors without a
+         * scan of every sensor): state kept in step with every change of {@link #sensors}, never saved.
+         */
+        private final Map<Long,List<Sensor.Installed>> byHost=new HashMap<>();
+        /** Puts {@code value} at {@code key} in the sensors and their index: a new key last, a changed one in its place, as the map keeps them. */
+        private Sensor.Installed putSensor(Instrument.Key key,Sensor.Installed value){
+            var old=sensors.put(key,value);var held=byHost.computeIfAbsent(key.host(),h->new ArrayList<>());
+            if(old==null)held.add(value);else for(int i=0;i<held.size();i++)if(held.get(i).key().equals(key)){held.set(i,value);break;}
+            return old;
+        }
+        private void dropSensor(Instrument.Key key){
+            if(sensors.remove(key)==null)return;var held=byHost.get(key.host());
+            held.removeIf(s->s.key().equals(key));if(held.isEmpty())byHost.remove(key.host());
+        }
         public Sensor.Installed installSensor(Instrument.Key key,UUID instance,Sensor.Kind kind,long expectedRevision){
             if(revision(key.host())!=expectedRevision||sensors.containsKey(key)||host(key.host()).stream().anyMatch(g->g.key().equals(key)))return null;
             var fitting=legacy(key.host());
             if(key.mount().equals("valve_sensor")?(fitting==null||fitting.type()!=Instrument.Type.PRESSURE_VALVE):
                     key.mount().startsWith("pipe_")&&(fitting!=null||reliefs.containsKey(key.host())||!host(key.host()).isEmpty()||!sensors(key.host()).isEmpty()))return null;
-            long revision=Math.addExact(revision(key.host()),1);var value=new Sensor.Installed(key,instance,revision,kind);advance(key.host());sensors.put(key,value);if(key.mount().equals("valve_sensor"))modular.add(key.host());setDirty();return value;
+            long revision=Math.addExact(revision(key.host()),1);var value=new Sensor.Installed(key,instance,revision,kind);advance(key.host());putSensor(key,value);if(key.mount().equals("valve_sensor"))modular.add(key.host());setDirty();return value;
         }
         /**
          * Composition sensor {@code instance} at {@code key} reads {@code channels} (brief 6): its record replaced, at the host's
@@ -393,9 +408,9 @@ public final class InstrumentService {
         public Sensor.Installed channels(Instrument.Key key,UUID instance,List<Sensor.Channel> channels){
             var old=sensors.get(key);if(old==null||!old.instance().equals(instance))return null;
             var value=new Sensor.Installed(key,instance,Math.addExact(revision(key.host()),1),old.kind(),channels);
-            advance(key.host());sensors.put(key,value);setDirty();return value;
+            advance(key.host());putSensor(key,value);setDirty();return value;
         }
-        public Sensor.Installed removeSensor(Instrument.Key key,UUID instance){var old=sensors.get(key);if(old==null||!old.instance().equals(instance))return null;sensors.remove(key);advance(key.host());setDirty();return old;}
+        public Sensor.Installed removeSensor(Instrument.Key key,UUID instance){var old=sensors.get(key);if(old==null||!old.instance().equals(instance))return null;dropSensor(key);advance(key.host());setDirty();return old;}
         private final Map<Instrument.Key,Instrument.Installed> installed=new LinkedHashMap<>();
         private final Map<Long,Instrument.Fitting> legacy=new LinkedHashMap<>();
         public Instrument.Fitting legacy(long host){return legacy.get(host);}
@@ -460,7 +475,7 @@ public final class InstrumentService {
             var instances=new HashSet<UUID>();s.installed.values().forEach(i->instances.add(i.instance()));s.legacy.values().forEach(i->instances.add(i.instance()));s.reliefs.values().forEach(i->{if(!instances.add(i.instance()))throw root.invalid("two fittings of one instance");});
             for(var v:root.list("sensors")){var sensor=Sensor.load(v);long host=sensor.key().host();
                 var fitting=s.legacy(host);
-                if(!instances.add(sensor.instance())||sensor.revision()>s.revision(host)||s.sensors.put(sensor.key(),sensor)!=null||s.host(host).stream().anyMatch(g->g.key().equals(sensor.key()))||
+                if(!instances.add(sensor.instance())||sensor.revision()>s.revision(host)||s.putSensor(sensor.key(),sensor)!=null||s.host(host).stream().anyMatch(g->g.key().equals(sensor.key()))||
                         sensor.key().mount().equals("valve_sensor")&&(fitting==null||fitting.type()!=Instrument.Type.PRESSURE_VALVE)||
                         sensor.key().mount().startsWith("pipe_")&&(fitting!=null||s.reliefs.containsKey(host)||!s.host(host).isEmpty()||s.sensors(host).size()>1))
                     throw root.invalid("sensor conflicts with host "+host);

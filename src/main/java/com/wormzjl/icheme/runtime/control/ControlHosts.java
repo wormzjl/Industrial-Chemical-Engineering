@@ -319,7 +319,7 @@ final class ControlHosts {
                                         && p.dimension().equals(dimension)
                                         && p.owner().equals(owner)
                                         && !taken.test(p.host()))
-                .min(Comparator.comparing(p -> p.id().toString()))
+                .min(IdOrder.by(p -> p.id()))
                 .orElse(null);
     }
 
@@ -386,6 +386,7 @@ final class ControlHosts {
                                 origin.getZ()),
                         List.of()));
         var port = equipmentPorts.get(id);
+        var previousOwner = port == null ? null : port.owner();
         var host = new InstrumentHosts.Host(id, cell, List.of(), false);
         if (port == null) {
             port = DataPorts.equipment(host, actuator);
@@ -407,6 +408,23 @@ final class ControlHosts {
                     .sendBlockUpdated(
                             cell.getBlockPos(), cell.getBlockState(), cell.getBlockState(), 2);
         }
+        // A port's copy follows the port (brief 23 review): bound at a cell other than its recorded owner, or other than
+        // the structure's origin (where a shaft unit bound before ShaftParts.shell), the old cell's copy goes. An unloaded
+        // old cell is cleared at a later bind that finds it loaded.
+        clearCopy(cell.getLevel(), previousOwner, cell.getBlockPos(), port.id());
+        clearCopy(cell.getLevel(), origin, cell.getBlockPos(), port.id());
+    }
+
+    /** Clears the copy of port {@code id} held at {@code at}, if {@code at} is loaded, is not {@code bound} and holds it; loads no chunk. */
+    private static void clearCopy(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos at, net.minecraft.core.BlockPos bound, UUID id) {
+        if (at == null || at.equals(bound) || !level.hasChunkAt(at)
+                || !(level.getBlockEntity(at) instanceof EquipmentShellBlockEntity other)) return;
+        var copy = other.instruments().dataPort();
+        if (copy == null || !copy.id().equals(id)) return;
+        other.instruments().dataPort(null);
+        other.setChanged();
+        InstrumentHosts.loaded(other);
+        level.sendBlockUpdated(at, other.getBlockState(), other.getBlockState(), 2);
     }
 
     /**
