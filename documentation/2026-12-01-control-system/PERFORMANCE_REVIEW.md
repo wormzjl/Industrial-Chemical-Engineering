@@ -15,12 +15,19 @@ state); *+ perf 10* 0089bc78d.
 - Ten fixes, one commit each. Free (nothing the player sees, no saved byte, no status word changes): perfs 1 to 7 and
   10. Wire (a packet is not sent; nothing the player sees): perf 8 and perf 9. Reverted and re-applied: perf 9
   (2c2c69066, reverted at f4db639a4 while the wall's review fixes were held, re-applied on them at 768398ef1).
-- Results stay exact (the `bits` phase: every status, write, plan, program cell and view sent over 20 cadences):
+- Results (the `bits` phase: every status, write, plan, program cell and view sent over 20 cadences):
   - yard: equal before and after, once run-random ids, world positions, map print order and one controller whose
     status varies between two runs of the same tree are masked;
-  - large: the box plans equal entry by entry; 31 to 37 of 180 controllers a cadence differ between LIMITED LOW and
-    CONTROLLING while the plant still moves, falling to 7, 4 and 0 at cadences 17 to 19 (the end state is equal); the
-    views sent differ only as perf 8 means (20 console views on the base, 1 on final);
+  - large: the bench is not run-to-run exact, so `bits` cannot show the large plant exact. Two runs of the final tree
+    differ by 25 to 30 of 180 statuses a cadence (LIMITED LOW against CONTROLLING), falling to 16, 2 and 0 at cadences 17
+    to 19, and by 1910 other lines; base against final differs by 31 to 37 statuses (7, 4, 0 at cadences 17 to 19) and
+    1935 other lines, about as much (measured). What varies: each run starts its window at another online tick (3219,
+    3221, 3235: the chunked build takes a run-dependent number of ticks, measured), so the plant is at another point of
+    its settling; and the engine may settle differently on worker threads (*candidate*, not checked). The differences
+    are not a one-cadence shift: at most 3 of about 30 statuses equal the other run's next or last cadence before
+    cadence 16 (measured). The views sent differ as perf 8 means (20 console views on the base, 1 on final). The
+    exactness of perfs 1 to 10 on the large plant rests on the yard's `bits`, the unit tests and the reading of each
+    fix, not on this phase;
   - pixels: no fix touches client code (*read*: perfs 1 to 10 change only server classes), so the render sheets are not
     compared.
 - The biggest saving is on a large plant's open console page: 350 MB and 118 ms a cadence on the base, 120 MB and
