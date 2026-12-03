@@ -1545,6 +1545,16 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   (*measured*: "Applied", 1.0 kg/s); the console stands at (2, 2, 2) and the edit selects a flowmeter fitted on the
   valve (`41c36834e`). `-PfluidGameTestBatches` runs named fluid batches alone (`fcf1e9819`). *Measured*: the
   display-wall and console-open batches, 6 tests, pass together in a fresh world; production code unchanged.
+- 2026-12-03, 16:49: the wall thread's three GameTest fixes reviewed and merged by the main thread (`83928ed28`; test
+  code only, the source tree the thread ran: 6 of 6 tests of the batches `display-wall` and `console-open` in one
+  fresh world). The main thread's candidate for the wall tests (panels joining across the pad border) was wrong:
+  the cause was `walls()` counting every wall record of the dimension while the batch's five tests start in one
+  tick. The console test was stale in two points (its cell held the framework's barrier; its edit set a target on
+  a valve with no sensor selected). The code guide's verification row names the new option
+  `-PfluidGameTestBatches`. Noted for the owner, not changed: an edit that sets a control valve's target while no
+  sensor is selected is answered "Applied" and changes nothing; this is the valve sensor rule of 2026-11-17 on
+  `main` (`ValveSignal.select` keeps the targets), reached here by a hand-built payload; whether the screen can
+  send it, and whether the server should refuse it, is open.
 
 ## Code areas (to change)
 
