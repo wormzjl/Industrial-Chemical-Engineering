@@ -4363,6 +4363,7 @@
   "gui.icheme.control.wall.state.not_a_rectangle": "NOT A RECTANGLE",
   "gui.icheme.control.wall.state.too_large": "TOO LARGE",
   "gui.icheme.control.wall.state.too_small": "TOO SMALL",
+  "gui.icheme.control.wall.state.two_walls_joined": "TWO WALLS JOINED",
   "gui.icheme.control.flowsheet.where": "On %s",
   "gui.icheme.control.flowsheet.placeholder": "Not drawn",
   "gui.icheme.control.flowsheet.state.on": "On",

@@ -159,13 +159,63 @@ class WallShapesTest {
     }
 
     @Test
-    void twoRecordsInOneComponentAreBothKept() {
-        // Never by play (rule 3 refuses the join); a store that holds it drops no record.
+    void twoRecordsInOneComponentAreBothKeptUntouchedAndShowTheJoin() {
+        // A store that holds it, or panels set with no placement: no record is dropped, moved or changed.
         var walls = List.of(new Wall(A, new Rect(SOUTH, 0, 64, 0, 2, 1)), new Wall(B, new Rect(SOUTH, 2, 64, 0, 2, 1)));
         var out = WallShapes.resolve(walls, block(SOUTH, 0, 64, 0, 4, 1));
         assertEquals(Set.of(), out.removed());
-        assertEquals(A, out.components().getFirst().record());
+        assertEquals(Set.of(), out.moved());
+        var c = out.components().getFirst();
+        assertNull(c.record());
+        assertFalse(c.created());
+        assertEquals(State.TWO_WALLS_JOINED, c.component().state());
+    }
+
+    @Test
+    void aPanelSetInTheGapJoinsNothingAndItsRemovalPartsTheWallsAsTheyWere() {
+        // As /setblock would: rule 3 never ran.
+        var a = new Rect(SOUTH, 0, 64, 0, 2, 1);
+        var b = new Rect(SOUTH, 3, 64, 0, 2, 1);
+        var walls = List.of(new Wall(A, a), new Wall(B, b));
+        var joined = WallShapes.resolve(walls, block(SOUTH, 0, 64, 0, 5, 1));
+        assertEquals(1, joined.components().size());
+        assertEquals(State.TWO_WALLS_JOINED, joined.components().getFirst().component().state());
+        assertNull(joined.components().getFirst().record());
+        assertEquals(Set.of(), joined.moved());
+        assertEquals(Set.of(), joined.removed());
+        // The gap panel removed: both walls as they were, their records unchanged.
+        var parted = WallShapes.resolve(walls, without(block(SOUTH, 0, 64, 0, 5, 1), new Panel(2, 64, 0, SOUTH)));
+        assertEquals(2, parted.components().size());
+        assertEquals(A, parted.components().get(0).record());
+        assertEquals(a, parted.components().get(0).next());
+        assertEquals(B, parted.components().get(1).record());
+        assertEquals(b, parted.components().get(1).next());
+        assertTrue(parted.components().stream().allMatch(r -> r.component().state() == State.WALL && !r.created()));
+        assertEquals(Set.of(), parted.moved());
+        assertEquals(Set.of(), parted.removed());
+    }
+
+    @Test
+    void aRecordStandsOnOneOfItsPanelsWhenItsWallIsNone() {
+        // The origin of a 2 by 1 broken: the record moves onto the panel left, keeping its columns and rows.
+        var out = WallShapes.resolve(List.of(new Wall(A, new Rect(SOUTH, 0, 64, 0, 2, 1))), List.of(new Panel(1, 64, 0, SOUTH)));
+        var c = out.components().getFirst();
+        assertEquals(A, c.record());
+        assertEquals(new Rect(SOUTH, 1, 64, 0, 2, 1), c.next());
         assertEquals(Set.of(A), out.moved());
+        // An L whose bounds' lower-left corner is empty: the lowest row's leftmost panel.
+        var l = without(block(SOUTH, 0, 64, 0, 3, 2), new Panel(0, 64, 0, SOUTH));
+        var lo = WallShapes.resolve(List.of(new Wall(A, new Rect(SOUTH, 0, 64, 0, 3, 2))), l).components().getFirst();
+        assertEquals(State.NOT_A_RECTANGLE, lo.component().state());
+        assertEquals(new Rect(SOUTH, 1, 64, 0, 3, 2), lo.next());
+        assertTrue(lo.component().cells().contains(lo.next().origin()));
+        // North-facing, the viewer's left is the larger x.
+        var north = new ArrayList<>(List.of(new Panel(0, 64, 0, NORTH), new Panel(1, 64, 0, NORTH), new Panel(0, 65, 0, NORTH)));
+        var no = WallShapes.resolve(List.of(new Wall(A, new Rect(NORTH, 2, 64, 0, 3, 1))), north).components().getFirst();
+        assertEquals(new Rect(NORTH, 1, 64, 0, 3, 1), no.next());
+        // The wall whole again: its origin is the rectangle's lower left once more.
+        var whole = WallShapes.resolve(List.of(new Wall(A, lo.next())), block(SOUTH, 0, 64, 0, 3, 2)).components().getFirst();
+        assertEquals(new Rect(SOUTH, 0, 64, 0, 3, 2), whole.next());
     }
 
     @Test
