@@ -154,7 +154,7 @@ public final class ControlService {
         this.world = world;
         this.facts = facts;
         world.instruments().allSensors().stream()
-                .sorted(Comparator.comparing(s -> s.instance().toString()))
+                .sorted(IdOrder.by(s -> s.instance()))
                 .forEach(facts::identify);
         hosts = new ControlHosts(world, facts);
         plans = new ControlPlans(world, this::savedSetpoints, world::onlineTick);
@@ -1214,7 +1214,7 @@ public final class ControlService {
      */
     static Map<UUID, ControlFacts.Panel> yielding(Collection<ControlFacts.Panel> panels, Set<UUID> held, java.util.function.LongPredicate stillPot) {
         var boxes = new HashMap<Claim, ControlFacts.Panel>();
-        panels.stream().filter(p -> !p.hosted() && !held.contains(p.id())).sorted(Comparator.comparing(p -> p.id().toString()))
+        panels.stream().filter(p -> !p.hosted() && !held.contains(p.id())).sorted(IdOrder.by(p -> p.id()))
                 .forEach(p -> claims(p, stillPot).forEach(claim -> boxes.putIfAbsent(claim, p)));
         var out = new HashMap<UUID, ControlFacts.Panel>();
         if (boxes.isEmpty()) return out;
@@ -1414,7 +1414,7 @@ public final class ControlService {
         boolean scanned = false;
         for (var panel :
                 facts.panels().stream()
-                        .sorted(Comparator.comparing(p -> p.id().toString()))
+                        .sorted(IdOrder.by(p -> p.id()))
                         .toList()) {
             if (panel.dcs()) continue;
             // A held controller (W5c C3): no block stands for it, so it is off and its output resumes.

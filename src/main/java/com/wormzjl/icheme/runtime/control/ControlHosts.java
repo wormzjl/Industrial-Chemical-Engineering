@@ -319,7 +319,7 @@ final class ControlHosts {
                                         && p.dimension().equals(dimension)
                                         && p.owner().equals(owner)
                                         && !taken.test(p.host()))
-                .min(Comparator.comparing(p -> p.id().toString()))
+                .min(IdOrder.by(p -> p.id()))
                 .orElse(null);
     }
 

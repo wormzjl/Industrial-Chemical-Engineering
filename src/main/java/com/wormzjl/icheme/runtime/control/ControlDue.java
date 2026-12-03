@@ -38,7 +38,7 @@ final class ControlDue {
      */
     static final Set<String> SETTLED = Set.of("CONTROLLING", "OPEN", "CLOSED", "HAND");
 
-    private static final Comparator<ControlFacts.Panel> ORDER = Comparator.comparing(p -> p.id().toString());
+    private static final Comparator<ControlFacts.Panel> ORDER = IdOrder.by(ControlFacts.Panel::id);
 
     /**
      * Whether box {@code panel} runs: no DCS, not {@code held}, its program enabled, or with no program its loop enabled or

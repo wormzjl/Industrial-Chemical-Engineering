@@ -88,7 +88,7 @@ final class ControlPublication {
     static Map<ControlService.Claim, ControlFacts.Panel> holders(Collection<ControlFacts.Panel> panels, Set<UUID> held,
                                                                  java.util.function.LongPredicate stillPot) {
         var out = new HashMap<ControlService.Claim, ControlFacts.Panel>();
-        panels.stream().filter(p -> !held.contains(p.id())).sorted(Comparator.comparing(p -> p.id().toString()))
+        panels.stream().filter(p -> !held.contains(p.id())).sorted(IdOrder.by(p -> p.id()))
                 .forEach(p -> ControlService.claims(p, stillPot).forEach(claim -> out.putIfAbsent(claim, p)));
         return out;
     }
