@@ -1574,6 +1574,20 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   a unit test on an island from the real compiler (brief 13's tests fed hand fixtures); the generator is bound in
   the same loop through `ShaftParts.shell`; in-line movers join the output list; `PlantBuilder.removed()` stays
   as on `main` (an open item: a failed GameTest fails its neighbours).
+- 2026-12-03, 17:53: the performance thread's lane fixes reviewed and merged by the main thread (the source tree the
+  thread ran: its 14 batches in one fresh world, 15 tests pass; picks of 365 and 114 classes pass; a test world
+  start of 2 400 ticks with no hold). Reviewed by reading: the generator's bind, the in-line movers in a row's
+  outputs, `PlantSources.nodeContact` with its test on the real compiler's island, `PlantSheet.sense`'s in-line
+  roles, the rigs (their assertions now ask the level in band and a flow through the regulating device), and the
+  motor's pressure order: `ShaftTrains.Machine.pressure` is the casing's suction plus the booked rise (both Pa,
+  as `Duty.trimSpeed` reads them), the pressure the curve turns into a speed, where it was the far node of the
+  casing's pipe. Decisions of the main thread (open to the owner's veto): the plant sheet test follows the
+  owner's rule of 2026-12-02 (an unreached source or sink is an unnamed open end; option B, a boundary reached
+  without a cable, refused); the pressure order's base is accepted as what the physics forces. `PlantBuilder.lay`
+  joins a standing cable in a socket's cell; *read* by the thread: no two `lay` calls of `CrudeUnitPlant` end in
+  one cell, so the test world's build is the long run's. The CHANGELOG's cost line takes the final tree's
+  counters (settled 1 629 kB, an open page 1 900 kB, eight walls 3 508 kB a cadence; the walls' +53 kB since the
+  tenth fix is not split among the 80 commits between). Next: the second lane with `LANE_SINCE=0f7b11469`.
 
 ## Code areas (to change)
 
@@ -1762,7 +1776,7 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   and walked the pump to its dead head (`ShaftTrains.machine` now its suction plus the booked rise, `85dddb404`); the
   level rigs fed more than their valve or pump could pass, and the pressure rig made no head (`b1f183749`, `a8ac5d9cf`);
   an in-line device's a and b ends are its in and out, a role before pill, flow and id, and an unreached end is an
-  unnamed open end (owner's option A, `1dde7d3ee`). *Measured*: the 14 batches in one fresh world, 15 tests, all pass
+  unnamed open end (option A, the main thread's choice under the owner's rule of 2026-12-02, `1dde7d3ee`). *Measured*: the 14 batches in one fresh world, 15 tests, all pass
   (level 49.99 % at 7.78 kg/s through the hosted valve, 7.81 kg/s through the in-line pump; PIC 481.6 kPa against
   486.0 at 2154 rpm); picks 365 and 114 classes pass; a short test-world start (2 400 ticks) reaches warm with 1528
   devices, 6 motors wired, no hold, 21 tests pass; the yard's counters in [PERFORMANCE_REVIEW.md](PERFORMANCE_REVIEW.md).
