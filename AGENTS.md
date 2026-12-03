@@ -103,5 +103,6 @@ This file holds the core of each subject. The full rules are in `documentation/r
 ## Merging to main
 
 - Every merge to `main` includes, in the same merge: a `CHANGELOG.md` entry, a proposed `mod_version` bump that the owner chooses, the translation commit, a code guide update, a tutorial update and the tooling cleanup. Follow the `merge-prep` skill for each.
-- Probes, rigs and scripts a batch made for measurement leave `src/main` for `tools/<tool-folder>/` before the merge.
+- Probes, rigs and scripts a batch made for measurement leave `src/main` before the merge: a tool that will run again goes to `tools/<tool-folder>/`; a single-use one is removed, and the batch review names the last commit that holds it.
+- Before the merge, remove the `tools/` folders of the batch, and of earlier batches it touched, that became single-use. The rule is in the `merge-prep` skill.
 - A documentation-only merge changes only `documentation/`, `tools/`, `AGENTS.md`, `.gitignore`, the project skills or the agent hook files. It needs none of these.
