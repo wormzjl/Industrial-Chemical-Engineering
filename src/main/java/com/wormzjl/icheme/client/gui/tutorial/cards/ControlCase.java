@@ -98,11 +98,11 @@ public final class ControlCase implements Card {
     /** The draft of case {@code name}: a template's blocks, ids and places with its parts picked, or case 5's own. */
     static ProgramDraft draft(String name) {
         return switch (name) {
-            case CASCADE -> ProgramTemplates.of(ProgramTemplates.Template.CASCADE, Map.of("pv", TT_0012, "flow", FT_0005), Map.of("out", FV_0005));
-            case RATIO -> ProgramTemplates.of(ProgramTemplates.Template.RATIO, Map.of("wild", FT_0001), Map.of("out", FV_0002));
-            case OVERRIDE -> ProgramTemplates.of(ProgramTemplates.Template.OVERRIDE, Map.of("level", LT_0007, "temp", TT_0012), Map.of("out", FV_0004));
-            case FILTER -> closer(ProgramTemplates.of(ProgramTemplates.Template.FILTER, Map.of("p1", PT_0003, "p2", PT_0004), Map.of("vb", XV_0031, "va", XV_0032)), FILTER_SPACING);
-            case COMPENSATED -> compensated();
+            case CASCADE -> roomy(ProgramTemplates.of(ProgramTemplates.Template.CASCADE, Map.of("pv", TT_0012, "flow", FT_0005), Map.of("out", FV_0005)));
+            case RATIO -> spaced(ProgramTemplates.of(ProgramTemplates.Template.RATIO, Map.of("wild", FT_0001), Map.of("out", FV_0002)), RATIO_SPACING);
+            case OVERRIDE -> roomy(ProgramTemplates.of(ProgramTemplates.Template.OVERRIDE, Map.of("level", LT_0007, "temp", TT_0012), Map.of("out", FV_0004)));
+            case FILTER -> shifted(spaced(ProgramTemplates.of(ProgramTemplates.Template.FILTER, Map.of("p1", PT_0003, "p2", PT_0004), Map.of("vb", XV_0031, "va", XV_0032)), FILTER_SPACING), FILTER_ROOM);
+            case COMPENSATED -> roomy(compensated());
             default -> throw new IllegalArgumentException("No control case " + name);
         };
     }
@@ -110,8 +110,34 @@ public final class ControlCase implements Card {
     /** The share of the filter template's spacing across the card: its blocks stand closer, so its diagram keeps its texts. */
     static final double FILTER_SPACING = .85;
 
+    /** How much further right the filter's blocks stand after the template's spacing is shared: the pressures' values ("1.7000 bar")
+     * find room before the subtraction, and the limit's before the comparison. */
+    static final Map<String, Integer> FILTER_ROOM = Map.of("dp", 30, "lim", 30, "cmp", 80, "rst", 80, "lat", 80, "vb", 80, "inv", 80, "va", 80);
+
+    /** {@code draft} with each block of {@code room} that much further right (the other places, blocks and wires unchanged). */
+    static ProgramDraft shifted(ProgramDraft draft, Map<String, Integer> room) {
+        var nodes = new ArrayList<ProgramDraft.Node>();
+        for (var node : draft.nodes()) nodes.add(node.at(node.x() + room.getOrDefault(node.id(), 0), node.y()));
+        return new ProgramDraft(draft.enabled(), nodes, draft.wires());
+    }
+
+    /** The share of the ratio template's spacing across the card: its blocks stand wider apart, so a flow's value ("144 000 kg/h") finds
+     * room between them; at the template's own spacing the painter finds none and draws no value. */
+    static final double RATIO_SPACING = 1.25;
+
+    /** How much further right a case's valve handle stands than its template places it: a flow's value on the last wire
+     * ("14 400 kg/h") finds room between the hold and the handle. */
+    static final int HANDLE_ROOM = 30;
+
+    /** {@code draft} with every handle block {@link #HANDLE_ROOM} further right (the other places, blocks and wires unchanged). */
+    static ProgramDraft roomy(ProgramDraft draft) {
+        var nodes = new ArrayList<ProgramDraft.Node>();
+        for (var node : draft.nodes()) nodes.add(node.block() instanceof Block.Handle ? node.at(node.x() + HANDLE_ROOM, node.y()) : node);
+        return new ProgramDraft(draft.enabled(), nodes, draft.wires());
+    }
+
     /** {@code draft} with every block's x at {@code share} of its own (the template's places; its y, blocks and wires unchanged). */
-    static ProgramDraft closer(ProgramDraft draft, double share) {
+    static ProgramDraft spaced(ProgramDraft draft, double share) {
         var nodes = new ArrayList<ProgramDraft.Node>();
         for (var node : draft.nodes()) nodes.add(node.at((int) Math.round(node.x() * share), node.y()));
         return new ProgramDraft(draft.enabled(), nodes, draft.wires());
@@ -120,13 +146,13 @@ public final class ControlCase implements Card {
     /**
      * Case 5, the pressure-compensated tray temperature (plan section 11, case 3): the column's pressure through a straight line
      * is the tray hold's set point, T = 380 K + 3e-5 K/Pa × (P − 150 000 Pa); the hold writes the reflux valve's flow. Its blocks
-     * stand as the cascade template spaces its own.
+     * stand as the cascade template spaces its own, the measured temperature above so that no two wires cross.
      */
     static ProgramDraft compensated() {
         var nodes = List.of(
-                new ProgramDraft.Node(new Block.Tag("p", PT_0009, Dimension.PRESSURE), 0, 12, null),
-                new ProgramDraft.Node(new Block.Linear("line", 3e-5, 375.5, Dimension.TEMPERATURE), 120, 0, null),
-                new ProgramDraft.Node(new Block.Tag("pv", TT_0015, Dimension.TEMPERATURE), 120, 70, null),
+                new ProgramDraft.Node(new Block.Tag("p", PT_0009, Dimension.PRESSURE), 0, 82, null),
+                new ProgramDraft.Node(new Block.Linear("line", 3e-5, 375.5, Dimension.TEMPERATURE), 120, 70, null),
+                new ProgramDraft.Node(new Block.Tag("pv", TT_0015, Dimension.TEMPERATURE), 120, 0, null),
                 new ProgramDraft.Node(new Block.Hold("hold", Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, Block.Hold.Action.AUTO, Dimension.MASS_FLOW), 240, 30, null),
                 new ProgramDraft.Node(new Block.Handle("out", FV_0005.id(), Block.Handle.Fail.HOLD, 0), 350, 42, FV_0005));
         var wires = List.of(new Wire("p", 0, "line", 0), new Wire("pv", 0, "hold", 0), new Wire("line", 0, "hold", 1), new Wire("hold", 0, "out", 0));

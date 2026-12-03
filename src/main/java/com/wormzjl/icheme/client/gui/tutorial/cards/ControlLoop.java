@@ -88,17 +88,22 @@ public final class ControlLoop implements Card {
         int signal = auto ? Palette.TEAL : Palette.LINE;
         int x0 = area.x() + 4, w = area.w() - 8, top = area.y() + 14, bottom = area.bottom() - 14;
         // The drum: a quarter of the width, standing between the feed line at its top and the outlet at its foot.
-        int dw = Math.max(36, w / 4), dx = x0 + (int) (w * .30), dTop = top + 18, dBottom = Math.max(dTop + 30, bottom - 4);
+        int dw = Math.max(36, w / 4), dx = x0 + (int) (w * .30), dTop = top + 18;
+        int valveX = dx + dw + Math.max(30, (x0 + w - dx - dw) / 2), lineEnd = x0 + w;
+        String feedText = state.massFlow().apply(feed), outText = state.massFlow().apply(out);
+        String way = way(option, feed);
+        String levelText = tr.apply(KEY + ".level") + " " + Math.round(level) + " %" + (way == null ? "" : ", " + tr.apply(KEY + "." + way));
+        // Under the outlet: its rate at the line's end, the level under the drum; the level a line lower where the two would meet.
+        int ox = Math.min(valveX + 9, lineEnd - m.width(outText));
+        int lx = Math.clamp(dx + dw / 2 - m.width(levelText) / 2, x0, Math.max(x0, x0 + w - m.width(levelText)));
+        int below = lx + m.width(levelText) + 4 > ox ? 10 : 0;
+        int dBottom = Math.max(dTop + 30, bottom - 4 - below);
         int dh = dBottom - dTop;
         int feedY = dTop + 8, outY = dBottom - 8;
-        int valveX = dx + dw + Math.max(30, (x0 + w - dx - dw) / 2), lineEnd = x0 + w;
         int liquidTop = dBottom - 2 - (int) Math.round((dh - 4) * level / 100);
         int setY = dBottom - 2 - (int) Math.round((dh - 4) * SET / 100);
         // The sensor on the drum's wall, the controller over the valve.
         int ltX = dx + dw + 4, ltY = dTop + dh / 2 - 6, lcX = valveX - 9, lcY = top;
-        String feedText = state.massFlow().apply(feed), outText = state.massFlow().apply(out);
-        String way = way(option, feed);
-        String levelText = tr.apply(KEY + ".level") + " " + Math.round(level) + " %" + (way == null ? "" : ", " + tr.apply(KEY + "." + way));
         c.batch(() -> {
             // Feed line in, outlet line out, each a 3 px pipe.
             c.fill(x0, feedY - 1, dx, feedY + 2, FLOW);
@@ -128,10 +133,9 @@ public final class ControlLoop implements Card {
         });
         c.text("LT", ltX + 9 - m.width("LT") / 2, ltY + 2, Palette.TEXT);
         c.text("LC", lcX + 9 - m.width("LC") / 2, lcY + 2, Palette.TEXT);
-        c.text(feedText, x0, feedY - 11, Palette.TEXT);
-        c.text(outText, Math.min(valveX + 9, lineEnd - m.width(outText)), outY + 5, Palette.TEXT);
-        int ly = dBottom + 3;
-        int lx = Math.clamp(dx + dw / 2 - m.width(levelText) / 2, x0, Math.max(x0, x0 + w - m.width(levelText)));
-        c.text(levelText, lx, Math.min(ly, area.bottom() - 10), auto ? Palette.TEXT : Palette.WARN);
+        // The feed's rate over the drum's top, clear of its shell however wide; the outlet's under the valve.
+        c.text(feedText, x0, dTop - 10, Palette.TEXT);
+        c.text(outText, ox, dBottom + 1, Palette.TEXT);
+        c.text(levelText, lx, Math.min(dBottom + 1 + below, area.bottom() - 10), auto ? Palette.TEXT : Palette.WARN);
     }
 }

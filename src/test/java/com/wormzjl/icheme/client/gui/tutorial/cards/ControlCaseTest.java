@@ -50,6 +50,16 @@ class ControlCaseTest {
         return GuidePage.card("control/case", card, view, M, tr).drawing();
     }
 
+    /** A canvas that draws nothing, in the tests' font: the painter only places labels on it. */
+    static final com.wormzjl.icheme.client.gui.common.kit.Canvas NO_CANVAS = new com.wormzjl.icheme.client.gui.common.kit.Canvas() {
+        public Measure measure() { return M; }
+        public void fill(int x0, int y0, int x1, int y1, int argb) {}
+        public void text(String text, int x, int y, int argb) {}
+        public void text(String text, float x, float y, float scale, int argb) {}
+        public void clip(Rect area) {}
+        public void unclip() {}
+    };
+
     /** Whether two boxes share a pixel. */
     static boolean meets(Rect a, Rect b) {
         return a.x() < b.right() && b.x() < a.right() && a.y() < b.bottom() && b.y() < a.bottom();
@@ -155,8 +165,14 @@ class ControlCaseTest {
                     assertTrue(l.sentenceY() >= l.box().bottom(), at + ": the sentence under the diagram");
                     for (var line : l.sentence()) assertTrue(M.width(line) <= area.w() - 8, at + ": " + line);
                     System.out.printf(java.util.Locale.ROOT, "ZOOM %s area %dx%d box %dx%d sheet %dx%d zoom %.3f%n", at, area.w(), area.h(), l.box().w(), l.box().h(), b.w(), b.h(), l.frame().zoom());
-                    if (size[0] == GuidePage.DESIGN_WIDTH)
+                    if (size[0] == GuidePage.DESIGN_WIDTH) {
                         assertTrue(l.frame().zoom() >= .6, at + ": the texts and wire values drawn, zoom " + l.frame().zoom());
+                        // Every output's value finds room on the glass: the painter drops a label it cannot place clear of the blocks.
+                        var outputs = new java.util.HashSet<String>();
+                        for (var w : card.draft().wires()) if (card.values(k).getOrDefault(w.from(), java.util.List.of()).size() > w.out()) outputs.add(w.from() + ":" + w.out());
+                        var placed = l.diagram().values(new com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter(NO_CANVAS, l.frame().ox(), l.frame().oy(), l.frame().zoom(), 1), l.frame());
+                        assertEquals(outputs.size(), placed.size(), at + ": a value on every output's wire");
+                    }
                     // No two blocks overlap, nor a block and another's caption.
                     var parts = java.util.List.copyOf(l.diagram().parts().values());
                     for (int i = 0; i < parts.size(); i++)
