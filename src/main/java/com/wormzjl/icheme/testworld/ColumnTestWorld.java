@@ -139,13 +139,14 @@ public final class ColumnTestWorld {
         flag.chunks = chunks.stream().mapToLong(ChunkPos::toLong).toArray();
         flag.setDirty();
         spawn(level, rig);
-        begin(new Start(rig, ok -> {
+        var start = new Start(rig, ok -> {
             release(rig, flag);
             flag.started = ok;
             flag.setDirty();
-        }));
+        });
+        begin(start);
         // The control yard (brief 21), after the plant, beside its spawn; its fault leaves the plant standing.
-        ControlYard.build(level, rig, flag, spawnPosition(rig.plant), spawnPosition(rig.plant).offset(2, 0, 2));
+        ControlYard.build(level, rig, start, spawnPosition(rig.plant), spawnPosition(rig.plant).offset(2, 0, 2));
     }
 
     /** Creative, no daylight, weather or mob cycle, clear weather at noon, players spawned on the spot. */
@@ -291,6 +292,16 @@ public final class ColumnTestWorld {
 
         public Step state() {
             return step;
+        }
+
+        /**
+         * Whether the start has laid every cable it lays: the motors' power cables ({@link CrudeUnitPlant.Rig#motorsWired}) and
+         * the charge pump's data cable ({@link CrudeUnitPlant.Rig#holdCharge}) are laid in its drive step, and no later step
+         * places a block; true once past that step, or on any end. The yard's station cables from then on, so the main wall
+         * reads the plant through its fill and warm-up rather than only after the start.
+         */
+        public boolean laidCables() {
+            return step.ordinal() > Step.DRIVE.ordinal();
         }
 
         /** One tick of the start; returns whether it has ended (done or stopped). */

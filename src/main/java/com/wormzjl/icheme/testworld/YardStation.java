@@ -27,13 +27,13 @@ import java.util.function.BooleanSupplier;
  * cabled to the plant's data network; sensors fitted on the plant, read only; no controller, no loop, no handle write on the
  * plant. The station, the wall and the sensors come at the build, before the plant's start takes its first step: a flowmeter's
  * tap observes and changes no equation, but its fit queues its host again, so its island compiles once before the crude unit
- * runs, not in the middle of a running plant. The cable waits for the start to end: the start places power sources on free
- * cells and lays its own power and data cables ({@code PlantBuilder.lay}, which replaces a cable already in a cell), so a
- * cable laid first could make the start fail or be cut by it. Then the station's arrangement and trends and the wall's
- * settings are written.
+ * runs, not in the middle of a running plant. The cable waits until the start has laid its own power and data cables
+ * ({@code PlantBuilder.lay}, which replaces a cable already in a cell; all in its drive step, {@link
+ * ColumnTestWorld.Start#laidCables}), so a cable laid first could make the start fail or be cut by it. Then the station's
+ * arrangement and trends and the wall's settings are written, while the plant fills and warms.
  */
 final class YardStation implements ControlYard.Job {
-    /** Online ticks the station waits for its sockets once the plant's start has ended, then cables what is bound. */
+    /** Online ticks the station waits for its sockets once the plant's start has laid its cables, then cables what is bound. */
     static final int PATIENCE = 600;
     /** The readings, in the wall's order: the sensors' names (the log's; a sensor holds no name) and the column's and desalter's channels. */
     static final String CRUDE_FEED = "Crude feed", HEATER_OUTLET = "Heater outlet", COLUMN_TOP = "Column top", COLUMN_DP = "Column differential pressure",
@@ -47,8 +47,8 @@ final class YardStation implements ControlYard.Job {
 
     final CrudeUnitPlant.Rig rig;
     final ControlYard.Layout layout;
-    /** True once the plant's start has ended (the world's flag released its chunks, or a test's start ended). */
-    final BooleanSupplier startEnded;
+    /** True once the plant's start has laid its own cables ({@link ColumnTestWorld.Start#laidCables}). */
+    final BooleanSupplier startCabled;
     /** The cable's box: the plant's and the yard's. */
     final PlantBuilder site;
     final ControlPanelBlockEntity station;
@@ -65,16 +65,16 @@ final class YardStation implements ControlYard.Job {
     /** The sockets still unbound when the station cabled, by name (the log's); empty until then and where all bound. */
     final List<String> unbound = new ArrayList<>();
 
-    private YardStation(CrudeUnitPlant.Rig rig, ControlYard.Layout layout, BooleanSupplier startEnded, PlantBuilder site, ControlPanelBlockEntity station) {
+    private YardStation(CrudeUnitPlant.Rig rig, ControlYard.Layout layout, BooleanSupplier startCabled, PlantBuilder site, ControlPanelBlockEntity station) {
         this.rig = rig;
         this.layout = layout;
-        this.startEnded = startEnded;
+        this.startCabled = startCabled;
         this.site = site;
         this.station = station;
     }
 
     /** The station and the wall placed beside the plant {@code rig} as {@code layout} says; the job that cables and sets them. */
-    static YardStation build(CrudeUnitPlant.Rig rig, ControlYard.Layout layout, BooleanSupplier startEnded) {
+    static YardStation build(CrudeUnitPlant.Rig rig, ControlYard.Layout layout, BooleanSupplier startCabled) {
         var plant = rig.plant;
         var low = new BlockPos(Math.min(plant.low.getX(), layout.yard().x0()), plant.base.getY(), Math.min(plant.low.getZ(), layout.yard().z0()));
         var high = new BlockPos(Math.max(plant.high.getX(), layout.yard().x1()), Math.max(plant.high.getY(), layout.yard().y1()), Math.max(plant.high.getZ(), layout.yard().z1()));
@@ -92,7 +92,7 @@ final class YardStation implements ControlYard.Job {
                 for (int dy = 1; dy < ControlYard.WALL_BASE + ControlYard.WALL_ROWS; dy++) site.reserved.add(new BlockPos(ground.getX() + c, ground.getY() + dy, z));
         var station = YardKit.panel(site, layout.station(), Direction.SOUTH, true);
         YardKit.wall(site, layout.wall(), ControlYard.WALL_COLUMNS, ControlYard.WALL_ROWS, Direction.SOUTH);
-        var job = new YardStation(rig, layout, startEnded, site, station);
+        var job = new YardStation(rig, layout, startCabled, site, station);
         job.fit();
         return job;
     }
@@ -106,9 +106,9 @@ final class YardStation implements ControlYard.Job {
     public boolean step() {
         switch (phase) {
             case START -> {
-                // The start ends on every end, done or stopped.
-                if (!startEnded.getAsBoolean()) return false;
-                // Held again while the station cables: the plant's units bind their sockets on load.
+                // Past the start's drive step, or any end of it, done or stopped.
+                if (!startCabled.getAsBoolean()) return false;
+                // Held while the station cables (the start's hold may already be released): the plant's units bind their sockets on load.
                 ControlYard.keep(rig.plant.level, rig.plant.chunks());
                 ControlYard.keep(rig.plant.level, layout.chunks());
                 phase = Phase.PORTS;
