@@ -28,6 +28,13 @@ public final class EquipmentServices {
     public static final double GLAND_ROOM = .3;
     /** A socket's datum out of the case's side, the gland's reach past it and its flange's radius, m ({@link SocketGeometry#polygons}). */
     static final double SOCKET_OUT = .04, GLAND_TIP = .055, GLAND_RADIUS = .11;
+    /**
+     * A gland's lead ({@link com.wormzjl.icheme.runtime.control.DataPorts}): how many of the structure's own cells it steps
+     * through, and how far from the socket its first free cell may be, m. Past either, the cable cell falls back to the
+     * structure's own cell and no cable reaches the socket.
+     */
+    static final int LEAD_STEPS = 8;
+    static final double LEAD_REACH = 4;
     /** The gap between the case's back and a flat support, bridged by its brackets' legs, m; the most it stands off a curved one. */
     static final double STANDOFF = .03, MAX_STANDOFF = .3;
     /** The channel brackets: their height centres from the case's centre, their section, their reach past the case's sides, m. */
@@ -677,23 +684,31 @@ public final class EquipmentServices {
                 int axis = Math.abs(out[0]) > .5 ? 0 : 2, sign = out[axis] > 0 ? 1 : -1;
                 double ahead = socket[axis] - .075 * sign;
                 int first = sign > 0 ? (int) Math.ceil(ahead) : (int) Math.floor(ahead) - 1;
-                for (int k = 0; k < 8; k++) {
+                boolean reached = false;
+                for (int k = 0; k < LEAD_STEPS; k++) {
                     int c = first + sign * k;
                     var cell = new double[6];
+                    double away = 0;
                     for (int a = 0; a < 3; a++) {
                         double at = a == axis ? c : Math.floor(socket[a]);
                         cell[a] = at + 1e-4;
                         cell[a + 3] = at + 1 - 1e-4;
+                        away += (at + .5 - socket[a]) * (at + .5 - socket[a]);
                     }
                     // A cell of the structure: one the equipment's polygons or the case itself reach.
                     boolean own = overlap(whole, cell);
                     for (int i = 0; i < low.size() && !own; i++) own = overlap(boxes.get(i), cell) && touches(low.get(i).positions(), cell);
-                    if (!own) break;
+                    if (!own) {
+                        reached = away <= LEAD_REACH * LEAD_REACH;
+                        break;
+                    }
                     var line = p.box(-across, across, side * CASE_WIDTH / 2, side * CASE_WIDTH / 2, -across, across);
                     line[axis] = cell[axis];
                     line[axis + 3] = cell[axis + 3];
                     parts.add(line);
                 }
+                // A lead that finds no free cell in reach ends on the structure's own cell, where no cable is laid.
+                if (!reached && north.kind() == EquipmentShape.Kind.DESALTER) return false;
             }
             for (var part : parts)
                 for (int i = 0; i < low.size(); i++)

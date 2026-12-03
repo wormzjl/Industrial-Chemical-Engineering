@@ -215,10 +215,16 @@ class EquipmentServicesTest {
             int axis = width, sign = out[axis] > 0 ? 1 : -1;
             double ahead = at[axis] - .075 * sign;
             int first = sign > 0 ? (int) Math.ceil(ahead) : (int) Math.floor(ahead) - 1;
+            boolean reached = false;
             for (int step = 0; step < 8; step++) {
                 int row = first + sign * step;
                 var cell = new ShapeRasterizer.Cell(axis == 0 ? row : (int) Math.floor(at[0]), (int) Math.floor(at[1]), axis == 2 ? row : (int) Math.floor(at[2]));
-                if (!layout.shell().contains(cell) && !layout.interior().contains(cell)) break;
+                if (!layout.shell().contains(cell) && !layout.interior().contains(cell)) {
+                    // DataPorts.create keeps the lead only to a free cell within 4 m of the socket.
+                    double dx = cell.x() + .5 - at[0], dy = cell.y() + .5 - at[1], dz = cell.z() + .5 - at[2];
+                    reached = dx * dx + dy * dy + dz * dz <= 16;
+                    break;
+                }
                 // From the gland's end outward: the gland and the case behind it are the case's own.
                 var line = zone.clone();
                 double tip = at[axis] + sign * .055;
@@ -229,6 +235,8 @@ class EquipmentServicesTest {
                     if (EquipmentServices.touches(p.positions(), line))
                         return name + ": " + p.material() + " on the cable's lead from the " + (k == 0 ? "data" : "FE") + " gland, in " + cell;
             }
+            // Checked on the desalter (its leads ran through its shell past reach, 2026-12-03); other kinds not yet surveyed.
+            if (!reached && shape.kind() == EquipmentShape.Kind.DESALTER) return name + ": no free cell within 4 m on the cable's lead from the " + (k == 0 ? "data" : "FE") + " gland";
         }
         return null;
     }
