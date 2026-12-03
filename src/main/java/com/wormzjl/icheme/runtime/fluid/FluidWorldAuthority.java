@@ -2576,6 +2576,12 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** The status clause of a held registration beside a device's network: its position, as {@link #heldClause} writes it. */
     public static final String HELD_DEVICE="HELD DEVICE: ";
     public FluidView view(long id){owned();return views.view(id,new HashMap<>());}
+    /**
+     * {@link #view} for several devices over one shared island map, kept for the life of the returned function: devices of one
+     * island build its presentation once (control brief 23: a cadence's reads, an island with N read hosts built N times). A
+     * read of one tick's state: made new at each use and never kept across a tick.
+     */
+    public java.util.function.LongFunction<FluidView> viewer(){owned();var islands=new HashMap<Long,IslandCoordinator.Snapshot>();return id->{owned();return views.view(id,islands);};}
     /** The view last published for device {@code id}'s page (cached at its presentation; brief 13's plant sheet reads its words), or null where none is. Builds nothing. */
     public @org.jetbrains.annotations.Nullable FluidView publishedView(long id){owned();var data=publishedMenuData.get(id);return data==null?null:data.view();}
     /** Vessel {@code id}'s state and geometry as {@link #view} shows them, or null where it shows none, without building the view. */

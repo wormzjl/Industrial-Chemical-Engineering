@@ -1130,12 +1130,14 @@ public final class ControlService {
             alarms.neededHosts(sensors, needed);
             trends.neededHosts(sensors, needed);
         }
-        // A pure read of accepted engine presentation; no replay invokes a solve or advances time.
+        // A pure read of accepted engine presentation; no replay invokes a solve or advances time. One viewer a call: the hosts
+        // of one island share its presentation (brief 23).
         var views = new HashMap<Long, FluidView>();
+        var viewer = world.viewer();
         for (long host : needed)
             for (var r :
                     world.instruments()
-                            .sensorReadings(host, views.computeIfAbsent(host, world::view)))
+                            .sensorReadings(host, views.computeIfAbsent(host, viewer::apply)))
                 readings.put(r.instance(), r);
         for (var input : sensors.values())
             if (input.physical() == null && needed.contains(input.host()))
@@ -1144,7 +1146,7 @@ public final class ControlService {
                         // A pollution monitor's channel reads the installed pollution field (WP10).
                         BuiltInInputs.ofMonitor(input)
                                 ? hosts.readMonitor(input, world.onlineTick())
-                                : BuiltInInputs.read(input, world, hosts.binding(input), views));
+                                : BuiltInInputs.read(input, world, hosts.binding(input), views, viewer));
         return readings;
     }
 
