@@ -1308,6 +1308,23 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   cost is under the 300 kB line. It goes into the performance review as a proposal. (3) Brief 24's harness parts
   (the length property, `soak-control.csv`, the hold report capture) start now with one short run; the long run
   waits for the yard.
+- 2026-12-03, 14:20: brief 25 (merge preparation, first part; the tutorial thread, Opus medium) reviewed by the main
+  thread and merged into the batch branch: the CHANGELOG entry under `[Unreleased]` (Added, Changed, Removed; its
+  format and protocol numbers checked against `FORMATS.md`, `NetworkProtocol.VERSION` and `main`: `icheme_control`
+  6 → 7, `icheme-30` → `icheme-33`; a marked line holds the place of briefs 21, 23 and 24), the code guide checked
+  against the branch (snapshot lines at `c13ed3c79`; `README.md` 149 lines), the Field Guide's display wall step
+  `control/wall` after `console` with its advancement and the term "display wall" (its sheet looked at in both
+  themes and at 320 by 240), the tool rows. The thread's run: 99 classes, 587 tests, 0 failures (*read* in its
+  report). No Java under `src/` changed, so no compile on the merge. Corrected by the main thread after the merge:
+  the CHANGELOG's Control station line named a Loops page, which brief 13 replaced with the Flowsheet
+  (`DcsView.Tab`: Flowsheet, Tags, Trends, Wall). Left for the second part: the marked line, `tools/control-bench/`'s
+  row, the snapshot lines after the last merges.
+- 2026-12-03, 14:20: the translation's first pass started before the code is final, to save waiting (a decision of
+  the main thread, open to the owner's veto): four subagents (Sonnet, medium effort: a translation pass is
+  mechanical work), one a language (zh_cn, fr_fr, es_es, ja_jp), each on the 763 lines its file lacks and the 15 to
+  52 lines whose English changed (`tools/localization/stale-translations.js`), with work lists and a join script in
+  `tmp/control-translate/`. Nothing is committed until `en_us.json` is final (the wall's fixes and the yard may add
+  lines); the lines added after this pass get a second, small pass, and the batch gets one translation commit.
 
 ## Code areas (to change)
 
