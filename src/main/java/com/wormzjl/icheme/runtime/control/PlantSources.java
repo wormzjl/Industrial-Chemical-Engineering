@@ -340,8 +340,8 @@ final class PlantSources {
                 }
             }
             double flow = last != null && i < last.length ? last[i] : Double.NaN;
-            runs.add(new PlantSheet.Run(id, pipe.first(), pipe.second(), tankPort(world, reservoirs.get(pipe.first()).id(), id, tiles, tileOf),
-                    tankPort(world, reservoirs.get(pipe.second()).id(), id, tiles, tileOf), flow));
+            long a = reservoirs.get(pipe.first()).id(), b = reservoirs.get(pipe.second()).id();
+            runs.add(new PlantSheet.Run(id, pipe.first(), pipe.second(), tankPort(world, a, id, b, tiles, tileOf), tankPort(world, b, id, a, tiles, tileOf), flow));
         }
         return new PlantSheet.Island(nodes, runs);
     }
@@ -391,22 +391,30 @@ final class PlantSources {
     }
 
     /**
-     * The model port pipe {@code pipe} meets at tank {@code tank}: the structure's nozzle at the contact (its role and its ordinal
-     * among its role's nozzles) through the table, or a vessel block's phase port; null where the tank is no tile's.
+     * The model port pipe {@code pipe} meets at node {@code tank} (its other end node {@code other}): the structure's nozzle at the
+     * contact (its role and its ordinal among its role's nozzles) through the table, a vessel block's phase port, or an in-line
+     * device's end by its flow direction; null where the node is no tile's. A reservoir's contact is the compiler's; any other
+     * node's (a pump casing, an in-line valve the compiler keeps as a node) is found from its own contacts ({@link #nodeContact}).
+     * Read when the sheet is built, on a change of its key, not at each publication.
      */
-    private static @Nullable String tankPort(FluidWorldAuthority world, long tank, long pipe, Map<String, Placed> tiles, Map<Long, String> tileOf) {
+    private static @Nullable String tankPort(FluidWorldAuthority world, long tank, long pipe, long other, Map<String, Placed> tiles, Map<Long, String> tileOf) {
         String key = tileOf.get(tank);
         if (key == null) return null;
         var contact = world.tankContacts(tank).get(pipe);
+        var record = world.registrations().get(tank);
+        if (contact == null && record != null)
+            contact = nodeContact(record.device(), pipe, other, at -> world.at(at).map(r -> r.device().id()).orElse(null), world::pipeIds);
         if (contact == null) return null;
         var placed = tiles.get(key);
         var shape = placed.column() ? placed.members.get(tank).shape() : placed.shape;
         if (shape == null) {
-            var record = world.registrations().get(tank);
             if (record == null) return null;
             for (var p : record.device().ports())
                 if (same(p.cell(), contact.cell()) && p.face() == contact.direction()) return PlantKinds.vessel(p.port());
-            return null;
+            // An in-line device the compiler keeps as a node: its upstream end faces against its flow, its downstream end along it.
+            var facing = record.device().facing();
+            if (contact.direction() != facing && contact.direction() != opposite(facing)) return null;
+            return PlantKinds.end(placed.kind.type(), contact.direction() != facing, 1);
         }
         var nozzles = shape.nozzles();
         var o = origin(placed, tank);
@@ -421,6 +429,44 @@ final class PlantSources {
             return port(placed, tank, role, ordinal);
         }
         return null;
+    }
+
+    /**
+     * Where compiled pipe {@code pipe} meets node device {@code device}, its other end node {@code other}: the first of the
+     * device's own contacts (its ports, else its connected faces) whose next cell holds a physical device of that pipe ({@code
+     * pipeIds}: a device's compiled pipes) or the other end's device itself; null where none does. The compiler keeps the
+     * contact of a reservoir's end only; a stream's end at any other node is found here, from the compiled island's own ends.
+     */
+    static PhysicalFluidTopology.@Nullable Contact nodeContact(PhysicalFluidTopology.Device device, long pipe, long other,
+                                                             java.util.function.Function<PhysicalFluidTopology.Position, Long> deviceAt,
+                                                             LongFunction<List<Long>> pipeIds) {
+        for (var contact : device.contacts()) {
+            var c = contact.cell();
+            int dx = 0, dy = 0, dz = 0;
+            switch (contact.direction()) {
+                case DOWN -> dy = -1;
+                case UP -> dy = 1;
+                case NORTH -> dz = -1;
+                case SOUTH -> dz = 1;
+                case WEST -> dx = -1;
+                case EAST -> dx = 1;
+            }
+            var next = deviceAt.apply(new PhysicalFluidTopology.Position(c.dimension(), c.x() + dx, c.y() + dy, c.z() + dz, c.lane()));
+            if (next == null || next == device.id()) continue;
+            if (next == other || pipeIds.apply(next).contains(pipe)) return contact;
+        }
+        return null;
+    }
+
+    private static PhysicalFluidTopology.Direction opposite(PhysicalFluidTopology.Direction d) {
+        return switch (d) {
+            case DOWN -> PhysicalFluidTopology.Direction.UP;
+            case UP -> PhysicalFluidTopology.Direction.DOWN;
+            case NORTH -> PhysicalFluidTopology.Direction.SOUTH;
+            case SOUTH -> PhysicalFluidTopology.Direction.NORTH;
+            case WEST -> PhysicalFluidTopology.Direction.EAST;
+            case EAST -> PhysicalFluidTopology.Direction.WEST;
+        };
     }
 
     /** The origin of tank {@code tank}'s structure on tile {@code placed}: the tile's, or a column member's own. */
