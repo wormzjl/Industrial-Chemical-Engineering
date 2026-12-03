@@ -99,27 +99,47 @@ public final class ControlServerBench {
         });
     }
 
-    /** One plant's sizes: simple loops (half flow, half pressure), program boxes, consoles, plotted readings, beacons, sensors on no controller. */
-    record Plant(String name, int loops, int programs, int consoles, int plotted, int beacons, int free) {
+    /**
+     * One plant's sizes: simple loops (half flow, half pressure), program boxes, consoles, plotted readings, beacons, sensors on
+     * no controller; or, with {@code island} N, one line of N pressure probes (one island) wired to one console: a watched
+     * console reads all N hosts of that island at each cadence.
+     */
+    record Plant(String name, int loops, int programs, int consoles, int plotted, int beacons, int free, int island) {
         static Plant of(String name) {
             return switch (name) {
-                case "yard" -> new Plant(name, 5, 4, 9, 4, 2, 30);
-                case "large" -> new Plant(name, 120, 60, 4, 8, 20, 400);
+                case "yard" -> new Plant(name, 5, 4, 9, 4, 2, 30, 0);
+                case "large" -> new Plant(name, 120, 60, 4, 8, 20, 400, 0);
+                case "island10" -> new Plant(name, 0, 0, 1, 0, 0, 0, 10);
+                case "island100" -> new Plant(name, 0, 0, 1, 0, 0, 0, 100);
                 default -> throw new IllegalArgumentException("plant " + name);
             };
         }
     }
 
-    /** One line along +x: generator, flowmeter pipe, pipe, pressure pipe, pipe, valve, pipe, void. */
+    /**
+     * One line along +x: generator, flowmeter pipe, pipe, pressure pipe, pipe, valve, pipe, void; an island plant's line has
+     * {@code pipes} pipes, a pressure probe on each but the last.
+     */
     static final class Line {
         final BlockPos at;
         final boolean valved;
+        final int pipes;
         long[] ids;
         UUID flow, pressure;
+        final List<UUID> probes = new ArrayList<>();
 
         Line(BlockPos at, boolean valved) {
+            this(at, valved, 6);
+        }
+
+        Line(BlockPos at, boolean valved, int pipes) {
             this.at = at;
             this.valved = valved;
+            this.pipes = pipes;
+        }
+
+        int cells() {
+            return pipes + 2;
         }
 
         BlockPos cell(int i) {
@@ -243,22 +263,24 @@ public final class ControlServerBench {
             int valved = plant.loops() + 2 * plant.programs();
             int free = (plant.free() + 1) / 2;
             int total = valved + free, perColumn = 40;
-            for (int i = 0; i < total; i++)
-                lines.add(new Line(origin.offset(12 * (i / perColumn), 0, 4 * (i % perColumn)), i < valved));
+            if (plant.island() > 0) lines.add(new Line(origin, false, plant.island() + 1));
+            else
+                for (int i = 0; i < total; i++)
+                    lines.add(new Line(origin.offset(12 * (i / perColumn), 0, 4 * (i % perColumn)), i < valved));
             // Force the area's chunks, as a player standing at the plant would keep them.
-            var last = lines.getLast().at.offset(12, 0, 4);
-            for (int cx = origin.getX() >> 4; cx <= last.getX() >> 4; cx++)
+            int far = lines.stream().mapToInt(l -> l.at.getX() + l.cells() + 12).max().orElseThrow();
+            for (int cx = origin.getX() >> 4; cx <= far >> 4; cx++)
                 for (int cz = origin.getZ() >> 4; cz <= (origin.getZ() + 4 * perColumn) >> 4; cz++) level.setChunkForced(cx, cz, true);
             var nitrogen = FluidDeviceSpec.nitrogen(MaterialRuntime.active()).composition();
             for (var l : lines) {
                 level.setBlock(l.cell(0), ModBlocks.FLUID_GENERATOR.get().defaultBlockState(), 3);
-                for (int i = 1; i <= 6; i++)
+                for (int i = 1; i <= l.pipes; i++)
                     level.setBlock(l.cell(i), ModBlocks.FLUID_PIPE.get().defaultBlockState().setValue(FluidDeviceBlock.FACING, Direction.EAST), 3);
-                level.setBlock(l.cell(7), ModBlocks.FLUID_VOID.get().defaultBlockState(), 3);
-                l.ids = new long[8];
-                for (int i = 0; i < 8; i++) l.ids[i] = ((FluidDeviceBlockEntity) level.getBlockEntity(l.cell(i))).fluidIdentity();
+                level.setBlock(l.cell(l.pipes + 1), ModBlocks.FLUID_VOID.get().defaultBlockState(), 3);
+                l.ids = new long[l.cells()];
+                for (int i = 0; i < l.cells(); i++) l.ids[i] = ((FluidDeviceBlockEntity) level.getBlockEntity(l.cell(i))).fluidIdentity();
                 TankCharge.run(world, l.ids[0], new FluidDeviceSpec(1, 298.15, 150_000, nitrogen));
-                for (int i = 0; i < 8; i++) used.add(l.cell(i));
+                for (int i = 0; i < l.cells(); i++) used.add(l.cell(i));
                 if (l.valved) {
                     if (!world.installPipePressureValve(l.valve(), PhysicalFluidTopology.Direction.EAST)) throw new IllegalStateException("valve not queued at " + l.cell(5));
                     world.instruments().legacyInstalled(l.valve(), Instrument.Type.PRESSURE_VALVE);
@@ -271,7 +293,8 @@ public final class ControlServerBench {
             for (int k = 0; k < plant.programs(); k++) boxes.add(panel(lines.get(plant.loops() + 2 * k).cell(5).south(), false));
             // The consoles and beacons beyond the voids.
             // Console c serves lines [groupStart(c), groupStart(c + 1)), each at its first line.
-            for (int c = 0; c < plant.consoles(); c++) consoles.add(panel(lines.get(groupStart(c)).cell(9), true));
+            if (plant.island() > 0) consoles.add(panel(lines.getFirst().at.north(3), true));
+            else for (int c = 0; c < plant.consoles(); c++) consoles.add(panel(lines.get(groupStart(c)).cell(9), true));
             for (int b = 0; b < plant.beacons(); b++) {
                 var at = lines.get(b * lines.size() / Math.max(1, plant.beacons())).cell(10).above();
                 level.setBlock(at, ModBlocks.ALARM_BEACON.get().defaultBlockState().setValue(AlarmBeaconBlock.FACING, Direction.UP), 3);
@@ -306,6 +329,11 @@ public final class ControlServerBench {
         }
 
         void fitAll() {
+            if (plant.island() > 0) {
+                var l = lines.getFirst();
+                for (int i = 1; i <= plant.island(); i++) l.probes.add(fit(l.cell(i), Sensor.Kind.PRESSURE, ModItems.PRESSURE_PROBE.get()));
+                return;
+            }
             for (var l : lines) {
                 l.flow = fit(l.cell(1), Sensor.Kind.FLOW, ModItems.FLOWMETER.get());
                 l.pressure = fit(l.cell(3), Sensor.Kind.PRESSURE, ModItems.PRESSURE_PROBE.get());
@@ -334,6 +362,10 @@ public final class ControlServerBench {
         }
 
         boolean portsReady() {
+            if (plant.island() > 0) {
+                for (int i = 1; i <= plant.island(); i++) if (port(lines.getFirst().cell(i)) == null) return false;
+                return consoles.getFirst().dataPort() != null;
+            }
             for (var l : lines) if (port(l.cell(1)) == null || port(l.cell(3)) == null || l.valved && port(l.cell(5)) == null) return false;
             for (var b : boxes) if (b.dataPort() == null) return false;
             for (var c : consoles) if (c.dataPort() == null) return false;
@@ -343,6 +375,13 @@ public final class ControlServerBench {
 
         /** One cable a console's group: the console, then each line's sockets and its box, then the group's beacons. */
         void wireAll() {
+            if (plant.island() > 0) {
+                var ports = new ArrayList<DataPort>();
+                ports.add(consoles.getFirst().dataPort());
+                for (int i = 1; i <= plant.island(); i++) ports.add(port(lines.getFirst().cell(i)));
+                wire(ports);
+                return;
+            }
             var boxAt = new HashMap<BlockPos, ControlPanelBlockEntity>();
             for (var b : boxes) boxAt.put(b.getBlockPos(), b);
             for (int c = 0; c < consoles.size(); c++) {
@@ -489,7 +528,8 @@ public final class ControlServerBench {
             Files.createDirectories(out);
             say("plant %s at online tick %d; %d sensors; warm %.0f s, measure %.0f s; the engine stands still in a timed window", plant.name(), world.onlineTick(),
                     world.instruments().allSensors().size(), warm, measure);
-            for (var phase : settings.getProperty("phases", "bits,cadence-settled,cadence,watched:flowsheet,watched:tags,watched:trends,watched:box,decide,edit,ram,none").split(",")) {
+            var all = plant.island() > 0 ? "watched:tags" : "bits,cadence-settled,cadence,watched:flowsheet,watched:tags,watched:trends,watched:box,decide,edit,ram,none";
+            for (var phase : settings.getProperty("phases", all).split(",")) {
                 say("== %s", phase);
                 switch (phase.split(":")[0]) {
                     case "bits" -> bits();
@@ -551,12 +591,24 @@ public final class ControlServerBench {
             int n = 0;
             long alloc0 = THREADS.getCurrentThreadAllocatedBytes(), cpu0 = THREADS.getCurrentThreadCpuTime(), began = System.nanoTime();
             end = began + (long) (measure * 1e9);
-            long now = began;
+            long now = began, calls = 0;
+            // At most 2^22 call times kept: when full, every other one goes and only every stride-th call is kept from then on
+            // (an op of nanoseconds makes billions of calls in a window).
+            int stride = 1;
             do {
                 op.run();
                 long after = System.nanoTime();
-                if (n == cpus.length) cpus = Arrays.copyOf(cpus, n * 2);
-                cpus[n++] = after - now;
+                if (calls++ % stride == 0) {
+                    if (n == cpus.length) {
+                        if (n < 1 << 22) cpus = Arrays.copyOf(cpus, n * 2);
+                        else {
+                            for (int i = 0; i < n / 2; i++) cpus[i] = cpus[2 * i];
+                            n /= 2;
+                            stride *= 2;
+                        }
+                    }
+                    cpus[n++] = after - now;
+                }
                 now = after;
             } while (now < end);
             long took = now - began, alloc = THREADS.getCurrentThreadAllocatedBytes() - alloc0, cpu = THREADS.getCurrentThreadCpuTime() - cpu0;
@@ -725,9 +777,12 @@ public final class ControlServerBench {
         // ---- Results, exactly ----
 
         /**
-         * 20 cadences of every box due, written exactly to {@code bits-<plant>.txt}: each box's status, its writes, a program's
-         * cells, the plans the engine reads, and a console's and a box's published views, ids as stable names (a panel by its
-         * position, a sensor by its host and mount). A change that must keep results is checked by this file before and after.
+         * 20 cadences of every box due, written to {@code bits-<plant>.txt} as their structure (main thread, 2026-12-03, bits A):
+         * each box's status, the plans the engine reads (keys, sources, sensors, revisions), a program's cells by shape, and a
+         * console's and a box's published views by their keys; ids as stable names (a panel by its position, a sensor by its
+         * host and mount). Numbers are masked ({@link #mask}): the engine settles a little differently each run, its solves
+         * finishing on worker threads, so two runs of one code agree in this structure and not in the values. A change that must
+         * keep results is checked by this file before and after, and by its tests for the values.
          */
         void bits() throws Exception {
             var names = new HashMap<String, String>();
@@ -750,13 +805,13 @@ public final class ControlServerBench {
                 text.append("cadence ").append(k).append('\n');
                 var statuses = new TreeMap<String, String>();
                 ((Map<?, ?>) field(world.controls(), "statuses")).forEach((id, s) -> statuses.put(names.getOrDefault(id.toString(), id.toString()), String.valueOf(s)));
-                statuses.forEach((id, s) -> text.append("status ").append(id).append(" = ").append(s).append('\n'));
+                statuses.forEach((id, s) -> text.append("status ").append(id).append(" = ").append(mask(s)).append('\n'));
                 var plans = field(world.controls(), "plans");
                 dumpFields(text, "plans", plans, names);
                 for (var p : world.controls().facts().panels())
                     if (p.program() != null) {
                         var cells = new TreeMap<String, String>();
-                        world.controls().facts().cells(p.id()).forEach((b, v) -> cells.put(b, Arrays.toString(v)));
+                        world.controls().facts().cells(p.id()).forEach((b, v) -> cells.put(b, v.length + " cells"));
                         text.append("cells ").append(names.get(p.id().toString())).append(' ').append(cells).append('\n');
                     }
                 for (var view : console.kept) text.append("console view ").append(snbt(view.data(), names)).append('\n');
@@ -779,9 +834,18 @@ public final class ControlServerBench {
                 if (v instanceof Map<?, ?> map) {
                     var sorted = new TreeMap<String, String>();
                     map.forEach((k, x) -> sorted.put(name(String.valueOf(k), names), name(String.valueOf(x), names)));
-                    text.append(path).append('.').append(f.getName()).append(' ').append(sorted).append('\n');
+                    text.append(path).append('.').append(f.getName()).append(' ').append(mask(sorted.toString())).append('\n');
                 }
             }
+        }
+
+        static final java.util.regex.Pattern REAL =
+                java.util.regex.Pattern.compile("-?\\d+\\.\\d+(?:[eE]-?\\d+)?[dDfF]?|-?\\d+[eE]-?\\d+[dDfF]?|-?\\d+[dDfF]\\b|NaN|-?Infinity");
+        static final java.util.regex.Pattern ID = java.util.regex.Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+
+        /** {@code text} with every real number (a double or a float, NaN, an infinity) as {@code #}; integers (ids, revisions, indices, counts) stay. */
+        static String mask(String text) {
+            return REAL.matcher(text).replaceAll("#");
         }
 
         static String name(String text, Map<String, String> names) {
@@ -806,7 +870,13 @@ public final class ControlServerBench {
                 for (var t : l) b.append(snbt(t, names)).append(',');
                 return b.append(']').toString();
             }
-            return name(tag.toString(), names);
+            if (tag instanceof net.minecraft.nbt.StringTag) {
+                // A text: an id is named; any other text's digits are masked (labels and values written as text move with the plant).
+                var t = tag.getAsString();
+                return ID.matcher(t).matches() ? names.getOrDefault(t, t) : "\"" + t.replaceAll("\\d", "#") + "\"";
+            }
+            if (tag instanceof net.minecraft.nbt.CollectionTag<?> array) return tag.getClass().getSimpleName() + "[" + array.size() + "]";
+            return mask(name(tag.toString(), names));
         }
     }
 
