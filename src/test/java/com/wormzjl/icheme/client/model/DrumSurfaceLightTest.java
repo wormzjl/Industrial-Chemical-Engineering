@@ -109,6 +109,40 @@ class DrumSurfaceLightTest {
         assertTrue(mixedLight > 100, "the section must contain genuinely interpolated light");
     }
 
+    /**
+     * The chunk build lights a drum skin through {@link DrumSurfaceLight#cached}; the skin reads cells two away from its own
+     * (a 3-cell cache crashed the test world's first chunk build, 2026-12-03). Every cell has its own light here, so a
+     * cache slot shared by two cells shows as a changed vertex.
+     */
+    @Test
+    void cachedLightGivesEveryDrumSkinVertexTheLightOfDirectReads() {
+        var shape = EquipmentShape.drum(4, 10, EquipmentShape.Orientation.HORIZONTAL, EquipmentShape.Heading.NORTH, 6,
+                List.of(), true);
+        LongToIntFunction light = pos -> LightTexture.pack(
+                Math.floorMod(BlockPos.getX(pos) * 7 + BlockPos.getZ(pos) * 3, 16),
+                Math.floorMod(BlockPos.getY(pos) * 5 + BlockPos.getZ(pos), 16));
+        int quads = 0;
+        for (var cell : ShapeRasterizer.layout(shape).shell()) {
+            var key = ShapeRasterizer.key(shape, cell.x(), cell.y(), cell.z());
+            var world = ORIGIN.offset(cell.x(), cell.y(), cell.z());
+            var cached = DrumSurfaceLight.cached(world, light);
+            for (var polygon : ShapeRasterizer.chunkSurface(key)) {
+                if (!ReflectionMesh.isDrumSkinMaterial(polygon.material())) continue;
+                var input = List.of(fixtureQuad(polygon.positions(), polygon.size()));
+                assertArrayEquals(EquipmentShellModel.lightSkin(input, world, light).getFirst().getVertices(),
+                        EquipmentShellModel.lightSkin(input, world, cached).getFirst().getVertices());
+                quads++;
+            }
+            assertEquals(DrumSurfaceLight.facing(world.getX(), world.getY(), world.getZ(), .6, -.8, 0, light),
+                    DrumSurfaceLight.facing(world.getX(), world.getY(), world.getZ(), .6, -.8, 0, cached));
+        }
+        assertTrue(quads > 100, "the test must light a real drum skin");
+        // Beyond the cached reach the cache reads through.
+        var cached = DrumSurfaceLight.cached(ORIGIN, light);
+        for (var far : new BlockPos[]{ORIGIN.offset(3, 0, 0), ORIGIN.offset(0, -5, 2), ORIGIN.offset(-2, 2, -3)})
+            assertEquals(light.applyAsInt(far.asLong()), cached.applyAsInt(far.asLong()));
+    }
+
     private record Point(long x, long y, long z) {}
     private record Vertex(BlockPos cell, int light) {}
 
