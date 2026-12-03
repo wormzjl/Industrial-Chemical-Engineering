@@ -1336,6 +1336,20 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   the joined state a record whose origin panel is broken while the parts are still joined stands on an empty cell
   again; such a record moves to the lowest, then leftmost panel inside its own rectangle that no other record
   stands on. The picked tree compiles (main, test and GameTest sources); no test ran on the pick.
+- 2026-12-03, 14:06: the translation's first pass is in the working tree, not committed (zh_cn 816, fr_fr 780, es_es
+  779, ja_jp 790 lines written; each file 6224 of 6224 keys, `tools/localization/check.js` OK). The main thread
+  read samples of each and corrected 13 lines (`tmp/control-translate/review-fixes.js`): the Japanese "Unit %s of
+  %s" (a count and its total), the French latch wording (réarmer, as the file's machine Reset), and the
+  substation's lines below. `status-words.js` lists 9 to 16 dropped status words a language, all in lines older
+  than this batch (VDU, CFB, NPSH, the driver names, GOVERNED): not changed here, for the owner. The two language
+  tests were run once on this tree to keep their failures out of the final lane: `LanguageFilesTest` passes;
+  `UnitTextTest` failed twice, both from brief 18, which could not run it before the translation: (1) the
+  equipment gate's class list lacked `science/fluid/SimulationTime`, which `ElectricStore.bufferMinutes` reads for
+  the substation's rating line (`NoClassDefFoundError`): the class is added to the list in `build.gradle`; (2) the
+  substation's kind line was 443 px wide against 411 in English ("oil-filled" removed: 397 px), and its French and
+  Spanish kind, constructor and datasheet lines were too wide (shortened). After both, `UnitTextTest` passes
+  (`94cbd15fe`). English lines the translators found unclear, left as they are: the Program page's `sign.tag`
+  "Tag" beside `block.tag` "Reading"; the filter keys `filter.n` "Speed" and `filter.a` "Analysis".
 
 ## Code areas (to change)
 
