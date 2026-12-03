@@ -1555,6 +1555,25 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   sensor is selected is answered "Applied" and changes nothing; this is the valve sensor rule of 2026-11-17 on
   `main` (`ValveSignal.select` keeps the targets), reached here by a hand-built payload; whether the screen can
   send it, and whether the server should refuse it, is open.
+- 2026-12-03, 16:55: the performance thread's roots for its 14 GameTests (its timed update, *measured* in clean worlds
+  one class at a time; fixes not yet in), and the main thread's decisions (open to the owner's veto). A correction
+  first: `HostedValveGameTests`, `PlantSheetGameTests`, three of the five `DriveControlGameTests` and
+  `HeatMoverControlGameTests` were committed compiled only (`fe23c905a`, `445df06ea`, `606fcaffa`, `f00b19400`);
+  the lane was their first world run. **Three product defects:** (1) a generator draws a data socket that nothing
+  binds (the 100-tick loop binds motors only), so its own controller answers NO DATA LINK and the turbine never
+  follows its order; (2) `ControlPublication`'s output list leaves out an in-line mover, so an in-line pump's own
+  controller shows no output (HAND) while it controls; (3) the console's plant sheet gets a tile's port only from
+  the compiler's tank contacts, which exist for reservoirs only, so every stream between a pump and an in-line
+  valve is dropped (one stream where three stand). **Rig faults:** an unbounded feed of 1 050 kg/s through a fully
+  open level valve (the hosted valve's and the in-line pump's drums stay full); a motor's cable that reaches its
+  probe and not its pump; a per-tick FE feed that runs on after the plant is removed. **The cascade:** a failed
+  test keeps its plant, and `PlantBuilder.removed()` checks every registration in a box of 24 to 27 blocks while
+  neighbours stand 6 to 7 apart; all six failures of `main`'s tests follow from it. Decisions: the plant sheet's
+  fix goes in `PlantSources` (the sheet's own stage: the ends found from the node's ports and the compiled pipes,
+  resolved on a topology change), not in the compiler, so the fluid core and its references stay untouched, with
+  a unit test on an island from the real compiler (brief 13's tests fed hand fixtures); the generator is bound in
+  the same loop through `ShaftParts.shell`; in-line movers join the output list; `PlantBuilder.removed()` stays
+  as on `main` (an open item: a failed GameTest fails its neighbours).
 
 ## Code areas (to change)
 
