@@ -146,7 +146,8 @@ class GuideCoverageTest {
             parent = "icheme:tutorial/" + id;
             files.add(ADVANCEMENTS.resolve(id + ".json"));
         }
-        assertEquals("icheme:tutorial/start/end", parent);
+        assertEquals("icheme:tutorial/control/reserve", parent);
+        assertEquals("icheme:tutorial/start/end", read(ADVANCEMENTS.resolve("control/loop.json")).get("parent").getAsString(), "chapter 8 after chapter 7");
         assertEquals("icheme:tutorial/unit/next", read(ADVANCEMENTS.resolve("building/site.json")).get("parent").getAsString(), "chapter 6 after chapter 5");
         assertEquals("icheme:tutorial/simulator/send", read(ADVANCEMENTS.resolve("unit/whole.json")).get("parent").getAsString(), "chapter 5 after chapter 4");
         assertEquals("icheme:tutorial/crude/first", read(ADVANCEMENTS.resolve("still/build.json")).get("parent").getAsString(), "the still's build after chapter 1");

@@ -30,7 +30,14 @@
     "interface": "unit/desalter",
     "flow_station": "start/cooling",
     "sour_water_ph": "unit/wear",
-    "coke_fines": "unit/wear"
+    "coke_fines": "unit/wear",
+    "controller": "control/loop",
+    "tag": "control/loop",
+    "set_point": "control/loop",
+    "data_cable": "control/box",
+    "cascade": "control/cascade",
+    "faceplate": "control/console",
+    "channel": "control/analyser"
   },
   "chapters": [
     {
@@ -134,6 +141,26 @@
         { "id": "limit", "media": "card:limit", "check": "server", "criterion": "column_state" },
         { "id": "products", "check": "server", "criterion": "column_state" },
         { "id": "end", "media": "read" }
+      ]
+    },
+    {
+      "id": "control",
+      "photos": [ "simulator" ],
+      "steps": [
+        { "id": "loop", "media": "card:control_loop" },
+        { "id": "valve", "check": "server", "criterion": "control_state" },
+        { "id": "box", "media": "read" },
+        { "id": "program", "check": "server", "criterion": "control_state" },
+        { "id": "cascade", "media": "card:control_cascade" },
+        { "id": "ratio", "media": "card:control_ratio" },
+        { "id": "override", "media": "card:control_override" },
+        { "id": "filter", "media": "card:control_filter" },
+        { "id": "compensated", "media": "card:control_compensated" },
+        { "id": "console", "media": "read" },
+        { "id": "alarm", "media": "read" },
+        { "id": "setpoints", "media": "read" },
+        { "id": "analyser", "media": "read" },
+        { "id": "reserve", "media": "page:equipment_substation" }
       ]
     }
   ]
