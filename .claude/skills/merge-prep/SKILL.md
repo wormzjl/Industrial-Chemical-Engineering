@@ -1,6 +1,6 @@
 ---
 name: merge-prep
-description: The IChemE merge-to-main checklist - CHANGELOG entry, mod_version proposal, translation commit, code guide update, tutorial update and tooling cleanup. Use when the owner says to prepare, review or perform a merge of a batch branch into main, and before calling a batch ready to merge. Not for documentation-only merges.
+description: The IChemE merge-to-main checklist - CHANGELOG entry, mod_version proposal, translation commit, code guide update, tutorial update and tooling cleanup with single-use tool removal. Use when the owner says to prepare, review or perform a merge of a batch branch into main, and before calling a batch ready to merge. Not for documentation-only merges.
 ---
 
 # Merge preparation (IChemE)
@@ -46,10 +46,18 @@ A documentation-only merge changes only `documentation/`, `tools/`, `AGENTS.md`,
 
 - Before a batch merges, sort everything it created for measurement or investigation. Keep in the code only tests that a gate task runs, code the product needs, and harnesses that a documented Gradle task runs.
 - `src/main` holds only code the game reaches. Move code that only tests use to `src/test`, with the data only it reads, whichever batch wrote it. A gate test that needs it does not keep it in `src/main`, and neither does a small link from production code: remove the link. `perl tools/merge-lane/main-reach.pl .` lists such classes; check a method by its callers.
-- Move everything else (one-off probes, campaign and analysis scripts, in-game rigs, instrumentation, baseline patches, run configurations and Gradle switches that only served them) to `tools/<tool-folder>/` on the batch's branch, with a row in `tools/INDEX.md`. Do not leave it in `documentation/` batch folders or in `tmp/`.
+- Sort everything else (one-off probes, campaign and analysis scripts, in-game rigs, instrumentation, baseline patches, run configurations and Gradle switches that only served them) into two groups:
+  - A tool that will run again (a fixture or data writer, a bench, a harness, a renderer, a lane tool, a re-attach patch for detached code) moves to `tools/<tool-folder>/` on the batch's branch, with a row in `tools/INDEX.md`.
+  - A single-use tool (its one run is done and its result is written in the batch's documents) is removed. The batch review names the last commit that holds it.
+  - Do not leave either in `documentation/` batch folders or in `tmp/`.
 - The folder's row in `tools/INDEX.md` holds only the folder, the purpose in a few words, the batch and the status with its date.
 - Each tool folder has a `README.md` with its purpose, the batch it served, how to run it, its entry points and its history. For code removed from a tracked path, the README also gives the removing commit and how to re-attach it: source files plus a patch against that commit, so that `git show <sha>:<path>` and the stored copy agree.
 - The batch review names the tool folders.
+- Single-use tool removal: before the merge, check the `tools/` folders of the batch and of the earlier batches whose tools it used or replaced. Remove a folder when all of these hold:
+  - its job is done (status concluded, archived, done, superseded, a planning probe, or kept only for reference);
+  - nothing live names it: no path to it in `src/`, the Gradle files, the project skills, `AGENTS.md`, `documentation/reference/` (except `code-guide/HISTORY.md`) or `.github/`;
+  - no kept folder reads, runs, compiles or copies its files (a history line or a comment is not a use).
+  Drop its row from `tools/INDEX.md` and add its name to the index's "Removed folders" list with the commit to restore it from. Leave `.gitignore` lines and old mentions in `CHANGELOG.md`, `HISTORY.md` and batch documents as they are. The batch review lists the removed folders. The first sweep and its full rule: `documentation/2026-12-03-single-use-tools/SINGLE_USE_TOOLS_REVIEW.md`.
 - A cleanup does not widen or narrow a gate suite. After it, run only what it can affect (see "No repeated tests" in `AGENTS.md`), record that in the batch review, and add a `CHANGELOG.md` line for the detached code.
 
 ## Before the merge commit

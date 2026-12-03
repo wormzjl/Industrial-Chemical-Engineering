@@ -1,4 +1,0 @@
-TRACE_RESULT form=baseline number=1 request=103 elapsed=671284900 worker=671206000 cpu=656250000 candidate=true detail=FULL
-targetedBalanceLines=0 segments=2
-segment=1 duration=0.05 attempts=18 accepted=0 rejected=0 transitions=17 zeroVelocity=0 finalEdge=15 finalPipe=8040474164728818871 finalStep=7.62939453125E-7
-segment=2 duration=0.05 attempts=2 accepted=1 rejected=0 transitions=0 zeroVelocity=0 finalEdge=none finalPipe=none finalStep=none
