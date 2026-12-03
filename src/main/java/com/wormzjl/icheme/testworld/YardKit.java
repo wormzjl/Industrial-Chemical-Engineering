@@ -49,8 +49,9 @@ import java.util.UUID;
  * The control yard's tools ({@link ControlYard}, {@link ControlExamples}): sensors fitted as a player fits them, the data sockets
  * of pipes, units and panels, Control stations, controller boxes and display walls placed as a player places them, and the facts
  * a player's screens would write: a station's trends and arrangement, a wall's settings, a box's settings or program, a valve's
- * own controller. Writing the facts is what the cadence does with a screen's queued edit ({@code ControlService.Intent.apply}):
- * one revision on, nothing computed.
+ * own controller. The facts are written directly into the control facts on the server tick, by the yard's jobs: not through
+ * the queued-edit path a screen uses ({@code ControlService.Intent}, applied at the cadence). Each write is what an applied
+ * edit leaves, one revision on with nothing computed; the engine reads it at its next cadence. A test world's builder only.
  */
 public final class YardKit {
     private YardKit() {}
@@ -165,80 +166,58 @@ public final class YardKit {
     }
 
     /**
-     * One data cable through {@code ports} as the laying tool leaves a line ({@link PlantBuilder#lay}), each socket after the
-     * first in the order of the nearest from the one before; a socket no free path reaches is left out with a log line.
+     * One data cable through {@code ports} as a player lays one, with branches ({@link CableTree}): the first socket starts it,
+     * each next socket the nearest to the cable laid so far, joined by the shortest run of free cells (air inside the plant's
+     * box, at or above its base, not reserved). A socket whose cell holds something other than air or a data cable, or that no
+     * free run reaches, is left out with a log line. A cell already holding a data cable (a drive's cable on a pump's socket)
+     * keeps its joints and sockets and gains the new ones: the laying tool's way of running a second line into a cable a
+     * player laid before. Returns the number of sockets joined (0 where fewer than two are).
      */
-    static void cable(PlantBuilder plant, List<DataPort> ports, String what) {
+    static int cable(PlantBuilder plant, List<DataPort> ports, String what) {
+        var level = plant.level;
         var free = new ArrayList<DataPort>();
         for (var p : ports) {
-            var state = plant.level.getBlockState(p.cell());
+            var state = level.getBlockState(p.cell());
             if (state.isAir() || state.is(ModBlocks.DATA_CABLE.get())) free.add(p);
             else IChemE.LOGGER.warn("control_yard cable={} leaves out the socket at {}: its cell holds {}", what, p.cell().toShortString(), state.getBlock());
         }
-        ports = free;
-        if (ports.size() < 2) return;
+        if (free.size() < 2) return 0;
+        var sockets = new ArrayList<CableTree.Socket>();
+        for (var p : free) sockets.add(new CableTree.Socket(p.cell(), p.cell().relative(p.face())));
+        var plan = CableTree.plan(sockets, c -> plant.inside(c) && c.getY() >= plant.base.getY() && !plant.reserved.contains(c) && level.getBlockState(c).isAir());
+        var joined = new HashSet<>(plan.joined());
+        for (int i = 0; i < free.size(); i++)
+            if (!joined.contains(i))
+                IChemE.LOGGER.warn("control_yard cable={} leaves out the socket at {}: no free cable path", what, free.get(i).cell().toShortString());
         var order = new ArrayList<DataPort>();
-        var left = new ArrayList<>(ports.subList(1, ports.size()));
-        order.add(ports.getFirst());
-        while (!left.isEmpty()) {
-            var last = order.getLast().cell();
-            left.sort(Comparator.comparingDouble(p -> p.cell().distSqr(last)));
-            var next = left.removeFirst();
-            Set<BlockPos> taken = new HashSet<>();
-            for (var p : ports) if (!p.equals(next)) taken.add(p.cell().relative(p.face()));
-            try {
-                PlantBuilder.cableRoute(plant, last, next.cell(), taken);
-                order.add(next);
-            } catch (IllegalStateException unreachable) {
-                IChemE.LOGGER.warn("control_yard cable={} leaves out the socket at {}: {}", what, next.cell().toShortString(), unreachable.getMessage());
-            }
-        }
-        lay(plant, order);
-        IChemE.LOGGER.info("control_yard cable={} sockets={}", what, order.size());
+        for (int i : plan.joined()) order.add(free.get(i));
+        if (order.size() < 2) return 0;
+        var cells = lay(plant, order, plan.links());
+        IChemE.LOGGER.info("control_yard cable={} sockets={} cells={}", what, order.size(), cells.size());
+        return order.size();
     }
 
-    /**
-     * A data cable through {@code ports} in order, as {@link PlantBuilder#lay} lays one, except that a cell already holding a data
-     * cable (a drive's cable on a pump's socket) keeps its joints and sockets and gains the new ones: the laying tool's way of
-     * running a second line into a cable a player laid before. Returns the cells laid or joined.
-     */
-    static List<BlockPos> lay(PlantBuilder plant, List<DataPort> ports) {
+    /** The cable blocks of {@code links} with the sockets {@code ports}' joints; a cell already holding a data cable keeps its own. */
+    private static List<BlockPos> lay(PlantBuilder plant, List<DataPort> ports, Map<BlockPos, Set<Direction>> links) {
         var level = plant.level;
-        var path = new ArrayList<BlockPos>();
-        var beyond = new HashSet<BlockPos>();
-        for (var p : ports) beyond.add(p.cell().relative(p.face()));
-        for (int i = 0; i + 1 < ports.size(); i++) {
-            var taken = new HashSet<>(path);
-            taken.addAll(beyond);
-            for (var p : ports) taken.add(p.cell());
-            taken.remove(ports.get(i + 1).cell());
-            var leg = PlantBuilder.cableRoute(plant, ports.get(i).cell(), ports.get(i + 1).cell(), taken);
-            if (!path.isEmpty()) leg.removeFirst();
-            path.addAll(leg);
-        }
         var joints = new LinkedHashMap<BlockPos, ConduitGeometry.Key>();
         var ends = new HashMap<BlockPos, Map<Direction, UUID>>();
         var kept = new HashMap<BlockPos, ConduitBlockEntity>();
-        for (var cell : path)
-            if (!joints.containsKey(cell) && level.getBlockEntity(cell) instanceof ConduitBlockEntity old && old.geometry().medium() == CableMedium.DATA) {
+        for (var e : links.entrySet()) {
+            var cell = e.getKey();
+            var key = new ConduitGeometry.Key(0, 0, CableMedium.DATA);
+            if (level.getBlockEntity(cell) instanceof ConduitBlockEntity old && old.geometry().medium() == CableMedium.DATA) {
                 kept.put(cell, old);
-                joints.put(cell, old.geometry());
-                var e = new EnumMap<Direction, UUID>(Direction.class);
-                e.putAll(old.cable().endpoints());
-                ends.put(cell, e);
+                key = old.geometry();
+                var held = new EnumMap<Direction, UUID>(Direction.class);
+                held.putAll(old.cable().endpoints());
+                ends.put(cell, held);
             }
-        for (int i = 0; i < path.size(); i++) {
-            var cell = path.get(i);
-            var key = joints.getOrDefault(cell, new ConduitGeometry.Key(0, 0, CableMedium.DATA));
-            for (int j : new int[] {i - 1, i + 1})
-                if (j >= 0 && j < path.size() && !path.get(j).equals(cell)) {
-                    var step = path.get(j).subtract(cell);
-                    key = key.connect(Direction.fromDelta(step.getX(), step.getY(), step.getZ()).ordinal(), 0, 0);
-                }
+            for (var d : e.getValue()) key = key.connect(d.ordinal(), 0, 0);
             joints.put(cell, key);
         }
         for (var p : ports) {
-            joints.put(p.cell(), joints.get(p.cell()).connect(p.face().ordinal(), p.u(), p.v()));
+            joints.put(p.cell(), joints.getOrDefault(p.cell(), new ConduitGeometry.Key(0, 0, CableMedium.DATA)).connect(p.face().ordinal(), p.u(), p.v()));
             ends.computeIfAbsent(p.cell(), c -> new EnumMap<>(Direction.class)).put(p.face(), p.id());
         }
         var dimension = level.dimension().location().toString();

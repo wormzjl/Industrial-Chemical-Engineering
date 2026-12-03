@@ -21,14 +21,18 @@ import java.util.function.DoublePredicate;
  * yard builds it, its job stepped once a tick until its facts are written, then its behaviour in the engine's published views:
  * the steady state within 2 % (1 level hold, 2 pressure hold, 4 ratio, 5 cascade), the events (3 the cutoff and its beacon at
  * the high level; 6 the guard taking the hot valve at 20 %; 7 the changeover to filter B once the hand valve shuts branch A)
- * and one swing of 8. Each test removes what it placed.
+ * and one swing of 8. Every socket the example cables is bound and joined. Each test removes what it placed and lets its
+ * chunks go on every exit: a pass, a setup fault, or {@link #TEARDOWN} ticks before its timeout. Each runs minutes of game time, so the examples are review tests, run
+ * only when named: {@code ./gradlew runReviewWorldServer -PreviewBatch=control-example-4,control-example-5} ({@link ReviewBatch}).
  */
-@GameTestHolder("icheme_fluid_test")
+@GameTestHolder("icheme_review")
 @PrefixGameTestTemplate(false)
 public final class ControlExamplesGameTests {
     private ControlExamplesGameTests() {}
 
     static final int TIMEOUT = 36000;
+    /** Ticks before the timeout at which a test still running removes its rig, so a timed-out test leaves nothing placed or forced. */
+    static final int TEARDOWN = 40;
     static final long CADENCE = ControlService.CADENCE;
 
     /** A run: the example's job, the test's phase and the online tick its condition has held since. */
@@ -38,15 +42,22 @@ public final class ControlExamplesGameTests {
         final FluidWorldAuthority world;
         int phase;
         long since = -1;
+        private boolean finished;
 
         Run(GameTestHelper helper, ControlYard.Example example) {
             this.helper = helper;
             rig = ControlExamples.start(helper.getLevel(), example, helper.absolutePos(new BlockPos(2, 2, 2)));
             world = rig.plant.world;
             rig.plant.hold();
+            helper.onEachTick(() -> {
+                if (helper.getTick() >= TIMEOUT - TEARDOWN) finish();
+            });
         }
 
-        /** The job stepped until its facts are written; a fault ends the test with the rig removed. */
+        /**
+         * The job stepped until its facts are written, then every socket it cables bound and joined; a fault ends the test with
+         * the rig removed.
+         */
         void ready() {
             if (rig.ready()) return;
             try {
@@ -57,6 +68,10 @@ public final class ControlExamplesGameTests {
                 throw new GameTestAssertException("example setup: " + e.getMessage());
             }
             helper.assertTrue(rig.ready(), "Waiting for the example's facts");
+            if (rig.socketsJoined != rig.socketsWanted) {
+                finish();
+                throw new GameTestAssertException("sockets: " + rig.socketsWanted + " to cable, " + rig.socketsBound + " bound, " + rig.socketsJoined + " joined");
+            }
         }
 
         /** Passes once {@code holds} has held for two cadences. */
@@ -89,15 +104,37 @@ public final class ControlExamplesGameTests {
             return r == null ? Double.NaN : r.temperature();
         }
 
+        /** Example 7's state for a message: the supply flow, P1 - P2 and each shutoff open (1) or shut (0). */
+        String changeover() {
+            var p1 = world.instrumentPipeReading(rig.pipe("P1"));
+            var p2 = world.instrumentPipeReading(rig.pipe("P2"));
+            double dp = p1 == null || p2 == null ? Double.NaN : p1.pressure() - p2.pressure();
+            return "supply " + flow("supply") + " kg/s, P1 - P2 " + dp + " Pa, A in/out " + (open("A in") ? 1 : 0) + (open("A out") ? 1 : 0)
+                    + ", B in/out " + (open("B in") ? 1 : 0) + (open("B out") ? 1 : 0);
+        }
+
         /** Whether the committed valve {@code name} is open: an automated shutoff's mass target 1. */
         boolean open(String name) {
             return world.committedDevice(rig.valve(name)).map(d -> d.control() instanceof FlowControl.ControlValve v && v.massTarget() > .5).orElse(false);
         }
 
+        /** The rig removed and its chunks let go, once. */
         void finish() {
-            rig.plant.remove();
-            rig.plant.release();
+            if (finished) return;
+            finished = true;
+            try {
+                rig.plant.remove();
+            } finally {
+                rig.plant.release();
+            }
         }
+    }
+
+    /** Whether example {@code number}'s batch is left out of this run (not named): the test then succeeds at once and places nothing. */
+    static boolean skipped(GameTestHelper helper, int number) {
+        if (ReviewBatch.named("control-example-" + number)) return false;
+        helper.succeed();
+        return true;
     }
 
     static boolean near(double value, double target) {
@@ -118,18 +155,21 @@ public final class ControlExamplesGameTests {
 
     @GameTest(template = "empty", timeoutTicks = TIMEOUT, batch = "control-example-1")
     public static void theLevelHoldHoldsHalfTheDrum(GameTestHelper helper) {
+        if (skipped(helper, 1)) return;
         steady(helper, ControlYard.Example.LEVEL_HOLD, r -> near(r.level("drum"), 50) && near(r.flow("feed"), 2) ? null
                 : "level " + r.level("drum") + " %, feed " + r.flow("feed") + " kg/s");
     }
 
     @GameTest(template = "empty", timeoutTicks = TIMEOUT, batch = "control-example-2")
     public static void thePressureHoldHoldsTwoBar(GameTestHelper helper) {
+        if (skipped(helper, 2)) return;
         steady(helper, ControlYard.Example.PRESSURE_HOLD, r -> near(r.pressure("drum"), 200_000) && near(r.flow("feed"), .05) ? null
                 : "pressure " + r.pressure("drum") + " Pa, feed " + r.flow("feed") + " kg/s");
     }
 
     @GameTest(template = "empty", timeoutTicks = TIMEOUT, batch = "control-example-3")
     public static void theCutoffShutsTheFeedAtTheHighLevelAndLightsTheBeacon(GameTestHelper helper) {
+        if (skipped(helper, 3)) return;
         var run = new Run(helper, ControlYard.Example.HIGH_LEVEL_CUTOFF);
         helper.startSequence()
                 .thenWaitUntil(run::ready)
@@ -150,12 +190,14 @@ public final class ControlExamplesGameTests {
 
     @GameTest(template = "empty", timeoutTicks = TIMEOUT, batch = "control-example-4")
     public static void theRatioHoldsLineBAtAQuarterOfLineA(GameTestHelper helper) {
+        if (skipped(helper, 4)) return;
         steady(helper, ControlYard.Example.RATIO, r -> near(r.flow("A"), 4) && near(r.flow("B"), .25 * r.flow("A")) ? null
                 : "A " + r.flow("A") + " kg/s, B " + r.flow("B") + " kg/s");
     }
 
     @GameTest(template = "empty", timeoutTicks = TIMEOUT, batch = "control-example-5")
     public static void theCascadeHoldsTheMixAt52AndAHalfDegrees(GameTestHelper helper) {
+        if (skipped(helper, 5)) return;
         // 52.5 °C within 2 % in °C (±1.05 K); the cold flow that makes it, 2 kg/s.
         steady(helper, ControlYard.Example.CASCADE, r -> Math.abs(r.temperature("mix") - ControlExamples.MIX) <= .02 * 52.5 && near(r.flow("cold"), 2) ? null
                 : "mix " + r.temperature("mix") + " K, cold " + r.flow("cold") + " kg/s");
@@ -163,9 +205,11 @@ public final class ControlExamplesGameTests {
 
     @GameTest(template = "empty", timeoutTicks = TIMEOUT, batch = "control-example-6")
     public static void theOverrideGuardHoldsTheTankAtItsLowLevel(GameTestHelper helper) {
+        if (skipped(helper, 6)) return;
         var run = new Run(helper, ControlYard.Example.OVERRIDE);
-        // The mix needs 4 kg/s of hot water against a 2.5 kg/s refill: the tank falls to 20 %, where the guard holds the hot flow at
-        // the refill's and the mix runs cold of its target ((2.5 x 80 + 4 x 25) / 6.5 = 46.2 °C).
+        // The program on at 35 % (337 kg at 2.5 kg/s, 135 s). The mix needs 4 kg/s of hot water against a 2.5 kg/s refill: the tank
+        // falls to 20 % (172 kg at a net 1.5 kg/s, 115 s), where the guard holds the hot flow at the refill's and the mix runs cold
+        // of its target ((2.5 x 80 + 4 x 25) / 6.5 = 46.2 °C).
         helper.startSequence()
                 .thenWaitUntil(run::ready)
                 .thenWaitUntil(() -> {
@@ -179,24 +223,26 @@ public final class ControlExamplesGameTests {
 
     @GameTest(template = "empty", timeoutTicks = TIMEOUT, batch = "control-example-7")
     public static void aShutDutyBranchChangesOverToFilterB(GameTestHelper helper) {
+        if (skipped(helper, 7)) return;
         var run = new Run(helper, ControlYard.Example.FILTER_CHANGEOVER);
         helper.startSequence()
                 .thenWaitUntil(run::ready)
                 .thenWaitUntil(() -> run.hold(near(run.flow("supply"), 3) && run.open("A in") && run.open("A out") && !run.open("B in") && !run.open("B out"),
-                        "duty on A at 3 kg/s: " + run.flow("supply") + " kg/s"))
+                        "duty on A at 3 kg/s: " + run.changeover()))
                 // The operator shuts the hand valve in branch A: P1 - P2 climbs past 50 kPa and the latch changes over.
                 .thenExecute(() -> {
                     run.world.togglePipeCutoff(run.rig.valve("hand valve"));
                     run.since = -1;
                 })
                 .thenWaitUntil(() -> run.hold(run.open("B in") && run.open("B out") && !run.open("A in") && !run.open("A out") && near(run.flow("supply"), 3),
-                        "changed over to B at 3 kg/s: " + run.flow("supply") + " kg/s"))
+                        "changed over to B at 3 kg/s: " + run.changeover()))
                 .thenExecute(run::finish)
                 .thenSucceed();
     }
 
     @GameTest(template = "empty", timeoutTicks = TIMEOUT, batch = "control-example-8")
     public static void theFillAndDrainCycleSwingsOnce(GameTestHelper helper) {
+        if (skipped(helper, 8)) return;
         var run = new Run(helper, ControlYard.Example.FILL_AND_DRAIN);
         DoublePredicate filling = l -> run.open("feed shutoff") && !run.open("drain shutoff");
         helper.startSequence()
