@@ -111,8 +111,13 @@ final class YardStation implements ControlYard.Job {
                 boolean all = ports.stream().allMatch(p -> p != null);
                 if (!all && waited++ < PATIENCE) return false;
                 var bound = YardKit.present(ports);
-                if (bound.size() < ports.size())
-                    IChemE.LOGGER.warn("control_yard station: {} of {} sockets bound after {} ticks; cabling those", bound.size(), ports.size(), waited);
+                if (bound.size() < ports.size()) {
+                    var names = names();
+                    var unbound = new ArrayList<String>();
+                    for (int i = 0; i < ports.size(); i++) if (ports.get(i) == null) unbound.add(names.get(i));
+                    IChemE.LOGGER.warn("control_yard station: {} of {} sockets bound after {} ticks; cabling those; unbound: {}", bound.size(), ports.size(), waited,
+                            String.join(", ", unbound));
+                }
                 YardKit.cable(site, bound, "monitoring");
                 phase = Phase.FACTS;
                 return false;
@@ -167,6 +172,16 @@ final class YardStation implements ControlYard.Job {
         out.add(YardKit.port(site, layout.wall()));
         for (var unit : units()) out.add(YardKit.port(plant, unit.origin()));
         for (var host : hosts) out.add(YardKit.port(plant, host));
+        return out;
+    }
+
+    /** Each of {@link #ports()}' sockets named for the log: the station, the wall, a unit's kind and origin, a sensor's pipe. */
+    private List<String> names() {
+        var out = new ArrayList<String>();
+        out.add("station");
+        out.add("wall");
+        for (var unit : units()) out.add(unit.shape().kind().name().toLowerCase(java.util.Locale.ROOT) + " at " + unit.origin().toShortString());
+        for (var host : hosts) out.add("sensor pipe at " + host.toShortString());
         return out;
     }
 
