@@ -34,10 +34,12 @@ public final class ControlYardGameTests {
 
     static final String BATCH = "review-control-yard";
 
-    @GameTest(template = "empty", timeoutTicks = 24000, batch = BATCH)
+    static final int TIMEOUT = 24000;
+
+    @GameTest(template = "empty", timeoutTicks = TIMEOUT, batch = BATCH)
     public static void theStationsReadThePlant(GameTestHelper helper) {
         AssemblyGameTests.clearStartControls(helper);
-        if (!BATCH.equals(System.getProperty(ReviewBatch.PROPERTY, ""))) {
+        if (!ReviewBatch.named(BATCH)) {
             helper.succeed();
             return;
         }
@@ -54,6 +56,12 @@ public final class ControlYardGameTests {
         var spawn = ColumnTestWorld.spawnPosition(rig.plant);
         var layout = ControlYard.build(level, rig, spawn, spawn.offset(2, 0, 2), () -> ended[0]);
         helper.assertTrue(layout != null, "The yard was not built (see the log)");
+        // A test still running near its timeout stops the yard's jobs and lets the plant's and the yard's chunks go.
+        helper.onEachTick(() -> {
+            if (helper.getTick() < TIMEOUT - ControlExamplesGameTests.TEARDOWN) return;
+            ControlYard.stop();
+            rig.plant.release();
+        });
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(ended[0], "Waiting for the column test world's start: " + start.state()))
                 .thenExecute(() -> {

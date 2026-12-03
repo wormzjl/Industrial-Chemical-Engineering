@@ -59,7 +59,7 @@ import java.util.UUID;
  * <p>Sized so each example shows its point within five minutes of play from an empty start, with no state shorter than six
  * cadences (30 s). The tanks of examples 1, 3, 6 and 8 are the smallest vessel the drum rules build at or above 1 m³ with a
  * compact footprint ({@link #TANK}: 1 m by 1 m on a 2 m skirt, 1.047 m³, level height 1.5 m; 20, 50, 60, 80 and 90 % hold
- * 0.170, 0.524, 0.641, 0.877 and 0.991 m³, measured on {@code VesselGeometry}; a 0.5 m by 5 m drum holds 1.015 m³ but stands
+ * 0.170, 0.347, 0.524, 0.641, 0.877 and 0.991 m³ (35 % between), measured on {@code VesselGeometry}; a 0.5 m by 5 m drum holds 1.015 m³ but stands
  * 8 blocks high). Water 997 kg/m³ at 25 °C, 972 kg/m³ at 80 °C; line limits 3 m/s for water, 15 m/s for nitrogen. The hand
  * calculation (brief 24's long run reads its steady values here):
  * <pre>
@@ -71,10 +71,11 @@ import java.util.UUID;
  *                                      kg/s (0.05 m)                then drains 494 s to empty              tank empty, flows 0 until Reset
  * 4  no vessel                         A 4 kg/s (0.075 m), B (0.05) a few cadences                          A 4, B 1 kg/s ± 2 %
  * 5  no vessel                         hot 2 kg/s at 80 °C, cold    a few cadences                          cold 2 kg/s, mix 52.5 °C ± 1.05 K
- * 6  tank 1.047 m³ of water at 80 °C   refill 2.5 kg/s (0.05 m),    623 kg to 60 % (program on) in 249 s;   hot 2.5 kg/s, level 20 % ± 2,
- *                                      cold 4 kg/s (0.05 m), hot    then hot 4 against 2.5 in: 458 kg to    mix (2.5 x 80 + 4 x 25) / 6.5
- *                                      out 0.075 m, mix 0.075 m     20 % in 305 s                           = 46.2 °C
- * 7  no vessel                         supply 3 kg/s (0.075 m)      a few cadences                          duty pair open, 3 kg/s
+ * 6  tank 1.047 m³ of water at 80 °C   refill 2.5 kg/s (0.05 m),    337 kg to 35 % (program on) in 135 s;   hot 2.5 kg/s, level 20 % ± 2,
+ *                                      cold 4 kg/s (0.05 m), hot    then hot 4 against 2.5 in: 172 kg to    mix (2.5 x 80 + 4 x 25) / 6.5
+ *                                      out 0.075 m, mix 0.075 m     20 % in 115 s; 250 s in all             = 46.2 °C
+ * 7  no vessel                         supply 3 kg/s (0.075 m)      a few cadences (program on once the     duty pair open, 3 kg/s
+ *                                                                   supply runs at 3 kg/s)
  * 8  tank 1.047 m³                     feed 5, drain 5 kg/s         874 kg to 80 % in 175 s; then 705 kg    never steady: 20 to 80 %, a
  *                                      (0.075 m)                    each way in 141 s                       period of 282 s
  * </pre>
@@ -267,12 +268,12 @@ public final class ControlExamples {
         var cold = List.of(cell(8, 0, 1), cell(8, 0, 2), cell(7, 0, 2));
         var mix = run(cell(6, 0, 2), Direction.NORTH, 2);
         return new Plan(ControlYard.Example.OVERRIDE, List.of(tank),
-                List.of(new Line("refill", refill, null, new End(refill.getLast().south(), true, Fluid.HOT_WATER, WATER_SUPPLY), BORE_SMALL),
+                List.of(new Line("refill", refill, null, new End(refill.getLast().east(), true, Fluid.HOT_WATER, WATER_SUPPLY), BORE_SMALL),
                         new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_SMALL),
                         new Line("hot", hot, null, null, BORE_LARGE),
                         new Line("cold", cold, new End(cell(8, 0, 0), true, Fluid.WATER, WATER_SUPPLY), null, BORE_SMALL),
                         new Line("mix", mix, null, new End(cell(6, 0, 0), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(refill.get(refill.size() - 2), FittingKind.FLOW_VALVE, Direction.NORTH, "refill", REFILL),
+                List.of(new Fitting(refill.get(refill.size() - 2), FittingKind.FLOW_VALVE, Direction.WEST, "refill", REFILL),
                         new Fitting(hot.get(1), FittingKind.FLOW_VALVE, Direction.NORTH, "hot", 0),
                         new Fitting(cell(8, 0, 1), FittingKind.FLOW_VALVE, Direction.SOUTH, "cold", 4)),
                 List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank"), new Probe("mix", Sensor.Kind.TEMPERATURE, cell(6, 0, 1), null)), BOX, null,
@@ -281,13 +282,14 @@ public final class ControlExamples {
 
     /**
      * 7. Filter changeover: water at 3 bar through a flow valve at 3 kg/s past the pressure probe P1 splits to two filters, each
-     * between two automated shutoff valves, a hand valve in duty branch A (west); the branches meet and rise past the probe P2
-     * to a void. The box's Filter program: P1 - P2 over 50 kPa (band 5 kPa) latches the changeover to branch B; an alarm
+     * between two automated shutoff valves, a hand valve in duty branch A (west, beside the supply at x 5; branch B at x 8);
+     * the branches meet and rise past the probe P2 to a void. Each shutoff's data socket, on the west side of its north-south
+     * run, takes a free cell at x 4 or x 7. The box's Filter program: P1 - P2 over 50 kPa (band 5 kPa) latches the changeover to branch B; an alarm
      * "FILTER CHANGED".
      */
     static Plan filterChangeover() {
         var supply = run(cell(6, 0, 3), Direction.SOUTH, 3);
-        var west = cells(List.of(cell(5, 0, 5)), run(cell(4, 0, 5), Direction.SOUTH, 6), List.of(cell(5, 0, 10)));
+        var west = run(cell(5, 0, 5), Direction.SOUTH, 6);
         var east = cells(List.of(cell(7, 0, 5)), run(cell(8, 0, 5), Direction.SOUTH, 6), List.of(cell(7, 0, 10)));
         var outlet = List.of(cell(6, 0, 10), cell(6, 1, 10));
         return new Plan(ControlYard.Example.FILTER_CHANGEOVER, List.of(),
@@ -296,10 +298,10 @@ public final class ControlExamples {
                         new Line("B", east, null, null, BORE_LARGE),
                         new Line("outlet", outlet, null, new End(cell(6, 2, 10), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE)),
                 List.of(new Fitting(cell(6, 0, 3), FittingKind.FLOW_VALVE, Direction.SOUTH, "supply", 3),
-                        new Fitting(cell(4, 0, 6), FittingKind.SHUTOFF, Direction.SOUTH, "A in", 0),
-                        new Fitting(cell(4, 0, 7), FittingKind.FILTER, Direction.SOUTH, "A filter", 0),
-                        new Fitting(cell(4, 0, 8), FittingKind.HAND_VALVE, Direction.SOUTH, "hand valve", 0),
-                        new Fitting(cell(4, 0, 9), FittingKind.SHUTOFF, Direction.SOUTH, "A out", 0),
+                        new Fitting(cell(5, 0, 6), FittingKind.SHUTOFF, Direction.SOUTH, "A in", 0),
+                        new Fitting(cell(5, 0, 7), FittingKind.FILTER, Direction.SOUTH, "A filter", 0),
+                        new Fitting(cell(5, 0, 8), FittingKind.HAND_VALVE, Direction.SOUTH, "hand valve", 0),
+                        new Fitting(cell(5, 0, 9), FittingKind.SHUTOFF, Direction.SOUTH, "A out", 0),
                         new Fitting(cell(8, 0, 6), FittingKind.SHUTOFF, Direction.SOUTH, "B in", 0),
                         new Fitting(cell(8, 0, 7), FittingKind.FILTER, Direction.SOUTH, "B filter", 0),
                         new Fitting(cell(8, 0, 9), FittingKind.SHUTOFF, Direction.SOUTH, "B out", 0)),
@@ -318,10 +320,10 @@ public final class ControlExamples {
         var out = run(drum.front(Role.LIQUID_OUTLET), Direction.NORTH, 3);
         var vent = run(drum.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
         return new Plan(ControlYard.Example.LEVEL_HOLD, List.of(drum),
-                List.of(new Line("feed", feed, null, new End(feed.getLast().south(), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
+                List.of(new Line("feed", feed, null, new End(feed.getLast().east(), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
                         new Line("outlet", out, null, new End(out.getLast().north(), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE),
                         new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(feed.get(feed.size() - 2), FittingKind.FLOW_VALVE, Direction.NORTH, "feed", 2),
+                List.of(new Fitting(feed.get(feed.size() - 2), FittingKind.FLOW_VALVE, Direction.WEST, "feed", 2),
                         new Fitting(out.get(1), FittingKind.FLOW_VALVE, Direction.NORTH, "outlet", 0, false)),
                 List.of(new Probe("level", Sensor.Kind.LEVEL, null, "drum")), null, null, List.of());
     }
@@ -337,9 +339,9 @@ public final class ControlExamples {
         var feed = feed(drum.front(Role.SIDE));
         var gas = run(drum.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
         return new Plan(ControlYard.Example.PRESSURE_HOLD, List.of(drum),
-                List.of(new Line("feed", feed, null, new End(feed.getLast().south(), true, Fluid.NITROGEN, NITROGEN_SUPPLY), BORE_SMALL),
+                List.of(new Line("feed", feed, null, new End(feed.getLast().east(), true, Fluid.NITROGEN, NITROGEN_SUPPLY), BORE_SMALL),
                         new Line("outlet", gas, null, new End(gas.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(feed.get(feed.size() - 2), FittingKind.FLOW_VALVE, Direction.NORTH, "feed", .05),
+                List.of(new Fitting(feed.get(feed.size() - 2), FittingKind.FLOW_VALVE, Direction.WEST, "feed", .05),
                         new Fitting(gas.get(1), FittingKind.FLOW_VALVE, Direction.UP, "outlet", 0, false)),
                 List.of(new Probe("pressure", Sensor.Kind.PRESSURE, gas.getFirst(), null)), null, null, List.of());
     }
@@ -350,12 +352,16 @@ public final class ControlExamples {
     }
 
     /**
-     * A feed line from {@code front} (a side inlet's pipe, up on the vessel's west side at x 4): down to the ground, then south
-     * along x 4 to z 9, its source at (4, 0, 10). Nothing of it stands west of x 4: the pad's west strip is the walkway from
-     * the operator's spot to the wall.
+     * A feed line from {@code front} (a side inlet's pipe, up on the vessel's west side at x 4): down to the ground, south along
+     * x 4 to z 10, then east along z 10 to x 7, its source at (8, 0, 10). Nothing of it stands west of x 4 (the pad's west strip
+     * is the walkway from the operator's spot to the wall), and its valves stand on the run along z 10, where a valve's data
+     * socket, on the south side of an east-west run ({@code ValveGeometry.socket}, {@code actuatedSocket}), takes a free cell
+     * on the pad's front row: (5, 0, 11), (6, 0, 11) or (7, 0, 11). The single valve at (6, 0, 10); two at (5, 0, 10) and
+     * (7, 0, 10).
      */
     static List<BlockPos> feed(BlockPos front) {
-        return cells(run(front, Direction.DOWN, front.getY() + 1), run(new BlockPos(front.getX(), 0, front.getZ() + 1), Direction.SOUTH, 9 - front.getZ()));
+        return cells(run(front, Direction.DOWN, front.getY() + 1), run(new BlockPos(front.getX(), 0, front.getZ() + 1), Direction.SOUTH, 10 - front.getZ()),
+                run(new BlockPos(front.getX() + 1, 0, 10), Direction.EAST, 3));
     }
 
     /**
@@ -370,13 +376,13 @@ public final class ControlExamples {
         var drain = run(tank.front(Role.LIQUID_OUTLET), Direction.NORTH, 3);
         var vent = run(tank.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
         return new Plan(ControlYard.Example.HIGH_LEVEL_CUTOFF, List.of(tank),
-                List.of(new Line("feed", feed, null, new End(feed.getLast().south(), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
+                List.of(new Line("feed", feed, null, new End(feed.getLast().east(), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
                         new Line("drain", drain, null, new End(drain.getLast().north(), false, Fluid.WATER, ATMOSPHERE), BORE_SMALL),
                         new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(feed.get(feed.size() - 3), FittingKind.FLOW_VALVE, Direction.NORTH, "feed", 6),
-                        new Fitting(feed.getLast(), FittingKind.SHUTOFF, Direction.NORTH, "cutoff", 0),
+                List.of(new Fitting(feed.get(feed.size() - 3), FittingKind.FLOW_VALVE, Direction.WEST, "feed", 6),
+                        new Fitting(feed.getLast(), FittingKind.SHUTOFF, Direction.WEST, "cutoff", 0),
                         new Fitting(drain.get(1), FittingKind.FLOW_VALVE, Direction.NORTH, "drain", 2)),
-                List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank")), BOX, cell(6, 0, 10), List.of());
+                List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank")), BOX, cell(8, 0, 9), List.of());
     }
 
     /**
@@ -390,11 +396,11 @@ public final class ControlExamples {
         var drain = run(tank.front(Role.LIQUID_OUTLET), Direction.NORTH, 4);
         var vent = run(tank.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
         return new Plan(ControlYard.Example.FILL_AND_DRAIN, List.of(tank),
-                List.of(new Line("feed", feed, null, new End(feed.getLast().south(), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
+                List.of(new Line("feed", feed, null, new End(feed.getLast().east(), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
                         new Line("drain", drain, null, new End(drain.getLast().north(), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE),
                         new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(feed.get(feed.size() - 3), FittingKind.FLOW_VALVE, Direction.NORTH, "feed", 5),
-                        new Fitting(feed.getLast(), FittingKind.SHUTOFF, Direction.NORTH, "feed shutoff", 0),
+                List.of(new Fitting(feed.get(feed.size() - 3), FittingKind.FLOW_VALVE, Direction.WEST, "feed", 5),
+                        new Fitting(feed.getLast(), FittingKind.SHUTOFF, Direction.WEST, "feed shutoff", 0),
                         new Fitting(drain.get(1), FittingKind.SHUTOFF, Direction.NORTH, "drain shutoff", 0),
                         new Fitting(drain.get(3), FittingKind.FLOW_VALVE, Direction.NORTH, "drain", 5)),
                 List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank")), BOX, null, List.of());
@@ -439,10 +445,20 @@ public final class ControlExamples {
         final @Nullable AlarmBeaconBlockEntity beacon;
         private Phase phase = Phase.COMMIT;
         private int waited;
-        /** Example 6: its program, written off, to switch on once its hot tank holds {@link #SWITCH_ON} %; null after. */
+        /** The cabling's sockets: the example's (station, wall, box, beacon, vessels, valves, probed pipes), those bound, those joined. */
+        public int socketsWanted, socketsBound, socketsJoined;
+        /**
+         * Examples 6 and 7: the program, written off, to switch on once the example has started (6: its hot tank holds
+         * {@link #SWITCH_ON} %; 7: its supply runs at its set flow); null after.
+         */
         @Nullable ProgramDraft pending;
         /** The hot tank's level at which example 6's program is switched on, %. */
-        static final double SWITCH_ON = 60;
+        static final double SWITCH_ON = 35;
+        /**
+         * The longest the watch waits for the start, ticks: twice the hand-calculated time (example 6: 337 kg at 2.5 kg/s, 135 s;
+         * example 7: its supply's flow within a few cadences, 30 s).
+         */
+        static final int ARM_TANK = 2 * 135 * 20, ARM_FLOW = 2 * 30 * 20;
 
         Rig(ServerLevel level, ControlYard.Pad pad, Plan plan) {
             this.pad = pad;
@@ -571,12 +587,15 @@ public final class ControlExamples {
                     phase = Phase.PORTS;
                 }
                 case PORTS -> {
+                    // Only the fittings with a data socket: a hand valve and a filter have none.
                     var ports = ports();
                     if (ports.contains(null) && waited++ < PATIENCE) return false;
                     var bound = YardKit.present(ports);
                     if (bound.size() < ports.size())
                         IChemE.LOGGER.warn("control_yard example={}: {} of {} sockets bound; cabling those", plan.example.number, bound.size(), ports.size());
-                    YardKit.cable(plant, bound, "example " + plan.example.number);
+                    socketsWanted = ports.size();
+                    socketsBound = bound.size();
+                    socketsJoined = YardKit.cable(plant, bound, "example " + plan.example.number);
                     waited = 0;
                     phase = Phase.FACTS;
                 }
@@ -647,7 +666,8 @@ public final class ControlExamples {
             if (box != null) out.add(box.dataPort());
             if (beacon != null) out.add(beacon.dataPort());
             for (var v : vessels.values()) out.add(PlantBuilder.port(plant, v.origin(), CableMedium.DATA));
-            for (var f : plan.fittings) out.add(YardKit.port(plant, world(f.at)));
+            for (var f : plan.fittings)
+                if (f.kind == FittingKind.FLOW_VALVE || f.kind == FittingKind.SHUTOFF) out.add(YardKit.port(plant, world(f.at)));
             for (var p : plan.probes) if (p.at != null) out.add(YardKit.port(plant, world(p.at)));
             return out;
         }
@@ -721,13 +741,20 @@ public final class ControlExamples {
                 case CASCADE -> {
                     var draft = ProgramTemplates.of(ProgramTemplates.Template.CASCADE, Map.of("pv", need("mix"), "flow", need("cold flow")),
                             Map.of("out", ControlOutput.of(valve("cold"), ControlOutput.Kind.VALVE_MASS_FLOW)));
+                    // The template's holds have no limits (the search law refuses them: SET LIMITS); a player sets them on the
+                    // hold's page. The outer hold's cold flow 0 to 4 kg/s, more cold cooling the mix; the inner, the valve's own pair.
+                    draft = hold(draft, "outer", 0, 4, Block.Hold.Action.REVERSE);
+                    draft = hold(draft, "inner", 0, 4, Block.Hold.Action.DIRECT);
                     YardKit.program(world, box.identity(), programFacts(set(draft, "sp", MIX), true));
                 }
                 case OVERRIDE -> {
                     var draft = ProgramTemplates.of(ProgramTemplates.Template.OVERRIDE, Map.of("level", need("level"), "temp", need("mix")),
                             Map.of("out", ControlOutput.of(valve("hot"), ControlOutput.Kind.VALVE_MASS_FLOW)));
+                    // The hot flow 0 to 6 kg/s (the mix needs 4): more hot lowers the tank and warms the mix.
+                    draft = hold(draft, "guard", 0, 6, Block.Hold.Action.REVERSE);
+                    draft = hold(draft, "main", 0, 6, Block.Hold.Action.DIRECT);
                     pending = set(set(draft, "low", 20), "set", MIX);
-                    // Off until the hot tank holds 60 % (watch): a placed tank is empty, and the guard would hold its outlet shut.
+                    // Off until the hot tank holds 35 % (watch): a placed tank is empty, and the guard would hold its outlet shut.
                     YardKit.program(world, box.identity(), programFacts(pending, false));
                 }
                 case FILTER_CHANGEOVER -> {
@@ -737,7 +764,10 @@ public final class ControlExamples {
                     draft = withHandle(draft, "vb2", ControlOutput.of(valve("B out"), ControlOutput.Kind.VALVE_SWITCH), 420, 22, new Wire("lat", 0, "vb2", 0));
                     draft = withHandle(draft, "va2", ControlOutput.of(valve("A out"), ControlOutput.Kind.VALVE_SWITCH), 510, 142, new Wire("inv", 0, "va2", 0));
                     draft = with(draft, new Block.Alarm("alarm", 3, "FILTER CHANGED"), 420, 160, new Wire("lat", 0, "alarm", 0));
-                    YardKit.program(world, box.identity(), programFacts(draft, true));
+                    // Off until the supply runs (watch): while the empty lines fill, P1 - P2 is the whole supply pressure, and the
+                    // latch would change over at once.
+                    pending = draft;
+                    YardKit.program(world, box.identity(), programFacts(draft, false));
                 }
             }
             var places = places();
@@ -758,23 +788,43 @@ public final class ControlExamples {
         }
 
         /**
-         * Done, or (example 6) waiting for its hot tank to hold {@link #SWITCH_ON} % before its program is switched on, as a
-         * player's Run switch on the Program page: the tank's level read from the engine's published view, every second.
+         * Done, or (examples 6 and 7) waiting for the example's start before its program is switched on, as a player's Run
+         * switch on the Program page, read every second from the engine's published views: example 6's hot tank at
+         * {@link #SWITCH_ON} %, example 7's supply within 2 % of its set flow. Past twice the hand-calculated time the job
+         * ends with a fault (logged; the yard lets its chunks go once its last job ends). A world closed while it waits does
+         * not resume it: the program stays off (open in the batch README).
          */
         private boolean watch() {
             if (pending == null) return true;
             if (++waited % 20 != 0) return false;
-            var tank = vessels.get("tank");
-            var host = InstrumentHosts.at(plant.level, tank.controller());
-            if (host == null) return false;
-            var view = plant.world.view(host.identity());
-            if (view.tank() == null || view.state() == null) return false;
-            double level = 100 * view.tank().level(view.state()) / view.tank().levelHeight();
-            if (!(level >= SWITCH_ON)) return false;
+            boolean tank = plan.example == ControlYard.Example.OVERRIDE;
+            double value = tank ? tankLevel() : supplyFlow();
+            double target = tank ? SWITCH_ON : .98 * plan.fitting("supply").setFlow;
+            if (!(value >= target)) {
+                int limit = tank ? ARM_TANK : ARM_FLOW;
+                if (waited < limit) return false;
+                pending = null;
+                throw new IllegalStateException("The example's program stayed off: " + (tank ? "level " : "supply ") + ControlYard.fmt(value)
+                        + (tank ? " %" : " kg/s") + " after " + limit / 20 + " s, twice the hand-calculated time");
+            }
             YardKit.program(plant.world, box.identity(), programFacts(pending, true));
-            IChemE.LOGGER.info("control_yard example={} program on at level={} %", plan.example.number, ControlYard.fmt(level));
+            IChemE.LOGGER.info("control_yard example={} program on at {}={}", plan.example.number, tank ? "level %" : "supply kg/s", ControlYard.fmt(value));
             pending = null;
             return true;
+        }
+
+        /** Example 6's hot tank level, % (NaN while not published). */
+        private double tankLevel() {
+            var host = InstrumentHosts.at(plant.level, vessels.get("tank").controller());
+            if (host == null) return Double.NaN;
+            var view = plant.world.view(host.identity());
+            return view.tank() == null || view.state() == null ? Double.NaN : 100 * view.tank().level(view.state()) / view.tank().levelHeight();
+        }
+
+        /** Example 7's supply flow, kg/s (NaN while not published). */
+        private double supplyFlow() {
+            var r = plant.world.instrumentPipeReading(valve("supply"));
+            return r == null ? Double.NaN : r.massFlow();
         }
 
         private UUID need(String name) {
@@ -802,6 +852,20 @@ public final class ControlExamples {
         var all = new ArrayList<>(draft.wires());
         all.addAll(List.of(wires));
         return new ProgramDraft(draft.enabled(), nodes, all);
+    }
+
+    /** {@code draft} with its hold {@code id}'s limits {@code low} to {@code high} and its {@code action}, as its page sets them. */
+    static ProgramDraft hold(ProgramDraft draft, String id, double low, double high, Block.Hold.Action action) {
+        var nodes = new ArrayList<ProgramDraft.Node>();
+        boolean found = false;
+        for (var n : draft.nodes()) {
+            if (n.block() instanceof Block.Hold h && h.id().equals(id)) {
+                nodes.add(n.with(new Block.Hold(id, low, high, action, h.out())));
+                found = true;
+            } else nodes.add(n);
+        }
+        if (!found) throw new IllegalArgumentException("No hold " + id);
+        return new ProgramDraft(draft.enabled(), nodes, draft.wires());
     }
 
     /** {@code draft} with its constant or entry {@code id} set to {@code value}. */

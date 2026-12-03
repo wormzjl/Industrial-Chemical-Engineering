@@ -116,7 +116,9 @@ public final class ColumnTestWorld {
             // The world closed during the start: the rig's state was in memory, so the start does not resume.
             IChemE.LOGGER.info("column_test_world step=start not finished before the world closed; finish it by hand (heaters, charge drive, column)");
             closed = true;
-            release(level, flag);
+            ForcedChunks.unowned(level, flag.chunks);
+            flag.chunks = new long[0];
+            flag.setDirty();
         }
         if (flag.built) return;
         if (level.getGameTime() != 0) {
@@ -138,7 +140,7 @@ public final class ColumnTestWorld {
         flag.setDirty();
         spawn(level, rig);
         begin(new Start(rig, ok -> {
-            release(level, flag);
+            release(rig, flag);
             flag.started = ok;
             flag.setDirty();
         }));
@@ -210,8 +212,9 @@ public final class ColumnTestWorld {
         IChemE.LOGGER.info("column_test_world spawn={} facing=south", at.toShortString());
     }
 
-    private static void release(ServerLevel level, Flag flag) {
-        for (long chunk : flag.chunks) level.setChunkForced(ChunkPos.getX(chunk), ChunkPos.getZ(chunk), false);
+    /** The start's end: the plant's claim on its chunks let go (a chunk the control yard still holds stays forced). */
+    private static void release(CrudeUnitPlant.Rig rig, Flag flag) {
+        rig.plant.release();
         flag.chunks = new long[0];
         flag.setDirty();
     }

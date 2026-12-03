@@ -1365,12 +1365,70 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   Tests: 47 picked classes, 357 tests, then 62 classes, 446 tests, no failure (the language readers left out). A
   result the review called clean changed: `WallShapesTest`'s two-records case now keeps both records untouched.
 - 2026-12-03: brief 21 rework (`5aba894e9`): the parent's layout (main wall at S-10 on a base of 4, station at S-4
-  facing south, operator at S-3 facing north; pads the same way), the plant's sensors fitted at the build, examples 1,
+  facing south, operator at S-3 facing north; pads the same way), the plant's nine sensors fitted at the build, examples 1,
   3, 6 and 8 on a 1.047 m³ tank so each shows its point within five minutes. Tests: 15 picked classes, 97 tests, no
   failure (one plan error found and fixed first).
 - 2026-12-03: the parent's review of brief 20's fixes: a joined record whose origin panel broke at the seam moves onto a
   free panel of its own rectangle (`67434e4bc`); the pads' west strip a walkway, every rig east of x 4, the box facing
   west (`6761b8224`). Tests: 40 picked classes, 335 tests, no failure.
+- 2026-12-03, 14:21: brief 21 (the test world's control yard) merged into the batch branch (`dbd72d5ae`; the merged
+  tree compiles: main, test and GameTest sources; no test ran on the merge; the thread's run, *read* in its report:
+  40 classes, 335 tests, 0 failures; its GameTests compiled only; **nothing of the yard has run in a world**). The
+  main thread checked the examples' hand calculation in `ControlExamples`' class comment (tank 1.047 m³; example 1:
+  522 kg to 50 % at 2 kg/s, 261 s; example 3: 988 kg to 90 % at a net 4 kg/s, 247 s; example 6: 623 kg to 60 % in
+  249 s, then 458 kg down to 20 % at a net 1.5 kg/s, 305 s, mix 46.2 °C; example 8: 705 kg each way at 5 kg/s, a
+  period of 282 s): the numbers hold. A read-only review of the yard's code runs on a subagent (Opus high); its
+  findings go to the wall thread. Decisions of the main thread (open to the owner's veto): the wall thread's layout
+  change accepted (the main thread's own layout put the Control station's 2.0 m monitor in the sight line: the main
+  wall stands on a base 4 blocks high, a pad's station stands at its south-west corner and the pad's west strip is
+  a walkway); in the runs that follow, the yard's and the wall's files stay with the wall thread and the plant and
+  the soak harness with the performance thread.
+- 2026-12-03, 14:21: the test world's start stops at its DRIVE step (*measured* by the performance thread on the
+  batch tip; on `main` too by *reading*, never run there: since the plant's motors went to FE power, `b21c35337`,
+  2026-12-01). Expected: a motor's data port binds at its own structure. The code binds only where a shell block
+  stands at the shaft unit's registered position, the corner of the structure's bounding box; for 64 motor shapes
+  and 4 pump shapes (*measured* on `ShapeRasterizer`, every size and heading) that corner holds no shell cell, so
+  the plant's two charge-pump motors never bind and `chargeDriven()` stays false. Decision of the main thread: one
+  reader for a shaft unit's shell, at its shaft end cell (a shaft leaves its casing there) where the measurement
+  over every kind, size and heading confirms it, else the corner first and then the shaft ends; saved unit
+  positions do not move. The performance thread builds it with a test over every shape and a world test.
+- 2026-12-03, 14:38: the yard's first world run and its code review, and the decisions of the main thread on both
+  (open to the owner's veto). The run (*measured* by the performance thread on the batch branch plus its motor bind
+  fix `7356175ef`, 2 400 ticks after the start's end): the start passes DRIVE at tick 400 and ends at tick 6103, no
+  hold in 24 samples, the yard builds with shift 0 (`control_yard done` near tick 6700), but cable routes are
+  refused (`No free cable path`): examples 4 and 5 stop, examples 2, 3, 6, 7 and 8 leave one or two sockets out,
+  the plant's station binds 12 of 21 sockets. The review (a subagent, Opus high, read only) found eight defects,
+  three medium: (1) a valve on a north-south line has its socket one cell west, and the rigs' lines at x 4 put those
+  sockets inside the walkway the main thread asked for, where no cable may run (example 3's cutoff, example 8's
+  feed shutoff and example 7's A valves are never driven; the unit test did not model socket cells): the walkway
+  becomes x 0 to 2 and x 3 the socket and cable lane, and the unit test models every fitting's socket; (2) a chunk
+  the yard shares with the plant loses its force-load when the plant's start ends: one ledger with an owner a
+  claim; (3) a reload loses example 6's switch-on and the station's cabling, and a watch has no patience limit: the
+  limit is added, the reload case stays a known limit of the test world's jobs (open item). Low: example 6 reached
+  its guard at 554 s, not within 300 s (its switch-on level is lowered); example 7 waited 60 s for sockets that do
+  not exist; a comment on fact writes; a timed-out GameTest left its rig. All went to the wall thread, which also
+  takes `PlantBuilder`'s cable routing for this fix and proves the examples in a world. The one-hour run waits for
+  it. The performance thread's other points: the timed pairs (5 claims, about 35 minutes with the machine alone)
+  run after the long run; a console page's view built only from its page's part of the snapshot (+111 MB and 41 ms
+  a cadence for an open page on the large plant, *measured* on a shared machine) is not built in this batch and
+  stands with the wall's lean view as the review's first proposal. A read-only review of the performance thread's
+  source changes runs on a second subagent (Opus high).
+- 2026-12-03: the yard's first world run (the performance thread's short run) left 11 example sockets out and stopped
+  examples 4 and 5. Causes (*read* in its log and the code): every left-out socket was the west socket of a valve at
+  x 4, inside the walkway's cable reservation (x 0 to 3, all heights), all six neighbours reserved or the valve's own
+  pipe; examples 4 and 5 stopped because the old chain's lay walled in the socket at (4, 0, 8) with its own first leg
+  (its pre-check searched with fewer cells taken than the lay did) and threw. Fixes on `claude/control-wall-346bad`:
+  the yard's cable is a tree (`CableTree`: the search that decides a socket is the one that lays it, every leg from
+  any cell of the cable laid so far; a socket no run reaches is left out, never a fault); the rigs one cell further
+  east (the feed valves on an east-west run with their sockets south, example 7's branch A at x 5); the walkway kept
+  at x 0 to 3. The plant's own cables are untouched (`PlantBuilder.lay` and `cableRoute` not edited). The parent's
+  review in the same pass: one ledger of forced chunks with an owner per claim (`ForcedChunks`: the plant's builder,
+  the yard), example 5's and 6's holds given limits (the search law refused them, SET LIMITS), example 6 on at 35 %
+  (337 kg in 135 s, then 172 kg to 20 % in 115 s), example 7's program on once its supply runs, the watch ended
+  after twice the hand-calculated time, the ports phase waits only for fittings with a data socket, nine plant
+  sensors (not five), the yard's facts written on the server tick (javadoc), and every example GameTest removes its
+  rig and lets its chunks go on every exit. The example GameTests are review tests (`icheme_review`), run only when
+  named.
 
 ## Code areas (to change)
 
@@ -1384,11 +1442,14 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - The control yard (brief 21): nothing run in a world; both GameTest classes compiled, never run. Not proven: that
   every sensor mount and socket of the plant takes its cable (a socket on a blocked cell is left out with a warning);
   the examples' steady states and events. *Candidate* (hand calculation) times in process time from an empty start:
-  example 1 261 s to 50 %, 3 247 s to the cutoff, 8 175 s to its first 80 % and a period of 282 s, 6 249 s to its
-  turn-on at 60 % and 305 s more to the guard at 20 %, 2 100 to 200 s; the plant's cables only after its start ends.
+  example 1 261 s to 50 %, 3 247 s to the cutoff, 8 175 s to its first 80 % and a period of 282 s, 6 135 s to its
+  turn-on at 35 % and 115 s more to the guard at 20 %, 2 100 to 200 s; the plant's cables only after its start ends.
   Not checked: that a flowmeter tap fitted before the start's first step leaves the start's steps as they were. A
   world closed before the yard's jobs end keeps what stands and does not resume them; an existing world (flag built)
-  gets no yard. Open to veto: the boxes on the pads, the tank and the flows, example 6 written off and turned on at 60 %, the
+  gets no yard. A world closed while example 6 or 7 waits to switch its program on reopens with the program off (a
+  later choice: example 6 arms itself with a Compare and a Latch in its own program). Open to veto: the boxes on the
+  pads, the tank and the flows, example 6 written off and turned on at 35 %, example 7 written off until its supply runs,
+  the rigs one cell east with the walkway kept at x 0 to 3, the
   main wall's base of 4 (not 2) and the pads' walls in their west halves.
 - The display wall (brief 20): nothing run in a world or a client; the world drawing (`DisplayWallTextures`, `DisplayWallRenderer`), the look line and the right-click are compiled only. *Candidate*: the target's picture stands upright with its top at v = 1; `RenderType.text` draws it unshaded at full bright; the draw at `RenderFrameEvent.Pre` survives a shader pack. Not run: the readers of `en_us.json` (243 at step 5, 247 at step 7), the GameTest `DisplayWallGameTests`, the campaign. Open to veto: layout B's callouts placed by the painter's own search (not `PlantOverlay.place`); the blink's off phase draws an unacknowledged bubble or readout as acknowledged (the alarm rows stay); a right-click on the alarm line opens the Flowsheet page with nothing picked; `control_wall_open` taken into `icheme-33`; the state word of a group that forms no wall on its lower-left panel; TOO SMALL a word this build added.
 

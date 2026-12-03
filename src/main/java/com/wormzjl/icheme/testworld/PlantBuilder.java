@@ -130,12 +130,9 @@ public final class PlantBuilder {
         high = base.offset(above);
     }
 
-    /** Holds the plant's chunks loaded while it is built and checked. */
+    /** Holds the plant's chunks loaded while it is built and checked: a claim of the test world's ledger ({@link ForcedChunks}). */
     public void hold() {
-        for (var chunk : chunks()) {
-            level.setChunkForced(chunk.x, chunk.z, true);
-            level.getChunk(chunk.x, chunk.z);
-        }
+        ForcedChunks.claim(level, this, chunks());
     }
 
     public static EquipmentShape unit(EquipmentShape.Kind kind) {
@@ -578,9 +575,9 @@ public final class PlantBuilder {
         if (!state.onDestroyedByPlayer(level, position, player, false, level.getFluidState(position)))
             throw new IllegalStateException("Creative equipment cleanup was refused");
     }
-    /** Releases the chunks the plant held loaded. */
+    /** Releases the chunks the plant held loaded; a chunk another owner of the ledger still holds stays forced. */
     public void release() {
-        for (var chunk : chunks()) level.setChunkForced(chunk.x, chunk.z, false);
+        ForcedChunks.release(level, this);
     }
 
     /** Whether nothing the plant placed is still registered or standing. */
