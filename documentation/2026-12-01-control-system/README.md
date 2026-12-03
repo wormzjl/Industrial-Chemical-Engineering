@@ -1458,6 +1458,16 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   yard looks for a block at a unit's corner cell) and example 3 read 100 % with no feed and no drain where its
   table expects a drain after the latch: both sent to the wall thread. Order chosen for the end (main thread): the
   final lane first, then the timed pairs with the machine alone, then the merge.
+- 2026-12-03: the yard's GameTests run (wall thread, `runReviewWorldServer`, *measured*): examples 1, 2, 4, 7 and 8 pass;
+  3, 5 and 6 fail. Example 3: at the default time factor (4) a cadence is 20 process seconds, 80 kg at its net 4 kg/s
+  (7.6 %), so the latch at 90 % shuts the feed only once the tank is full (91.5 % at one cadence, 100 % at the next);
+  the liquid-full tank then sits at 0.77 bar with feed and drain at 0, its vent passing nothing (*candidate*: the
+  rigid full vessel). Examples 5 and 6 do not settle in 7 200 process seconds (5: cold 0.3 kg/s and mix 56.7 °C;
+  6: level 15.6 %, hot 4.8 kg/s). The station binds 19 of 21 sockets once a unit's port is found by its structure's
+  origin (`7c6fceb10`); the two motors stayed out on that tree, before the shaft end port fix merged. Three bound
+  sockets take no cable: two cabin heaters' (their cells hold creative power blocks) and the desalter's (its cell
+  holds a shell). The example GameTests judge a valve by its flow: a box's switch is a plan in the solve, not an
+  edit of the valve's registration (`288bb2c74`).
 
 ## Code areas (to change)
 
