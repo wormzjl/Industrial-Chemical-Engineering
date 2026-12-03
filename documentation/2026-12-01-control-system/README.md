@@ -1735,3 +1735,15 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   ticks, before and after the merge of the batch head at 83a045ce8): `devices=1528 structures=23`, every start step
   reached (drive, fuel, fill, warm), H-101's coils at 638.15 K, the station cables 20 of 21 sockets, the desalter's the only
   one left out (its own shell, a layout defect), no hold. Picks: 90 classes, 646 tests, all pass.
+- 2026-12-03, 17:55: the final lane's control GameTests at 0f7b11469 fixed (performance thread). Roots: a generator was
+  never bound to its data socket (`7d29b9ed5`); an in-line pump's or compressor's handles were left out of a row's outputs
+  (`c1aecd2c6`); a plant sheet stream ending at a pump or valve node found no end, as the compiler keeps a contact for
+  reservoirs only (`PlantSources.nodeContact`, `2026af811`); `PlantBuilder.lay` replaced a cable standing in a socket's
+  cell and cut the first cable off (`acfa287a0`); a motor's pressure order read the far node of its line, a fixed void,
+  and walked the pump to its dead head (`ShaftTrains.machine` now its suction plus the booked rise, `85dddb404`); the
+  level rigs fed more than their valve or pump could pass, and the pressure rig made no head (`b1f183749`, `a8ac5d9cf`);
+  an in-line device's a and b ends are its in and out, a role before pill, flow and id, and an unreached end is an
+  unnamed open end (owner's option A, `1dde7d3ee`). *Measured*: the 14 batches in one fresh world, 15 tests, all pass
+  (level 49.99 % at 7.78 kg/s through the hosted valve, 7.81 kg/s through the in-line pump; PIC 481.6 kPa against
+  486.0 at 2154 rpm); picks 365 and 114 classes pass; a short test-world start (2 400 ticks) reaches warm with 1528
+  devices, 6 motors wired, no hold, 21 tests pass; the yard's counters in [PERFORMANCE_REVIEW.md](PERFORMANCE_REVIEW.md).

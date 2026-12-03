@@ -51,6 +51,14 @@ state); *+ perf 10* 0089bc78d.
 | edit: settings / program, to its answer | — | 2395 / 1872 | 1865 / 1637 | — | — |
 | none (no panel, beacon or watcher) | 0 | 0 | 0 | — | — |
 
+- After the lane fixes (1dde7d3ee, counters only, one run, same phases and windows as perf 10): cadence-settled 1635 →
+  1629 kB, watched Tags page 1892 → 1899 kB, watched Flowsheet page 1893 → 1901 kB, 8 watched walls 3455 → 3508 kB
+  (6.6 kB a wall a cadence more); views sent unchanged (0 when unchanged). The settled phase's −6 kB is the run-to-run
+  spread, so the pages' +7 to +8 kB lie inside it; the walls' +53 kB lies above it. The tree holds 80 commits since
+  perf 10 (0089bc78d): the plant sheet's ends at pump and valve nodes (2026af811) and its in-line roles (1dde7d3ee),
+  the in-line movers in a row's outputs (c1aecd2c6), the examples' resize (21b04a2ce) and the station's port fix
+  (7c6fceb10) among them; this run does not split the walls' +53 kB among them.
+
 - Running yard, 2000 ticks with the engine running: a watched Tags page sent 20 views (118.1 kB) on the base and 1
   (5.9 kB) on final; 8 watched walls sent 160 views (81.5 kB) on the base and 8 (4.1 kB) on final (perf 9 in).
 - Island plants, a watched Tags page a cadence: 10 islands 914 → 279 kB, 100 islands 8970 → 2054 kB (linear, about
