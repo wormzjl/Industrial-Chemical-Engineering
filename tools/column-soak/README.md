@@ -8,6 +8,19 @@ anything's drifting abnormally"). Not a gate; never committed under `src/`.
   (20 minutes of game time), held to 20 ticks a second of wall time. Every 100 ticks it writes each island's status, clock and solver counters to
   `soak-islands.csv`, and each non-pipe device's status, pressure, temperature, mass, flow, level and heat to
   `soak-devices.csv`, both in the game directory (`run/review-world/`). It only reads.
+  - It builds the plant with the test world's own build (`testworld/ColumnTestWorld.build`), so it soaks whatever that
+    build places, the control examples included once they are in it.
+  - `soak-control.csv`, every 100 ticks: each controller (a panel with settings, not a wall): name, status word, sensor
+    tag and reading, availability, its level decision and its box's last write; then every sensor's reading by tag.
+  - First hold: the first island whose status starts with `HELD` is written to `first-hold.txt` (tick, island, hold
+    text), and its hold report (`/icheme report`'s content) to `soak-hold-<tick>/`, both in the `out` folder.
+  - A start that stops logs the drive units (`column_soak stopped`: each shaft unit, its block, block entity and data
+    port) and fails the run, unless `continueStopped=true`.
+  - Settings, optional, in `run/review-world/column-soak.properties`: `ticks` (length, default 24 000), `out` (the hold
+    folder, default the game directory), `continueStopped` (default `false`).
+  - Not proven yet: the hold capture runs only when a hold occurs, and none has occurred in a run of this version;
+    `soak-control.csv`'s rows need a plant with controllers (the test world has none until the control examples join
+    its build).
 - `drift.py <dir> [window]`: fits a line per device and quantity over the last part of the soak (default the second
   half) and lists those beyond the bands: temperature 0.5 K/min, pressure 1 kPa/min and 1 %/min, mass, flow and heat
   1 %/min, level 1 cm/min, scatter 5 %. Per island: statuses, held samples, commit lag, rejected substeps.
@@ -39,3 +52,4 @@ The five follow-up fixes have an isolated review group, `-PreviewBatch=chunk-dep
 - 2026-11-18: feed batch `review-column-soak-feed` (column phase and conditions in `soak-column.csv`, ends 10 s after the first TRIP): the feed stop is a CLOSURE trip while the heater still warms up; fixed-MW pumparound specs have no solution for the cooler feed.
 - 2026-11-18: burner batch `review-column-soak-burners` (`soak-burners.csv`: burners, radiant coils, fuel valves): the burners fire what the coils ask (firing 1, fuel 98-101 % of asked, 74 % of full fire); the cold feed is the coils' holdup warming after a cold start.
 - 2026-11-18: save batch `review-column-soak-save` (6 000 ticks, nothing built): soaks the world in `run/review-world/world`, a copy of a client's save (`run/saves/<name>`, copied fresh before each run, since the run saves over it). The columns are found by their members' status, and every chunk with a device (plus one around) is force-loaded, as a player standing at the plant would. The owner's save without forced chunks: the creative power sources did not tick, so `NO POWER` at tick 2000 (batch `2026-11-18-unloaded-chunks`).
+- 2026-12-03: control system batch, brief 24: length setting, `soak-control.csv`, first-hold capture, stopped-start diagnostics and `continueStopped`. Proof run (2400 ticks, `continueStopped`, branch `claude/control-perf-e9de6c` at 768398ef1): all six files written, 336 island rows all STEADY, no hold; `soak-control.csv` header only (no controllers in the test world yet). The start stops at DRIVE: two charge-pump motors register at an origin cell that is air, so their data ports never bind (sent to the main thread).
