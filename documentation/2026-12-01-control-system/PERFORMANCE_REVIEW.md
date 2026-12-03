@@ -162,6 +162,20 @@ is exceeded, "Made of" says what the excess is.
   them.
 - The scaling budget's CPU: +31 % on a shared machine; it is one of the timed pairs' claims.
 
+## The branch's review (read-only, main thread's subagent, 2026-12-03)
+
+No high or medium defect; two low findings, both fixed:
+
+| Finding | Fix | Test |
+|---|---|---|
+| Perf 8's early return in `ControlPanelMenu.send` also skipped the guide's `TutorialTriggers.controlShown`: a guide step listening while a page stays open on a steady plant never completed | The trigger reads every cadence's view again, as before the skip; a skipped view is the one the client holds, read without a copy (`ControlPanelMenu.deliver`) | `ControlMenuDeliverTest`: an unchanged view skips the send and still fires the trigger |
+| A motor bound at its origin before `ShaftParts.shell` kept that cell's copy of its port after the next bind moved the port to its first shaft end: two cells held one port id (`DataControlRenderer` gathers by id) | A port's copy follows the port: `ControlHosts.bindUnit` clears the copy at the port's recorded owner and at the structure's origin when either is loaded, is not the bound cell and holds that id; an unloaded one at a later bind; no chunk loaded | `DriveControlGameTests.aMotorBoundAtItsOriginAndThenAtItsFirstShaftEndLeavesOneCopyOfItsPort` (compiled; the lane runs it) |
+
+Found clean by reading: `IdOrder` (text order equals unsigned msb then lsb at all 8 sites; no `UUID.compareTo` site
+touched; the saved sensor-number assignment and `ControlPlans`' order identical), `ControlFacts`' port and panel views,
+`InstrumentService.byHost` (its unread `sensorRevision` removed), `WallFeed.held`, the menu skip's replays, `Stops`,
+the early returns, `viewer()` and `PlantSources.key`, `ShaftParts.shell`'s edge cases, threads, the tests.
+
 ## Tests
 
 - Each fix's `select` picks ran and passed. Perf 10: 43 classes, 323 tests; 181 classes that `select` picks only
