@@ -15,6 +15,28 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Added
+
+- One control system (owner, 2026-12-01, decisions D1 to D9): a reading is a tag, a thing a controller writes is a handle, and every control box, built-in controller and Control station runs a block program over them; every link needs a physical connection (a data cable to the sensor and to the handle). The core model, its store `icheme_control` and its law (briefs 1 to 4: `8362e3f4a`, `1edb41f4a`, `05bb5544b`, `e774e92a2`) (`2026-12-01-control-system`).
+- The Program page: blocks, wires and the last scan's values on the glass, a block palette, the reading and handle pickers, nine templates (level, pressure, flow, cascade, ratio, split range, override, filter changeover, high-level cutoff) whose blocks stand apart enough for every wire's value at 464 by 254; the simple form's loop opens as a program (brief 5, `8884bd384`; templates' spacing brief 22, `c13ed3c79`) (`2026-12-01-control-system`).
+- The composition sensor: a sample tap on drums, tanks and spheres, or a pipe tap, with channels of a compound's share in a phase, a phase's share or the water cut, and its Analyser tab (`f8bb41a51`, brief 6 `6a21b5670`, brief 12 `3a42b3fec`) (`2026-12-01-control-system`).
+- Own controllers: a control valve's (brief 7, `505649708`), a drive's and a generator's (brief 8, `8e901c1b8`), a heat side's and an in-line pump's or compressor's (brief 9, `1c7f9ad98`), each with Control and Program tabs and no control box needed for one loop (`2026-12-01-control-system`).
+- The Control station (DCS) pages: the plant Flowsheet, the page it opens on, with a faceplate for each controller of a picked equipment (brief 13, `1b6aa98f0`; it took the place of brief 10's Loops page), Tags (brief 10, `6709debff`), Trends (brief 11, `ae2c0ec02`), an equipment's own page opened from the console, with the visibility rule (brief 14, `49b3cee61`), labels in full and the console's help tour (brief 16, `f68b3f65d`) (`2026-12-01-control-system`).
+- Hand and alarms: a switched-off loop holds a manual output set in Hand; alarms are acknowledged from the console (brief 15, `b6356001b`) (`2026-12-01-control-system`).
+- The electrical substation, a power circuit's buffer: one fixed capacity per size, its own page (the substation's model `199a9f859`, brief 18 `d83c8f7c2`) (`2026-12-01-control-system`).
+- A column's set points as handles: a program writes a column's reflux, pumparound and other set points by index, with a band rule (brief 17, `d9909e1ba`) (`2026-12-01-control-system`).
+- The Field Guide's control chapter: 14 steps with their advancements, five worked cases on cards with moments, a loop card, seven terms and three photographs (brief 19, `096563643`) (`2026-12-01-control-system`).
+- The display wall: display panels that fill a rectangle (2 by 1 to 8 by 5) form a wall, its own station on the data network, showing a console's plant sheet with readings, callouts or panes, chosen on its Wall page; a right-click on the wall opens it (brief 20, `2be1cbd3f`; the panel's look `c6f056fc0`) (`2026-12-01-control-system`).
+- <!-- briefs 21, 23, 24: the test world's control yard (to come, brief 21), the control bench and its performance fixes (brief 23), the long test world run's hold fixes (brief 24) -->
+
+### Changed
+
+- Formats and protocol: the control store `icheme_control` from format 6 to 7, the new baseline (a store at 6 is refused whole: start a new world); the fluid facts schema stays 37 with `BufferFacts` appended as a section (the substations); the accessory store stays 7 with a sensor's `channels` appended; the network protocol from `icheme-30` to `icheme-33` (31: program edits and the built-in controllers; 32: a set point's index; 33: the display wall's settings and right-click) (`documentation/reference/FORMATS.md`, `NetworkProtocol.VERSION`) (`2026-12-01-control-system`).
+
+### Removed
+
+- The heat units' duty control mode, with no backward compatibility (owner, 2026-12-03): `HeatUnit.Mode.DUTY`, a fitted bypass's duty trim and the control handle `HEAT_DUTY`; a fired heater, an air cooler and a kettle's tubes have no Control mode group and hold an outlet temperature when on; an air cooler's fixed fan speed is no longer a page setting; a save naming a removed constant is refused as damaged, no baseline moves (brief 22, `c13ed3c79`) (`2026-12-01-control-system`).
+
 ## [0.38.4] - 2026-12-02
 
 ### Added

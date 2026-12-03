@@ -6,13 +6,16 @@ import com.wormzjl.icheme.registry.ModItems;
 import com.wormzjl.icheme.runtime.control.ControlFacts;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.science.control.WallShapes;
+import com.wormzjl.icheme.world.level.block.ControlPanelBlock;
 import com.wormzjl.icheme.world.level.block.DisplayPanelBlock;
+import com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -122,6 +125,57 @@ public final class DisplayWallGameTests {
         helper.assertFalse(ModItems.DISPLAY_PANEL.get().place(context).consumesAction(), "The joining panel must be refused");
         helper.assertTrue(level.getBlockState(gap).isAir() && item.getCount() == 1, "Nothing is placed and the item stays");
         helper.assertTrue(walls(helper).size() == 2, "No record is dropped by a refused join (rule 3)");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 40, batch = "display-wall")
+    public static void aBrokenOriginLeavesItsCellFreeForABox(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var a = helper.absolutePos(new BlockPos(1, 2, 1));
+        var b = a.east();
+        panel(helper, a);
+        panel(helper, b);
+        var id = walls(helper).getFirst().id();
+        clear(helper, a);
+        var wall = facts(helper).panel(id);
+        helper.assertTrue(wall != null && wall.position().equals(b) && wall.wall().cols() == 2,
+                "The record of a wall too small stands on its panel left, its columns kept: " + (wall == null ? null : wall.position().toShortString()));
+        // A Controller box in the broken origin's cell: its own record, and the facts still load.
+        level.setBlock(a, ModBlocks.LOCAL_CONTROLLER.get().defaultBlockState().setValue(ControlPanelBlock.FACING, Direction.SOUTH), 3);
+        var box = (ControlPanelBlockEntity) level.getBlockEntity(a);
+        FluidWorldAuthority.find(level.getServer()).orElseThrow().controls().loaded(box);
+        try {
+            ControlFacts.load(facts(helper).save(new CompoundTag(), level.registryAccess()));
+        } catch (IllegalArgumentException e) {
+            helper.fail("The facts refuse to load: " + e.getMessage());
+        } finally {
+            clear(helper, a);
+            clear(helper, b);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 40, batch = "display-wall")
+    public static void aPanelSetInTheGapJoinsNothingAndItsRemovalPartsTheWalls(GameTestHelper helper) {
+        var origin = helper.absolutePos(new BlockPos(0, 2, 1));
+        panel(helper, origin);
+        panel(helper, origin.east());
+        panel(helper, origin.east(3));
+        panel(helper, origin.east(4));
+        var before = walls(helper);
+        helper.assertTrue(before.size() == 2, "Two walls of 2 by 1 with a gap");
+        // As /setblock does: no item placement, so rule 3 never runs.
+        var gap = origin.east(2);
+        panel(helper, gap);
+        helper.assertTrue(java.util.Set.copyOf(walls(helper)).equals(java.util.Set.copyOf(before)), "Neither record moves or changes");
+        for (int i = 0; i < 5; i++)
+            helper.assertTrue(helper.getLevel().getBlockEntity(origin.east(i)) instanceof DisplayPanelBlockEntity be && be.wall() == null
+                    && be.state() == WallShapes.State.TWO_WALLS_JOINED, "Every panel shows TWO WALLS JOINED and holds no wall");
+        clear(helper, gap);
+        helper.assertTrue(java.util.Set.copyOf(walls(helper)).equals(java.util.Set.copyOf(before)), "Both walls as they were");
+        helper.assertTrue(helper.getLevel().getBlockEntity(origin) instanceof DisplayPanelBlockEntity be && be.origin()
+                && helper.getLevel().getBlockEntity(origin.east(3)) instanceof DisplayPanelBlockEntity be3 && be3.origin(), "Both origins show their walls again");
+        for (int i = 0; i < 5; i++) clear(helper, origin.east(i));
         helper.succeed();
     }
 }

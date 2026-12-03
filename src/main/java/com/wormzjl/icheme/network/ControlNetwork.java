@@ -957,9 +957,16 @@ public final class ControlNetwork {
 
     /**
      * Back to console on the server (brief 14, 6.3): the console at {@code console} opens again for {@code player} where its cell is
-     * loaded and within the player's reach; else the player's action bar says it is too far. A menu change: no process update.
+     * loaded and within the player's reach; else the player's action bar says it is too far. A display wall's origin (its station,
+     * brief 20) opens the wall's menu again by the wall's own reach rule ({@code ControlPanelMenu.openWall}). A menu change: no
+     * process update.
      */
     public static void back(ServerPlayer player, BlockPos console) {
+        if (player.level().isLoaded(console)
+                && player.level().getBlockEntity(console) instanceof com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity panel && panel.origin()) {
+            ControlPanelMenu.openWall(player, console, "", "");
+            return;
+        }
         if (ConsoleOpens.back(player.level().isLoaded(console), player.canInteractWithBlock(console, 4))) ControlPanelMenu.open(player, console);
         else player.displayClientMessage(net.minecraft.network.chat.Component.translatable("gui.icheme.control.console.too_far"), true);
     }

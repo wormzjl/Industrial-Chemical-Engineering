@@ -37,7 +37,8 @@
     "data_cable": "control/box",
     "cascade": "control/cascade",
     "faceplate": "control/console",
-    "channel": "control/analyser"
+    "channel": "control/analyser",
+    "display_wall": "control/wall"
   },
   "chapters": [
     {
@@ -157,6 +158,7 @@
         { "id": "filter", "media": "card:control_filter" },
         { "id": "compensated", "media": "card:control_compensated" },
         { "id": "console", "media": "read" },
+        { "id": "wall", "media": "read" },
         { "id": "alarm", "media": "read" },
         { "id": "setpoints", "media": "read" },
         { "id": "analyser", "media": "read" },

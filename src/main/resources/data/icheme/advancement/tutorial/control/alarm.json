@@ -1,5 +1,5 @@
 {
-  "parent": "icheme:tutorial/control/console",
+  "parent": "icheme:tutorial/control/wall",
   "display": {
     "icon": {
       "id": "icheme:field_guide",

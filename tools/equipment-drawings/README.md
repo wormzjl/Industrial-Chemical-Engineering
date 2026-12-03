@@ -175,4 +175,6 @@ Gas blanketing 2026-11-11 (batch `2026-11-11-gas-blanketing`, `4c3130472`, `09e1
 
 Desalter 2026-11-18 (batch `2026-11-16-solute-reaction-system`, WP6 P1, `7324cc92c`): `EngineeringExport` emits the electric desalter at three sizes, `DESALTER_SMALLEST` (2 m by 6 m), `DESALTER_LONG` (3.5 m by 24 m, two transformers) and `DESALTER_LARGEST` (5 m by 32 m).
 
+Substation 2026-12-02 (batch `2026-12-01-control-system`, `929e31dfb`, `b8bc57fb2`, `7770cdf88`): `EngineeringExport` emits `SUBSTATION_<size>` for the eight sizes from 1 MW (`SMALLEST`) to 630 MW (`LARGEST`), look A (battery cabinets).
+
 The cabin and vertical heater selections include their smallest and largest sizes for inspecting the supports and burner piping. The cabin selection also includes the single-cell reference.

@@ -107,6 +107,12 @@ public final class DisplayWallRenderer implements BlockEntityRenderer<DisplayPan
         return new AABB(Math.min(near.x, far.x), near.y, Math.min(near.z, far.z), Math.max(near.x, far.x) + 1, far.y + 1, Math.max(near.z, far.z) + 1);
     }
 
+    /** The face is the origin's alone: drawn while any of the wall's render box is seen, not only the origin's section. */
+    @Override
+    public boolean shouldRenderOffScreen(DisplayPanelBlockEntity panel) {
+        return true;
+    }
+
     @Override
     public int getViewDistance() {
         return (int) DisplayWallClient.KEEP_REACH;

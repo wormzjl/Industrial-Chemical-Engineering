@@ -217,9 +217,15 @@ final class ControlPublication {
         wallSender = Objects.requireNonNull(sender);
     }
 
-    /** Player {@code player} watches wall {@code wall}: its cached view at once; refused beyond {@link WallFeed#MAX} walls. */
+    /**
+     * Player {@code player} watches wall {@code wall}: its cached view at once, else the view in the station's last published
+     * snapshot (a read only: nothing is built); refused beyond {@link WallFeed#MAX} walls.
+     */
     boolean watchWall(UUID player, UUID wall) {
-        return walls.watch(player, wall, wallSender);
+        return walls.watch(player, wall, id -> {
+            var cached = published.get(id);
+            return cached == null || !cached.view().contains("wallView", Tag.TAG_COMPOUND) ? null : cached.view().getCompound("wallView");
+        }, wallSender);
     }
 
     void unwatchWall(UUID player, UUID wall) {

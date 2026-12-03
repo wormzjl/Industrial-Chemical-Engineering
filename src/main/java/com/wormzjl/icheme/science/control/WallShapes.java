@@ -22,8 +22,12 @@ import java.util.UUID;
  * <ol>
  * <li>A component with no record that is a wall gets a new record.</li>
  * <li>A component with one record: the record follows it where it is a wall (origin, columns, rows); where it is none, the
- * record stays as it is and the panels show the component's {@link State}.</li>
- * <li>A placement that would join two components that each hold a record is refused: no record is dropped by a join.</li>
+ * record keeps its columns and rows and stands on the component's lowest, then leftmost (viewer's left) panel, and the
+ * panels show the component's {@link State}. A record's position is always a cell that holds one of its own panels.</li>
+ * <li>A placement that would join two components that each hold a record is refused: no record is dropped by a join. A
+ * component that holds two or more records all the same (panels that came with no placement, a refusal that met an
+ * unloaded chunk) moves and changes none of them: it shows {@link State#TWO_WALLS_JOINED} and holds no record until a
+ * removal parts it again.</li>
  * <li>A removal that splits a component: the record stays with the part holding most of its rectangle's panels, a tie to
  * the part with the lowest origin (by x, y, z); the other parts are components of their own (rule 1).</li>
  * <li>A record none of whose rectangle's panels stands any more is removed.</li>
@@ -35,7 +39,7 @@ public final class WallShapes {
     public static final int FILL_LIMIT = 256;
 
     /** What a component shows: a wall, or the reason it is none. */
-    public enum State { WALL, NOT_A_RECTANGLE, TOO_LARGE, TOO_SMALL }
+    public enum State { WALL, NOT_A_RECTANGLE, TOO_LARGE, TOO_SMALL, TWO_WALLS_JOINED }
 
     private static final int[] DX = {0, -1, 0, 1}, DZ = {1, 0, -1, 0};
 
@@ -113,8 +117,9 @@ public final class WallShapes {
     }
 
     /**
-     * One component after a change: the record it holds ({@code record}, null for none), the rectangle that record holds now
-     * ({@code next}: the component's bounds where it is a wall, else the record's own; for a new record the bounds), and
+     * One component after a change: the record it holds ({@code record}, null for none, and for two or more joined), the
+     * rectangle that record holds now ({@code next}: the component's bounds where it is a wall, else the record's columns and
+     * rows from the component's anchor panel; for a new record and for joined records the bounds), and
      * whether the record is new ({@code created}: a wall that held none; the caller makes it with {@code next}).
      */
     public record Resolved(Component component, UUID record, Rect next, boolean created) {}
@@ -175,7 +180,7 @@ public final class WallShapes {
     public static final Comparator<Panel> ORDER =
             Comparator.comparingInt(Panel::x).thenComparingInt(Panel::y).thenComparingInt(Panel::z).thenComparingInt(Panel::facing);
 
-    /** The rules 1, 2, 4 and 5 on the panels standing now, {@code cells}, and the saved {@code walls}. */
+    /** The rules 1 to 5 on the panels standing now, {@code cells}, and the saved {@code walls}. */
     public static Outcome resolve(List<Wall> walls, Iterable<Panel> cells) {
         var components = components(cells);
         var owner = assign(walls, components);
@@ -183,7 +188,8 @@ public final class WallShapes {
         var moved = new HashSet<UUID>();
         var removed = new HashSet<UUID>();
         for (var w : walls) if (!owner.containsKey(w.id())) removed.add(w.id());
-        // Per component, its contenders: the one with most panels in its rectangle wins; another stays untouched (never dropped).
+        // Per component, its records: one follows it; two or more stay untouched (never dropped, never moved) and the component
+        // shows TWO_WALLS_JOINED with none.
         var byComponent = new HashMap<Integer, List<Wall>>();
         for (var w : walls) {
             var c = owner.get(w.id());
@@ -191,26 +197,27 @@ public final class WallShapes {
         }
         for (int i = 0; i < components.size(); i++) {
             var c = components.get(i);
-            var contenders = byComponent.getOrDefault(i, List.of());
-            Wall winner = null;
-            for (var w : contenders)
-                if (winner == null || better(w, winner, c)) winner = w;
-            if (winner == null) {
+            var held = byComponent.getOrDefault(i, List.of());
+            if (held.isEmpty()) {
                 resolved.add(new Resolved(c, null, c.bounds(), c.state() == State.WALL));
+            } else if (held.size() > 1) {
+                resolved.add(new Resolved(new Component(c.facing(), c.cells(), c.bounds(), State.TWO_WALLS_JOINED), null, c.bounds(), false));
             } else {
-                var next = c.state() == State.WALL ? c.bounds() : winner.rect();
-                if (!next.equals(winner.rect())) moved.add(winner.id());
-                resolved.add(new Resolved(c, winner.id(), next, false));
+                var record = held.getFirst();
+                var next = c.state() == State.WALL ? c.bounds() : anchored(record.rect(), c);
+                if (!next.equals(record.rect())) moved.add(record.id());
+                resolved.add(new Resolved(c, record.id(), next, false));
             }
         }
         return new Outcome(List.copyOf(resolved), Set.copyOf(moved), Set.copyOf(removed));
     }
 
-    private static boolean better(Wall a, Wall b, Component c) {
-        int na = inside(a.rect(), c), nb = inside(b.rect(), c);
-        if (na != nb) return na > nb;
-        int o = ORDER.compare(a.rect().origin(), b.rect().origin());
-        return o != 0 ? o < 0 : a.id().compareTo(b.id()) < 0;
+    /** {@code rect}'s columns and rows from {@code c}'s anchor: its lowest panel, of those the leftmost seen from the front. */
+    private static Rect anchored(Rect rect, Component c) {
+        Panel anchor = null;
+        for (var p : c.cells())
+            if (anchor == null || p.y() < anchor.y() || p.y() == anchor.y() && p.u() < anchor.u()) anchor = p;
+        return new Rect(rect.facing(), anchor.x(), anchor.y(), anchor.z(), rect.cols(), rect.rows());
     }
 
     /** Each wall's component (its index in {@code components}): the one holding most of its rectangle's panels; none for none. */
