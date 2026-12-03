@@ -34,7 +34,7 @@ final class DoorRemovalPrototypes {
         return out;
     }
 
-    /** A heat side {@code unit}/{@code side} on duty, its bypass trimming, as the Overview renders show its controls. */
+    /** A heat side {@code unit}/{@code side} held at its outlet, its bypass trimming, as the Overview renders show its controls. */
     static HeatControlColumn.Input heat(String unit, String side) {
         var heat = new FluidView.Heat(unit, side, true, 318, -1e6, null, null, null, null, null, null)
                 .with("bypass", .2, "NONE", List.of(), null).withFouling(1.5e-3).withConductance(30_000.0, 40_000.0);
