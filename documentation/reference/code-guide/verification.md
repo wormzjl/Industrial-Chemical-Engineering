@@ -101,6 +101,25 @@ Which check decides what, in the least measurement (AGENTS.md):
 | A cost claim | A timing run alone |
 | A merge | The final lane once, and the `merge-prep` checklist |
 
+## Measurement tools beside the lane
+
+- **Control bench** ([`tools/control-bench/`](../../../tools/control-bench/), its README): the control system's costs.
+  Client phases on a counting canvas, source-launched with the render tools compiled into a scratch folder: a frame's draw
+  calls, bytes allocated and CPU (`frame:tags`, `frame:trends`, `frame:flowsheet`, `frame:program-<cascade|full>`,
+  `frame:control`) and a wall's paint (`wall:paint:<a|b|c|small>`). Server phases as a review GameTest
+  (`ControlServerBench`, batch `review-control-bench`, copied into a scratch worktree, run with `runReviewWorldServer`,
+  settings in `run/review-world/control-bench.properties`): plants `yard`, `large` (`free=<n>` free sensors),
+  `island10`, `island100`, `walls=<n>`, `running=<page|walls>`; phases `bits` (structural statuses, plans, cells and views
+  over 20 cadences, numbers masked; not run-to-run exact on the large plant), `cadence-settled`, `cadence`,
+  `watched:<…>` (with the packets sent), `decide`, `edit`, `ram`, `none`. Each timed phase reports wall time, thread CPU
+  and bytes allocated a call and records JFR. CPU times count only from a timed run alone.
+- **Column soak** ([`tools/column-soak/`](../../../tools/column-soak/), its README): the test world's plant and control yard
+  run unpaced after the start, a review GameTest (batch `review-column-soak`). Settings in
+  `run/review-world/column-soak.properties`: `ticks` (length, default 24 000), `out` (the hold folder),
+  `continueStopped`. Every 100 ticks it writes `soak-islands.csv`, `soak-devices.csv` and `soak-control.csv` (each
+  controller's name, status word, sensor tag and reading, availability, level decision and last write; then every
+  sensor's reading by tag); the first hold goes to `first-hold.txt` and its report to `soak-hold-<tick>/`.
+
 ## Traps
 
 - A green `test` says nothing about chain-100, the column tests or the equipment tests: they are other tasks.
@@ -111,4 +130,4 @@ Which check decides what, in the least measurement (AGENTS.md):
 - Under memory load the GameTest server can fail to start; rerun on a new run id. GameTest worlds persist between runs of one id: use a fresh id.
 - `lane.sh` warns, and does not stop, when other test or client JVMs run.
 
-**Snapshot:** `b21c35337`, 2026-12-01.
+**Snapshot:** `c2a2c8748`, 2026-12-03.

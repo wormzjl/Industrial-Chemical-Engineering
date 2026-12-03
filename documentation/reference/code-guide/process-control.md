@@ -87,4 +87,36 @@ The fluid facts (`FluidFacts.SCHEMA`, [runtime-saves.md](runtime-saves.md); numb
 
 Tests of the geometry, the outlets and the taps: `VesselGeometryTest.bootHeadStandsOverTheBodyBottom`, `ProcessOutletTest` (`aSlurryHeadWeighsItsSolids`, `aTraceFilmDoesNotTurnTheBottomStreamHalfOil`), runtime `TracePhaseFoldTest` (`aCrudeTraceInAWaterFullVesselHasNoPhaseOfItsOwn`, `waterThroughATankHoldingACrudeTraceKeepsUp`, seed 236 minimized), runtime `PipelineFittingTest` (`aFlowmeterTapsItsPipeOnTheEngineScheduleAndAgainAfterAReload`, `aRestingIslandKeepsItsTapThroughItsRestoredCertificate`), `FlowControlTest.aFlowValveRestsWhenNothingDrivesThroughIt`.
 
-**Snapshot:** `c13ed3c79`, 2026-12-03.
+## The control cadence: what it rebuilds and what it keeps
+
+At a cadence (`ControlService.tick`) and at a decision point (`ControlService.decide`) the service rebuilds only what a
+read of this tick's state needs, and keeps what changes with the facts:
+
+- **Rebuilt each call.** The due boxes (`ControlDue.atCadence`, `atCommit`) and the hosts they, the watched views, the
+  alarms and the plotted readings read (`ControlService.readings`); each of those hosts' readings from one viewer
+  (`FluidWorldAuthority.viewer`: hosts of one island share its presentation, built once a call and never kept past the
+  call); the stopped set once a call (`ControlService.Stops`: the built-in controllers `reserved`, those `yielding` with
+  the box each yields to, and every panel that does not run), handed to `runControllers`.
+- **Kept until a change.** `ControlFacts.ports()` and `panels()` hand out one immutable copy, made at the first read
+  after a change and dropped by every `port`, `removePort`, `panel` and `removePanel` that changes its map
+  (`portsView`, `panelsView`: state, never saved). `InstrumentService.Store` keeps its sensors by host
+  (`byHost`, each host's in the order of `sensors`), updated in step with every install, change and removal
+  (`putSensor`, `dropSensor`), so `sensors(host)` scans no other host. A column with no plan allocates nothing
+  (`ControlPlans.columnPlans`).
+- **Kept a snapshot.** A console's snapshot is built once a cadence while a menu or a wall watches it
+  (`ControlPublication.publish`, `refresh`) and shared by its open menus and its walls. Inside it the pickers' bases
+  (every input with its label, sorted by label; every output a loop may drive, by id) are built once and each box keeps
+  those its bus reaches, in that order. The plant sheet is built again only when its key moves (`PlantSheet.Cache`,
+  [wired-control-power.md](wired-control-power.md), "The console's plant sheet").
+- **The plant sheet's key** (`PlantSources.key(world, owners, reached)`): each reached host's registration revision,
+  then each island those hosts lie in once (`owners` is `registry.owner`, wired by `ControlService.owners`: a device of
+  an island already read is not read again), read as stored (`FluidWorldAuthority.islandShape`: the coordinator's
+  stored snapshot of the island, nothing materialised or padded): its graph's id, every node's and pipe's id and
+  registration revision, every pipe's two ends. A device in no island is read alone, as before.
+- **One order of ids** (`IdOrder`): every sort of control ids uses `IdOrder.UUIDS` (the most significant 64 bits
+  unsigned, then the least significant 64 bits unsigned) or `IdOrder.by`, which equals the UUIDs' text order without
+  making the text: the due boxes (`ControlDue`), the alarms (`ControlAlarms`), the boxes' plans (`ControlPlans`), the
+  sensor port chosen at a cell (`ControlHosts`), the listed panels (`ControlPublication`), the sensor IDs assigned at
+  load (`ControlService`'s constructor) and its panel lists. Test: `IdOrderTest`.
+
+**Snapshot:** `c2a2c8748`, 2026-12-03.
