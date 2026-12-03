@@ -45,6 +45,26 @@ public final class ProgramTemplates {
         };
     }
 
+    /**
+     * The draft of {@code template} with its parts picked (control system brief 19: the Field Guide's worked cases): each
+     * {@code Tag} block named in {@code tags} reads that reading, each {@code Handle} block named in {@code handles} writes that
+     * handle; a part named in neither stays to pick. Blocks, ids, places and wires are the template's own.
+     */
+    public static ProgramDraft of(Template template, java.util.Map<String, UUID> tags, java.util.Map<String, ControlOutput> handles) {
+        var draft = of(template);
+        var nodes = new ArrayList<ProgramDraft.Node>();
+        for (var node : draft.nodes()) {
+            var block = node.block();
+            if (block instanceof Block.Tag t && tags.containsKey(t.id()))
+                nodes.add(new ProgramDraft.Node(new Block.Tag(t.id(), tags.get(t.id()), t.dimension()), node.x(), node.y(), null));
+            else if (block instanceof Block.Handle h && handles.containsKey(h.id())) {
+                var output = handles.get(h.id());
+                nodes.add(new ProgramDraft.Node(new Block.Handle(h.id(), output.id(), h.fail(), h.failValue()), node.x(), node.y(), output));
+            } else nodes.add(node);
+        }
+        return new ProgramDraft(draft.enabled(), nodes, draft.wires());
+    }
+
     private static final class Sheet {
         final List<ProgramDraft.Node> nodes = new ArrayList<>();
         final List<Wire> wires = new ArrayList<>();
