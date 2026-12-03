@@ -1,3 +1,0 @@
-B  trace underflow (T1)                                      seeds=   1 smallest=  431 list= 431
-E6 step Newton iteration limit                               seeds=   1 smallest=  446 list= 446
-F  budget (wall deadline / soft budget)                      seeds=   1 smallest=  475 list= 475
