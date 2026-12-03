@@ -343,30 +343,53 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
 
     private void send(CompoundTag tag, boolean includeResults) {
         if (player instanceof ServerPlayer server) {
-            if (unchanged(tag, includeResults)) return;
-            var copy = tag.copy();
-            if (includeResults) commands.write(copy);
-            if (includeResults && !columnReplies.isEmpty()) {
-                var replies = new ListTag();
-                for (var result : columnReplies) {
-                    var entry = new CompoundTag();
-                    entry.putLong("sequence", result.sequence());
-                    entry.putLong("host", result.host());
-                    entry.putString("reply", result.text());
-                    replies.add(entry);
-                }
-                copy.put("columnReplies", replies);
-            }
-            com.wormzjl.icheme.network.ControlNetwork.send(server, containerId, panel, copy);
-            // The guide's control steps (brief 19): a read of the view just sent; a fault of the guide never stops the view.
-            try {
-                com.wormzjl.icheme.runtime.tutorial.TutorialTriggers.controlShown(server, copy);
-            } catch (RuntimeException ignored) {
-            }
+            deliver(unchanged(tag, includeResults), tag, view -> outgoing(view, includeResults),
+                    copy -> com.wormzjl.icheme.network.ControlNetwork.send(server, containerId, panel, copy),
+                    view -> shown(server, view));
             if (includeResults) {
                 outstandingColumnRequests -= columnReplies.size();
                 columnReplies.clear();
             }
+        }
+    }
+
+    /**
+     * A view {@code view} goes out as {@code outgoing} makes it unless it is {@code unchanged} (brief 23); the guide reads
+     * every cadence's view either way, as it did before the skip: a skipped view is the one the client already holds.
+     */
+    static void deliver(boolean unchanged, CompoundTag view, java.util.function.UnaryOperator<CompoundTag> outgoing,
+            java.util.function.Consumer<CompoundTag> send, java.util.function.Consumer<CompoundTag> shown) {
+        if (unchanged) {
+            shown.accept(view);
+            return;
+        }
+        var copy = outgoing.apply(view);
+        send.accept(copy);
+        shown.accept(copy);
+    }
+
+    private CompoundTag outgoing(CompoundTag tag, boolean includeResults) {
+        var copy = tag.copy();
+        if (includeResults) commands.write(copy);
+        if (includeResults && !columnReplies.isEmpty()) {
+            var replies = new ListTag();
+            for (var result : columnReplies) {
+                var entry = new CompoundTag();
+                entry.putLong("sequence", result.sequence());
+                entry.putLong("host", result.host());
+                entry.putString("reply", result.text());
+                replies.add(entry);
+            }
+            copy.put("columnReplies", replies);
+        }
+        return copy;
+    }
+
+    /** The guide's control steps (brief 19): a read of the view; a fault of the guide never stops the view. */
+    private static void shown(ServerPlayer server, CompoundTag view) {
+        try {
+            com.wormzjl.icheme.runtime.tutorial.TutorialTriggers.controlShown(server, view);
+        } catch (RuntimeException ignored) {
         }
     }
 
