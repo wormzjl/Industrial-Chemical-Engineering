@@ -235,9 +235,9 @@ read by `IChemE.joulesPerFE`, `machinesNeedPower`, `stressPerFE`, `wearSettings`
   1 549 of 2 420 shapes of the shafted kinds (every size, length end and heading; measured, brief 23) the origin is no shell cell, while the
   first shaft end cell always is (`ProcessUnitTest.everyShaftMachinesFirstShaftEndIsAShellCell`). Read the unit's shell
   block entity with `ShaftParts.shell(level, unit)`: the block entity at `unit.ends().getFirst().cell()`, kept only when
-  its chunk is loaded and its structure's origin is the unit's position (null otherwise). Its users: the 100-tick motor
-  bind (`FluidWorldAuthority` → `ControlService.bindMotor`, so a motor whose corner is empty still gets its data socket)
+  its chunk is loaded and its structure's origin is the unit's position (null otherwise). Its users: the 100-tick bind of
+  a motor, a creative motor and a generator (`FluidWorldAuthority` → `ControlService.bindMotor`, so a unit whose corner is empty still gets its data socket)
   and a unit's machine page (`MachineNetwork.openUnit`). Readers that use the position only as an identity (`unitAt`,
   the console's Open page's lookup `ConsoleOpens.target`, the ShaftTrains index, the driver sounds, `Displays.rotationSpeed`) keep it.
 
-**Snapshot:** `c2a2c8748`, 2026-12-03.
+**Snapshot:** `0493a22a3`, 2026-12-03.

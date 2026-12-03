@@ -221,7 +221,7 @@ The heat laws and their constants: [heat-exchangers.md](heat-exchangers.md). Her
 | The lines | `ExchangerBlueprint`, `ExchangerLines`, `AssemblyMatcher`, `lines`, `operate` | `ExchangerBlueprintTest`, `ExchangerChunkGameTests`, `ExchangerRestartReviewWorld` |
 | A running column's condenser and utilities | `ColumnOperation.heatRead`, `owe`; `ExchangerCoupling.owe` | `ColumnRunTest` ([column-run.md](column-run.md)) |
 | Facts, state | `HeatUnit`, `FluidFacts`, `FluidCheckpointCodec` | `FluidFactsCompatTest`, `FluidCheckpointCodecTest` |
-| A controller's order on a heat side (brief 9) | `HeatOrder`, `ControlPlans.heatControl`, `FluidWorldAuthority.trimControl` | `HeatOrderTest`, `HeatMoverLawTest`, `HeatMoverControlGameTests` (compiled only) |
+| A controller's order on a heat side (brief 9) | `HeatOrder`, `ControlPlans.heatControl`, `FluidWorldAuthority.trimControl` | `HeatOrderTest`, `HeatMoverLawTest`, `HeatMoverControlGameTests` |
 | What the screen receives and shows | `HeatPresentation`, `FluidView.Heat`, `HeatControlColumn`, `HeatDiagram` | `HeatPresentationTest`, `FluidPacketCodecTest`, `HeatControlColumnTest` (`aSideAColumnServesSetsNothingAndShowsTheFlowItsColumnSets`, `aKettlesTubesAColumnServesAreAReboilersUtility`), `HeatDiagramTest` |
 
 Review world (not a gate): `HeatExchangerReviewWorld.theHeatUnitsStandRunning` (namespace `icheme_review`, run by
