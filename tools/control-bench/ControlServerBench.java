@@ -167,6 +167,11 @@ public final class ControlServerBench {
         final Set<BlockPos> used = new HashSet<>();
         final StringBuilder report = new StringBuilder();
         int stage, waited;
+        /** Lines placed so far (stage 0 places them a chunk at a time: the topology ledger queues at most 4096 events). */
+        int placed;
+        /** The operator watching a page while the plant settles ({@code running=<page>}), null for none. */
+        Capture running;
+        int runningFrom;
         long cadence;
 
         Bench(GameTestHelper helper) {
@@ -201,8 +206,24 @@ public final class ControlServerBench {
                 switch (stage) {
                     case -1 -> throw new IllegalStateException("control bench: failed at an earlier tick");
                     case 0 -> {
-                        build();
+                        // A chunk of lines a step, the next only once the last chunk's ends stand committed.
+                        if (lines.isEmpty()) plan();
+                        for (int i = Math.max(0, placed - CHUNK); i < placed; i++) {
+                            var l = lines.get(i);
+                            if (world.committedDevice(l.ids[0]).isEmpty() || world.committedDevice(l.ids[l.cells() - 1]).isEmpty()) {
+                                if (++waited % 200 == 0) say("stage 0, tick %d: %d of %d lines placed, the last chunk not committed; %s", waited, placed, lines.size(), heap());
+                                return false;
+                            }
+                        }
+                        if (placed < lines.size()) {
+                            int to = Math.min(lines.size(), placed + CHUNK);
+                            for (int i = placed; i < to; i++) place(lines.get(i));
+                            placed = to;
+                            return false;
+                        }
+                        finish();
                         stage = 1;
+                        waited = 0;
                     }
                     case 1 -> {
                         // The valves stand committed before a sensor goes on, so no socket moves after it is wired.
@@ -236,7 +257,23 @@ public final class ControlServerBench {
                     case 3 -> {
                         // The engine runs the plant: 30 cadences, the loops settled.
                         if (++waited % 200 == 0) say("settling, tick %d; %s", waited, heap());
-                        if (waited < Integer.parseInt(settings.getProperty("settle", "3000"))) return false;
+                        int settle = Integer.parseInt(settings.getProperty("settle", "3000"));
+                        // With running=<page>: an operator watches that page over the last runningTicks of the settling, the
+                        // engine running: the views the cadences send to a page that stays open.
+                        var page = settings.getProperty("running", "");
+                        if (!page.isEmpty() && running == null && waited >= settle - Integer.parseInt(settings.getProperty("runningTicks", "2000"))) {
+                            running = open(page);
+                            running.reset();
+                            runningFrom = waited;
+                        }
+                        if (waited < settle) return false;
+                        if (running != null) {
+                            int ticks = waited - runningFrom;
+                            say("running %s: %d views sent, %.1f kB, in %d ticks (%d cadences) with the engine running", page, running.views,
+                                    running.bytes / 1024.0, ticks, ticks / 100);
+                            running.player.closeContainer();
+                            running = null;
+                        }
                         stage = 4;
                         phases();
                         return true;
@@ -258,7 +295,10 @@ public final class ControlServerBench {
 
         // ---- The plant ----
 
-        void build() {
+        static final int CHUNK = 40;
+
+        /** The plant's lines and its forced chunks; nothing placed yet. */
+        void plan() {
             var origin = helper.absolutePos(new BlockPos(4, 1, 4));
             int valved = plant.loops() + 2 * plant.programs();
             int free = (plant.free() + 1) / 2;
@@ -271,8 +311,12 @@ public final class ControlServerBench {
             int far = lines.stream().mapToInt(l -> l.at.getX() + l.cells() + 12).max().orElseThrow();
             for (int cx = origin.getX() >> 4; cx <= far >> 4; cx++)
                 for (int cz = origin.getZ() >> 4; cz <= (origin.getZ() + 4 * perColumn) >> 4; cz++) level.setChunkForced(cx, cz, true);
+        }
+
+        /** Line {@code l}: its blocks, its charge and its valve. */
+        void place(Line l) {
             var nitrogen = FluidDeviceSpec.nitrogen(MaterialRuntime.active()).composition();
-            for (var l : lines) {
+            {
                 level.setBlock(l.cell(0), ModBlocks.FLUID_GENERATOR.get().defaultBlockState(), 3);
                 for (int i = 1; i <= l.pipes; i++)
                     level.setBlock(l.cell(i), ModBlocks.FLUID_PIPE.get().defaultBlockState().setValue(FluidDeviceBlock.FACING, Direction.EAST), 3);
@@ -288,6 +332,11 @@ public final class ControlServerBench {
                     e.refreshGeometry(e.bore(), true);
                 }
             }
+        }
+
+        /** The boxes, consoles and beacons, once every line stands committed. */
+        void finish() {
+            int valved = plant.loops() + 2 * plant.programs();
             // The boxes: a simple loop beside each of the first lines, a program box beside each pair after them.
             for (int i = 0; i < plant.loops(); i++) boxes.add(panel(lines.get(i).cell(5).south(), false));
             for (int k = 0; k < plant.programs(); k++) boxes.add(panel(lines.get(plant.loops() + 2 * k).cell(5).south(), false));
@@ -627,6 +676,13 @@ public final class ControlServerBench {
 
         /** One open menu: a console on {@code page} (flowsheet, tags, trends, picker), or a box's own page ({@code box}). */
         void watched(String page) throws Exception {
+            var capture = open(page);
+            timed("watched-" + page + "-" + plant.name(), () -> world.controls().tick(nextCadence()), capture);
+            capture.player.closeContainer();
+        }
+
+        /** An operator with page {@code page} open: {@code box} the first program box, else the first console on that tab. */
+        Capture open(String page) {
             var capture = operator(page.equals("box") ? boxes.get(plant.loops()).getBlockPos() : consoles.getFirst().getBlockPos());
             if (page.equals("box")) {
                 ControlPanelMenu.open(capture.player, boxes.get(plant.loops()).getBlockPos());
@@ -641,8 +697,7 @@ public final class ControlServerBench {
                 world.controls().browse(menu, 0, 0, tab, DcsView.TagKind.ALL, "", 0, DcsView.Span.TWO_HOURS, page.equals("picker"), null, "", "");
             }
             if (!(capture.player.containerMenu instanceof ControlPanelMenu)) throw new IllegalStateException("the menu did not open on " + page);
-            timed("watched-" + page + "-" + plant.name(), () -> world.controls().tick(nextCadence()), capture);
-            capture.player.closeContainer();
+            return capture;
         }
 
         Capture operator(BlockPos at) {
