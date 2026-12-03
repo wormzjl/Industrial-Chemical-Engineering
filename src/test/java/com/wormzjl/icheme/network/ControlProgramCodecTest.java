@@ -27,7 +27,7 @@ class ControlProgramCodecTest {
 
     @Test
     void theProgramEditAndThePressRoundTrip() {
-        assertEquals("icheme-32", NetworkProtocol.VERSION);
+        assertEquals("icheme-33", NetworkProtocol.VERSION);
         var program = new CompoundTag();
         program.putBoolean("enabled", true);
         program.putString("marker", "kept as sent: the server checks it");

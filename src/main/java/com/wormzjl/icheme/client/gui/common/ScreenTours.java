@@ -96,6 +96,8 @@ public final class ScreenTours {
      * lacks is skipped, as every tour skips one; the tour switches no tab.
      */
     public static final String CONSOLE = "control.console";
+    /** A display wall's Wall page (brief 20). */
+    public static final String WALL = "control.wall";
 
     /**
      * A console's frame places: its tabs as one place, the Flowsheet page's sheet ({@code sheet}, null: not shown) and the
@@ -111,6 +113,13 @@ public final class ScreenTours {
         out.put("tabs", new Rect(x, y, right - x, bottom - y));
         if (sheet != null) out.put("sheet", sheet);
         if (panel != null) out.put("panel", panel);
+        return out;
+    }
+
+    /** A display wall's Wall page's places (brief 20): the tabs as one place and the glass ({@code glass}, null: not shown). */
+    public static Map<String, Rect> wall(List<Rect> tabs, @org.jetbrains.annotations.Nullable Rect glass) {
+        var out = console(tabs, null, null);
+        if (glass != null) out.put("glass", glass);
         return out;
     }
 

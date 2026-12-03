@@ -1193,6 +1193,63 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
     hold fixes; then merge preparation, the final lane and the merge to `main` (the owner's word given here; the
     version is still the owner's choice).
 - 2026-12-03: owner, on the version for the merge: **"Yes, 0.39.0"**.
+- 2026-12-03, 11:10: owner: **"i'll be afk for the next 5h, you should decide on your own, any issues can be discussed
+  after the merge"**. Taken: the main thread decides what it would have asked (each such decision gets a line here
+  and is open to the owner's veto after the merge); still not done without the owner: a push. Started in that turn,
+  on hold: the thread `control-perf` (Opus high), for brief 23 (`tmp/control-briefs/BRIEF-23.md`: the bench
+  `tools/control-bench/`, budgets, fixes that change no result or pixel done without asking, anything visible
+  reported) and brief 24 (`BRIEF-24.md`: the soak of `tools/column-soak/` run for one hour of game time on the test
+  world with the yard, its holds read physics first, one replay). Its step 0 (reading, no Gradle) started at once.
+  Decision of the main thread, open to veto: brief 23 includes **one client run** through the bridge (the fx-bench
+  method, no desktop input) for the GPU time of the wall, the console and a box's Program page, because a counting
+  canvas does not measure the GPU and nothing of the wall has been seen in a client.
+- 2026-12-03, 11:30: brief 23 step 0 reported (`0cdffc83f` on `claude/control-perf-e9de6c`): no `ControlService` can be
+  built without a server (`FluidWorldAuthority` takes a `MinecraftServer`). Decisions of the main thread, open to veto:
+  the server bench is a review GameTest (`icheme_review`, batch `review-control-bench`, the soak tool's pattern: kept
+  in `tools/control-bench/`, copied in for a run, never committed under `src/`); the thread may edit
+  `runtime/instrument` for a per-host index and a store revision (same order, no saved byte); sorts by
+  `UUID.toString()` go to one unsigned comparator that keeps their order; a column with no plan allocates nothing
+  (one early return, no more work on a column's set points). The three threads share the two Gradle slots: each
+  counts the running Gradle wrapper clients before an invocation and starts only below two.
+- 2026-12-03, 12:00: decisions of the main thread, open to veto. Brief 20: its hold on the three shared files lifted
+  with care rules (brief 19 not yet merged; the merge resolves any overlap); its Wall page runs the 60 classes its
+  code and `tours.json` reach, the 243 readers of `en_us.json` wait for the final lane. Brief 23: the before and
+  after comparison is structural (statuses, keys, shapes; two runs of one code differ in their numbers, because the
+  engine's solves end on worker threads); `FluidWorldAuthority.viewer()` added so one cadence builds an island's
+  presentation once, not once a host (about 90 % of a cadence's allocation, measured in the yard plant).
+  **Incident:** the Gradle count check I gave matched only `GradleWrapperMain`; a wrapper runs as
+  `-jar gradle-wrapper.jar`, so three Gradle clients ran for about 36 s. The check now uses `jcmd -l` on both forms;
+  all three threads have it.
+- 2026-12-03: brief 19 built on `claude/control-tutorial-dd42c3`, one commit a step: 1 `f21cf916e` the criterion
+  `icheme:control_state` (`ControlCondition`, fired once per `controllers` row from `ControlPanelMenu.send`; program
+  = `holdsProgram` or a `program` view, the parent's form); 2 `7bf8ec6fd` the six cards, `Card.State.units` and
+  `Card.wide` (a case card takes the glass's whole width and hides the chapter door; the filter at 0.85 of its
+  template's spacing; the parent's decision); 3 `a4d719f12` the chapter, its 14 advancements, 7 terms and lines
+  (step 0: line 2 says "switch it to Auto", the parent's option A); 4 `91ebd8a84` the photos `control_old`,
+  `control_now` (the old `simulator.png`, byte for byte) and the DWSIM `simulator`, `PhotoAssets` keeping a PNG whose
+  original is missing (the 13 others byte-identical); 5 `9a3d1f291` `ControlRender` and what its sheets showed: wire
+  values the painter dropped for want of room (the ratio's wild flow and output; the last hold-to-valve wire of the
+  cascade, override and compensated cases; the filter's pressures and limit), fixed by spacing in the cards only (the
+  Program page's templates unchanged), with a test that every output's wire shows its value at 464 by 254; the
+  compensated case's wires uncrossed; the loop card's texts apart at 312 by 232. Runs, each recorded and saved:
+  step 1 62 classes (314 tests), step 2 222 + 16 classes (1379 + 82 + 74 tests), steps 3 and 4 230 classes each
+  (1308 + 82 + 74 tests; step 3's one failure, `GuidePageTest`'s chapter list, fixed), step 5 32 classes (128 tests);
+  0 failures at each step's end. Nothing ran in a world or a client.
+- 2026-12-03, 12:10: brief 19 reviewed by the main thread (the diff; the card, step, term and photo sheets in both
+  themes and at the small window) and merged into the batch branch, compile only. Follow-ups, given to brief 22's
+  thread: the tour line `tour.control.loop.2` says On and Off where the selector reads Hand | Auto; the Program
+  page's templates drop wire values for want of room, as the cards did; the cards' temperatures, chosen in kelvin,
+  read 76.85 °C.
+
+- 2026-12-03: brief 20, the display wall, built on `claude/control-wall-346bad` (Opus high, its own worktree), steps 1 to 8 in order 1, 3, 2, 4, 6, 5, 7, 8 (step 2 needs step 3's fact): `WallShapes` (`03b307c12`); the fact `wall`, `WallEdit`, `icheme-33` (`c2621827d`); the block, item, block entity, stand-in model and the wall rules at a placement and a removal (`c1204d03b`); `WallPainter` and sheet 20 (`e28d66281`); `WallFeed`, `WallWatch`, `WallDisplay` (`093c61de2`); the Wall tab and its tour (`c7d072062`); the world drawing, the look line and `WallOpen` (`b9b9c562b`, compile only); the documents. Each step's picks pass; the readers of `en_us.json` (243 at step 5, 247 at step 7) left to the final lane on the main thread's decision. Brief 19 merged into this branch at the batch branch's 096563643, compile only.
+- 2026-12-03, 12:43: brief 20 merged into the batch branch. Its tree is the one the thread compiled after it merged
+  brief 19 (`dcaa69c1d`: main, test and GameTest sources); no test ran on the merge. Looked at by the main thread: the
+  27 wall sheets (three layouts, four sizes, alarm states, hit lists) and the Wall page's eight sheets. A review of
+  the diff by a subagent (Opus high: saves, packet handlers, the multiblock's rules, the client drawing, leaks) is
+  running; its findings go to the wall thread with brief 21. Decisions of the main thread, open to veto: brief 22's
+  review rig (`HeatExchangerReviewWorld`'s kettle tubes) holds a 120 °C outlet in place of a 0.5 MW duty; a new air
+  cooler is off with its fans at full speed and its page offers On with a 40 °C outlet draft; briefs 22 and 23 leave
+  the classes picked only for `en_us.json` or for `FluidWorldAuthority`'s class file to the final lane.
 
 ## Code areas (to change)
 
@@ -1202,6 +1259,8 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - A new equipment kind (substation) and a new sensor item (composition).
 
 ## Open items
+
+- The display wall (brief 20): nothing run in a world or a client; the world drawing (`DisplayWallTextures`, `DisplayWallRenderer`), the look line and the right-click are compiled only. *Candidate*: the target's picture stands upright with its top at v = 1; `RenderType.text` draws it unshaded at full bright; the draw at `RenderFrameEvent.Pre` survives a shader pack. Not run: the readers of `en_us.json` (243 at step 5, 247 at step 7), the GameTest `DisplayWallGameTests`, the campaign. Open to veto: layout B's callouts placed by the painter's own search (not `PlantOverlay.place`); the blink's off phase draws an unacknowledged bubble or readout as acknowledged (the alarm rows stay); a right-click on the alarm line opens the Flowsheet page with nothing picked; `control_wall_open` taken into `icheme-33`; the state word of a group that forms no wall on its lower-left panel; TOO SMALL a word this build added.
 
 - Set points as handles (brief 17, merged into the batch branch 2026-12-03, compile only): nothing run in a world or a client; no test on a
   merged tree. *Candidate*: no solve or table hangs on a converter's or a desalter's set points. Not checked: a
@@ -1313,3 +1372,11 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   solve on a set point change; a pure liquid's volume without a flash; a column member pump's duty on the data bus.
 - A detailed brief and an approval for each work package.
 - Read `documentation/reference/COLLABORATION.md` before packages run side by side.
+- Brief 19 (the Field Guide's control chapter): nothing ran in a world or a client; the two server steps
+  (`control/valve`, `control/program`) are proven only by `ControlConditionTest` and the coverage tests. At 312 by
+  232 the filter case draws at zoom 0.42 and shows no texts (under the painter's 0.5); the other cases 0.54 to 0.66.
+  The Program page's templates drop the same wire values the cards did (the ratio's, the last hold-to-valve wire
+  of the cascade, override and filter templates) for want of room between blocks: the cards space their own drafts,
+  the page is untouched. The cards' wire values show the case table's kelvin numbers in degrees (350 K reads
+  76.85 °C). The DWSIM screenshot carries its own tooltip over the reboiler duty. The GPL picture and the advancement
+  titles, the loop card's words and the XV-0031 and XV-0032 ids are the thread's choices, open to veto.

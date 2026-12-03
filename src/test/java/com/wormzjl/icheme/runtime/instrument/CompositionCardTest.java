@@ -154,7 +154,7 @@ class CompositionCardTest {
 
     @Test
     void theChannelsEditRoundTripsAndNoFifthChannelTravels() {
-        assertEquals("icheme-32", NetworkProtocol.VERSION);
+        assertEquals("icheme-33", NetworkProtocol.VERSION);
         var edit = new FluidNetwork.SensorChannels(3, new BlockPos(1, 64, -2), 5, Sensor.SAMPLE_TAP, INSTANCE, 9, 17, List.of(TOLUENE_OIL, GAS, CUT));
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         try {

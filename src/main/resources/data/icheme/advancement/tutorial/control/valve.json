@@ -1,0 +1,34 @@
+{
+  "parent": "icheme:tutorial/control/loop",
+  "display": {
+    "icon": {
+      "id": "icheme:field_guide",
+      "count": 1
+    },
+    "title": {
+      "translate": "tutorial.icheme.advancement.control.valve"
+    },
+    "description": {
+      "translate": "tutorial.icheme.advancement.control.valve.description"
+    },
+    "show_toast": false,
+    "announce_to_chat": false
+  },
+  "criteria": {
+    "settled": {
+      "trigger": "icheme:control_state",
+      "conditions": {
+        "status": [
+          "CONTROLLING",
+          "OPEN",
+          "CLOSED"
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "settled"
+    ]
+  ]
+}

@@ -40,6 +40,8 @@ public final class ControlService {
     private final ControlPublication publication;
     /** The alarm beacons (batch 2026-11-15-fluid-interfaces, W9). */
     private final ControlAlarms alarms;
+    /** The display walls in the world (brief 20): their records follow the panels the players place and remove. */
+    private final DisplayWalls walls;
     /** A console's plotted readings' history (brief 11): state, never saved. */
     private final TrendStore trends = new TrendStore();
     private long driveRevision = -1;
@@ -76,7 +78,12 @@ public final class ControlService {
      * switches off keeps its output where its last write put it.
      */
     private record Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program,
-                        String press, List<UUID> trends, PlaceEdit place, boolean holdOutput) {
+                        String press, List<UUID> trends, PlaceEdit place, boolean holdOutput, WallSet wall) {
+        Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program, String press,
+             List<UUID> trends, PlaceEdit place, boolean holdOutput) {
+            this(menu, sequence, id, revision, settings, program, press, trends, place, holdOutput, null);
+        }
+
         Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program, String press) {
             this(menu, sequence, id, revision, settings, program, press, null, null, false);
         }
@@ -85,9 +92,21 @@ public final class ControlService {
             this(menu, sequence, id, revision, settings, program, press, trends, null, false);
         }
 
-        /** A console's own edit: its chosen readings or a tile's place. */
+        /** A console's own edit: its chosen readings, a tile's place or a display wall's settings. */
         boolean console() {
-            return trends != null || place != null;
+            return trends != null || place != null || wall != null;
+        }
+    }
+
+    /**
+     * A display wall's own settings (brief 20, {@code WallEdit}): its layout, title, readings in order and framed part of the
+     * sheet (null: "Fit all"), as sent; checked at the cadence ({@link #wallRefusal}).
+     */
+    record WallSet(WallFacts.Layout layout, String title, List<UUID> readings, WallFacts.View view) {
+        WallSet {
+            Objects.requireNonNull(layout);
+            Objects.requireNonNull(title);
+            readings = List.copyOf(readings);
         }
     }
 
@@ -104,35 +123,41 @@ public final class ControlService {
      * A box's latest valid intent in one cadence (brief 3): its settings form (null: as saved) and, where a program edit set it,
      * its program (null: none, the simple form). The edits of one box in a cadence fold into one: each facet keeps its latest.
      */
-    record Intent(ControlSettings settings, boolean programSet, ProgramFacts program, List<UUID> trends, List<PlaceEdit> places) {
-        static final Intent NONE = new Intent(null, false, null, null, List.of());
+    record Intent(ControlSettings settings, boolean programSet, ProgramFacts program, List<UUID> trends, List<PlaceEdit> places, WallSet wall) {
+        static final Intent NONE = new Intent(null, false, null, null, List.of(), null);
 
         Intent settings(ControlSettings next) {
-            return new Intent(next, programSet, program, trends, places);
+            return new Intent(next, programSet, program, trends, places, wall);
         }
 
         Intent program(ProgramFacts next) {
-            return new Intent(settings, true, next, trends, places);
+            return new Intent(settings, true, next, trends, places, wall);
         }
 
         /** A console's chosen readings (brief 11): {@code next}, in the order chosen. */
         Intent trends(List<UUID> next) {
-            return new Intent(settings, programSet, program, List.copyOf(next), places);
+            return new Intent(settings, programSet, program, List.copyOf(next), places, wall);
         }
 
         /** A console's tile place (brief 13), after the cadence's earlier ones. */
         Intent place(PlaceEdit next) {
             var all = new ArrayList<>(places);
             all.add(next);
-            return new Intent(settings, programSet, program, trends, List.copyOf(all));
+            return new Intent(settings, programSet, program, trends, List.copyOf(all), wall);
+        }
+
+        /** A display wall's settings (brief 20): the latest of the cadence. */
+        Intent wall(WallSet next) {
+            return new Intent(settings, programSet, program, trends, places, Objects.requireNonNull(next));
         }
 
         /** Box {@code panel} after this intent, one revision on. */
         ControlFacts.Panel apply(ControlFacts.Panel panel) {
             var nextPlaces = panel.places();
             for (var p : places) nextPlaces = ControlFacts.Panel.placed(nextPlaces, p.key(), p.place());
-            return panel.edit(settings != null ? settings : panel.settings(), programSet ? program : panel.program(),
+            var out = panel.edit(settings != null ? settings : panel.settings(), programSet ? program : panel.program(),
                     trends != null ? trends : panel.trends(), nextPlaces);
+            return wall == null || !out.isWall() ? out : out.withWall(out.wall().set(wall.layout(), wall.title(), wall.readings(), wall.view()));
         }
 
         /**
@@ -162,6 +187,52 @@ public final class ControlService {
         // The alarms first (brief 15): the publication lists what they raise; their names are the publication's.
         alarms = new ControlAlarms(world::serverLevel, facts, hosts, law::raised, this::name);
         publication = new ControlPublication(world, facts, hosts, law::values, law::inForce, trends, alarms, device -> owners.apply(device));
+        walls = new DisplayWalls(facts, this);
+        publication.wallSender((player, wall, view) -> {
+            var record = facts.panel(wall);
+            var level = record == null ? null : world.serverLevel(record.dimension());
+            var to = level == null ? null : level.getServer().getPlayerList().getPlayer(player);
+            if (to != null)
+                net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(to,
+                        new com.wormzjl.icheme.network.ControlNetwork.WallDisplay(record.position(), view, world.onlineTick()));
+        });
+    }
+
+    /** The most display walls one player watches (brief 20). */
+    public static final int WALLS_WATCHED = WallFeed.MAX;
+    /** How far a watched wall's origin may be from its watcher at the watch, and while it watches, blocks. */
+    static final double WALL_WATCH_REACH = 64, WALL_KEEP_REACH = 112;
+
+    /**
+     * A client's watch of the display walls at {@code watch} (their origins) and its letting go of those at {@code drop} (brief 20):
+     * each a wall of the player's dimension within {@link #WALL_WATCH_REACH} blocks; its cached view goes at once, and one a
+     * cadence. A read of the station's snapshot: no solve, no event, no forced update.
+     */
+    public void watchWalls(net.minecraft.server.level.ServerPlayer player, List<net.minecraft.core.BlockPos> watch, List<net.minecraft.core.BlockPos> drop) {
+        var dimension = player.level().dimension().location().toString();
+        for (var origin : drop) {
+            var wall = wallAt(dimension, origin);
+            if (wall != null) publication.unwatchWall(player.getUUID(), wall.id());
+        }
+        for (var origin : watch) {
+            var wall = wallAt(dimension, origin);
+            if (wall != null && player.distanceToSqr(origin.getCenter()) <= WALL_WATCH_REACH * WALL_WATCH_REACH)
+                publication.watchWall(player.getUUID(), wall.id());
+        }
+    }
+
+    private ControlFacts.Panel wallAt(String dimension, net.minecraft.core.BlockPos origin) {
+        for (var p : facts.panels())
+            if (p.isWall() && p.dimension().equals(dimension) && p.position().equals(origin)) return p;
+        return null;
+    }
+
+    /** Whether player {@code player} still watches wall {@code wall}: online, in its dimension, within {@link #WALL_KEEP_REACH}. */
+    private boolean keepsWatching(UUID player, UUID wall) {
+        var record = facts.panel(wall);
+        var level = record == null ? null : world.serverLevel(record.dimension());
+        var p = level == null ? null : level.getServer().getPlayerList().getPlayer(player);
+        return p != null && p.level() == level && p.distanceToSqr(record.position().getCenter()) <= WALL_KEEP_REACH * WALL_KEEP_REACH;
     }
 
     /**
@@ -358,7 +429,9 @@ public final class ControlService {
                         .filter(
                                 p ->
                                         // A built-in controller stands in its host's cell: never taken for a box (brief 7).
+                                        // A display wall's record is its panels', never a box's (brief 20).
                                         !p.hosted()
+                                                && !p.isWall()
                                                 && p.dimension().equals(dim)
                                                 && p.position().equals(box.getBlockPos()))
                         .findFirst()
@@ -397,6 +470,32 @@ public final class ControlService {
     /** A removed pollution monitor: its socket leaves the facts (a cable to it stays, unwired) and its channels the bus. */
     public void removeMonitor(long host) {
         if (hosts.monitor(host) || hosts.port(host) != null) hosts.removeHost(host);
+    }
+
+    /** Rule 3 of the display walls (brief 20): whether a panel facing {@code facing} at {@code cell} would join two walls. */
+    public boolean wallJoinsTwo(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos cell, net.minecraft.core.Direction facing) {
+        return walls.joinsTwo(level, cell, facing);
+    }
+
+    /** A display panel placed at {@code cell}: the wall rules applied around it at once (structural, no engine event). */
+    public void wallPlaced(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos cell) {
+        walls.placed(level, cell);
+    }
+
+    /** The display panel facing {@code facing} at {@code cell} removed: the wall rules applied around it at once. */
+    public void wallRemoved(
+            net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos cell, net.minecraft.core.Direction facing) {
+        walls.removed(level, cell, facing);
+    }
+
+    /** Wall record {@code id}'s check when a chunk of its rectangle loads (the re-alignment's turn; registry first). */
+    public void checkWall(net.minecraft.server.level.ServerLevel level, UUID id) {
+        walls.check(level, id);
+    }
+
+    /** A display panel's block entity loaded: it shows its record's place until its wall's check. */
+    public void wallLoaded(com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity panel) {
+        walls.loaded(panel);
     }
 
     public void removePanel(UUID id) {
@@ -731,6 +830,15 @@ public final class ControlService {
     }
 
     /**
+     * A display wall's own settings (brief 20, section 4.4): its layout, title, chosen readings and framed part ({@code view},
+     * null for "Fit all"). Queued as the wall's own edit and answered at the cadence as a trend edit is ({@link #wallRefusal}).
+     */
+    public void wall(ControlPanelMenu menu, long sequence, long revision, WallFacts.Layout layout, String title, List<UUID> readings,
+                     WallFacts.View view) {
+        admit(new Edit(menu, sequence, menu.panel(), revision, null, null, null, null, null, false, new WallSet(layout, title, readings, view)));
+    }
+
+    /**
      * A tile's place on a console's plant sheet (brief 13): {@code key} at {@code x}, {@code y}, or, with {@code reset}, given back
      * to the default rule. Queued as the console's own edit and answered as a trend edit is: CHANGED on a stale revision or a key
      * the sheet cannot hold.
@@ -945,6 +1053,7 @@ public final class ControlService {
         trends.sample(sensors, readings, tick);
         runControllers(sensors, readings, ids, true, stops);
         alarms.run(sensors, readings);
+        publication.retainWalls(this::keepsWatching);
         publication.publish(sensors, readings);
         alarms.publish(sensors, readings);
     }
@@ -975,6 +1084,12 @@ public final class ControlService {
             if (prior == null) prior = Intent.NONE;
             if (edit.place() != null) {
                 accepted.accept(edit.id(), panel.revision(), commands, edit.sequence(), prior.place(edit.place()));
+                continue;
+            }
+            if (edit.wall() != null) {
+                var refusal = wallRefusal(panel, edit.wall(), sensors, hosts.visibleHosts(panel.id()));
+                if (refusal != null) commands.answer(edit.sequence(), panel.revision(), refusal);
+                else accepted.accept(edit.id(), panel.revision(), commands, edit.sequence(), prior.wall(edit.wall()));
                 continue;
             }
             if (edit.trends() != null) {
@@ -1082,6 +1197,25 @@ public final class ControlService {
         if (new HashSet<>(readings).size() != readings.size()) return ProgramRun.INVALID_SETTINGS;
         for (var reading : readings) {
             if (panel.trends().contains(reading)) continue;
+            var sensor = sensors.get(reading);
+            if (sensor == null || !visible.contains(sensor.key().host())) return ColumnCommands.NO_DATA_LINK;
+        }
+        return null;
+    }
+
+    /**
+     * Why display wall {@code panel} may not take settings {@code set}, or null (brief 20, section 4.4): CHANGED where it is no
+     * wall; TOO MANY READINGS past {@link WallFacts#READINGS}; INVALID SETTINGS for a reading twice or a title past {@link
+     * WallFacts#TITLE}; NO DATA LINK for an added reading on no host its bus reaches ({@code visible}). A reading it shows
+     * already stays, reached or not, as a plotted one does ({@link #trendRefusal}).
+     */
+    static String wallRefusal(ControlFacts.Panel panel, WallSet set, Map<UUID, ControlInput> sensors, Set<Long> visible) {
+        if (!panel.isWall()) return ColumnCommands.CHANGED;
+        if (set.readings().size() > WallFacts.READINGS) return TOO_MANY_READINGS;
+        if (new HashSet<>(set.readings()).size() != set.readings().size() || set.title().length() > WallFacts.TITLE)
+            return ProgramRun.INVALID_SETTINGS;
+        for (var reading : set.readings()) {
+            if (panel.wall().readings().contains(reading)) continue;
             var sensor = sensors.get(reading);
             if (sensor == null || !visible.contains(sensor.key().host())) return ColumnCommands.NO_DATA_LINK;
         }

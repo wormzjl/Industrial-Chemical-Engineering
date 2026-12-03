@@ -246,6 +246,28 @@ public class ScreenToursTest {
         return out;
     }
 
+    /**
+     * A display wall's Wall page in a window {@code w} by {@code h} (brief 20): an editor's and a reader's, with no reading and with
+     * eight; the glass as the screen gives it, from the placed rows' first gap.
+     */
+    public static List<Variant> wall(int w, int h, Measure m) {
+        var out = new ArrayList<Variant>();
+        var f = DcsColumns.frame(w, h, true, m, T);
+        var area = f.wide();
+        for (boolean editor : new boolean[]{true, false})
+            for (int n : new int[]{0, 8}) {
+                var readings = new ArrayList<com.wormzjl.icheme.client.gui.control.WallColumns.Reading>();
+                for (int i = 0; i < n; i++) readings.add(new com.wormzjl.icheme.client.gui.control.WallColumns.Reading(String.format(java.util.Locale.ROOT, "LT-%04d", i + 1), "Level", "71.0 %"));
+                var page = new com.wormzjl.icheme.client.gui.control.WallColumns.Page(editor, com.wormzjl.icheme.runtime.control.WallFacts.Layout.SHEET_READINGS, readings,
+                        -1, "", false, "A display wall", Palette.MUTED, 4, 2);
+                var column = Column.place(com.wormzjl.icheme.client.gui.control.WallColumns.rows(page, area.w(), f.height(), m, T), area.x(), area.y(), area.w(), m, Column.Metrics.COMPACT);
+                var glass = com.wormzjl.icheme.client.gui.control.WallColumns.glass(column);
+                out.add(new Variant("wall " + (editor ? "editor" : "reader") + " " + n, f.width(), f.height(), ScreenTours.wall(f.tabs(), glass == null ? null : glass.rect()),
+                        List.of(column), area.bottom()));
+            }
+        return out;
+    }
+
     /** The constructor's page {@code page} on a window {@code height} high (464 wide), for each form and state that page shows. */
     public static List<Variant> constructor(ScreenTours.Constructor page, int height, Measure m) {
         var out = new ArrayList<Variant>();
@@ -357,6 +379,14 @@ public class ScreenToursTest {
         stands(ScreenTours.CONSOLE, sizes);
         for (var v : console(320, 240, M))
             assertNotNull(v.at("tabs"), v.name() + ": the tabs stand on every page");
+    }
+
+    /** Brief 20: the Wall page's tour stands at the least windows and the reference size. */
+    @Test
+    void theWallPagesTourStands() {
+        var sizes = new ArrayList<List<Variant>>();
+        for (int[] s : new int[][]{{464, 254}, {320, 240}, {952, 532}}) sizes.add(wall(s[0], s[1], M));
+        stands(ScreenTours.WALL, sizes);
     }
 
     @Test

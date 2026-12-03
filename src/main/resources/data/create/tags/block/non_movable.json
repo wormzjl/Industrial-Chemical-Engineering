@@ -15,6 +15,7 @@
     "icheme:diverter_valve",
     "icheme:equipment_shell",
     "icheme:equipment_interior",
-    "icheme:alarm_beacon"
+    "icheme:alarm_beacon",
+    "icheme:display_panel"
   ]
 }

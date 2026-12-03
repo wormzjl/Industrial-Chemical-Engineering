@@ -47,6 +47,10 @@ public final class ControlPrototypes {
             FlowsheetPageSheets.render(out);
             return;
         }
+        if (System.getProperty("only", "").equals("wall")) {
+            WallSheets.render(out);
+            return;
+        }
         if (System.getProperty("only", "").equals("dcs")) {
             DcsSheets.render(out);
             return;

@@ -41,6 +41,10 @@ final class ControlPublication {
     private final ControlAlarms alarms;
     /** The island that owns a device ({@code registry.owner}, as {@link ControlService#owners} wires it), null for none. */
     private final java.util.function.LongFunction<Long> owners;
+    /** The display walls' watchers and their cached views (brief 20). */
+    private final WallFeed walls = new WallFeed();
+    /** Sends a wall's view to a player ({@code ControlNetwork.WallDisplay}). */
+    private WallFeed.Sender wallSender = (player, wall, view) -> {};
 
     ControlPublication(FluidWorldAuthority world, ControlFacts facts, ControlHosts hosts,
                        java.util.function.Function<UUID, Map<String, com.wormzjl.icheme.science.control.Signal[]>> values,
@@ -203,9 +207,28 @@ final class ControlPublication {
         watchers.remove(menu);
     }
 
-    /** Whether no menu asks for a publication. */
+    /** Whether no menu and no wall's watcher asks for a publication. */
     boolean idle() {
-        return watchers.isEmpty();
+        return watchers.isEmpty() && walls.idle();
+    }
+
+    /** Where a wall's view goes (the service's network send). */
+    void wallSender(WallFeed.Sender sender) {
+        wallSender = Objects.requireNonNull(sender);
+    }
+
+    /** Player {@code player} watches wall {@code wall}: its cached view at once; refused beyond {@link WallFeed#MAX} walls. */
+    boolean watchWall(UUID player, UUID wall) {
+        return walls.watch(player, wall, wallSender);
+    }
+
+    void unwatchWall(UUID player, UUID wall) {
+        walls.unwatch(player, wall);
+    }
+
+    /** Drops the walls' watchers {@code keep} refuses (a player gone, or too far from the wall). */
+    void retainWalls(java.util.function.BiPredicate<UUID, UUID> keep) {
+        walls.retain(keep);
     }
 
     void status(UUID panel, String state) {
@@ -223,11 +246,13 @@ final class ControlPublication {
         status.remove(panel);
         published.remove(panel);
         plants.remove(panel);
+        walls.forget(panel);
     }
 
     /** Adds the hosts each watched menu's bus reaches: the publication shows their readings. */
     void watchedHosts(Set<Long> needed) {
         for (var menu : watchers) needed.addAll(hosts.busHosts(menu.panel()));
+        for (var wall : walls.walls()) needed.addAll(hosts.busHosts(wall));
     }
 
     void publish(Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
@@ -236,18 +261,78 @@ final class ControlPublication {
         var refreshed = new HashSet<UUID>();
         for (var menu : watchers) {
             var owner = menu.panel();
-            if (refreshed.add(owner)) {
-                var previous = published.get(owner);
-                long topology = facts.topologyRevision();
-                var selected = previous != null && previous.topology() == topology ? previous.columns() : new HashMap<Long, byte[]>();
-                var view = snapshot(owner, sensors, readings);
-                var plant = plants.get(owner);
-                published.put(owner, new Published(view, topology, selected, trends.histories(owner), trends.newest(owner), plant == null ? null : plant.sheet()));
-            }
+            if (refreshed.add(owner)) refresh(owner, sensors, readings);
             var current = published.get(owner);
             if (menu.column() > 0) updateColumnView(current, menu.column());
             menu.publish(pageView(menu, current));
         }
+        // The watched walls (brief 20): one snapshot a station, shared with its open menus, and one view a wall to its watchers.
+        walls.publish(id -> facts.panel(id) == null || !facts.panel(id).isWall(), id -> {
+            if (refreshed.add(id)) refresh(id, sensors, readings);
+            var cached = published.get(id);
+            return cached == null || !cached.view().contains("wallView", Tag.TAG_COMPOUND) ? null : cached.view().getCompound("wallView");
+        }, wallSender);
+    }
+
+    /** Builds station {@code owner}'s snapshot and caches it with its columns' views, histories and plant sheet. */
+    private void refresh(UUID owner, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
+        var previous = published.get(owner);
+        long topology = facts.topologyRevision();
+        var selected = previous != null && previous.topology() == topology ? previous.columns() : new HashMap<Long, byte[]>();
+        var view = snapshot(owner, sensors, readings);
+        var plant = plants.get(owner);
+        published.put(owner, new Published(view, topology, selected, trends.histories(owner), trends.newest(owner), plant == null ? null : plant.sheet()));
+        // A display wall's view (brief 20), built once with the snapshot: its watchers and its Wall page read it.
+        var wall = wallView(facts.panel(owner), published.get(owner), readings);
+        if (wall != null) view.put("wallView", wall);
+    }
+
+    /**
+     * A wall's view (brief 20): only what its painter reads, never the controllers' rows: its facts ({@code wall}), the plant sheet,
+     * its instruments' values and its tiles' words, the alarms, its chosen readings in order (each the Tags page's row with its loop's
+     * {@code mode}, AUTO or HAND, and its instrument's {@code span} where it has one; a reading the bus no longer reaches by its
+     * {@code instance} only) and, for the panes, the plotted readings' last 30 minutes.
+     */
+    private @Nullable CompoundTag wallView(ControlFacts.@Nullable Panel wall, @Nullable Published cached, Map<UUID, Sensor.Reading> readings) {
+        if (wall == null || !wall.isWall() || cached == null) return null;
+        var root = cached.view();
+        var view = new CompoundTag();
+        view.put("wall", wall.wall().save());
+        for (var key : List.of("plant", "bubbles", "tileWords", "alarms"))
+            if (root.contains(key)) view.put(key, root.get(key));
+        var rows = new HashMap<UUID, CompoundTag>();
+        for (var t : root.getList("tags", Tag.TAG_COMPOUND)) {
+            var row = (CompoundTag) t;
+            if (row.hasUUID("instance")) rows.put(row.getUUID("instance"), row);
+        }
+        var chosen = new ListTag();
+        for (var id : wall.wall().readings()) {
+            var reached = rows.get(id);
+            var row = reached == null ? new CompoundTag() : reached.copy();
+            row.putUUID("instance", id);
+            row.remove("readBy");
+            if (reached != null) {
+                var mode = loopMode(id);
+                if (!mode.isEmpty()) row.putString("mode", mode);
+                var r = readings.get(id);
+                if (r != null && r.span() > 0) row.putDouble("span", r.span());
+            }
+            chosen.add(row);
+        }
+        view.put("readings", chosen);
+        if (wall.wall().layout() == WallFacts.Layout.PANES)
+            view.put("trends", DcsView.trends(root.getList("trendInfo", Tag.TAG_COMPOUND), cached.history(), cached.trendTick(), DcsView.Span.THIRTY_MINUTES));
+        return view;
+    }
+
+    /** The mode of the loop that reads {@code reading}: HAND where its controller holds a hand value, AUTO where it runs, else none. */
+    private String loopMode(UUID reading) {
+        for (var p : facts.panels()) {
+            if (p.dcs() || !reading.equals(p.settings().sensor())) continue;
+            if (p.holdsHand()) return "HAND";
+            if (p.settings().enabled()) return "AUTO";
+        }
+        return "";
     }
 
     /**
@@ -351,7 +436,16 @@ final class ControlPublication {
 
     private static CompoundTag pageView(ControlPanelMenu menu, Published cached) {
         var root = cached.view();
-        var view = without(root, "controllers", "tags", "trendInfo", "trendRevision", "plant", "bubbles", "tileWords");
+        var view = without(root, "controllers", "tags", "trendInfo", "trendRevision", "plant", "bubbles", "tileWords", "wallView");
+        // A display wall's screen (brief 20): the Wall tab shows only where the view says the station is a wall; its page the
+        // wall's view and the station's revision, the base of its edit.
+        if (root.contains("wallView", Tag.TAG_COMPOUND)) {
+            view.putBoolean("isWall", true);
+            if (menu.dcsTab() == DcsView.Tab.WALL) {
+                view.put("wallView", root.getCompound("wallView"));
+                view.putLong("wallRevision", root.getLong("trendRevision"));
+            }
+        }
         // The Flowsheet page (brief 13): the plant sheet and its instruments' values only while it shows; the recorded readings
         // (instance and ID) and the console's revision, the base of Record's and of a place's edit; a picked recorded reading's last
         // 30 minutes as the Trends page's form.
@@ -398,7 +492,7 @@ final class ControlPublication {
         }
         // A console's Tags page (brief 10): filtered and paged here from the cached list, only while the page is shown, or while
         // the Trends page's reading picker, which is the Tags table, is open (brief 11).
-        if (menu.dcs() && (menu.dcsTab() == DcsView.Tab.TAGS || menu.dcsTab() == DcsView.Tab.TRENDS && menu.picking()))
+        if (menu.dcs() && (menu.dcsTab() == DcsView.Tab.TAGS || (menu.dcsTab() == DcsView.Tab.TRENDS || menu.dcsTab() == DcsView.Tab.WALL) && menu.picking()))
             DcsView.page(view, root.getList("tags", Tag.TAG_COMPOUND), menu.tagKind(), menu.tagFind(), menu.tagPage());
         // Its Trends page (brief 11): the chosen readings' points over the menu's span, from the histories cached at the cadence.
         if (menu.dcs() && menu.dcsTab() == DcsView.Tab.TRENDS)

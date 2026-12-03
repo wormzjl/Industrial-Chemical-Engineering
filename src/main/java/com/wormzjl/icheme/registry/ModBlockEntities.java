@@ -21,6 +21,9 @@ public final class ModBlockEntities {
             ()->BlockEntityType.Builder.of(com.wormzjl.icheme.world.level.block.entity.ConduitBlockEntity::new,ModBlocks.DATA_CABLE.get(),ModBlocks.POWER_CABLE.get()).build(null));
     public static final DeferredHolder<BlockEntityType<?>,BlockEntityType<com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity>> CONTROL_PANEL=BLOCK_ENTITY_TYPES.register("control_panel",
             ()->BlockEntityType.Builder.of(com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity::new,ModBlocks.LOCAL_CONTROLLER.get(),ModBlocks.DCS.get()).build(null));
+    // A display panel (control system brief 20).
+    public static final DeferredHolder<BlockEntityType<?>,BlockEntityType<com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity>> DISPLAY_PANEL=BLOCK_ENTITY_TYPES.register("display_panel",
+            ()->BlockEntityType.Builder.of(com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity::new,ModBlocks.DISPLAY_PANEL.get()).build(null));
     // Batch 2026-11-15-fluid-interfaces, the alarm beacon (W9).
     public static final DeferredHolder<BlockEntityType<?>,BlockEntityType<com.wormzjl.icheme.world.level.block.entity.AlarmBeaconBlockEntity>> ALARM_BEACON=BLOCK_ENTITY_TYPES.register("alarm_beacon",
             ()->BlockEntityType.Builder.of(com.wormzjl.icheme.world.level.block.entity.AlarmBeaconBlockEntity::new,ModBlocks.ALARM_BEACON.get()).build(null));
