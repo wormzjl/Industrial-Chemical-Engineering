@@ -1468,6 +1468,57 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   sockets take no cable: two cabin heaters' (their cells hold creative power blocks) and the desalter's (its cell
   holds a shell). The example GameTests judge a valve by its flow: a box's switch is a plan in the solve, not an
   edit of the valve's registration (`288bb2c74`).
+- 2026-12-03, 15:35: the examples sized for the default time factor (wall thread, `21b04a2ce`): every flow a quarter
+  (1 feed 0.5 kg/s; 2 feed 0.0125; 3 feed 1.5, drain 0.5; 4 A 1; 5 hot 0.5; 6 refill 0.625, cold 1, the holds 0 to
+  1.5; 7 supply 0.75; 8 feed and drain 1.25), the hand table in process seconds and seconds of play with the level a
+  cadence moves, and the rule in the class comment and a unit test: no example moves a level more than 2.5 % a
+  cadence at the default factor where a program acts (the largest, example 8, 2.1 %; example 3 2.0 % at its latch).
+  No valve or bore changed. *Measured* (`runReviewWorldServer`, examples 1 to 8 and the yard in one run): 1, 2, 3, 4,
+  7 and 8 pass; 5 and 6 fail, both in a limit cycle of the search law (5: cold 0 to 1 kg/s, mix 48 to 59 °C, its
+  mean 52.6 °C; 6: the guard takes the hot valve and cycles 0 to 1.5 kg/s, level 17 to 21 %), traced a row a cadence
+  in `tmp/control-examples/trace-ex5.csv` and `trace-ex6.csv`; open items, the laws unchanged. The yard test binds
+  all 21 of the station's sockets and fails only on the three that take no cable (sent to the performance thread).
+- 2026-12-03, 15:35: the yard's examples in a world, and the decisions of the main thread (open to the owner's veto).
+  First world runs of the example GameTests (wall thread, *measured*): examples 1, 2, 4, 7 and 8 passed; 3, 5 and 6
+  failed. **Example 3** was the main thread's sizing error: it sized in play seconds, and at the default time
+  factor 4 a cadence is 20 process seconds, so the tank moved 7.6 % a cadence, the latch at 90 % saw 91.5 % and its
+  write landed at 100 %. Every example's flow is now divided by 4 (`21b04a2ce`, merged at `237b2d82f`, the tree
+  the thread compiled): the table gives process and play seconds and the level moved a cadence, at most 2.5 %
+  where a program acts (a unit test holds the rule). After the resize (*measured*, one review run of examples 1 to
+  8 and the yard): 1, 2, 3, 4, 7 and 8 pass; 5, 6 and the yard's station test fail. The station test fails on the
+  desalter's interface reading only: all 21 sockets bind, and the cable leaves out three (below).
+  **Example 5, cascade** (*measured*, 360 rows in the thread's `tmp/control-examples/trace-ex5.csv`): the outer
+  hold's output runs from limit to limit in a cycle of about 13 cadences (cold 0 to 1 kg/s, mix 48 to 59 °C; the
+  mean is right: 325.76 K against 325.65). The mix temperature follows a step of the cold flow over several
+  cadences (327.74, 327.47, 326.84, 325.82, 324.95, 324.39 K after the first step, toward 325.65 K), and the box
+  decides more than once a cadence (in 320 of 357 rows the hold's cells had moved between rows). *Read* in
+  `SearchLaw`: the law takes "the pv it gets now" as "what the last output gave", a response complete within one
+  scan. So the law is given a process slower than its scan and steps again before its last move has arrived.
+  **Example 6, override** (*measured*, 333 rows, `trace-ex6.csv`): the guard does take the valve after the
+  resize, but both holds wind up at their limit while the other leads, and the level cycles 17.3 to 21.3 % with
+  the hot flow between 0 and 1.5 kg/s; a level integrates its flow, which the secant does not expect. No law and
+  no template is changed in this batch: both are open items for the owner with options (a hold that steps only on
+  a settled reading; a hold that tracks what was applied, for a cascade and behind a selector), and their two
+  GameTests stay review tests run by name. **A liquid-full tank** (example 3 before the resize, trace
+  `gt-3trace2.log`): at 100 % it sat at 0.77 bar with no feed, no drain and nothing through its vent; noted for
+  the owner as a fluid question. **Three plant sockets take no cable** (*read* and computed by the performance
+  thread): the two cabin heaters' data cell holds the creative power block the plant builder places on the
+  terminal box's first free face (a rig fault; that thread fixes it after the long run); the desalter's data gland
+  faces its own vessel in every heading, so its cable cell is one of its own shell cells and no data cable can
+  reach a desalter (an equipment layout defect on `main` too; reported, not fixed: a moved gland changes a layout).
+- 2026-12-03, 16:06: merge preparation, second part, by the main thread. The long run is accepted (the performance
+  thread's `LONG_RUN_REVIEW.md`, merged at `27df9af2b`: 72 000 online ticks from 15:02 to 16:03 with no hold; 25
+  islands, 19 953 accepted steps, none rejected; examples 1, 2, 4 and 7 in band the whole hour and example 8
+  cycling 18.8 to 80.1 % with a period of 71.7 s of play; the rigs in that run are the ones before the resize, and
+  examples 3, 5 and 6 read as the line of 15:35 says). The translation commit is made (`16b7452c5`; every file
+  6224 of 6224 keys; `stale-translations.js` still lists 41, 4, 3 and 15 lines whose English changed and whose
+  translation stays: the main thread sampled them, the English had only spelled out an abbreviation). The
+  CHANGELOG's entries are complete under `[Unreleased]` (the yard, the bench and its savings, the shaft end port
+  fix under Fixed, the long run); the code guide's chapters carry the performance fixes (that thread, `b036b63ae`)
+  and the display wall's and the test world's rows (`d9ef0e7fa`); `main-reach.pl` lists six classes, none of this
+  batch; no git-ignored file is tracked. Left: the performance thread's cabin heater rig fix with its short yard
+  run, the final lane, the timed pairs with the machine alone, the version line (0.39.0, the owner's word) and the
+  merge to `main`.
 
 ## Code areas (to change)
 
@@ -1481,7 +1532,7 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - The control yard (brief 21): nothing run in a world; both GameTest classes compiled, never run. Not proven: that
   every sensor mount and socket of the plant takes its cable (a socket on a blocked cell is left out with a warning);
   the examples' steady states and events. *Candidate* (hand calculation) times in process time from an empty start:
-  example 1 261 s to 50 %, 3 247 s to the cutoff, 8 175 s to its first 80 % and a period of 282 s, 6 135 s to its
+  in seconds of play at the default factor (since `21b04a2ce`): example 1 261 s to 50 %, 3 247 s to the cutoff, 8 175 s to its first 80 % and a period of 282 s, 6 135 s to its
   turn-on at 35 % and 115 s more to the guard at 20 %, 2 100 to 200 s; the plant's cables only after its start ends.
   Not checked: that a flowmeter tap fitted before the start's first step leaves the start's steps as they were. A
   world closed before the yard's jobs end keeps what stands and does not resume them; an existing world (flag built)

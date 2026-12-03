@@ -26,10 +26,40 @@ final class ControlExamplesTest {
     void theVesselsHoldTheBriefsVolumes() {
         assertEquals(1.047, ControlExamples.TANK.volume(), .005, "the tank of examples 1, 3, 6 and 8: the smallest at or above 1 m³");
         assertEquals(4.42, ControlExamples.STANDING.volume(), .05, "example 2's standing drum, about 4 m³");
-        // Example 6 switches its program on at 35 %: 337 kg of water at 80 °C (972 kg/m³), 135 s at the 2.5 kg/s refill.
+        // Example 6 switches its program on at 35 %: 337 kg of water at 80 °C (972 kg/m³), 539 process s (135 s of play) at the
+        // 0.625 kg/s refill.
         var tank = com.wormzjl.icheme.science.fluid.network.VesselGeometry.round(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.VERTICAL_DRUM, 1, 1, 0, 0);
         assertEquals(1.047, tank.capacity(), .005);
         assertEquals(337, 972 * tank.volumeAt(ControlExamples.Rig.SWITCH_ON / 100 * tank.height()), 5);
+    }
+
+    /**
+     * The class comment's rule: no example moves a level more than 2.5 % a cadence at the default time factor where a program or
+     * a valve's controller acts on it. Each tank example's largest net flow at each level it acts at, over a cadence of process
+     * time (5 s of play at factor 4: 20 s), against the tank's section there.
+     */
+    @Test
+    void noExampleMovesALevelMoreThanTwoAndAHalfPercentACadence() {
+        var tank = com.wormzjl.icheme.science.fluid.network.VesselGeometry.round(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.VERTICAL_DRUM, 1, 1, 0, 0);
+        double cadence = 5.0 * com.wormzjl.icheme.science.fluid.SimulationTime.DEFAULT_FACTOR;
+        java.util.function.BiFunction<Double, Double, Double> moved = (net, at) -> 100 * net * cadence / (997 * tank.planArea(at / 100 * tank.height()) * tank.height());
+        var one = ControlExamples.plan(ControlYard.Example.LEVEL_HOLD);
+        var three = ControlExamples.plan(ControlYard.Example.HIGH_LEVEL_CUTOFF);
+        var six = ControlExamples.plan(ControlYard.Example.OVERRIDE);
+        var eight = ControlExamples.plan(ControlYard.Example.FILL_AND_DRAIN);
+        double feed3 = three.fitting("feed").setFlow(), drain3 = three.fitting("drain").setFlow();
+        var cases = new java.util.LinkedHashMap<String, Double>();
+        cases.put("1 at 50 %", moved.apply(one.fitting("feed").setFlow(), 50.0));
+        cases.put("3 filling at 90 %", moved.apply(feed3 - drain3, 90.0));
+        cases.put("3 draining at 90 %", moved.apply(drain3, 90.0));
+        cases.put("6 refilling at 35 %", moved.apply(six.fitting("refill").setFlow(), ControlExamples.Rig.SWITCH_ON));
+        cases.put("6 the hot at its top at 20 %", moved.apply(ControlExamples.HOT_HIGH - six.fitting("refill").setFlow(), 20.0));
+        for (double at : new double[] {20, 80}) {
+            cases.put("8 filling at " + at + " %", moved.apply(eight.fitting("feed").setFlow(), at));
+            cases.put("8 draining at " + at + " %", moved.apply(eight.fitting("drain").setFlow(), at));
+        }
+        cases.forEach((what, pct) -> assertTrue(pct <= 2.5, "example " + what + ": " + pct + " % a cadence"));
+        assertEquals(2.0, cases.get("3 filling at 90 %"), .1, "example 3 fills about 2 % a cadence at its 90 % latch");
     }
 
     /**
