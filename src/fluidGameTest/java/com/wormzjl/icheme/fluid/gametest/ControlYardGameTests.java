@@ -64,14 +64,16 @@ public final class ControlYardGameTests {
         });
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(ended[0], "Waiting for the column test world's start: " + start.state()))
-                .thenExecute(() -> {
-                    if (!ended[1]) {
-                        rig.plant.release();
-                        helper.fail("The column test world's start stopped at " + start.state());
-                    }
-                })
+                // The station cables on any end of the start: every plant socket it lists bound (named where not), then the start.
                 .thenWaitUntil(() -> helper.assertFalse(ControlYard.busy(), "Waiting for the yard's jobs"))
                 .thenExecute(() -> {
+                    var unbound = ControlYard.stationUnbound();
+                    if (unbound == null || !unbound.isEmpty() || !ended[1]) rig.plant.release();
+                    helper.assertTrue(unbound != null, "The station never cabled");
+                    helper.assertTrue(unbound.isEmpty(), "The station left " + unbound.size() + " sockets unbound: " + String.join(", ", unbound)
+                            + (ended[1] ? "" : "; the start stopped at " + start.state()));
+                    if (!ended[1]) helper.fail("The column test world's start stopped at " + start.state());
+                    // In the same step, so a failure above ends the test before the stations are read.
                     try {
                         assertStations(helper, rig, layout);
                     } finally {

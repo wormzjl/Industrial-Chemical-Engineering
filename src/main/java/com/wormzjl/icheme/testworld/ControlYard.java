@@ -303,7 +303,7 @@ public final class ControlYard {
                 sign(level, pad.sign(), pad.example().sign());
             }
             base(level, layout.wall().below(WALL_BASE), WALL_COLUMNS, WALL_BASE);
-            part(jobs, "monitoring station", () -> YardStation.build(rig, layout, startEnded));
+            part(jobs, "monitoring station", () -> station = YardStation.build(rig, layout, startEnded));
             ControlExamples.build(level, layout, jobs);
             IChemE.LOGGER.info("control_yard built shift={} station={} wall={} box={}..{} jobs={}", layout.shift(), layout.station().toShortString(),
                     layout.wall().toShortString(), layout.yard().low().toShortString(), layout.yard().high().toShortString(), jobs.size());
@@ -315,6 +315,15 @@ public final class ControlYard {
             if (running == null) letGo();
             return null;
         }
+    }
+
+    /** The monitoring station's job of the last yard built (null before, or where it failed): its unbound sockets for a check. */
+    private static @Nullable YardStation station;
+
+    /** The plant sockets the last yard's station left unbound when it cabled, by name; null while it has not cabled. */
+    public static @Nullable List<String> stationUnbound() {
+        var s = station;
+        return s == null || !s.cabled() ? null : List.copyOf(s.unbound);
     }
 
     /** Whether the yard's jobs still run in this server. */
