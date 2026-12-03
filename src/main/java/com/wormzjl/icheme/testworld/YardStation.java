@@ -6,6 +6,7 @@ import com.wormzjl.icheme.runtime.control.ControlFacts;
 import com.wormzjl.icheme.runtime.control.DataPort;
 import com.wormzjl.icheme.runtime.control.WallFacts;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
+import com.wormzjl.icheme.science.equipment.CableMedium;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
@@ -56,6 +57,13 @@ final class YardStation implements ControlYard.Job {
     private final List<BlockPos> hosts = new ArrayList<>();
     private Phase phase = Phase.START;
     private int waited;
+    /** Whether the station has cabled (its ports phase is over). */
+    boolean cabled() {
+        return phase == Phase.FACTS;
+    }
+
+    /** The sockets still unbound when the station cabled, by name (the log's); empty until then and where all bound. */
+    final List<String> unbound = new ArrayList<>();
 
     private YardStation(CrudeUnitPlant.Rig rig, ControlYard.Layout layout, BooleanSupplier startEnded, PlantBuilder site, ControlPanelBlockEntity station) {
         this.rig = rig;
@@ -113,7 +121,6 @@ final class YardStation implements ControlYard.Job {
                 var bound = YardKit.present(ports);
                 if (bound.size() < ports.size()) {
                     var names = names();
-                    var unbound = new ArrayList<String>();
                     for (int i = 0; i < ports.size(); i++) if (ports.get(i) == null) unbound.add(names.get(i));
                     IChemE.LOGGER.warn("control_yard station: {} of {} sockets bound after {} ticks; cabling those; unbound: {}", bound.size(), ports.size(), waited,
                             String.join(", ", unbound));
@@ -170,7 +177,9 @@ final class YardStation implements ControlYard.Job {
         var out = new ArrayList<@Nullable DataPort>();
         out.add(station.dataPort());
         out.add(YardKit.port(site, layout.wall()));
-        for (var unit : units()) out.add(YardKit.port(plant, unit.origin()));
+        // A unit's port by its structure's origin among the bound ports: the origin (its box's corner) need hold no shell cell
+        // (a round shell's, a motor's), so the block entity there is not asked.
+        for (var unit : units()) out.add(PlantBuilder.port(plant, unit.origin(), CableMedium.DATA));
         for (var host : hosts) out.add(YardKit.port(plant, host));
         return out;
     }
@@ -206,9 +215,9 @@ final class YardStation implements ControlYard.Job {
 
     private void facts(UUID wall) {
         var world = site.world;
-        var column = YardKit.port(rig.plant, rig.plant.column.origin());
+        var column = PlantBuilder.port(rig.plant, rig.plant.column.origin(), CableMedium.DATA);
         if (column != null) readings.put(COLUMN_DP, YardKit.builtIn(column, "differential_pressure"));
-        var desalter = rig.desalter == null ? null : YardKit.port(rig.plant, rig.desalter.origin());
+        var desalter = rig.desalter == null ? null : PlantBuilder.port(rig.plant, rig.desalter.origin(), CableMedium.DATA);
         if (desalter != null) readings.put(DESALTER_INTERFACE, YardKit.builtIn(desalter, "interface"));
         var units = new ArrayList<BlockPos>();
         for (var v : rig.plant.structures) units.add(v.origin());
