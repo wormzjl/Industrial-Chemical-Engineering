@@ -1125,6 +1125,13 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   simulator chapter has already (`simulator`, CC0, the same id in both chapters). Brief 19's sections 2 and 4.4
   carry it. The thread's start still waits for the owner's named approval.
 
+- 2026-12-03, 10:25: owner: **"you can use something like aspen or dwsim's screenshot for process simulator
+  image instead"**. Taken: the control screens photo leaves the simulator chapter for the control chapter
+  (`control_now`, its PNG renamed), and the simulator chapter gets a DWSIM 2.0 screenshot of a distillation
+  column's flowsheet from Wikimedia Commons (`Dwsim 20 ubuntu.jpg`, GPL version 2 or later, 187 KB), cropped to
+  the flowsheet. An Aspen screenshot is not redistributable and is not used. It is the guide's first picture
+  under the GPL: open to the owner's veto. Brief 19's sections 2 and 4.4 carry it; the start still waits.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
