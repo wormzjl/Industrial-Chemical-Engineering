@@ -1468,6 +1468,16 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   sockets take no cable: two cabin heaters' (their cells hold creative power blocks) and the desalter's (its cell
   holds a shell). The example GameTests judge a valve by its flow: a box's switch is a plan in the solve, not an
   edit of the valve's registration (`288bb2c74`).
+- 2026-12-03, 15:35: the examples sized for the default time factor (wall thread, `21b04a2ce`): every flow a quarter
+  (1 feed 0.5 kg/s; 2 feed 0.0125; 3 feed 1.5, drain 0.5; 4 A 1; 5 hot 0.5; 6 refill 0.625, cold 1, the holds 0 to
+  1.5; 7 supply 0.75; 8 feed and drain 1.25), the hand table in process seconds and seconds of play with the level a
+  cadence moves, and the rule in the class comment and a unit test: no example moves a level more than 2.5 % a
+  cadence at the default factor where a program acts (the largest, example 8, 2.1 %; example 3 2.0 % at its latch).
+  No valve or bore changed. *Measured* (`runReviewWorldServer`, examples 1 to 8 and the yard in one run): 1, 2, 3, 4,
+  7 and 8 pass; 5 and 6 fail, both in a limit cycle of the search law (5: cold 0 to 1 kg/s, mix 48 to 59 °C, its
+  mean 52.6 °C; 6: the guard takes the hot valve and cycles 0 to 1.5 kg/s, level 17 to 21 %), traced a row a cadence
+  in `tmp/control-examples/trace-ex5.csv` and `trace-ex6.csv`; open items, the laws unchanged. The yard test binds
+  all 21 of the station's sockets and fails only on the three that take no cable (sent to the performance thread).
 
 ## Code areas (to change)
 
@@ -1481,7 +1491,7 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - The control yard (brief 21): nothing run in a world; both GameTest classes compiled, never run. Not proven: that
   every sensor mount and socket of the plant takes its cable (a socket on a blocked cell is left out with a warning);
   the examples' steady states and events. *Candidate* (hand calculation) times in process time from an empty start:
-  example 1 261 s to 50 %, 3 247 s to the cutoff, 8 175 s to its first 80 % and a period of 282 s, 6 135 s to its
+  in seconds of play at the default factor (since `21b04a2ce`): example 1 261 s to 50 %, 3 247 s to the cutoff, 8 175 s to its first 80 % and a period of 282 s, 6 135 s to its
   turn-on at 35 % and 115 s more to the guard at 20 %, 2 100 to 200 s; the plant's cables only after its start ends.
   Not checked: that a flowmeter tap fitted before the start's first step leaves the start's steps as they were. A
   world closed before the yard's jobs end keeps what stands and does not resume them; an existing world (flag built)

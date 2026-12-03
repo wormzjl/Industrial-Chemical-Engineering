@@ -32,6 +32,8 @@ public final class ControlExamplesGameTests {
     /** Ticks before the timeout at which a test still running removes its rig, so a timed-out test leaves nothing placed or forced. */
     static final int TEARDOWN = 40;
     static final long CADENCE = ControlService.CADENCE;
+    /** A hold's cells before its first scan. */
+    static final double[] NONE = {Double.NaN, Double.NaN, Double.NaN};
 
     /** A run: the example's job, the test's phase and the online tick its condition has held since. */
     private static final class Run {
@@ -144,6 +146,48 @@ public final class ControlExamplesGameTests {
             return r == null ? Double.NaN : r.temperature();
         }
 
+        /** The online tick of the last trace row; -1 before the first. */
+        private long traced = -1;
+
+        /**
+         * One row a cadence of {@code columns} logged as {@code control_trace ex=<example> tick=<online tick>,<values>} (its
+         * header once, first), for the owner's reading of a hold that does not settle. A diagnostic only.
+         */
+        void trace(String example, String columns, java.util.function.Supplier<double[]> values) {
+            if (finished || !rig.ready()) return;
+            long now = world.onlineTick();
+            if (traced >= 0 && now - traced < CADENCE) return;
+            if (traced < 0) IChemE.LOGGER.info("control_trace ex={} header=tick,{},status", example, columns);
+            traced = now;
+            var row = new StringBuilder();
+            for (double v : values.get()) row.append(',').append(v);
+            IChemE.LOGGER.info("control_trace ex={} row={}{},{}", example, now, row, String.valueOf(status()).replace(',', ';'));
+        }
+
+        /** The box's saved program cells by block id (a hold's: last output, the output before, the reading before). */
+        java.util.Map<String, double[]> cells() {
+            var box = rig.boxId();
+            return box == null ? java.util.Map.of() : world.controls().facts().cells(box);
+        }
+
+        /**
+         * The mass flow, kg/s, the box's plan in force sets for the valve {@code name} ({@code ControlPlans}' valve plans, read
+         * by reflection as {@link #status} reads the statuses); NaN where none is in force.
+         */
+        double plan(String name) {
+            try {
+                var f = world.controls().getClass().getDeclaredField("plans");
+                f.setAccessible(true);
+                var plans = f.get(world.controls());
+                var g = plans.getClass().getDeclaredField("valvePlans");
+                g.setAccessible(true);
+                var law = ((java.util.Map<?, ?>) g.get(plans)).get(rig.valve(name));
+                return law instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve v ? v.massTarget() : Double.NaN;
+            } catch (ReflectiveOperationException e) {
+                return Double.NaN;
+            }
+        }
+
         /** Example 7's state for a message: the supply flow, P1 - P2 and each shutoff open (1) or shut (0). */
         String changeover() {
             var p1 = world.instrumentPipeReading(rig.pipe("P1"));
@@ -199,14 +243,14 @@ public final class ControlExamplesGameTests {
     @GameTest(template = "empty", timeoutTicks = TIMEOUT, batch = "control-example-1")
     public static void theLevelHoldHoldsHalfTheDrum(GameTestHelper helper) {
         if (skipped(helper, 1)) return;
-        steady(helper, ControlYard.Example.LEVEL_HOLD, r -> near(r.level("drum"), 50) && near(r.flow("feed"), 2) ? null
+        steady(helper, ControlYard.Example.LEVEL_HOLD, r -> near(r.level("drum"), 50) && near(r.flow("feed"), .5) ? null
                 : "level " + r.level("drum") + " %, feed " + r.flow("feed") + " kg/s");
     }
 
     @GameTest(template = "empty", timeoutTicks = TIMEOUT, batch = "control-example-2")
     public static void thePressureHoldHoldsTwoBar(GameTestHelper helper) {
         if (skipped(helper, 2)) return;
-        steady(helper, ControlYard.Example.PRESSURE_HOLD, r -> near(r.pressure("drum"), 200_000) && near(r.flow("feed"), .05) ? null
+        steady(helper, ControlYard.Example.PRESSURE_HOLD, r -> near(r.pressure("drum"), 200_000) && near(r.flow("feed"), .0125) ? null
                 : "pressure " + r.pressure("drum") + " Pa, feed " + r.flow("feed") + " kg/s");
     }
 
@@ -229,10 +273,10 @@ public final class ControlExamplesGameTests {
                     run.hold(!run.open("cutoff") && lit, "the feed shut and the beacon lit: shut " + !run.open("cutoff") + ", lit " + lit + ", level "
                             + run.level("tank") + " %, feed " + run.flow("feed") + " kg/s, drain " + run.flow("drain") + " kg/s");
                 })
-                // Then the tank drains at its 2 kg/s with the feed still shut (the latch holds until Reset).
+                // Then the tank drains at its 0.5 kg/s with the feed still shut (the latch holds until Reset).
                 .thenExecute(() -> run.since = -1)
-                .thenWaitUntil(() -> run.hold(near(run.flow("drain"), 2) && !run.open("cutoff") && run.level("tank") < 90,
-                        "draining at 2 kg/s: level " + run.level("tank") + " %, feed " + run.flow("feed") + " kg/s, drain " + run.flow("drain") + " kg/s"))
+                .thenWaitUntil(() -> run.hold(near(run.flow("drain"), .5) && !run.open("cutoff") && run.level("tank") < 90,
+                        "draining at 0.5 kg/s: level " + run.level("tank") + " %, feed " + run.flow("feed") + " kg/s, drain " + run.flow("drain") + " kg/s"))
                 .thenExecute(run::finish)
                 .thenSucceed();
     }
@@ -240,29 +284,42 @@ public final class ControlExamplesGameTests {
     @GameTest(template = "empty", timeoutTicks = TIMEOUT, batch = "control-example-4")
     public static void theRatioHoldsLineBAtAQuarterOfLineA(GameTestHelper helper) {
         if (skipped(helper, 4)) return;
-        steady(helper, ControlYard.Example.RATIO, r -> near(r.flow("A"), 4) && near(r.flow("B"), .25 * r.flow("A")) ? null
+        steady(helper, ControlYard.Example.RATIO, r -> near(r.flow("A"), 1) && near(r.flow("B"), .25 * r.flow("A")) ? null
                 : "A " + r.flow("A") + " kg/s, B " + r.flow("B") + " kg/s");
     }
 
     @GameTest(template = "empty", timeoutTicks = TIMEOUT, batch = "control-example-5")
     public static void theCascadeHoldsTheMixAt52AndAHalfDegrees(GameTestHelper helper) {
         if (skipped(helper, 5)) return;
-        // 52.5 °C within 2 % in °C (±1.05 K); the cold flow that makes it, 2 kg/s.
-        steady(helper, ControlYard.Example.CASCADE, r -> Math.abs(r.temperature("mix") - ControlExamples.MIX) <= .02 * 52.5 && near(r.flow("cold"), 2) ? null
-                : "mix " + r.temperature("mix") + " K, cold " + r.flow("cold") + " kg/s, hot " + r.flow("hot") + " kg/s at " + r.valveTemperature("hot") + " K");
+        // 52.5 °C within 2 % in °C (±1.05 K); the cold flow that makes it, 0.5 kg/s. A row a cadence traced (control_trace).
+        steady(helper, ControlYard.Example.CASCADE, r -> {
+            r.trace("5", "mix_sp_K,mix_K,outer_out,outer_prev_out,outer_prev_pv,cold_sp_inner_pv,inner_out,cold_plan,cold_flow,hot_flow", () -> {
+                var c = r.cells();
+                double[] outer = c.getOrDefault("outer", NONE), inner = c.getOrDefault("inner", NONE);
+                return new double[] {ControlExamples.MIX, r.temperature("mix"), outer[0], outer[1], outer[2], outer[0], inner[0], r.plan("cold"), r.flow("cold"), r.flow("hot")};
+            });
+            return Math.abs(r.temperature("mix") - ControlExamples.MIX) <= .02 * 52.5 && near(r.flow("cold"), .5) ? null
+                : "mix " + r.temperature("mix") + " K, cold " + r.flow("cold") + " kg/s, hot " + r.flow("hot") + " kg/s at " + r.valveTemperature("hot") + " K";
+        });
     }
 
     @GameTest(template = "empty", timeoutTicks = TIMEOUT, batch = "control-example-6")
     public static void theOverrideGuardHoldsTheTankAtItsLowLevel(GameTestHelper helper) {
         if (skipped(helper, 6)) return;
         var run = new Run(helper, ControlYard.Example.OVERRIDE);
-        // The program on at 35 % (337 kg at 2.5 kg/s, 135 s). The mix needs 4 kg/s of hot water against a 2.5 kg/s refill: the tank
-        // falls to 20 % (172 kg at a net 1.5 kg/s, 115 s), where the guard holds the hot flow at the refill's and the mix runs cold
-        // of its target ((2.5 x 80 + 4 x 25) / 6.5 = 46.2 °C).
+        // The program on at 35 % (337 kg at 0.625 kg/s, 135 s of play). The mix needs 1 kg/s of hot water against a 0.625 kg/s
+        // refill: the tank falls to 20 % (172 kg at a net 0.375 kg/s, 115 s of play), where the guard holds the hot flow at the
+        // refill's and the mix runs cold of its target ((0.625 x 80 + 1 x 25) / 1.625 = 46.2 °C). A row a cadence traced.
         helper.startSequence()
                 .thenWaitUntil(run::ready)
                 .thenWaitUntil(() -> {
                     double l = run.level("tank"), t = run.temperature("mix");
+                    run.trace("6", "level_sp,level,mix_sp_K,mix_K,guard_out,guard_prev_out,guard_prev_pv,main_out,main_prev_out,main_prev_pv,min_of_holds,hot_plan,hot_flow,refill_flow,cold_flow", () -> {
+                        var c = run.cells();
+                        double[] g = c.getOrDefault("guard", NONE), m = c.getOrDefault("main", NONE);
+                        return new double[] {20, l, ControlExamples.MIX, t, g[0], g[1], g[2], m[0], m[1], m[2], Math.min(g[0], m[0]), run.plan("hot"), run.flow("hot"),
+                                run.flow("refill"), run.flow("cold")};
+                    });
                     run.hold(Math.abs(l - 20) <= 2 && t < ControlExamples.MIX - 3 && near(run.flow("hot"), ControlExamples.REFILL),
                             "level " + l + " %, mix " + t + " K, hot " + run.flow("hot") + " kg/s at " + run.valveTemperature("hot") + " K, cold " + run.flow("cold")
                                     + " kg/s, refill " + run.flow("refill") + " kg/s");
@@ -277,15 +334,15 @@ public final class ControlExamplesGameTests {
         var run = new Run(helper, ControlYard.Example.FILTER_CHANGEOVER);
         helper.startSequence()
                 .thenWaitUntil(run::ready)
-                .thenWaitUntil(() -> run.hold(near(run.flow("supply"), 3) && run.open("A in") && run.open("A out") && !run.open("B in") && !run.open("B out"),
-                        "duty on A at 3 kg/s: " + run.changeover()))
+                .thenWaitUntil(() -> run.hold(near(run.flow("supply"), .75) && run.open("A in") && run.open("A out") && !run.open("B in") && !run.open("B out"),
+                        "duty on A at 0.75 kg/s: " + run.changeover()))
                 // The operator shuts the hand valve in branch A: P1 - P2 climbs past 50 kPa and the latch changes over.
                 .thenExecute(() -> {
                     run.world.togglePipeCutoff(run.rig.valve("hand valve"));
                     run.since = -1;
                 })
-                .thenWaitUntil(() -> run.hold(run.open("B in") && run.open("B out") && !run.open("A in") && !run.open("A out") && near(run.flow("supply"), 3),
-                        "changed over to B at 3 kg/s: " + run.changeover()))
+                .thenWaitUntil(() -> run.hold(run.open("B in") && run.open("B out") && !run.open("A in") && !run.open("A out") && near(run.flow("supply"), .75),
+                        "changed over to B at 0.75 kg/s: " + run.changeover()))
                 .thenExecute(run::finish)
                 .thenSucceed();
     }
