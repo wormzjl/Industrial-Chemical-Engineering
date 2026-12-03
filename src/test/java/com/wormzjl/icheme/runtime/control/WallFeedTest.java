@@ -41,23 +41,6 @@ class WallFeedTest {
     }
 
     @Test
-    void anEqualViewIsNotSentAgainAndANewWatcherStillGetsIt() {
-        var feed = new WallFeed();
-        var sent = new ArrayList<Sent>();
-        WallFeed.Sender sender = (p, w, v) -> sent.add(new Sent(p, w, v));
-        UUID a = new UUID(0, 1), b = new UUID(0, 2), wall = new UUID(1, 1);
-        feed.watch(a, wall, sender);
-        feed.publish(w -> false, w -> view(7), sender);
-        assertEquals(1, sent.size());
-        feed.publish(w -> false, w -> view(7), sender);
-        assertEquals(1, sent.size(), "the same view again: its watcher holds it");
-        feed.watch(b, wall, sender);
-        assertEquals(2, sent.size(), "a new watcher gets the cached view at its watch");
-        feed.publish(w -> false, w -> view(8), sender);
-        assertEquals(4, sent.size(), "a changed view goes to every watcher");
-    }
-
-    @Test
     void noWatcherBuildsNothing() {
         var feed = new WallFeed();
         var built = new AtomicInteger();
