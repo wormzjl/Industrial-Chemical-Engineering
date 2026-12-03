@@ -60,16 +60,30 @@ class PlantSheetTest {
     }
 
     @Test
-    void fittingsFoldAndTheFlowSignThenTheIdsDecideWhereRolesDoNot() {
+    void fittingsFoldAndAnInLineValvesEndsAreItsRolesWhateverTheFlow() {
         var nodes = List.of(tile(1, "a"), PlantSheet.Node.fold(-1), PlantSheet.Node.fold(-2), tile(2, "b"));
         var specs = List.of(valve("a", "XV-0001"), valve("b", "XV-0002"));
-        // A valve's passage ends have no direction: no role decides. A negative flow on the first run sends it from b to a.
+        // An in-line valve's ends are named from its facing (its design direction): b sends the flow out, a takes it in. A
+        // negative flow on the runs (a reversed flow) keeps the stream from XV-0001.b to XV-0002.a; the sign shows on its pipe.
         var flowing = List.of(new PlantSheet.Run(1, 0, 1, "b", null, -2), new PlantSheet.Run(2, 1, 2, null, null, -2), new PlantSheet.Run(3, 2, 3, null, "a", -2));
         var sheet = PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, flowing)));
-        assertEquals("XV-0002.a>XV-0001.b", text(sheet));
-        assertEquals(3L, sheet.streams().getFirst().pipe());
+        assertEquals("XV-0001.b>XV-0002.a", text(sheet));
+        assertEquals(1L, sheet.streams().getFirst().pipe());
         var still = List.of(new PlantSheet.Run(1, 3, 2, "a", null, Double.NaN), new PlantSheet.Run(2, 2, 1, null, null, Double.NaN), new PlantSheet.Run(3, 1, 0, null, "b", Double.NaN));
-        assertEquals("XV-0001.b>XV-0002.a", text(PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, still)))));
+        assertEquals("XV-0001.b>XV-0002.a", text(PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, still)))), "two in-line valves in series: a to b with no flow");
+    }
+
+    /**
+     * The direction rule at an open end: an in-line valve's b end sends its stream out to an unnamed open end (an unreached
+     * sink), and an unnamed open end (an unreached source) sends its stream into the valve's a end, with no flow and against the
+     * ids' order alike (an open end's id, "", is the lower).
+     */
+    @Test
+    void anInLineValvesEndsDirectItsStreamsAtUnnamedOpenEnds() {
+        var nodes = List.of(port(1, "v", "a"), port(2, "v", "b"), PlantSheet.Node.open(3, ""), PlantSheet.Node.open(4, ""));
+        var runs = List.of(new PlantSheet.Run(10, 2, 0, null, null, Double.NaN), new PlantSheet.Run(11, 3, 1, null, null, Double.NaN));
+        var sheet = PlantSheet.build(List.of(valve("v", "XV-0009")), List.of(new PlantSheet.Island(nodes, runs)));
+        assertEquals("()>XV-0009.a XV-0009.b>()", text(sheet));
     }
 
     @Test

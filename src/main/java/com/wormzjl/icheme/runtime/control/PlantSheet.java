@@ -311,10 +311,14 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
             try {
                 for (var p : model.ports(spec.params()))
                     if (p.id().equals(port)) return p.direction() == Port.Direction.IN ? 1 : -1;
-                // A passage's ends: its first end takes the flow in, its second sends it out (the block's a and b, 7a).
+                // A passage's ends: its first end takes the flow in, its second sends it out, for a column's block (its a and
+                // b, 7a) and for an in-line device whose ends are named from its facing (a valve, a filter: PlantKinds.end), its
+                // design direction. A reversed flow shows as the flow's sign on the stream, not as a turned stream.
+                String type = spec.kind().type();
+                boolean directed = type.equals("column") || PlantKinds.end(type, true, 1) != null;
                 for (var p : model.passages(spec.params())) {
-                    if (p.a().equals(port)) return spec.kind().type().equals("column") ? 1 : 0;
-                    if (p.b().equals(port)) return spec.kind().type().equals("column") ? -1 : 0;
+                    if (p.a().equals(port)) return directed ? 1 : 0;
+                    if (p.b().equals(port)) return directed ? -1 : 0;
                 }
             } catch (RuntimeException e) {
                 return 0;
