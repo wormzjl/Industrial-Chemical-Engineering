@@ -15,9 +15,10 @@ import java.util.function.Predicate;
 
 /**
  * Who watches which display wall (control system brief 20, section 4.3): a gauge's watch, for a wall. A client asks for at most
- * {@link #MAX} walls; a new watcher gets the wall's cached view at once, and every watcher one view a cadence, built once a wall
- * however many watch it. With no watcher nothing is built. The view is a cached read of the station's snapshot: it solves nothing
- * and applies nothing.
+ * {@link #MAX} walls; a new watcher gets the wall's cached view at once (the first watcher, the view read from the station's last
+ * published snapshot), and every watcher one view a cadence, built once a wall however many watch it. A player gets a wall's view
+ * at most once a cadence, however often it asks. With no watcher nothing is built. The view is a cached read of the station's
+ * snapshot: it solves nothing and applies nothing.
  */
 final class WallFeed {
     /** The most walls one player watches. */
@@ -32,18 +33,28 @@ final class WallFeed {
     private final Map<UUID, LinkedHashSet<UUID>> byPlayer = new HashMap<>();
     /** Each wall's view at its last cadence. */
     private final Map<UUID, CompoundTag> cached = new HashMap<>();
+    /** The walls whose view each player got since the last cadence. */
+    private final Map<UUID, Set<UUID>> sent = new HashMap<>();
 
     /**
-     * Player {@code player} watches wall {@code wall}: refused (false) beyond {@link #MAX} walls; the wall's cached view, where
-     * one is, goes to it at once.
+     * Player {@code player} watches wall {@code wall}: refused (false) beyond {@link #MAX} walls; the wall's cached view goes to it
+     * at once, or, with none cached, the view {@code latest} reads from the station's last published snapshot (null: none yet);
+     * nothing where the player got the wall's view this cadence already.
      */
-    boolean watch(UUID player, UUID wall, Sender sender) {
+    boolean watch(UUID player, UUID wall, Function<UUID, @Nullable CompoundTag> latest, Sender sender) {
         var walls = byPlayer.computeIfAbsent(player, k -> new LinkedHashSet<>());
         if (!walls.contains(wall) && walls.size() >= MAX) return false;
         walls.add(wall);
+        if (sent.getOrDefault(player, Set.of()).contains(wall)) return true;
         var view = cached.get(wall);
-        if (view != null) sender.send(player, wall, view);
+        if (view == null && (view = latest.apply(wall)) != null) cached.put(wall, view);
+        if (view != null) send(player, wall, view, sender);
         return true;
+    }
+
+    private void send(UUID player, UUID wall, CompoundTag view, Sender sender) {
+        sent.computeIfAbsent(player, k -> new java.util.HashSet<>()).add(wall);
+        sender.send(player, wall, view);
     }
 
     void unwatch(UUID player, UUID wall) {
@@ -90,12 +101,13 @@ final class WallFeed {
      * {@code gone} refuses are forgotten first.
      */
     void publish(Predicate<UUID> gone, Function<UUID, @Nullable CompoundTag> view, Sender sender) {
+        sent.clear();
         for (var wall : walls()) if (gone.test(wall)) forget(wall);
         for (var wall : walls()) {
             var built = view.apply(wall);
             if (built == null) continue;
             cached.put(wall, built);
-            for (var player : watchers(wall)) sender.send(player, wall, built);
+            for (var player : watchers(wall)) send(player, wall, built, sender);
         }
     }
 }

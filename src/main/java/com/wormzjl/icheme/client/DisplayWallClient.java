@@ -57,6 +57,10 @@ public final class DisplayWallClient {
 
     private static final Set<DisplayPanelBlockEntity> PANELS = Collections.newSetFromMap(new WeakHashMap<>());
     private static final Set<BlockPos> WATCHING = new LinkedHashSet<>();
+    /** When each watched wall's watch was last sent, in this client's ticks: sent again while it has no view after {@link #ASK_AGAIN}. */
+    private static final java.util.Map<BlockPos, Integer> ASKED = new java.util.HashMap<>();
+    /** Ticks a watched wall waits for its first view before its watch is sent again (the server may have ignored it). */
+    public static final int ASK_AGAIN = 40;
     private static Level level;
     private static int ticks;
 
@@ -250,11 +254,16 @@ public final class DisplayWallClient {
         var wanted = new LinkedHashSet<BlockPos>();
         for (var n : near.subList(0, Math.min(WATCHED, near.size()))) wanted.add(n.origin());
         var watch = new ArrayList<BlockPos>();
-        for (var origin : wanted) if (!WATCHING.contains(origin)) watch.add(origin);
+        for (var origin : wanted)
+            if (!WATCHING.contains(origin) || DisplayWallViews.get(origin) == null && ticks - ASKED.getOrDefault(origin, ticks) >= ASK_AGAIN) {
+                watch.add(origin);
+                ASKED.put(origin, ticks);
+            }
         var drop = new ArrayList<BlockPos>();
         for (var origin : WATCHING) if (!wanted.contains(origin)) drop.add(origin);
         WATCHING.clear();
         WATCHING.addAll(wanted);
+        ASKED.keySet().retainAll(wanted);
         if (!watch.isEmpty() || !drop.isEmpty()) ControlNetwork.watchWalls(watch, drop);
         // A picture stays until its wall is gone or KEEP_REACH away; the client tick runs on the render thread.
         var gone = new HashSet<BlockPos>();
@@ -277,6 +286,7 @@ public final class DisplayWallClient {
 
     private static void clear() {
         WATCHING.clear();
+        ASKED.clear();
         ticks = 0;
         DisplayWallViews.clear();
         DisplayWallTextures.clear();
