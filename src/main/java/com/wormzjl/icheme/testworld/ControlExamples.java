@@ -27,6 +27,7 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.NozzlePorts;
 import com.wormzjl.icheme.science.equipment.PipeSizes;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.fluid.SimulationTime;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.world.level.block.AlarmBeaconBlock;
@@ -61,7 +62,8 @@ import java.util.UUID;
  * compact footprint ({@link #TANK}: 1 m by 1 m on a 2 m skirt, 1.047 m³, level height 1.5 m; 20, 50, 60, 80 and 90 % hold
  * 0.170, 0.347, 0.524, 0.641, 0.877 and 0.991 m³ (35 % between), measured on {@code VesselGeometry}; a 0.5 m by 5 m drum holds 1.015 m³ but stands
  * 8 blocks high). Water 997 kg/m³ at 25 °C, 972 kg/m³ at 80 °C; line limits 3 m/s for water, 15 m/s for nitrogen. The hand
- * calculation (brief 24's long run reads its steady values here):
+ * calculation (brief 24's long run reads its steady values here), its times in process seconds: at the default time factor
+ * ({@code SimulationTime.DEFAULT_FACTOR}, 4) a second of play is 4 process seconds and a cadence (5 s of play) is 20:
  * <pre>
  * #  rig                               flows                       times from empty                       steady state, band
  * 1  tank 1.047 m³                     feed 2 kg/s (0.075 m)        522 kg to 50 % in 261 s                 level 50 % ± 2, outlet 2 kg/s
@@ -258,7 +260,7 @@ public final class ControlExamples {
      * pad's front, {@link #feed}); its liquid out north through a flow valve whose handle the box's Override program writes, to
      * a tee with cold water at 4 kg/s from the north-east; the mix north past a temperature probe to a void. The program holds
      * the mix at 52.5 °C (hot 4 kg/s) unless the tank would fall under 20 %; it is written off and switched on once the tank
-     * holds 60 %.
+     * holds 35 %.
      */
     static Plan override() {
         var tank = new Unit("tank", TANK, cell(5, 0, 6));
@@ -455,10 +457,11 @@ public final class ControlExamples {
         /** The hot tank's level at which example 6's program is switched on, %. */
         static final double SWITCH_ON = 35;
         /**
-         * The longest the watch waits for the start, ticks: twice the hand-calculated time (example 6: 337 kg at 2.5 kg/s, 135 s;
-         * example 7: its supply's flow within a few cadences, 30 s).
+         * The longest the watch waits for the start, ticks of play: twice the hand-calculated time (example 6: 337 kg at 2.5 kg/s,
+         * 135 process seconds, a quarter of that in play at the default time factor; example 7: its supply's flow within six
+         * cadences, 30 s of play).
          */
-        static final int ARM_TANK = 2 * 135 * 20, ARM_FLOW = 2 * 30 * 20;
+        static final int ARM_TANK = 2 * 135 * SimulationTime.TICKS_PER_SECOND / SimulationTime.DEFAULT_FACTOR, ARM_FLOW = 2 * 30 * SimulationTime.TICKS_PER_SECOND;
 
         Rig(ServerLevel level, ControlYard.Pad pad, Plan plan) {
             this.pad = pad;
@@ -670,6 +673,11 @@ public final class ControlExamples {
                 if (f.kind == FittingKind.FLOW_VALVE || f.kind == FittingKind.SHUTOFF) out.add(YardKit.port(plant, world(f.at)));
             for (var p : plan.probes) if (p.at != null) out.add(YardKit.port(plant, world(p.at)));
             return out;
+        }
+
+        /** The controller box's identity, or null where the example has none (a hosted loop). */
+        public @Nullable UUID boxId() {
+            return box == null ? null : box.identity();
         }
 
         /** The fluid id of the fitting {@code name}. */

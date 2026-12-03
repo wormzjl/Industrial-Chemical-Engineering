@@ -3,7 +3,6 @@ package com.wormzjl.icheme.fluid.gametest;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.runtime.control.ControlService;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
-import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.testworld.ControlExamples;
 import com.wormzjl.icheme.testworld.ControlYard;
 import com.wormzjl.icheme.world.level.block.AlarmBeaconBlock;
@@ -14,7 +13,6 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import java.util.function.DoublePredicate;
 
 /**
  * The control yard's examples, one a test (batch 2026-12-01-control-system, brief 21, step 5): each example built alone as the
@@ -43,14 +41,19 @@ public final class ControlExamplesGameTests {
         int phase;
         long since = -1;
         private boolean finished;
+        /** The last condition a wait checked, for the timeout's message. */
+        private String last = "nothing checked yet";
 
         Run(GameTestHelper helper, ControlYard.Example example) {
             this.helper = helper;
             rig = ControlExamples.start(helper.getLevel(), example, helper.absolutePos(new BlockPos(2, 2, 2)));
             world = rig.plant.world;
             rig.plant.hold();
+            // Near the timeout: the rig removed, then the test failed with the last condition (no wait reads a removed rig).
             helper.onEachTick(() -> {
-                if (helper.getTick() >= TIMEOUT - TEARDOWN) finish();
+                if (finished || helper.getTick() < TIMEOUT - TEARDOWN) return;
+                finish();
+                throw new GameTestAssertException("timed out at tick " + helper.getTick() + ", the rig removed; last: " + last);
             });
         }
 
@@ -67,7 +70,7 @@ public final class ControlExamplesGameTests {
                 finish();
                 throw new GameTestAssertException("example setup: " + e.getMessage());
             }
-            helper.assertTrue(rig.ready(), "Waiting for the example's facts");
+            check(rig.ready(), "Waiting for the example's facts");
             if (rig.socketsJoined != rig.socketsWanted) {
                 finish();
                 throw new GameTestAssertException("sockets: " + rig.socketsWanted + " to cable, " + rig.socketsBound + " bound, " + rig.socketsJoined + " joined");
@@ -78,28 +81,65 @@ public final class ControlExamplesGameTests {
         void hold(boolean holds, String what) {
             if (!holds) {
                 since = -1;
-                helper.assertTrue(false, what);
+                check(false, what);
             }
             if (since < 0) since = world.onlineTick();
-            helper.assertTrue(world.onlineTick() - since >= 2 * CADENCE, "Holding: " + what);
+            check(world.onlineTick() - since >= 2 * CADENCE, "Holding: " + what);
+        }
+
+        /** {@code holds} asserted, its message kept, with the box's status, as the last condition checked. */
+        void check(boolean holds, String what) {
+            last = what + " · box " + status();
+            helper.assertTrue(holds, what);
+        }
+
+        /** No read after the teardown removed the rig (a wait still ticks in the teardown's tick). */
+        void alive() {
+            if (finished) throw new GameTestAssertException("the rig was removed; last: " + last);
+        }
+
+        /**
+         * The box's last status line, for a message: read from the service's own map, as the column soak's harness reads it
+         * (a diagnostic only; nothing in the engine is changed).
+         */
+        String status() {
+            var box = rig.boxId();
+            if (box == null) return "none";
+            try {
+                var f = world.controls().getClass().getDeclaredField("statuses");
+                f.setAccessible(true);
+                return String.valueOf(((java.util.Map<?, ?>) f.get(world.controls())).get(box));
+            } catch (ReflectiveOperationException e) {
+                return "unread (" + e.getClass().getSimpleName() + ")";
+            }
         }
 
         double level(String vessel) {
+            alive();
             var view = world.view(rig.vessel(vessel));
             return view.tank() == null || view.state() == null ? Double.NaN : 100 * view.tank().level(view.state()) / view.tank().levelHeight();
         }
 
         double pressure(String vessel) {
+            alive();
             var view = world.view(rig.vessel(vessel));
             return view.state() == null ? Double.NaN : view.state().pressure();
         }
 
         double flow(String valve) {
+            alive();
             var r = world.instrumentPipeReading(rig.valve(valve));
             return r == null ? Double.NaN : r.massFlow();
         }
 
+        double valveTemperature(String valve) {
+            alive();
+            var r = world.instrumentPipeReading(rig.valve(valve));
+            return r == null ? Double.NaN : r.temperature();
+        }
+
         double temperature(String probe) {
+            alive();
             var r = world.instrumentPipeReading(rig.pipe(probe));
             return r == null ? Double.NaN : r.temperature();
         }
@@ -113,9 +153,12 @@ public final class ControlExamplesGameTests {
                     + ", B in/out " + (open("B in") ? 1 : 0) + (open("B out") ? 1 : 0);
         }
 
-        /** Whether the committed valve {@code name} is open: an automated shutoff's mass target 1. */
+        /**
+         * Whether the valve {@code name} passes flow (over 0.02 kg/s in the engine's last solve): a box's switch is a plan the
+         * engine applies to its solve ({@code ControlPlans}), not an edit of the valve's registration, so the flow is what shows it.
+         */
         boolean open(String name) {
-            return world.committedDevice(rig.valve(name)).map(d -> d.control() instanceof FlowControl.ControlValve v && v.massTarget() > .5).orElse(false);
+            return Math.abs(flow(name)) > .02;
         }
 
         /** The rig removed and its chunks let go, once. */
@@ -176,14 +219,20 @@ public final class ControlExamplesGameTests {
                 // Filling: the feed open while the level is under 90 %.
                 .thenWaitUntil(() -> {
                     double l = run.level("tank");
-                    helper.assertTrue(l < 88 ? run.open("cutoff") : true, "The feed shut early at " + l + " %");
-                    helper.assertTrue(l >= 90, "Filling: " + l + " %");
+                    run.check(l < 88 ? run.open("cutoff") : true, "The feed shut early at " + l + " %");
+                    run.check(l >= 90, "Filling: " + l + " %, feed " + run.flow("feed") + " kg/s, drain " + run.flow("drain") + " kg/s");
                 })
                 .thenWaitUntil(() -> {
                     var at = run.rig.beacon();
-                    boolean lit = at != null && helper.getLevel().getBlockState(at).getValue(AlarmBeaconBlock.STATE).lit();
-                    run.hold(!run.open("cutoff") && lit, "the feed shut and the beacon lit: shut " + !run.open("cutoff") + ", lit " + lit);
+                    // Read as optional: the teardown may have removed the rig earlier in this tick.
+                    boolean lit = at != null && helper.getLevel().getBlockState(at).getOptionalValue(AlarmBeaconBlock.STATE).map(v -> v.lit()).orElse(false);
+                    run.hold(!run.open("cutoff") && lit, "the feed shut and the beacon lit: shut " + !run.open("cutoff") + ", lit " + lit + ", level "
+                            + run.level("tank") + " %, feed " + run.flow("feed") + " kg/s, drain " + run.flow("drain") + " kg/s");
                 })
+                // Then the tank drains at its 2 kg/s with the feed still shut (the latch holds until Reset).
+                .thenExecute(() -> run.since = -1)
+                .thenWaitUntil(() -> run.hold(near(run.flow("drain"), 2) && !run.open("cutoff") && run.level("tank") < 90,
+                        "draining at 2 kg/s: level " + run.level("tank") + " %, feed " + run.flow("feed") + " kg/s, drain " + run.flow("drain") + " kg/s"))
                 .thenExecute(run::finish)
                 .thenSucceed();
     }
@@ -200,7 +249,7 @@ public final class ControlExamplesGameTests {
         if (skipped(helper, 5)) return;
         // 52.5 °C within 2 % in °C (±1.05 K); the cold flow that makes it, 2 kg/s.
         steady(helper, ControlYard.Example.CASCADE, r -> Math.abs(r.temperature("mix") - ControlExamples.MIX) <= .02 * 52.5 && near(r.flow("cold"), 2) ? null
-                : "mix " + r.temperature("mix") + " K, cold " + r.flow("cold") + " kg/s");
+                : "mix " + r.temperature("mix") + " K, cold " + r.flow("cold") + " kg/s, hot " + r.flow("hot") + " kg/s at " + r.valveTemperature("hot") + " K");
     }
 
     @GameTest(template = "empty", timeoutTicks = TIMEOUT, batch = "control-example-6")
@@ -215,7 +264,8 @@ public final class ControlExamplesGameTests {
                 .thenWaitUntil(() -> {
                     double l = run.level("tank"), t = run.temperature("mix");
                     run.hold(Math.abs(l - 20) <= 2 && t < ControlExamples.MIX - 3 && near(run.flow("hot"), ControlExamples.REFILL),
-                            "level " + l + " %, mix " + t + " K, hot " + run.flow("hot") + " kg/s");
+                            "level " + l + " %, mix " + t + " K, hot " + run.flow("hot") + " kg/s at " + run.valveTemperature("hot") + " K, cold " + run.flow("cold")
+                                    + " kg/s, refill " + run.flow("refill") + " kg/s");
                 })
                 .thenExecute(run::finish)
                 .thenSucceed();
@@ -244,18 +294,18 @@ public final class ControlExamplesGameTests {
     public static void theFillAndDrainCycleSwingsOnce(GameTestHelper helper) {
         if (skipped(helper, 8)) return;
         var run = new Run(helper, ControlYard.Example.FILL_AND_DRAIN);
-        DoublePredicate filling = l -> run.open("feed shutoff") && !run.open("drain shutoff");
+        // One swing, seen in the engine's published views (which move in steps, so no single tick need show a switch-over): the
+        // drain on and the feed shut at the top (75 % or more), then the feed on and the drain shut at the bottom (25 % or less).
+        boolean[] seen = {false, false};
         helper.startSequence()
                 .thenWaitUntil(run::ready)
                 .thenWaitUntil(() -> {
                     double l = run.level("tank");
-                    helper.assertTrue(l > 80 || filling.test(l), "Not filling at " + l + " %");
-                    helper.assertTrue(l > 80 && !filling.test(l), "Filling: " + l + " %");
-                })
-                .thenWaitUntil(() -> {
-                    double l = run.level("tank");
-                    helper.assertTrue(run.open("drain shutoff") && !run.open("feed shutoff") || l < 20, "Draining at " + l + " %");
-                    helper.assertTrue(l < 20 && filling.test(l), "Draining: " + l + " %");
+                    boolean feed = run.open("feed shutoff"), drain = run.open("drain shutoff");
+                    if (!seen[0]) seen[0] = drain && !feed && l >= 75;
+                    else if (!seen[1]) seen[1] = feed && !drain && l <= 25;
+                    run.check(seen[0] && seen[1], "swing: drained from the top " + seen[0] + ", refilled from the bottom " + seen[1] + "; level " + l + " %, feed "
+                            + run.flow("feed") + " kg/s, drain " + run.flow("drain") + " kg/s");
                 })
                 .thenExecute(run::finish)
                 .thenSucceed();
