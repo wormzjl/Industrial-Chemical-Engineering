@@ -72,7 +72,7 @@ public final class DriveControlGameTests {
         var level = plant.level;
         var world = plant.world;
         String[] failure = {null};
-        Vessel[] motor = {null};
+        Vessel[] motor = {null}, casing = {null};
         BlockPos[] probeAt = {null};
         long[] unit = {0};
         double[] high = {Double.NaN}, low = {Double.NaN}, top = {Double.NaN};
@@ -82,6 +82,7 @@ public final class DriveControlGameTests {
         try {
             plant.hold();
             var pump = plant.place(PlantBuilder.unit(EquipmentShape.Kind.PUMP), 0, 0, 0);
+            casing[0] = pump;
             var suction = PlantBuilder.front(pump, Role.SUCTION);
             var generator = suction.relative(PlantBuilder.out(pump, Role.SUCTION));
             plant.pipe(suction);
@@ -97,7 +98,11 @@ public final class DriveControlGameTests {
             probeAt[0] = discharge.relative(d, 1).immutable();
             var water = FluidDeviceSpec.water(MaterialRuntime.active()).composition();
             TankCharge.run(world, LevelLoopGameTests.id(plant, generator), new FluidDeviceSpec(1, 298.15, 2e5, water));
-            TankCharge.run(world, LevelLoopGameTests.id(plant, sink), new FluidDeviceSpec(1, 298.15, 101_325, water));
+            // The void a quarter of the pump's rated rise above its suction: the pump makes head at every speed the test runs
+            // (60 % speed still lifts about a third of it), so its discharge pressure rises with its speed on its own curve. At
+            // 1 atm the 2 bar suction pushed the flow through a pump turning as a throttle, below its suction at every speed.
+            double rise = .25 * 997 * 9.81 * pump.shape().duty().head();
+            TankCharge.run(world, LevelLoopGameTests.id(plant, sink), new FluidDeviceSpec(1, 298.15, 2e5 + rise, water));
             motor[0] = variableMotor(plant, base, pump);
         } catch (RuntimeException e) {
             failure[0] = "build: " + e;
@@ -108,13 +113,16 @@ public final class DriveControlGameTests {
             sequence = sequence.thenWaitUntil(() -> {
                         var u = world.shafts().unitAt(plant.position(motor[0].origin()));
                         helper.assertTrue(u != null && PlantBuilder.port(plant, motor[0].origin(), CableMedium.DATA) != null
-                                && ColumnFailureModesReviewWorld.pipePort(plant, probeAt[0]) != null, "Waiting for the motor and its data sockets");
+                                && PlantBuilder.port(plant, casing[0].origin(), CableMedium.DATA) != null, "Waiting for the motor's and the pump's data sockets");
                         unit[0] = u.id();
                     })
+                    // The probe fitted on the discharge pipe: the pipe's data socket comes with it.
+                    .thenExecute(() -> sensor[0] = LevelLoopGameTests.fit(plant, probeAt[0], Sensor.Kind.PRESSURE, ModItems.PRESSURE_PROBE.get()))
+                    .thenWaitUntil(() -> helper.assertTrue(ColumnFailureModesReviewWorld.pipePort(plant, probeAt[0]) != null, "Waiting for the probe's data socket"))
                     .thenExecute(() -> {
-                        sensor[0] = LevelLoopGameTests.fit(plant, probeAt[0], Sensor.Kind.PRESSURE, ModItems.PRESSURE_PROBE.get());
+                        // The motor regulates the casing its cable reaches: the cable joins the motor, its pump and the probe.
                         PlantBuilder.lay(plant, List.<DataPort>of(PlantBuilder.port(plant, motor[0].origin(), CableMedium.DATA),
-                                ColumnFailureModesReviewWorld.pipePort(plant, probeAt[0])), CableMedium.DATA);
+                                PlantBuilder.port(plant, casing[0].origin(), CableMedium.DATA), ColumnFailureModesReviewWorld.pipePort(plant, probeAt[0])), CableMedium.DATA);
                         world.shafts().queue(new ShaftTrains.Configure(unit[0], new ShaftUnit.Settings(true, ShaftTrain.Mode.SPEED, 1, 0, 0)));
                     });
             // The motor's own settings: full speed, then 60 %, each pressure read after two cadences.
@@ -153,7 +161,7 @@ public final class DriveControlGameTests {
         var level = plant.level;
         var world = plant.world;
         String[] failure = {null};
-        Vessel[] motor = {null}, drum = {null};
+        Vessel[] motor = {null}, drum = {null}, casing = {null};
         long[] unit = {0}, drumId = {0}, settled = {-1};
         UUID[] sensor = {null};
         var sequence = helper.startSequence();
@@ -172,6 +180,7 @@ public final class DriveControlGameTests {
             plant.devices.add(vent.getLast());
             // The pump on the ground below the drum, its suction routed from the drum's liquid outlet; its discharge to a void at 1 atm.
             var pump = plant.place(PlantBuilder.unit(EquipmentShape.Kind.PUMP), 6, 0, 6);
+            casing[0] = pump;
             plant.route(PlantBuilder.front(drum[0], Role.LIQUID_OUTLET), PlantBuilder.front(pump, Role.SUCTION));
             var discharge = PlantBuilder.front(pump, Role.DISCHARGE);
             var d = PlantBuilder.out(pump, Role.DISCHARGE);
@@ -194,14 +203,16 @@ public final class DriveControlGameTests {
                         var host = InstrumentHosts.at(level, drum[0].controller());
                         helper.assertTrue(u != null && host != null && world.view(host.identity()).tank() != null
                                 && PlantBuilder.port(plant, motor[0].origin(), CableMedium.DATA) != null
-                                && PlantBuilder.port(plant, drum[0].origin(), CableMedium.DATA) != null, "Waiting for the motor, the drum and their data sockets");
+                                && PlantBuilder.port(plant, drum[0].origin(), CableMedium.DATA) != null
+                                && PlantBuilder.port(plant, casing[0].origin(), CableMedium.DATA) != null, "Waiting for the motor, the drum, the pump and their data sockets");
                         unit[0] = u.id();
                         drumId[0] = host.identity();
                     })
                     .thenExecute(() -> {
                         sensor[0] = LevelLoopGameTests.fit(plant, drum[0].controller(), Sensor.Kind.LEVEL, ModItems.DIGITAL_LEVEL_METER.get());
+                        // The motor regulates the casing its cable reaches: the cable joins the drum, the motor and its pump.
                         PlantBuilder.lay(plant, List.<DataPort>of(PlantBuilder.port(plant, drum[0].origin(), CableMedium.DATA),
-                                PlantBuilder.port(plant, motor[0].origin(), CableMedium.DATA)), CableMedium.DATA);
+                                PlantBuilder.port(plant, motor[0].origin(), CableMedium.DATA), PlantBuilder.port(plant, casing[0].origin(), CableMedium.DATA)), CableMedium.DATA);
                         var operator = ControlLoopGameTests.operator(level, motor[0].origin());
                         world.controls().openHosted(operator.player, unit[0], motor[0].origin());
                         var menu = ControlLoopGameTests.menu(helper, operator);
@@ -269,7 +280,7 @@ public final class DriveControlGameTests {
             failure[0] = "build: " + e;
         }
         helper.onEachTick(() -> {
-            if (!drain[0] || failure[0] != null || generator[0] == null) return;
+            if (!drain[0] || failure[0] != null || generator[0] == null || plant.removing()) return;
             try {
                 port(plant, generator[0]).extractEnergy(Integer.MAX_VALUE, false);
             } catch (RuntimeException e) {
@@ -495,7 +506,8 @@ public final class DriveControlGameTests {
 
     /** Fills {@code motor}'s store each tick, so it never stands for power. */
     private static void feed(PlantBuilder plant, Vessel motor, String[] failure) {
-        if (motor == null || failure[0] != null) return;
+        // The creative supply a player wires stops with the plant's removal: its terminal box goes with it.
+        if (motor == null || failure[0] != null || plant.removing()) return;
         try {
             port(plant, motor).receiveEnergy(Integer.MAX_VALUE, false);
         } catch (RuntimeException e) {
