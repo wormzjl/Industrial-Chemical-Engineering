@@ -76,7 +76,12 @@ public final class ControlService {
      * switches off keeps its output where its last write put it.
      */
     private record Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program,
-                        String press, List<UUID> trends, PlaceEdit place, boolean holdOutput) {
+                        String press, List<UUID> trends, PlaceEdit place, boolean holdOutput, WallSet wall) {
+        Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program, String press,
+             List<UUID> trends, PlaceEdit place, boolean holdOutput) {
+            this(menu, sequence, id, revision, settings, program, press, trends, place, holdOutput, null);
+        }
+
         Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program, String press) {
             this(menu, sequence, id, revision, settings, program, press, null, null, false);
         }
@@ -85,9 +90,21 @@ public final class ControlService {
             this(menu, sequence, id, revision, settings, program, press, trends, null, false);
         }
 
-        /** A console's own edit: its chosen readings or a tile's place. */
+        /** A console's own edit: its chosen readings, a tile's place or a display wall's settings. */
         boolean console() {
-            return trends != null || place != null;
+            return trends != null || place != null || wall != null;
+        }
+    }
+
+    /**
+     * A display wall's own settings (brief 20, {@code WallEdit}): its layout, title, readings in order and framed part of the
+     * sheet (null: "Fit all"), as sent; checked at the cadence ({@link #wallRefusal}).
+     */
+    record WallSet(WallFacts.Layout layout, String title, List<UUID> readings, WallFacts.View view) {
+        WallSet {
+            Objects.requireNonNull(layout);
+            Objects.requireNonNull(title);
+            readings = List.copyOf(readings);
         }
     }
 
@@ -104,35 +121,41 @@ public final class ControlService {
      * A box's latest valid intent in one cadence (brief 3): its settings form (null: as saved) and, where a program edit set it,
      * its program (null: none, the simple form). The edits of one box in a cadence fold into one: each facet keeps its latest.
      */
-    record Intent(ControlSettings settings, boolean programSet, ProgramFacts program, List<UUID> trends, List<PlaceEdit> places) {
-        static final Intent NONE = new Intent(null, false, null, null, List.of());
+    record Intent(ControlSettings settings, boolean programSet, ProgramFacts program, List<UUID> trends, List<PlaceEdit> places, WallSet wall) {
+        static final Intent NONE = new Intent(null, false, null, null, List.of(), null);
 
         Intent settings(ControlSettings next) {
-            return new Intent(next, programSet, program, trends, places);
+            return new Intent(next, programSet, program, trends, places, wall);
         }
 
         Intent program(ProgramFacts next) {
-            return new Intent(settings, true, next, trends, places);
+            return new Intent(settings, true, next, trends, places, wall);
         }
 
         /** A console's chosen readings (brief 11): {@code next}, in the order chosen. */
         Intent trends(List<UUID> next) {
-            return new Intent(settings, programSet, program, List.copyOf(next), places);
+            return new Intent(settings, programSet, program, List.copyOf(next), places, wall);
         }
 
         /** A console's tile place (brief 13), after the cadence's earlier ones. */
         Intent place(PlaceEdit next) {
             var all = new ArrayList<>(places);
             all.add(next);
-            return new Intent(settings, programSet, program, trends, List.copyOf(all));
+            return new Intent(settings, programSet, program, trends, List.copyOf(all), wall);
+        }
+
+        /** A display wall's settings (brief 20): the latest of the cadence. */
+        Intent wall(WallSet next) {
+            return new Intent(settings, programSet, program, trends, places, Objects.requireNonNull(next));
         }
 
         /** Box {@code panel} after this intent, one revision on. */
         ControlFacts.Panel apply(ControlFacts.Panel panel) {
             var nextPlaces = panel.places();
             for (var p : places) nextPlaces = ControlFacts.Panel.placed(nextPlaces, p.key(), p.place());
-            return panel.edit(settings != null ? settings : panel.settings(), programSet ? program : panel.program(),
+            var out = panel.edit(settings != null ? settings : panel.settings(), programSet ? program : panel.program(),
                     trends != null ? trends : panel.trends(), nextPlaces);
+            return wall == null || !out.isWall() ? out : out.withWall(out.wall().set(wall.layout(), wall.title(), wall.readings(), wall.view()));
         }
 
         /**
@@ -728,6 +751,15 @@ public final class ControlService {
     }
 
     /**
+     * A display wall's own settings (brief 20, section 4.4): its layout, title, chosen readings and framed part ({@code view},
+     * null for "Fit all"). Queued as the wall's own edit and answered at the cadence as a trend edit is ({@link #wallRefusal}).
+     */
+    public void wall(ControlPanelMenu menu, long sequence, long revision, WallFacts.Layout layout, String title, List<UUID> readings,
+                     WallFacts.View view) {
+        admit(new Edit(menu, sequence, menu.panel(), revision, null, null, null, null, null, false, new WallSet(layout, title, readings, view)));
+    }
+
+    /**
      * A tile's place on a console's plant sheet (brief 13): {@code key} at {@code x}, {@code y}, or, with {@code reset}, given back
      * to the default rule. Queued as the console's own edit and answered as a trend edit is: CHANGED on a stale revision or a key
      * the sheet cannot hold.
@@ -973,6 +1005,12 @@ public final class ControlService {
                 accepted.accept(edit.id(), panel.revision(), commands, edit.sequence(), prior.place(edit.place()));
                 continue;
             }
+            if (edit.wall() != null) {
+                var refusal = wallRefusal(panel, edit.wall(), sensors, hosts.visibleHosts(panel.id()));
+                if (refusal != null) commands.answer(edit.sequence(), panel.revision(), refusal);
+                else accepted.accept(edit.id(), panel.revision(), commands, edit.sequence(), prior.wall(edit.wall()));
+                continue;
+            }
             if (edit.trends() != null) {
                 var refusal = trendRefusal(panel, edit.trends(), sensors, hosts.visibleHosts(panel.id()));
                 if (refusal != null) commands.answer(edit.sequence(), panel.revision(), refusal);
@@ -1078,6 +1116,25 @@ public final class ControlService {
         if (new HashSet<>(readings).size() != readings.size()) return ProgramRun.INVALID_SETTINGS;
         for (var reading : readings) {
             if (panel.trends().contains(reading)) continue;
+            var sensor = sensors.get(reading);
+            if (sensor == null || !visible.contains(sensor.key().host())) return ColumnCommands.NO_DATA_LINK;
+        }
+        return null;
+    }
+
+    /**
+     * Why display wall {@code panel} may not take settings {@code set}, or null (brief 20, section 4.4): CHANGED where it is no
+     * wall; TOO MANY READINGS past {@link WallFacts#READINGS}; INVALID SETTINGS for a reading twice or a title past {@link
+     * WallFacts#TITLE}; NO DATA LINK for an added reading on no host its bus reaches ({@code visible}). A reading it shows
+     * already stays, reached or not, as a plotted one does ({@link #trendRefusal}).
+     */
+    static String wallRefusal(ControlFacts.Panel panel, WallSet set, Map<UUID, ControlInput> sensors, Set<Long> visible) {
+        if (!panel.isWall()) return ColumnCommands.CHANGED;
+        if (set.readings().size() > WallFacts.READINGS) return TOO_MANY_READINGS;
+        if (new HashSet<>(set.readings()).size() != set.readings().size() || set.title().length() > WallFacts.TITLE)
+            return ProgramRun.INVALID_SETTINGS;
+        for (var reading : set.readings()) {
+            if (panel.wall().readings().contains(reading)) continue;
             var sensor = sensors.get(reading);
             if (sensor == null || !visible.contains(sensor.key().host())) return ColumnCommands.NO_DATA_LINK;
         }
