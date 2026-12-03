@@ -145,11 +145,6 @@ public final class DataPorts {
                 wired ? old.v() : current.v());
     }
 
-    public static DataPort motor(
-            EquipmentShellBlockEntity cell, com.wormzjl.icheme.runtime.fluid.ShaftUnit unit) {
-        return equipment(new InstrumentHosts.Host(unit.id(), cell, List.of(), false), true);
-    }
-
     public static DataPort panel(ControlPanelBlockEntity panel, UUID identity) {
         var outward = panel.getBlockState().getValue(ControlPanelBlock.FACING).getOpposite();
         var normal = Vec3.atLowerCornerOf(outward.getNormal());
@@ -163,6 +158,21 @@ public final class DataPorts {
                         .getCenter()
                         .add(normal.scale((panel.dcs() ? .375 : .3125) + .005)),
                 outward);
+    }
+
+    /**
+     * A display wall's one socket (control system brief 20): a console's ({@code DCS}) on face {@code face} of the panel at
+     * {@code owner}, whose screen faces {@code facing}; never the screen. The cabinet is the back {@code DisplayPanelBlock.DEPTH}
+     * px of the cell: the back face is the cell's, a side face is centred on the cabinet's depth.
+     */
+    public static DataPort wall(Level level, BlockPos owner, Direction facing, Direction face, UUID identity) {
+        if (face == facing) throw new IllegalArgumentException("A display wall's socket is never on its screen");
+        double depth = com.wormzjl.icheme.world.level.block.DisplayPanelBlock.DEPTH / 16;
+        var back = Vec3.atLowerCornerOf(facing.getOpposite().getNormal());
+        var normal = Vec3.atLowerCornerOf(face.getNormal());
+        var centre = owner.getCenter().add(normal.scale(.5 + .005));
+        if (face != facing.getOpposite()) centre = centre.add(back.scale(.5 - depth / 2));
+        return create(identity, DataPort.Kind.DCS, 0, level, owner, centre, face);
     }
 
     /**
@@ -234,20 +244,8 @@ public final class DataPorts {
             BlockPos owner,
             Vec3 centre,
             Direction outward) {
-        var normal = Vec3.atLowerCornerOf(outward.getNormal());
-        // A gland may overlap its neighbouring pipe face, but an empty overhang cell must not put
-        // the entry behind it.
-        var ahead = centre.add(normal.scale(-.075));
         int axis = outward.getAxis().ordinal();
-        int boundary =
-                outward.getAxisDirection() == Direction.AxisDirection.POSITIVE
-                        ? (int) Math.ceil(ahead.get(outward.getAxis()))
-                        : (int) Math.floor(ahead.get(outward.getAxis())) - 1;
-        var cell =
-                new BlockPos(
-                        axis == 0 ? boundary : (int) Math.floor(centre.x),
-                        axis == 1 ? boundary : (int) Math.floor(centre.y),
-                        axis == 2 ? boundary : (int) Math.floor(centre.z));
+        var cell = leadCell(centre, outward);
         var first = cell;
         // Only clear cells belonging to this casting. An unrelated wall must remain an obstacle,
         // never become a long invisible jump to the first empty cell beyond it. The complete lead
@@ -305,6 +303,25 @@ public final class DataPorts {
     }
 
     /** A socket datum in world coordinates, for an owner whose local frame starts at {@code origin}. */
+    /**
+     * The first cell a cable enters a socket centred at {@code centre} facing {@code outward} by: the cell just beyond the gland's
+     * face. A gland may overlap its neighbouring pipe face, but an empty overhang cell must not put the entry behind it. A port
+     * steps on from here through its own casting's cells ({@link #create}).
+     */
+    public static BlockPos leadCell(Vec3 centre, Direction outward) {
+        var normal = Vec3.atLowerCornerOf(outward.getNormal());
+        var ahead = centre.add(normal.scale(-.075));
+        int axis = outward.getAxis().ordinal();
+        int boundary =
+                outward.getAxisDirection() == Direction.AxisDirection.POSITIVE
+                        ? (int) Math.ceil(ahead.get(outward.getAxis()))
+                        : (int) Math.floor(ahead.get(outward.getAxis())) - 1;
+        return new BlockPos(
+                axis == 0 ? boundary : (int) Math.floor(centre.x),
+                axis == 1 ? boundary : (int) Math.floor(centre.y),
+                axis == 2 ? boundary : (int) Math.floor(centre.z));
+    }
+
     public static Vec3 at(SocketGeometry.Socket socket, BlockPos origin) {
         return new Vec3(
                 socket.x() + origin.getX(), socket.y() + origin.getY(), socket.z() + origin.getZ());

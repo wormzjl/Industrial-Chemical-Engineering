@@ -30,6 +30,10 @@ public record SensorId(UUID instance, long number, Sensor.Kind kind) {
                     case ALARM -> "XA";
                     // An analyser transmitter (WP10): the pollution monitor's channels are labelled with it.
                     case ANALYSER -> "AT";
+                    // A power transmitter (ISA-5.1's J): a channel is labelled by its host, so this label is for completeness.
+                    case POWER -> "JT";
+                    // A composition sensor (brief 6): an analyser transmitter, ISA-5.1's A.
+                    case COMPOSITION -> "AT";
                 },
                 number);
     }

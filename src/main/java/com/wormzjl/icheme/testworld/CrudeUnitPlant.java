@@ -1197,14 +1197,18 @@ public final class CrudeUnitPlant {
             return true;
         }
 
-        /** A creative power source beside {@code vessel}'s terminal box, its burners' and fans' FE (as a player wires one). */
+        /**
+         * A creative power source beside {@code vessel}'s terminal box, its burners' and fans' FE (as a player wires one), never
+         * in the cells its data socket's cable enters by ({@link #dataLead}).
+         */
         public void power(Vessel vessel) {
             var cell = ShapeRasterizer.terminal(vessel.shape());
             if (cell == null) throw new IllegalStateException("The " + vessel.shape().kind() + " has no terminal box");
             var box = vessel.origin().offset(cell.x(), cell.y(), cell.z());
+            var lead = dataLead(vessel);
             for (var d : Direction.values()) {
                 var at = box.relative(d);
-                if (!plant.level.getBlockState(at).isAir() || plant.devices.contains(at) || plant.reserved.contains(at)) continue;
+                if (!plant.level.getBlockState(at).isAir() || plant.devices.contains(at) || plant.reserved.contains(at) || lead.contains(at)) continue;
                 plant.level.setBlock(at, ModBlocks.CREATIVE_POWER.get().defaultBlockState(), Block.UPDATE_ALL);
                 plant.devices.add(at);
                 return;
@@ -1216,6 +1220,26 @@ public final class CrudeUnitPlant {
                         : plant.level.getBlockState(at).getBlock().getDescriptionId());
             }
             throw new IllegalStateException("No room for power beside the " + vessel.shape().kind() + "'s terminal box at " + box.toShortString() + ":" + around);
+        }
+
+        /**
+         * The cells a cable enters {@code vessel}'s data socket by: its lead cell ({@code DataPorts.leadCell}) and, while that is a
+         * cell of its own shell, the cells beyond it, as a port steps through its own casting (at most 8). Empty for no socket.
+         */
+        static java.util.Set<BlockPos> dataLead(Vessel vessel) {
+            var socket = com.wormzjl.icheme.science.equipment.SocketGeometry.data(vessel.shape());
+            if (socket == null) return java.util.Set.of();
+            var outward = Direction.values()[socket.face()];
+            var shell = new java.util.HashSet<BlockPos>();
+            for (var c : ShapeRasterizer.layout(vessel.shape()).shell()) shell.add(vessel.origin().offset(c.x(), c.y(), c.z()));
+            var out = new java.util.HashSet<BlockPos>();
+            var at = com.wormzjl.icheme.runtime.control.DataPorts.leadCell(com.wormzjl.icheme.runtime.control.DataPorts.at(socket, vessel.origin()), outward);
+            for (int step = 0; step < 8; step++) {
+                out.add(at);
+                if (!shell.contains(at)) break;
+                at = at.relative(outward);
+            }
+            return out;
         }
 
         /** Every heater's coils fire to the tower's feed temperature (FIRING), once their registrations have applied. */

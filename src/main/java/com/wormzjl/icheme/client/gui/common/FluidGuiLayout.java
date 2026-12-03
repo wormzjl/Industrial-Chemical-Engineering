@@ -38,6 +38,16 @@ public final class FluidGuiLayout {
         for(int i=0;i<4;i++)slots.add(new Slot(keys+i*(KEY+6),KEY));
         return List.copyOf(slots);
     }
+    /**
+     * Back to console (control system brief 14, 6.3), a push key of text {@code textWidth} px wide on a screen {@code width} by
+     * {@code height}: in the footer row's free gap from {@code left} to {@code right} where it fits, right-aligned there; else on
+     * the row above, at the right (Copy keeps the left of that row).
+     */
+    public static Rect back(int width,int height,int left,int right,int textWidth){
+        int w=Math.max(60,textWidth+12);
+        if(right-left>=w)return new Rect(right-w,height-27,w,18);
+        return new Rect(width-10-w,height-47,w,18);
+    }
     /** Copy shares the secondary push slot unless Apply also needs it; then Copy sits on the row above. */
     public static Rect copy(int width,int height,boolean apply){
         if(apply)return new Rect(10,height-47,94,18);
@@ -57,8 +67,9 @@ public final class FluidGuiLayout {
         if(width<300)throw new IllegalArgumentException("Fluid GUI width below minimum");
         return Math.clamp(width*3/8,120,190);
     }
+    /** {@code count} tabs (at most 5: the DCS console's) sharing the width from x 10, each at most 130 wide. */
     public static List<Slot> tabs(int width,int count) {
-        if(width<300||count<1||count>4)throw new IllegalArgumentException("Invalid fluid tabs");
+        if(width<300||count<1||count>5)throw new IllegalArgumentException("Invalid fluid tabs");
         int size=Math.min(130,(width-20-6*(count-1))/count);var slots=new ArrayList<Slot>();
         for(int i=0;i<count;i++)slots.add(new Slot(10+i*(size+6),size));
         return List.copyOf(slots);

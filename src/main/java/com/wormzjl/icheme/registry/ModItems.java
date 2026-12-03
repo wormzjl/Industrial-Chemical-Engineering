@@ -65,6 +65,7 @@ public final class ModItems {
     public static final DeferredItem<net.minecraft.world.item.BlockItem> LOCAL_CONTROLLER=ITEMS.registerSimpleBlockItem(ModBlocks.LOCAL_CONTROLLER);
     public static final DeferredItem<net.minecraft.world.item.BlockItem> DCS=ITEMS.registerSimpleBlockItem(ModBlocks.DCS);
     public static final DeferredItem<net.minecraft.world.item.BlockItem> POLLUTION_MONITOR=ITEMS.registerSimpleBlockItem(ModBlocks.POLLUTION_MONITOR);
+    public static final DeferredItem<net.minecraft.world.item.BlockItem> DISPLAY_PANEL=ITEMS.registerSimpleBlockItem(ModBlocks.DISPLAY_PANEL);
     public static final DeferredItem<BlockItem> FLUID_RESERVOIR=ITEMS.registerSimpleBlockItem("fluid_reservoir",ModBlocks.FLUID_RESERVOIR);
     public static final DeferredItem<BlockItem> FLUID_PIPE=ITEMS.registerSimpleBlockItem("fluid_pipe",ModBlocks.FLUID_PIPE);
     public static final DeferredItem<PipelineFittingItem> FLUID_PUMP=fitting("fluid_pump",Instrument.Type.PUMP);
@@ -124,6 +125,8 @@ public final class ModItems {
     public static final DeferredItem<com.wormzjl.icheme.world.item.SensorItem> DIGITAL_LEVEL_METER=sensor("digital_level_meter",com.wormzjl.icheme.runtime.instrument.Sensor.Kind.LEVEL);
     /** A steam turbine's speed pickup (W3): mounted on its coupling guard, it works the turbine's governor valve. */
     public static final DeferredItem<com.wormzjl.icheme.world.item.SensorItem> SPEED_SENSOR=sensor("speed_sensor",com.wormzjl.icheme.runtime.instrument.Sensor.Kind.SPEED);
+    /** The composition sensor, an analyser (batch 2026-12-01-control-system, brief 6): a reservoir's sample tap or a straight pipe. */
+    public static final DeferredItem<com.wormzjl.icheme.world.item.SensorItem> COMPOSITION_SENSOR=sensor("composition_sensor",com.wormzjl.icheme.runtime.instrument.Sensor.Kind.COMPOSITION);
     private static DeferredItem<com.wormzjl.icheme.world.item.SensorItem> sensor(String name,com.wormzjl.icheme.runtime.instrument.Sensor.Kind kind){return ITEMS.registerItem(name,p->new com.wormzjl.icheme.world.item.SensorItem(p,kind));}
     public static final DeferredItem<com.wormzjl.icheme.world.item.LiquidLevelGaugeItem> LIQUID_LEVEL_GAUGE = ITEMS.registerItem("liquid_level_gauge", com.wormzjl.icheme.world.item.LiquidLevelGaugeItem::new);
     /** A drum's gas blanketing valve (batch 2026-11-11-gas-blanketing): fitted and removed as the tank's level gauge is. */

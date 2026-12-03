@@ -28,6 +28,8 @@ public final class FluidDeviceMenu extends AbstractContainerMenu {
     private final boolean debug;
     /** How far from {@code position} the player may stand: {@link #REACH} for a block, more for a drum, whose node is one of many cells. */
     private final double reach;
+    /** The reach the page has at the equipment (the server's menu only; the client's holds its reach): items move only within it. */
+    private final double near;
     private final ServerPlayer serverPlayer;
     private static long commandSequence;
     private long firstOwnRevision=-1,lastOwnRevision=-1,lastCommand;
@@ -46,8 +48,10 @@ public final class FluidDeviceMenu extends AbstractContainerMenu {
     /** A one-block device's menu: valid within {@link #REACH} of the block. */
     public FluidDeviceMenu(int id,Inventory inventory,BlockPos position,long identity,boolean debug){this(id,inventory,position,identity,debug,REACH);}
     /** A device's menu valid within {@code reach} of {@code position}: a drum's reach grows with its size. */
-    public FluidDeviceMenu(int id,Inventory inventory,BlockPos position,long identity,boolean debug,double reach) {
-        super(ModMenus.FLUID_DEVICE.get(),id);this.position=position.immutable();this.identity=identity;this.debug=debug;this.reach=reach;serverPlayer=inventory.player instanceof ServerPlayer p?p:null;
+    public FluidDeviceMenu(int id,Inventory inventory,BlockPos position,long identity,boolean debug,double reach){this(id,inventory,position,identity,debug,reach,reach);}
+    /** A device's menu valid within {@code reach} of {@code position}, {@code near} its reach at the equipment (brief 14, 6.1). */
+    public FluidDeviceMenu(int id,Inventory inventory,BlockPos position,long identity,boolean debug,double reach,double near) {
+        super(ModMenus.FLUID_DEVICE.get(),id);this.position=position.immutable();this.identity=identity;this.debug=debug;this.reach=reach;this.near=near;serverPlayer=inventory.player instanceof ServerPlayer p?p:null;
         // Subscribe first; the block sends cached data after openMenu finishes installing this menu.
         if(serverPlayer!=null&&serverPlayer.server.isSameThread())FluidWorldAuthority.find(serverPlayer.server).ifPresent(world->world.subscribe(this));
     }
@@ -56,6 +60,22 @@ public final class FluidDeviceMenu extends AbstractContainerMenu {
     public boolean debug(){return debug;}
     /** The reach of a one-block device. */
     public static final double REACH=8;
+    /** The reach the page has at the equipment. */
+    public double near(){return near;}
+    /**
+     * One reach rule for a page (batch 2026-12-01-control-system, brief 14, 6.1): it stays open while the player stands within
+     * its own reach {@code near} of the equipment, or within {@link #REACH} of where they stood, {@code distance} away, when it
+     * opened. A page opened by a click in the world so has at most {@link #REACH} more slack than its own reach.
+     */
+    public static double reach(double near,double distance){return Math.max(near,distance+REACH);}
+    /** {@link #reach(double,double)} for {@code player} opening the page of the equipment at {@code position}. */
+    public static double reach(double near,Player player,BlockPos position){return reach(near,Math.sqrt(player.distanceToSqr(position.getCenter())));}
+    /** Whether a player {@code distance} from the equipment stands at it, within {@code near}: only there do items move. */
+    public static boolean atEquipment(double near,double distance){return distance<=near;}
+    /** {@link #atEquipment(double,double)} for {@code player} on this menu. */
+    public boolean atEquipment(Player player){return atEquipment(near,Math.sqrt(player.distanceToSqr(position.getCenter())));}
+    /** The refusal of an item action beyond {@link #near}. */
+    public static final String AT_EQUIPMENT="Stand at the equipment to move items.";
     /** The server player this menu belongs to, or null on the client. */
     public ServerPlayer serverPlayer(){return serverPlayer;}
     public FluidNetwork.MenuData clientData(){return clientData;}

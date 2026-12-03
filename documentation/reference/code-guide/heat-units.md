@@ -37,7 +37,7 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 
 | Class | Role | Lines |
 |---|---|---|
-| [`runtime/fluid/HeatUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/HeatUnit.java) | A side's facts on its registration (`PhysicalFluidTopology.Device.heat`): `unit`, `side`, `area`, `partner`, `Control(mode, target, lowLimit, share)`, `transitJoule`, `fanCount` (at most `MAXIMUM_FANS`), the exchanger type (`withExchangerType`); `Mode` OFF, OUTLET_TEMPERATURE, DUTY, FIRING, RATIO, COLUMN; `FIRING` (the default firing control); `heatSide()` and `heatSide(fouling)` (the law at a deposit, [integrity.md](integrity.md)), `controller()`, `controllable()`, `lines()`, `pool()`, `fans()`, `burners()`, `kettleTubes` | 173 |
+| [`runtime/fluid/HeatUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/HeatUnit.java) | A side's facts on its registration (`PhysicalFluidTopology.Device.heat`): `unit`, `side`, `area`, `partner`, `Control(mode, target, lowLimit, share)`, `transitJoule`, `fanCount` (at most `MAXIMUM_FANS`), the exchanger type (`withExchangerType`); `Mode` OFF, OUTLET_TEMPERATURE, FIRING, RATIO, COLUMN; `FIRING` (the default firing control); `heatSide()` and `heatSide(fouling)` (the law at a deposit, [integrity.md](integrity.md)), `controller()`, `controllable()`, `lines()`, `pool()`, `fans()`, `burners()`, `kettleTubes` | 173 |
 | [`runtime/fluid/ExchangerCoupling`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ExchangerCoupling.java) | The coupling of sides across islands, on the coordinator's thread: `Coupled` (relay state per side, its booked spans, at most 64), `SideKind` EXCHANGER, RADIANT, CONVECTION; `coupledSides`, `partners`, `coupledThrough` (the fence), `reads`, `booked`, `moved`, `flushWakes`, `operations`, `settledTransit`, `owe`, `transitAsOf`; `WAKE_TEMPERATURE`, `WAKE_FLOW`, `WAKE_TRANSIT`, `KEEP_UNREAD_TICKS` | 413 |
 | [`runtime/fluid/HeatPresentation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/HeatPresentation.java) | Completes a side's `FluidView.Heat` where its view is built: the actuator (`FluidView.Heat.ACTUATORS`) and its effort, the controller's limit, every port of the unit with its stream, an exchanger's lines part by part | 310 |
 | `runtime/fluid/FluidWorldAuthority` (heat parts) | `placeUnit(sides, vessel)` and `removeUnit(ids)` (one ledger event each, the pair whole; `UnitSide`, `UnitVessel`); a fired heater's coil edit moves its partner in the same event; `Lines` (`Status` NOT_VALIDATED, CHECKED, UNMETERED, COMPLETE), `lines`, `operate`, `holdValves`; `controlStatus`, `linesStatus`; the transit loaded from and written to the facts ([runtime-saves.md](runtime-saves.md)) | |
@@ -110,7 +110,7 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
   | Mode | Sides | Controller | Actuator (effort 0 → 1) |
   |---|---|---|---|
   | OFF | controllable sides | none (MANUAL with a low limit) | the manual `share` holds |
-  | OUTLET_TEMPERATURE, DUTY | kettle tubes (both), air cooler (OUTLET_TEMPERATURE only); an exchanger side's through its fitted bypass (Thermal trim) | at `target` K or W | kettle tubes: bypass fully open → shut; air cooler: louvers shut → full fans, the set point solved in the step |
+  | OUTLET_TEMPERATURE | kettle tubes, air cooler; an exchanger side's through its fitted bypass (Thermal trim) | at `target` K | kettle tubes: bypass fully open → shut; air cooler: louvers shut → full fans, the set point solved in the step |
   | FIRING | fired heater coils only (required there) | none: the coil's own law | burners (`share`), set point `target` |
   | RATIO | exchanger sides only | none: the feed valve holds `target` × the other side's flow | the feed valve; holds nothing until the lines are complete |
   | COLUMN | read only: the player no longer sets it; it asks for no lines | — | — |
@@ -125,22 +125,24 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 
   RATIO keeps the side's bypass at its manual share. `HeatUnit` refuses a fired heater coil without a FIRING
   set point, FIRING outside a fired heater, and RATIO or a stored COLUMN outside an exchanger (or a kettle's tubes for COLUMN).
-  An exchanger side refuses OUTLET_TEMPERATURE and DUTY on its own (`HeatUnit.physicalBypassOnly`: "Operate the installed
-  bypass through Thermal trim."), and an air cooler refuses DUTY. An air cooler on OUTLET_TEMPERATURE holds its set point
+  No side holds a duty (owner, 2026-12-03: the mode is removed, no alias; a record naming `DUTY` is refused).
+  An exchanger side refuses OUTLET_TEMPERATURE on its own (`HeatUnit.physicalBypassOnly`: "Operate the installed
+  bypass through Thermal trim."). An air cooler on OUTLET_TEMPERATURE holds its set point
   inside the step: its heat is the cooling the target wants at the step's flow, inlet and outlet pressure, between the
   louvers shut and the most air, and its air share is read back from the booked heat after each step (`AirCooled.readBack`,
   `PassiveStepSolver.readBack`). A share within `VALVE_DEADBAND` of the standing one stands (`AirCooled.readsAs`), and the
   plan leaves a share read back under the same control standing (it seeds the step's start), so a steady cooler keeps
   its graph; it forecasts the share only for the first step under a new control. On a pure stream's plateau the target is a part condensed (`SetPointRamp`, band 0.25 K;
   a fired coil boiling a pure stream takes the same ramp): see [fluid-step.md](fluid-step.md), sides' booked heat.
-  Defaults: a new side is OFF; an air cooler's fans run (`share` 1); a fired heater fires to `HeatUnit.FIRING`'s set
+  Defaults: a new side is OFF; an air cooler's fans run (`share` 1, a fixed speed until the player applies an outlet set
+  point: its page shows On and the set point, and offers no fixed speed); a fired heater fires to `HeatUnit.FIRING`'s set
   point with its burners lit. A set point must lie inside the package's temperature envelope
   (`FluidDomain.requireInputTemperature`).
-- **Exchanger Thermal trim.** A new exchanger can be built with no bypass, a tube-side bypass or a shell-side bypass. A fitted station uses one metered valve on the exchanger inlet leg and another on the bypass leg. The feed and product flanges sit outside the split and mixer at the same level. The body nozzles retain their locations. `ExchangerPlantPorts` supplies the four role IDs and exposed faces to the constructor and the pipe tool. The loader requires the current direct-flow or two-valve layout. Each slice `couple` takes the share of the feed through the exchanger from the legs' own outflows as the slice starts (`ExchangerRelay.mixing`): s = (h_target − h_b)/(h_p − h_b), h_p the body's outlet, h_b the bypass valve's outflow, h_target the target on the feed's curve at the mixer's pressure (a duty: h_b + Q/F), clamped with the side's limit HIGHEST or LOWEST, the low limit holding the mix on a cooled side; the legs within 1 J/kg leave it standing. The region between the valves and the product tap holds no heat, so that mix is the product's at steady state; the mixer follows with the fittings' holdup. The station is a pair: the bypass leg regulates to its part of the slice-start feed and the exchanger leg stands open (a target at its connection's velocity cap), so the feed follows the line; a regulating leg that ended a slice short of its target with a forward flow (open, unable to pass more) hands the regulation over at the next slice, one shut at its lower stop keeps it, and a part of zero shuts its leg exactly (`PassiveStepSolver.paired`). That part is the regulating valve's mass target, the step's start and its fallback. On a target (an outlet temperature, a duty, or the low limit holding the mix) the step then holds the target itself: the regulating valve's row holds the streams arriving at the mixer on the target, `sum q_i (h_i − h_T) = 0`, or `Q_s = Q` for a duty, in place of its mass target ([fluid-step.md](fluid-step.md), `PassiveStepSolver.bypassRow`), so the fittings between the legs and the mixer, which hold the old fluid as the flows change, are inside what it holds; its target is read back from the flow it booked, so a steady plant keeps its graph. The row is formed only where the slice's share lies strictly inside 0 to 1 and the enthalpies of the mixer's connections flowing into it or not at all spread `MIX_AUTHORITY` (1 kJ/kg) or more (a duty's legs' outflows, both legs flowing forward); a target past a leg's reach stands at that valve's stop, and the side's limit reads it (HIGHEST with the bypass shut).
+- **Exchanger Thermal trim.** A new exchanger can be built with no bypass, a tube-side bypass or a shell-side bypass. A fitted station uses one metered valve on the exchanger inlet leg and another on the bypass leg. The feed and product flanges sit outside the split and mixer at the same level. The body nozzles retain their locations. `ExchangerPlantPorts` supplies the four role IDs and exposed faces to the constructor and the pipe tool. The loader requires the current direct-flow or two-valve layout. Each slice `couple` takes the share of the feed through the exchanger from the legs' own outflows as the slice starts (`ExchangerRelay.mixing`): s = (h_target − h_b)/(h_p − h_b), h_p the body's outlet, h_b the bypass valve's outflow, h_target the target on the feed's curve at the mixer's pressure, clamped with the side's limit HIGHEST or LOWEST, the low limit holding the mix on a cooled side; the legs within 1 J/kg leave it standing. The region between the valves and the product tap holds no heat, so that mix is the product's at steady state; the mixer follows with the fittings' holdup. The station is a pair: the bypass leg regulates to its part of the slice-start feed and the exchanger leg stands open (a target at its connection's velocity cap), so the feed follows the line; a regulating leg that ended a slice short of its target with a forward flow (open, unable to pass more) hands the regulation over at the next slice, one shut at its lower stop keeps it, and a part of zero shuts its leg exactly (`PassiveStepSolver.paired`). That part is the regulating valve's mass target, the step's start and its fallback. On a target (an outlet temperature, or the low limit holding the mix) the step then holds the target itself: the regulating valve's row holds the streams arriving at the mixer on the target, `sum q_i (h_i − h_T) = 0`, in place of its mass target ([fluid-step.md](fluid-step.md), `PassiveStepSolver.bypassRow`), so the fittings between the legs and the mixer, which hold the old fluid as the flows change, are inside what it holds; its target is read back from the flow it booked, so a steady plant keeps its graph. The row is formed only where the slice's share lies strictly inside 0 to 1 and the enthalpies of the mixer's connections flowing into it or not at all spread `MIX_AUTHORITY` (1 kJ/kg) or more; a target past a leg's reach stands at that valve's stop, and the side's limit reads it (HIGHEST with the bypass shut).
   The saved structure owns the pipe identities. `ExchangerTrim` binds the installed valves from the registry across unloaded chunks. `HeatUnit.trim` retains the Manual / Auto setting independently of the same side's ratio or column feed station. The controller allocates a total flow target to the two valves. The passage's wall and heat transfer use its actual through-flow. Missing or reversed branches leave the actual network in charge. The saved exchanger policy is explicit.
   The Overview gets all four plant tie-in readings from `FluidView.Exchanger` through scheduled publication. On the fitted side, the product card samples the mixed flow leaving the tee and the diagram also shows the body nozzle. The readings include both valve positions.
 
-- **The lines** (`FluidWorldAuthority.asked`, else `HeatUnit.lines`): OUTLET_TEMPERATURE or DUTY asks for a bypass (inlet
+- **The lines** (`FluidWorldAuthority.asked`, else `HeatUnit.lines`): OUTLET_TEMPERATURE asks for a bypass (inlet
   tee, control valve, outlet tee), RATIO for a feed valve and a flowmeter on the other side's feed, a side a column serves
   (`Lines.FEED`) for a feed valve and a flowmeter beyond it on the same feed (`<side>_feed_meter`). Check lines sends `fluid_check_lines`
   (`FluidNetwork.LinesPayload`); the exchanger is validated at the next server tick (`AssemblyService.validate`);
@@ -160,6 +162,19 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
   (`AssemblyService.metered`). Changing the type of lines a side needs drops its report (`AssemblyService.redesigned`);
   a served side's mode change does not.
   Data-bus topology changes recheck reports whose valves rely on a remote sensor.
+- **A controller's order over the trim** (control system brief 9; owner decision of 2026-12-02). An exchanger side has a
+  heat handle only where its bypass is fitted (`HeatUnit.fittedBypass`; `BuiltInHosts.heat`); the partner side and an
+  exchanger with no bypass offer none. A loop's order on that side (`HeatOrder`, never saved: target and value) takes the
+  trim's place in the operation: `operate` builds the `PhysicalBypass` with `trimControl` = `HeatOrder.trim` (the order's
+  target and value with the trim's own low limit and manual share 1 − share) in place of `trimController`, and a changed
+  order re-runs `operate` (`controlInputsChanged`), which wakes the island through `ExchangerCoupling.operations`. The
+  exchanger's own heat side never takes a controller from a plan (`ControlPlans.heatControl` keeps `controller()`, null);
+  a kettle's tubes and an air cooler take the order over their own control (`HeatOrder.over`, an outlet order equal to
+  the record the side's own OUTLET_TEMPERATURE gives). HEAT_EFFORT is `HeatControl`'s manual share: on a trim, the share
+  through the exchanger. With the order gone the trim's own controller stands again. A side a running column works (its
+  air condenser's fan sides, a served side's feed) or a side in RATIO is reserved (`FluidWorldAuthority.controlReserved`).
+  The fired heater has no handle: one would need a set point on `HeatUnit.Control` in FIRING read by `FiredHeaters` and
+  the burners' plans, and a reserve rule for a column's reboiler furnace.
 - **Status lines**, prefixed to the island's status in this order: the lines (`LINES NOT CHECKED: …`,
   `LINES NOT COMPLETE: n parts not in place; …`, `LINES NOT COMPLETE: the bypass (feed) valve needs its flowmeter to
   regulate; …`, `LINES COMPLETE: …`, with the fallback after `;`), then `LIMITED: the bypass is fully open` / `closed`,
@@ -206,6 +221,7 @@ The heat laws and their constants: [heat-exchangers.md](heat-exchangers.md). Her
 | The lines | `ExchangerBlueprint`, `ExchangerLines`, `AssemblyMatcher`, `lines`, `operate` | `ExchangerBlueprintTest`, `ExchangerChunkGameTests`, `ExchangerRestartReviewWorld` |
 | A running column's condenser and utilities | `ColumnOperation.heatRead`, `owe`; `ExchangerCoupling.owe` | `ColumnRunTest` ([column-run.md](column-run.md)) |
 | Facts, state | `HeatUnit`, `FluidFacts`, `FluidCheckpointCodec` | `FluidFactsCompatTest`, `FluidCheckpointCodecTest` |
+| A controller's order on a heat side (brief 9) | `HeatOrder`, `ControlPlans.heatControl`, `FluidWorldAuthority.trimControl` | `HeatOrderTest`, `HeatMoverLawTest`, `HeatMoverControlGameTests` |
 | What the screen receives and shows | `HeatPresentation`, `FluidView.Heat`, `HeatControlColumn`, `HeatDiagram` | `HeatPresentationTest`, `FluidPacketCodecTest`, `HeatControlColumnTest` (`aSideAColumnServesSetsNothingAndShowsTheFlowItsColumnSets`, `aKettlesTubesAColumnServesAreAReboilersUtility`), `HeatDiagramTest` |
 
 Review world (not a gate): `HeatExchangerReviewWorld.theHeatUnitsStandRunning` (namespace `icheme_review`, run by
@@ -230,4 +246,4 @@ studies: `tools/heat-exchanger-design/`.
 - Not built: the split-range pass valve, a LIMITED status for a saturated real valve, operating a valve outside the
   side's own island.
 
-**Snapshot:** `1da737731`, 2026-12-01.
+**Snapshot:** `c13ed3c79`, 2026-12-03.

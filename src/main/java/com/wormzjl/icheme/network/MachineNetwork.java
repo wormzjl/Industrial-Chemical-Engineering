@@ -51,7 +51,7 @@ public final class MachineNetwork {
     /** The highest speed share a variable drive or a turbine's governor takes, and the highest creative motor speed (rpm) and power limit (W). */
     public static final double MAXIMUM_SHARE = 1.1, MAXIMUM_RPM = 1e5, MAXIMUM_LIMIT = 1e9;
 
-    private static final Map<MinecraftServer, MachinePresentation<MachineMenu>> SERVERS = new IdentityHashMap<>();
+    private static final Map<MinecraftServer, MachinePresentation<MachineMenu, MachineView>> SERVERS = new IdentityHashMap<>();
 
     private MachineNetwork() {
     }
@@ -86,6 +86,8 @@ public final class MachineNetwork {
             b.writeDouble(f.delivered());
             b.writeDouble(f.health());
         }
+        b.writeBoolean(v.hostable());
+        b.writeUtf(v.holder(), MachineView.MAX_TEXT);
     }
 
     private static MachineView read(RegistryFriendlyByteBuf b) {
@@ -105,8 +107,10 @@ public final class MachineNetwork {
             var coupling = b.readBoolean() ? new MachineView.Coupling(b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble()) : null;
             var fuel = b.readBoolean() ? new MachineView.Fuel(b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(),
                     b.readDouble(), b.readBoolean(), b.readDouble(), b.readDouble(), b.readDouble()) : null;
+            boolean hostable = b.readBoolean();
+            String holder = b.readUtf(MachineView.MAX_TEXT);
             return new MachineView(unit, kind, status, speed, shaft, electric, perTick, settings, trip, rated, design, poles, variable, share, seconds, governor, ratio, steam, inlet, exhaust,
-                    coupling, fuel);
+                    coupling, fuel, hostable, holder);
         } catch (IllegalArgumentException invalid) {
             throw new DecoderException(invalid.getMessage());
         }
@@ -227,6 +231,8 @@ public final class MachineNetwork {
         registrar.playToServer(EditPayload.TYPE, EditPayload.STREAM_CODEC, MachineNetwork::edit);
         registrar.playToServer(OpenDriverPayload.TYPE, OpenDriverPayload.STREAM_CODEC, MachineNetwork::openDriver);
         registrar.playToServer(DatasheetPayload.TYPE, DatasheetPayload.STREAM_CODEC, MachineNetwork::datasheet);
+        // The substation's page (brief 18) joins this registrar: display only.
+        SubstationNetwork.register(registrar);
         registrar.playToClient(StatePayload.TYPE, StatePayload.STREAM_CODEC, (payload, context) -> {
             if (context.player().containerMenu instanceof MachineMenu menu && menu.containerId == payload.container())
                 menu.accept(payload.view(), payload.replies());
@@ -235,7 +241,7 @@ public final class MachineNetwork {
 
     // ---------------- the server's side ----------------
 
-    private static final MachinePresentation.Host<MachineMenu> HOST = new MachinePresentation.Host<>() {
+    private static final MachinePresentation.Host<MachineMenu, MachineView> HOST = new MachinePresentation.Host<>() {
         @Override
         public boolean valid(MachineMenu menu) {
             var player = menu.serverPlayer();
@@ -279,18 +285,22 @@ public final class MachineNetwork {
                 governor = name.isEmpty() ? at.toShortString() : name;
             }
         }
-        return MachineView.of(trains, unit, governor);
+        var view = MachineView.of(trains, unit, governor);
+        // Brief 8: whether it may hold its own controller now, and who holds its order.
+        return view == null ? null : view.control(world.controls().hostsController(unit), world.controls().holder(unit));
     }
 
-    private static MachinePresentation<MachineMenu> presentation(MinecraftServer server) {
+    private static MachinePresentation<MachineMenu, MachineView> presentation(MinecraftServer server) {
         return SERVERS.computeIfAbsent(server, s -> new MachinePresentation<>(HOST));
     }
 
     /**
      * Opens the page of the shaft part at {@code origin} (a structure's origin, or a creative motor's block), reachable from
-     * {@code reach} blocks; false when the trains hold no part there with a page. A deployer's fake player opens nothing.
+     * {@code near} blocks or from where the player stands (the one reach rule, brief 14, 6.1); false when the trains hold no part
+     * there with a page. A deployer's fake player opens nothing.
      */
-    public static boolean open(ServerPlayer player, BlockPos origin, double reach, boolean datasheet) {
+    public static boolean open(ServerPlayer player, BlockPos origin, double near, boolean datasheet) {
+        double reach = com.wormzjl.icheme.world.inventory.FluidDeviceMenu.reach(near, player, origin);
         var world = FluidWorldAuthority.find(player.server).orElse(null);
         if (world == null) return false;
         var level = player.serverLevel();
@@ -417,16 +427,25 @@ public final class MachineNetwork {
         var own = world.shafts().unitOfDevice(fluid.identity());
         var driver = own == null ? null : own.kind() == ShaftNetwork.Kind.STEAM_TURBINE ? own : world.shafts().driverOf(fluid.identity());
         if (driver == null) return;
-        var p = driver.position();
+        openUnit(player, driver);
+    }
+
+    /**
+     * Opens shaft part {@code unit}'s page where it stands (a driver's from its casing's page; a unit's from its own controller,
+     * brief 8): reachable from its structure's size, or from where the player stands; with a datasheet where it is a structure.
+     */
+    public static void openUnit(ServerPlayer player, ShaftUnit unit) {
+        var p = unit.position();
         var origin = new BlockPos(p.x(), p.y(), p.z());
         var level = player.serverLevel();
         if (!level.dimension().location().toString().equals(p.dimension()) || !level.isLoaded(origin)) return;
-        var vessel = EquipmentStructure.find(level, origin);
-        double reach = MachineMenu.REACH + (vessel == null ? 0 : Math.max(vessel.shape().sizeX(), Math.max(vessel.shape().sizeY(), vessel.shape().sizeZ())));
-        // The driver may stand away from the casing: its page is reachable from where the player stands.
-        reach = Math.max(reach, Math.sqrt(player.distanceToSqr(origin.getCenter())) + MachineMenu.REACH);
+        // Its structure through its shell at its shaft end: the origin may be no cell of it.
+        var shell = com.wormzjl.icheme.world.level.block.ShaftParts.shell(level, unit);
+        var vessel = shell == null ? null : new EquipmentStructure.Vessel(shell.origin(), shell.shape());
+        // The driver may stand away from the casing: open applies the one reach rule, so its page is reachable from where the player stands.
+        double near = MachineMenu.REACH + (vessel == null ? 0 : Math.max(vessel.shape().sizeX(), Math.max(vessel.shape().sizeY(), vessel.shape().sizeZ())));
         player.closeContainer();
-        open(player, origin, reach, vessel != null);
+        open(player, origin, near, vessel != null);
     }
 
     /** The page's Datasheet push button: the structure's datasheet replaces the page. */

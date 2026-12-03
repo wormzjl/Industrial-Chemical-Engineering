@@ -118,7 +118,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
     final com.wormzjl.icheme.runtime.instrument.InstrumentService instruments;
     private final com.wormzjl.icheme.runtime.control.ControlFacts controlFacts;
     private com.wormzjl.icheme.runtime.control.ControlService controls;
-    public com.wormzjl.icheme.runtime.control.ControlService controls(){owned();if(controls==null)controls=new com.wormzjl.icheme.runtime.control.ControlService(this,controlFacts);return controls;}
+    /** The control service, built at its first use; its scans at the decision points are wired here (control system, brief 4). */
+    public com.wormzjl.icheme.runtime.control.ControlService controls(){owned();if(controls==null){controls=new com.wormzjl.icheme.runtime.control.ControlService(this,controlFacts);
+        controls.owners(registry::owner);runtime.coordinator().controlDecisions(controls::decide);}return controls;}
     public com.wormzjl.icheme.runtime.instrument.InstrumentService instruments(){owned();return instruments;}
     boolean closed;
     private long lastDebugChat=Long.MIN_VALUE;
@@ -182,7 +184,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         runtime.coordinator().controls(g->controls().apply(g));
         instruments.reconcileLegacyValves();
         shafts=new ShaftTrains(topology,registry::owner,runtime.coordinator());runtime.coordinator().shafts(shafts);shafts.host(new ShaftHost());
-        electric=new ElectricStores(topology,registry::owner,runtime.coordinator(),()->new ElectricStores.Settings(IChemE.joulesPerFE(),IChemE.machinesNeedPower()));shafts.electric(electric);
+        electric=new ElectricStores(topology,registry::owner,runtime.coordinator(),()->new ElectricStores.Settings(IChemE.joulesPerFE(),IChemE.machinesNeedPower()));shafts.electric(electric);electric.designs(this::moverInForce);
         electric.supply(id->com.wormzjl.icheme.runtime.power.PowerNetwork.of(server).supplied(shafts.unit(id)));
         // A running column's members draw from their own stores and trains (W5 of batch 2026-11-10-column-failure-modes).
         columns.power(new ColumnPower(topology,electric,shafts));
@@ -242,8 +244,21 @@ public final class FluidWorldAuthority implements AutoCloseable {
         });
         // A control loop's planned column feed (W6.3): the control service's last cadence; the cycle takes it below the set rate.
         columns.feedPlans(unit->controls==null?Double.NaN:controls.columnFeed(unit));
+        // A control loop's planned column set points (brief 17): the control service's last cadence, read at the cycle.
+        columns.setPlans((unit,saved)->controls==null?null:controls.columnSetpoints(unit,saved));
+        // A converter's and a desalter's planned set points (brief 17): the control service's last cadence, read at their steps.
+        converters.controlPlans(new Converters.Plans(){
+            public double run(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.CONVERTER_RUN);}
+            public double rate(long id){var r=registrations().get(id);return r==null?Double.NaN:Converters.plannedRate(plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.CONVERTER_RATE),com.wormzjl.icheme.science.equipment.EquipmentShape.converterRate(r.spec().volume()));}
+        });
+        desalters.controlPlans(new DesalterCut.Plans(){
+            public double pressure(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.DESALTER_PRESSURE);}
+            public double interfaceHeight(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.DESALTER_INTERFACE);}
+            public double feed(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.DESALTER_FEED);}
+            public double ratio(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.DESALTER_RATIO);}
+        });
         health=new MachineHealth(topology,registry::owner,runtime.coordinator(),id->MachineHealth.tracked(topology.active().get(id))
-                || MachineHealth.turbineFuel(topology.active().get(id)) && shafts.primeMovers().gasTurbineFuel(id),id->{var r=topology.active().get(id);return r==null?null:r.device().control();},IChemE::wearSettings,IChemE::integritySettings);shafts.health(health);
+                || MachineHealth.turbineFuel(topology.active().get(id)) && shafts.primeMovers().gasTurbineFuel(id),this::moverInForce,IChemE::wearSettings,IChemE::integritySettings);shafts.health(health);
         // The walls of constructed equipment (batch 2026-11-16-fouling-corrosion, WP2): booked at the health's cadence.
         integrity=new Integrity(topology,registry::owner,runtime.coordinator(),health,IChemE::integritySettings,new IntegrityHost(corrosionStandards(catalog,model)));shafts.integrity(integrity);
         desalters.operation().integrity(integrity);
@@ -310,7 +325,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         data.setDirty();
     }
     public static void stop(MinecraftServer server){find(server).ifPresent(FluidWorldAuthority::close);}
-    public static void forget(MinecraftServer server){EARLY_CHUNKS.remove(server);com.wormzjl.icheme.network.AssemblyNetwork.forget(server);com.wormzjl.icheme.network.MachineNetwork.forget(server);var world=SERVERS.remove(server);if(world!=null)world.close();}
+    public static void forget(MinecraftServer server){EARLY_CHUNKS.remove(server);com.wormzjl.icheme.network.AssemblyNetwork.forget(server);com.wormzjl.icheme.network.MachineNetwork.forget(server);com.wormzjl.icheme.network.SubstationNetwork.forget(server);var world=SERVERS.remove(server);if(world!=null)world.close();}
     void owned(){if(!server.isSameThread())throw new IllegalStateException("Fluid authority requires the logical server thread");}
     /** Every island of this world solves on a model built from the same captured options, so the
      * configured trace cutoff is one value for every worker and every retained solver: a retained
@@ -822,6 +837,24 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public ShaftTrains shafts(){owned();return shafts;}
     /** The electric stores (W5): the FE ports' side and their views are reads and the FE protocol only. */
     public WorldTopologyLedger powerTopology(){owned();return topology;}
+    /**
+     * A substation's buffer unit (batch 2026-12-01-control-system, brief 18) at {@code origin}, rated {@code ratedPower} W: the
+     * unit at {@code from} (a refresh's old origin, or {@code origin} itself) keeps its identity and moves; with none a new
+     * one takes an identity. A fact only: its electric store follows at the stores' next sync, and nothing is solved.
+     */
+    public long placeBuffer(PhysicalFluidTopology.Position from,PhysicalFluidTopology.Position origin,double ratedPower) {
+        owned();var moved=topology.bufferAt(from);var there=topology.bufferAt(origin);
+        if(moved!=null&&there!=null&&there.id()!=moved.id())topology.forgetBuffer(there.id());
+        var held=moved!=null?moved:there;
+        var unit=held!=null?held.at(origin,ratedPower):new BufferUnit(topology.reserve(1),origin,ratedPower);
+        topology.buffer(unit);data.setDirty();return unit.id();
+    }
+    /** Forgets the substation's buffer unit at {@code origin} with its store's fact: its energy is lost with it (brief 18). */
+    public void removeBuffer(PhysicalFluidTopology.Position origin) {
+        owned();var held=topology.bufferAt(origin);
+        // Its data socket and channels leave with it, as a removed shaft unit's do (ShaftHost.removed).
+        if(held!=null){topology.forgetBuffer(held.id());controls().removeHost(held.id());data.setDirty();}
+    }
     /** A legacy cell's saved facts, including cells outside the active chunk set. */
     public net.minecraft.nbt.CompoundTag savedBlockEntity(String dimension, BlockPos pos) {
         owned();
@@ -915,7 +948,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         double rated=u.hopper()?u.maxRate():com.wormzjl.icheme.science.equipment.EquipmentShape.converterRate(r.spec().volume());
         return new FluidView.Converter(u.closed(),next.mode().name(),next.rate(),rated,next.deadband(),thresholds,converters.queued(id),
                 status==null?"":status.name(),converters.direction(id).name(),Double.isFinite(booked)?booked:0,alarms,u.fluid(),u.stored(),u.capacity(),u.forgeFill(),Double.isNaN(fill)?null:fill,litres,kmol,kg,
-                rule==null?"":rule.id(),reverse,ranges);
+                rule==null?"":rule.id(),reverse,ranges,u.hopper()?null:converters.heldMode(id),u.hopper()?null:converters.heldRate(id));
     }
     /** A rule's bound, null where it is open. */
     private static Double bound(double value){return Double.isFinite(value)?value:null;}
@@ -1487,6 +1520,10 @@ public final class FluidWorldAuthority implements AutoCloseable {
         owned();for(var u:topology.columns().values())if(u.master().equals(master))return u;
         return null;
     }
+    /** Column unit {@code unit}, or null (control system brief 17: a set point plan's saved set points). */
+    public @org.jetbrains.annotations.Nullable ColumnUnit columnUnit(long unit){owned();return topology.column(unit);}
+    /** The plan the controllers hold for host {@code host}'s set point of kind {@code kind} at the last cadence (brief 17: a converter's, a desalter's), NaN for none. */
+    private double plan(long host,com.wormzjl.icheme.runtime.control.ControlOutput.Kind kind){return controls==null?Double.NaN:controls.setPlan(host,kind);}
     /**
      * Starts the column {@code request} names (plan 4.1), one queued ledger event: every device inside its boundary valves
      * (reached from its nozzles' pipe blocks without crossing a valve) is held by its column unit, and a port stands inside
@@ -1622,6 +1659,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         var trays=shape==null?null:shape.trays();
         var point=trays==null?null:trays.operating();
         var view=columns.view(u.id(),topology.onlineTick(),point,shape==null?0:shape.diameter());
+        if(view!=null&&controls!=null)view=view.withHeld(controls.columnHeld(u.id(),u.setpoints()));
         return view==null||contentsAxis==null?view:view.withContents(columns.contents(u.id(),contentsAxis));
     }
 
@@ -1743,6 +1781,16 @@ public final class FluidWorldAuthority implements AutoCloseable {
         if(master!=null){var u=column(master);return u==null?0:u.id();}
         for(var u:topology.columns().values())if(u.running()){var s=u.station(com.wormzjl.icheme.science.plant.column.Port.FEED,0);if(s!=null&&s.valve()==output)return u.id();}
         return 0;
+    }
+    /** Whether {@code valve} is a running column's boundary valve, at any port: the column works it whatever its own law (brief 7). */
+    /** Whether a running column works shaft unit {@code unit}'s train: a pump of its members turns on it (brief 8). */
+    public boolean columnTrain(long unit){
+        owned();for(var c:topology.columns().values())if(c.running()){var m=c.members();for(long p:m.reflux())if(shafts.sameTrain(unit,p))return true;for(var pa:m.pumparounds())for(long p:pa)if(shafts.sameTrain(unit,p))return true;}
+        return false;
+    }
+    public boolean columnBoundary(long valve){
+        owned();for(var u:topology.columns().values())if(u.running())for(var s:u.stations())if(s.valve()==valve)return true;
+        return false;
     }
     /** The molar mass column unit {@code unit}'s feed inlet meters by, kg/mol, or NaN (W6.3). */
     public double columnFeedMolarMass(long unit){owned();return columns.feedMolarMass(unit);}
@@ -2042,13 +2090,25 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // a wiring change (ControlHosts.bindMotor, DataPorts.refresh): binding on chunk load and on unit creation would miss
         // both. It reads the ledger's shaft map (one copy, as before) without ShaftTrains.units()'s second copy, in the same
         // order; only the motors act. A motor-only index belongs with the ledger's shaft accessors (machines lane, B-M1).
-        // A creative motor is a data host too (part C of PUMP_SPEED_SHUT_VALVE_REVIEW.md): its socket stands on its block.
-        if(topology.onlineTick()%100==0) for(var motor:topology.shafts().values()) if(motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR||motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR) {
+        // A creative motor is a data host too (part C of PUMP_SPEED_SHUT_VALVE_REVIEW.md): its socket stands on its block. A
+        // motor's structure is reached through its shell at its shaft end (ShaftParts.shell): its origin may be no cell of it.
+        // A generator is bound the same way (control system brief 8): its data socket carries its electric power and its run and
+        // power handles.
+        if(topology.onlineTick()%100==0) for(var motor:topology.shafts().values()) if(motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR||motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR||motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.GENERATOR) {
             var motorLevel=server.getLevel(dimension(motor.position().dimension()));
             var pos=new BlockPos(motor.position().x(),motor.position().y(),motor.position().z());
-            if(motorLevel==null||!motorLevel.hasChunkAt(pos))continue;
-            if(motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR){var state=motorLevel.getBlockState(pos);if(state.getBlock() instanceof com.wormzjl.icheme.world.level.block.CreativeMotorBlock)controls().bindCreativeMotor(motorLevel,pos,state.getValue(com.wormzjl.icheme.world.level.block.CreativeMotorBlock.FACING),motor);}
-            else if(motorLevel.getBlockEntity(pos) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity cell)controls().bindMotor(cell,motor);
+            if(motorLevel==null)continue;
+            if(motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR){if(!motorLevel.hasChunkAt(pos))continue;var state=motorLevel.getBlockState(pos);if(state.getBlock() instanceof com.wormzjl.icheme.world.level.block.CreativeMotorBlock)controls().bindCreativeMotor(motorLevel,pos,state.getValue(com.wormzjl.icheme.world.level.block.CreativeMotorBlock.FACING),motor);}
+            else{var cell=com.wormzjl.icheme.world.level.block.ShaftParts.shell(motorLevel,motor);if(cell!=null)controls().bindMotor(cell,motor);}
+        }
+        // A loaded substation is bound the same way (control system brief 18): its data socket on its buffer unit, through the
+        // shell of its power terminal, a cell of its service case.
+        if(topology.onlineTick()%100==0) for(var buffer:topology.buffers().values()) {
+            var bufferLevel=server.getLevel(dimension(buffer.position().dimension()));var saved=topology.structure(buffer.position());
+            var terminal=saved==null?null:com.wormzjl.icheme.science.equipment.ShapeRasterizer.terminal(saved.shape());
+            if(bufferLevel==null||terminal==null)continue;
+            var pos=new BlockPos(buffer.position().x()+terminal.x(),buffer.position().y()+terminal.y(),buffer.position().z()+terminal.z());
+            if(bufferLevel.hasChunkAt(pos)&&bufferLevel.getBlockEntity(pos) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity cell)controls().bindSubstation(cell,buffer);
         }
         finishOperatorEvents();
         columnActions.tick(topology.onlineTick(), propertyHold != null);
@@ -2069,6 +2129,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         com.wormzjl.icheme.network.AssemblyNetwork.presentationTick(server, topology.onlineTick());
         // The machine pages' views (W7, reading A85): on the same 100-tick buckets, only to the open pages.
         com.wormzjl.icheme.network.MachineNetwork.presentationTick(server, topology.onlineTick());
+        // The substation pages' views (brief 18): the same buckets, after the electric stores' cadence of this tick. Reads only.
+        com.wormzjl.icheme.network.SubstationNetwork.presentationTick(server, topology.onlineTick());
         data.setDirty();
     }
     /** Attempted when a recovery is queued and on its retry deadline, never polled; delivery stays exactly-once. */
@@ -2114,6 +2176,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     private final Map<PhysicalFluidTopology.Position,ExchangerTrim.Owned> ownedTrim=new HashMap<>();
     private final Map<PhysicalFluidTopology.Position,ExchangerTrim.Owned> trimTies=new HashMap<>();
     private final Map<Long,ExchangerTrim> trimBranches=new HashMap<>();
+    /** The fitted sides whose bypass operate() found ready (branch available, feed and product tied): engine state, rebuilt each operate(). */
+    private final java.util.Set<Long> trimReady=new java.util.HashSet<>();
     private final Map<Long,Integer> exchangerPipeConnections=new HashMap<>();
 
     /** Owned station terminal markings and paired package pipe restrictions, including incomplete paired layouts. */
@@ -2246,7 +2310,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 case NONE->{}
             }
         });
-        trimBranches.clear();
+        trimBranches.clear();trimReady.clear();
         for(var built:ownedTrim.values()) {
             var shape=structure(built.origin()).shape();
             for(long id:com.wormzjl.icheme.world.level.block.EquipmentStructure.heatSides(this,built.origin(),shape)) {
@@ -2261,16 +2325,23 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 var feed=ExchangerTrim.tie(branch.feed(),branch.feedFace(),true,graph,registry.pipeViews(branch.feed()));
                 var product=ExchangerTrim.tie(branch.product(),branch.productFace(),false,graph,registry.pipeViews(branch.product()));
                 boolean ready=branch.available()&&feed!=null&&product!=null;
+                if(ready)trimReady.add(id);
                 if(feed!=null) {
                     long key=PhysicalFluidTopology.sideIdentity(id);
                     var bypass=new com.wormzjl.icheme.science.fluid.network.ExchangerRelay.PhysicalBypass(branch.valve(),
-                            ready?heat.trimController():null,feed.flow(),product==null?null:product.flow(),branch.exchangerValve());
+                            ready?trimControl(id,heat):null,feed.flow(),product==null?null:product.flow(),branch.exchangerValve());
                     next.put(key,com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Operation.withPhysicalBypass(next.get(key),bypass));
                 }
             }
         }
         runtime.coordinator().operations(next);
     }
+    /** Device {@code id}'s registered control as it stands in force: a controller's order over an in-line mover's (brief 9), else its own. */
+    com.wormzjl.icheme.science.fluid.network.FlowControl moverInForce(long id){var r=topology.active().get(id);if(r==null)return null;var order=controls==null?null:controls.moverOrder(id);return order==null?r.device().control():order.over(r.device().control());}
+    /** Whether fitted side {@code id}'s bypass was ready at the last operate() (control system brief 9): its trim, or a controller's order, works the valves. */
+    public boolean trimReady(long id){owned();return trimReady.contains(id);}
+    /** Fitted side {@code id}'s bypass controller: a controller's order where one holds the side (control system brief 9), else its own trim. */
+    private com.wormzjl.icheme.science.fluid.network.HeatControl trimControl(long id,HeatUnit heat){var order=controls==null?null:controls.heatOrder(id);return order==null?heat.trimController():order.trim(heat);}
     /** The status a side's lines add (W8), ending in " / ", or nothing for a side without lines. */
     String linesStatus(long id,HeatUnit heat) {
         var asked=asked(id);if(asked==com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE)return "";
@@ -2373,22 +2444,26 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** Marks a device for its next bucket (a test or tool asking for a refresh gets it on the engine's schedule). */
     public com.wormzjl.icheme.runtime.instrument.InstrumentHosts.Host instrumentHost(long id){owned();var r=registrations().get(id);if(r==null)return null;var p=r.device().position();var level=server.getLevel(dimension(p.dimension()));if(level==null)return null;var h=com.wormzjl.icheme.runtime.instrument.InstrumentHosts.at(level,new BlockPos(p.x(),p.y(),p.z()));return h!=null&&h.identity()==id?h:null;}
     public void controlInputsChanged(java.util.Collection<Long> devices){owned();runtime.coordinator().controlsMoved(devices.stream().map(registry::owner).filter(java.util.Objects::nonNull).distinct().toList());
-        for(long d:devices)if(topology.still(d)!=null)stills.replanned(d);}
+        boolean trim=false;for(long d:devices){if(topology.still(d)!=null)stills.replanned(d);shafts.ordered(d);var r=registrations().get(d);trim|=r!=null&&r.device().heat()!=null&&r.device().heat().fittedBypass();}
+        // A fitted bypass's order moved (brief 9): its valves' operation is planned again, which wakes the side's island.
+        if(trim)operate();}
     public boolean controlCoupled(long sensor,long output){owned();var a=registry.owner(sensor);return a!=null&&a.equals(registry.owner(output));}
     public boolean controlReserved(long output){
-        owned();var r=registrations().get(output);if(r==null)return false;
+        owned();var r=registrations().get(output);if(r==null){var u=shafts.unit(output);return u!=null&&(u.held()||columnTrain(output));}
         if(r.device().control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve valve
                 &&(valve.source().planned()||com.wormzjl.icheme.science.fluid.network.PortPlan.COLUMN_SENSOR.equals(valve.sensor())))return true;
         var heat=r.device().heat();if(heat!=null&&(heat.control().mode()==HeatUnit.Mode.RATIO||asked(output)==com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.FEED))return true;
+        // A running column's members (brief 9): its air condenser's fan sides, whose fan speed it sets, and its reflux and pumparound pumps.
+        for(var c:topology.columns().values())if(c.running()&&c.members().reserves(output))return true;
         for(var entry:lines.entrySet())if(entry.getValue().status()==Lines.Status.COMPLETE&&entry.getValue().valve()==output&&asked(entry.getKey())!=com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.NONE)return true;
         return false;
     }
-    /** A valve separated from a vessel by a single hydraulic path has an unambiguous inlet/outlet action. */
+    /** A valve, or a mover (brief 8: a casing's pump), separated from a vessel by a single hydraulic path has an unambiguous inlet/outlet action. */
     public com.wormzjl.icheme.runtime.control.ControlSettings.Action controlAction(long sensor,long output){
         owned();var owner=registry.owner(output);if(owner==null)return null;var graph=runtime.coordinator().observe(owner).graph();
         int source=-1;for(int n=0;n<graph.reservoirs().size();n++)if(graph.reservoirs().get(n).id()==sensor)source=n;
         if(source<0)return null;
-        for(int e=0;e<graph.pipes().size();e++){var p=graph.pipes().get(e);if(!(p.control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve)||graph.reservoirs().get(p.first()).id()!=output)continue;
+        for(int e=0;e<graph.pipes().size();e++){var p=graph.pipes().get(e);if(!(p.control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve||p.control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.Mover)||graph.reservoirs().get(p.first()).id()!=output)continue;
             var seen=new java.util.BitSet();var queue=new java.util.ArrayDeque<Integer>();queue.add(p.first());seen.set(p.first());
             while(!queue.isEmpty()){int n=queue.removeFirst();for(int k=0;k<graph.pipes().size();k++)if(k!=e){var link=graph.pipes().get(k);int next=link.first()==n?link.second():link.second()==n?link.first():-1;if(next>=0&&!seen.get(next)){seen.set(next);queue.addLast(next);}}}
             if(seen.get(p.second()))return null;
@@ -2504,6 +2579,14 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** The status clause of a held registration beside a device's network: its position, as {@link #heldClause} writes it. */
     public static final String HELD_DEVICE="HELD DEVICE: ";
     public FluidView view(long id){owned();return views.view(id,new HashMap<>());}
+    /**
+     * {@link #view} for several devices over one shared island map, kept for the life of the returned function: devices of one
+     * island build its presentation once (control brief 23: a cadence's reads, an island with N read hosts built N times). A
+     * read of one tick's state: made new at each use and never kept across a tick.
+     */
+    public java.util.function.LongFunction<FluidView> viewer(){owned();var islands=new HashMap<Long,IslandCoordinator.Snapshot>();return id->{owned();return views.view(id,islands);};}
+    /** The view last published for device {@code id}'s page (cached at its presentation; brief 13's plant sheet reads its words), or null where none is. Builds nothing. */
+    public @org.jetbrains.annotations.Nullable FluidView publishedView(long id){owned();var data=publishedMenuData.get(id);return data==null?null:data.view();}
     /** Vessel {@code id}'s state and geometry as {@link #view} shows them, or null where it shows none, without building the view. */
     public @org.jetbrains.annotations.Nullable LevelRead levelRead(long id){owned();return views.levelRead(id);}
     /**
@@ -2530,6 +2613,16 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** Island {@code island} as a presentation reads it, on the world list (V2 stage 5): every view, display and wire vector
      * stays on the network package's whole list whatever the island carries. */
     IslandCoordinator.Snapshot presentation(long island){return onWorldList(island,runtime.coordinator().presentation(island));}
+    /** Device {@code device}'s island as last presented, or null where it lies in none: a DCS's plant sheet (batch 2026-12-01-control-system, brief 13). */
+    public IslandCoordinator.Snapshot presentedIsland(long device){owned();Long owner=registry.owner(device);return owner==null?null:presentation(owner);}
+    /** Device {@code device}'s island as it is stored, on its own list, or null where it lies in none: its graph's identities and
+     * pipe ends are the presented graph's ({@link #presentedIsland}), with nothing materialised or padded (brief 23: a DCS's
+     * plant-sheet key reads only these). */
+    public IslandCoordinator.Snapshot islandShape(long device){owned();Long owner=registry.owner(device);return owner==null?null:runtime.coordinator().observe(owner);}
+    /** Tank {@code tank}'s compiled pipes and the nozzle cell and outward face each meets it at (brief 13's plant sheet). */
+    public Map<Long,PhysicalFluidTopology.Contact> tankContacts(long tank){owned();return registry.tankContacts(tank);}
+    /** The compiled pipes device {@code device} lies on (brief 13: where a sensor on a pipe stands on the plant sheet). */
+    public List<Long> pipeIds(long device){owned();var out=new ArrayList<Long>();for(var v:registry.pipeViews(device))out.add(v.pipeId());return out;}
     private IslandCoordinator.Snapshot onWorldList(long island,IslandCoordinator.Snapshot snapshot){return IslandSets.presented(snapshot,runtime.coordinator().model(island),model);}
     /** {@code islands} caches island reads, so one bucket reads each island once however many of its devices it presents. */
     /**
@@ -2733,6 +2826,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     private final class ShaftHost implements ShaftTrains.Host {
         @Override public Set<Long> linked(long motor){return controls().connectedHosts(motor);}
         @Override public void removed(long id){controls().removeHost(id);}
+        @Override public DriveOrder order(long unit){return controls().order(unit);}
         @Override public void output(PhysicalFluidTopology.Position port,double rpm,double watts) {
             var level=server.getLevel(dimension(port.dimension()));if(level==null)return;
             var pos=new BlockPos(port.x(),port.y(),port.z());if(!level.hasChunkAt(pos))return;
@@ -2839,6 +2933,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // A phase hold has its own, rate-limited line with the full detail (phaseHeld); every other hold keeps this one.
         data.setDirty();var ids=new HashSet<Long>();for(var snapshot:changed){ids.add(snapshot.id());if(snapshot.status().startsWith("HELD")&&!snapshot.status().startsWith(com.wormzjl.icheme.runtime.ProcessSolveJobs.PHASE_HOLD)){IChemE.LOGGER.warn("fluid_island={} committed_tick={} status={}",snapshot.id(),snapshot.clock().committedTick(),snapshot.status());
             holdLine(snapshot.id(),snapshot.clock().committedTick(),snapshot.status());}}
+        // The controllers' mark only (control system, brief 4): the boxes on these islands scan at the next decision point.
+        if(controls!=null)controls.committed(ids);
         noticeUnsolvable(changed);
         // Only loaded devices are marked; their bucket presents them. A publication itself pushes nothing.
         for(long island:ids)for(long physical:registry.members(island))markDeviceAndExchangerPartner(physical);

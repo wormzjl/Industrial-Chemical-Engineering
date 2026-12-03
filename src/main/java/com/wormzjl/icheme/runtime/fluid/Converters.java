@@ -109,6 +109,21 @@ public final class Converters implements IslandCoordinator.Ports {
     }
     /** The Forge fluids' tags, without '#' (W3: the fluid registry's), for tag rules. */
     public void tags(Function<String,Set<String>> value){tags=Objects.requireNonNull(value);}
+    /** A control loop's plans for a converter (control system brief 17): its run (0 off, else its saved mode) and its most rate, L/s; NaN for none. */
+    public interface Plans{double run(long id);double rate(long id);}
+    private static final Plans NO_PLANS=new Plans(){public double run(long id){return Double.NaN;}public double rate(long id){return Double.NaN;}};
+    private Plans controlPlans=NO_PLANS;
+    public void controlPlans(Plans value){controlPlans=Objects.requireNonNull(value);}
+    /** The mode converter {@code u} acts in: its saved one, or OFF while a control loop runs it at 0 (brief 17). The saved mode does not change. */
+    private ConverterUnit.Mode mode(ConverterUnit u){return controlPlans.run(u.id())==0?ConverterUnit.Mode.OFF:u.mode();}
+    /** The most rate converter {@code u} converts at, L/s: a control loop's plan, else its saved one (brief 17). */
+    private double maxRate(ConverterUnit u){double p=controlPlans.rate(u.id());return p>=0?p:u.maxRate();}
+    /** The mode a control loop holds converter {@code id} in, by name, while a run plan stands (whatever its value: brief 17's line); null for none. */
+    public String heldMode(long id){var u=topology.converter(id);return u==null||Double.isNaN(controlPlans.run(id))?null:mode(u).name();}
+    /** The rate a control loop holds converter {@code id} at, L/s, while a rate plan stands; null for none. */
+    public Double heldRate(long id){double p=controlPlans.rate(id);return p>=0?p:null;}
+    /** A planned rate {@code planned} (m³/s, the handle's unit) as the most a converter of rated flow {@code rated} (L/s) takes: 0 to its rated flow; NaN for none. */
+    public static double plannedRate(double planned,double rated){return planned>=0?Math.min(planned*ConversionLaws.LITRES_PER_M3,Math.max(0,rated)):Double.NaN;}
     private void index(ConverterUnit u){if(u.drain()!=0)byPort.put(u.drain(),u.id());if(u.fill()!=0)byPort.put(u.fill(),u.id());}
 
     // ---------------- registration and settings (W3 calls these from the equipment structure) ----------------
@@ -237,9 +252,9 @@ public final class Converters implements IslandCoordinator.Ports {
         var u=topology.converter(id);if(u==null)return;topology.converter(u.withSettings(s.mode(),s.rate(),s.deadband()).withThresholds(s.thresholds()));moved.accept(id);
     }
     public ConverterUnit unit(long id){return topology.converter(id);}
-    public Status status(long id){var u=topology.converter(id);if(u==null)return null;return u.mode()==ConverterUnit.Mode.OFF?Status.OFF:status.getOrDefault(id,Status.IDLE);}
+    public Status status(long id){var u=topology.converter(id);if(u==null)return null;return mode(u)==ConverterUnit.Mode.OFF?Status.OFF:status.getOrDefault(id,Status.IDLE);}
     /** The direction converter {@code id}'s last plan converted in (state): NONE while it does not convert. */
-    public Direction direction(long id){var u=topology.converter(id);return u==null||u.mode()==ConverterUnit.Mode.OFF?Direction.NONE:direction.getOrDefault(id,Direction.NONE);}
+    public Direction direction(long id){var u=topology.converter(id);return u==null||mode(u)==ConverterUnit.Mode.OFF?Direction.NONE:direction.getOrDefault(id,Direction.NONE);}
     /** What converter {@code id} booked over its island's last span (state), per process second, positive to IChemE. */
     public Rate rate(long id){return rate.getOrDefault(id,Rate.NONE);}
 
@@ -379,7 +394,7 @@ public final class Converters implements IslandCoordinator.Ports {
         if(vessel<0||!(dt>0))s=Status.IDLE;
         else {
             var tank=graph.reservoirs().get(vessel);
-            switch(u.mode()) {
+            switch(mode(u)) {
                 case OFF->s=Status.OFF;
                 case TO_FORGE->direction=Direction.TO_FORGE;
                 case TO_ICHEME->direction=Direction.TO_ICHEME;
@@ -414,7 +429,7 @@ public final class Converters implements IslandCoordinator.Ports {
         if(room<LEAST_LITRES)return new Outcome(null,Status.DESTINATION_FULL);
         double heel=Math.max(LEAST_LITRES,HEEL*tank.inventory().volume()*ConversionLaws.LITRES_PER_M3),held=volume*ConversionLaws.LITRES_PER_M3-heel;
         if(held<LEAST_LITRES)return new Outcome(null,Status.SOURCE_EMPTY);
-        double litres=Math.min(Math.min(u.maxRate()*dt,room),held);
+        double litres=Math.min(Math.min(maxRate(u)*dt,room),held);
         if(!(litres>0))return new Outcome(null,Status.IDLE);
         double target=ConversionLaws.kilograms(litres,density)/dt;
         reserved.put(u.id(),new Reserved(ConversionLaws.litres(target*dt,density),slice.endTick()+RESERVATION_TICKS));
@@ -446,7 +461,7 @@ public final class Converters implements IslandCoordinator.Ports {
         // A liquid hopper has no vessel of its own: its generator gives into the line, which is never full (W4).
         var tank=graph.reservoirs().get(vessel);
         double free=u.hopper()?Double.POSITIVE_INFINITY:(tank.inventory().volume()-FluidThermodynamics.liquidStreamVolume(tank.state()))*ConversionLaws.LITRES_PER_M3;
-        double want=Math.min(u.maxRate()*dt,free);
+        double want=Math.min(maxRate(u)*dt,free);
         if(free<LEAST_LITRES)return new Outcome(null,Status.DESTINATION_FULL);
         // Whole mB out of the Forge tank into the account, enough for the slice.
         long take=Math.max(0,Math.min(u.stored(),(long)Math.ceil(want-u.account())));

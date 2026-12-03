@@ -150,6 +150,8 @@ final class StructureRegistration {
         return done;
     }
     private static boolean restoreBinding(ServerLevel level,Vessel vessel) {
+        // A substation's buffer unit (brief 18): restored on every load, a no-op when its unit stands.
+        if(vessel.shape().kind()==EquipmentShape.Kind.SUBSTATION)return FluidWorldAuthority.find(level.getServer()).map(world->{buffer(level,vessel,vessel.origin());return true;}).orElse(false);
         // A motor, generator or gearbox's shaft unit (W3); queued again on every load, a no-op when nothing changed.
         if(!vessel.shape().fluidDevice()){ShaftParts.structure(level,vessel.origin(),vessel.shape(),0);return true;}
         var world=FluidWorldAuthority.find(level.getServer()).orElse(null);if(world==null)return false;
@@ -422,6 +424,23 @@ final class StructureRegistration {
                 .ifPresent(record -> world.remove(record.device().id())));
     }
 
+
+    // ---------------- the electrical substation (batch 2026-12-01-control-system, brief 18) ----------------
+
+    /**
+     * A substation registers one buffer unit at its origin, rated its size: no fluid device, no island, no port. {@code from}:
+     * the origin it stood at before a refresh (or its own), whose unit keeps its identity and moves here. Its size is its
+     * rated power in kW, the most it takes in or gives out.
+     */
+    static void buffer(ServerLevel level, Vessel vessel, BlockPos from) {
+        FluidWorldAuthority.find(level.getServer()).ifPresent(world -> world.placeBuffer(Positions.of(level, from), Positions.of(level, vessel.origin()),
+                1000 * vessel.shape().diameter()));
+    }
+
+    /** A broken substation's buffer unit leaves with its store's fact: the energy it held is lost, as a broken motor's is. */
+    static void forgetBuffer(ServerLevel level, Vessel vessel) {
+        FluidWorldAuthority.find(level.getServer()).ifPresent(world -> world.removeBuffer(Positions.of(level, vessel.origin())));
+    }
 
     // ---------------- the fluid converter (batch 2026-11-12-fluid-conversion, W3) ----------------
 

@@ -126,6 +126,11 @@ public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean r
         }
         /** Pumparound {@code j}'s pumps, or none. */
         public List<Long> pumparound(int j){return j>=0&&j<pumparounds.size()?pumparounds.get(j):List.of();}
+        /**
+         * Whether device {@code id} is a member (control system brief 9): a running column sets its fan sides' fan speed and its
+         * pumps' flows, so no controller of their own or a box's may work them (OUTPUT RESERVED, {@code FluidWorldAuthority.controlReserved}).
+         */
+        public boolean reserves(long id){return all().contains(id);}
         /** Every member, the fans first. */
         public List<Long> all(){var out=new java.util.ArrayList<>(fans);out.addAll(reflux);for(var p:pumparounds)out.addAll(p);return out;}
         public boolean none(){return all().isEmpty();}

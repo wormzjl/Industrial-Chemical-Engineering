@@ -47,7 +47,15 @@ stretched once over the face the design places them on (wrap off; their relief l
   rim, two pressed stiffener channels, a bolt row along the rim.
 - generator_grille: an alternator's round air-inlet grille on its non-drive end, stretched once: a rim, louvre blades,
   the hub's plain disc.
-- intake_screen (bare only): a water intake's wedge-wire screen. Vertical bars with dark slots, two hoop bands."""
+- intake_screen (bare only): a water intake's wedge-wire screen. Vertical bars with dark slots, two hoop bands.
+
+The electrical substation's (batch 2026-12-01-control-system, SUBSTATION_LOOK_REVIEW.md):
+- porcelain (tiled, unpainted): a bushing's or a post insulator's brown glazed porcelain. Small sheds round it, 125 mm
+  apart.
+- battery_door: a battery cabinet's front, stretched once. Two leaves, three hinges each, two full-height lock bars with
+  their handles, a label plate on each leaf, a vent strip at the foot.
+- switchgear_panel: a switchgear cubicle's front, stretched once. The relay compartment's door with its window, three
+  lamps and a selector; the breaker compartment's door with its viewing window, the mimic bar and the racking port."""
 import math
 from pathlib import Path
 import sys
@@ -64,6 +72,8 @@ STEEL = lab_finish(.47, 230)      # ReflectionClass.STEEL
 GREY = (NEUTRAL,) * 3
 BARE = (124.1, 130.1, 136.1)      # equipment_machine's mean: the line devices' unpainted parts
 SCREEN = (160.0, 165.0, 170.0)    # stainless wedge wire
+PORCELAIN = (112.0, 64.0, 42.0)   # brown glazed porcelain
+GLAZE = lab_finish(.2, 13)
 
 
 def grey(v):
@@ -351,6 +361,61 @@ def generator_grille():
     return f, False
 
 
+def porcelain():
+    """Brown glazed porcelain, tiled: a small shed every 125 mm up the part (a ramp out to its rim, its underside in shadow)."""
+    f = Face(N, N, PORCELAIN, GLAZE, 401, grain=2.0)
+    for y in range(N):
+        for x in range(N):
+            t = (y + .5) % 8 / 8
+            f.height[y][x] = 10.0 * t if t < .75 else 10.0 * (1 - t) * 3
+            f.base[y][x] = tuple(c * (1.08 - .3 * max(0, t - .7) / .3) for c in PORCELAIN)
+    return f, True
+
+
+def battery_door():
+    """Stretched once over a battery cabinet's front (0.9 m by 2 m): two leaves in their frame gap, three hinges on each
+    outer edge, two full-height lock bars with their handles at the meeting stiles, a label plate on each leaf, a vent strip
+    at the foot."""
+    f = Face(N, N, GREY, PAINT, 403, grain=2.5)
+    f.rect(2, 2, 62, 62, -1.2, grey(150), None, 1.0, .4)         # the frame gap
+    for x0, x1 in ((3, 31.4), (32.6, 61)):
+        f.rect(x0, 3, x1, 61, 1.6, GREY, None, 1.0, .8)          # a leaf
+        f.rect(x0 + 4, 7, x1 - 6, 44, 2.6, None, None, 1.5, 1.6)  # its pressed panel
+        f.rect(x0 + 7, 10, x1 - 9, 15, 3.2, grey(246), None, .5, .4)   # its label plate
+        for k in range(4):                                       # the vent strip at the foot
+            y = 48 + 2.8 * k
+            f.rect(x0 + 4, y, x1 - 6, y + 1.3, -2.5, grey(150), None, 0, .4)
+            f.rect(x0 + 4, y + 1.3, x1 - 6, y + 2.3, 1.8, None, None, 0, .4)
+    for x in (4.2, 59.8):
+        for y in (8, 30, 52): hinge(f, x, y, y + 5, 1.6)
+    for x in (28.6, 35.4):                                       # the lock bars and their handles
+        f.rect(x - .9, 4, x + .9, 60, 4.5, grey(206), None, .8, .6)
+        f.rect(x - 1.6, 29, x + 1.6, 36, 7.0, grey(190), None, 1.2, .8)
+    return f, False
+
+
+def switchgear_panel():
+    """Stretched once over a switchgear cubicle's front: the relay compartment's door (a dark window, three lamps, a
+    selector) over the breaker compartment's door (a viewing window, the mimic bar with its switch, the racking port, a
+    handle)."""
+    f = Face(N, N, GREY, PAINT, 405, grain=2.5)
+    f.rect(2, 2, 62, 62, -1.2, grey(150), None, 1.0, .4)         # the frame gap
+    f.rect(3, 3, 61, 21, 1.6, GREY, None, 1.0, .8)               # the relay compartment's door
+    f.rect(8, 6, 30, 17, -.8, grey(70), STEEL, .8, .5)           # the relay's window
+    for k in range(3): f.disc(38 + 6 * k, 9, 1.8, 3.4, grey(120 + 40 * k), None, .6)   # the lamps
+    f.disc(44, 16, 2.4, 3.8, grey(96), None, .8)                 # the selector
+    f.rect(43.4, 13.2, 44.6, 16, 5.0, grey(210), None, 0, .3)
+    f.rect(3, 23, 61, 61, 1.6, GREY, None, 1.0, .8)              # the breaker compartment's door
+    f.rect(8, 27, 26, 37, -.8, grey(70), STEEL, .8, .5)          # its viewing window
+    f.rect(36, 26, 37.6, 52, 2.8, grey(120), None, 0, .4)        # the mimic bar
+    f.rect(33, 36, 40.6, 42, 3.4, grey(120), None, .6, .4)       # its switch
+    f.disc(17, 47, 3.0, -1.6, grey(90), None, .8)                # the racking port
+    f.rect(52, 36, 55, 50, 5.5, grey(196), None, 1.2, .8)        # the handle
+    hinge(f, 5.4, 6, 12, 1.6); hinge(f, 5.4, 28, 36, 1.6); hinge(f, 5.4, 48, 56, 1.6)
+    f.rect(8, 54, 30, 58, 2.9, grey(244), None, .5, .4)          # the nameplate
+    return f, False
+
+
 def intake_screen():
     f = Face(N, N, SCREEN, STEEL, 383, grain=3.0)
     for y in range(N):
@@ -388,6 +453,9 @@ SPRITES = {
     "generator_box": (generator_box, NEUTRAL, False, (31.0, 31.0)),
     "generator_grille": (generator_grille, NEUTRAL, False, (20.0, 20.0)),
     "intake_screen": (intake_screen, None, False),
+    "porcelain": (porcelain, None, False),
+    "battery_door": (battery_door, NEUTRAL, False, (14.0, 32.0)),
+    "switchgear_panel": (switchgear_panel, NEUTRAL, False, (14.0, 23.0)),
 }
 
 

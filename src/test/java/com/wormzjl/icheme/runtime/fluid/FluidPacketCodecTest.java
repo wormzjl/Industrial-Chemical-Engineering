@@ -180,6 +180,12 @@ class FluidPacketCodecTest {
             var packet=new FluidNetwork.LivePayload(3,9,json);FluidNetwork.LivePayload.STREAM_CODEC.encode(buffer,packet);
             var decoded=FluidNetwork.LivePayload.STREAM_CODEC.decode(buffer);
             var joined=FluidNetwork.MenuData.of(data.staticData(4),FluidNetwork.decodeLive(decoded.json()));assertEquals(tank,joined.view().tank());
+            // Brief 17: what a controller holds of a desalter, each set point the value in force or null; nothing held is null.
+            var heldTank=tank.withHeld(FluidView.DesalterHeld.of(1_421_000.0,null,null,.05));
+            var held=new FluidNetwork.MenuData(TopologyCompiler.Kind.RESERVOIR,view.withTank(heldTank),base.controls(),base.components(),List.of(),"",base.materialNames(),base.molecularWeights());
+            assertEquals(heldTank,FluidNetwork.decodeLive(gson.toJson(live(held))).view().tank());
+            assertNull(FluidView.DesalterHeld.of(null,null,null,null));
+            assertThrows(IllegalArgumentException.class,()->new FluidView.DesalterHeld(-1.0,null,null,null));
             var missing=com.google.gson.JsonParser.parseString(json).getAsJsonObject();missing.getAsJsonObject("view").getAsJsonObject("tank").remove("capacity");
             var rejected=assertThrows(RuntimeException.class,()->FluidNetwork.decodeLive(missing.toString()));
             assertTrue(FluidNetwork.reason(rejected).contains("Invalid tank presentation"));
@@ -366,7 +372,7 @@ class FluidPacketCodecTest {
     @Test void theProtocolIsFluidTwentyWithDistinctStaticAndLivePayloads() {
         // One protocol for every registrar since icheme-1 (codebase review P3-22); the fluid menu payloads were fluid-24.
         // icheme-2: the pollution map's payloads joined (WP9).
-        assertEquals("icheme-30",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
+        assertEquals("icheme-33",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
         var ids=java.util.Set.of(FluidNetwork.EditPayload.TYPE.id(),FluidNetwork.RecoverPayload.TYPE.id(),FluidNetwork.StaticPayload.TYPE.id(),FluidNetwork.LivePayload.TYPE.id());
         assertEquals(4,ids.size());
         var base=generatorMenu("");int count=base.components().size();
@@ -456,7 +462,7 @@ class FluidPacketCodecTest {
     /** W7: the machine page's view, edit and driver payloads round-trip; a view with a bad number is refused on read. */
     @Test void theMachinePayloadsRoundTripOnTheirOwnRegistrar() {
         // The machine payloads ride on the one protocol since icheme-1 (P3-22); they were machine-4. icheme-2 since WP9, icheme-3 since the fluid interfaces batch, icheme-5 since the material of construction (batch 2026-11-16-fouling-corrosion), icheme-27 since the solute readings (batch 2026-11-16-solute-reaction-system), icheme-29 since the Clean keys left (batch 2026-11-28-engine-equipment-tweaks), icheme-28 the port-lines batch's on its branch (a desalter's design and commands), icheme-30 the two together (main 0.37.3 merged into batch 2026-11-27-port-lines-and-desalter-unit).
-        assertEquals("icheme-30",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
+        assertEquals("icheme-33",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
         var settings=new ShaftUnit.Settings(true,com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_FLOW,.8,0,0);
         var view=new MachineView(7,com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR,"RUNNING",2950,24900,26700,534,settings,
                 com.wormzjl.icheme.science.machine.ShaftTrain.Trip.NONE,30000,2950,2,true,.72,370,"FV-101",0,2.9,40e5,4e5,null);
@@ -483,6 +489,11 @@ class FluidPacketCodecTest {
             com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.encode(buffer,copy);
             var back=com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.decode(buffer);
             assertTrue(Double.isNaN(back.view().storeShare())&&Double.isNaN(back.view().storeSeconds()));assertEquals(copy.replies(),back.replies());
+            // Brief 8: whether the part may hold its own controller now, and who holds its order, ride the view.
+            var held=new com.wormzjl.icheme.network.MachineNetwork.StatePayload(6,view.control(true,"LIC-0031"),List.of());
+            com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.encode(buffer,held);var heldBack=com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.decode(buffer);
+            assertEquals(held,heldBack);assertTrue(heldBack.view().hostable());assertEquals("LIC-0031",heldBack.view().holder());
+            assertFalse(view.hostable());assertEquals("",view.holder(),"the old form holds no controller");
             for(var v:new MachineView[]{coupling,unsent}){var p=new com.wormzjl.icheme.network.MachineNetwork.StatePayload(5,v,List.of());com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.encode(buffer,p);assertEquals(p,com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.decode(buffer));}
             com.wormzjl.icheme.network.MachineNetwork.EditPayload.STREAM_CODEC.encode(buffer,edit);assertEquals(edit,com.wormzjl.icheme.network.MachineNetwork.EditPayload.STREAM_CODEC.decode(buffer));
             com.wormzjl.icheme.network.MachineNetwork.OpenDriverPayload.STREAM_CODEC.encode(buffer,open);assertEquals(open,com.wormzjl.icheme.network.MachineNetwork.OpenDriverPayload.STREAM_CODEC.decode(buffer));
@@ -492,8 +503,23 @@ class FluidPacketCodecTest {
             for(int i=0;i<3;i++)buffer.writeDouble(0);
             buffer.writeBoolean(true);buffer.writeEnum(com.wormzjl.icheme.science.machine.ShaftTrain.Mode.SPEED);buffer.writeDouble(0);buffer.writeDouble(0);buffer.writeDouble(0);
             buffer.writeEnum(com.wormzjl.icheme.science.machine.ShaftTrain.Trip.NONE);buffer.writeDouble(0);buffer.writeDouble(0);buffer.writeVarInt(0);buffer.writeBoolean(false);
-            buffer.writeDouble(Double.NaN);buffer.writeDouble(Double.NaN);buffer.writeUtf("");buffer.writeDouble(0);for(int i=0;i<3;i++)buffer.writeDouble(Double.NaN);buffer.writeBoolean(false);buffer.writeVarInt(0);buffer.writeUtf("");
+            buffer.writeDouble(Double.NaN);buffer.writeDouble(Double.NaN);buffer.writeUtf("");buffer.writeDouble(0);for(int i=0;i<3;i++)buffer.writeDouble(Double.NaN);buffer.writeBoolean(false);buffer.writeVarInt(0);buffer.writeBoolean(false);buffer.writeUtf("");buffer.writeUtf("");
             assertThrows(io.netty.handler.codec.DecoderException.class,()->com.wormzjl.icheme.network.MachineNetwork.StatePayload.STREAM_CODEC.decode(buffer));
+        }finally{buffer.release();}
+    }
+
+    /** Brief 18: the substation page's view (SI) and its datasheet request round-trip; a view with a negative content is refused on read. */
+    @Test void theSubstationPayloadsRoundTrip() {
+        var state=new com.wormzjl.icheme.network.SubstationNetwork.StatePayload(4,new SubstationView(140,2.5e6,7.5e8,2.1e8,-1.25e6,false,false,true));
+        var datasheet=new com.wormzjl.icheme.network.SubstationNetwork.DatasheetPayload(4);
+        var buffer=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
+        try{
+            com.wormzjl.icheme.network.SubstationNetwork.StatePayload.STREAM_CODEC.encode(buffer,state);assertEquals(state,com.wormzjl.icheme.network.SubstationNetwork.StatePayload.STREAM_CODEC.decode(buffer));
+            com.wormzjl.icheme.network.SubstationNetwork.DatasheetPayload.STREAM_CODEC.encode(buffer,datasheet);assertEquals(datasheet,com.wormzjl.icheme.network.SubstationNetwork.DatasheetPayload.STREAM_CODEC.decode(buffer));
+            buffer.clear();
+            buffer.writeVarInt(4);buffer.writeLong(140);buffer.writeDouble(2.5e6);buffer.writeDouble(7.5e8);buffer.writeDouble(-1);buffer.writeDouble(0);
+            buffer.writeBoolean(false);buffer.writeBoolean(false);buffer.writeBoolean(false);
+            assertThrows(io.netty.handler.codec.DecoderException.class,()->com.wormzjl.icheme.network.SubstationNetwork.StatePayload.STREAM_CODEC.decode(buffer));
         }finally{buffer.release();}
     }
 
@@ -782,6 +808,12 @@ class FluidPacketCodecTest {
         assertEquals(converter,copy.view().converter());
         assertTrue(copy.view().converter().ranges().get(0).outside()==false&&new FluidView.Range("Water","MOLE",.99,null,.9).outside());
         assertNull(FluidNetwork.decodeLive(new Gson().toJson(live(base))).view().converter());
+        // Brief 17: a controller's run and rate plans in force, the rate at the saved one.
+        var held=new FluidView.Converter(false,"TO_FORGE",.8,1.57,.05,java.util.Arrays.asList(.9,null,null,.1),true,"CONVERTING","TO_FORGE",-.8,List.of("LEVEL HIGH"),
+                "minecraft:water",1500,1570,1500/1570.0,.4,628,0,640,"icheme:water_out",true,ranges,"OFF",.8);
+        var heldData=new FluidNetwork.MenuData(TopologyCompiler.Kind.RESERVOIR,base.view().withConverter(held),base.controls(),base.components(),base.presets(),"",base.materialNames(),base.molecularWeights());
+        assertEquals(held,FluidNetwork.decodeLive(new Gson().toJson(live(heldData))).view().converter());
+        assertNull(copy.view().converter().heldMode());assertNull(copy.view().converter().heldRate());
         assertThrows(IllegalArgumentException.class,()->new FluidView.Converter(false,"OFF",0,1,.05,java.util.Arrays.asList(1.5,null,null,null),false,"OFF","NONE",0,List.of(),"",0,0,0,null,0,0,0,"",false,List.of()));
         assertThrows(IllegalArgumentException.class,()->new FluidView.Range("x","MOLE",Double.NaN,null,null));
         var edit=new FluidNetwork.ConverterEditPayload(3,new BlockPos(1,64,2),42,ConverterUnit.Mode.BALANCE,2.5,.1,new double[]{.9,-1,-1,.05});

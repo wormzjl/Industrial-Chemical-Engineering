@@ -392,7 +392,7 @@ view after the event commits. [Wired control and FE power](wired-control-power.m
 | A boundary line's regulation | `PortPlan`, `PassiveStepSolver.ports` | `RegulatingValveHoldTest` ([fluid-step.md](fluid-step.md)) |
 | Probes, the live drop | `ColumnUnit.Probes`, `drop` | `ColumnProbeTest` (`theLiveDropIsTheSolvedOneAtTheTablesFeedAndItsDryPartGoesWithTheSquare`) |
 | Facts, shapes, the wire, the page | `ColumnFacts`, `ColumnUnit`, `OperationView`, `OperationColumn` | `FluidFactsCompatTest`, `EquipmentShapeCompatTest` (`equipmentGates`), `AssemblyNetworkCodecTest`, `AssemblyPresentationTest`, `OperationColumnTest` |
-| DCS and loops | `ColumnCommands`, `ControlLaw.column`, `ControlPlans.columnFeed`, `feedRate` | `ControlSystemTest`, `BuiltInInputsTest` |
+| DCS and loops | `ColumnCommands`, `HoldLaws.column`, `ControlPlans.columnFeed`, `feedRate` | `ControlSystemTest`, `BuiltInInputsTest` |
 | DCS Operation and commands with unloaded equipment | `ControlHosts`, `ControlService`, `ColumnStarts` | GameTest `ColumnOperationGameTests.aRestoredDcsRunsAnUnloadedColumnAndItsMembers` |
 | In the game | the whole run | GameTests `ColumnOperationGameTests` (`aColumnRunsInItsPlantStopsAndLeaves`, `aDcsListsStartsAppliesStopsAndSeesABlockedProduct`, `aMenuReadAdvancesNoIsland`) |
 

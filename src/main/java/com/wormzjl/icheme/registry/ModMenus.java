@@ -27,6 +27,8 @@ public final class ModMenus {
 
     /** A machine's own page (batch 2026-11-03-rotating-machinery, W7). */
     public static final DeferredHolder<MenuType<?>, MenuType<com.wormzjl.icheme.world.inventory.MachineMenu>> MACHINE = MENU_TYPES.register("machine", () -> IMenuTypeExtension.create(com.wormzjl.icheme.world.inventory.MachineMenu::new));
+    /** An electrical substation's own page (batch 2026-12-01-control-system, brief 18). */
+    public static final DeferredHolder<MenuType<?>, MenuType<com.wormzjl.icheme.world.inventory.SubstationMenu>> SUBSTATION = MENU_TYPES.register("substation", () -> IMenuTypeExtension.create(com.wormzjl.icheme.world.inventory.SubstationMenu::new));
 
     public static final DeferredHolder<MenuType<?>,MenuType<com.wormzjl.icheme.world.inventory.ControlPanelMenu>> CONTROL_PANEL=MENU_TYPES.register("control_panel",()->IMenuTypeExtension.create(com.wormzjl.icheme.world.inventory.ControlPanelMenu::new));
     // Batch 2026-11-15-fluid-interfaces, the alarm beacon (W9).

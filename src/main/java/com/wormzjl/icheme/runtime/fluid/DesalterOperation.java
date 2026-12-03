@@ -313,7 +313,7 @@ public final class DesalterOperation {
     private void cycle(Run r,long tick) {
         var reg=topology.active().get(r.unit);
         if(!DesalterCut.cut(reg))return;
-        var spec=reg.spec();var geometry=spec.geometry();double capacity=geometry.capacity(),set=spec.controlPressure(),C=time().seconds(CYCLE_TICKS);
+        var spec=reg.spec();var geometry=spec.geometry();double capacity=geometry.capacity(),set=cut.pressureSet(r.unit,spec),C=time().seconds(CYCLE_TICKS);
         var notices=new ArrayList<String>();for(var x:r.notices)if(x.startsWith(TABLE_REFUSED))notices.add(x);
         var c=cut.unit(r.unit).contents();
         double[] n=c.account().moles().clone();double energy=c.account().energy();var solids=c.solids();
@@ -377,7 +377,7 @@ public final class DesalterOperation {
             // after the take, the standing layer sat one cycle's water below the set, 0.0063 m³ of 1.047 on 1.25 kg/s of water
             // in, measured).
             double vw=phaseVolume(t,n,AQ),vo=phaseVolume(t,n,OIL),vg=phaseVolume(t,n,GAS),standing=phaseVolume(t,c.account().moles(),AQ);
-            double desired=geometry.volumeAt(spec.interfaceSet());
+            double desired=geometry.volumeAt(cut.interfaceSet(r.unit,spec));
             var before=r.sample;
             double previous=Double.NaN,elapsed=C,mean=0;
             if(before!=null&&before.tick()<tick){elapsed=time().seconds(tick-before.tick());previous=before.volume();mean=before.drawn()/elapsed;}

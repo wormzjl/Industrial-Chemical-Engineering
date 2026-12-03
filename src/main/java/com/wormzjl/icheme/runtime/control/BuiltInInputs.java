@@ -92,6 +92,10 @@ final class BuiltInInputs {
                             "HEAT:" + role.name(),
                             kind == EquipmentShape.Kind.EXCHANGER
                                     || kind == EquipmentShape.Kind.KETTLE);
+            // Each side's duty (brief 9): the heat it moves, whichever way, W; a heat side holds it by its own duty handle.
+            for (int i = 0; i < sides.size(); i++)
+                out.add(ControlInput.builtIn(host, binding.node(i), sides.get(i).side().name().toLowerCase(Locale.ROOT) + "_duty",
+                        Sensor.Kind.POWER, HEAT_DUTY));
             if (kind == EquipmentShape.Kind.KETTLE)
                 for (var role :
                         List.of(
@@ -152,16 +156,63 @@ final class BuiltInInputs {
             out.add(ControlInput.builtIn(host, binding.node(0), "pressure", Sensor.Kind.PRESSURE, "DESALTER:PRESSURE"));
             out.add(ControlInput.builtIn(host, binding.node(0), "interface", Sensor.Kind.LEVEL, "DESALTER:INTERFACE"));
             out.add(ControlInput.builtIn(host, binding.node(0), "temperature", Sensor.Kind.TEMPERATURE, "DESALTER:TEMPERATURE"));
+        } else if (kind == EquipmentShape.Kind.SUBSTATION) {
+            // A substation's charge (control system brief 18, 4.4): its store's content over its capacity, read from its buffer
+            // unit, the host.
+            out.add(ControlInput.builtIn(host, 0, "charge", Sensor.Kind.LEVEL, BUFFER_CHARGE));
         }
         if (kind.mover()
                 || kind == EquipmentShape.Kind.STEAM_TURBINE
                 || kind == EquipmentShape.Kind.MOTOR
-                || kind == EquipmentShape.Kind.GENERATOR)
+                || kind == EquipmentShape.Kind.GENERATOR) {
             out.add(
                     ControlInput.builtIn(
                             host, binding.node(0), "shaft_speed", Sensor.Kind.SPEED, "SPEED"));
+            // The shaft's power, W, read where the speed is (control system, brief 2; ShaftTrains.View): a driver (a motor, a
+            // steam turbine) gives its train's demand; a driven machine (a pump, a compressor, a generator) takes its own.
+            out.add(ControlInput.builtIn(host, binding.node(0), "shaft_power", Sensor.Kind.POWER, SHAFT_POWER));
+            // The train's demand, W: its driven machines' power over their efficiencies, the same on every part of the train.
+            out.add(ControlInput.builtIn(host, binding.node(0), "shaft_demand", Sensor.Kind.POWER, SHAFT_DEMAND));
+        }
         alarms(out, binding);
+        electric(out, binding);
         return List.copyOf(out);
+    }
+
+    /** The role of a machine's shaft power channel (W). */
+    /** A heat side's duty channel (brief 9): its view's heat, W, as a magnitude. */
+    static final String HEAT_DUTY = "HEAT:DUTY";
+    static final String SHAFT_POWER = "POWER:SHAFT";
+    /** The role of a machine's train demand channel (W). */
+    static final String SHAFT_DEMAND = "POWER:DEMAND";
+    /** The role of a unit's electric power channel (W). */
+    static final String ELECTRIC_POWER = "POWER:ELECTRIC";
+    /** The roles of the power channels start with this. */
+    static final String POWER = "POWER:";
+    /**
+     * The role of a substation's charge channel (brief 18): scaled as the other level channels, its value over its span is
+     * its fill and its second value the fill in %: the value is the content over the capacity, 0 to 1, over a span of 1.
+     */
+    static final String BUFFER_CHARGE = "BUFFER:CHARGE";
+
+    /**
+     * A powered unit's electric power channel (control system, brief 2), W, beside its no power alarm: a motor's draw and a
+     * generator's output (their shaft views); a fired heater's burners', an air cooler's fans', an induced tower's fans' and
+     * an electric still's draw (their stores, read as {@link #raised} finds them). A fired still's and a column's no power
+     * alarms have no store behind them (a column's stands for its members), so no channel.
+     */
+    private static void electric(List<ControlInput> out, Binding binding) {
+        var kind = binding.shape().kind();
+        long source;
+        if (HeatSides.burners(kind)) source = binding.node(HeatSides.of(binding.shape()).size());
+        else if (kind == EquipmentShape.Kind.AIR_COOLER || kind == EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER) source = binding.node(0);
+        // A fired still has no store: only an electric one's pot draws (ElectricStores.powered(StillUnit)).
+        else if (kind == EquipmentShape.Kind.BATCH_STILL && binding.shape().still().heater() == BatchStillOptions.Heater.ELECTRIC)
+            source = binding.node(0);
+        // A substation's net power to its circuit, positive when it discharges (brief 18): its buffer unit's store, the host's.
+        else if (kind == EquipmentShape.Kind.MOTOR || kind == EquipmentShape.Kind.GENERATOR || kind == EquipmentShape.Kind.SUBSTATION) source = 0;
+        else return;
+        out.add(ControlInput.builtIn(binding.host(), source, "electric_power", Sensor.Kind.POWER, ELECTRIC_POWER));
     }
 
     /**
@@ -179,6 +230,10 @@ final class BuiltInInputs {
             out.add(ControlInput.builtIn(binding.host(), binding.node(0), "alarm_no_power", Sensor.Kind.ALARM, "ALARM:NO_POWER"));
         else if (kind == EquipmentShape.Kind.MOTOR)
             out.add(ControlInput.builtIn(binding.host(), 0, "alarm_no_power", Sensor.Kind.ALARM, "ALARM:NO_POWER"));
+        // A substation's (brief 18), from its buffer unit's store, the host's.
+        else if (kind == EquipmentShape.Kind.SUBSTATION)
+            for (var alarm : com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.BUFFER)
+                out.add(ControlInput.builtIn(binding.host(), 0, "alarm_" + alarm.name().toLowerCase(Locale.ROOT), Sensor.Kind.ALARM, "ALARM:" + alarm.name()));
         else if (kind == EquipmentShape.Kind.BATCH_STILL)
             for (var alarm : com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.STILL)
                 out.add(ControlInput.builtIn(binding.host(), binding.node(0), "alarm_" + alarm.name().toLowerCase(Locale.ROOT), Sensor.Kind.ALARM, "ALARM:" + alarm.name()));
@@ -211,8 +266,9 @@ final class BuiltInInputs {
         if (world.registrations().containsKey(unit) && world.registrations().get(unit).device().stillPot()) return world.stills().alarms(unit).contains(alarm);
         if (world.registrations().containsKey(unit) && world.registrations().get(unit).device().chimney()) return world.chimneys().alarms(unit).contains(alarm);
         if (world.converters().unit(unit) != null) return world.converterAlarms(unit).contains(alarm);
-        if (alarm != com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.NO_POWER) return false;
         var view = world.electric().view(unit);
+        if (view != null && view.kind() == ElectricStores.Kind.BUFFER) return world.electric().bufferAlarms(unit).contains(alarm);
+        if (alarm != com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.NO_POWER) return false;
         return view != null && view.unpowered();
     }
 
@@ -258,6 +314,8 @@ final class BuiltInInputs {
         stream(out, host, host, "inlet", "MOVER:INLET", false);
         stream(out, host, host, "outlet", "MOVER:OUTLET", false);
         out.add(ControlInput.builtIn(host, host, "flow_rate", Sensor.Kind.FLOW, "MOVER:OUTLET"));
+        // An in-line mover's electric draw, W (control system, brief 2): its own store, keyed by its device.
+        out.add(ControlInput.builtIn(host, host, "electric_power", Sensor.Kind.POWER, ELECTRIC_POWER));
         return out;
     }
 
@@ -303,7 +361,9 @@ final class BuiltInInputs {
                 && !input.role().startsWith("STILL:")
                 && !input.role().equals("REFLUX")
                 && !input.role().startsWith("AIR:")
-                && !input.role().startsWith("PORT:");
+                && !input.role().startsWith("PORT:")
+                && !input.role().startsWith(POWER)
+                && !input.role().equals(BUFFER_CHARGE);
     }
 
     private static void stream(
@@ -329,7 +389,17 @@ final class BuiltInInputs {
             Binding binding,
             Map<Long, FluidView> views) {
         // A view this read already holds needs no world (the method reference would bind the world first).
-        var view = input.source() > 0 ? views.computeIfAbsent(input.source(), source -> world.view(source)) : null;
+        return read(input, world, binding, views, source -> world.view(source));
+    }
+
+    /** {@link #read} with the views it lacks built by {@code viewer} (a cadence's {@link FluidWorldAuthority#viewer}). */
+    static Sensor.Reading read(
+            ControlInput input,
+            FluidWorldAuthority world,
+            Binding binding,
+            Map<Long, FluidView> views,
+            java.util.function.LongFunction<FluidView> viewer) {
+        var view = input.source() > 0 ? views.computeIfAbsent(input.source(), viewer::apply) : null;
         long tick = view == null ? world.onlineTick() : view.committedTick();
         double value = 0, secondary = 0, span = 0;
         var quality = Instrument.Availability.UNAVAILABLE;
@@ -404,15 +474,29 @@ final class BuiltInInputs {
                 tick = world.onlineTick();
                 quality = Instrument.Availability.AVAILABLE;
             }
+        } else if (input.role().equals(BUFFER_CHARGE)) {
+            // Its content over its capacity, held at 1 when a lower time factor left it above a smaller capacity.
+            var store = world.electric().view(input.host());
+            if (store != null && store.capacity() > 0) {
+                value = Math.clamp(store.joules() / store.capacity(), 0, 1);
+                secondary = 100 * value;
+                span = 1;
+                tick = world.onlineTick();
+                quality = Instrument.Availability.AVAILABLE;
+            }
         } else if (input.role().equals("SPEED")) {
-            var unit = world.shafts().unit(input.host());
-            var drive = unit == null ? world.shafts().unitOfDevice(input.source()) : unit;
-            var state = drive == null ? null : world.shafts().view(drive.id());
+            var state = shaft(input, world);
             if (state != null) {
                 value = state.speed();
                 tick = world.onlineTick();
                 quality = Instrument.Availability.AVAILABLE;
             }
+        } else if (input.role().startsWith(POWER)) {
+            var shaft = shaft(input, world);
+            var store = input.role().equals(ELECTRIC_POWER) && !electricMachine(shaft)
+                    ? world.electric().view(input.source() > 0 ? input.source() : input.host())
+                    : null;
+            return power(input, shaft, store, world.onlineTick());
         } else if (input.role().startsWith("DESALTER:")) {
             if (view != null && view.tank() != null && view.state() != null && tick > 0) {
                 // Its three built-in channels; a role it does not publish gives no reading, as a port's unknown kind.
@@ -491,7 +575,13 @@ final class BuiltInInputs {
                 }
         } else {
             FluidView.Port port = null;
-            if (input.role().startsWith("HEAT:") && view != null && view.heat() != null)
+            if (input.role().equals(HEAT_DUTY)) {
+                // A side's duty (brief 9): the heat its last slice moved, whichever way.
+                if (view != null && view.heat() != null && tick > 0 && Double.isFinite(view.heat().heatWatt())) {
+                    value = Math.abs(view.heat().heatWatt());
+                    quality = Instrument.Availability.AVAILABLE;
+                }
+            } else if (input.role().startsWith("HEAT:") && view != null && view.heat() != null)
                 port = view.heat().port(input.role().substring(5));
             else if (input.role().startsWith("MOVER:"))
                 port = world.instrumentMoverPort(input.source(), input.role().endsWith("OUTLET"));
@@ -534,5 +624,37 @@ final class BuiltInInputs {
                 span,
                 tick,
                 quality);
+    }
+
+    /** The shaft part a speed or power channel reads: its host's shaft unit, else its source device's; null for none. */
+    private static ShaftTrains.View shaft(ControlInput input, FluidWorldAuthority world) {
+        var unit = world.shafts().unit(input.host());
+        var drive = unit == null ? world.shafts().unitOfDevice(input.source()) : unit;
+        return drive == null ? null : world.shafts().view(drive.id());
+    }
+
+    /** Whether {@code shaft} is a motor or a generator: its view carries its electric power. */
+    private static boolean electricMachine(ShaftTrains.View shaft) {
+        return shaft != null && (shaft.kind() == com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR
+                || shaft.kind() == com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.GENERATOR);
+    }
+
+    /**
+     * A power channel's reading, W, at online tick {@code tick}: {@code POWER:SHAFT} the shaft power {@code shaft} gives or
+     * takes, {@code POWER:DEMAND} its train's demand, {@code POWER:ELECTRIC} a motor's draw or a generator's output where
+     * {@code shaft} is one, else {@code store}'s power (drawn, or given). No view, or a value that is not finite: 0 and
+     * unavailable.
+     */
+    static Sensor.Reading power(ControlInput input, ShaftTrains.View shaft, ElectricStores.View store, long tick) {
+        double value = Double.NaN;
+        switch (input.role()) {
+            case SHAFT_POWER -> value = shaft == null ? Double.NaN : shaft.shaftPower();
+            case SHAFT_DEMAND -> value = shaft == null ? Double.NaN : shaft.demand();
+            case ELECTRIC_POWER -> value = electricMachine(shaft) ? shaft.electricPower() : store == null ? Double.NaN : store.power();
+            default -> {}
+        }
+        boolean available = Double.isFinite(value);
+        return new Sensor.Reading(input.instance(), input.kind(), input.channel(), available ? value : 0, 0, 0, Math.max(0, tick),
+                available ? Instrument.Availability.AVAILABLE : Instrument.Availability.UNAVAILABLE);
     }
 }

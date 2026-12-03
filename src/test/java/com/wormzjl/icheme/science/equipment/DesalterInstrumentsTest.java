@@ -57,7 +57,8 @@ class DesalterInstrumentsTest {
             checked++;
             var probes = EquipmentInstruments.of(shape).probes();
             assertTrue(probes.stream().allMatch(EquipmentInstruments.Probe::manual), shape.toString());
-            assertEquals(Set.of("pressure_top", "temperature_top", "level_body"), probes.stream().map(EquipmentInstruments.Probe::id).collect(Collectors.toSet()), shape.toString());
+            // With the composition sensor's sample tap (batch 2026-12-01-control-system; SampleTapTest holds its place).
+            assertEquals(Set.of("pressure_top", "temperature_top", "level_body", "sample_tap"), probes.stream().map(EquipmentInstruments.Probe::id).collect(Collectors.toSet()), shape.toString());
             assertFalse(InstrumentGeometry.sockets(shape).isEmpty(), shape.toString());
         }
         assertTrue(checked >= 6, "drums checked: " + checked);

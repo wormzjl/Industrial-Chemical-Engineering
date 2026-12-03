@@ -1,0 +1,303 @@
+package com.wormzjl.icheme.client;
+
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.platform.GlConst;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.VertexSorting;
+import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.client.gui.common.kit.Canvas;
+import com.wormzjl.icheme.client.gui.common.kit.GuiCanvas;
+import com.wormzjl.icheme.client.gui.common.kit.Measure;
+import com.wormzjl.icheme.client.gui.common.kit.PanelSkin;
+import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.Sprite;
+import com.wormzjl.icheme.client.gui.control.PlantOverlay;
+import com.wormzjl.icheme.client.gui.control.ProgramUnits;
+import com.wormzjl.icheme.client.gui.control.WallPainter;
+import com.wormzjl.icheme.client.gui.control.WallView;
+import com.wormzjl.icheme.client.gui.control.WallViews;
+import com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity;
+
+import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * The display walls' pictures (control system brief 20, section 4.3): one {@link TextureTarget} a wall whose view this client
+ * holds, {@code cols × 128} by {@code rows × 128} px, drawn by {@link WallPainter} through the game's {@code GuiGraphics} and
+ * font. A picture is drawn again only when a new view arrived, the client's units or language changed, the wall's size
+ * changed, or the blink phase flipped while an alarm is not acknowledged (1 s on, 1 s off: in the off phase a bubble or a
+ * readout of an alarm not acknowledged draws as an acknowledged one). The drawing runs at the start of a frame
+ * ({@code RenderFrameEvent.Pre}), outside the level's rendering, on the render thread; so do the targets' making and freeing.
+ */
+@EventBusSubscriber(modid = IChemE.MOD_ID, value = Dist.CLIENT)
+public final class DisplayWallTextures {
+    private DisplayWallTextures() {}
+
+    /** A wall's picture: the view it shows (the on phase's) and the hit list drawn with it. */
+    public record Picture(WallView view, List<WallPainter.Hit> hits) {}
+
+    /** One wall's target and what it was last drawn from. */
+    private static final class Entry {
+        final TextureTarget target;
+        final ResourceLocation location;
+        final int cols, rows;
+        long serial = -1;
+        String units = "", language = "";
+        boolean off, blinks;
+        @Nullable Picture picture;
+
+        Entry(BlockPos origin, int cols, int rows) {
+            this.cols = cols;
+            this.rows = rows;
+            target = new TextureTarget(cols * WallPainter.CELL, rows * WallPainter.CELL, false, Minecraft.ON_OSX);
+            target.setFilterMode(GlConst.GL_LINEAR);
+            // One fixed location an origin, registered again on a new target: RenderType.text keeps one render type a location.
+            location = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,
+                    String.format(Locale.ROOT, "display_wall/%d_%d_%d", origin.getX(), origin.getY(), origin.getZ()));
+            Minecraft.getInstance().getTextureManager().register(location, new Target(target));
+        }
+
+        void free() {
+            Minecraft.getInstance().getTextureManager().release(location);
+            target.destroyBuffers();
+        }
+    }
+
+    /** A target's colour texture under a resource location, so a render type can bind it; always linear, no mip levels. */
+    private static final class Target extends AbstractTexture {
+        private final TextureTarget target;
+
+        Target(TextureTarget target) {
+            this.target = target;
+        }
+
+        @Override
+        public int getId() {
+            return target.getColorTextureId();
+        }
+
+        @Override
+        public void setFilter(boolean blur, boolean mipmap) {
+            super.setFilter(true, false);
+        }
+
+        @Override
+        public void releaseId() {
+            // The target owns its texture: DisplayWallTextures frees it with the target.
+        }
+
+        @Override
+        public void load(ResourceManager manager) {
+        }
+    }
+
+    private static final Map<BlockPos, Entry> ENTRIES = new HashMap<>();
+
+    /** The picture of the wall at {@code origin}, null before its first view. */
+    public static @Nullable Picture picture(BlockPos origin) {
+        var e = ENTRIES.get(origin);
+        return e == null ? null : e.picture;
+    }
+
+    /** The texture of the wall at {@code origin}'s picture, null before its first view. */
+    public static @Nullable ResourceLocation texture(BlockPos origin) {
+        var e = ENTRIES.get(origin);
+        return e == null || e.picture == null ? null : e.location;
+    }
+
+    /** Frees the wall at {@code origin}'s target (render thread). */
+    public static void free(BlockPos origin) {
+        var e = ENTRIES.remove(origin);
+        if (e != null) e.free();
+    }
+
+    /** Frees every target (render thread): the level unloaded. */
+    public static void clear() {
+        for (var e : ENTRIES.values()) e.free();
+        ENTRIES.clear();
+    }
+
+    @SubscribeEvent
+    public static void frame(RenderFrameEvent.Pre event) {
+        var mc = Minecraft.getInstance();
+        if (mc.level == null) {
+            if (!ENTRIES.isEmpty()) clear();
+            return;
+        }
+        boolean off = Util.getMillis() / 1000 % 2 == 1;
+        String units = units().toString(), language = mc.getLanguageManager().getSelected();
+        for (var origin : new HashSet<>(ENTRIES.keySet())) if (DisplayWallViews.get(origin) == null) free(origin);
+        for (var origin : DisplayWallViews.origins()) {
+            if (!(mc.level.getBlockEntity(origin) instanceof DisplayPanelBlockEntity panel) || !panel.origin()) continue;
+            var received = DisplayWallViews.get(origin);
+            if (received == null) continue;
+            var e = ENTRIES.get(origin);
+            if (e != null && (e.cols != panel.cols() || e.rows != panel.rows())) {
+                free(origin);
+                e = null;
+            }
+            if (e == null) ENTRIES.put(origin, e = new Entry(origin, panel.cols(), panel.rows()));
+            if (e.serial == received.serial() && e.units.equals(units) && e.language.equals(language) && (!e.blinks || e.off == off)) continue;
+            var view = WallViews.of(received.view(), null, units(), DisplayWallTextures::tr);
+            e.serial = received.serial();
+            e.units = units;
+            e.language = language;
+            e.off = off;
+            e.blinks = blinks(view);
+            var hits = draw(e, e.blinks && off ? acknowledged(view) : view);
+            e.picture = new Picture(view, hits);
+        }
+    }
+
+    private static ProgramUnits units() {
+        return new ProgramUnits(ClientConfig.temperature(), ClientConfig.pressure(), ClientConfig.flowTime());
+    }
+
+    private static String tr(String key, Object... args) {
+        return Component.translatable("gui.icheme." + key, args).getString();
+    }
+
+    /** Whether something in {@code view} blinks: a bubble or a readout of an alarm not acknowledged. */
+    static boolean blinks(WallView view) {
+        for (var s : view.shown().values()) if (s.tone() == 2) return true;
+        for (var r : view.readouts()) if (r.tone() == 2) return true;
+        return false;
+    }
+
+    /** {@code view} with its bubbles and readouts of an alarm not acknowledged drawn as acknowledged ones: the blink's off phase. */
+    static WallView acknowledged(WallView view) {
+        var shown = new HashMap<String, PlantOverlay.Shown>();
+        for (var e : view.shown().entrySet())
+            shown.put(e.getKey(), e.getValue().tone() == 2 ? new PlantOverlay.Shown(e.getValue().value(), 3) : e.getValue());
+        var readouts = new java.util.ArrayList<WallView.Readout>();
+        for (var r : view.readouts())
+            readouts.add(r.tone() == 2 ? new WallView.Readout(r.key(), r.tag(), r.mode(), r.name(), r.value(), r.unit(), r.fraction(), 3) : r);
+        return new WallView(view.title(), view.layout(), view.plant(), shown, readouts, view.alarm(), view.alarms(), view.trends(), view.framed());
+    }
+
+    /**
+     * Draws {@code view} on {@code e}'s target: the target bound with its own viewport, an orthographic projection of its size
+     * as the GUI's, the painter through a {@code GuiGraphics} on the game font, then the main target and the projection back.
+     */
+    private static List<WallPainter.Hit> draw(Entry e, WallView view) {
+        var mc = Minecraft.getInstance();
+        int w = e.cols * WallPainter.CELL, h = e.rows * WallPainter.CELL;
+        var projection = new Matrix4f(RenderSystem.getProjectionMatrix());
+        var sorting = RenderSystem.getVertexSorting();
+        var modelView = RenderSystem.getModelViewStack();
+        e.target.setClearColor(0, 0, 0, 1);
+        e.target.clear(Minecraft.ON_OSX);
+        e.target.bindWrite(true);
+        RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0, w, h, 0, 1000, 21000), VertexSorting.ORTHOGRAPHIC_Z);
+        modelView.pushMatrix();
+        modelView.translation(0, 0, -11000);
+        RenderSystem.applyModelViewMatrix();
+        List<WallPainter.Hit> hits;
+        try {
+            var g = new GuiGraphics(mc, mc.renderBuffers().bufferSource());
+            var canvas = new TargetCanvas(new GuiCanvas(g, mc.font, 0, 0), g, h);
+            hits = WallPainter.paint(canvas, PanelSkin.DARK, view, e.cols, e.rows, DisplayWallTextures::tr);
+            g.flush();
+            canvas.done();
+        } finally {
+            modelView.popMatrix();
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.setProjectionMatrix(projection, sorting);
+            mc.getMainRenderTarget().bindWrite(true);
+        }
+        return hits;
+    }
+
+    /**
+     * The game's canvas on a target: draws at once (no batch), and clips with the GL scissor in the target's own px, since
+     * {@code GuiGraphics}' scissor works in the window's.
+     */
+    private static final class TargetCanvas implements Canvas {
+        private final Canvas c;
+        private final GuiGraphics g;
+        private final int height;
+        private final ArrayDeque<Rect> clips = new ArrayDeque<>();
+
+        TargetCanvas(Canvas c, GuiGraphics g, int height) {
+            this.c = c;
+            this.g = g;
+            this.height = height;
+        }
+
+        @Override
+        public Measure measure() {
+            return c.measure();
+        }
+
+        @Override
+        public void fill(int x0, int y0, int x1, int y1, int argb) {
+            c.fill(x0, y0, x1, y1, argb);
+        }
+
+        @Override
+        public void text(String text, int x, int y, int argb) {
+            c.text(text, x, y, argb);
+        }
+
+        @Override
+        public void text(String text, float x, float y, float scale, int argb) {
+            c.text(text, x, y, scale, argb);
+        }
+
+        @Override
+        public void sprite(Sprite sprite, float x0, float y0, float x1, float y1, int argb) {
+            c.sprite(sprite, x0, y0, x1, y1, argb);
+        }
+
+        @Override
+        public void clip(Rect area) {
+            var top = clips.peek();
+            if (top != null) {
+                int x0 = Math.max(top.x(), area.x()), y0 = Math.max(top.y(), area.y());
+                int x1 = Math.min(top.right(), area.right()), y1 = Math.min(top.bottom(), area.bottom());
+                area = new Rect(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0));
+            }
+            clips.push(area);
+            apply();
+        }
+
+        @Override
+        public void unclip() {
+            clips.poll();
+            apply();
+        }
+
+        private void apply() {
+            g.flush();
+            var top = clips.peek();
+            if (top == null) RenderSystem.disableScissor();
+            else RenderSystem.enableScissor(top.x(), height - top.bottom(), Math.max(0, top.w()), Math.max(0, top.h()));
+        }
+
+        void done() {
+            if (!clips.isEmpty()) {
+                clips.clear();
+                RenderSystem.disableScissor();
+            }
+        }
+    }
+}

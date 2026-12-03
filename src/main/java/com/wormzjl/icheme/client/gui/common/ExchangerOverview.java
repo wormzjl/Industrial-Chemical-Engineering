@@ -36,7 +36,7 @@ public final class ExchangerOverview {
     public record Stream(@Nullable Double feedFlow, @Nullable Double mixedKelvin) {}
 
     /** Selector and mode follow the draft. Bypass readings refer to the last accepted interval. */
-    public record Trim(Side side, boolean canEdit, boolean automatic, HeatUnit.Mode mode, @Nullable Double bypassFlow,
+    public record Trim(Side side, boolean canEdit, boolean automatic, @Nullable Double bypassFlow,
                        @Nullable Double bypassShare, @Nullable Double valvePosition, @Nullable String statusHint,
                        @Nullable Double exchangerValvePosition) {}
 
@@ -96,7 +96,6 @@ public final class ExchangerOverview {
         String manualHint = texts.get(KEY + "manual.hint");
         String autoHint = texts.get(KEY + "auto.hint");
         String outletHint = texts.get(KEY + "outlet_mode.hint");
-        String dutyHint = texts.get(KEY + "duty_mode.hint");
         var selector = new Column.Selector(title,
                 new Column.Button("trim:manual", texts.get(KEY + "manual"), trim.canEdit() && trim.automatic(), manualHint, !trim.automatic()),
                 new Column.Button("trim:auto", texts.get(KEY + "auto"), trim.canEdit() && !trim.automatic(), autoHint, trim.automatic()));
@@ -104,13 +103,7 @@ public final class ExchangerOverview {
         rows.add(selector);
         rows.add(new Column.Gap(4));
         if (trim.automatic()) {
-            boolean duty = trim.mode() == HeatUnit.Mode.DUTY;
-            rows.add(new Column.Buttons(List.of(
-                    new Column.Button("trim:outlet_temperature", texts.get(KEY + "outlet_mode"), trim.canEdit() && duty, outletHint, !duty),
-                    new Column.Button("trim:duty", texts.get("heat_target.duty"), trim.canEdit() && !duty, dutyHint, duty))));
-            rows.add(new Column.Gap(2));
-            rows.add(duty ? new Column.Field("trimDuty", texts.get(KEY + sideKey(trim.side(), "duty")), "kW", dutyHint)
-                    : new Column.Field("trimTemperature", texts.get(KEY + sideKey(trim.side(), "temperature")), temperature.symbol(), outletHint));
+            rows.add(new Column.Field("trimTemperature", texts.get(KEY + sideKey(trim.side(), "temperature")), temperature.symbol(), outletHint));
         } else {
             rows.add(new Column.Field("trimBypass", texts.get(KEY + sideKey(trim.side(), "share")), "%", manualHint));
         }

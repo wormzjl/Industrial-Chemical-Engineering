@@ -50,7 +50,7 @@ import java.util.Map;
  * <li>A large air cooler on 85 °C water at 2 bar, held at 80 °C by its fans (W5, W4).</li>
  * <li>A vertical fired heater raising 50 °C water at 10 bar to 200 °C steam through its convection then radiant coil, fed at
  * 0.6 kg/s by a pump between a 10 bar generator and a 10 bar void (W6).</li>
- * <li>A kettle of a 1 m bundle: 150 °C water at 6 bar through its tubes into 5 bar at a 0.5 MW duty; its shell fed with 99 °C
+ * <li>A kettle of a 1 m bundle: 150 °C water at 6 bar through its tubes into 5 bar, held at a 120 °C tube outlet; its shell fed with 99 °C
  * water from a generator at the atmosphere standing 1 m over the shell's floor, so the level settles there, as on a feed
  * drum's head; its vapour out to the atmosphere through a 0.15 m line (W7).</li>
  * </ol>
@@ -178,7 +178,7 @@ public final class HeatExchangerReviewWorld {
             editHeat(paired, HeatSides.Side.SHELL, heat -> heat.withTrim(trim));
             control(cooler, HeatSides.Side.PROCESS, new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 353.15, 0, 1));
             control(heater, HeatSides.Side.CONVECTION, new HeatUnit.Control(HeatUnit.Mode.FIRING, 473.15, 0, 1));
-            control(kettle, HeatSides.Side.TUBE, new HeatUnit.Control(HeatUnit.Mode.DUTY, 500_000, 0, 0));
+            control(kettle, HeatSides.Side.TUBE, new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 393.15, 0, 0));
             for (var v : List.of(plain, paired, cooler, heater, kettle)) {
                 var ids = EquipmentStructure.sideIdentities(plant.level, v);
                 var sides = HeatSides.of(v.shape());

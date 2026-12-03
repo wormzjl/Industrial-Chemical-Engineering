@@ -67,13 +67,13 @@ The load map is `tools/merge-lane/logs/load-map.json.gz` in the main checkout (g
 | `slowGates` | `holdGates`, `columnGates`, `equipmentGates` side by side; `check` depends on it | The lane, or `LANE_FULL=owner lane.sh head --all` on the owner's word; `tools/agent-guard` blocks it elsewhere |
 | `fluidScienceTest`, `fluidRuntimeTest` | `science.fluid.*`; `runtime.fluid.*` and `runtime.Fluid*Test`; fail when nothing matches | A focused fluid run |
 | `fluidSolverRegression` | `FluidSolverRegressionTest` (chain-100), one fork, never up to date; `-PfluidRegressionMode=declared\|relative\|exact`, `-PfluidRegressionCapture`, `-PfluidRegressionReferences`, `-PfluidRegressionTraceCutoff` | Any solver change ([verification-campaigns.md](verification-campaigns.md)) |
-| `runFluidGameTestServer` | Namespaces `icheme_fluid_test` and `icheme_dense_test` in `run/fluid-gametest[-<fluidGameTestRunId>]`; `-PfluidGameTestNamespaces=icheme_dense_test` runs one namespace alone (a test belongs to its template's namespace); `-PfluidGameTestDeliberateFailure` proves a failure is reported | A runtime, block, equipment-load or GUI-server change; a fresh run id |
+| `runFluidGameTestServer` | Namespaces `icheme_fluid_test` and `icheme_dense_test` in `run/fluid-gametest[-<fluidGameTestRunId>]`; `-PfluidGameTestNamespaces=icheme_dense_test` runs one namespace alone (a test belongs to its template's namespace); `-PfluidGameTestBatches=display-wall,console-open` runs those batches alone (`FluidGameTestBatches`; a name that picks no test stops the run); `-PfluidGameTestDeliberateFailure` proves a failure is reported | A runtime, block, equipment-load or GUI-server change; a fresh run id |
 | `runColumnGameTestServer` | Namespace `icheme_column_test` (`ProcessSimulatorGameTests`) in `run/column-gametest-<columnGameTestRunId>` | The simulator's block |
 | `runReviewWorldServer` | Namespace `icheme_review` in `run/review-world`: review plants left standing; `-PreviewBatch` runs one batch (`ReviewBatch`); `review-column-test-world` (`ColumnTestWorldReviewWorld`) runs only when named: it builds the column test world's crude unit from empty, steps it through valves, settle, check (the column's multistructure checked complete before anything starts), drive, fuel, fill, warm (passing where the charge line's end, its node's state or else its line gauge, is within 10 K of the feed temperature, or at its 200-tick cap) and fed, then reviews 1,600 ticks and logs `review_operation` lines (the units, the coolers' tube duties, the desalter's salt in and out, removed share and wash, each nozzle's flow, and the burners) | A hand review; not a gate |
 | `fluidServerBenchmark` | `prepareFluidBenchmark`, `runFluidBenchmarkServer`: `FluidServerBenchmark` in `run/fluid-benchmark/<fluidBenchmarkRunId>`, refusing an existing world; reports under `build/reports/fluid/M9/<id>/`. `-PfluidBenchmarkProfile` names the fixture (`mixed100`; `mixed400`, four times its ladders, loads the workers fully), `-PfluidBenchmarkWorkers` the worker count (2; 0 is a world's automatic sizing) | Paced cost; runs alone; 60 s warm-up and 60 s measurement |
 | `runMcpClient` | The dev client with `mcpCompat` in `run/mcp-client`; `prepareMcpControlMod` copies the bridge jar tracked in `tools/minecraft-mcp-bridge/` (no digest check); the run sets `mcp.background_input`, `mcp.remote_control` and `mcp.screenshot.dir` (`tmp/`); `-PmcpClientWidth`, `-PmcpClientHeight` | A check the owner asks for ([client-kit.md](client-kit.md)) |
 | `runClient`, `runServer` | Ordinary dev runs | Manual play |
-| World type "IChemE column test" | `testworld/ColumnTestWorld`: in `runClient` (or a released jar) Create World, World Type; a fresh world builds the crude-unit test plant at spawn, places the Process Simulator with its steady-state sizing case beside the spawn path, checks the column's multistructure complete and starts the plant, its pumps on motors fed with FE, each wired to a power source in the drive step ([COLUMN_TEST_WORLD.md](../../2026-11-16-review-plant-sizing/COLUMN_TEST_WORLD.md)); proved headless by `review-column-test-world` | A hand review in game |
+| World type "IChemE column test" | `testworld/ColumnTestWorld`: in `runClient` (or a released jar) Create World, World Type; a fresh world builds the crude-unit test plant at spawn, places the Process Simulator with its steady-state sizing case beside the spawn path, checks the column's multistructure complete and starts the plant, its pumps on motors fed with FE, each wired to a power source in the drive step ([COLUMN_TEST_WORLD.md](../../2026-11-16-review-plant-sizing/COLUMN_TEST_WORLD.md)); then the control yard north of the spawn (`ControlYard`: the plant's monitoring Control station and its 7 by 4 wall "CRUDE UNIT", eight control examples on pads, each with its own station and 4 by 2 wall; [wired-control-power.md](wired-control-power.md#the-column-test-worlds-control-yard)). A world whose flag says built gets no yard, nor a second plant. Proved headless by `review-column-test-world` (the plant) and `review-control-yard` (`ControlYardGameTests`, the station and the wall on the plant; runs only when named); each example by `ControlExamplesGameTests` (batches `control-example-1` to `-8`, review tests run only when named: `-PreviewBatch=control-example-1,...`) | A hand review in game |
 | `verifyMaterialIndex` | `materials-index.json` lists each bundled material file once; `processResources` depends on it | Automatic |
 | `generateModMetadata` | Expands `neoforge.mods.toml` from the templates | Automatic |
 
@@ -101,6 +101,25 @@ Which check decides what, in the least measurement (AGENTS.md):
 | A cost claim | A timing run alone |
 | A merge | The final lane once, and the `merge-prep` checklist |
 
+## Measurement tools beside the lane
+
+- **Control bench** ([`tools/control-bench/`](../../../tools/control-bench/), its README): the control system's costs.
+  Client phases on a counting canvas, source-launched with the render tools compiled into a scratch folder: a frame's draw
+  calls, bytes allocated and CPU (`frame:tags`, `frame:trends`, `frame:flowsheet`, `frame:program-<cascade|full>`,
+  `frame:control`) and a wall's paint (`wall:paint:<a|b|c|small>`). Server phases as a review GameTest
+  (`ControlServerBench`, batch `review-control-bench`, copied into a scratch worktree, run with `runReviewWorldServer`,
+  settings in `run/review-world/control-bench.properties`): plants `yard`, `large` (`free=<n>` free sensors),
+  `island10`, `island100`, `walls=<n>`, `running=<page|walls>`; phases `bits` (structural statuses, plans, cells and views
+  over 20 cadences, numbers masked; not run-to-run exact on the large plant), `cadence-settled`, `cadence`,
+  `watched:<…>` (with the packets sent), `decide`, `edit`, `ram`, `none`. Each timed phase reports wall time, thread CPU
+  and bytes allocated a call and records JFR. CPU times count only from a timed run alone.
+- **Column soak** ([`tools/column-soak/`](../../../tools/column-soak/), its README): the test world's plant and control yard
+  run unpaced after the start, a review GameTest (batch `review-column-soak`). Settings in
+  `run/review-world/column-soak.properties`: `ticks` (length, default 24 000), `out` (the hold folder),
+  `continueStopped`. Every 100 ticks it writes `soak-islands.csv`, `soak-devices.csv` and `soak-control.csv` (each
+  controller's name, status word, sensor tag and reading, availability, level decision and last write; then every
+  sensor's reading by tag); the first hold goes to `first-hold.txt` and its report to `soak-hold-<tick>/`.
+
 ## Traps
 
 - A green `test` says nothing about chain-100, the column tests or the equipment tests: they are other tasks.
@@ -111,4 +130,4 @@ Which check decides what, in the least measurement (AGENTS.md):
 - Under memory load the GameTest server can fail to start; rerun on a new run id. GameTest worlds persist between runs of one id: use a fresh id.
 - `lane.sh` warns, and does not stop, when other test or client JVMs run.
 
-**Snapshot:** `b21c35337`, 2026-12-01.
+**Snapshot:** `c2a2c8748`, 2026-12-03.

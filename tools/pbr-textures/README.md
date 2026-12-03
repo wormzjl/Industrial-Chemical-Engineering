@@ -169,6 +169,10 @@ so no face splits into more pieces), with its LabPBR set; the equipment shell na
 show), so the player's paint tints them as before. No weld seams: joints are bolted flanges, folded seams and cast parting
 lines. It imports `Face` from `actuator_textures.py`.
 
+
+The electrical substation's sprites (batch `2026-12-01-control-system`, `SUBSTATION_LOOK_REVIEW.md`, `7770cdf88`) are in the same file:
+`porcelain`, `battery_door` (a battery cabinet's front) and `switchgear_panel` (a switchgear cubicle's front), the last two
+stretched once over their face.
 | Sprite | Material | Paint | Relief |
 |---|---|---|---|
 | `duct` | `DUCT` | body | bolted angle flange along the top (bolts 125 mm), folded standing seam, cross-broken panel |

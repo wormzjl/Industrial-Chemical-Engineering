@@ -158,6 +158,9 @@ class ConstructorColumnTest {
         out.add(new Case("templates", ConstructorColumn.templates(TEMPLATES, 0, t)));
         out.add(new Case("no templates, files unreadable", ConstructorColumn.templates(List.of(), 3, t)));
         out.add(new Case("imports", ConstructorColumn.imports(imports(t), t)));
+        // Brief 16: a longer member name than today's, written out in full, wraps beside its mark at 172 and 172 less the bar.
+        var longest = ConstructorColumn.listed(new SentDesign("U-110", "pa 12 cooler", 12, sent().getLast().shape(), null), t);
+        out.add(new Case("imports, a long name", ConstructorColumn.imports(List.of(longest), t)));
         out.add(new Case("no imports", ConstructorColumn.imports(List.of(), t)));
         var removal = new ConstructorColumn.Removal("V-101 · Vertical drum", "12, 64, -8", 382, false);
         out.add(new Case("deconstruction on design", ConstructorColumn.withRemoval(ConstructorColumn.design(design(Form.VERTICAL, 2, 4, 2, 1, 0, 0), t), removal, t)));
@@ -204,14 +207,17 @@ class ConstructorColumnTest {
         var sent = sent();
         var listed = imports(t);
         var page = ConstructorColumn.imports(listed, t);
-        var keys = buttons(page);
-        assertEquals(java.util.stream.IntStream.range(0, sent.size()).mapToObj(i -> "design:" + i).toList(), List.copyOf(keys.keySet()));
-        assertTrue(keys.values().stream().allMatch(b -> b.active() && !b.latched()));
+        // Brief 16: each design a choice row, its action design:<index>, none chosen.
+        var choices = new LinkedHashMap<String, Column.Choice>();
+        for (var r : ((Column.Group) page.rows().getFirst()).rows()) if (r instanceof Column.Choice c) choices.put(c.action(), c);
+        assertEquals(java.util.stream.IntStream.range(0, sent.size()).mapToObj(i -> "design:" + i).toList(), List.copyOf(choices.keySet()));
+        assertTrue(choices.values().stream().noneMatch(Column.Choice::selected));
+        assertEquals(listed.stream().map(ConstructorColumn.Listed::name).toList(), choices.values().stream().map(Column.Choice::title).toList(), "each named whole");
         assertEquals(t.get(ConstructorColumn.KEY + "import.saved"), listed.getFirst().name(), "the calculator's design first, by what it is");
         var condenser = listed.getLast();
         assertEquals(t.get(ConstructorColumn.KEY + "import.count", t.get(ConstructorColumn.KEY + "import.member", "T-101", t.get("flowsheet.sizing.member.condenser")), 5), condenser.name());
         assertTrue(condenser.hint().contains(t.get("vessel.title.exchanger")), condenser.hint());
-        assertEquals(condenser.hint(), keys.get("design:" + (sent.size() - 1)).hint());
+        assertEquals(condenser.hint(), choices.get("design:" + (sent.size() - 1)).hint());
         var lying = sent.stream().filter(s -> s.shape().kind() == com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.DRUM && s.shape().orientation().horizontal()).findFirst().orElseThrow();
         assertTrue(ConstructorColumn.listed(lying, t).hint().contains(t.get(ConstructorColumn.KEY + "equipment.horizontal_drum")), "a lying drum is named as one");
         assertTrue(page.footer().isEmpty() && !page.display(), "Back by the title, no footer, no message display");

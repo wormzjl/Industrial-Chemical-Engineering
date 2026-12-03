@@ -74,7 +74,11 @@ final class OperationPrototypes {
                 solver("operation-solver-narrow", 320, 240, InformationDetail.NORMAL),
                 solver("operation-solver-narrow-detailed", 320, 240, InformationDetail.DETAILED),
                 new GuiPrototypes.Prototype("operation-minimum-basic-info", 304, 224, (d, s) -> door(d, crude(2, 4, 4), Page.BASIC_INFO, false, true, UNITS), true),
-                new GuiPrototypes.Prototype("operation-minimum-settings", 304, 224, (d, s) -> door(d, stopped(), Page.BASIC_INFO, true, true, UNITS), true));
+                new GuiPrototypes.Prototype("operation-minimum-settings", 304, 224, (d, s) -> door(d, stopped(), Page.BASIC_INFO, true, true, UNITS), true),
+                // Control system brief 17: a controller holds the reflux at its saved value, the condenser warmer and the first draw.
+                new GuiPrototypes.Prototype("operation-held", 464, 254, (d, s) -> door(d, held(), Page.BASIC_INFO, false, false, UNITS), true),
+                new GuiPrototypes.Prototype("operation-held-790x524", 790, 524, (d, s) -> door(d, held(), Page.BASIC_INFO, false, false, UNITS), true),
+                new GuiPrototypes.Prototype("operation-held-320x240", 320, 240, (d, s) -> door(d, held(), Page.BASIC_INFO, true, false, UNITS), true));
     }
 
     private static GuiPrototypes.Prototype solver(String name, int width, int height, InformationDetail detail) {
@@ -157,6 +161,17 @@ final class OperationPrototypes {
             var units = new OperationColumn.Units(UNITS.temperature(), UNITS.pressure(), UNITS.time(), true);
             door(d, view, Page.COMPOSITIONS, false, false, units, InformationDetail.DETAILED, Group.INPUT);
         }, true);
+    }
+
+    /** Brief 17: {@link #withReadings} with a controller holding the reflux at its saved value, the condenser 3 K warmer and the first draw 10 % up. */
+    private static OperationView held() {
+        var v = withReadings();
+        var s = v.setpoints();
+        var held = new java.util.HashMap<String, Double>();
+        held.put("reflux", s.refluxRatio());
+        held.put("condenser", s.condenserTemperature() + 3);
+        if (s.drawsPerFeed().length > 0) held.put("draw:0", s.drawsPerFeed()[0] * 1.1);
+        return v.withHeld(held);
     }
 
     private static OperationView withReadings() {

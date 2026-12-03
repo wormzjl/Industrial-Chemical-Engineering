@@ -50,7 +50,12 @@ public final class ElectricStores {
     public enum Kind {
         MOTOR, GENERATOR, FANS, TOWER, INLINE, BURNERS, STILL,
         /** A desalter's transformer (batch 2026-11-16-solute-reaction-system, WP6 P2): its field's draw, keyed by its vessel. */
-        DESALTER;
+        DESALTER,
+        /**
+         * A substation's buffer (batch 2026-12-01-control-system, brief 18): its port takes and gives, at most its rated power
+         * each way per tick, counted apart; never unpowered, it books no draw and wakes no island. Keyed by its buffer unit.
+         */
+        BUFFER;
 
         public boolean generator() {
             return this == GENERATOR;
@@ -69,6 +74,10 @@ public final class ElectricStores {
     private static final class Store {
         final Kind kind;
         double joules, ratedDraw, power, inJoules, outJoules, inRate, outRate, tickJoules;
+        /** A buffer's joules taken in and given out this tick (brief 18): each within its rated power's tick, apart. */
+        double tickIn, tickOut;
+        /** A buffer's rated power cut a move this cadence ({@code cut}), and did in the last ({@code wasCut}): OVER CAPACITY. */
+        boolean cut, wasCut;
         boolean metered, unpowered;
         /** A commit or replay ran the store short: the unit stops at the next cadence (a replay may be a view's read, which wakes nothing). */
         boolean shortfall;
@@ -85,6 +94,7 @@ public final class ElectricStores {
         }
 
         double capacity() {
+            if (kind == Kind.BUFFER) return ElectricStore.bufferCapacity(ratedDraw, time.seconds(ElectricStore.BUFFER_TICKS));
             return kind == Kind.MOTOR ? ElectricStore.motorCapacity(ratedDraw, time.seconds(ElectricStore.PERIOD_TICKS)) : ElectricStore.capacity(ratedDraw, time.seconds(ElectricStore.SLICE_TICKS));
         }
     }
@@ -120,7 +130,7 @@ public final class ElectricStores {
         for(var r:topology.active().values()) if(r.device().kind()==com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE&&r.device().control() instanceof FlowControl.Mover&&!(r.device().control() instanceof FlowControl.Machine)&&!stores.containsKey(r.device().id()))
             stores.put(r.device().id(),new Store(Kind.INLINE,ElectricStore.Facts.UNMETERED,now,coordinator.time()));
         sync();
-        for (var s : stores.values()) s.unpowered = !kindGenerator(s) && s.metered && (s.kind == Kind.MOTOR || s.joules <= 0) && needPower();
+        for (var s : stores.values()) s.unpowered = !kindGenerator(s) && s.kind != Kind.BUFFER && s.metered && (s.kind == Kind.MOTOR || s.joules <= 0) && needPower();
     }
 
     private static boolean kindGenerator(Store s) {
@@ -179,6 +189,7 @@ public final class ElectricStores {
     }
 
     private Kind kind(long id) {
+        if (topology.buffer(id) != null) return Kind.BUFFER;
         var still = topology.still(id);
         if (still != null) return powered(still) ? Kind.STILL : null;
         var u = topology.shaft(id);
@@ -220,6 +231,11 @@ public final class ElectricStores {
             case STILL -> {
                 var u = topology.still(id);
                 yield u == null ? 0 : com.wormzjl.icheme.science.plant.still.BatchStill.Heater.ELECTRIC.drawn(u.design().rating());
+            }
+            // A substation's rated power (brief 18): the most it takes in or gives out.
+            case BUFFER -> {
+                var u = topology.buffer(id);
+                yield u == null ? 0 : u.ratedPower();
             }
         };
     }
@@ -291,6 +307,8 @@ public final class ElectricStores {
         for (var u : topology.shafts().values()) if (powered(u)) seen.add(u.id());
         // An electric batch still (batch 2026-11-09-batch-distiller, W4): its store is keyed by its pot.
         for (var u : topology.stills().values()) if (powered(u)) seen.add(u.id());
+        // A substation's buffer (brief 18): its store is keyed by its buffer unit.
+        seen.addAll(topology.buffers().keySet());
         stores.keySet().retainAll(seen);
         long now = coordinator.now();
         for (long id : seen) {
@@ -300,8 +318,8 @@ public final class ElectricStores {
                 s = new Store(kind, ElectricStore.Facts.EMPTY, now, coordinator.time());
                 stores.put(id, s);
                 s.ratedDraw = ratedDraw(id, kind);
-                // A new store is empty: its unit waits for one slice of power before it first runs.
-                s.unpowered = !kind.generator() && needPower();
+                // A new store is empty: its unit waits for one slice of power before it first runs (a buffer never stands).
+                s.unpowered = !kind.generator() && kind != Kind.BUFFER && needPower();
                 continue;
             }
             s.ratedDraw = ratedDraw(id, kind);
@@ -337,13 +355,24 @@ public final class ElectricStores {
         return s == null ? null : s.kind.generator();
     }
 
-    /** Standard FE adapter shared by the grid and the loaded block capability. */
-    public IEnergyStorage port(long id) {
-        var output = generator(id);
-        return output == null ? null : new Port(this, id, output);
+    /** Whether unit {@code id}'s port gives FE: a generator's, or a substation's buffer's (brief 18). */
+    public boolean gives(long id) {
+        var kind = kind(id);
+        return kind != null && store(id) != null && (kind.generator() || kind == Kind.BUFFER);
     }
 
-    private record Port(ElectricStores stores, long id, boolean output) implements IEnergyStorage {
+    /** Whether unit {@code id}'s port takes FE: a consumer's, or a substation's buffer's (brief 18). */
+    public boolean takes(long id) {
+        var kind = kind(id);
+        return kind != null && store(id) != null && !kind.generator();
+    }
+
+    /** Standard FE adapter shared by the grid and the loaded block capability: one way, or both ways for a buffer. */
+    public IEnergyStorage port(long id) {
+        return generator(id) == null ? null : new Port(this, id);
+    }
+
+    private record Port(ElectricStores stores, long id) implements IEnergyStorage {
         @Override public int receiveEnergy(int fe, boolean simulate) {
             return canReceive() ? stores.receive(id, fe, simulate) : 0;
         }
@@ -357,21 +386,38 @@ public final class ElectricStores {
             return stores.kind(id) == null ? 0 : stores.capacity(id);
         }
         @Override public boolean canExtract() {
-            return output && stores.generator(id) == Boolean.TRUE;
+            return stores.gives(id);
         }
         @Override public boolean canReceive() {
-            return !output && stores.generator(id) == Boolean.FALSE;
+            return stores.takes(id);
         }
     }
 
-    /** The joules a port may move this tick, of the per-tick rate (twice the rated draw). */
-    private double room(Store s) {
+    /** Starts store {@code s}'s counts of this tick when the tick moved on. */
+    private void tick(Store s) {
         long now = coordinator.now();
         if (s.tick != now) {
             s.tick = now;
-            s.tickJoules = 0;
+            s.tickJoules = s.tickIn = s.tickOut = 0;
         }
-        return Math.max(0, ElectricStore.perTick(s.ratedDraw, coordinator.time().tickSeconds()) - s.tickJoules);
+    }
+
+    /**
+     * The joules a port may move this tick: of the per-tick rate (twice the rated draw); a buffer's of its rated power's tick,
+     * in and out apart ({@code in}), so it may charge and discharge in one tick's passes (brief 18).
+     */
+    private double room(Store s, boolean in) {
+        tick(s);
+        double tickSeconds = coordinator.time().tickSeconds();
+        if (s.kind == Kind.BUFFER) return Math.max(0, ElectricStore.bufferPerTick(s.ratedDraw, tickSeconds) - (in ? s.tickIn : s.tickOut));
+        return Math.max(0, ElectricStore.perTick(s.ratedDraw, tickSeconds) - s.tickJoules);
+    }
+
+    /** Books {@code joules} J moved through store {@code s}'s port this tick, in or out. */
+    private static void counted(Store s, double joules, boolean in) {
+        if (s.kind != Kind.BUFFER) s.tickJoules += joules;
+        else if (in) s.tickIn += joules;
+        else s.tickOut += joules;
     }
 
     /**
@@ -384,29 +430,34 @@ public final class ElectricStores {
         // Push-only FE sources also prove their live feed when a full buffer accepts nothing. Preflight stays read-only.
         if(!simulate)s.offeredTick = coordinator.now();
         double jpf = feJoules();
-        double taken = Math.min(ElectricStore.accepted(s.joules, s.capacity(), fe * jpf), room(s));
+        double taken = Math.min(ElectricStore.accepted(s.joules, s.capacity(), fe * jpf), room(s, true));
         int whole = (int) Math.min(fe, Math.floor(taken / jpf + 1e-9));
         if (!simulate && whole > 0) {
             double joules = whole * jpf;
             s.joules = Math.min(s.capacity(), s.joules + joules);
-            s.tickJoules += joules;
+            counted(s, joules, true);
             s.inJoules += joules;
             s.metered = true;
+            if (s.kind == Kind.BUFFER && room(s, true) < jpf) s.cut = true;
         }
         return whole;
     }
 
-    /** FE taken from unit {@code id}'s port (extract-only for a generator): its content within its per-tick rate, in whole FE. */
+    /**
+     * FE taken from unit {@code id}'s port (extract-only for a generator; a buffer's gives too, brief 18): its content within
+     * its per-tick rate, in whole FE.
+     */
     public int extract(long id, int fe, boolean simulate) {
         var s = store(id);
-        if (s == null || !s.kind.generator() || fe <= 0) return 0;
+        if (s == null || !(s.kind.generator() || s.kind == Kind.BUFFER) || fe <= 0) return 0;
         double jpf = feJoules();
-        int whole = (int) Math.min(fe, Math.floor(Math.min(s.joules, room(s)) / jpf + 1e-9));
+        int whole = (int) Math.min(fe, Math.floor(Math.min(s.joules, room(s, false)) / jpf + 1e-9));
         if (!simulate && whole > 0) {
             double joules = whole * jpf;
             s.joules = Math.max(0, s.joules - joules);
-            s.tickJoules += joules;
+            counted(s, joules, false);
             s.outJoules += joules;
+            if (s.kind == Kind.BUFFER && room(s, false) < jpf) s.cut = true;
         }
         return whole;
     }
@@ -442,7 +493,8 @@ public final class ElectricStores {
      */
     public boolean draw(long id, double power, long to) {
         var s = stores.get(id);
-        if (s == null || s.kind.generator()) return false;
+        // A buffer books no draw (brief 18): only its port moves its energy.
+        if (s == null || s.kind.generator() || s.kind == Kind.BUFFER) return false;
         return draw(s, power, s.bookedTick, to, true);
     }
 
@@ -474,7 +526,7 @@ public final class ElectricStores {
      */
     public boolean member(long id, double power, long to) {
         var s = store(id);
-        if (s == null || s.kind.generator()) return true;
+        if (s == null || s.kind.generator() || s.kind == Kind.BUFFER) return true;
         draw(s, power, s.bookedTick, to, true);
         return powered(id);
     }
@@ -526,12 +578,23 @@ public final class ElectricStores {
         return s != null && now - s.bookedTick < CADENCE;
     }
 
+    /**
+     * An in-line mover's control as it stands in force (control system brief 9): its registration's, with a controller's order
+     * over it where one holds it; the registration's alone until the world sets it ({@link #designs}).
+     */
+    private LongFunction<FlowControl> designs;
+
+    /** Sets where the in-line movers' controls in force are read (brief 9: FluidWorldAuthority#moverInForce). */
+    public void designs(LongFunction<FlowControl> value) {
+        designs = Objects.requireNonNull(value);
+    }
+
     /** Each fan unit's slice input at dispatch: its fans' limit, 0 unpowered, 1 otherwise (reading A61). Reads only. */
     void plans(PassiveNetwork graph, Map<Long, ShaftPlan> out) {
         for (var pipe : graph.pipes()) {
             long moverId=graph.reservoirs().get(pipe.first()).id();var moverStore=pipe.control() instanceof FlowControl.Mover||pipe.heat() instanceof AirCooled?store(moverId):stores.get(moverId);
             if(moverStore!=null&&moverStore.kind==Kind.INLINE){
-                var registration=topology.active().get(moverId);var design=registration==null?null:registration.device().control();
+                FlowControl design;if(designs!=null)design=designs.apply(moverId);else{var registration=topology.active().get(moverId);design=registration==null?null:registration.device().control();}
                 boolean running=powered(moverId)&&design instanceof FlowControl.Mover mover&&mover.enabled();
                 out.put(moverId,new ShaftPlan(design instanceof FlowControl.Machine?ShaftPlan.Kind.SPEED:ShaftPlan.Kind.FAILED,running?1:0));continue;
             }
@@ -630,6 +693,12 @@ public final class ElectricStores {
                 s.outRate = s.outJoules / span;
                 s.inJoules = s.outJoules = 0;
                 s.rateTick = now;
+                // A buffer's power is its net power to the circuit over the cadence, W: out less in, positive when it discharges.
+                if (s.kind == Kind.BUFFER) {
+                    s.power = (s.outRate - s.inRate) / coordinator.time().tickSeconds();
+                    s.wasCut = s.cut;
+                    s.cut = false;
+                }
             }
         }
         flushWakes();
@@ -654,8 +723,23 @@ public final class ElectricStores {
         if (s == null) return null;
         double jpf = feJoules();
         boolean stopped = s.unpowered && needPower();
-        String status = stopped ? "NO POWER" : !s.metered && !s.kind.generator() ? "UNMETERED" : "";
+        String status = stopped ? "NO POWER" : !s.metered && !s.kind.generator() && s.kind != Kind.BUFFER ? "UNMETERED" : "";
         return new View(s.kind, s.joules, s.capacity(), s.power, s.inRate / jpf, s.outRate / jpf, s.metered, stopped, status);
+    }
+
+    /**
+     * Substation {@code id}'s alarms (brief 18, 4.4), from its store: NO POWER under one tick of its rated power, LEVEL LOW
+     * under {@link EquipmentAlarm#LOW_CHARGE} of its capacity, OVER CAPACITY when its rated power cut a move in the last
+     * cadence. Empty for any other store. A read.
+     */
+    public Set<EquipmentAlarm> bufferAlarms(long id) {
+        var s = stores.get(id);
+        if (s == null || s.kind != Kind.BUFFER) return Set.of();
+        var out = EnumSet.noneOf(EquipmentAlarm.class);
+        if (s.joules < ElectricStore.bufferPerTick(s.ratedDraw, coordinator.time().tickSeconds())) out.add(EquipmentAlarm.NO_POWER);
+        if (s.joules < EquipmentAlarm.LOW_CHARGE * s.capacity()) out.add(EquipmentAlarm.LEVEL_LOW);
+        if (s.wasCut) out.add(EquipmentAlarm.OVER_CAPACITY);
+        return out;
     }
 
     /**

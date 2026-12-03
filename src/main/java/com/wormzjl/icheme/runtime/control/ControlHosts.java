@@ -62,6 +62,14 @@ final class ControlHosts {
                 // Creative motors connect their drives through the saved port alone.
                 continue;
             }
+            // A substation's socket is its buffer unit's (control system brief 18), bound as a motor's is to its shaft unit.
+            var buffer = world.powerTopology().buffer(host);
+            if (buffer != null) {
+                var shape = SavedEquipment.at(world, buffer.position());
+                if (shape != null && shape.kind() == EquipmentShape.Kind.SUBSTATION)
+                    bindings.put(host, new BuiltInInputs.Binding(host, shape, buffer.position(), List.of()));
+                continue;
+            }
             var vessel = SavedEquipment.ownedBy(world, port.dimension(), port.owner());
             if (vessel != null) {
                 var origin = position(port.dimension(), vessel.origin());
@@ -311,7 +319,7 @@ final class ControlHosts {
                                         && p.dimension().equals(dimension)
                                         && p.owner().equals(owner)
                                         && !taken.test(p.host()))
-                .min(Comparator.comparing(p -> p.id().toString()))
+                .min(IdOrder.by(p -> p.id()))
                 .orElse(null);
     }
 
@@ -352,11 +360,24 @@ final class ControlHosts {
     }
 
     void bindMotor(EquipmentShellBlockEntity cell, ShaftUnit unit) {
+        bindUnit(cell, unit.id(), true);
+    }
+
+    /**
+     * Binds substation {@code unit} as a data host (control system brief 18, 4.4): its sensor socket, keyed by its buffer unit,
+     * carries its charge, its electric power and its alarms; it has no handles.
+     */
+    void bindSubstation(EquipmentShellBlockEntity cell, com.wormzjl.icheme.runtime.fluid.BufferUnit unit) {
+        bindUnit(cell, unit.id(), false);
+    }
+
+    /** Binds the unit {@code id} a shell's structure stands for, with its socket: an actuator's ({@code actuator}) or a sensor's. */
+    private void bindUnit(EquipmentShellBlockEntity cell, long id, boolean actuator) {
         var origin = cell.origin();
         bindings.put(
-                unit.id(),
+                id,
                 new BuiltInInputs.Binding(
-                        unit.id(),
+                        id,
                         cell.shape(),
                         new PhysicalFluidTopology.Position(
                                 cell.getLevel().dimension().location().toString(),
@@ -364,18 +385,19 @@ final class ControlHosts {
                                 origin.getY(),
                                 origin.getZ()),
                         List.of()));
-        var port = equipmentPorts.get(unit.id());
+        var port = equipmentPorts.get(id);
+        var previousOwner = port == null ? null : port.owner();
+        var host = new InstrumentHosts.Host(id, cell, List.of(), false);
         if (port == null) {
-            port = DataPorts.motor(cell, unit);
+            port = DataPorts.equipment(host, actuator);
             facts.port(port);
-            equipmentPorts.put(unit.id(), port);
+            equipmentPorts.put(id, port);
         } else {
-            var host = new InstrumentHosts.Host(unit.id(), cell, List.of(), false);
             var refreshed = DataPorts.refresh(port, host, facts::wired);
             if (!refreshed.equals(port)) {
                 port = refreshed;
                 facts.port(port);
-                equipmentPorts.put(unit.id(), port);
+                equipmentPorts.put(id, port);
             }
         }
         if (!port.equals(cell.instruments().dataPort())) {
@@ -386,6 +408,23 @@ final class ControlHosts {
                     .sendBlockUpdated(
                             cell.getBlockPos(), cell.getBlockState(), cell.getBlockState(), 2);
         }
+        // A port's copy follows the port (brief 23 review): bound at a cell other than its recorded owner, or other than
+        // the structure's origin (where a shaft unit bound before ShaftParts.shell), the old cell's copy goes. An unloaded
+        // old cell is cleared at a later bind that finds it loaded.
+        clearCopy(cell.getLevel(), previousOwner, cell.getBlockPos(), port.id());
+        clearCopy(cell.getLevel(), origin, cell.getBlockPos(), port.id());
+    }
+
+    /** Clears the copy of port {@code id} held at {@code at}, if {@code at} is loaded, is not {@code bound} and holds it; loads no chunk. */
+    private static void clearCopy(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos at, net.minecraft.core.BlockPos bound, UUID id) {
+        if (at == null || at.equals(bound) || !level.hasChunkAt(at)
+                || !(level.getBlockEntity(at) instanceof EquipmentShellBlockEntity other)) return;
+        var copy = other.instruments().dataPort();
+        if (copy == null || !copy.id().equals(id)) return;
+        other.instruments().dataPort(null);
+        other.setChanged();
+        InstrumentHosts.loaded(other);
+        level.sendBlockUpdated(at, other.getBlockState(), other.getBlockState(), 2);
     }
 
     /**
@@ -394,21 +433,43 @@ final class ControlHosts {
      */
     void refreshColumnMembers() {
         var columns = bindings.values().stream().filter(b -> b.shape().kind() == EquipmentShape.Kind.COLUMN).toList();
+        // The installed sensors' hosts and positions, once: a column's cable serves the instruments on its inner lines.
+        var sensorAt = new HashMap<Long, Position>();
+        if (!columns.isEmpty())
+            for (var sensor : world.instruments().allSensors()) {
+                long h = sensor.key().host();
+                if (sensorAt.containsKey(h)) continue;
+                var r = world.registrations().get(h);
+                if (r != null) sensorAt.put(h, r.device().position());
+            }
         for (var column : columns) {
             var origin = column.origin();
             var level = world.serverLevel(origin.dimension());
             if (level == null) continue;
             var stored =
                     com.wormzjl.icheme.runtime.assembly.AssemblyService.entry(level, new BlockPos(origin.x(), origin.y(), origin.z()));
+            var instruments = new HashMap<Long, Long>();
+            for (var e : sensorAt.entrySet())
+                if (e.getValue().dimension().equals(origin.dimension()))
+                    instruments.put(e.getKey(), BlockPos.asLong(e.getValue().x(), e.getValue().y(), e.getValue().z()));
             refreshColumnMembers(column.host(), stored == null ? null : stored.report(), placed -> {
                 var member = position(origin.dimension(), BlockPos.of(placed));
                 var shape = SavedEquipment.at(world, member);
                 return shape == null ? null : equipmentBinding(member, shape);
-            });
+            }, instruments);
         }
     }
 
     void refreshColumnMembers(long host, AssemblyReport report, LongFunction<BuiltInInputs.Binding> read) {
+        refreshColumnMembers(host, report, read, Map.of());
+    }
+
+    /**
+     * Column {@code host}'s members from its stored {@code report} (whatever its status): its units' devices and channels, and
+     * the hosts of {@code instruments} (an installed sensor's host and its packed position in the column's dimension) that stand
+     * at a position of the report's footprint or of a fitting, so the column's cable serves its whole multistructure.
+     */
+    void refreshColumnMembers(long host, AssemblyReport report, LongFunction<BuiltInInputs.Binding> read, Map<Long, Long> instruments) {
         if (report == null || report.members().isEmpty()) {
             memberInputs.remove(host);
             columnMembers.remove(host);
@@ -433,6 +494,10 @@ final class ControlHosts {
                 for (var input : BuiltInInputs.member(binding))
                     inputs.add(ControlInput.builtIn(host, input.source(), prefix + input.channel(), input.kind(), input.role()));
             }
+        // The instruments on the column's inner lines: tested against the report's positions, no pipe walked, no chunk loaded.
+        var fittings = PlantSources.fittings(report).keySet();
+        for (var e : instruments.entrySet())
+            if (report.footprint().contains(e.getValue()) || fittings.contains(e.getValue())) members.add(e.getKey());
         memberInputs.put(host, List.copyOf(inputs));
         columnMembers.put(host, Set.copyOf(members));
         memberBindings.put(host, present);
@@ -481,14 +546,70 @@ final class ControlHosts {
         return busRevision;
     }
 
+    /**
+     * Panel {@code panel}'s bus endpoint (brief 7): a box's, a console's (and an alarm beacon's, or any id that is no panel) is
+     * its own id, its socket's; a built-in controller's is its host's equipment port, null where the host has none. Every
+     * reach of a panel goes through it.
+     */
+    UUID endpoint(UUID panel) {
+        var p = facts.panel(panel);
+        if (p == null || !p.hosted()) return panel;
+        var port = equipmentPorts.get(aliases.getOrDefault(p.host(), p.host()));
+        return port == null ? null : port.id();
+    }
+
+    /** The bus sockets panel {@code panel}'s endpoint reaches, its own among them; none for a built-in controller with no port. */
+    Set<UUID> reached(UUID panel) {
+        var end = endpoint(panel);
+        return end == null ? Set.of() : bus().connected(end);
+    }
+
+    /** Whether panel {@code from}'s endpoint reaches panel {@code to}'s (a DCS and the boxes on its bus). */
+    boolean reaches(UUID from, UUID to) {
+        return within(reached(from), to);
+    }
+
+    /**
+     * Whether panel {@code panel}'s endpoint is among {@code reached} (a set {@link #reached} gave, often immutable): false for a
+     * built-in controller whose host has no socket, never a lookup of null.
+     */
+    boolean within(Set<UUID> reached, UUID panel) {
+        var end = endpoint(panel);
+        return end != null && reached.contains(end);
+    }
+
+    /** The host whose own controller panel {@code panel} is, or 0. */
+    private long ownHost(UUID panel) {
+        var p = facts.panel(panel);
+        return p == null ? 0 : p.host();
+    }
+
+    /** Whether {@code host} is {@code own} or one of its aliases. */
+    private boolean same(long own, long host) {
+        return own != 0 && aliases.getOrDefault(host, host) == aliases.getOrDefault(own, own);
+    }
+
+    /** Whether {@code controller} reaches host {@code host}: by its bus endpoint, or, a built-in controller, its own host always. */
     boolean wired(UUID controller, long host) {
+        if (same(ownHost(controller), host)) return true;
+        var end = endpoint(controller);
+        if (end == null) return false;
         for (var entry : columnMembers.entrySet())
             if (entry.getValue().contains(host)) {
                 var primary = equipmentPorts.get(entry.getKey());
-                if (primary != null && bus().connected(controller, primary.id())) return true;
+                if (primary != null && bus().connected(end, primary.id())) return true;
             }
         var port = equipmentPorts.get(aliases.getOrDefault(host, host));
-        return port != null && bus().connected(controller, port.id());
+        return port != null && bus().connected(end, port.id());
+    }
+
+    /** The hosts whose sockets panel {@code panel}'s bus reaches, and a built-in controller's own host, cable or not. */
+    Set<Long> busHosts(UUID panel) {
+        var end = endpoint(panel);
+        var out = new HashSet<Long>(end == null ? Set.of() : bus().hosts(end, facts::port));
+        long own = ownHost(panel);
+        if (own != 0) out.add(own);
+        return out;
     }
 
     /**
@@ -503,7 +624,8 @@ final class ControlHosts {
                 .forEach(
                         s -> {
                             facts.identify(s);
-                            sensors.put(s.instance(), ControlInput.installed(s));
+                            // A composition sensor is read through its channels, each its own tag (brief 6).
+                            for (var input : ControlInput.of(s)) sensors.put(input.instance(), input);
                         });
         for (var binding : bindings.values())
             for (var input : BuiltInInputs.channels(binding)) sensors.put(input.instance(), input);
@@ -522,6 +644,16 @@ final class ControlHosts {
     }
 
     /** The equipment binding a built-in input reads: its source's unit, else its host's. */
+    /** Host {@code host}'s equipment binding (an alias's too), or null where it has none: the plant sheet's structures (brief 13). */
+    BuiltInInputs.Binding hostBinding(long host) {
+        return bindings.get(aliases.getOrDefault(host, host));
+    }
+
+    /** Column {@code host}'s member units' bindings by their origins, as {@link #refreshColumnMembers} last read them (7a). */
+    Map<Long, BuiltInInputs.Binding> memberBindings(long host) {
+        return memberBindings.getOrDefault(host, Map.of());
+    }
+
     BuiltInInputs.Binding binding(ControlInput input) {
         return bindings.getOrDefault(
                 aliases.getOrDefault(input.source(), input.source()), bindings.get(input.host()));
@@ -531,7 +663,7 @@ final class ControlHosts {
      * The hosts a controller's bus reaches, with the aliases of each unit and a column's members.
      */
     Set<Long> visibleHosts(UUID controller) {
-        var hostIds = new HashSet<>(bus().hosts(controller, facts::port));
+        var hostIds = busHosts(controller);
         for (var a : aliases.entrySet())
             if (hostIds.contains(a.getValue())) hostIds.add(a.getKey());
         for (var entry : columnMembers.entrySet())
@@ -565,6 +697,73 @@ final class ControlHosts {
     PhysicalFluidTopology.Position columnMaster(long host) {
         var binding = bindings.get(host);
         return binding != null && binding.shape().kind() == EquipmentShape.Kind.COLUMN ? binding.origin() : null;
+    }
+
+    /**
+     * Whether a device of control {@code control} may host a controller of its own (brief 7): a control valve that
+     * {@link ValveSignal#exempt} does not exempt (no equipment or column works it), or an automated shutoff valve that no
+     * column works. Nothing else in this part.
+     */
+    static boolean hostsController(Object control) {
+        return control instanceof FlowControl.ControlValve valve && BuiltInHosts.valve(valve.source(), valve.sensor());
+    }
+
+    /**
+     * Whether device {@code device} is of a kind that may hold a controller of its own: a valve by {@link #hostsController(Object)};
+     * a heat side with an actuator ({@link BuiltInHosts#heat}) and an in-line pump or compressor ({@link BuiltInHosts#mover},
+     * brief 9). False for none.
+     */
+    static boolean hostsController(PhysicalFluidTopology.Device device) {
+        return device != null && (hostsController(device.control()) || BuiltInHosts.heat(device.heat())
+                || BuiltInHosts.mover(device.control(), !device.ports().isEmpty(), false));
+    }
+
+    /**
+     * Whether host {@code host} may hold a controller of its own now: a registered one whose law allows one and that no running
+     * column works as a boundary valve (its law stays the player's there, but the column sets its flow); a shaft unit of a
+     * kind {@link BuiltInHosts#drive} admits, not held and on no train a running column works (brief 8,
+     * {@code world.controlReserved}); a heat side with an actuator and an in-line pump or compressor that no column or ratio works
+     * (brief 9, {@code world.controlReserved}), a mover that is no shaft unit's casing.
+     */
+    boolean hostsController(long host) {
+        var r = world.registrations().get(host);
+        if (r == null) {
+            var unit = world.shafts().unit(host);
+            return unit != null && BuiltInHosts.drive(unit.kind()) && !world.controlReserved(host);
+        }
+        var device = r.device();
+        if (hostsController(device.control())) return !world.columnBoundary(host);
+        return hostWord(host) != null && hostWord(host).isEmpty();
+    }
+
+    /**
+     * What a heat side's or an in-line mover's screen shows of its own controller (brief 9; display data): null for a device of
+     * another kind (a valve's screen reads its own rule); "" where it may hold one now; {@code reserved} where a column or a ratio
+     * works it; {@code no_bypass} on an exchanger side with no bypass fitted.
+     */
+    String hostWord(long host) {
+        var r = world.registrations().get(host);
+        if (r == null) return null;
+        var device = r.device();
+        boolean heat = BuiltInHosts.heat(device.heat());
+        boolean mover = BuiltInHosts.mover(device.control(), !device.ports().isEmpty(), world.shafts().unitOf(host));
+        if (!heat && !mover) return ControlOutputs.noBypass(device) ? "no_bypass" : null;
+        return world.controlReserved(host) ? "reserved" : "";
+    }
+
+    /**
+     * Who works host {@code host}'s handles where no controller holds them (brief 14, 6.4): {@code column} where a running column
+     * works it (its boundary valve, a member it reserves), {@code ratio} where a heat side's ratio does (its RATIO mode, a feed
+     * asked of its exchanger's lines), else "" (its own setting acts).
+     */
+    String workedBy(long host) {
+        if (world.columnBoundary(host)) return "column";
+        if (!world.controlReserved(host)) return "";
+        var r = world.registrations().get(host);
+        var heat = r == null ? null : r.device().heat();
+        if (heat != null && (heat.control().mode() == com.wormzjl.icheme.runtime.fluid.HeatUnit.Mode.RATIO
+                || world.asked(host) == com.wormzjl.icheme.science.assembly.ExchangerBlueprint.Lines.FEED)) return "ratio";
+        return "column";
     }
 
     /** The data port registered for an equipment host, or null. */

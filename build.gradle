@@ -121,6 +121,8 @@ neoForge {
             if (!(namespaces ==~ /[a-z0-9_,]+/)) throw new GradleException('Invalid fluidGameTestNamespaces')
             systemProperty 'neoforge.enabledGameTestNamespaces', namespaces
             systemProperty 'icheme.fluid.testFailure', providers.gradleProperty('fluidGameTestDeliberateFailure').getOrElse('false')
+            // -PfluidGameTestBatches=display-wall,console-open: those batches alone (FluidGameTestBatches); unset, every test (the lane).
+            systemProperty 'icheme.fluid.gameTestBatches', providers.gradleProperty('fluidGameTestBatches').getOrElse('')
             // Re-derive every island's schedule from scratch at each pump and tick; any drift fails the run.
             systemProperty 'icheme.fluid.scheduler.verify', 'true'
         }
@@ -524,7 +526,7 @@ def equipmentGates = gateGroup('equipment', 'science/equipment',
          'science/column/v3/V3ComponentBasis*', 'science/column/v3/V3InitializationOptions*',
          'science/column/v3/V3PumparoundSpec*', 'science/column/v3/V3SideDrawSpec*', 'science/column/v3/V3SteamFeedSpec*', 'science/column/v3/V3TrayHydraulicsSummary*',
          'science/column/v3/thermo/V3ThermoModel*', 'science/column/v3/thermo/V3WaterProperties*',
-         'science/fluid/thermo/WaterRegion1*', 'science/thermo/water',
+         'science/fluid/thermo/WaterRegion1*', 'science/thermo/water', 'science/fluid/SimulationTime*',
          'science/fluid/network/CoolingTower*', 'science/fluid/network/AirCooled*', 'science/fluid/network/ConvectionCoil*', 'science/fluid/network/FiredCoil*', 'science/fluid/network/Flare*', 'science/fluid/network/Chimney*',
          'science/fluid/network/HeatControl*', 'science/fluid/network/HeatCurve*', 'science/fluid/network/HeatLaw*',
          'science/fluid/network/HeatSide*', 'science/fluid/network/HeatRouting*', 'science/fluid/network/PipeResistance*', 'science/fluid/network/VesselGeometry*',

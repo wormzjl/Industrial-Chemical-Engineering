@@ -93,6 +93,47 @@ class ControlColumnsTest {
         assertEquals(Set.of(), text.missing);
     }
 
+    /**
+     * The own page in Hand (brief 15): the switch reads Hand and Auto; for an editor the Output group holds the entry (a number
+     * handle) or the positions (a state handle) and Release while a value is held; in Auto, for a reader and with no handle known
+     * it holds none. Both panel widths fit, boxes in line, every text with its English line.
+     */
+    @Test
+    void theOwnPageTakesTheOutputByHand() {
+        var text = new HeatControlColumnTest.Recording("gui.icheme.");
+        var measure = Measure.fixed(6);
+        java.util.function.Function<String, String> words = text::get;
+        var number = new ControlColumns.Manual("kg/s", null, 1, true);
+        var state = new ControlColumns.Manual("", ControlColumns.positions("DIVERTER_OUTLET", words), 1, false);
+        for (boolean enabled : new boolean[] {false, true})
+            for (boolean canEdit : new boolean[] {true, false})
+                for (var manual : java.util.Arrays.asList(number, state, null))
+                    for (int width : new int[] {210, 226}) {
+                        String at = (enabled ? "Auto" : "Hand") + (canEdit ? " editor " : " reader ") + manual + " at " + width;
+                        var view = new ControlColumns.View(enabled, "kg/s", "", false, "FT-0012 / MASS FLOW", "3.42", "FV-0021",
+                                enabled ? "CONTROLLING" : "HAND", true, ControlColumns.Variable.FLOW);
+                        var column = Column.place(ControlColumns.loop(view, null, canEdit, "x", manual, text::get), 10, 30, width, measure,
+                                Column.Metrics.COMPACT);
+                        for (var p : column.rows()) {
+                            for (var line : p.texts()) assertTrue(measure.width(line) <= p.rect().w(), line + ", " + at);
+                            for (var slot : p.slots().values()) assertTrue(slot.inside(p.rect()) && slot.w() >= 40, slot + ", " + at);
+                        }
+                        DeviceColumnTest.assertInLine(column, at);
+                        var slots = column.slots();
+                        boolean shows = !enabled && canEdit && manual != null;
+                        assertEquals(shows && manual == number, slots.containsKey("out:x"), at);
+                        assertEquals(shows && manual == state, slots.containsKey("out1:x"), at);
+                        assertEquals(shows && manual.held(), slots.containsKey("release:x"), at);
+                        var switches = column.rows().stream().map(Column.Placed::row).filter(Column.Selector.class::isInstance)
+                                .map(Column.Selector.class::cast).filter(s -> s.key().equals("on")).findFirst().orElseThrow();
+                        assertEquals(List.of("Hand", "Auto"), List.of(switches.off().text(), switches.on().text()), at);
+                    }
+        assertEquals(List.of("Straight", "Side"), ControlColumns.positions("DIVERTER_OUTLET", words));
+        assertNull(ControlColumns.positions("VALVE_MASS_FLOW", words), "a number handle has no positions");
+        assertThrows(IllegalArgumentException.class, () -> new ControlColumns.Manual("", List.of("Closed"), 0, false));
+        assertEquals(Set.of(), text.missing);
+    }
+
     @Test
     void accessoryIdsAreVisibleWithoutAProcessReading() {
         var text = new HeatControlColumnTest.Recording();

@@ -10,6 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
 
 import java.util.*;
+import org.jetbrains.annotations.Nullable;
 import java.util.function.Predicate;
 
 /**
@@ -18,20 +19,178 @@ import java.util.function.Predicate;
  * menus.
  */
 final class ControlPublication {
-    private record Published(CompoundTag view, long topology, Map<Long, byte[]> columns) {}
+    /** A cached publication; a console's plotted histories copied at its cadence with the online tick of their newest sample (brief 11). */
+    /** A console's snapshot with what its pages read: the topology it was built at, the columns' views, the trend histories, and its plant sheet (null for none). */
+    private record Published(CompoundTag view, long topology, Map<Long, byte[]> columns, Map<UUID, float[]> history, long trendTick, @Nullable PlantSheet sheet) {}
 
     private final FluidWorldAuthority world;
     private final ControlFacts facts;
     private final ControlHosts hosts;
+    /** Each console's plant sheet, kept until its revisions move (brief 13). */
+    private final Map<UUID, PlantSheet.Cache> plants = new HashMap<>();
     private final Set<ControlPanelMenu> watchers =
             Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<UUID, Published> published = new HashMap<>();
     private final Map<UUID, String> status = new HashMap<>();
+    /** Each box program's block outputs at its last scan ({@code ControlLaw#values}), null before its first. */
+    private final java.util.function.Function<UUID, Map<String, com.wormzjl.icheme.science.control.Signal[]>> values;
+    /** The write in force on a handle ({@code ControlLaw#inForce}), for a faceplate's Output (brief 10). */
+    private final java.util.function.Function<ControlOutput, ProgramRun.Put> inForce;
+    private final TrendStore trends;
+    /** The raised alarms and their acknowledged state (brief 15). */
+    private final ControlAlarms alarms;
+    /** The island that owns a device ({@code registry.owner}, as {@link ControlService#owners} wires it), null for none. */
+    private final java.util.function.LongFunction<Long> owners;
+    /** The display walls' watchers and their cached views (brief 20). */
+    private final WallFeed walls = new WallFeed();
+    /** Sends a wall's view to a player ({@code ControlNetwork.WallDisplay}). */
+    private WallFeed.Sender wallSender = (player, wall, view) -> {};
 
-    ControlPublication(FluidWorldAuthority world, ControlFacts facts, ControlHosts hosts) {
+    ControlPublication(FluidWorldAuthority world, ControlFacts facts, ControlHosts hosts,
+                       java.util.function.Function<UUID, Map<String, com.wormzjl.icheme.science.control.Signal[]>> values,
+                       java.util.function.Function<ControlOutput, ProgramRun.Put> inForce, TrendStore trends, ControlAlarms alarms,
+                       java.util.function.LongFunction<Long> owners) {
+        this.alarms = alarms;
+        this.owners = owners;
         this.world = world;
         this.facts = facts;
         this.hosts = hosts;
+        this.values = values;
+        this.inForce = inForce;
+        this.trends = trends;
+    }
+
+    /** A box's name on the operator's screens where it has none of its own: {@code LC-} and its id's first eight digits. */
+    static String controllerId(UUID id) {
+        return "LC-" + id.toString().substring(0, 8).toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * The view of a box program's last scan (brief 5): for each block with outputs, {@code {block, out: [{v, good, dimension}]}}
+     * in program order of {@code last}.
+     */
+    static ListTag values(Map<String, com.wormzjl.icheme.science.control.Signal[]> last) {
+        var list = new ListTag();
+        for (var e : last.entrySet()) {
+            if (e.getValue().length == 0) continue;
+            var block = new CompoundTag();
+            block.putString("block", e.getKey());
+            var out = new ListTag();
+            for (var s : e.getValue()) {
+                var v = new CompoundTag();
+                v.putDouble("v", s.value());
+                v.putBoolean("good", s.good());
+                v.putString("dimension", s.dimension().name());
+                out.add(v);
+            }
+            block.put("out", out);
+            list.add(block);
+        }
+        return list;
+    }
+
+    /**
+     * Which box holds each claim now (brief 5): each box of {@code panels} that is not {@code held}, in id order, by its claims
+     * ({@link ControlService#claims}); the first holds a claim two hold.
+     */
+    static Map<ControlService.Claim, ControlFacts.Panel> holders(Collection<ControlFacts.Panel> panels, Set<UUID> held,
+                                                                 java.util.function.LongPredicate stillPot) {
+        var out = new HashMap<ControlService.Claim, ControlFacts.Panel>();
+        panels.stream().filter(p -> !held.contains(p.id())).sorted(IdOrder.by(p -> p.id()))
+                .forEach(p -> ControlService.claims(p, stillPot).forEach(claim -> out.putIfAbsent(claim, p)));
+        return out;
+    }
+
+    /**
+     * The handles a host offers, as an output entry of the view lists them (brief 5): each {@code {kind}}, and where a box holds
+     * it now its {@code holder} id and {@code holderName} (its name, else its {@link #controllerId}); and its {@code mode}
+     * (brief 7): {@code HAND} where no panel holds it (the registry setting acts), {@code AUTO} where its host's own built-in
+     * controller does, {@code REMOTE} where a control box does (or another host's built-in controller).
+     */
+    static ListTag handles(List<ControlOutput> channels, Map<ControlService.Claim, ControlFacts.Panel> holders) {
+        return handles(channels, holders, p -> p.settings().name().isBlank() ? controllerId(p.id()) : p.settings().name());
+    }
+
+    /** As {@link #handles(List, Map)}, each holder named by {@code names} (brief 8: a built-in controller by its host's label). */
+    static ListTag handles(List<ControlOutput> channels, Map<ControlService.Claim, ControlFacts.Panel> holders,
+                           java.util.function.Function<ControlFacts.Panel, String> names) {
+        var list = new ListTag();
+        for (var output : channels) {
+            var tag = new CompoundTag();
+            tag.putString("kind", output.kind().name());
+            if (output.index() != 0) tag.putInt("index", output.index());
+            var holder = holders.get(ControlService.Claim.of(output));
+            if (holder != null) {
+                tag.putUUID("holder", holder.id());
+                tag.putString("holderName", names.apply(holder));
+            }
+            tag.putString("mode", mode(output, holder));
+            list.add(tag);
+        }
+        return list;
+    }
+
+    /**
+     * The Outputs rows of handles {@code offered} (brief 14, 6.4): each its {@code kind}, and its {@code word}: {@code held} with
+     * the holder's bubble key ({@code holder}, its id) and ID ({@code holderId}, by {@code names}); else {@code worked} (column,
+     * ratio) where something works it; else {@code hand} (its own setting acts).
+     */
+    static ListTag outputRows(List<ControlOutput> offered, Map<ControlService.Claim, ControlFacts.Panel> holders,
+                              java.util.function.Function<ControlFacts.Panel, String> names, String worked) {
+        var list = new ListTag();
+        for (var output : offered) {
+            var tag = new CompoundTag();
+            tag.putString("kind", output.kind().name());
+            if (output.index() != 0) tag.putInt("index", output.index());
+            var holder = holders.get(ControlService.Claim.of(output));
+            if (holder != null) {
+                tag.putString("word", "held");
+                tag.putString("holder", holder.id().toString());
+                tag.putString("holderId", names.apply(holder));
+            } else tag.putString("word", worked == null || worked.isEmpty() ? "hand" : worked);
+            list.add(tag);
+        }
+        return list;
+    }
+
+    /**
+     * The picked equipment's Outputs rows from the cached {@code hostOutputs} (brief 14): tile {@code key}'s hosts', or its part
+     * {@code slot}'s devices'; null with nothing picked or a tile the sheet does not draw.
+     */
+    static @Nullable ListTag pickOutputs(CompoundTag hostOutputs, @Nullable PlantSheet sheet, String key, String slot) {
+        var devices = pickedDevices(sheet, key, slot);
+        if (devices == null) return null;
+        var out = new ListTag();
+        for (long h : devices)
+            for (var row : hostOutputs.getList(Long.toString(h), Tag.TAG_COMPOUND)) {
+                var copy = ((CompoundTag) row).copy();
+                copy.putLong("host", h);
+                out.add(copy);
+            }
+        return out;
+    }
+
+    /** The picked equipment's devices: tile {@code key}'s hosts, or its part {@code slot}'s; null with nothing picked or not drawn. */
+    static @Nullable List<Long> pickedDevices(@Nullable PlantSheet sheet, String key, String slot) {
+        if (sheet == null || key == null || key.isEmpty()) return null;
+        for (var t : sheet.tiles()) {
+            if (!t.key().equals(key)) continue;
+            if (slot == null || slot.isEmpty()) return t.hosts();
+            for (var p : t.parts()) if ((p.part() + ":" + p.index()).equals(slot)) return p.devices();
+            return null;
+        }
+        return null;
+    }
+
+    /** A controller's ID as its bubble shows it: a built-in controller's its host's label, a box's {@link #controllerId}. */
+    String bubbleId(ControlFacts.Panel p) {
+        return p.hosted() ? label(p.host()) : controllerId(p.id());
+    }
+
+    /** Who holds handle {@code output}: {@code holder} null HAND, its host's own built-in controller AUTO, else REMOTE. */
+    static String mode(ControlOutput output, ControlFacts.Panel holder) {
+        if (holder == null) return "HAND";
+        return holder.hosted() && holder.host() == output.host() ? "AUTO" : "REMOTE";
     }
 
     void watch(ControlPanelMenu menu) {
@@ -48,28 +207,58 @@ final class ControlPublication {
         watchers.remove(menu);
     }
 
-    /** Whether no menu asks for a publication. */
+    /** Whether no menu and no wall's watcher asks for a publication. */
     boolean idle() {
-        return watchers.isEmpty();
+        return watchers.isEmpty() && walls.idle();
+    }
+
+    /** Where a wall's view goes (the service's network send). */
+    void wallSender(WallFeed.Sender sender) {
+        wallSender = Objects.requireNonNull(sender);
+    }
+
+    /**
+     * Player {@code player} watches wall {@code wall}: its cached view at once, else the view in the station's last published
+     * snapshot (a read only: nothing is built); refused beyond {@link WallFeed#MAX} walls.
+     */
+    boolean watchWall(UUID player, UUID wall) {
+        return walls.watch(player, wall, id -> {
+            var cached = published.get(id);
+            return cached == null || !cached.view().contains("wallView", Tag.TAG_COMPOUND) ? null : cached.view().getCompound("wallView");
+        }, wallSender);
+    }
+
+    void unwatchWall(UUID player, UUID wall) {
+        walls.unwatch(player, wall);
+    }
+
+    /** Drops the walls' watchers {@code keep} refuses (a player gone, or too far from the wall). */
+    void retainWalls(java.util.function.BiPredicate<UUID, UUID> keep) {
+        walls.retain(keep);
     }
 
     void status(UUID panel, String state) {
         status.put(panel, state);
     }
 
+    /** The plant sheet console {@code panel} last published (null for none): what its Open page may open (brief 14, 6.2). */
+    @Nullable PlantSheet sheet(UUID panel) {
+        var cached = published.get(panel);
+        return cached == null ? null : cached.sheet();
+    }
+
     /** Forgets a removed controller's status and cached publication. */
     void forget(UUID panel) {
         status.remove(panel);
         published.remove(panel);
+        plants.remove(panel);
+        walls.forget(panel);
     }
 
     /** Adds the hosts each watched menu's bus reaches: the publication shows their readings. */
     void watchedHosts(Set<Long> needed) {
-        for (var menu : watchers)
-            for (var id : hosts.bus().connected(menu.panel())) {
-                var p = facts.port(id);
-                if (p != null && p.host() > 0) needed.add(p.host());
-            }
+        for (var menu : watchers) needed.addAll(hosts.busHosts(menu.panel()));
+        for (var wall : walls.walls()) needed.addAll(hosts.busHosts(wall));
     }
 
     void publish(Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
@@ -78,26 +267,105 @@ final class ControlPublication {
         var refreshed = new HashSet<UUID>();
         for (var menu : watchers) {
             var owner = menu.panel();
-            if (refreshed.add(owner)) {
-                var previous = published.get(owner);
-                long topology = facts.topologyRevision();
-                var selected = previous != null && previous.topology() == topology ? previous.columns() : new HashMap<Long, byte[]>();
-                published.put(owner, new Published(snapshot(owner, sensors, readings), topology, selected));
-            }
+            if (refreshed.add(owner)) refresh(owner, sensors, readings);
             var current = published.get(owner);
             if (menu.column() > 0) updateColumnView(current, menu.column());
             menu.publish(pageView(menu, current));
         }
+        // The watched walls (brief 20): one snapshot a station, shared with its open menus, and one view a wall to its watchers.
+        walls.publish(id -> facts.panel(id) == null || !facts.panel(id).isWall(), id -> {
+            if (refreshed.add(id)) refresh(id, sensors, readings);
+            var cached = published.get(id);
+            return cached == null || !cached.view().contains("wallView", Tag.TAG_COMPOUND) ? null : cached.view().getCompound("wallView");
+        }, wallSender);
     }
 
-    private String label(long id) {
+    /** Builds station {@code owner}'s snapshot and caches it with its columns' views, histories and plant sheet. */
+    private void refresh(UUID owner, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
+        var previous = published.get(owner);
+        long topology = facts.topologyRevision();
+        var selected = previous != null && previous.topology() == topology ? previous.columns() : new HashMap<Long, byte[]>();
+        var view = snapshot(owner, sensors, readings);
+        var plant = plants.get(owner);
+        published.put(owner, new Published(view, topology, selected, trends.histories(owner), trends.newest(owner), plant == null ? null : plant.sheet()));
+        // A display wall's view (brief 20), built once with the snapshot: its watchers and its Wall page read it.
+        var wall = wallView(facts.panel(owner), published.get(owner), readings);
+        if (wall != null) view.put("wallView", wall);
+    }
+
+    /**
+     * A wall's view (brief 20): only what its painter reads, never the controllers' rows: its facts ({@code wall}), the plant sheet,
+     * its instruments' values and its tiles' words, the alarms, its chosen readings in order (each the Tags page's row with its loop's
+     * {@code mode}, AUTO or HAND, and its instrument's {@code span} where it has one; a reading the bus no longer reaches by its
+     * {@code instance} only) and, for the panes, the plotted readings' last 30 minutes.
+     */
+    private @Nullable CompoundTag wallView(ControlFacts.@Nullable Panel wall, @Nullable Published cached, Map<UUID, Sensor.Reading> readings) {
+        if (wall == null || !wall.isWall() || cached == null) return null;
+        var root = cached.view();
+        var view = new CompoundTag();
+        view.put("wall", wall.wall().save());
+        for (var key : List.of("plant", "bubbles", "tileWords", "alarms"))
+            if (root.contains(key)) view.put(key, root.get(key));
+        var rows = new HashMap<UUID, CompoundTag>();
+        for (var t : root.getList("tags", Tag.TAG_COMPOUND)) {
+            var row = (CompoundTag) t;
+            if (row.hasUUID("instance")) rows.put(row.getUUID("instance"), row);
+        }
+        var chosen = new ListTag();
+        for (var id : wall.wall().readings()) {
+            var reached = rows.get(id);
+            var row = reached == null ? new CompoundTag() : reached.copy();
+            row.putUUID("instance", id);
+            row.remove("readBy");
+            if (reached != null) {
+                var mode = loopMode(id);
+                if (!mode.isEmpty()) row.putString("mode", mode);
+                var r = readings.get(id);
+                if (r != null && r.span() > 0) row.putDouble("span", r.span());
+            }
+            chosen.add(row);
+        }
+        view.put("readings", chosen);
+        if (wall.wall().layout() == WallFacts.Layout.PANES)
+            view.put("trends", DcsView.trends(root.getList("trendInfo", Tag.TAG_COMPOUND), cached.history(), cached.trendTick(), DcsView.Span.THIRTY_MINUTES));
+        return view;
+    }
+
+    /** The mode of the loop that reads {@code reading}: HAND where its controller holds a hand value, AUTO where it runs, else none. */
+    private String loopMode(UUID reading) {
+        for (var p : facts.panels()) {
+            if (p.dcs() || !reading.equals(p.settings().sensor())) continue;
+            if (p.holdsHand()) return "HAND";
+            if (p.settings().enabled()) return "AUTO";
+        }
+        return "";
+    }
+
+    /**
+     * Panel {@code p}'s name wherever it shows (brief 8): its own; an unnamed built-in controller its host's label ({@link
+     * #label}); an unnamed box {@link #controllerId}.
+     */
+    String name(ControlFacts.Panel p) {
+        var name = p.settings().name();
+        return !name.isBlank() ? name : p.hosted() ? label(p.host()) : controllerId(p.id());
+    }
+
+    String label(long id) {
         var record = world.registrations().get(id);
-        if (record == null) return "#" + id;
+        if (record == null) {
+            var unit = world.shafts().unit(id);
+            return unit == null ? "#" + id : unitLabel(unit.kind(), id);
+        }
         if (record.device().control() instanceof FlowControl.ControlValve)
             return String.format(Locale.ROOT, "CV-%04d", id);
         if (record.device().kind()
                 == com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.DIVERTER_VALVE)
             return String.format(Locale.ROOT, "DV-%04d", id);
+        // An in-line pump or compressor (brief 9's hosts, shown by label on a console's Loops page: brief 10).
+        if (record.device().ports().isEmpty() && record.device().control() instanceof FlowControl.Pump)
+            return String.format(Locale.ROOT, "P-%04d", id);
+        if (record.device().ports().isEmpty() && record.device().control() instanceof FlowControl.Compressor)
+            return String.format(Locale.ROOT, "K-%04d", id);
         var heat = record.device().heat();
         if (heat != null)
             return String.format(
@@ -114,6 +382,20 @@ final class ControlPublication {
                     id,
                     heat.side());
         return record.device().kind().name() + " #" + id;
+    }
+
+    /** A shaft unit's label (brief 8): a motor M-, a creative motor CM-, a steam turbine ST-, an engine CE-, a gas turbine GT-, a generator G-, else its kind. */
+    static String unitLabel(com.wormzjl.icheme.science.machine.ShaftNetwork.Kind kind, long id) {
+        String prefix = switch (kind) {
+            case MOTOR -> "M";
+            case CREATIVE_MOTOR -> "CM";
+            case STEAM_TURBINE -> "ST";
+            case COMBUSTION_ENGINE -> "CE";
+            case GAS_TURBINE -> "GT";
+            case GENERATOR -> "G";
+            default -> kind.name();
+        };
+        return String.format(Locale.ROOT, "%s-%04d", prefix, id);
     }
 
     static int pageCount(ListTag rows, int size) {
@@ -143,9 +425,88 @@ final class ControlPublication {
         return view;
     }
 
+    /**
+     * A box's row of a menu's page, its inputs and outputs left for the page to add: every row says whether the box holds a
+     * program ({@code holdsProgram}); only the row of the box the menu shows ({@code shown}) carries the program and its values
+     * (brief 5 item 23: a page of 32 full programs exceeds the client's NBT quota).
+     */
+    static CompoundTag row(CompoundTag record, @org.jetbrains.annotations.Nullable UUID shown) {
+        var row = without(record, "inputs", "outputs");
+        row.putBoolean("holdsProgram", record.contains("program", Tag.TAG_COMPOUND));
+        if (!record.getUUID("id").equals(shown)) {
+            row.remove("program");
+            row.remove("values");
+        }
+        return row;
+    }
+
     private static CompoundTag pageView(ControlPanelMenu menu, Published cached) {
         var root = cached.view();
-        var view = without(root, "controllers");
+        var view = without(root, "controllers", "tags", "trendInfo", "trendRevision", "plant", "bubbles", "tileWords", "wallView");
+        // A display wall's screen (brief 20): the Wall tab shows only where the view says the station is a wall; its page the
+        // wall's view and the station's revision, the base of its edit.
+        if (root.contains("wallView", Tag.TAG_COMPOUND)) {
+            view.putBoolean("isWall", true);
+            if (menu.dcsTab() == DcsView.Tab.WALL) {
+                view.put("wallView", root.getCompound("wallView"));
+                view.putLong("wallRevision", root.getLong("trendRevision"));
+            }
+        }
+        // The Flowsheet page (brief 13): the plant sheet and its instruments' values only while it shows; the recorded readings
+        // (instance and ID) and the console's revision, the base of Record's and of a place's edit; a picked recorded reading's last
+        // 30 minutes as the Trends page's form.
+        if (menu.dcs() && menu.dcsTab() == DcsView.Tab.FLOWSHEET) {
+            if (root.contains("plant")) view.put("plant", root.getCompound("plant"));
+            if (root.contains("bubbles")) view.put("bubbles", root.getList("bubbles", Tag.TAG_COMPOUND));
+            if (root.contains("tileWords")) view.put("tileWords", root.getList("tileWords", Tag.TAG_COMPOUND));
+            var recorded = new ListTag();
+            for (var t : root.getList("trendInfo", Tag.TAG_COMPOUND)) {
+                var info = (CompoundTag) t;
+                if (!info.hasUUID("instance")) continue;
+                var row = new CompoundTag();
+                row.putUUID("instance", info.getUUID("instance"));
+                if (info.contains("id")) row.putString("id", info.getString("id"));
+                recorded.add(row);
+            }
+            view.put("recorded", recorded);
+            view.putLong("trendRevision", root.getLong("trendRevision"));
+            var pick = menu.pick();
+            if (pick != null) {
+                var info = new ListTag();
+                for (var t : root.getList("trendInfo", Tag.TAG_COMPOUND))
+                    if (((CompoundTag) t).hasUUID("instance") && ((CompoundTag) t).getUUID("instance").equals(pick)) info.add(t);
+                if (!info.isEmpty()) {
+                    var trend = DcsView.trends(info, cached.history(), cached.trendTick(), DcsView.Span.THIRTY_MINUTES);
+                    trend.putUUID("pick", pick);
+                    view.put("pickTrend", trend);
+                }
+            }
+            // The picked equipment's own channels and the instruments on it (5.4), from the Tags rows, while one is picked.
+            if (!menu.pickTile().isEmpty() && cached.sheet() != null) {
+                var picked = PlantReadings.of(cached.sheet(), menu.pickTile(), menu.pickSlot(), root.getList("tags", Tag.TAG_COMPOUND));
+                if (picked != null) view.put("pickReadings", picked);
+            }
+            // Who holds each value a controller may set on it (brief 14, 6.4), from the cached rows, while one is picked.
+            var outputs = pickOutputs(root.getCompound("hostOutputs"), cached.sheet(), menu.pickTile(), menu.pickSlot());
+            if (outputs != null) view.put("pickOutputs", outputs);
+            var devices = pickedDevices(cached.sheet(), menu.pickTile(), menu.pickSlot());
+            if (devices != null) {
+                var add = new ArrayList<Long>();
+                for (long h : root.getLongArray("hostAdd")) if (devices.contains(h)) add.add(h);
+                view.putLongArray("pickAdd", add);
+            }
+        }
+        // A console's Tags page (brief 10): filtered and paged here from the cached list, only while the page is shown, or while
+        // the Trends page's reading picker, which is the Tags table, is open (brief 11).
+        if (menu.dcs() && (menu.dcsTab() == DcsView.Tab.TAGS || (menu.dcsTab() == DcsView.Tab.TRENDS || menu.dcsTab() == DcsView.Tab.WALL) && menu.picking()))
+            DcsView.page(view, root.getList("tags", Tag.TAG_COMPOUND), menu.tagKind(), menu.tagFind(), menu.tagPage());
+        // Its Trends page (brief 11): the chosen readings' points over the menu's span, from the histories cached at the cadence.
+        if (menu.dcs() && menu.dcsTab() == DcsView.Tab.TRENDS)
+        {
+            var trends = DcsView.trends(root.getList("trendInfo", Tag.TAG_COMPOUND), cached.history(), cached.trendTick(), menu.trendSpan());
+            trends.putLong("revision", root.getLong("trendRevision"));
+            view.put("trends", trends);
+        }
         var controllers = root.getList("controllers", Tag.TAG_COMPOUND);
         int pageCount = pageCount(controllers, 32);
         view.putInt("controllerPages", pageCount);
@@ -153,7 +514,7 @@ final class ControlPublication {
         var visible = new ListTag();
         for (var tag : page(controllers, menu.controllerPage(), 32, null)) {
             var record = (CompoundTag) tag;
-            var row = without(record, "inputs", "outputs");
+            var row = row(record, menu.box());
             var settings = ControlSettings.load(record.getCompound("settings"));
             var inputs = record.getList("inputs", Tag.TAG_COMPOUND);
             var outputs = record.getList("outputs", Tag.TAG_COMPOUND);
@@ -180,6 +541,15 @@ final class ControlPublication {
      * Structural location only; a cached menu publication never loads a chunk or samples the
      * process.
      */
+    /**
+     * The mount of {@code mounts} an installed sensor's input stands on: its physical sensor's mount (a composition channel's
+     * own key names the channel, {@code sample_tap#...}), else its key's; null where none is.
+     */
+    static Instrument.Mount mount(ControlInput sensor, List<Instrument.Mount> mounts) {
+        String id = sensor.physical() != null ? sensor.physical().key().mount() : sensor.key().mount();
+        return mounts.stream().filter(m -> m.id().equals(id)).findFirst().orElse(null);
+    }
+
     private void sensorLocation(CompoundTag tag, ControlInput sensor) {
         if (sensor.physical() == null) {
             var binding = hosts.binding(sensor);
@@ -216,11 +586,7 @@ final class ControlPublication {
                                 != com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind
                                         .PIPE) tag.putLong("equipment", identity);
         if (host != null) {
-            var mount =
-                    Sensor.mounts(host, sensor.kind()).stream()
-                            .filter(m -> m.id().equals(sensor.key().mount()))
-                            .findFirst()
-                            .orElse(null);
+            var mount = mount(sensor, Sensor.mounts(host, sensor.kind()));
             var cell =
                     mount == null
                             ? host.entity().getBlockPos()
@@ -242,29 +608,82 @@ final class ControlPublication {
 
     /**
      * The raised alarms of the equipment on {@code owner}'s data bus (batch 2026-11-09-furnace-fuel-power): each alarm channel
-     * whose reading is 1, by label, with its equipment's place. Read from the readings this publication already took.
+     * raised, with its equipment's place; and (brief 15) the program alarms of the controllers it lists ({@link
+     * ControlAlarms#raised}). Each row: {@code id}, {@code acknowledged}, {@code priority}, {@code label}; a channel's {@code
+     * alarm} word, {@code instance} and {@code host}, a program alarm's {@code text} and {@code panel}. Not acknowledged first,
+     * then by priority, then by label. Read from the readings this publication already took.
      */
     private ListTag alarms(UUID owner, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
-        var reached = new HashSet<Long>();
-        for (var id : hosts.bus().connected(owner)) {
-            var port = facts.port(id);
-            if (port != null && port.host() > 0) reached.add(port.host());
-        }
+        var station = facts.panel(owner);
+        boolean dcs = station != null && station.dcs();
+        var raised = new ArrayList<>(alarms.raised(hosts.busHosts(owner), p -> p.equals(owner) || dcs && hosts.reaches(owner, p), sensors, readings));
+        raised.sort(Comparator.comparing((ControlAlarms.Raised r) -> alarms.acknowledged(r)).thenComparingInt(ControlAlarms.Raised::priority)
+                .thenComparing(ControlAlarms.Raised::label));
         var out = new ListTag();
-        sensors.values().stream()
-                .filter(s -> s.kind() == Sensor.Kind.ALARM && s.role().startsWith("ALARM:") && reached.contains(s.key().host()))
-                .sorted(Comparator.comparing(s -> s.label(facts)))
-                .forEach(s -> {
-                    var r = readings.get(s.instance());
-                    if (r == null || r.value() < .5) return;
-                    var tag = new CompoundTag();
-                    tag.putString("label", s.hostLabel());
-                    // A pollution monitor's one gas alarm reads 2 at GAS HIGH (WP10).
-                    tag.putString("alarm", s.role().equals(BuiltInInputs.GAS_ALARM) && r.value() >= 1.5 ? "GAS_HIGH" : s.role().substring(6));
-                    sensorLocation(tag, s);
-                    out.add(tag);
-                });
+        for (var r : raised) {
+            var tag = new CompoundTag();
+            tag.putUUID("id", r.id());
+            tag.putBoolean("acknowledged", alarms.acknowledged(r));
+            tag.putInt("priority", r.priority());
+            tag.putString("label", r.label());
+            if (r.program()) {
+                tag.putString("text", r.words());
+                tag.putUUID("panel", r.panel());
+            } else {
+                // Its instance and host: the Flowsheet page picks its bubble, else its host's tile (brief 13).
+                tag.putUUID("instance", r.input().instance());
+                tag.putLong("host", r.host());
+                // A pollution monitor's one gas alarm reads 2 at GAS HIGH (WP10).
+                tag.putString("alarm", r.words());
+                sensorLocation(tag, r.input());
+            }
+            out.add(tag);
+        }
         return out;
+    }
+
+    /** A reading's row (brief 10): {@code instance}, {@code id}, {@code name}, {@code kind}, {@code unit}, its value and quality where it reads, {@code on}. */
+    private CompoundTag tagRow(ControlInput s, Map<UUID, Sensor.Reading> readings) {
+        var tag = new CompoundTag();
+        tag.putUUID("instance", s.instance());
+        tag.putString("id", s.tagId(facts));
+        tag.putString("name", s.tagName());
+        tag.putString("kind", s.kind().name());
+        tag.putString("unit", Sensor.primaryUnit(s.kind()).name());
+        var r = readings.get(s.instance());
+        if (r != null) {
+            tag.putDouble("value", r.value());
+            tag.putString("unit", r.unit().name());
+            tag.putString("quality", r.availability().name());
+        }
+        var location = new CompoundTag();
+        sensorLocation(location, s);
+        if (location.contains("equipment", Tag.TAG_LONG)) tag.putString("on", label(location.getLong("equipment")));
+        // Where it reads (brief 13: the Flowsheet's picked equipment lists its own channels by these).
+        tag.putLong("host", s.key().host());
+        tag.putString("channel", s.key().mount());
+        return tag;
+    }
+
+    /**
+     * A console's chosen readings' rows (brief 11), in their order: a reading its bus reaches as the Tags page's row; one no
+     * longer reached without its value (no data link); one gone with its {@code instance} only.
+     */
+    private ListTag trendInfo(ControlFacts.Panel station, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
+        var list = new ListTag();
+        var reached = station.trends().isEmpty() ? Set.<Long>of() : hosts.visibleHosts(station.id());
+        for (var id : station.trends()) {
+            var s = sensors.get(id);
+            CompoundTag row;
+            if (s == null) {
+                row = new CompoundTag();
+                row.putUUID("instance", id);
+            } else {
+                row = tagRow(s, reached.contains(s.key().host()) ? readings : Map.of());
+            }
+            list.add(row);
+        }
+        return list;
     }
 
     private CompoundTag snapshot(
@@ -275,7 +694,7 @@ final class ControlPublication {
         var controllers = new ListTag();
         var station = facts.panel(owner);
         if (station == null) return root;
-        var connected = hosts.bus().connected(owner);
+        var connected = hosts.reached(owner);
         var visible =
                 facts.panels().stream()
                         .filter(
@@ -283,26 +702,70 @@ final class ControlPublication {
                                         !p.dcs()
                                                 && (p.id().equals(owner)
                                                         || station.dcs()
-                                                                && connected.contains(p.id())))
+                                                                && hosts.within(connected, p.id())))
                         .sorted(Comparator.comparing(p -> p.position().toShortString()))
                         .toList();
+        // Who holds each handle now, for the pickers' "held by" (brief 5); a built-in controller that yields to a box holds none.
+        java.util.function.LongPredicate stillPot = host -> {
+            var r = world.registrations().get(host);
+            return r != null && r.device().stillPot();
+        };
+        var holders = holders(facts.panels(), ControlService.stopped(facts.panels(), facts.heldPanels(), stillPot, hosts::hostsController), stillPot);
+        // Who reads each tag, for a console's Tags page (brief 10): once a snapshot, from the facts.
+        var readBy = station.dcs() ? DcsView.readBy(facts.panels(), this::name) : Map.<UUID, List<String>>of();
+        if (station.dcs() && !station.trends().isEmpty()) root.put("trendInfo", trendInfo(station, sensors, readings));
+        // The console's revision, the base of its Trends page's edit (brief 11).
+        if (station.dcs()) root.putLong("trendRevision", station.revision());
+        // The pickers' bases, once a snapshot (brief 23): every input with its label, sorted by label, and every output a loop
+        // may drive, by id; each box keeps those its bus reaches, in that order (a stable sort then a filter is the filter then
+        // the sort).
+        var labels = new HashMap<UUID, String>();
+        List<ControlInput> allInputs = List.of();
+        List<com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration> allOutputs = List.of();
+        if (!visible.isEmpty()) {
+            for (var s : sensors.values()) labels.put(s.instance(), s.label(facts));
+            allInputs = sensors.values().stream().sorted(Comparator.comparing(s -> labels.get(s.instance()))).toList();
+            allOutputs = world.registrations().values().stream()
+                    .filter(r -> !r.device().valvedSink()
+                            && (r.device().control() instanceof FlowControl.ControlValve
+                                    || r.device().heat() != null && r.device().heat().controllable()
+                                    // A batch still's pot and a diverter valve (owner decisions O1, O2).
+                                    || r.device().stillPot()
+                                    || r.device().kind() == com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.DIVERTER_VALVE
+                                    // An in-line pump or compressor (brief 9): its run and its set flow, as ControlOutputs lists them.
+                                    || BuiltInHosts.mover(r.device().control(), !r.device().ports().isEmpty(), world.shafts().unitOf(r.device().id()))))
+                    .sorted(Comparator.comparingLong(r -> r.device().id()))
+                    .toList();
+        }
         for (var p : visible) {
+            // A box's saved record: its settings and, where it holds one, its program's saved form ("program").
             var row = p.save();
             row.putString("status", status.getOrDefault(p.id(), "WAITING"));
-            row.putString(
-                    "controllerId",
-                    "LC-" + p.id().toString().substring(0, 8).toUpperCase(Locale.ROOT));
+            row.putString("controllerId", p.hosted() ? label(p.host()) : controllerId(p.id()));
+            // The handle the law resolves for the box's settings, by kind: "Open as diagram" draws the form's loop on it. Absent
+            // where the law answers with a status instead (no heat outlet for that sensor, no control valve).
+            var settings = p.settings();
+            ControlOutput resolvedHandle = null;
+            if (settings.output() != 0) {
+                var registration = world.registrations().get(settings.output());
+                var shaft = registration == null ? world.shafts().unit(settings.output()) : null;
+                var sensor = settings.sensor() == null ? null : sensors.get(settings.sensor());
+                var resolved = shaft != null ? ControlOutputs.drive(settings, sensor, shaft) : ControlOutputs.resolve(settings, sensor,
+                        registration == null ? null : registration.device(), world.columnLoop(settings.output(), hosts.columnMaster(settings.output())));
+                if (resolved != null) row.putString("handle", resolved.kind().name());
+                resolvedHandle = resolved;
+            }
+            if (p.program() != null) {
+                var last = values.apply(p.id());
+                if (last != null) row.put("values", values(last));
+            }
             var hostIds = hosts.visibleHosts(p.id());
-            var inputChoices =
-                    sensors.values().stream()
-                            .filter(s -> hostIds.contains(s.key().host()))
-                            .sorted(Comparator.comparing(s -> s.label(facts)))
-                            .toList();
             var inputs = new ListTag();
-            for (var s : inputChoices) {
+            for (var s : allInputs) {
+                if (!hostIds.contains(s.key().host())) continue;
                 var in = new CompoundTag();
                 in.putUUID("id", s.instance());
-                in.putString("label", s.label(facts));
+                in.putString("label", labels.get(s.instance()));
                 sensorLocation(in, s);
                 in.putString("kind", s.kind().name());
                 in.putString("unit", Sensor.primaryUnit(s.kind()).name());
@@ -322,33 +785,32 @@ final class ControlPublication {
                 inputs.add(in);
             }
             row.put("inputs", inputs);
-            var outputChoices =
-                    world.registrations().values().stream()
-                            .filter(
-                                    r ->
-                                            hostIds.contains(r.device().id())
-                                                    && !r.device().valvedSink()
-                                                    && (r.device().control()
-                                                                    instanceof
-                                                                    FlowControl.ControlValve
-                                                            || r.device().heat() != null
-                                                                    && r.device()
-                                                                            .heat()
-                                                                            .controllable()
-                                                            // A batch still's pot and a diverter valve (owner decisions O1, O2).
-                                                            || r.device().stillPot()
-                                                            || r.device().kind()
-                                                                    == com.wormzjl.icheme.science
-                                                                            .fluid.topology
-                                                                            .TopologyCompiler.Kind
-                                                                            .DIVERTER_VALVE))
-                            .sorted(Comparator.comparingLong(r -> r.device().id()))
-                            .toList();
+            // A faceplate's data (brief 10), built from what this snapshot already holds: no program, no list added.
+            if (station.dcs()) {
+                CompoundTag sensorInput = null;
+                for (var t : inputs)
+                    if (settings.sensor() != null && ((CompoundTag) t).getUUID("id").equals(settings.sensor())) sensorInput = (CompoundTag) t;
+                var face = p.program() != null ? DcsView.programFace(p.program().program())
+                        : DcsView.loopFace(sensorInput, resolvedHandle == null ? null : inForce.apply(resolvedHandle));
+                row.put("face", face);
+            }
             var outputs = new ListTag();
-            for (var r : outputChoices) {
+            for (var r : allOutputs) {
+                if (!hostIds.contains(r.device().id())) continue;
                 var out = new CompoundTag();
                 out.putLong("id", r.device().id());
                 out.putString("label", label(r.device().id()));
+                out.put("handles", handles(ControlOutputs.channels(world, hosts, r.device().id()), holders, this::name));
+                outputs.add(out);
+            }
+            // A drive and a generator the box reaches are outputs too (brief 8), and a built-in controller's own unit.
+            for (long host : hostIds.stream().sorted().toList()) {
+                var unit = world.registrations().containsKey(host) ? null : world.shafts().unit(host);
+                if (unit == null || !BuiltInHosts.drive(unit.kind())) continue;
+                var out = new CompoundTag();
+                out.putLong("id", host);
+                out.putString("label", label(host));
+                out.put("handles", handles(ControlOutputs.channels(world, hosts, host), holders, this::name));
                 outputs.add(out);
             }
             // A column's host is an output too (W6.3): a loop on it plans the column's feed rate.
@@ -356,6 +818,7 @@ final class ControlPublication {
                 var out = new CompoundTag();
                 out.putLong("id", host);
                 out.putString("label", String.format(Locale.ROOT, "COL-%04d", host));
+                out.put("handles", handles(ControlOutputs.channels(world, hosts, host), holders, this::name));
                 outputs.add(out);
             }
             row.put("outputs", outputs);
@@ -366,8 +829,96 @@ final class ControlPublication {
         if (station.dcs()) {
             columns(root, owner);
             converters(root, owner);
+            root.put("tags", tags(owner, sensors, readings, readBy));
+            // The plant sheet (brief 13): built again only when the topology, what the bus reaches (the reached hosts and the
+            // console's revision, which its places move) or a drawn column's stored assembly entry moves (7a), from cached data.
+            var reached = hosts.visibleHosts(owner);
+            var cache = plants.computeIfAbsent(owner, k -> new PlantSheet.Cache());
+            // Its instruments (an installed sensor of a reached host, one a sensor) and the controllers it lists (5.3).
+            var instruments = new ArrayList<PlantBubbles.Instrument>();
+            var seenSensors = new HashSet<UUID>();
+            for (var s : sensors.values())
+                if (s.physical() != null && reached.contains(s.key().host()) && seenSensors.add(s.physical().instance()))
+                    instruments.add(new PlantBubbles.Instrument(s.instance().toString(), s.tagId(facts), s.tagName(), s.key().host()));
+            instruments.sort(Comparator.comparing(PlantBubbles.Instrument::key));
+            var listed = new ArrayList<PlantBubbles.Controller>();
+            for (var p : visible) {
+                var settings = p.settings();
+                var tags = new ArrayList<String>();
+                var handles = new ArrayList<Long>();
+                if (p.program() != null) PlantBubbles.program(p.program(), tags, handles);
+                var sensor = settings.sensor() == null ? null : sensors.get(settings.sensor());
+                listed.add(new PlantBubbles.Controller(p.id().toString(), p.hosted() ? label(p.host()) : controllerId(p.id()), name(p),
+                        settings.sensor() == null ? null : settings.sensor().toString(), sensor == null ? null : sensor.tagId(facts), p.program() != null, tags, handles,
+                        settings.output()));
+            }
+            // Built again when the control facts' topology, what the bus reaches, the console (its places), the listed controllers,
+            // the drawn instruments or the fluid world it is made from (PlantSources.key) move, or a drawn column's stored entry is
+            // another object (7a). The values themselves are the key, compared with equals: no hash decides a rebuild.
+            var key = List.of(facts.topologyRevision(), List.copyOf(new java.util.TreeSet<>(reached)), station.revision(), List.copyOf(listed),
+                    List.copyOf(instruments), PlantSources.key(world, owners, reached));
+            var sheet = cache.get(key, PlantSources.entries(world, hosts, reached),
+                    () -> {
+                        var built = PlantSources.sheet(world, hosts, reached, this::label, station.places());
+                        return built.with(PlantBubbles.of(built, instruments, listed, world::pipeIds));
+                    });
+            root.put("plant", sheet.save());
+            // What the cached sheet does not hold, each publication: the movers' state words and the structures' names.
+            root.put("tileWords", PlantSources.words(world, hosts, sheet));
+            // Who holds each handle of every drawn host (brief 14, 6.4), so a replay reads the picked equipment's from the cache.
+            var hostOutputs = new CompoundTag();
+            var hostAdd = new ArrayList<Long>();
+            for (var t : sheet.tiles()) {
+                var drawn = new ArrayList<>(t.hosts());
+                for (var part : t.parts()) drawn.addAll(part.devices());
+                for (long h : drawn) {
+                    if (hostOutputs.contains(Long.toString(h)) || hostAdd.contains(h)) continue;
+                    var offered = ControlOutputs.offered(world, hosts, h);
+                    if (!offered.isEmpty()) hostOutputs.put(Long.toString(h), outputRows(offered, holders, this::bubbleId, hosts.workedBy(h)));
+                    // A host that may hold its own controller and has none: the panel's Add controller.
+                    if (hosts.hostsController(h) && facts.panel(ControlFacts.hosted(h)) == null) hostAdd.add(h);
+                }
+            }
+            root.put("hostOutputs", hostOutputs);
+            root.putLongArray("hostAdd", hostAdd);
+            // The drawn instruments' values, every publication.
+            var values = new ListTag();
+            for (var b : sheet.bubbles()) {
+                if (b.controller()) continue;
+                var row = new CompoundTag();
+                row.putString("key", b.key());
+                var r = readings.get(UUID.fromString(b.key()));
+                if (r != null) {
+                    row.putDouble("value", r.value());
+                    row.putString("unit", r.unit().name());
+                    row.putString("quality", r.availability().name());
+                }
+                values.add(row);
+            }
+            root.put("bubbles", values);
         }
         return root;
+    }
+
+    /**
+     * A console's Tags page list (brief 10): every reading of a host its bus reaches ({@code visibleHosts}), sorted by ID: its
+     * {@code id}, {@code name}, {@code kind}, reading ({@code value}, {@code unit}, {@code quality}), {@code on} (its equipment's
+     * label, absent on a pipe) and {@code readBy}. Cached with the snapshot; menus filter and page it ({@link DcsView#page}).
+     */
+    private ListTag tags(UUID owner, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings, Map<UUID, List<String>> readBy) {
+        var hostIds = hosts.visibleHosts(owner);
+        var rows = new ArrayList<CompoundTag>();
+        for (var s : sensors.values()) {
+            if (!hostIds.contains(s.key().host())) continue;
+            var tag = tagRow(s, readings);
+            var names = readBy.get(s.instance());
+            if (names != null && !names.isEmpty()) tag.put("readBy", DcsView.names(names));
+            rows.add(tag);
+        }
+        rows.sort(Comparator.comparing((CompoundTag t) -> t.getString("id")).thenComparing(t -> t.getString("name")));
+        var list = new ListTag();
+        list.addAll(rows);
+        return list;
     }
 
     private void columns(CompoundTag root, UUID owner) {

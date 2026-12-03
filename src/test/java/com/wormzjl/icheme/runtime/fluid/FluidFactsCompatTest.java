@@ -163,7 +163,19 @@ class FluidFactsCompatTest {
         demisters(world);
         desalterUnit(world);
         towerLane(world);
+        substation(world);
         world.runTo(world.ledger.onlineTick()+20);return world;
+    }
+    /**
+     * Fluid facts schema 37, appended (batch 2026-12-01-control-system, brief 18): a 2.5 MW substation's buffer unit at its
+     * origin, and its electric store, metered and part full.
+     */
+    private static void substation(EventPathWorld world) {
+        long id=world.ledger.reserve(1);
+        world.ledger.buffer(new BufferUnit(id,new PhysicalFluidTopology.Position(EventPathWorld.DIM,-40,64,-80),2.5e6));
+        var stores=new HashMap<>(world.ledger.stores());
+        stores.put(id,new com.wormzjl.icheme.science.machine.ElectricStore.Facts(3.75e8,true));
+        world.ledger.stores(stores);
     }
     /**
      * Fluid facts schema 37, appended (batch 2026-12-01-equipment-visual-refinements, VERTICAL_RACK_PLAN section 5): a 10"
@@ -198,6 +210,15 @@ class FluidFactsCompatTest {
         unit=unit.with(DesalterCut.Nozzle.CRUDE,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(crude,-3.4e7),none,new AccountTags(new TreeMap<>(Map.of("salt",crudeSalt)))))
                 .withContents(new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(held,-1.4e9),none,new AccountTags(new TreeMap<>(Map.of("salt",heldSalt)))));
         world.ledger.desalter(unit);
+    }
+    /** The substations' buffer units (facts schema 37, brief 18): by identity, its origin and its rated power, W. */
+    private static String buffers(WorldTopologyLedger.Snapshot world) {
+        var text=new StringBuilder();
+        for(var u:new TreeMap<>(world.buffers()).values()) {
+            if(text.length()>0)text.append(';');
+            var p=u.position();text.append(u.id()).append('=').append(p.x()).append(',').append(p.y()).append(',').append(p.z()).append('/').append(u.ratedPower());
+        }
+        return text.toString();
     }
     /** The desalter units' holdings (facts schema 37): by unit, each account in nozzle order then the contents, its moles, energy and tags by id. */
     private static String desalters(WorldTopologyLedger.Snapshot world) {
@@ -1484,7 +1505,7 @@ class FluidFactsCompatTest {
                     .withExchangerBypass(policy).withControl(new HeatUnit.Control(HeatUnit.Mode.RATIO,.75,0,0));
             var shellUnit=new HeatUnit(HeatSides.Unit.EXCHANGER,HeatSides.Side.SHELL,90,tube).withExchangerBypass(policy);
             if(tubeUnit.fittedBypass())tubeUnit=tubeUnit.withTrim(new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE,320,289,.25));
-            if(shellUnit.fittedBypass())shellUnit=shellUnit.withTrim(new HeatUnit.Control(HeatUnit.Mode.DUTY,25000,0,.4));
+            if(shellUnit.fittedBypass())shellUnit=shellUnit.withTrim(new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE,330,0,.4));
             edits.add(new WorldTopologyLedger.Edit(tube,new WorldTopologyLedger.Registration(
                     heatSide(tube,x,-5,HeatSides.tubePassage(2,8),tubeUnit),spec,0)));
             edits.add(new WorldTopologyLedger.Edit(shell,new WorldTopologyLedger.Registration(
@@ -1538,7 +1559,8 @@ class FluidFactsCompatTest {
                 assertNotEquals(bypass.sensor(),passage.sensor());
                 assertEquals(FlowControl.ValveSource.VOLUME_FLOW,passage.source());
                 var fitted=units.stream().filter(u->u.exchangerBypass()==policy&&u.fittedBypass()).findFirst().orElseThrow();
-                assertEquals(policy.tube()?HeatUnit.Mode.OUTLET_TEMPERATURE:HeatUnit.Mode.DUTY,fitted.trim().mode());
+                assertEquals(HeatUnit.Mode.OUTLET_TEMPERATURE,fitted.trim().mode());
+                assertEquals(policy.tube()?320:330,fitted.trim().target(),"each side's own trim");
                 assertEquals(0,((HeatSide)fitted.heatSide()).bypass());
                 assertTrue(units.stream().anyMatch(u->u.exchangerBypass()==policy&&u.control().mode()==HeatUnit.Mode.RATIO));
             }
@@ -1550,7 +1572,9 @@ class FluidFactsCompatTest {
      * Every corpus image rebuilds from its facts to the registry, vessel count and stock it was written with. The corpus
      * holds one image per facts schema from the baseline on; the image of this build's schema must exist (AGENTS.md: a
      * facts-schema change adds one); when it is missing the test writes it under {@code build/compat/fluid/} to be copied
-     * into the corpus.
+     * into the corpus. A section appended to the current schema adds an image beside it and leaves it as it was (rules/saves.md:
+     * a facts change adds a corpus image): {@code schema-37-buffers} holds the buffer units (control system brief 18), and
+     * {@code schema-37}, written before them, reads none.
      */
     @Test void everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals() throws IOException {
         var current=CORPUS.resolve("schema-"+FluidFacts.SCHEMA);
@@ -1593,6 +1617,8 @@ class FluidFactsCompatTest {
                 assertEquals(expected.getProperty("walls",""),walls(ledger),folder+": walls");
                 assertEquals(Long.parseLong(expected.getProperty("demisters","0")),demisters(ledger),folder+": demisters");
                 assertEquals(expected.getProperty("desalters",""),desalters(ledger),folder+": desalter units");
+                // An image written before the buffers section (control system brief 18) reads no buffer unit.
+                assertEquals(expected.getProperty("buffers",""),buffers(ledger),folder+": buffer units");
                 long vessels=rebuilt.checkpoint().islands().stream().flatMap(e->e.snapshot().graph().reservoirs().stream()).filter(n->n.kind()==PassiveNetwork.NodeKind.RESERVOIR).count();
                 assertEquals(Long.parseLong(expected.getProperty("rigid","0")),rigid(rebuilt.checkpoint()),folder+": rigid vessels");
                 assertEquals(expected.getProperty("vacuumPumps",""),vacuumPumps(ledger),folder+": vacuum pumps");
@@ -1632,6 +1658,7 @@ class FluidFactsCompatTest {
         props.setProperty("walls",walls(loaded.world().orElseThrow()));
         props.setProperty("demisters",Long.toString(demisters(loaded.world().orElseThrow())));
         props.setProperty("desalters",desalters(loaded.world().orElseThrow()));
+        props.setProperty("buffers",buffers(loaded.world().orElseThrow()));
         props.setProperty("vessels",Long.toString(contents(loaded.checkpoint()).values().stream().filter(v->v instanceof PassiveNetwork.Inventory).count()));
         props.setProperty("rigid",Long.toString(rigid(loaded.checkpoint())));
         props.setProperty("vacuumPumps",vacuumPumps(loaded.world().orElseThrow()));

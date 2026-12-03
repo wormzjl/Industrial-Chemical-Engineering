@@ -115,7 +115,9 @@ public final class ConstructorColumn {
         FLUIDIZED_BED_GASIFIER(Category.SOLID_FUEL), FIXED_BED_GASIFIER(Category.SOLID_FUEL),
 
         EJECTOR(Category.UTILITIES), FLARE_STACK(Category.UTILITIES), STEEL_STACK(Category.UTILITIES), BRICK_CHIMNEY(Category.UTILITIES),
-        FLUID_CONVERTER(Category.UTILITIES), GAS_CONVERTER(Category.UTILITIES);
+        FLUID_CONVERTER(Category.UTILITIES), GAS_CONVERTER(Category.UTILITIES),
+        // The electrical substation (batch 2026-12-01-control-system, brief 18): a power circuit's energy buffer.
+        SUBSTATION(Category.UTILITIES);
 
         public final Category category;
         public final VesselPlacement.Form form;
@@ -355,8 +357,9 @@ public final class ConstructorColumn {
     }
 
     /**
-     * The designs the nearest process simulator holds (batch 2026-11-02-process-simulator, S5): one key a row, the column door's saved design
-     * first, then what Send to block stored, each lands on the draft. Back, right of the title, returns to the design. Keys:
+     * The designs the nearest process simulator holds (batch 2026-11-02-process-simulator, S5): one choice a row (brief 16: a long name,
+     * its member written out in full, wraps beside its mark, where a key's one line would cut it), the column door's saved design first,
+     * then what Send to block stored, each lands on the draft. Back, right of the title, returns to the design. Actions:
      * {@code design:<index>}.
      */
     public static Page imports(List<Listed> designs, HeatControlColumn.Texts t) {
@@ -365,7 +368,7 @@ public final class ConstructorColumn {
 
     public static Page imports(List<Listed> designs, boolean pending, @Nullable String refusal, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
-        for (int i = 0; i < designs.size(); i++) rows.add(new Column.Buttons(List.of(new Column.Button("design:" + i, designs.get(i).name(), true, designs.get(i).hint()))));
+        for (int i = 0; i < designs.size(); i++) rows.add(new Column.Choice(designs.get(i).name(), designs.get(i).hint(), false, "design:" + i));
         if (pending) rows.add(new Column.Paragraph(t.get(KEY + "importing"), Palette.MUTED));
         else if (refusal != null) rows.add(new Column.Paragraph(refusal, Palette.WARN));
         else if (designs.isEmpty()) rows.add(new Column.Line(t.get(KEY + "imports.none"), Palette.MUTED));

@@ -43,7 +43,7 @@ class GuidePageTest {
         }
     }
 
-    static final List<String> CHAPTERS = List.of("welcome", "crude", "still", "tower", "simulator", "unit", "building", "start");
+    static final List<String> CHAPTERS = List.of("welcome", "crude", "still", "tower", "simulator", "unit", "building", "start", "control");
 
     /** The three states the renders show: new, step 3 current, every step done. */
     static List<Progress> states() {
@@ -220,7 +220,7 @@ class GuidePageTest {
     @Test
     void everyEquipmentPageStandsInsideTheGlassUncut() {
         var pages = com.wormzjl.icheme.science.tutorial.guide.PageFile.load();
-        assertEquals(43, pages.pages().size(), "every kind's page and the control valve's");
+        assertEquals(44, pages.pages().size(), "every kind's page and the control valve's");
         for (var size : SIZES)
             for (var id : pages.pages().keySet()) {
                 String at = size[0] + " by " + size[1] + ", " + id;

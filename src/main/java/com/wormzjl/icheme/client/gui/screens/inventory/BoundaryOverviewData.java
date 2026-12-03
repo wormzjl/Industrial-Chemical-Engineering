@@ -97,6 +97,8 @@ final class BoundaryOverviewData {
                 connections.add(new BoundaryFigure.Connection(key, BoundaryFigure.Face.valueOf(direction), flow, direction.substring(0, 1), hint));
             }
             for (var reading : data.sensors()) {
+                // A composition channel has no row here (brief 6): the sensor's own page shows it.
+                if (reading.kind() == com.wormzjl.icheme.runtime.instrument.Sensor.Kind.COMPOSITION) continue;
                 var tag = reading.kind().symbol() + "T";
                 String number = reading.availability() != Instrument.Availability.AVAILABLE ? texts.get("overview.waiting")
                         : switch (reading.kind()) {
@@ -105,7 +107,9 @@ final class BoundaryOverviewData {
                             case FLOW -> quantity(time.display(reading.value()), time.unit("kg"));
                             case LEVEL -> quantity(reading.value(), "m");
                             case SPEED -> quantity(reading.value(), "rpm");
-                            case ALARM, ANALYSER -> quantity(reading.value(), "");
+                            case ALARM, ANALYSER, COMPOSITION -> quantity(reading.value(), "");
+                            // As a machine page prints its powers (MachineColumn): kW.
+                            case POWER -> quantity(reading.value() / 1000, "kW");
                         };
                 instruments.add(new BoundaryFigure.Instrument(tag, List.of(tag + " " + number)));
             }

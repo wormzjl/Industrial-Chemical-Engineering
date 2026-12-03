@@ -113,7 +113,7 @@ public class DeviceTourTest {
                     "", null, 0, List.of()), List.of(), List.of(), false, null, true, List.of()), null,
                     DeviceMeters.PhaseRatioBasis.VOLUME, TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, true, T);
             var coolingTabs = List.of("overview", "datasheet");
-            var exchangerTrim = new ExchangerOverview.Trim(Side.TUBE, edit, true, HeatUnit.Mode.OUTLET_TEMPERATURE,
+            var exchangerTrim = new ExchangerOverview.Trim(Side.TUBE, edit, true,
                     .9, .18, null, null, null);
             var exchangerReadings = new ExchangerOverview.Readings(375.15, 419.95, 4.2, 630_000.0, 22_000.0, null, null);
             var exchangerRows = ExchangerOverview.rows(new ExchangerOverview.Input(exchangerReadings, exchangerReadings,
@@ -147,7 +147,7 @@ public class DeviceTourTest {
                     var airMeters = new DeviceMeters(new DeviceMeters.Data(Kind.HEAT_SIDE, view, List.of(), List.of(), false,
                             c.in().applied(), false, List.of()), null, DeviceMeters.PhaseRatioBasis.VOLUME,
                             TemperatureUnit.CELSIUS, PressureUnit.KILOPASCAL, FlowRateUnit.PER_MINUTE, true, T);
-                    var air = new CoolingOverview.AirControls(edit, c.in().powerOn(), c.in().mode(), "°C");
+                    var air = new CoolingOverview.AirControls(edit, c.in().powerOn(), "°C");
                     var rows = CoolingOverview.rows(EquipmentShape.Kind.AIR_COOLER, airMeters, air, null, null, T);
                     out.add(new Sample(c.name() + who, "overview", DeviceTour.Layout.COOLER, coolingTabs, edit, false,
                             w -> device(rows, w)));
@@ -168,12 +168,15 @@ public class DeviceTourTest {
                     null, null, List.of(), phases(), meters("suction_pressure", "throughput", "head"), drive, suction)));
             out.add(new Sample("performance" + who, "performance", DeviceTour.Layout.PUMP_CURVE, pumpTabs, false, false,
                     w -> List.of()));
+            // A drum with a composition sensor (control system brief 12): its Analyser page, Apply for an editor.
+            out.add(new Sample("analyser" + who, "analyser", DeviceTour.Layout.VESSEL, List.of("overview", "datasheet", "analyser"), edit, false,
+                    w -> List.of()));
             out.add(overview("pump no driver" + who, DeviceTour.Layout.MOVER, List.of("overview", "datasheet"), edit, false, input(Kind.PUMP, edit, true, DeviceColumn.Valve.NONE, null, false,
                     null, null, List.of(), phases(), meters("suction_pressure", "throughput"), new DeviceColumn.Drive("NO DRIVER", null, false, false), suction)));
             out.add(overview("prime mover" + who, DeviceTour.Layout.PRIME_MOVER, List.of("overview", "datasheet"), edit, false,
                     plain(Kind.TURBINE, edit, false)));
             var kettle = new HeatControlColumn.Input(HeatControlColumnTest.heat("KETTLE", "TUBE", true, "bypass", 0.2, null, List.of()),
-                    new HeatUnit.Control(HeatUnit.Mode.DUTY, 5e5, 0, .25), edit, true, HeatUnit.Mode.DUTY, true, TemperatureUnit.CELSIUS);
+                    new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 393.15, 0, .25), edit, true, HeatUnit.Mode.OUTLET_TEMPERATURE, true, TemperatureUnit.CELSIUS);
             out.add(overview("kettle" + who, DeviceTour.Layout.KETTLE, List.of("overview", "datasheet"), edit, false, input(Kind.HEAT_SIDE, edit, false, DeviceColumn.Valve.NONE, null, false,
                     null, null, HeatControlColumn.sideSelector(kettle, T), null, meters("temperature", "pressure", "throughput"), null, null), kettle));
             var condenser = new HeatControlColumn.Input(HeatControlColumnTest.heat("STILL", "WATER", true, "bypass", 0.2, null, List.of()),
@@ -272,6 +275,9 @@ public class DeviceTourTest {
             assertTrue(DeviceTour.TABS.contains(matcher.group(1)), matcher.group(1) + " is in DeviceTour.TABS");
         }
         assertTrue(found >= DeviceTour.TABS.size(), "the screen's tabs are read: " + found);
+        // The tabs that open another screen are added from DeviceTour.DOORS, apart from the pages.
+        assertTrue(source.contains("DeviceTour.DOORS"), "the screen adds its door tabs from DeviceTour.DOORS");
+        for (var door : DeviceTour.DOORS) assertFalse(DeviceTour.TABS.contains(door), door + " is a door, not a page");
     }
 
     @Test

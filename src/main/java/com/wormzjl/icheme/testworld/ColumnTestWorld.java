@@ -76,6 +76,7 @@ public final class ColumnTestWorld {
         bus.addListener(ColumnTestWorld::tick);
         bus.addListener(ColumnTestWorld::login);
         bus.addListener(ColumnTestWorld::stopping);
+        ControlYard.register(bus);
     }
 
     /**
@@ -115,7 +116,9 @@ public final class ColumnTestWorld {
             // The world closed during the start: the rig's state was in memory, so the start does not resume.
             IChemE.LOGGER.info("column_test_world step=start not finished before the world closed; finish it by hand (heaters, charge drive, column)");
             closed = true;
-            release(level, flag);
+            ForcedChunks.unowned(level, flag.chunks);
+            flag.chunks = new long[0];
+            flag.setDirty();
         }
         if (flag.built) return;
         if (level.getGameTime() != 0) {
@@ -137,10 +140,12 @@ public final class ColumnTestWorld {
         flag.setDirty();
         spawn(level, rig);
         begin(new Start(rig, ok -> {
-            release(level, flag);
+            release(rig, flag);
             flag.started = ok;
             flag.setDirty();
         }));
+        // The control yard (brief 21), after the plant, beside its spawn; its fault leaves the plant standing.
+        ControlYard.build(level, rig, flag, spawnPosition(rig.plant), spawnPosition(rig.plant).offset(2, 0, 2));
     }
 
     /** Creative, no daylight, weather or mob cycle, clear weather at noon, players spawned on the spot. */
@@ -195,7 +200,8 @@ public final class ColumnTestWorld {
         simulator.setChanged();
     }
 
-    private static BlockPos spawnPosition(PlantBuilder plant) {
+    /** The world spawn of the plant {@code plant}: north of its box at the column's x. */
+    public static BlockPos spawnPosition(PlantBuilder plant) {
         return new BlockPos(plant.base.getX(), plant.base.getY(), plant.low.getZ() - SPAWN_GAP);
     }
 
@@ -206,8 +212,9 @@ public final class ColumnTestWorld {
         IChemE.LOGGER.info("column_test_world spawn={} facing=south", at.toShortString());
     }
 
-    private static void release(ServerLevel level, Flag flag) {
-        for (long chunk : flag.chunks) level.setChunkForced(ChunkPos.getX(chunk), ChunkPos.getZ(chunk), false);
+    /** The start's end: the plant's claim on its chunks let go (a chunk the control yard still holds stays forced). */
+    private static void release(CrudeUnitPlant.Rig rig, Flag flag) {
+        rig.plant.release();
         flag.chunks = new long[0];
         flag.setDirty();
     }

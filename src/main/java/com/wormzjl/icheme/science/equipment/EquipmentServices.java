@@ -264,6 +264,8 @@ public final class EquipmentServices {
             // The vacuum and plunger pumps' channels (BuiltInInputs, as every mover's) take a data case at their shaft end.
             case LIQUID_RING_PUMP, DRY_SCREW_PUMP, PLUNGER_PUMP -> true;
             case MOTOR, GENERATOR -> unit != null && unit.terminalBox != null;
+            // A substation's data and its one power socket (batch 2026-12-01-control-system).
+            case SUBSTATION -> true;
             // Only the electric still takes a controller (owner, 2026-11-09).
             case BATCH_STILL -> electricStill(shape);
             default -> false;
@@ -273,11 +275,11 @@ public final class EquipmentServices {
     /**
      * Whether {@code shape} takes FE at its case's FE gland: an electric machine; a fired heater's combustion-air fans (batch
      * 2026-11-09-furnace-fuel-power); a fan unit's fans; an electric still (batch 2026-11-09-batch-distiller, W6); a
-     * desalter's transformers.
+     * desalter's transformers; a substation's one power socket (owner, 2026-12-02).
      */
     public static boolean powered(EquipmentShape shape) {
         return switch (shape.kind()) {
-            case MOTOR, GENERATOR, AIR_COOLER, INDUCED_DRAFT_COOLING_TOWER, VERTICAL_HEATER, CABIN_HEATER, DESALTER -> true;
+            case MOTOR, GENERATOR, AIR_COOLER, INDUCED_DRAFT_COOLING_TOWER, VERTICAL_HEATER, CABIN_HEATER, DESALTER, SUBSTATION -> true;
             case BATCH_STILL -> electricStill(shape);
             default -> false;
         };
@@ -365,6 +367,12 @@ public final class EquipmentServices {
             }
             // A machine's case on its post where its design leaves room for it, its FE fed to the terminal box from the back.
             case MOTOR, GENERATOR -> preferred = north.transform().point(unit.serviceAnchor);
+            // A substation's case on its post by the kiosk's control cubicle: its lid away from the kiosk (+x), its glands to the
+            // front and the back, its feed out of its back into the kiosk's end wall.
+            case SUBSTATION -> {
+                front = 5;
+                preferred = north.transform().point(unit.serviceAnchor);
+            }
             // Beside a turbine's governor housing, an electric still's terminal box, a converter's cabinet, fed from its back.
             case STEAM_TURBINE, BATCH_STILL, FLUID_CONVERTER, GAS_CONVERTER -> {
                 if (unit == null || unit.serviceHousing == null)
@@ -875,6 +883,8 @@ public final class EquipmentServices {
                 }
             }
             case MOTOR, GENERATOR -> run(mesh, p, t.point(unit.terminalBox), unit.terminalFromBelow);
+            // A substation's feed into its kiosk's end wall.
+            case SUBSTATION -> run(mesh, p, t.point(unit.terminalBox));
             case STEAM_TURBINE, BATCH_STILL, FLUID_CONVERTER, GAS_CONVERTER -> {
                 var b = unit.serviceHousing;
                 var lo = t.point(Arrays.copyOfRange(b, 0, 3));

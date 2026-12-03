@@ -88,6 +88,8 @@ public final class FlowsheetCatalog {
             // The plunger pump (batch 2026-11-15-supercritical-fluids, S8): the Pump tile's second type (PumpSizing.Plunger).
             case PLUNGER_PUMP -> PUMP;
             case DESALTER -> DESALTER;
+            // The electrical substation (batch 2026-12-01-control-system) passes power, no stream: drawn only, on the drivers' tile.
+            case SUBSTATION -> DRIVER;
         };
     }
 
@@ -116,6 +118,8 @@ public final class FlowsheetCatalog {
             // The drivers and the gearbox (batch 2026-11-03-rotating-machinery) pass shaft power, no stream: until the simulator has a tile
             // of their own, they stand on the steam turbine's tile, drawn only: they are not run (W8, D43).
             case MOTOR, GENERATOR, GEARBOX -> DRIVER;
+            // The substation (control system brief 18) passes electric power, no stream: on the drivers' tile, drawn only.
+            case SUBSTATION -> DRIVER;
             case STIRRED_REACTOR -> STIRRED;
             case TRICKLE_BED_REACTOR -> TRICKLE;
             case EBULLATED_BED_REACTOR -> EBULLATED;

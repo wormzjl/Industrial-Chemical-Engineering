@@ -187,8 +187,8 @@ final class FluidFacts {
     record World(long nextIdentity,WorldTopologyLedger.FluidBasis basis,List<WorldTopologyLedger.Registration> registrations,
                  WorldTopologyLedger.MaterialTotal constructed,WorldTopologyLedger.MaterialTotal destroyed,List<Recovery> recoveries,WorldTopologyLedger.Restated restated,
                  List<ColumnUnit> columns,List<ShaftUnit> shafts,Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores,Map<Long,Double> health,WorldTopologyLedger.Builds builds,List<StillUnit> stills,List<ConverterUnit> converters,
-                 Map<Long,WorldTopologyLedger.IntegrityFacts> integrity,List<DesalterUnit> desalters) {
-        World {stores=Map.copyOf(stores);health=Map.copyOf(health);stills=List.copyOf(stills);converters=List.copyOf(converters);integrity=Map.copyOf(integrity);desalters=List.copyOf(desalters);}
+                 Map<Long,WorldTopologyLedger.IntegrityFacts> integrity,List<DesalterUnit> desalters,List<BufferUnit> buffers) {
+        World {stores=Map.copyOf(stores);health=Map.copyOf(health);stills=List.copyOf(stills);converters=List.copyOf(converters);integrity=Map.copyOf(integrity);desalters=List.copyOf(desalters);buffers=List.copyOf(buffers);}
         /** The ledger these facts and {@code events} make at {@code onlineTick}, its recoveries' solids named by {@code record}. */
         WorldTopologyLedger.Snapshot snapshot(long onlineTick,List<WorldTopologyLedger.Event> events,Function<Solid,SolidMaterial> record) {            var active=new HashMap<Long,WorldTopologyLedger.Registration>();
             for(var r:registrations)if(active.put(r.device().id(),r)!=null)throw new IllegalArgumentException("Invalid saved topology: duplicate device "+r.device().id());
@@ -199,8 +199,15 @@ final class FluidFacts {
             var batch=new HashMap<Long,StillUnit>();for(var u:stills)if(batch.put(u.id(),u)!=null)throw new IllegalArgumentException("Invalid saved topology: duplicate batch still "+u.id());
             var converting=new HashMap<Long,ConverterUnit>();for(var u:converters)if(converting.put(u.id(),u)!=null)throw new IllegalArgumentException("Invalid saved topology: duplicate fluid converter "+u.id());
             var cut=new HashMap<Long,DesalterUnit>();for(var u:desalters)if(cut.put(u.id(),u)!=null)throw new IllegalArgumentException("Invalid saved topology: duplicate desalter "+u.id());
-            var snapshot=new WorldTopologyLedger.Snapshot(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,pending,restated,units,parts,stores,health,builds,batch,converting,integrity,cut);
+            var buffering=units(buffers);
+            var snapshot=new WorldTopologyLedger.Snapshot(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,pending,restated,units,parts,stores,health,builds,batch,converting,integrity,cut,buffering);
             new WorldTopologyLedger(snapshot);return snapshot;
+        }
+        /** The substations' buffer units by identity (brief 18); a repeated identity refuses the world. */
+        static Map<Long,BufferUnit> units(List<BufferUnit> buffers) {
+            var out=new HashMap<Long,BufferUnit>();
+            for(var u:buffers)if(out.put(u.id(),u)!=null)throw new IllegalArgumentException("Invalid saved topology: duplicate buffer unit "+u.id());
+            return out;
         }
         /**
          * A builder of these facts (batch 2026-11-13-codebase-review, D-R5): each component starts empty; the identity counter,
@@ -216,6 +223,7 @@ final class FluidFacts {
             private WorldTopologyLedger.Builds builds=WorldTopologyLedger.Builds.NONE;private List<StillUnit> stills=List.of();private List<ConverterUnit> converters=List.of();
             private Map<Long,WorldTopologyLedger.IntegrityFacts> integrity=Map.of();
             private List<DesalterUnit> desalters=List.of();
+            private List<BufferUnit> buffers=List.of();
             private Builder(){}
             Builder nextIdentity(long value){nextIdentity=value;return this;}
             Builder basis(WorldTopologyLedger.FluidBasis value){basis=value;return this;}
@@ -238,7 +246,9 @@ final class FluidFacts {
             Builder integrity(Map<Long,WorldTopologyLedger.IntegrityFacts> value){integrity=value;return this;}
             /** The cut desalters' accounts (batch 2026-11-24-test-world-desalter). */
             Builder desalters(List<DesalterUnit> value){desalters=value;return this;}
-            World build(){return new World(nextIdentity,basis,registrations,constructed,destroyed,recoveries,restated,columns,shafts,stores,health,builds,stills,converters,integrity,desalters);}
+            /** The substations' buffer units (batch 2026-12-01-control-system, brief 18). */
+            Builder buffers(List<BufferUnit> value){buffers=value;return this;}
+            World build(){return new World(nextIdentity,basis,registrations,constructed,destroyed,recoveries,restated,columns,shafts,stores,health,builds,stills,converters,integrity,desalters,buffers);}
         }
     }
     /**
@@ -1002,7 +1012,7 @@ final class FluidFacts {
         // The build facts are kept whole: a paint of a device this rebuild left out goes with it.
         var shafts=new HashMap<Long,ShaftUnit>();for(var u:world.shafts)shafts.put(u.id(),u);
         var snapshot=new WorldTopologyLedger.Snapshot(epoch,next,registrations,List.of(),axis.total(world.constructed),axis.total(world.destroyed),basis,recoveries,restatedTotal,columns,shafts,world.stores(),world.health(),
-                world.builds.keeping(registrations.keySet()),stills,converters,world.integrity(),desalters);
+                world.builds.keeping(registrations.keySet()),stills,converters,world.integrity(),desalters,World.units(world.buffers()));
         var ledger=new WorldTopologyLedger(snapshot);
         // A desalter this rebuild left out, or no longer cut, leaves with its accounts, booked as destroyed.
         for(long id:desalters.keySet())if(!DesalterCut.cut(registrations.get(id)))ledger.removeDesalter(id);

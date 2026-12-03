@@ -1,0 +1,329 @@
+package com.wormzjl.icheme.testworld;
+
+import com.mojang.authlib.GameProfile;
+import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.registry.ModBlocks;
+import com.wormzjl.icheme.registry.ModItems;
+import com.wormzjl.icheme.runtime.control.ControlFacts;
+import com.wormzjl.icheme.runtime.control.ControlSettings;
+import com.wormzjl.icheme.runtime.control.DataBus;
+import com.wormzjl.icheme.runtime.control.DataPort;
+import com.wormzjl.icheme.runtime.control.ProgramFacts;
+import com.wormzjl.icheme.runtime.control.WallFacts;
+import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
+import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
+import com.wormzjl.icheme.runtime.instrument.Sensor;
+import com.wormzjl.icheme.science.equipment.CableMedium;
+import com.wormzjl.icheme.science.equipment.ConduitGeometry;
+import com.wormzjl.icheme.world.level.block.entity.ConduitBlockEntity;
+import com.wormzjl.icheme.world.level.block.ControlPanelBlock;
+import com.wormzjl.icheme.world.level.block.DisplayPanelBlock;
+import com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import org.jetbrains.annotations.Nullable;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * The control yard's tools ({@link ControlYard}, {@link ControlExamples}): sensors fitted as a player fits them, the data sockets
+ * of pipes, units and panels, Control stations, controller boxes and display walls placed as a player places them, and the facts
+ * a player's screens would write: a station's trends and arrangement, a wall's settings, a box's settings or program, a valve's
+ * own controller. The facts are written directly into the control facts on the server tick, by the yard's jobs: not through
+ * the queued-edit path a screen uses ({@code ControlService.Intent}, applied at the cadence). Each write is what an applied
+ * edit leaves, one revision on with nothing computed; the engine reads it at its next cadence. A test world's builder only.
+ */
+public final class YardKit {
+    private YardKit() {}
+
+    /** The sheet arrangement's grid, design px: a tile's cell across and down (the sheet snaps to 14 px, a block is 12). */
+    public static final int GRID_X = 84, GRID_Y = 70;
+
+    /** The item a player fits a sensor of {@code kind} from. */
+    static Item item(Sensor.Kind kind) {
+        return switch (kind) {
+            case PRESSURE -> ModItems.PRESSURE_PROBE.get();
+            case TEMPERATURE -> ModItems.TEMPERATURE_PROBE.get();
+            case FLOW -> ModItems.FLOWMETER.get();
+            case LEVEL -> ModItems.DIGITAL_LEVEL_METER.get();
+            default -> throw new IllegalArgumentException("The yard fits no " + kind + " sensor");
+        };
+    }
+
+    /**
+     * A sensor of {@code kind} fitted on {@code host} (a pipe or a vessel's cell) as a player fits one: a creative fake player
+     * looks at each of the kind's mounts in turn from 1.6 m in front of it and asks for the sensor (the GameTests' way). Its
+     * instance, or null with a log line where no mount takes it.
+     */
+    static @Nullable UUID fit(PlantBuilder plant, BlockPos host, Sensor.Kind kind, String what) {
+        var level = plant.level;
+        level.getChunk(host);
+        var h = InstrumentHosts.at(level, host);
+        if (h == null) {
+            IChemE.LOGGER.warn("control_yard sensor={} kind={} at={}: no instrument host there", what, kind, host.toShortString());
+            return null;
+        }
+        for (var s : plant.world.instruments().allSensors())
+            if (s.key().host() == h.identity() && s.kind() == kind) return s.instance();
+        var fitter = FakePlayerFactory.get(level, new GameProfile(new UUID(0x6963686d79617264L, 21), "ControlYardFitter"));
+        fitter.setGameMode(GameType.CREATIVE);
+        fitter.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item(kind)));
+        var tried = new ArrayList<String>();
+        for (var m : Sensor.mounts(h, kind)) {
+            var eye = m.centre().add(m.normal().scale(1.6));
+            fitter.moveTo(eye.x, eye.y - fitter.getEyeHeight(), eye.z);
+            fitter.lookAt(EntityAnchorArgument.Anchor.EYES, m.centre());
+            plant.world.instruments().requestSensor(fitter, InteractionHand.MAIN_HAND, kind);
+            for (var s : plant.world.instruments().allSensors())
+                if (s.key().host() == h.identity() && s.kind() == kind) {
+                    IChemE.LOGGER.info("control_yard sensor={} kind={} at={} mount={} instance={}", what, kind, host.toShortString(), s.key().mount(), s.instance());
+                    return s.instance();
+                }
+            tried.add(m.id() + (InstrumentHosts.clear(level, h, m) ? "" : " (blocked)"));
+        }
+        IChemE.LOGGER.warn("control_yard sensor={} kind={} at={}: no mount took it; mounts {}", what, kind, host.toShortString(), tried);
+        return null;
+    }
+
+    /**
+     * The data socket at {@code at}: a pipe's (its instruments'), a panel's, a beacon's or a display panel's (the wall's, on its
+     * origin panel), else the socket of the unit whose cell it is; null while none is bound.
+     */
+    static @Nullable DataPort port(PlantBuilder plant, BlockPos at) {
+        var e = plant.level.getBlockEntity(at);
+        if (e instanceof FluidDeviceBlockEntity pipe) return pipe.instruments().dataPort();
+        if (e instanceof DataPort.Owner owner && !(e instanceof EquipmentShellBlockEntity)) return owner.dataPort();
+        if (e instanceof EquipmentShellBlockEntity shell) return PlantBuilder.port(plant, shell.origin(), CableMedium.DATA);
+        return null;
+    }
+
+    /** A Control station ({@code dcs}, two blocks high) or a controller box at {@code at}, its front to {@code facing}. */
+    static ControlPanelBlockEntity panel(PlantBuilder plant, BlockPos at, Direction facing, boolean dcs) {
+        var level = plant.level;
+        var block = dcs ? ModBlocks.DCS.get() : ModBlocks.LOCAL_CONTROLLER.get();
+        level.setBlock(at, block.defaultBlockState().setValue(ControlPanelBlock.FACING, facing), Block.UPDATE_ALL);
+        if (dcs) ModBlocks.DCS.get().complete(level, at);
+        if (!(level.getBlockEntity(at) instanceof ControlPanelBlockEntity box)) throw new IllegalStateException("No control panel at " + at.toShortString());
+        plant.world.controls().loaded(box);
+        plant.devices.add(at.immutable());
+        if (dcs) plant.devices.add(at.above().immutable());
+        return box;
+    }
+
+    /**
+     * A display wall of {@code cols} by {@code rows} panels with its origin (lower-left seen from the front) at {@code origin},
+     * its screens to {@code facing}: the panels placed one by one as a player places them, so the wall rules form it.
+     */
+    static void wall(PlantBuilder plant, BlockPos origin, int cols, int rows, Direction facing) {
+        var right = Direction.fromDelta(facing.getStepZ(), 0, -facing.getStepX());
+        for (int r = 0; r < rows; r++)
+            for (int c = 0; c < cols; c++) {
+                var at = origin.relative(right, c).above(r);
+                plant.level.setBlock(at, ModBlocks.DISPLAY_PANEL.get().defaultBlockState().setValue(DisplayPanelBlock.FACING, facing), Block.UPDATE_ALL);
+                plant.devices.add(at.immutable());
+            }
+    }
+
+    /** The record of the wall whose origin panel stands at {@code origin}, or null while it forms no wall. */
+    static @Nullable UUID wallRecord(PlantBuilder plant, BlockPos origin) {
+        return plant.level.getBlockEntity(origin) instanceof DisplayPanelBlockEntity panel && panel.origin() ? panel.wall() : null;
+    }
+
+    /**
+     * The reading an equipment's built-in channel {@code channel} offers over socket {@code port} (its id as
+     * {@code ControlInput.builtIn} makes it from the socket's host).
+     */
+    public static UUID builtIn(DataPort port, String channel) {
+        return UUID.nameUUIDFromBytes(("icheme:equipment-input:" + port.host() + ":" + channel).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** {@code ports} with no null, each once, in order. */
+    static List<DataPort> present(List<@Nullable DataPort> ports) {
+        var out = new ArrayList<DataPort>();
+        var seen = new HashSet<UUID>();
+        for (var p : ports) if (p != null && seen.add(p.id())) out.add(p);
+        return out;
+    }
+
+    /**
+     * One data cable through {@code ports} as a player lays one, with branches ({@link CableTree}): the first socket starts it,
+     * each next socket the nearest to the cable laid so far, joined by the shortest run of free cells (air inside the plant's
+     * box, at or above its base, not reserved). A socket whose cell holds something other than air or a data cable, or that no
+     * free run reaches, is left out with a log line. A cell already holding a data cable (a drive's cable on a pump's socket)
+     * keeps its joints and sockets and gains the new ones: the laying tool's way of running a second line into a cable a
+     * player laid before. Returns the number of sockets joined (0 where fewer than two are).
+     */
+    static int cable(PlantBuilder plant, List<DataPort> ports, String what) {
+        var level = plant.level;
+        var free = new ArrayList<DataPort>();
+        for (var p : ports) {
+            var state = level.getBlockState(p.cell());
+            if (state.isAir() || state.is(ModBlocks.DATA_CABLE.get())) free.add(p);
+            else IChemE.LOGGER.warn("control_yard cable={} leaves out the socket at {}: its cell holds {}", what, p.cell().toShortString(), state.getBlock());
+        }
+        if (free.size() < 2) return 0;
+        var sockets = new ArrayList<CableTree.Socket>();
+        for (var p : free) sockets.add(new CableTree.Socket(p.cell(), p.cell().relative(p.face())));
+        var plan = CableTree.plan(sockets, c -> plant.inside(c) && c.getY() >= plant.base.getY() && !plant.reserved.contains(c) && level.getBlockState(c).isAir());
+        var joined = new HashSet<>(plan.joined());
+        for (int i = 0; i < free.size(); i++)
+            if (!joined.contains(i))
+                IChemE.LOGGER.warn("control_yard cable={} leaves out the socket at {}: no free cable path", what, free.get(i).cell().toShortString());
+        var order = new ArrayList<DataPort>();
+        for (int i : plan.joined()) order.add(free.get(i));
+        if (order.size() < 2) return 0;
+        var cells = lay(plant, order, plan.links());
+        IChemE.LOGGER.info("control_yard cable={} sockets={} cells={}", what, order.size(), cells.size());
+        return order.size();
+    }
+
+    /** The cable blocks of {@code links} with the sockets {@code ports}' joints; a cell already holding a data cable keeps its own. */
+    private static List<BlockPos> lay(PlantBuilder plant, List<DataPort> ports, Map<BlockPos, Set<Direction>> links) {
+        var level = plant.level;
+        var joints = new LinkedHashMap<BlockPos, ConduitGeometry.Key>();
+        var ends = new HashMap<BlockPos, Map<Direction, UUID>>();
+        var kept = new HashMap<BlockPos, ConduitBlockEntity>();
+        for (var e : links.entrySet()) {
+            var cell = e.getKey();
+            var key = new ConduitGeometry.Key(0, 0, CableMedium.DATA);
+            if (level.getBlockEntity(cell) instanceof ConduitBlockEntity old && old.geometry().medium() == CableMedium.DATA) {
+                kept.put(cell, old);
+                key = old.geometry();
+                var held = new EnumMap<Direction, UUID>(Direction.class);
+                held.putAll(old.cable().endpoints());
+                ends.put(cell, held);
+            }
+            for (var d : e.getValue()) key = key.connect(d.ordinal(), 0, 0);
+            joints.put(cell, key);
+        }
+        for (var p : ports) {
+            joints.put(p.cell(), joints.getOrDefault(p.cell(), new ConduitGeometry.Key(0, 0, CableMedium.DATA)).connect(p.face().ordinal(), p.u(), p.v()));
+            ends.computeIfAbsent(p.cell(), c -> new EnumMap<>(Direction.class)).put(p.face(), p.id());
+        }
+        var dimension = level.dimension().location().toString();
+        for (var entry : joints.entrySet()) {
+            var cable = new DataBus.Cable(new DataBus.Site(dimension, entry.getKey(), 0), entry.getValue(), 0, ends.getOrDefault(entry.getKey(), Map.of()));
+            var old = kept.get(entry.getKey());
+            if (old != null) old.configure(cable);
+            else PlantBuilder.place(plant, cable, ModBlocks.DATA_CABLE.get());
+        }
+        return new ArrayList<>(joints.keySet());
+    }
+
+    // ---- facts, as the cadence applies a screen's edit -------------------------------------------------------------
+
+    private static ControlFacts.Panel panelFacts(FluidWorldAuthority world, UUID id) {
+        var p = world.controls().facts().panel(id);
+        if (p == null) throw new IllegalStateException("No control panel " + id);
+        return p;
+    }
+
+    /** A Control station's or a wall's chosen readings (its Trends) and its tile places, one revision on. */
+    static void console(FluidWorldAuthority world, UUID id, List<UUID> trends, Map<String, ControlFacts.Place> places) {
+        var p = panelFacts(world, id);
+        var kept = trends.stream().distinct().limit(ControlFacts.Panel.TRENDS).toList();
+        world.controls().facts().panel(p.edit(p.settings(), p.program(), kept, places));
+    }
+
+    /**
+     * Wall {@code id}'s settings: {@code layout}, {@code title}, {@code readings} (at most 8), "Fit all"; its tile places
+     * {@code places}; one revision on.
+     */
+    static void wallSettings(FluidWorldAuthority world, UUID id, WallFacts.Layout layout, String title, List<UUID> readings, Map<String, ControlFacts.Place> places) {
+        var p = panelFacts(world, id);
+        if (!p.isWall()) throw new IllegalStateException("Panel " + id + " is no display wall");
+        var kept = readings.stream().distinct().limit(WallFacts.READINGS).toList();
+        var edited = p.edit(p.settings(), p.program(), p.trends(), places);
+        world.controls().facts().panel(edited.withWall(edited.wall().set(layout, title, kept, null)));
+    }
+
+    /** Box {@code id}'s settings, its program dropped, one revision on. */
+    static void settings(FluidWorldAuthority world, UUID id, ControlSettings settings) {
+        var p = panelFacts(world, id);
+        world.controls().facts().panel(p.edit(settings, null));
+    }
+
+    /** Box {@code id}'s program, one revision on. */
+    static void program(FluidWorldAuthority world, UUID id, ProgramFacts program) {
+        var p = panelFacts(world, id);
+        world.controls().facts().panel(p.edit(p.settings(), program));
+    }
+
+    /**
+     * Valve {@code valve}'s own controller (at {@code at}) holding {@code settings}: made as its Control tab makes it at the first
+     * open (off, the simple form, acting on its valve), then edited as its Apply does. Refused where the valve may hold none.
+     */
+    static UUID hosted(FluidWorldAuthority world, long valve, BlockPos at, String dimension, ControlSettings settings) {
+        if (!world.controls().hostsController(valve)) throw new IllegalStateException("Valve " + valve + " may hold no controller of its own");
+        var id = ControlFacts.hosted(valve);
+        var p = world.controls().facts().panel(id);
+        if (p == null) {
+            var s = ControlSettings.EMPTY;
+            p = new ControlFacts.Panel(id, dimension, at, false, 0, new ControlSettings(s.name(), false, null, valve, s.unit(), s.target(), s.action()), null, valve);
+            world.controls().facts().panel(p);
+        }
+        world.controls().facts().panel(p.edit(settings, null));
+        return id;
+    }
+
+    // ---- the sheet's arrangement -------------------------------------------------------------------------------------
+
+    /**
+     * A sheet arranged once (brief 21): each tile key of {@code plan} (its world x and z) on a grid of {@link #GRID_X} by
+     * {@link #GRID_Y} design px, at the cell nearest its plan place at 12 px a block from the plan's north-west corner; a cell
+     * taken goes to the next free one east on its row. The plan's order stays: a tile a cell or more east (south) of another
+     * stays east (south) of it, or on a later cell of the same row. Keys in order of their plan place, north first.
+     */
+    public static Map<String, ControlFacts.Place> arrange(Map<String, int[]> plan) {
+        var out = new LinkedHashMap<String, ControlFacts.Place>();
+        if (plan.isEmpty()) return out;
+        int x0 = plan.values().stream().mapToInt(p -> p[0]).min().orElseThrow(), z0 = plan.values().stream().mapToInt(p -> p[1]).min().orElseThrow();
+        var keys = new ArrayList<>(plan.keySet());
+        keys.sort(Comparator.<String>comparingInt(k -> plan.get(k)[1]).thenComparingInt(k -> plan.get(k)[0]).thenComparing(k -> k));
+        var taken = new HashSet<Long>();
+        for (var k : keys) {
+            var p = plan.get(k);
+            int cx = (int) Math.round((p[0] - x0) * 12.0 / GRID_X), cy = (int) Math.round((p[1] - z0) * 12.0 / GRID_Y);
+            while (!taken.add(((long) cy << 32) | (cx & 0xffffffffL))) cx++;
+            out.put(k, new ControlFacts.Place(cx * GRID_X, cy * GRID_Y));
+        }
+        return out;
+    }
+
+    /** A tile's key on the sheet: a unit's its origin ({@code PlantSources.key}), a device's its fluid id. */
+    static String key(BlockPos origin) {
+        return origin.getX() + "," + origin.getY() + "," + origin.getZ();
+    }
+
+    /** The plan place of {@code origin}: its x and z. */
+    static int[] plan(BlockPos origin) {
+        return new int[] {origin.getX(), origin.getZ()};
+    }
+
+    static Map<String, int[]> plan(List<BlockPos> units, Map<Long, BlockPos> devices) {
+        var out = new LinkedHashMap<String, int[]>();
+        for (var u : units) out.put(key(u), plan(u));
+        for (var e : devices.entrySet()) out.put(Long.toString(e.getKey()), plan(e.getValue()));
+        return out;
+    }
+}

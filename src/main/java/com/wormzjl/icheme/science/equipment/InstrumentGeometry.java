@@ -60,10 +60,48 @@ public final class InstrumentGeometry {
     /** Bevelled metal transmitter with a recessed display and the shared yellow instrument tag. */
     private static final List<Quad> PROBE=buildTransmitter(false),LEVEL_TRANSMITTER=buildTransmitter(true);
     public static List<Quad> transmitter(boolean level){return level?LEVEL_TRANSMITTER:PROBE;}
+    /** The composition sensor's lance (batch 2026-12-01-control-system): its head's centre stands {@code LANCE} out of the
+     * tap, and its probe reaches {@code LANCE_DEPTH} into the vessel. */
+    public static final double LANCE=.46,LANCE_DEPTH=.25;
+    private static final List<Quad> LANCE_PARTS=buildLance();
+    /**
+     * A composition sensor's process connection in its head's frame, the tap at z = -{@link #LANCE} (owner, 2026-12-01:
+     * "A: Retractable lance"; after an in-process Raman probe through a flange and a retractable assembly through a ball
+     * valve): the nozzle neck and a flange pair, the ball valve with its lever along the line (open), the retraction tube
+     * between two collars with its tie rod, and the probe in the vessel.
+     */
+    public static List<Quad> lance(){return LANCE_PARTS;}
+    private static List<Quad> buildLance(){
+        var q=new ArrayList<Quad>();double t=-LANCE;int steel=0xff8e999f,dark=0xff6f7a80,pale=0xffb3bbbd;
+        cylinder(q,at(0,0,t-LANCE_DEPTH),at(0,0,t),.010,8,0xff89979d);
+        cylinder(q,at(0,0,t-.01),at(0,0,t+.05),.030,10,steel);
+        cylinder(q,at(0,0,t+.05),at(0,0,t+.066),.075,12,dark);
+        cylinder(q,at(0,0,t+.072),at(0,0,t+.088),.075,12,pale);
+        cylinder(q,at(0,0,t+.088),at(0,0,t+.20),.045,10,steel);
+        cylinder(q,at(-.068,0,t+.144),at(.068,0,t+.144),.050,10,pale);
+        cylinder(q,at(0,.045,t+.144),at(0,.105,t+.144),.012,6,dark);
+        // The lever, in the tag's amber, along the line: the valve stands open.
+        box(q,-.016,.105,t+.124,.016,.120,t+.300,0xffc3ad69);
+        cylinder(q,at(0,0,t+.20),at(0,0,-.065),.026,10,pale);
+        cylinder(q,at(0,0,t+.215),at(0,0,t+.235),.042,10,dark);
+        cylinder(q,at(0,0,-.105),at(0,0,-.085),.042,10,dark);
+        cylinder(q,at(0,-.036,t+.235),at(0,-.036,-.105),.006,6,dark);
+        return List.copyOf(q);
+    }
+    private static double[] at(double x,double y,double z){return new double[]{x,y,z};}
+    /** A closed box, each face wound outward as a cylinder's sides are. */
+    private static void box(List<Quad> q,double x0,double y0,double z0,double x1,double y1,double z1,int c){
+        q.add(quad(x0,y0,z1,x1,y0,z1,x1,y1,z1,x0,y1,z1,c));q.add(quad(x1,y0,z0,x0,y0,z0,x0,y1,z0,x1,y1,z0,c));
+        q.add(quad(x1,y0,z1,x1,y0,z0,x1,y1,z0,x1,y1,z1,c));q.add(quad(x0,y0,z0,x0,y0,z1,x0,y1,z1,x0,y1,z0,c));
+        q.add(quad(x0,y1,z1,x1,y1,z1,x1,y1,z0,x0,y1,z0,c));q.add(quad(x0,y0,z0,x1,y0,z0,x1,y0,z1,x0,y0,z1,c));
+    }
     /** Static constructor/drawing silhouette; the placed renderer uses the same posed head with its face colours and ID. */
     public static List<Mesh.Polygon> previewHead(EquipmentInstruments.Probe probe){
         var out=new ArrayList<Mesh.Polygon>();
-        for(var q:transmitter(probe.quantity()==EquipmentInstruments.Quantity.LEVEL)){
+        var parts=new ArrayList<>(transmitter(probe.quantity()==EquipmentInstruments.Quantity.LEVEL));
+        // A composition sensor on a shell's side shows its lance; on a top platform it is a head on a dip probe, as the others.
+        if(probe.quantity()==EquipmentInstruments.Quantity.COMPOSITION&&!probe.top())parts.addAll(lance());
+        for(var q:parts){
             var v=pose(q,probe.centre(),probe.normal()).vertices();
             var normal=Mesh.unit(Mesh.cross(Mesh.sub(java.util.Arrays.copyOfRange(v,3,6),java.util.Arrays.copyOfRange(v,0,3)),Mesh.sub(java.util.Arrays.copyOfRange(v,6,9),java.util.Arrays.copyOfRange(v,0,3))));
             var normals=new double[v.length];for(int i=0;i<v.length;i+=3)System.arraycopy(normal,0,normals,i,3);

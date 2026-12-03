@@ -47,7 +47,13 @@ import org.lwjgl.glfw.GLFW;
  * {@link MachineOverview}. It shows the view its session last received. Apply and Reset send an edit; the page says it waits until the
  * bucket that answers it, and a refusal's reason goes on the message display (reading A87).
  */
-public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
+public final class MachineScreen extends AbstractContainerScreen<MachineMenu> implements com.wormzjl.icheme.client.gui.control.ConsoleReturn.Keeps {
+    /** A machine's page keeps the console it was opened from (brief 14, 6.3). */
+    @Override
+    public boolean keepsConsoleReturn() {
+        return true;
+    }
+
     private final KitDoor door = new KitDoor();
     private final ScrollView overviewScroll = new ScrollView();
     private MachineOverview.Layout layout;
@@ -152,10 +158,21 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         door.keep(this::box, (spec, slot) -> addRenderableWidget(SkinButton.of(spec, slot, this::act, MachineScreen::skin)),
                 (spec, slot) -> addRenderableWidget(RotarySwitchWidget.of(spec, slot, MachineScreen::skin, this::settingsPending, this::act)));
         signature = signature(rows);
-        // The one tab, latched; the theme key.
-        var tab = FluidGuiLayout.tabs(imageWidth, 1).getFirst();
+        // The Overview tab, latched; a drive's or a generator's Control and Program (brief 8) open its own controller
+        // (control_host), off with their hover while it may hold none (held, or a running column works its train); the theme key.
+        boolean hosts = com.wormzjl.icheme.runtime.control.BuiltInHosts.drive(menu.kind());
+        var tabs = FluidGuiLayout.tabs(imageWidth, hosts ? 1 + com.wormzjl.icheme.client.gui.common.DeviceTour.DOORS.size() : 1);
+        var tab = tabs.getFirst();
         var overview = push(tr("fluid.overview"), new Rect(tab.x(), 29, tab.width(), 18), () -> {}).latched(true);
         overview.active = false;
+        if (hosts) for (int i = 0; i < com.wormzjl.icheme.client.gui.common.DeviceTour.DOORS.size(); i++) {
+            var slot = tabs.get(i + 1);
+            var door = push(tr("fluid." + com.wormzjl.icheme.client.gui.common.DeviceTour.DOORS.get(i)), new Rect(slot.x(), 29, slot.width(), 18),
+                    () -> com.wormzjl.icheme.network.ControlNetwork.openHost(menu.containerId, menu.unit(), false));
+            door.active = hostable();
+            door.setTooltip(Tooltip.create(Component.translatable(hostable() ? "gui.icheme.fluid." + com.wormzjl.icheme.client.gui.common.DeviceTour.DOORS.get(i) + ".hint"
+                    : "gui.icheme.machine.control_reserved")));
+        }
         String theme = tr(ClientConfig.theme() == ClientConfig.Theme.DARK ? "fluid.theme.dark" : "fluid.theme.light");
         // The title strip's keys from the shared frame layout (finding C9): the theme key at (width - 28, 5), 18 px.
         var titleKeys = FluidGuiLayout.titleKeys(imageWidth, true);
@@ -177,7 +194,18 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
                     .setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.datasheet.hint")));
             x += 66;
         }
-        if (canEdit() && kind().settable()) push(tr("fluid.apply"), new Rect(x, by, 60, 18), this::apply).primary(true);
+        if (canEdit() && kind().settable()) {
+            push(tr("fluid.apply"), new Rect(x, by, 60, 18), this::apply).primary(true);
+            x += 66;
+        }
+        // Back to console (brief 14, 6.3): right of the push buttons where it fits, else on the row above.
+        var consoleAt = com.wormzjl.icheme.client.gui.control.ConsoleReturn.console();
+        if (consoleAt != null) {
+            String text = Component.translatable("gui.icheme.control.console.back").getString();
+            var at = com.wormzjl.icheme.client.gui.common.FluidGuiLayout.back(imageWidth, imageHeight, x, imageWidth - 10, font.width(text));
+            push(text, at, () -> com.wormzjl.icheme.network.ControlNetwork.consoleBack(consoleAt))
+                    .setTooltip(Tooltip.create(Component.translatable("gui.icheme.control.console.back.hint")));
+        }
         door.place(leftPos, topPos);
     }
 
@@ -281,8 +309,13 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     }
 
     /** What the widgets show and where they stand: the screen rebuilds them only when this changes. */
+    /** Whether the part may hold its own controller now, as its last view says (brief 8); false before the first. */
+    private boolean hostable() {
+        return menu.view() != null && menu.view().hostable();
+    }
+
     private String signature(List<Column.Row> rows) {
-        var out = new StringBuilder().append(menu.view() != null).append(canEdit());
+        var out = new StringBuilder().append(menu.view() != null).append(canEdit()).append(hostable());
         var area = layout.door();
         for (var p : Column.place(rows, area.x(), area.y(), area.w(), GuiCanvas.measure(font), Column.Metrics.COMPACT).rows()) {
             if (p.row() instanceof Column.Buttons b)
@@ -360,8 +393,9 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             status = message;
             tone = Palette.WARN;
         } else {
-            status = v.status();
-            if (MachineColumn.warns(status)) tone = Palette.WARN;
+            // An order in force (brief 8): who holds it, before the part's own word.
+            status = v.holder().isEmpty() ? v.status() : mt("held", v.holder(), v.status());
+            if (MachineColumn.warns(v.status())) tone = Palette.WARN;
         }
         int width = imageWidth - 20;
         String shown = font.plainSubstrByWidth(status, width);

@@ -100,6 +100,7 @@ import java.util.function.Supplier;
  */
 public final class PlantBuilder {
     public final ServerLevel level;
+    private boolean removing;
     public final FluidWorldAuthority world;
     public final BlockPos base, low, high;
     public final List<Vessel> structures = new ArrayList<>();
@@ -130,12 +131,9 @@ public final class PlantBuilder {
         high = base.offset(above);
     }
 
-    /** Holds the plant's chunks loaded while it is built and checked. */
+    /** Holds the plant's chunks loaded while it is built and checked: a claim of the test world's ledger ({@link ForcedChunks}). */
     public void hold() {
-        for (var chunk : chunks()) {
-            level.setChunkForced(chunk.x, chunk.z, true);
-            level.getChunk(chunk.x, chunk.z);
-        }
+        ForcedChunks.claim(level, this, chunks());
     }
 
     public static EquipmentShape unit(EquipmentShape.Kind kind) {
@@ -558,6 +556,7 @@ public final class PlantBuilder {
 
     /** Removes every pipe, tank and structure the plant placed. */
     public void remove() {
+        removing = true;
         for (var at : devices) level.removeBlock(at, false);
         for (var vessel : structures) removeStructure(level, vessel.controller());
     }
@@ -578,9 +577,14 @@ public final class PlantBuilder {
         if (!state.onDestroyedByPlayer(level, position, player, false, level.getFluidState(position)))
             throw new IllegalStateException("Creative equipment cleanup was refused");
     }
-    /** Releases the chunks the plant held loaded. */
+    /** Releases the chunks the plant held loaded; a chunk another owner of the ledger still holds stays forced. */
     public void release() {
-        for (var chunk : chunks()) level.setChunkForced(chunk.x, chunk.z, false);
+        ForcedChunks.release(level, this);
+    }
+
+    /** Whether the plant's removal was asked ({@link #remove}): a test's per-tick feed of its equipment stops then. */
+    public boolean removing() {
+        return removing;
     }
 
     /** Whether nothing the plant placed is still registered or standing. */
@@ -623,7 +627,9 @@ public final class PlantBuilder {
     /**
      * A cable of {@code medium} through {@code ports} in order: each leg the shortest run of free cells inside the plant's box,
      * a cable block in each cell with joints to its neighbours on the run and its socket's joint where a port's cell is, as
-     * the laying tool leaves a line. Returns each cell's cable fact, in order.
+     * the laying tool leaves a line. A cell that already holds a cable of {@code medium} (a second cable to a socket already
+     * cabled) keeps its joints and sockets and takes the new run's, as the laying tool joins a run to a standing cable: a new
+     * block there replaced it and cut the first cable off its socket. Returns each cell's cable fact, in order.
      */
     public static List<DataBus.Cable> lay(PlantBuilder plant, List<DataPort> ports, CableMedium medium) {
         var level = plant.level;
@@ -642,9 +648,15 @@ public final class PlantBuilder {
             path.addAll(leg);
         }
         var joints = new LinkedHashMap<BlockPos, ConduitGeometry.Key>();
+        var ends = new HashMap<BlockPos, Map<Direction, UUID>>();
         for (int i = 0; i < path.size(); i++) {
             var cell = path.get(i);
-            var key = joints.getOrDefault(cell, new ConduitGeometry.Key(0, 0, medium));
+            var key = joints.get(cell);
+            if (key == null) {
+                var standing = level.getBlockEntity(cell) instanceof ConduitBlockEntity c && c.geometry() != null && c.geometry().medium() == medium ? c.cable() : null;
+                key = standing == null ? new ConduitGeometry.Key(0, 0, medium) : standing.geometry();
+                if (standing != null && !standing.endpoints().isEmpty()) ends.computeIfAbsent(cell, x -> new EnumMap<>(Direction.class)).putAll(standing.endpoints());
+            }
             for (int j : new int[]{i - 1, i + 1})
                 if (j >= 0 && j < path.size() && !path.get(j).equals(cell)) {
                     var step = path.get(j).subtract(cell);
@@ -652,7 +664,6 @@ public final class PlantBuilder {
                 }
             joints.put(cell, key);
         }
-        var ends = new HashMap<BlockPos, Map<Direction, UUID>>();
         for (var p : ports) {
             joints.put(p.cell(), joints.get(p.cell()).connect(p.face().ordinal(), p.u(), p.v()));
             ends.computeIfAbsent(p.cell(), c -> new EnumMap<>(Direction.class)).put(p.face(), p.id());

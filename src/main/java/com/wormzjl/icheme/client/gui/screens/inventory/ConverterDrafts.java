@@ -26,9 +26,9 @@ final class ConverterDrafts {
         void send(com.wormzjl.icheme.runtime.fluid.ConverterUnit.Mode mode,double rate,double deadband,double[] thresholds);
     }
 
-    /** The drafts follow the converter's settings when they change; a new rule or a new count of its rows rebuilds the door. */
+    /** The drafts follow the converter's settings when they change; a new rule, a new count of its rows, or a controller's hold coming or going (brief 17: a line under the mode or the rate) rebuilds the door. */
     void refresh(FluidView.Converter c,Map<String,NumericDraft> fields,FlowRateUnit flowRateUnit,boolean follow,Runnable rebuild){
-        String door=c==null?"":c.rule()+"/"+c.ranges().size()+"/"+(c.fluid().isEmpty());
+        String door=c==null?"":c.rule()+"/"+c.ranges().size()+"/"+(c.fluid().isEmpty())+"/"+(c.heldMode()!=null)+"/"+(c.heldRate()!=null);
         if(!door.equals(this.door)){this.door=door;rebuild.run();}
         if(!follow)return;
         String shown=c==null?"":c.mode()+"/"+c.rate()+"/"+c.deadband()+"/"+c.thresholds();

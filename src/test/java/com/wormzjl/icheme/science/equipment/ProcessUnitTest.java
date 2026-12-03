@@ -455,7 +455,7 @@ class ProcessUnitTest {
                 Map.entry(Kind.BATCH_STILL, stillSides(BatchStillOptions.DEFAULT)),
                 // A converter's process nozzles on its process tank's back (batch 2026-11-12-fluid-conversion).
                 Map.entry(Kind.FLUID_CONVERTER, Map.of(Role.BOTTOM, "2+", Role.PROCESS_INLET, "2+")), Map.entry(Kind.GAS_CONVERTER, Map.of(Role.DRAIN, "2+", Role.VAPOUR_OUTLET, "2+")),
-                Map.entry(Kind.MOTOR, Map.of()), Map.entry(Kind.GENERATOR, Map.of()), Map.entry(Kind.GEARBOX, Map.of()),
+                Map.entry(Kind.MOTOR, Map.of()), Map.entry(Kind.GENERATOR, Map.of()), Map.entry(Kind.GEARBOX, Map.of()), Map.entry(Kind.SUBSTATION, Map.of()),
                 Map.entry(Kind.CYCLONE, Map.of(Role.FEED, "2-", Role.VAPOUR_OUTLET, "2+", Role.SOLIDS_OUTLET, "1-")),
                 Map.entry(Kind.FCC_CONVERTER, Map.of(Role.FEED, "2-", Role.STEAM, "2+", Role.AIR, "2-", Role.FUEL, "2-", Role.FLUE_GAS, "0-", Role.VAPOUR_OUTLET, "0+",
                         Role.CATALYST_INLET, "2-", Role.CATALYST_OUTLET, "2+")),
@@ -735,6 +735,33 @@ class ProcessUnitTest {
             }
         }
         assertTrue(machines > 200, machines + " machines");
+    }
+
+    /**
+     * A shaft unit's structure is reached at its first shaft end's cell (ShaftParts.shell, batch 2026-12-01-control-system):
+     * a machine's shaft leaves its casing there, so for every kind with a shaft, every size, length end and heading that cell
+     * is a shell cell, where the origin, the corner of the bounding box, need not be (a 1400 kW motor facing south).
+     */
+    @Test
+    void everyShaftMachinesFirstShaftEndIsAShellCell() {
+        int shapes = 0, cornerless = 0;
+        for (var kind : Kind.values()) {
+            if (!UnitDesign.shafted(kind)) continue;
+            var design = UnitDesign.of(kind);
+            for (double size : design.sizes())
+                for (int length : new int[]{design.minLength(size), design.maxLength(size)})
+                    for (var heading : Heading.values()) {
+                        var shape = EquipmentShape.unit(kind, size, length, heading, ProcessUnit.minSupport(kind, size, length));
+                        var shell = new HashSet<ShapeRasterizer.Cell>(ShapeRasterizer.layout(shape).shell());
+                        var ends = ShapeRasterizer.shafts(shape);
+                        assertFalse(ends.isEmpty(), shape + ": no shaft end");
+                        assertTrue(shell.contains(ends.getFirst().cell()), shape + ": its first shaft end at " + ends.getFirst().cell() + " is no shell cell");
+                        shapes++;
+                        if (!shell.contains(new ShapeRasterizer.Cell(0, 0, 0))) cornerless++;
+                    }
+        }
+        assertTrue(shapes > 1000, shapes + " shapes");
+        assertTrue(cornerless > 0, "no shape without a shell cell at its origin: the rule is untested");
     }
 
     @Test

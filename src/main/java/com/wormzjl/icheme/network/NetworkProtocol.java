@@ -45,11 +45,18 @@ package com.wormzjl.icheme.network;
  * {@code icheme-29} (batch 2026-11-28-engine-equipment-tweaks; {@code icheme-28} is the port-lines batch's, on its branch): the heat page's Clean payload ({@code fluid_clean}) and the
  * column Operation page's {@code CLEAN} action are removed.
  * {@code icheme-30} (the merge of {@code main} 0.37.3 into batch 2026-11-27-port-lines-and-desalter-unit): the two together,
- * the desalter's design and commands of {@code icheme-28} without the Clean payload and action of {@code icheme-29}.</p>
+ * the desalter's design and commands of {@code icheme-28} without the Clean payload and action of {@code icheme-29}.
+ * {@code icheme-31} (batch 2026-12-01-control-system, brief 5; the owner waived its reservation on {@code main}): a control
+ * box's program edit ({@code control_program_edit}), a push block's press ({@code control_program_press}), a DCS menu's choice
+ * of box ({@code control_select}) and a valve's own controller opened from its tabs ({@code control_host}, brief 7).
+ * {@code icheme-32} (batch 2026-12-01-control-system, brief 17, the owner's decision for the batch): a program's handle names its
+ * set point's index ({@code index} in the program edit's saved form and in the view's handle and Outputs rows).
+ * {@code icheme-33} (batch 2026-12-01-control-system, brief 20): a display wall's own settings ({@code control_wall}: menu,
+ * sequence, revision, layout, title, readings, framed part) and a right-click on a wall ({@code control_wall_open}: origin, kind, key).</p>
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-30";
+    public static final String VERSION = "icheme-33";
 
     private NetworkProtocol() {
     }

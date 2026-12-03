@@ -27,9 +27,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class PageFilmsTest {
     /**
      * The pages that keep their picture: the motor, the generator and the gearbox have no nozzle to name and no inside to
-     * show (their picture says all a film would), and the control valve's item is no equipment shape at all.
+     * show (their picture says all a film would), nor has the substation (one power socket, control system brief 18), and the
+     * control valve's item is no equipment shape at all.
      */
-    static final Set<String> PICTURE_ONLY = Set.of("equipment_motor", "equipment_generator", "equipment_gearbox", "pressure_control_valve");
+    static final Set<String> PICTURE_ONLY = Set.of("equipment_motor", "equipment_generator", "equipment_gearbox", "equipment_substation", "pressure_control_valve");
 
     @Test
     void everyPageHasAFilmOrIsPictureOnly() {

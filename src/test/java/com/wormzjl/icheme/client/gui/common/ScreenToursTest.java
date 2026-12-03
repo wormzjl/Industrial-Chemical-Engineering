@@ -4,6 +4,7 @@ import com.wormzjl.icheme.client.gui.common.ConstructorColumn.Category;
 import com.wormzjl.icheme.client.gui.common.ConstructorColumn.Equipment;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
+import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.science.plant.column.OperationView;
@@ -128,6 +129,18 @@ public class ScreenToursTest {
         return out;
     }
 
+    /** The substation page's variants on an image {@code w} by {@code h}: before the first view and with one (SubstationColumnTest). */
+    public static List<Variant> substation(int w, int h, Measure m) {
+        var out = new ArrayList<Variant>();
+        for (var c : SubstationColumnTest.cases()) {
+            var frame = new LinkedHashMap<>(ScreenTours.machine(w, h, true, false));
+            frame.put("title", TitleStrip.placeKeys(w, 2, "Electrical substation", m).plate());
+            out.add(new Variant(c.name(), w, h, frame, List.of(Column.place(SubstationColumn.rows(c.in(), T), 10, FluidGuiLayout.DOOR_TOP, FluidGuiLayout.side(w) - 10, m, Column.Metrics.COMPACT)),
+                    h - FluidGuiLayout.DOOR_FOOT));
+        }
+        return out;
+    }
+
     private static ControlColumns.Choice choice(String key, String label, boolean selected) {
         return new ControlColumns.Choice(key, label, selected);
     }
@@ -162,12 +175,10 @@ public class ScreenToursTest {
         };
     }
 
-    /** The DCS's list column: controllers, columns, converters, alarms. */
+    /** The controller list column: controllers, alarms. */
     private static List<Column.Row> list(int pages) {
         var rows = new ArrayList<>(ControlColumns.controllers(List.of(choice("controller:a", "FIC-101", true)), TEXT));
         rows.addAll(ControlColumns.navigation(0, pages, "controllers", TEXT));
-        rows.add(new Column.Group(T.get("control.columns"), null, List.of(new Column.Choice("C-101", null, false, "column:1"))));
-        rows.add(new Column.Group(T.get("control.converters"), null, List.of(new Column.Choice("X-101", null, false, "converter:1"))));
         rows.addAll(ControlColumns.alarms(List.of(), TEXT));
         return rows;
     }
@@ -205,6 +216,55 @@ public class ScreenToursTest {
                             layout.width(), layout.height(), frame, columns, area.bottom()));
                 }
         }
+        return out;
+    }
+
+    /**
+     * A DCS console's pages in a window {@code w} by {@code h} (brief 16): the Flowsheet page with and without its panel, the Tags
+     * page, the Trends page for an editor and a reader; the frame's places as the screen gives them.
+     */
+    public static List<Variant> console(int w, int h, Measure m) {
+        var out = new ArrayList<Variant>();
+        var f = DcsColumns.frame(w, h, m, T);
+        var sheet = com.wormzjl.icheme.client.gui.control.PlantGlass.sheet(f);
+        for (boolean panel : new boolean[]{false, true})
+            out.add(new Variant("flowsheet" + (panel ? " with its panel" : ""), f.width(), f.height(),
+                    ScreenTours.console(f.tabs(), sheet, panel ? com.wormzjl.icheme.client.gui.control.PlantGlass.panelArea(sheet) : null), List.of(), f.top() + f.view()));
+        var area = f.wide();
+        var tags = new ArrayList<DcsColumns.Tag>();
+        for (int i = 0; i < 12; i++) tags.add(new DcsColumns.Tag(String.format(java.util.Locale.ROOT, "PT-%04d", i + 1), "Pressure", "101.3 kPa", "Good", true, "V-0002", "—", false));
+        var page = new DcsColumns.Tags(tags, 0, 0, 0, 1, tags.size(), tags.size(), 0);
+        var table = DcsColumns.table(page, DcsColumns.tableWidth(area.w()), m, T);
+        out.add(new Variant("tags", f.width(), f.height(), ScreenTours.console(f.tabs(), null, null),
+                List.of(Column.place(DcsColumns.tags(page, table, area.w(), m, T), area.x(), area.y(), area.w(), m, Column.Metrics.COMPACT)), area.bottom()));
+        var empty = DcsColumns.trendTable(List.of(), -1, "empty", DcsColumns.tableWidth(area.w()), m, T);
+        for (boolean editor : new boolean[]{true, false}) {
+            var rows = DcsColumns.trends(DcsColumns.trendStatus(0, 1, T), Palette.MUTED, 1, 0, false, editor, empty, DcsColumns.plotHeight(f.height()), area.w(), m, T);
+            out.add(new Variant("trends" + (editor ? "" : " reader"), f.width(), f.height(), ScreenTours.console(f.tabs(), null, null),
+                    List.of(Column.place(rows, area.x(), area.y(), area.w(), m, Column.Metrics.COMPACT)), area.bottom()));
+        }
+        return out;
+    }
+
+    /**
+     * A display wall's Wall page in a window {@code w} by {@code h} (brief 20): an editor's and a reader's, with no reading and with
+     * eight; the glass as the screen gives it, from the placed rows' first gap.
+     */
+    public static List<Variant> wall(int w, int h, Measure m) {
+        var out = new ArrayList<Variant>();
+        var f = DcsColumns.frame(w, h, true, m, T);
+        var area = f.wide();
+        for (boolean editor : new boolean[]{true, false})
+            for (int n : new int[]{0, 8}) {
+                var readings = new ArrayList<com.wormzjl.icheme.client.gui.control.WallColumns.Reading>();
+                for (int i = 0; i < n; i++) readings.add(new com.wormzjl.icheme.client.gui.control.WallColumns.Reading(String.format(java.util.Locale.ROOT, "LT-%04d", i + 1), "Level", "71.0 %"));
+                var page = new com.wormzjl.icheme.client.gui.control.WallColumns.Page(editor, com.wormzjl.icheme.runtime.control.WallFacts.Layout.SHEET_READINGS, readings,
+                        -1, "", false, "A display wall", Palette.MUTED, 4, 2);
+                var column = Column.place(com.wormzjl.icheme.client.gui.control.WallColumns.rows(page, area.w(), f.height(), m, T), area.x(), area.y(), area.w(), m, Column.Metrics.COMPACT);
+                var glass = com.wormzjl.icheme.client.gui.control.WallColumns.glass(column);
+                out.add(new Variant("wall " + (editor ? "editor" : "reader") + " " + n, f.width(), f.height(), ScreenTours.wall(f.tabs(), glass == null ? null : glass.rect()),
+                        List.of(column), area.bottom()));
+            }
         return out;
     }
 
@@ -291,6 +351,14 @@ public class ScreenToursTest {
     }
 
     @Test
+    void theSubstationsTourStands() {
+        var sizes = new ArrayList<List<Variant>>();
+        for (int w = 300; w <= 790; w += 7)
+            for (int h : new int[]{FluidGuiLayout.imageHeight(240), FluidGuiLayout.imageHeight(480)}) sizes.add(substation(w, h, M));
+        stands(ScreenTours.SUBSTATION, sizes);
+    }
+
+    @Test
     void everyControlPanelPageHasItsTourAndItStands() {
         for (var page : ScreenTours.CONTROL_PAGES) {
             var sizes = new ArrayList<List<Variant>>();
@@ -301,6 +369,24 @@ public class ScreenToursTest {
                 }
             stands(ScreenTours.control(page), sizes);
         }
+    }
+
+    /** Brief 16: the console's tour stands at the least windows and the reference size; each stop on the tab that shows it. */
+    @Test
+    void theConsolesTourStands() {
+        var sizes = new ArrayList<List<Variant>>();
+        for (int[] s : new int[][]{{464, 254}, {320, 240}, {952, 532}}) sizes.add(console(s[0], s[1], M));
+        stands(ScreenTours.CONSOLE, sizes);
+        for (var v : console(320, 240, M))
+            assertNotNull(v.at("tabs"), v.name() + ": the tabs stand on every page");
+    }
+
+    /** Brief 20: the Wall page's tour stands at the least windows and the reference size. */
+    @Test
+    void theWallPagesTourStands() {
+        var sizes = new ArrayList<List<Variant>>();
+        for (int[] s : new int[][]{{464, 254}, {320, 240}, {952, 532}}) sizes.add(wall(s[0], s[1], M));
+        stands(ScreenTours.WALL, sizes);
     }
 
     @Test

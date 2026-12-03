@@ -129,6 +129,7 @@ public final class GuiPrototypes {
         out.add(titleStrip());
         out.addAll(machines());
         out.addAll(machinePages());
+        out.addAll(substationPages());
         out.add(exchangerTypes());
         out.addAll(createCoupling());
         out.addAll(controlPanels());
@@ -483,6 +484,50 @@ public final class GuiPrototypes {
                     contents(d, box, 1, List.of(new String[]{"Component", "Mole %", "kmol/h"}, new String[]{"Water", "100.0", "5530"}));
                     d.footer(2, "Close", "Apply", "Mole", "°C", "bar", "/h");
                 }));
+    }
+
+    // ---- The electrical substation's page (batch 2026-12-01-control-system, brief 18, step 6; -Donly=substation) ----
+
+    /**
+     * The substation's page from the shipped SubstationColumn at the image sizes of a 960 by 540, a 480 by 270 and a 320 by
+     * 240 GUI window: charging, empty (NO POWER), a 630 MW one discharging at its rating (OVER CAPACITY), and before the first view.
+     */
+    static List<Prototype> substationPages() {
+        var charging = new com.wormzjl.icheme.runtime.fluid.SubstationView(140, 2.5e6, 7.5e8, 2.1e8, -1.25e6, false, false, false);
+        var empty = new com.wormzjl.icheme.runtime.fluid.SubstationView(140, 2.5e6, 7.5e8, 0, 0, true, true, false);
+        var large = new com.wormzjl.icheme.runtime.fluid.SubstationView(141, 6.3e8, 1.89e11, 1.512e11, 6.3e8, false, false, true);
+        var out = new ArrayList<Prototype>();
+        for (int[] size : new int[][]{{790, 524}, {464, 254}, {304, 224}}) {
+            String at = "-" + size[0] + "x" + size[1];
+            out.add(substationPage("substation-charging" + at, size, charging, "SS-101"));
+            out.add(substationPage("substation-empty" + at, size, empty, "SS-101"));
+            out.add(substationPage("substation-630-discharging" + at, size, large, "SS-102"));
+            out.add(substationPage("substation-waiting" + at, size, null, ""));
+        }
+        return out;
+    }
+
+    /** One substation sheet as SubstationScreen draws it: the title strip (help and theme keys), the Overview tab, the status, the door, the glass, Close and Datasheet. */
+    static Prototype substationPage(String file, int[] size, com.wormzjl.icheme.runtime.fluid.SubstationView view, String name) {
+        var rows = com.wormzjl.icheme.client.gui.common.SubstationColumn.rows(com.wormzjl.icheme.client.gui.common.SubstationColumn.input(view), DIALOG);
+        return new Prototype(file, size[0], size[1], (d, s) -> {
+            d.strip = TitleStrip.placeKeys(d.w, 2, DIALOG.get("vessel.title.substation"), d.m);
+            d.skin.title(d.c, TitleStrip.TITLE_X, TitleStrip.TITLE_Y, d.strip.kind());
+            var keys = FluidGuiLayout.titleKeys(d.w, true);
+            d.skin.iconKey(d.c, keys.getFirst(), Skin.Icon.THEME, false);
+            d.skin.iconKey(d.c, keys.getLast(), Skin.Icon.HELP, false);
+            if (!name.isEmpty()) d.name(name, false);
+            var tab = FluidGuiLayout.tabs(d.w, 1).getFirst();
+            d.skin.button(d.c, new Rect(tab.x(), 29, tab.width(), 18), TEXTS.get("overview"), Skin.Press.CURRENT, false);
+            var status = view == null ? null : com.wormzjl.icheme.client.gui.common.SubstationColumn.status(view);
+            d.status(status == null ? mt("waiting_first") : DIALOG.get(status.key()), status != null && status.warns() ? Palette.WARN : Palette.MUTED);
+            var layout = com.wormzjl.icheme.client.gui.common.MachineOverview.layout(d.w, d.h);
+            doorColumn(d, rows, layout.door(), Map.of(), file);
+            d.skin.vDivider(d.c, layout.glass().x() - 2, FluidGuiLayout.DOOR_TOP, d.h - FluidGuiLayout.DOOR_FOOT);
+            d.well(layout.glass());
+            com.wormzjl.icheme.client.gui.common.SubstationColumn.draw(d.c, layout, 0, view, DIALOG);
+            pushFooter(d, -1, TEXTS.get("close"), TEXTS.get("datasheet"));
+        }, size[1] < 254);
     }
 
     // ---- W6b's Create coupling page (batch 2026-11-03-rotating-machinery, form A, decision D40; -Donly=create-coupling) ----
@@ -1215,7 +1260,7 @@ public final class GuiPrototypes {
     }
 
     /** A composition on the glass: the phase tabs latched, the table. */
-    private static void drawSelector(Door d, Column.Selector selector, Rect slot) {
+    static void drawSelector(Door d, Column.Selector selector, Rect slot) {
         RotarySwitch.draw(d.c, d.skin, slot, selector.state(false), selector.off().text(), selector.on().text(), false);
     }
 

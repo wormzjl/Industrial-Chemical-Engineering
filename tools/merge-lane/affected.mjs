@@ -194,6 +194,13 @@ const readers = lines('./readers.txt').map(l => l.split(/\s+/)).map(([re, node])
 const campaignInputs = lines('./campaign-inputs.txt').map(l => new RegExp(l));
 const texts = new Map();
 const sourceText = node => { if (!texts.has(node)) { const f = path.join(root, node); texts.set(node, fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : ''); } return texts.get(node); };
+// A file's text with its comments blanked and its literals kept, so a use on a line whose string holds // or /* still counts.
+const COMMENT_OR_LITERAL = /"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
+const codeTexts = new Map();
+const codeText = node => {
+  if (!codeTexts.has(node)) codeTexts.set(node, sourceText(node).replace(COMMENT_OR_LITERAL, m => m.startsWith('/') ? ' ' : m));
+  return codeTexts.get(node);
+};
 const IGNORED = /^(documentation|research|tools|\.claude|\.github)\/|^[^/]+\.md$|^\.git(ignore|attributes)$|^LICENSE/;
 // build.gradle is not a full-run file (owner, 2026-11-10: "changing build.gradle should not trigger a full test"): its
 // compileOnly dependencies, test JVM settings and gate lists do not change what a test computes, and the game and loader
@@ -333,8 +340,10 @@ function since(commit) {
     const t = `(?:${types.join('|')})`;
     const word = new RegExp(`\\b${name}\\b`);
     const use = new RegExp(`\\b${t}\\s*\\.\\s*(?:${name}\\b|\\*)|\\b(?:extends|implements)\\s+[\\w.,\\s<>]*\\b${t}\\b`);
+    // A user's code, not its comments: a comment makes javac copy nothing. (Until 2026-12-01 the raw text counted:
+    // MachineDuty's javadoc naming NetworkProtocol.VERSION picked 111 test classes of one batch for nothing.)
     for (const c of nodes) {
-      if (c === holder || !word.test(sourceText(c)) || !use.test(sourceText(c))) continue;
+      if (c === holder || !word.test(codeText(c)) || !use.test(codeText(c))) continue;
       seed(c, `uses ${holder.slice(holder.lastIndexOf('/') + 1, -5)}.${name}, a changed constant`);
       for (const [n, own] of constantTypes.get(c) ?? []) if (word.test(written(sourceText(c), n))) pending.push([n, c, [...own]]);
     }

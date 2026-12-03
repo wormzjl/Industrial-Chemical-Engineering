@@ -258,6 +258,13 @@
       { "anchor": "tab:overview" }
     ]
   },
+  "fluid_device.analyser": {
+    "stops": [
+      { "anchor": "channels" },
+      { "anchor": "glass" },
+      { "anchor": "units" }
+    ]
+  },
   "fluid_device.safety_valve": {
     "stops": [
       { "anchor": "title" },
@@ -308,6 +315,13 @@
       { "anchor": "status" }
     ]
   },
+  "substation.overview": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "group:substation.readings" },
+      { "anchor": "status" }
+    ]
+  },
   "control.loop": {
     "stops": [
       { "anchor": "group:control.settings" },
@@ -336,8 +350,6 @@
   "control.controllers": {
     "stops": [
       { "anchor": "group:control.controllers" },
-      { "anchor": "group:control.columns" },
-      { "anchor": "group:control.converters" },
       { "anchor": "group:control.alarms" },
       { "anchor": "controller_list" }
     ]
@@ -356,6 +368,26 @@
       { "anchor": "converterRate" },
       { "anchor": "group:fluid.converter_group.levels" },
       { "anchor": "apply" }
+    ]
+  },
+  "control.console": {
+    "stops": [
+      { "anchor": "tabs" },
+      { "anchor": "sheet" },
+      { "anchor": "panel" },
+      { "anchor": "group:control.dcs.find" },
+      { "anchor": "trends:span:0" },
+      { "anchor": "trends:add" }
+    ]
+  },
+  "control.wall": {
+    "stops": [
+      { "anchor": "glass" },
+      { "anchor": "group:control.wall.layout" },
+      { "anchor": "group:control.wall.readings" },
+      { "anchor": "wall:add" },
+      { "anchor": "group:control.wall.title" },
+      { "anchor": "group:control.wall.view" }
     ]
   },
   "constructor.choose": {

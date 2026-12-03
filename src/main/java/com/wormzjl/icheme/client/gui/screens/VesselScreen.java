@@ -42,7 +42,7 @@ import static com.wormzjl.icheme.science.equipment.UnitDesign.number;
  * screen (owner request 2026-10-16), from {@link #sheet}. It shows geometry only, read from the cells the client already
  * has, so it requests nothing.
  */
-public final class VesselScreen extends Screen {
+public final class VesselScreen extends Screen implements com.wormzjl.icheme.client.gui.control.ConsoleReturn.Keeps {
     /** The panel's size where the window has room (wide enough for the nozzle table's three columns), and the door column's width. */
     private static final int WIDTH = 400, HEIGHT = 250, DOOR = 150;
     private static final String KEY = "gui.icheme.vessel.";
@@ -311,6 +311,19 @@ public final class VesselScreen extends Screen {
     @Override
     public boolean charTyped(char c, int modifiers) {
         return tour.isOpen() || super.charTyped(c, modifiers);
+    }
+
+    /** A datasheet opened from a console keeps the console to return to (control system brief 14). */
+    @Override
+    public boolean keepsConsoleReturn() {
+        return true;
+    }
+
+    /** Done or Escape: back to the console it was opened from, where one is held (its close is the datasheet's Back); else closed. */
+    @Override
+    public void onClose() {
+        super.onClose();
+        com.wormzjl.icheme.client.gui.control.ConsoleReturn.closeTo(com.wormzjl.icheme.network.ControlNetwork::consoleBack);
     }
 
     @Override

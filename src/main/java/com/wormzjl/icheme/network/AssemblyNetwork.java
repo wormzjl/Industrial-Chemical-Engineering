@@ -284,6 +284,12 @@ public final class AssemblyNetwork {
                 }
             }
         }
+        // The set points a controller holds (control system brief 17, icheme-32): each entry's key and its plan in force, SI.
+        b.writeVarInt(o.held().size());
+        for (var e : new java.util.TreeMap<>(o.held()).entrySet()) {
+            b.writeUtf(e.getKey(), MAX_TEXT);
+            b.writeDouble(e.getValue());
+        }
     }
 
     private static @Nullable OperationView readOperation(RegistryFriendlyByteBuf b) {
@@ -378,8 +384,11 @@ public final class AssemblyNetwork {
                 }
                 contents.add(new OperationView.Tagged(kind, index, reading, carriers));
             }
+            var held = new java.util.HashMap<String, Double>();
+            for (int i = 0, n = Wire.count(b, OperationView.MAX_HELD, 1 + Double.BYTES, "held set point"); i < n; i++)
+                held.put(b.readUtf(MAX_TEXT), b.readDouble());
             return new OperationView(phase, conditions, alpha, resolving, engine, running, editable, setpoints, accepted, streams, duties, solve, trays, wear,
-                    compositions, air, ejector, sourPh, bottom, contents);
+                    compositions, air, ejector, sourPh, bottom, contents, held);
         } catch (IllegalArgumentException invalid) {
             throw new DecoderException(invalid.getMessage());
         }

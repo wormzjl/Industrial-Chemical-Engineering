@@ -20,6 +20,8 @@ public final class ScreenTours {
 
     /** The one-page screens' tours: a gauge's settings, a pipeline tool's, a structure's datasheet, a machine's page. */
     public static final String GAUGE = "gauge.settings", PIPELINE_TOOL = "pipeline_tool.settings", VESSEL = "vessel.datasheet", MACHINE = "machine.overview";
+    /** An electrical substation's page (batch 2026-12-01-control-system, brief 18): the machine page's frame, Close and Datasheet. */
+    public static final String SUBSTATION = "substation.overview";
     /** The alarm beacon's settings (batch 2026-11-15-fluid-interfaces, W9). */
     public static final String ALARM_BEACON = "alarm_beacon.settings";
 
@@ -86,6 +88,39 @@ public final class ScreenTours {
     /** The page's own column's first row ({@code page}): a column's or a converter's name and state; the right column of a wide DCS. */
     public static Rect page(List<Column> columns) {
         return columns.getLast().rows().getFirst().rect();
+    }
+
+    /**
+     * A DCS console's pages (batch 2026-12-01-control-system, brief 16): one tour over its tabs, the Flowsheet page's sheet and
+     * panel, the Tags page's kind keys and Find, the Trends page's span keys and Add a reading. A stop whose anchor the tab shown
+     * lacks is skipped, as every tour skips one; the tour switches no tab.
+     */
+    public static final String CONSOLE = "control.console";
+    /** A display wall's Wall page (brief 20). */
+    public static final String WALL = "control.wall";
+
+    /**
+     * A console's frame places: its tabs as one place, the Flowsheet page's sheet ({@code sheet}, null: not shown) and the
+     * panel's area over it ({@code panel}, null: not shown). The Tags and Trends stops are the door's rows.
+     */
+    public static Map<String, Rect> console(List<Rect> tabs, @org.jetbrains.annotations.Nullable Rect sheet, @org.jetbrains.annotations.Nullable Rect panel) {
+        var out = new LinkedHashMap<String, Rect>();
+        int x = tabs.getFirst().x(), y = tabs.getFirst().y(), right = x, bottom = y;
+        for (var t : tabs) {
+            right = Math.max(right, t.right());
+            bottom = Math.max(bottom, t.bottom());
+        }
+        out.put("tabs", new Rect(x, y, right - x, bottom - y));
+        if (sheet != null) out.put("sheet", sheet);
+        if (panel != null) out.put("panel", panel);
+        return out;
+    }
+
+    /** A display wall's Wall page's places (brief 20): the tabs as one place and the glass ({@code glass}, null: not shown). */
+    public static Map<String, Rect> wall(List<Rect> tabs, @org.jetbrains.annotations.Nullable Rect glass) {
+        var out = console(tabs, null, null);
+        if (glass != null) out.put("glass", glass);
+        return out;
     }
 
     /** A control panel's frame ({@code ControlPanelScreen}): its title plate, the narrow DCS's list key, Close and Apply. */

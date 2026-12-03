@@ -53,25 +53,16 @@ class AlarmLawTest {
                 run(input(AlarmSettings.Comparison.ABOVE, -50), false, -50, -50.9, -51.1));
     }
 
+    /**
+     * Any alarm (brief 15): on no bus no signal; nothing raised clear; one raised alarm not acknowledged active; every raised one
+     * acknowledged, acknowledged. An alarm channel and Any alarm are decided on the alarm book (AlarmAcknowledgementTest).
+     */
     @Test
-    void anAlarmChannelIsActiveWhileRaisedWithNoThreshold() {
-        // The threshold and the comparison play no part (decision A2).
-        assertEquals(
-                List.of(Status.CLEAR, Status.ACTIVE, Status.CLEAR),
-                run(input(AlarmSettings.Comparison.BELOW, 1e9), true, 0, 1, 0));
-    }
-
-    @Test
-    void anyAlarmReadsEveryHostOnTheBus() {
-        var settings = new AlarmSettings("", true, AlarmSettings.Source.ANY_ALARM, null, Sensor.Unit.METRE, AlarmSettings.Comparison.ABOVE, 0);
-        // Two hosts' alarm channels: both clear, then the second raised.
-        var clear = AlarmLaw.anyAlarm(true, List.of(0.0, 0.0));
-        var raised = AlarmLaw.anyAlarm(true, List.of(0.0, 1.0));
-        assertEquals(Status.CLEAR, AlarmLaw.decide(settings, clear, State.NONE).status());
-        assertEquals(Status.ACTIVE, AlarmLaw.decide(settings, raised, State.NONE).status());
-        // A beacon on no bus has no signal.
-        assertNull(AlarmLaw.anyAlarm(false, List.of(1.0)));
-        assertEquals(Status.NO_SIGNAL, AlarmLaw.decide(settings, null, State.NONE).status());
+    void anyAlarmIsActiveWhileOneItReachesIsNotAcknowledged() {
+        assertEquals(Status.NO_SIGNAL, AlarmLaw.any(false, true, true));
+        assertEquals(Status.CLEAR, AlarmLaw.any(true, false, false));
+        assertEquals(Status.ACTIVE, AlarmLaw.any(true, true, true));
+        assertEquals(Status.ACKNOWLEDGED, AlarmLaw.any(true, true, false));
     }
 
     @Test

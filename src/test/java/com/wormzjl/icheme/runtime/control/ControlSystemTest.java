@@ -54,6 +54,32 @@ class ControlSystemTest {
         assertFalse(hosts.wired(controller.id(), second));
     }
 
+    /**
+     * "Column brings it" (owner, 2026-12-02): a sensor whose host stands on the column's footprint or at a fitting is reached
+     * through the column's cable; one outside the footprint is not; a column the bus does not reach brings nothing.
+     */
+    @Test
+    void anInstrumentOnAColumnsInnerLineIsReachedThroughTheColumnsCable() throws Exception {
+        var saved = corpus();
+        var controller = saved.panels().iterator().next();
+        long column = saved.ports().values().stream().filter(p -> p.host() > 0).findFirst().orElseThrow().host();
+        var hosts = new ControlHosts(null, saved);
+        long placed = new BlockPos(32, 70, 0).asLong(), inner = new BlockPos(33, 71, 0).asLong(), fitting = new BlockPos(34, 72, 0).asLong();
+        long outside = new BlockPos(40, 70, 0).asLong();
+        var unit = new AssemblyReport.SlotReport(new Blueprint.Slot("condenser", 0), AssemblyReport.State.OK, placed, AssemblyReport.NONE, "");
+        var valve = new AssemblyReport.SlotReport(new Blueprint.Slot("reflux_valve", 0), AssemblyReport.State.OK, fitting, AssemblyReport.NONE, "");
+        var report = new AssemblyReport(List.of(unit, valve), List.of(), Set.of(placed, inner), List.of(placed));
+        long onInner = 61, onFitting = 62, onOutside = 63;
+        hosts.refreshColumnMembers(column, report, origin -> null, Map.of(onInner, inner, onFitting, fitting, onOutside, outside));
+        var visible = hosts.visibleHosts(controller.id());
+        assertTrue(visible.containsAll(Set.of(onInner, onFitting)), "on the footprint and at a fitting: " + visible);
+        assertFalse(visible.contains(onOutside), "outside the footprint it needs its own cable");
+        // A column the bus does not reach: its inner instruments stay unreached.
+        long far = 999_999;
+        hosts.refreshColumnMembers(far, new AssemblyReport(List.of(unit), List.of(), Set.of(inner), List.of(placed)), origin -> null, Map.of(64L, inner));
+        assertFalse(hosts.visibleHosts(controller.id()).contains(64L), "a column not reached brings nothing");
+    }
+
     @Test
     void anUnloadedBeaconClearsItsAcknowledgementAndRearmsOnTheNextRise() throws Exception {
         var facts = corpus();
@@ -189,11 +215,14 @@ class ControlSystemTest {
                     if (!key.equals("format"))
                         assertEquals(tag.get(key), saved.get(key), path + " / " + key);
                 assertEquals(saved, ControlFacts.load(saved).save(new CompoundTag(), null));
-                if (!read.panels().isEmpty()) {
-                    var panel = read.panels().iterator().next();
+                // A box's socket reaches the sensor; a built-in controller has no socket of its own (brief 7).
+                var boxes = read.panels().stream().filter(p -> !p.hosted()).toList();
+                if (!boxes.isEmpty()) {
+                    var panel = boxes.getFirst();
+                    // A host's socket on a cable (the hosted image's valve socket has none).
                     var sensor =
                             read.ports().values().stream()
-                                    .filter(p -> p.host() > 0)
+                                    .filter(p -> p.host() > 0 && read.wired(p.id()))
                                     .findFirst()
                                     .orElseThrow();
                     assertTrue(
@@ -207,7 +236,7 @@ class ControlSystemTest {
     @Test
     void onlyAnExplicitCreativePlacementCanProvideCreativeFe() throws Exception {
         var current = ControlFacts.load(TagParser.parseTag(Files.readString(
-                Path.of("src/test/resources/compat/control/control-6-power.snbt"))));
+                Path.of("src/test/resources/compat/control/control-7-power.snbt"))));
         var source = new DataBus.Site("minecraft:overworld", BlockPos.ZERO, 0);
         assertEquals(Set.of(source), current.creativePower());
         assertEquals(7, current.port(new UUID(0, 2)).host());
@@ -216,10 +245,10 @@ class ControlSystemTest {
         assertTrue(ControlFacts.load(current.save(new CompoundTag(), null)).creativePower().isEmpty());
     }
 
-    /** A control store below the baseline format 6 is refused whole; one of a later format was written by a newer build. */
+    /** A control store below the baseline format 7 is refused whole; one of a later format was written by a newer build. */
     @Test
     void aStoreBelowTheBaselineOrOfANewerFormatIsRefused() throws Exception {
-        var tag = TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-6-power.snbt")));
+        var tag = TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-7-power.snbt")));
         var below = tag.copy();
         below.putInt("format", ControlFacts.FORMAT - 1);
         var refusal = assertThrows(IllegalArgumentException.class, () -> ControlFacts.load(below)).getMessage();
@@ -237,7 +266,7 @@ class ControlSystemTest {
                         TagParser.parseTag(
                                 Files.readString(
                                         Path.of(
-                                                "src/test/resources/compat/control/control-6-sensor.snbt"))));
+                                                "src/test/resources/compat/control/control-7-sensor.snbt"))));
         var instance = new UUID(0, 3);
         var before =
                 new com.wormzjl.icheme.runtime.instrument.Sensor.Installed(
@@ -333,7 +362,7 @@ class ControlSystemTest {
         return ControlFacts.load(
                 TagParser.parseTag(
                         Files.readString(
-                                Path.of("src/test/resources/compat/control/control-6-sensor.snbt"))));
+                                Path.of("src/test/resources/compat/control/control-7-sensor.snbt"))));
     }
 
     @Test
@@ -462,7 +491,7 @@ class ControlSystemTest {
                         TagParser.parseTag(
                                 Files.readString(
                                         Path.of(
-                                                "src/test/resources/compat/control/control-6-power-cable.snbt"))));
+                                                "src/test/resources/compat/control/control-7-power-cable.snbt"))));
         var power =
                 new DataBus(
                         facts.cables(),
@@ -504,7 +533,7 @@ class ControlSystemTest {
     void aRackLanesFrameIsAFact() throws Exception {
         var tag =
                 TagParser.parseTag(
-                        Files.readString(Path.of("src/test/resources/compat/control/control-6-rack-frame.snbt")));
+                        Files.readString(Path.of("src/test/resources/compat/control/control-7-rack-frame.snbt")));
         var lane =
                 ControlFacts.load(tag).cables().stream()
                         .filter(c -> c.site().lane() > 0)
@@ -522,7 +551,7 @@ class ControlSystemTest {
                 ControlFacts.load(
                         TagParser.parseTag(
                                 Files.readString(
-                                        Path.of("src/test/resources/compat/control/control-6-power-cable.snbt"))));
+                                        Path.of("src/test/resources/compat/control/control-7-power-cable.snbt"))));
         assertTrue(three.cables().stream().allMatch(c -> c.frame() == null), "cable blocks hold no frame");
         assertThrows(
                 IllegalArgumentException.class,
@@ -543,7 +572,7 @@ class ControlSystemTest {
                 ControlFacts.load(
                         TagParser.parseTag(
                                 Files.readString(
-                                        Path.of("src/test/resources/compat/control/control-6-power-cable.snbt"))));
+                                        Path.of("src/test/resources/compat/control/control-7-power-cable.snbt"))));
         var power = com.wormzjl.icheme.science.equipment.CableMedium.POWER;
         var site = facts.cables().iterator().next().site();
         long revision = facts.topologyRevision();
@@ -563,7 +592,7 @@ class ControlSystemTest {
                 ControlFacts.load(
                         TagParser.parseTag(
                                 Files.readString(
-                                        Path.of("src/test/resources/compat/control/control-6-sensor.snbt"))));
+                                        Path.of("src/test/resources/compat/control/control-7-sensor.snbt"))));
         var id = facts.panels().iterator().next().id();
         var before = facts.save(new CompoundTag(), null);
         assertTrue(facts.holdPanel(id, true));
@@ -768,6 +797,23 @@ class ControlSystemTest {
         facts.removeCable(facts.cables().iterator().next().site());
         assertTrue(new DataBus(facts.cables(), facts.ports()).hosts(controller.id(), facts::port).isEmpty(), "no cable, not listed");
         assertNotNull(facts.port(linked.id()), "the socket stays a fact");
+    }
+
+    /**
+     * A loop on a power reading (control system, brief 2) answers SELECT A MEASUREMENT, as one on an alarm or a pollution
+     * index: a power is read and shown, never regulated on. The measurements stay regulated; a power is in W, a POWER in the
+     * program's dimensions, with the label JT.
+     */
+    @Test
+    void aLoopOnAPowerReadingAnswersSelectAMeasurement() {
+        for (var kind : List.of(Sensor.Kind.POWER, Sensor.Kind.ALARM, Sensor.Kind.ANALYSER))
+            assertFalse(ControlLaw.regulated(kind), kind.name());
+        for (var kind : List.of(Sensor.Kind.PRESSURE, Sensor.Kind.TEMPERATURE, Sensor.Kind.FLOW, Sensor.Kind.LEVEL, Sensor.Kind.SPEED))
+            assertTrue(ControlLaw.regulated(kind), kind.name());
+        assertEquals(Sensor.Unit.WATT, Sensor.primaryUnit(Sensor.Kind.POWER));
+        assertEquals(com.wormzjl.icheme.science.control.Dimension.POWER, ControlTemplates.dimension(Sensor.Unit.WATT));
+        assertEquals("JT-0007", new SensorId(new UUID(0, 9), 7, Sensor.Kind.POWER).label());
+        assertFalse(Sensor.supports(Sensor.Kind.POWER, "pipe_top"), "never an installed sensor");
     }
 
     /** A monitor channel's reading (WP10): the index of its kind, or the alarm's level; 0 and unavailable while pollution is off. */

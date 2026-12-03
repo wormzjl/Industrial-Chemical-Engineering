@@ -847,6 +847,10 @@ public final class Stills implements IslandCoordinator.Ports {
     public double firing(long pot){var u=topology.still(pot);return u==null?Double.NaN:firing(u);}
     /** The reflux ratio still {@code pot}'s valve is set to (+Infinity closed), NaN for no still; 0 with no condenser to return any. */
     public double reflux(long pot){var u=topology.still(pot);return u==null?Double.NaN:reflux(u);}
+    /** The firing a data-network controller plans for still {@code pot} at the last cadence, NaN for none (brief 17: its page's line). */
+    public double plannedFiring(long pot){return plans.firing(pot);}
+    /** The reflux ratio a controller plans for still {@code pot} (+Infinity closed) at the last cadence, NaN for none. */
+    public double plannedReflux(long pot){return plans.reflux(pot);}
     /** Forgets still {@code pot}'s engine state (its structure was removed). */
     public void removed(long pot){runs.remove(pot);refresh();}
 

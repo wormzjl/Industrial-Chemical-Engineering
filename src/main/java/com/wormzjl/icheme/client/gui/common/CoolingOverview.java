@@ -20,7 +20,7 @@ public final class CoolingOverview {
 
     private CoolingOverview() {}
 
-    public record AirControls(boolean canEdit, boolean powerOn, HeatUnit.Mode mode, String temperatureUnit) {}
+    public record AirControls(boolean canEdit, boolean powerOn, String temperatureUnit) {}
 
     public record TowerControls(boolean canEdit, boolean targetTemperature, String temperatureUnit) {}
 
@@ -174,20 +174,9 @@ public final class CoolingOverview {
                         texts.get("heat_switch.fans_off.hint"), !in.powerOn()),
                 new Column.Button("power:on", texts.get("heat_switch.on"), in.canEdit() && !in.powerOn(),
                         texts.get("heat_switch.fans_on.hint"), in.powerOn())));
-        if (in.powerOn()) {
-            boolean temperature = in.mode() == HeatUnit.Mode.OUTLET_TEMPERATURE;
-            boolean manual = in.mode() == HeatUnit.Mode.OFF;
-            rows.add(new Column.Choice(texts.get("heat_target.outlet_temperature"),
-                    texts.get("heat_target.outlet_temperature.hint", texts.get("heat_acting.louvers")),
-                    temperature, in.canEdit() ? "target:outlet_temperature" : null));
-            rows.add(new Column.Choice(texts.get("heat_target.fan_speed"), texts.get("heat_target.fan_speed.hint"),
-                    manual, in.canEdit() ? "target:fan_speed" : null));
-            if (temperature) {
-                rows.add(new Column.Field("heatTemperature", texts.get(KEY + "outlet_temperature_set"), in.temperatureUnit(), null));
-            } else if (manual) {
-                rows.add(new Column.Field("fans", texts.get(KEY + "fan_speed_set"), "%", null));
-            }
-        }
+        // Switched on, the cooler holds its outlet temperature (owner, 2026-12-03: no Control mode group, no fixed fan speed).
+        if (in.powerOn())
+            rows.add(new Column.Field("heatTemperature", texts.get(KEY + "outlet_temperature_set"), in.temperatureUnit(), null));
         return new Column.Group(title, null, rows);
     }
 

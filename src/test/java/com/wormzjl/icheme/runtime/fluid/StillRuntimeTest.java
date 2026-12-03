@@ -811,11 +811,15 @@ class StillRuntimeTest {
         rig.run(20);
         assertEquals(.5 * rating, rig.view().heat(), .01 * rating, "the controller's half firing");
         assertEquals(.5, rig.stills.firing(POT), 0);
+        assertEquals(.5, rig.stills.plannedFiring(POT), 0, "the plan its page's line shows (brief 17)");
         assertEquals(1, rig.unit().firing(), 0, "the setting, a fact, is unchanged");
         plan[0] = Double.NaN;
         rig.stills.replanned(POT);
         rig.run(20);
         assertEquals(rating, rig.view().heat(), .01 * rating, "the setting resumes");
+        assertTrue(Double.isNaN(rig.stills.plannedFiring(POT)), "no plan: no line");
+        plan[0] = 1;
+        assertEquals(1, rig.stills.plannedFiring(POT), 0, "a plan at the setting stands: its line shows, whatever its value (brief 17)");
     }
 
     /**

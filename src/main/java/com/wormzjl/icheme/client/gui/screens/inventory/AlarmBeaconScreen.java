@@ -88,6 +88,16 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
             case ABSOLUTE_PASCAL -> ClientConfig.pressure();
             case KELVIN -> ClientConfig.temperature();
             case KILOGRAM_PER_SECOND, CUBIC_METRE_PER_SECOND -> ClientConfig.flowTime();
+            // A power in kW, as a machine page prints it (control system, brief 2); the threshold crosses in W.
+            case WATT -> new DisplayUnit() {
+                public double display(double si) {
+                    return si / 1000;
+                }
+
+                public double si(double displayed) {
+                    return displayed * 1000;
+                }
+            };
             default -> new DisplayUnit() {
                 public double display(double si) {
                     return si;
@@ -110,7 +120,9 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
             case HEIGHT_PERCENT -> "%";
             case REVOLUTIONS_PER_MINUTE -> "rpm";
             // A pollution monitor's hazard index is dimensionless (batch 2026-11-15-pollution-system, WP10).
-            case STATE, INDEX -> "";
+            // A composition channel's fraction (brief 6): 0 to 1, no unit.
+            case STATE, INDEX, FRACTION -> "";
+            case WATT -> "kW";
         };
     }
 

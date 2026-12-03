@@ -5,6 +5,10 @@ import com.wormzjl.icheme.client.gui.common.*;
 import com.wormzjl.icheme.client.gui.common.kit.*;
 import com.wormzjl.icheme.network.AssemblyNetwork;
 import com.wormzjl.icheme.network.ControlNetwork;
+import com.wormzjl.icheme.client.gui.control.ProgramUnits;
+import com.wormzjl.icheme.client.gui.control.TrendPlot;
+import com.wormzjl.icheme.client.gui.control.WallColumns;
+import com.wormzjl.icheme.science.control.Dimension;
 import com.wormzjl.icheme.runtime.control.*;
 import com.wormzjl.icheme.runtime.fluid.ConverterUnit;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
@@ -17,16 +21,17 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 
 /** Client drafts survive scheduled reading updates. */
-public final class ControlPanelScreen extends AbstractContainerScreen<ControlPanelMenu> {
+public final class ControlPanelScreen extends AbstractContainerScreen<ControlPanelMenu> implements com.wormzjl.icheme.client.gui.control.ConsoleReturn.Keeps {
     private int controllerPage, controllerPages = 1;
     private int requestedControllerPage, requestedDevicePage;
     private ControlColumns.Layout layout;
     private final KitDoor door = new KitDoor();
-    private UUID selected;
+    private UUID selected, sentSelection;
     private String page = "loop", hovered, signature = "";
     private long sequence = -1;
     private List<CompoundTag> controllers = List.of();
@@ -36,18 +41,216 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     private final Map<Long, LoopSubmission> submittedLoops = new LinkedHashMap<>();
     private final SequencedMap<Long, ConverterSubmission> submittedConverters = new LinkedHashMap<>();
 
+    // A console's pages (batch 2026-12-01-control-system, briefs 10 and 13): its tab; whether the Flowsheet page shows a
+    // controller's own pages (Open); the Tags page's kind, find text and page as the player set them, and the list as the last
+    // view gave it; the frame; the faceplates' pushes waiting for their answer.
+    private DcsView.Tab tab = DcsView.Tab.FLOWSHEET;
+    /** The Trends page's span and whether its reading picker is open (brief 11). */
+    private DcsView.Span span = DcsView.Span.FIVE_MINUTES;
+    private boolean picking;
+    // The Trends page as the last view gave it and the console's revision; the readings last sent while their edits wait
+    // (null with none waiting), the edits waiting, the answer to the last refused one; the table's row pressed last; the
+    // point under the pointer (read each frame, outside the signature); the plot's and the table's glass as last drawn.
+    private CompoundTag trendView = new CompoundTag();
+    private long trendRevision;
+    private @org.jetbrains.annotations.Nullable List<UUID> trendDraft;
+    private final Set<Long> submittedTrends = new HashSet<>();
+    private String trendReply = "";
+    private int selectedTrend = -1, trendCursor = -1;
+    private @org.jetbrains.annotations.Nullable Rect plotBox, trendBox, tagBox;
+    private DcsColumns.Table trendTable;
+    private CompoundTag pensFor;
+    private ProgramUnits pensUnits;
+    private List<DcsColumns.Pen> pens = List.of();
+    private boolean open;
+    private String find = "";
+    /** The readings the console records, as the Flowsheet page's view gives them (brief 13). */
+    private List<CompoundTag> recordedList = List.of();
+    private int kind, requestedTagPage, tagPage, tagPages = 1, tagCount, tagTotal, tagSilent;
+    // The kind and find text the screen last sent, and the ticks since the find text last changed (DcsColumns.sendFind).
+    private int sentKind, findTicks;
+    private String sentFind = "";
+    private List<CompoundTag> tagList = List.of();
+    private DcsColumns.Frame frame;
+    private DcsColumns.Table table;
+    private final Map<Long, UUID> submittedPresses = new HashMap<>();
+    private static final HeatControlColumn.Texts T = ControlPanelScreen::tr;
+
+    /** The box's Program page (batch 2026-12-01-control-system, brief 5): it takes the window while it shows. */
+    private final ControlProgramPage program = new ControlProgramPage(new ControlProgramPage.Host() {
+        @Override
+        public int menu() {
+            return menu.containerId;
+        }
+
+        @Override
+        public boolean mayBuild() {
+            return menu.player().mayBuild();
+        }
+
+        @Override
+        public net.minecraft.client.gui.Font font() {
+            return font;
+        }
+
+        @Override
+        public <T extends AbstractWidget> T add(T widget) {
+            return addRenderableWidget(widget);
+        }
+
+        @Override
+        public void rebuild() {
+            rebuildWidgets();
+        }
+
+        @Override
+        public long nextSequence() {
+            return ++requestSequence;
+        }
+
+        @Override
+        public void overview() {
+            ControlPanelScreen.this.overview();
+        }
+
+        @Override
+        public void simple() {
+            page = "loop";
+            door.reset();
+            rebuildWidgets();
+        }
+
+        @Override
+        public void close() {
+            onClose();
+        }
+
+        @Override
+        public void browse(int devicePage) {
+            requestedDevicePage = devicePage;
+            ControlPanelScreen.this.browse();
+        }
+    });
+
+    /** The console's Flowsheet page (brief 13): its state and input; the screen forwards. */
+    private final ControlFlowsheetPage flowsheet = new ControlFlowsheetPage(new ControlFlowsheetPage.Host() {
+        @Override
+        public int menu() {
+            return menu.containerId;
+        }
+
+        @Override
+        public boolean mayBuild() {
+            return menu.player().mayBuild();
+        }
+
+        @Override
+        public long nextSequence() {
+            return ++requestSequence;
+        }
+
+        @Override
+        public long revision() {
+            return trendRevision;
+        }
+
+        @Override
+        public void rebuild() {
+            rebuildWidgets();
+        }
+
+        @Override
+        public void browse() {
+            ControlPanelScreen.this.browse();
+        }
+
+        @Override
+        public List<UUID> recorded() {
+            return plotted();
+        }
+
+        @Override
+        public void record(List<UUID> readings) {
+            sendTrends(readings);
+        }
+
+        @Override
+        public void place(long sequence, String key, int x, int y) {
+            ControlNetwork.place(menu.containerId, sequence, trendRevision, key, false, x, y);
+        }
+
+        @Override
+        public void consoleOpen(long sequence, String tile, String part, int unit) {
+            // The console to return to, kept until the player leaves the pages it leads to (brief 14, 6.3).
+            com.wormzjl.icheme.client.gui.control.ConsoleReturn.remember(menu.pos(), menu.panel());
+            ControlNetwork.consoleOpen(menu.containerId, sequence, tile, part, unit);
+        }
+
+        @Override
+        public void consoleController(long sequence, long host) {
+            ControlNetwork.consoleController(menu.containerId, sequence, host);
+        }
+
+        @Override
+        public void acknowledge(long sequence, @Nullable UUID alarm) {
+            ControlNetwork.acknowledge(menu.containerId, sequence, alarm);
+        }
+
+        @Override
+        public String[] reading(CompoundTag live) {
+            if (!live.contains("value", Tag.TAG_DOUBLE)) return new String[]{"—", ""};
+            var u = units();
+            var dim = dimension(live.getString("unit"));
+            return new String[]{ProgramUnits.number(u.display(live.getDouble("value"), dim)), u.symbol(dim)};
+        }
+
+        @Override
+        public String text(String key, Object... args) {
+            return tr(key, args);
+        }
+    });
+
+    /** Whether the station is a display wall (brief 20): its screen has the Wall tab, as the view says. */
+    private boolean wall;
+
+    /** A display wall's own page (brief 20): its state and input; the screen forwards. */
+    private final ControlWallPage wallPage = new ControlWallPage(new ControlWallPage.Host() {
+        @Override
+        public boolean mayBuild() {
+            return menu.player().mayBuild();
+        }
+
+        @Override
+        public long nextSequence() {
+            return ++requestSequence;
+        }
+
+        @Override
+        public void send(long sequence, long revision, WallFacts.Layout layout, String title, List<UUID> readings, WallFacts.@Nullable View view) {
+            ControlNetwork.wall(menu.containerId, sequence, revision, layout, title, readings, view);
+        }
+    });
+
     private record LoopSubmission(UUID target, long generation) {}
     private record ConverterSubmission(long target, ConverterUnit.Mode mode, long generation, Set<String> fields) {}
     /** The page's help tour (batch 2026-11-12-tutorial-system, P6), opened by the ? key at the title row's right; none before the first view. */
     private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour = new com.wormzjl.icheme.client.gui.tutorial.TourHost(
-            () -> tourReady() ? ScreenTours.control(page) : null, this::anchor);
+            () -> consolePage() ? (tab == DcsView.Tab.WALL ? ScreenTours.WALL : ScreenTours.CONSOLE) : tourReady() ? ScreenTours.control(page) : null, this::anchor);
+
+    /** Whether a console shows one of its own pages under its tabs: neither a controller's own pages nor a unit's page (brief 16: its tour). */
+    private boolean consolePage() {
+        return menu.dcs() && !dcsForm() && !dcsUnit();
+    }
 
     /** Whether the page shows what its tour points at: a loop's pages a selected controller, a column's its view, a converter's its tag. */
     private boolean tourReady() {
+        // A console's tour covers a controller's own pages and a unit's page, which stand where a box's do.
+        if (menu.dcs() && !dcsForm() && !dcsUnit()) return false;
         return switch (page) {
             case "controllers" -> true;
             case "column" -> operation != null;
             case "converter" -> converterTag() != null;
+            case "program" -> false;
             default -> draft() != null;
         };
     }
@@ -58,6 +261,15 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             var selector = OperationColumn.dcsSelectorSlot(door.columns());
             return selector == null ? null : TourAnchors.reveal(door.view(), selector, reveal).moved(leftPos, topPos);
         }
+        if (consolePage()) {
+            // The console's tour (brief 16): its tabs, the sheet and its panel where the Flowsheet page shows them, else the door's rows.
+            if (this.frame == null) return null;
+            boolean sheet = sheetPage();
+            var places = tab == DcsView.Tab.WALL ? ScreenTours.wall(this.frame.tabs(), wallGlass())
+                    : ScreenTours.console(this.frame.tabs(), sheet ? sheetBox() : null,
+                    sheet && sheetPanel() ? com.wormzjl.icheme.client.gui.control.PlantGlass.panelArea(sheetBox()) : null);
+            return com.wormzjl.icheme.client.gui.tutorial.TourHost.resolve(places.get(key), door, key, reveal, ControlPanelScreen::tr, leftPos, topPos);
+        }
         var frame = ScreenTours.controlFrame(layout, title.getString(), GuiCanvas.measure(font));
         if (key.equals("page") && !door.columns().isEmpty())
             return com.wormzjl.icheme.client.gui.common.TourAnchors.reveal(door.view(), ScreenTours.page(door.columns()), reveal).moved(leftPos, topPos);
@@ -65,6 +277,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     }
 
     private static final class Draft {
+        /** The target as a faceplate's Hold at shows it, in the client's unit, while the player edits it there; else null. */
+        String hold;
         String name, target;
         boolean enabled, dirty;
         UUID sensor;
@@ -73,6 +287,15 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         CompoundTag chosenInput;
         Sensor.Unit unit;
         ControlSettings.Action action;
+        /** A switched-off loop's held output (brief 15), as the server last sent it or the player last set it; else null. */
+        ControlSettings.Hand hand;
+        /** The Output entry as the player types it, in the client's unit; else null (it follows the held value). */
+        String out;
+        /**
+         * Whether the player set the held output in this edit (a typed Output, a state position, Release). Only then is {@code
+         * hand} sent; every other edit of a loop in Hand goes with {@code holdOutput} and the server keeps the output (submit).
+         */
+        boolean handSet;
 
         Draft(ControlSettings s, long revision) {
             name = s.name();
@@ -82,6 +305,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             output = s.output();
             unit = s.unit();
             action = s.action();
+            hand = s.hand();
             this.revision = revision;
         }
 
@@ -92,7 +316,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
         ControlSettings settings() {
             return new ControlSettings(
-                    name, enabled, sensor, output, unit, Double.parseDouble(target), action);
+                    name, enabled, sensor, output, unit, Double.parseDouble(target), action, enabled || output == 0 || !handSet ? null : hand);
         }
     }
 
@@ -101,6 +325,42 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         imageWidth = menu.dcs() ? 464 : 246;
         imageHeight = 390;
         inventoryLabelY = 1000;
+        // A console opens as it was left this session (brief 14, 6.3): its tab, and its Flowsheet view and pick.
+        var kept = menu.dcs() ? com.wormzjl.icheme.client.gui.control.ConsoleViews.kept(menu.panel()) : null;
+        if (kept != null) {
+            try {
+                tab = DcsView.Tab.valueOf(kept.tab());
+            } catch (IllegalArgumentException unknown) {
+                tab = DcsView.Tab.FLOWSHEET;
+            }
+            flowsheet.restore(kept);
+            tellKept = tab != DcsView.Tab.FLOWSHEET;
+        }
+    }
+
+    /** Set while a kept tab has not yet been told to the server. */
+    private boolean tellKept;
+
+    @Override
+    public void removed() {
+        super.removed();
+        if (menu.dcs()) com.wormzjl.icheme.client.gui.control.ConsoleViews.keep(menu.panel(), flowsheet.keep(tab.name()));
+    }
+
+    /**
+     * Whether this screen keeps the console to return to (brief 14, 6.3): a built-in controller's page (its cell no control box), or
+     * the console itself while its Open page waits for the server.
+     */
+    @Override
+    public boolean keepsConsoleReturn() {
+        if (menu.dcs()) return menu.panel().equals(com.wormzjl.icheme.client.gui.control.ConsoleReturn.panel());
+        return hostedPage();
+    }
+
+    /** A built-in controller's page: its cell holds no control box (the client's menu has no host). */
+    private boolean hostedPage() {
+        return minecraft != null && minecraft.level != null
+                && !(minecraft.level.getBlockEntity(menu.pos()) instanceof com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity);
     }
 
     private static Skin skin() {
@@ -182,15 +442,6 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         return columns.stream().filter(c -> c.getLong("id") == column).map(c -> c.getString("label")).findFirst().orElse("");
     }
 
-    /** The columns' group in a DCS's list: one choice per column its bus reaches. */
-    private List<Column.Row> columnRows() {
-        var rows = new ArrayList<Column.Row>();
-        for (var c : columns)
-            rows.add(new Column.Choice(c.getString("label"), tr("control.column.hint"), page.equals("column") && c.getLong("id") == column, "column:" + c.getLong("id")));
-        if (rows.isEmpty()) rows.add(new Column.Paragraph(tr("control.no_columns"), Palette.TEXT));
-        return List.of(new Column.Group(tr("control.columns"), tr("control.columns.hint"), rows));
-    }
-
     /** The column page: the column's status, then its Operation door (Control and the set points), as its tab defines them. */
     private List<Column.Row> columnPage() {
         if (operation == null) return List.of(new Column.Group(columnLabel(), null, List.of(new Column.Paragraph(tr("control.waiting"), Palette.TEXT))));
@@ -245,15 +496,6 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     private CompoundTag converterTag() {
         return converters.stream().filter(c -> c.getLong("id") == converter).findFirst().orElse(null);
-    }
-
-    /** The converters' group in a DCS's list: one choice per converter its bus reaches. */
-    private List<Column.Row> converterRows() {
-        var rows = new ArrayList<Column.Row>();
-        for (var c : converters)
-            rows.add(new Column.Choice(c.getString("label"), tr("control.converter.hint"), page.equals("converter") && c.getLong("id") == converter, "converter:" + c.getLong("id")));
-        if (rows.isEmpty()) rows.add(new Column.Paragraph(tr("control.no_converters"), Palette.TEXT));
-        return List.of(new Column.Group(tr("control.converters"), tr("control.converters.hint"), rows));
     }
 
     /** A converter's draft values as shown, from its published settings: the rate in L per the player's time basis, the deadband and thresholds in %. */
@@ -338,6 +580,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 case STATE -> "";
                 // A pollution index is dimensionless (WP10).
                 case INDEX -> "";
+                // A power, in SI as every reading here and its target entry (control system, brief 2).
+                case WATT -> "W";
+                case FRACTION -> "";
             };
         } catch (IllegalArgumentException e) {
             return "";
@@ -375,6 +620,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                     ControlColumns.choices(
                             tr("control.output"),
                             tags(row, "outputs").stream()
+                                    // A device's own controller acts on its own handles only (brief 7).
+                                    .filter(t -> row.getLong("host") == 0 || t.getLong("id") == row.getLong("host"))
                                     .map(
                                             t ->
                                                     new ControlColumns.Choice(
@@ -411,11 +658,15 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                         ? tr("control.pending")
                         : !d.reply.isBlank() ? d.reply : row.getString("status");
         if (state.isBlank()) state = tr("control.waiting");
+        // A device's own controller says who holds its handles: Hand, Auto or Remote (brief 7).
+        var mode = mode(row);
+        if (mode != null) state = mode + ". " + state;
         var variable =
                 input == null
                         ? ControlColumns.Variable.UNKNOWN
                         : ControlColumns.Variable.valueOf(input.getString("kind"));
-        return ControlColumns.loop(
+        var loop = new ArrayList<Column.Row>(pageKeys(row));
+        loop.addAll(ControlColumns.loop(
                 new ControlColumns.View(
                         d.enabled,
                         primary,
@@ -431,7 +682,36 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                         variable),
                 sensorHint(input),
                 menu.player().mayBuild(),
-                ControlPanelScreen::tr);
+                selected.toString(),
+                manual(d, row),
+                ControlPanelScreen::tr));
+        return loop;
+    }
+
+    /** The simple form's page keys (brief 5), with the drop to the form pending or refused; a device's own controller's tabs (brief 7). */
+    private List<Column.Row> pageKeys(CompoundTag row) {
+        return com.wormzjl.icheme.client.gui.control.ProgramPage.simpleKeys(row.getLong("host") != 0, ControlProgramPage.runs(row), program.simpleNote(),
+                program.simpleNoteRefused(), ControlPanelScreen::tr);
+    }
+
+    /** A device's own controller's Overview tab (brief 7): the server opens the device's page again. */
+    private void overview() {
+        var row = selected();
+        if (row != null && row.getLong("host") != 0) ControlNetwork.openHost(menu.containerId, row.getLong("host"), true);
+    }
+
+    /**
+     * The mode word of a device's own controller (brief 7): its host's handles' modes as the view lists them, HAND, AUTO or
+     * REMOTE; null for a box.
+     */
+    private String mode(CompoundTag row) {
+        long host = row.getLong("host");
+        if (host == 0) return null;
+        var modes = new ArrayList<String>();
+        for (var t : tags(row, "outputs"))
+            if (t.getLong("id") == host)
+                for (var h : t.getList("handles", 10)) modes.add(((CompoundTag) h).getString("mode"));
+        return tr("control.mode." + com.wormzjl.icheme.client.gui.control.ProgramPage.mode(modes));
     }
 
     private static String sensorHint(CompoundTag input) {
@@ -485,7 +765,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     /** The alarms group: last in the controller list on a DCS, last in the loop page on a controller box. */
     private List<Column.Row> alarmRows() {
         return ControlColumns.alarms(
-                alarms.stream().map(t -> new ControlColumns.Alarm(t.getString("label"), t.getString("alarm"), sensorHint(t))).toList(),
+                alarms.stream().map(t -> new ControlColumns.Alarm(t.getString("label"), t.getString("alarm"), t.contains("panel") ? null : sensorHint(t),
+                        t.contains("panel") ? t.getString("text") : null, t.getBoolean("acknowledged"))).toList(),
                 ControlPanelScreen::tr);
     }
 
@@ -497,13 +778,368 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             all.addAll(alarmRows());
             return List.of(all);
         }
-        var list = new ArrayList<>(controllerRows());
-        list.addAll(columnRows());
-        list.addAll(converterRows());
-        list.addAll(alarmRows());
-        return layout.split()
-                ? List.of(list, r)
-                : List.of(page.equals("controllers") ? list : r);
+        return dcsRows();
+    }
+
+    /** Whether a console shows a controller's own pages (Open on a faceplate). */
+    private boolean dcsForm() {
+        return menu.dcs() && tab == DcsView.Tab.FLOWSHEET && open;
+    }
+
+    /** Whether a console shows a column's or a converter's page (Open page on the Flowsheet page's panel). */
+    private boolean dcsUnit() {
+        return menu.dcs() && tab == DcsView.Tab.FLOWSHEET && (page.equals("column") || page.equals("converter"));
+    }
+
+    /** Whether a console shows its plant sheet: the Flowsheet tab, neither a controller's own pages nor a unit's page. */
+    private boolean sheetPage() {
+        return menu.dcs() && tab == DcsView.Tab.FLOWSHEET && !open && !dcsUnit();
+    }
+
+    /** The Flowsheet page's panel data from the last view. */
+    private ControlFlowsheetPage.Data sheetData() {
+        return new ControlFlowsheetPage.Data(faces(), alarms, recordedList, columns, converters);
+    }
+
+    /** The canvas inside the Flowsheet page's glass, as the well will give it. */
+    private Rect sheetBox() {
+        return com.wormzjl.icheme.client.gui.control.PlantGlass.sheet(frame);
+    }
+
+    /** Whether the Flowsheet page's panel shows: always in a wide window, else while something is picked. */
+    private boolean sheetPanel() {
+        return flowsheet.panel(width);
+    }
+
+    /** A console's page under its tab (brief 10): one row list an area of {@link #areas}. */
+    private List<List<Column.Row>> dcsRows() {
+        var m = GuiCanvas.measure(font);
+        return switch (tab) {
+            // The Flowsheet page (brief 13): the panel's rows over the glass; a controller's own pages (Open) and a column's or a
+            // converter's page (Open page) across the page, each with its key back.
+            case FLOWSHEET -> {
+                var rows = new ArrayList<Column.Row>();
+                if (open) {
+                    rows.add(DcsColumns.back(T));
+                    rows.addAll(right());
+                } else if (dcsUnit()) {
+                    rows.add(new Column.Buttons(List.of(new Column.Button("equipment:back", tr("control.dcs.back"), true, tr("control.dcs.equipment.back.hint")))));
+                    rows.addAll(page.equals("column") ? columnPage() : converterPage());
+                } else if (sheetPanel()) rows.addAll(flowsheet.rows(sheetData(), width < ControlFlowsheetPage.WIDE, m, T));
+                yield List.of(rows);
+            }
+            case TAGS -> {
+                int width = frame.wide().w();
+                var view = tagView();
+                table = DcsColumns.table(view, DcsColumns.tableWidth(width), m, T);
+                yield List.of(DcsColumns.tags(view, table, width, m, T));
+            }
+            case TRENDS -> {
+                int width = frame.wide().w();
+                if (picking && menu.player().mayBuild()) {
+                    var view = tagView();
+                    table = DcsColumns.table(view, DcsColumns.tableWidth(width), m, T);
+                    yield List.of(DcsColumns.picker(view, table, width, m, T));
+                }
+                trendTable = trendTable(trendCursor, m);
+                boolean answered = !trendReply.isBlank() && submittedTrends.isEmpty();
+                String status = !submittedTrends.isEmpty() ? tr("control.pending") : answered ? trendReply
+                        : DcsColumns.trendStatus(plotted().size(), span.ordinal(), T);
+                yield List.of(DcsColumns.trends(status, answered ? Palette.WARN : Palette.MUTED, span.ordinal(), plotted().size(),
+                        selectedTrend >= 0 && selectedTrend < plotted().size(), menu.player().mayBuild(), trendTable,
+                        DcsColumns.plotHeight(frame.height()), width, m, T));
+            }
+            // A display wall's page (brief 20): its picker is the Tags table, as the Trends page's.
+            case WALL -> {
+                int width = frame.wide().w();
+                if (picking && menu.player().mayBuild()) {
+                    var view = tagView();
+                    table = DcsColumns.table(view, DcsColumns.tableWidth(width), m, T);
+                    yield List.of(WallColumns.picker(view, table, width, m, T));
+                }
+                yield List.of(WallColumns.rows(wallPage.page(units(), T), width, frame.height(), m, T));
+            }
+        };
+    }
+
+    /** The Wall page's glass on the screen (its gap's well), as last laid out; null where it does not show. */
+    private @Nullable Rect wallGlass() {
+        if (tab != DcsView.Tab.WALL || picking || door.columns().isEmpty()) return null;
+        var gap = WallColumns.glass(door.column());
+        return gap == null ? null : door.view().onScreen(gap.rect());
+    }
+
+    /** The areas of a console's page: the Flowsheet page's panel over its glass, else one across. */
+    private List<Rect> areas() {
+        return List.of(sheetPage() ? com.wormzjl.icheme.client.gui.control.PlantGlass.panelArea(sheetBox()) : frame.wide());
+    }
+
+    /** The door's scroll bar: the panel's on the plant sheet, else the frame's. */
+    private int bar() {
+        return sheetPage() ? com.wormzjl.icheme.client.gui.control.PlantGlass.panelBar(sheetBox()) : frame.bar();
+    }
+
+    private static ProgramUnits units() {
+        return new ProgramUnits(ClientConfig.temperature(), ClientConfig.pressure(), ClientConfig.flowTime());
+    }
+
+    /** A reading's unit as a control signal's dimension, for the client's units. */
+    private static Dimension dimension(String unit) {
+        try {
+            return switch (Sensor.Unit.valueOf(unit)) {
+                case ABSOLUTE_PASCAL -> Dimension.PRESSURE;
+                case KELVIN -> Dimension.TEMPERATURE;
+                case KILOGRAM_PER_SECOND -> Dimension.MASS_FLOW;
+                case CUBIC_METRE_PER_SECOND -> Dimension.VOLUME_FLOW;
+                case METRE -> Dimension.LEVEL;
+                case HEIGHT_PERCENT -> Dimension.LEVEL_SHARE;
+                case REVOLUTIONS_PER_MINUTE -> Dimension.SPEED;
+                case WATT -> Dimension.POWER;
+                case FRACTION -> Dimension.FRACTION;
+                case STATE -> Dimension.STATE;
+                case INDEX -> Dimension.NUMBER;
+            };
+        } catch (IllegalArgumentException e) {
+            return Dimension.NUMBER;
+        }
+    }
+
+    private static Dimension dimensionNamed(String name) {
+        try {
+            return Dimension.valueOf(name);
+        } catch (IllegalArgumentException e) {
+            return Dimension.NUMBER;
+        }
+    }
+
+    /** A signal's value as a faceplate shows it: in the client's unit, a state as On or Off. */
+    private static String shown(double si, Dimension d, ProgramUnits u) {
+        return d == Dimension.STATE ? tr(si != 0 ? "control.on" : "control.off") : ProgramUnits.number(u.display(si, d));
+    }
+
+    /** A draft's target as Hold at shows it: in the client's unit. */
+    private static String holdText(Draft d) {
+        try {
+            return ProgramUnits.number(units().display(Double.parseDouble(d.target), dimension(d.unit.name())));
+        } catch (NumberFormatException e) {
+            return d.target;
+        }
+    }
+
+    /** The controller a selector acts on: a Hand position's ({@code out1:<id>}, brief 15), else the selected one. */
+    private UUID selectorLoop(Column.Selector spec) {
+        return spec.key().startsWith("out1:") ? UUID.fromString(spec.key().substring(5)) : selected;
+    }
+
+    /** The listed row of controller {@code id}; else null. */
+    private @Nullable CompoundTag row(UUID id) {
+        for (var t : controllers) if (t.getUUID("id").equals(id)) return t;
+        return null;
+    }
+
+    /** The handle kind a loop's manual output sets (brief 15): its held value's, else the handle its output resolves to; else null. */
+    private static ControlOutput.@Nullable Kind handKind(Draft d, @Nullable CompoundTag row) {
+        if (d.hand != null) return d.hand.kind();
+        // A drafted output other than the one the row resolves: its handle is not known yet.
+        if (row == null || d.output == 0 || row.getCompound("settings").getLong("output") != d.output) return null;
+        try {
+            return ControlOutput.Kind.valueOf(row.getString("handle"));
+        } catch (IllegalArgumentException none) {
+            return null;
+        }
+    }
+
+    /** The output where it stands, as the faceplate's Output meter shows it in SI; else NaN (not known: a box's own page). */
+    private static double standing(@Nullable CompoundTag row) {
+        if (row == null || !row.getCompound("face").contains("output")) return Double.NaN;
+        return row.getCompound("face").getCompound("output").getDouble("value");
+    }
+
+    /** A hand value as the Output entry shows it: in the client's unit, a closed reflux as ∞. */
+    private static String handText(ControlSettings.Hand hand) {
+        return hand.value() == Double.POSITIVE_INFINITY ? "∞" : ProgramUnits.number(units().display(hand.value(), hand.kind().dimension()));
+    }
+
+    /** The Output entry's text: as typed, else the held value, else the output where it stands, else empty. */
+    private static String outText(Draft d, @Nullable CompoundTag row) {
+        if (d.out != null) return d.out;
+        if (d.hand != null) return handText(d.hand);
+        var kind = handKind(d, row);
+        double at = standing(row);
+        if (kind == null || Double.isNaN(at)) return "";
+        return at == Double.POSITIVE_INFINITY ? "∞" : ProgramUnits.number(units().display(at, kind.dimension()));
+    }
+
+    /**
+     * A loop's manual output in Hand (brief 15) for its faceplate and its own page: its handle's unit, a state handle's two
+     * positions and the one it holds (else stands at), and whether a hand value is held (as the server last sent it); null where
+     * no handle is known.
+     */
+    private static ControlColumns.@Nullable Manual manual(Draft d, @Nullable CompoundTag row) {
+        var kind = handKind(d, row);
+        if (kind == null) return null;
+        double at = d.hand != null ? d.hand.value() : standing(row);
+        boolean held = row != null && row.getCompound("settings").contains("hand");
+        return new ControlColumns.Manual(units().symbol(kind.dimension()), ControlColumns.positions(kind.name(), ControlPanelScreen::tr),
+                !Double.isNaN(at) && at != 0 ? 1 : 0, held);
+    }
+
+    /**
+     * The Loops page's faceplates, from the listed rows' {@code face} and the drafts: a program's entry and push; a loop's
+     * reading, Hold at's unit, its switch as drafted, its meters in the client's units; the status as the box form shows it
+     * (Pending while an edit waits, the answer of a refused one, else the controller's).
+     */
+    private List<DcsColumns.Face> faces() {
+        var u = units();
+        var out = new ArrayList<DcsColumns.Face>();
+        for (var t : controllers) {
+            var id = t.getUUID("id");
+            var d = drafts.get(id);
+            if (d == null) continue;
+            String tag = t.getString("controllerId"), name = t.getCompound("settings").getString("name");
+            if (name.isBlank()) name = tag;
+            boolean pending = loopPending(id);
+            String status = pending ? tr("control.pending") : !d.reply.isBlank() ? d.reply : t.getString("status");
+            if (status.isBlank()) status = tr("control.waiting");
+            int tone = DcsColumns.tone(status, pending);
+            var face = t.getCompound("face");
+            if (t.getBoolean("holdsProgram")) {
+                var entry = face.contains("entry") ? face.getCompound("entry") : null;
+                var dim = entry == null ? Dimension.NUMBER : dimensionNamed(entry.getString("dimension"));
+                out.add(new DcsColumns.Program(id.toString(), name, tag, entry == null ? null : entry.getString("name"),
+                        entry == null ? "" : shown(entry.getDouble("value"), dim, u), entry == null ? "" : u.symbol(dim),
+                        face.contains("push") ? face.getCompound("push").getString("id") : null, status, tone));
+                continue;
+            }
+            var unit = dimension(d.unit.name());
+            var reads = face.contains("reads") ? face.getCompound("reads") : null;
+            String reading = reads != null && !reads.getString("label").isBlank() ? reads.getString("label")
+                    : tr(d.sensor == null ? "control.none" : "control.disconnected");
+            String value = "—";
+            if (reads != null && reads.getString("quality").equals("AVAILABLE")) {
+                boolean second = reads.getString("secondUnit").equals(d.unit.name()) && reads.contains("secondary");
+                value = shown(reads.getDouble(second ? "secondary" : "value"), unit, u);
+            }
+            var output = face.contains("output") ? face.getCompound("output") : null;
+            var outDim = output == null ? null : dimensionNamed(output.getString("dimension"));
+            out.add(new DcsColumns.Loop(id.toString(), name, tag, reading, null, u.symbol(unit), d.enabled, value,
+                    output == null ? "—" : shown(output.getDouble("value"), outDim, u), outDim == null ? "" : u.symbol(outDim), status, tone,
+                    manual(d, t)));
+        }
+        return out;
+    }
+
+    /** The readings the Trends page plots: those last sent while their edit waits, else the view's. */
+    private List<UUID> plotted() {
+        if (trendDraft != null) return trendDraft;
+        var out = new ArrayList<UUID>();
+        for (var r : tab == DcsView.Tab.FLOWSHEET ? recordedList : tags(trendView, "readings")) if (r.hasUUID("instance")) out.add(r.getUUID("instance"));
+        return out;
+    }
+
+    /** The Trends table at point {@code cursor}, the page's width. */
+    private DcsColumns.Table trendTable(int cursor, com.wormzjl.icheme.client.gui.common.kit.Measure m) {
+        return DcsColumns.trendTable(pens(), cursor, tr(menu.player().mayBuild() ? "control.dcs.trends.empty.editor" : "control.dcs.trends.empty.reader"),
+                DcsColumns.tableWidth(frame.wide().w()), m, T);
+    }
+
+    /** The plotted readings in the client's units, made again only when a view or the units change (a point's text each). */
+    private List<DcsColumns.Pen> pens() {
+        var u = units();
+        if (pensFor == trendView && u.equals(pensUnits)) return pens;
+        var out = new ArrayList<DcsColumns.Pen>();
+        for (var r : tags(trendView, "readings")) {
+            var dim = dimension(r.getString("unit"));
+            boolean state = r.getString("kind").equals("ALARM"), has = r.contains("value", Tag.TAG_DOUBLE);
+            java.util.function.DoubleFunction<String> text = v -> state ? tr(v != 0 ? "control.dcs.raised" : "control.dcs.clear")
+                    : (ProgramUnits.number(u.display(v, dim)) + " " + u.symbol(dim)).strip();
+            var at = new ArrayList<String>();
+            for (float v : points(r)) at.add(Float.isNaN(v) ? null : text.apply(v));
+            String least = !r.contains("least") ? "—" : state ? text.apply(r.getFloat("least")) : ProgramUnits.number(u.display(r.getFloat("least"), dim));
+            String most = !r.contains("most") ? "—" : state ? text.apply(r.getFloat("most")) : ProgramUnits.number(u.display(r.getFloat("most"), dim));
+            String on = r.getString("on");
+            boolean gone = !r.contains("id");
+            out.add(new DcsColumns.Pen(gone ? "—" : r.getString("id"), gone ? tr("control.dcs.trends.gone") : r.getString("name"),
+                    has ? text.apply(r.getDouble("value")) : "—", DcsView.signal(r), at, least, most, on.isBlank() ? tr("control.dcs.pipe") : on));
+        }
+        pensFor = trendView;
+        pensUnits = u;
+        pens = List.copyOf(out);
+        return pens;
+    }
+
+    /** A plotted reading's points, oldest first, in SI; {@code NaN} a gap. */
+    private static float[] points(CompoundTag r) {
+        var bits = r.getIntArray("points");
+        var out = new float[bits.length];
+        for (int i = 0; i < bits.length; i++) out[i] = Float.intBitsToFloat(bits[i]);
+        return out;
+    }
+
+    /** Sends the console's readings {@code readings} (brief 11): pending until the server's answer, further edits taken meanwhile. */
+    private void sendTrends(List<UUID> readings) {
+        if (!menu.player().mayBuild()) return;
+        long request = ++requestSequence;
+        submittedTrends.add(request);
+        trendDraft = List.copyOf(readings);
+        trendReply = "";
+        ControlNetwork.trends(menu.containerId, request, trendRevision, readings);
+    }
+
+    /** What decides the Trends page's rows and widgets: the cursor left out. */
+    private String trendShape() {
+        if (frame == null) return "";
+        return span + ":" + picking + ":" + plotted() + ":" + selectedTrend + ":" + submittedTrends.isEmpty() + ":" + trendReply + ":"
+                + tags(trendView, "readings").size() + ":" + trendTable(-1, GuiCanvas.measure(font)).height();
+    }
+
+    /** The Tags table's height at the page's width: the page keys under it stand where it ends. */
+    private int tagShape() {
+        return frame == null ? 0 : DcsColumns.table(tagView(), DcsColumns.tableWidth(frame.wide().w()), GuiCanvas.measure(font), T).height();
+    }
+
+    /** The Tags page as the last view gave it, in the client's units; the kind key as the player pressed it. */
+    private DcsColumns.Tags tagView() {
+        var u = units();
+        var list = new ArrayList<DcsColumns.Tag>();
+        for (var t : tagList) {
+            boolean has = t.contains("value", Tag.TAG_DOUBLE);
+            var dim = dimension(t.getString("unit"));
+            String now = !has ? "—" : t.getString("kind").equals("ALARM") ? tr(t.getDouble("value") != 0 ? "control.dcs.raised" : "control.dcs.clear")
+                    : (ProgramUnits.number(u.display(t.getDouble("value"), dim)) + " " + u.symbol(dim)).strip();
+            String quality = t.getString("quality");
+            quality = tr("control.dcs.quality." + (!has || quality.isEmpty() ? "unavailable" : quality.toLowerCase(Locale.ROOT)));
+            var readers = t.getList("readBy", Tag.TAG_STRING).stream().map(Tag::getAsString).toList();
+            String on = t.getString("on");
+            boolean plottedHere = picking && t.hasUUID("instance") && (tab == DcsView.Tab.TRENDS && plotted().contains(t.getUUID("instance"))
+                    || tab == DcsView.Tab.WALL && wallPage.readings().contains(t.getUUID("instance")));
+            list.add(new DcsColumns.Tag(t.getString("id"), t.getString("name"), now, quality, DcsView.signal(t), on.isBlank() ? tr("control.dcs.pipe") : on,
+                    readers.isEmpty() ? "—" : String.join(", ", readers), plottedHere));
+        }
+        return new DcsColumns.Tags(list, kind, tagPage, requestedTagPage, tagPages, tagCount, tagTotal, tagSilent);
+    }
+
+    /** Tells the server the pages the screen shows: a console's tab, kind, find text and Tags page with them. */
+    private void browse() {
+        if (menu.dcs()) {
+            sentKind = kind;
+            sentFind = find;
+            boolean sheet = tab == DcsView.Tab.FLOWSHEET;
+            ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage, tab.ordinal(), kind, find, requestedTagPage, span.ordinal(), picking,
+                    pickedReading(), sheet ? flowsheet.pickedTile() : "", sheet ? flowsheet.pickedSlot() : "");
+        }
+        else ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage);
+    }
+
+    /** The Flowsheet page's picked instrument, whose trend the view carries where the console records it; else null. */
+    private @org.jetbrains.annotations.Nullable UUID pickedReading() {
+        var p = flowsheet.picked();
+        if (tab != DcsView.Tab.FLOWSHEET || p == null || !p.kind().equals("instrument")) return null;
+        try {
+            return UUID.fromString(p.key());
+        } catch (IllegalArgumentException notAReading) {
+            return null;
+        }
     }
 
     private boolean loopPending(UUID target) {
@@ -512,6 +1148,20 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     private void receiveCommandResults() {
         for (var result : menu.commands().take()) {
+            if (program.answer(result)) continue;
+            if (flowsheet.answer(result.sequence(), result.text(), ColumnCommands.APPLIED.equals(result.text()), GuiCanvas.measure(font))) continue;
+            if (wallPage.answer(result.sequence(), result.text())) continue;
+            if (submittedTrends.remove(result.sequence())) {
+                if (!ColumnCommands.APPLIED.equals(result.text())) trendReply = result.text();
+                if (submittedTrends.isEmpty()) trendDraft = null;
+                continue;
+            }
+            var pressed = submittedPresses.remove(result.sequence());
+            if (pressed != null) {
+                var d = drafts.get(pressed);
+                if (d != null && !ColumnCommands.APPLIED.equals(result.text())) d.reply = result.text();
+                continue;
+            }
             var loop = submittedLoops.remove(result.sequence());
             boolean applied = ColumnCommands.APPLIED.equals(result.text());
             if (loop != null) {
@@ -529,6 +1179,16 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             else if (editor.lastForm == result.sequence() && editor.generation == sent.generation())
                 sent.fields().forEach(editor.drafts::remove);
         }
+    }
+
+    /** A display wall's part of a view (brief 20): whether the station is a wall, and its page's data. A wall that is no longer one shows the Flowsheet page. */
+    private void receiveWall(CompoundTag view) {
+        wall = view.getBoolean("isWall");
+        if (!wall && tab == DcsView.Tab.WALL) {
+            tab = DcsView.Tab.FLOWSHEET;
+            picking = false;
+        }
+        wallPage.receive(view);
     }
 
     private void receive() {
@@ -551,6 +1211,29 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         }
         controllerPage = view.getInt("controllerPage");
         controllerPages = Math.max(1, view.getInt("controllerPages"));
+        // A console's Tags page as the server filtered and paged it, taken only where it was built for the kind and find
+        // text last sent (a view built before the server took the last browse keeps the list shown); the tab, kind and find
+        // text stay the player's. The totals do not depend on the filter.
+        if (view.contains("tags") && DcsColumns.current(view.getInt("tagKind"), view.getString("tagFind"), sentKind, sentFind)) {
+            tagList = tags(view, "tags");
+            tagPage = view.getInt("tagPage");
+            tagPages = Math.max(1, view.getInt("tagPages"));
+            tagCount = view.getInt("tagCount");
+        }
+        if (view.contains("trends", Tag.TAG_COMPOUND)) {
+            trendView = view.getCompound("trends");
+            trendRevision = trendView.getLong("revision");
+            if (selectedTrend >= tags(trendView, "readings").size()) selectedTrend = -1;
+        }
+        // The Flowsheet page (brief 13): the recorded readings, the console's revision, the plant and its values.
+        if (view.contains("recorded", Tag.TAG_LIST)) recordedList = tags(view, "recorded");
+        if (view.contains("trendRevision", Tag.TAG_LONG)) trendRevision = view.getLong("trendRevision");
+        if (menu.dcs()) flowsheet.receive(view, GuiCanvas.measure(font));
+        if (menu.dcs()) receiveWall(view);
+        if (view.contains("tagTotal")) {
+            tagTotal = view.getInt("tagTotal");
+            tagSilent = view.getInt("tagSilent");
+        }
         receiveCommandResults();
         for (var t : controllers) {
             var id = t.getUUID("id");
@@ -563,12 +1246,44 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         if (controllers.stream().noneMatch(t -> t.getUUID("id").equals(selected))) {
             selected = controllers.isEmpty() ? null : controllers.getFirst().getUUID("id");
             if (!page.equals("column") && !page.equals("converter")) page = "loop";
+            open = false;
         }
+        sendSelection();
+        var row = selected();
+        if (row != null) program.receive(selected, row);
+    }
+
+    /** A DCS tells the server the selected box when it changes (brief 5 item 23): only that box's row carries its program. */
+    private void sendSelection() {
+        if (!menu.dcs() || selected == null || selected.equals(sentSelection)) return;
+        sentSelection = selected;
+        ControlNetwork.selectBox(menu.containerId, selected);
     }
 
     @Override
     protected void init() {
         layout = ControlColumns.layout(width, height, menu.dcs());
+        // A built-in controller's page opened from a console: its door leaves the row above the footer to Back to console.
+        if (!menu.dcs() && com.wormzjl.icheme.client.gui.control.ConsoleReturn.console() != null && hostedPage()) layout = ControlColumns.backRoom(layout);
+        if (menu.dcs()) {
+            // A console follows the window in whole faceplate columns (brief 10); its tour reads the frame as a layout.
+            frame = DcsColumns.frame(width, height, wall, GuiCanvas.measure(font), T);
+            layout = new ControlColumns.Layout(frame.width(), frame.height(), false, null, List.of(frame.wide()), frame.bar());
+        }
+        if (page.equals("program")) {
+            var l = program.layout(width, height);
+            imageWidth = l.w();
+            imageHeight = l.h();
+            super.init();
+            receive();
+            if (!page.equals("program")) {
+                rebuildWidgets();
+                return;
+            }
+            program.init(leftPos, topPos);
+            signature = signature();
+            return;
+        }
         imageWidth = layout.width();
         imageHeight = layout.height();
         if (layout.split() && page.equals("controllers")) page = "loop";
@@ -576,7 +1291,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         receive();
         var rows = rows();
         var m = GuiCanvas.measure(font);
-        if (layout.split()) door.layout(layout.areas(), layout.bar(), rows, m);
+        if (sheetPage()) flowsheet.layout(sheetBox(), width >= ControlFlowsheetPage.WIDE);
+        if (menu.dcs()) door.layout(areas(), bar(), rows, m);
+        else if (layout.split()) door.layout(layout.areas(), layout.bar(), rows, m);
         else door.layout(layout.areas().getFirst(), rows.getFirst(), m);
         door.placeAll(rows, m);
         door.keep(
@@ -585,7 +1302,13 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                         addRenderableWidget(
                                 SkinButton.of(spec, slot, this::act, ControlPanelScreen::skin)),
                 (spec, slot) -> addRenderableWidget(RotarySwitchWidget.of(spec, slot, ControlPanelScreen::skin,
-                        () -> loopPending(selected), this::act)));
+                        () -> loopPending(selectorLoop(spec)), this::act)));
+        if (menu.dcs()) {
+            var tabs = DcsColumns.tabs(tab.ordinal(), wall, T);
+            for (int i = 0; i < tabs.size(); i++)
+                addRenderableWidget(SkinButton.of(tabs.get(i), frame.tabs().get(i).moved(leftPos, topPos), this::act, ControlPanelScreen::skin));
+        }
+        if (sheetPage()) sheetWidgets();
         var selector = OperationColumn.dcsSelectorSlot(door.columns());
         if (selector != null) {
             String key = "gui.icheme." + OperationColumn.KEY;
@@ -612,6 +1335,15 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                             ControlPanelScreen::skin));
         }
         var footer = DialogColumns.footer(imageWidth, imageHeight, 2);
+        // Back to console (brief 14, 6.3) on a built-in controller's page opened from a console.
+        var consoleAt = com.wormzjl.icheme.client.gui.control.ConsoleReturn.console();
+        if (consoleAt != null && !menu.dcs() && hostedPage()) {
+            String text = tr("control.console.back");
+            var at = com.wormzjl.icheme.client.gui.common.FluidGuiLayout.back(imageWidth, imageHeight, imageWidth - 10, imageWidth - 10, font.width(text));
+            var back = new SkinButton(leftPos + at.x(), topPos + at.y(), at.w(), at.h(), Component.literal(text), b -> ControlNetwork.consoleBack(consoleAt), ControlPanelScreen::skin);
+            back.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("gui.icheme.control.console.back.hint")));
+            addRenderableWidget(back);
+        }
         addRenderableWidget(
                 new SkinButton(
                         leftPos + footer.get(0).x(),
@@ -631,7 +1363,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                                 b -> apply(),
                                 ControlPanelScreen::skin)
                         .primary(true);
-        apply.active = menu.player().mayBuild() && (page.equals("converter") ? converterTag() != null
+        boolean consolePage = menu.dcs() && !dcsForm() && !dcsUnit();
+        var pickedNow = flowsheet.picked();
+        apply.active = menu.player().mayBuild() && (consolePage ? tab == DcsView.Tab.FLOWSHEET && pickedNow != null && pickedNow.kind().equals("controller")
+                || tab == DcsView.Tab.WALL && !picking && wallPage.dirty()
+                : page.equals("converter") ? converterTag() != null
                 : page.equals("column")
                 ? operation != null && operation.editable()
                 : draft() != null && !page.equals("controllers"));
@@ -640,6 +1376,28 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         if (help != null) addRenderableWidget(help);
         door.place(leftPos, topPos);
         signature = signature();
+        // A kept tab other than the Flowsheet is told to the server once, so its first view is that tab's.
+        if (tellKept) {
+            tellKept = false;
+            browse();
+        }
+    }
+
+    /** The Flowsheet page's zoom keys in their tray and its find entry (no server call: the client holds the plant). */
+    private void sheetWidgets() {
+        var box = sheetBox();
+        var keys = ControlFlowsheetPage.zoomButtons(T);
+        var at = ControlFlowsheetPage.zoomKeys(box);
+        for (int i = 0; i < keys.size(); i++) addRenderableWidget(SkinButton.of(keys.get(i), at.get(i).moved(leftPos, topPos), this::act, ControlPanelScreen::skin));
+        var at2 = com.wormzjl.icheme.client.gui.control.PlantGlass.findBox(box, sheetPanel(), ControlFlowsheetPage.FIND_W);
+        if (at2 == null) return;
+        var r = at2.moved(leftPos, topPos);
+        var entry = new SkinField(font, r.x(), r.y(), r.w(), r.h(), Component.literal(tr("control.dcs.find")), ControlPanelScreen::skin);
+        entry.setMaxLength(DcsView.FIND_LIMIT);
+        entry.setHint(Component.literal(tr("control.flowsheet.find.hint")));
+        entry.setValue(flowsheet.find());
+        entry.setResponder(flowsheet::typed);
+        addRenderableWidget(entry);
     }
 
     private String signature() {
@@ -673,13 +1431,16 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                                                 + ":"
                                                 + tags(t, "outputs").stream()
                                                         .map(x -> x.getLong("id"))
-                                                        .toList())
+                                                        .toList()
+                                                // A loop's manual output in Hand (brief 15): its handle and whether a value is held.
+                                                + ":" + t.getString("handle")
+                                                + ":" + t.getCompound("settings").contains("hand"))
                         .toList()
                 + "/"
                 + (d == null
                         ? ""
                         : d.enabled + ":" + d.sensor + ":" + d.output + ":" + d.unit + ":"
-                                + d.action)
+                                + d.action + ":" + (d.hand == null ? "" : d.hand.kind() + "=" + (d.hand.value() != 0)))
                 + "/"
                 + column
                 + ":"
@@ -692,7 +1453,12 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 + converters.stream().map(c -> c.getLong("id")).toList()
                 + "/" + (converterTag() == null ? "" : converterFields(converterTag()))
                 + "/" + (converterTag() == null ? "" : converterMode(converterTag()))
-                + "/" + converterPending() + "/" + loopPending(selected) + "/" + menu.player().mayBuild();
+                + "/" + converterPending() + "/" + loopPending(selected) + "/" + menu.player().mayBuild()
+                + "/" + (page.equals("program") ? program.signature() : ControlProgramPage.runs(selected()) + ":" + program.simpleNote())
+                + "/" + (menu.dcs() ? tab + ":" + open + ":" + kind + ":" + requestedTagPage + ":" + tagPage + ":" + tagPages
+                        + ":" + (sheetPage() ? sheetPanel() + ":" + flowsheet.signature(sheetData(), width < ControlFlowsheetPage.WIDE, GuiCanvas.measure(font), T) : "") + ":" + (tab == DcsView.Tab.TAGS || picking ? tagShape() : "")
+                        + ":" + (tab == DcsView.Tab.TRENDS ? trendShape() : "")
+                        + ":" + wall + (tab == DcsView.Tab.WALL ? ":" + picking + ":" + wallPage.signature(units(), T) + ":" + wallPage.dirty() : "") : "");
     }
 
     private static List<Object> converterFields(CompoundTag view) {
@@ -701,6 +1467,59 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     }
 
     private AbstractWidget field(Column.Field f, Rect r) {
+        if (menu.dcs() && f.key().equals("wall:title")) {
+            // The wall's title (brief 20): a draft until Apply.
+            var box = new SkinField(font, r.x(), r.y(), r.w(), r.h(), Component.literal(tr("control.wall.title")), ControlPanelScreen::skin);
+            box.setMaxLength(WallFacts.TITLE);
+            box.setValue(wallPage.title());
+            box.setEditable(menu.player().mayBuild());
+            box.setResponder(wallPage::typed);
+            return addRenderableWidget(box);
+        }
+        if (menu.dcs() && f.key().equals("find")) {
+            // A typed letter shows at once; the text is sent once it settles (containerTick), the list follows with the next view.
+            var box = new SkinField(font, r.x(), r.y(), r.w(), r.h(), Component.literal(tr("control.dcs.find")), ControlPanelScreen::skin);
+            box.setMaxLength(DcsView.FIND_LIMIT);
+            box.setHint(Component.literal(tr("control.dcs.find.hint")));
+            box.setValue(find);
+            box.setResponder(v -> {
+                if (v.equals(find)) return;
+                find = v;
+                requestedTagPage = 0;
+                findTicks = 0;
+            });
+            return addRenderableWidget(box);
+        }
+        if (f.key().startsWith("out:")) {
+            // A loop's Output in Hand (brief 15): typed in the client's unit, sent with Apply like Hold at.
+            var id = UUID.fromString(f.key().substring(4));
+            var d = drafts.get(id);
+            var box = new SkinField(font, r.x(), r.y(), r.w(), r.h(), Component.literal(f.label()), ControlPanelScreen::skin);
+            box.setMaxLength(32);
+            box.setValue(d == null ? "" : outText(d, row(id)));
+            box.setEditable(d != null && menu.player().mayBuild());
+            if (d != null)
+                box.setResponder(v -> {
+                    if (v.equals(outText(d, row(id)))) return;
+                    d.out = v;
+                    d.changed();
+                });
+            return addRenderableWidget(box);
+        }
+        if (menu.dcs() && f.key().startsWith("hold:")) {
+            var d = drafts.get(UUID.fromString(f.key().substring(5)));
+            var box = new SkinField(font, r.x(), r.y(), r.w(), r.h(), Component.literal(f.label()), ControlPanelScreen::skin);
+            box.setMaxLength(32);
+            box.setValue(d == null ? "" : d.hold != null ? d.hold : holdText(d));
+            box.setEditable(d != null && menu.player().mayBuild());
+            if (d != null)
+                box.setResponder(v -> {
+                    if (v.equals(d.hold != null ? d.hold : holdText(d))) return;
+                    d.hold = v;
+                    d.changed();
+                });
+            return addRenderableWidget(box);
+        }
         if (page.equals("converter") && converterTag() != null) {
             var box = new SkinField(font, r.x(), r.y(), r.w(), r.h(), Component.literal(f.label()), ControlPanelScreen::skin);
             box.setMaxLength(32);
@@ -731,6 +1550,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                         Component.literal(f.key().equals("name") ? tr("control.name") : f.label()),
                         ControlPanelScreen::skin);
         box.setMaxLength(f.key().equals("name") ? 48 : 32);
+        // A built-in controller's name entry hints its host's own label (brief 8), the name it shows while unnamed.
+        var row = selected();
+        if (f.key().equals("name") && row != null && row.contains("host")) box.setHint(Component.literal(row.getString("controllerId")));
         box.setValue(f.key().equals("name") ? d.name : d.target);
         box.setResponder(
                 v -> {
@@ -742,6 +1564,10 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     }
 
     private void act(String key) {
+        if (handAct(key) || menu.dcs() && dcsAct(key)) {
+            rebuildWidgets();
+            return;
+        }
         var d = draft();
         if (key.startsWith("controllers:") || key.startsWith("devices:")) {
             int direction = key.endsWith("next") ? 1 : -1;
@@ -754,7 +1580,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 int pages = Math.max(1, row.getInt(page.equals("input") ? "inputPages" : "outputPages"));
                 requestedDevicePage = Math.clamp(Math.clamp(requestedDevicePage, 0, pages - 1) + direction, 0, pages - 1);
             }
-            ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage);
+            browse();
             rebuildWidgets();
             return;
         }
@@ -777,16 +1603,40 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             return;
         } else if (key.startsWith("controller:")) {
             selected = UUID.fromString(key.substring(11));
+            sendSelection();
             page = "loop";
         } else if (key.equals("controller_list")) {
             page = page.equals("controllers") ? "loop" : "controllers";
             door.reset();
         } else if (key.equals("input") || key.equals("output")) page = key;
         else if (key.equals("back")) page = "loop";
+        else if (key.equals("page:program")) {
+            if (selected() == null) return;
+            page = "program";
+            // A box with no program opens the form's loop from the form's own entries, applied or not.
+            ControlSettings entered = null;
+            if (d != null && d.dirty)
+                try {
+                    entered = d.settings();
+                } catch (IllegalArgumentException invalid) {
+                    // An entry that is no number: the saved settings stand.
+                }
+            program.opened(entered);
+        } else if (key.equals("page:simple")) return;
+        else if (key.equals("page:overview")) {
+            overview();
+            return;
+        }
         else if (key.equals("on") || key.equals("off")) {
             if (d == null || !menu.player().mayBuild()) return;
             d.changed();
             d.enabled = key.equals("on");
+            // Hand from Auto (brief 15): Apply holds the output where it stands (holdOutput, submit); Auto drops any held value.
+            var row = selected();
+            if (d.enabled || row != null && row.getCompound("settings").getBoolean("enabled")) {
+                d.hand = null;
+                d.out = null;
+            }
         } else if (d != null) {
             d.changed();
             if (key.startsWith("sensor:")) {
@@ -804,7 +1654,13 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 }
                 page = "loop";
             } else if (key.startsWith("device:")) {
-                d.output = Long.parseLong(key.substring(7));
+                long chosen = Long.parseLong(key.substring(7));
+                // A held value sets the handle of the output it was taken on.
+                if (chosen != d.output) {
+                    d.hand = null;
+                    d.out = null;
+                }
+                d.output = chosen;
                 page = "loop";
             } else if (key.equals("inlet") || key.equals("outlet"))
                 d.action =
@@ -822,6 +1678,135 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             }
         }
         rebuildWidgets();
+    }
+
+    /**
+     * A loop's manual output keys in Hand (brief 15), on a faceplate and on the own page: a state handle's position ({@code
+     * out0:<id>}, {@code out1:<id>}) and Release ({@code release:<id>}), each that controller's edit sent at once; false for any
+     * other key.
+     */
+    private boolean handAct(String key) {
+        boolean position = key.startsWith("out0:") || key.startsWith("out1:");
+        if (!position && !key.startsWith("release:")) return false;
+        var id = UUID.fromString(key.substring(key.indexOf(':') + 1));
+        var d = drafts.get(id);
+        if (d == null || !menu.player().mayBuild() || d.enabled) return true;
+        d.out = null;
+        d.handSet = true;
+        if (position) {
+            var kind = handKind(d, row(id));
+            if (kind == null) return true;
+            d.hand = new ControlSettings.Hand(kind, key.startsWith("out1:") ? 1 : 0);
+        } else d.hand = null;
+        d.changed();
+        submit(id);
+        return true;
+    }
+
+    /**
+     * A console's own keys (brief 10): the tabs, the kind keys, the Tags page's keys, Back, Open, a faceplate's Hand, Auto
+     * and push key; false for any other key. Hand and Auto are that controller's settings edit, sent at once.
+     */
+    private boolean dcsAct(String key) {
+        if (key.startsWith("tab:")) {
+            tab = DcsView.Tab.valueOf(key.substring(4).toUpperCase(Locale.ROOT));
+            open = false;
+            picking = false;
+            page = "loop";
+            door.reset();
+            browse();
+            return true;
+        }
+        if (sheetPage()) {
+            if (key.equals("page")) {
+                var unit = flowsheet.pageKey(sheetData());
+                if (unit != null) {
+                    act(unit);
+                    door.reset();
+                }
+                return true;
+            }
+            if (flowsheet.act(key, sheetData())) return true;
+        }
+        if (tab == DcsView.Tab.WALL && key.equals("wall:add")) {
+            picking = menu.player().mayBuild() && wallPage.readings().size() < WallFacts.READINGS;
+            door.reset();
+            browse();
+            return true;
+        }
+        if (tab == DcsView.Tab.WALL && wallPage.act(key)) return true;
+        if (key.startsWith("trends:span:")) {
+            span = DcsView.Span.of(Integer.parseInt(key.substring(12)));
+            browse();
+            return true;
+        }
+        if (key.equals("trends:add") || key.equals("trends:back")) {
+            picking = key.equals("trends:add") && menu.player().mayBuild() && plotted().size() < DcsColumns.TRENDS;
+            door.reset();
+            browse();
+            return true;
+        }
+        if (key.equals("trends:show")) {
+            var list = plotted();
+            if (selectedTrend >= 0 && selectedTrend < list.size()) showOnSheet(list.get(selectedTrend));
+            return true;
+        }
+        if (key.equals("trends:remove")) {
+            var list = new ArrayList<>(plotted());
+            if (selectedTrend >= 0 && selectedTrend < list.size()) {
+                list.remove(selectedTrend);
+                selectedTrend = -1;
+                sendTrends(list);
+            }
+            return true;
+        }
+        if (key.startsWith("kind:")) {
+            kind = Math.max(0, DcsColumns.KINDS.indexOf(key.substring(5)));
+            requestedTagPage = 0;
+            browse();
+            return true;
+        }
+        if (key.startsWith("tags:")) {
+            requestedTagPage = Math.clamp(Math.clamp(requestedTagPage, 0, tagPages - 1) + (key.endsWith("next") ? 1 : -1), 0, tagPages - 1);
+            browse();
+            return true;
+        }
+        if (key.equals("loops:back") || key.equals("equipment:back")) {
+            open = false;
+            page = "loop";
+            door.reset();
+            return true;
+        }
+        if (key.startsWith("open:")) {
+            selected = UUID.fromString(key.substring(5));
+            sendSelection();
+            open = true;
+            page = "loop";
+            door.reset();
+            return true;
+        }
+        if (key.startsWith("hand:") || key.startsWith("auto:")) {
+            var id = UUID.fromString(key.substring(5));
+            var d = drafts.get(id);
+            if (d == null || !menu.player().mayBuild()) return true;
+            d.enabled = key.startsWith("auto:");
+            // Hand holds the output where it stands (brief 15, holdOutput in submit); Auto drops any held value.
+            d.hand = null;
+            d.out = null;
+            d.changed();
+            submit(id);
+            return true;
+        }
+        if (key.startsWith("press:")) {
+            var id = UUID.fromString(key.substring(6));
+            var row = controllers.stream().filter(t -> t.getUUID("id").equals(id)).findFirst().orElse(null);
+            if (row == null || !menu.player().mayBuild() || !row.getCompound("face").contains("push")) return true;
+            long request = ++requestSequence;
+            submittedPresses.put(request, id);
+            ControlNetwork.press(menu.containerId, request, id, row.getCompound("face").getCompound("push").getString("id"));
+            return true;
+        }
+        return false;
     }
 
     private void convert(Draft d, CompoundTag input, Sensor.Unit unit) {
@@ -855,6 +1840,23 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     private void apply() {
         if (!menu.player().mayBuild()) return;
+        if (menu.dcs() && !dcsForm() && !dcsUnit()) {
+            // The Flowsheet page sends every faceplate's edited entry (its panel shows one); the other pages edit nothing.
+            if (tab == DcsView.Tab.WALL) {
+                wallPage.apply();
+                rebuildWidgets();
+                return;
+            }
+            if (tab == DcsView.Tab.FLOWSHEET) {
+                for (var t : controllers) {
+                    var id = t.getUUID("id");
+                    var d = drafts.get(id);
+                    if (d != null && d.dirty && !loopPending(id)) submit(id);
+                }
+                rebuildWidgets();
+            }
+            return;
+        }
         if (page.equals("converter")) {
             var c = converterTag();
             if (c == null) return;
@@ -899,20 +1901,53 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             sendColumn(ColumnCommands.Action.APPLY, values);
             return;
         }
-        var d = draft();
-        if (d == null || page.equals("controllers")) return;
+        if (draft() == null || page.equals("controllers")) return;
+        submit(selected);
+        rebuildWidgets();
+    }
+
+    /**
+     * Sends controller {@code id}'s drafted settings as its edit, pending until answered: a faceplate's Hold at first taken
+     * into the target (in SI). Refused here, with the reply, where it is no number or the controller is on without its devices.
+     */
+    private void submit(UUID id) {
+        var d = drafts.get(id);
+        if (d == null) return;
+        if (d.hold != null) {
+            try {
+                d.target = Double.toString(units().si(Double.parseDouble(d.hold.replace(",", "").strip()), dimension(d.unit.name())));
+                d.hold = null;
+            } catch (NumberFormatException invalid) {
+                d.reply = tr("control.invalid");
+                return;
+            }
+        }
         if (d.enabled && (d.sensor == null || d.output == 0)) {
             d.reply = tr("control.no_devices");
             return;
         }
         try {
+            // The Output entry in Hand (brief 15): taken into the hand value, in SI; ∞ a closed reflux. Empty keeps the value held.
+            if (d.out != null && !d.enabled) {
+                String typed = d.out.replace(",", "").strip();
+                if (!typed.isEmpty()) {
+                    var kind = handKind(d, row(id));
+                    if (kind == null) throw new IllegalArgumentException("No handle known");
+                    d.hand = new ControlSettings.Hand(kind, typed.equals("∞") ? Double.POSITIVE_INFINITY : units().si(Double.parseDouble(typed), kind.dimension()));
+                    d.handSet = true;
+                }
+                d.out = null;
+            }
             var settings = d.settings();
+            // Every edit of a loop left off keeps its output (holdOutput: from Auto the last write, in Hand the held value), but
+            // Release and an edit that sets a hand value. The draft's held value from the view is not sent: the server keeps its own.
+            boolean holdOutput = !d.enabled && !d.handSet;
             long request = ++requestSequence;
             d.lastRequest = request;
             d.reply = "";
-            submittedLoops.put(request, new LoopSubmission(selected, d.generation));
-            ControlNetwork.edit(menu.containerId, request, selected, d.revision, settings);
-            rebuildWidgets();
+            submittedLoops.put(request, new LoopSubmission(id, d.generation));
+            ControlNetwork.edit(menu.containerId, request, id, d.revision, settings, holdOutput);
+            d.handSet = false;
         } catch (IllegalArgumentException invalid) {
             d.reply = tr("control.invalid");
         }
@@ -921,12 +1956,16 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     @Override
     protected void containerTick() {
         super.containerTick();
+        // One browse a burst of typing: the find text goes once it has stood unchanged a few ticks.
+        if (menu.dcs() && (tab == DcsView.Tab.TAGS || picking) && DcsColumns.sendFind(find, ++findTicks, sentFind)) browse();
+        if (sheetPage()) flowsheet.tick();
         var priorPage = page;
         var priorPanel = selected;
         long priorColumn = column, priorConverter = converter;
         receive();
         if (!signature.equals(signature())) {
-            if (priorPage.equals(page) && Objects.equals(priorPanel, selected)
+            if (page.equals("program") && priorPage.equals(page)) program.rebuildKeepingEntry(this, this::rebuildWidgets);
+            else if (priorPage.equals(page) && Objects.equals(priorPanel, selected)
                     && priorColumn == column && priorConverter == converter)
                 door.rebuildKeepingEntry(this, this::rebuildWidgets);
             else rebuildWidgets();
@@ -935,7 +1974,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     @Override
     public void render(GuiGraphics g, int x, int y, float partial) {
-        door.place(leftPos, topPos);
+        if (page.equals("program")) program.place(leftPos, topPos);
+        else door.place(leftPos, topPos);
         // An open tour takes the pointer: the page under it shows no hover.
         int px = tour.pointer(x), py = tour.pointer(y);
         // The whole frame, widgets too, in one batch, as the simulator draws its own (finding C4): its fills go out in runs.
@@ -950,6 +1990,10 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         skin().page(
                         new GuiCanvas(g, font, leftPos, topPos),
                         new Rect(0, 0, imageWidth, imageHeight));
+        // The Flowsheet page's status line and glass under its widgets (the zoom keys, the find entry, the panel's keys).
+        if (sheetPage())
+            flowsheet.drawGlass(new GuiCanvas(g, font, leftPos, topPos), skin(), com.wormzjl.icheme.client.gui.control.PlantGlass.status(frame), com.wormzjl.icheme.client.gui.control.PlantGlass.glass(frame), sheetPanel(),
+                    sheetData(), T);
         g.pose().popPose();
     }
 
@@ -957,16 +2001,80 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     protected void renderLabels(GuiGraphics g, int x, int y) {
         var canvas = new GuiCanvas(g, font, leftPos, topPos);
         skin().title(canvas, 10, 10, font.plainSubstrByWidth(title.getString(), ScreenTours.titleRoom(imageWidth)));
+        if (page.equals("program")) {
+            hovered = program.draw(canvas, x - leftPos, y - topPos);
+            return;
+        }
+        // The point under the pointer on the plot, read each frame: the cursor and the table's At the cursor follow it.
+        boolean trends = menu.dcs() && tab == DcsView.Tab.TRENDS && !picking;
+        int points = pens().isEmpty() ? 0 : pens().getFirst().at().size();
+        trendCursor = trends && plotBox != null && door.view().viewport().contains(x - leftPos, y - topPos)
+                ? TrendPlot.pointAt(plotBox, points, x - leftPos, y - topPos) : -1;
         door.placeAll(rows(), GuiCanvas.measure(font));
         hovered = door.draw(canvas, skin(), x - leftPos, y - topPos);
+        boolean tagsTable = menu.dcs() && (tab == DcsView.Tab.TAGS || picking);
+        // The Wall page's glass (brief 20): the wall as it would show with the draft.
+        var glass = wallGlass();
+        if (glass != null) {
+            canvas.clip(door.view().viewport());
+            wallPage.draw(canvas, skin().well(canvas, glass), units(), T);
+            canvas.unclip();
+        }
+        tagBox = null;
+        if (tagsTable && table != null && !door.columns().isEmpty()) {
+            var gap = DcsColumns.tableGap(door.column());
+            if (gap != null) {
+                canvas.clip(door.view().viewport());
+                tagBox = skin().well(canvas, door.view().onScreen(gap.rect()));
+                DcsColumns.draw(canvas, table, tagBox, 0);
+                canvas.unclip();
+            }
+        }
+        // The Flowsheet page's picked instrument: its trend in the panel's gap.
+        var picked = flowsheet.picked();
+        if (sheetPage() && picked != null && picked.kind().equals("instrument") && !door.columns().isEmpty()) {
+            var gaps = DcsColumns.gaps(door.column());
+            if (!gaps.isEmpty()) {
+                canvas.clip(door.view().viewport());
+                flowsheet.drawTrend(canvas, skin().well(canvas, door.view().onScreen(gaps.getFirst().rect())), GuiCanvas.measure(font), T);
+                canvas.unclip();
+            }
+        }
+        plotBox = trendBox = null;
+        if (trends && trendTable != null && !door.columns().isEmpty()) {
+            var gaps = DcsColumns.gaps(door.column());
+            if (gaps.size() == 2) {
+                var m = GuiCanvas.measure(font);
+                canvas.clip(door.view().viewport());
+                plotBox = skin().well(canvas, door.view().onScreen(gaps.get(0).rect()));
+                var lines = new ArrayList<TrendPlot.Line>();
+                var readings = tags(trendView, "readings");
+                for (int i = 0; i < readings.size(); i++)
+                    lines.add(new TrendPlot.Line(points(readings.get(i)), DcsColumns.TREND_COLOURS.get(i % DcsColumns.TREND_COLOURS.size())));
+                int seconds = DcsColumns.SPAN_SECONDS.get(span.ordinal());
+                TrendPlot.draw(canvas, plotBox, lines, TrendPlot.marks(seconds, T), trendCursor,
+                        trendCursor < 0 ? "" : TrendPlot.ago(TrendPlot.age(trendCursor, points, seconds), T), m);
+                trendBox = skin().well(canvas, door.view().onScreen(gaps.get(1).rect()));
+                DcsColumns.draw(canvas, trendTable, trendBox, 0, selectedTrend);
+                canvas.unclip();
+            }
+        }
     }
 
     @Override
     public boolean mouseClicked(double x, double y, int button) {
         if (tour.mouseClicked(font, width, height, x, y)) return true;
         SkinField.clickOutside(this, x, y);
+        if (page.equals("program")) {
+            // The page's own parts first (the glass, the tiles, the panel's choices); its widgets through the screen.
+            for (var child : children())
+                if (child.isMouseOver(x, y)) return super.mouseClicked(x, y, button);
+            return program.mouseClicked(x - leftPos, y - topPos, button) || super.mouseClicked(x, y, button);
+        }
         // A choice first, then the door's bar: this screen's own order (DoorInput.press tries the bar first).
         double rx = x - leftPos, ry = y - topPos;
+        if (button == 0 && (trendPress((int) Math.floor(rx), (int) Math.floor(ry)) || tagPress((int) Math.floor(rx), (int) Math.floor(ry))
+                || wallPress(rx, ry))) return true;
         if (button == 0) {
             var action = door.action(rx, ry);
             if (action != null) {
@@ -974,22 +2082,107 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 return true;
             }
         }
-        return door.press(rx, ry, button) || super.mouseClicked(x, y, button);
+        if (door.press(rx, ry, button)) return true;
+        // The plant sheet: a press off the panel and off the widgets picks, pans or (an editor, on a tile) moves.
+        if (sheetPage() && button == 0 && !overWidget(x, y) && !(sheetPanel() && com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame.panel(sheetBox()).contains(rx, ry))
+                && flowsheet.press(rx, ry)) return true;
+        return super.mouseClicked(x, y, button);
+    }
+
+    /**
+     * A press on a table of the Trends page (brief 11): in the picker, a reading not yet plotted is added and the picker closes
+     * (a plotted one does nothing); on the page, the row pressed is the one Remove takes.
+     */
+    private boolean overWidget(double x, double y) {
+        for (var child : children()) if (child.isMouseOver(x, y)) return true;
+        return false;
+    }
+
+    /** A press on a Tags row (brief 13): the Flowsheet page with that reading picked. */
+    private boolean tagPress(int x, int y) {
+        if (!menu.dcs() || tab != DcsView.Tab.TAGS || tagBox == null || table == null || !tagBox.contains(x, y) || !door.view().viewport().contains(x, y)) return false;
+        int entry = table.entryAt(x - tagBox.x(), y - tagBox.y());
+        if (entry < 0 || entry >= tagList.size() || !tagList.get(entry).hasUUID("instance")) return true;
+        showOnSheet(tagList.get(entry).getUUID("instance"));
+        return true;
+    }
+
+    /**
+     * A press on the Wall page (brief 20): in its picker, a reading not yet chosen joins the draft and the picker closes; on the
+     * glass, an editor's framing drag starts where Framed part is chosen.
+     */
+    private boolean wallPress(double x, double y) {
+        if (!menu.dcs() || tab != DcsView.Tab.WALL || !door.view().viewport().contains(x, y)) return false;
+        if (picking && tagBox != null && table != null && tagBox.contains(x, y)) {
+            int entry = table.entryAt((int) Math.floor(x) - tagBox.x(), (int) Math.floor(y) - tagBox.y());
+            if (entry < 0 || entry >= tagList.size() || !tagList.get(entry).hasUUID("instance")) return true;
+            wallPage.add(tagList.get(entry).getUUID("instance"), tagList.get(entry));
+            picking = false;
+            door.reset();
+            browse();
+            return true;
+        }
+        return !picking && wallPage.press(x, y);
+    }
+
+    /** Shows the Flowsheet page with reading {@code id} picked. */
+    private void showOnSheet(UUID id) {
+        tab = DcsView.Tab.FLOWSHEET;
+        open = false;
+        picking = false;
+        page = "loop";
+        door.reset();
+        flowsheet.want(id.toString());
+        browse();
+        rebuildWidgets();
+    }
+
+    private boolean trendPress(int x, int y) {
+        if (!menu.dcs() || tab != DcsView.Tab.TRENDS || !door.view().viewport().contains(x, y)) return false;
+        if (picking && tagBox != null && table != null && tagBox.contains(x, y)) {
+            int entry = table.entryAt(x - tagBox.x(), y - tagBox.y());
+            if (entry < 0 || entry >= tagList.size() || !tagList.get(entry).hasUUID("instance")) return true;
+            var id = tagList.get(entry).getUUID("instance");
+            var list = new ArrayList<>(plotted());
+            if (list.contains(id) || list.size() >= DcsColumns.TRENDS) return true;
+            list.add(id);
+            sendTrends(list);
+            picking = false;
+            door.reset();
+            browse();
+            return true;
+        }
+        if (!picking && trendBox != null && trendTable != null && trendBox.contains(x, y)) {
+            int entry = trendTable.entryAt(x - trendBox.x(), y - trendBox.y());
+            // A press chooses the row (brief 11), for Remove and Show on flowsheet.
+            if (entry >= 0) selectedTrend = entry;
+            return true;
+        }
+        return false;
     }
 
     @Override
     public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if (page.equals("program")) return program.mouseDragged(x - leftPos, y - topPos, button, dx, dy) || super.mouseDragged(x, y, button, dx, dy);
+        if (sheetPage() && flowsheet.drag(x - leftPos, y - topPos)) return true;
+        if (wallPage.drag(x - leftPos, y - topPos)) return true;
         return door.drag(y - topPos) || super.mouseDragged(x, y, button, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(double x, double y, int button) {
+        if (page.equals("program")) program.mouseReleased();
         door.release();
+        if (sheetPage() && flowsheet.release(x - leftPos, y - topPos, GuiCanvas.measure(font))) return true;
+        if (wallPage.release(GuiCanvas.measure(font), units(), T)) return true;
         return super.mouseReleased(x, y, button);
     }
 
     @Override
     public boolean mouseScrolled(double x, double y, double h, double v) {
+        if (page.equals("program")) return tour.isOpen() || program.mouseScrolled(x - leftPos, y - topPos, v) || super.mouseScrolled(x, y, h, v);
+        if (sheetPage() && !tour.isOpen() && !(sheetPanel() && com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame.panel(sheetBox()).contains(x - leftPos, y - topPos))
+                && flowsheet.wheel(v, x - leftPos, y - topPos)) return true;
         return DoorInput.wheel(tour, door, x, y, leftPos, topPos, v) || super.mouseScrolled(x, y, h, v);
     }
 
@@ -1000,6 +2193,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
-        return tour.keyPressed(key) || ProcessUi.textKeyPressed(this, key, scan, mods) || super.keyPressed(key, scan, mods);
+        return tour.keyPressed(key) || ProcessUi.textKeyPressed(this, key, scan, mods)
+                || page.equals("program") && program.keyPressed(key) || super.keyPressed(key, scan, mods);
     }
 }

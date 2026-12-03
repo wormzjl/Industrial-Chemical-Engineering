@@ -1,0 +1,153 @@
+package com.wormzjl.icheme.runtime.control;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.wormzjl.icheme.science.assembly.AssemblyReport;
+import com.wormzjl.icheme.science.assembly.AssemblyReport.SlotReport;
+import com.wormzjl.icheme.science.assembly.AssemblyReport.State;
+import com.wormzjl.icheme.science.assembly.Blueprint;
+import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
+import com.wormzjl.icheme.fluid.support.FluidTestSupport;
+import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.network.PipeResistance;
+import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/**
+ * What a COMPLETE column's tile is made of (batch 2026-12-01-control-system, brief 13 section 7a), without a world: which slots
+ * are fittings, the parts with a fitting's device and label, and a mover's state word.
+ */
+class PlantSourcesTest {
+    /** A report: the tower at origin 100 and a receiver at 200 (units, in its members), a distillate valve at position 300 (a fitting). */
+    static AssemblyReport report() {
+        var slots = List.of(new SlotReport(ColumnBlueprint.COLUMN, State.OK, 100, AssemblyReport.NONE, ""),
+                new SlotReport(new Blueprint.Slot("receiver", 0), State.OK, 200, AssemblyReport.NONE, ""),
+                new SlotReport(ColumnBlueprint.DISTILLATE_VALVE, State.OK, 300, AssemblyReport.NONE, ""),
+                new SlotReport(ColumnBlueprint.FEED_VALVE, State.MISSING, AssemblyReport.NONE, AssemblyReport.NONE, ""));
+        return new AssemblyReport(slots, List.of(), Set.of(), List.of(100L, 200L));
+    }
+
+    @Test
+    void aSlotWhoseMemberIsNoUnitIsAFitting() {
+        var fittings = PlantSources.fittings(report());
+        assertEquals(java.util.Map.of(300L, ColumnBlueprint.DISTILLATE_VALVE), fittings);
+    }
+
+    @Test
+    void aDistillateValveIsAPartWithItsDeviceAndLabel() {
+        var slotOf = new HashMap<Long, Blueprint.Slot>();
+        slotOf.put(10L, ColumnBlueprint.COLUMN);
+        slotOf.put(20L, new Blueprint.Slot("receiver", 0));
+        // The valve registered at the fitting's position, device 31.
+        slotOf.put(31L, ColumnBlueprint.DISTILLATE_VALVE);
+        var parts = PlantSources.parts(report(), slotOf, id -> id == 31 ? "CV-0031" : id == 20 ? "RESERVOIR #20" : "COL-0010 / SHELL");
+        var valve = parts.stream().filter(p -> p.part().equals("distillate_valve")).findFirst().orElseThrow();
+        assertEquals(List.of(31L), valve.devices());
+        assertEquals(List.of("CV-0031"), valve.labels());
+        assertEquals(List.of("COL-0010"), parts.get(0).labels(), "a label's stem");
+        assertFalse(parts.stream().anyMatch(p -> p.part().equals("feed_valve")), "an empty slot is no part");
+    }
+
+    @Test
+    void aMoversWordComesFromItsPageBeforeItsSwitch() {
+        assertEquals("on", PlantSources.word(true, 1, "", ""));
+        assertEquals("off", PlantSources.word(false, Double.NaN, "", ""));
+        assertEquals("failed", PlantSources.word(true, 0, "", ""), "a failed pump is not on");
+        assertEquals("no_power", PlantSources.word(true, .8, "NO POWER", ""));
+        assertEquals("no_driver", PlantSources.word(true, .8, "", "NO DRIVER"));
+    }
+
+    /**
+     * The plant sheet's GameTest plant from the real compiler: a drum (1), an in-line pump (3), an in-line valve (5) and a sink
+     * (7), each pair joined by one pipe (2, 4, 6), along east. The compiler keeps the drum's contact only; every end of the three
+     * streams at the pump and the valve is found from the node's own faces and the compiled pipes' devices, so none is dropped
+     * (the defect: hand fixtures gave every node a contact, and in the world the pump's and the valve's ends were null).
+     */
+    @Test
+    void everyStreamEndAtAPumpOrAValveNodeIsFoundFromTheCompiledIsland() {
+        var model = FluidTestSupport.networkModel();
+        var east = PhysicalFluidTopology.Direction.EAST;
+        var geometry = new PipeResistance.Geometry(1, .05, .000045, 0);
+        var devices = new java.util.ArrayList<PhysicalFluidTopology.Device>();
+        Object[][] line = {{1L, Kind.RESERVOIR, new FlowControl.Passive()}, {2L, Kind.PIPE, new FlowControl.Passive()},
+                {3L, Kind.PIPE, new FlowControl.Pump(.001, 300_000)}, {4L, Kind.PIPE, new FlowControl.Passive()},
+                {5L, Kind.PIPE, FlowControl.ControlValve.unconfigured()}, {6L, Kind.PIPE, new FlowControl.Passive()},
+                {7L, Kind.VOID, new FlowControl.Passive()}};
+        var at = new HashMap<PhysicalFluidTopology.Position, Long>();
+        for (int i = 0; i < line.length; i++) {
+            var position = new PhysicalFluidTopology.Position("minecraft:overworld", i, 0, 0);
+            devices.add(PhysicalFluidTopology.Device.builder((long) line[i][0], position, (Kind) line[i][1], east, geometry, (FlowControl) line[i][2]).build());
+            at.put(position, (long) line[i][0]);
+        }
+        var boundaries = new HashMap<Long, PassiveNetwork.Reservoir>();
+        boundaries.put(1L, new PassiveNetwork.Reservoir(1, 0, model.initialNitrogenCharge(1, 298.15, 101_325, () -> {})));
+        boundaries.put(7L, new PassiveNetwork.Reservoir(7, 0, model.initialNitrogenCharge(1, 298.15, 101_325, () -> {}), PassiveNetwork.NodeKind.VOID));
+        var compiled = PhysicalFluidTopology.compile(devices, boundaries);
+        assertEquals(1, compiled.islands().size());
+        var graph = compiled.islands().getFirst().graph();
+        var nodes = graph.reservoirs().stream().map(PassiveNetwork.Reservoir::id).toList();
+        assertEquals(List.of(1L, 3L, 5L, 7L), nodes.stream().sorted().toList(), "the drum, the pump, the valve and the sink are the island's nodes");
+        assertEquals(3, graph.pipes().size(), "three streams: drum to pump, pump to valve, valve to sink");
+        assertNull(compiled.tankContacts().get(3L), "the compiler keeps no contact at the pump");
+        assertNull(compiled.tankContacts().get(5L), "nor at the valve");
+        java.util.function.LongFunction<List<Long>> pipeIds = id -> compiled.pipeViews().getOrDefault(id, List.of()).stream().map(PhysicalFluidTopology.View::pipeId).toList();
+        var byId = new HashMap<Long, PhysicalFluidTopology.Device>();
+        for (var d : devices) byId.put(d.id(), d);
+        int found = 0;
+        for (var pipe : graph.pipes()) {
+            long a = nodes.get(pipe.first()), b = nodes.get(pipe.second());
+            for (long[] end : new long[][]{{a, b}, {b, a}}) {
+                long node = end[0], other = end[1];
+                if (node == 7) continue;
+                if (node == 1) {
+                    assertNotNull(compiled.tankContacts().get(1L).get(pipe.id()), "the drum's end is the compiler's");
+                    continue;
+                }
+                var contact = PlantSources.nodeContact(byId.get(node), pipe.id(), other, at::get, pipeIds);
+                assertNotNull(contact, "stream " + pipe.id() + " found no end at node " + node);
+                // The pump's and the valve's upstream end faces west (towards the drum), the downstream end east.
+                var expected = other < node ? PhysicalFluidTopology.Direction.WEST : east;
+                assertEquals(expected, contact.direction(), "stream " + pipe.id() + " at node " + node);
+                assertTrue(contact.cell().equals(byId.get(node).position()));
+                found++;
+            }
+        }
+        assertEquals(4, found, "two ends at the pump and two at the valve");
+    }
+
+    /**
+     * A COMPLETE column's tile holds devices that are no members: a fitting the compiler keeps as a node (a product valve) and
+     * any device of its tile no slot names. A stream's end at a fitting is its slot's block port; at a device with no slot, or a
+     * member with no shape and no registered device, no port is named; none throws (the second lane's NullPointerException in
+     * the column-dcs batches, 2026-12-03).
+     */
+    @Test
+    void aColumnsFittingNodeEndsAtItsSlotsBlockPortAndNoMissingMemberThrows() {
+        var origin = new PhysicalFluidTopology.Position("minecraft:overworld", 0, 0, 0);
+        var placed = new PlantSources.Placed("0,0,0", "COL-0010", "", PlantKinds.COLUMN, com.wormzjl.icheme.science.flowsheet.Params.none(), null, origin, 0, 0, "");
+        placed.report = report();
+        placed.members.put(10L, new PlantSources.Member(ColumnBlueprint.COLUMN, null, origin));
+        placed.slotOf.put(10L, ColumnBlueprint.COLUMN);
+        placed.slotOf.put(31L, ColumnBlueprint.DISTILLATE_VALVE);
+        var east = PhysicalFluidTopology.Direction.EAST;
+        var contact = new PhysicalFluidTopology.Contact(new PhysicalFluidTopology.Position("minecraft:overworld", 3, 0, 0), east);
+        var valve = PhysicalFluidTopology.Device.builder(31, contact.cell(), Kind.PIPE, east, new PipeResistance.Geometry(1, .05, .000045, 0),
+                FlowControl.ControlValve.unconfigured()).build();
+        assertEquals("distillate", PlantSources.tilePort(placed, 31, contact, valve), "the distillate valve's end is the column's distillate port");
+        assertEquals("distillate", PlantSources.tilePort(placed, 31, new PhysicalFluidTopology.Contact(contact.cell(), PhysicalFluidTopology.Direction.WEST), valve),
+                "both its ends, as a fitting pipe's");
+        assertNull(PlantSources.tilePort(placed, 32, contact, null), "a device of the tile no slot names: no port");
+        assertNull(PlantSources.tilePort(placed, 10, contact, null), "a member with no shape and no registered device: no port");
+        assertNull(PlantSources.tilePort(placed, 10, new PhysicalFluidTopology.Contact(contact.cell(), PhysicalFluidTopology.Direction.NORTH), valve),
+                "a member with no shape, its device's contact across its facing: no port");
+    }
+}

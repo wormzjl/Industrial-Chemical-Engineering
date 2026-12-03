@@ -133,6 +133,27 @@ class DrawCallTest {
             }
     }
 
+    /** A DCS plant sheet's bubbles and signal lines (brief 13): one batch, whatever their number, at reading size and as dots. */
+    @Test
+    void thePlantSheetsBubblesAreOneBatch() {
+        var tile = new com.wormzjl.icheme.runtime.control.PlantSheet.Tile("V-0001", "1", "", "drum", null, com.wormzjl.icheme.science.flowsheet.Params.none(), List.of(1L), "", 0, 0, false, List.of());
+        var plant = new com.wormzjl.icheme.runtime.control.PlantSheet(List.of(tile), List.of(), 0);
+        var layout = SheetLayout.of(com.wormzjl.icheme.client.gui.control.PlantOverlay.sheet(plant, SheetFixture.M), SheetFixture.M);
+        var bubbles = new java.util.ArrayList<com.wormzjl.icheme.runtime.control.PlantBubbles.Bubble>();
+        var at = new com.wormzjl.icheme.runtime.control.PlantBubbles.Anchor("V-0001", "", "", "");
+        for (int i = 0; i < 12; i++) bubbles.add(new com.wormzjl.icheme.runtime.control.PlantBubbles.Bubble("TT-" + i, "t" + i, false, "TT", "", at, List.of(), List.of()));
+        bubbles.add(new com.wormzjl.icheme.runtime.control.PlantBubbles.Bubble("TIC-1", "c", true, "TIC", "", at, List.of("t0"), List.of(at)));
+        var overlay = com.wormzjl.icheme.client.gui.control.PlantOverlay.place(layout, bubbles, b -> 40);
+        var shown = new java.util.HashMap<String, com.wormzjl.icheme.client.gui.control.PlantOverlay.Shown>();
+        for (var b : bubbles) shown.put(b.key(), new com.wormzjl.icheme.client.gui.control.PlantOverlay.Shown("352 °C", 0));
+        for (double zoom : new double[]{0.4, 1}) {
+            var c = new Counting();
+            com.wormzjl.icheme.client.gui.control.PlantOverlay.draw(c, new FlowsheetPainter(c, 0, 0, zoom, 1), overlay, shown, zoom, "t3");
+            assertTrue(c.fills > 13, "the bubbles at zoom " + zoom);
+            assertTrue(c.draws() <= 2, c.draws() + " draw calls at zoom " + zoom);
+        }
+    }
+
     @Test
     void theSampleSheetsDrawingStaysInItsBudget() {
         var sheet = SheetFixture.sample();
@@ -249,5 +270,20 @@ class DrawCallTest {
             System.out.println(size[0] + " by " + size[1] + ": the unit map card " + c.draws() + " draw calls");
             assertTrue(c.draws() <= SAMPLE_BUDGET, c.draws() + " draw calls against " + SAMPLE_BUDGET);
         }
+    }
+    /** A console's trend plot (brief 11): eight lines of 240 points, its grid, numbers, times and cursor are one run of fills and one of texts. */
+    @Test
+    void aTrendPlotIsTwoDraws() {
+        var lines = new java.util.ArrayList<com.wormzjl.icheme.client.gui.control.TrendPlot.Line>();
+        for (int l = 0; l < 8; l++) {
+            var points = new float[240];
+            for (int i = 0; i < 240; i++) points[i] = i % 50 == 7 ? Float.NaN : (float) Math.sin(i / (5.0 + l));
+            lines.add(new com.wormzjl.icheme.client.gui.control.TrendPlot.Line(points, 0xFF000000 | l * 0x101010));
+        }
+        var c = new Counting();
+        com.wormzjl.icheme.client.gui.control.TrendPlot.draw(c, new Rect(5, 91, 614, 140), lines, List.of("2 hours ago", "80 min", "40 min", "now"), 120,
+                "1 hour ago", SheetFixture.M);
+        assertTrue(c.fills > 8 * 240, c.fills + " fills");
+        assertTrue(c.draws() <= 2, c.draws() + " draw calls (" + c.fills + " fills)");
     }
 }

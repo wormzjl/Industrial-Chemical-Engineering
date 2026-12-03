@@ -28,7 +28,7 @@ public final class Instrument {
         public boolean vessel(){return this==LEVEL_GAUGE||this==BLANKET_VALVE||this==SAFETY_VALVE;}
     }
     /** Every mount name; saved by name, like an enum constant. */
-    public static final Set<String> MOUNTS=Set.of("pipe_north","pipe_south","pipe_east","pipe_west","pipe_accessory","pressure_top","pressure_bottom","temperature_top","temperature_bottom","level_body","level_boot","valve_sensor",Sensor.SPEED_PICKUP,"tank_level","blanket_valve","safety_valve");
+    public static final Set<String> MOUNTS=Set.of("pipe_north","pipe_south","pipe_east","pipe_west","pipe_accessory","pressure_top","pressure_bottom","temperature_top","temperature_bottom","level_body","level_boot","valve_sensor",Sensor.SPEED_PICKUP,Sensor.SAMPLE_TAP,"tank_level","blanket_valve","safety_valve");
     /**
      * One non-dial accessory. Tank instruments and pipe fittings share persistence, revisions and recovery. {@code ratio}
      * (accessory facts schema 7): an orifice plate's bore ratio, 0 for every other type.

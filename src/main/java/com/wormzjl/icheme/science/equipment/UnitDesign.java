@@ -317,6 +317,7 @@ public abstract class UnitDesign {
         DESIGNS.put(Kind.MOTOR, new MotorDesign(false));
         DESIGNS.put(Kind.GENERATOR, new MotorDesign(true));
         DESIGNS.put(Kind.GEARBOX, new GearboxDesign());
+        DESIGNS.put(Kind.SUBSTATION, new SubstationDesign());
         DESIGNS.put(Kind.FLARE_STACK, new FlareStackDesign());
         DESIGNS.put(Kind.BATCH_STILL, new BatchStillDesign());
         DESIGNS.put(Kind.STEEL_STACK, new ChimneyDesign(com.wormzjl.icheme.science.fluid.network.Chimney.Form.STEEL));

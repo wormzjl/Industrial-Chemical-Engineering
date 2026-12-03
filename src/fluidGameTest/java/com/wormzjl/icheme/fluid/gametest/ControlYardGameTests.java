@@ -1,0 +1,130 @@
+package com.wormzjl.icheme.fluid.gametest;
+
+import com.wormzjl.icheme.runtime.control.DataBus;
+import com.wormzjl.icheme.runtime.control.DataPort;
+import com.wormzjl.icheme.runtime.control.WallFacts;
+import com.wormzjl.icheme.science.equipment.CableMedium;
+import com.wormzjl.icheme.science.material.MaterialRuntime;
+import com.wormzjl.icheme.testworld.ColumnTestWorld;
+import com.wormzjl.icheme.testworld.ControlYard;
+import com.wormzjl.icheme.testworld.CrudeUnitPlant;
+import com.wormzjl.icheme.testworld.YardKit;
+import com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.HashMap;
+import java.util.UUID;
+
+/**
+ * The control yard's monitoring station on the column test world's plant (batch 2026-12-01-control-system, brief 21, step 2):
+ * the plant built and started as the world starts it, the yard built after it; once the start and the yard's jobs have ended,
+ * the Control station plots three readings of the plant and holds the sheet's arrangement, the 7 by 4 wall shows "CRUDE UNIT"
+ * with its eight readings on the station's arrangement, and every reading is on a host the station's and the wall's cable reaches.
+ *
+ * <p>Runs only when named: {@code ./gradlew runReviewWorldServer -PreviewBatch=review-control-yard}.
+ */
+@GameTestHolder("icheme_review")
+@PrefixGameTestTemplate(false)
+public final class ControlYardGameTests {
+    private ControlYardGameTests() {}
+
+    static final String BATCH = "review-control-yard";
+
+    static final int TIMEOUT = 24000;
+
+    @GameTest(template = "empty", timeoutTicks = TIMEOUT, batch = BATCH)
+    public static void theStationsReadThePlant(GameTestHelper helper) {
+        AssemblyGameTests.clearStartControls(helper);
+        if (!ReviewBatch.named(BATCH)) {
+            helper.succeed();
+            return;
+        }
+        var level = helper.getLevel();
+        var options = CrudeUnitPlant.review(MaterialRuntime.active());
+        var base = ColumnOperationReviewWorld.rig(helper, options).plant.base;
+        var rig = ColumnTestWorld.build(level, base);
+        boolean[] ended = {false, false};
+        var start = new ColumnTestWorld.Start(rig, ok -> {
+            ended[0] = true;
+            ended[1] = ok;
+        }, true);
+        ColumnTestWorld.begin(start);
+        var spawn = ColumnTestWorld.spawnPosition(rig.plant);
+        var layout = ControlYard.build(level, rig, spawn, spawn.offset(2, 0, 2), () -> ended[0]);
+        helper.assertTrue(layout != null, "The yard was not built (see the log)");
+        // A test still running near its timeout stops the yard's jobs and lets the plant's and the yard's chunks go.
+        helper.onEachTick(() -> {
+            if (helper.getTick() < TIMEOUT - ControlExamplesGameTests.TEARDOWN) return;
+            ControlYard.stop();
+            rig.plant.release();
+        });
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(ended[0], "Waiting for the column test world's start: " + start.state()))
+                // The station cables on any end of the start: every plant socket it lists bound (named where not), then the start.
+                .thenWaitUntil(() -> helper.assertFalse(ControlYard.busy(), "Waiting for the yard's jobs"))
+                .thenExecute(() -> {
+                    var unbound = ControlYard.stationUnbound();
+                    if (unbound == null || !unbound.isEmpty() || !ended[1]) rig.plant.release();
+                    helper.assertTrue(unbound != null, "The station never cabled");
+                    helper.assertTrue(unbound.isEmpty(), "The station left " + unbound.size() + " sockets unbound: " + String.join(", ", unbound)
+                            + (ended[1] ? "" : "; the start stopped at " + start.state()));
+                    if (!ended[1]) helper.fail("The column test world's start stopped at " + start.state());
+                    // In the same step, so a failure above ends the test before the stations are read.
+                    try {
+                        assertStations(helper, rig, layout);
+                    } finally {
+                        rig.plant.release();
+                    }
+                })
+                .thenSucceed();
+    }
+
+    private static void assertStations(GameTestHelper helper, CrudeUnitPlant.Rig rig, ControlYard.Layout layout) {
+        var level = helper.getLevel();
+        var facts = rig.plant.world.controls().facts();
+        helper.assertTrue(level.getBlockEntity(layout.station()) instanceof ControlPanelBlockEntity, "No Control station at " + layout.station().toShortString());
+        var station = facts.panel(((ControlPanelBlockEntity) level.getBlockEntity(layout.station())).identity());
+        helper.assertTrue(station != null && station.dcs(), "The station holds no console record");
+        helper.assertTrue(station.trends().size() == 3, "The station plots Crude feed, Heater outlet and Column top: " + station.trends().size() + " readings");
+        helper.assertTrue(station.places().size() == rig.plant.structures.size(), "The station's sheet is arranged: " + station.places().size() + " places of "
+                + rig.plant.structures.size() + " units");
+        helper.assertTrue(level.getBlockEntity(layout.wall()) instanceof DisplayPanelBlockEntity panel && panel.origin(), "No wall origin at " + layout.wall().toShortString());
+        var wall = facts.panel(((DisplayPanelBlockEntity) level.getBlockEntity(layout.wall())).wall());
+        helper.assertTrue(wall != null && wall.isWall() && wall.wall().cols() == ControlYard.WALL_COLUMNS && wall.wall().rows() == ControlYard.WALL_ROWS,
+                "The main wall is 7 by 4");
+        var w = wall.wall();
+        helper.assertTrue(w.layout() == WallFacts.Layout.SHEET_READINGS && "CRUDE UNIT".equals(w.title()) && w.view() == null,
+                "The wall shows layout A, \"CRUDE UNIT\", Fit all: " + w.layout() + " \"" + w.title() + "\" " + w.view());
+        helper.assertTrue(w.readings().size() == WallFacts.READINGS, "The wall shows eight readings: " + w.readings());
+        helper.assertTrue(wall.places().equals(station.places()), "The wall takes the station's arrangement");
+        // Every reading on a socket the station's cable reaches, the wall's too.
+        var ports = new HashMap<UUID, DataPort>();
+        for (var e : facts.ports().entrySet()) if (e.getValue().kind().medium() == CableMedium.DATA) ports.put(e.getKey(), e.getValue());
+        var bus = new DataBus(facts.cables(), ports, CableMedium.DATA);
+        var stationPort = facts.port(station.id());
+        var wallPort = facts.port(wall.id());
+        helper.assertTrue(stationPort != null && wallPort != null && bus.connected(stationPort.id(), wallPort.id()), "The wall is not on the station's cable");
+        var readings = new java.util.LinkedHashSet<UUID>(station.trends());
+        readings.addAll(w.readings());
+        for (var reading : readings) {
+            var port = portOf(rig, ports, reading);
+            helper.assertTrue(port != null, "Reading " + reading + " is on no data socket");
+            helper.assertTrue(bus.connected(stationPort.id(), port.id()), "Reading " + reading + " is on the socket at " + port.cell().toShortString() + ", off the station's cable");
+        }
+    }
+
+    /** The data socket of the host that offers {@code reading}: a sensor's pipe or unit, or a unit's built-in channel. */
+    private static DataPort portOf(CrudeUnitPlant.Rig rig, java.util.Map<UUID, DataPort> ports, UUID reading) {
+        for (var s : rig.plant.world.instruments().allSensors())
+            if (s.instance().equals(reading))
+                for (var p : ports.values()) if (p.host() == s.key().host()) return p;
+        for (var p : ports.values())
+            for (var channel : new String[] {"differential_pressure", "interface"})
+                if (YardKit.builtIn(p, channel).equals(reading)) return p;
+        return null;
+    }
+}

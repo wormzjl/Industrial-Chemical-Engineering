@@ -24,6 +24,7 @@ public final class ModCreativeTabs {
                 output.accept(ModItems.TEMPERATURE_PROBE.get());
                 output.accept(ModItems.FLOWMETER.get());
                 output.accept(ModItems.DIGITAL_LEVEL_METER.get());
+                output.accept(ModItems.COMPOSITION_SENSOR.get());
                 output.accept(ModItems.SPEED_SENSOR.get());
                 output.accept(ModItems.PRESSURE_GAUGE.get());
                 output.accept(ModItems.TEMPERATURE_GAUGE.get());
@@ -42,6 +43,7 @@ public final class ModCreativeTabs {
                 output.accept(ModItems.LOCAL_CONTROLLER.get());
                 output.accept(ModItems.DCS.get());
                 output.accept(ModItems.POLLUTION_MONITOR.get());
+                output.accept(ModItems.DISPLAY_PANEL.get());
                 output.accept(ModItems.POLLUTED_SOIL.get());
                 output.accept(ModItems.PIPE_RACK.get());
                 output.accept(ModItems.PIPELINE_SIGHT_GLASS.get());

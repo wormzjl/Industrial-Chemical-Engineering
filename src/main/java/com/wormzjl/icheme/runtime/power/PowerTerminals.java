@@ -18,19 +18,26 @@ import java.util.*;
 /** The terminal cell and store owner of an installed machine, derived from the build registry. */
 public final class PowerTerminals {
     /** {@code terminal}: the cell inside the service case behind its FE gland, the unit's one FE port. */
-    private record Shell(Position origin, DataBus.Site terminal, Position node, boolean shaft) {
+    /** {@code buffer}: a substation's, whose store is its buffer unit at its origin (brief 18). */
+    private record Shell(Position origin, DataBus.Site terminal, Position node, boolean shaft, boolean buffer) {
         static Shell of(Position origin, EquipmentShape shape) {
             if (!PowerPorts.eligible(shape)) return null;
             var terminal = ShapeRasterizer.terminal(shape);
             if (terminal == null) return null;
+            if (shape.kind() == EquipmentShape.Kind.SUBSTATION)
+                return new Shell(origin, site(offset(origin, terminal)), null, false, true);
             boolean shaft = shape.kind() == EquipmentShape.Kind.MOTOR || shape.kind() == EquipmentShape.Kind.GENERATOR;
             var fluid = shaft ? null : HeatSides.burners(shape.kind())
                     ? ShapeRasterizer.fluidCells(shape).getLast() : ShapeRasterizer.fluidCell(shape);
             if (!shaft && fluid == null) return null;
-            return new Shell(origin, site(offset(origin, terminal)), fluid == null ? null : offset(origin, fluid), shaft);
+            return new Shell(origin, site(offset(origin, terminal)), fluid == null ? null : offset(origin, fluid), shaft, false);
         }
 
         long unit(WorldTopologyLedger topology) {
+            if (buffer) {
+                var unit = topology.bufferAt(origin);
+                return unit == null ? 0 : unit.id();
+            }
             if (shaft) {
                 var unit = topology.shaftAt(origin);
                 return unit != null && ElectricStores.powered(unit) && !unit.held() ? unit.id() : 0;

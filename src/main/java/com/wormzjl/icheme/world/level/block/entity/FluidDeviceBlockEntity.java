@@ -367,10 +367,12 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
     public FluidView lastView(){return lastView;}
     public void open(ServerPlayer player,boolean debug) {
         if(identity==0){player.displayClientMessage(Component.translatable("gui.icheme.fluid.waiting_identity"),true);return;}
+        // One reach rule (brief 14, 6.1): its own reach, or 8 blocks from where the player stands (a page opened from a console).
+        double reach=FluidDeviceMenu.reach(FluidDeviceMenu.REACH,player,worldPosition);
         player.openMenu(new MenuProvider() {
             public Component getDisplayName(){return Component.translatable(FluidDeviceBlock.hasPump(getBlockState())?"item.icheme.fluid_pump":FluidDeviceBlock.hasCompressor(getBlockState())?"item.icheme.fluid_compressor":FluidDeviceBlock.hasFilter(getBlockState())?"item.icheme.inline_filter":FluidDeviceBlock.hasPressureValve(getBlockState())?"item.icheme.pressure_control_valve":getBlockState().getBlock().getDescriptionId());}
-            public AbstractContainerMenu createMenu(int containerId,Inventory inventory,Player player){return new FluidDeviceMenu(containerId,inventory,worldPosition,identity,debug,FluidDeviceMenu.REACH);}
-        },buffer->{buffer.writeBlockPos(worldPosition);buffer.writeLong(identity);buffer.writeBoolean(debug);buffer.writeDouble(FluidDeviceMenu.REACH);});
+            public AbstractContainerMenu createMenu(int containerId,Inventory inventory,Player player){return new FluidDeviceMenu(containerId,inventory,worldPosition,identity,debug,reach,FluidDeviceMenu.REACH);}
+        },buffer->{buffer.writeBlockPos(worldPosition);buffer.writeLong(identity);buffer.writeBoolean(debug);buffer.writeDouble(reach);});
         // Replay only after the opening packet and server menu exist, preserving packet order.
         if(player.containerMenu instanceof FluidDeviceMenu menu&&menu.identity()==identity)
             FluidWorldAuthority.find(player.server).ifPresent(world->world.replayOnOpen(menu));

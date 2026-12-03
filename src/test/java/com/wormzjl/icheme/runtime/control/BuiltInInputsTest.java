@@ -26,11 +26,12 @@ class BuiltInInputsTest {
                         EquipmentShape.Kind.EXCHANGER, 1, 6, EquipmentShape.Heading.NORTH, 2);
         var a = BuiltInInputs.channels(binding(shape, 10, 11));
         var b = BuiltInInputs.channels(binding(shape, 20, 21));
-        assertEquals(12, a.size());
+        // Each side's inlet and outlet pressure, temperature and flow rate, and its duty (brief 9).
+        assertEquals(14, a.size());
         assertEquals(
                 a.stream().map(ControlInput::instance).toList(),
                 b.stream().map(ControlInput::instance).toList());
-        assertEquals(12, a.stream().map(ControlInput::instance).distinct().count());
+        assertEquals(14, a.stream().map(ControlInput::instance).distinct().count());
         assertEquals(
                 Set.of(10L, 11L),
                 a.stream().map(ControlInput::source).collect(java.util.stream.Collectors.toSet()));
@@ -42,6 +43,9 @@ class BuiltInInputsTest {
                         .orElseThrow();
         assertEquals(11, p.source());
         assertEquals("HEAT:SHELL_OUTLET", p.role());
+        var duty = a.stream().filter(i -> i.channel().equals("shell_duty")).findFirst().orElseThrow();
+        assertEquals(11, duty.source());
+        assertEquals(BuiltInInputs.HEAT_DUTY, duty.role());
     }
 
     @Test
@@ -61,13 +65,15 @@ class BuiltInInputsTest {
                             EquipmentShape.Heading.NORTH,
                             design.minSupport(d, design.minLength(d)));
             var inputs = BuiltInInputs.channels(binding(shape, 10));
-            assertEquals(6, inputs.size());
+            // With the shaft's power and the train's demand beside the speed (control system, brief 2).
+            assertEquals(8, inputs.size());
             assertEquals(
                     Set.of(
                             Sensor.Kind.PRESSURE,
                             Sensor.Kind.TEMPERATURE,
                             Sensor.Kind.FLOW,
-                            Sensor.Kind.SPEED),
+                            Sensor.Kind.SPEED,
+                            Sensor.Kind.POWER),
                     inputs.stream()
                             .map(ControlInput::kind)
                             .collect(java.util.stream.Collectors.toSet()));
@@ -243,5 +249,144 @@ class BuiltInInputsTest {
                 .withTank(new FluidView.Tank(shape.levelHeight(), false, 0, 0, g.capacity(), null, null, g)));
         for (var input : own.values())
             assertEquals(Instrument.Availability.UNAVAILABLE, BuiltInInputs.read(input, null, b, waiting).availability(), input.role());
+    }
+
+    private static EquipmentShape unit(EquipmentShape.Kind kind) {
+        var design = UnitDesign.of(kind);
+        double d = design.minSize();
+        return EquipmentShape.unit(kind, d, design.minLength(d), EquipmentShape.Heading.NORTH, design.minSupport(d, design.minLength(d)));
+    }
+
+    /** {@code name}'s channel in {@code inputs}, or null. */
+    private static ControlInput named(List<ControlInput> inputs, String name) {
+        return inputs.stream().filter(i -> i.channel().equals(name)).findFirst().orElse(null);
+    }
+
+    /**
+     * The power channels (control system, brief 2): a shaft's power and its train's demand beside every shaft speed, with its
+     * host and source; an electric power beside every no power alarm with a store behind it, with that alarm's source, on a
+     * generator and on an in-line mover. All are equipment channels in W, with no volume, never twice in a member's list.
+     */
+    @Test
+    void powerChannelsStandBesideTheSpeedAndTheNoPowerAlarm() {
+        var pump = BuiltInInputs.channels(binding(unit(EquipmentShape.Kind.PUMP), 10));
+        for (var name : List.of("shaft_power", "shaft_demand")) {
+            var c = named(pump, name);
+            assertEquals(Sensor.Kind.POWER, c.kind(), name);
+            assertEquals(10, c.source(), name + ": the speed's source");
+            assertEquals(77, c.host());
+            assertFalse(BuiltInInputs.volumeAvailable(c), name);
+        }
+        assertEquals(BuiltInInputs.SHAFT_POWER, named(pump, "shaft_power").role());
+        assertEquals(BuiltInInputs.SHAFT_DEMAND, named(pump, "shaft_demand").role());
+        assertNull(named(pump, "electric_power"), "a casing draws through its driver");
+        assertEquals(Sensor.Unit.WATT, Sensor.primaryUnit(Sensor.Kind.POWER));
+        assertTrue(Sensor.secondaryUnit(Sensor.Kind.POWER).isEmpty());
+
+        var motor = BuiltInInputs.channels(binding(EquipmentShape.unit(EquipmentShape.Kind.MOTOR, .75, 1, EquipmentShape.Heading.NORTH, 2), 10));
+        assertEquals(10, named(motor, "shaft_power").source());
+        assertEquals(0, named(motor, "electric_power").source(), "the no power alarm's source");
+        assertEquals(named(motor, "alarm_no_power").source(), named(motor, "electric_power").source());
+        assertEquals(BuiltInInputs.ELECTRIC_POWER, named(motor, "electric_power").role());
+
+        var generator = BuiltInInputs.channels(binding(EquipmentShape.unit(EquipmentShape.Kind.GENERATOR, .75, 1, EquipmentShape.Heading.WEST, 0), 10));
+        assertNotNull(named(generator, "shaft_demand"));
+        assertEquals(0, named(generator, "electric_power").source());
+        assertNull(named(generator, "alarm_no_power"));
+
+        var air = BuiltInInputs.channels(binding(EquipmentShape.unit(EquipmentShape.Kind.AIR_COOLER, 3, 6, EquipmentShape.Heading.NORTH, 4), 10));
+        assertEquals(10, named(air, "electric_power").source());
+        assertEquals(named(air, "alarm_no_power").source(), named(air, "electric_power").source());
+        assertNull(named(air, "shaft_power"));
+
+        var heater = EquipmentShape.unit(EquipmentShape.Kind.CABIN_HEATER, 6, 12, EquipmentShape.Heading.WEST, 3);
+        int sides = HeatSides.of(heater).size();
+        var nodes = new long[sides + 1];
+        for (int i = 0; i <= sides; i++) nodes[i] = 10 + i;
+        var fired = BuiltInInputs.channels(binding(heater, nodes));
+        assertEquals(10 + sides, named(fired, "electric_power").source(), "the burners' registration, the last node");
+        assertEquals(named(fired, "alarm_no_power").source(), named(fired, "electric_power").source());
+
+        var still = EquipmentShape.unit(EquipmentShape.Kind.BATCH_STILL, 500, 1, EquipmentShape.Heading.NORTH, 0);
+        assertNull(named(BuiltInInputs.channels(binding(still, 10)), "electric_power"), "a fired still has no store");
+        var electric = BuiltInInputs.channels(binding(still.withStill(BatchStillOptions.DEFAULT.withHeater(BatchStillOptions.Heater.ELECTRIC)), 10));
+        assertEquals(10, named(electric, "electric_power").source(), "an electric still's pot");
+
+        var column = BuiltInInputs.channels(binding(EquipmentShape.column(4, ColumnTrays.simple(20, 10), EquipmentShape.Heading.NORTH, 4)));
+        assertTrue(column.stream().noneMatch(i -> i.kind() == Sensor.Kind.POWER), "a column has no store of its own");
+
+        var inline = BuiltInInputs.inline(40);
+        assertEquals(40, named(inline, "electric_power").source());
+        assertEquals(40, named(inline, "electric_power").host());
+
+        var member = BuiltInInputs.member(binding(unit(EquipmentShape.Kind.PUMP), 10));
+        assertEquals(1, member.stream().filter(i -> i.channel().equals("shaft_power")).count(), "once in a member's list");
+        assertEquals(member.size(), member.stream().map(ControlInput::instance).distinct().count());
+    }
+
+    /**
+     * A substation (control system brief 18, 4.4): its charge as a level channel, its net electric power and its three
+     * alarms, all read from its buffer unit (the host, no source); no stream, no speed, no handles.
+     */
+    @Test
+    void aSubstationPublishesItsChargeItsPowerAndItsAlarms() {
+        var substation = BuiltInInputs.channels(binding(EquipmentShape.unit(EquipmentShape.Kind.SUBSTATION, 1000, 1, EquipmentShape.Heading.NORTH, 0)));
+        assertEquals(List.of("charge", "alarm_no_power", "alarm_level_low", "alarm_over_capacity", "electric_power"),
+                substation.stream().map(ControlInput::channel).toList());
+        var charge = named(substation, "charge");
+        assertEquals(Sensor.Kind.LEVEL, charge.kind());
+        assertEquals(BuiltInInputs.BUFFER_CHARGE, charge.role());
+        assertFalse(BuiltInInputs.volumeAvailable(charge), "a charge has no volume");
+        for (var input : substation) {
+            assertEquals(77, input.host(), input.channel());
+            assertEquals(0, input.source(), input.channel() + ": read from the host's store");
+        }
+        assertEquals(BuiltInInputs.ELECTRIC_POWER, named(substation, "electric_power").role());
+        var charging = new ElectricStores.View(ElectricStores.Kind.BUFFER, 5e8, 1.2e9, -2e5, 8000, 0, true, false, "");
+        assertEquals(-2e5, BuiltInInputs.power(named(substation, "electric_power"), null, charging, 900).value(), 0, "taking in: negative");
+    }
+
+    /**
+     * A power channel reads its view's number (W): a shaft's power or its train's demand from the shaft view; a motor's draw
+     * and a generator's output from theirs; another unit's from its store. No view, or a number that is not finite: 0 and
+     * unavailable.
+     */
+    @Test
+    void aPowerChannelReadsItsViewsNumber() {
+        var motor = BuiltInInputs.channels(binding(EquipmentShape.unit(EquipmentShape.Kind.MOTOR, .75, 1, EquipmentShape.Heading.NORTH, 2), 10));
+        var shaftPower = named(motor, "shaft_power");
+        var demand = named(motor, "shaft_demand");
+        var electric = named(motor, "electric_power");
+        var running = new ShaftTrains.View(5, com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR, "RUNNING", 1490, 1490, 1, 41_000, 41_000,
+                44_500, 0, null, com.wormzjl.icheme.science.machine.ShaftTrain.Trip.NONE, null);
+        var store = new ElectricStores.View(ElectricStores.Kind.FANS, 1e5, 2e5, 7_500, 3, 3, true, false, "");
+        var read = BuiltInInputs.power(shaftPower, running, null, 900);
+        assertEquals(41_000, read.value(), 0);
+        assertEquals(Instrument.Availability.AVAILABLE, read.availability());
+        assertEquals(900, read.tick());
+        assertEquals(Sensor.Unit.WATT, read.unit());
+        assertEquals(41_000, BuiltInInputs.power(demand, running, null, 900).value(), 0);
+        assertEquals(44_500, BuiltInInputs.power(electric, running, store, 900).value(), 0, "a motor's view, not a store");
+
+        var generator = new ShaftTrains.View(6, com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.GENERATOR, "RUNNING", 3000, 3000, 1, 50_000, 50_000,
+                47_000, 0, null, com.wormzjl.icheme.science.machine.ShaftTrain.Trip.NONE, null);
+        assertEquals(47_000, BuiltInInputs.power(electric, generator, null, 900).value(), 0, "a generator's output");
+        assertEquals(50_000, BuiltInInputs.power(shaftPower, generator, null, 900).value(), 0, "the shaft power it takes");
+
+        var air = BuiltInInputs.channels(binding(EquipmentShape.unit(EquipmentShape.Kind.AIR_COOLER, 3, 6, EquipmentShape.Heading.NORTH, 4), 10));
+        assertEquals(7_500, BuiltInInputs.power(named(air, "electric_power"), null, store, 900).value(), 0, "the fans' store");
+
+        for (var input : List.of(shaftPower, demand, electric)) {
+            var none = BuiltInInputs.power(input, null, null, 900);
+            assertEquals(Instrument.Availability.UNAVAILABLE, none.availability(), input.channel());
+            assertEquals(0, none.value(), 0);
+        }
+        var broken = new ShaftTrains.View(5, com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR, "RUNNING", 0, 0, 0, Double.NaN,
+                Double.POSITIVE_INFINITY, Double.NaN, 0, null, com.wormzjl.icheme.science.machine.ShaftTrain.Trip.NONE, null);
+        for (var input : List.of(shaftPower, demand, electric)) {
+            var r = BuiltInInputs.power(input, broken, null, 900);
+            assertEquals(Instrument.Availability.UNAVAILABLE, r.availability(), input.channel());
+            assertEquals(0, r.value(), 0);
+        }
     }
 }

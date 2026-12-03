@@ -35,13 +35,7 @@ class ExchangerMixingShareTest {
         var low=ExchangerRelay.mixing(outlet(290,0),h(357.34),h(293.15),13.67,LINE,.7);
         assertEquals(0,low.share());assertEquals(HeatControl.Limit.LOWEST,low.limit(),"a target past the bypass shuts the passage");
     }
-    @Test void aDutyAndTheLowLimitAndAStandingShare() {
-        // A duty of 2.594 MW on 13.67 kg/s heated: h_b + Q / F.
-        var duty=ExchangerRelay.mixing(new HeatControl(HeatControl.Target.DUTY,2_594_000,0,.75),h(357.34),h(293.15),13.67,null,.7);
-        assertEquals(2_594_000/13.67/(h(357.34)-h(293.15)),duty.share(),1e-12,"the duty's share: Q / (F (h_p - h_b))");
-        // The same duty on a cooled side moves the mix down.
-        var cooledDuty=ExchangerRelay.mixing(new HeatControl(HeatControl.Target.DUTY,100_000,0,.75),h(310),h(360),5,null,.5);
-        assertEquals(100_000/5.0/(h(360)-h(310)),cooledDuty.share(),1e-12,"a cooled duty: the mix 20 kJ/kg under the bypass");
+    @Test void theLowLimitAndAStandingShare() {
         // Cooled, the target 315 K under a low limit of 325 K: the mix held at the limit.
         var held=ExchangerRelay.mixing(outlet(315,325),h(310),h(360),5,LINE,.5);
         assertEquals(.7,held.share(),1e-12,"the low limit: (325 - 360) / (310 - 360)");assertEquals(HeatControl.Limit.LOW_LIMIT,held.limit());

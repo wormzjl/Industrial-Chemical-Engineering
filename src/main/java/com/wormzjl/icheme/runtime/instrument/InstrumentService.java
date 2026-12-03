@@ -25,6 +25,9 @@ public final class InstrumentService {
     private final Map<UUID,ItemStack> exactStacks=new HashMap<>();
     private final Map<UUID,Set<FluidNetwork.InstrumentTarget>> watchers=new HashMap<>();
     private final Map<UUID,Sensor.Reading> sensorSamples=new HashMap<>();
+    /** Each composition sensor's partial volume cache and last Analyser card (brief 12): state, never saved. */
+    private final Map<UUID,PartialVolumes.Cache> partials=new HashMap<>();
+    private final Map<UUID,CompositionCard> cards=new HashMap<>();
     private final Map<UUID,Instrument.Sample> samples=new HashMap<>();
 
     /** {@code store} is the overworld's, opened by {@link Store#open} before the fluid authority starts anything. */
@@ -136,6 +139,64 @@ public final class InstrumentService {
         }
         return false;
     }
+    /**
+     * The player's choice of composition sensor {@code instance}'s channels at {@code key} (brief 6), the server action its
+     * page calls: checked as {@link #requestSensor} checks an install (permission, reach, the host's revision
+     * {@code expectedRevision}), committed at once (a static attachment fact), the host rebound so the control inputs follow.
+     * The readings follow on the engine's schedule. False where it is refused.
+     */
+    public boolean channels(ServerPlayer player,Instrument.Key key,UUID instance,long expectedRevision,List<Sensor.Channel> channels){
+        return channelsAnswer(player,key,instance,expectedRevision,channels)==null;
+    }
+    /**
+     * Why a composition sensor's channels edit is refused (brief 12), checked as an install, the key of its words: a reader
+     * ({@code reader}), a sensor changed or gone, or a stale revision ({@code changed}), channels that do not make a valid set
+     * ({@code invalid}: a fifth, one twice), a host out of reach ({@code reach}); null where it was committed.
+     */
+    static String channelsRefusal(boolean mayBuild,Sensor.Installed sensor,UUID instance,long expectedRevision,long revision,List<Sensor.Channel> channels){
+        if(!mayBuild)return "message.icheme.sensor.channels.reader";
+        if(sensor==null||!sensor.instance().equals(instance)||sensor.kind()!=Sensor.Kind.COMPOSITION||revision!=expectedRevision)return "message.icheme.sensor.channels.changed";
+        if(channels.size()>Sensor.CHANNELS||new HashSet<>(channels).size()!=channels.size())return "message.icheme.sensor.channels.invalid";
+        return null;
+    }
+    /** {@link #channels}, its answer the key of why it was refused ({@link #channelsRefusal}), null where committed. */
+    public String channelsAnswer(ServerPlayer player,Instrument.Key key,UUID instance,long expectedRevision,List<Sensor.Channel> channels){
+        var sensor=store.sensor(key);
+        var refusal=channelsRefusal(!player.isSpectator()&&player.mayBuild(),sensor,instance,expectedRevision,store.revision(key.host()),channels);
+        if(refusal!=null)return refusal;
+        var host=world.instrumentHost(key.host());if(host==null||host.entity().getLevel()!=player.level())return "message.icheme.sensor.channels.reach";
+        var mount=Sensor.mounts(host,sensor.kind()).stream().filter(m->m.id().equals(key.mount())).findFirst().orElse(null);
+        if(mount==null||!permission(player,host,ItemStack.EMPTY))return "message.icheme.sensor.channels.reach";
+        boolean pipeTap=host.pipe()&&mount.id().startsWith("pipe_");
+        if(!InstrumentHosts.installable(player,host,mount)&&!(pipeTap&&InstrumentHosts.pipeReachable(player,host)))return "message.icheme.sensor.channels.reach";
+        Sensor.Installed value;
+        try{value=store.channels(key,instance,channels);}catch(IllegalArgumentException refused){return "message.icheme.sensor.channels.invalid";}
+        if(value==null)return "message.icheme.sensor.channels.changed";
+        for(var old:sensor.channels())if(!value.channels().contains(old))sensorSamples.remove(old.tag(instance));
+        sync(host);
+        return null;
+    }
+    /**
+     * The Analyser cards of {@code host}'s composition sensors (brief 12), read off {@code view} as their channels are; null
+     * where the host has none, so a device without one carries nothing more.
+     */
+    public List<CompositionCard> cards(long host,FluidView view){
+        List<CompositionCard> out=null;
+        for(var s:store.sensors(host)){
+            if(s.kind()!=Sensor.Kind.COMPOSITION)continue;
+            if(out==null){out=new ArrayList<>();}
+            var id=world.controls().facts().sensorId(s.instance());
+            var readBy=world.controls().tagReaders();
+            var by=new ArrayList<List<String>>();var plotted=new ArrayList<List<String>>();
+            for(var c:s.channels()){var tag=c.tag(s.instance());by.add(readBy.getOrDefault(tag,List.of()));plotted.add(world.controls().plottedOn(tag));}
+            var card=CompositionCard.of(s,store.revision(host),id==null?"":id.label(),by,plotted,view,world.instrumentPipeReading(host),world.model(),world.components(),
+                    partials.computeIfAbsent(s.instance(),k->new PartialVolumes.Cache()),cards.get(s.instance()));
+            cards.put(s.instance(),card);out.add(card);
+        }
+        return out==null?null:List.copyOf(out);
+    }
+    /** Forgets sensor {@code s}'s last readings: its own and its channels'. */
+    private void forgetSamples(Sensor.Installed s){partials.remove(s.instance());cards.remove(s.instance());sensorSamples.remove(s.instance());for(var c:s.channels())sensorSamples.remove(c.tag(s.instance()));}
     private static void sensorNotice(ServerPlayer player,String reason){player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.icheme.sensor."+reason),true);}
     /** Physical attachment is immediate; the resulting process edits still enter the engine's queues. */
     private void changeSensor(ServerPlayer player,InteractionHand hand,InstrumentHosts.Host host,Instrument.Mount mount,Sensor.Kind kind,boolean remove){
@@ -146,7 +207,7 @@ public final class InstrumentService {
         if(remove){
             if(!held.is(ModItems.ACCESSORY_WRENCH.get())||old==null)return;
             value=store.removeSensor(key,old.instance());if(value==null)return;
-            sensorSamples.remove(value.instance());refund(player,player.serverLevel(),host.entity().getBlockPos(),sensorItem(value.kind()));
+            forgetSamples(value);refund(player,player.serverLevel(),host.entity().getBlockPos(),sensorItem(value.kind()));
         }else{
             if(!(held.getItem() instanceof SensorItem item)||item.kind()!=kind)return;
             if(!InstrumentHosts.clear(player.level(),host,mount)){sensorNotice(player,"blocked");return;}
@@ -175,7 +236,7 @@ public final class InstrumentService {
         for(long id:reached){var record=world.registrations().get(id);
             if(record!=null&&record.device().control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve law){var next=com.wormzjl.icheme.runtime.control.ValveSignal.released(law,instance);if(next!=null)editSensorValve(record,next);}}
     }
-    private void recoverSensors(long host,ServerPlayer player,Level level,BlockPos position,boolean drop){for(var sensor:store.sensors(host))if(store.removeSensor(sensor.key(),sensor.instance())!=null){sensorSamples.remove(sensor.instance());release(host,sensor.instance());if(sensor.kind()==Sensor.Kind.FLOW)world.forgetFlowmeter(host);if(sensor.kind()==Sensor.Kind.SPEED)governor(host,null);if(drop)refund(player,level,position,sensorItem(sensor.kind()));}}
+    private void recoverSensors(long host,ServerPlayer player,Level level,BlockPos position,boolean drop){for(var sensor:store.sensors(host))if(store.removeSensor(sensor.key(),sensor.instance())!=null){forgetSamples(sensor);release(host,sensor.instance());if(sensor.kind()==Sensor.Kind.FLOW)world.forgetFlowmeter(host);if(sensor.kind()==Sensor.Kind.SPEED)governor(host,null);if(drop)refund(player,level,position,sensorItem(sensor.kind()));}}
     /** Queues turbine {@code host}'s governor binding (W3): {@code sensor} installed, or null removed. */
     private void governor(long host,UUID sensor){world.shafts().queue(new ShaftTrains.Governor(host,sensor));}
     /** The sensors installed on {@code host}: what a control valve's screen lists from it (ValveSignal.choices). */
@@ -185,14 +246,20 @@ public final class InstrumentService {
     private void recoverInvalidSensors(){for(var sensor:store.allSensors()){
         var host=world.instrumentHost(sensor.key().host());if(host==null)continue;
         if(Sensor.mounts(host,sensor.kind()).stream().anyMatch(m->m.id().equals(sensor.key().mount())))continue;
-        if(store.removeSensor(sensor.key(),sensor.instance())!=null){sensorSamples.remove(sensor.instance());release(host.identity(),sensor.instance());if(sensor.kind()==Sensor.Kind.FLOW){world.flowmeter(host.identity(),false);metered(host);}if(sensor.kind()==Sensor.Kind.SPEED)governor(host.identity(),null);refund(null,host.entity().getLevel(),host.entity().getBlockPos(),sensorItem(sensor.kind()));sync(host);world.markViewDirty(host.identity());}
+        if(store.removeSensor(sensor.key(),sensor.instance())!=null){forgetSamples(sensor);release(host.identity(),sensor.instance());if(sensor.kind()==Sensor.Kind.FLOW){world.flowmeter(host.identity(),false);metered(host);}if(sensor.kind()==Sensor.Kind.SPEED)governor(host.identity(),null);refund(null,host.entity().getLevel(),host.entity().getBlockPos(),sensorItem(sensor.kind()));sync(host);world.markViewDirty(host.identity());}
     }}
-    public static ItemStack sensorItem(Sensor.Kind kind){return new ItemStack(switch(kind){case PRESSURE->ModItems.PRESSURE_PROBE.get();case TEMPERATURE->ModItems.TEMPERATURE_PROBE.get();case FLOW->ModItems.FLOWMETER.get();case LEVEL->ModItems.DIGITAL_LEVEL_METER.get();case SPEED->ModItems.SPEED_SENSOR.get();case ALARM,ANALYSER->throw new IllegalArgumentException("An alarm or an analyser is an equipment channel");});}
+    public static ItemStack sensorItem(Sensor.Kind kind){return new ItemStack(switch(kind){case PRESSURE->ModItems.PRESSURE_PROBE.get();case TEMPERATURE->ModItems.TEMPERATURE_PROBE.get();case FLOW->ModItems.FLOWMETER.get();case LEVEL->ModItems.DIGITAL_LEVEL_METER.get();case SPEED->ModItems.SPEED_SENSOR.get();case COMPOSITION->ModItems.COMPOSITION_SENSOR.get();case ALARM,ANALYSER,POWER->throw new IllegalArgumentException("An alarm, an analyser or a power is an equipment channel");});}
     /** The readings of {@code host}'s sensors; a host with none reads nothing, not even its pipe (code base review R1). */
     public List<Sensor.Reading> sensorReadings(long host,FluidView view){var sensors=store.sensors(host);if(sensors.isEmpty())return List.of();var pipe=world.instrumentPipeReading(host);
         // A body level counts one dense fluid by its liquid-like weight on the server's own state (P2, DenseReadings).
         double dense=view.tank()!=null&&sensors.stream().anyMatch(s->s.kind()==Sensor.Kind.LEVEL)?world.denseWeight(host):Double.NaN;
-        return sensors.stream().map(s->{var reading=s.kind()==Sensor.Kind.SPEED?speedReading(s,view):Sensor.read(s,view,pipe,sensorSamples.get(s.instance()),dense);sensorSamples.put(s.instance(),reading);return reading;}).toList();}
+        var out=new ArrayList<Sensor.Reading>();
+        for(var s:sensors){
+            // A composition sensor gives one reading a channel, each by its channel's tag (brief 6): a read of committed state.
+            if(s.kind()==Sensor.Kind.COMPOSITION){for(var reading:Sensor.readComposition(s,view,pipe,sensorSamples,world.model(),world.components(),partials.computeIfAbsent(s.instance(),k->new PartialVolumes.Cache()))){sensorSamples.put(reading.instance(),reading);out.add(reading);}continue;}
+            var reading=s.kind()==Sensor.Kind.SPEED?speedReading(s,view):Sensor.read(s,view,pipe,sensorSamples.get(s.instance()),dense);sensorSamples.put(s.instance(),reading);out.add(reading);
+        }
+        return List.copyOf(out);}
     /** A speed pickup reads its turbine's shaft speed, rpm, as the trains last decided it (W3): a read of engine state. */
     private Sensor.Reading speedReading(Sensor.Installed s,FluidView view){double rpm=world.shafts().speed(s.key().host());
         return new Sensor.Reading(s.instance(),s.kind(),s.key().mount(),Double.isFinite(rpm)?rpm:0,0,0,view.committedTick(),Double.isFinite(rpm)?Instrument.Availability.AVAILABLE:Instrument.Availability.UNAVAILABLE);}
@@ -311,15 +378,39 @@ public final class InstrumentService {
         }
         public Sensor.Installed sensor(Instrument.Key key){return sensors.get(key);}
         public List<Sensor.Installed> allSensors(){return List.copyOf(sensors.values());}
-        public List<Sensor.Installed> sensors(long host){return sensors.values().stream().filter(s->s.key().host()==host).toList();}
+        public List<Sensor.Installed> sensors(long host){var held=byHost.get(host);return held==null?List.of():List.copyOf(held);}
+        /**
+         * The installed sensors by host, each host's in the order of {@link #sensors} (control brief 23: a host's sensors without a
+         * scan of every sensor): state kept in step with every change of {@link #sensors}, never saved.
+         */
+        private final Map<Long,List<Sensor.Installed>> byHost=new HashMap<>();
+        /** Puts {@code value} at {@code key} in the sensors and their index: a new key last, a changed one in its place, as the map keeps them. */
+        private Sensor.Installed putSensor(Instrument.Key key,Sensor.Installed value){
+            var old=sensors.put(key,value);var held=byHost.computeIfAbsent(key.host(),h->new ArrayList<>());
+            if(old==null)held.add(value);else for(int i=0;i<held.size();i++)if(held.get(i).key().equals(key)){held.set(i,value);break;}
+            return old;
+        }
+        private void dropSensor(Instrument.Key key){
+            if(sensors.remove(key)==null)return;var held=byHost.get(key.host());
+            held.removeIf(s->s.key().equals(key));if(held.isEmpty())byHost.remove(key.host());
+        }
         public Sensor.Installed installSensor(Instrument.Key key,UUID instance,Sensor.Kind kind,long expectedRevision){
             if(revision(key.host())!=expectedRevision||sensors.containsKey(key)||host(key.host()).stream().anyMatch(g->g.key().equals(key)))return null;
             var fitting=legacy(key.host());
             if(key.mount().equals("valve_sensor")?(fitting==null||fitting.type()!=Instrument.Type.PRESSURE_VALVE):
                     key.mount().startsWith("pipe_")&&(fitting!=null||reliefs.containsKey(key.host())||!host(key.host()).isEmpty()||!sensors(key.host()).isEmpty()))return null;
-            long revision=Math.addExact(revision(key.host()),1);var value=new Sensor.Installed(key,instance,revision,kind);advance(key.host());sensors.put(key,value);if(key.mount().equals("valve_sensor"))modular.add(key.host());setDirty();return value;
+            long revision=Math.addExact(revision(key.host()),1);var value=new Sensor.Installed(key,instance,revision,kind);advance(key.host());putSensor(key,value);if(key.mount().equals("valve_sensor"))modular.add(key.host());setDirty();return value;
         }
-        public Sensor.Installed removeSensor(Instrument.Key key,UUID instance){var old=sensors.get(key);if(old==null||!old.instance().equals(instance))return null;sensors.remove(key);advance(key.host());setDirty();return old;}
+        /**
+         * Composition sensor {@code instance} at {@code key} reads {@code channels} (brief 6): its record replaced, at the host's
+         * next revision; null where the sensor there is not that instance. Channels the record refuses throw.
+         */
+        public Sensor.Installed channels(Instrument.Key key,UUID instance,List<Sensor.Channel> channels){
+            var old=sensors.get(key);if(old==null||!old.instance().equals(instance))return null;
+            var value=new Sensor.Installed(key,instance,Math.addExact(revision(key.host()),1),old.kind(),channels);
+            advance(key.host());putSensor(key,value);setDirty();return value;
+        }
+        public Sensor.Installed removeSensor(Instrument.Key key,UUID instance){var old=sensors.get(key);if(old==null||!old.instance().equals(instance))return null;dropSensor(key);advance(key.host());setDirty();return old;}
         private final Map<Instrument.Key,Instrument.Installed> installed=new LinkedHashMap<>();
         private final Map<Long,Instrument.Fitting> legacy=new LinkedHashMap<>();
         public Instrument.Fitting legacy(long host){return legacy.get(host);}
@@ -384,7 +475,7 @@ public final class InstrumentService {
             var instances=new HashSet<UUID>();s.installed.values().forEach(i->instances.add(i.instance()));s.legacy.values().forEach(i->instances.add(i.instance()));s.reliefs.values().forEach(i->{if(!instances.add(i.instance()))throw root.invalid("two fittings of one instance");});
             for(var v:root.list("sensors")){var sensor=Sensor.load(v);long host=sensor.key().host();
                 var fitting=s.legacy(host);
-                if(!instances.add(sensor.instance())||sensor.revision()>s.revision(host)||s.sensors.put(sensor.key(),sensor)!=null||s.host(host).stream().anyMatch(g->g.key().equals(sensor.key()))||
+                if(!instances.add(sensor.instance())||sensor.revision()>s.revision(host)||s.putSensor(sensor.key(),sensor)!=null||s.host(host).stream().anyMatch(g->g.key().equals(sensor.key()))||
                         sensor.key().mount().equals("valve_sensor")&&(fitting==null||fitting.type()!=Instrument.Type.PRESSURE_VALVE)||
                         sensor.key().mount().startsWith("pipe_")&&(fitting!=null||s.reliefs.containsKey(host)||!s.host(host).isEmpty()||s.sensors(host).size()>1))
                     throw root.invalid("sensor conflicts with host "+host);

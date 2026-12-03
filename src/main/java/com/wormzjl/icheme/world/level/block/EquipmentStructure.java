@@ -173,6 +173,8 @@ public final class EquipmentStructure {
             if (player != null) EquipmentBypass.takeParts(player, route);
         } else if (rows >= shape.sizeY()) record(level, origin, shape, paint, name);
         if (shape.fluidDevice() && rows >= shape.sizeY()) StructureRegistration.register(level, vessel);
+        // A substation registers its buffer unit whole (control system brief 18).
+        else if (shape.kind() == EquipmentShape.Kind.SUBSTATION && rows >= shape.sizeY()) StructureRegistration.buffer(level, vessel, origin);
         // A motor, generator or gearbox joins its shaft train whole (W3); a casing or turbine does once registered.
         else if (!shape.fluidDevice() && rows >= shape.sizeY()) ShaftParts.structure(level, origin, shape, 0);
         if(shape.kind()==EquipmentShape.Kind.COLUMN&&rows>=shape.sizeY()){var c=layout.controller();if(level.getBlockEntity(origin.offset(c.x(),c.y(),c.z())) instanceof EquipmentShellBlockEntity cell)FluidWorldAuthority.find(level.getServer()).ifPresent(w->w.controls().bindColumn(cell));}
@@ -456,6 +458,7 @@ public final class EquipmentStructure {
             if (level instanceof ServerLevel server) com.wormzjl.icheme.runtime.assembly.AssemblyService.dismantled(server, vessel);
             if(level instanceof ServerLevel server&&vessel.shape().kind()==EquipmentShape.Kind.COLUMN){var c=ShapeRasterizer.layout(vessel.shape()).controller();if(level.getBlockEntity(vessel.origin().offset(c.x(),c.y(),c.z())) instanceof EquipmentShellBlockEntity cell&&cell.instruments().dataPort()!=null)FluidWorldAuthority.find(server.getServer()).ifPresent(w->w.controls().removeHost(cell.instruments().dataPort().host()));}
             if (level instanceof ServerLevel server && vessel.shape().fluidDevice()) StructureRegistration.unregister(server, vessel);
+            if (level instanceof ServerLevel server && vessel.shape().kind() == EquipmentShape.Kind.SUBSTATION) StructureRegistration.forgetBuffer(server, vessel);
             if (level instanceof ServerLevel server) EquipmentBypass.remove(server, vessel, refundBypass);
             if (level instanceof ServerLevel server) record(server, vessel.origin(), null, null, com.wormzjl.icheme.science.equipment.DeviceName.NONE);
             if (UnitDesign.shafted(vessel.shape().kind())) ShaftParts.remove(level, vessel.origin());

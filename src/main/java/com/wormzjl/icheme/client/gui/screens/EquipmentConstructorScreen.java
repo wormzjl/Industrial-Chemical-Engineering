@@ -398,14 +398,10 @@ public final class EquipmentConstructorScreen extends Screen {
         return out;
     }
 
-    /** The designs as the Import page lists them ({@link ConstructorColumn#listed}): a name and count cut to its key, its hover whole. */
+    /** The designs as the Import page lists them ({@link ConstructorColumn#listed}): a name and count whole (brief 16: it wraps beside its mark), its hover whole. */
     private List<ConstructorColumn.Listed> importKeys() {
-        var m = GuiCanvas.measure(font);
         var out = new ArrayList<ConstructorColumn.Listed>();
-        for (var sent : imports) {
-            var listed = ConstructorColumn.listed(sent, EquipmentConstructorScreen::tr);
-            out.add(new ConstructorColumn.Listed(m.cut(listed.name(), ConstructorColumn.WIDTH - 12), listed.hint()));
-        }
+        for (var sent : imports) out.add(ConstructorColumn.listed(sent, EquipmentConstructorScreen::tr));
         return out;
     }
 
@@ -1180,7 +1176,16 @@ public final class EquipmentConstructorScreen extends Screen {
     @Override
     public boolean mouseClicked(double x, double y, int button) {
         // The door stands at the screen's corner: its points are the screen's.
-        return DoorInput.press(this, font, tour, door, x, y, 0, 0, button) || super.mouseClicked(x, y, button);
+        if (DoorInput.press(this, font, tour, door, x, y, 0, 0, button)) return true;
+        // A choice row (the Import page's designs, brief 16): its action, as a key's.
+        if (button == 0 && !tour.isOpen()) {
+            var action = door.action(x, y);
+            if (action != null) {
+                act(action);
+                return true;
+            }
+        }
+        return super.mouseClicked(x, y, button);
     }
 
     @Override

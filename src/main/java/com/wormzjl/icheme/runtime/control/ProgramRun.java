@@ -1,0 +1,470 @@
+package com.wormzjl.icheme.runtime.control;
+
+import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
+import com.wormzjl.icheme.runtime.fluid.ShaftUnit;
+import com.wormzjl.icheme.runtime.instrument.Instrument;
+import com.wormzjl.icheme.runtime.instrument.Sensor;
+import com.wormzjl.icheme.science.control.Block;
+import com.wormzjl.icheme.science.control.Dimension;
+import com.wormzjl.icheme.science.control.ProgramCompiler;
+import com.wormzjl.icheme.science.control.Scan;
+import com.wormzjl.icheme.science.control.SearchLaw;
+import com.wormzjl.icheme.science.control.Signal;
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
+
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * A control box's saved program at a cadence (batch 2026-12-01-control-system, brief 3), in place of its one loop. It has no
+ * world in its signature: it reads the plant through a {@link Plant} ({@code ControlLaw} on the world; a fake in a unit test).
+ * In order:
+ * <ol>
+ * <li>Tags: a {@code Tag} block reads its input's reading in the unit that gives the dimension it asks (the primary or the
+ * secondary one, as {@code ControlLaw.measured} picks; a plain number the primary one); bad where the input is unknown, not
+ * wired to the box, without an available reading, or offers no such unit. A state reads on at 1 (a gas alarm's 2 too).</li>
+ * <li>Handles before the scan, in program order: the first that holds closes the handle for this scan and is its status:
+ * {@link #MISSING_DEVICE} (no registration and no column loop), {@link #OUTPUT_RESERVED}, {@link #NO_DATA_LINK},
+ * {@link #NO_SUCH_HANDLE} (the host no longer offers that handle).</li>
+ * <li>Holds: a {@code Hold} whose pv is wired straight from a {@code Tag} and whose output goes only to one open
+ * {@code Handle}, where the tag's kind is one the simple form regulates ({@link ControlLaw#regulated}) and
+ * {@link ControlOutputs#resolve} on that sensor, device and the settings the pair stands for gives that very handle, is a
+ * native pair: the engine's law ({@link HoldLaws}) after the simple form's remaining checks, each a refusal
+ * of the hold. Every other hold runs {@link SearchLaw#LAW} on its own cells; a hold whose only handle is closed does not
+ * run.</li>
+ * <li>One scan on the box's cells, over the process seconds since the box's last scan (0 at its first).</li>
+ * <li>Writes, each open handle: a good signal through {@link ControlLaw#write}, the rule both forms share (a native pair's
+ * valve as the simple form's; any other valve write of its handle's own source, a negative or non-finite target refused as
+ * {@link #INVALID_SETTINGS}); a bad signal, or one a refusal left unwritten, takes the handle's fail action (VALUE its value,
+ * RELEASE nothing, HOLD the plan in force). A closed handle holds its plan in force, unless it is reserved.</li>
+ * <li>Status: the first closed handle's, else the first refusal, else {@link #NO_SIGNAL} where a handle's signal was bad (brief
+ * 4: a dead tag reads as a simple loop's), else {@link #INVALID_SETTINGS} where a write was refused, else the scan's notice,
+ * else {@link #CONTROLLING}; with {@link #LAST_SETPOINT} where a plan in force was put again.</li>
+ * </ol>
+ */
+final class ProgramRun {
+    private ProgramRun() {}
+
+    static final String CONTROLLING = "CONTROLLING", MISSING_DEVICE = "MISSING DEVICE", OUTPUT_RESERVED = "OUTPUT RESERVED",
+            NO_DATA_LINK = "NO DATA LINK", NO_SUCH_HANDLE = "NO SUCH HANDLE", NOT_SAME_PROCESS = "NOT SAME PROCESS",
+            UNIT_UNAVAILABLE = "UNIT UNAVAILABLE",
+            SELECT_FLOW_OR_LEVEL = "SELECT FLOW OR LEVEL", INVALID_SETTINGS = "INVALID SETTINGS", NO_SIGNAL = "NO SIGNAL",
+            OUTPUT_CONFLICT = "OUTPUT CONFLICT", LAST_SETPOINT = " · LAST SETPOINT",
+            // Brief 9: an exchanger side with no bypass; a fitted bypass whose valves or ties are not in place (the trim's word).
+            NO_BYPASS_FITTED = "NO BYPASS FITTED", BYPASS_CONTROL_UNAVAILABLE = "BYPASS CONTROL UNAVAILABLE";
+
+    /** What a program's run reads of the plant: {@code ControlLaw} on the world. */
+    interface Plant {
+        /** Whether box {@code panel}'s cables reach host {@code host}. */
+        boolean wired(UUID panel, long host);
+
+        /** Host {@code host}'s registered device, or null. */
+        PhysicalFluidTopology.Device device(long host);
+
+        /** Host {@code host}'s shaft unit (brief 8: a drive or a generator), or null. */
+        default ShaftUnit shaft(long host) {
+            return null;
+        }
+
+        /** The column unit whose loop host {@code host} plans (a column's host or feed valve), 0 for none. */
+        long columnLoop(long host);
+
+        /** Whether host {@code host}'s control is reserved by its equipment. */
+        boolean reserved(long host);
+
+        /** Whether heat side {@code host}'s fitted bypass cannot act now (brief 9); false where it has none. */
+        default boolean trimUnavailable(long host) {
+            return false;
+        }
+
+        /** The handles host {@code host} offers now ({@link ControlOutputs#channels}). */
+        List<ControlOutput> channels(long host);
+
+        /** Whether a sensor whose source is {@code source} and host {@code host} stand on one process (one solve). */
+        boolean coupled(long source, long host);
+
+        /** The action the topology gives a valve {@code host} on a sensor at {@code sensorHost}, or null. */
+        ControlSettings.Action action(long sensorHost, long host);
+
+        /** The engine's law of a native pair keyed {@code key}, on {@code settings}. */
+        Scan.Regulator nativeLaw(UUID key, ControlSettings settings, ControlInput sensor, Sensor.Reading reading, ControlOutput output,
+                                 long unit);
+
+        /** The plan in force for handle {@code output} (as the simple form keeps it as its last setpoint), or null. */
+        Put inForce(ControlOutput output);
+    }
+
+    /** A plan put again: the handle it is kept under and its write. */
+    record Put(ControlOutput key, HandleWrite write) {}
+
+    /**
+     * A run's outcome: the box's status line, its handle writes, the memory after its scan (cells and delayed outputs), and
+     * every block's outputs at that scan by block id (brief 5: the values the Program page shows on its wires); null where
+     * the program did not scan; {@code alarms} its {@code Alarm} blocks raised at that scan (brief 15), empty where it did not scan.
+     */
+    record Result(String status, Map<ControlOutput, HandleWrite> writes, Scan.Memory memory, Map<String, Signal[]> values,
+                  List<Scan.Raised> alarms) {
+        Result {
+            alarms = List.copyOf(alarms);
+        }
+    }
+
+    /** The refusal of a press of a block that is no {@code Push} block of the box's running program. */
+    static final String NO_SUCH_BLOCK = "NO SUCH BLOCK";
+
+    /**
+     * {@code memory} with an operator's press of push block {@code block} of {@code facts} pending (brief 5): its cell 0 is 1, so
+     * its next scan gives it on and clears it. Null where {@code facts} holds no push block {@code block}.
+     */
+    static Scan.Memory press(ProgramFacts facts, Scan.Memory memory, String block) {
+        return facts.block(block) instanceof Block.Push ? memory.with(block, new double[] {1}) : null;
+    }
+
+    /** A native pair: its tag, sensor and reading, the reading's unit for the tag, its handle, device, column unit and action. */
+    private record Pair(Block.Tag tag, ControlInput sensor, Sensor.Reading reading, Sensor.Unit unit, ControlOutput output,
+                        PhysicalFluidTopology.Device device, long column, ControlSettings.Action action) {}
+
+    /** A program edit's refusal where two of its handles hold one claim (a valve's flow and its pressure; one set point twice). */
+    static final String OUTPUT_WRITTEN_TWICE = "OUTPUT WRITTEN TWICE";
+
+    /**
+     * Box {@code panel}'s live catalog at an edit's Apply: a tag is known where its input exists and the box's cables reach its
+     * host, in the asked dimension where its kind offers it (its primary or secondary unit's), else in its primary one (so the
+     * compile refuses a tag block of another dimension); a handle of {@code next} where the box's cables reach its host and
+     * the host offers it now.
+     */
+    static ProgramCompiler.Catalog live(Plant plant, UUID panel, ProgramFacts next, Map<UUID, ControlInput> sensors) {
+        return new ProgramCompiler.Catalog() {
+            @Override
+            public Dimension tag(UUID tag, Dimension asked) {
+                var input = sensors.get(tag);
+                if (input == null || !plant.wired(panel, input.key().host())) return null;
+                var primary = ControlTemplates.dimension(Sensor.primaryUnit(input.kind()));
+                var secondary = Sensor.secondaryUnit(input.kind()).map(ControlTemplates::dimension).orElse(null);
+                return primary == asked || secondary == asked ? asked : primary;
+            }
+
+            @Override
+            public Dimension handle(UUID handle) {
+                for (var output : next.handles().values())
+                    if (output.id().equals(handle))
+                        return plant.wired(panel, output.host()) && plant.channels(output.host()).contains(output) ? output.dimension() : null;
+                return null;
+            }
+        };
+    }
+
+    /**
+     * Why box {@code panel} refuses program {@code next} at Apply, as the operator reads it: the compile's reason in words and
+     * its block ({@code UNKNOWN TAG pv}), or {@link #OUTPUT_WRITTEN_TWICE} and the second handle block on one claim; null where
+     * it is accepted.
+     */
+    static String refusal(Plant plant, UUID panel, ProgramFacts next, Map<UUID, ControlInput> sensors) {
+        return refusal(plant, panel, next, sensors, com.wormzjl.icheme.science.control.Program.LIMIT);
+    }
+
+    /**
+     * As {@link #refusal(Plant, UUID, ProgramFacts, Map)} for a panel whose program holds at most {@code limit} blocks (brief 7: a
+     * built-in controller's 32): a longer one is refused as the compiler refuses one over its own limit, naming the first block
+     * over it.
+     */
+    static String refusal(Plant plant, UUID panel, ProgramFacts next, Map<UUID, ControlInput> sensors, int limit) {
+        var blocks = next.program().blocks();
+        if (blocks.size() > limit) return words(ProgramCompiler.Reason.TOO_MANY_BLOCKS) + " " + blocks.get(limit).id();
+        try {
+            ProgramCompiler.compile(next.program(), live(plant, panel, next, sensors));
+        } catch (ProgramCompiler.Refused refused) {
+            return words(refused.reason()) + " " + refused.block();
+        }
+        var claims = new java.util.HashSet<ControlService.Claim>();
+        for (var block : next.program().blocks())
+            if (block instanceof Block.Handle h && !claims.add(ControlService.Claim.of(next.handles().get(h.id()))))
+                return OUTPUT_WRITTEN_TWICE + " " + h.id();
+        return null;
+    }
+
+    /** A compile refusal's reason as the operator reads it: its name with spaces. */
+    static String words(ProgramCompiler.Reason reason) {
+        return reason.name().replace('_', ' ');
+    }
+
+    /** The state key of a native pair's laws: box {@code panel}'s hold block {@code block}. Never saved. */
+    static UUID key(UUID panel, String block) {
+        return UUID.nameUUIDFromBytes(("icheme:program-hold:" + panel + ":" + block).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** A scan's memory: {@code last}, the box's last scan, with the box's saved {@code cells} over it (after a load, only those). */
+    static Scan.Memory memory(Map<String, double[]> cells, Scan.Memory last) {
+        var memory = last;
+        for (var e : cells.entrySet()) memory = memory.with(e.getKey(), e.getValue());
+        return memory;
+    }
+
+    /** The cells of {@code memory} box program {@code facts} keeps (every memory block's but a push's). */
+    static Map<String, double[]> cells(ProgramFacts facts, Scan.Memory memory) {
+        var out = new HashMap<String, double[]>();
+        for (var block : facts.program().blocks()) {
+            var cells = memory.cells(block.id());
+            if (cells != null && facts.keeps(block.id(), cells)) out.put(block.id(), cells);
+        }
+        return out;
+    }
+
+    /**
+     * A program that does not scan this cadence, with status {@code status} (an output conflict, settings a law refused): the
+     * plan in force of each of its handles is put again.
+     */
+    static Result hold(Plant plant, ProgramFacts facts, String status, Scan.Memory memory) {
+        var writes = new LinkedHashMap<ControlOutput, HandleWrite>();
+        boolean held = false;
+        for (var block : facts.program().blocks())
+            if (block instanceof Block.Handle h) held |= putAgain(plant, facts.handles().get(h.id()), writes);
+        return new Result(held ? status + LAST_SETPOINT : status, writes, memory, null, List.of());
+    }
+
+    /**
+     * Box {@code panel}'s program {@code facts} (revision {@code revision}, compiled as {@code compiled}) at one scan, which
+     * covers {@code seconds} of process time (brief 4: those since the box's last scan, 0 at its first).
+     */
+    static Result run(Plant plant, UUID panel, long revision, ProgramFacts facts, ProgramCompiler.Compiled compiled,
+                      Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings, Scan.Memory memory, double seconds) {
+        var program = facts.program();
+        var blocks = program.blocks();
+        // 2. Handles before the scan.
+        var closed = new HashMap<String, String>();
+        for (var block : blocks)
+            if (block instanceof Block.Handle h) {
+                var status = closure(plant, panel, facts.handles().get(h.id()));
+                if (status != null) closed.put(h.id(), status);
+            }
+        // 3. Holds: the native pairs, and the holds whose only handle is closed.
+        var pairs = new HashMap<String, Pair>();
+        var shut = new HashMap<String, String>();
+        for (int i = 0; i < blocks.size(); i++)
+            if (blocks.get(i) instanceof Block.Hold hold) {
+                var handle = soleHandle(facts, hold);
+                if (handle == null) continue;
+                if (closed.containsKey(handle.id())) shut.put(hold.id(), closed.get(handle.id()));
+                else {
+                    var pair = pair(plant, compiled, i, facts.handles().get(handle.id()), sensors, readings);
+                    if (pair != null) pairs.put(hold.id(), pair);
+                }
+            }
+        var regulator = new Scan.Regulator() {
+            String refusal;
+
+            @Override
+            public Scan.Regulated hold(Block.Hold block, Signal pv, Signal sp, double[] cells) {
+                var off = shut.get(block.id());
+                if (off != null) return Scan.Regulated.refusal(off, block.out());
+                var pair = pairs.get(block.id());
+                var answer = pair == null ? SearchLaw.LAW.hold(block, pv, sp, cells) : nativeHold(plant, panel, pair, block, pv, sp, cells);
+                if (answer.refused() && refusal == null) refusal = answer.status();
+                return answer;
+            }
+        };
+        // 1 and 4. The tags, and the scan.
+        var result = Scan.run(compiled, new Scan.Inputs() {
+            @Override
+            public Signal tag(UUID tag, Dimension asked) {
+                return read(plant, panel, sensors, readings, tag, asked);
+            }
+
+            @Override
+            public Scan.Regulator regulator() {
+                return regulator;
+            }
+        }, memory, seconds);
+        // 5. Writes.
+        var byHandle = new HashMap<ControlOutput, Pair>();
+        for (var pair : pairs.values()) byHandle.put(pair.output(), pair);
+        var writes = new LinkedHashMap<ControlOutput, HandleWrite>();
+        boolean held = false, invalid = false, bad = false;
+        String firstClosed = null;
+        for (var block : blocks) {
+            if (!(block instanceof Block.Handle h)) continue;
+            var output = facts.handles().get(h.id());
+            var status = closed.get(h.id());
+            if (status != null) {
+                if (firstClosed == null) firstClosed = status;
+                if (!status.equals(OUTPUT_RESERVED)) held |= putAgain(plant, output, writes);
+                continue;
+            }
+            var pair = byHandle.get(output);
+            var identity = pair != null ? pair.sensor().instance() : output.id();
+            var signal = result.handles().get(h.handle());
+            if (signal != null && signal.good()) {
+                var write = write(plant, output, signal.value(), pair != null ? signal.dimension() : output.dimension(), identity, revision);
+                if (write != null) {
+                    writes.put(output, write);
+                    continue;
+                }
+                invalid = true;
+            } else bad = true;
+            switch (h.fail()) {
+                case VALUE -> {
+                    var write = write(plant, output, h.failValue(), output.dimension(), identity, revision);
+                    if (write != null) writes.put(output, write);
+                    else invalid = true;
+                }
+                case RELEASE -> {}
+                case HOLD -> held |= putAgain(plant, output, writes);
+            }
+        }
+        // 6. Status.
+        String status = firstClosed != null ? firstClosed
+                : regulator.refusal != null ? regulator.refusal
+                : bad ? NO_SIGNAL
+                : invalid ? INVALID_SETTINGS
+                : result.status() != null ? result.status()
+                : CONTROLLING;
+        return new Result(held ? status + LAST_SETPOINT : status, writes, result.memory(), result.values(), result.alarms());
+    }
+
+    /**
+     * Why handle {@code output} is closed for box {@code panel}'s scan, in this order; null where it is open. A held hand value
+     * (brief 15) is closed by the same rule.
+     */
+    static String closure(Plant plant, UUID panel, ControlOutput output) {
+        long host = output.host();
+        if (plant.device(host) == null && plant.columnLoop(host) == 0 && plant.shaft(host) == null) return MISSING_DEVICE;
+        if (plant.reserved(host)) return OUTPUT_RESERVED;
+        if (!plant.wired(panel, host)) return NO_DATA_LINK;
+        // An exchanger side with no bypass (brief 9, owner decision of 2026-12-02): nothing a controller may work there.
+        if (output.kind().heat() && ControlOutputs.noBypass(plant.device(host))) return NO_BYPASS_FITTED;
+        if (!plant.channels(host).contains(output)) return NO_SUCH_HANDLE;
+        if (output.kind().heat() && plant.trimUnavailable(host)) return BYPASS_CONTROL_UNAVAILABLE;
+        return null;
+    }
+
+    /** The one Handle block {@code hold}'s output is wired to and nowhere else, or null. */
+    private static Block.Handle soleHandle(ProgramFacts facts, Block.Hold hold) {
+        Block.Handle only = null;
+        int wires = 0;
+        for (var wire : facts.program().wires())
+            if (wire.from().equals(hold.id())) {
+                wires++;
+                only = facts.block(wire.to()) instanceof Block.Handle h ? h : null;
+            }
+        return wires == 1 ? only : null;
+    }
+
+    /** The native pair of the hold at {@code hold} in the program and its handle {@code output}, or null where it is none. */
+    private static Pair pair(Plant plant, ProgramCompiler.Compiled compiled, int hold, ControlOutput output,
+                             Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
+        var pv = compiled.sources().get(hold).get(0);
+        if (pv.delayed() || !(compiled.program().blocks().get(pv.block()) instanceof Block.Tag tag)) return null;
+        if (output.kind() == ControlOutput.Kind.VALVE_SWITCH || output.kind() == ControlOutput.Kind.DIVERTER_OUTLET) return null;
+        var sensor = sensors.get(tag.tag());
+        var reading = readings.get(tag.tag());
+        var unit = reading == null ? null : unit(reading, tag.dimension());
+        if (sensor == null || unit == null) return null;
+        // A drive's pair (brief 8) is native where the simple form's would resolve the same handle: its own speed and a
+        // generator's own power too.
+        var shaft = plant.shaft(output.host());
+        if (shaft != null) {
+            var stands = new ControlSettings("", false, sensor.instance(), output.host(), unit, 0, ControlSettings.Action.OUTLET);
+            return output.equals(ControlOutputs.drive(stands, sensor, shaft))
+                    ? new Pair(tag, sensor, reading, unit, output, null, 0, ControlSettings.Action.OUTLET) : null;
+        }
+        // A pair is native only where the simple form's law regulates the tag's kind; any other tag (a composition, a power,
+        // an index, an alarm) is held by the search law on any handle (brief 6: a still's reflux held by a composition).
+        if (!ControlLaw.regulated(sensor.kind())) return null;
+        long host = output.host();
+        var device = plant.device(host);
+        long column = plant.columnLoop(host);
+        var action = switch (output.kind()) {
+            case STILL_FIRING -> ControlSettings.Action.INLET;
+            case VALVE_MASS_FLOW, VALVE_VOLUME_FLOW, VALVE_PRESSURE -> {
+                var topology = plant.action(sensor.key().host(), host);
+                yield topology != null ? topology : ControlSettings.Action.OUTLET;
+            }
+            default -> ControlSettings.Action.OUTLET;
+        };
+        var stands = new ControlSettings("", false, sensor.instance(), host, unit, 0, action);
+        return output.equals(ControlOutputs.resolve(stands, sensor, device, column))
+                ? new Pair(tag, sensor, reading, unit, output, device, column, action) : null;
+    }
+
+    /**
+     * A native pair's hold: the simple form's remaining checks in its order, each a refusal (a cadenced output needs no
+     * coupling; a column loop's sensor is a flow or a level), then the engine's law on the settings the pair stands for, with
+     * the sp's value as the target ({@link #INVALID_SETTINGS} where the record refuses it).
+     */
+    private static Scan.Regulated nativeHold(Plant plant, UUID panel, Pair pair, Block.Hold block, Signal pv, Signal sp, double[] cells) {
+        var sensor = pair.sensor();
+        long host = pair.output().host();
+        if (pair.device() == null && pair.column() == 0) {
+            // A drive's pair (brief 8): its law checks the coupling on the regulated casing.
+            if (sensor.physical() == null && pair.unit() == Sensor.Unit.CUBIC_METRE_PER_SECOND && !BuiltInInputs.volumeAvailable(sensor))
+                return Scan.Regulated.refusal(UNIT_UNAVAILABLE, block.out());
+        } else if (pair.column() == 0) {
+            var device = pair.device();
+            boolean onOff = device.control() instanceof FlowControl.ControlValve valve && valve.onOffValve();
+            boolean cadenced = device.stillPot() || device.kind() == TopologyCompiler.Kind.DIVERTER_VALVE || onOff;
+            if (!cadenced && !plant.coupled(sensor.source(), host)) return Scan.Regulated.refusal(NOT_SAME_PROCESS, block.out());
+            if (sensor.physical() == null && pair.unit() == Sensor.Unit.CUBIC_METRE_PER_SECOND && !BuiltInInputs.volumeAvailable(sensor))
+                return Scan.Regulated.refusal(UNIT_UNAVAILABLE, block.out());
+        } else if (sensor.kind() != Sensor.Kind.FLOW && sensor.kind() != Sensor.Kind.LEVEL)
+            return Scan.Regulated.refusal(SELECT_FLOW_OR_LEVEL, block.out());
+        ControlSettings settings;
+        try {
+            settings = new ControlSettings("", true, sensor.instance(), host, pair.unit(), sp.value(), pair.action());
+        } catch (IllegalArgumentException refused) {
+            return Scan.Regulated.refusal(INVALID_SETTINGS, block.out());
+        }
+        return plant.nativeLaw(key(panel, block.id()), settings, sensor, pair.reading(), pair.output(), pair.column())
+                .hold(block, pv, sp, cells);
+    }
+
+    /** Tag {@code tag} in dimension {@code asked}, as box {@code panel} reads it. */
+    static Signal read(Plant plant, UUID panel, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings,
+                               UUID tag, Dimension asked) {
+        var input = sensors.get(tag);
+        if (input == null || !plant.wired(panel, input.key().host())) return Signal.bad(asked);
+        var reading = readings.get(tag);
+        if (reading == null || reading.availability() != Instrument.Availability.AVAILABLE) return Signal.bad(asked);
+        var unit = unit(reading, asked);
+        if (unit == null) return Signal.bad(asked);
+        double value = unit == reading.unit() ? reading.value() : reading.secondary();
+        return asked == Dimension.STATE ? Signal.state(value >= 1) : Signal.of(value, asked);
+    }
+
+    /** The unit of {@code reading} that gives dimension {@code asked}: its own, its secondary one, or for a plain number its own. */
+    static Sensor.Unit unit(Sensor.Reading reading, Dimension asked) {
+        if (ControlTemplates.dimension(reading.unit()) == asked) return reading.unit();
+        var secondary = reading.secondaryUnit().orElse(null);
+        if (secondary != null && ControlTemplates.dimension(secondary) == asked) return secondary;
+        return asked == Dimension.NUMBER && ControlTemplates.dimension(reading.unit()).numeric() ? reading.unit() : null;
+    }
+
+    /**
+     * The write of {@code value} to open handle {@code output}; null where it is refused (a valve's target below 0 or not finite).
+     * A held hand value (brief 15) is written by this one rule too.
+     */
+    static HandleWrite write(Plant plant, ControlOutput output, double value, Dimension dimension, UUID identity, long revision) {
+        var kind = output.kind();
+        boolean valve = kind == ControlOutput.Kind.VALVE_MASS_FLOW || kind == ControlOutput.Kind.VALVE_VOLUME_FLOW
+                || kind == ControlOutput.Kind.VALVE_PRESSURE;
+        if (valve && !(value >= 0 && Double.isFinite(value))) return null;
+        try {
+            long host = output.host();
+            return ControlLaw.write(output, value, dimension, plant.device(host), identity, revision, plant.columnLoop(host)).write();
+        } catch (IllegalArgumentException refused) {
+            return null;
+        }
+    }
+
+    /** Puts handle {@code output}'s plan in force again into {@code writes}; whether there was one. */
+    private static boolean putAgain(Plant plant, ControlOutput output, Map<ControlOutput, HandleWrite> writes) {
+        var put = plant.inForce(output);
+        if (put == null) return false;
+        writes.put(put.key(), put.write());
+        return true;
+    }
+}

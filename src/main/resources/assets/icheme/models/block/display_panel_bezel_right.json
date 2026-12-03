@@ -1,0 +1,28 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "icheme:block/pump_casting",
+    "case": "icheme:block/pump_casting",
+    "metal": "icheme:block/equipment_steelwork",
+    "glass": "icheme:block/display_panel_glass",
+    "rear": "icheme:block/display_panel_rear",
+    "hatch": "icheme:block/display_panel_hatch",
+    "trim": "icheme:block/display_panel_trim",
+    "lamp": "icheme:block/display_panel_lamp",
+    "rail": "icheme:block/display_panel_rail"
+  },
+  "elements": [
+    {
+      "name": "trim, the viewer's right edge",
+      "from": [0.0, 0.0, 11.0],
+      "to": [0.5, 16.0, 12.0],
+      "faces": {
+        "north": { "uv": [0.0, 0.0, 0.5, 16.0], "texture": "#trim" },
+        "east": { "uv": [0.0, 0.0, 1.0, 16.0], "texture": "#trim" },
+        "west": { "uv": [0.0, 0.0, 1.0, 16.0], "texture": "#trim" },
+        "up": { "uv": [0.0, 0.0, 0.5, 1.0], "texture": "#trim" },
+        "down": { "uv": [0.0, 0.0, 0.5, 1.0], "texture": "#trim" }
+      }
+    }
+  ]
+}

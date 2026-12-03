@@ -267,7 +267,10 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         PLUNGER_PUMP,
         // An electric desalter (batch 2026-11-16-solute-reaction-system, WP6): a lying vessel full of liquid on saddles, a
         // transformer on its crown; a fluid reservoir with an oil and a brine outlet, drawn by its design.
-        DESALTER;
+        DESALTER,
+        // An electrical substation (batch 2026-12-01-control-system, plan section 10): a switchgear kiosk, a power
+        // transformer and an energy buffer in one yard; no process fluid.
+        SUBSTATION;
 
         /** A fluid converter (batch 2026-11-12-fluid-conversion): the liquid one or the gas one. */
         public boolean converter() { return this == FLUID_CONVERTER || this == GAS_CONVERTER; }
