@@ -226,4 +226,4 @@ The laws' facts are a heat unit's registration facts; their slice inputs and the
 - The air is a constant 25 °C (no weather, biome or altitude).
 - The curve's extension past its end knots raises no notice: the property models' own data-range notices do.
 
-**Snapshot:** `ab6327a21`, 2026-11-28.
+**Snapshot:** `c13ed3c79`, 2026-12-03.
