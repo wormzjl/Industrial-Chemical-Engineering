@@ -39,6 +39,10 @@ public final class ControlPrototypes {
         var jar = Path.of(args.length > 2 ? args[2] : "build/moddev/artifacts/neoforge-21.1.219-client-extra-aka-minecraft-resources.jar");
         HeatDiagramRender.font = Files.exists(jar) ? HeatDiagramRender.GameFont.load(jar) : null;
 
+        if (System.getProperty("only", "").equals("templates")) {
+            ControlPageSheets.templateSheets(out);
+            return;
+        }
         if (System.getProperty("only", "").equals("trends")) {
             trends(out);
             return;

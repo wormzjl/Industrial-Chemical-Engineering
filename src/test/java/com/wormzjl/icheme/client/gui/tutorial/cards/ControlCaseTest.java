@@ -138,9 +138,9 @@ class ControlCaseTest {
     @Test
     void theCompensatedSetPointFollowsThePressure() {
         var card = new ControlCase(ControlCase.COMPENSATED);
-        assertEquals(380.0, value(card, 0, "line"), 1e-9, "T = 380 K at the base pressure");
+        assertEquals(353.15, value(card, 0, "line"), 1e-9, "T = 353.15 K (80 °C) at the base pressure");
         assertEquals(4.0, handle(card, 0, ControlCase.FV_0005), 1e-9);
-        assertEquals(380.6, value(card, 1, "line"), 1e-9, "3e-5 K/Pa over 20 kPa: 0.6 K more");
+        assertEquals(353.75, value(card, 1, "line"), 1e-9, "3e-5 K/Pa over 20 kPa: 0.6 K more");
         assertEquals(3.7, handle(card, 1, ControlCase.FV_0005), 1e-9);
     }
 

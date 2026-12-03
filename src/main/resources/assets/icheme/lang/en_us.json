@@ -5623,7 +5623,7 @@
   "tutorial.icheme.tour.substation.overview.2": "Readings shows the stored energy, the charge and the power, which is positive when the substation gives power to the circuit.",
   "tutorial.icheme.tour.substation.overview.3": "The display shows an alarm, or whether the substation is charging, discharging or idle.",
   "tutorial.icheme.tour.control.loop.1": "This page sets one control loop: it reads a sensor and moves a device to hold the value you set.",
-  "tutorial.icheme.tour.control.loop.2": "On lets the loop work and Off stops it; then press Apply.",
+  "tutorial.icheme.tour.control.loop.2": "Auto lets the loop write its output to hold the value you set, and Hand leaves the output where it stands; then press Apply.",
   "tutorial.icheme.tour.control.loop.3": "Type the value the loop should hold, then press Apply.",
   "tutorial.icheme.tour.control.loop.4": "Select sensor ID lists the sensors on the data cable; pick the one the loop reads.",
   "tutorial.icheme.tour.control.loop.5": "Select device ID lists the devices on the data cable; pick the one the loop moves.",
