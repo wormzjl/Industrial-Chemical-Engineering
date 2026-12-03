@@ -1043,7 +1043,7 @@ public final class FluidNetwork {
                 }
                 else if(heat.controllable()&&controls.heat!=null) {
                     var c=controls.heat;
-                    if(heat.physicalBypassOnly()&&(c.mode()==HeatUnit.Mode.OUTLET_TEMPERATURE||c.mode()==HeatUnit.Mode.DUTY))
+                    if(heat.physicalBypassOnly()&&c.mode()==HeatUnit.Mode.OUTLET_TEMPERATURE)
                         throw new IllegalArgumentException("Operate the installed bypass through Thermal trim.");
                     if(c.mode()==HeatUnit.Mode.FIRING)throw new IllegalArgumentException("Only a fired heater's coil fires to a set point.");
                     if(c.mode()==HeatUnit.Mode.OUTLET_TEMPERATURE)world.model().domain().requireInputTemperature(c.target());

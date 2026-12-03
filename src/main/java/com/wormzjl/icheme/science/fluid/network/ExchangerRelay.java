@@ -137,7 +137,7 @@ public final class ExchangerRelay {
      * {@code s = (h_target - h_b) / (h_p - h_b)}, clamped to [0, 1]: {@code HIGHEST} where the target lies past what the passage
      * delivers, {@code LOWEST} where it lies past the bypass. The target: an outlet temperature's enthalpy on the feed's
      * {@code product} curve at the mixer's pressure (the plateau's liquid end on a cooled side, its vapour end on a heated one,
-     * as {@link HeatControl#setting}); a duty's {@code h_b + Q / feed} in the passage's direction; the manual share in manual.
+     * as {@link HeatControl#setting}); the manual share in manual.
      * On a cooled side the low limit then holds the mix at its enthalpy at most ({@code LOW_LIMIT}), in every mode. The legs
      * within {@link #MIXING_FLOOR} of each other (no heat, no flow, a stopped partner): the share stands, {@code previous}
      * (the manual one in manual).
@@ -147,8 +147,7 @@ public final class ExchangerRelay {
         if(!(Math.abs(span)>=MIXING_FLOOR))return new Mixing(control.target()==HeatControl.Target.MANUAL?control.manual():previous,HeatControl.Limit.NONE);
         double share=control.manual();var limit=HeatControl.Limit.NONE;
         if(control.target()!=HeatControl.Target.MANUAL) {
-            double target=control.target()==HeatControl.Target.DUTY?bypass+Math.signum(span)*control.value()/feed
-                    :span<0?product.lowestEnthalpyAt(control.value()):product.enthalpyAt(control.value());
+            double target=span<0?product.lowestEnthalpyAt(control.value()):product.enthalpyAt(control.value());
             double raw=(target-bypass)/span;
             share=Math.clamp(raw,0,1);limit=raw>1?HeatControl.Limit.HIGHEST:raw<0?HeatControl.Limit.LOWEST:HeatControl.Limit.NONE;
         }

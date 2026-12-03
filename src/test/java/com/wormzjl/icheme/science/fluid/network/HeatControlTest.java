@@ -18,7 +18,7 @@ class HeatControlTest {
     private static double mixed(DoubleUnaryOperator heat,double inlet,HeatControl.Setting setting){return inlet+heat.applyAsDouble(setting.effort());}
 
     /** Plan section 6: the bypass share whose mixed outlet meets the target, else the actuator at the end it stops at. */
-    @Test void theBypassMeetsAnOutletOrADutyAndStopsAtItsEnds() {
+    @Test void theBypassMeetsAnOutletAndStopsAtItsEnds() {
         var curve=liquid();double inlet=h(400);var heat=bypassed(curve,inlet,300);
         var held=outlet(350,0).setting(heat,curve,inlet,1,0);
         assertEquals(HeatControl.Limit.NONE,held.limit());
@@ -28,9 +28,6 @@ class HeatControlTest {
         assertEquals(1,short_.effort());assertEquals(HeatControl.Limit.HIGHEST,short_.limit());
         var wrong=outlet(410,0).setting(heat,curve,inlet,1,.3);
         assertEquals(0,wrong.effort());assertEquals(HeatControl.Limit.LOWEST,wrong.limit(),"a set point above a cooled stream's inlet opens the bypass");
-        var duty=new HeatControl(HeatControl.Target.DUTY,100_000,0,1).setting(heat,curve,inlet,1,0);
-        assertEquals(-100_000,heat.applyAsDouble(duty.effort()),1e-4,"the heat moved, whichever way");
-        assertEquals(HeatControl.Limit.HIGHEST,new HeatControl(HeatControl.Target.DUTY,1e6,0,1).setting(heat,curve,inlet,1,0).limit(),"367 kW at most");
         var still=outlet(350,0).setting(heat,curve,inlet,0,.4);
         assertEquals(.4,still.effort(),"without flow the bypass stands");
         assertEquals(.7,new HeatControl(HeatControl.Target.MANUAL,0,0,.7).setting(heat,curve,inlet,1,.4).effort(),"manual holds the player's share");
@@ -50,12 +47,13 @@ class HeatControlTest {
         var warmed=outlet(330,340).setting(up,curve,heated,1,0);
         assertEquals(h(330),mixed(up,heated,warmed),1e-6,"a heated outlet has no low limit");
     }
-    /** An actuator whose lowest effort still moves heat: a duty below that takes the lowest effort, short of it. */
+    /** An actuator whose lowest effort still moves heat: an outlet that asks less cooling takes the lowest effort, short of it. */
     @Test void naturalDraughtIsTheLeastAFanControllerMoves() {
         var curve=liquid();DoubleUnaryOperator fans=u->-(100_000+300_000*u);
-        var least=new HeatControl(HeatControl.Target.DUTY,50_000,0,1).setting(fans,curve,h(360),1,.5);
+        // 1 kg/s from 360 K: 347.5 K asks 50 kW, under natural draught's 100 kW; 297.5 K asks 250 kW, the fans at half speed.
+        var least=outlet(347.5,0).setting(fans,curve,h(360),1,.5);
         assertEquals(0,least.effort());assertEquals(HeatControl.Limit.LOWEST,least.limit());
-        var mid=new HeatControl(HeatControl.Target.DUTY,250_000,0,1).setting(fans,curve,h(360),1,.5);
+        var mid=outlet(297.5,0).setting(fans,curve,h(360),1,.5);
         assertEquals(.5,mid.effort(),1e-9);assertEquals(HeatControl.Limit.NONE,mid.limit());
     }
     /** Plan section 6: a set point at a pure stream's saturation temperature names the plateau's liquid end when the side

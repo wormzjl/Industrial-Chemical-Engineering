@@ -26,7 +26,7 @@ class ExchangerOverviewTest {
 
     @Test
     void automaticTrimStaysOnTheFittedSideWhenInspectingTheOtherPassage() {
-        var trim = new ExchangerOverview.Trim(Side.SHELL, true, true, Mode.OUTLET_TEMPERATURE, 1.08, .18, .55, null, null);
+        var trim = new ExchangerOverview.Trim(Side.SHELL, true, true, 1.08, .18, .55, null, null);
         var rows = rows(RUNNING, trim, KEYS);
         // Individual sections (owner, 2026-12-01): Tube, Shell and the fitted side's bypass; Corrosion last.
         assertEquals(List.of("overview.exchanger.trim", "overview.exchanger.tube", "overview.exchanger.shell", "overview.exchanger.shell_bypass",
@@ -37,11 +37,9 @@ class ExchangerOverviewTest {
         assertTrue(selector.on().latched());
         assertEquals("trim:manual", selector.target().key());
         assertEquals(new Column.Gap(4), controls.get(1));
-        var modes = assertInstanceOf(Column.Buttons.class, controls.get(2)).buttons();
-        assertEquals(List.of("trim:outlet_temperature", "trim:duty"), modes.stream().map(Column.Button::key).toList());
-        assertTrue(modes.getFirst().latched());
-        assertEquals(new Column.Gap(2), controls.get(3));
-        var target = assertInstanceOf(Column.Field.class, controls.get(4));
+        // Automatic holds the outlet temperature: no mode buttons (owner, 2026-12-03, the duty mode removed).
+        assertEquals(3, controls.size());
+        var target = assertInstanceOf(Column.Field.class, controls.get(2));
         assertEquals("trimTemperature", target.key());
         assertEquals("overview.exchanger.shell_temperature", target.label());
 
@@ -67,7 +65,7 @@ class ExchangerOverviewTest {
 
     @Test
     void manualReaderAndMissingHardwareKeepTheirOwnControlsAndAcceptedReadings() {
-        var trim = new ExchangerOverview.Trim(Side.TUBE, false, false, Mode.OFF, 0.0, null, null, "Dry", null);
+        var trim = new ExchangerOverview.Trim(Side.TUBE, false, false, 0.0, null, null, "Dry", null);
         var rows = rows(WAITING, trim, KEYS);
         var controls = group(rows, 0);
         var selector = assertInstanceOf(Column.Selector.class, controls.getFirst());
@@ -93,9 +91,9 @@ class ExchangerOverviewTest {
     void englishPlatesAndSlotsFitAtEveryOverviewWidth() {
         var texts = new HeatControlColumnTest.Recording();
         var cases = List.of(rows(WAITING, null, texts),
-                rows(WAITING, new ExchangerOverview.Trim(Side.TUBE, true, false, Mode.OFF, null, null, null, null, null), texts),
-                rows(RUNNING, new ExchangerOverview.Trim(Side.SHELL, false, true, Mode.DUTY, 1.08, .18, 1.0, null, 0.0), texts),
-                rows(RUNNING, new ExchangerOverview.Trim(Side.TUBE, true, true, Mode.OUTLET_TEMPERATURE, 1.08, .18, .55, null, .7), texts));
+                rows(WAITING, new ExchangerOverview.Trim(Side.TUBE, true, false, null, null, null, null, null), texts),
+                rows(RUNNING, new ExchangerOverview.Trim(Side.SHELL, false, true, 1.08, .18, 1.0, null, 0.0), texts),
+                rows(RUNNING, new ExchangerOverview.Trim(Side.TUBE, true, true, 1.08, .18, .55, null, .7), texts));
         for (int width = 300; width <= 790; width += 7) {
             var layout = ExchangerOverview.layout(width, 254);
             assertEquals(layout.compact(), layout.readings().equals(layout.figure()));
@@ -163,7 +161,7 @@ class ExchangerOverviewTest {
 
     @Test
     void pairedTrimPresentsBothActualValvePositionsAndTheirSeparateHoverTargets() {
-        var trim = new ExchangerOverview.Trim(Side.SHELL, true, true, Mode.OUTLET_TEMPERATURE, 1.08, .18, .55, null, .7);
+        var trim = new ExchangerOverview.Trim(Side.SHELL, true, true, 1.08, .18, .55, null, .7);
         var rows = rows(RUNNING, trim, KEYS);
         assertEquals("70.0", reading(rows, "bypass:cv1").value());
         assertEquals("55.0", reading(rows, "bypass:cv2").value());

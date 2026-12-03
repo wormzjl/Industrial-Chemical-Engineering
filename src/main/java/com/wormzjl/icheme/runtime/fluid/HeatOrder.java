@@ -7,7 +7,7 @@ import java.util.Objects;
 /**
  * A controller's order to a heat side (control system brief 9): a slice input, as a valve's planned law is, never saved. It
  * goes when its controller stops, and the side's own control acts again. {@code target} what it holds: the outlet's
- * temperature ({@code value} K, above 0), the duty ({@code value} W, the heat moved whichever way, 0 or more) or nothing, the
+ * temperature ({@code value} K, above 0) or nothing, the
  * effort held as a manual setting ({@link HeatControl.Target#MANUAL}: {@code value} 0 to 1, 1 the most heat).
  */
 public record HeatOrder(HeatControl.Target target, double value) {
@@ -15,7 +15,6 @@ public record HeatOrder(HeatControl.Target target, double value) {
         Objects.requireNonNull(target);
         if (!Double.isFinite(value) || switch (target) {
             case OUTLET_TEMPERATURE -> !(value > 0);
-            case DUTY -> value < 0;
             case MANUAL -> value < 0 || value > 1;
         }) throw new IllegalArgumentException("Invalid heat order " + value + " for " + target);
     }

@@ -101,7 +101,7 @@ class FluidCheckpointCodecTest {
                 .withConductance(new com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Conductance(12_345.5,23_456.25));
         // State format 52 (batch 2026-11-16-fouling-corrosion, WP5): the cooler's tubes behind a deposit, so its process films
         // are not the default ones and must come back as saved.
-        var cooled=new AirCooled(90,com.wormzjl.icheme.science.equipment.HeatSides.AIR.fouled(.0012),.4,new HeatControl(HeatControl.Target.DUTY,5e5,0,1),HeatControl.Limit.LOWEST);
+        var cooled=new AirCooled(90,com.wormzjl.icheme.science.equipment.HeatSides.AIR.fouled(.0012),.4,new HeatControl(HeatControl.Target.MANUAL,0,0,1),HeatControl.Limit.LOWEST);
         var pool=new Pool(PhysicalFluidTopology.sideIdentity(21),PhysicalFluidTopology.sideIdentity(20),56,.15,.5,new double[]{340,338,336,334,332,330,328,326},12.5,.5);
         var heated=new PassiveNetwork.Reservoir(4,0,charge,PassiveNetwork.NodeKind.RESERVOIR,new PassiveNetwork.Reservoir(4,0,charge).inventory().withPool(pool));
         var graph=new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,0,charge),new PassiveNetwork.Reservoir(2,0,charge),new PassiveNetwork.Reservoir(3,0,charge),heated),

@@ -142,7 +142,7 @@ class HeatDiagramTest {
         keys.add(HeatDiagram.KEY + "air");
         // A heat side's control texts (its Overview, HeatControlColumn): sides, groups, the switch, targets, actuators, fields, effort, notes, status words.
         for (var k : List.of("heat_side.tube", "heat_side.shell", "heat_side.convection", "heat_side.radiant", "heat_side.kettle_tube",
-                "heat_side.pool", "heat_side.hint", "heat_field.outlet", "heat_field.duty", "heat_field.ratio", "heat_field.bypass", "heat_field.low_limit",
+                "heat_side.pool", "heat_side.hint", "heat_field.outlet", "heat_field.ratio", "heat_field.bypass", "heat_field.low_limit",
                 "heat_field.low_limit.hint", "heat_field.off", "heat_group.lines.hint", "pool_note", "reader_note",
                 "heat_status.manual", "heat_status.holding", "heat_status.short", "heat_status.low_limit", "heat_status.ratio", "heat_status.ratio_waiting",
                 "heat_status.firing", "heat_status.firing_short","heat_status.burners_out", "heat_status.boiling", "status_base.steady",
@@ -151,7 +151,7 @@ class HeatDiagramTest {
                 "heat_group.manual", "heat_group.lines", "heat_switch.off", "heat_switch.on", "heat_switch.off.hint", "heat_switch.on.hint", "heat_switch.burners_off.hint",
                 "heat_switch.burners_on.hint", "heat_switch.fans_off.hint", "heat_switch.fans_on.hint"))
             keys.add("gui.icheme.fluid." + k);
-        for (var m : List.of("outlet_temperature", "duty", "ratio", "fan_speed")) {
+        for (var m : List.of("outlet_temperature", "ratio")) {
             keys.add("gui.icheme.fluid.heat_target." + m);
             keys.add("gui.icheme.fluid.heat_target." + m + ".hint");
         }

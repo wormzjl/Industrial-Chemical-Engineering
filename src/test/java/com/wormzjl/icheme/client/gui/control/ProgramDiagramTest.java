@@ -198,6 +198,32 @@ class ProgramDiagramTest {
             }
     }
 
+    /**
+     * Every template's every output wire shows its value in the well at 464 by 254 (the painter drops a label it cannot place clear
+     * of the blocks): at zoom 1, the view's own and the most a fit takes, and at the fitted zoom where that draws texts
+     * ({@link FlowsheetPainter#MIN_FONT}; a template of three or four rows fits the 88 px well below it and draws none).
+     */
+    @Test
+    void everyTemplatesOutputWiresShowTheirValuesAt464() {
+        var glass = new Rect(11, 77, 442, 88);
+        var all = drafts();
+        for (int i = 0; i < ProgramTemplates.Template.values().length; i++) {
+            var d = all.get(i);
+            var diagram = diagram(d, d);
+            var view = new ProgramView();
+            view.layout(glass);
+            view.fit(diagram.bounds());
+            var outputs = new java.util.HashSet<String>();
+            for (var w : d.wires()) outputs.add(w.from() + ":" + w.out());
+            var frames = new ArrayList<ProgramDiagram.Frame>(List.of(new ProgramDiagram.Frame(glass.x(), glass.y(), 1)));
+            if (view.zoom() >= FlowsheetPainter.MIN_FONT) frames.add(view.frame());
+            for (var f : frames) {
+                var placed = diagram.values(new FlowsheetPainter(new Texts(), f.ox(), f.oy(), f.zoom(), 1), f);
+                assertEquals(outputs.size(), placed.size(), ProgramTemplates.Template.values()[i] + ": a value on every output's wire, zoom " + f.zoom());
+            }
+        }
+    }
+
     @Test
     void aWiresValueNeverCoversABlock() {
         for (var d : drafts()) {

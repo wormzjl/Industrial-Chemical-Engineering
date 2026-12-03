@@ -313,21 +313,22 @@ class ExchangerCouplingTest {
         assertKettleLedger(rig,"boiling");
     }
     /**
-     * The kettle's natural mode (plan section 6): a duty set point on its tubes, held by their bypass (the heating medium that
-     * leaves without crossing the bundle); the boil-up follows the duty. An empty shell takes no heat: the tubes pass their
-     * water through unchanged.
+     * The kettle's tubes on an outlet temperature (plan section 6), held by their bypass (the heating medium that leaves without
+     * crossing the bundle): the mixed outlet at 120 °C, the pool takes the tubes' duty and the boil-up follows it. An empty shell
+     * takes no heat: the tubes pass their water through unchanged.
      */
-    @Test void aKettlesDutyIsHeldByItsTubesBypassAndAnEmptyShellTakesNone() {
-        var rig=kettle(.9,new HeatUnit.Control(HeatUnit.Mode.DUTY,1e6,0,0));
+    @Test void aKettlesOutletIsHeldByItsTubesBypassAndAnEmptyShellTakesNone() {
+        var rig=kettle(.9,new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE,393.15,0,0));
         rig.run(60);
         var shell=boiling(rig.island(rig.coldIsland));var tubes=seen(rig.island(rig.hotIsland),KETTLE_TUBES);
         double lambda=latent(shell.contents.temperature(),shell.contents.pressure());
-        System.out.printf(Locale.ROOT,"kettle at 1 MW: bypass %.3f, tubes %.1f kW, pool %.1f kW, boil-up %.4f kg/s (Q/lambda %.4f)%n",tubes.law.bypass(),duty(tubes)/1e3,shell.heat/1e3,shell.vapour,1e6/lambda);
-        assertTrue(tubes.law.bypass()>0&&tubes.law.bypass()<1,"the bypass holds the duty: "+tubes.law.bypass());
-        assertEquals(1e6,duty(tubes),.01e6,"the tubes give 1 MW");
-        assertEquals(1e6,shell.heat,.02e6,"the pool takes 1 MW");
-        assertEquals(1e6/lambda,shell.vapour,.02*1e6/lambda,"the boil-up follows the duty");
-        assertKettleLedger(rig,"at 1 MW");
+        double q=duty(tubes);
+        System.out.printf(Locale.ROOT,"kettle at a 120 C outlet: bypass %.3f, outlet %.2f K, tubes %.1f kW, pool %.1f kW, boil-up %.4f kg/s (Q/lambda %.4f)%n",tubes.law.bypass(),tubes.out.temperature(),q/1e3,shell.heat/1e3,shell.vapour,q/lambda);
+        assertTrue(tubes.law.bypass()>0&&tubes.law.bypass()<1,"the bypass holds the outlet: "+tubes.law.bypass());
+        assertEquals(393.15,tubes.out.temperature(),.1,"the tubes' mixed outlet at 120 C");
+        assertEquals(q,shell.heat,.02*q,"the pool takes the tubes' duty");
+        assertEquals(q/lambda,shell.vapour,.02*q/lambda,"the boil-up follows the duty");
+        assertKettleLedger(rig,"at a 120 C outlet");
         var dry=kettle(0,HeatUnit.Control.OFF);
         dry.run(20);
         var still=seen(dry.island(dry.hotIsland),KETTLE_TUBES);
@@ -625,7 +626,7 @@ class ExchangerCouplingTest {
      * The heat curves one slice plan asks for and samples ({@link PassiveStepSolver#coupledCurveCalls},
      * {@link PassiveStepSolver#coupledCurveSamples}), printed one line per case: on the paired rig's cold side reading the
      * hot side's stream as the engine reads it ({@link ExchangerCoupling#stream}), a plain coupled side, a paired trim to an
-     * outlet temperature and one to a duty; and both sides of the feed-effluent loop in one graph, each reading the other.
+     * outlet temperature; and both sides of the feed-effluent loop in one graph, each reading the other.
      * A second fresh solver plans the same graph from the same inputs.
      */
     @Test void aSlicePlanCountsTheHeatCurvesItAsksForAndSamples() {
@@ -639,7 +640,6 @@ class ExchangerCouplingTest {
         long side=PhysicalFluidTopology.sideIdentity(COLD);
         var live=new ExchangerRelay.Read(partner,false,0,5,0);
         var outlet=pairedTrim(graph,new HeatControl(HeatControl.Target.OUTLET_TEMPERATURE,310,0,.75));
-        var duty=pairedTrim(graph,new HeatControl(HeatControl.Target.DUTY,2e5,0,.75));
         // Forward flows on the feed, the product, the passage and both valves, so the paired trim is planned.
         double[] flows=new double[graph.pipes().size()];
         for(int i=0;i<graph.pipes().size();i++) {
@@ -653,7 +653,6 @@ class ExchangerCouplingTest {
         flows[graph.pipes().indexOf(pipe(graph,COLD))]=2;
         curves("plain",graph,Map.of(side,live),flows,2,2);
         curves("outlet",graph,Map.of(side,live.withOperation(outlet)),flows,3,3);
-        curves("duty",graph,Map.of(side,live.withOperation(duty)),flows,2,2);
 
         // Both sides of one exchanger in one island, each reading the other's stream from the same graph.
         var devices=new ArrayList<PhysicalFluidTopology.Device>(List.of(plain(1,0,0,0,Kind.GENERATOR),plain(110,1,0,0,Kind.PIPE),
@@ -792,13 +791,13 @@ class ExchangerCouplingTest {
      * The fitted pair holds its target by its legs' energy balance in the step (HEAT_CONTROL_PLAN.md section 10, form A of
      * 2026-11-24, stage 2): the slice plans the share of the feed through the exchanger from the legs' outflows as it starts and
      * which leg regulates, the other standing open so the feed follows the line; in the step the regulating valve holds the
-     * streams arriving at the mixer on the target, {@code sum q_i (h_i − h_T) = 0} (a duty: {@code Q_s = Q}), in place of its mass
+     * streams arriving at the mixer on the target, {@code sum q_i (h_i − h_T) = 0}, in place of its mass
      * target, and its target is read back from the flow it booked. On step 0's station (water both sides, the mixer 2 K under its
      * manual 0.75 value; its junctions sized as in game): steady within 0.01 K over 24 slices with no cycle, no step rejected and
      * the regulating valve's law the same object from slice to slice once settled; after the feed's, its inlet's and the other
      * side's changes, at every slice's end where the regulating valve stands at no stop and no hand-over came in the slice, the
      * mixer's arriving mix within 0.01 K, and where it held its row at every step the mixer within 0.05 K; a feed source 20 % higher
-     * raises the feed 15 % in its slice and settles it to 3 % by slice 6, the bypass shut at HIGHEST in slices 1 and 2; a duty holds its heat to 0.01 % on the same condition; a target out of reach stands at
+     * raises the feed 15 % in its slice and settles it to 3 % by slice 6, the bypass shut at HIGHEST in slices 1 and 2; a target out of reach stands at
      * the stop, reported as the side's limit, with no cycle; at most one hand-over per case; the ledger closes. Printed, not
      * asserted: the set point's change at the start (the mixer follows its own residence time), and the solver's counters at
      * steady against the same plant on manual at the settled share (the mass target).
@@ -838,18 +837,6 @@ class ExchangerCouplingTest {
                     if(s.share()<1-1e-9||s.limit()!=HeatControl.Limit.HIGHEST)failures.add(change.label()+" slice "+k+": share "+s.share()+", limit "+s.limit()+" (the bypass shut at HIGHEST expected)");}
             }
         }
-        // 5: a duty at the settled duty, then the feed's source +20 %: the heat holds to 0.01 % where the valve regulates.
-        var dutyRig=station.reloaded();double settledDuty=sideRate(dutyRig.island(dutyRig.coldIsland),COLD);
-        var duty=new HeatControl(HeatControl.Target.DUTY,settledDuty,0,.75);
-        fittedCase("5 duty settling",dutyRig,duty,r->{},desired,20);
-        var dutySlices=fittedCase("5 duty, feed source +20%",dutyRig,duty,r->r.step(r.coldIsland,3,water(293.15,1.2*150_000)),desired,24);
-        for(int k=1;k<dutySlices.size();k++){var s=dutySlices.get(k);
-            if(s.regulating()&&s.passageRegulates()==dutySlices.get(k-1).passageRegulates()&&Math.abs(s.heat()-settledDuty)>1e-4*settledDuty)
-                failures.add("duty slice "+k+": the heat "+(s.heat()-settledDuty)/settledDuty+" off");}
-        System.out.printf(Locale.ROOT,"FB 5 duty summary: heat at slice 1 %+.5f %%, slice 2 %+.5f %%, worst %.5f %%%n",100*(dutySlices.get(1).heat()-settledDuty)/settledDuty,
-                100*(dutySlices.get(2).heat()-settledDuty)/settledDuty,100*worst(dutySlices,1,s->(s.heat()-settledDuty)/settledDuty));
-        if(!(dutySlices.getLast().feed()>1.05*dutySlices.getFirst().feed()))failures.add("duty: the feed did not rise");
-        assertLedger(dutyRig,0,"duty");
         // 6: a target 10 K past what the whole feed through the exchanger gives.
         var far=station.reloaded();far.coordinator.operations(Map.of(side,pairedTrim(graph,manual(1))));far.run(100);
         double full=temperatureAt(far.island(far.coldIsland),OUTLET_TEE);
