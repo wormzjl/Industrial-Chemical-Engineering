@@ -1325,6 +1325,17 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   52 lines whose English changed (`tools/localization/stale-translations.js`), with work lists and a join script in
   `tmp/control-translate/`. Nothing is committed until `en_us.json` is final (the wall's fixes and the yard may add
   lines); the lines added after this pass get a second, small pass, and the batch gets one translation commit.
+- 2026-12-03, 14:00: the wall thread's fixes for the nine defects of brief 20's review read by the main thread and
+  picked into the batch branch (`7fb938ca1`: defects 1 and 2; `0c9ae1876`: defects 3 to 9; by cherry-pick, so the
+  performance thread gets them without the yard's first version, which the wall thread still reworks). A record
+  whose component is no wall stands on that component's lowest, then leftmost panel; a component holding two or
+  more records moves none and shows TWO WALLS JOINED (a new `WallShapes.State`, saved by name; one new English
+  line). The thread's runs (*read* in its report): 47 classes and 357 tests, then 62 classes and 446 tests, 0
+  failures; `WallShapesTest`'s two-records case now expects no record and no move (it expected the first to move).
+  One case left open by the fix, sent back to the thread as a further commit (a decision of the main thread): in
+  the joined state a record whose origin panel is broken while the parts are still joined stands on an empty cell
+  again; such a record moves to the lowest, then leftmost panel inside its own rectangle that no other record
+  stands on. The picked tree compiles (main, test and GameTest sources); no test ran on the pick.
 
 ## Code areas (to change)
 
