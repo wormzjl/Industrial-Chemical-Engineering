@@ -1211,6 +1211,15 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   `UUID.toString()` go to one unsigned comparator that keeps their order; a column with no plan allocates nothing
   (one early return, no more work on a column's set points). The three threads share the two Gradle slots: each
   counts the running Gradle wrapper clients before an invocation and starts only below two.
+- 2026-12-03, 12:00: decisions of the main thread, open to veto. Brief 20: its hold on the three shared files lifted
+  with care rules (brief 19 not yet merged; the merge resolves any overlap); its Wall page runs the 60 classes its
+  code and `tours.json` reach, the 243 readers of `en_us.json` wait for the final lane. Brief 23: the before and
+  after comparison is structural (statuses, keys, shapes; two runs of one code differ in their numbers, because the
+  engine's solves end on worker threads); `FluidWorldAuthority.viewer()` added so one cadence builds an island's
+  presentation once, not once a host (about 90 % of a cadence's allocation, measured in the yard plant).
+  **Incident:** the Gradle count check I gave matched only `GradleWrapperMain`; a wrapper runs as
+  `-jar gradle-wrapper.jar`, so three Gradle clients ran for about 36 s. The check now uses `jcmd -l` on both forms;
+  all three threads have it.
 
 ## Code areas (to change)
 
