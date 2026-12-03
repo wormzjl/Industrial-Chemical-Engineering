@@ -1614,6 +1614,16 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   missing catch (an exception in a console's snapshot stops the server, where a device page's failure is caught
   for its page in `FluidPresentation`) is left as an option for the owner, not built now. The timed pairs are
   released to the performance thread with the machine alone.
+- 2026-12-03, 19:03: the timed pairs read and merged by the main thread (`12f6d01c7`, documents only), and its
+  decisions (open to the owner's veto). Four of the five claims hold with the machine alone (a large plant's
+  watched Tags page 103.7 to 35.4 ms, its cadence 4.16 to 2.52 ms, decide every island 3.75 to 2.15 ms, the yard's
+  eight watched walls 1.29 to 0.78 ms); the settled cadence's 1.36 to 1.19 ms lies inside the plant's run to run
+  spread and is not claimed. The CHANGELOG's cost line now gives the timed numbers. **The scaling budget is not
+  met on CPU**: the settled cadence costs 1.10 ms at 400 free sensors and 1.65 ms at 4 000 (+51 %, budget 20 %),
+  0.55 ms a cadence of 5 s, about 0.15 µs a free sensor; allocation does not grow (−11 %). The thread's proposal
+  (a cadence walks only the due and the alarmed sensors) is not built: the cost is 0.011 % of a cadence's time at
+  4 000 free sensors, and the cause is a candidate, not measured apart. It stays in `PERFORMANCE_REVIEW.md` for
+  the owner. Not measured: the client side (GPU of the pages and of the display wall), which needs a client run.
 
 ## Code areas (to change)
 
