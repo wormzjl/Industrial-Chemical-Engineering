@@ -26,7 +26,7 @@ Every run that started: no ERROR line and no held network. No IChemE class in an
 - **D4, fixed:** with Moonrise the game stopped at bootstrap. `PlantExplosionMixin`'s `@Redirect`s into `Explosion.explode` failed to apply after Moonrise rewrote that method, and `defaultRequire: 1` made the failure fatal. Lithium replaces the same loop (audit F7). `PlantExplosion` now overrides `explode()` with Minecraft's block ray march over its own terrain view; the mixin is removed. Not yet relaunched with Moonrise in a client.
 - **D2, open, owner choice:** under every shader pack a curved shell lights in one flat step per facet. Read in Iris 1.8.14's jar: with Sodium, `XHFPTerrainVertex.write` computes one face normal per quad from its four corners (`NormalHelper.computeFaceNormalManual`) and writes it for all four vertices. Sodium's chunk vertex carries no model normal. The smooth vertex normals IChemE bakes are therefore lost on chunk geometry under a pack. A shell has `4 ceil(0.75 pi D)` facets (40 for a 4 m drum, a 9 degree step).
 - **D3, open:** under MakeUp UltraFast, IChemE equipment draws dark slate while vanilla blocks look normal. Cause not checked.
-- **D1, open, not a compatibility defect:** the control yard's main display wall is blank in every run, R0 included; the eight pad walls show their programs.
+- **D1, fixed (`9bf8b7fe5`), not a compatibility defect:** the control yard's main display wall was blank in every run, R0 included. The monitoring station waited for the plant's whole start before cabling and writing the wall; it now cables once its sockets bind, whatever the start does.
 
 ## Audit findings against the runs
 
