@@ -169,6 +169,10 @@ public final class ColumnSoakReviewWorld {
             ended[1] = ok;
         }, true);
         ColumnTestWorld.begin(start);
+        // The control yard (brief 21) beside the plant, as the preset builds it after the plant: its station, wall and example pads.
+        var spawn = ColumnTestWorld.spawnPosition(rig.plant);
+        var yard = com.wormzjl.icheme.testworld.ControlYard.build(helper.getLevel(), rig, spawn, spawn.offset(2, 0, 2), () -> ended[0]);
+        IChemE.LOGGER.info("column_soak yard {}", yard == null ? "not built" : "placed shift=" + yard.shift());
         int[] ticks = {0};
         long[] wall = {0};
         PrintWriter[] out = new PrintWriter[6];

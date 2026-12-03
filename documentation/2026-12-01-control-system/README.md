@@ -1524,3 +1524,17 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   running at that speed. Also the main thread's readings of brief 22: the handle `HEAT_DUTY` went with the mode, and
   a fixed fan speed is no longer a setting of the page (a Controller box can still write the fans through
   `HEAT_EFFORT`).
+- 2026-12-03, 15:30: the column test world's start stopped at its drive step (performance thread, fixed at 7356175ef).
+  Expected: a motor's data socket binds at its own structure; its shaft leaves its casing at its shaft end, so that cell
+  is always a shell cell. What the code did: the motor bind loop (`FluidWorldAuthority`, every 100 online ticks) looked
+  for the shell only at the unit's registered position, its structure's origin, the corner of its bounding box; that
+  corner is no shell cell in 1549 of the 2420 shaft shapes (*measured*: every shaft kind, size and heading; a 1400 kW
+  motor facing south or west among them), so the two charge-pump motors (units 1571, 1573) never bound,
+  `chargeDriven()` stayed false and the start timed out at DRIVE. Baseline (*read*, never run there): on `main` since
+  the test world's motors went to FE power (b21c35337, 2026-12-01); the origin-only bind dates from 2260953dd. The fix:
+  one reader, `ShaftParts.shell(level, unit)`, at the unit's first shaft end cell (a shell cell in all 2420 shapes,
+  *measured*, now `ProcessUnitTest.everyShaftMachinesFirstShaftEndIsAShellCell`), used by the motor bind loop and by a
+  unit's machine page (`MachineNetwork.openUnit`, which read the structure at the origin for its reach and its
+  Datasheet button). The registered position stays the unit's identity; no saved field changes. A world GameTest,
+  `DriveControlGameTests.aMotorWithNoCellAtItsOriginBindsItsDataSocket`, compiled; the lane runs it. Picks: 43
+  classes, 418 tests, all pass; 177 classes picked only through `FluidWorldAuthority` are left to the final lane.
