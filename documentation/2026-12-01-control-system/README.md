@@ -1241,6 +1241,16 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   page's templates drop wire values for want of room, as the cards did; the cards' temperatures, chosen in kelvin,
   read 76.85 °C.
 
+- 2026-12-03: brief 20, the display wall, built on `claude/control-wall-346bad` (Opus high, its own worktree), steps 1 to 8 in order 1, 3, 2, 4, 6, 5, 7, 8 (step 2 needs step 3's fact): `WallShapes` (`03b307c12`); the fact `wall`, `WallEdit`, `icheme-33` (`c2621827d`); the block, item, block entity, stand-in model and the wall rules at a placement and a removal (`c1204d03b`); `WallPainter` and sheet 20 (`e28d66281`); `WallFeed`, `WallWatch`, `WallDisplay` (`093c61de2`); the Wall tab and its tour (`c7d072062`); the world drawing, the look line and `WallOpen` (`b9b9c562b`, compile only); the documents. Each step's picks pass; the readers of `en_us.json` (243 at step 5, 247 at step 7) left to the final lane on the main thread's decision. Brief 19 merged into this branch at the batch branch's 096563643, compile only.
+- 2026-12-03, 12:43: brief 20 merged into the batch branch. Its tree is the one the thread compiled after it merged
+  brief 19 (`dcaa69c1d`: main, test and GameTest sources); no test ran on the merge. Looked at by the main thread: the
+  27 wall sheets (three layouts, four sizes, alarm states, hit lists) and the Wall page's eight sheets. A review of
+  the diff by a subagent (Opus high: saves, packet handlers, the multiblock's rules, the client drawing, leaks) is
+  running; its findings go to the wall thread with brief 21. Decisions of the main thread, open to veto: brief 22's
+  review rig (`HeatExchangerReviewWorld`'s kettle tubes) holds a 120 °C outlet in place of a 0.5 MW duty; a new air
+  cooler is off with its fans at full speed and its page offers On with a 40 °C outlet draft; briefs 22 and 23 leave
+  the classes picked only for `en_us.json` or for `FluidWorldAuthority`'s class file to the final lane.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -1249,6 +1259,8 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - A new equipment kind (substation) and a new sensor item (composition).
 
 ## Open items
+
+- The display wall (brief 20): nothing run in a world or a client; the world drawing (`DisplayWallTextures`, `DisplayWallRenderer`), the look line and the right-click are compiled only. *Candidate*: the target's picture stands upright with its top at v = 1; `RenderType.text` draws it unshaded at full bright; the draw at `RenderFrameEvent.Pre` survives a shader pack. Not run: the readers of `en_us.json` (243 at step 5, 247 at step 7), the GameTest `DisplayWallGameTests`, the campaign. Open to veto: layout B's callouts placed by the painter's own search (not `PlantOverlay.place`); the blink's off phase draws an unacknowledged bubble or readout as acknowledged (the alarm rows stay); a right-click on the alarm line opens the Flowsheet page with nothing picked; `control_wall_open` taken into `icheme-33`; the state word of a group that forms no wall on its lower-left panel; TOO SMALL a word this build added.
 
 - Set points as handles (brief 17, merged into the batch branch 2026-12-03, compile only): nothing run in a world or a client; no test on a
   merged tree. *Candidate*: no solve or table hangs on a converter's or a desalter's set points. Not checked: a

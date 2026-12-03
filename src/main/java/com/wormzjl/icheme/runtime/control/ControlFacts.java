@@ -41,7 +41,8 @@ public final class ControlFacts extends SavedData {
             ProgramFacts program,
             long host,
             List<UUID> trends,
-            Map<String, Place> places) {
+            Map<String, Place> places,
+            WallFacts wall) {
         private static final Set<String> FIELDS = Set.of("id", "dimension", "position", "dcs", "revision", "settings");
         /** The most readings a console plots (brief 11). */
         public static final int TRENDS = 8;
@@ -73,8 +74,36 @@ public final class ControlFacts extends SavedData {
                     || !dcs && !places.isEmpty()
                     || places.size() > PLACES
                     || places.entrySet().stream().anyMatch(e -> e.getKey().isBlank() || e.getKey().length() > KEY_LENGTH || e.getValue() == null
-                            || Math.abs(e.getValue().x()) > REACH || Math.abs(e.getValue().y()) > REACH))
+                            || Math.abs(e.getValue().x()) > REACH || Math.abs(e.getValue().y()) > REACH)
+                    // A display wall (brief 20) is a console of its own: no box, no built-in controller.
+                    || wall != null && (!dcs || host != 0))
                 throw new IllegalArgumentException("Invalid control panel");
+        }
+
+        /** A panel that is no display wall. */
+        public Panel(UUID id, String dimension, BlockPos position, boolean dcs, long revision, ControlSettings settings, ProgramFacts program, long host,
+                     List<UUID> trends, Map<String, Place> places) {
+            this(id, dimension, position, dcs, revision, settings, program, host, trends, places, null);
+        }
+
+        /** A new display wall's record (brief 20): a console at its origin {@code origin} with the wall's facts. */
+        public static Panel wall(UUID id, String dimension, BlockPos origin, WallFacts wall) {
+            return new Panel(id, dimension, origin, true, 0, ControlSettings.EMPTY, null, 0, List.of(), Map.of(), Objects.requireNonNull(wall));
+        }
+
+        /** Whether it is a display wall (brief 20). */
+        public boolean isWall() {
+            return wall != null;
+        }
+
+        /** This display wall moved to origin {@code origin} with facts {@code next} (its shape followed its panels), one revision on. */
+        public Panel moved(BlockPos origin, WallFacts next) {
+            return new Panel(id, dimension, origin, dcs, Math.addExact(revision, 1), settings, program, host, trends, places, Objects.requireNonNull(next));
+        }
+
+        /** This display wall with facts {@code next} at the same revision: the caller's edit counts the revision ({@code ControlService.Intent}). */
+        public Panel withWall(WallFacts next) {
+            return new Panel(id, dimension, position, dcs, revision, settings, program, host, trends, places, Objects.requireNonNull(next));
         }
 
         /** A panel with no tile places. */
@@ -132,7 +161,7 @@ public final class ControlFacts extends SavedData {
 
         /** This panel with settings, program, chosen readings and tile places {@code nextPlaces}, one revision on. */
         public Panel edit(ControlSettings next, ProgramFacts nextProgram, List<UUID> nextTrends, Map<String, Place> nextPlaces) {
-            return new Panel(id, dimension, position, dcs, Math.addExact(revision, 1), next, nextProgram, host, nextTrends, nextPlaces);
+            return new Panel(id, dimension, position, dcs, Math.addExact(revision, 1), next, nextProgram, host, nextTrends, nextPlaces, wall);
         }
 
         /**
@@ -177,12 +206,14 @@ public final class ControlFacts extends SavedData {
                 }
                 t.put("places", list);
             }
+            if (wall != null) t.put("wall", wall.save());
             return t;
         }
 
         /**
          * A panel's saved tag; {@code program}, {@code host}, {@code trends} (brief 11: a console's chosen readings, absent for
-         * none), {@code places} (brief 13: a console's tile places, oldest first, absent for none) and {@code cells} (read by
+         * none), {@code places} (brief 13: a console's tile places, oldest first, absent for none), {@code wall} (brief 20: a
+         * display wall's facts, {@link WallFacts}, absent on every other panel) and {@code cells} (read by
          * {@link ControlFacts#load}) are its only optional keys.
          */
         public static Panel load(CompoundTag t) {
@@ -192,6 +223,7 @@ public final class ControlFacts extends SavedData {
             keys.remove("trends");
             keys.remove("places");
             keys.remove("cells");
+            keys.remove("wall");
             if (!keys.equals(FIELDS)
                     || !t.hasUUID("id")
                     || !t.contains("dimension", 8)
@@ -203,7 +235,8 @@ public final class ControlFacts extends SavedData {
                     || t.contains("host") && !t.contains("host", 4)
                     || t.contains("trends") && !t.contains("trends", 9)
                     || t.contains("places") && !t.contains("places", 9)
-                    || t.contains("cells") && !t.contains("cells", 9))
+                    || t.contains("cells") && !t.contains("cells", 9)
+                    || t.contains("wall") && !t.contains("wall", 10))
                 throw new IllegalArgumentException("Damaged control panel facts");
             return new Panel(
                     t.getUUID("id"),
@@ -215,7 +248,8 @@ public final class ControlFacts extends SavedData {
                     t.contains("program") ? ProgramFacts.load(t.getCompound("program")) : null,
                     t.getLong("host"),
                     loadTrends(t),
-                    loadPlaces(t));
+                    loadPlaces(t),
+                    t.contains("wall") ? WallFacts.load(t.getCompound("wall")) : null);
         }
 
         /** A console's tile places: absent for none; saved only where not empty, so an empty or mistyped list is damage. */
@@ -372,11 +406,32 @@ public final class ControlFacts extends SavedData {
         return true;
     }
 
-    /** The controllers and consoles whose position is in chunk {@code chunk} of {@code dimension} (a scan). */
+    /**
+     * The controllers and consoles whose position is in chunk {@code chunk} of {@code dimension} (a scan); a display wall
+     * (brief 20) where any panel of its rectangle is.
+     */
     public List<UUID> panelsIn(String dimension, long chunk) {
         var out = new ArrayList<UUID>();
-        for (var p : panels.values()) if (p.dimension().equals(dimension) && chunk(p.position()) == chunk) out.add(p.id());
+        for (var p : panels.values())
+            if (p.dimension().equals(dimension) && (p.isWall() ? wallChunks(p).contains(chunk) : chunk(p.position()) == chunk)) out.add(p.id());
         return out;
+    }
+
+    /** The chunks display wall {@code p}'s rectangle touches. */
+    public static Set<Long> wallChunks(Panel p) {
+        var out = new HashSet<Long>();
+        var rect = p.wall().rect(p.position());
+        for (int c = 0; c < rect.cols(); c++)
+            for (int r = 0; r < rect.rows(); r++) {
+                var cell = rect.cell(c, r);
+                out.add(chunk(new BlockPos(cell.x(), cell.y(), cell.z())));
+            }
+        return out;
+    }
+
+    /** Cell {@code cell} as a display panel of {@code wall}'s facing ({@link WallShapes.Panel}). */
+    public static com.wormzjl.icheme.science.control.WallShapes.Panel wallPanel(BlockPos cell, WallFacts wall) {
+        return new com.wormzjl.icheme.science.control.WallShapes.Panel(cell.getX(), cell.getY(), cell.getZ(), wall.facing().get2DDataValue());
     }
 
     /** Whether controller or console {@code id} is held. */
@@ -773,7 +828,9 @@ public final class ControlFacts extends SavedData {
             var port = facts.port(panel.id());
             if (port == null
                     || port.kind() != (panel.dcs() ? DataPort.Kind.DCS : DataPort.Kind.CONTROLLER)
-                    || !port.owner().equals(panel.position())
+                    // A display wall's socket stands on one of its panels (brief 20), a console's at its block.
+                    || !(panel.isWall() ? panel.wall().rect(panel.position()).contains(wallPanel(port.owner(), panel.wall()))
+                            : port.owner().equals(panel.position()))
                     || !port.dimension().equals(panel.dimension()))
                 throw new IllegalArgumentException("Missing or mismatched controller socket");
         }

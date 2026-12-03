@@ -27,6 +27,12 @@ public final class IChemEClient {
         event.register(ModMenus.PIPELINE_TOOL.get(), com.wormzjl.icheme.client.gui.screens.inventory.PipelineToolScreen::new);
     }
 
+    /** The display wall's face, drawn by its origin panel (control system brief 20). */
+    @SubscribeEvent
+    public static void registerRenderers(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
+        event.registerBlockEntityRenderer(com.wormzjl.icheme.registry.ModBlockEntities.DISPLAY_PANEL.get(), DisplayWallRenderer::new);
+    }
+
     /** The field guide's files and laid-out pages drop at a resource reload, a language change included (code review finding 4). */
     @SubscribeEvent
     public static void registerReloadListeners(net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent event) {

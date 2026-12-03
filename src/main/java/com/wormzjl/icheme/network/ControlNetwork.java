@@ -125,6 +125,155 @@ public final class ControlNetwork {
      * A console's chosen readings (control system brief 11): the menu, a request sequence, the console's revision and the
      * list in the order chosen. The decoder takes at most {@link #MAX_READINGS}; the server refuses more than a console plots.
      */
+    /**
+     * A display wall's own settings (control system brief 20, section 4.4, {@code icheme-33}): its layout, title, chosen
+     * readings and framed part of the sheet ({@code view}, null for "Fit all"), queued as the wall's own edit
+     * ({@code ControlService.wall}). The decoder takes at most {@link #MAX_READINGS} readings and a title of {@link #MAX_TITLE}
+     * characters; the server answers past the facts' limits itself.
+     */
+    public record WallEdit(int menu, long sequence, long revision, com.wormzjl.icheme.runtime.control.WallFacts.Layout layout, String title,
+                           List<UUID> readings, com.wormzjl.icheme.runtime.control.WallFacts.View view) implements CustomPacketPayload {
+        public static final int MAX_READINGS = 16, MAX_TITLE = 64;
+        public static final Type<WallEdit> TYPE = ControlNetwork.type("control_wall");
+        public static final StreamCodec<RegistryFriendlyByteBuf, WallEdit> CODEC =
+                StreamCodec.of(
+                        (b, p) -> {
+                            b.writeVarInt(p.menu);
+                            b.writeVarLong(p.sequence);
+                            b.writeVarLong(p.revision);
+                            b.writeVarInt(p.layout.ordinal());
+                            b.writeUtf(p.title, MAX_TITLE);
+                            b.writeVarInt(p.readings.size());
+                            for (var reading : p.readings) b.writeUUID(reading);
+                            b.writeBoolean(p.view != null);
+                            if (p.view != null) {
+                                b.writeVarInt(p.view.x());
+                                b.writeVarInt(p.view.y());
+                                b.writeVarInt(p.view.width());
+                                b.writeVarInt(p.view.height());
+                            }
+                        },
+                        b -> {
+                            int menu = b.readVarInt();
+                            long sequence = b.readVarLong(), revision = b.readVarLong();
+                            int layout = b.readVarInt();
+                            var layouts = com.wormzjl.icheme.runtime.control.WallFacts.Layout.values();
+                            if (layout < 0 || layout >= layouts.length) throw new io.netty.handler.codec.DecoderException("Unknown wall layout: " + layout);
+                            String title = b.readUtf(MAX_TITLE);
+                            int count = b.readVarInt();
+                            if (count < 0 || count > MAX_READINGS) throw new io.netty.handler.codec.DecoderException("Too many wall readings: " + count);
+                            var readings = new java.util.ArrayList<UUID>(count);
+                            for (int i = 0; i < count; i++) readings.add(b.readUUID());
+                            com.wormzjl.icheme.runtime.control.WallFacts.View view = null;
+                            if (b.readBoolean()) {
+                                try {
+                                    view = new com.wormzjl.icheme.runtime.control.WallFacts.View(b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt());
+                                } catch (IllegalArgumentException invalid) {
+                                    throw new io.netty.handler.codec.DecoderException("Invalid wall view");
+                                }
+                            }
+                            return new WallEdit(menu, sequence, revision, layouts[layout], title, readings, view);
+                        });
+
+        public WallEdit {
+            java.util.Objects.requireNonNull(layout);
+            java.util.Objects.requireNonNull(title);
+            readings = List.copyOf(readings);
+        }
+
+        @Override
+        public Type<WallEdit> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * The display walls a client watches (control system brief 20, section 4.3): the origins of the walls to watch, at most
+     * {@link #MAX} (the nearest formed walls it sees), and those to drop. Display only: no protocol number.
+     */
+    public record WallWatch(List<BlockPos> watch, List<BlockPos> drop) implements CustomPacketPayload {
+        public static final int MAX = com.wormzjl.icheme.runtime.control.ControlService.WALLS_WATCHED;
+        public static final Type<WallWatch> TYPE = ControlNetwork.type("control_wall_watch");
+        public static final StreamCodec<RegistryFriendlyByteBuf, WallWatch> CODEC =
+                StreamCodec.of(
+                        (b, p) -> {
+                            b.writeVarInt(p.watch.size());
+                            for (var pos : p.watch) b.writeBlockPos(pos);
+                            b.writeVarInt(p.drop.size());
+                            for (var pos : p.drop) b.writeBlockPos(pos);
+                        },
+                        b -> new WallWatch(positions(b), positions(b)));
+
+        private static List<BlockPos> positions(RegistryFriendlyByteBuf b) {
+            int count = b.readVarInt();
+            if (count < 0 || count > MAX) throw new io.netty.handler.codec.DecoderException("Too many walls: " + count);
+            var out = new java.util.ArrayList<BlockPos>(count);
+            for (int i = 0; i < count; i++) out.add(b.readBlockPos());
+            return out;
+        }
+
+        public WallWatch {
+            watch = List.copyOf(watch);
+            drop = List.copyOf(drop);
+            if (watch.size() > MAX || drop.size() > MAX) throw new IllegalArgumentException("Too many walls");
+        }
+
+        @Override
+        public Type<WallWatch> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * A watched display wall's view (brief 20, section 4.3): its origin, what its painter reads of its station's snapshot
+     * ({@code ControlPublication.wallView}) and the online tick it was published at. Display only: no protocol number.
+     */
+    public record WallDisplay(BlockPos origin, CompoundTag view, long tick) implements CustomPacketPayload {
+        public static final Type<WallDisplay> TYPE = ControlNetwork.type("control_wall_display");
+        public static final StreamCodec<RegistryFriendlyByteBuf, WallDisplay> CODEC =
+                StreamCodec.of(
+                        (b, p) -> {
+                            b.writeBlockPos(p.origin);
+                            b.writeNbt(p.view);
+                            b.writeVarLong(p.tick);
+                        },
+                        b -> new WallDisplay(b.readBlockPos(), Objects.requireNonNull(b.readNbt()), b.readVarLong()));
+
+        @Override
+        public Type<WallDisplay> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * A right-click on a display wall (brief 20, section 4.3): the wall's origin, and what the hit list found under the click:
+     * {@code kind} ({@code tile}, {@code instrument}, {@code controller}, {@code alarm}, empty for nothing) and its key. The
+     * server opens the wall's station menu ({@code ControlPanelMenu.openWall}).
+     */
+    public record WallOpen(BlockPos origin, String kind, String key) implements CustomPacketPayload {
+        public static final int MAX_KIND = 16;
+        public static final Type<WallOpen> TYPE = ControlNetwork.type("control_wall_open");
+        public static final StreamCodec<RegistryFriendlyByteBuf, WallOpen> CODEC =
+                StreamCodec.of(
+                        (b, p) -> {
+                            b.writeBlockPos(p.origin);
+                            b.writeUtf(p.kind, MAX_KIND);
+                            b.writeUtf(p.key, TilePlace.MAX_KEY);
+                        },
+                        b -> new WallOpen(b.readBlockPos(), b.readUtf(MAX_KIND), b.readUtf(TilePlace.MAX_KEY)));
+
+        public WallOpen {
+            Objects.requireNonNull(origin);
+            kind = kind == null || kind.length() > MAX_KIND ? "" : kind;
+            key = key == null || key.length() > TilePlace.MAX_KEY ? "" : key;
+        }
+
+        @Override
+        public Type<WallOpen> type() {
+            return TYPE;
+        }
+    }
+
     public record TrendEdit(int menu, long sequence, long revision, List<UUID> readings) implements CustomPacketPayload {
         /** The most readings the decoder takes: the server answers past {@code ControlFacts.Panel.TRENDS} itself. */
         public static final int MAX_READINGS = 16;
@@ -548,6 +697,17 @@ public final class ControlNetwork {
                             && menu.containerId == p.menu)
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().trends(menu, p.sequence, p.revision, p.readings));
                 });
+        // A display wall's own settings (brief 20, icheme-33): queued as a trend edit is.
+        r.playToServer(
+                WallEdit.TYPE,
+                WallEdit.CODEC,
+                (p, c) -> {
+                    if (c.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof ControlPanelMenu menu
+                            && menu.containerId == p.menu)
+                        FluidWorldAuthority.find(player.server)
+                                .ifPresent(w -> w.controls().wall(menu, p.sequence, p.revision, p.layout, p.title, p.readings, p.view));
+                });
         // A console's Open page and Back (brief 14): checked at receipt; Open from the console's own menu, Back from any screen.
         r.playToServer(
                 ConsoleOpen.TYPE,
@@ -721,6 +881,21 @@ public final class ControlNetwork {
                             && menu.containerId == p.menu
                             && menu.alarm().equals(p.alarm)) menu.receive(p.data);
                 });
+        // The display walls (brief 20): a client's watch and a wall's view.
+        r.playToServer(
+                WallWatch.TYPE,
+                WallWatch.CODEC,
+                (p, c) -> {
+                    if (c.player() instanceof ServerPlayer player)
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().watchWalls(player, p.watch, p.drop));
+                });
+        r.playToClient(WallDisplay.TYPE, WallDisplay.CODEC, (p, c) -> com.wormzjl.icheme.client.DisplayWallViews.accept(p.origin, p.view, p.tick));
+        r.playToServer(
+                WallOpen.TYPE,
+                WallOpen.CODEC,
+                (p, c) -> {
+                    if (c.player() instanceof ServerPlayer player) ControlPanelMenu.openWall(player, p.origin, p.kind, p.key);
+                });
         r.playToClient(
                 View.TYPE,
                 View.CODEC,
@@ -757,6 +932,22 @@ public final class ControlNetwork {
     /** A console's chosen readings (brief 11), in the order chosen. */
     public static void trends(int menu, long sequence, long revision, List<UUID> readings) {
         PacketDistributor.sendToServer(new TrendEdit(menu, sequence, revision, readings));
+    }
+
+    /** A display wall's own settings (brief 20): its layout, title, readings in order and framed part (null: "Fit all"). */
+    public static void wall(int menu, long sequence, long revision, com.wormzjl.icheme.runtime.control.WallFacts.Layout layout, String title,
+                            List<UUID> readings, com.wormzjl.icheme.runtime.control.WallFacts.View view) {
+        PacketDistributor.sendToServer(new WallEdit(menu, sequence, revision, layout, title, readings, view));
+    }
+
+    /** The walls this client watches from now (brief 20): {@code watch} added, {@code drop} let go. */
+    public static void watchWalls(List<BlockPos> watch, List<BlockPos> drop) {
+        PacketDistributor.sendToServer(new WallWatch(watch, drop));
+    }
+
+    /** A right-click on display wall {@code origin} (brief 20): {@code kind} and {@code key} of the item under it, empty for none. */
+    public static void openWall(BlockPos origin, String kind, String key) {
+        PacketDistributor.sendToServer(new WallOpen(origin, kind, key));
     }
 
     /** A tile's place on a console's plant sheet (brief 13), sent when a drag ends; {@code reset} gives it back to the default rule. */

@@ -26,8 +26,13 @@ public final class DcsColumns {
     public static final int TAB = 18, TAB_ROOM = TAB + 6;
     /** The room right of the pages: the scroll bar's (at width - 14) and the frame's. */
     public static final int RIGHT = 24;
-    /** The tabs' keys in their order (the order of {@code DcsView.Tab}): Flowsheet first. */
-    public static final List<String> TABS = List.of("flowsheet", "tags", "trends");
+    /** The tabs' keys in their order (the order of {@code DcsView.Tab}): Flowsheet first; Wall only on a display wall (brief 20). */
+    public static final List<String> TABS = List.of("flowsheet", "tags", "trends", "wall");
+
+    /** The tabs a station shows: a display wall all of {@link #TABS}, a Control station all but Wall. */
+    public static List<String> tabNames(boolean wall) {
+        return wall ? TABS : TABS.subList(0, TABS.size() - 1);
+    }
     /** The Tags page's kind keys in their order (the order of {@code DcsView.TagKind}). */
     public static final List<String> KINDS = List.of("all", "pressure", "temperature", "flow", "level", "speed", "analysis", "power", "state");
     /** The lines a faceplate keeps for its status, so a faceplate keeps its height while its status changes. */
@@ -53,9 +58,14 @@ public final class DcsColumns {
      * window less 8 (no wider than {@link #MAX_WIDTH}); the tabs under the title strip.
      */
     public static Frame frame(int guiWidth, int guiHeight) {
+        return frame(guiWidth, guiHeight, false);
+    }
+
+    /** As {@link #frame(int, int)}, with the Wall tab where {@code wall} (a display wall's screen, brief 20). */
+    public static Frame frame(int guiWidth, int guiHeight, boolean wall) {
         int width = Math.clamp(guiWidth - 8, 300, MAX_WIDTH), height = Math.clamp(guiHeight - 8, 120, MAX_HEIGHT);
         var tabs = new ArrayList<Rect>();
-        for (var slot : FluidGuiLayout.tabs(width, TABS.size())) tabs.add(new Rect(slot.x(), DialogColumns.TOP, slot.width(), TAB));
+        for (var slot : FluidGuiLayout.tabs(width, tabNames(wall).size())) tabs.add(new Rect(slot.x(), DialogColumns.TOP, slot.width(), TAB));
         int top = DialogColumns.TOP + TAB_ROOM;
         return new Frame(width, height, tabs, top, Math.max(0, height - top - DialogColumns.FOOTER), width - 14);
     }
@@ -66,8 +76,13 @@ public final class DcsColumns {
      * 6 apart (2 where 6 does not fit).
      */
     public static Frame frame(int guiWidth, int guiHeight, Measure m, HeatControlColumn.Texts t) {
-        var f = frame(guiWidth, guiHeight);
-        var keys = tabs(0, t);
+        return frame(guiWidth, guiHeight, false, m, t);
+    }
+
+    /** As {@link #frame(int, int, Measure, HeatControlColumn.Texts)}, with the Wall tab where {@code wall}. */
+    public static Frame frame(int guiWidth, int guiHeight, boolean wall, Measure m, HeatControlColumn.Texts t) {
+        var f = frame(guiWidth, guiHeight, wall);
+        var keys = tabs(0, wall, t);
         int n = keys.size(), sum = 0;
         boolean fit = true;
         var need = new int[n];
@@ -92,9 +107,15 @@ public final class DcsColumns {
 
     /** The tabs as keys: the current one latched (it still acts: a press shows its page again from its top). Keys {@code tab:<name>}. */
     public static List<Column.Button> tabs(int current, HeatControlColumn.Texts t) {
+        return tabs(current, false, t);
+    }
+
+    /** As {@link #tabs(int, HeatControlColumn.Texts)}, with the Wall tab where {@code wall}. */
+    public static List<Column.Button> tabs(int current, boolean wall, HeatControlColumn.Texts t) {
         var out = new ArrayList<Column.Button>();
-        for (int i = 0; i < TABS.size(); i++) {
-            String name = TABS.get(i);
+        var names = tabNames(wall);
+        for (int i = 0; i < names.size(); i++) {
+            String name = names.get(i);
             out.add(new Column.Button("tab:" + name, t.get("control.dcs.tab." + name), true, t.get("control.dcs.tab." + name + ".hint"), i == current));
         }
         return List.copyOf(out);

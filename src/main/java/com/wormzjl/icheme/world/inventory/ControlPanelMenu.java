@@ -252,6 +252,69 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
         if (player.containerMenu instanceof ControlPanelMenu menu) world.controls().watch(menu);
     }
 
+    /**
+     * Opens display wall {@code origin}'s station menu (control system brief 20, section 4.3), as a console's block opens its
+     * own: the wall's record is a console's ({@code dcs}), its cell the wall's origin. A right-click within the player's reach
+     * of any panel of the wall opens it; the page stays by the one reach rule ({@link FluidDeviceMenu#reach}) from where it
+     * opened. With {@code kind} empty (nothing on the wall under the click) it opens on the Wall page; else on the Flowsheet
+     * page with the item picked: {@code instrument} a reading's instance, {@code tile} a tile's ID ({@code controller} and an
+     * alarm line pick on the client, from its kept view).
+     */
+    public static void openWall(ServerPlayer player, BlockPos origin, String kind, String key) {
+        if (player.isSpectator() || !player.level().hasChunkAt(origin)
+                || !(player.level().getBlockEntity(origin) instanceof com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity panel)
+                || !panel.origin()) return;
+        var world = FluidWorldAuthority.find(player.server).orElse(null);
+        var record = world == null ? null : world.controls().facts().panel(panel.wall());
+        if (record == null || !record.isWall()) return;
+        double distance = Math.sqrt(player.distanceToSqr(origin.getCenter()));
+        if (distance > player.blockInteractionRange() + wallDiagonal(panel) + 1) return;
+        double reach = FluidDeviceMenu.reach(0, distance);
+        var id = record.id();
+        player.openMenu(
+                new SimpleMenuProvider((i, inv, p) -> new ControlPanelMenu(i, inv, origin, id, true, 0, reach),
+                        Component.translatable("gui.icheme.control.wall.screen")),
+                b -> {
+                    b.writeBlockPos(origin);
+                    b.writeUUID(id);
+                    b.writeBoolean(true);
+                });
+        if (player.containerMenu instanceof ControlPanelMenu menu && menu.panel.equals(id)) {
+            menu.wallPick(kind, key);
+            world.controls().watch(menu);
+        }
+    }
+
+    /** A wall's diagonal, blocks: how far its farthest panel stands from its origin. */
+    private static double wallDiagonal(com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity panel) {
+        return Math.hypot(panel.cols(), panel.rows());
+    }
+
+    /** The page a wall's right-click opens on, and its pick (see {@link #openWall}). */
+    private void wallPick(String kind, String key) {
+        var tab = kind.isEmpty() ? com.wormzjl.icheme.runtime.control.DcsView.Tab.WALL : com.wormzjl.icheme.runtime.control.DcsView.Tab.FLOWSHEET;
+        UUID reading = null;
+        if (kind.equals("instrument"))
+            try {
+                reading = UUID.fromString(key);
+            } catch (IllegalArgumentException notAnInstance) {
+                reading = null;
+            }
+        dcs(tab, tagKind, tagFind, tagPage, trendSpan, false, reading);
+        if (kind.equals("tile")) pickEquipment(key, "");
+    }
+
+    /**
+     * A wall's menu stays while its origin panel stands formed on the same record and the player stands within the reach it
+     * had where it opened (server); on the client, near the wall.
+     */
+    private boolean wallStillValid(Player p) {
+        if (p.isSpectator() || !p.level().hasChunkAt(pos)
+                || !(p.level().getBlockEntity(pos) instanceof com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity panel)
+                || !panel.origin() || !panel.wall().equals(this.panel)) return false;
+        return reach > 0 ? p.distanceToSqr(pos.getCenter()) <= reach * reach : p.canInteractWithBlock(pos, 4 + wallDiagonal(panel));
+    }
+
     public boolean dcs() {
         return dcs;
     }
@@ -324,6 +387,7 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player p) {
+        if (p.level().getBlockEntity(pos) instanceof com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity) return wallStillValid(p);
         // A built-in controller's menu stays while its host stands in its cell (brief 7): a device's block entity, or on the
         // server a shaft unit at that cell (brief 8), within a machine page's reach.
         if (host != 0) {
