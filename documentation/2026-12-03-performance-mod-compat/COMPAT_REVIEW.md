@@ -27,6 +27,7 @@ Every run that started: no ERROR line and no held network. No IChemE class in an
 - **D2, mitigated (owner: "Finer facets under packs"):** under every shader pack a curved shell lights in one flat step per facet. Read in Iris 1.8.14's jar: with Sodium, `XHFPTerrainVertex.write` computes one face normal per quad from its four corners (`NormalHelper.computeFaceNormalManual`) and writes it for all four vertices. Sodium's chunk vertex carries no model normal. The smooth vertex normals IChemE bakes are therefore lost on chunk geometry under a pack. A shell has `4 ceil(0.75 pi D)` facets (40 for a 4 m drum, a 9 degree step). Under a pack the chunk drawing now doubles a shell's facets (`RenderDetail.FINE`): a 4.5 degree step. Not seen in a client.
 - **D3, open:** under MakeUp UltraFast, IChemE equipment draws dark slate while vanilla blocks look normal. Cause not checked.
 - **D5, fixed (`6610d038a`), not a compatibility defect:** no data cable reached a desalter (its glands' leads ran in its shell past the 4 m reach). Saddles 2 m high, the case on the front saddle in the free row under the vessel.
+- **D6, fixed (`e38176f21`), not a compatibility defect:** the services gate, walking each gland's lead as `DataPorts.create` does on every kind, failed on 111 shapes: a lead along a wall, in a base or in a basin lip ran past the 4 m reach. Expected: each gland's lead leaves the equipment into a free cell, so a cable laid there binds. Owner rule: the case stays on the equipment, no free-standing post where avoidable. The case now turns round its support to a face whose leads reach, outward or sideways, never toward the equipment's middle (`roundSupport`: drums, heaters, air coolers, chimneys); the induced-draft tower's basin wall is flush with its casing (owner: "Rim flush with casing"); a large motor's or generator's base is one cell wider at the case's end where the FE gland has no free cell in reach (owner: "Base one cell wider"). Still on a post: 2 air cooler, 3 vertical heater, 2 natural-draft tower, the 0.5 m vertical drum and 2 exchanger shapes (the drum and exchangers as on `main`); converters, the electric still and substations by design.
 - **D1, fixed (`9bf8b7fe5`), not a compatibility defect:** the control yard's main display wall was blank in every run, R0 included. The monitoring station waited for the plant's whole start before cabling and writing the wall; it now cables once its sockets bind, whatever the start does.
 
 ## Audit findings against the runs
@@ -43,3 +44,10 @@ Every run that started: no ERROR line and no held network. No IChemE class in an
 | F11 DH silhouettes | DH 3.3.3 draws grey voxel shapes at 300 and 500 blocks |
 | F13 Embeddium gloss | Not seen |
 | F14 Entity Culling display wall | Not seen (pad wall) |
+
+## Merge
+
+- Code guide: `client-rendering.md` (the drum light cache, fine detail under a pack), `pollution.md` (`PlantExplosion`'s own ray march, no mixin), `wired-control-power.md` (snapshot only: the station's text came with `9bf8b7fe5`), `equipment-geometry.md` and `equipment-designs.md` (the case turned round its support, the reach check on every kind, the stepped base), `cooling-towers.md` (the basin wall flush).
+- Tutorial: no change. No step, screen, key or picture names a service case's place, a saddle's height or a basin rim.
+- Translation: none; `en_us.json` unchanged.
+- Tools: no tool folder made or removed; `tools/column-soak/ColumnSoakReviewWorld.java` follows `ControlYard`. The survey's scratch (`tmp/gland-reach/`) is not tracked.

@@ -15,6 +15,10 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Fixed
+
+- Performance mods and shader packs, checked by audit and 11 dev-client runs with Sodium, Iris and five packs, Embeddium, Distant Horizons, Moonrise and others: the test world's chunk-build crash on horizontal drums, the shell light cache now covering the drum skin's reach (`d9a24d32e`); the startup crash with Moonrise, the plant blast running its own ray march with no mixin (`f31d91f5a`); the test world's main display wall written without waiting for the plant's start (`a34487ac1`, `9bf8b7fe5`); finer shells under a shader pack, which lights each quad by its face normal (`5b6977ad1`); service cases whose glands' cables reach a free cell on every kind: the desalter on 2 m saddles, a case turned round its support, the fan tower's basin wall flush with its casing, a large motor's or generator's base one cell wider at the case (`6610d038a`, `e38176f21`, `1493ddc28`) (`2026-12-03-performance-mod-compat`).
+
 ## [0.39.0] - 2026-12-03
 
 ### Added

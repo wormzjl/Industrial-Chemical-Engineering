@@ -50,7 +50,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | `PollutionEffects` | Status effects, damage and corroded armour in up to 256 cubes per pass. `water` handles exposure while swimming in a polluted column. |
 | `GroundGrowth` | Crop, tree and bonemeal events on polluted ground. |
 | `GroundSoil`, `world/level/block/PollutedSoilBlock` | The picks on the world pass (kills, then spoils, along a 4-block walk; plain `setBlock`); the soil's recovery on its random tick. |
-| `Ignition`, `Blasts` | Ignition sources in flammable cubes, combustion and the chain queue. Fully loaded footprints use the normal explosion. Partial footprints use the same vanilla block rays over live and saved terrain for registered standalone devices. |
+| `Ignition`, `Blasts` | Ignition sources in flammable cubes, combustion and the chain queue. Fully loaded footprints use the normal explosion. Partial footprints use the same vanilla block rays over live and saved terrain for registered standalone devices: `PlantExplosion` runs its own copy of Minecraft 1.21.1's ray march in `explode()`, never `Explosion.explode`, so a mod that rewrites that method (Moonrise, Lithium) neither changes it nor collides with it; there is no mixin. |
 | `BurstPipes` | Marks standalone blast removals and aggregates their committed release sounds by cube and tick. |
 | `Breaches` | The vanilla `Detonate` listener and pollution blasts share the structure damage law. Recorded builds supply shell geometry. Unrecorded registrations from older saves use saved shell cells in the blast footprint. |
 | `PollutionMeters`, `MonitorSignals` | The handheld meter's server side (with the worn respirator's segment); the fixed monitor's lamp and alarm levels. |
@@ -171,4 +171,4 @@ Not sources: the blanketing vent, a still pot and a still's outlet, a relief run
 - No class outside `compat/curios/` may name a Curios type (`RespiratorDataTest`). Curios is compile-only; no test loads it, and only a dev client with Curios proves the Curios slot and its look.
 - `LargeMapScreen` and `refreshIconsIfOpen` are FTB internals, not its API. A new FTB version that moves them turns the overlay off, not the game.
 
-**Snapshot:** `12fcece02`, 2026-11-29.
+**Snapshot:** `f31d91f5a`, 2026-12-03.
