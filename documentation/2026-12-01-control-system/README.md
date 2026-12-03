@@ -1118,6 +1118,13 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   tool rewrites every PNG from originals that are no longer on this machine, so the brief makes it keep a PNG
   whose original is missing. Waits for the owner: the chapter's photograph (a download) and the thread's start.
 
+- 2026-12-03, 10:23: owner, to brief 19's photograph (the main thread had proposed a power station's control
+  room, or a control valve): **"A is not modern control, you can use it as an old control system reference. I think
+  a actual DCS image is already present"**. Taken: the chapter shows two photos, then and now: the control room
+  as the older system (`control_old`, Yovko Lambrev, CC BY 3.0, one download) and the control screens the
+  simulator chapter has already (`simulator`, CC0, the same id in both chapters). Brief 19's sections 2 and 4.4
+  carry it. The thread's start still waits for the owner's named approval.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
