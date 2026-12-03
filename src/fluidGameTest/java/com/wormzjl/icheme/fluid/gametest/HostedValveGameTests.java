@@ -36,8 +36,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * A valve's own controller (batch 2026-12-01-control-system, brief 7) in the real server. Water from a generator at 1.2 bar
- * fills a lying 1.5 m by 4 m drum, vented to a 1 atm void; its liquid leaves through a control valve 6 m down to a 1 atm
+ * A valve's own controller (batch 2026-12-01-control-system, brief 7) in the real server. Water from a generator at 1.2 bar,
+ * bounded by a feed valve at 2 % of the drum a cadence, fills a lying 1.5 m by 4 m drum, vented to a 1 atm void; its liquid leaves through a control valve 6 m down to a 1 atm
  * void. A digital level meter on the drum is a data cable away from the valve. The valve's own controller is opened from
  * the valve (as its Control tab does) and enabled on the level at 50 %: a LEVEL tag on a control valve is its volume flow
  * handle, the balance law. Its view says AUTO and CONTROLLING, and the drum's level settles in 50 ± 10 %. A control box is
@@ -55,7 +55,7 @@ public final class HostedValveGameTests {
     /** The run's state between the sequence's steps. */
     private static final class State {
         long valve, drum;
-        UUID sensor, hosted;
+        UUID sensor, hosted, feedMeter;
         BlockPos valveAt, boxAt;
         ControlPanelBlockEntity box;
         ControlLoopGameTests.ViewCapture operator, boxOperator;
@@ -78,6 +78,11 @@ public final class HostedValveGameTests {
         level.setBlock(generator, ModBlocks.FLUID_GENERATOR.get().defaultBlockState(), Block.UPDATE_ALL);
         plant.devices.add(generator);
         for (int k = feed.size() - 2; k >= 0; k--) plant.pipe(feed.get(k));
+        // The feed's control valve two cells out, its flow toward the drum, its flowmeter on the next pipe out (the rig's bound,
+        // fitFeed and bindFeed).
+        var feedValveAt = feed.get(2);
+        var feedMeterAt = feed.get(3);
+        plant.valves.put(feedValveAt, PlantBuilder.out(drum, Role.SIDE).getOpposite());
         // The liquid out through the level valve, then 6 m down to a void at 1 atm; the vapour to a void at 1 atm.
         var outlet = LevelLoopGameTests.line(plant, drum, Role.LIQUID_OUTLET, 2, 6);
         for (int k = 0; k < outlet.size() - 1; k++) plant.pipe(outlet.get(k));
@@ -92,7 +97,9 @@ public final class HostedValveGameTests {
         for (var line : List.of(feed, outlet, vent))
             world.resizeLine(LevelLoopGameTests.id(plant, line.get(1)), LevelLoopGameTests.BORE, x -> com.wormzjl.icheme.science.equipment.PipeSizes.MAX_BORE);
         for (var v : plant.valves.entrySet()) plant.install(v.getKey(), v.getValue());
-        TankCharge.run(world, LevelLoopGameTests.id(plant, generator), new FluidDeviceSpec(1, 300, 120_000, water));
+        // The generator level with the drum's inlet: at 1 atm until the feed valve has its law, so nothing flows before.
+        long generatorId = LevelLoopGameTests.id(plant, generator), feedValve = LevelLoopGameTests.id(plant, feedValveAt);
+        TankCharge.run(world, generatorId, new FluidDeviceSpec(1, 300, 101_325, water));
         TankCharge.run(world, LevelLoopGameTests.id(plant, outlet.getLast()), new FluidDeviceSpec(1, 300, 101_325, water));
         TankCharge.run(world, LevelLoopGameTests.id(plant, vent.getLast()), new FluidDeviceSpec(1, 300, 101_325,
                 FluidDeviceSpec.nitrogen(MaterialRuntime.active()).composition()));
@@ -102,6 +109,7 @@ public final class HostedValveGameTests {
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(plant.valvesInstalled()
                         && world.committedDevice(s.valve).map(d -> d.control() instanceof FlowControl.ControlValve).orElse(false)
+                        && world.committedDevice(feedValve).map(d -> d.control() instanceof FlowControl.ControlValve).orElse(false)
                         && InstrumentHosts.at(level, drum.controller()) != null
                         && world.view(InstrumentHosts.at(level, drum.controller()).identity()).tank() != null,
                         "Waiting for the committed control valve and the drum"))
@@ -111,13 +119,16 @@ public final class HostedValveGameTests {
                     var e = (FluidDeviceBlockEntity) level.getBlockEntity(s.valveAt);
                     e.refreshGeometry(e.bore(), true);
                     s.sensor = LevelLoopGameTests.fit(plant, drum.controller(), Sensor.Kind.LEVEL, ModItems.DIGITAL_LEVEL_METER.get());
+                    s.feedMeter = fitFeed(plant, world, feedValveAt, feedMeterAt);
                     s.boxAt = drum.origin().relative(Direction.EAST, 6);
                     s.box = ColumnFailureModesReviewWorld.panel(plant, s.boxAt, Direction.WEST, false);
                 })
                 .thenWaitUntil(() -> helper.assertTrue(PlantBuilder.port(plant, drum.origin(), CableMedium.DATA) != null
-                        && ColumnFailureModesReviewWorld.pipePort(plant, s.valveAt) != null && s.box.dataPort() != null, "Waiting for the data sockets"))
+                        && ColumnFailureModesReviewWorld.pipePort(plant, s.valveAt) != null && s.box.dataPort() != null
+                        && feedSockets(plant, feedValveAt, feedMeterAt), "Waiting for the data sockets"))
                 // The level meter a data cable away from the valve; the box not yet cabled.
                 .thenExecute(() -> {
+                    bindFeed(plant, world, feedValveAt, feedMeterAt, s.feedMeter, generatorId, s.drum, new FluidDeviceSpec(1, 300, 120_000, water));
                     PlantBuilder.lay(plant, List.<DataPort>of(PlantBuilder.port(plant, drum.origin(), CableMedium.DATA),
                             ColumnFailureModesReviewWorld.pipePort(plant, s.valveAt)), CableMedium.DATA);
                     // The valve's Control tab: the server opens its own controller, made at the first open, off.
@@ -136,10 +147,12 @@ public final class HostedValveGameTests {
                     var row = row(s.operator, s.hosted);
                     helper.assertTrue(row != null && row.getString("status").startsWith("CONTROLLING"), "Waiting for CONTROLLING: " + status(row));
                     helper.assertTrue(mode(row, s.valve).equals("AUTO"), "Waiting for AUTO: " + mode(row, s.valve));
-                    double l = level(world, s.drum);
-                    if (!(Math.abs(l - SETPOINT) <= BAND)) {
+                    // Regulating, not inside the band by luck: the bounded feed leaves through the valve (a shut valve passes nothing,
+                    // a wide open one drains the drum out of the band).
+                    double l = level(world, s.drum), flow = flow(world, s.valve);
+                    if (!(Math.abs(l - SETPOINT) <= BAND) || !(flow > 0)) {
                         s.settled = -1;
-                        helper.assertTrue(false, "Waiting for the level in " + SETPOINT + " ± " + BAND + " %: " + l);
+                        helper.assertTrue(false, "Waiting for the level in " + SETPOINT + " ± " + BAND + " % with flow through the valve: " + l + " %, " + flow + " kg/s");
                     }
                     if (s.settled < 0) s.settled = world.onlineTick();
                     helper.assertTrue(world.onlineTick() - s.settled >= 2 * cadence, "Waiting two cadences inside the band");
@@ -186,6 +199,41 @@ public final class HostedValveGameTests {
                 .thenSucceed();
     }
 
+
+    /** Share of the drum's capacity the bounded feed brings a cadence: under ControlExamples' 2.5 % a cadence. */
+    static final double FEED_SHARE = .02;
+
+    /**
+     * The rig's feed bound, first part: the feed line's control valve, cell {@code valveAt}, takes its record, and a flowmeter
+     * goes on the feed pipe {@code meterAt} (on a riser the valve's own mount is under the next pipe). Returns the flowmeter.
+     * A drum's level loop on its outlet holds the level only against a feed it can pass: an unbounded feed at 1.2 bar into a
+     * lying drum outruns a fully open outlet and fills the drum.
+     */
+    static UUID fitFeed(PlantBuilder plant, FluidWorldAuthority world, BlockPos valveAt, BlockPos meterAt) {
+        world.instruments().legacyInstalled(LevelLoopGameTests.id(plant, valveAt), Instrument.Type.PRESSURE_VALVE);
+        var e = (FluidDeviceBlockEntity) plant.level.getBlockEntity(valveAt);
+        e.refreshGeometry(e.bore(), true);
+        return LevelLoopGameTests.fit(plant, meterAt, Sensor.Kind.FLOW, ModItems.FLOWMETER.get());
+    }
+
+    /** Whether the feed valve's and its flowmeter's data sockets stand. */
+    static boolean feedSockets(PlantBuilder plant, BlockPos valveAt, BlockPos meterAt) {
+        return ColumnFailureModesReviewWorld.pipePort(plant, valveAt) != null && ColumnFailureModesReviewWorld.pipePort(plant, meterAt) != null;
+    }
+
+    /**
+     * The rig's feed bound, second part: a data cable joins the feed valve and its flowmeter {@code meter}, the valve's law
+     * holds {@link #FEED_SHARE} of the drum a cadence, then the generator goes to {@code supply}.
+     */
+    static void bindFeed(PlantBuilder plant, FluidWorldAuthority world, BlockPos valveAt, BlockPos meterAt, UUID meter, long generator, long drum, FluidDeviceSpec supply) {
+        long valve = LevelLoopGameTests.id(plant, valveAt);
+        PlantBuilder.lay(plant, List.<DataPort>of(ColumnFailureModesReviewWorld.pipePort(plant, valveAt), ColumnFailureModesReviewWorld.pipePort(plant, meterAt)), CableMedium.DATA);
+        double feed = FEED_SHARE * world.view(drum).tank().capacity() / world.time().seconds(ControlService.CADENCE) * LevelLoopGameTests.DENSITY;
+        var old = world.registrations().get(valve);
+        world.edit(valve, old.revision(), old.device().withControl(new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, feed, meter, 1)), old.spec());
+        TankCharge.run(world, generator, supply);
+    }
+
     /** The first controller row of the latest view of {@code panel} {@code capture} received, or null. */
     static CompoundTag row(ControlLoopGameTests.ViewCapture capture, UUID panel) {
         if (capture == null) return null;
@@ -214,6 +262,12 @@ public final class HostedValveGameTests {
             for (int j = 0; j < handles.size(); j++) modes.add(handles.getCompound(j).getString("mode"));
         }
         return modes.contains("REMOTE") ? "REMOTE" : modes.contains("AUTO") ? "AUTO" : "HAND";
+    }
+
+    /** Device {@code id}'s mass flow in its view, kg/s; NaN while it has none. */
+    static double flow(FluidWorldAuthority world, long id) {
+        var view = world.view(id);
+        return view == null ? Double.NaN : Math.abs(view.massFlow());
     }
 
     /** The drum's level, % of its height, from its condensed volume. */

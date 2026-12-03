@@ -33,7 +33,8 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The DCS Flowsheet page's plant sheet in a world (batch 2026-12-01-control-system, brief 13 step 8): a console wired to a
  * lying drum, a centrifugal pump and a control valve, with a level sensor on the drum, publishes the drum, the pump and the
- * valve as tiles, the product pill as an open end, three streams (drum to pump, pump to valve, valve to product) and one
+ * valve as tiles, the product void as an open end with no name (its cable does not reach it), three streams (drum to pump,
+ * pump to valve, valve to the open end) and one
  * bubble, the level sensor's.
  */
 @GameTestHolder("icheme_fluid_test")
@@ -109,8 +110,10 @@ public final class PlantSheetGameTests {
                     var types = sheet.tiles().stream().map(PlantSheet.Tile::type).toList();
                     helper.assertTrue(types.contains("pump") && types.contains("valve"), "the pump and the valve are tiles: " + types);
                     helper.assertTrue(sheet.streams().size() == 3, "streams: " + sheet.streams().stream().map(s -> s.from().tile() + ">" + s.to().tile()).toList());
-                    long open = sheet.streams().stream().filter(s -> s.to().tile().isEmpty() && !s.to().name().isEmpty()).count();
-                    helper.assertTrue(open == 1, "one stream ends at the product pill: " + open);
+                    // The product void has no data socket, so the console's cable does not reach it: an open end with no name (the
+                    // owner's rule of 2026-12-02, a console sees only what its cable reaches, e111850d6).
+                    long open = sheet.streams().stream().filter(s -> s.to().tile().isEmpty() && s.to().name().isEmpty()).count();
+                    helper.assertTrue(open == 1, "one stream ends open with no name: " + open);
                     helper.assertTrue(sheet.streams().stream().noneMatch(s -> s.from().tile().isEmpty()), "no stream starts open");
                     helper.assertTrue(sheet.bubbles().size() == 1, "bubbles: " + sheet.bubbles().stream().map(x -> x.id()).toList());
                     var bubble = sheet.bubbles().getFirst();

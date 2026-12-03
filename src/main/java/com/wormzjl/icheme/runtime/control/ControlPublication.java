@@ -731,7 +731,9 @@ final class ControlPublication {
                                     || r.device().heat() != null && r.device().heat().controllable()
                                     // A batch still's pot and a diverter valve (owner decisions O1, O2).
                                     || r.device().stillPot()
-                                    || r.device().kind() == com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.DIVERTER_VALVE))
+                                    || r.device().kind() == com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.DIVERTER_VALVE
+                                    // An in-line pump or compressor (brief 9): its run and its set flow, as ControlOutputs lists them.
+                                    || BuiltInHosts.mover(r.device().control(), !r.device().ports().isEmpty(), world.shafts().unitOf(r.device().id()))))
                     .sorted(Comparator.comparingLong(r -> r.device().id()))
                     .toList();
         }
