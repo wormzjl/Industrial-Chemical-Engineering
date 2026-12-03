@@ -1170,6 +1170,29 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   ends, charged so it runs at once, with a sign that says what to try. Each example's steady state is the main
   thread's hand calculation, not run. It goes to the thread `control-wall` after briefs 19 and 20 merge.
 
+- 2026-12-03, 10:59: owner, a list of work: **"The controlling system example should include one non-steady
+  control. And all of them needs DCS and big screen display"**; **"Remove heat exchange control duty mode. Remove
+  furnace and AC duty mode and leaves only temperature control mode, remove that GUI category entirely. no backward
+  compat for this change"**; **"After all tasks are done, bench & optimize the CPU/RAM performance of the whole new
+  controlling system as well as the GPU performance of the UI & big screen. Column auto regulation is a bit tricky
+  since the solver is slow and I don't expect it to function very well at current stage so don't put too much
+  resources there. Do a long run of the test world and fix any new holds, and merge."** Taken:
+  - Brief 21 changed: an eighth example, "Fill and drain cycle" (a latch between two level limits: the level swings
+    between 20 and 80 % and never settles); every example has its own Control station and its own 4 by 2 display
+    wall (the main thread's reading of "all of them"; each example is its own data network). Brief 20's watch
+    limit goes from 4 to 8 walls a player, and a wall keeps its last picture when no longer watched.
+  - Brief 22 written (`tmp/control-briefs/BRIEF-22.md`): `HeatUnit.Mode.DUTY`, a bypass trim's duty mode, the heat
+    law's duty target and the handle `HEAT_DUTY` go; an exchanger side keeps outlet temperature and ratio; a fired
+    heater, an air cooler and a kettle's tubes lose their "Control mode" group and hold an outlet temperature;
+    no alias and no migration (a save that names the removed constants is refused; no baseline moves). The main
+    thread's readings, open to veto: the handle `HEAT_DUTY` goes with the mode; an air cooler's fixed fan speed
+    is no longer a setting of its page.
+  - Order of work: briefs 19 and 20 (running); then 22 on brief 19's thread and 21 on brief 20's; the panel's look
+    (main thread); then the performance task (a control system bench for CPU and memory, the screens' and the
+    wall's draw cost; little on a column's set-point regulation); then a long run of the test world with its
+    hold fixes; then merge preparation, the final lane and the merge to `main` (the owner's word given here; the
+    version is still the owner's choice).
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
