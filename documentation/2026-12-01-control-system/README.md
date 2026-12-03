@@ -1250,6 +1250,15 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   review rig (`HeatExchangerReviewWorld`'s kettle tubes) holds a 120 °C outlet in place of a 0.5 MW duty; a new air
   cooler is off with its fans at full speed and its page offers On with a 40 °C outlet draft; briefs 22 and 23 leave
   the classes picked only for `en_us.json` or for `FluidWorldAuthority`'s class file to the final lane.
+- 2026-12-03, 12:49: the display panel's look, built by the main thread from references (owner rule: the main
+  thread builds a look). `tools/pump-sprites/DisplayPanelAssets.java` replaces brief 20's stand-in: dark glass with
+  hairline seams, a slim dark trim on each edge with no neighbour (1 px proud, over the picture's edge), a status
+  lamp at the wall's lower right corner, and a detailed back (slotted rack uprights that run on from panel to panel,
+  a service hatch, louvres, an ID plate, an earth stud, a fan grille, a cable gland); 21 faces a panel; the cue list
+  and the reference files are in the tool's README. Judged on the software preview of a 7 by 4 wall
+  (`probes/wall_preview.py`), front, rear and grazing views; not seen in a client. The block's collision box and its
+  blockstate properties are unchanged; the item shows one framed panel. The look is the main thread's choice, open
+  to the owner's veto.
 
 ## Code areas (to change)
 

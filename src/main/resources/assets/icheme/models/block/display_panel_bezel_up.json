@@ -1,76 +1,27 @@
 {
+  "parent": "minecraft:block/block",
   "textures": {
-    "particle": "minecraft:block/gray_concrete",
-    "bezel": "minecraft:block/gray_concrete"
+    "particle": "icheme:block/pump_casting",
+    "case": "icheme:block/pump_casting",
+    "metal": "icheme:block/equipment_steelwork",
+    "glass": "icheme:block/display_panel_glass",
+    "rear": "icheme:block/display_panel_rear",
+    "hatch": "icheme:block/display_panel_hatch",
+    "trim": "icheme:block/display_panel_trim",
+    "lamp": "icheme:block/display_panel_lamp",
+    "rail": "icheme:block/display_panel_rail"
   },
   "elements": [
     {
-      "name": "bezel, the viewer's up edge",
-      "from": [
-        0,
-        15,
-        11.5
-      ],
-      "to": [
-        16,
-        16,
-        12
-      ],
+      "name": "trim, the viewer's up edge",
+      "from": [0.0, 15.5, 11.0],
+      "to": [16.0, 16.0, 12.0],
       "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ],
-          "texture": "#bezel"
-        },
-        "east": {
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ],
-          "texture": "#bezel"
-        },
-        "south": {
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ],
-          "texture": "#bezel"
-        },
-        "west": {
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ],
-          "texture": "#bezel"
-        },
-        "up": {
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ],
-          "texture": "#bezel"
-        },
-        "down": {
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ],
-          "texture": "#bezel"
-        }
+        "north": { "uv": [0.0, 0.0, 16.0, 0.5], "texture": "#trim" },
+        "east": { "uv": [0.0, 0.0, 1.0, 0.5], "texture": "#trim" },
+        "west": { "uv": [0.0, 0.0, 1.0, 0.5], "texture": "#trim" },
+        "up": { "uv": [0.0, 0.0, 16.0, 1.0], "texture": "#trim" },
+        "down": { "uv": [0.0, 0.0, 16.0, 1.0], "texture": "#trim" }
       }
     }
   ]
