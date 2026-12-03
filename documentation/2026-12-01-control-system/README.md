@@ -1150,6 +1150,9 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   19 cm; a readout shows its instrument span, no normal band (the mod has no alarm limits yet). The panel's look
   is the main thread's own package. Starts after brief 19 merges (shared files); waits for the owner's approval.
 
+- 2026-12-03, 10:42: owner, to brief 20's start: **"Yes, after brief 19"**. Brief 20's thread (Opus high, its own
+  worktree) starts once brief 19 is reviewed and merged into the batch branch.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
