@@ -187,6 +187,64 @@ public final class ControlNetwork {
         }
     }
 
+    /**
+     * The display walls a client watches (control system brief 20, section 4.3): the origins of the walls to watch, at most
+     * {@link #MAX} (the nearest formed walls it sees), and those to drop. Display only: no protocol number.
+     */
+    public record WallWatch(List<BlockPos> watch, List<BlockPos> drop) implements CustomPacketPayload {
+        public static final int MAX = com.wormzjl.icheme.runtime.control.ControlService.WALLS_WATCHED;
+        public static final Type<WallWatch> TYPE = ControlNetwork.type("control_wall_watch");
+        public static final StreamCodec<RegistryFriendlyByteBuf, WallWatch> CODEC =
+                StreamCodec.of(
+                        (b, p) -> {
+                            b.writeVarInt(p.watch.size());
+                            for (var pos : p.watch) b.writeBlockPos(pos);
+                            b.writeVarInt(p.drop.size());
+                            for (var pos : p.drop) b.writeBlockPos(pos);
+                        },
+                        b -> new WallWatch(positions(b), positions(b)));
+
+        private static List<BlockPos> positions(RegistryFriendlyByteBuf b) {
+            int count = b.readVarInt();
+            if (count < 0 || count > MAX) throw new io.netty.handler.codec.DecoderException("Too many walls: " + count);
+            var out = new java.util.ArrayList<BlockPos>(count);
+            for (int i = 0; i < count; i++) out.add(b.readBlockPos());
+            return out;
+        }
+
+        public WallWatch {
+            watch = List.copyOf(watch);
+            drop = List.copyOf(drop);
+            if (watch.size() > MAX || drop.size() > MAX) throw new IllegalArgumentException("Too many walls");
+        }
+
+        @Override
+        public Type<WallWatch> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * A watched display wall's view (brief 20, section 4.3): its origin, what its painter reads of its station's snapshot
+     * ({@code ControlPublication.wallView}) and the online tick it was published at. Display only: no protocol number.
+     */
+    public record WallDisplay(BlockPos origin, CompoundTag view, long tick) implements CustomPacketPayload {
+        public static final Type<WallDisplay> TYPE = ControlNetwork.type("control_wall_display");
+        public static final StreamCodec<RegistryFriendlyByteBuf, WallDisplay> CODEC =
+                StreamCodec.of(
+                        (b, p) -> {
+                            b.writeBlockPos(p.origin);
+                            b.writeNbt(p.view);
+                            b.writeVarLong(p.tick);
+                        },
+                        b -> new WallDisplay(b.readBlockPos(), Objects.requireNonNull(b.readNbt()), b.readVarLong()));
+
+        @Override
+        public Type<WallDisplay> type() {
+            return TYPE;
+        }
+    }
+
     public record TrendEdit(int menu, long sequence, long revision, List<UUID> readings) implements CustomPacketPayload {
         /** The most readings the decoder takes: the server answers past {@code ControlFacts.Panel.TRENDS} itself. */
         public static final int MAX_READINGS = 16;
@@ -794,6 +852,15 @@ public final class ControlNetwork {
                             && menu.containerId == p.menu
                             && menu.alarm().equals(p.alarm)) menu.receive(p.data);
                 });
+        // The display walls (brief 20): a client's watch and a wall's view.
+        r.playToServer(
+                WallWatch.TYPE,
+                WallWatch.CODEC,
+                (p, c) -> {
+                    if (c.player() instanceof ServerPlayer player)
+                        FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().watchWalls(player, p.watch, p.drop));
+                });
+        r.playToClient(WallDisplay.TYPE, WallDisplay.CODEC, (p, c) -> com.wormzjl.icheme.client.DisplayWallViews.accept(p.origin, p.view, p.tick));
         r.playToClient(
                 View.TYPE,
                 View.CODEC,
@@ -836,6 +903,11 @@ public final class ControlNetwork {
     public static void wall(int menu, long sequence, long revision, com.wormzjl.icheme.runtime.control.WallFacts.Layout layout, String title,
                             List<UUID> readings, com.wormzjl.icheme.runtime.control.WallFacts.View view) {
         PacketDistributor.sendToServer(new WallEdit(menu, sequence, revision, layout, title, readings, view));
+    }
+
+    /** The walls this client watches from now (brief 20): {@code watch} added, {@code drop} let go. */
+    public static void watchWalls(List<BlockPos> watch, List<BlockPos> drop) {
+        PacketDistributor.sendToServer(new WallWatch(watch, drop));
     }
 
     /** A tile's place on a console's plant sheet (brief 13), sent when a drag ends; {@code reset} gives it back to the default rule. */

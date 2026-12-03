@@ -188,6 +188,51 @@ public final class ControlService {
         alarms = new ControlAlarms(world::serverLevel, facts, hosts, law::raised, this::name);
         publication = new ControlPublication(world, facts, hosts, law::values, law::inForce, trends, alarms);
         walls = new DisplayWalls(facts, this);
+        publication.wallSender((player, wall, view) -> {
+            var record = facts.panel(wall);
+            var level = record == null ? null : world.serverLevel(record.dimension());
+            var to = level == null ? null : level.getServer().getPlayerList().getPlayer(player);
+            if (to != null)
+                net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(to,
+                        new com.wormzjl.icheme.network.ControlNetwork.WallDisplay(record.position(), view, world.onlineTick()));
+        });
+    }
+
+    /** The most display walls one player watches (brief 20). */
+    public static final int WALLS_WATCHED = WallFeed.MAX;
+    /** How far a watched wall's origin may be from its watcher at the watch, and while it watches, blocks. */
+    static final double WALL_WATCH_REACH = 64, WALL_KEEP_REACH = 112;
+
+    /**
+     * A client's watch of the display walls at {@code watch} (their origins) and its letting go of those at {@code drop} (brief 20):
+     * each a wall of the player's dimension within {@link #WALL_WATCH_REACH} blocks; its cached view goes at once, and one a
+     * cadence. A read of the station's snapshot: no solve, no event, no forced update.
+     */
+    public void watchWalls(net.minecraft.server.level.ServerPlayer player, List<net.minecraft.core.BlockPos> watch, List<net.minecraft.core.BlockPos> drop) {
+        var dimension = player.level().dimension().location().toString();
+        for (var origin : drop) {
+            var wall = wallAt(dimension, origin);
+            if (wall != null) publication.unwatchWall(player.getUUID(), wall.id());
+        }
+        for (var origin : watch) {
+            var wall = wallAt(dimension, origin);
+            if (wall != null && player.distanceToSqr(origin.getCenter()) <= WALL_WATCH_REACH * WALL_WATCH_REACH)
+                publication.watchWall(player.getUUID(), wall.id());
+        }
+    }
+
+    private ControlFacts.Panel wallAt(String dimension, net.minecraft.core.BlockPos origin) {
+        for (var p : facts.panels())
+            if (p.isWall() && p.dimension().equals(dimension) && p.position().equals(origin)) return p;
+        return null;
+    }
+
+    /** Whether player {@code player} still watches wall {@code wall}: online, in its dimension, within {@link #WALL_KEEP_REACH}. */
+    private boolean keepsWatching(UUID player, UUID wall) {
+        var record = facts.panel(wall);
+        var level = record == null ? null : world.serverLevel(record.dimension());
+        var p = level == null ? null : level.getServer().getPlayerList().getPlayer(player);
+        return p != null && p.level() == level && p.distanceToSqr(record.position().getCenter()) <= WALL_KEEP_REACH * WALL_KEEP_REACH;
     }
 
     /**
@@ -1004,6 +1049,7 @@ public final class ControlService {
         trends.sample(sensors, readings, tick);
         runControllers(sensors, readings, ids, true);
         alarms.run(sensors, readings);
+        publication.retainWalls(this::keepsWatching);
         publication.publish(sensors, readings);
         alarms.publish(sensors, readings);
     }
