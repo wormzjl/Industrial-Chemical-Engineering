@@ -11,8 +11,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The Field Guide's control chapter (batch 2026-12-01-control-system, brief 19; tools/tutorial-renders): each of its 14
- * steps current, the six cards at every option and moment, the seven terms' hovers, the substation's page, the photo row
+ * The Field Guide's control chapter (batch 2026-12-01-control-system, brief 19; tools/tutorial-renders): each of its 15
+ * steps current, the six cards at every option and moment, the eight terms' hovers, the substation's page, the photo row
  * and the viewer on each of its two photos, and the simulator chapter with its new picture, at 464 by 254 and in the 320
  * by 240 window, light and dark. Run by {@code renderTutorialGuide -PtutorialGuideOnly=control}.
  */
@@ -20,7 +20,7 @@ final class ControlRender {
     private ControlRender() {
     }
 
-    static final List<String> TERMS = List.of("controller", "tag", "set_point", "data_cable", "cascade", "faceplate", "channel");
+    static final List<String> TERMS = List.of("controller", "tag", "set_point", "data_cable", "cascade", "faceplate", "display_wall", "channel");
 
     static void render(Path out) throws Exception {
         for (var step : GuideFile.load().chapter("control").steps()) SoluteRender.step(out, "control/" + step.id(), "control-step-");
